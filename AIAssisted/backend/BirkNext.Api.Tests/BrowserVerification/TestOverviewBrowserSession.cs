@@ -33,7 +33,10 @@ public sealed partial class TestOverviewBrowserSession(IsolatedBrowserHost host,
     // ------------------------------------------------------------------ import (the supported user path)
 
     /// <summary>Imports <paramref name="app"/> through Project Import as a new application and makes it current (confirmed after a reload).</summary>
-    public async Task ImportAsync(F.Application app, bool asNewVersion = false)
+    public Task ImportAsync(F.Application app, bool asNewVersion = false) => ImportArchiveAsync(app.Name, F.Archive(app), asNewVersion, app.WithSource);
+
+    /// <summary>Imports any archive through Project Import (Technical Testing V3: also the real M2LB source archive) and makes it current.</summary>
+    public async Task ImportArchiveAsync(string name, byte[] archive, bool asNewVersion = false, bool withSource = false, int timeoutMs = 300000)
     {
         await page.GotoAsync($"{host.WebUrl}/project-import?import=source", new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 120000 });
         var form = page.GetByTestId("pi-choose");
@@ -52,22 +55,22 @@ public sealed partial class TestOverviewBrowserSession(IsolatedBrowserHost host,
         var target = page.GetByTestId("pi-target-project");
         if (await target.CountAsync() > 0)
         {
-            if (asNewVersion) await SelectByTextAsync(target, app.Name);
+            if (asNewVersion) await SelectByTextAsync(target, name);
             else await target.SelectOptionAsync("new");
         }
         var chooser = page.GetByTestId("pi-choose-file");
         await chooser.WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = 60000 });
-        await chooser.SetInputFilesAsync(new FilePayload { Name = $"{app.Name}.zip", MimeType = "application/zip", Buffer = F.Archive(app) });
-        await page.GetByTestId("pi-preview").WaitForAsync(new() { Timeout = 120000 });
+        await chooser.SetInputFilesAsync(new FilePayload { Name = $"{name}.zip", MimeType = "application/zip", Buffer = archive });
+        await page.GetByTestId("pi-preview").WaitForAsync(new() { Timeout = Math.Max(120000, timeoutMs) });
         var again = page.GetByTestId("pi-duplicate-import-again");
         if (await again.CountAsync() > 0) await again.ClickAsync();
         // An archive with source gets the server's application choice; «Ny versjon» must then be offered (never silently a new application).
-        if (asNewVersion && app.WithSource) await page.GetByTestId("pi-app-version").WaitForAsync(new() { Timeout = 60000 });
+        if (asNewVersion && withSource) await page.GetByTestId("pi-app-version").WaitForAsync(new() { Timeout = 60000 });
         if (asNewVersion && await page.GetByTestId("pi-app-version").CountAsync() > 0)
         {
             // «Ny versjon av eksisterende applikasjon», the application by name, and «Bruk denne versjonen som gjeldende kildegrunnlag».
             await page.GetByTestId("pi-app-version").CheckAsync();
-            await SelectByTextAsync(page.GetByTestId("pi-app-select"), app.Name);
+            await SelectByTextAsync(page.GetByTestId("pi-app-select"), name);
             var current = page.GetByTestId("pi-app-current");
             if (!await current.IsCheckedAsync()) await current.CheckAsync();
             await Assertions.Expect(page.GetByTestId("pi-app-chosen")).ToContainTextAsync("ny versjon", new() { Timeout = 30000 });
@@ -81,16 +84,16 @@ public sealed partial class TestOverviewBrowserSession(IsolatedBrowserHost host,
         catch (PlaywrightException)
         {
             Directory.CreateDirectory(host.EvidenceDirectory);
-            await page.ScreenshotAsync(new() { Path = Path.Combine(host.EvidenceDirectory, $"import-{app.Name}-disabled.png"), FullPage = true });
+            await page.ScreenshotAsync(new() { Path = Path.Combine(host.EvidenceDirectory, $"import-{name}-disabled.png"), FullPage = true });
             var text = await page.Locator("main").First.InnerTextAsync();
-            throw new InvalidOperationException($"Import of {app.Name} cannot start (button disabled). Page: {text[..Math.Min(text.Length, 4000)]}");
+            throw new InvalidOperationException($"Import of {name} cannot start (button disabled). Page: {text[..Math.Min(text.Length, 4000)]}");
         }
         await page.GetByTestId("pi-import").ClickAsync();
         var result = page.GetByTestId("pi-result");
-        await result.WaitForAsync(new() { Timeout = 300000 });
+        await result.WaitForAsync(new() { Timeout = timeoutMs });
         if (await result.GetAttributeAsync("data-outcome") is "failed" or "rejected")
-            throw new InvalidOperationException($"Fixture {app.Name} was not imported: {await result.InnerTextAsync()}");
-        await UseAsync(app);
+            throw new InvalidOperationException($"Archive {name} was not imported: {await result.InnerTextAsync()}");
+        await UseAsync(name);
     }
 
     /// <summary>
@@ -111,21 +114,23 @@ public sealed partial class TestOverviewBrowserSession(IsolatedBrowserHost host,
     }
 
     /// <summary>Makes an already imported application current through the shared project selector (the switch every page uses).</summary>
-    public async Task UseAsync(F.Application app)
+    public Task UseAsync(F.Application app) => UseAsync(app.Name);
+
+    public async Task UseAsync(string name)
     {
         await page.GotoAsync($"{host.WebUrl}/project-import", new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 120000 });
-        var current = page.Locator("[data-testid=pi-current-name]", new() { HasTextString = app.Name });
-        var use = page.Locator($"[data-testid=pi-previous-use][aria-label=\"Show {app.Name}'s documents\"]");
+        var current = page.Locator("[data-testid=pi-current-name]", new() { HasTextString = name });
+        var use = page.Locator($"[data-testid=pi-previous-use][aria-label=\"Show {name}'s documents\"]");
         var selector = page.Locator("[data-testid=project-selector-select]");
         // The page renders its parts one after another: wait until one of the three ways is there, then use the first that applies.
         for (var attempt = 0; attempt < 120; attempt++)
         {
             if (await current.CountAsync() > 0) break;
             if (await use.CountAsync() > 0) { await ClickAndWaitForSaveAsync(use.First); break; }
-            if (await selector.CountAsync() > 0) { await SaveAfterAsync(() => SelectByTextAsync(selector.First, app.Name)); break; }
+            if (await selector.CountAsync() > 0) { await SaveAfterAsync(() => SelectByTextAsync(selector.First, name)); break; }
             await page.WaitForTimeoutAsync(1000);
         }
-        await Assertions.Expect(page.GetByTestId("pi-current-name").Or(page.GetByTestId("pi-application-name")).First).ToContainTextAsync(app.Name, new() { Timeout = 120000 });
+        await Assertions.Expect(page.GetByTestId("pi-current-name").Or(page.GetByTestId("pi-application-name")).First).ToContainTextAsync(name, new() { Timeout = 120000 });
     }
 
     // ------------------------------------------------------------------ Testoversikt

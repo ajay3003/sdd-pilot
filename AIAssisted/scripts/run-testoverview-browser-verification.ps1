@@ -6,7 +6,9 @@ param(
     # Folder for the TRX result and, on failure, screenshots and Playwright traces.
     [string]$ResultsPath = (Join-Path ([IO.Path]::GetTempPath()) "birknext-isolated-browser\results"),
     [switch]$NoBuild,
-    [switch]$Headed
+    [switch]$Headed,
+    # Technical Testing V3: the real M2LB archive for the M2LB import journey (read only; size and SHA-256 are checked by the journey).
+    [string]$M2lbArchive = ""
 )
 
 # Testoversikt isolated browser verification (V12, 2026-11-27).
@@ -49,13 +51,17 @@ if (-not $NoBuild) {
 $manifest = Join-Path $art "bin\BirkNext.Web\debug\BirkNext.Web.staticwebassets.runtime.json"
 if (-not (Test-Path $manifest)) { Stop-Prerequisite "the built frontend manifest $manifest is missing (build without -NoBuild)." }
 
-$names = "BIRKNEXT_ISOLATED_WEB_ROOT", "BIRKNEXT_ISOLATED_EVIDENCE_DIR", "BIRKNEXT_ISOLATED_HEADED"
+$names = "BIRKNEXT_ISOLATED_WEB_ROOT", "BIRKNEXT_ISOLATED_EVIDENCE_DIR", "BIRKNEXT_ISOLATED_HEADED", "BIRKNEXT_M2LB_ARCHIVE"
 $saved = @{}; foreach ($n in $names) { $saved[$n] = [Environment]::GetEnvironmentVariable($n) }
 try {
     New-Item -ItemType Directory -Force $ResultsPath | Out-Null
     $env:BIRKNEXT_ISOLATED_WEB_ROOT = $manifest
     $env:BIRKNEXT_ISOLATED_EVIDENCE_DIR = Join-Path $ResultsPath "evidence"
     if ($Headed) { $env:BIRKNEXT_ISOLATED_HEADED = "1" }
+    if ($M2lbArchive) {
+        if (-not (Test-Path -LiteralPath $M2lbArchive)) { Stop-Prerequisite "the M2LB archive $M2lbArchive does not exist." }
+        $env:BIRKNEXT_M2LB_ARCHIVE = (Resolve-Path -LiteralPath $M2lbArchive).Path
+    }
     $trx = "testoverview-browser-$(Get-Date -Format yyyyMMdd-HHmmss).trx"
     & dotnet test $testProject --artifacts-path $art --no-build --filter $Filter --results-directory $ResultsPath `
         --logger "trx;LogFileName=$trx" --logger "console;verbosity=minimal"

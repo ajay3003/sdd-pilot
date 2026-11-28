@@ -112,7 +112,7 @@ public static partial class TestOverviewCaseSeeding
         ["Origin"] = host.WebUrl, [BirkNext.Api.Services.LocalSecurity.LocalSessionService.ClientHeader] = "isolated-browser-fixture", ["Content-Type"] = "application/json",
     };
 
-    private static async Task<T?> GetAsync<T>(IsolatedBrowserHost host, IPage page, string path)
+    internal static async Task<T?> GetAsync<T>(IsolatedBrowserHost host, IPage page, string path)
     {
         var response = await page.Context.APIRequest.GetAsync($"{host.ApiUrl}/{path}", new() { Headers = Headers(host) });
         if (response.Status == 204) return default;
@@ -120,7 +120,7 @@ public static partial class TestOverviewCaseSeeding
         return JsonSerializer.Deserialize<T>(await response.BodyAsync(), Json);
     }
 
-    private static async Task<T> SendAsync<T>(IsolatedBrowserHost host, IPage page, string method, string path, object body)
+    internal static async Task<T> SendAsync<T>(IsolatedBrowserHost host, IPage page, string method, string path, object body)
     {
         var response = await page.Context.APIRequest.FetchAsync($"{host.ApiUrl}/{path}", new()
             { Method = method, Headers = Headers(host), DataString = JsonSerializer.Serialize(body, body.GetType(), Json) });
