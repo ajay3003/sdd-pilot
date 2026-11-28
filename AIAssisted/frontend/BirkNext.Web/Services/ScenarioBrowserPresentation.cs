@@ -381,4 +381,81 @@ public static partial class ScenarioBrowserPresentation
 
     /// <summary>Why the scenario is suggested, in one sentence.</summary>
     public static string Why(Item i) => i.Owner.Basis;
+
+    // ── V4 round 2 (2026-11-28): complete counts — ONE engine for the page and the server ─────────────────────────────────────────────────────
+    // This file is compiled into the API too (BirkNext.Api.csproj links it), so the server counts the COMPLETE stored population with exactly the
+    // page's filter (Apply), enrichment (Enrich) and counting (CountsOf) — never a second, subtly different filter engine.
+
+    /// <summary>What the page applies to its scenarios besides the source: the reviewers' Manuell/Teknisk/Begge and scenario-type choices of the
+    /// open specification, the requirement texts, the user stories' implementation status and the test-link decisions — as plain values.</summary>
+    public sealed record Enrichment
+    {
+        public Dictionary<string, ScenarioTestKind> KindDecisions { get; init; } = [];
+        public string? KindSpecificationPath { get; init; }
+        public Dictionary<string, ScenarioTypeDecision> TypeDecisions { get; init; } = [];
+        public Dictionary<string, string> RequirementTexts { get; init; } = [];
+        public Dictionary<string, UserStoryTaskStatus> StoryStatus { get; init; } = [];
+        public Dictionary<string, TechnicalCoveragePresentation.Decision> TechDecisions { get; init; } = [];
+        public bool TestsRead { get; init; }
+    }
+
+    /// <summary>The page's enrichment, in the page's order (the single definition the page and the server both run).</summary>
+    public static List<Item> Enrich(IReadOnlyList<Item> items, Enrichment e)
+    {
+        var r = WithTestKinds(items, e.KindDecisions, e.KindSpecificationPath);
+        // The page matches requirement texts case-insensitively; a dictionary that crossed JSON has lost its comparer.
+        r = WithScenarioTypes(r, e.TypeDecisions, new Dictionary<string, string>(e.RequirementTexts, StringComparer.OrdinalIgnoreCase));
+        r = WithStoryStatus(r, e.StoryStatus);
+        return [.. r.Select(i => i with { Tech = TechnicalCoveragePresentation.Of(i.Candidate, e.TechDecisions, e.TestsRead).State })];
+    }
+
+    /// <summary>One user story's figures (or «Uten brukerhistorie»): scenarios shown by the filter, with saved cases, and the Manuell/Teknisk/Begge
+    /// split of all its scenarios.</summary>
+    public sealed record StoryCount(int Shown, int WithCases, int Manual, int Technical, int Both);
+
+    /// <summary>Every figure Finn og forstå shows over a population: the list (<see cref="Shown"/>, hidden technical), the queues, «Alle
+    /// scenarioer», the Manuell/Teknisk/Alle switch and each user story's card.</summary>
+    public sealed record Counts
+    {
+        public int Population { get; init; }
+        public int Shown { get; init; }
+        public int HiddenTechnical { get; init; }
+        public Dictionary<ScenarioWorkQueue, int> Queues { get; init; } = [];
+        public int QueueAll { get; init; }
+        public int AllShown { get; init; }
+        public int AllHiddenTechnical { get; init; }
+        public int ViewManual { get; init; }
+        public int ViewTechnical { get; init; }
+        public int ViewAll { get; init; }
+        public Dictionary<string, StoryCount> Stories { get; init; } = [];
+    }
+
+    public static Counts CountsOf(IReadOnlyList<Item> items, Filter f)
+    {
+        var (shown, hidden) = Apply(items, f);
+        var (queues, queueAll) = QueueCounts(items, f);
+        var all = Apply(items, f with { Story = null, Queue = null });
+        var kinds = items.GroupBy(i => i.Candidate.Story?.Key ?? ScenarioWorkspacePresentation.NoStory, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => (Manual: g.Count(i => i.Relevance == Relevance.Manual), Technical: g.Count(i => i.Relevance == Relevance.Technical), Both: g.Count(i => i.Relevance == Relevance.Both)), StringComparer.Ordinal);
+        var stories = ScenarioWorkspacePresentation.Stories(items, f).ToDictionary(e => e.Key, e =>
+        {
+            var k = kinds.GetValueOrDefault(e.Key);
+            return new StoryCount(e.Shown, e.WithCases, k.Manual, k.Technical, k.Both);
+        }, StringComparer.Ordinal);
+        return new Counts
+        {
+            Population = items.Count, Shown = shown.Count, HiddenTechnical = hidden, Queues = queues, QueueAll = queueAll,
+            AllShown = all.Shown.Count, AllHiddenTechnical = all.HiddenTechnical,
+            ViewManual = items.Count(i => i.Relevance != Relevance.Technical), ViewTechnical = items.Count(i => i.Relevance != Relevance.Manual), ViewAll = items.Count,
+            Stories = stories,
+        };
+    }
+
+    /// <summary>A count request: the discovery the page shows, its filter and enrichment. <see cref="WithWork"/>: the page holds the work queues
+    /// (otherwise queues and prepared cases are unknown on both sides).</summary>
+    public sealed record CountRequest(string ProjectKey, Guid? SnapshotId, string? Scope, string DiscoveryId, Filter Filter, Enrichment Enrichment, bool WithWork);
+
+    /// <summary>The server's answer: the figures over the COMPLETE stored population of exactly that discovery (<see cref="Counts.Population"/> =
+    /// every stored candidate), and the filter they were computed for (the page uses them only for that filter).</summary>
+    public sealed record CountResponse(string DiscoveryId, int Stored, Filter Filter, Counts Counts);
 }

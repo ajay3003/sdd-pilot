@@ -52,6 +52,11 @@ public interface ITestPlanSuggestionsApiService
     Task<(ScenarioDiscoveryResult? Result, string? Error)> TechnicalDiscoveryAsync(string projectKey, Guid? snapshotId, CancellationToken ct = default) =>
         LastDiscoveryAsync(projectKey, snapshotId, null, ct);
 
+    /// <summary>V4 round 2: Finn og forstå's figures over the complete stored population (only figures, never the candidates). Default: none, so
+    /// the page keeps its own figures and says they are partial.</summary>
+    Task<(ScenarioBrowserPresentation.CountResponse? Result, string? Error)> DiscoveryCountsAsync(ScenarioBrowserPresentation.CountRequest request, CancellationToken ct = default) =>
+        Task.FromResult<(ScenarioBrowserPresentation.CountResponse?, string?)>((null, null));
+
     /// <summary>V4 (2026-11-28): the COMPLETE manual E2E population of the last discovery (<c>focus=manual-e2e</c>, server filter, no window).
     /// Default (hosts without it): nothing, so the page shows no figure rather than a figure of a cut population.</summary>
     Task<(ScenarioDiscoveryResult? Result, string? Error)> ManualE2EDiscoveryAsync(string projectKey, Guid? snapshotId, CancellationToken ct = default) =>
@@ -228,6 +233,9 @@ public sealed class TestPlanSuggestionsApiService(HttpClient http, LastDiscovery
 
     public Task<(ScenarioDiscoveryResult?, string?)> ManualE2EDiscoveryAsync(string projectKey, Guid? snapshotId, CancellationToken ct = default) =>
         LastAsync(projectKey, snapshotId, null, "manual-e2e", ct);
+
+    public Task<(ScenarioBrowserPresentation.CountResponse?, string?)> DiscoveryCountsAsync(ScenarioBrowserPresentation.CountRequest request, CancellationToken ct = default) =>
+        Send<ScenarioBrowserPresentation.CountResponse>(() => http.PostAsJsonAsync($"{Base}/discover/counts", request, Json, ct), ct);
 
     private async Task<(ScenarioDiscoveryResult?, string?)> LastAsync(string projectKey, Guid? snapshotId, string? scope, string? focus, CancellationToken ct)
     {

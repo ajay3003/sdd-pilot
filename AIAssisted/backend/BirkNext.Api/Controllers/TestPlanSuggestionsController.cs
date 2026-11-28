@@ -217,6 +217,32 @@ public sealed class TestPlanSuggestionsController(TestPlanSuggestionService serv
             return File(body, "application/json; charset=utf-8");
         });
 
+    /// <summary>
+    /// V4 round 2 (2026-11-28): Finn og forstå's figures over the COMPLETE stored population of the discovery the page shows — the page's own filter,
+    /// enrichment and counting (<see cref="BirkNext.Web.Services.ScenarioBrowserPresentation.CountsOf"/>, the same source file), so a 2,000-candidate
+    /// page window never makes a figure partial. Only figures are returned, never the candidates. A different discovery than the page's is refused
+    /// (409: the page reloads rather than showing figures of another source version).
+    /// </summary>
+    [HttpPost("discover/counts")]
+    public Task<ActionResult> DiscoverCounts([FromBody] BirkNext.Web.Services.ScenarioBrowserPresentation.CountRequest request,
+        [FromServices] TestScenarioDiscoveryService discovery, CancellationToken ct) => Run(async () =>
+    {
+        if (await discovery.LastAsync(request.ProjectKey, request.SnapshotId, ct, request.Scope) is not { } result) return NoContent();
+        if (!string.Equals(result.DiscoveryId, request.DiscoveryId, StringComparison.Ordinal))
+            return Conflict(new { code = "discovery-changed", message = "Oppdagelsesresultatet er endret. Last siden på nytt.", discoveryId = result.DiscoveryId });
+        ScenarioWorkQueueView? work = null;
+        if (request.WithWork)
+            try { work = await service.WorkQueuesAsync(request.ProjectKey, result.DiscoveryId, ct); }
+            catch (BirkNext.Api.Services.TestPlanning.TestPlanException) { work = null; }
+        var items = work is { } view
+            ? BirkNext.Web.Services.ScenarioBrowserPresentation.Items(result.Candidates, view.Items.ToDictionary(w => w.CandidateId, StringComparer.Ordinal))
+            : BirkNext.Web.Services.ScenarioBrowserPresentation.Items(result.Candidates, new Dictionary<string, BirkNext.Web.Services.ScenarioBrowserPresentation.Prepared>());
+        items = BirkNext.Web.Services.ScenarioBrowserPresentation.Enrich(items, request.Enrichment);
+        var filter = work is null && request.Filter.Queue is not null ? request.Filter with { Queue = null } : request.Filter;
+        return Ok(new BirkNext.Web.Services.ScenarioBrowserPresentation.CountResponse(result.DiscoveryId, result.Candidates.Count, request.Filter,
+            BirkNext.Web.Services.ScenarioBrowserPresentation.CountsOf(items, filter)));
+    });
+
     [HttpPost("project-drafts")]
     [Authorize(Policy = BirkNextPermissions.IntegrationConfigurationWritePolicy)]
     public Task<ActionResult> CreateProject([FromBody] CreateProjectTestPlanRequest request, [FromServices] BirkNext.Api.Services.TestPlanning.TestPlanTemplateStore templates,

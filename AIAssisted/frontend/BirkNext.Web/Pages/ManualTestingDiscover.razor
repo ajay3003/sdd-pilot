@@ -135,14 +135,14 @@
                             </select></label>
                     }
                     <select class="msb-select mtw-story-select" aria-label="Brukerhistorie" @onchange="e => SelectStory(Opt(e))" data-testid="mtd-story-select">
-                        <option value="" selected="@(_filter.Story is null)">Alle scenarioer (@allView.Shown.Count)</option>
+                        <option value="" selected="@(_filter.Story is null)">Alle scenarioer (@Full(c => c.AllShown, allView.Shown.Count))</option>
                         @foreach (var st in railStories) { <option value="@st.Key" selected="@(_filter.Story == st.Key)">@st.Label — @st.Title</option> }
                         @foreach (var ul in UnloadedStories(railStories)) { <option value="@ul.Key" selected="@(_filter.Story == ul.Key)">@(ul.StoryId ?? "US") — @ul.Title (ikke lastet inn)</option> }
                     </select>
                     <ul class="mtw-story-list">
                         <li><button type="button" class="mtw-story is-all @(_filter.Story is null ? "is-current" : null)" aria-pressed="@(_filter.Story is null ? "true" : "false")"
                                     @onclick="() => { _showAll = true; SelectStory(null); }" data-testid="mtd-story" data-story="">
-                            <span class="mtw-story-title">Alle scenarioer</span><span class="mtw-story-meta" data-testid="mtd-story-all-count">@(showTechnical ? $"{_items.Count} scenarioer" : $"{allView.Shown.Count} for manuell testing")@(allView.HiddenTechnical > 0 ? $" · {allView.HiddenTechnical} tekniske skjult" : "") · søk på tvers av alt</span></button></li>
+                            <span class="mtw-story-title">Alle scenarioer</span><span class="mtw-story-meta" data-testid="mtd-story-all-count">@(showTechnical ? $"{Full(c => c.Population, _items.Count)} scenarioer" : $"{Full(c => c.AllShown, allView.Shown.Count)} for manuell testing")@(Full(c => c.AllHiddenTechnical, allView.HiddenTechnical) is var allHidden && allHidden > 0 ? $" · {allHidden} tekniske skjult" : "") · søk på tvers av alt</span></button></li>
                         @if (_groupMode is G.Mode.Functional or G.Mode.Business && _groupInputs.Count > 0 && _groupError is null)
                         {
                             var tree = G.Tree(_groupMode, _profiles, _groupDoc, _sections);
@@ -380,7 +380,9 @@
                     {
                         var groupsNow = G.Tree(_groupMode, _profiles, _groupDoc, _sections);
                         var entries = railStories.Where(e => e.Story is not null).ToDictionary(e => e.Key);
-                        var kindCounts = _items.Where(i => i.Candidate.Story is not null).GroupBy(i => i.Candidate.Story!.Key)
+                        var kindCounts = _full is { } fullKinds
+                            ? fullKinds.Counts.Stories.ToDictionary(kv => kv.Key, kv => (Manual: kv.Value.Manual, Technical: kv.Value.Technical, Both: kv.Value.Both))
+                            : _items.Where(i => i.Candidate.Story is not null).GroupBy(i => i.Candidate.Story!.Key)
                             .ToDictionary(g => g.Key, g => (Manual: g.Count(i => i.Relevance == S.Relevance.Manual), Technical: g.Count(i => i.Relevance == S.Relevance.Technical), Both: g.Count(i => i.Relevance == S.Relevance.Both)));
                         var drilled = _drillGroup is null ? null : groupsNow.FirstOrDefault(n => n.Key == _drillGroup);
                         <section class="mtw-overview" aria-label="Oversikt" data-testid="mtd-overview">
@@ -396,7 +398,7 @@
                                 <input type="search" class="msb-search mtw-overview-search" placeholder="Søk i scenarioer" aria-label="Søk i scenarioer" value="@_filter.Query"
                                        @oninput="e => Set(_filter with { Query = e.Value?.ToString() ?? string.Empty })" data-testid="mtd-overview-search" />
                                 @KindViewSwitch()
-                                <button type="button" class="msb-link" @onclick="() => _showAll = true" data-testid="mtd-show-all">Alle scenarioer (@allView.Shown.Count)</button>
+                                <button type="button" class="msb-link" @onclick="() => _showAll = true" data-testid="mtd-show-all">Alle scenarioer (@Full(c => c.AllShown, allView.Shown.Count))</button>
                             </div>
                             @if (drilled is null)
                             {
@@ -404,8 +406,8 @@
                                     @foreach (var node in groupsNow.Where(n => n.Stories.Count > 0))
                                     {
                                         var n = node;
-                                        var acs = n.Stories.Sum(p => entries.TryGetValue(p.StoryKey, out var e) ? e.Shown : 0);
-                                        var prepared = n.Stories.Sum(p => entries.TryGetValue(p.StoryKey, out var e) ? e.WithCases : 0);
+                                        var acs = n.Stories.Sum(p => entries.TryGetValue(p.StoryKey, out var e) ? StoryFull(e.Key, s => s.Shown, e.Shown) : 0);
+                                        var prepared = n.Stories.Sum(p => entries.TryGetValue(p.StoryKey, out var e) ? StoryFull(e.Key, s => s.WithCases, e.WithCases) : 0);
                                         var gm = n.Stories.Sum(p => kindCounts.TryGetValue(p.StoryKey, out var kc) ? kc.Manual : 0);
                                         var gt = n.Stories.Sum(p => kindCounts.TryGetValue(p.StoryKey, out var kc) ? kc.Technical : 0);
                                         var gb = n.Stories.Sum(p => kindCounts.TryGetValue(p.StoryKey, out var kc) ? kc.Both : 0);
@@ -430,7 +432,7 @@
                                         <li><button type="button" class="mtw-card is-story" @onclick="() => SelectStory(e.Key)" data-testid="mtd-story-card" data-story="@e.Key">
                                             <span class="mtw-card-top"><span class="mtw-us">@e.Label</span>@if (e.Priority is { Length: > 0 } pr) { <span class="mtw-prio">@pr</span> }</span>
                                             <span class="mtw-card-title">@e.Title</span>
-                                            <span class="mtw-card-stats"><b>@e.Shown</b> AC@(e.WithCases > 0 ? $" · {e.WithCases} med testtilfeller" : "")</span>
+                                            <span class="mtw-card-stats"><b>@StoryFull(e.Key, s => s.Shown, e.Shown)</b> AC@(StoryFull(e.Key, s => s.WithCases, e.WithCases) is var withCases && withCases > 0 ? $" · {withCases} med testtilfeller" : "")</span>
                                             @CompactStatus(e.Key)
                                             @KindCounts(skc.Manual, skc.Technical, skc.Both)
                                             @if (reason is not null) { <span class="mtw-card-reason" data-testid="mtd-story-card-reason">@reason</span> }
@@ -602,7 +604,7 @@
                             {
                                 <button type="button" class="msb-link" @onclick="() => Set(S.ResetFilters(_filter) with { Story = _filter.Story })" data-testid="mtd-reset-filters">Nullstill filtre</button>
                             }
-                            <span class="msb-visible mt-muted" data-testid="mtd-visible" aria-live="polite">Viser @shown.Count av @_items.Count forslag@(hidden > 0 ? $" · {hidden} tekniske skjult" : "")</span>
+                            <span class="msb-visible mt-muted" data-testid="mtd-visible" aria-live="polite">Viser @Full(c => c.Shown, shown.Count) av @Full(c => c.Population, _items.Count) forslag@(Full(c => c.HiddenTechnical, hidden) is var hiddenAll && hiddenAll > 0 ? $" · {hiddenAll} tekniske skjult" : "")</span>
                             @if (hidden > 0)
                             {
                                 <button type="button" class="msb-link" @onclick="() => Set(new S.Filter(All: true))" data-testid="mtd-show-all">Vis alle</button>
@@ -709,7 +711,8 @@
                             @if (_ws?.Discovery?.NotKept is > 0 and var notKept)
                             {
                                 @* An incomplete population is said where the scenarios are listed (2026-11-26), with the way to the rest. *@
-                                <p class="mt-alert msb-small" role="status" data-testid="mtd-not-kept">Ikke alle scenarioer er lastet inn: @notKept scenario@(notKept == 1 ? "" : "er") utover de første @(_ws.Discovery.Candidates.Count) vises ikke i listen (kildescenarioer først). Søk finner dem i hele utvalget.</p>
+                                <p class="mt-alert msb-small" role="status" data-testid="mtd-not-kept" data-counts="@(_full is null ? "partial" : "complete")">Ikke alle scenarioer er lastet inn: @notKept scenario@(notKept == 1 ? "" : "er") utover de første @(_ws.Discovery.Candidates.Count) vises ikke i listen (kildescenarioer først). Søk finner dem i hele utvalget.
+                                    @(_full is not null ? " Tallene gjelder hele utvalget." : _fullError is { } fe ? $" Tallene gjelder bare de innlastede scenarioene ({fe})." : " Tallene for hele utvalget hentes …")</p>
                             }
                             @if (shown.Count == 0)
                             {
@@ -1502,6 +1505,46 @@
 
     private static string? Opt(ChangeEventArgs e) => e.Value?.ToString() is { Length: > 0 } v ? v : null;
 
+    // ── V4 round 2 (2026-11-28): complete figures when the page holds only a window of the discovery ──
+    private S.CountResponse? _full;
+    private string? _fullError;
+    private int _fullGeneration;
+
+    /// <summary>The page's enrichment as plain values (what <see cref="Recompute"/> applies; the server applies the same to every scenario).</summary>
+    private S.Enrichment CurrentEnrichment() => new()
+    {
+        KindDecisions = StoryGroupingEngine.TestKindDecisions(_groupDoc),
+        KindSpecificationPath = _groupSpecPath,
+        TypeDecisions = StoryGroupingEngine.ScenarioTypeDecisions(_groupDoc),
+        RequirementTexts = new Dictionary<string, string>(RequirementTexts, StringComparer.OrdinalIgnoreCase),
+        StoryStatus = _storyStatus.ToDictionary(kv => kv.Key, kv => kv.Value.Status, StringComparer.Ordinal),
+        TechDecisions = TechDecisions,
+        TestsRead = _ws?.Discovery?.TestsReadForScenarios ?? false,
+    };
+
+    /// <summary>
+    /// When the page holds only a window of the discovery (<see cref="ScenarioDiscoveryResult.NotKept"/> &gt; 0), every figure — list total, hidden
+    /// technical, queues, «Alle scenarioer», Manuell/Teknisk/Alle and the user-story cards — comes from the server over the COMPLETE stored
+    /// population, with this page's filter and enrichment (the same code). The list itself stays a page of the window plus the server search.
+    /// Until the answer arrives (or when it fails) the page's own figures are shown with the «Ikke alle scenarioer er lastet inn» notice.
+    /// </summary>
+    private async Task RefreshFullCountsAsync()
+    {
+        var generation = ++_fullGeneration;
+        _full = null; _fullError = null;
+        if (_ws is not { ProjectKey: { } key, Discovery: { NotKept: > 0 } d } || ServiceProvider.GetService(typeof(ITestPlanSuggestionsApiService)) is not ITestPlanSuggestionsApiService api) return;
+        var (result, error) = await api.DiscoveryCountsAsync(new S.CountRequest(key, _ws.SnapshotId, _ws.DiscoveryScope, d.DiscoveryId, _filter, CurrentEnrichment(), _workView is not null));
+        if (generation != _fullGeneration) return;
+        _full = result is { } r && r.DiscoveryId == d.DiscoveryId ? r : null;
+        _fullError = _full is null ? error ?? "Tallene for hele utvalget er ikke tilgjengelige." : null;
+        if (_full is { } full) { _queueCounts = new(full.Counts.Queues); _allCount = full.Counts.QueueAll; }
+        StateHasChanged();
+    }
+
+    /// <summary>A figure over the complete population when the server gave one, otherwise the page's own.</summary>
+    private int Full(Func<S.Counts, int> pick, int local) => _full is { } f ? pick(f.Counts) : local;
+    private int StoryFull(string key, Func<S.StoryCount, int> pick, int local) => _full is { } f ? f.Counts.Stories.TryGetValue(key, out var s) ? pick(s) : 0 : local;
+
     /// <summary>Filters change what is shown, never the selection (it persists across filters).</summary>
     private void Set(S.Filter filter)
     {
@@ -1511,6 +1554,7 @@
         (_queueCounts, _allCount) = S.QueueCounts(_items, _filter);
         var shown = S.Apply(_items, _filter).Shown;
         _ = SearchBeyondAsync(more: false);
+        _ = RefreshFullCountsAsync();
         // The open scenario stays open when a filter hides it (the detail says so); only an empty detail takes the first shown one.
         if (_active is null && _missingScenario is null) _active = shown.FirstOrDefault()?.Id;
         _ = SaveContextAsync();
@@ -1643,9 +1687,9 @@
     /// <summary>«Manuell | Teknisk | Alle» with counts (the overview and the scenario toolbar show the same switch; one is visible at a time).</summary>
     private RenderFragment KindViewSwitch() => __builder =>
     {
-        var current = S.ViewOf(_filter); var manualN = _items.Count(i => i.Relevance != S.Relevance.Technical); var technicalN = _items.Count(i => i.Relevance != S.Relevance.Manual);
+        var current = S.ViewOf(_filter); var manualN = Full(c => c.ViewManual, _items.Count(i => i.Relevance != S.Relevance.Technical)); var technicalN = Full(c => c.ViewTechnical, _items.Count(i => i.Relevance != S.Relevance.Manual));
         <div class="mtw-seg" role="radiogroup" aria-label="Testtype" data-testid="mtd-kind-view">
-            @foreach (var (v, label, n) in new[] { (S.KindView.Manual, "Manuell", manualN), (S.KindView.Technical, "Teknisk", technicalN), (S.KindView.All, "Alle", _items.Count) })
+            @foreach (var (v, label, n) in new[] { (S.KindView.Manual, "Manuell", manualN), (S.KindView.Technical, "Teknisk", technicalN), (S.KindView.All, "Alle", Full(c => c.ViewAll, _items.Count)) })
             {
                 var kv = v;
                 <button type="button" role="radio" class="mtw-seg-btn is-@kv.ToString().ToLowerInvariant()" aria-checked="@(current == kv ? "true" : "false")"
@@ -1715,12 +1759,10 @@
     private void Recompute()
     {
         // Reviewers' manual/technical decisions are part of the grouping document: applied (idempotently) whenever it changes.
-        _items = S.WithTestKinds(_items, StoryGroupingEngine.TestKindDecisions(_groupDoc), _groupSpecPath);
-        _items = S.WithScenarioTypes(_items, StoryGroupingEngine.ScenarioTypeDecisions(_groupDoc), RequirementTexts);
-        _items = S.WithStoryStatus(_items, _storyStatus.ToDictionary(kv => kv.Key, kv => kv.Value.Status, StringComparer.Ordinal));
-        var techDecisions = TechDecisions; var testsRead = _ws?.Discovery?.TestsReadForScenarios ?? false;
-        _items = [.. _items.Select(i => i with { Tech = TC.Of(i.Candidate, techDecisions, testsRead).State })];
+        // V4 round 2: the shared enrichment (the server runs the same definition over the complete population).
+        _items = S.Enrich(_items, CurrentEnrichment());
         (_queueCounts, _allCount) = S.QueueCounts(_items, _filter);
+        _ = RefreshFullCountsAsync();
         try
         {
             _profiles = _groupInputs.Count == 0 ? [] : StoryGroupingEngine.Profiles(_groupInputs, _sections, _groupDoc);
@@ -2196,7 +2238,7 @@
             <span class="mtw-story-head"><span class="mtw-us">@entry.Label</span>@if (entry.Priority is { Length: > 0 } pr) { <span class="mtw-prio">@pr</span> }@if (entry.Feature is { } feature) { <span class="mtw-feature">@feature</span> }</span>
             <span class="mtw-story-title">@entry.Title</span>
             @CompactStatus(entry.Key)
-            <span class="mtw-story-meta" data-testid="mtd-story-counts">@(entry.Declared is { } declared ? $"{declared} scenarioer" : showTechnical ? $"{entry.Discovered} scenarioer" : $"{entry.Shown} for manuell testing")@(entry.WithCases > 0 ? $" · {entry.WithCases} med testtilfeller" : "")@(entry.Declared is not null && entry.Shown != entry.Discovered ? $" · {entry.Shown} i utvalget" : "")</span>
+            <span class="mtw-story-meta" data-testid="mtd-story-counts">@{ var eShown = StoryFull(entry.Key, s => s.Shown, entry.Shown); var eCases = StoryFull(entry.Key, s => s.WithCases, entry.WithCases); var eAll = StoryFull(entry.Key, s => s.Manual + s.Technical + s.Both, entry.Discovered); }@(entry.Declared is { } declared ? $"{declared} scenarioer" : showTechnical ? $"{eAll} scenarioer" : $"{eShown} for manuell testing")@(eCases > 0 ? $" · {eCases} med testtilfeller" : "")@(entry.Declared is not null && eShown != eAll ? $" · {eShown} i utvalget" : "")</span>
         </button>
     };
 

@@ -256,6 +256,11 @@
     <Compile Include="../../frontend/BirkNext.Web/Services/MarkdownTokenizer.cs" Link="DocumentClassification/MarkdownTokenizer.cs" />
     <Compile Include="../../frontend/BirkNext.Web/Services/MarkdownHelpers.cs" Link="DocumentClassification/MarkdownHelpers.cs" />
     <Compile Include="../../frontend/BirkNext.Web/Services/SpecExplorerService.cs" Link="DocumentClassification/SpecExplorerService.cs" />
+    <!-- V4 round 2: Finn og forstå's filter, enrichment and counting — the server counts the complete population with the page's own code. -->
+    <Compile Include="../../frontend/BirkNext.Web/Services/ScenarioBrowserPresentation.cs" Link="ScenarioBrowser/ScenarioBrowserPresentation.cs" />
+    <Compile Include="../../frontend/BirkNext.Web/Services/ScenarioWorkspacePresentation.cs" Link="ScenarioBrowser/ScenarioWorkspacePresentation.cs" />
+    <Compile Include="../../frontend/BirkNext.Web/Services/TechnicalCoveragePresentation.cs" Link="ScenarioBrowser/TechnicalCoveragePresentation.cs" />
+    <Compile Include="../../frontend/BirkNext.Web/Services/DeveloperTestCoveragePresentation.cs" Link="ScenarioBrowser/DeveloperTestCoveragePresentation.cs" />
     <Compile Include="../../frontend/BirkNext.Web/Services/TaskExplorerService.cs" Link="DocumentClassification/TaskExplorerService.cs" />
     <Compile Include="../../frontend/BirkNext.Web/Services/DataModelAnalysisService.cs" Link="DocumentClassification/DataModelAnalysisService.cs" />
     <Compile Include="../../frontend/BirkNext.Web/Services/ConstitutionAnalysisService.cs" Link="DocumentClassification/ConstitutionAnalysisService.cs" />
