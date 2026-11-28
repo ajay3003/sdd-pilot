@@ -124,6 +124,8 @@ public sealed partial class M2lbTechnicalImportJourney(IsolatedBrowserHost host)
             var technical = rows.Where(r => r.Work.TechnicalDefault).ToList();
             var expected = new Dictionary<string, int>
             {
+                // V4: logical flows (E2EFlows: one test-pack journey = one flow), never the number of scenarios.
+                ["e2e-flows"] = technical.Where(r => r.Work.E2E.Status is E2EStatus.Confirmed or E2EStatus.Candidate).Select(r => E2EFlows.KeyOf(r.Candidate)).Distinct().Count(),
                 ["e2e-confirmed"] = technical.Count(r => r.Work.E2E.Status == E2EStatus.Confirmed),
                 ["e2e-candidate"] = technical.Count(r => r.Work.E2E.Status == E2EStatus.Candidate),
                 ["api"] = technical.Count(r => r.Work.Category == TestWorkCategory.TechnicalApi),
@@ -150,6 +152,38 @@ public sealed partial class M2lbTechnicalImportJourney(IsolatedBrowserHost host)
                 perCategory = rows.GroupBy(r => r.Work.Category.ToString()).ToDictionary(g => g.Key, g => g.Count()),
                 perE2E = rows.GroupBy(r => r.Work.E2E.Status.ToString()).ToDictionary(g => g.Key, g => g.Count()),
             }, Indented));
+
+            // V4: the complete manual E2E population (Testoversikt «Manuell E2E»): a filter over every stored candidate, never a cut.
+            var manualE2E = await TestOverviewCaseSeeding.GetAsync<ScenarioDiscoveryResult>(host, s.Page, $"api/test-plan-suggestions/discover/last?projectKey={Uri.EscapeDataString(key)}&focus=manual-e2e");
+            manualE2E!.NotKept.Should().BeNull();
+            manualE2E.Population!.Stored.Should().Be(discovery.Population!.Stored, "the same stored discovery");
+            manualE2E.Candidates.Where(c => !(TestWorkClassifier.Classify(c).ManualDefault && TestWorkClassifier.Classify(c).E2E.IsE2E)).Should().BeEmpty("nothing is chosen in a fresh import");
+            await File.WriteAllTextAsync(Path.Combine(host.EvidenceDirectory, "m2lb-e2e-flows.json"), JsonSerializer.Serialize(new
+            {
+                manualE2EPopulation = manualE2E.Population,
+                manual = manualE2E.Candidates.GroupBy(E2EFlows.KeyOf).Select(g => new { flow = g.Key, scenarios = g.Select(c => new { c.CandidateId, c.SourceIdentity, c.Title, e2e = TestWorkClassifier.Classify(c).E2E.Status.ToString() }) }),
+                technical = technical.Where(r => r.Work.E2E.IsE2E).GroupBy(r => E2EFlows.KeyOf(r.Candidate)).Select(g => new { flow = g.Key, scenarios = g.Select(r => new { r.Candidate.CandidateId, r.Candidate.Title, e2e = r.Work.E2E.Status.ToString() }) }),
+            }, Indented));
+
+            // DEF-V4-01 in the browser: Testoversikt shows «Manuell E2E» on an ordinary visit, with exactly the figures of the complete population.
+            var manualRows = manualE2E.Candidates.Select(c => (Candidate: c, Work: TestWorkClassifier.Classify(c))).ToList();
+            var manualExpected = new Dictionary<string, int>
+            {
+                ["m-e2e-flows"] = manualRows.Where(r => r.Work.E2E.Status is E2EStatus.Confirmed or E2EStatus.Candidate).Select(r => E2EFlows.KeyOf(r.Candidate)).Distinct().Count(),
+                ["m-e2e-confirmed"] = manualRows.Count(r => r.Work.E2E.Status == E2EStatus.Confirmed),
+                ["m-e2e-candidate"] = manualRows.Count(r => r.Work.E2E.Status == E2EStatus.Candidate),
+                ["m-e2e-cases"] = 0,
+            };
+            await s.Page.GotoAsync($"{host.WebUrl}/manual-testing", new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 120000 });
+            if (manualExpected.Values.Any(v => v > 0))
+            {
+                await s.Page.GetByTestId("mto-e2e-figure").First.WaitForAsync(new() { Timeout = 180000 });
+                var manualShown = new Dictionary<string, int>();
+                foreach (var f in await s.Page.GetByTestId("mto-e2e-figure").AllAsync())
+                    manualShown[(await f.GetAttributeAsync("data-key"))!] = int.Parse((await f.GetAttributeAsync("data-value"))!);
+                await File.WriteAllTextAsync(Path.Combine(host.EvidenceDirectory, "m2lb-manual-e2e.json"), JsonSerializer.Serialize(new { manualShown, manualExpected }, Indented));
+                foreach (var (k, v) in manualExpected) manualShown.Should().ContainKey(k).WhoseValue.Should().Be(v, $"Testoversikt figure {k} equals the complete manual E2E population");
+            }
 
             // SOURCE → IMPORT: the archive's specifications became scenarios.
             // (The technical population holds no specification scenario here — they are manual by source and nothing is chosen in a fresh import.)
