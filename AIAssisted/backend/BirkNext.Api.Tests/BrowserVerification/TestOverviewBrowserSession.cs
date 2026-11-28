@@ -66,6 +66,17 @@ public sealed partial class TestOverviewBrowserSession(IsolatedBrowserHost host,
         if (await again.CountAsync() > 0) await again.ClickAsync();
         // An archive with source gets the server's application choice; «Ny versjon» must then be offered (never silently a new application).
         if (asNewVersion && withSource) await page.GetByTestId("pi-app-version").WaitForAsync(new() { Timeout = 60000 });
+        // V4 round 2: the application choice is read from the server after the preview and can appear after the preview itself (seen after the
+        // 11 MB M2LB import in the same host: the radios rendered after this helper had looked, so no choice was made and «Import project» stayed
+        // disabled). Wait until either the choice is offered or the import can start without one — never decide on a half-rendered form.
+        var choice = page.GetByTestId("pi-app-new").Or(page.GetByTestId("pi-app-version"));
+        var start = page.GetByTestId("pi-import");
+        for (var attempt = 0; attempt < 120; attempt++)
+        {
+            if (await choice.CountAsync() > 0) break;
+            if (await start.CountAsync() > 0 && await start.IsEnabledAsync()) break;
+            await page.WaitForTimeoutAsync(500);
+        }
         if (asNewVersion && await page.GetByTestId("pi-app-version").CountAsync() > 0)
         {
             // «Ny versjon av eksisterende applikasjon», the application by name, and «Bruk denne versjonen som gjeldende kildegrunnlag».

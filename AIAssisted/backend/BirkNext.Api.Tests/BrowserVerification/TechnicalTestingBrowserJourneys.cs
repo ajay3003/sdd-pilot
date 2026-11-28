@@ -123,6 +123,8 @@ public sealed partial class TechnicalTestingBrowserJourneys(IsolatedBrowserHost 
             await s.ImportArchiveAsync(T.Name, T.Archive(T.AppV2), asNewVersion: true, withSource: true);
             var key2 = await DiscoverAsync(page, previous: key);
             key2.Should().NotBe(key, "a newer import is a new project key");
+            // DEF-V4-02: exactly the V2 import is shown (oracle: ProjectImportService.ImportIdFor of the archive bytes this test built).
+            key2.Should().Be("import:import-" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(T.Archive(T.AppV2))).ToLowerInvariant()[..16]);
             var carried = await TechnicalAsync(page, key2);
             carried.Candidates.Select(c => c.SourceIdentity).Should().Contain(scenario.SourceIdentity, "the choice continues into the newer import");
             carried.Population!.IncludedByChoice.Should().Be(1);
