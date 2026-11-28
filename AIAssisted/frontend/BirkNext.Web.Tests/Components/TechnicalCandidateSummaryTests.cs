@@ -17,7 +17,8 @@ public sealed class TechnicalCandidateSummaryTests : BunitContext
     private Mock<ITestPlanSuggestionsApiService> Api(ScenarioDiscoveryResult? last)
     {
         var api = new Mock<ITestPlanSuggestionsApiService>();
-        api.Setup(a => a.LastDiscoveryAsync(It.IsAny<string>(), It.IsAny<Guid?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>())).ReturnsAsync((last, (string?)null));
+        // V4: the summary reads the complete technical population (never the manual window).
+        api.Setup(a => a.TechnicalDiscoveryAsync(It.IsAny<string>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>())).ReturnsAsync((last, (string?)null));
         Services.AddSingleton(api.Object);
         return api;
     }

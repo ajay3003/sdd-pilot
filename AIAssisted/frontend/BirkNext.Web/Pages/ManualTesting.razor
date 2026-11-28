@@ -129,7 +129,9 @@
 
                 @* Technical Testing V2 (2026-11-28): manual E2E — flows a person executes (manual or both), by certainty, and the manual population's cases
                    of those flows. Compact; every figure opens exactly its records (flows → Finn og forstå by identity, cases → Planlegg og klargjør). *@
-                @if (_ws?.Discovery is { } e2eDiscovery && TechnicalTestingDashboard.ManualE2E(e2eDiscovery.Candidates, slice.Cases, TechnicalTestingDashboard.Decisions(ov.MethodDecisions), CurrentScope, ov.Specifications.Select(x => x.Path)) is { } e2e
+                @* V4 (DEF-V4-01): from the complete manual E2E population (server filter), read with the overview — before, the figures used the
+                   specification-first window and, since Testoversikt reads the light workspace, were not shown at all on an ordinary visit. *@
+                @if (_manualE2E is { } e2eDiscovery && TechnicalTestingDashboard.ManualE2E(e2eDiscovery.Candidates, slice.Cases, TechnicalTestingDashboard.Decisions(ov.MethodDecisions), CurrentScope, ov.Specifications.Select(x => x.Path)) is { } e2e
                     && e2e.Any(f => f.Value > 0))
                 {
                     <section class="mto-e2e" aria-labelledby="mto-e2e-h" data-testid="mto-e2e">
@@ -1259,10 +1261,13 @@
             var settingsTask = api.DashboardSettingsAsync();
             var overviewTask = api.OverviewAsync(key);
             var scopeTask = ReadScopeAsync();
+            var e2eTask = ManualE2EAsync(api, key);
             var (overview, error) = await overviewTask;
             var (settings, _) = await settingsTask;
             await scopeTask;
+            var manualE2E = await e2eTask;
             if (generation != _overviewGeneration) return;
+            _manualE2E = manualE2E;
             // Technical Testing V2 (2026-11-28): the manual population — technical-only work is in Teknisk testoversikt (see O.ForManual).
             _overview = overview is null ? null : O.ForManual(overview); _overviewError = overview is null ? error ?? "Ukjent feil." : null;
             _dashboard = settings ?? new();
@@ -1270,6 +1275,18 @@
             if (overview is not null) await RestoreFollowAsync();
         }
         finally { if (generation == _overviewGeneration) _overviewLoading = false; }
+    }
+
+    private ScenarioDiscoveryResult? _manualE2E;
+
+    /// <summary>V4: the complete manual E2E population of the project's last discovery (the shown snapshot, else the newest); only a result of
+    /// this project, and only a complete one (a population filter, or an uncut result).</summary>
+    private async Task<ScenarioDiscoveryResult?> ManualE2EAsync(ITestPlanSuggestionsApiService api, string key)
+    {
+        var (snapshot, _) = ManualTestingWorkspace.ResolveSnapshot(ServiceProvider);
+        var (last, _) = await api.ManualE2EDiscoveryAsync(key, snapshot);
+        if (last is null && snapshot is not null) (last, _) = await api.ManualE2EDiscoveryAsync(key, null);
+        return last is { ProjectKey: var p } && p == key && (last.Population is not null || last.NotKept is null or 0) ? last : null;
     }
 
     /// <summary>The shared module and specification (the same choice Finn og forstå uses).</summary>

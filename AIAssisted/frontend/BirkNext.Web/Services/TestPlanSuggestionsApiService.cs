@@ -51,6 +51,11 @@ public interface ITestPlanSuggestionsApiService
     /// filter with the project's method choices, no window, <see cref="ScenarioDiscoveryResult.Population"/> set). Default: the ordinary window.</summary>
     Task<(ScenarioDiscoveryResult? Result, string? Error)> TechnicalDiscoveryAsync(string projectKey, Guid? snapshotId, CancellationToken ct = default) =>
         LastDiscoveryAsync(projectKey, snapshotId, null, ct);
+
+    /// <summary>V4 (2026-11-28): the COMPLETE manual E2E population of the last discovery (<c>focus=manual-e2e</c>, server filter, no window).
+    /// Default (hosts without it): nothing, so the page shows no figure rather than a figure of a cut population.</summary>
+    Task<(ScenarioDiscoveryResult? Result, string? Error)> ManualE2EDiscoveryAsync(string projectKey, Guid? snapshotId, CancellationToken ct = default) =>
+        Task.FromResult<(ScenarioDiscoveryResult?, string?)>((null, null));
     /// <summary>Server-side search among the scenarios the discovery did not send (GET discover/search): one page of matches and their total.</summary>
     Task<(ScenarioSearchPage? Page, string? Error)> SearchDiscoveryAsync(string projectKey, string? scope, string query, int skip, int take, ScenarioSearchFilter? filter = null, CancellationToken ct = default) =>
         Task.FromResult<(ScenarioSearchPage?, string?)>((null, NotAvailable));
@@ -220,6 +225,9 @@ public sealed class TestPlanSuggestionsApiService(HttpClient http, LastDiscovery
 
     public Task<(ScenarioDiscoveryResult?, string?)> TechnicalDiscoveryAsync(string projectKey, Guid? snapshotId, CancellationToken ct = default) =>
         LastAsync(projectKey, snapshotId, null, "technical", ct);
+
+    public Task<(ScenarioDiscoveryResult?, string?)> ManualE2EDiscoveryAsync(string projectKey, Guid? snapshotId, CancellationToken ct = default) =>
+        LastAsync(projectKey, snapshotId, null, "manual-e2e", ct);
 
     private async Task<(ScenarioDiscoveryResult?, string?)> LastAsync(string projectKey, Guid? snapshotId, string? scope, string? focus, CancellationToken ct)
     {

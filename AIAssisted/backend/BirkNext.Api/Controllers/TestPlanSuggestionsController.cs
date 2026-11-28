@@ -201,9 +201,13 @@ public sealed class TestPlanSuggestionsController(TestPlanSuggestionService serv
             // compact=true (2026-11-26): each user story and existing test once (ScenarioDiscoveryWire); the client expands it to the same result.
             // at most MaxCandidates; the rest is searched on the server (discover/search). focus=technical (Technical Testing V3, DEF-V3-01): the
             // COMPLETE technical population instead (a server-side filter with the project's Manuell/Teknisk/Begge choices, no limit, never a cut).
-            var sent = string.Equals(focus, "technical", StringComparison.Ordinal)
-                ? TestScenarioDiscoveryEngine.TechnicalPopulation(result, TestScenarioDiscoveryEngine.DecisionsByIdentity(await service.MethodDecisionsAsync(TestScenarioDiscoveryService.Key(projectKey), ct)))
-                : TestScenarioDiscoveryEngine.Window(result);
+            // focus=manual-e2e (V4): the complete manual E2E population (Testoversikt «Manuell E2E»), the same filter contract.
+            var sent = focus switch
+            {
+                "technical" => TestScenarioDiscoveryEngine.TechnicalPopulation(result, TestScenarioDiscoveryEngine.DecisionsByIdentity(await service.MethodDecisionsAsync(TestScenarioDiscoveryService.Key(projectKey), ct))),
+                "manual-e2e" => TestScenarioDiscoveryEngine.ManualE2EPopulation(result, TestScenarioDiscoveryEngine.DecisionsByIdentity(await service.MethodDecisionsAsync(TestScenarioDiscoveryService.Key(projectKey), ct))),
+                _ => TestScenarioDiscoveryEngine.Window(result),
+            };
             var body = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(compact ? ScenarioDiscoveryWire.Compact(sent) : sent, json.Value.JsonSerializerOptions);
             var etag = $"\"{Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(body))}\"";
             Response.Headers.ETag = etag;

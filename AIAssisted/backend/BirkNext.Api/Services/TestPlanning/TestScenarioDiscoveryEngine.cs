@@ -54,23 +54,40 @@ public static class TestScenarioDiscoveryEngine
     /// makes it technical, so the page — which classifies again with the choices it holds — never misses one; the page decides, the server only
     /// guarantees completeness. Only manual-by-source work without a technical choice is left out, and the result says how many (never silent).
     /// </summary>
-    public static ScenarioDiscoveryResult TechnicalPopulation(ScenarioDiscoveryResult result, IReadOnlyDictionary<string, ScenarioTestKind> decisionsByIdentity)
+    public static ScenarioDiscoveryResult TechnicalPopulation(ScenarioDiscoveryResult result, IReadOnlyDictionary<string, ScenarioTestKind> decisionsByIdentity) =>
+        Population(result, decisionsByIdentity, w => w.TechnicalDefault, TechnicalPopulationRule);
+
+    public const string ManualE2EPopulationRule = "manual-e2e-population-v1";
+
+    /// <summary>
+    /// V4 (2026-11-28) — the COMPLETE manual E2E population of a stored discovery (Testoversikt «Manuell E2E»): every candidate that is a manual
+    /// (or hybrid) end-to-end flow by its source or by the project's choice, with the same filter contract as <see cref="TechnicalPopulation"/>
+    /// (no window, stored order, exact <see cref="ScenarioDiscoveryResult.Population"/> figures). Before, the figures were computed from the
+    /// specification-first window, so on a large import E2E flows of other sources could be left out.
+    /// </summary>
+    public static ScenarioDiscoveryResult ManualE2EPopulation(ScenarioDiscoveryResult result, IReadOnlyDictionary<string, ScenarioTestKind> decisionsByIdentity) =>
+        Population(result, decisionsByIdentity, w => w.ManualDefault && w.E2E.IsE2E, ManualE2EPopulationRule);
+
+    /// <summary>A server-side population filter (never a cut): a candidate is included when <paramref name="member"/> holds for its classification
+    /// by source, or with the project's choice for its source identity (then counted in IncludedByChoice).</summary>
+    private static ScenarioDiscoveryResult Population(ScenarioDiscoveryResult result, IReadOnlyDictionary<string, ScenarioTestKind> decisionsByIdentity,
+        Func<TestWorkClassification, bool> member, string rule)
     {
         var byChoice = 0;
-        bool Technical(DiscoveredScenario c)
+        bool Included(DiscoveredScenario c)
         {
-            if (TestWorkClassifier.Classify(c).TechnicalDefault) return true;
+            if (member(TestWorkClassifier.Classify(c))) return true;
             if (c.SourceIdentity is not { Length: > 0 } id || !decisionsByIdentity.TryGetValue(id, out var kind)) return false;
-            if (!TestWorkClassifier.Classify(c, kind).TechnicalDefault) return false;
+            if (!member(TestWorkClassifier.Classify(c, kind))) return false;
             byChoice++;
             return true;
         }
-        var included = result.Candidates.Where(Technical).ToList();
+        var included = result.Candidates.Where(Included).ToList();
         return result with
         {
             Candidates = included,
             NotKept = null, NotKeptNeedsClarification = null, NotKeptFacets = null, NotKeptByCapability = null,
-            Population = new TechnicalPopulationFilter(TechnicalPopulationRule, result.Candidates.Count, included.Count, result.Candidates.Count - included.Count, byChoice),
+            Population = new TechnicalPopulationFilter(rule, result.Candidates.Count, included.Count, result.Candidates.Count - included.Count, byChoice),
         };
     }
 

@@ -57,8 +57,8 @@
             if (ProjectKey is { Length: > 0 } project && ServiceProvider.GetService(typeof(ITestPlanSuggestionsApiService)) is ITestPlanSuggestionsApiService api)
             {
                 var (snapshot, _) = ManualTestingWorkspace.ResolveSnapshot(ServiceProvider);
-                var (last, _) = await api.LastDiscoveryAsync(project, snapshot);
-                if (last is null && snapshot is not null) (last, _) = await api.LastDiscoveryAsync(project, null);
+                var (last, _) = await api.TechnicalDiscoveryAsync(project, snapshot); // V4: the complete technical population, never the manual window
+                if (last is null && snapshot is not null) (last, _) = await api.TechnicalDiscoveryAsync(project, null);
                 // Only this project's result (never another project's).
                 _result = last?.ProjectKey == project ? last : null;
                 if (_result is not null) _shares = P.TechnicalShares(_result.Candidates, P.Classify(_result.Candidates));

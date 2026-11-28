@@ -112,8 +112,8 @@
             _projectKey = ws.Facts.ProjectKey; _projectName = ws.Facts.ProjectName;
             if (_projectKey is not { } project || ServiceProvider.GetService(typeof(ITestPlanSuggestionsApiService)) is not ITestPlanSuggestionsApiService api) return;
             var (snapshot, _) = ManualTestingWorkspace.ResolveSnapshot(ServiceProvider);
-            var (last, _) = await api.LastDiscoveryAsync(project, snapshot);
-            if (last is null && snapshot is not null) (last, _) = await api.LastDiscoveryAsync(project, null);
+            var (last, _) = await api.TechnicalDiscoveryAsync(project, snapshot); // V4: the complete technical population, never the manual window
+            if (last is null && snapshot is not null) (last, _) = await api.TechnicalDiscoveryAsync(project, null);
             var (overview, error) = await api.OverviewAsync(project);
             if (overview is null) { _error = error is null ? null : "Testplanene kunne ikke leses: " + error; return; }
             var technical = D.TechnicalCases(overview.Cases, D.Classify(last?.ProjectKey == project ? last.Candidates : [], D.Decisions(overview.MethodDecisions)));

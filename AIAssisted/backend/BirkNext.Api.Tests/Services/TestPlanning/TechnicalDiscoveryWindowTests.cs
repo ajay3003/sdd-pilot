@@ -94,6 +94,26 @@ public sealed class TechnicalDiscoveryWindowTests
         ]).Should().Equal(new Dictionary<string, ScenarioTestKind> { ["tss-a"] = ScenarioTestKind.Manual });
     }
 
+    private static DiscoveredScenario GuideFlow(int i) => new()
+    {
+        CandidateId = $"flow-{i}", CapabilityId = TestScenarioDiscoveryEngine.SystemGuide, Type = ScenarioCandidateType.BusinessE2E,
+        Title = $"Flow {i}", SourceIdentity = $"tss-flow-{i}", CanonicalKey = $"guide:flow-{i}",
+        Steps = [new DiscoveredStep($"Start {i}", null)], ExpectedBehaviour = $"Outcome {i}", Evidence = [new CandidateEvidenceRef("source", $"{Spec}#flow-{i}")],
+    };
+
+    [Fact]
+    public void V4_the_manual_E2E_population_holds_every_manual_flow_wherever_it_is_stored()
+    {
+        // Specification first, then operations, then the flows: a 2,000 window (specification first) holds none of the flows.
+        var stored = Large(specs: 2500, operations: 10) with { Candidates = [.. Large(specs: 2500, operations: 10).Candidates, .. Enumerable.Range(0, 4).Select(GuideFlow)] };
+        TestWorkClassifier.Classify(GuideFlow(0)).Should().Match<TestWorkClassification>(w => w.ManualDefault && w.E2E.IsE2E, "fixture premise");
+        TestScenarioDiscoveryEngine.Window(stored).Candidates.Should().NotContain(c => c.CapabilityId == TestScenarioDiscoveryEngine.SystemGuide, "the defect: the window holds none");
+        var sent = TestScenarioDiscoveryEngine.ManualE2EPopulation(stored, new Dictionary<string, ScenarioTestKind>());
+        sent.Candidates.Select(c => c.CandidateId).Should().Equal(Enumerable.Range(0, 4).Select(i => $"flow-{i}"));
+        sent.Population.Should().Be(new TechnicalPopulationFilter(TestScenarioDiscoveryEngine.ManualE2EPopulationRule, 2514, 4, 2510, 0));
+        sent.NotKept.Should().BeNull();
+    }
+
     [Fact]
     public void A_result_within_the_window_is_sent_unchanged()
     {

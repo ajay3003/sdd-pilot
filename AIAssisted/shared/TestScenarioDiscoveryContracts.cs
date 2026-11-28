@@ -582,7 +582,8 @@ public sealed record ScenarioWorkQueueView
     public List<StoryTranslation> StoryTranslations { get; init; } = [];
 }
 
-/// <summary>Technical Testing V3 (DEF-V3-01): the server-side technical population filter applied to a stored discovery (see
-/// <c>TestScenarioDiscoveryEngine.TechnicalPopulation</c>). Stored = Included + ExcludedManual; IncludedByChoice = included only because of a
+/// <summary>Technical Testing V3 (DEF-V3-01): a server-side population filter applied to a stored discovery — the technical population
+/// (<c>TestScenarioDiscoveryEngine.TechnicalPopulation</c>, rule technical-population-v1) or, since V4, the manual E2E population (rule
+/// manual-e2e-population-v1). The name is kept for wire compatibility. Stored = Included + ExcludedManual; IncludedByChoice = included only because of a
 /// Teknisk/Begge choice.</summary>
 public sealed record TechnicalPopulationFilter(string Rule, int Stored, int Included, int ExcludedManual, int IncludedByChoice);
