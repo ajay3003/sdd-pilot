@@ -845,6 +845,8 @@
                                 @if (kindDecision is not null)
                                 {
                                     @($"Valgt av {kindDecision.By} {kindDecision.At.ToLocalTime():dd.MM.yyyy HH:mm} · forslaget var {S.KindLabel(active.Suggested).ToLowerInvariant()}.")
+                                    @* Technical Testing V3: a choice made in an earlier import of the same application, carried by exact source identity. *@
+                                    @if (kindDecision.InheritedFrom is not null) { <span data-testid="mtd-kind-inherited"> Valget er ført videre fra en tidligere import av samme applikasjon.</span> }
                                 }
                                 else
                                 {

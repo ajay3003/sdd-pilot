@@ -33,7 +33,9 @@ public sealed class StoryGroupingService(AppDbContext db, TimeProvider clock, IL
         Validate(projectKey, specificationPath);
         var path = NormalizePath(specificationPath);
         var row = await db.StoryGroupings.AsNoTracking().FirstOrDefaultAsync(r => r.ProjectKey == projectKey && r.SpecificationPath == path, ct);
-        return row is null ? new StoryGroupingDocument { ProjectKey = projectKey, SpecificationPath = path } : Read(row);
+        var doc = row is null ? new StoryGroupingDocument { ProjectKey = projectKey, SpecificationPath = path } : Read(row);
+        // Technical Testing V3: decisions of earlier imports of the same application, carried by exact source identity (read-time, never stored).
+        return await TestKindContinuityResolver.WithInheritedAsync(db, doc, projectKey, path, ct);
     }
 
     public async Task<StoryGroupingDocument> ApplyAsync(string projectKey, string specificationPath, StoryGroupingChangeRequest request, string actor, CancellationToken ct)
@@ -52,7 +54,8 @@ public sealed class StoryGroupingService(AppDbContext db, TimeProvider clock, IL
         var row = await db.StoryGroupings.FirstOrDefaultAsync(r => r.ProjectKey == projectKey && r.SpecificationPath == path, ct);
         var current = row is null ? new StoryGroupingDocument { ProjectKey = projectKey, SpecificationPath = path } : Read(row);
         // A retry of a change already stored (the answer was lost: timeout, network): answered with the stored document, never applied twice.
-        if (request.RequestId is { Length: > 0 } requestId && current.AppliedRequests.Contains(requestId, StringComparer.Ordinal)) return current;
+        if (request.RequestId is { Length: > 0 } requestId && current.AppliedRequests.Contains(requestId, StringComparer.Ordinal))
+            return await TestKindContinuityResolver.WithInheritedAsync(db, current, projectKey, path, ct);
         if (request.ExpectedRevision != current.Revision)
             throw new GroupingException(409, "stale-revision", "Grupperingen er endret av noen andre siden du åpnet den. Last inn på nytt; ingenting ble lagret.", current.Revision);
         StoryGroupingDocument next;
@@ -61,7 +64,7 @@ public sealed class StoryGroupingService(AppDbContext db, TimeProvider clock, IL
 
         if (request.RequestId is { Length: > 0 and <= 100 } applied)
             next = next with { AppliedRequests = [.. next.AppliedRequests.Append(applied).TakeLast(MaxRememberedRequests)] };
-        var json = JsonSerializer.Serialize(next, Json);
+        var json = JsonSerializer.Serialize(next with { InheritedTestKinds = [] }, Json); // carried decisions are computed, never stored
         if (row is null)
         {
             row = new StoryGroupingRecord { Id = Guid.NewGuid(), ProjectKey = projectKey, SpecificationPath = path };
@@ -74,7 +77,7 @@ public sealed class StoryGroupingService(AppDbContext db, TimeProvider clock, IL
             logger.LogInformation(e, "Story grouping save refused as stale for {Project}", projectKey);
             throw new GroupingException(409, "stale-revision", "Grupperingen ble lagret av noen andre samtidig. Last inn på nytt; ingenting ble lagret.");
         }
-        return next;
+        return await TestKindContinuityResolver.WithInheritedAsync(db, next, projectKey, path, ct);
     }
 
     private static StoryGroupingDocument Read(StoryGroupingRecord row) =>

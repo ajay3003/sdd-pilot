@@ -199,15 +199,34 @@ public sealed partial class TestPlanSuggestionService
         var identities = (discoveries?.Latest(key)?.Candidates ?? []).GroupBy(c => c.CandidateId, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.First().SourceIdentity, StringComparer.Ordinal);
         var list = new List<OverviewMethodDecision>();
+        var own = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal); // spec path → scenarios this import decided (also «back to the suggestion»)
         foreach (var row in await db.StoryGroupings.AsNoTracking().Where(r => r.ProjectKey == key).ToListAsync(ct))
         {
             StoryGroupingDocument? doc;
             try { doc = System.Text.Json.JsonSerializer.Deserialize<StoryGroupingDocument>(row.ContentJson, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)); }
             catch (System.Text.Json.JsonException) { continue; }
-            foreach (var d in (doc?.TestKinds ?? []).GroupBy(k => k.ScenarioId, StringComparer.Ordinal).Select(g => g.Last()).Where(d => d.Kind is not null))
+            var latest = (doc?.TestKinds ?? []).GroupBy(k => k.ScenarioId, StringComparer.Ordinal).Select(g => g.Last()).ToList();
+            own[row.SpecificationPath] = [.. latest.Select(d => d.ScenarioId)];
+            foreach (var d in latest.Where(d => d.Kind is not null))
                 list.Add(new(row.SpecificationPath, d.ScenarioId, identities.TryGetValue(d.ScenarioId, out var id) && id.Length > 0 ? id : null, d.Kind!.Value, d.By, d.At));
         }
+        // Technical Testing V3: decisions of earlier imports of the same application, carried by exact source identity (TestKindContinuityResolver),
+        // unless this import decided the scenario itself. Both workspaces read this list, so a carried choice places the work in the same population.
+        foreach (var path in await EarlierDecisionPathsAsync(key, ct))
+            foreach (var c in await TestKindContinuityResolver.ResolveAsync(db, key, path, ct))
+                if (c.State == TestKindContinuity.Carried && c.ScenarioId is { } sid && !(own.TryGetValue(path, out var decided) && decided.Contains(sid)))
+                    list.Add(new(path, sid, c.SourceIdentity, c.Kind, c.By, c.At));
         return list;
+    }
+
+    /// <summary>Specification paths with decision documents in OTHER imports of this import's application (cheap: no JSON is read).</summary>
+    private async Task<List<string>> EarlierDecisionPathsAsync(string key, CancellationToken ct)
+    {
+        var application = await db.ScenarioDiscoveryResults.AsNoTracking().Where(r => r.ProjectKey == key && r.ApplicationKey != null)
+            .OrderByDescending(r => r.DiscoveredAt).Select(r => r.ApplicationKey).FirstOrDefaultAsync(ct);
+        if (string.IsNullOrEmpty(application)) return [];
+        var others = await db.ScenarioDiscoveryResults.AsNoTracking().Where(r => r.ApplicationKey == application && r.ProjectKey != key).Select(r => r.ProjectKey).Distinct().ToListAsync(ct);
+        return others.Count == 0 ? [] : await db.StoryGroupings.AsNoTracking().Where(r => others.Contains(r.ProjectKey)).Select(r => r.SpecificationPath).Distinct().ToListAsync(ct);
     }
 
     private static PlanExecutionCounts ExecutionCounts(TestPlanDraft plan, IReadOnlyDictionary<(Guid, string), string> latest)
