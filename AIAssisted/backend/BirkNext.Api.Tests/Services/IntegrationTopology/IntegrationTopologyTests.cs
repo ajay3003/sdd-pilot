@@ -238,7 +238,7 @@ public sealed class IntegrationTopologyTests : IAsyncLifetime
     [Fact]
     public void GenericTopology_KnowsNoDomainOrProjectNames()
     {
-        var root = AppContext.BaseDirectory;
+        var root = BirkNext.Api.Tests.Infrastructure.SourceTree.Ai("backend"); // V4 R2: the source tree, whatever the build output path
         while (!Directory.Exists(Path.Combine(root, "BirkNext.Api"))) root = Path.GetDirectoryName(root)!;
         var files = Directory.EnumerateFiles(Path.Combine(root, "BirkNext.Api", "Services", "IntegrationTopology"), "*.cs")
             .Append(Path.GetFullPath(Path.Combine(root, "..", "shared", "IntegrationTopologyContracts.cs"))).Append(Path.Combine(root, "BirkNext.Api", "Controllers", "IntegrationTopologyController.cs")).ToList();

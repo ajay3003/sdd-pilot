@@ -654,7 +654,7 @@ public sealed class TestPackSourceRoleTests
 
     private static string? Testdata(string name)
     {
-        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        for (var dir = new DirectoryInfo(BirkNext.Api.Tests.Infrastructure.SourceTree.SearchStart); dir is not null; dir = dir.Parent)
             if (File.Exists(Path.Combine(dir.FullName, "testdata", name))) return Path.Combine(dir.FullName, "testdata", name);
         return null;
     }

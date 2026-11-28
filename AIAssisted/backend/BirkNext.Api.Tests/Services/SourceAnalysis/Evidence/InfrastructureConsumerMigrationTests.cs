@@ -201,7 +201,7 @@ public sealed class InfrastructureConsumerMigrationTests
     [Fact]
     public void No_consumer_parses_terraform_outside_source_analysis()
     {
-        var api = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../BirkNext.Api"));
+        var api = Path.GetFullPath(Path.Combine(BirkNext.Api.Tests.Infrastructure.SourceTree.SearchStart, "../../../../BirkNext.Api"));
         var allowed = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             ["Services/Integrations/SourceEvidence/IqrSourceArchiveReader.cs"] = "archive intake: keeps .tf/.tfvars in memory for Source Analysis, skips .tfstate",

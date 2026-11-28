@@ -112,7 +112,7 @@ public sealed class AltinnEndpointResolutionTests
     [Fact]
     public void AltinnHostnames_LiveOnlyInTheCentralEndpointDefaults_AndNeverInSkolenaervaerCode()
     {
-        var root = AppContext.BaseDirectory;
+        var root = BirkNext.Api.Tests.Infrastructure.SourceTree.Ai("backend"); // V4 R2: the source tree, whatever the build output path
         while (!Directory.Exists(Path.Combine(root, "BirkNext.Api"))) root = Path.GetDirectoryName(root)!;
         var api = Path.Combine(root, "BirkNext.Api");
         var sources = Directory.EnumerateFiles(api, "*.cs", SearchOption.AllDirectories)

@@ -174,7 +174,7 @@ public sealed class IntegrationContractDiscoveryTests
 
         // The receiving service validates inbound reports with the relaxed m2lb copy (named by its message type's code); the unmodified
         // published copy beside it is only packaged and named by a test. A receipt schema is also validated, so the m2lb copy is a candidate.
-        var receiver = Run(System.IO.Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "testdata", "Meldingsutvekslermottak.zip"));
+        var receiver = Run(System.IO.Path.Combine(BirkNext.Api.Tests.Infrastructure.SourceTree.SearchStart, "..", "..", "..", "..", "..", "testdata", "Meldingsutvekslermottak.zip"));
         if (receiver is not null)
         {
             receiver.Consumer.State.Should().Be(IntegrationContractCandidateState.Candidate);

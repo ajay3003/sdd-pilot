@@ -34,7 +34,7 @@ public sealed class PipelineReviewTests
     [Fact]
     public void Repository_CI_pipeline_remains_readable_by_Source_Analysis_and_Pipeline_Review()
     {
-        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        var root = new DirectoryInfo(BirkNext.Api.Tests.Infrastructure.SourceTree.SearchStart);
         while (root is not null && !File.Exists(Path.Combine(root.FullName, "azure-pipelines.yml"))) root = root.Parent;
         root.Should().NotBeNull("the test runs from a repository build output directory");
 
@@ -83,7 +83,7 @@ public sealed class PipelineReviewTests
     [Fact]
     public void The_review_never_parses_YAML_or_reads_source_files()
     {
-        var dir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../BirkNext.Api/Services/PipelineReview"));
+        var dir = Path.GetFullPath(Path.Combine(BirkNext.Api.Tests.Infrastructure.SourceTree.SearchStart, "../../../../BirkNext.Api/Services/PipelineReview"));
         foreach (var file in Directory.GetFiles(dir, "*.cs"))
             Regex.IsMatch(File.ReadAllText(file), @"\bMiniYaml\b|\bYamlNode\b|\bHclReader\b|ZipArchive|IqrSourceArchiveReader|File\.Read|\bEvidenceFile\b")
                 .Should().BeFalse($"{Path.GetFileName(file)} must consume normalized Source Analysis evidence only");

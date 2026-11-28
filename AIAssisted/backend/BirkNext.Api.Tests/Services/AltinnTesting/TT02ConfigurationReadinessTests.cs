@@ -25,7 +25,7 @@ public sealed class TT02ConfigurationReadinessTests
     /// <summary>The backend's committed appsettings.json, bound exactly as the API binds it.</summary>
     private static AltinnTestingOptions CommittedOptions()
     {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        var directory = new DirectoryInfo(BirkNext.Api.Tests.Infrastructure.SourceTree.SearchStart);
         while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "BirkNext.Api", "appsettings.json"))) directory = directory.Parent;
         directory.Should().NotBeNull("the backend folder holds BirkNext.Api/appsettings.json");
         var configuration = new ConfigurationBuilder().AddJsonFile(Path.Combine(directory!.FullName, "BirkNext.Api", "appsettings.json")).Build();

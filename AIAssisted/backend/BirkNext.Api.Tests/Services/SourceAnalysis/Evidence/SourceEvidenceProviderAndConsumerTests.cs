@@ -160,7 +160,7 @@ public sealed class SourceEvidenceProviderAndConsumerTests
     [Fact]
     public void Evidence_domain_production_code_has_no_project_specific_branches()
     {
-        var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../BirkNext.Api/Services/SourceAnalysis"));
+        var root = Path.GetFullPath(Path.Combine(BirkNext.Api.Tests.Infrastructure.SourceTree.SearchStart, "../../../../BirkNext.Api/Services/SourceAnalysis"));
         var files = Directory.GetFiles(Path.Combine(root, "Evidence"), "*.cs").Append(Path.Combine(root, "SourceEvidenceQueries.cs")).ToList();
         files.Should().NotBeEmpty();
         foreach (var file in files)

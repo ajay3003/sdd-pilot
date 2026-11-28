@@ -260,7 +260,7 @@ public sealed class ContractEvolutionTests
     [Fact]
     public void GenericEngine_KnowsNoProjectDomainOrIntegrationNames()
     {
-        var root = AppContext.BaseDirectory;
+        var root = BirkNext.Api.Tests.Infrastructure.SourceTree.Ai("backend"); // V4 R2: the source tree, whatever the build output path
         while (!Directory.Exists(Path.Combine(root, "BirkNext.Api"))) root = Path.GetDirectoryName(root)!;
         var files = Directory.EnumerateFiles(Path.Combine(root, "BirkNext.Api", "Services", "ContractEvolution"), "*.cs")
             .Append(Path.GetFullPath(Path.Combine(root, "..", "shared", "ContractEvolutionContracts.cs"))).ToList();

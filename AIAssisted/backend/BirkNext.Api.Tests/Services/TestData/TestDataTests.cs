@@ -246,7 +246,7 @@ public sealed class TestDataTests
     [Fact]
     public void GenericTestData_KnowsNoDomainProjectOrPersonCentricModel()
     {
-        var root = AppContext.BaseDirectory;
+        var root = BirkNext.Api.Tests.Infrastructure.SourceTree.Ai("backend"); // V4 R2: the source tree, whatever the build output path
         while (!Directory.Exists(Path.Combine(root, "BirkNext.Api"))) root = Path.GetDirectoryName(root)!;
         var files = Directory.EnumerateFiles(Path.Combine(root, "BirkNext.Api", "Services", "TestData"), "*.cs")
             .Append(Path.GetFullPath(Path.Combine(root, "..", "shared", "TestDataContracts.cs"))).Append(Path.Combine(root, "BirkNext.Api", "Controllers", "TestDataController.cs")).ToList();

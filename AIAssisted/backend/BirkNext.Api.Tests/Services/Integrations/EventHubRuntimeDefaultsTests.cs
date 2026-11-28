@@ -255,7 +255,7 @@ public sealed class EventHubRuntimeDefaultsTests
     [Fact]
     public void TheEvidenceAdaptersNeverWrite()
     {
-        var root = AppContext.BaseDirectory;
+        var root = BirkNext.Api.Tests.Infrastructure.SourceTree.Ai("backend"); // V4 R2: the source tree, whatever the build output path
         while (!Directory.Exists(Path.Combine(root, "BirkNext.Api"))) root = Path.GetDirectoryName(root)!;
         // Code only: doc comments may name the SDK types being avoided.
         var source = string.Join('\n', File.ReadAllLines(Path.Combine(root, "BirkNext.Api", "Services", "Integrations", "AzureIntegrationEvidence.cs")).Where(l => !l.TrimStart().StartsWith("//")));

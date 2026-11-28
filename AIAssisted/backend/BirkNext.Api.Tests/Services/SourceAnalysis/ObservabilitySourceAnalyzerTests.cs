@@ -445,7 +445,7 @@ public sealed class ObservabilitySourceAnalyzerTests
     [Fact]
     public void ProductionRulesContainNoProjectNameSpecialCases()
     {
-        var dir = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "BirkNext.Api", "Services", "SourceAnalysis", "Observability");
+        var dir = Path.Combine(BirkNext.Api.Tests.Infrastructure.SourceTree.SearchStart, "..", "..", "..", "..", "BirkNext.Api", "Services", "SourceAnalysis", "Observability");
         var files = Directory.GetFiles(dir, "*.cs");
         files.Should().NotBeEmpty();
         foreach (var f in files)

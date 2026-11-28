@@ -18,7 +18,7 @@ public sealed class OpenApiConfigurationEvidenceTests
     /// <summary>The read-only fixture's text, or null where it is not on disk. Its hash is pinned: a changed fixture fails instead of drifting.</summary>
     internal static string? Fixture()
     {
-        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+        for (var directory = new DirectoryInfo(BirkNext.Api.Tests.Infrastructure.SourceTree.SearchStart); directory is not null; directory = directory.Parent)
         {
             var path = Path.Combine(directory.FullName, "testdata", "skolenaervaer.json");
             if (!File.Exists(path)) path = Path.Combine(directory.FullName, "AIAssisted", "testdata", "skolenaervaer.json");
@@ -150,7 +150,7 @@ public sealed class OpenApiConfigurationEvidenceTests
     [Fact]
     public void Configuration_evidence_code_has_no_network_access()
     {
-        var api = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "BirkNext.Api");
+        var api = Path.Combine(BirkNext.Api.Tests.Infrastructure.SourceTree.SearchStart, "..", "..", "..", "..", "BirkNext.Api");
         if (!Directory.Exists(api)) return;
         foreach (var file in new[] { "Services/SourceAnalysis/Evidence/OpenApiConfigurationReader.cs", "Services/SourceAnalysis/Evidence/SourceConfigurationValueCollector.cs",
             "Services/SourceAnalysis/SourceConfigurationGuidance.cs" })

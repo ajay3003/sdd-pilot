@@ -24,7 +24,7 @@ public sealed class BuildIdentityTests
 
     private static string PropsVersion()
     {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        var dir = new DirectoryInfo(BirkNext.Api.Tests.Infrastructure.SourceTree.SearchStart);
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "versioning", "BirkNext.Version.props"))) dir = dir.Parent;
         dir.Should().NotBeNull("the tests run inside the AIAssisted tree");
         return Regex.Match(File.ReadAllText(Path.Combine(dir!.FullName, "versioning", "BirkNext.Version.props")), "<BirkNextApplicationVersion>([^<]+)</BirkNextApplicationVersion>").Groups[1].Value;
