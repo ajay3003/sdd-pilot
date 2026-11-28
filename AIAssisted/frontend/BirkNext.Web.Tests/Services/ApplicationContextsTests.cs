@@ -45,6 +45,35 @@ public sealed class ApplicationContextsTests
     }
 
     [Fact]
+    public void DEF_V4_02_a_new_version_of_the_same_package_stays_shown_after_its_import_once_the_setup_classifies_it()
+    {
+        // «Ny versjon av eksisterende applikasjon»: two imports of the same package, both classified as the primary application source.
+        var v1 = Record("Eridanus", 1, Guid.NewGuid());
+        var v2 = Record("Eridanus", 5, Guid.NewGuid());
+        v2.ImportId = "import-eridanus-v2";
+        var lifecycle = new SddLifecycleState { ProjectImports = [v1, v2], CurrentProjectImportId = v2.ImportId };
+        ApplicationContexts.Ensure(lifecycle, DateTimeOffset.UtcNow);
+        var applicationId = lifecycle.Applications.Single().Id;
+        var setup = Setup((v1, 1, 0), (v2, 1, 0));
+
+        ApplicationContexts.Primary(ApplicationContexts.Packages(lifecycle, applicationId, setup))!.ImportId.Should().Be(v2.ImportId, "the newest version stands for the package");
+        ApplicationContexts.DocumentImport(lifecycle, applicationId, setup, v2.ImportId).Should().Be(v2.ImportId, "the import just made current is never replaced by the older version");
+        // Before the setup has classified the new snapshot (the race that made the defect order-dependent) the result is the same.
+        ApplicationContexts.DocumentImport(lifecycle, applicationId, Setup((v1, 1, 0)), v2.ImportId).Should().Be(v2.ImportId);
+    }
+
+    [Fact]
+    public void DEF_V4_02_different_packages_without_an_anchor_still_keep_the_first_package_as_primary()
+    {
+        var first = Record("Alpha", 1, Guid.NewGuid());
+        var later = Record("Beta", 5, Guid.NewGuid());
+        var lifecycle = new SddLifecycleState { ProjectImports = [first, later], CurrentProjectImportId = later.ImportId };
+        ApplicationContexts.Ensure(lifecycle, DateTimeOffset.UtcNow);
+        var setup = Setup((first, 2, 0), (later, 2, 0));
+        ApplicationContexts.Primary(ApplicationContexts.Packages(lifecycle, lifecycle.Applications.Single().Id, setup))!.ImportId.Should().Be(first.ImportId, "unchanged rule for distinct packages");
+    }
+
+    [Fact]
     public void MuNextToM2lb_IsARelatedSource_TheApplicationKeepsM2lbAsPrimary_InAnyOrder()
     {
         foreach (var muFirst in new[] { true, false })

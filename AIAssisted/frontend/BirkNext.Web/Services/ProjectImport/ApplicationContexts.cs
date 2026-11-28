@@ -303,7 +303,13 @@ public static class ApplicationContexts
         var anchors = packages.Select(p => FamilyOf(p.DisplayName)).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (application is { NameBasis: ManualBasis, Name.Length: > 0 } manual) anchors.Add(manual.Name);
         return sources.Where(p => anchors.Contains(p.DisplayName)).OrderByDescending(p => p.Record.ImportedAt).ThenBy(p => p.ImportId, StringComparer.Ordinal).FirstOrDefault()
-            ?? sources.OrderBy(p => p.Record.ImportedAt).ThenBy(p => p.ImportId, StringComparer.Ordinal).First();
+            // DEF-V4-02 (V4 round 2, 2026-11-28): without an anchor, the application's first package is its primary — but two imports of the SAME
+            // package (same name: «Ny versjon av eksisterende applikasjon») are versions, not two applications: the newest version stands for the
+            // package. Before, the oldest import won, so once the source setup had classified a new version, SettleDocuments switched the workspace
+            // back to the previous version right after its import (seen as TECH-B12 staying on v1).
+            ?? sources.GroupBy(p => p.DisplayName, StringComparer.OrdinalIgnoreCase)
+                .OrderBy(g => g.Min(p => p.Record.ImportedAt)).ThenBy(g => g.Select(p => p.ImportId).Order(StringComparer.Ordinal).First(), StringComparer.Ordinal).First()
+                .OrderByDescending(p => p.Record.ImportedAt).ThenBy(p => p.ImportId, StringComparer.Ordinal).First();
     }
 
     /// <summary>
