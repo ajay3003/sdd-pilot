@@ -224,3 +224,35 @@ Deklarerte reiser er **bekreftet teknisk E2E** i den felles regelmotoren. Det fi
 - Testplaner
 
 Diagnostikk, topologi, suiter og IQR er uendret.
+
+## 9. V3 (2026-11-28): metodevalg over importer og fullstendig teknisk populasjon
+
+### 9.1 Metodevalg følger samme applikasjon over importer
+
+Manuell/Teknisk/Begge lagres som før per import og spesifikasjonsdokument (`StoryGroupingDocument.TestKinds`, nøkkel = kandidat-ID). Kandidat-ID-er gjelder bare én import. En nyere import fikk derfor ingen valg.
+
+`TestKindContinuityResolver` leser valg fra tidligere importer når dokumentet leses. Ingenting lagres, migreres eller skrives tilbake, og databaseskjemaet er uendret.
+
+- Bare samme applikasjon (`ApplicationKey` fra den lagrede discovery-en), bare eldre importer og bare samme spesifikasjonssti.
+- Kobling skjer på kildeidentitet (`SourceIdentity`, eventuelt `FormerIdentities`), aldri på tittel, filnavn eller US/FR-nummer.
+- Tilstander: `Carried`, `NotInThisImport`, `Ambiguous` og `IdentityUnknown`. Bare `Carried` brukes. De andre vises som historikk.
+- Det nyeste valget per identitet vinner. «Tilbake til forslaget» i en tidligere import avslutter kjeden. Et valg i den gjeldende importen, også «tilbake til forslaget», vinner alltid.
+- Både Finn og forstå og oversikten (`MethodDecisions`) leser den samme listen.
+
+### 9.2 Fullstendig teknisk populasjon (DEF-V3-01)
+
+Klientvinduet på 2 000 kandidater (spesifikasjon først) sendte bare 196 av 457 kontraktoperasjoner for M2LB. Det er ikke nok å endre rekkefølgen innenfor et fast vindu. Et spesifikasjonsscenario med valget Teknisk/Begge, eller et som må klassifiseres, kan fortsatt falle utenfor.
+
+`discover/last?focus=technical` er derfor et filter på serveren, ikke et vindu (`TestScenarioDiscoveryEngine.TechnicalPopulation`):
+
+- Alle lagrede kandidater, i lagret rekkefølge og uten tak, der klassifiseringen er teknisk ut fra kilden (`TechnicalDefault` uten valg) **eller** med prosjektets valg for kildeidentiteten (`DecisionsByIdentity`, samme tolkning som sidene).
+- En teknisk kilde som er valgt som Manuell, sendes likevel. Siden klassifiserer på nytt med valgene den har, så ingen kandidat mangler. Det er siden som avgjør, mens serveren garanterer at grunnlaget er fullstendig.
+- Svaret har `Population` (`technical-population-v1`): `Stored = Included + ExcludedManual` og `IncludedByChoice`. Det har ingen `NotKept`.
+- Teknisk testoversikt viser «Teknisk grunnlag: N av M forslag» (`ttd-population`). Hvis et svar likevel er avkuttet (en eldre server), er tallene merket som ufullstendige (`ttd-partial`). Det gjelder uansett hvilken kilde som ble kuttet.
+- ETag er en hash av svaret. Et nytt valg endrer svaret og dermed ETag, så klienten får ikke et gammelt 304-svar.
+
+Manuell testings vindu (spesifikasjon først) er uendret. Kandidater utenfor vinduet finnes gjennom søk på serveren som før.
+
+### 9.3 Scenariooverskrifter i prosa (DEF-V3-02)
+
+Regelen for scenariooverskrift (`SpecExplorerService.BddScenarioRe`) krever nå hele ordet «Scenario». En prosasetning som «Scenarios 1 and 2 are replaced by: **Given** …» er ikke lenger et scenario. Nummererte Gitt/Når/Så-punkter og ekte overskrifter tolkes som før.

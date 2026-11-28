@@ -169,3 +169,28 @@ Dette mangler før GO:
 2. T14: metodevalg følger ikke en ny import.
 3. Teknisk «Planlegg og klargjør» er den felles editoren (manual-testing/plan) med tekniske felt. Det finnes ingen egen teknisk side.
 4. Ekte M2LB-import i isolert vert.
+
+## 7. V3 (2026-11-28): importkontinuitet, fullstendig teknisk populasjon og ekte M2LB
+
+Fullstendige resultater står i `birknext-technical-testing-v3-verification-2026-11-28.md`.
+
+### 7.1 Endringer
+- `TestKindContinuityResolver` (ny) leser Manuell/Teknisk/Begge fra eldre importer av samme applikasjon og kobler på kildeidentitet. Det skjer bare ved lesing, uten lagring eller migrering.
+  - `StoryGroupingService` og `MethodDecisionsAsync` bruker resolveren.
+  - Finn og forstå viser «Valget er ført videre fra en tidligere import» (`mtd-kind-inherited`).
+- DEF-V3-01: `TestScenarioDiscoveryEngine.TechnicalPopulation` og `DecisionsByIdentity`. `discover/last?focus=technical` gir hele den tekniske populasjonen med `Population`-tall.
+  - Teknisk testoversikt og Finn og analyser bruker den (`TechnicalDiscoveryAsync`).
+  - Dashbordet viser `ttd-population` og, hvis et svar er avkuttet, `ttd-partial`.
+- DEF-V3-02: scenario-overskrift krever hele ordet «Scenario» (`SpecExplorerService`).
+- Nettleser:
+  - `TechnicalTestingFixture` og `TechnicalTestingBrowserJourneys` (TECH-B01–B12).
+  - `M2lbTechnicalImportJourney` (ekte arkiv, identifisert med SHA-256, tidsmåling per API-kall).
+  - `B23NavigationDiagnostics`.
+
+### 7.2 Ikke endret
+- Databaseskjemaet og lagrede valg.
+- Manuell testings vindu.
+- Navigasjonskomponentene (B23, se verifikasjonsdokumentet avsnitt 8).
+
+### 7.3 Status
+NO-GO. Se verifikasjonsdokumentet avsnitt 13.
