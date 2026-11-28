@@ -2,6 +2,12 @@
 
 Status: **NO-GO**. Se avsnitt 13.
 
+> **Oppdatert i V4:** se `birknext-v4-reliability-verification-2026-11-28.md`.
+> - Manuell E2E har nå en fullstendig populasjon (DEF-V4-01).
+> - E2E-tallet som het «13 bekreftede flyter», er 13 scenarioer i 4 av i alt 14 logiske flyter.
+> - Hele frontendsuiten og hele backendsuiten er kjørt.
+> - DEF-V4-02 er åpen.
+
 Alle resultater i dette dokumentet er kjørt på nytt i denne økten. Resultater fra tidligere økter er ikke gjenbrukt som bevis.
 
 ## 1. Git-utgangspunkt
