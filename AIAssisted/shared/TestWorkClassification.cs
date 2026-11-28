@@ -188,6 +188,31 @@ public static class E2ERules
 }
 
 /// <summary>Work classification, version <see cref="RuleVersion"/>, on top of <see cref="E2ERules"/> and <see cref="ScenarioOwnership"/>.</summary>
+/// <summary>
+/// V4 (2026-11-28) — the LOGICAL end-to-end flow a scenario belongs to, read from its stable source key (never its title): the scenarios of one
+/// test-pack journey (<c>journey:{pack}:{journey}:{scenario}</c>) are one flow; any other scenario (a guide scenario, a declared journey, a documented
+/// end-to-end test, a specification scenario) is a flow of its own. One flow may have several scenarios, several execution methods and several cases —
+/// those are separate figures and are never added together as if they were flows. Read-time only; no identity is stored or migrated.
+/// </summary>
+public static class E2EFlows
+{
+    public const string RuleVersion = "e2e-flows/1";
+
+    public static string KeyOf(DiscoveredScenario c)
+    {
+        if (c.CanonicalKey is { } key && key.StartsWith("journey:", StringComparison.Ordinal))
+        {
+            var parts = key["journey:".Length..].Split(':');
+            if (parts.Length >= 3) return $"journey:{parts[0]}:{parts[1]}";
+            return key;
+        }
+        return c.CanonicalKey is { Length: > 0 } own ? own : c.SourceIdentity is { Length: > 0 } id ? id : "#" + c.CandidateId;
+    }
+
+    /// <summary>Distinct logical flows of the given scenarios.</summary>
+    public static int Count(IEnumerable<DiscoveredScenario> scenarios) => scenarios.Select(KeyOf).Distinct(StringComparer.Ordinal).Count();
+}
+
 public static class TestWorkClassifier
 {
     public const string RuleVersion = "test-work/2";

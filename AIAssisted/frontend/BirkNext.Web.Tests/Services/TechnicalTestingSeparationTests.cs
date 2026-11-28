@@ -208,7 +208,11 @@ public sealed class TechnicalTestingSeparationTests : BunitContext
         Ids(d.Find(D.Integration)!).Should().Equal(["testi"]);
         Ids(d.Find(D.Automated)!).Should().Equal(["gql"], "a test that names the scenario; a shared requirement is not a link");
         Ids(d.Find(D.Clarify)!).Should().Equal(["unknown"]);
-        d.Discovered.Concat(d.Prepared).Concat(d.Execution).Should().OnlyContain(f => f.Value == f.Candidates.Count + f.Cases.Count);
+        d.Discovered.Concat(d.Prepared).Concat(d.Execution).Where(f => f.Key != D.E2EFlowsKey).Should().OnlyContain(f => f.Value == f.Candidates.Count + f.Cases.Count);
+        // V4: the logical-flow figure counts distinct flows (E2EFlows) and opens every scenario of them.
+        var flows = d.Find(D.E2EFlowsKey)!;
+        flows.Value.Should().Be(flows.Candidates.Select(w => E2EFlows.KeyOf(w.Candidate)).Distinct().Count());
+        Ids(flows).Should().BeEquivalentTo([.. Ids(d.Find(D.E2EConfirmed)!), .. Ids(d.Find(D.E2ECandidate)!)], "the flows' scenarios are exactly the E2E scenarios");
 
         IReadOnlyList<string> Cs(string key) => [.. d.Find(key)!.Cases.Select(c => c.CaseId).Order(StringComparer.Ordinal)];
         Cs(D.Prepared).Should().Equal(["c-ac-tech", "c-jr", "c-rest"], "«Manuell» and unclassified manual work are never technical");
@@ -322,7 +326,7 @@ public sealed class TechnicalTestingSeparationTests : BunitContext
     {
         Api();
         var cut = Render<TechnicalDashboard>(p => p.Add(x => x.ProjectKey, "m2lb"));
-        cut.WaitForAssertion(() => cut.FindAll("[data-testid=ttd-kpi]").Should().HaveCount(16));
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=ttd-kpi]").Should().HaveCount(17)); // V4: + logical E2E flows
         cut.FindAll("[data-testid=ttd-group]").Select(g => g.GetAttribute("data-group")).Should().Equal("found", "prepared", "execution");
         var kpis = cut.FindAll("[data-testid=ttd-kpi]").ToDictionary(k => k.GetAttribute("data-key")!, k => k);
         kpis[D.E2EConfirmed].GetAttribute("data-value").Should().Be("2");
@@ -354,7 +358,7 @@ public sealed class TechnicalTestingSeparationTests : BunitContext
     {
         Api(population: new("technical-population-v1", 2261, 569, 1692, 0));
         var cut = Render<TechnicalDashboard>(p => p.Add(x => x.ProjectKey, "m2lb"));
-        cut.WaitForAssertion(() => cut.FindAll("[data-testid=ttd-kpi]").Should().HaveCount(16));
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=ttd-kpi]").Should().HaveCount(17)); // V4: + logical E2E flows
         cut.FindAll("[data-testid=ttd-partial]").Should().BeEmpty();
         var pop = cut.Find("[data-testid=ttd-population]");
         (pop.GetAttribute("data-stored"), pop.GetAttribute("data-included"), pop.GetAttribute("data-excluded")).Should().Be(("2261", "569", "1692"));

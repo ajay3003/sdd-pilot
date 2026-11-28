@@ -12,11 +12,11 @@ namespace BirkNext.Web.Services;
 /// </summary>
 public static class TechnicalTestingDashboard
 {
-    public const string E2E = "e2e", E2EConfirmed = "e2e-confirmed", E2ECandidate = "e2e-candidate", Api = "api", GraphQl = "graphql", Integration = "integration",
+    public const string E2E = "e2e", E2EFlowsKey = "e2e-flows", E2EConfirmed = "e2e-confirmed", E2ECandidate = "e2e-candidate", Api = "api", GraphQl = "graphql", Integration = "integration",
         Clarify = "clarify", Automated = "automated", Deviation = "deviation";
     public const string Prepared = "prepared", Ready = "ready", Approved = "approved", SourceAffected = "source";
     public const string Executed = "executed", Passed = "passed", Failed = "failed", Blocked = "blocked";
-    public const string ManualE2EConfirmed = "m-e2e-confirmed", ManualE2ECandidate = "m-e2e-candidate", ManualE2ECases = "m-e2e-cases", ManualE2EReady = "m-e2e-ready",
+    public const string ManualE2EFlows = "m-e2e-flows", ManualE2EConfirmed = "m-e2e-confirmed", ManualE2ECandidate = "m-e2e-candidate", ManualE2ECases = "m-e2e-cases", ManualE2EReady = "m-e2e-ready",
         ManualE2EMissing = "m-e2e-missing", ManualE2ESource = "m-e2e-source";
 
     /// <param name="Paths">The source files the candidate's evidence names (its specification, contract, test document …).</param>
@@ -142,10 +142,13 @@ public static class TechnicalTestingDashboard
             var list = technical.Where(match).ToList();
             return new(key, label, list.Count, detail, list, []);
         }
+        // V4: logical flows and scenarios are different figures — one flow (a test-pack journey) can have several scenarios (E2EFlows).
+        var e2eWork = technical.Where(w => w.Classification.E2E.Status is E2EStatus.Confirmed or E2EStatus.Candidate).ToList();
         var discovered = new List<Figure>
         {
-            C(E2EConfirmed, "Bekreftede tekniske E2E-flyter", "startpunkt, flere systemer, utfall og kilde", w => w.Classification.E2E.Status == E2EStatus.Confirmed),
-            C(E2ECandidate, "E2E-kandidater", "erklært eller antydet – må vurderes", w => w.Classification.E2E.Status == E2EStatus.Candidate),
+            Flows(E2EFlowsKey, "Logiske tekniske E2E-flyter", e2eWork),
+            C(E2EConfirmed, "Bekreftede tekniske E2E-scenarioer", "startpunkt, flere systemer, utfall og kilde", w => w.Classification.E2E.Status == E2EStatus.Confirmed),
+            C(E2ECandidate, "E2E-kandidater (scenarioer)", "erklært eller antydet – må vurderes", w => w.Classification.E2E.Status == E2EStatus.Candidate),
             C(Api, "REST/API", "operasjoner i API-kontrakter", w => w.Classification.Category == TestWorkCategory.TechnicalApi),
             C(GraphQl, "GraphQL", "operasjoner i GraphQL-skjema", w => w.Classification.Category == TestWorkCategory.TechnicalGraphQl),
             C(Integration, "Integrasjon", "meldings- og systemintegrasjoner", w => w.Classification.Category == TestWorkCategory.TechnicalIntegration),
@@ -186,7 +189,7 @@ public static class TechnicalTestingDashboard
         IReadOnlyDictionary<string, ScenarioTestKind>? reviewed = null, O.Scope? scope = null, IEnumerable<string>? knownSpecificationPaths = null)
     {
         var flows = Classify(candidates, reviewed, knownSpecificationPaths)
-            .Where(w => w.Classification.ManualDefault && w.Classification.E2E.IsE2E && (scope is null || InScope(w, scope))).ToList();
+            .Where(w => w.Classification.ManualDefault && w.Classification.E2E.IsE2E && (scope is null || InScope(w, scope))).ToList(); // scenarios of E2E flows
         var identities = flows.Select(w => w.Candidate.SourceIdentity).Where(i => i.Length > 0).ToHashSet(StringComparer.Ordinal);
         var cases = manualCases.Where(c => c.ScenarioIdentity is { } id && identities.Contains(id)).DistinctBy(c => (c.PlanId, c.CaseId)).ToList();
         var withCases = cases.Select(c => c.ScenarioIdentity!).ToHashSet(StringComparer.Ordinal);
@@ -194,13 +197,24 @@ public static class TechnicalTestingDashboard
         Figure K(string key, string label, string detail, Func<OverviewCase, bool> match) { var l = cases.Where(match).ToList(); return new(key, label, l.Count, detail, [], l, OfCases: true); }
         return
         [
-            F(ManualE2EConfirmed, "Bekreftede E2E-flyter", "manuell eller begge", flows.Where(w => w.Classification.E2E.Status == E2EStatus.Confirmed)),
-            F(ManualE2ECandidate, "E2E-kandidater", "må vurderes", flows.Where(w => w.Classification.E2E.Status == E2EStatus.Candidate)),
-            F(ManualE2EMissing, "Flyter uten testtilfelle", "bekreftede og kandidater", flows.Where(w => !withCases.Contains(w.Candidate.SourceIdentity))),
+            Flows(ManualE2EFlows, "Logiske E2E-flyter", flows.Where(w => w.Classification.E2E.Status is E2EStatus.Confirmed or E2EStatus.Candidate)),
+            F(ManualE2EConfirmed, "Bekreftede E2E-scenarioer", "manuell eller begge", flows.Where(w => w.Classification.E2E.Status == E2EStatus.Confirmed)),
+            F(ManualE2ECandidate, "E2E-kandidater (scenarioer)", "må vurderes", flows.Where(w => w.Classification.E2E.Status == E2EStatus.Candidate)),
+            F(ManualE2EMissing, "Scenarioer uten testtilfelle", "bekreftede og kandidater", flows.Where(w => !withCases.Contains(w.Candidate.SourceIdentity))),
             K(ManualE2ECases, "E2E-testtilfeller", "forberedt", _ => true),
             K(ManualE2EReady, "Klare", "av E2E-testtilfellene", c => c.Ready),
             K(ManualE2ESource, "Påvirket av kildeendring", "av E2E-testtilfellene", Affected),
         ];
+    }
+
+    /// <summary>V4: the number of distinct LOGICAL flows of these E2E scenarios (<see cref="E2EFlows"/>); the figure opens all their scenarios.
+    /// The detail says how many of the flows have at least one confirmed scenario, so a flow is never counted once per scenario.</summary>
+    private static Figure Flows(string key, string label, IEnumerable<Work> e2eScenarios)
+    {
+        var list = e2eScenarios.ToList();
+        var groups = list.GroupBy(w => E2EFlows.KeyOf(w.Candidate), StringComparer.Ordinal).ToList();
+        var confirmed = groups.Count(g => g.Any(w => w.Classification.E2E.Status == E2EStatus.Confirmed));
+        return new(key, label, groups.Count, $"{confirmed} med bekreftet scenario · {list.Count} scenarioer", list, []);
     }
 
     /// <summary>The drilldown address of a technical candidate figure: Finn og analyser filtered to exactly that figure (in the shared scope).</summary>
