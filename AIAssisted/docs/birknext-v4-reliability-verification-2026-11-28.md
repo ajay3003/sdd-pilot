@@ -144,3 +144,109 @@ Alle kjøringene gikk gjennom minnevakten (én tung kjøring om gangen, bygging 
 ## 9. GO/NO-GO
 
 **NO-GO.** Se matrisen og de gjenstående punktene i avsnitt 2.1 og 5.
+
+
+---
+
+# V4 runde 2 (2026-11-28)
+
+Status: **NO-GO** (se R2.9).
+
+## R2.1 Utgangspunkt og sikkerhet
+- V4-runde 1 er committet som sjekkpunkt (`b0dc9ff1`, `935d9496`, `9b55b1a5`, `3d46d20c`), og arbeidstreet var rent ved start.
+- **Midlertidige testdatabaser:** skrivebeskyttet SELECT mot vedlikeholdsdatabasen `postgres` fant **0** `birknext_testrun_*`. Ingenting ble slettet av meg.
+  - Testoppsettet sletter selv run-databaser med markøren `birknext-test-run`, når eierprosessen er borte og ingen er koblet til. Databaser uten markøren røres aldri.
+  - Den normale BirkNext-databasen ble ikke åpnet.
+
+## R2.2 Tallene i Finn og forstå på prosjektnivå: RETTET
+- **Én motor:**
+  - `ScenarioBrowserPresentation.cs` (filter `Apply`, beriking `Enrich`, telling `CountsOf`) og avhengighetene `ScenarioWorkspacePresentation.cs`, `TechnicalCoveragePresentation.cs` og `DeveloperTestCoveragePresentation.cs` lenkes nå inn i `BirkNext.Api.csproj`.
+  - Serveren kjører **samme kildefil** som siden, så det finnes ikke to filtermotorer.
+  - UI-hjelpere som trenger saksredigereren (`CaseHref`, `RelationLabel`/`SuggestionLabel`, `Suggested`, `Objectives`) er flyttet til `ScenarioWorkspacePresentation.Objectives.cs`, som bare kompileres i nettleseren. Oppførselen er uendret.
+- **`POST discover/counts`:**
+  - Tellingen går over **alle** lagrede kandidater i nøyaktig det discovery-resultatet siden viser, med sidens filter og berikingsverdier. Berikingen omfatter valg av Manuell/Teknisk/Begge og scenariotype, kravtekster, status for brukerhistorier og testkoblinger.
+  - Svaret inneholder bare tall, aldri kandidater.
+  - Et annet discovery-resultat enn sidens avvises med 409, slik at tall fra en annen kildeversjon aldri vises.
+- **Siden:**
+  - Når vinduet er avkuttet (`NotKept > 0`), kommer alle tallene fra serveren: «Viser N av M», skjulte tekniske, køer, «Alle scenarioer», Manuell/Teknisk/Alle og kortene for brukerhistoriene.
+  - Listen er fortsatt en side av vinduet pluss søk på serveren (legitim sidedeling).
+  - Merknaden sier «Tallene gjelder hele utvalget» (`data-counts="complete"`). Feiler kallet, sier den at tallene bare gjelder de innlastede scenarioene (`partial`).
+- **Tester:**
+  - `V4_R2_project_counts_cover_the_complete_population_beyond_the_page_window`, gjennom hele kjeden mot PostgreSQL med **2 300** akseptansescenarioer:
+    - Fasit er størrelsene på historiene i testdataene, og den siste historien ligger helt utenfor vinduet.
+    - Testen sjekker at filteret virker før sidedeling.
+    - Den sjekker paritet med sidemotoren over alle kandidatene, at vinduets egne tall er mindre, og at et annet discovery-resultat gir 409.
+  - `DiscoverCompleteCountsTests` (3 tester): køer og «av 2507» fra serveren, ny forespørsel ved nytt filter, og merkingen «partial» når kallet feiler.
+- **Ikke gjort:**
+  - Paritetsmatrise per filterfelt mot uavhengig fasit med mer enn 2 000 poster (20 felt × S01–S04).
+  - Antallet i gruppevisningen (`mtd-plan-summary`) regnes fortsatt ut fra innlastede rader.
+
+## R2.3 DEF-V4-02: RETTET (rotårsak bekreftet i kode og nettleser)
+- **Rotårsak:**
+  - Etter en import kjører `ProjectImportActivation.SettleDocuments`. Den flytter gjeldende import til det `ApplicationContexts.DocumentImport` kaller applikasjonens primære dokumenter.
+  - `PrimaryOf` falt uten ankernavn tilbake til den **eldste** primære pakken. To importer av samme pakke («Ny versjon av eksisterende applikasjon») ble da behandlet som to applikasjoner, og v1 vant.
+  - Når kildeoppsettet hadde rukket å klassifisere det nye øyeblikksbildet, ble arbeidsområdet derfor byttet tilbake til v1 rett etter importen.
+  - Hadde klassifiseringen ikke rukket å bli ferdig, var v2 «NotClassified» og ble beholdt. Det forklarer hvorfor feilen avhang av tidspunkt og rekkefølge.
+  - Tracen viser: commit fullført (`baselineSelected: true`), autolagring OK, ingen melding om beholdt valg, men Finn og forstå brukte v1-nøkkelen.
+- **Rettelse:** versjoner av samme pakke (samme visningsnavn) representeres av den nyeste importen. Valget mellom ulike pakker er uendret.
+- **Tester:** `ApplicationContextsTests.DEF_V4_02_*` (2 tester, med og uten klassifisert ny versjon, og uendret regel for ulike pakker).
+- **Nettleser** (`VersionSwitchingJourneys`, kjørt **etter M2LB i samme vert**). Fasiten er `import:import-` + SHA-256[..16] av arkivbytene testen selv bygget, og den sammenlignes med nøkkelen i nettleserens API-kall, lest to ganger med 5 s mellomrom:
+
+| VSW | Resultat |
+|---|---|
+| 01: v1 → v2 | PASS |
+| 07: ny lasting | PASS |
+| 02: annen applikasjon | PASS |
+| 02/05/06: tilbake etter Teknisk og Manuell testing | PASS |
+| 12: Teknisk testoversikt spør etter v2s populasjon | PASS |
+| 08: v2 → v1 → v2 | PASS |
+| 03: hele reisen etter M2LB-import | PASS |
+| 04 ulagret UI-tilstand, 09 raske gjentatte valg | IKKE LAGET |
+| 10 metodevalg, 11 planer og testtilfeller | Dekket av TECH-B12 og IMP-15–20, ikke av VSW |
+
+- TECH-B12 sjekker nå den eksakte nøkkelen for v2 og består etter M2LB.
+- **Testhjelper rettet:** `ImportArchiveAsync` venter nå til applikasjonsvalget er vist. Etter M2LB kom valget etter at hjelperen hadde sett etter det, og «Import project» forble deaktivert.
+
+## R2.4 Isolert nettleser (samme vert, rekkefølgen som avdekket DEF-V4-02)
+- B23, M2LB, TECH-B01–B12 og VSW: **4/4 PASS** (17 min 27 s).
+- Første forsøk feilet på testhjelperen (R2.3) og ble ikke regnet som bestått.
+- M2LB-tider: import 532 s (forrige kjøring 179 s), Finn og forstå 24,6 s og Teknisk testoversikt 14,9 s. Tidsbruken varierer mye.
+
+## R2.5 Stabilitet i backendtestene: rettet i testkode
+- `Infrastructure/SourceTree` finner nå repoet oppover fra byggemappen, og ellers fra kildefilens kompileringssti (`[CallerFilePath]`).
+- `SourceTree.SearchStart` erstatter `AppContext.BaseDirectory` i 31 testfiler der den bare ble brukt til å finne kildekode (relative `..`-stier og løkker som leter oppover). Linjeskiftene er beholdt.
+- Ikke endret med vilje: `TestAppDataIsolation` (beskytter App_Data) og `RuntimeSourceDetectorTests` (tester selve byggemappen).
+- Koblingsmappen fra runde 1 er fjernet.
+- Resultatet av én hel kjøring står i R2.6.
+
+## R2.6 Regresjon
+- **Backend, hele suiten, første kjøring** (byggemappe i scratchpad, ingen koblingsmappe), etter stiomleggingen: 7 695 bestått, **20 feilet**, 68 hoppet over, av 7 783 (22 min 11 s). I runde 1 var det 95 feil.
+  - **11 stifeil** i arkitekturtester med et mønster omskrivingen ikke fanget (`var root = AppContext.BaseDirectory`, pluss `RuntimeSourceDetectorTests`). Rettet etterpå: de 10 klassene gir 165/165 fra scratchpad-bygg uten koblingsmappe.
+  - **9 tidsavbrudd under last:** HTTP-klienten i testverten bruker over 100 s, i tillegg til én NullRef etter 3,5 min (CriticalE2E, ApiReview CI_DEF_3, PerformanceRequestResponse, TargetEnvironmentContinuationClosure, SourceUploadPipeline, AltinnTestingAuthorization, TopologyIntegration, SkoleNaervaerLocalOneClick, LocalDeploymentBoundary, LocalSessionSecurity). Alene: **14/14 PASS på 9 s**.
+  - Disse feiler bare under last eller i bestemt rekkefølge i hele suiten. Årsaken er **ikke funnet**, og de er **ikke rettet**.
+- Hele suiten er **ikke** kjørt grønt i én omgang. Frontendsuiten er ikke kjørt på nytt etter runde 2-endringene, bare målrettede deler (494 + 196 + 3).
+
+## R2.7 Ikke gjort i runde 2
+- **M2LB, eksakte identiteter i drill-down i nettleseren:** KPI → klikk → alle sider → identitetssett, for Manuell E2E, teknisk E2E, GraphQL, REST, integrasjon og køer. **IKKE VERIFISERT.** Bare tall og lagrede identiteter er sjekket.
+- **TECH-B13–B68:** spesifikasjons- og dokumentutvalg, ugyldig utvalg, E2E på tvers av moduler, tekniske testtilfeller (opprette, redigere, revisjon, hemmeligheter), planer, utførelse, Begge-synlighet og duplikate ID-er. **Ikke laget.**
+- **VSW-04 og VSW-09:** ikke laget.
+- **Ytelse:** ingen endringer. Mål på ≤ 3 s er ikke nådd.
+- **De 7 tidsavhengige backendtestene og de to ustabile bUnit-testene:** ikke rettet.
+
+## R2.8 Endrede filer (runde 2, ikke committet)
+- **Produktkode:**
+  - `ScenarioBrowserPresentation.cs` (felles motor)
+  - `ScenarioWorkspacePresentation.cs` og ny `ScenarioWorkspacePresentation.Objectives.cs`
+  - `ManualTestingDiscover.razor`, `TestPlanSuggestionsApiService.cs`, `TestPlanSuggestionsController.cs` (`discover/counts`)
+  - `BirkNext.Api.csproj` (lenker)
+  - `ApplicationContexts.cs` (DEF-V4-02)
+- **Tester:**
+  - `SourceDrivenPlanningTests.CompleteCounts.cs`, `DiscoverCompleteCountsTests.cs`, `ApplicationContextsTests.cs`
+  - `VersionSwitchingJourneys.cs`, `TechnicalTestingBrowserJourneys.cs`, `TestOverviewBrowserSession.cs`
+  - `Infrastructure/SourceTree.cs` og 31 testfiler (stier)
+- **Dokumentasjon:** dette avsnittet.
+
+## R2.9 GO/NO-GO
+**NO-GO.**
+- Datagrunnlaget i Finn og forstå og DEF-V4-02 er rettet og verifisert.
+- Disse står fortsatt åpne: identitetsavstemming i drill-down på M2LB, nettleserdekning av teknisk testing (TECH-B13+), ytelse og tidsavhengige tester.
