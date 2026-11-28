@@ -126,6 +126,11 @@ public static class TechnicalTestingDashboard
     private static bool Affected(OverviewCase c) => c.SourceState is CaseSourceState.Changed or CaseSourceState.Removed or CaseSourceState.NotCompared or CaseSourceState.SourceUnavailable;
 
     /// <param name="cases">The cases of the scope (the same slice Testoversikt uses: <see cref="O.Of"/>).</param>
+    /// <summary>Technical Testing V3 (DEF-V3-01): how many stored candidates the page did NOT receive. 0 only for the server's complete technical
+    /// population (<see cref="ScenarioDiscoveryResult.Population"/>) or an uncut result; any cut result is partial — whatever its source, because a
+    /// specification scenario can be technical too (a Teknisk/Begge choice, one that needs classification).</summary>
+    public static int TechnicalNotSent(ScenarioDiscoveryResult result) => result.Population is not null ? 0 : result.NotKept ?? 0;
+
     public static Dashboard Build(IEnumerable<DiscoveredScenario> candidates, IEnumerable<OverviewCase> cases, IReadOnlyDictionary<string, ScenarioTestKind>? reviewed = null,
         O.Scope? scope = null, IEnumerable<string>? knownSpecificationPaths = null)
     {

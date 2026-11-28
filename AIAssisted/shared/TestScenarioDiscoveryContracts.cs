@@ -393,6 +393,11 @@ public sealed record ScenarioDiscoveryResult
     /// <summary>The filter values (areas, types, user stories, requirements, priorities) of the candidates NOT sent (2026-11-27), so the page's
     /// filters offer them too and a server search (<see cref="ScenarioSearchFilter"/>) can find them. Null when everything is sent.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ScenarioFacets? NotKeptFacets { get; init; }
+    /// <summary>Technical Testing V3 (DEF-V3-01): how many candidates of each source capability were not sent (beyond the window); null when all were.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public Dictionary<string, int>? NotKeptByCapability { get; init; }
+    /// <summary>Technical Testing V3 (DEF-V3-01): set when this result is the complete technical population of the stored discovery (a filter, never
+    /// a cut) — how many stored candidates there are, how many are sent and how many were left out as manual by source with no technical choice.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public TechnicalPopulationFilter? Population { get; init; }
     /// <summary>Candidates needing clarification over the whole population.</summary>
     [JsonIgnore] public int TotalNeedsClarification => Candidates.Count(c => c.NeedsClarification) + (NotKeptNeedsClarification ?? 0);
     /// <summary>Compact wire form only (<see cref="ScenarioDiscoveryWire"/>): each distinct user story once, by key.</summary>
@@ -576,3 +581,8 @@ public sealed record ScenarioWorkQueueView
     /// the same stored translation as Planlegg og klargjør. Nothing is translated to fill this; the client checks currency by fingerprint.</summary>
     public List<StoryTranslation> StoryTranslations { get; init; } = [];
 }
+
+/// <summary>Technical Testing V3 (DEF-V3-01): the server-side technical population filter applied to a stored discovery (see
+/// <c>TestScenarioDiscoveryEngine.TechnicalPopulation</c>). Stored = Included + ExcludedManual; IncludedByChoice = included only because of a
+/// Teknisk/Begge choice.</summary>
+public sealed record TechnicalPopulationFilter(string Rule, int Stored, int Included, int ExcludedManual, int IncludedByChoice);

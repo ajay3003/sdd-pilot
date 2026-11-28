@@ -42,12 +42,50 @@ public static class TestScenarioDiscoveryEngine
     /// for <see cref="Window"/> and <see cref="Search"/>, so "beyond the window" means the same candidates for both.</summary>
     private static IEnumerable<DiscoveredScenario> WindowOrder(ScenarioDiscoveryResult result) => result.Candidates.OrderBy(c => CapPriority(c.CapabilityId));
 
+    public const string TechnicalPopulationRule = "technical-population-v1";
+
+    /// <summary>
+    /// Technical Testing V3 (DEF-V3-01, 2026-11-28) — the COMPLETE technical population of a stored discovery, never a window. Found on the real
+    /// M2LB import: the 2,000-candidate window (specification first) sent 196 of 457 contract operations, so Teknisk testoversikt undercounted. Any
+    /// ordering inside a fixed window still drops candidates the technical pages need (a specification scenario chosen as Teknisk/Begge, one that
+    /// needs classification), so the technical pages get a server-side FILTER instead of a cut: every stored candidate (stored order, no limit) whose
+    /// classification is technical by its source (<see cref="TestWorkClassification.TechnicalDefault"/> with no choice) OR with the project's own
+    /// choice for its source identity (<paramref name="decisionsByIdentity"/>). A candidate chosen as Manuell is still included when its source
+    /// makes it technical, so the page — which classifies again with the choices it holds — never misses one; the page decides, the server only
+    /// guarantees completeness. Only manual-by-source work without a technical choice is left out, and the result says how many (never silent).
+    /// </summary>
+    public static ScenarioDiscoveryResult TechnicalPopulation(ScenarioDiscoveryResult result, IReadOnlyDictionary<string, ScenarioTestKind> decisionsByIdentity)
+    {
+        var byChoice = 0;
+        bool Technical(DiscoveredScenario c)
+        {
+            if (TestWorkClassifier.Classify(c).TechnicalDefault) return true;
+            if (c.SourceIdentity is not { Length: > 0 } id || !decisionsByIdentity.TryGetValue(id, out var kind)) return false;
+            if (!TestWorkClassifier.Classify(c, kind).TechnicalDefault) return false;
+            byChoice++;
+            return true;
+        }
+        var included = result.Candidates.Where(Technical).ToList();
+        return result with
+        {
+            Candidates = included,
+            NotKept = null, NotKeptNeedsClarification = null, NotKeptFacets = null, NotKeptByCapability = null,
+            Population = new TechnicalPopulationFilter(TechnicalPopulationRule, result.Candidates.Count, included.Count, result.Candidates.Count - included.Count, byChoice),
+        };
+    }
+
+    /// <summary>The newest explicit Manuell/Teknisk/Begge choice per source identity — the same reading as the technical pages (a choice without an
+    /// identity applies to nothing).</summary>
+    public static IReadOnlyDictionary<string, ScenarioTestKind> DecisionsByIdentity(IEnumerable<OverviewMethodDecision> decisions) =>
+        decisions.Where(d => d.SourceIdentity is { Length: > 0 }).GroupBy(d => d.SourceIdentity!, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.OrderBy(d => d.At).Last().Kind, StringComparer.Ordinal);
+
     /// <summary>The result as sent to a client: at most <paramref name="max"/> candidates (the stored order, source-backed first), NotKept and a
     /// limitation naming what was not sent. The stored result itself is never cut.</summary>
     public static ScenarioDiscoveryResult Window(ScenarioDiscoveryResult result, int max = MaxCandidates)
     {
         if (result.Candidates.Count <= max) return result;
-        var ordered = WindowOrder(result);
+        var ordered = WindowOrder(result).ToList();
         var rest = ordered.Skip(max).GroupBy(c => c.CapabilityId).ToDictionary(g => g.Key, g => g.Count());
         return result with
         {
@@ -55,6 +93,7 @@ public static class TestScenarioDiscoveryEngine
             NotKept = result.Candidates.Count - max,
             NotKeptNeedsClarification = ordered.Skip(max).Count(c => c.NeedsClarification),
             NotKeptFacets = Facets(ordered.Skip(max)),
+            NotKeptByCapability = rest,
             Limitations = [.. result.Limitations, $"{result.Candidates.Count - max} of {result.Candidates.Count} candidates are not sent at once (source-backed first); "
                 + "search finds them on the server. Not sent: " + string.Join(", ", rest.OrderBy(d => CapPriority(d.Key)).Select(d => $"{d.Value} {d.Key}")) + "."],
         };

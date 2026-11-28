@@ -302,12 +302,16 @@ public sealed class TechnicalTestingSeparationTests : BunitContext
 
     // ── Rendering and drilldowns ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-    private void Api()
+    private void Api(int? notKept = null, TechnicalPopulationFilter? population = null)
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
         var api = new Mock<ITestPlanSuggestionsApiService>();
+        var result = new ScenarioDiscoveryResult { DiscoveryId = "d", ProjectKey = "m2lb", DiscoveredAt = DateTimeOffset.UtcNow, Candidates = [.. Inventory], NotKept = notKept, Population = population };
         api.Setup(a => a.LastDiscoveryAsync(It.IsAny<string>(), It.IsAny<Guid?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((new ScenarioDiscoveryResult { DiscoveryId = "d", ProjectKey = "m2lb", DiscoveredAt = DateTimeOffset.UtcNow, Candidates = [.. Inventory] }, (string?)null));
+            .ReturnsAsync((result, (string?)null));
+        // DEF-V3-01: the technical pages read the complete technical population only (the specification-first window is never asked for).
+        api.Setup(a => a.TechnicalDiscoveryAsync(It.IsAny<string>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((result, (string?)null));
         api.Setup(a => a.OverviewAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((new ManualTestingOverview { ProjectKey = "m2lb", Cases = [.. Cases] }, (string?)null));
         Services.AddSingleton(api.Object);
@@ -331,6 +335,29 @@ public sealed class TechnicalTestingSeparationTests : BunitContext
         var selection = System.Text.Json.JsonSerializer.Deserialize<PlanPreparePresentation.CaseSelection>((string)written.Arguments[1]!)!;
         selection.Cases.Select(c => c.CaseId).Should().Equal("c-ac-tech");
         Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>().Uri.Should().Contain($"manual-testing/plan?draft={Plan}");
+    }
+
+    [Fact]
+    public void DEF_V3_01_a_cut_result_is_always_partial_whatever_source_was_cut()
+    {
+        // Specification candidates count too: a specification scenario can be technical (a Teknisk/Begge choice, one that needs classification).
+        D.TechnicalNotSent(new ScenarioDiscoveryResult { NotKept = 900, NotKeptByCapability = new() { ["specification"] = 900 } }).Should().Be(900);
+        D.TechnicalNotSent(new ScenarioDiscoveryResult()).Should().Be(0, "an uncut result");
+        D.TechnicalNotSent(new ScenarioDiscoveryResult { Population = new("technical-population-v1", 3000, 600, 2400, 0) }).Should().Be(0, "the complete population");
+        Api(notKept: 261);
+        var cut = Render<TechnicalDashboard>(p => p.Add(x => x.ProjectKey, "m2lb"));
+        cut.WaitForAssertion(() => cut.Find("[data-testid=ttd-partial]").GetAttribute("data-missing").Should().Be("261"));
+    }
+
+    [Fact]
+    public void DEF_V3_01_complete_technical_figures_show_no_partial_notice_and_say_what_they_are_built_from()
+    {
+        Api(population: new("technical-population-v1", 2261, 569, 1692, 0));
+        var cut = Render<TechnicalDashboard>(p => p.Add(x => x.ProjectKey, "m2lb"));
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=ttd-kpi]").Should().HaveCount(16));
+        cut.FindAll("[data-testid=ttd-partial]").Should().BeEmpty();
+        var pop = cut.Find("[data-testid=ttd-population]");
+        (pop.GetAttribute("data-stored"), pop.GetAttribute("data-included"), pop.GetAttribute("data-excluded")).Should().Be(("2261", "569", "1692"));
     }
 
     [Fact]

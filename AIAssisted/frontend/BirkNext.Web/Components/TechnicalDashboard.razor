@@ -31,6 +31,15 @@
         {
             <p class="mt-muted" data-testid="ttd-no-discovery">Ingen scenarioforslag er laget for prosjektet ennå. <a href="@TechnicalTestingPresentation.AssessRoute">Finn og analyser</a></p>
         }
+        @if (_notSent > 0)
+        {
+            @* DEF-V3-01: never a silently smaller population — the figures say they are partial and by how much. *@
+            <p class="mt-alert" role="status" data-testid="ttd-partial" data-missing="@_notSent">Tallene er ufullstendige: @_notSent forslag i kildegrunnlaget er ikke hentet. Søk i <a href="@TechnicalTestingPresentation.AssessRoute">Finn og analyser</a>.</p>
+        }
+        else if (_population is { } pop)
+        {
+            <p class="mt-muted" data-testid="ttd-population" data-stored="@pop.Stored" data-included="@pop.Included" data-excluded="@pop.ExcludedManual">Teknisk grunnlag: @pop.Included av @pop.Stored forslag. @pop.ExcludedManual er manuelle etter kilden og vises i Manuell testing.</p>
+        }
         @foreach (var (title, group, id) in new[] { ("Funnet i kilden", d.Discovered, "found"), ("Forberedt", d.Prepared, "prepared"), ("Kjøring", d.Execution, "execution") })
         {
             <h3 class="ttd-group" data-testid="ttd-group" data-group="@id">@title</h3>
@@ -68,6 +77,8 @@
     private int _pickerKey;
     private O.Scope _scope = O.Scope.Project;
     private D.Dashboard? _dashboard;
+    private int _notSent;
+    private TechnicalPopulationFilter? _population;
 
     protected override async Task OnParametersSetAsync()
     {
@@ -80,7 +91,7 @@
 
     private async Task LoadAsync()
     {
-        _loading = true; _error = null; _dashboard = null; _discovered = false; _invalid = false;
+        _loading = true; _error = null; _dashboard = null; _discovered = false; _invalid = false; _notSent = 0; _population = null;
         try
         {
             if (ProjectKey is not { Length: > 0 } project || ServiceProvider.GetService(typeof(ITestPlanSuggestionsApiService)) is not ITestPlanSuggestionsApiService api) return;
@@ -88,10 +99,14 @@
             _scope = read.Scope;
             if (read.Error is { } scopeError) { _error = "Utvalget kunne ikke leses: " + scopeError; return; }
             var (snapshot, _) = ManualTestingWorkspace.ResolveSnapshot(ServiceProvider);
-            var (last, _) = await api.LastDiscoveryAsync(project, snapshot);
-            if (last is null && snapshot is not null) (last, _) = await api.LastDiscoveryAsync(project, null);
+            // DEF-V3-01: the complete technical population (a server filter, no window), never the specification-first window.
+            var (last, _) = await api.TechnicalDiscoveryAsync(project, snapshot);
+            if (last is null && snapshot is not null) (last, _) = await api.TechnicalDiscoveryAsync(project, null);
             var candidates = last?.ProjectKey == project ? last.Candidates : [];
-            _discovered = candidates.Count > 0;
+            // A discovery with no technical work is still a discovery (its population says how many stored candidates were looked at).
+            _discovered = candidates.Count > 0 || last?.ProjectKey == project && last.Population is { Stored: > 0 };
+            _notSent = last?.ProjectKey == project ? D.TechnicalNotSent(last) : 0;
+            _population = last?.ProjectKey == project ? last.Population : null;
             var (overview, overviewError) = await api.OverviewAsync(project);
             if (overview is null && overviewError is not null) { _error = "Testplanene kunne ikke leses: " + overviewError; return; }
             var ov = overview?.ProjectKey == project ? overview : new ManualTestingOverview { ProjectKey = project };

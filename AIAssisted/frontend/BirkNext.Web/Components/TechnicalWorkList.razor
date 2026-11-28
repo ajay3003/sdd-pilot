@@ -71,8 +71,9 @@
         {
             if (ProjectKey is not { Length: > 0 } project || Work is null || ServiceProvider.GetService(typeof(ITestPlanSuggestionsApiService)) is not ITestPlanSuggestionsApiService api) return;
             var (snapshot, _) = ManualTestingWorkspace.ResolveSnapshot(ServiceProvider);
-            var (last, _) = await api.LastDiscoveryAsync(project, snapshot);
-            if (last is null && snapshot is not null) (last, _) = await api.LastDiscoveryAsync(project, null);
+            // DEF-V3-01: the complete technical population (a server filter, no window), never the specification-first window.
+            var (last, _) = await api.TechnicalDiscoveryAsync(project, snapshot);
+            if (last is null && snapshot is not null) (last, _) = await api.TechnicalDiscoveryAsync(project, null);
             var candidates = last?.ProjectKey == project ? last.Candidates : [];
             // The same scope, decisions and rules as the figure that opened this list (V2): never a broader population.
             var read = await TestScopeReader.ReadAsync(ServiceProvider);

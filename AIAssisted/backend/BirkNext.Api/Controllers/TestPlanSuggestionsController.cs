@@ -192,13 +192,18 @@ public sealed class TestPlanSuggestionsController(TestPlanSuggestionService serv
     /// </remarks>
     [HttpGet("discover/last")]
     public Task<ActionResult> LastDiscovery([FromQuery] string projectKey, [FromQuery] Guid? snapshotId, [FromQuery] string? scope, [FromQuery] bool compact, [FromServices] TestScenarioDiscoveryService discovery,
+        [FromQuery] string? focus,
         [FromServices] Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Mvc.JsonOptions> json, CancellationToken ct) =>
         Run(async () =>
         {
             // With a scope (module + specification, DiscoveryScope): only a result computed for exactly that selection (2026-11-25).
             if (await discovery.LastAsync(projectKey, snapshotId, ct, scope) is not { } result) return NoContent();
             // compact=true (2026-11-26): each user story and existing test once (ScenarioDiscoveryWire); the client expands it to the same result.
-            var sent = TestScenarioDiscoveryEngine.Window(result); // at most MaxCandidates; the rest is searched on the server (discover/search)
+            // at most MaxCandidates; the rest is searched on the server (discover/search). focus=technical (Technical Testing V3, DEF-V3-01): the
+            // COMPLETE technical population instead (a server-side filter with the project's Manuell/Teknisk/Begge choices, no limit, never a cut).
+            var sent = string.Equals(focus, "technical", StringComparison.Ordinal)
+                ? TestScenarioDiscoveryEngine.TechnicalPopulation(result, TestScenarioDiscoveryEngine.DecisionsByIdentity(await service.MethodDecisionsAsync(TestScenarioDiscoveryService.Key(projectKey), ct)))
+                : TestScenarioDiscoveryEngine.Window(result);
             var body = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(compact ? ScenarioDiscoveryWire.Compact(sent) : sent, json.Value.JsonSerializerOptions);
             var etag = $"\"{Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(body))}\"";
             Response.Headers.ETag = etag;
