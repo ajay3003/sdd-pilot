@@ -779,3 +779,95 @@ All Round 6 defects found are fixed and verified; DEF-V4-R6-02 is open and the r
 3. `feat(import): record explicit import relations per source line; the current version hides its earlier versions` — `SddLifecycleModels.cs`, `ImportVersioning.cs`, `ProjectImportActivation.cs`, `ArtifactExplorerContext.cs`, `ImportVersioningTests.cs`
 4. `test(browser): import lifecycle journey and order-independent version switching` — `ImportLifecycleJourneys.cs`, `TestOverviewBrowserSession.cs`, `VersionSwitchingJourneys.cs`
 5. `docs(v4): Round 6 findings (still NO-GO)` — the report
+
+---
+
+# Round 7 (2026-11-29): large dataset, filter parity and scalability
+
+Scope rules kept: import version relationships, the document-lifecycle data model, canonical identities, historical import semantics and cross-module E2E classification were NOT changed; no historical data was deleted; no persistent migration.
+
+## R7.1 Limit audit (before any edit)
+
+Every hard limit on the scenario path from source to page, read in code. «Silent» = the user is not told that something was left out.
+
+| # | Where | Limit | Origin | What it bounds | Silent? | Verdict |
+|---|---|---|---|---|---|---|
+| L1 | `TestScenarioDiscoveryEngine.MaxCandidates` (window) | 2,000 candidates sent to a page | 2026-11-27 | the page's loaded window; the rest is `NotKept` | No: «n ikke lastet», complete server counts (`discover/counts`), server search beyond the window (`discover/search`), fetch by id | Intended. Kept |
+| **D1** | `TestScenarioDiscoveryService.cs:105` `ApiContractScenarioProvider` | `.Take(600)` contract operations | 1acb8b58, 2026-11-15 — **before the window existed** | the POPULATION itself (operations 601+ were never candidates) and the capability's count | **Yes** | **Defect. Removed** (the window and server counts now bound the page) |
+| **D2** | `TestPlanSuggestionsApiService.DiscoveryCandidatesAsync` `ids.Take(200)` + `TestScenarioDiscoveryEngine.Pick` `Take(200)`; caller `ManualTestingWorkspace.WithScenariosAsync` sent ALL missing ids in one call | 200 ids per fetch | 2026-11-27 | scenarios fetched by id beyond the window (a plan's scenarios, `?scenario=`, a Testoversikt selection) | **Yes**: ids 201+ were dropped, the plan simply showed fewer scenarios | **Defect. Fixed**: the client sends chunks of 150; the server's 200 per request stays as a documented per-request bound |
+| L2 | `discover/search` filters | area, type, story, requirement, priority, level, module, plannable | 2026-11-27 | which page filters reach beyond the window | No: `mtd-beyond-unfiltered` names the filters that cannot be applied beyond the window (queue, status, scenario type, implementation status, approach, tech, plan status, Manuell/Teknisk view) | Known limitation, disclosed. Not changed in Round 7 (see R7.6) |
+| L3 | `TestScenarioDiscoveryEngine.Search` `take` | 1–200 per page | 2026-11-27 | page size of a server search | No (paging: `HasMore`) | Intended. Kept |
+| **U1** | `ManualTestingDiscover.razor` `Limitations.Take(6)` | 6 limitations shown | – | the discovery's limitations — the window notice could be the 7th | **Yes** | **Fixed**: the rest open on demand («n flere begrensninger») |
+| **U2** | `ManualTesting.razor` sprint plans `Take(5)` | 5 open plans | – | Testoversikt card «Sprintplaner med gjenstående AC-er» | **Yes** | **Fixed**: «og n sprintplaner til — se alle testplaner» |
+| **U3** | `TechnicalTestingIntegrations.razor` `Take(20)` | 20 integrations | – | Technical Testing → integrations list | **Yes** | **Fixed**: «Showing 20 of n — see all in Integration Quality Review» |
+| L4 | `AddScenariosToPlan` count «x av {window}» | window size | – | the add dialog's count | No (says «av» the loaded window; the server search reaches the rest) | Kept; noted |
+
+## R7.2 Fixes
+
+- **D1** — `.Take(600)` removed with an explanatory comment. Test `ApiContractCandidateLimitTests` (0/1/599/600/601/2,500 operations): every documented operation is a candidate and the capability counts all of them. **Negative check:** with `Take(600)` restored, exactly 601 and 2,500 fail.
+- **D2** — `ManualTestingWorkspace.WithScenariosAsync` sends the missing ids in chunks of `DiscoveryIdChunk` = 150. Test `ManualTestingWorkspaceLargePlanTests` (0/1/150/151/200/201/450 ids; the fake server answers at most 200 like the real one): every requested scenario is added once, the population stays counted (`NotKept` drops by exactly the added), every request ≤ 150, a held id is never requested. **Negative check:** without chunking, 201 and 450 fail («found 201» — exactly the defect).
+- **U1–U3** — the lists keep their length but say how many more exist and where to see them. bUnit: 8 limitations → all 8 reachable, «2 flere begrensninger»; 6 → no extra link.
+
+## R7.3 5,000-scenario fixture and independent oracle
+
+`SourceDrivenPlanningTests.LargeDataset.cs`, through the real pipeline on a fresh migrated PostgreSQL test database (`birknext_sdp_*`): Source Analysis snapshot → specification catalog → discovery → discovery store → controller. The generator is the oracle; nothing in the oracle uses the code under test.
+
+| Module | Specification | User stories (scenarios) | Priority |
+|---|---|---|---|
+| Alpha | 001-intake | 1, 24, 25, 26, 99, 100, 101 | P1, P2, P3, P1, P2, P3, P1 |
+| Alpha | 002-review | 2,124 | P2 |
+| Beta | 001-billing | 2,000 | P3 |
+| Gamma | 001-archive | 500 | P1 |
+
+Requirements by global position: FR-001 = 2,001, FR-002 = 1,999, FR-003 = 1,000; FR-999 = 0. Every boundary 0/1/24/25/26/99/100/101/1999/2000/2001/2500/5000 is the exact answer of at least one filter (asserted).
+
+Results (`V4_R7_5000_…`): **PASS**. Asserted for every filter of the oracle (requirements FR-001/002/003/999, modules Alpha/Beta/Gamma, each of the 10 stories, priorities P1–P3, and the hierarchical combinations module × story and module × requirement):
+- the shared filter over all 5,000 equals the oracle;
+- **window + server search beyond the window = the complete population** (what the page composes), every page of the server search is full until the last, no match appears twice, none is from the window;
+- **KPI = backend = drill-down:** the server count the page shows (`discover/counts`) equals the oracle; the complete counts equal the page engine over every stored candidate; per story Manual + Technical + Both = its size;
+- the population is exactly 5,000 scenarios + 6 «uncovered requirement» candidates (a requirement a specification declares that none of its scenarios names — derived from the generator; the first run's 2,003 ≠ 2,001 was this, i.e. the oracle was incomplete, not the product);
+- **paging/sorting:** the 500 scenarios of Gamma come back in the identical order at page sizes 1, 24, 25, 26, 99, 100, 101 and 200, a page after the last is empty, two identical searches give the same order;
+- **fetch by id beyond the window:** 450 ids in chunks of 150 → all 450; 201 ids in one request → 200 (the documented server bound); by source identity → found.
+
+Method-choice stability at scale: not re-run at 5,000 in Round 7 — the identity matching is unchanged since Round 5 (`7a7b6c3b`, covered by `SourceDrivenPlanningTests.MethodContinuity`, which passes); Round 7 changed no identity code.
+
+## R7.4 Performance (isolated PostgreSQL, Debug build, this workstation; guard thresholds, not benchmarks)
+
+| Measurement | 2,000 scenarios | 5,000 scenarios | 5,000 (multi-module fixture) |
+|---|---|---|---|
+| Discovery (PostgreSQL, store) | 691 ms | 1,478 ms | 831 ms |
+| Complete counts (`discover/counts`, with work queues) | 271 ms | 395 ms | 369 ms |
+| Server search (one page) | 1 ms | 7 ms | ≤ 3 ms (max over all filters) |
+| Read stored discovery (`LastAsync`) | < 1 ms (cache) | < 1 ms (cache) | – |
+
+Growth from 2,000 to 5,000 is roughly linear in discovery and sub-linear in counts; nothing approaches the guard thresholds (120 s / 30 s / 10 s).
+
+## R7.5 Regression
+
+| Suite | Result |
+|---|---|
+| Backend: 5,000 fixture, performance 2,000/5,000, D1, all `SourceDrivenPlanningTests` | 45/45 |
+| Backend: discovery, scenario-centric planning, plan suggestions, hierarchical plans | 106/106 |
+| Frontend: discover, Manual/Technical Testing, import, versioning, large plan (incl. U1 tests) | 503/504 — the 1 is a path-dependent stylesheet test (reads `wwwroot` relative to the test output, outside the repository in the isolated run) |
+| Isolated browser regression (built with the Round 7 code) | 49/50, the one a timing flake that passes alone (see R6.6) |
+
+## R7.6 Remaining risks and limitations
+
+- **L2 (disclosed, not fixed):** filters other than area/type/story/requirement/priority/level/module do not reach beyond the 2,000 window in the scenario list; the page says which. The server already runs the page's engine for `discover/counts`, so a full-filter server search is possible; it needs the work-queue/plan enrichment on the server for the queue/status/plan filters (larger change — proposed as a follow-up, not done in Round 7).
+- **Server per-request id limit (200)** stays; the only client caller now chunks below it. A new caller must chunk too (documented on `Pick` and `DiscoveryIdChunk`).
+- Performance figures are from a Debug build on one workstation; they guard against pathological growth, not production latency.
+- Browser large-data journey: **not run in Round 7.** A dedicated browser journey over a 5,000-scenario import (KPI tile → drill-down → paging in the real UI) is not yet written; the large-data behaviour is verified through the controller on PostgreSQL above, and the window/beyond-window UI paths by the existing browser journeys (2,300 scenarios, Round 2). Proposed as the first task of the next round.
+
+## R7.7 Commits (local checkpoint 2026-11-29, not pushed)
+
+1. `fix(discovery): fetch every scenario beyond the window, in chunks below the server limit` — `ManualTestingWorkspace.cs`, `ManualTestingWorkspaceLargePlanTests.cs`
+2. `fix(discovery): remove the silent 600-operation cap on API contract candidates` — `TestScenarioDiscoveryService.cs`, `ApiContractCandidateLimitTests.cs`
+3. `fix(ui): say how many more when a list is cut (limitations, sprint plans, integrations)` — `ManualTestingDiscover.razor`, `ManualTesting.razor`, `TechnicalTestingIntegrations.razor`, `DiscoverScopeAndActionTests.cs`
+4. `test(scale): 5,000-scenario fixture with an independent oracle; performance at 2,000/5,000` — `SourceDrivenPlanningTests.LargeDataset.cs`
+5. `docs(v4): Round 7 findings (still NO-GO)` — the report
+
+Round 6 and Round 7 touch disjoint files and can be committed separately in either order.
+
+## R7.8 Status: still NO-GO
+
+Round 7's silent-loss defects (D1, D2, U1–U3) are fixed and verified with negative checks; open: DEF-V4-R6-02 (rule decided, implementation pending), L2 (disclosed limitation), the large-data browser journey.
