@@ -547,3 +547,126 @@ Blocking: DEF-V4-R4-04 (method choices drop out of the technical figures after a
 3. `test(browser): scope save hardening H1–H7 (pending, failed, reload, close)`: `ScopePersistenceJourneys.cs`.
 4. `test(browser): technical workflow TECH-B13–B68 on a multi-document fixture`: `TechnicalWorkflowFixture.cs`, `TechnicalWorkflowJourneys.cs`, `TechnicalTestingSeparationTests.cs`.
 5. `docs(v4): Round 4 verification (NO-GO)`: this section.
+
+
+---
+
+# Round 5 (2026-11-29): scenario identity and discovery population (DEF-V4-R4-04), duplicate document after import (DEF-V4-R4-05)
+
+Baseline: the five Round 4 checkpoint commits were made first (`085a37d8`, `ca177118`, `525ac6e8`, `8d7f100c`, `694066bc`; local, not pushed). Round 5 is uncommitted. Isolation as before (own `birknext_testrun_*` database and App_Data per run, only `birknext-studio-local_postgres_1`, each heavy run alone under the memory guard).
+
+## R5.1 Root cause A: a one-document discovery replaced the project's population
+
+Every stored discovery result became the project's «latest» (`ScenarioDiscoveryCache.Store`), whatever its selection. Finn og forstå computes a discovery per selection; with one document selected, the specification input is that document only (`ScenarioSourceBasisResolver`: `selected` → only that file). The project-wide read models — `discover/last?focus=technical` (Teknisk testoversikt, Finn og analyser, Testplaner), `focus=manual-e2e` (Testoversikt «Manuell E2E») and the identity map of `MethodDecisionsAsync` — all read «latest», so after one document was opened every project-wide figure shrank to that document (Round 4 TECH-B15a: 13 candidates → 8, deviation 6 → 0). Returning to «Alle moduler» did not help: Finn og forstå reuses the stored result of that selection, which does not become «latest» again. The store also kept only the 5 newest results per project, so a few document discoveries could prune the complete one away.
+
+**Contract now:** a discovery is *complete* when no document is selected (`DiscoveryScope.IsComplete`: specification part `*`; the module part only labels it; results without a scope predate scopes and were project-wide). The cache keeps a separate pointer to the newest complete current result per project (and per snapshot). `ProjectPopulation(...)` returns it — or, when the newest result is of another SOURCE version (other snapshot or content), that newer result, so new source is never hidden behind old data; with no complete result at all it falls back to the latest. The project-wide populations and the decision identities read `ProjectPopulation`. A scoped caller (Finn og forstå, Planlegg with `scope=`) is unchanged and still gets its own selection's result. The store never prunes the newest complete result and restores it after a restart (read from the stored `selectionScope` field only, never the whole 8 MB result).
+
+## R5.2 Root cause B: the same scenario had another candidate id in each scope, and choices were stored by candidate id
+
+A specification scenario's canonical key is `scenario:{ArtifactScope}|{US/AC id}`. In a complete discovery `ArtifactScope` is the scenario's FILE (several files, each its own scope); with one document selected it is the browser's MODULE label (deliberately, «keeps candidate identities as the browser had them»). The candidate id is a hash of that key, so the same scenario has a different candidate id in a project-wide and in a document discovery — always, not only on collisions. In a one-document discovery, US1/AC1 of D1 and US1/AC1 of D2 even get the SAME candidate id (same module label, same number). Manuell/Teknisk/Begge choices were stored by candidate id and resolved through «latest» only, so a choice made in one scope was not found from another, and the work dropped out of both populations.
+
+The scenario's **source identity** (`DiscoveredScenario.SourceIdentity`, `tss-…`; for a specification scenario a hash of file + Given + When — never a title, never a US/AC number alone) does not depend on the selection; import continuity already used it.
+
+## R5.3 Stable method-choice identity (no migration)
+
+- **Write:** a choice now also stores the scenario's source identity (`ScenarioTestKindDecision.SourceIdentity`). The server resolves it from the discovery the candidate id belongs to, constrained to the choice's own specification file; the browser's value (Finn og forstå sends it) is used only when the server cannot resolve one.
+- **Read, compatibility layer for existing choices** (`ScenarioDecisionIdentity`): an older choice without an identity is resolved read-time over the project's known discoveries — candidate id within its OWN specification file — exactly one identity → used; several → marked `IdentityAmbiguous` and never applied by guess; none → unresolved and kept as it is. Nothing is rewritten: canonical ids, candidate ids, prepared cases, plans and history are untouched (a test asserts the stored JSON is byte-identical after reading).
+- **Lookups by identity everywhere:** the shared engine (`StoryGroupingEngine.TestKindDecision(doc, id, identity)`, `TestKindDecisionsByIdentity`, including a return to the suggestion so an older choice under another candidate id is never revived), Finn og forstå's enrichment, Planlegg's per-case decision, `MethodDecisionsAsync` (newest choice per identity; ambiguous ones excluded), and the import continuity resolver (choices of an earlier import resolved by stored identity or within their file; «ambiguous» now means several SCENARIOS, no longer several candidate ids of one scenario — which had made a choice fail to carry once an import had both a project and a document discovery).
+- Rules unchanged: an explicit choice decides the execution method; E2E eligibility still comes from the source rules (Teknisk does not make a candidate a confirmed E2E); Begge places one scenario identity in both workspaces; a different application never inherits; a removed scenario keeps its historical choice (continuity «NotInThisImport»); a changed expected result keeps the identity, the choice, and flags the case «Changed».
+
+## R5.4 Root cause and fix of the duplicate document after a newer import (DEF-V4-R4-05)
+
+Every import of the same application joins the project corpus (`ExplorerSourceAssociation.SameApplication`). After V2 was imported, V1's documents were part of V2's view too; `Distinct` removes only identical content, so a CHANGED document appeared twice (V2's and V1's revision, identical labels) while unchanged ones collapsed. Not duplicate records, not two documents: the previous version shown as if current.
+
+**Fix:** a document of a same-application import whose path the current (main) import also holds is that document's earlier version and is left out of the current lists. Nothing is deleted; the earlier import stays readable on its own (Single source view, import history). Explicitly bound packages (documentation, project roles) keep their behaviour (different text at the same path there is still shown as a conflict). Not fixed by display name.
+
+## R5.5 Tests
+
+Backend `ScenarioIdentityScopeTests` (new, candidates built by the production specification parser and finalisation as a complete and a one-document discovery build them; expectations written from the fixture):
+
+| Id | Test | Result |
+|---|---|---|
+| ID-01, ID-02, ID-17 | Same source identity in every scope; candidate id differs by scope; D1/D2 US1/AC1 share a candidate id in one-document discoveries but stay two identities | PASS |
+| ID-13 | An old choice resolves only within its own document; an ambiguous one is marked and never applied | PASS |
+| – | A choice is found by identity under any candidate id; a later reset under another id wins | PASS |
+| ID-03, ID-04, ID-08, ID-09, ID-10 | A document discovery never replaces the population (all 3 documents of 2 modules kept); repeated partial discoveries change nothing; a newer complete one takes over | PASS |
+| ID-24 | A newer source version is never hidden behind an older complete population | PASS |
+| ID-18 | Only a scope without a selected document is complete | PASS |
+| ID-05, ID-06, ID-07 | Teknisk (chosen in D1), Begge (in D2, same candidate id) and Manuell (at project level) are stored with their identity and hold from the complete discovery's ids | PASS |
+| – | An old choice gets its unique identity when read; the stored document is unchanged | PASS |
+
+Frontend: `ScenarioTestKindTests` +1 (identity-aware enrichment, reset, other identity under the same id).
+
+| Run | Result |
+|---|---|
+| Backend: identity, continuity (incl. all existing `TestKindContinuityTests`), story grouping, discovery, discovery window, manual runs | 127/127 |
+| Frontend: scenario kinds, scenario browser, Manual/Technical Testing, explorers, picker, test plans, story grouping, artifact scope, project import | 1270/1284 from the scratch build; the 14 others are the known out-of-repository path tests (`examples/personSpec.md`, page source files, `manual-testing.css`) and pass 68/68 (their whole classes) from a build at repository depth (temporary, git-ignored, removed) → 1284/1284 |
+
+## R5.6 Browser evidence (`TechnicalWorkflowJourneys`, run `r5-wf3`): TRX 1/1 PASS, 62 rows — 53 PASS, 0 FAIL, 5 NOT VERIFIED, 4 N/A
+
+Identity reconciliation (expected identities from the fixture; compared with the dashboard drill-down and the server read model as exact sets):
+
+| Id | State | Expected | Actual |
+|---|---|---|---|
+| B15 | «Begge» chosen in Finn og forstå's UI with D1 selected (stored under the one-document id `tsc-dd4ac3a4…`; the project discovery calls the scenario `tsc-6def36e3…`) | Both stored | Both stored |
+| B15a | Project scope right after the D1 discovery (latest discovery: 1 document) | 7 (6 Teknisk + 1 Begge), 0 missing / 0 extra; population 4 documents | 7, 0 / 0; population 4 documents |
+| B15c | After a second one-document discovery (D2) | 7, 0 / 0 | 7, 0 / 0 |
+| B15b | Back to «Alle moduler» | 7, 0 / 0 | 7, 0 / 0 |
+| B15d | Server read model (`MethodDecisions`) | 7 choices, each identity once, kinds Technical ×6 / Both ×1 | identical, 0 missing / 0 extra |
+| B56, B56b | Newer import (V2) | 6 Teknisk + the browser «Begge» carried by identity | 6/6 carried; Begge carried from V1 |
+| B61 | Dashboard after V2 | deviation 7, executed 3 | deviation 7, executed 3 |
+| B62a | Document list of 001-checkout after V2 | 2 options (spec.md, payments.md) | 2 options |
+| B67 | Browser console | 0 unexpected | 0 |
+
+All multi-document scope rows (B16–B25), case preparation, plans, execution and re-import rows pass as in Round 4. Two test-side fixes in this round: the method buttons are inside the collapsed «Klassifisering, kilde og sporbarhet» section and the rows inside collapsed story groups (opened as a person would); and the journey no longer leaves a page 0.2 s into a reload (that aborted the app's boot — the `blazor.boot.json` console error of Round 4 was caused by the test, shown by the trace).
+
+## R5.7 Remaining gaps
+
+- A document REMOVED in the newer import is still offered from the previous same-application import (only same-path documents are treated as earlier versions); needs an explicit «version of» link between imports to decide safely.
+- The candidate id itself stays selection-dependent (by design, for existing links); everything that must survive a scope change now uses the source identity, but new code must not key person-made decisions by candidate id.
+- Still NOT VERIFIED from Round 4: positive integration / E2E identities in the multi-document fixture (M2LB-verified in Round 3), paging on this fixture, search (not implemented), cross-module E2E attribution, filter parity over 2,000 records, performance.
+- ID-12, ID-14, ID-15, ID-20, ID-21 are covered by the existing continuity tests and the browser journey (B55–B60), ID-16/ID-22/ID-23 by the browser journey (B62a, every drill-down, B09/B21/B29/B54); there is no separate unit test named for each.
+
+## R5.8 Changed files (uncommitted)
+
+- `shared/StoryGrouping.cs` — decision `SourceIdentity` / `IdentityAmbiguous`, operation `SourceIdentity`, identity-aware lookups.
+- `shared/TestScenarioDiscoveryContracts.cs` — `DiscoveryScope.IsComplete`.
+- `backend/.../ScenarioDecisionIdentity.cs` (new) — resolution and read-time compatibility.
+- `backend/.../TestScenarioDiscoveryService.cs` — complete-population pointer, `ProjectPopulation(Async)`.
+- `backend/.../ScenarioDiscoveryStore.cs` — keep and restore the newest complete result.
+- `backend/.../StoryGroupingService.cs` — store identity on write, resolve older choices on read.
+- `backend/.../TestPlanSuggestionService.Overview.cs` — `MethodDecisionsAsync` by identity.
+- `backend/.../TestKindContinuityResolver.cs` — identity-based continuity, scenario-level ambiguity.
+- `backend/Controllers/TestPlanSuggestionsController.cs` — project-wide populations read `ProjectPopulationAsync`.
+- `frontend/.../ScenarioBrowserPresentation.cs`, `Pages/ManualTestingDiscover.razor`, `Pages/ManualTestingPlan.razor` — identity-aware enrichment, display and lookup; Finn og forstå sends the identity.
+- `frontend/.../Explorers/ArtifactExplorerContext.cs` — earlier same-application versions left out of current lists.
+- Tests: `ScenarioIdentityScopeTests.cs` (new), `ScenarioTestKindTests.cs` (+1), `TechnicalWorkflowJourneys.cs` (B15a–d, groups/sections, reload fix).
+
+## R5.9 Full isolated browser regression (all journeys except the real-M2LB one), run `r5-browser-all4`
+
+**48/49 passed** (42 m 39 s, TRX `testoverview-browser-20261129-132716.trx`). The one failure is `TechnicalWorkflowJourneys` on its console row only (TECH-B67): one `409 draft-changed` — «The proposal was changed by someone else at the same time (another save or an automatic translation)». A tester's save in Planlegg og klargjør met the server's automatic machine translation writing the same plan. The server refuses rather than overwrites (no data loss) and every preparation step passed; it is intermittent (not in the standalone run `r5-wf3`, 0 console errors there). Recorded as an open product observation (DEF-V4-R5-01), unrelated to the identity changes. All other 61 rows of that journey: 52 PASS, 5 NOT VERIFIED, 4 N/A (as in R5.6).
+
+Earlier combined runs exposed test-isolation problems that only appear when every journey shares one host; all were in the tests, each with its root cause:
+
+| Symptom | Root cause | Fix |
+|---|---|---|
+| STALE-02: document dropdown never visible | The test selected the OLD duplicate option, documented there as DEF-V12-03; with the fix the pack has one document, chosen automatically, picker collapsed | The test now asserts the fix: the current document exactly once |
+| TECH-B01–B12: import of «Eridanus» cannot start | The scope journey also imported an application named «Eridanus»; a second import under an existing name waits for the «new version?» decision | The scope journey uses the same documents as application «Corvus» |
+| VSW: import of «Lyra» cannot start | The new workflow fixture was also named «Lyra» | Renamed to «Vega» (every fixture application name is now unique) |
+| VSW: «Import project» disabled when clicked | The button is enabled for a moment BEFORE the server's application check answers; the choice then appears and disables it | The import helper treats «enabled without a choice» as settled only after 3 s unchanged (also a minor UX observation) |
+| READY-01: back navigation timed out | After `history.go(-1)` the address changed 0.2 s later (trace), but Playwright's `WaitForURL(Commit)` did not resolve for Blazor's in-document popstate navigation | The journeys wait for the page's address itself |
+| Workflow B67: 409 (first occurrence) | The journey added a case through the API while the plan editor had the plan open, then saved from the editor | The journey reopens the plan after the API change |
+
+## R5.10 GO/NO-GO
+
+**DEF-V4-R4-04 (critical) and DEF-V4-R4-05 are fixed and verified**: in the unit tests, in the browser with exact identities, and in the full browser regression. No canonical id, candidate id, case, plan or history record was migrated or rewritten; older choices are resolved read-time and an ambiguous one is never applied.
+
+**V4: still NO-GO**, now without a known critical defect. Open: DEF-V4-R5-01 (save vs. automatic translation conflict, intermittent, no data loss); a document removed in a newer import still offered from the previous same-application import (R5.7); positive integration/E2E identities and paging not verified on the multi-document fixture; search in Finn og analyser not implemented; cross-module E2E attribution; filter parity over 2,000 records; performance (≤ 3 s target); the out-of-repository path dependence of about 40 frontend tests.
+
+## R5.11 Proposed commits (not made)
+
+1. `fix(discovery): a one-document discovery never replaces the project's population` — `TestScenarioDiscoveryContracts.cs` (IsComplete), `TestScenarioDiscoveryService.cs`, `ScenarioDiscoveryStore.cs`, `TestPlanSuggestionsController.cs`.
+2. `fix(method-choice): match Manuell/Teknisk/Begge choices by stable source identity, read older ones safely` — `StoryGrouping.cs`, `ScenarioDecisionIdentity.cs`, `StoryGroupingService.cs`, `TestPlanSuggestionService.Overview.cs`, `TestKindContinuityResolver.cs`, `ScenarioBrowserPresentation.cs`, `ManualTestingDiscover.razor`, `ManualTestingPlan.razor`, `ScenarioIdentityScopeTests.cs`, `ScenarioTestKindTests.cs`.
+3. `fix(explorers): show each logical document of the current version once after a newer import` — `ArtifactExplorerContext.cs`.
+4. `test(browser): partial-discovery identity checks and isolation-safe journeys` — `TechnicalWorkflowJourneys.cs`, `TechnicalWorkflowFixture.cs`, `ScopePersistenceJourneys.cs`, `TestOverviewBrowserJourneys.cs`, `TestOverviewBrowserSession.cs`.
+5. `docs(v4): Round 5 verification (NO-GO, critical defect fixed)` — this section.
