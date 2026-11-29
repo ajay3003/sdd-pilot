@@ -1036,8 +1036,8 @@ public sealed class ArtifactExplorerContext : IArtifactExplorerContext, IDisposa
         }
 
         foreach (var role in SampleArtifactClassifier.RoleOrder)
-            roles[role].AddRange(Distinct(WorkspaceArtifacts(role, scope)).Select(i => new ScopeEntry(i.Artifact, () => i.Revision.Content, i.Revision.IsCurrentSelection)));
-        supporting.AddRange(Distinct(WorkspaceArtifacts(WorkspaceArtifactType.SupportingDocument, scope)).Select(i => new ScopeEntry(i.Artifact, () => i.Revision.Content, false)));
+            roles[role].AddRange(Distinct(CurrentVersions(WorkspaceArtifacts(role, scope))).Select(i => new ScopeEntry(i.Artifact, () => i.Revision.Content, i.Revision.IsCurrentSelection)));
+        supporting.AddRange(Distinct(CurrentVersions(WorkspaceArtifacts(WorkspaceArtifactType.SupportingDocument, scope))).Select(i => new ScopeEntry(i.Artifact, () => i.Revision.Content, false)));
         // Module roots come from the artifacts' own paths (every role, every revision of the scope) — the same evidence before and after an
         // import and for Demo Projects. A stray specs/ folder among unclassified documents does not create a module.
         var evidenceScopes = EvidenceScopes(scope);
@@ -1068,6 +1068,27 @@ public sealed class ArtifactExplorerContext : IArtifactExplorerContext, IDisposa
     /// The same document bound twice (two packages carrying an identical file at the same path) is one artifact: kept from the first source in
     /// binding order. Different content at the same path stays two candidates — a decision, never "the newest".
     /// </summary>
+    /// <summary>
+    /// V4 round 5 (2026-11-29, DEF-V4-R4-05): the current baseline shows each logical document once. Every import of the same application joins
+    /// the project corpus (<see cref="ExplorerSourceAssociation.SameApplication"/>), so after a newer version was imported, a CHANGED document was
+    /// offered twice — the current import's and the previous version's (identical labels); an unchanged one collapsed in <see cref="Distinct"/>
+    /// (same content). A document of a same-application import whose path the current (main) import also holds is that document's earlier version:
+    /// it is left out of the current lists here. Nothing is deleted; the earlier import stays readable on its own (Single source view, import
+    /// history). Documents of explicitly bound packages (documentation, project roles) are unchanged — a different text at the same path there is a
+    /// conflict and is still shown as one.
+    /// </summary>
+    private List<(ExplorerArtifact Artifact, SddArtifactRevision Revision)> CurrentVersions(List<(ExplorerArtifact Artifact, SddArtifactRevision Revision)> items)
+    {
+        static bool Other(ExplorerArtifact a) => a.Id.StartsWith(WorkspacePrefix + "@", StringComparison.Ordinal);
+        static string PathOf(ExplorerArtifact a) => (a.SourcePath ?? a.FileName).Replace('\\', '/').TrimStart('/');
+        if (!items.Any(i => Other(i.Artifact))) return items;
+        var current = items.Where(i => !Other(i.Artifact)).Select(i => PathOf(i.Artifact)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var associations = ProjectAssociations();
+        return [.. items.Where(i => !Other(i.Artifact) || i.Artifact.EvidenceImportId is not { } import
+            || !associations.TryGetValue(import, out var association) || association != ExplorerSourceAssociation.SameApplication
+            || !current.Contains(PathOf(i.Artifact)))];
+    }
+
     private static IEnumerable<(ExplorerArtifact Artifact, SddArtifactRevision Revision)> Distinct(IEnumerable<(ExplorerArtifact Artifact, SddArtifactRevision Revision)> items)
     {
         var seen = new HashSet<(string, string)>();
