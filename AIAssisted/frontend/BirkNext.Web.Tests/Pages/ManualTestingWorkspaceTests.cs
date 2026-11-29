@@ -697,6 +697,26 @@ public sealed class ManualTestingWorkspaceTests : BunitContext
         cut.Find("[data-testid=mto-plan-open-items]").GetAttribute("href").Should().Be($"manual-testing/plan-execution?plan={Overview().Plans[0].Id}");
     }
 
+    [Theory]
+    [InlineData(7, 2)]
+    [InlineData(5, 0)]
+    public void V4_R7_more_than_five_open_sprint_plans_say_how_many_more_and_link_to_every_plan(int plans, int more)
+    {
+        // V4 round 7 (U2): «Sprintplaner med gjenstående AC-er» lists five; the rest is never cut silently.
+        Setup([Summary()], Discovery(3));
+        var empty = Overview() with { Cases = [] };
+        var open = Enumerable.Range(1, plans).Select(i => Overview().Plans[0] with { Id = Guid.NewGuid(), Name = $"Sprint {i}", Execution = new PlanExecutionCounts(4, 1, 2, 1, 0) }).ToList();
+        _plans.Setup(x => x.OverviewAsync("library", It.IsAny<CancellationToken>())).ReturnsAsync((empty with { Plans = open, Specifications = [.. empty.Specifications.Select(s => s with { Scenarios = [.. s.Scenarios.Select(sc => sc with { Priority = "P3" })] })] }, (string?)null));
+        _plans.Setup(x => x.DashboardSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync((new ManualTestingDashboardSettings(), (string?)null));
+        var cut = Open<ManualTesting>("manual-testing");
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=mto-plan-open-items]").Should().HaveCount(5));
+
+        var line = cut.FindAll("[data-testid=mto-plan-open-more]");
+        if (more == 0) { line.Should().BeEmpty("five plans are all shown"); return; }
+        line.Should().ContainSingle().Which.TextContent.Should().StartWith($"og {more} sprintplaner til");
+        line[0].QuerySelector("a")!.GetAttribute("href").Should().Be(ManualTestingPresentation.PlanRoute, "the rest is one click away");
+    }
+
     [Fact]
     public void R05_a_long_module_comparison_shows_the_first_eight_and_Vis_alle_reaches_every_module()
     {
