@@ -23,6 +23,15 @@ public sealed class ManualTestRunService(AppDbContext db, TestPlanSuggestionServ
     /// <summary>The largest page of the run list (and the first page the unpaged list returns).</summary>
     public const int MaxPage = 500;
 
+    /// <summary>V4 round 4 (2026-11-29): the plan's recorded scenario results share the manual_test_runs table («occ:» rows, another JSON shape —
+    /// <see cref="TestPlanSuggestionService.RecordResultAsync"/>). They are not manual runs: every run read here leaves them out. Before, they were
+    /// read as runs, so a plan with one recorded result listed a bogus run and the plan page's run request failed.</summary>
+    public const string ScenarioResultPrefix = "occ:";
+
+    private IQueryable<ManualTestRunRecord> RunRows(bool tracked = false) => OnlyRuns(tracked ? db.ManualTestRuns : db.ManualTestRuns.AsNoTracking());
+
+    private static IQueryable<ManualTestRunRecord> OnlyRuns(IQueryable<ManualTestRunRecord> rows) => rows.Where(r => !r.CaseId.StartsWith(ScenarioResultPrefix));
+
     private DateTimeOffset Now => (clock ?? TimeProvider.System).GetUtcNow();
 
     /// <summary>Starts a run of the case as it is saved now, or returns the case's run that is still in progress (resume, never two at once).</summary>
@@ -90,7 +99,7 @@ public sealed class ManualTestRunService(AppDbContext db, TestPlanSuggestionServ
         if (skip < 0) throw new TestPlanException(400, "page-invalid", "skip must be zero or more.");
         if (take is < 1 or > MaxPage) throw new TestPlanException(400, "page-invalid", $"take must be between 1 and {MaxPage}.");
         var key = TestScenarioDiscoveryService.Key(projectKey);
-        var query = db.ManualTestRuns.AsNoTracking().Where(r => r.ProjectKey == key);
+        var query = RunRows().Where(r => r.ProjectKey == key);
         if (draftId is { } d) query = query.Where(r => r.DraftId == d);
         if (!string.IsNullOrWhiteSpace(caseId)) query = query.Where(r => r.CaseId == caseId);
         var total = await query.CountAsync(ct);
@@ -107,7 +116,7 @@ public sealed class ManualTestRunService(AppDbContext db, TestPlanSuggestionServ
     public static async Task<List<ManualTestRun>> ReadTraceabilityRunsAsync(AppDbContext db, string projectKey, CancellationToken ct)
     {
         const string completed = nameof(ManualRunState.Completed), inProgress = nameof(ManualRunState.InProgress);
-        var heads = await db.ManualTestRuns.AsNoTracking().Where(r => r.ProjectKey == projectKey && (r.State == completed || r.State == inProgress))
+        var heads = await OnlyRuns(db.ManualTestRuns.AsNoTracking()).Where(r => r.ProjectKey == projectKey && (r.State == completed || r.State == inProgress))
             .Select(r => new { r.Id, r.DraftId, r.CaseId, r.State, r.CompletedAt, r.StartedAt }).ToListAsync(ct);
         var chosen = heads.GroupBy(h => (h.DraftId, h.CaseId)).SelectMany(g => new[]
         {
@@ -126,7 +135,7 @@ public sealed class ManualTestRunService(AppDbContext db, TestPlanSuggestionServ
     public static async Task<List<ManualTestRun>> ReadProjectRunsAsync(AppDbContext db, string projectKey, CancellationToken ct)
     {
         var list = new List<ManualTestRun>();
-        foreach (var row in await db.ManualTestRuns.AsNoTracking().Where(r => r.ProjectKey == projectKey).ToListAsync(ct))
+        foreach (var row in await OnlyRuns(db.ManualTestRuns.AsNoTracking()).Where(r => r.ProjectKey == projectKey).ToListAsync(ct))
             try { list.Add(Read(row)); } catch (JsonException) { }
         return list;
     }
@@ -233,7 +242,7 @@ public sealed class ManualTestRunService(AppDbContext db, TestPlanSuggestionServ
     public async Task<List<ManualDefectListItem>> DefectsAsync(string projectKey, CancellationToken ct)
     {
         var key = TestScenarioDiscoveryService.Key(projectKey);
-        var rows = await db.ManualTestRuns.AsNoTracking().Where(r => r.ProjectKey == key).OrderByDescending(r => r.StartedAt).ToListAsync(ct);
+        var rows = await RunRows().Where(r => r.ProjectKey == key).OrderByDescending(r => r.StartedAt).ToListAsync(ct);
         return [.. rows.Select(Read).SelectMany(r => r.Defects.Select(d => new ManualDefectListItem(r.Id, r.Title, r.CaseKey, r.State, r.Outcome, r.StartedAt, r.Tester, d)))];
     }
 
@@ -432,7 +441,7 @@ public sealed class ManualTestRunService(AppDbContext db, TestPlanSuggestionServ
     private async Task<ManualTestRunRecord> Row(string projectKey, Guid id, CancellationToken ct, bool tracked)
     {
         var key = TestScenarioDiscoveryService.Key(projectKey);
-        var rows = tracked ? db.ManualTestRuns : db.ManualTestRuns.AsNoTracking();
+        var rows = RunRows(tracked);
         return await rows.SingleOrDefaultAsync(r => r.Id == id && r.ProjectKey == key, ct)
             ?? throw new TestPlanException(404, "run-not-found", "No such test run in this project.");
     }
