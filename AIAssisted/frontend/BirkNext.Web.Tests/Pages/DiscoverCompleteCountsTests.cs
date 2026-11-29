@@ -111,13 +111,13 @@ public sealed class DiscoverCompleteCountsTests : BunitContext
 
         // The same filter chosen again (the current queue clicked) is not a new query.
         var before = _requests.Count;
-        var current = cut.FindAll("[data-testid=mtd-queue]").Single(e => e.ClassList.Contains("is-current") || e.GetAttribute("aria-pressed") == "true" || e.GetAttribute("aria-current") is not null);
-        current.Click();
+        var current = cut.FindAll("[data-testid=mtd-queue]").Single(e => e.GetAttribute("aria-pressed") == "true").GetAttribute("data-queue")!;
+        Click(cut, current);
         _requests.Should().HaveCount(before, "an unchanged query asks nothing");
         QueueCount(cut, nameof(Q.Recommended)).Should().Be("1500", "the complete figures stay (not replaced by the 5 loaded)");
 
         // A changed filter is: exactly one request.
-        cut.FindAll("[data-testid=mtd-queue]").Single(e => e.GetAttribute("data-queue") == nameof(Q.NeedsClarification)).Click();
+        Click(cut, nameof(Q.NeedsClarification));
         cut.WaitForAssertion(() => _requests.Should().HaveCount(before + 1));
         _requests[^1].Filter.Queue.Should().Be(Q.NeedsClarification);
     }
@@ -150,8 +150,13 @@ public sealed class DiscoverCompleteCountsTests : BunitContext
         cut.Find("[data-testid=mtd-visible]").TextContent.Should().Contain("2222").And.NotContain("1111", "the older answer is dropped");
     }
 
+    /// <summary>
+    /// Clicks a queue button found in the CURRENT render. The page keeps rendering while its background loads finish (grouping, story status,
+    /// counts); a button found one render earlier carries an event-handler id that no longer exists (UnknownEventHandlerIdException — the click
+    /// was never dispatched). Inside WaitForAssertion a refused click is retried with the element of the next render: dispatched exactly once.
+    /// </summary>
     private static void Click(IRenderedComponent<ManualTestingDiscover> cut, string queue) =>
-        cut.FindAll("[data-testid=mtd-queue]").Single(e => e.GetAttribute("data-queue") == queue).Click();
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=mtd-queue]").Single(e => e.GetAttribute("data-queue") == queue).Click(), TimeSpan.FromSeconds(5));
 
     [Fact]
     public void When_the_server_cannot_count_the_page_says_its_figures_are_partial()

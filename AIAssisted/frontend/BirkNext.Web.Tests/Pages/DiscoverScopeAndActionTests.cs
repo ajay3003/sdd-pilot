@@ -335,15 +335,26 @@ public sealed class DiscoverScopeAndActionTests : BunitContext
         _notKept = 1_500;
         var asked = QueryAnswers(r => new(r.DiscoveryId, 3000, 0, r.Skip, []));
         var cut = Open(MainPath, Spec1, Spec2);
-        cut.WaitForAssertion(() => cut.Find("[data-testid=mtd-more-filters]"));
-        cut.Find("[data-testid=mtd-more-filters]").Click();
+        OpenMoreFilters(cut);
 
-        cut.Find("[data-testid=mtd-filter-plan-status]").Change("notinplan");
+        cut.WaitForAssertion(() => cut.Find("[data-testid=mtd-filter-plan-status]").Change("notinplan"), TimeSpan.FromSeconds(5));
         cut.WaitForAssertion(() => asked.Should().Contain(r => r.Filter.PlanStatus == "notinplan"), TimeSpan.FromSeconds(5));
         var request = asked.Last(r => r.Filter.PlanStatus == "notinplan");
         request.Held.Should().NotBeNull().And.BeEmpty("every scenario this page holds is in the window (nothing fetched by id)");
         request.Take.Should().Be(40);
     }
+
+    /// <summary>
+    /// Opens «Flere filtre» and waits until its controls are rendered. The page keeps rendering while background loads finish; the toggle is found
+    /// in the current render (a stale one is refused and retried) and pressed only while closed, so a retry never closes it again.
+    /// </summary>
+    private static void OpenMoreFilters(IRenderedComponent<ManualTestingDiscover> cut) =>
+        cut.WaitForAssertion(() =>
+        {
+            var toggle = cut.Find("[data-testid=mtd-more-filters]");
+            if (toggle.GetAttribute("aria-expanded") != "true") toggle.Click();
+            cut.Find("[data-testid=mtd-filter-plan-status]");
+        }, TimeSpan.FromSeconds(5));
 
     [Fact]
     public void V4_R8_an_incomplete_population_always_shows_the_rest_of_what_the_current_filter_shows()
