@@ -172,6 +172,7 @@ builder.Services.AddScoped<ICurrentWorkspaceProjection, CurrentWorkspaceProjecti
 builder.Services.AddScoped<SourceAnalysisSnapshotState>();
 builder.Services.AddScoped<IWorkflowReadinessService, WorkflowReadinessService>();
 builder.Services.AddScoped<IWorkspaceAutoSaveService, WorkspaceAutoSaveService>();
+builder.Services.AddScoped<ScopeSaveTracker>(); // V4 round 4: pending scope saves outlive a re-created picker
 builder.Services.AddScoped<RuntimeReviewSessionService>();
 builder.Services.AddScoped<IntegrationMappingEvidenceSession>();
 builder.Services.AddScoped<QualityReviewSessionService>();

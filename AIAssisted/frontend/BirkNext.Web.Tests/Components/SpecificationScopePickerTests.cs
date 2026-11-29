@@ -92,6 +92,77 @@ public sealed class SpecificationScopePickerTests : BunitContext
         cut.FindAll("[data-testid=ssp-save-warning]").Should().BeEmpty();
     }
 
+    /// <summary>V4 round 4 (2026-11-29): the dropdowns are enabled again while the first choice is still being saved, so a second choice can start
+    /// before the first save finished. Before: the first save's completion cleared the saving state although the second choice was not yet saved —
+    /// the page claimed a durable choice and a reload then lost it. The saving state now lasts until the LAST pending save has finished.</summary>
+    [Fact]
+    public void A_second_choice_during_a_pending_save_stays_marked_as_saving_until_its_own_save_has_finished()
+    {
+        var cut = Open(State(ExplorerArtifactStatus.Loaded, module: "SkoleService"));
+        var first = new TaskCompletionSource<bool>();
+        var second = new TaskCompletionSource<bool>();
+        var flushes = new Queue<Task<bool>>([first.Task, second.Task]);
+        _save.Setup(x => x.FlushAsync()).Returns(() => flushes.Dequeue());
+
+        _state = State(ExplorerArtifactStatus.SelectionRequired);
+        cut.Find("[data-testid=ssp-module]").Change("(all-modules)");
+        cut.Find("[data-testid=ssp]").GetAttribute("data-saving").Should().Be("true");
+        _state = State(ExplorerArtifactStatus.Loaded, module: "SkoleService");
+        cut.Find("[data-testid=ssp-module]").Change("SkoleService");
+
+        first.SetResult(true);
+        cut.WaitForAssertion(() => cut.Find("[data-testid=ssp]").GetAttribute("data-saving").Should().Be("true", "the second choice is not saved yet"));
+        cut.Find("[data-testid=ssp]").GetAttribute("aria-busy").Should().Be("true");
+
+        second.SetResult(true);
+        cut.WaitForAssertion(() => cut.Find("[data-testid=ssp]").GetAttribute("data-saving").Should().Be("false"));
+        cut.FindAll("[data-testid=ssp-save-warning]").Should().BeEmpty();
+    }
+
+    /// <summary>V4 round 4 (2026-11-29), found in the browser: Testoversikt re-creates its picker when the workspace changes — which the choice itself
+    /// causes. The new picker showed «saved» while the save started by the old one was still held; a reload then lost the choice. The pending save
+    /// lives in the session's <see cref="ScopeSaveTracker"/>, so a picker created during the save still says it is saving, until the save returned.</summary>
+    [Fact]
+    public void A_picker_created_while_a_choice_is_still_being_saved_shows_that_save_until_it_has_finished()
+    {
+        Services.AddSingleton(new ScopeSaveTracker());
+        var first = Open(State(ExplorerArtifactStatus.Loaded, module: "SkoleService"));
+        var flush = new TaskCompletionSource<bool>();
+        _save.Setup(x => x.FlushAsync()).Returns(flush.Task);
+        _state = State(ExplorerArtifactStatus.SelectionRequired);
+        first.Find("[data-testid=ssp-module]").Change("(all-modules)");
+
+        first.Instance.Dispose(); // the page re-renders and replaces the picker (as Testoversikt does on a workspace change)
+        var second = Render<SpecificationScopePicker>();
+        second.Find("[data-testid=ssp]").GetAttribute("data-saving").Should().Be("true", "the choice made in the replaced picker is not saved yet");
+        second.Find("[data-testid=ssp-saving]").TextContent.Should().Contain("Lagrer valget");
+
+        flush.SetResult(false);
+        second.WaitForAssertion(() => second.Find("[data-testid=ssp]").GetAttribute("data-saving").Should().Be("false"));
+        second.Find("[data-testid=ssp-save-warning]").TextContent.Should().Contain("forsvinner ved ny innlasting", "a failed save is reported by the picker now shown");
+    }
+
+    /// <summary>With two pending saves the warning follows the save that finished LAST (a flush reports whether anything is still unsaved).</summary>
+    [Fact]
+    public void With_two_pending_saves_the_warning_follows_the_save_that_finished_last()
+    {
+        var cut = Open(State(ExplorerArtifactStatus.Loaded, module: "SkoleService"));
+        var first = new TaskCompletionSource<bool>();
+        var second = new TaskCompletionSource<bool>();
+        var flushes = new Queue<Task<bool>>([first.Task, second.Task]);
+        _save.Setup(x => x.FlushAsync()).Returns(() => flushes.Dequeue());
+
+        _state = State(ExplorerArtifactStatus.SelectionRequired);
+        cut.Find("[data-testid=ssp-module]").Change("(all-modules)");
+        _state = State(ExplorerArtifactStatus.Loaded, module: "SkoleService");
+        cut.Find("[data-testid=ssp-module]").Change("SkoleService");
+        second.SetResult(false);
+        first.SetResult(false);
+
+        cut.WaitForAssertion(() => cut.Find("[data-testid=ssp]").GetAttribute("data-saving").Should().Be("false"));
+        cut.Find("[data-testid=ssp-save-warning]").TextContent.Should().Contain("forsvinner ved ny innlasting");
+    }
+
     [Fact]
     public void A_failed_save_ends_the_saving_state_and_says_the_choice_is_not_kept()
     {

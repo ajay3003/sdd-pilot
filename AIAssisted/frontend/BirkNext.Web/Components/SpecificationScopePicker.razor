@@ -2,6 +2,7 @@
 @using BirkNext.Web.Services
 @using BirkNext.Web.Services.Explorers
 @inject IServiceProvider Services
+@implements IDisposable
 
 @* Which specification manual testing reads, chosen where the tester works: the module, its feature and (when a feature has several) the
    specification, as dropdowns. The choice is the same one the explorers save (one authority), so every explorer and review follows it.
@@ -132,10 +133,14 @@ else if (Actions is not null)
     private IArtifactExplorerContext? _explorer;
     private ArtifactExplorerState? _state;
     private bool _busy;
-    /// <summary>From the change until the workspace save has finished (or failed): a reload before that would lose the choice.</summary>
-    private bool _saving;
+    /// <summary>From the change until the workspace save has finished (or failed): a reload before that would lose the choice. V4 round 4: counted
+    /// (the dropdowns are enabled again while a save is pending, so a second choice can start before the first save finished) and kept in the
+    /// session's <see cref="ScopeSaveTracker"/>, not in this component — Testoversikt re-creates the picker when the workspace changes, and the new
+    /// instance must still show the save the old one started.</summary>
+    private ScopeSaveTracker _tracker = new();
+    private bool _saving => _tracker.Saving;
     private bool _changed;
-    private string? _saveWarning;
+    private string? _saveWarning => _tracker.Warning;
     /// <summary>Why the last specification choice could not be applied (shown; the dropdown then shows the specification actually used).</summary>
     private string? _refused;
     private int _renderKey;
@@ -143,8 +148,14 @@ else if (Actions is not null)
     protected override async Task OnInitializedAsync()
     {
         _explorer = Services.GetService(typeof(IArtifactExplorerContext)) as IArtifactExplorerContext;
+        if (Services.GetService(typeof(ScopeSaveTracker)) is ScopeSaveTracker shared) _tracker = shared;
+        _tracker.Changed += OnSaveStateChanged;
         await ReadAsync();
     }
+
+    private void OnSaveStateChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose() => _tracker.Changed -= OnSaveStateChanged;
 
     private async Task ReadAsync()
     {
@@ -225,7 +236,8 @@ else if (Actions is not null)
     private async Task ApplyAsync(Func<Task> change)
     {
         if (_explorer is null) return;
-        _busy = true; _saving = true;
+        _busy = true; _tracker.Begin();
+        string? warning = null;
         try
         {
             try
@@ -244,9 +256,9 @@ else if (Actions is not null)
             {
                 // Flush, not a second full save: the auto-save already saves the change; this waits for it (or saves what is still unsaved) and
                 // reports a failure. Two full saves took 4-5 s each of the browser's thread on a large workspace.
-                _saveWarning = await autoSave.FlushAsync() ? null : "Valget brukes i denne økten, men kunne ikke lagres i arbeidsområdet og forsvinner ved ny innlasting.";
+                warning = await autoSave.FlushAsync() ? null : "Valget brukes i denne økten, men kunne ikke lagres i arbeidsområdet og forsvinner ved ny innlasting.";
             }
         }
-        finally { _saving = false; StateHasChanged(); }
+        finally { _tracker.End(warning); StateHasChanged(); }
     }
 }
