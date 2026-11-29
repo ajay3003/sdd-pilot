@@ -166,7 +166,7 @@ public sealed partial class TestOverviewBrowserSession(IsolatedBrowserHost host,
     /// restored the previous choice (DEF-V12-01 investigation, 2026-11-28: STALE-01 seeded the previous project; «show the older import» never
     /// stuck). Waits for the save response; a choice that needs no save (already current) is not waited for longer than the timeout.
     /// </summary>
-    private Task ClickAndWaitForSaveAsync(ILocator target) => SaveAfterAsync(() => target.ClickAsync());
+    public Task ClickAndWaitForSaveAsync(ILocator target) => SaveAfterAsync(() => target.ClickAsync());
 
     private async Task SaveAfterAsync(Func<Task> action)
     {

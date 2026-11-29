@@ -866,7 +866,9 @@ public sealed class TestOverviewBrowserJourneys(IsolatedBrowserHost host) : IAsy
         await _s.Page.GotoAsync($"{host.WebUrl}/project-import", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
         var newer = _s.Page.Locator("[data-testid=pi-previous-use][aria-label=\"Show Cirrus's documents\"]").First;
         await newer.WaitForAsync(new() { Timeout = 120000 });
-        await newer.ClickAsync();
+        // V4 round 8 (regression investigation): the choice is SAVED before the next full page load — a page load before the workspace save
+        // restored the previous import (no auto-save request was sent; the trace showed the older import still asked for). DEF-V12-01 rule.
+        await _s.ClickAndWaitForSaveAsync(newer);
         await _s.OpenOverviewAsync();
         await Assertions.Expect(_s.Page.GetByTestId("mto-source-stale")).ToHaveCountAsync(0, new() { Timeout = 60000 });
 

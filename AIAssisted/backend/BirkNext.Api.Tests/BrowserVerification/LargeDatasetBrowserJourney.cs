@@ -75,7 +75,7 @@ public sealed partial class LargeDatasetBrowserJourney(IsolatedBrowserHost host)
 
     /// <summary>
     /// The same measurements at 2,000 scenarios (the window size: everything is loaded, nothing lies beyond it), for the performance comparison:
-    /// import, Testoversikt cold/warm, Finn og forstå, one text filter with exact identities. Its own application («Corvus»), its own evidence.
+    /// import, Testoversikt cold/warm, Finn og forstå, one text filter with exact identities. Its own application («Telescopium» — fixture names are unique across journeys in the shared host: «Corvus» belongs to ScopePersistenceJourneys), its own evidence.
     /// </summary>
     [IsolatedBrowserFact]
     public async Task LARGE_2000_scenario_browser_measurements()
@@ -87,8 +87,8 @@ public sealed partial class LargeDatasetBrowserJourney(IsolatedBrowserHost host)
             var s = await TestOverviewBrowserSession.OpenAsync(host, context);
             var page = s.Page;
             page.Response += (_, r) => Count(r);
-            var (app, all) = Build("1", "Corvus", [new("Beta", "001-billing", 'B', [2000], ["P3"])], 2000);
-            await TimedAsync("2000 A import", () => s.ImportArchiveAsync("Corvus", F.Archive(app), withSource: true, timeoutMs: 900000));
+            var (app, all) = Build("1", "Telescopium", [new("Beta", "001-billing", 'B', [2000], ["P3"])], 2000);
+            await TimedAsync("2000 A import", () => s.ImportArchiveAsync("Telescopium", F.Archive(app), withSource: true, timeoutMs: 900000));
             await TimedAsync("2000 B Testoversikt cold", s.OpenOverviewAsync);
             (await s.KpiAsync("metric.scenarios")).Should().Be(2000 + Uncovered2000(all));
             await TimedAsync("2000 B Testoversikt warm (reload)", async () => { await page.ReloadAsync(new() { WaitUntil = WaitUntilState.DOMContentLoaded }); await s.WaitForFiguresAsync(); });
