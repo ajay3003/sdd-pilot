@@ -102,7 +102,9 @@ public sealed class ApiContractScenarioProvider : ITestScenarioCandidateProvider
             return Task.FromResult(new CandidateProviderOutput(D.Capability(D.ApiContract, DiscoveryCapabilityState.NotApplicable, 0, "No source snapshot is linked to this project.", "Contract analyzer"), []));
         var contracts = (context.Snapshot.EvidenceDomains?.Contracts.Contracts ?? []).Where(c => c.Type is BirkNext.SourceDomains.SourceContractType.OpenApi
             or BirkNext.SourceDomains.SourceContractType.GraphQlSchema or BirkNext.SourceDomains.SourceContractType.GraphQlOperations).ToList();
-        var list = D.FromContracts(context.ProjectKey, contracts).Take(600).ToList();
+        // V4 round 7 (2026-11-29): no silent cap. The former Take(600) (2026-11-15, before the discovery window existed) dropped operations beyond
+        // 600 from the population and from this capability's count; the window (MaxCandidates) and the complete server counts now bound the page.
+        var list = D.FromContracts(context.ProjectKey, contracts).ToList();
         return Task.FromResult(new CandidateProviderOutput(D.Capability(D.ApiContract, list.Count == 0 ? DiscoveryCapabilityState.NoEvidence : DiscoveryCapabilityState.Available, list.Count,
             contracts.Count == 0 ? "No OpenAPI or GraphQL contract was found in the source." : $"{contracts.Sum(c => c.Operations.Count)} operations in {contracts.Count} contract(s).", "Contract analyzer",
             contracts.SelectMany(c => c.Limitations)), list));
