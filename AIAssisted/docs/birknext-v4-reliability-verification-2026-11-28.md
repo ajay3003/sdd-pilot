@@ -250,3 +250,175 @@ Status: **NO-GO** (se R2.9).
 **NO-GO.**
 - Datagrunnlaget i Finn og forstå og DEF-V4-02 er rettet og verifisert.
 - Disse står fortsatt åpne: identitetsavstemming i drill-down på M2LB, nettleserdekning av teknisk testing (TECH-B13+), ytelse og tidsavhengige tester.
+
+---
+
+# V4 Round 3 (2026-11-28 – 2026-11-29): exact drill-down identities
+
+Status: **NO-GO** (see R3.10). From this round on, the report is written in English at the user's request.
+
+## R3.1 Interruption and recovery
+- The PC restarted at 00:44 on 2026-11-29 while Round 3 was running. Windows System log: event **1074**, `MoUsoCoreWorker.exe` (Windows Update), *"Operating system: update package (planned)"*, reason code 0x80020010, followed by 109 / 13 / 12 (clean reboot). There is **no** Kernel-Power 41, 6008 or BugCheck 1001. Free memory was about 7.4 GB at the restart.
+- The test run that was going at the time (`r3-m2lb4`) was interrupted without any evidence and is **not** counted.
+- Nothing was lost. Round 2 was committed, and the 6 Round 3 files were intact and uncommitted. The PostgreSQL container recovered from the unclean stop by itself (WAL redo, end-of-recovery checkpoint).
+- **Correction to the recovery audit:** the Round 2 commits were not pushed by a Claude session. Neither session's log contains a `git push`. Both remotes (`ado`, then `origin`) were updated about 30–50 s after each commit, which matches the user's manual `git push -u ado …` / `git push -u origin …` habit. The same happened after the Round 3 commits (01:27:01 / 01:27:15). Claude has not pushed.
+
+## R3.2 Round 2 checkpoint commits
+| Commit | Change |
+|---|---|
+| `d6b59966` | `fix(discover)`: complete project-wide counts using shared server-side filtering |
+| `05cf509e` | `fix(import)`: keep newest package version current (DEF-V4-02) |
+| `f0c4977b` | `test(browser)`: verify version switching and import selection |
+| `040f9797` | `test(backend)`: resolve source paths across build locations |
+| `3a794e7b` | `docs(v4)`: record Round 2 verification and remaining gaps |
+
+## R3.3 Test environment isolation (verified before every run)
+- **PostgreSQL:** `birknext-studio-local_postgres_1` (postgres:16, compose project `birknext-studio-local`, volume `birknext-studio-local_postgres_data`, port 5432). This was the container running for all Round 2/3 runs (started 2026-11-27 17:27). `aiassisted_postgres_1` uses the same port and was **not** started.
+- **Effective connection:** `ConnectionStrings__Default` is not set at Process, User or Machine level. The tests therefore use `localhost:5432`, the development server, but only its maintenance database `postgres` and their own `birknext_testrun_<12 hex>`.
+  - Each run's database has the comment `birknext-test-run pid=… started=…`.
+  - `DatabaseConnection.TestDatabaseGuard` refuses every other database, including the user's `birknext`.
+  - The run database is dropped at exit.
+  - Stale run databases are dropped by the next run only when they have the marker, their owner process is gone and they have no connections.
+- **Leftover from the interruption:** `birknext_testrun_88e25b664253`, comment `pid=38952 started=2026-11-28T23:19:02Z`, which matches the interrupted run's temp folder `38952-db790…`. It had 0 connections and its PID was gone after the reboot. The next test run's marker-based cleanup dropped it. Afterwards **0** `birknext_testrun_*` databases were left.
+  - The user database `birknext` was not opened.
+  - Several hundred older temporary databases of other suites (`birknext_adox_*`, `birknext_tps_*`, …) were found and **not touched**.
+- **App_Data:** each test process gets a fresh folder under `%TEMP%\birknext-test-content` (see R3.4). The interrupted run's folder `38952-db790…` was left in place.
+- **Build:** the isolated artifacts folder in the scratchpad is used, never the API/Web `bin`. No BirkNext development instance was running.
+
+## R3.4 Test App_Data isolation: fail-closed (`88284c13`)
+- **Finding:** when neither `MvcTestingAppManifest.json` nor a walk up from the binaries found the API project, `TestAppDataIsolation` **returned silently**. No redirect was set, so a host could have written to the developer's real `App_Data`.
+- **Change (test code only):**
+  - The API folder is resolved from three independent sources: the manifest, the walk-up, and `[CallerFilePath]`.
+  - The run **stops** with the reason (`TestAppDataIsolation.Unavailable`) when:
+    - no source resolves;
+    - two sources disagree;
+    - a candidate folder has no `BirkNext.Api.csproj`;
+    - the redirect target is inside the API project, outside temp, or already exists.
+- **Verified:** `TestAppDataIsolation|TestIsolationTests|TestPostgresGuard` **35/35** (run `r3r-iso`, 20 s, build output outside the repository).
+
+## R3.5 Root cause of the Manual E2E timeout, and fix (`e41e93d8`)
+- **Symptom:** runs `r3-m2lb` to `r3-m2lb3` each failed after 21–27 min. The cause was `Timeout 180000ms exceeded` waiting for `[data-testid=mto-e2e-figure][data-key=m-e2e-flows]`.
+- **Evidence:**
+  - The failure screenshot shows Testoversikt on module **SkoleService**, although Teknisk testoversikt had just reported «Hele prosjektet» after clearing the module.
+  - In SkoleService every manual E2E figure is 0, so the band is deliberately **not rendered** (`ManualTesting.razor`: the band is shown only when `_manualE2E` is loaded and some figure is > 0).
+  - `_manualE2E` loads in the same round as the overview, so once `mto-loading` is gone, waiting longer changes nothing.
+  - **Not** the cause: the selector, a missing discovery request, a slow backend, or initialisation.
+- **Root cause:** `SpecificationScopePicker.ApplyAsync` shows the new choice (`_busy = false`) **before** `IWorkspaceAutoSaveService.FlushAsync()` has saved it. This is by design, because the save took seconds on a large workspace.
+  - There was no signal for that window.
+  - The test reloaded (`GotoAsync`) right after the page showed the clear. The save had not finished, so the reload restored SkoleService.
+  - The same applies to a tester who reloads or closes the tab in that window: the choice silently reverts.
+- **Fix (product):**
+  - The picker carries `data-saving="true"` / `aria-busy="true"` from the change until the save has finished or failed.
+  - It shows «Lagrer valget …» once the new choice is displayed.
+  - A failed save ends the saving state and shows the existing warning.
+- **Tests:**
+  - bUnit: `A_change_is_marked_as_saving_until_the_workspace_save_has_finished` (held until the flush completes, cleared afterwards) and `A_failed_save_ends_the_saving_state_and_says_the_choice_is_not_kept`. `SpecificationScopePickerTests` **18/18**.
+  - bUnit suites for every page that renders the picker (`ManualTesting`, `ManualTestingDiscover`, `TechnicalDashboard`/`TechnicalTesting`, `TestPlanSuggestions`, filter `ManualTesting|Discover|TechnicalTesting|TechnicalDashboard|TestPlanSuggestions|SpecificationScopePicker`): **837/839** from the isolated build, plus **2/2** for the remaining two from a repository-depth build, so **839/839**.
+    - The 2 tests fail only from a build output outside the repository. They read `manual-testing.css` via `AppContext.BaseDirectory/../../../..`. This affects about 40 frontend test files, is not related to Round 3, and is not fixed.
+  - Browser helper `WaitForScopeSavedAsync`: `ssp-busy` gone **and** no `[data-testid=ssp][data-saving=true]`. It replaces every fixed sleep in the scope journeys. `WaitForFiguresAsync` also waits for the saved state.
+  - The bUnit tests prove the component's state machine. Asynchronous scope transitions in a real browser are verified separately in R3.6 and R3.8.
+
+## R3.6 Scope persistence in the browser (`ScopePersistenceJourneys`, isolated fixture)
+Run `r3r-scope2`: **PASS** (1/1, 42 s, exit 0). Each step ends with an explicit saved-state wait, then a reload or a page change.
+
+| Step | Shown after reload / navigation |
+|---|---|
+| Testoversikt: choose Ordering | `Eridanus/Ordering — 1 spesifikasjon` |
+| Testoversikt: clear | `Alle moduler` |
+| Technical: choose Ordering | `Modul Eridanus/Ordering` |
+| Technical: clear | `Hele prosjektet` |
+| Testoversikt after the technical clear | `Alle moduler` |
+| Technical: module + pack 001-orders (its only document) | `Dokument Eridanus/Ordering/specs/001-orders/spec.md` |
+| Technical: clear module after a document | `Hele prosjektet` |
+| Testoversikt after that clear | `Alle moduler`, no specification |
+
+- **Earlier fixed-sleep version:** with explicit waits, the module + pack step first returned `Modul Eridanus/Ordering`. The test chose the pack while the module change was still being applied, and the picker disables its dropdowns in that state.
+  - The old 5 s sleep had hidden that race.
+  - The pack is now chosen after the module is saved, and the document scope is **asserted** across reload.
+  - This was a test race, not a product defect.
+- **Specification (pack) level on its own:** **NOT VERIFIED.** In both the fixture and M2LB, choosing the pack selects its only document, so only document level is reached. A pack with several documents and contracts is not available.
+
+## R3.7 KPI inventory and independent oracle
+| KPI | Page | Count definition | Destination |
+|---|---|---|---|
+| `e2e-flows` | Teknisk testoversikt | distinct `E2EFlows.KeyOf` of confirmed and candidate E2E scenarios in scope | Finn og analyser `?work=e2e-flows`, every scenario of those flows |
+| `e2e-confirmed` / `e2e-candidate` | same | scenarios by E2E status | `?work=…` |
+| `api` / `graphql` | same | contract operations | `?work=api` / `?work=graphql` |
+| `integration` | same | category TechnicalIntegration | `?work=integration` |
+| `m-e2e-flows` / `-confirmed` / `-candidate` / `-missing` | Testoversikt | complete manual E2E population: flows, scenarios by status, scenarios without a case | Finn og forstå (identity selection) |
+| `m-e2e-cases` / `-ready` / `-source`, case-state KPIs, `automated`/`clarify`/`deviation` | both | cases / states | 0 on a fresh M2LB import, nothing to open |
+
+- **REST/API vs GraphQL:** the candidate's own contract file (`.graphql`/`.graphqls`/`.gql` = GraphQL, otherwise REST/API). Neither the classifier nor the dashboard is used.
+- **Scope membership:** evidence file paths. Module = first folder, pack = `{module}/specs/{pack}/`, document = the exact file.
+- **E2E and integration:** the domain rule (`TestWorkClassifier` → `E2ERules`) applied per stored candidate, never the dashboard aggregation or the destination list. This is the weakest part of the oracle: it shares the rule with production, so it proves aggregation, scope and navigation, not the rule itself.
+- **Identity:** `SourceIdentity`. Finn og forstå rows are mapped from candidate id to identity. Titles are never used.
+- **Effective scope:** the oracle follows the scope the page states it applies (`data-scope`), and both values are recorded.
+- **Destination:** every page is collected (`twl-more` / «vis flere» until exhausted, all groups expanded). Equal counts with different identities fail.
+
+## R3.8 Real M2LB drill-down results (run `r3r-m2lb`)
+- **Command** (run from `AIAssisted`, isolated artifacts built from `e41e93d8` + the drill-down test):
+  `scripts\run-testoverview-browser-verification.ps1 -NoBuild -ArtifactsPath <scratchpad>\art -ResultsPath <scratchpad>\results-r3r-m2lb -Filter FullyQualifiedName~M2lbTechnicalImportJourney -M2lbArchive "M2LB (9).zip"`
+- **Result:** **PASS**.
+  - TRX `total=1 executed=1 passed=1 failed=0`, test duration 9 min 38 s, process tree 594 s.
+  - `m2lb-drilldowns.json`: **28/28 rows pass, 0 failures, 0 diagnostics**.
+  - One source baseline for every figure: discovery snapshot `3a4cc925-4438-47b7-8725-bcfd7368d7f9`.
+
+| Scope (page says) | KPI | Shown | Expected identities | Actual (all pages) | Missing / extra |
+|---|---|---|---|---|---|
+| S01 «Hele prosjektet» | e2e-flows | 14 | 14 flows / 30 scenarios | 30 (2 pages) | 0 / 0 |
+| S01 | e2e-confirmed | 13 | 13 | 13 (1 page) | 0 / 0 |
+| S01 | e2e-candidate | 17 | 17 | 17 (1 page) | 0 / 0 |
+| S01 | api (REST) | 138 | 138 | 138 (6 pages) | 0 / 0 |
+| S01 | graphql | 319 | 319 | 319 (13 pages) | 0 / 0 |
+| S01 | integration | 0 | 0 | — | — |
+| S02 «Modul SkoleService» | api | 47 | 47 | 47 (2 pages) | 0 / 0 |
+| S02 | graphql | 18 | 18 | 18 (1 page) | 0 / 0 |
+| S02 | e2e-flows / confirmed / candidate / integration | 0 | 0 | — | — |
+| S03 (pack 001-skoleservice → its only document) | all six | 0 | 0 | — | — |
+| S04 «Dokument SkoleService/specs/001-skoleservice/spec.md» | all six | 0 | 0 | — | — |
+| Testoversikt, «Alle moduler» | m-e2e-flows | 14 flows | 30 scenarios | 30 (banner «30 av 30») | 0 / 0 |
+| Testoversikt | m-e2e-confirmed | 13 | 13 | 13 («13 av 13») | 0 / 0 |
+| Testoversikt | m-e2e-candidate | 17 | 17 | 17 («17 av 17») | 0 / 0 |
+| Testoversikt | m-e2e-missing | 30 | 30 | 30 («30 av 30») | 0 / 0 |
+
+- **Back navigation:** after each of the 7 drill-downs the dashboard showed the same figure again (`backValue` = shown).
+- **Shared scope:** after the saved technical clear, Teknisk testoversikt showed «Hele prosjektet» and Testoversikt opened on «Alle moduler». This is the browser-level proof of R3.5. Finn og forstå never reported missing scenarios in the selection.
+- **Weak evidence:** S03 and S04 compare 0 with 0. No contract lies in `spec.md`, and the E2E flows have no module paths (R3.9). They prove that the scope does not broaden, not that non-empty identities match at those levels.
+- **Console errors and manual-e2e responses:** recorded in a **second, independent run** (`r3r-m2lb2`, the same build plus evidence capture; fresh import and fresh run database). It was **PASS** again: TRX `total=1 executed=1 passed=1 failed=0`, **28/28** rows with identical identity sets, 0 failures, 0 diagnostics.
+  - **Browser console errors: 0** over the whole technical and Testoversikt part.
+  - The manual E2E population was requested 4 times (one `200`, three `304`). Every request named discovery snapshot `8811f4f3-…`, the same baseline as every technical figure of that run, so manual and technical figures come from one source version.
+  - The shared scope note was again «Alle moduler» after the saved technical clear.
+- **Runtime and memory:**
+  - Run 1 took 9 min 38 s and run 2 took 26 min 30 s (the M2LB import time varies widely, as in R2.4).
+  - Peak process tree was 3.9 GB, minimum free physical memory 10.75 GB, and the memory guard never stopped a run.
+  - Heavy jobs ran one at a time.
+
+## R3.9 Observations (open)
+- **E2E module attribution:** in module scope every E2E figure is 0. The flows come from test-pack journeys and the system guide, whose evidence names no file path. Whether journey-based E2E should be attributed to the modules it crosses is an **open product question**. Cross-module E2E membership is not verified.
+- **Pre-existing test fragility:** about 40 frontend test files resolve source files via `AppContext.BaseDirectory/../../../..` and fail from a build output outside the repository (R3.5). Not fixed.
+
+## R3.10 GO/NO-GO
+**NO-GO** for V4 as a whole. Round 3 is committed as a development checkpoint.
+- **Verified in Round 3:**
+  - fail-closed App_Data isolation;
+  - the stale-scope defect, fixed with tests;
+  - scope persistence for project, module and document;
+  - exact M2LB drill-down identities for every actionable technical KPI in S01–S04 and the Testoversikt manual E2E figures.
+- **Still open:**
+  - TECH-B13–B68 (technical cases, plans, execution, Begge visibility, duplicate IDs);
+  - the filter parity matrix with more than 2,000 records;
+  - specification (pack) level with several documents;
+  - cross-module E2E attribution;
+  - VSW-04/09;
+  - the load-dependent backend timeouts and flaky bUnit tests;
+  - the out-of-repository path fragility in frontend tests;
+  - performance (≤ 3 s target not met).
+
+## R3.11 Round 3 commits (local; the remote is updated only by the user)
+| Commit | Change |
+|---|---|
+| `88284c13` | `test(isolation)`: fail closed when test App_Data isolation cannot be proven |
+| `e41e93d8` | `fix(scope)`: mark scope choices as saving until the workspace save finishes |
+| `5b36d91d` | `test(browser)`: M2LB KPI drill-down identity verification (checkpoint, committed before its run completed) |
+| next | `test(browser)`: record console errors and manual E2E requests in the drill-down evidence |
+| next | `docs(v4)`: this Round 3 section |
