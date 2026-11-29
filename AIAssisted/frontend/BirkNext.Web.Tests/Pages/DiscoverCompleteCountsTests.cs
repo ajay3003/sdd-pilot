@@ -62,6 +62,10 @@ public sealed class DiscoverCompleteCountsTests : BunitContext
                 _requests.Add(r);
                 return Task.FromResult<(S.CountResponse?, string?)>(serverAnswers ? (new S.CountResponse("d1", 2507, r.Filter, Complete), null) : (null, "500"));
             });
+        // The page asks the server for the matches beyond the window 250 ms after each filter change (debounced): answered, so the page settles
+        // (an unanswered query re-rendered at an arbitrary moment and made a click land on a stale render).
+        _api.Setup(x => x.QueryDiscoveryAsync(It.IsAny<S.QueryRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((S.QueryRequest r, CancellationToken _) => (new S.QueryResponse(r.DiscoveryId, 2507, 0, r.Skip, []), (string?)null));
         Services.AddSingleton(_api.Object);
         JSInterop.Mode = JSRuntimeMode.Loose;
         JSInterop.Setup<string?>("localStorage.getItem", "birknext.manualTesting.scenarioGrouping").SetResult("None>None");
@@ -150,9 +154,16 @@ public sealed class DiscoverCompleteCountsTests : BunitContext
         cut.Find("[data-testid=mtd-visible]").TextContent.Should().Contain("2222").And.NotContain("1111", "the older answer is dropped");
     }
 
-    /// <summary>Clicks a queue button of the CURRENT render (the page keeps rendering while its background loads finish): see StableEvents.</summary>
-    private static void Click(IRenderedComponent<ManualTestingDiscover> cut, string queue) =>
+    /// <summary>
+    /// Clicks a queue button once the page has settled: the debounced server query for the matches beyond the window has answered (its heading
+    /// shows the total), so no background render can replace the button between finding and clicking it. The click itself runs on the renderer's
+    /// dispatcher (StableEvents). No sleeps.
+    /// </summary>
+    private static void Click(IRenderedComponent<ManualTestingDiscover> cut, string queue)
+    {
+        cut.WaitForAssertion(() => cut.Find("[data-testid=mtd-beyond] h3").TextContent.Should().Contain("(0)"), TimeSpan.FromSeconds(5));
         StableEvents.Click(cut, () => cut.FindAll("[data-testid=mtd-queue]").Single(e => e.GetAttribute("data-queue") == queue));
+    }
 
     [Fact]
     public void When_the_server_cannot_count_the_page_says_its_figures_are_partial()

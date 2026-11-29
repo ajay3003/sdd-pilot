@@ -381,7 +381,8 @@ public sealed class DiscoverWorkspaceTests : BunitContext
         cut.Find("[data-testid=mtd-detail-title]").TextContent.Should().Contain("Valid report accepted");
 
         cut.Find("[data-testid=mtd-detail]").KeyDown(new Microsoft.AspNetCore.Components.Web.KeyboardEventArgs { Key = "Escape" });
-        cut.Find("[data-testid=mtd-detail]").GetAttribute("data-open").Should().Be("false");
+        // «Vis detaljer» finishes asynchronously (it moves focus into the drawer); an event raised meanwhile is queued, so the state is awaited.
+        cut.WaitForAssertion(() => cut.Find("[data-testid=mtd-detail]").GetAttribute("data-open").Should().Be("false"));
         cut.Find("[data-testid=mtd-scenario][data-id='US1-AS1']").ClassList.Should().Contain("is-active", "closing keeps the selected scenario");
 
         cut.Find("[data-testid=mtd-scenario][data-id='US1-AS2']").Click();
@@ -390,7 +391,7 @@ public sealed class DiscoverWorkspaceTests : BunitContext
         cut.FindAll("[data-testid=mtd-show-details]")[0].Click();
         cut.WaitForAssertion(() => cut.Find("[data-testid=mtd-detail]").GetAttribute("data-open").Should().Be("true"));
         cut.Find("[data-testid=mtd-drawer-close]").Click();
-        cut.Find("[data-testid=mtd-detail]").GetAttribute("data-open").Should().Be("false");
+        cut.WaitForAssertion(() => cut.Find("[data-testid=mtd-detail]").GetAttribute("data-open").Should().Be("false"));
     }
 
     [Fact]
