@@ -422,3 +422,128 @@ Run `r3r-scope2`: **PASS** (1/1, 42 s, exit 0). Each step ends with an explicit 
 | `5b36d91d` | `test(browser)`: M2LB KPI drill-down identity verification (checkpoint, committed before its run completed) |
 | next | `test(browser)`: record console errors and manual E2E requests in the drill-down evidence |
 | next | `docs(v4)`: this Round 3 section |
+
+
+---
+
+# Round 4 (2026-11-29): technical testing workflow, multi-document scope, scope-save hardening
+
+Baseline: HEAD `72faadcb` (Round 3), clean working tree. Isolation as in R3.3: each browser run used its own `birknext_testrun_*` database and temporary App_Data, dedicated loopback ports, and only `birknext-studio-local_postgres_1`. Every heavy run was started alone under the memory guard; free memory never went below 4.09 GB (that low point came from other processes on the machine during a frontend build; browser runs stayed above 9.8 GB). Nothing in this round is committed (see R4.9).
+
+## R4.1 Scope persistence hardening (`ScopePersistenceJourneys`, H1–H7)
+
+The question: what happens when the tester closes or reloads the browser before the scope choice is saved? The journey holds the workspace save requests in the browser (Playwright route), so the server has not confirmed the choice.
+
+| Step | What was checked | Result |
+|---|---|---|
+| H1 | Choice made, save held for 6 s: the picker says «Lagrer valget …», workspace reports unsaved | PASS (after fix 2) |
+| H2 | Reload during the held save: browser asks before leaving; tester stays; picker still saving; save released → kept after reload | PASS |
+| H3 | Reload during the held save, leave confirmed, save aborted: page shows the server-confirmed module, not the unsaved one | PASS |
+| H4 | Two rapid choices: the last one is kept after reload | PASS |
+| H5 | Save fails (503): saving state ends, warning «… forsvinner ved ny innlasting» shown, workspace stays unsaved | PASS (after fix 2) |
+| H6 | In-app navigation after the failure saves the unsaved choice; kept after reload | PASS |
+| H7 | Tab CLOSED during the held save, leave confirmed; reopened in a new tab: shows exactly the module the server holds | PASS |
+
+In H7 the server held the new choice (Chromium resumes a request paused by interception when its page closes), and the reopened app matched the server. The invariant verified is "the reopened app shows what the server holds", not "the request never arrives".
+
+Final run `r4-scope7`: TRX 1/1 PASS, 3 m 3 s. The existing `beforeunload` guard (`birknextSaveGuard`) already asks before a close or reload while changes are unsaved; no new blocking mechanism was added, and nothing blocks the user indefinitely.
+
+**Defects found and fixed (bUnit regression tests added):**
+1. **Saving state ended too early with rapid choices.** The dropdowns are enabled again while a save is pending; the first save's completion cleared «Lagrer valget …» while the second was still unsaved. Fix: the saving state is counted. Test `A_second_choice_during_a_pending_save_stays_marked_as_saving_until_its_own_save_has_finished` fails on the old code (verified) and passes on the new.
+2. **Saving state lost when the picker is re-created.** Testoversikt re-creates its picker when the workspace projection changes, and the scope choice itself causes that change. The new picker showed «saved» while the old one's save was still held (H1 failed: `data-saving=false` for 6 s while the request was held), and a failed save's warning was lost the same way (H5). Fix: the pending saves and the warning live in a session-scoped `ScopeSaveTracker`, not in the component. Test `A_picker_created_while_a_choice_is_still_being_saved_shows_that_save_until_it_has_finished`.
+
+Picker bUnit: 21/21.
+
+## R4.2 Multi-document specification scope (`TechnicalWorkflowJourneys`, fixture «Lyra»)
+
+New deterministic fixture `TechnicalWorkflowFixture`: module Orders with specification 001-checkout holding two documents (D1 `spec.md`, D2 `payments.md`) with different scenarios and a REST contract inside the specification folder; 002-returns with a GraphQL schema; module Billing with a module-level REST contract; the same scenario text (LYR-DUP) in D1 and D2. Six scenarios are marked «Teknisk» through the story-grouping API (Finn og forstå's supported call); they form the «Valg avviker fra forslag» (deviation) figure. Every figure and drill-down is compared with the fixture oracle as exact identity sets (missing/extra), never counts alone.
+
+| Id | Scope (as the dashboard names it) | Deviation | REST | GraphQL | Drill-down identities | Result |
+|---|---|---|---|---|---|---|
+| B16 | Hele prosjektet | 6 | 3 | 2 | 0 missing / 0 extra | PASS |
+| B18 | Modul Lyra/Orders | 5 | 2 | 2 | 0 / 0 | PASS |
+| B19 | Choosing 001-checkout selects its `spec.md` → Dokument D1 | 2 | 0 | 0 | 0 / 0 | PASS |
+| B20 | Dokument D2 | 2 | 0 | 0 | 0 / 0 | PASS |
+| B21 | Reload keeps D2 | 2 | 0 | 0 | – | PASS |
+| B22 | «Alle dokumenter» → Spesifikasjon 001-checkout (D1 + D2 + its contract) | 4 | 2 | 0 | 0 / 0 | PASS |
+| B23 | Dokument D1 | 2 | 0 | 0 | 0 / 0 | PASS |
+| B24 | Clear document → back to D1 + D2 | 4 | 2 | 0 | – | PASS |
+| B25 | Clear specification → all Orders specifications | 5 | 2 | 2 | – | PASS |
+| B17 | Duplicate display identifier: LYR-DUP in D1 and D2 = same title, two identities | – | – | – | both present | PASS |
+| B26 | Invalid document/specification combination | – | – | – | – | N/A in the browser (the picker cannot produce one); unit test added: a document outside the chosen specification gives an empty scope, never a broader one |
+
+This closes the Round 3 gap "specification level with several documents NOT VERIFIED".
+
+## R4.3 Technical workflow: find → prepare → plan → execute → re-import
+
+Final run `r4-wf9` (5 m 55 s). 60 recorded rows: **45 PASS, 4 FAIL, 7 NOT VERIFIED, 4 N/A**. Evidence: `tech-workflow.json` (test id, action, expected, actual, identities, scope, result) plus trace and screenshot on failure.
+
+| Area | Ids | Result |
+|---|---|---|
+| Find: every declared scenario of 4 documents discovered; every REST/GraphQL operation exactly one candidate | B13, B14 | PASS |
+| Finn og analyser: list total = figure; source evidence names the contract file; rule explanation present; back returns to the same figure; 0-figures not clickable | B27–B30 | PASS |
+| Prepare (browser, plan editor): plan from 5 scenarios across 4 documents; REST case: Teknisk + REST template + 7 fields saved; values and template kept after reload; edit → new revision and history entry | B35–B38 | PASS |
+| Secret-like input: warning in the editor, save refused, and the server refuses the same save through the API (`secret-value`); stored value unchanged | B39 | PASS |
+| GraphQL, integration and technical E2E templates stored per case (incl. test-data prerequisite); manual-only case has no technical section and saves as Manuell | B40, B41 | PASS |
+| Each case keeps its scenario identity and document (5/5) | B42 | PASS |
+| Plans: Teknisk testoversikt → Testplaner shows exactly the technical cases; adding to the EXISTING plan creates no second plan; membership survives reload; plan spans 4 documents and 2 modules; one shared plan | B43–B46 | PASS |
+| Execute (browser): Passed / Failed / Blocked recorded; secret in the actual result refused (case stays not run); history holds status, environment, actual result, evidence, defect, executor, timestamp and plan revision; kept after reload; others stay «ikke kjørt»; plan summary «1 bestått · 1 feilet · 1 blokkert · 3 ikke kjørt»; dashboard prepared 5 / executed 3 / passed 1 / failed 1 / blocked 1; automated 0 never counted as executed | B47–B53 | PASS |
+| «Feilet» opens exactly the failed case in the plan; back returns to the dashboard with the same figures | B54 | PASS |
+| Import V2 as a new version: exactly V2 shown; 6/6 Teknisk choices carried by source identity; same plan and 6 cases, no duplicate; technical details unchanged; execution history unchanged (same event ids); the changed scenario's case marked «Changed»; dashboard figures unchanged; D2 identities unchanged | B55–B62 | PASS |
+
+Regression: TECH-B01–B12 (`TechnicalTestingBrowserJourneys`) re-run on the changed code: TRX 1/1 PASS.
+
+## R4.4 Defects found in Round 4
+
+| Id | Defect | Status |
+|---|---|---|
+| DEF-V4-R4-01 | Picker saving state ended early with rapid choices | **Fixed** (R4.1), regression test |
+| DEF-V4-R4-02 | Picker saving state and failure warning lost when the picker is re-created | **Fixed** (R4.1), regression test |
+| DEF-V4-R4-03 | A plan's recorded scenario results («occ:» rows in `manual_test_runs`) were read as manual runs: the plan page's run list got a bogus run, and in the browser the request failed without CORS headers (TECH-B67, 2 runs in a row). `DefectsAsync`, the traceability read and get-by-id read the same rows. | **Fixed**: every run read in `ManualTestRunService` skips scenario-result rows. Regression test `Recorded_scenario_results_never_break_or_join_the_manual_run_list` failed before the fix (2 runs listed, 1 real) and passes after. Backend run/persistence/execution tests 298/298. The browser error is gone in `r4-wf9`. |
+| DEF-V4-R4-04 | **Teknisk/Begge choices disappear from the technical figures after Finn og forstå runs on one document** (TECH-B15a/B15b: project deviation 0 instead of 6). Two causes, both seen in the trace: (a) every selection's discovery becomes the project's latest, so the dashboards then read a one-document discovery (8 candidates instead of 13); (b) a scenario's candidate id depends on the discovery's breadth when scenario numbers repeat across documents of a module (`scenario:{module}\|{id}` is file-scoped only on a collision), while method choices are stored by candidate id, so `MethodDecisionsAsync` cannot resolve them after another discovery. Returning to «Alle moduler» does not restore the figures (no new project discovery is stored). Repeating US/AC numbers across documents is normal in Spec Kit projects. | **Open.** It is a design-level identity issue (candidate identity across discoveries, which discovery the dashboards read). It was not half-fixed in this round. A fix needs a decision: store and match choices by source identity, and/or let the dashboards read the project-scope discovery. |
+| DEF-V4-R4-05 | After a newer import, the document list of a specification shows a CHANGED document twice (V1 and V2 revisions of `spec.md`, identical labels); unchanged documents appear once (TECH-B62a) | **Open**, root cause not yet analysed |
+
+## R4.5 Not verified / not applicable (with reason)
+
+- **B15** «Begge» chosen in the browser on Finn og forstå: NOT VERIFIED. The journey could not locate the scenario row of D1 after the scope change (row ids follow the discovery of the selection, see DEF-V4-R4-04); whether this is a product or a test limitation is not determined. B56b (Begge continuity) depends on it.
+- **B31/B32**: positive confirmed-E2E / candidate / integration identities need a fixture with journeys; the positive sets were verified on M2LB in Round 3; integration candidates are not produced by any fixture.
+- **B33**: search in Finn og analyser does not exist (gap).
+- **B34**: paging needs more than 25 items per figure; exercised on M2LB in Round 3.
+- **B63** executor identity: Local Tester Mode only (stored, non-empty).
+- **B64** cross-module technical E2E; **B65** revision shown in the plans page (stored, not shown: gap); **B66** filter parity with more than 2,000 records.
+- **B67** console: one `blazor.boot.json` "Failed to fetch" during a page reload in `r4-wf9` (the run's only unexpected console error; the boot fetch was interrupted by the journey's reload). Not filtered out; counted as FAIL.
+
+## R4.6 Automated test results (this round, each run alone)
+
+| Run | Result |
+|---|---|
+| Picker bUnit (`SpecificationScopePickerTests`) | 21/21; the rapid-choice test fails on the old code (verified) |
+| Frontend suites for picker / Manual Testing / Technical Testing / Test plan pages | 401/402. The 1 failure is the pre-existing out-of-repo path issue (`manual-testing.css`, R3), not a regression |
+| Backend `ManualTestRun*`, `ManualRunPersistence*`, `*Execution*` | 298/298 |
+| Browser `ScopePersistenceJourneys` (incl. H1–H7) | PASS (`r4-scope7`) |
+| Browser `TechnicalWorkflowJourneys` | FAIL as designed for NO-GO: 45 PASS / 4 FAIL / 7 NOT VERIFIED / 4 N/A (`r4-wf9`) |
+| Browser `TechnicalTestingBrowserJourneys` (TECH-B01–B12) | PASS |
+
+## R4.7 Changed files (uncommitted)
+
+- `frontend/BirkNext.Web/Components/SpecificationScopePicker.razor`: saving state counted and kept in `ScopeSaveTracker`.
+- `frontend/BirkNext.Web/Services/ScopeSaveTracker.cs` (new), `frontend/BirkNext.Web/Program.cs` (scoped registration).
+- `backend/BirkNext.Api/Services/TestPlanning/ManualTestRunService.cs`: scenario-result rows excluded from every run read.
+- Tests: `SpecificationScopePickerTests.cs` (+3), `TechnicalTestingSeparationTests.cs` (+1 assertion), `ManualTestRunServiceTests.cs` (+1), `ScopePersistenceJourneys.cs` (H1–H7), `TechnicalWorkflowFixture.cs` (new), `TechnicalWorkflowJourneys.cs` (new).
+- This report section.
+
+## R4.8 GO/NO-GO
+
+**NO-GO** for V4.
+
+The technical workflow itself works in the browser end to end on a multi-document fixture: prepare, plan, execute (Passed/Failed/Blocked with full history), and carry everything into a newer import. Multi-document specification scope is verified with exact identities, and scope saves are now honest during pending saves, failures, reloads and closes.
+
+Blocking: DEF-V4-R4-04 (method choices drop out of the technical figures after a document-scoped discovery, and a project-scope view keeps showing one document's work) and DEF-V4-R4-05 (duplicate document after re-import). Still open from earlier rounds: filter parity over 2,000 records, cross-module E2E attribution, search in Finn og analyser, performance.
+
+## R4.9 Proposed commits (not made; the user decides)
+
+1. `fix(scope): keep the saving state until the last pending scope save finishes, across re-created pickers`: picker, `ScopeSaveTracker`, `Program.cs`, picker bUnit tests.
+2. `fix(runs): never read recorded scenario results as manual runs`: `ManualTestRunService.cs`, `ManualTestRunServiceTests.cs`.
+3. `test(browser): scope save hardening H1–H7 (pending, failed, reload, close)`: `ScopePersistenceJourneys.cs`.
+4. `test(browser): technical workflow TECH-B13–B68 on a multi-document fixture`: `TechnicalWorkflowFixture.cs`, `TechnicalWorkflowJourneys.cs`, `TechnicalTestingSeparationTests.cs`.
+5. `docs(v4): Round 4 verification (NO-GO)`: this section.
