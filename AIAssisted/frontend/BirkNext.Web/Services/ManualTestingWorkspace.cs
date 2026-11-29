@@ -63,6 +63,9 @@ public sealed class ManualTestingWorkspace(IServiceProvider services)
             { Specification = specification, DiscoveryScope = discovery ? scope : null };
     }
 
+    /// <summary>Ids per <c>discover/candidates</c> request: below the server's 200 and short enough for the query string.</summary>
+    public const int DiscoveryIdChunk = 150;
+
     /// <summary>
     /// The snapshot with these scenarios added to its discovery when they are beyond the loaded window (2026-11-27): a page asked for a scenario
     /// it did not load (<c>?scenario=</c>, a plan's scenarios, a Testoversikt selection; candidate ids or source identities) fetches exactly
@@ -75,8 +78,12 @@ public sealed class ManualTestingWorkspace(IServiceProvider services)
         var held = d.Candidates.SelectMany(c => new[] { c.CandidateId, c.SourceIdentity }).ToHashSet(StringComparer.Ordinal);
         var missing = ids.OfType<string>().Where(i => i.Length > 0 && !held.Contains(i)).Distinct(StringComparer.Ordinal).ToList();
         if (missing.Count == 0) return snapshot;
-        var (found, _) = await api.DiscoveryCandidatesAsync(key, snapshot.DiscoveryScope, missing, ct);
-        var added = (found ?? []).Where(c => !held.Contains(c.CandidateId)).DistinctBy(c => c.CandidateId).ToList();
+        // V4 round 7 (2026-11-29): the server answers at most 200 ids per request (and the client used to cut the list there silently), so a plan
+        // with more scenarios beyond the window lost the rest. The ids are sent in chunks; every requested id is asked for.
+        var found = new List<DiscoveredScenario>();
+        foreach (var chunk in missing.Chunk(DiscoveryIdChunk))
+            found.AddRange((await api.DiscoveryCandidatesAsync(key, snapshot.DiscoveryScope, chunk, ct)).Item1 ?? []);
+        var added = found.Where(c => !held.Contains(c.CandidateId)).DistinctBy(c => c.CandidateId).ToList();
         if (added.Count == 0) return snapshot;
         return snapshot with
         {
