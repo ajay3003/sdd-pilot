@@ -194,27 +194,35 @@ public sealed partial class TestPlanSuggestionService
     /// per scenario, with the scenario's source identity from the project's current discovery. A choice whose candidate is not in that discovery is
     /// returned without an identity (kept and shown, never mapped by title). Read-only.
     /// </summary>
+    /// <remarks>V4 round 5 (2026-11-29): each choice's identity is its stored source identity, or — for an older choice — the identity its candidate id
+    /// resolves to UNIQUELY within its own specification over the project's known discoveries (<see cref="ScenarioDecisionIdentity"/>). Before, only
+    /// the project's latest discovery was asked; a discovery of another selection (other candidate ids) left every choice without an identity and the
+    /// work dropped out of both populations. The newest choice per identity wins (a choice can be made under several candidate ids of one scenario);
+    /// an ambiguous older choice is never applied.</remarks>
     internal async Task<List<OverviewMethodDecision>> MethodDecisionsAsync(string key, CancellationToken ct)
     {
-        var identities = (discoveries?.Latest(key)?.Candidates ?? []).GroupBy(c => c.CandidateId, StringComparer.Ordinal)
-            .ToDictionary(g => g.Key, g => g.First().SourceIdentity, StringComparer.Ordinal);
+        if (discoveryStore is not null) { await discoveryStore.RestoreAsync(key, null, ct); await discoveryStore.RestoreScopesAsync(key, ct); }
+        var known = ScenarioDecisionIdentity.Known(discoveries, key);
         var list = new List<OverviewMethodDecision>();
-        var own = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal); // spec path → scenarios this import decided (also «back to the suggestion»)
+        var own = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal); // spec path → scenarios and identities this import decided (also «back to the suggestion»)
         foreach (var row in await db.StoryGroupings.AsNoTracking().Where(r => r.ProjectKey == key).ToListAsync(ct))
         {
             StoryGroupingDocument? doc;
             try { doc = System.Text.Json.JsonSerializer.Deserialize<StoryGroupingDocument>(row.ContentJson, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)); }
             catch (System.Text.Json.JsonException) { continue; }
-            var latest = (doc?.TestKinds ?? []).GroupBy(k => k.ScenarioId, StringComparer.Ordinal).Select(g => g.Last()).ToList();
-            own[row.SpecificationPath] = [.. latest.Select(d => d.ScenarioId)];
-            foreach (var d in latest.Where(d => d.Kind is not null))
-                list.Add(new(row.SpecificationPath, d.ScenarioId, identities.TryGetValue(d.ScenarioId, out var id) && id.Length > 0 ? id : null, d.Kind!.Value, d.By, d.At));
+            var resolved = (doc?.TestKinds ?? []).Select(d => (Decision: d, Id: ScenarioDecisionIdentity.Resolve(d.ScenarioId, d.SourceIdentity, row.SpecificationPath, known))).ToList();
+            var latest = resolved.Where(x => x.Id.State != ScenarioDecisionIdentity.State.Ambiguous)
+                .GroupBy(x => x.Id.Identity ?? "#" + x.Decision.ScenarioId, StringComparer.Ordinal).Select(g => g.Last()).ToList();
+            own[row.SpecificationPath] = [.. resolved.Select(x => x.Decision.ScenarioId), .. resolved.Where(x => x.Id.Identity is not null).Select(x => "@" + x.Id.Identity)];
+            foreach (var (d, id) in latest.Where(x => x.Decision.Kind is not null))
+                list.Add(new(row.SpecificationPath, d.ScenarioId, id.Identity, d.Kind!.Value, d.By, d.At));
         }
         // Technical Testing V3: decisions of earlier imports of the same application, carried by exact source identity (TestKindContinuityResolver),
         // unless this import decided the scenario itself. Both workspaces read this list, so a carried choice places the work in the same population.
         foreach (var path in await EarlierDecisionPathsAsync(key, ct))
             foreach (var c in await TestKindContinuityResolver.ResolveAsync(db, key, path, ct))
-                if (c.State == TestKindContinuity.Carried && c.ScenarioId is { } sid && !(own.TryGetValue(path, out var decided) && decided.Contains(sid)))
+                if (c.State == TestKindContinuity.Carried && c.ScenarioId is { } sid
+                    && !(own.TryGetValue(path, out var decided) && (decided.Contains(sid) || c.SourceIdentity is { } ci && decided.Contains("@" + ci))))
                     list.Add(new(path, sid, c.SourceIdentity, c.Kind, c.By, c.At));
         return list;
     }

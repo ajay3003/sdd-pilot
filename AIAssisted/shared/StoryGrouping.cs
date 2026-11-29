@@ -163,6 +163,14 @@ public sealed record ScenarioTestKindDecision
     /// <summary>Technical Testing V3: set only on a decision read from an earlier import of the same application (that import's project key);
     /// never stored.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? InheritedFrom { get; init; }
+    /// <summary>V4 round 5 (2026-11-29): the scenario's stable source identity (<c>DiscoveredScenario.SourceIdentity</c>: for a specification
+    /// scenario its file + Given + When) when the decision was made. <see cref="ScenarioId"/> is a candidate id, and a candidate id depends on the
+    /// discovery's selection (a document-scoped discovery keys scenarios by module, a project-wide one by file), so a decision is matched by this
+    /// identity first. Null on decisions stored before it existed: the server resolves those when it can do so uniquely (read-time, never stored).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? SourceIdentity { get; init; }
+    /// <summary>V4 round 5: set (read-time, never stored) on an older decision without <see cref="SourceIdentity"/> whose candidate id names more than
+    /// one scenario of its specification in the known discoveries. Such a decision is never applied to a scenario by guess: it needs review.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? IdentityAmbiguous { get; init; }
 }
 
 /// <summary>
@@ -248,6 +256,9 @@ public sealed record StoryGroupingOperation
     public StoryLinkRole? Role { get; init; }
     /// <summary>SetScenarioTestKind: the scenario (its candidate id in this specification) and the chosen kind (null = automatic).</summary>
     public string? ScenarioId { get; init; }
+    /// <summary>SetScenarioTestKind (V4 round 5): the scenario's stable source identity as the browser has it. The server stores the identity it
+    /// resolves itself from the discovery the candidate id belongs to; this value is used only when the server cannot resolve one.</summary>
+    public string? SourceIdentity { get; init; }
     public ScenarioTestKind? TestKind { get; init; }
     /// <summary>SetScenarioTestLink: the source test (its stable definition id), the decision, the assessed extent and the fingerprints it was made on.</summary>
     public string? TestId { get; init; }
@@ -735,7 +746,8 @@ public static class StoryGroupingEngine
                 {
                     var id = string.IsNullOrWhiteSpace(op.ScenarioId) ? throw new GroupingRefusal("missing-scenario", "Mangler scenario.") : op.ScenarioId.Trim();
                     kinds.Add(new ScenarioTestKindDecision { ScenarioId = id, StoryKey = string.IsNullOrWhiteSpace(op.StoryKey) ? null : op.StoryKey,
-                        Kind = op.TestKind, Reason = string.IsNullOrWhiteSpace(op.Reason) ? null : op.Reason.Trim(), By = actor, At = now });
+                        Kind = op.TestKind, Reason = string.IsNullOrWhiteSpace(op.Reason) ? null : op.Reason.Trim(), By = actor, At = now,
+                        SourceIdentity = string.IsNullOrWhiteSpace(op.SourceIdentity) ? null : op.SourceIdentity.Trim() });
                     Log("Endret testtype", $"{op.DisplayId ?? id}: {TestKindLabel(op.TestKind)} (scenarioet, testtilfellene og kilden er uendret)");
                     break;
                 }
@@ -908,19 +920,43 @@ public static class StoryGroupingEngine
     /// <summary>The reviewer's current manual/technical decision for a scenario (null = none, or returned to the suggestion).
     /// Technical Testing V3: a decision of this import wins (also a return to the suggestion); otherwise a decision carried from an earlier import
     /// of the same application (<see cref="ScenarioTestKindDecision.InheritedFrom"/> set).</summary>
-    public static ScenarioTestKindDecision? TestKindDecision(StoryGroupingDocument? doc, string scenarioId)
+    /// <param name="sourceIdentity">V4 round 5: the scenario's stable source identity. When given, a decision made for that identity wins whatever
+    /// candidate id it was made under (the same scenario has another candidate id in a discovery of another selection), and a decision made under
+    /// the same candidate id for ANOTHER identity is not this scenario's. Without it: the candidate id alone (older callers).</param>
+    public static ScenarioTestKindDecision? TestKindDecision(StoryGroupingDocument? doc, string scenarioId, string? sourceIdentity = null)
     {
-        if (doc?.TestKinds?.LastOrDefault(k => string.Equals(k.ScenarioId, scenarioId, StringComparison.Ordinal)) is { } own) return own.Kind is null ? null : own;
-        return doc?.InheritedTestKinds?.LastOrDefault(i => i.State == TestKindContinuity.Carried && string.Equals(i.ScenarioId, scenarioId, StringComparison.Ordinal)) is { } carried
-            ? new ScenarioTestKindDecision { ScenarioId = scenarioId, Kind = carried.Kind, Reason = carried.Reason, By = carried.By, At = carried.At, InheritedFrom = carried.FromProjectKey }
+        var identity = string.IsNullOrEmpty(sourceIdentity) ? null : sourceIdentity;
+        bool Own(ScenarioTestKindDecision k) => identity is not null && string.Equals(k.SourceIdentity, identity, StringComparison.Ordinal)
+            || string.Equals(k.ScenarioId, scenarioId, StringComparison.Ordinal) && k.IdentityAmbiguous != true
+               && (identity is null || k.SourceIdentity is null || string.Equals(k.SourceIdentity, identity, StringComparison.Ordinal));
+        if (doc?.TestKinds?.LastOrDefault(Own) is { } own) return own.Kind is null ? null : own;
+        bool Carried(InheritedTestKindDecision i) => i.State == TestKindContinuity.Carried
+            && (identity is not null && string.Equals(i.SourceIdentity, identity, StringComparison.Ordinal) || string.Equals(i.ScenarioId, scenarioId, StringComparison.Ordinal));
+        return doc?.InheritedTestKinds?.LastOrDefault(Carried) is { } carried
+            ? new ScenarioTestKindDecision { ScenarioId = scenarioId, Kind = carried.Kind, Reason = carried.Reason, By = carried.By, At = carried.At, InheritedFrom = carried.FromProjectKey,
+                SourceIdentity = carried.SourceIdentity }
             : null;
+    }
+
+    /// <summary>V4 round 5: the current decision per stable source identity (own decisions with an identity, then carried ones not decided here);
+    /// a return to the suggestion is kept as null (so an older choice under another candidate id is never revived). Decisions without an identity
+    /// (or ambiguous ones) are not in it — <see cref="TestKindDecisions"/> keeps them by candidate id.</summary>
+    public static Dictionary<string, ScenarioTestKind?> TestKindDecisionsByIdentity(StoryGroupingDocument? doc)
+    {
+        var own = (doc?.TestKinds ?? []).Where(k => !string.IsNullOrEmpty(k.SourceIdentity) && k.IdentityAmbiguous != true)
+            .GroupBy(k => k.SourceIdentity!, StringComparer.Ordinal).Select(g => g.Last()).ToList();
+        var result = own.ToDictionary(d => d.SourceIdentity!, d => d.Kind, StringComparer.Ordinal);
+        var decided = own.Select(d => d.SourceIdentity!).ToHashSet(StringComparer.Ordinal);
+        foreach (var c in (doc?.InheritedTestKinds ?? []).Where(i => i.State == TestKindContinuity.Carried && !string.IsNullOrEmpty(i.SourceIdentity) && !decided.Contains(i.SourceIdentity!)))
+            result[c.SourceIdentity!] = c.Kind;
+        return result;
     }
 
     /// <summary>Every scenario's current manual/technical decision in this document (scenario id → kind); returned-to-suggestion ones left out.
     /// Technical Testing V3: includes decisions carried from earlier imports, unless this import decided the scenario itself.</summary>
     public static Dictionary<string, ScenarioTestKind> TestKindDecisions(StoryGroupingDocument? doc)
     {
-        var own = (doc?.TestKinds ?? []).GroupBy(k => k.ScenarioId, StringComparer.Ordinal).Select(g => g.Last()).ToList();
+        var own = (doc?.TestKinds ?? []).Where(k => k.IdentityAmbiguous != true).GroupBy(k => k.ScenarioId, StringComparer.Ordinal).Select(g => g.Last()).ToList();
         var result = own.Where(d => d.Kind is not null).ToDictionary(d => d.ScenarioId, d => d.Kind!.Value, StringComparer.Ordinal);
         var decided = own.Select(d => d.ScenarioId).ToHashSet(StringComparer.Ordinal);
         foreach (var c in (doc?.InheritedTestKinds ?? []).Where(i => i.State == TestKindContinuity.Carried && i.ScenarioId is not null && !decided.Contains(i.ScenarioId)))

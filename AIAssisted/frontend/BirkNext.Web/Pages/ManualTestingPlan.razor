@@ -2041,14 +2041,17 @@
     private IReadOnlyDictionary<string, TC.Decision> PlanTechDecisions(DiscoveredScenario c) =>
         c.Story?.SpecificationPath is { } spec && _scenarioTests.TryGetValue(spec, out var d) ? d : new Dictionary<string, TC.Decision>();
     private readonly Dictionary<string, Dictionary<string, ScenarioTestKindDecision>> _scenarioKinds = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, StoryGroupingDocument> _scenarioDocs = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The scenario a case belongs to (its own source case, or the discovered case of its parent scenario).</summary>
     private TestCaseDraft? ScenarioCaseOf(TestCaseDraft? c) => c?.ParentScenario is { } key
         ? _plan?.Cases.FirstOrDefault(x => x.Source.Kind != ScenarioSourceKind.Manual && x.Source.ScenarioId == key) : null;
 
+    /// <summary>V4 round 5: the scenario's decision by its stable source identity first (the case's candidate id is the one of the discovery it was
+    /// prepared from, which differs from a discovery of another selection), then by the candidate id.</summary>
     private ScenarioTestKindDecision? ScenarioDecision(TestCaseDraft? scenarioCase) =>
-        scenarioCase?.Generated.Story?.SpecificationPath is { } spec && _scenarioKinds.TryGetValue(spec, out var decided)
-        && decided.TryGetValue(scenarioCase.Source.ScenarioId, out var d) ? d : null;
+        scenarioCase?.Generated.Story?.SpecificationPath is { } spec && _scenarioDocs.TryGetValue(spec, out var doc)
+            ? StoryGroupingEngine.TestKindDecision(doc, scenarioCase.Source.ScenarioId, scenarioCase.Generated.SourceIdentity) : null;
 
     /// <summary>Reads (never writes) the reviewed Manuell/Teknisk decisions of the plan's specifications, once per specification.</summary>
     private async Task LoadScenarioKindsAsync()
@@ -2064,6 +2067,7 @@
                 if (doc is not null)
                 {
                     _scenarioKinds[spec] = StoryGroupingEngine.TestKindDecisions(doc).ToDictionary(kv => kv.Key, kv => StoryGroupingEngine.TestKindDecision(doc, kv.Key)!, StringComparer.Ordinal);
+                    _scenarioDocs[spec] = doc;
                     _scenarioTests[spec] = StoryGroupingEngine.TestLinkDecisions(doc).ToDictionary(kv => kv.Key, kv => TC.ToDecision(kv.Value), StringComparer.Ordinal);
                 }
             }

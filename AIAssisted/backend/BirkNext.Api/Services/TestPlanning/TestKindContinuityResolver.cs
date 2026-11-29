@@ -34,7 +34,8 @@ public static class TestKindContinuityResolver
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
     /// <summary>An import's view needed for continuity: its application, its source version time and its scenarios' identities.</summary>
-    private sealed record ImportView(string ProjectKey, string? Application, DateTimeOffset? Version, IReadOnlyList<DiscoveredScenario> Candidates);
+    private sealed record ImportView(string ProjectKey, string? Application, DateTimeOffset? Version, IReadOnlyList<DiscoveredScenario> Candidates,
+        IReadOnlyList<ScenarioDiscoveryResult> Results);
 
     public static async Task<StoryGroupingDocument> WithInheritedAsync(AppDbContext db, StoryGroupingDocument doc, string projectKey, string specificationPath, CancellationToken ct)
         => doc with { InheritedTestKinds = await ResolveAsync(db, projectKey, specificationPath, ct) };
@@ -67,27 +68,29 @@ public static class TestKindContinuityResolver
         var unknown = new List<InheritedTestKindDecision>();
         foreach (var (view, d) in earlier.OrderByDescending(x => x.View.Version))
         {
-            var identities = view.Candidates.Where(c => c.CandidateId.Length > 0 && c.SourceIdentity.Length > 0)
-                .GroupBy(c => c.CandidateId, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First().SourceIdentity, StringComparer.Ordinal);
-            foreach (var decision in d.TestKinds.GroupBy(k => k.ScenarioId, StringComparer.Ordinal).Select(g => g.Last()))
-            {
-                if (!identities.TryGetValue(decision.ScenarioId, out var identity))
-                {
-                    if (decision.Kind is { } k) unknown.Add(new(null, null, k, decision.Reason, decision.By, decision.At, view.ProjectKey, decision.ScenarioId, TestKindContinuity.IdentityUnknown));
-                    continue;
-                }
-                chosen.TryAdd(identity, (decision, view)); // newer import first: an older import never overrides it
-            }
+            // V4 round 5: the decision's stored identity, else its candidate id resolved uniquely WITHIN this specification over every kept
+            // discovery of that import (a candidate id of a one-document discovery is shared by the same scenario number in other documents).
+            var resolved = d.TestKinds.Select(k => (Decision: k, Id: ScenarioDecisionIdentity.Resolve(k.ScenarioId, k.SourceIdentity, specificationPath, view.Results))).ToList();
+            foreach (var (decision, id) in resolved.Where(x => x.Id.Identity is null).GroupBy(x => x.Decision.ScenarioId, StringComparer.Ordinal).Select(g => g.Last()))
+                if (decision.Kind is { } k && !resolved.Any(x => x.Id.Identity is not null && x.Decision.ScenarioId == decision.ScenarioId))
+                    unknown.Add(new(null, null, k, decision.Reason, decision.By, decision.At, view.ProjectKey, decision.ScenarioId,
+                        id.State == ScenarioDecisionIdentity.State.Ambiguous ? TestKindContinuity.Ambiguous : TestKindContinuity.IdentityUnknown));
+            // The newest decision per identity in this document (the same scenario may have been decided under several candidate ids).
+            foreach (var (decision, id) in resolved.Where(x => x.Id.Identity is not null).GroupBy(x => x.Id.Identity!, StringComparer.Ordinal).Select(g => g.Last()))
+                chosen.TryAdd(id.Identity!, (decision, view)); // newer import first: an older import never overrides it
         }
 
         var result = new List<InheritedTestKindDecision>();
         foreach (var (identity, (decision, from)) in chosen.OrderBy(x => x.Key, StringComparer.Ordinal))
         {
             if (decision.Kind is not { } kind) continue; // the newest earlier decision was «back to the suggestion»: nothing to carry
-            var matches = current.Candidates.Where(c => c.SourceIdentity == identity || c.FormerIdentities.Contains(identity, StringComparer.Ordinal))
-                .Select(c => c.CandidateId).Distinct(StringComparer.Ordinal).ToList();
-            var state = matches.Count switch { 1 => TestKindContinuity.Carried, 0 => TestKindContinuity.NotInThisImport, _ => TestKindContinuity.Ambiguous };
-            result.Add(new(state == TestKindContinuity.Carried ? matches[0] : null, identity, kind, decision.Reason, decision.By, decision.At, from.ProjectKey, decision.ScenarioId, state));
+            // V4 round 5: ambiguity is about SCENARIOS (distinct identities), never about candidate ids — the same scenario has another candidate id in
+            // each kept discovery of another selection. The carried decision names this import's scenario by its identity and the id of the newest result.
+            var matches = current.Candidates.Where(c => c.SourceIdentity == identity || c.FormerIdentities.Contains(identity, StringComparer.Ordinal)).ToList();
+            var scenarios = matches.Select(c => c.SourceIdentity).Distinct(StringComparer.Ordinal).ToList();
+            var state = scenarios.Count switch { 1 => TestKindContinuity.Carried, 0 => TestKindContinuity.NotInThisImport, _ => TestKindContinuity.Ambiguous };
+            result.Add(new(state == TestKindContinuity.Carried ? matches[0].CandidateId : null, state == TestKindContinuity.Carried ? scenarios[0] : identity, kind, decision.Reason,
+                decision.By, decision.At, from.ProjectKey, decision.ScenarioId, state));
         }
         return [.. result, .. unknown];
     }
@@ -101,7 +104,7 @@ public static class TestKindContinuityResolver
         var newest = results.FirstOrDefault(r => r.Basis is not null);
         var version = newest?.Basis?.Members.Where(m => m.AnalyzedAt is not null).Select(m => m.AnalyzedAt!.Value).DefaultIfEmpty().Max();
         return new(projectKey, rows.Select(r => r.ApplicationKey).FirstOrDefault(a => a is not null), version == default(DateTimeOffset) ? null : version,
-            [.. results.SelectMany(r => r.Candidates).GroupBy(c => c.CandidateId, StringComparer.Ordinal).Select(g => g.First())]);
+            [.. results.SelectMany(r => r.Candidates).GroupBy(c => c.CandidateId, StringComparer.Ordinal).Select(g => g.First())], results);
     }
 
     private static ScenarioDiscoveryResult? Read(string json)

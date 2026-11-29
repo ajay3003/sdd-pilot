@@ -832,7 +832,7 @@
                         @ScenarioTypeSection(active)
                         @if (!string.Equals(W.RowTitle(active), c.Title, StringComparison.Ordinal) && !string.Equals(active.Title, c.Title, StringComparison.Ordinal)) { <p class="msb-original" data-testid="mtd-detail-original">Opprinnelig tittel: @c.Title</p> }
                         <p class="msb-chips"><span>@active.TypeLabel</span><span>@active.Area</span>@if (active.Relevance != S.Relevance.Manual) { <span>@(active.Relevance == S.Relevance.Both ? "Manuell + teknisk" : "Teknisk")</span> }</p>
-                        @{ var kindDecision = StoryGroupingEngine.TestKindDecision(_groupDoc, active.Id); var canSetKind = CanSetKind(active); }
+                        @{ var kindDecision = StoryGroupingEngine.TestKindDecision(_groupDoc, active.Id, active.Candidate.SourceIdentity); var canSetKind = CanSetKind(active); }
                         <div class="mtw-kind" data-testid="mtd-kind" data-kind="@active.Relevance" data-decided="@(active.KindDecided ? "true" : "false")">
                             <span class="mtp-ctx-label">Testtype</span>
                             <div class="mtw-seg" role="radiogroup" aria-label="Testtype for scenarioet">
@@ -1514,6 +1514,7 @@
     private S.Enrichment CurrentEnrichment() => new()
     {
         KindDecisions = StoryGroupingEngine.TestKindDecisions(_groupDoc),
+        KindDecisionsByIdentity = StoryGroupingEngine.TestKindDecisionsByIdentity(_groupDoc),
         KindSpecificationPath = _groupSpecPath,
         TypeDecisions = StoryGroupingEngine.ScenarioTypeDecisions(_groupDoc),
         RequirementTexts = new Dictionary<string, string>(RequirementTexts, StringComparer.OrdinalIgnoreCase),
@@ -1679,6 +1680,7 @@
         try
         {
             _kindError = await ApplyGroupingAsync([new StoryGroupingOperation { Kind = StoryGroupingOperationKind.SetScenarioTestKind, ScenarioId = i.Id,
+                SourceIdentity = i.Candidate.SourceIdentity is { Length: > 0 } sid ? sid : null, // V4 round 5: the stable identity (the server prefers its own)
                 StoryKey = i.Candidate.Story?.Key, TestKind = kind, DisplayId = $"{W.OtherScenarioLabel(i)}" }]);
         }
         finally { _kindSaving = false; }

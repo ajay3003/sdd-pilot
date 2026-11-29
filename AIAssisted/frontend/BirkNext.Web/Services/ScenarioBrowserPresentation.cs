@@ -147,12 +147,19 @@ public static partial class ScenarioBrowserPresentation
     /// of <paramref name="specificationPath"/>. Idempotent: an item keeps its automatic suggestion beside the decision, and an item without a decision
     /// (or outside the specification) shows the suggestion. Takes plain values, never grouping state: grouping stays navigation only.
     /// </summary>
-    public static List<Item> WithTestKinds(IReadOnlyList<Item> items, IReadOnlyDictionary<string, ScenarioTestKind> decided, string? specificationPath) =>
+    /// <param name="byIdentity">V4 round 5: the decisions per stable source identity (<see cref="StoryGroupingEngine.TestKindDecisionsByIdentity"/>).
+    /// A scenario's decision is found by its identity first — its candidate id differs between discoveries of different selections — and by its
+    /// candidate id only for decisions without an identity.</param>
+    public static List<Item> WithTestKinds(IReadOnlyList<Item> items, IReadOnlyDictionary<string, ScenarioTestKind> decided, string? specificationPath,
+        IReadOnlyDictionary<string, ScenarioTestKind?>? byIdentity = null) =>
         [.. items.Select(i =>
         {
             var auto = i.Suggested;
             var inScope = specificationPath is not null && i.Candidate.Story?.SpecificationPath is { } p && BirkNext.Specifications.SpecificationCatalogRules.SamePath(p, specificationPath);
-            return inScope && decided.TryGetValue(i.Id, out var k)
+            ScenarioTestKind? k = null;
+            if (inScope && byIdentity is not null && i.Candidate.SourceIdentity is { Length: > 0 } sid && byIdentity.TryGetValue(sid, out var byId)) k = byId; // null = back to the suggestion
+            else if (inScope && decided.TryGetValue(i.Id, out var byCandidate)) k = byCandidate;
+            return k is not null
                 ? i with { Relevance = k switch { ScenarioTestKind.Technical => Relevance.Technical, ScenarioTestKind.Both => Relevance.Both, _ => Relevance.Manual }, AutomaticRelevance = auto }
                 : i with { Relevance = auto, AutomaticRelevance = null };
         })];
@@ -391,6 +398,8 @@ public static partial class ScenarioBrowserPresentation
     public sealed record Enrichment
     {
         public Dictionary<string, ScenarioTestKind> KindDecisions { get; init; } = [];
+        /// <summary>V4 round 5: the same decisions per stable source identity (found first; see <see cref="WithTestKinds"/>).</summary>
+        public Dictionary<string, ScenarioTestKind?> KindDecisionsByIdentity { get; init; } = [];
         public string? KindSpecificationPath { get; init; }
         public Dictionary<string, ScenarioTypeDecision> TypeDecisions { get; init; } = [];
         public Dictionary<string, string> RequirementTexts { get; init; } = [];
@@ -402,7 +411,7 @@ public static partial class ScenarioBrowserPresentation
     /// <summary>The page's enrichment, in the page's order (the single definition the page and the server both run).</summary>
     public static List<Item> Enrich(IReadOnlyList<Item> items, Enrichment e)
     {
-        var r = WithTestKinds(items, e.KindDecisions, e.KindSpecificationPath);
+        var r = WithTestKinds(items, e.KindDecisions, e.KindSpecificationPath, e.KindDecisionsByIdentity);
         // The page matches requirement texts case-insensitively; a dictionary that crossed JSON has lost its comparer.
         r = WithScenarioTypes(r, e.TypeDecisions, new Dictionary<string, string>(e.RequirementTexts, StringComparer.OrdinalIgnoreCase));
         r = WithStoryStatus(r, e.StoryStatus);
