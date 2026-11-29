@@ -2,6 +2,7 @@ using System.Text;
 using BirkNext.Web.Models;
 using BirkNext.Web.Services;
 using BirkNext.Web.Services.ProjectEvidence;
+using BirkNext.Web.Services.ProjectImport;
 using BirkNext.Web.Services.SampleProjects;
 
 namespace BirkNext.Web.Services.Explorers;
@@ -1084,9 +1085,14 @@ public sealed class ArtifactExplorerContext : IArtifactExplorerContext, IDisposa
         if (!items.Any(i => Other(i.Artifact))) return items;
         var current = items.Where(i => !Other(i.Artifact)).Select(i => PathOf(i.Artifact)).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var associations = ProjectAssociations();
+        // V4 round 6: an import recorded as another VERSION of the current import's source line (explicit «Ny versjon» links) contributes no document
+        // to the current lists — also documents the current version removed. Supplementary sources and imports whose relation is unknown are not in
+        // the line and keep the rule below.
+        var main = EnvironmentProject()?.Main.ImportId;
+        var line = main is null ? null : ImportVersioning.VersionLine(_workspace.SddLifecycle, main);
         return [.. items.Where(i => !Other(i.Artifact) || i.Artifact.EvidenceImportId is not { } import
-            || !associations.TryGetValue(import, out var association) || association != ExplorerSourceAssociation.SameApplication
-            || !current.Contains(PathOf(i.Artifact)))];
+            || !(line is not null && line.Contains(import) && import != main)
+               && (!associations.TryGetValue(import, out var association) || association != ExplorerSourceAssociation.SameApplication || !current.Contains(PathOf(i.Artifact))))];
     }
 
     private static IEnumerable<(ExplorerArtifact Artifact, SddArtifactRevision Revision)> Distinct(IEnumerable<(ExplorerArtifact Artifact, SddArtifactRevision Revision)> items)

@@ -101,6 +101,8 @@ public sealed class ProjectImportActivation(WorkspaceArtifactRepository reposito
         var applicationBefore = lifecycle.CurrentApplicationId;
         var existing = lifecycle.Applications.Select(a => a.Id).ToHashSet(StringComparer.Ordinal);
         var assigned = ApplicationContexts.Assign(lifecycle, record, target, record.ImportedAt, targetApplicationId);
+        // V4 round 6: the explicit relation to the source line's earlier imports (new version / supplementary); unknown without an explicit choice.
+        ImportVersioning.Record(lifecycle, record, commit?.Application, joinedExistingProject: existing.Contains(assigned.Id));
         // The name the tester typed in the preview names the project this import creates (never an existing project, never the package).
         if (newProjectName is { Length: > 0 } && !existing.Contains(assigned.Id)
             && !string.Equals(newProjectName.Trim(), assigned.Name, StringComparison.Ordinal))
