@@ -54,6 +54,8 @@ public sealed class DiscoverScopeAndActionTests : BunitContext
     private int? _notKept;
     private ScenarioFacets? _notKeptFacets;
     private readonly List<string?> _scopes = [];
+    /// <summary>The discovery's limitations (V4 round 7).</summary>
+    private readonly List<string> _limitations = [];
 
     private IRenderedComponent<ManualTestingDiscover> Open(string? selectedSpecification, params DiscoveredScenario[] candidates) => Open(selectedSpecification, true, candidates);
 
@@ -79,7 +81,7 @@ public sealed class DiscoverScopeAndActionTests : BunitContext
             .ReturnsAsync((new TestPlanWorkspace { ProjectKey = "library", GuideKey = "project:library", CanWrite = true }, (string?)null));
         _api.Setup(x => x.LastDiscoveryAsync("library", It.IsAny<Guid?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .Callback<string, Guid?, string?, CancellationToken>((_, _, scope, _) => _scopes.Add(scope))
-            .ReturnsAsync(() => _known ? (new ScenarioDiscoveryResult { DiscoveryId = "d1", ProjectKey = "library", DiscoveredAt = DateTimeOffset.UtcNow, Candidates = [.. candidates], NotKept = _notKept, NotKeptFacets = _notKeptFacets }, (string?)null) : (null, null));
+            .ReturnsAsync(() => _known ? (new ScenarioDiscoveryResult { DiscoveryId = "d1", ProjectKey = "library", DiscoveredAt = DateTimeOffset.UtcNow, Candidates = [.. candidates], NotKept = _notKept, NotKeptFacets = _notKeptFacets, Limitations = [.. _limitations] }, (string?)null) : (null, null));
         _api.Setup(x => x.WorkQueuesAsync("library", "d1", It.IsAny<CancellationToken>())).ReturnsAsync((new ScenarioWorkQueueView
         {
             DiscoveryId = "d1", DiscoveryCurrent = true, CoverageComplete = true,
@@ -315,6 +317,25 @@ public sealed class DiscoverScopeAndActionTests : BunitContext
         var cut = Open(MainPath, Spec1, Spec2);
         cut.WaitForAssertion(() => cut.Find("[data-testid=mtd-scenarios]"));
         cut.FindAll("[data-testid=mtd-not-kept]").Should().BeEmpty();
+    }
+
+    [Fact]
+    public void V4_R7_every_limitation_is_reachable_the_seventh_and_later_open_on_demand()
+    {
+        _limitations.AddRange(Enumerable.Range(1, 8).Select(i => $"Limitation {i}"));
+        var cut = Open(MainPath, Spec1);
+        var sources = cut.Find("[data-testid=mtd-sources]").TextContent;
+        foreach (var i in Enumerable.Range(1, 8)) sources.Should().Contain($"Limitation {i}", "no limitation is cut silently");
+        cut.Find("[data-testid=mtd-limitations-more] summary").TextContent.Should().Be("2 flere begrensninger");
+        cut.Find("[data-testid=mtd-limitations-more]").TextContent.Should().Contain("Limitation 7").And.Contain("Limitation 8").And.NotContain("Limitation 6");
+    }
+
+    [Fact]
+    public void V4_R7_six_limitations_or_fewer_need_no_more_link()
+    {
+        _limitations.AddRange(Enumerable.Range(1, 6).Select(i => $"Limitation {i}"));
+        var cut = Open(MainPath, Spec1);
+        cut.FindAll("[data-testid=mtd-limitations-more]").Should().BeEmpty();
     }
 
     private static string[] Rows(IRenderedComponent<ManualTestingDiscover> cut) => [.. cut.FindAll("[data-testid=mtd-scenario]").Select(e => e.GetAttribute("data-id")!)];

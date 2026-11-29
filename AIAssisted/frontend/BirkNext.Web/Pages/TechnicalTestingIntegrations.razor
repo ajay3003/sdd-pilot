@@ -110,6 +110,11 @@
                         else
                         {
                             <ul class="mt-list">
+                                @if (f.Integrations.Count > 20)
+                                {
+                                    @* V4 round 7: twenty of how many is said (never a silent cut). *@
+                                    <li class="mt-muted" data-testid="itx-integrations-more">Showing 20 of @f.Integrations.Count integrations — <a href="integration-quality-review?view=setup-evidence">see all in Integration Quality Review</a></li>
+                                }
                                 @foreach (var i in f.Integrations.Take(20))
                                 {
                                     <li data-testid="itx-integration" data-id="@i.Id"><a href="@I.IqrHref(i.Id, "setup-evidence")">@i.DisplayName</a> <span class="mt-muted">@i.Kind@(i.SourceSystem is { Length: > 0 } s ? $" · from {s}" : "")@(i.DestinationSystem is { Length: > 0 } d ? $" to {d}" : "")</span> <a href="@BirkNext.Web.Services.TopologyPresentation.FocusHref(i.Id)" data-testid="itx-integration-topology">In topology</a></li>

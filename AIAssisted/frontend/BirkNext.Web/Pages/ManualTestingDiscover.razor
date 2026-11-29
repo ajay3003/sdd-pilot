@@ -1227,6 +1227,13 @@
                     }
                 </ul>
                 @foreach (var l in disc.Limitations.Take(6)) { <p class="mt-muted msb-small">@l</p> }
+                @* V4 round 7: the rest is never cut silently (the window notice could be the 7th limitation). *@
+                @if (disc.Limitations.Count > 6)
+                {
+                    <details class="msb-small" data-testid="mtd-limitations-more"><summary>@(disc.Limitations.Count - 6) flere begrensninger</summary>
+                        @foreach (var l in disc.Limitations.Skip(6)) { <p class="mt-muted msb-small">@l</p> }
+                    </details>
+                }
             </details>
         }
     }

@@ -244,6 +244,11 @@
                                                 <span class="mto-action-text">ikke kjørt i «@pl.Name»@(ex.Failed + ex.Blocked > 0 ? $" · {ex.Failed} feilet · {ex.Blocked} blokkert" : "")</span>
                                                 <span class="mto-action-go" aria-hidden="true">›</span></a></li>
                                         }
+                                        @* V4 round 7: the five shown are said to be five of all open plans (never a silent cut). *@
+                                        @if (open.Count > 5)
+                                        {
+                                            <li class="mt-muted msb-small" data-testid="mto-plan-open-more">og @(open.Count - 5) sprintplaner til — <a href="@M.PlanRoute">se alle testplaner</a></li>
+                                        }
                                     </ul></section>
                             }
                         </div>
