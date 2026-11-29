@@ -164,6 +164,8 @@ public sealed class TechnicalTestingSeparationTests : BunitContext
         In(new O.Scope(O.Level.Specification, "Skole", SkoleSpec)).Should().Equal(["ac", "guide", "unknown"], "T27 the document exactly");
         In(new O.Scope(O.Level.Specification, "Hendelse", SkoleSpec)).Should().BeEmpty("a document outside the chosen module is never matched");
         In(new O.Scope(O.Level.Specification, "Skole", "Skole/specs/999-gone/spec.md")).Should().BeEmpty("T30 a stale choice is empty, never broadened");
+        // V4 round 4 (TECH-B26): a document that does not belong to the chosen specification — never the pack, the module or the project instead.
+        In(new O.Scope(O.Level.Specification, "Skole", "Skole/specs/002-other/spec.md", "001-rapport")).Should().BeEmpty("an invalid document/specification combination is empty, never broadened");
         In(new O.Scope(O.Level.Specification, null, null)).Should().BeEmpty();
     }
 
