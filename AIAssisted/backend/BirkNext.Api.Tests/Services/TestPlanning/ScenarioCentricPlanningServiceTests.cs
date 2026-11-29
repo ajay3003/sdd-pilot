@@ -661,6 +661,108 @@ public sealed class ScenarioCentricPlanningServiceTests : IAsyncLifetime, IDispo
         (again.Draft ?? edited).StoryTranslations!.Single(t => t.StoryKey == storyKey).Title.Should().Be("Brukerhistorie 6 – Forventet populasjon");
     }
 
+    // ── V4 round 6 (2026-11-29): a tester's save and the automatic translation of the same plan (C01–C05) ───────────────────────────────────
+    // The overlap is forced deterministically: the translator blocks on a gate until the test has saved (no sleeps, no timing).
+
+    /// <summary>A translator that signals when it is called and then waits for the test to open the gate.</summary>
+    private sealed class GatedTranslator : ITestCaseTranslator
+    {
+        private readonly FakeTranslator _inner = new();
+        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Gate { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TranslationAvailability Availability => _inner.Availability;
+        public async Task<TranslatedTexts> TranslateAsync(IReadOnlyList<string?> texts, string source, string target, CancellationToken ct)
+        {
+            Entered.TrySetResult();
+            await Gate.Task.WaitAsync(ct);
+            return await _inner.TranslateAsync(texts, source, target, ct);
+        }
+    }
+
+    private static Func<TestCaseDraft, TestCaseHumanPart, TestCaseHumanPart> Retitle(string scenarioId, string title) =>
+        (c, part) => c.Source.ScenarioId == scenarioId ? part with { Edits = part.Edits with { Title = title } } : part;
+
+    [Fact]
+    public async Task C01_C03_C04_a_save_while_the_translation_runs_is_kept_and_the_translation_is_added_only_where_nothing_changed()
+    {
+        await using var setup = Context();
+        var (_, plan, s42, s7) = await PlanWithStoriesAsync(setup);
+        var revisionsBefore = (await Service(setup).RevisionsAsync(plan.Id, default)).Count;
+        var translator = new GatedTranslator();
+
+        // The automatic translation starts on revision N (its own request and database context) and waits inside the translator …
+        await using var translationDb = Context();
+        var translation = Service(translationDb).TranslatePlanAsync(plan.Id, new TranslatePlanRequest(plan.Revision), translator, Settings, "auto", default);
+        await translator.Entered.Task;
+
+        // … while the tester saves a new title for scenario 42 from the same revision N.
+        await using var saveDb = Context();
+        var saved = await Service(saveDb).SaveAsync(plan.Id, Human(plan, Retitle(s42, "Ingers tittel")), "inger", default);
+        saved.Revision.Should().Be(plan.Revision + 1, "C03: the tester's save is not refused and nothing overwrote it");
+
+        translator.Gate.SetResult();
+        var result = await translation; // C01: no 409 for the translation either
+
+        var final = result.Draft!;
+        final.Revision.Should().Be(plan.Revision + 2);
+        final.Cases.Single(c => c.Source.ScenarioId == s42).Edits.Title.Should().Be("Ingers tittel", "C03: the translation never overwrites a newer edit");
+        final.Cases.Single(c => c.Source.ScenarioId == s42).Translation("nb").Should().BeNull("scenario 42 changed while it was translated: its translation is not attached");
+        final.Cases.Single(c => c.Source.ScenarioId == s7).Translation("nb").Should().NotBeNull("scenario 7 was unchanged: its translation is added");
+        await using var readDb = Context();
+        var history = await Service(readDb).RevisionsAsync(plan.Id, default);
+        history.Should().HaveCount(revisionsBefore + 2, "C04: one revision per write, none lost");
+        history.Take(2).Select(r => r.Revision).Should().Equal([plan.Revision + 2, plan.Revision + 1], "C04: newest first, in order");
+        history[0].Reason.Should().StartWith(TestPlanSuggestionService.TranslationReasonPrefix);
+        history[1].Reason.Should().Be("Saved");
+    }
+
+    [Fact]
+    public async Task C02_C05_a_save_made_before_a_finished_translation_is_rebased_and_keeps_both_the_edit_and_the_translations()
+    {
+        await using var setup = Context();
+        var (service, plan, s42, s7) = await PlanWithStoriesAsync(setup);
+        // The translation finishes first (revision N+1); the tester's editor still holds revision N.
+        var translated = (await service.TranslatePlanAsync(plan.Id, new TranslatePlanRequest(plan.Revision), new FakeTranslator(), Settings, "auto", default)).Draft!;
+        translated.Revision.Should().Be(plan.Revision + 1);
+
+        await using var saveDb = Context();
+        var saved = await Service(saveDb).SaveAsync(plan.Id, Human(plan, Retitle(s42, "Ingers tittel")), "inger", default);
+
+        saved.Revision.Should().Be(plan.Revision + 2, "C05: the save from revision N is applied onto N+1 (only a machine translation came between)");
+        saved.Cases.Single(c => c.Source.ScenarioId == s42).Edits.Title.Should().Be("Ingers tittel", "C02: the tester's change is kept");
+        saved.Cases.Should().OnlyContain(c => c.Translation("nb") != null, "the machine translations saved meanwhile are kept, not wiped by the older snapshot");
+        saved.StoryTranslations.Should().NotBeNullOrEmpty("story translations saved meanwhile are kept");
+        (await Service(saveDb).RevisionsAsync(plan.Id, default)).First().Reason.Should().Be("Saved");
+        _ = s7;
+    }
+
+    [Fact]
+    public async Task C02_a_translation_text_the_tester_changed_wins_over_the_machine_text_saved_meanwhile()
+    {
+        await using var setup = Context();
+        var (service, plan, _, s7) = await PlanWithStoriesAsync(setup);
+        await service.TranslatePlanAsync(plan.Id, new TranslatePlanRequest(plan.Revision), new FakeTranslator(), Settings, "auto", default);
+        // The tester wrote scenario 7's Norwegian title by hand on revision N (where it had no translation yet).
+        var own = new TestCaseTranslation { Language = "nb", Title = "Ingers norske tittel" };
+        await using var saveDb = Context();
+        var saved = await Service(saveDb).SaveAsync(plan.Id, Human(plan, (c, part) => c.Source.ScenarioId == s7
+            ? part with { Translations = new Dictionary<string, TestCaseTranslation> { ["nb"] = own } } : part), "inger", default);
+        saved.Cases.Single(c => c.Source.ScenarioId == s7).Translation("nb")!.Title.Should().Be("Ingers norske tittel");
+    }
+
+    [Fact]
+    public async Task C03_two_people_saving_from_the_same_revision_is_still_a_conflict_never_a_silent_overwrite()
+    {
+        await using var setup = Context();
+        var (service, plan, s42, _) = await PlanWithStoriesAsync(setup);
+        await service.SaveAsync(plan.Id, Human(plan, Retitle(s42, "Første")), "anna", default);
+        await using var secondDb = Context();
+        var second = () => Service(secondDb).SaveAsync(plan.Id, Human(plan, Retitle(s42, "Andre")), "inger", default);
+        (await second.Should().ThrowAsync<TestPlanException>()).Which.Should().Match<TestPlanException>(e => e.Status == 409 && e.Code == "draft-changed");
+        await using var readDb = Context();
+        (await Service(readDb).DraftAsync(plan.Id, default)).Cases.Single(c => c.Source.ScenarioId == s42).Edits.Title.Should().Be("Første", "the first save stands");
+    }
+
     // ── Automatic translation: only missing (2026-11-25) ─────────────────────────────────────────────────────
 
     [Fact]

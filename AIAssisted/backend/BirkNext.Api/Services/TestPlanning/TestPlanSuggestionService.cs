@@ -180,7 +180,8 @@ public sealed partial class TestPlanSuggestionService(AppDbContext db, SystemGui
     public async Task<TestPlanDraft> SaveAsync(Guid id, SaveTestPlanDraftRequest request, string actor, CancellationToken ct)
     {
         var row = await Mutable(id, ct);
-        if (row.Revision != request.BaseRevision) throw Stale(row);
+        // V4 round 6: a base revision that is older only because of machine translations is rebased (three-way merge); anything else is stale.
+        if (row.Revision != request.BaseRevision) request = await RebaseOverTranslationsAsync(row, request, ct) ?? throw Stale(row);
         var current = Read(row);
         if (current.ProjectKey is not null) return await SaveProjectAsync(row, current, request, actor, ct);
         var previous = current.Cases.ToDictionary(c => c.Source.ScenarioId, StringComparer.Ordinal);
@@ -1046,12 +1047,18 @@ public sealed partial class TestPlanSuggestionService(AppDbContext db, SystemGui
         var storiesChanged = !storyTranslations.SequenceEqual(current.StoryTranslations ?? []);
         var requirementsChanged = !requirementTranslations.SequenceEqual(current.RequirementTranslations ?? []);
         if (updated.Count > 0 || storiesChanged || requirementsChanged)
-            plan = await WriteAsync(row, current with
+        {
+            var translatedPlan = current with
             {
-                Cases = [.. current.Cases.Select(c => updated.GetValueOrDefault(c.Source.ScenarioId) ?? c)], Revision = row.Revision + 1, UpdatedBy = actor, UpdatedAt = Now,
+                Cases = [.. current.Cases.Select(c => updated.GetValueOrDefault(c.Source.ScenarioId) ?? c)],
                 StoryTranslations = storyTranslations.Count == 0 ? null : storyTranslations,
                 RequirementTranslations = requirementTranslations.Count == 0 ? null : requirementTranslations,
-            }, ct, $"Translated to {name}");
+            };
+            // V4 round 6: the translator took seconds; a tester may have saved meanwhile. Write onto the NEWEST plan, adding results only where an item
+            // is unchanged since the translation started (never over a newer edit), instead of failing on the old revision.
+            var (fresh, target2) = await FreshTranslationTargetAsync(row, current, translatedPlan, ct);
+            plan = await WriteAsync(fresh, target2 with { Revision = fresh.Revision + 1, UpdatedBy = actor, UpdatedAt = Now }, ct, TranslationReasonPrefix + name);
+        }
         var message = updated.Count == 0 && plan is null ? "Nothing was translated."
             : $"Translated {translated.Count} test case{(translated.Count == 1 ? "" : "s")}{(scenarioKeys.Count > 1 ? $" in {cases.Select(c => c.ParentScenario).Distinct().Count()} scenarios" : "")} to {name}{(provider is null ? "" : $" ({provider})")}. Saved; translating approves nothing.";
         if (kept.Count > 0) message += $" Kept {kept.Count} {name} text{(kept.Count == 1 ? "" : "s")} written by a person.";
