@@ -866,6 +866,8 @@ builder.Services.AddScoped<BirkNext.Api.Services.TestPlanning.ScenarioDiscoveryS
 // Manual test execution: Azure DevOps Test Plans is the default; «Testgjennomføring i BirkNext» is optional (2026-11-25, ManualExecution:BirkNextEnabled,
 // default false). The service is always registered so recorded history stays readable; the controller refuses to record while it is off.
 builder.Services.AddScoped<BirkNext.Api.Services.TestPlanning.ManualTestRunService>();
+// V4 round 9: authoritative environment → application → source version bindings; execution writes are validated against them.
+builder.Services.AddScoped<BirkNext.Api.Services.TestPlanning.TestEnvironmentBindingService>();
 // Plan & prepare → Export to Azure DevOps: offline XLSX/CSV import files from saved test cases (no Azure DevOps connection).
 builder.Services.AddScoped<BirkNext.Api.Services.TestPlanning.AdoTestPlanExportService>();
 builder.Services.AddScoped<BirkNext.Api.Services.TestPlanning.AdoTestPlanSettingsService>();

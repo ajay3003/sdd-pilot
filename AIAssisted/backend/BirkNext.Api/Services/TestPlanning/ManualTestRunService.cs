@@ -35,7 +35,8 @@ public sealed class ManualTestRunService(AppDbContext db, TestPlanSuggestionServ
     private DateTimeOffset Now => (clock ?? TimeProvider.System).GetUtcNow();
 
     /// <summary>Starts a run of the case as it is saved now, or returns the case's run that is still in progress (resume, never two at once).</summary>
-    public async Task<ManualTestRun> StartAsync(StartManualRunRequest request, string actor, CancellationToken ct)
+    /// <param name="executionImportId">V4 round 9: the source version the environment's binding was checked against (recorded with the run).</param>
+    public async Task<ManualTestRun> StartAsync(StartManualRunRequest request, string actor, CancellationToken ct, string? executionImportId = null)
     {
         var key = TestScenarioDiscoveryService.Key(request.ProjectKey);
         var plan = await plans.DraftAsync(request.DraftId, ct);
@@ -60,7 +61,8 @@ public sealed class ManualTestRunService(AppDbContext db, TestPlanSuggestionServ
             Id = Guid.NewGuid(), ProjectKey = key, DraftId = plan.Id, CaseId = c.Source.ScenarioId, CaseKey = $"{plan.Id:N}/{c.Source.ScenarioId}", PlanName = plan.PlanName,
             PlanRevision = plan.Revision, CaseFingerprint = Fingerprint(c), Title = c.EffectiveTitle, Preconditions = c.EffectivePreconditions, ExpectedResult = c.EffectiveExpected,
             RequirementIds = Requirements(c), TestData = [.. c.TestData.Select(d => string.IsNullOrWhiteSpace(d.Alias) ? d.AssetId : $"{d.Alias} ({d.AssetId})")],
-            Environment = Text(request.Environment, 200), Tester = actor, StartedAt = Now, State = ManualRunState.InProgress, Outcome = ManualRunOutcome.NotDecided,
+            Environment = Text(request.Environment, 200), Tester = actor,
+            ExecutionEnvironmentId = executionImportId is null ? null : Text(request.EnvironmentId, 100), ExecutionImportId = executionImportId, StartedAt = Now, State = ManualRunState.InProgress, Outcome = ManualRunOutcome.NotDecided,
             Steps = [.. steps.Select((s, i) => new ManualRunStep { Number = i + 1, Action = s, Expected = i < expected.Count ? expected[i] : null })],
             Revision = 1, UpdatedBy = actor, UpdatedAt = Now,
             Origin = Origin(c), RetestOf = retestOf,

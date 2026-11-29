@@ -1,0 +1,106 @@
+@using BirkNext.TestPlanning
+@using BirkNext.Web.Models
+@using BirkNext.Web.Services
+@using BirkNext.Web.Services.ProjectEvidence
+@implements IDisposable
+@inject IServiceProvider Services
+
+@* V4 round 9: the version a person explicitly configures for this environment — the server validates every test run and recorded result against
+   it. Only this explicit action binds it (executing a test never does). BirkNext does not check what is physically installed. *@
+<section class="tai-binding" aria-labelledby="tai-binding-h" data-testid="tai-binding" data-bound-import="@_binding?.ImportId" data-environment-import="@MainImport?.ImportId">
+    <h5 id="tai-binding-h" class="tai-title">Kildeversjon for testkjøringer</h5>
+    @if (_loading)
+    {
+        <p class="tai-muted" role="status" data-testid="tai-binding-loading">Leser testmiljøets kobling …</p>
+    }
+    else
+    {
+        @if (_binding is { } bound)
+        {
+            <p data-testid="tai-binding-current">Testmiljøet er knyttet til <strong>@Label(bound.ImportId)</strong>
+                <span class="tai-muted">(av @bound.BoundBy, @bound.BoundAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm"))</span>.</p>
+        }
+        else
+        {
+            <p data-testid="tai-binding-none">Testmiljøet er ikke knyttet til noen kildeversjon. Testkjøringer og resultater for importerte versjoner avvises til
+                det er gjort.</p>
+        }
+        @if (MainImport is { } main && (_binding is null || _binding.ImportId != main.ImportId))
+        {
+            <button type="button" class="btn btn-primary btn-sm" disabled="@_busy" @onclick="() => BindAsync(main)" data-testid="tai-bind-version">
+                Knytt testmiljøet til denne versjonen: @Label(main.ImportId)</button>
+        }
+        else if (_binding is not null)
+        {
+            <p class="tai-muted" data-testid="tai-binding-ok">Testkjøringer og resultater godtas for denne versjonen.</p>
+        }
+        @if (MainImport is null)
+        {
+            @* Round 10: nothing to bind yet — said, never an empty section. *@
+            <p class="tai-muted" data-testid="tai-binding-no-version">Testmiljøets prosjekt har ingen importert versjon ennå. Velg prosjektets hovedpakke under
+                «View project evidence»; deretter kan testmiljøet knyttes til den.</p>
+        }
+        <p class="tai-muted msb-small">Dette er versjonen du oppgir at testmiljøet kjører. BirkNext kontrollerer ikke hva som faktisk er installert i testmiljøet.</p>
+        @if (_error is { } error) { <p class="mt-alert" role="alert" data-testid="tai-bind-error">@error</p> }
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public string EnvironmentId { get; set; } = "";
+
+    private IManualTestRunsApiService? Api => Services.GetService(typeof(IManualTestRunsApiService)) as IManualTestRunsApiService;
+    private IFrontendAnalysisSettingsService? Settings => Services.GetService(typeof(IFrontendAnalysisSettingsService)) as IFrontendAnalysisSettingsService;
+    private IWorkspaceSessionService? Workspace => Services.GetService(typeof(IWorkspaceSessionService)) as IWorkspaceSessionService;
+    private IProjectEvidenceService? Evidence => Services.GetService(typeof(IProjectEvidenceService)) as IProjectEvidenceService;
+
+    private TestEnvironmentBinding? _binding;
+    private bool _loading = true, _busy;
+    private string? _error, _loadedFor;
+
+    private FrontendAnalysisProfile? Profile => Settings?.Settings.Profiles.FirstOrDefault(p => p.Id == EnvironmentId);
+
+    /// <summary>The version this environment's project names (its main import) — what the person binds; never the version being viewed.</summary>
+    private SddProjectImportRecord? MainImport => Profile?.Project is { } project && Workspace is { } workspace ? ProjectEvidenceResolver.MainImport(project, workspace.SddLifecycle) : null;
+
+    private string Label(string importId) => Workspace?.SddLifecycle.ProjectImports.FirstOrDefault(i => i.ImportId == importId) is { } r
+        ? $"{(string.IsNullOrWhiteSpace(r.ProjectName) ? r.ArchiveFileName : r.ProjectName)}, importert {r.ImportedAt.ToLocalTime():dd.MM.yyyy HH:mm} ({importId})"
+        : importId;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loadedFor == EnvironmentId) return;
+        _loadedFor = EnvironmentId;
+        if (Evidence is { } evidence) { evidence.Changed -= OnChanged; evidence.Changed += OnChanged; }
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true; _error = null;
+        if (Api is { } api && !string.IsNullOrEmpty(EnvironmentId))
+        {
+            var (binding, error) = await api.EnvironmentBindingAsync(EnvironmentId);
+            _binding = binding;
+            _error = error;
+        }
+        _loading = false;
+    }
+
+    /// <summary>The explicit configuration change, with the revision shown: a binding changed by someone else meanwhile is refused, never overwritten.</summary>
+    private async Task BindAsync(SddProjectImportRecord main)
+    {
+        if (Api is not { } api || _busy) return;
+        _busy = true; _error = null;
+        try
+        {
+            var (binding, error) = await api.BindEnvironmentAsync(EnvironmentId, new BindTestEnvironmentRequest(Profile?.Name ?? EnvironmentId, main.ImportId, _binding?.Revision ?? 0));
+            if (binding is not null) _binding = binding;
+            else { _error = error ?? "Testmiljøet kunne ikke knyttes."; await LoadAsync(); _error ??= error; }
+        }
+        finally { _busy = false; }
+    }
+
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose() { if (Evidence is { } evidence) evidence.Changed -= OnChanged; }
+}

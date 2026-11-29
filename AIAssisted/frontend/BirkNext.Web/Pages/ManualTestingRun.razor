@@ -387,7 +387,9 @@
         _busy = true;
         Info("Starter testkjøringen…");
         var environment = _environmentTouched ? _environment : SuggestedEnvironment(plan, c) ?? "";
-        var (run, error) = await _runs!.StartAsync(new StartManualRunRequest(_ws!.ProjectKey!, plan.Id, c.Source.ScenarioId, string.IsNullOrWhiteSpace(environment) ? null : environment.Trim()));
+        // V4 round 9: the server validates the run against the active environment's server-side binding (same application, same version).
+        var environmentId = ExecutionEnvironment.ActiveId(ServiceProvider);
+        var (run, error) = await _runs!.StartAsync(new StartManualRunRequest(_ws!.ProjectKey!, plan.Id, c.Source.ScenarioId, string.IsNullOrWhiteSpace(environment) ? null : environment.Trim(), environmentId));
         _busy = false;
         if (run is null) { Fail(error ?? "Kjøringen kunne ikke startes."); return; }
         Info("Testkjøringen er startet. Registrer et resultat for hvert steg, og fullfør deretter kjøringen.");

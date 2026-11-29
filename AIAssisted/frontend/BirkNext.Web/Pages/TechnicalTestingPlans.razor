@@ -161,8 +161,10 @@
         var (view, error) = await api.ExecutionAsync(r.Plan.Id);
         var occurrence = view?.Occurrences.FirstOrDefault(o => o.CaseIds.Contains(c.CaseId));
         if (occurrence is null) { _recordError = error ?? "Testtilfellet finnes ikke lenger i planen."; return; }
+        // V4 round 9: recorded only in an environment whose server-side binding is the plan's source version (the server refuses otherwise).
+        var environmentId = ExecutionEnvironment.ActiveId(ServiceProvider);
         var (_, saveError) = await api.RecordResultAsync(r.Plan.Id, new RecordScenarioResultRequest(occurrence.Key, _status, null, _defect, occurrence.Latest?.Id,
-            CaseId: c.CaseId, Environment: _environment, Expected: null, Actual: _actual, Evidence: string.IsNullOrWhiteSpace(_evidence) ? null : [_evidence]));
+            CaseId: c.CaseId, Environment: _environment, Expected: null, Actual: _actual, Evidence: string.IsNullOrWhiteSpace(_evidence) ? null : [_evidence], EnvironmentId: environmentId));
         if (saveError is not null) { _recordError = saveError; return; }
         _recording = null;
         await LoadAsync();

@@ -123,6 +123,11 @@ public sealed record ManualTestRun
     public List<string> TestData { get; init; } = [];
     /// <summary>Where the test was run, as the tester names it (free text, e.g. "QA", "Test environment 2"); null = not stated.</summary>
     public string? Environment { get; init; }
+    /// <summary>V4 round 9: the test environment the run was started in (its server-side binding was checked at start). Null for runs started
+    /// before environments were validated — those may still be completed (existing history is preserved).</summary>
+    public string? ExecutionEnvironmentId { get; init; }
+    /// <summary>V4 round 9: the exact source version (import id) the environment ran when the run was started.</summary>
+    public string? ExecutionImportId { get; init; }
     public string Tester { get; init; } = "";
     public DateTimeOffset StartedAt { get; init; }
     public DateTimeOffset? CompletedAt { get; init; }
@@ -166,7 +171,9 @@ public sealed record ManualRunSummary(Guid Id, Guid DraftId, string CaseId, stri
     ManualRunOutcome Outcome, string Tester, string? Environment, DateTimeOffset StartedAt, DateTimeOffset? CompletedAt, int Steps, int Passed, int Failed, int Blocked,
     int NotRun, int Undecided, int Defects, int OpenDefects, int Evidence, Guid? RetestOf = null);
 
-public sealed record StartManualRunRequest(string ProjectKey, Guid DraftId, string CaseId, string? Environment);
+/// <param name="EnvironmentId">V4 round 9: the test environment the run is executed in. For a plan of an imported source version the server
+/// requires it and checks its server-side binding (same application, same import); otherwise the run is refused and nothing is created.</param>
+public sealed record StartManualRunRequest(string ProjectKey, Guid DraftId, string CaseId, string? Environment, string? EnvironmentId = null);
 
 /// <summary>One page of a project's runs, newest first, with the exact number of matching runs (so a list never hides that it is partial).</summary>
 public sealed record ManualRunPage(List<ManualRunSummary> Runs, int Total, int Skip, int Take);
@@ -318,8 +325,20 @@ public sealed record PlanExecutionView
 /// <summary>Record one scenario result in a plan. <see cref="ExpectedLatestEventId"/> is the latest event the tester saw (null = none): a newer
 /// result recorded meanwhile is a conflict (409), never overwritten silently.</summary>
 public sealed record RecordScenarioResultRequest(string OccurrenceKey, ScenarioExecutionStatus Status, string? Comment, string? DefectReference, Guid? ExpectedLatestEventId,
-    string? CaseId = null, string? Environment = null, string? Expected = null, string? Actual = null, List<string>? Evidence = null);
+    string? CaseId = null, string? Environment = null, string? Expected = null, string? Actual = null, List<string>? Evidence = null, string? EnvironmentId = null);
 
 public sealed record DuplicatePlanRequest(string PlanName, string? SprintLabel = null, string? CreationRequestId = null);
 
 public sealed record DuplicatePlanPreview(Guid SourcePlanId, string SourcePlanName, int Suites, int Scenarios, int Cases, int ScenarioOnly, int ApprovedCases);
+
+/// <summary>
+/// V4 round 9: a test environment's authoritative server-side binding — the application and the exact source version (import + snapshot) it runs.
+/// The application and snapshot are derived on the server from the import. Execution writes are validated against it.
+/// </summary>
+public sealed record TestEnvironmentBinding(string EnvironmentId, string EnvironmentName, string ApplicationKey, string ImportId, Guid SnapshotId,
+    DateTimeOffset BoundAt, string BoundBy, int Revision);
+
+/// <summary>Binds an environment to the source version a person states it runs (an explicit configuration change): only the import is named; the
+/// server derives application and snapshot. <paramref name="ExpectedRevision"/>: the binding revision the person saw (0 = none yet); a binding
+/// changed meanwhile is refused (409), never silently overwritten.</summary>
+public sealed record BindTestEnvironmentRequest(string EnvironmentName, string ImportId, int? ExpectedRevision = null);

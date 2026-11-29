@@ -272,6 +272,11 @@ public sealed partial class TechnicalWorkflowJourneys(IsolatedBrowserHost host)
                 overview.Plans.Count == 1 && await page.GetByTestId("ttp-plan").CountAsync() == 1);
 
             // ── Execute ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+            // V4 round 9: results are recorded only in an environment whose SERVER-SIDE binding is the plan's source version. The tester binds the
+            // active environment to Lyra (Target Application) — Lyra's current import, the version this plan was made from.
+            var boundToLyra = await s.BindEnvironmentAsync(W.Name);
+            Record("TECH-B47-env", "Bind the active environment to Lyra before recording (server-side execution validation)", "plan", "bound",
+                boundToLyra ? "bound" : "not bound", boundToLyra);
             var runs = new (W.Key Key, ScenarioExecutionStatus Status, string Env, string Actual, string Evidence, string Defect)[]
             {
                 (planKeys[0], ScenarioExecutionStatus.Passed, "QA", "201 Created, checkout id returned", "corr-LYR-0001", ""),

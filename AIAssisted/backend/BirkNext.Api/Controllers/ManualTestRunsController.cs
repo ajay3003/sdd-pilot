@@ -47,17 +47,39 @@ public sealed class ManualTestRunsController(ManualTestRunService runs, IConfigu
     /// <summary>Starts a run of the saved case as it is now (or returns its run that is still in progress).</summary>
     [HttpPost]
     [Authorize(Policy = BirkNextPermissions.IntegrationConfigurationWritePolicy)]
-    public Task<ActionResult> Start([FromBody] StartManualRunRequest request, CancellationToken ct) => Write(async () => Ok(await runs.StartAsync(request, Actor, ct)));
+    public Task<ActionResult> Start([FromBody] StartManualRunRequest request, [FromServices] TestEnvironmentBindingService environments,
+        [FromServices] TestPlanSuggestionService plans, CancellationToken ct) => Write(async () =>
+    {
+        // V4 round 9: the environment's server-side binding must be the plan's source version (the plan is the server's, loaded by id) — checked
+        // and written in one transaction that holds the binding; a refusal creates no run. Starting never changes the binding.
+        var plan = await plans.DraftAsync(request.DraftId, ct);
+        return Ok(await environments.ExecuteCheckedAsync(request.EnvironmentId, plan, binding => runs.StartAsync(request, Actor, ct, binding?.ImportId), ct));
+    });
 
     [HttpPut("{id:guid}")]
     [Authorize(Policy = BirkNextPermissions.IntegrationConfigurationWritePolicy)]
-    public Task<ActionResult> Save(Guid id, [FromQuery] string projectKey, [FromBody] SaveManualRunRequest request, CancellationToken ct) =>
-        Write(async () => Ok(await runs.SaveAsync(projectKey, id, request, Actor, ct)));
+    public Task<ActionResult> Save(Guid id, [FromQuery] string projectKey, [FromBody] SaveManualRunRequest request, [FromServices] TestEnvironmentBindingService environments,
+        [FromServices] TestPlanSuggestionService plans, CancellationToken ct) =>
+        Write(async () => Ok(await CheckedAsync(projectKey, id, environments, plans, () => runs.SaveAsync(projectKey, id, request, Actor, ct), ct)));
 
     [HttpPost("{id:guid}/complete")]
     [Authorize(Policy = BirkNextPermissions.IntegrationConfigurationWritePolicy)]
-    public Task<ActionResult> Complete(Guid id, [FromQuery] string projectKey, [FromBody] CompleteManualRunRequest request, CancellationToken ct) =>
-        Write(async () => Ok(await runs.CompleteAsync(projectKey, id, request, Actor, ct)));
+    public Task<ActionResult> Complete(Guid id, [FromQuery] string projectKey, [FromBody] CompleteManualRunRequest request, [FromServices] TestEnvironmentBindingService environments,
+        [FromServices] TestPlanSuggestionService plans, CancellationToken ct) =>
+        Write(async () => Ok(await CheckedAsync(projectKey, id, environments, plans, () => runs.CompleteAsync(projectKey, id, request, Actor, ct), ct)));
+
+    /// <summary>
+    /// V4 round 9: results of a run are recorded only while its environment still runs the plan's source version (the environment may have been
+    /// bound to another version since the run started). A run started before environments were validated has none recorded and may still be
+    /// completed — existing history is preserved. Abandoning records no result and stays possible.
+    /// </summary>
+    private async Task<ManualTestRun> CheckedAsync(string projectKey, Guid id, TestEnvironmentBindingService environments, TestPlanSuggestionService plans,
+        Func<Task<ManualTestRun>> write, CancellationToken ct)
+    {
+        var run = await runs.GetAsync(projectKey, id, ct);
+        if (run.ExecutionEnvironmentId is null) return await write();
+        return await environments.ExecuteCheckedAsync(run.ExecutionEnvironmentId, await plans.DraftAsync(run.DraftId, ct), _ => write(), ct);
+    }
 
     [HttpPost("{id:guid}/abandon")]
     [Authorize(Policy = BirkNextPermissions.IntegrationConfigurationWritePolicy)]

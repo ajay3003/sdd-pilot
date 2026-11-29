@@ -37,6 +37,7 @@ public class AppDbContext : DbContext
     public DbSet<AdoExportRecord> AdoExports => Set<AdoExportRecord>();
     public DbSet<AdoTestCaseLinkRecord> AdoTestCaseLinks => Set<AdoTestCaseLinkRecord>();
     public DbSet<ExternalTestResultRecord> ExternalTestResults => Set<ExternalTestResultRecord>();
+    public DbSet<TestEnvironmentBindingRecord> TestEnvironmentBindings => Set<TestEnvironmentBindingRecord>();
     public DbSet<ExecutionEvidenceAuditRow> ExecutionEvidenceAudit => Set<ExecutionEvidenceAuditRow>();
     public DbSet<ExecutionRetentionSettingsRow> ExecutionRetentionSettings => Set<ExecutionRetentionSettingsRow>();
     public DbSet<MessageObservationSetRecord> MessageObservationSets => Set<MessageObservationSetRecord>();
@@ -1432,6 +1433,19 @@ public class AppDbContext : DbContext
             // One link per case and destination project: two transfers can never both create the same case.
             entity.HasIndex(r => new { r.ProjectKey, r.CaseKey, r.Organization, r.AdoProject }).IsUnique();
         });
+        // V4 round 9: the authoritative environment → application → source version binding (execution writes are validated against it).
+        modelBuilder.Entity<TestEnvironmentBindingRecord>(entity =>
+        {
+            entity.ToTable("test_environment_bindings");
+            entity.HasKey(r => r.EnvironmentId);
+            entity.Property(r => r.EnvironmentId).HasMaxLength(100);
+            entity.Property(r => r.EnvironmentName).HasMaxLength(200).IsRequired();
+            entity.Property(r => r.ApplicationKey).HasMaxLength(400).IsRequired();
+            entity.Property(r => r.ImportId).HasMaxLength(100).IsRequired();
+            entity.Property(r => r.BoundBy).HasMaxLength(200).IsRequired();
+            entity.Property(r => r.Revision).IsConcurrencyToken();
+        });
+
         modelBuilder.Entity<ExternalTestResultRecord>(entity =>
         {
             entity.ToTable("external_test_results");

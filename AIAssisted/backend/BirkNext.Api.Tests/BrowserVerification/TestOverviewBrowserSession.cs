@@ -63,9 +63,12 @@ public sealed partial class TestOverviewBrowserSession(IsolatedBrowserHost host,
         await page.GotoAsync($"{host.WebUrl}/admin/system-settings?section=target-environments&tab=target", new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 120000 });
         try { await page.GetByTestId("tai").WaitForAsync(new() { Timeout = 60000 }); } catch (TimeoutException) { return false; }
         await Assertions.Expect(page.GetByTestId("tai-loading")).ToHaveCountAsync(0, new() { Timeout = 60000 });
-        if (await page.GetByTestId("tai-name").CountAsync() > 0 && (await page.GetByTestId("tai-name").InnerTextAsync()).Trim() == application) return true;
+        // Round 10: an application that is already chosen still needs its version bound — no early return here (it skipped the binding step
+        // when Lyra was auto-detected, and every result was then correctly refused by the server).
+        var alreadyChosen = await page.GetByTestId("tai-name").CountAsync() > 0 && (await page.GetByTestId("tai-name").InnerTextAsync()).Trim() == application;
         var candidate = page.Locator($"[data-testid=tai-candidate][data-name='{application}'] [data-testid=tai-use-candidate]");
-        if (await candidate.CountAsync() == 0)
+        if (alreadyChosen) { }
+        else if (await candidate.CountAsync() == 0)
         {
             if (await page.GetByTestId("tai-change").CountAsync() > 0) await page.GetByTestId("tai-change").ClickAsync();
             await page.GetByTestId("tai-search").FillAsync(application);
@@ -76,8 +79,25 @@ public sealed partial class TestOverviewBrowserSession(IsolatedBrowserHost host,
             if (await confirm.CountAsync() > 0) await confirm.ClickAsync();
         }
         else await candidate.ClickAsync();
-        try { await Assertions.Expect(page.GetByTestId("tai-name")).ToHaveTextAsync(application, new() { Timeout = 60000 }); return true; }
+        try { await Assertions.Expect(page.GetByTestId("tai-name")).ToHaveTextAsync(application, new() { Timeout = 60000 }); }
         catch (PlaywrightException) { return false; }
+        // V4 round 9: the version test runs are validated against is an explicit configuration — the tester confirms it («Knytt testmiljøet til
+        // denne versjonen») when the server's binding is not yet this environment's version.
+        var binding = page.GetByTestId("tai-binding");
+        try { await binding.WaitForAsync(new() { Timeout = 60000 }); await Assertions.Expect(page.GetByTestId("tai-binding-loading")).ToHaveCountAsync(0, new() { Timeout = 60000 }); }
+        catch (Exception e) when (e is TimeoutException or PlaywrightException) { return false; }
+        // The environment's project (its version) is associated a moment after the application is chosen: wait until the panel either offers the
+        // bind or shows the environment's own version as bound — never decide on the first look (round 10: the first look found no version yet).
+        var bind = page.GetByTestId("tai-bind-version");
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (clock.ElapsedMilliseconds < 90000)
+        {
+            var bound = await binding.GetAttributeAsync("data-bound-import");
+            if (bound is { Length: > 0 } && bound == await binding.GetAttributeAsync("data-environment-import")) return true;
+            if (await bind.CountAsync() > 0 && await bind.IsEnabledAsync()) { await bind.ClickAsync(); await Assertions.Expect(bind).ToHaveCountAsync(0, new() { Timeout = 60000 }); continue; }
+            await Task.Delay(250);
+        }
+        return false;
     }
 
     /// <summary>Imports any archive through Project Import (Technical Testing V3: also the real M2LB source archive) and makes it current.</summary>

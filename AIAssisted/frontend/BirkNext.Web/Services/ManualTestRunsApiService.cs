@@ -39,6 +39,14 @@ public interface IManualTestRunsApiService
     /// <summary>Withdraws a file at a person's request: its content is removed, its record stays (who, when, why).</summary>
     Task<(ManualRunAttachmentInfo? File, string? Error)> WithdrawAttachmentAsync(string projectKey, Guid id, string attachmentId, string reason, CancellationToken ct = default) =>
         Task.FromResult<(ManualRunAttachmentInfo?, string?)>((null, "Attachments are not available in this host."));
+
+    /// <summary>V4 round 9: binds a test environment, on the server, to the import it runs (the server derives application and snapshot).
+    /// Execution writes are validated against this binding. Hosts without it: not available (the write is then refused by the server).</summary>
+    Task<(TestEnvironmentBinding? Binding, string? Error)> BindEnvironmentAsync(string environmentId, BindTestEnvironmentRequest request, CancellationToken ct = default) =>
+        Task.FromResult<(TestEnvironmentBinding?, string?)>((null, "Environment bindings are not available in this host."));
+    /// <summary>V4 round 9: the environment's server-side binding; (null, null) when it is not bound.</summary>
+    Task<(TestEnvironmentBinding? Binding, string? Error)> EnvironmentBindingAsync(string environmentId, CancellationToken ct = default) =>
+        Task.FromResult<(TestEnvironmentBinding?, string?)>((null, "Environment bindings are not available in this host."));
 }
 
 public sealed class ManualTestRunsApiService(HttpClient http) : IManualTestRunsApiService
@@ -51,6 +59,21 @@ public sealed class ManualTestRunsApiService(HttpClient http) : IManualTestRunsA
     {
         var (a, _) = await Send<ManualExecutionAvailability>(() => http.GetAsync($"{Base}/availability", ct), ct);
         return a?.Enabled ?? false;
+    }
+
+    public Task<(TestEnvironmentBinding?, string?)> BindEnvironmentAsync(string environmentId, BindTestEnvironmentRequest request, CancellationToken ct = default) =>
+        Send<TestEnvironmentBinding>(() => http.PutAsJsonAsync($"api/test-environment-bindings/{Uri.EscapeDataString(environmentId)}", request, Json, ct), ct);
+
+    public async Task<(TestEnvironmentBinding?, string?)> EnvironmentBindingAsync(string environmentId, CancellationToken ct = default)
+    {
+        try
+        {
+            using var response = await http.GetAsync($"api/test-environment-bindings/{Uri.EscapeDataString(environmentId)}", ct);
+            if (response.StatusCode is System.Net.HttpStatusCode.NoContent or System.Net.HttpStatusCode.NotFound) return (null, null); // not bound
+            if (!response.IsSuccessStatusCode) return (null, $"Koblingen kunne ikke leses ({(int)response.StatusCode}).");
+            return (await response.Content.ReadFromJsonAsync<TestEnvironmentBinding>(Json, ct), null);
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException) { return (null, "Koblingen kunne ikke leses: " + e.Message); }
     }
 
     public Task<(List<ManualRunSummary>?, string?)> ListAsync(string projectKey, Guid? draftId = null, string? caseId = null, CancellationToken ct = default) =>

@@ -62,8 +62,14 @@ public sealed class TestPlanSuggestionsController(TestPlanSuggestionService serv
     /// <summary>Records one scenario result in the plan (a new event; 409 when a newer result was recorded meanwhile).</summary>
     [HttpPost("drafts/{id:guid}/execution")]
     [Authorize(Policy = BirkNextPermissions.IntegrationConfigurationWritePolicy)]
-    public Task<ActionResult> RecordResult(Guid id, [FromBody] RecordScenarioResultRequest request, CancellationToken ct) =>
-        Run(async () => Ok(await service.RecordResultAsync(id, request, Actor, ct)));
+    public Task<ActionResult> RecordResult(Guid id, [FromBody] RecordScenarioResultRequest request, [FromServices] TestEnvironmentBindingService environments, CancellationToken ct) =>
+        Run(async () =>
+        {
+            // V4 round 9: only in an environment whose server-side binding is the plan's source version — checked and recorded in one transaction
+            // that holds the binding; a refusal records nothing, and recording never changes the binding.
+            var plan = await service.DraftAsync(id, ct);
+            return Ok(await environments.ExecuteCheckedAsync(request.EnvironmentId, plan, _ => service.RecordResultAsync(id, request, Actor, ct), ct));
+        });
 
     /// <summary>What «Kopier testplan» would copy (read-only).</summary>
     [HttpGet("drafts/{id:guid}/duplicate-preview")]
