@@ -185,6 +185,10 @@ public sealed partial class M2lbTechnicalImportJourney(IsolatedBrowserHost host)
                 foreach (var (k, v) in manualExpected) manualShown.Should().ContainKey(k).WhoseValue.Should().Be(v, $"Testoversikt figure {k} equals the complete manual E2E population");
             }
 
+            // V4 round 3: every actionable KPI (technical S01–S04, Testoversikt manual E2E) → click → every destination identity vs the oracle.
+            var (_, drillFailures) = await VerifyDrilldownsAsync(s, discovery, manualE2E);
+            drillFailures.Should().BeEmpty("every KPI opens exactly its own identities (see m2lb-drilldowns.json)");
+
             // SOURCE → IMPORT: the archive's specifications became scenarios.
             // (The technical population holds no specification scenario here — they are manual by source and nothing is chosen in a fresh import.)
             discovery.Capabilities.Single(c => c.Id == TestScenarioDiscoveryEngineIds.Specification).Candidates.Should().BeGreaterThan(0, "M2LB's spec.md files are imported");
