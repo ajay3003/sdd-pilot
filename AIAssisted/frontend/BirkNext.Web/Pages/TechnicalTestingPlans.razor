@@ -74,7 +74,8 @@
                                         }
                                         else
                                         {
-                                            <button type="button" class="msb-link" data-testid="ttp-record" @onclick="() => StartRecording(r, c)">Registrer resultat</button>
+                                            @if (VersionBlock is null) { <button type="button" class="msb-link" data-testid="ttp-record" @onclick="() => StartRecording(r, c)">Registrer resultat</button> }
+                                            else { <span class="mt-muted" data-testid="ttp-record-version-block">Kan ikke registreres: testmiljøet @VersionBlock.EnvironmentName er knyttet til en annen versjon enn den du ser.</span> }
                                         }
                                     </li>
                                 }
@@ -139,8 +140,14 @@
         _ => "Ikke kjørt",
     };
 
+    /// <summary>V4 round 8 (DEF-V4-R6-02): the shown source version differs from the active environment's; executing here would test another
+    /// version than the one shown, so it waits (the header says why and how to resolve it).</summary>
+    private BirkNext.Web.Services.Explorers.EnvironmentVersionConflict? VersionBlock =>
+        (ServiceProvider.GetService(typeof(BirkNext.Web.Services.Explorers.IArtifactExplorerContext)) as BirkNext.Web.Services.Explorers.IArtifactExplorerContext)?.EnvironmentVersionConflict is { BlocksExecution: true } c ? c : null;
+
     private void StartRecording(Row r, OverviewCase c)
     {
+        if (VersionBlock is not null) return;
         _recording = (r.Plan.Id, c.CaseId); _status = ScenarioExecutionStatus.Passed; _environment = _actual = _evidence = _defect = _recordError = null;
     }
 
@@ -149,6 +156,7 @@
     private async Task SaveResultAsync(Row r, OverviewCase c)
     {
         _recordError = null;
+        if (VersionBlock is { } block) { _recordError = $"Kan ikke registreres: testmiljøet {block.EnvironmentName} er knyttet til en annen versjon enn den du ser."; return; }
         if (ServiceProvider.GetService(typeof(ITestPlanSuggestionsApiService)) is not ITestPlanSuggestionsApiService api) return;
         var (view, error) = await api.ExecutionAsync(r.Plan.Id);
         var occurrence = view?.Occurrences.FirstOrDefault(o => o.CaseIds.Contains(c.CaseId));

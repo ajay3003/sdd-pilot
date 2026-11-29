@@ -213,6 +213,19 @@ public sealed record ArtifactImportResult(string? ArtifactId, string? Error, Wor
 /// <summary>The active Target Environment (<paramref name="EnvironmentName"/>) is bound to <paramref name="ApplicationName"/>, not the current application.</summary>
 public sealed record EnvironmentBindingElsewhere(string EnvironmentName, string ApplicationName);
 
+/// <summary>
+/// V4 round 8 (DEF-V4-R6-02): the source version shown and the version the active Target Environment is bound to differ within ONE application.
+/// Keys are import ids (never display names); the labels are for the page. <paramref name="SelectionShown"/> true: the tester's explicitly chosen
+/// version is shown and the environment runs another one — tests must not be executed until they agree. False: the chosen package's relation to the
+/// environment's version is unknown (never read as «Ny versjon», V4 round 6), so the environment's version is shown — and the page says so.
+/// </summary>
+public sealed record EnvironmentVersionConflict(string EnvironmentName, string ShownImportId, string ShownVersion, string EnvironmentImportId,
+    string EnvironmentVersion, string ChosenImportId, string ChosenVersion, bool SelectionShown)
+{
+    /// <summary>Executing tests in this environment would run them against another source version than the one shown.</summary>
+    public bool BlocksExecution => SelectionShown;
+}
+
 public interface IArtifactExplorerContext
 {
     /// <summary>Raised when artifacts, selection, authority or the selected project change, and after a reset.</summary>
@@ -249,6 +262,10 @@ public interface IArtifactExplorerContext
     /// is bound to so the pages can say so. Null when the environment belongs to the current application, has no project, or none is chosen.
     /// </summary>
     EnvironmentBindingElsewhere? EnvironmentBoundElsewhere => null;
+
+    /// <summary>The shown source version and the active environment's version differ within the current application (null when they agree, no
+    /// environment is bound, or a Sample Project / single-source view is shown). See <see cref="EnvironmentVersionConflict"/>.</summary>
+    EnvironmentVersionConflict? EnvironmentVersionConflict => null;
 
     Task<ArtifactExplorerState> GetStateAsync(WorkspaceArtifactType role, CancellationToken cancellationToken = default);
 
@@ -410,8 +427,51 @@ public sealed class ArtifactExplorerContext : IArtifactExplorerContext, IDisposa
     /// otherwise null (legacy fallback). An environment bound to another application never outranks the application the tester chose
     /// (see <see cref="EnvironmentBoundElsewhere"/>), so every consumer here sees one consistent project.
     /// </summary>
+    /// <remarks>V4 round 8 (DEF-V4-R6-02, product rule 2026-11-29): the tester's explicit version selection decides which source version is shown;
+    /// the environment decides where tests run. When the current import is ANOTHER VERSION of the environment's main import (explicit «Ny versjon»
+    /// links, <see cref="ImportVersioning.VersionLine"/>), it takes the main import's place — the project's other sources (documentation bindings,
+    /// supplementary packages) stay as they are. A package whose relation is unknown is never read as a version (V4 round 6); the page is told
+    /// (<see cref="EnvironmentVersionConflict"/>).</remarks>
     private (FrontendAnalysisProfile Profile, EnvironmentProject Project, SddProjectImportRecord Main)? EnvironmentProject() =>
-        BoundEnvironmentProject() is { } bound && !OfAnotherApplication(bound.Main) ? bound : null;
+        BoundEnvironmentProject() is { } bound && !OfAnotherApplication(bound.Main)
+            ? ChosenVersionOf(bound.Main) is { } chosen ? (bound.Profile, bound.Project, chosen) : bound
+            : null;
+
+    /// <summary>The current import when it is another version (earlier or later) of <paramref name="environmentMain"/>'s source line; else null.</summary>
+    private SddProjectImportRecord? ChosenVersionOf(SddProjectImportRecord environmentMain)
+    {
+        var lifecycle = _workspace.SddLifecycle;
+        return lifecycle.CurrentProjectImportId is { Length: > 0 } id && id != environmentMain.ImportId
+            && ImportVersioning.VersionLine(lifecycle, environmentMain.ImportId).Contains(id)
+            ? lifecycle.ProjectImports.FirstOrDefault(i => i.ImportId == id) : null;
+    }
+
+    public EnvironmentVersionConflict? EnvironmentVersionConflict
+    {
+        get
+        {
+            // A Sample Project or an explicitly chosen single source is not the project view: nothing of the environment is shown there.
+            if (_resolver.GetSelectedProject() is { Length: > 0 } || ExplicitImport() is not null) return null;
+            if (BoundEnvironmentProject() is not { } bound || OfAnotherApplication(bound.Main)) return null;
+            var lifecycle = _workspace.SddLifecycle;
+            if (ChosenVersionOf(bound.Main) is { } chosen)
+                return new(bound.Profile.Name, chosen.ImportId, VersionLabel(chosen), bound.Main.ImportId, VersionLabel(bound.Main), chosen.ImportId, VersionLabel(chosen), SelectionShown: true);
+            // A document package of the same application chosen whose relation is unknown: the environment's version is shown, and the page says so.
+            // Packages that are part of the project anyway (bound roles, supplementary sources) are shown with it and need no notice.
+            if (lifecycle.CurrentProjectImportId is not { Length: > 0 } id || id == bound.Main.ImportId
+                || lifecycle.ProjectImports.FirstOrDefault(i => i.ImportId == id) is not { } current
+                || current.ApplicationId is not { Length: > 0 } application || application != bound.Main.ApplicationId
+                || current.Relation == ImportRelation.Supplementary
+                || (ProjectAssociations().TryGetValue(id, out var association) && association != ExplorerSourceAssociation.SameApplication)
+                || !lifecycle.Revisions.Any(r => r.WorkspaceScope == ProjectImportScope.For(id) && r.HasDocument && r.Origin == ProjectImportOrigin))
+                return null;
+            return new(bound.Profile.Name, bound.Main.ImportId, VersionLabel(bound.Main), bound.Main.ImportId, VersionLabel(bound.Main), current.ImportId, VersionLabel(current), SelectionShown: false);
+        }
+    }
+
+    /// <summary>A version as the page names it: package, import time and the import id (the unambiguous key; names repeat across versions).</summary>
+    private static string VersionLabel(SddProjectImportRecord record) =>
+        $"{(string.IsNullOrWhiteSpace(record.ProjectName) ? record.ArchiveFileName : record.ProjectName)}, importert {record.ImportedAt.ToLocalTime():dd.MM.yyyy HH:mm} ({record.ImportId})";
 
     /// <summary>The active Target Environment's Project as bound, whatever application is current.</summary>
     private (FrontendAnalysisProfile Profile, EnvironmentProject Project, SddProjectImportRecord Main)? BoundEnvironmentProject()

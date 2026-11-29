@@ -357,13 +357,22 @@
                     <input value="@(_environmentTouched ? _environment : suggested ?? "")" @oninput="e => { _environment = e.Value?.ToString() ?? string.Empty; _environmentTouched = true; }" placeholder="For eksempel QA eller Testmiljø 2" maxlength="200" data-testid="mte-start-env" /></label>
                 @if (!_environmentTouched && suggested is not null) { <p class="mt-muted" data-testid="mte-start-env-suggested">Fylt ut fra siste kjøring@(LastRunOf(plan, c) is not null ? " av dette testtilfellet" : " i dette prosjektet"). Endre det hvis du tester et annet sted.</p> }
                 <p class="mt-muted">Kjøringen bruker testtilfellet nøyaktig slik det er lagret nå. Endrer du testtilfellet senere, påvirker det ikke denne kjøringen.</p>
-                <button type="button" class="btn btn-primary" disabled="@_busy" @onclick="() => StartAsync(plan, c)" data-testid="mte-start-run">Start testkjøring</button>
+                @if (VersionBlock is { } block)
+                {
+                    <p class="mt-alert" role="alert" data-testid="mte-start-version-block">Testkjøringen kan ikke startes: du ser versjonen @block.ShownVersion, men testmiljøet @block.EnvironmentName er knyttet til @block.EnvironmentVersion.</p>
+                }
+                <button type="button" class="btn btn-primary" disabled="@(_busy || VersionBlock is not null)" @onclick="() => StartAsync(plan, c)" data-testid="mte-start-run">Start testkjøring</button>
             }
             <a class="btn btn-secondary" href="@MR.ExecuteRoute">Tilbake til alle testtilfeller</a>
         </section>
     };
 
     private bool _environmentTouched;
+
+    /// <summary>V4 round 8 (DEF-V4-R6-02): the shown source version differs from the active environment's; executing here would test another
+    /// version than the one shown, so it waits (the header says why and how to resolve it).</summary>
+    private BirkNext.Web.Services.Explorers.EnvironmentVersionConflict? VersionBlock =>
+        (ServiceProvider.GetService(typeof(BirkNext.Web.Services.Explorers.IArtifactExplorerContext)) as BirkNext.Web.Services.Explorers.IArtifactExplorerContext)?.EnvironmentVersionConflict is { BlocksExecution: true } c ? c : null;
 
     private ManualRunSummary? LastRunOf(TestPlanDraft plan, TestCaseDraft c) =>
         _runList.Where(r => r.CaseKey == $"{plan.Id:N}/{c.Source.ScenarioId}" && !string.IsNullOrWhiteSpace(r.Environment)).OrderByDescending(r => r.StartedAt).FirstOrDefault();
@@ -374,6 +383,7 @@
 
     private async Task StartAsync(TestPlanDraft plan, TestCaseDraft c)
     {
+        if (VersionBlock is { } block) { Fail($"Testkjøringen kan ikke startes: testmiljøet {block.EnvironmentName} er knyttet til en annen versjon enn den du ser."); return; }
         _busy = true;
         Info("Starter testkjøringen…");
         var environment = _environmentTouched ? _environment : SuggestedEnvironment(plan, c) ?? "";
