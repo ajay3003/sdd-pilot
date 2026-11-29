@@ -99,6 +99,7 @@ public sealed partial class TechnicalWorkflowJourneys(IsolatedBrowserHost host)
             await CheckScopeAsync("TECH-B20", "Document D2 only", page, new("Dokument D2", "Orders", W.CheckoutPack, W.D2), $"Dokument {W.Name}/{W.D2}", byKey, opIds, drill: true);
 
             await page.ReloadAsync(new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+            await KpisAsync(page); // the reloaded dashboard has rendered (never leave a page while the app is still booting)
             await CheckScopeAsync("TECH-B21", "Reload keeps document D2", page, new("Dokument D2", "Orders", W.CheckoutPack, W.D2), $"Dokument {W.Name}/{W.D2}", byKey, opIds, drill: false);
 
             await s.SelectDocumentAsync(null, wait: false); await s.WaitForScopeSavedAsync();
@@ -161,8 +162,8 @@ public sealed partial class TechnicalWorkflowJourneys(IsolatedBrowserHost host)
             var planKeys = new[] { new W.Key(W.D1, "LYR-CHK-D1-S1"), new W.Key(W.D3, "LYR-RET-S1"), new W.Key(W.D4, "LYR-INV-S1"), new W.Key(W.D2, "LYR-CHK-D2-S1"), new W.Key(W.D2, "LYR-CHK-D2-S2") };
             var draft = await TestOverviewCaseSeeding.SendAsync<TestPlanDraft>(host, page, "POST", "api/test-plan-suggestions/project-drafts", new CreateProjectTestPlanRequest
             {
-                ProjectKey = key, DiscoveryId = last.DiscoveryId, CandidateIds = [.. planKeys.Select(k => byKey[k].CandidateId)], PlanName = "Lyra – teknisk plan",
-                CreationRequestId = "lyra-technical-plan",
+                ProjectKey = key, DiscoveryId = last.DiscoveryId, CandidateIds = [.. planKeys.Select(k => byKey[k].CandidateId)], PlanName = "Vega – teknisk plan",
+                CreationRequestId = "vega-technical-plan",
             });
             string CaseOf(W.Key k) => draft.Cases.Single(c => c.Source.ScenarioId == byKey[k].CandidateId || c.Generated.SourceIdentity == byKey[k].SourceIdentity && byKey[k].SourceIdentity.Length > 0).Source.ScenarioId;
             var caseIds = planKeys.ToDictionary(k => k, CaseOf);
@@ -245,15 +246,21 @@ public sealed partial class TechnicalWorkflowJourneys(IsolatedBrowserHost host)
             var added = await TestOverviewCaseSeeding.SendAsync<TestPlanDraft>(host, page, "POST", "api/test-plan-suggestions/project-drafts", new CreateProjectTestPlanRequest
             {
                 ProjectKey = key, DiscoveryId = last.DiscoveryId, CandidateIds = [byKey[new(W.D1, "LYR-DUP")].CandidateId], DraftId = draft.Id, BaseRevision = stored!.Revision,
-                CreationRequestId = "lyra-add-dup",
+                CreationRequestId = "vega-add-dup",
             });
             var dupCase = added.Cases.Single(c => c.Source.ScenarioId == byKey[new(W.D1, "LYR-DUP")].CandidateId || c.Generated.SourceIdentity == byKey[new(W.D1, "LYR-DUP")].SourceIdentity).Source.ScenarioId;
+            // The plan changed outside this page (the API add above): open it again first — the editor refuses a save on an older revision (409
+            // «draft-changed», correct optimistic concurrency) and the test must not play two writers at once.
+            await page.GotoAsync($"{host.WebUrl}/manual-testing/plan?draft={draft.Id}", new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 120000 });
             var addPrep = await PrepareTechnicalAsync(page, draft.Id, "LYR-DUP", TestWorkCategory.TechnicalOther, new() { ["objective"] = "Checkout summary for a duplicated title" }, rowIndex: 0);
             overview = await OverviewAsync(page, key);
             Record("TECH-B44", "Add a technical case to the EXISTING plan (no second plan)", "plan", $"same plan id, plans {before}, 6 cases",
                 $"plan {added.Id}; plans {overview.Plans.Count}; cases {added.Cases.Count}; {addPrep ?? "prepared"}", added.Id == draft.Id && overview.Plans.Count == before && added.Cases.Count == 6 && addPrep is null);
             techCases.Add(dupCase);
 
+            // Reload the page that is verified (Testplaner), after it has rendered: reloading the plan editor and leaving it 0.2 s later aborted the
+            // app's boot (a «blazor.boot.json: Failed to fetch» console error caused by the test, not the product).
+            await TechnicalPlanCasesAsync(page, draft.Id);
             await page.ReloadAsync(new() { WaitUntil = WaitUntilState.DOMContentLoaded });
             shown = await TechnicalPlanCasesAsync(page, draft.Id);
             (missP, extraP) = Diff(techCases, shown.Keys);
@@ -350,23 +357,58 @@ public sealed partial class TechnicalWorkflowJourneys(IsolatedBrowserHost host)
                 $"{bothOk ?? "clicked"}; stored {bothDecision?.Kind.ToString() ?? "none"}; candidate id in this discovery {d1Candidate?.CandidateId} (project discovery: {byKey[W.Both].CandidateId})",
                 bothDecision?.Kind == ScenarioTestKind.Both);
 
-            // DEF-V4-R4-01 (found by this journey): the project-scope figures after Finn og forstå ran on one document.
-            await OpenDashboardAsync(page);
-            var narrowed = await KpisAsync(page);
+            // V4 round 5 (DEF-V4-R4-04, fixed): partial discoveries never change the project population nor drop a choice. Expected identities
+            // come from the fixture (6 Teknisk + 1 Begge by source identity), compared with the dashboard's drill-down as exact sets.
+            var both = bothDecision?.Kind == ScenarioTestKind.Both;
+            var choiceIds = W.TechnicalIn(new("Hele prosjektet"), withBoth: both).Select(k => byKey[k].SourceIdentity).ToList();
+            async Task<(int Value, List<string> Missing, List<string> Extra, int Docs)> ProjectChoicesAsync()
+            {
+                await OpenDashboardAsync(page);
+                await s.SelectModuleAsync(null, wait: false); await s.WaitForScopeSavedAsync();
+                var kpi = await KpisAsync(page);
+                var shownIds = kpi.GetValueOrDefault("deviation") == 0 ? new HashSet<string>() : await DrillAsync(page, "deviation");
+                var (missing, extra) = Diff(choiceIds, shownIds);
+                var population = await TechnicalAsync(page, key);
+                var docs = population.Candidates.Where(c => c.CapabilityId == TestScenarioDiscoveryEngineIds.Specification).Select(SpecPathOf).Distinct().Count();
+                return (kpi.GetValueOrDefault("deviation"), missing, extra, docs);
+            }
+            var afterD1 = await ProjectChoicesAsync();
             var docsInLatest = d1Last.Candidates.Where(c => c.CapabilityId == TestScenarioDiscoveryEngineIds.Specification).Select(SpecPathOf).Distinct().Count();
-            Record("TECH-B15a", "Project scope after Finn og forstå ran on document D1 (no new project discovery)", "project",
-                $"deviation {(bothDecision?.Kind == ScenarioTestKind.Both ? 7 : 6)} (6 Teknisk over 4 documents{(bothDecision?.Kind == ScenarioTestKind.Both ? " + 1 Begge" : "")})", $"deviation {narrowed.GetValueOrDefault("deviation")}; the latest discovery holds {docsInLatest} document(s)",
-                narrowed.GetValueOrDefault("deviation") == (bothDecision?.Kind == ScenarioTestKind.Both ? 7 : 6));
+            Record("TECH-B15a", "Project scope after Finn og forstå ran on document D1 only", "project",
+                $"deviation {choiceIds.Count}, exact identities; the technical population still holds every document",
+                $"deviation {afterD1.Value}; missing {Set(afterD1.Missing)}; extra {Set(afterD1.Extra)}; latest discovery {docsInLatest} document(s), technical population {afterD1.Docs} document(s) with choices",
+                afterD1.Value == choiceIds.Count && afterD1.Missing.Count == 0 && afterD1.Extra.Count == 0, choiceIds);
 
-            // A new project-wide discovery (Finn og forstå at «Alle moduler»): the candidate ids of D1's scenarios change back (their scenario numbers
-            // collide with D2's and D3's in module Orders), so a choice stored under the D1-only id must still be found by its source identity.
-            var restoredLast = await RediscoverProjectAsync(s, key);
-            var restoredDocs = restoredLast.Candidates.Where(c => c.CapabilityId == TestScenarioDiscoveryEngineIds.Specification).Select(SpecPathOf).Distinct().Count();
+            // Finn og forstå on D2 too (another one-document discovery; D2's US1/AC1 has the same candidate id as D1's in such a discovery).
             await OpenDashboardAsync(page);
-            var restored = await KpisAsync(page);
-            Record("TECH-B15b", "Back to «Alle moduler» (dashboard and Finn og forstå): the project-wide figures return", "project",
-                $"deviation {(bothDecision?.Kind == ScenarioTestKind.Both ? 7 : 6)} over 4 documents", $"deviation {restored.GetValueOrDefault("deviation")}; the latest discovery holds {restoredDocs} document(s)",
-                restored.GetValueOrDefault("deviation") == (bothDecision?.Kind == ScenarioTestKind.Both ? 7 : 6) && restoredDocs == 4);
+            await s.SelectModuleAsync(W.App.ModuleKey("Orders"), wait: false); await s.WaitForScopeSavedAsync();
+            await s.SelectPackAsync(W.CheckoutPack, wait: false); await s.WaitForScopeSavedAsync();
+            await s.SelectDocumentAsync(W.D2, wait: false); await s.WaitForScopeSavedAsync();
+            await page.GotoAsync($"{host.WebUrl}/manual-testing/discover", new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 120000 });
+            await page.GetByTestId("mtd").WaitForAsync(new() { Timeout = 180000 });
+            await Assertions.Expect(page.GetByTestId("mtd-loading")).ToHaveCountAsync(0, new() { Timeout = 240000 });
+            var afterD2 = await ProjectChoicesAsync();
+            Record("TECH-B15c", "After Finn og forstå ran on document D2: D1's choices (and every other) are intact", "project",
+                $"deviation {choiceIds.Count}, exact identities", $"deviation {afterD2.Value}; missing {Set(afterD2.Missing)}; extra {Set(afterD2.Extra)}",
+                afterD2.Value == choiceIds.Count && afterD2.Missing.Count == 0 && afterD2.Extra.Count == 0);
+
+            // Back to «Alle moduler» in Finn og forstå too (project-wide discovery): still every choice.
+            await RediscoverProjectAsync(s, key);
+            var restored = await ProjectChoicesAsync();
+            Record("TECH-B15b", "Back to «Alle moduler» (dashboard and Finn og forstå): every choice in force", "project",
+                $"deviation {choiceIds.Count}, exact identities, population over 4 documents",
+                $"deviation {restored.Value}; missing {Set(restored.Missing)}; extra {Set(restored.Extra)}; technical population {restored.Docs} document(s) with choices",
+                restored.Value == choiceIds.Count && restored.Missing.Count == 0 && restored.Extra.Count == 0);
+
+            // The server's read model (the overview both workspaces read): exactly these choices by identity, no duplicates, nothing ambiguous.
+            var decisions = (await OverviewAsync(page, key)).MethodDecisions;
+            var expectedKinds = W.Technical.Select(k => (byKey[k].SourceIdentity, ScenarioTestKind.Technical)).ToList();
+            if (both) expectedKinds.Add((byKey[W.Both].SourceIdentity, ScenarioTestKind.Both));
+            var actualKinds = decisions.Select(d => (d.SourceIdentity ?? "(none)", d.Kind)).ToList();
+            var (missK, extraK) = Diff(expectedKinds.Select(x => $"{x.Item1}={x.Item2}"), actualKinds.Select(x => $"{x.Item1}={x.Item2}"));
+            Record("TECH-B15d", "Server read model: the method choices by stable source identity (Manual/Technical/Both)", "project",
+                $"{expectedKinds.Count} choices, each identity once", $"{decisions.Count} choices; missing {Set(missK)}; extra {Set(extraK)}",
+                missK.Count == 0 && extraK.Count == 0 && decisions.Count == expectedKinds.Count, actualKinds.Select(x => $"{x.Item1}={x.Item2}").ToList());
 
             // The «Begge» choice (made under the D1-only discovery's id) must continue into V2 like the Teknisk ones.
             var bothCarriedFrom = key;
@@ -508,6 +550,15 @@ public sealed partial class TechnicalWorkflowJourneys(IsolatedBrowserHost host)
         {
             Record(id, action, scope.Label, expectedScope, "error: " + e.Message.Split('\n')[0], false);
         }
+    }
+
+    private async Task<HashSet<string>> DrillAsync(IPage page, string key)
+    {
+        await page.Locator($"[data-testid=ttd-kpi][data-key={key}] [data-testid=ttd-open]").ClickAsync();
+        await page.WaitForURLAsync(u => u.Contains($"work={key}", StringComparison.Ordinal), new() { Timeout = 60000 });
+        var items = await ItemsAsync(page);
+        await OpenDashboardAsync(page);
+        return items;
     }
 
     // ── Plan editor (Planlegg og klargjør) ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -659,9 +710,17 @@ public sealed partial class TechnicalWorkflowJourneys(IsolatedBrowserHost host)
             await Assertions.Expect(page.GetByTestId("mtd-loading")).ToHaveCountAsync(0, new() { Timeout = 240000 });
             // The row by its scenario text (row ids follow the discovery Finn og forstå computed for this selection — DEF-V4-R4-01).
             var id = "(by text LYR-CHK-D1-S2)";
+            // Scenario rows sit in story groups that start collapsed: «Vis alle grupper» first (what a person does to see every scenario).
+            var expand = page.GetByTestId("mtd-groups-expand");
+            await expand.Or(page.GetByTestId("mtd-scenario")).First.WaitForAsync(new() { Timeout = 120000 });
+            if (await expand.CountAsync() > 0) await expand.First.ClickAsync();
             var row = page.GetByTestId("mtd-scenario").Filter(new() { HasTextString = "LYR-CHK-D1-S2" }).First;
             await row.WaitForAsync(new() { Timeout = 120000 });
             await row.ClickAsync();
+            // The method choice sits in «Klassifisering, kilde og sporbarhet», a section that starts collapsed: opened as a person would.
+            var secondary = page.GetByTestId("mtd-detail-secondary");
+            await secondary.WaitForAsync(new() { Timeout = 60000 });
+            if (await secondary.GetAttributeAsync("open") is null) await secondary.Locator("summary").First.ClickAsync();
             var both = page.Locator("[data-testid=mtd-kind-option][data-kind=Both]");
             await both.WaitForAsync(new() { Timeout = 60000 });
             try { await Assertions.Expect(both).ToBeEnabledAsync(new() { Timeout = 60000 }); }

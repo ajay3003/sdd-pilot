@@ -135,11 +135,26 @@ public sealed class TestOverviewBrowserJourneys(IsolatedBrowserHost host) : IAsy
     /// </summary>
     private Task HistoryAsync(int delta) => _s.Page.EvaluateAsync($"() => history.go({delta})");
 
+    /// <summary>
+    /// V4 round 5: waits for the page's ADDRESS (what the tester sees) instead of Playwright's navigation bookkeeping. After history.go, Blazor
+    /// intercepts the popstate and the address changes inside the document; Playwright's WaitForURL(Commit) intermittently never resolved although
+    /// the address had changed 0.2 s later (READY-01 trace, 2026-11-29): a harness wait, not a product fault.
+    /// </summary>
+    private async Task AddressAsync(Func<string, bool> match, int timeoutMs = 60000)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (!match(_s.Page.Url))
+        {
+            if (clock.ElapsedMilliseconds > timeoutMs) throw new TimeoutException($"The address stayed {_s.Page.Url} for {timeoutMs / 1000} s.");
+            await Task.Delay(100);
+        }
+    }
+
     /// <summary>Back from Finn og forstå to Testoversikt (browser history).</summary>
     private async Task BackToOverviewAsync()
     {
         await HistoryAsync(-1);
-        await _s.Page.WaitForURLAsync(u => u.EndsWith("/manual-testing", StringComparison.Ordinal), new() { Timeout = 60000, WaitUntil = WaitUntilState.Commit });
+        await AddressAsync(u => u.EndsWith("/manual-testing", StringComparison.Ordinal));
         await _s.WaitForFiguresAsync();
     }
 
@@ -374,7 +389,7 @@ public sealed class TestOverviewBrowserJourneys(IsolatedBrowserHost host) : IAsy
         if (await group.GetByTestId("mto-follow-toggle").GetAttributeAsync("aria-expanded") != "true") await group.GetByTestId("mto-follow-toggle").ClickAsync();
         var row = group.Locator("[data-testid=mto-drill-row]", new() { HasTextString = "AUR-BKG1-US1-S2" });
         await row.GetByTestId("mto-drill-scenario").ClickAsync();
-        await _s.Page.WaitForURLAsync(u => !u.EndsWith("/manual-testing", StringComparison.Ordinal), new() { Timeout = 60000, WaitUntil = WaitUntilState.Commit });
+        await AddressAsync(u => !u.EndsWith("/manual-testing", StringComparison.Ordinal));
         var result = await _s.ReadDiscoverAsync();
         result.Tokens.Should().Equal(["AUR-BKG1-US1-S2"], "one scenario was opened, exactly that one");
         result.Wanted.Should().Be(1);
@@ -449,7 +464,7 @@ public sealed class TestOverviewBrowserJourneys(IsolatedBrowserHost host) : IAsy
         (await _s.RowsAsync()).Keys.Should().BeEquivalentTo(before);
         // A module row opens Finn og forstå on that module.
         await _s.Page.Locator("[data-testid=mto-row-open]", new() { HasTextString = A.OverviewModule("Billing") }).ClickAsync();
-        await _s.Page.WaitForURLAsync(u => !u.EndsWith("/manual-testing", StringComparison.Ordinal), new() { Timeout = 60000, WaitUntil = WaitUntilState.Commit });
+        await AddressAsync(u => !u.EndsWith("/manual-testing", StringComparison.Ordinal));
         await Assertions.Expect(_s.Page.GetByTestId("ssp-module")).ToHaveValueAsync(A.ModuleKey("Billing"), new() { Timeout = 60000 });
         Clean();
     }
@@ -528,12 +543,12 @@ public sealed class TestOverviewBrowserJourneys(IsolatedBrowserHost host) : IAsy
         await ClickAwayAsync(_s.Page.Locator("[data-testid=mto-kpi][data-widget='metric.scenarios']"), overview);
         var destination = _s.Page.Url;
         await HistoryAsync(-1);
-        await _s.Page.WaitForURLAsync(u => u == overview, new() { Timeout = 60000, WaitUntil = WaitUntilState.Commit });
+        await AddressAsync(u => u == overview);
         await _s.WaitForFiguresAsync();
         (await _s.Page.GetByTestId("ssp-module").InputValueAsync()).Should().Be(A.ModuleKey("Billing"));
         await ExpectFiguresAsync(A, new F.Scope("Billing"));
         await HistoryAsync(1);
-        await _s.Page.WaitForURLAsync(u => u == destination, new() { Timeout = 60000, WaitUntil = WaitUntilState.Commit });
+        await AddressAsync(u => u == destination);
         Clean();
     }
 
@@ -767,7 +782,7 @@ public sealed class TestOverviewBrowserJourneys(IsolatedBrowserHost host) : IAsy
         await _s.Page.ReloadAsync(new() { WaitUntil = WaitUntilState.DOMContentLoaded });
         (await _s.ReadPlanSelectionAsync()).Cases.Should().BeEquivalentTo(expected, "a reload keeps the hand-over");
         await HistoryAsync(-1);
-        await _s.Page.WaitForURLAsync(u => u.EndsWith("/manual-testing", StringComparison.Ordinal), new() { Timeout = 60000, WaitUntil = WaitUntilState.Commit });
+        await AddressAsync(u => u.EndsWith("/manual-testing", StringComparison.Ordinal));
         await _s.WaitForFiguresAsync();
         await ExpectFiguresAsync(A, new F.Scope());
         Clean();
@@ -934,10 +949,11 @@ public sealed class TestOverviewBrowserJourneys(IsolatedBrowserHost host) : IAsy
         (await _s.KpiAsync("metric.testCases")).Should().Be(3, "DEF-V12-01-K");
         if (await _s.Page.GetByTestId("ssp-specification").CountAsync() > 0)
         {
-            // The list also offers the older import's copy under the SAME label (reported as DEF-V12-03); the current import's own document is the
-            // option without an «@import-» prefix.
-            await _s.Page.GetByTestId("ssp-specification").SelectOptionAsync("workspace:Dorado/Core/specs/001-a/spec.md");
-            await _s.WaitForFiguresAsync();
+            // V4 round 5: DEF-V12-03 / DEF-V4-R4-05 fixed — the older import's copy of a changed document is no longer offered beside the current one
+            // (same label): the list holds each logical document of the current version exactly once.
+            await _s.SelectDocumentAsync("Dorado/Core/specs/001-a/spec.md");
+            var documents = (await _s.OptionsAsync("ssp-specification")).Where(o => o.Value.Length > 0).ToList();
+            documents.Select(o => o.Value).Should().Equal(["workspace:Dorado/Core/specs/001-a/spec.md"], "DEF-V12-03: the current document once, no copy of the older import");
             (await _s.KpiAsync("metric.testCases")).Should().Be(3, "DEF-V12-01-L: the document scope");
         }
 

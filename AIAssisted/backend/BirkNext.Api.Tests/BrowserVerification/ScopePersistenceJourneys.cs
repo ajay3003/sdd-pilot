@@ -3,6 +3,7 @@ using FluentAssertions;
 using Microsoft.Playwright;
 using Xunit;
 using T = BirkNext.Api.Tests.BrowserVerification.TechnicalTestingFixture;
+using F = BirkNext.Api.Tests.BrowserVerification.TestOverviewFixture;
 
 namespace BirkNext.Api.Tests.BrowserVerification;
 
@@ -15,6 +16,9 @@ namespace BirkNext.Api.Tests.BrowserVerification;
 [Trait("Category", "IsolatedBrowser")]
 public sealed class ScopePersistenceJourneys(IsolatedBrowserHost host)
 {
+    /// <summary>The Eridanus documents (modules Ordering and Shipping) as an application of their own, «Corvus».</summary>
+    private static readonly F.Application App = T.App with { Name = "Corvus" };
+
     [IsolatedBrowserFact]
     public async Task SCOPE_clearing_the_module_persists_across_reload_on_both_overviews()
     {
@@ -25,8 +29,11 @@ public sealed class ScopePersistenceJourneys(IsolatedBrowserHost host)
         {
             var s = await TestOverviewBrowserSession.OpenAsync(host, context);
             var page = s.Page;
-            await s.ImportArchiveAsync(T.Name, T.Archive(T.App), withSource: true);
-            var ordering = T.App.ModuleKey("Ordering");
+            // Its own application (the Eridanus documents under the name «Corvus»): TechnicalTestingBrowserJourneys imports «Eridanus» in the same
+            // isolated host, and a second import under an existing application's name waits for the «new version?» decision — so one journey never
+            // depends on the other's order.
+            await s.ImportArchiveAsync(App.Name, F.Archive(App), withSource: true);
+            var ordering = App.ModuleKey("Ordering");
 
             async Task<string?> OverviewModuleAsync() { await s.OpenOverviewAsync(); await OpenPicker(); return await s.SelectedTextAsync("ssp-module"); }
             async Task<string?> TechnicalScopeAsync()
@@ -93,7 +100,7 @@ public sealed class ScopePersistenceJourneys(IsolatedBrowserHost host)
             Directory.CreateDirectory(host.EvidenceDirectory);
             await File.WriteAllTextAsync(Path.Combine(host.EvidenceDirectory, "scope-persistence.json"), JsonSerializer.Serialize(steps, new JsonSerializerOptions { WriteIndented = true }));
             hardening.Should().BeEmpty("a pending save is marked, guarded on close/reload and never reported as durable before the server confirmed it");
-            technicalDocument.Should().Be("Dokument Eridanus/Ordering/specs/001-orders/spec.md", "a saved pack choice (its only document) is kept across reload");
+            technicalDocument.Should().Be($"Dokument {App.Name}/Ordering/specs/001-orders/spec.md", "a saved pack choice (its only document) is kept across reload");
             technicalClearedAfterDocument.Should().Be("Hele prosjektet", "clearing the module after a document clears the whole selection");
             overviewAfterDocumentClear.Should().NotContain("Ordering", "Testoversikt shows the same cleared scope (DEF-V4-03 candidate from the M2LB run)");
             afterChoose.Should().Contain("Ordering", "a chosen module is kept across reload");
@@ -122,8 +129,8 @@ public sealed class ScopePersistenceJourneys(IsolatedBrowserHost host)
     {
         var page = s.Page;
         var failures = new List<string>();
-        var ordering = T.App.ModuleKey("Ordering");
-        var shipping = T.App.ModuleKey("Shipping");
+        var ordering = App.ModuleKey("Ordering");
+        var shipping = App.ModuleKey("Shipping");
         const string SaveRoutes = "**/api/workspace-persistence/{save-current,auto-save,save-as}**";
         var release = new TaskCompletionSource();
         var mode = "hold"; // hold | abort | fail

@@ -71,10 +71,19 @@ public sealed partial class TestOverviewBrowserSession(IsolatedBrowserHost host,
         // disabled). Wait until either the choice is offered or the import can start without one — never decide on a half-rendered form.
         var choice = page.GetByTestId("pi-app-new").Or(page.GetByTestId("pi-app-version"));
         var start = page.GetByTestId("pi-import");
+        // V4 round 5: «Import project» can be enabled for a moment BEFORE the server's application check answers; the choice then appears and the
+        // button is disabled again (seen when other journeys had already imported source applications in the same host). «Enabled without a
+        // choice» counts as settled only after 3 s unchanged.
+        var enabledSince = -1;
         for (var attempt = 0; attempt < 120; attempt++)
         {
             if (await choice.CountAsync() > 0) break;
-            if (await start.CountAsync() > 0 && await start.IsEnabledAsync()) break;
+            if (await start.CountAsync() > 0 && await start.IsEnabledAsync())
+            {
+                if (enabledSince < 0) enabledSince = attempt;
+                else if (attempt - enabledSince >= 6) break;
+            }
+            else enabledSince = -1;
             await page.WaitForTimeoutAsync(500);
         }
         if (asNewVersion && await page.GetByTestId("pi-app-version").CountAsync() > 0)

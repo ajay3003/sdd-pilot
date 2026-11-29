@@ -7,7 +7,7 @@ namespace BirkNext.Api.Tests.BrowserVerification;
 /// <summary>
 /// V4 round 4 (2026-11-29) — deterministic fixture for the multi-document specification scope and the technical workflow, and its INDEPENDENT
 /// oracle (computed from this model, never from discovery, the dashboard or any production aggregation).
-/// <para>Application «Lyra» (wrapped, with a minimal .NET project so Project Import creates a Source Analysis snapshot):</para>
+/// <para>Application «Vega» (wrapped, with a minimal .NET project so Project Import creates a Source Analysis snapshot):</para>
 /// <list type="bullet">
 /// <item>Module Orders, specification 001-checkout with TWO documents — D1 <c>spec.md</c> and D2 <c>payments.md</c> — with different scenarios, and a
 /// REST contract inside the specification folder (<c>contracts/checkout.openapi.yaml</c>: it belongs to the specification, not to either document).</item>
@@ -20,7 +20,7 @@ namespace BirkNext.Api.Tests.BrowserVerification;
 /// </summary>
 public static class TechnicalWorkflowFixture
 {
-    public const string Name = "Lyra";
+    public const string Name = "Vega"; // unique among the isolated fixtures (VersionSwitchingJourneys imports an application named «Lyra»)
     public const string D1 = "Orders/specs/001-checkout/spec.md";
     public const string D2 = "Orders/specs/001-checkout/payments.md";
     public const string D3 = "Orders/specs/002-returns/spec.md";
