@@ -182,7 +182,19 @@ public sealed partial class TestOverviewBrowserSession(IsolatedBrowserHost host,
         await kpis.First.WaitForAsync(new() { Timeout = 180000 });
         await Assertions.Expect(page.GetByTestId("mto-loading")).ToHaveCountAsync(0, new() { Timeout = 120000 });
         await Assertions.Expect(page.GetByTestId("ssp-busy")).ToHaveCountAsync(0, new() { Timeout = 120000 });
+        await Assertions.Expect(page.Locator("[data-testid=ssp][data-saving=true]")).ToHaveCountAsync(0, new() { Timeout = 120000 });
         if (await page.GetByTestId("mto-error").CountAsync() > 0) throw new InvalidOperationException("Testoversikt error: " + await page.GetByTestId("mto-error").InnerTextAsync());
+    }
+
+    /// <summary>
+    /// V4 round 3 (2026-11-29): the scope choice is SAVED — no picker change is still rebuilding or saving (<c>ssp-busy</c>,
+    /// <c>[data-saving=true]</c>). The page shows a new choice before the workspace save finishes; a reload before this restored the previous
+    /// module (M2LB: Testoversikt kept SkoleService). The explicit readiness condition before any reload or page change after a scope choice.
+    /// </summary>
+    public async Task WaitForScopeSavedAsync()
+    {
+        await Assertions.Expect(page.GetByTestId("ssp-busy")).ToHaveCountAsync(0, new() { Timeout = 120000 });
+        await Assertions.Expect(page.Locator("[data-testid=ssp][data-saving=true]")).ToHaveCountAsync(0, new() { Timeout = 120000 });
     }
 
     /// <summary>Opens the picker when it is collapsed (one line once a specification is in use).</summary>
@@ -201,20 +213,20 @@ public sealed partial class TestOverviewBrowserSession(IsolatedBrowserHost host,
         if (wait) await WaitForFiguresAsync();
     }
 
-    public async Task SelectPackAsync(string? pack)
+    public async Task SelectPackAsync(string? pack, bool wait = true)
     {
         await OpenPickerAsync();
         var select = page.GetByTestId("ssp-feature");
         await select.SelectOptionAsync(pack is null ? "" : await OptionValueAsync(select, o => o.Value == pack || o.Text.Contains($"({pack})", StringComparison.Ordinal) || o.Text == pack));
-        await WaitForFiguresAsync();
+        if (wait) await WaitForFiguresAsync();
     }
 
-    public async Task SelectDocumentAsync(string? sourcePath)
+    public async Task SelectDocumentAsync(string? sourcePath, bool wait = true)
     {
         await OpenPickerAsync();
         var select = page.GetByTestId("ssp-specification");
         await select.SelectOptionAsync(sourcePath is null ? "" : await OptionValueAsync(select, o => o.Text.Contains(sourcePath, StringComparison.OrdinalIgnoreCase)));
-        await WaitForFiguresAsync();
+        if (wait) await WaitForFiguresAsync();
     }
 
     public async Task<IReadOnlyList<(string Value, string Text)>> OptionsAsync(string testId)
@@ -330,6 +342,31 @@ public sealed partial class TestOverviewBrowserSession(IsolatedBrowserHost host,
         var rows = await page.GetByTestId("mtd-scenario").AllInnerTextsAsync();
         return new(int.Parse(counts.Groups[1].Value), int.Parse(counts.Groups[2].Value), await page.GetByTestId("mtd-overview-selection-missing").CountAsync() > 0,
             [.. rows.SelectMany(Tokens)], page.Url);
+    }
+
+    /// <summary>V4 round 3: Finn og forstå after a drill-down — the candidate ids of EVERY row the selection shows (all groups expanded, every
+    /// «vis flere» page loaded), with the banner's «N av M» and whether it says some are missing.</summary>
+    public async Task<(int Found, int Wanted, bool Missing, HashSet<string> Ids, string Url)> ReadDiscoverIdsAsync()
+    {
+        await page.WaitForURLAsync(u => u.Contains("/manual-testing/discover", StringComparison.Ordinal), new() { Timeout = 60000, WaitUntil = WaitUntilState.Commit });
+        var banner = page.GetByTestId("mtd-overview-selection");
+        await banner.WaitForAsync(new() { Timeout = 180000 });
+        await Assertions.Expect(page.GetByTestId("mtd-loading")).ToHaveCountAsync(0, new() { Timeout = 180000 });
+        var expand = page.GetByTestId("mtd-groups-expand");
+        if (await expand.CountAsync() > 0 && await expand.First.IsVisibleAsync()) await expand.First.DispatchEventAsync("click");
+        for (var i = 0; i < 200; i++)
+        {
+            var more = page.Locator("[data-testid=mtd-more] button, button[data-testid=mtd-more], [data-testid=mtd-sgroup-more] button, button[data-testid=mtd-sgroup-more]");
+            var clicked = false;
+            for (var m = 0; m < await more.CountAsync(); m++) if (await more.Nth(m).IsVisibleAsync()) { await more.Nth(m).DispatchEventAsync("click"); clicked = true; break; }
+            if (!clicked) break;
+        }
+        var text = await banner.InnerTextAsync();
+        var counts = Regex.Match(text, @"(\d+) av (\d+) scenario");
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var row in await page.GetByTestId("mtd-scenario").AllAsync()) ids.Add((await row.GetAttributeAsync("data-id"))!);
+        return (counts.Success ? int.Parse(counts.Groups[1].Value) : -1, counts.Success ? int.Parse(counts.Groups[2].Value) : -1,
+            await page.GetByTestId("mtd-overview-selection-missing").CountAsync() > 0, ids, page.Url);
     }
 
     /// <summary>Planlegg og klargjør after a Testoversikt case hand-over: every (plan, case) the selection shows, visiting each named plan.</summary>

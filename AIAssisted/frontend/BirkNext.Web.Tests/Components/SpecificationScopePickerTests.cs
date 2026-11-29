@@ -67,6 +67,44 @@ public sealed class SpecificationScopePickerTests : BunitContext
         cut.FindAll("[data-testid=ssp-feature] option").Select(o => o.TextContent).Should().Equal("Alle spesifikasjoner", "BiRK Hendelsesadapter (001-adapter)", "Translate HendelseAdapter (004-translate)");
     }
 
+    /// <summary>V4 round 3 (2026-11-29): the page shows a new choice before the workspace save finishes (seconds on M2LB). A reload in that window
+    /// silently restored the previous module (Testoversikt kept SkoleService after Teknisk testoversikt showed «Hele prosjektet»). The window is
+    /// now explicit: data-saving and «Lagrer valget …» until the save has finished.</summary>
+    [Fact]
+    public void A_change_is_marked_as_saving_until_the_workspace_save_has_finished()
+    {
+        var cut = Open(State(ExplorerArtifactStatus.Loaded, module: "SkoleService"));
+        var flush = new TaskCompletionSource<bool>();
+        _save.Setup(x => x.FlushAsync()).Returns(flush.Task);
+        cut.Find("[data-testid=ssp]").GetAttribute("data-saving").Should().Be("false");
+
+        _state = State(ExplorerArtifactStatus.SelectionRequired);
+        cut.Find("[data-testid=ssp-module]").Change("(all-modules)");
+
+        _explorer.Verify(x => x.SelectModuleAsync(null, It.IsAny<CancellationToken>()));
+        cut.Find("[data-testid=ssp-module]").GetAttribute("value").Should().Be("(all-modules)", "the new choice is shown before the save");
+        cut.Find("[data-testid=ssp]").GetAttribute("data-saving").Should().Be("true", "the save has not finished: a reload now would lose the choice");
+        cut.Find("[data-testid=ssp-saving]").TextContent.Should().Contain("Lagrer valget");
+
+        flush.SetResult(true);
+        cut.WaitForAssertion(() => cut.Find("[data-testid=ssp]").GetAttribute("data-saving").Should().Be("false"));
+        cut.FindAll("[data-testid=ssp-saving]").Should().BeEmpty();
+        cut.FindAll("[data-testid=ssp-save-warning]").Should().BeEmpty();
+    }
+
+    [Fact]
+    public void A_failed_save_ends_the_saving_state_and_says_the_choice_is_not_kept()
+    {
+        var cut = Open(State(ExplorerArtifactStatus.Loaded, module: "SkoleService"));
+        _save.Setup(x => x.FlushAsync()).ReturnsAsync(false);
+        _state = State(ExplorerArtifactStatus.SelectionRequired);
+
+        cut.Find("[data-testid=ssp-module]").Change("(all-modules)");
+
+        cut.Find("[data-testid=ssp]").GetAttribute("data-saving").Should().Be("false");
+        cut.Find("[data-testid=ssp-save-warning]").TextContent.Should().Contain("forsvinner ved ny innlasting");
+    }
+
     [Fact]
     public void Choosing_a_feature_names_the_specification_in_use_and_points_to_a_new_discovery()
     {

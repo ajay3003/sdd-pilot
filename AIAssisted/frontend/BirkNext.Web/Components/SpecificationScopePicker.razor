@@ -9,7 +9,9 @@
 @if (_state is { } s && (s.HasModules || s.Packs is { Count: > 0 } || s.Artifacts.Count > 1 || s.Status is ExplorerArtifactStatus.Loaded or ExplorerArtifactStatus.SelectionRequired))
 {
     var chosen = s.Status == ExplorerArtifactStatus.Loaded && s.Selected is not null;
-    <section class="ssp" data-testid="ssp" aria-label="Spesifikasjonen manuell testing bruker" aria-busy="@(_busy ? "true" : "false")">
+    @* V4 round 3 (2026-11-29): data-saving covers the whole change up to the end of the workspace save. The page shows the new choice before the
+       save (it took seconds on M2LB); a reload in that window silently brought back the previous module. Now the window is visible and testable. *@
+    <section class="ssp" data-testid="ssp" aria-label="Spesifikasjonen manuell testing bruker" aria-busy="@(_busy || _saving ? "true" : "false")" data-saving="@(_saving ? "true" : "false")">
         @* UX pass (2026-11-25): once a specification is in use the picker is one line; the dropdowns open under «Endre». *@
         <details class="ssp-choose" open="@(!chosen || _busy)" data-testid="ssp-choose">
         <summary class="ssp-summary">@(chosen ? "Endre modul eller spesifikasjon" : "Velg modul og spesifikasjon")</summary>
@@ -97,6 +99,7 @@
                 }
             </p>
         }
+        @if (_saving && !_busy) { <p class="ssp-note" role="status" data-testid="ssp-saving">Lagrer valget …</p> }
         @if (_saveWarning is not null) { <p class="ssp-note" role="alert" data-testid="ssp-save-warning">@_saveWarning</p> }
         @if (_refused is not null) { <p class="ssp-note" role="alert" data-testid="ssp-refused">@_refused</p> }
     </section>
@@ -129,6 +132,8 @@ else if (Actions is not null)
     private IArtifactExplorerContext? _explorer;
     private ArtifactExplorerState? _state;
     private bool _busy;
+    /// <summary>From the change until the workspace save has finished (or failed): a reload before that would lose the choice.</summary>
+    private bool _saving;
     private bool _changed;
     private string? _saveWarning;
     /// <summary>Why the last specification choice could not be applied (shown; the dropdown then shows the specification actually used).</summary>
@@ -220,25 +225,28 @@ else if (Actions is not null)
     private async Task ApplyAsync(Func<Task> change)
     {
         if (_explorer is null) return;
-        _busy = true;
+        _busy = true; _saving = true;
         try
         {
-            await change();
-            // Requirements are read from the review context: wait until it is rebuilt from the new choice, then show it.
-            if (Services.GetService(typeof(IReviewContextProvider)) is IReviewContextProvider context) await context.RebuildAsync();
-            await ReadAsync();
-            _changed = true;
+            try
+            {
+                await change();
+                // Requirements are read from the review context: wait until it is rebuilt from the new choice, then show it.
+                if (Services.GetService(typeof(IReviewContextProvider)) is IReviewContextProvider context) await context.RebuildAsync();
+                await ReadAsync();
+                _changed = true;
+            }
+            finally { _busy = false; }
+            await Changed.InvokeAsync();
+            // Saved like a choice in the explorers, so a reload and every explorer show the same specification. After the page shows the choice (the
+            // save took seconds on a large workspace and held the page back); a failed save is still reported.
+            if (Services.GetService(typeof(IWorkspaceAutoSaveService)) is IWorkspaceAutoSaveService autoSave)
+            {
+                // Flush, not a second full save: the auto-save already saves the change; this waits for it (or saves what is still unsaved) and
+                // reports a failure. Two full saves took 4-5 s each of the browser's thread on a large workspace.
+                _saveWarning = await autoSave.FlushAsync() ? null : "Valget brukes i denne økten, men kunne ikke lagres i arbeidsområdet og forsvinner ved ny innlasting.";
+            }
         }
-        finally { _busy = false; }
-        await Changed.InvokeAsync();
-        // Saved like a choice in the explorers, so a reload and every explorer show the same specification. After the page shows the choice (the
-        // save took seconds on a large workspace and held the page back); a failed save is still reported.
-        if (Services.GetService(typeof(IWorkspaceAutoSaveService)) is IWorkspaceAutoSaveService autoSave)
-        {
-            // Flush, not a second full save: the auto-save already saves the change; this waits for it (or saves what is still unsaved) and
-            // reports a failure. Two full saves took 4-5 s each of the browser's thread on a large workspace.
-            _saveWarning = await autoSave.FlushAsync() ? null : "Valget brukes i denne økten, men kunne ikke lagres i arbeidsområdet og forsvinner ved ny innlasting.";
-            StateHasChanged();
-        }
+        finally { _saving = false; StateHasChanged(); }
     }
 }
