@@ -35,6 +35,25 @@ public sealed partial class TestOverviewBrowserSession(IsolatedBrowserHost host,
     /// <summary>Imports <paramref name="app"/> through Project Import as a new application and makes it current (confirmed after a reload).</summary>
     public Task ImportAsync(F.Application app, bool asNewVersion = false) => ImportArchiveAsync(app.Name, F.Archive(app), asNewVersion, app.WithSource);
 
+    /// <summary>
+    /// V4 round 6 (2026-11-29): makes a journey independent of the order it runs in. The isolated host's active Target Environment adopts the FIRST
+    /// imported application as its target and binds that application's main import (which follows the analysis baseline); the explorers' scope
+    /// then follows the environment, not «Show this package». A version-switching journey run alone would bind its own application; run after
+    /// other journeys (as designed: «after the M2LB journey») it is not bound. Importing this anchor first gives every order the full-run
+    /// condition. The environment binds only an application WITH source (a primary application source package), so the anchor has source. Imported
+    /// once per host (a second import of an existing application asks for the application choice). The binding rule itself is reported as a
+    /// finding, not changed.
+    /// </summary>
+    public async Task ImportEnvironmentAnchorAsync()
+    {
+        if (!AnchoredHosts.TryAdd(host.WebUrl, true)) return;
+        await ImportAsync(new F.Application("Pyxis", Wrapped: true, WithSource: true, Specs:
+            [new("Anchor/specs/001-anchor/spec.md", "Anchor", "001-anchor", "Anchor",
+                [new("US1", "Anchor", "P1", [new F.Scenario("PYX-S1", "an anchor state", "the tester opens the anchor", "the anchor is shown (FR-001)", ["FR-001"])])], ["FR-001"])]));
+    }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> AnchoredHosts = new(StringComparer.Ordinal);
+
     /// <summary>Imports any archive through Project Import (Technical Testing V3: also the real M2LB source archive) and makes it current.</summary>
     public async Task ImportArchiveAsync(string name, byte[] archive, bool asNewVersion = false, bool withSource = false, int timeoutMs = 300000)
     {

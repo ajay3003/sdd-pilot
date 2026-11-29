@@ -48,7 +48,8 @@ public sealed partial class VersionSwitchingJourneys(IsolatedBrowserHost host)
                 [new("Desk/specs/001-desk/spec.md", "Desk", "001-desk", "Desk", [new("US1", "Desk", "P1", [Sc("LYR-S1", "booked (FR-001)")])], ["FR-001"])]));
             KeyOf(v1).Should().NotBe(KeyOf(v2), "fixture premise: two versions are two imports");
 
-            // VSW-01: V1, then V2 as a new version of the same application, in a fresh context.
+            // VSW-01: V1, then V2 as a new version of the same application, in a fresh context (after the environment anchor: order-independent).
+            await s.ImportEnvironmentAnchorAsync();
             await s.ImportArchiveAsync(Name, v1, withSource: true);
             (await ShownKeyAsync(page)).Should().Be(KeyOf(v1));
             await s.ImportArchiveAsync(Name, v2, asNewVersion: true, withSource: true);
