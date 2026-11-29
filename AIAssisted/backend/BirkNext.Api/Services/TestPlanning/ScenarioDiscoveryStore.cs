@@ -13,7 +13,7 @@ namespace BirkNext.Api.Services.TestPlanning;
 /// result is the engine's own output, unchanged; restoring puts it back into the cache. Only the newest results per project are kept — and the
 /// newest <b>current</b> result (basis = analysis baseline) is always kept, so historical inspections can never push it out (2026-11-23).
 /// </summary>
-public sealed class ScenarioDiscoveryStore(AppDbContext db, ScenarioDiscoveryCache cache, ILogger<ScenarioDiscoveryStore>? logger = null)
+public sealed partial class ScenarioDiscoveryStore(AppDbContext db, ScenarioDiscoveryCache cache, ILogger<ScenarioDiscoveryStore>? logger = null)
 {
     public const int KeptPerProject = 5;
     private const string Historical = nameof(DiscoveryBasisKind.Historical);
@@ -34,7 +34,9 @@ public sealed class ScenarioDiscoveryStore(AppDbContext db, ScenarioDiscoveryCac
         await db.SaveChangesAsync(ct);
         var rows = await db.ScenarioDiscoveryResults.Where(r => r.ProjectKey == result.ProjectKey).OrderByDescending(r => r.DiscoveredAt).ToListAsync(ct);
         var newestCurrent = rows.FirstOrDefault(r => r.BasisKind != Historical)?.DiscoveryId;
-        var old = rows.Skip(KeptPerProject).Where(r => r.DiscoveryId != newestCurrent).ToList();
+        // V4 round 5: the newest complete current result is the project's population; document discoveries never prune it away.
+        var newestComplete = rows.FirstOrDefault(r => r.BasisKind != Historical && IsComplete(r))?.DiscoveryId;
+        var old = rows.Skip(KeptPerProject).Where(r => r.DiscoveryId != newestCurrent && r.DiscoveryId != newestComplete).ToList();
         if (old.Count > 0) { db.ScenarioDiscoveryResults.RemoveRange(old); await db.SaveChangesAsync(ct); }
     }
 
@@ -45,9 +47,12 @@ public sealed class ScenarioDiscoveryStore(AppDbContext db, ScenarioDiscoveryCac
         if (cache.Latest(projectKey) is not null && (snapshotKey is null || cache.Latest(projectKey, snapshotKey) is not null)) return;
         var rows = db.ScenarioDiscoveryResults.AsNoTracking().Where(r => r.ProjectKey == projectKey);
         var forSnapshot = snapshotKey is null ? null : await rows.Where(r => r.SnapshotKey == snapshotKey).OrderByDescending(r => r.DiscoveredAt).FirstOrDefaultAsync(ct);
-        var newest = await rows.Where(r => r.BasisKind == null || r.BasisKind != Historical).OrderByDescending(r => r.DiscoveredAt).FirstOrDefaultAsync(ct);
-        // The snapshot's result first, then the project's newest current one, so the project pointer ends at the current result.
-        foreach (var row in new[] { forSnapshot, newest }.Where(r => r is not null).DistinctBy(r => r!.DiscoveryId))
+        var current = await rows.Where(r => r.BasisKind == null || r.BasisKind != Historical).OrderByDescending(r => r.DiscoveredAt).Take(KeptPerProject + 1).ToListAsync(ct);
+        var newest = current.FirstOrDefault();
+        // V4 round 5: the newest complete current result too (the project's population), restored before the newest so the latest pointer ends there.
+        var complete = current.FirstOrDefault(r => r.DiscoveryId != newest?.DiscoveryId && IsComplete(r));
+        // The snapshot's result first, then the complete one, then the project's newest current one, so the project pointer ends at the current result.
+        foreach (var row in new[] { forSnapshot, complete, newest }.Where(r => r is not null).DistinctBy(r => r!.DiscoveryId))
             if (Read(row!) is { } result && result.ProjectKey == projectKey) cache.Store(result);
     }
 
@@ -111,6 +116,17 @@ public sealed class ScenarioDiscoveryStore(AppDbContext db, ScenarioDiscoveryCac
         cache.Remember(result);
         return result;
     }
+
+    /// <summary>Whether a stored result is complete (<see cref="DiscoveryScope.IsComplete"/>), read from its selectionScope field only — never the
+    /// whole result (8 MB on M2LB).</summary>
+    internal static bool IsComplete(ScenarioDiscoveryRecord row)
+    {
+        var m = ScopeField().Match(row.ContentJson);
+        return !m.Success || m.Groups[1].Value == "null" || DiscoveryScope.IsComplete(System.Text.Json.JsonSerializer.Deserialize<string>(m.Groups[1].Value));
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"""selectionScope""\s*:\s*(null|""(?:[^""\\]|\\.)*"")", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
+    private static partial System.Text.RegularExpressions.Regex ScopeField();
 
     private ScenarioDiscoveryResult? Read(ScenarioDiscoveryRecord row)
     {

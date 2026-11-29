@@ -344,6 +344,12 @@ public static class DiscoveryScope
         var spec = workspace?.SpecificationArtifacts.FirstOrDefault()?.Path is { Length: > 0 } path ? path.Trim().Replace('\\', '/').ToLowerInvariant() : AllSpecifications;
         return module + "|" + spec;
     }
+
+    /// <summary>V4 round 5 (2026-11-29): a discovery of the project's COMPLETE specification input — no document selected (every specification
+    /// file is read; the module part only labels it). A discovery of one selected document is partial: it holds that document's scenarios only and
+    /// may never stand for the project's population. A result without a recorded scope predates scopes and was always project-wide.</summary>
+    public static bool IsComplete(string? selectionScope) =>
+        selectionScope is null || selectionScope.EndsWith("|" + AllSpecifications, StringComparison.Ordinal);
 }
 
 /// <summary>Filter values of a set of candidates (see <see cref="ScenarioDiscoveryResult.NotKeptFacets"/>).</summary>

@@ -197,7 +197,11 @@ public sealed class TestPlanSuggestionsController(TestPlanSuggestionService serv
         Run(async () =>
         {
             // With a scope (module + specification, DiscoveryScope): only a result computed for exactly that selection (2026-11-25).
-            if (await discovery.LastAsync(projectKey, snapshotId, ct, scope) is not { } result) return NoContent();
+            // V4 round 5: the project-wide populations (focus=technical, focus=manual-e2e) read the project's COMPLETE discovery, never the newest
+            // discovery of one selected document (that made every project figure shrink to one document).
+            var population = scope is null && focus is "technical" or "manual-e2e";
+            if ((population ? await discovery.ProjectPopulationAsync(projectKey, snapshotId, ct) : await discovery.LastAsync(projectKey, snapshotId, ct, scope)) is not { } result)
+                return NoContent();
             // compact=true (2026-11-26): each user story and existing test once (ScenarioDiscoveryWire); the client expands it to the same result.
             // at most MaxCandidates; the rest is searched on the server (discover/search). focus=technical (Technical Testing V3, DEF-V3-01): the
             // COMPLETE technical population instead (a server-side filter with the project's Manuell/Teknisk/Begge choices, no limit, never a cut).

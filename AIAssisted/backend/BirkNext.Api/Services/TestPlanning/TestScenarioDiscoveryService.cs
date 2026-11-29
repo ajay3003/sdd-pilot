@@ -181,11 +181,20 @@ public sealed class ScenarioDiscoveryCache
 
     private static string App(string applicationKey) => "@app|" + applicationKey;
 
+    /// <summary>V4 round 5: the key of a project's (or project + snapshot's) newest COMPLETE discovery (<see cref="DiscoveryScope.IsComplete"/>).</summary>
+    private static string Complete(string key) => "@complete|" + key;
+
     public void Store(ScenarioDiscoveryResult result)
     {
         _byId[result.DiscoveryId] = result;
         _latest[$"{result.ProjectKey}|{result.SnapshotKey}"] = result.DiscoveryId;
         RememberScoped(result);
+        if (DiscoveryScope.IsComplete(result.SelectionScope))
+        {
+            // A discovery of one selected document never replaces the project's population; only a complete one does (V4 round 5).
+            if (Newer(Complete($"{result.ProjectKey}|{result.SnapshotKey}"), result)) _latest[Complete($"{result.ProjectKey}|{result.SnapshotKey}")] = result.DiscoveryId;
+            if (result.IsCurrent && Newer(Complete(result.ProjectKey), result)) _latest[Complete(result.ProjectKey)] = result.DiscoveryId;
+        }
         if (result.IsCurrent)
         {
             _latest[result.ProjectKey] = result.DiscoveryId;
@@ -239,6 +248,25 @@ public sealed class ScenarioDiscoveryCache
     /// <summary>The project's current result (no snapshot), or its result for one snapshot (any kind).</summary>
     public ScenarioDiscoveryResult? Latest(string projectKey, string? snapshotKey = null) =>
         _latest.TryGetValue(snapshotKey is null ? projectKey : $"{projectKey}|{snapshotKey}", out var id) && _byId.TryGetValue(id, out var r) && r.ProjectKey == projectKey ? r : null;
+
+    /// <summary>
+    /// V4 round 5 (2026-11-29): the project's POPULATION — its newest complete current result (or the newest complete result of the snapshot), the
+    /// read model of the project-wide dashboards (Teknisk testoversikt, Testoversikt «Manuell E2E») and of the decisions' identities. Before, those
+    /// read <see cref="Latest"/>: Finn og forstå on one document made a one-document result the latest, and every project-wide figure shrank to
+    /// that document (TECH-B15a: 6 → 0). Falls back to <see cref="Latest"/> only when the project has no complete result at all (then the result
+    /// is what exists; its population says how much was read).
+    /// </summary>
+    public ScenarioDiscoveryResult? ProjectPopulation(string projectKey, string? snapshotKey = null)
+    {
+        var key = Complete(snapshotKey is null ? projectKey : $"{projectKey}|{snapshotKey}");
+        var latest = Latest(projectKey, snapshotKey);
+        if (!_latest.TryGetValue(key, out var id) || !_byId.TryGetValue(id, out var complete) || complete.ProjectKey != projectKey) return latest;
+        // A newer SOURCE version than the complete result's is never hidden: then the latest (partial) result of that version is returned.
+        return latest is null || latest.DiscoveryId == complete.DiscoveryId || SameSource(latest, complete) ? complete : latest;
+    }
+
+    private static bool SameSource(ScenarioDiscoveryResult a, ScenarioDiscoveryResult b) =>
+        a.SnapshotKey == b.SnapshotKey && (a.Basis is null || b.Basis is null || ScenarioDiscoveryStore.Content(a.Basis).SetEquals(ScenarioDiscoveryStore.Content(b.Basis)));
 
     /// <summary>The newest current result of an application (over every import of it).</summary>
     public ScenarioDiscoveryResult? CurrentForApplication(string applicationKey) =>
@@ -357,6 +385,14 @@ public sealed partial class TestScenarioDiscoveryService(IqrSourceStore sources,
 
     /// <summary>The last result for the project (and snapshot, when given); null when discovery has not run since BirkNext started.</summary>
     public ScenarioDiscoveryResult? Last(string projectKey, Guid? snapshotId) => cache.Latest(Key(projectKey), snapshotId?.ToString());
+
+    /// <summary>V4 round 5: the project's complete population restored from storage after a restart (see <see cref="ScenarioDiscoveryCache.ProjectPopulation"/>).</summary>
+    public async Task<ScenarioDiscoveryResult?> ProjectPopulationAsync(string projectKey, Guid? snapshotId, CancellationToken ct)
+    {
+        var key = Key(projectKey);
+        if (store is not null) await store.RestoreAsync(key, snapshotId?.ToString(), ct);
+        return cache.ProjectPopulation(key, snapshotId?.ToString());
+    }
 
     /// <summary>The last result for the project (and snapshot), restored from storage after a restart; null when the project was never discovered.
     /// Without a snapshot: the project's current result — a historical inspection is never returned as current.</summary>
