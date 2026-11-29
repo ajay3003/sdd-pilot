@@ -84,6 +84,10 @@
         if (_loaded == StagingId) return;
         _loaded = StagingId;
         _options = null; _choice = null; _mode = null; _target = null; _error = null; _useAsCurrent = true;
+        // V4 round 6: until the server says whether applications exist, the import must wait — before, «Import project» was enabled while the
+        // options loaded (the page still held «no choice required») and disabled again when the choice appeared: a click in that moment could
+        // import without the required answer.
+        await ChoiceRequiredChanged.InvokeAsync(true);
         _options = await Api.ApplicationOptionsAsync(StagingId);
         _loadError = _options is null ? "De importerte applikasjonene kunne ikke hentes. Arkivets eget navn brukes." : null;
         if (_options?.Choice is { } held)

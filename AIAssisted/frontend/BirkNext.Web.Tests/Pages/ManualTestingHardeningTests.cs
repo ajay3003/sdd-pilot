@@ -175,6 +175,35 @@ public sealed class ManualTestingHardeningTests : BunitContext
         cut.Markup.Should().Contain("Ny applikasjon").And.Contain("Ny versjon av eksisterende applikasjon");
     }
 
+    /// <summary>V4 round 6 (C11, found in the isolated browser run): while the imported applications are still loading, the import must wait.
+    /// Before, the page kept «no choice required» during the load, so «Import project» was enabled for a moment and then disabled again when the
+    /// choice appeared — a click in that moment imported without the required answer.</summary>
+    [Fact]
+    public void C11_the_import_waits_while_the_applications_are_loading_and_is_released_only_by_the_answer()
+    {
+        var api = new Mock<IProjectImportApiService>();
+        var loading = new TaskCompletionSource<ProjectImportApplicationOptions?>();
+        api.Setup(x => x.ApplicationOptionsAsync(Staging, It.IsAny<CancellationToken>())).Returns(loading.Task);
+        var required = new List<bool>();
+        var cut = Render<ImportApplicationChoice>(p => p.Add(x => x.StagingId, Staging).Add(x => x.Api, api.Object).Add(x => x.ChoiceRequiredChanged, v => required.Add(v)));
+
+        required.Should().Equal([true], "until the server answers, a choice may be required: the import waits");
+        cut.Markup.Should().Contain("Henter importerte applikasjoner");
+
+        loading.SetResult(Options());
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=pi-app-new]").Should().NotBeEmpty());
+        required.Last().Should().BeTrue("applications exist and nothing is chosen yet");
+
+        var first = new Mock<IProjectImportApiService>();
+        var firstLoading = new TaskCompletionSource<ProjectImportApplicationOptions?>();
+        first.Setup(x => x.ApplicationOptionsAsync(Staging, It.IsAny<CancellationToken>())).Returns(firstLoading.Task);
+        var firstRequired = new List<bool>();
+        var cut2 = Render<ImportApplicationChoice>(p => p.Add(x => x.StagingId, Staging).Add(x => x.Api, first.Object).Add(x => x.ChoiceRequiredChanged, v => firstRequired.Add(v)));
+        firstRequired.Should().Equal([true]);
+        firstLoading.SetResult(Options(known: false));
+        cut2.WaitForAssertion(() => firstRequired.Last().Should().BeFalse("the first application needs no choice: released once the server said so"));
+    }
+
     [Fact]
     public void The_first_application_needs_no_choice_and_a_taken_name_is_explained()
     {
