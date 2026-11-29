@@ -871,3 +871,279 @@ Round 6 and Round 7 touch disjoint files and can be committed separately in eith
 ## R7.8 Status: still NO-GO
 
 Round 7's silent-loss defects (D1, D2, U1–U3) are fixed and verified with negative checks; open: DEF-V4-R6-02 (rule decided, implementation pending), L2 (disclosed limitation), the large-data browser journey.
+
+---
+
+# Round 8 (2026-11-29): version selection, complete filter parity and the 5,000-scenario browser journey
+
+Scope rules kept: no persistent migration, no canonical-identity change, no historical data rewritten, no change to import-version relations or the document-lifecycle model, OpenSpec and normal App_Data untouched, nothing committed, pushed or merged.
+
+## R8.1 Baseline and repository state
+
+- Branch `008-traceability-first`, HEAD `05d9b801` (Round 7 docs), working tree clean at start; Rounds 6 and 7 are the local checkpoint commits `e1c8f1bf..fb20eb18` and `bc7ede70..05d9b801` (not pushed).
+- Worktrees: the main checkout plus older scratch worktrees of other sessions and `BirkNext-OpenSpec` (not touched).
+- All runs: isolated PostgreSQL databases (`birknext_sdp_*` for backend, `birknext_testrun_*` for the browser host), test App_Data under %TEMP%, own ports, own browser profile, builds in the session scratchpad (never the running development build).
+
+## R8.2 DEF-V4-R6-02 — root cause and fix
+
+**Product rule (2026-11-29):** the tester's explicit source-version selection decides which version is shown; the Target Environment decides where tests run and never silently overrides the selection.
+
+**Root cause.** `ArtifactExplorerContext.CurrentScope` resolved: selected sample → explicit Explorer source → **the active environment's main import** → the current import. Once the environment was bound to an application, «Show this package» (`ProjectImportActivation.UseAsCurrent`, which sets `CurrentProjectImportId`) changed nothing the testing pages read: every page (Testoversikt, Finn og forstå, Technical Testing, the plan pages, `ManualTestingWorkspace.ProjectKey`) reads `CurrentScope`, which stayed on the environment's import. The existing notice (`EnvironmentBoundElsewhere`) covers only another APPLICATION, so a different VERSION of the same application was overridden silently.
+
+**Fix (`ArtifactExplorerContext`).**
+- When the current import is another version of the environment's main import — the explicit «Ny versjon» links of Round 6 (`ImportVersioning.VersionLine`) — it takes the main import's place in the environment project. The project's other sources (documentation bindings, supplementary packages) stay as they are, and other versions of the line still contribute nothing (Round 6 `CurrentVersions`).
+- Keys are import ids; names are never compared (every version of the test fixture has the same package name).
+- A package whose relation is unknown is never read as a version (Round 6 requirement). The environment's version stays shown, and the page says so.
+- New `EnvironmentVersionConflict` (environment, shown import, environment import, chosen import, `SelectionShown`). It is null when the versions agree, no environment is bound, another application is current (`EnvironmentBoundElsewhere` covers that), or a Sample Project / single-source view is shown.
+
+**Warning (Norwegian, `TestingWorkspaceHeader`, on every Manual/Technical Testing page):**
+- `twh-version-conflict` (role alert): «Du ser versjonen du valgte: … Testmiljøet … er knyttet til en annen versjon: … Tester kan ikke kjøres i dette miljøet før versjonene stemmer», with links to Project Import and to the environment settings.
+- `twh-version-unknown` (role status): the chosen package's relation is unknown, so the environment's version is shown.
+
+**No execution against the wrong source:** «Start testkjøring» (`ManualTestingRun`) and «Registrer resultat» (`TechnicalTestingPlans`) are disabled while the shown version differs from the environment's. The start and save handlers refuse too, so a stale click cannot bypass the check.
+
+**Unchanged:** imports, relations, the environment binding, plans, cases, method choices and execution history. Reading the state writes nothing (asserted).
+
+Tests (`EnvironmentVersionSelectionTests`, 11), all pass:
+- explicit older version;
+- explicit current version;
+- compatible environment;
+- newer version chosen while the environment runs the older one;
+- environment switch (bound to the other version, to none, back);
+- application switch;
+- unknown relation (no silent override);
+- supplementary source;
+- single-source view;
+- no data change;
+- `UseAsCurrent` plus a saved-workspace round trip (reload).
+
+Negative check: with the rule disabled, 5 of the 11 fail. `TestingWorkspaceHeaderTests` has 3 new tests for the Norwegian notices.
+
+## R8.3 Remaining 2,000-window filter inventory (audit before editing)
+
+Finn og forstå's actual filters (`ScenarioBrowserPresentation.Filter`, the controls `mtd-*` on `ManualTestingDiscover.razor`). The complete stored population is always available on the server (`ScenarioDiscoveryStore`); the page holds the first 2,000 (`MaxCandidates`) plus anything fetched by id.
+
+| Page | Filter | Backend before | Filtering before | Total semantics expected | Truncation before | Fix | Regression test |
+|---|---|---|---|---|---|---|---|
+| Finn og forstå | text, area, type, story, requirement, priority, test level | `GET discover/search` (`ScenarioSearchFilter`) | server, beyond the window | every match in the population | none (Round 7 verified) | now the same engine as the rest (`discover/query`) | R8 backend, browser H/I |
+| Finn og forstå | work queue (arbeidskø) | none | window only | every scenario of the queue | **silent beyond the window (named «not applied»)** | server: page engine with work queues | backend states; bUnit `V4_R8_a_plan_status_or_queue…` |
+| Finn og forstå | status (forberedt …) | none | window only | per scenario status | **beyond: not applied** | server | backend (engine parity) |
+| Finn og forstå | Manuell / Teknisk / Alle view (method choices) | none | window only | relevance after the reviewers' choices | **beyond: «skjuling av tekniske forslag» not applied** | server with the page's enrichment (choices by source identity) | backend views; browser R/M/L |
+| Finn og forstå | scenario type, implementation status, approach, automatic tests | none | window only | per scenario | **beyond: not applied** | server with enrichment | backend (engine parity) |
+| Finn og forstå | test plan status (in/not in a plan, archived, in/not in the chosen plan) | none | window only | from saved plans (work queues) | **beyond: not applied** | server with work queues | backend plan states; browser I |
+| Finn og forstå | «Velg testplan» choices | – | plans of window items only | every active plan of the discovery | **a plan whose scenarios all lie beyond the window was not offered** | from the complete work-queue view | backend (plan beyond the window) |
+| Finn og forstå | Testoversikt identities (KPI/drill-down hand-over) | `discover/candidates` (by id) | fetched by id, filtered locally | exactly the handed-over identities | none since Round 7 (chunked) | server query leaves held ones out (no duplicates) | backend identities state |
+| Finn og forstå (without a filter) | default view | none | the beyond section appeared only with words or a property filter | the rest of what the current view shows | **the default view (queue + hidden technical) showed only the window** | the rest is always queried when the population is larger | bUnit `V4_R8_an_incomplete_population_always…` |
+| Testoversikt | KPI tiles, bars, rows, drill-downs | `project/overview`, `discover/counts` | complete on the server | complete | none | – | browser B/K |
+| Technical Testing | technical population | `discover/last?focus=technical` | complete (no window) | complete | none | – | browser C |
+| Manuell E2E | population | `focus=manual-e2e` | complete | complete | none | – | existing |
+| Plan → «Legg til scenarioer» | module, level, priority, text | `discover/search` | complete for these filters (the dialog has no others) | complete | none | – | existing |
+
+## R8.4 Server-side filter design
+
+- **One engine:** `POST discover/query` runs the page's own `ScenarioBrowserPresentation` (Items → Enrich → Apply; the same source file is compiled into the API) over every scenario beyond the window (`TestScenarioDiscoveryEngine.Beyond`, the window's stable order). `discover/counts` and `discover/query` now share one item builder (`PageItemsAsync`), so a KPI and its list cannot read different things.
+- **Request:** the discovery the page shows (another one gets 409, never another version's scenarios), the complete filter, the page's enrichment (method choices by source identity, scenario types, requirement texts, story status, test-link decisions), whether work queues are used, `Skip`/`Take` (1–200), and `Held` (scenarios beyond the window the page already holds, left out so nothing is listed twice).
+- **Response:** one page of scenarios plus the exact total. Predicates run before paging, the total never depends on the page size, and only the page's scenarios are returned (40 per «Vis flere»).
+- **No cache:** each request reads the stored discovery and the work queues afresh, so nothing can mix applications, versions, scopes, method choices or users.
+- **Database filtering:** not used. The population is one stored discovery document, read once per request (already a single DB read); per-scenario predicates depend on enrichment that does not exist in the database. A database-side design would need a persistent migration (not done; not needed at 5,000, see R8.9).
+- The page always queries the rest when the population exceeds the window. The «Ikke brukt på disse treffene» notice is gone; it now says «Alle filtrene gjelder også her».
+
+## R8.5 Backend oracle (5,000 scenarios, extended)
+
+`SourceDrivenPlanningTests.CompleteFilter.cs`, through the real pipeline on a fresh migrated PostgreSQL test database. Round 7's generator, extended with:
+- Teknisk choices for the first 1,999 review scenarios, Begge for the next 2, explicit Manuell for the next 50 (Teknisk view = 2,001, straddling the window);
+- a saved plan with Gamma scenarios beyond the window and review scenarios in it;
+- a Testoversikt identity subset on both sides of the window.
+
+Expected identities come from the text the generator wrote. PASS for the 11 states:
+- the three views;
+- plan status in, not in, and in the chosen plan;
+- identities;
+- Teknisk × in plan;
+- Manuell × Gamma story × not in plan;
+- text in the Teknisk and Manuell views.
+
+Each state was checked for 0 missing, 0 extra and 0 duplicate identities across window plus server query. Further checks:
+- paging at 1/40/199/200 returns the same order, and a page after the last is empty;
+- held scenarios are never returned again;
+- a different discovery is refused with 409;
+- KPI = window + query for each state.
+
+Negative check: with the server ignoring the formerly window-only filters, the test fails at its first state with an extra identity.
+
+## R8.6 5,000-scenario browser evidence
+
+`LargeDatasetBrowserJourney.LARGE_5000_scenario_browser_journey_with_exact_identities` runs in the isolated host (test PostgreSQL `birknext_testrun_*`, test App_Data, own ports and browser profile).
+- **Fixture:** the Round 7 generator's shape, imported through the real Project Import page:
+  - Alpha/001-intake: stories of 1, 24, 25, 26, 99, 100, 101;
+  - Alpha/002-review: 2,124;
+  - Beta/001-billing: 2,000;
+  - Gamma/001-archive: 500.
+- **Tokens:** every scenario carries a unique token («KEP-R1-2123»).
+- **Comparison:** every check compares the exact token sets read from the page (window list plus the matches beyond it, every «Vis flere» page) against the generator. That means 0 missing, 0 extra and 0 duplicate identities; counts alone are never accepted.
+- **Readiness:** waits on the page's own markers and the `discover/query` response, never on fixed sleeps.
+- **Evidence:** `large-journey.json` in the run's evidence folder.
+
+| Step | Result |
+|---|---|
+| A Import of 5,000 scenarios | PASS |
+| B Testoversikt KPI = 5,006 (5,000 + 6 uncovered requirements); priority bars P1/P2/P3 = the generator | PASS |
+| G Scope: module Gamma (502) → module Alpha (2,502) → specification Alpha/002-review (2,125) → back to the project (5,006) | PASS |
+| H Text filters on Finn og forstå: Gamma (500, all beyond the window), review 2000–2123 (124), billing 1900–1999 (100) | PASS, exact |
+| I Combined filters: Gamma × P2 = 0, Gamma × P1 = 500; plan status «in an active plan» = 0 (beyond and in the window); «not in a plan» × text = 100 beyond the window | PASS, exact |
+| N One specification (partial discovery of 2,125 > the window); review 2100–2123 = 24, all beyond the window | PASS, exact |
+| D/E/F Teknisk, Begge and an explicit Manuell chosen on three scenarios beyond the window | PASS |
+| R Teknisk view = exactly the Teknisk + Begge choices, never the Manuell one | PASS |
+| M After a full reload: the same | PASS |
+| C Technical Testing's project-wide technical population holds both technical choices, not the Manuell one | PASS |
+| L Back (browser history) to Finn og forstå: the same | PASS |
+| K Testoversikt P2 bar and drill-down = 2,123 (2,124 minus the Teknisk-only choice: Testoversikt is the manual view, `ManualTestingOverviewPresentation.ForManual`) | PASS |
+| P V2 imported as «Ny versjon»: the method choices follow by source identity | PASS |
+| Q Environment bound to Kepler; V1 shown explicitly → the requests carry V1's import key and the warning names V1 (`import-16a5b1…`) against the environment's V2 (`import-95318271…`); V2 shown → no warning | PASS |
+
+`LARGE_2000_scenario_browser_measurements` covers one 2,000-scenario specification («Telescopium»): import, Testoversikt cold and warm, Finn og forstå, and one text filter with exact identities. PASS.
+
+**Harness corrections made while getting the journey to pass** (none were product defects):
+- «Flere filtre» was not opened by the journey, and the wrapper swallowed the resulting timeout. The action's own timeout now propagates.
+- A list control lay under the detail drawer. It is now pressed directly, as in the existing journeys, and the drawer is closed with «Lukk».
+- The P2 oracle missed the documented rule that Teknisk-only scenarios leave the manual view.
+
+## R8.7 Exact identity reconciliation
+
+- **Backend** (`SourceDrivenPlanningTests.CompleteFilter`, PASS): 11 filter states, each with window + server query = the generator's identities, scenario for scenario.
+  - Further checks: paging at 1/40/199/200 returns the same order; held scenarios are never returned again; another discovery gets 409; the KPI = window + query for each state.
+  - Negative check: with the server ignoring the formerly window-only filters, the test fails at its first state.
+- **Browser** (R8.6): every filter step compares token sets, never counts. The only count comparison is the P2 bar against its drill-down count; listing 2,123 drill rows was impractical (R8.6 K).
+
+## R8.8 Method-choice persistence
+
+Teknisk/Begge/Manuell choices made on scenarios beyond the 2,000 window persist across:
+- the Teknisk view;
+- a full reload;
+- Technical Testing's population (read on the server from the persisted decisions);
+- browser back;
+- a new version of the application (V2, by source identity).
+
+Browser R8.6 D–R/M/C/L/P: PASS. Backend: Round 5's `SourceDrivenPlanningTests.MethodContinuity` passes in the 917-test run.
+
+## R8.9 Source-version consistency and execution blocking
+
+- **Version selection:** the explicitly chosen version is shown, and the environment never overrides it silently. Unit tests: R8.2. Browser: R8.6 Q and `VersionSwitchingJourneys` (full regression PASS).
+- **Execution blocking in the browser** (`ExecutionBlockingJourney`, its own isolated run with `BIRKNEXT_ISOLATED_MANUAL_EXECUTION=1`, build `d1dbdee1`): **PASS**. Fixture «Lumen» V1 → V2, one plan per version, each with a manual and a technical case.
+
+| State | «Start testkjøring» | Block message | Header warning | «Registrer resultat» |
+|---|---|---|---|---|
+| V2 shown, environment on V2 | enabled | – | – | offered |
+| V1 shown explicitly, environment on V2 | **disabled** | **shown** | **shown** | **replaced by the block notice** |
+| Back to V2 | enabled | – | – | (offered) |
+
+In the default isolated run, execution in BirkNext stays off. There the journey reports SKIPPED, which counts as NOT VERIFIED, never PASS.
+
+### P1 RELEASE BLOCKER: execution blocking is not enforced on the server
+
+The block exists only in the browser. The environment binding is held in the browser's own settings (localStorage), so the server has no authoritative environment or version information. A request from another client, or directly to the API (`POST api/manual-test-runs` starts a run, `PUT api/manual-test-runs/{id}` records its steps, `POST api/test-plan-suggestions/drafts/{id}/execution` records a scenario result), can still start a run or record a result against a source version the environment does not run. **This is not a complete solution.** It is recorded as a P1 release blocker and is the first task of Round 9.
+- **Server must decide:** with an authoritative environment identifier and version relationship, the server must refuse to create or update an execution result for an incompatible application/source version, whatever the client. It must never trust a browser's claim that two versions are compatible.
+- **Required negative API test:** an incompatible execution is rejected, and no execution record is created.
+
+## R8.10 Performance
+
+**Discovery query (backend, PostgreSQL, 5,000 scenarios):** one `discover/query` page takes at most 606 ms; walking every page of a state takes at most 7.3 s (`r8-5000-complete-filter.json`).
+
+**Critical path of the slow specification view** (trace of the run before the fixes, about 70 s of the 85 s step):
+- **Server and network:** about 5 s.
+- **Browser:** about 59 s:
+  - restoring the workspace after a full page load (12 s);
+  - reading the 4.56 MB `POST discover` answer (7.4 s), then downloading and reading the identical 3.86 MB result again via `GET discover/last` (6 s);
+  - building and rendering the rows and enrichment (33 s).
+
+**Repeated requests (cause found in code, R8.4):**
+- `discover/counts` was sent 22 times: `Recompute()` runs after each independent async completion (load, grouping, an opened match, grouping save, story status) and asked again even when nothing it depends on had changed.
+- `project/overview` was sent 13 times: Testoversikt reloads everything, including the 2.27 MB overview, on every `ICurrentWorkspaceProjection.Changed` notification (artifacts, scope, saves). One change often notified twice, so identical requests were in flight together.
+
+**Fixed (commit `70f321ac`):**
+- Counts and the beyond-window query are requested once per effective request and data revision: in-flight duplicates are shared, older answers dropped, and grouping/status changes still refresh because they change the enrichment.
+- A fresh `POST discover` answer is used instead of downloading it again (only for the exact selection scope).
+- Adding scenarios to a plan now refreshes the counts and keeps the method choices (they were stale before).
+- Tests: `DiscoverCompleteCountsTests`, `DiscoverScopeAndActionTests`.
+
+**Browser timings, 5,000 scenarios** (Debug build, one workstation). The machine's load differed between runs (Testoversikt alone took 4.8–15.9 s), so each run is also normalised to its own Testoversikt load:
+
+| Run (build) | Testoversikt | Finn og forstå, project | One spec, cold | Reload | Same spec, warm (in-app) | Cold ÷ Testoversikt | Reload ÷ Testoversikt |
+|---|---|---|---|---|---|---|---|
+| Before the fixes | 15.7 s | 57.4 s | 83.5 s | 89.0 s | – | 5.3 | 5.7 |
+| After, full regression | 4.8 s | 14.3 s | 22.7 s | 25.5 s | 16.1 s | 4.7 | 5.3 |
+| After, rerun `d1dbdee1` | 15.9 s | 15.2 s | 78.8 s | 89.5 s | 54.1 s | 4.9 | 5.6 |
+
+- **Request fixes:** under comparable load, the cold specification view improved by about 6% and the reload did not change. The fixes remove redundant server and network work, but they do not change what the user waits for. (An earlier statement in this round, «85 s → 23 s», compared runs under different load and was wrong.)
+- **Warm repeat visit:** the same specification visited in-app (no full page load, no app restart, stored discovery) still takes 3.4× the Testoversikt load. **The dominant cost is browser-side rendering and processing of thousands of rows.** This is recorded as a separate performance task (R8.12).
+- **Payload:** the largest single payload is `discover/last` at 3.9 MB for the 2,000-candidate window.
+- **Browser memory:** the JS heap was sampled at 254–491 MB.
+- **NOT VERIFIED:**
+  - server memory;
+  - database query time per request (only backend test timings);
+  - request counts after the fixes in the browser (proven by the frontend tests only);
+  - a Release-build comparison (the isolated browser runner builds Debug only).
+
+## R8.11 Test results
+
+All results name their build.
+- **Backend:** planning, discovery and scenario-centric suites at code equal to `70f321ac`, **917/917 PASS**. This includes Round 6 concurrency, Round 7 5,000 and Round 8 complete filter. Product backend code is unchanged since then.
+- **Frontend** (complete suite, isolated build outside the repository, `d1dbdee1`): 10,050 runs (`[Theory]` rows counted individually).
+  - Run 1: **10,050 PASS**.
+  - Run 2: 10,049 PASS and 1 FAIL in `FrontendQualityEvidenceFreshnessTests.While_the_evidence_loads_…`, an existing test with bUnit's default 1 s wait that timed out under load. Unrelated to Round 8. It also failed once earlier in the same way as `SpecComparisonPanelSaveTests` (explicit 1 s wait).
+  - Before the test-path fix (`56652140`, cherry-picked from `ff520f66`): 192 of 10,048 runs failed.
+    - 190 failed on repository paths when built outside the repository.
+    - 1 was an intermittent Round 8 test.
+    - 1 showed the same instability.
+  - The path fix revealed two inventory gaps, `mto-plan-open-more` (Round 7) and `ssp-saving` (Round 4), now registered with a behaviour test.
+  - Three intermittent Round 8 tests now raise events on the renderer's dispatcher (`StableEvents`): 38/38 five times in a row.
+
+## R8.12 Full browser regression
+
+**Full regression**, built from the working tree equal to `70f321ac` plus `56fbd5ce` except the execution-blocking journey, host opt-in and shared binding helper: **50 PASS, 2 FAIL, 1 SKIPPED** (56 min).
+- **FAIL `SCOPE_clearing_the_module_persists_across_reload_on_both_overviews`:** a test-isolation defect introduced by Round 8. The new 2,000 journey imported «Corvus», which `ScopePersistenceJourneys` also imports in the shared host. Fixed in `d1dbdee1` (fixture «Telescopium»).
+- **FAIL `STALE_01_a_newer_import_is_announced_and_a_stale_selection_never_widens`:** the trace shows «Show this package» clicked and a new page loaded *before* the workspace save. No `auto-save` request was sent, so the older import was restored. Probable cause: the documented DEF-V12-01 save race, exposed by Round 8's slightly heavier pages. A harness defect, not a product defect (the stale notice itself appeared correctly). Fixed in `d1dbdee1` (`ClickAndWaitForSaveAsync`).
+- **SKIPPED `M2LB_real_archive_…`:** the real M2LB archive is not available (`BIRKNEXT_M2LB_ARCHIVE` not set): NOT VERIFIED.
+
+**Targeted rerun at `d1dbdee1`:** `SCOPE_…`, `STALE_01_…`, `LARGE_5000_…`, `LARGE_2000_…` **4/4 PASS**. `ExecutionBlockingJourney`, separately: **1/1 PASS**.
+
+**NOT VERIFIED at `d1dbdee1`:** the other 46 journeys. They passed on the full-regression build; since then only test code changed (fixture name, the STALE-01 wait, the execution-blocking journey and its opt-in), with no product code change. A complete regression at the final HEAD remains to be run.
+
+## R8.13 Remaining defects and risks
+
+- **P1 blocker:** no server-side enforcement of execution blocking (R8.9). First task of Round 9.
+- **Rendering bottleneck:** about 3–5× the Testoversikt time for a 2,000-row specification, even warm in-app. Most of the time is spent in the browser.
+- **Testoversikt invalidation (agreed design, separate task):**
+  - reload only when a change affects data the displayed figures use;
+  - share identical in-flight requests;
+  - never let an older response replace newer data.
+- **Unknown relation:** for a chosen package whose relation is unknown, the environment's version is shown with a notice. That is by the Round 6 rule; the tester must re-import it as «Ny versjon» to make it selectable as a version.
+- **Positive verification still on the release checklist:**
+  - positive REST/GraphQL/integration E2E;
+  - cross-module E2E attribution;
+  - the remaining Technical Testing journeys.
+- **Existing intermittent frontend tests** with fixed 1 s waits: `FrontendQualityEvidenceFreshnessTests`, `SpecComparisonPanelSaveTests`.
+
+## R8.14 Commits (local, `008-traceability-first`, not pushed)
+
+| Commit | Content |
+|---|---|
+| `ae449e80` | fix(explorers): explicit source version shown; environment never overrides silently; run/record blocked on conflict (DEF-V4-R6-02) |
+| `70f321ac` | feat(discovery): complete filter beyond the window (`discover/query`); counts/query once per effective request; POST discover reused |
+| `56fbd5ce` | test(browser): 5,000 journey, 2,000 measurements, execution-blocking journey (opt-in) |
+| `d448509f` | test(manual-testing): `mto-plan-open-more` in the interaction inventory + behaviour test |
+| `6de94e48` | test(discovery): first fix of the intermittent Round 8 tests (replaced by `a9721362`) |
+| `56652140` | fix(tests): resolve repository sources from isolated build locations (cherry-pick of `ff520f66`, branch `task/frontend-test-path-hardening`) |
+| `a9721362` | test(discovery): StableEvents (events on the renderer's dispatcher); `ssp-saving` in the inventory |
+| `d1dbdee1` | test(browser): unique fixture name for the 2,000 journey; STALE-01 waits for the save |
+| (this report) | docs(v4): Round 8 findings |
+
+## R8.15 Status: still NO-GO
+
+Round 8's goals are verified. Explicit version selection works, and the environment cannot silently override it. Every Finn og forstå filter uses the complete population, with exact identities at 5,000 in backend and browser. Method choices persist. No silent truncation was found.
+
+V4 stays NO-GO because:
+- execution blocking is not enforced on the server (P1);
+- the full browser regression has not been run at the final HEAD;
+- the rendering bottleneck remains;
+- positive integration E2E verification is open.
