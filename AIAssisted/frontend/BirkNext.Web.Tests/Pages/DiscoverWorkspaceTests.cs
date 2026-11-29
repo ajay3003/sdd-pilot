@@ -342,7 +342,7 @@ public sealed class DiscoverWorkspaceTests : BunitContext
     [Fact]
     public void Functional_areas_share_one_neutral_surface_and_only_the_selected_story_is_green()
     {
-        var css = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "BirkNext.Web", "wwwroot", "css", "manual-testing.css"));
+        var css = File.ReadAllText(Path.Combine(TestPaths.FrontendDirectory, "BirkNext.Web", "wwwroot", "css", "manual-testing.css"));
         css.Should().Contain(".mtw-group > .mtw-group-head, .mtw-group > .mtw-group-head[aria-expanded=true] { background: var(--msb-subtle);",
             "every area header, open or closed, has the same neutral token");
         css.Should().NotMatchRegex(@"\.mtw-group[^{]*:has\(", "an area is never coloured by the story it contains");

@@ -77,7 +77,7 @@ public sealed class TestOverviewInteractionInventoryTests
 
     private static string FindRepositoryRoot()
     {
-        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+        for (var directory = new DirectoryInfo(TestPaths.SourceDirectory); directory is not null; directory = directory.Parent)
             if (File.Exists(Path.Combine(directory.FullName, "azure-pipelines.yml"))) return directory.FullName;
         throw new DirectoryNotFoundException("Could not locate the BirkNext repository root for the Testoversikt interaction inventory.");
     }

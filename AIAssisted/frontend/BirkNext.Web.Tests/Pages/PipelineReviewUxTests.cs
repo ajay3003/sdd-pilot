@@ -20,7 +20,7 @@ public sealed class PipelineReviewUxTests : BunitContext
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private static PipelineReviewResult Shop() => JsonSerializer.Deserialize<PipelineReviewResult>(
-        File.ReadAllText(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../Pages/Fixtures", "pipeline-review-shop.json"))), Json)!;
+        File.ReadAllText(Path.GetFullPath(Path.Combine(TestPaths.SourceDirectory, "Pages", "Fixtures", "pipeline-review-shop.json"))), Json)!;
 
     private static readonly Guid SnapshotId = Guid.Parse("5a0b0000-0000-0000-0000-000000000001");
     private static readonly Guid PreviousId = Guid.Parse("5a0b0000-0000-0000-0000-000000000002");

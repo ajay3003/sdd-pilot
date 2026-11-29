@@ -771,7 +771,7 @@ public sealed class ManualTestingWorkspaceTests : BunitContext
     [Fact]
     public void R06_the_stylesheet_lifts_the_width_cap_for_Testoversikt_only_and_uses_container_aware_columns()
     {
-        var css = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "BirkNext.Web", "wwwroot", "css", "manual-testing.css"));
+        var css = File.ReadAllText(Path.Combine(TestPaths.FrontendDirectory, "BirkNext.Web", "wwwroot", "css", "manual-testing.css"));
         css.Should().Contain(".mt.mto-page { max-width: none; container: mto / inline-size; }");
         css.Should().Contain(".mt { max-width: 72rem; }", "other Manual Testing pages keep their reading width");
         css.Should().Contain(".mto-grid.mto-grid-3 > .mto-card { flex: 1 1 22rem; }", "cards fill each row: two cards never leave an empty column").And.Contain("@container mto (max-width: 30rem)");

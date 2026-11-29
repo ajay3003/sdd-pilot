@@ -177,7 +177,7 @@ public sealed class BackendRequestClassifierTests
 
     private static string RepoFrontend()
     {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        var dir = new DirectoryInfo(TestPaths.SourceDirectory);
         while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "BirkNext.Web"))) dir = dir.Parent;
         return dir?.FullName ?? throw new DirectoryNotFoundException("frontend root not found");
     }

@@ -13,7 +13,7 @@ namespace BirkNext.Web.Tests.Configuration;
 /// </summary>
 public sealed class EntraAuthenticationStartupTests
 {
-    private static string FrontendRoot => Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "BirkNext.Web"));
+    private static string FrontendRoot => Path.GetFullPath(Path.Combine(TestPaths.FrontendDirectory, "BirkNext.Web"));
 
     [Fact]
     public void IndexHtml_LoadsExactlyOneAuthenticationRuntime_TheMsalOne()

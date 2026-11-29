@@ -31,4 +31,13 @@
   <ItemGroup>
     <Using Include="BirkNext.SourceEvidence" />
   </ItemGroup>
+
+  <!-- Source-level tests read repository files (stylesheets, pages, xsd, fixtures). The output folder says nothing about where the sources are
+       when the build goes elsewhere (dotnet test artifacts path, CI layouts): the project's own folder is recorded at build time (TestPaths). -->
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>BirkNext.TestProjectDirectory</_Parameter1>
+      <_Parameter2>$(MSBuildProjectDirectory)</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
 </Project>

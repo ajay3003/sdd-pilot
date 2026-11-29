@@ -185,7 +185,7 @@ public sealed class TraceabilityViewEmbeddedTests : BunitContext
 
     private static string Stylesheet(string name)
     {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        var dir = new DirectoryInfo(TestPaths.SourceDirectory);
         while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "BirkNext.Web", "Components"))) dir = dir.Parent;
         dir.Should().NotBeNull("the test runs inside the frontend folder");
         return File.ReadAllText(Path.Combine(dir!.FullName, "BirkNext.Web", "Components", name));

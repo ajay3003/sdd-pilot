@@ -14,7 +14,7 @@ public sealed class ScopedCssBuildConfigurationTests
 
     private static XDocument WebProject()
     {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        var directory = new DirectoryInfo(TestPaths.SourceDirectory);
         while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "AIAssisted", "frontend", "BirkNext.Web", "BirkNext.Web.csproj"))) directory = directory.Parent;
         return XDocument.Load(Path.Combine(directory?.FullName ?? throw new DirectoryNotFoundException("BirkNext.Web.csproj"), "AIAssisted", "frontend", "BirkNext.Web", "BirkNext.Web.csproj"));
     }

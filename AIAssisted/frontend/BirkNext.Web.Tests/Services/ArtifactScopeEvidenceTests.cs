@@ -504,7 +504,7 @@ public sealed class ArtifactScopeEvidenceTests
 
         private static string FindWwwroot()
         {
-            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            var dir = new DirectoryInfo(TestPaths.SourceDirectory);
             while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "BirkNext.Web", "wwwroot", "standards"))) dir = dir.Parent;
             return Path.Combine(dir!.FullName, "BirkNext.Web", "wwwroot");
         }

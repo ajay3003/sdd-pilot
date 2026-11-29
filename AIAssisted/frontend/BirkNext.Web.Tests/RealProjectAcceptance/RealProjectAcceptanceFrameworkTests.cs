@@ -361,7 +361,7 @@ public sealed class RealProjectAcceptanceFrameworkTests : IDisposable
 
     private static string RepoRoot()
     {
-        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        for (var dir = new DirectoryInfo(TestPaths.SourceDirectory); dir is not null; dir = dir.Parent)
             if (Directory.Exists(Path.Combine(dir.FullName, "frontend")) && Directory.Exists(Path.Combine(dir.FullName, "backend"))) return dir.FullName;
         throw new DirectoryNotFoundException("AIAssisted root not found.");
     }

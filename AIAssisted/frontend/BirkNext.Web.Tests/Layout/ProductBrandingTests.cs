@@ -31,7 +31,7 @@ public sealed class ProductBrandingTests : BunitContext
     {
         get
         {
-            for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+            for (var dir = new DirectoryInfo(TestPaths.SourceDirectory); dir is not null; dir = dir.Parent)
                 if (Directory.Exists(Path.Combine(dir.FullName, "frontend", "BirkNext.Web")) && Directory.Exists(Path.Combine(dir.FullName, "backend")))
                     return Path.Combine(dir.FullName, "frontend", "BirkNext.Web");
             throw new DirectoryNotFoundException("frontend/BirkNext.Web was not found above the test output directory.");

@@ -22,7 +22,7 @@ public sealed class SystemUnderstandingPageTests : BunitContext
 
     internal static SystemGuideContent Seed()
     {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        var dir = new DirectoryInfo(TestPaths.SourceDirectory);
         while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "backend", "BirkNext.Api"))) dir = dir.Parent;
         var file = Path.Combine(dir!.FullName, "backend", "BirkNext.Api", "Services", "SystemUnderstanding", "Guides", "skolenaervaer.guide.json");
         return JsonSerializer.Deserialize<SystemGuideContent>(File.ReadAllText(file), Json)!;

@@ -174,7 +174,7 @@ public sealed class HelpCenterTests : BunitContext
 
     private static string WebRoot()
     {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        var dir = new DirectoryInfo(TestPaths.SourceDirectory);
         while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "frontend", "BirkNext.Web"))) dir = dir.Parent;
         return Path.Combine(dir!.FullName, "frontend", "BirkNext.Web");
     }
@@ -240,7 +240,7 @@ public sealed class HelpCenterTests : BunitContext
     [Fact]
     public void The_help_center_stylesheet_link_is_versioned_so_a_cached_previous_copy_is_not_reused_with_new_markup()
     {
-        var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "BirkNext.Web"));
+        var root = Path.GetFullPath(Path.Combine(TestPaths.FrontendDirectory, "BirkNext.Web"));
         var html = File.ReadAllText(Path.Combine(root, "wwwroot", "index.html"));
         Regex.IsMatch(html, @"href=""css/user-guide\.css\?v=[0-9A-Za-z.-]+""").Should().BeTrue();
     }

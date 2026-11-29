@@ -13,7 +13,7 @@ public sealed partial class ContrastStyleTests
 {
     private static string Web(params string[] parts)
     {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        var directory = new DirectoryInfo(TestPaths.SourceDirectory);
         while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "AIAssisted", "frontend", "BirkNext.Web", "BirkNext.Web.csproj"))) directory = directory.Parent;
         return File.ReadAllText(Path.Combine([directory?.FullName ?? throw new DirectoryNotFoundException("BirkNext.Web"), "AIAssisted", "frontend", "BirkNext.Web", .. parts]));
     }

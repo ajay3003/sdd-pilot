@@ -306,7 +306,7 @@ public sealed class SourceAnalysisDetailUxTests : BunitContext
     [Fact]
     public void DatabaseDiagram_IsALabelledGroup_NeverAnImageWithFocusableChildren()
     {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        var dir = new DirectoryInfo(TestPaths.SourceDirectory);
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "BirkNext.Web", "wwwroot", "js", "databaseDiagram.js"))) dir = dir.Parent;
         var script = File.ReadAllText(Path.Combine(dir!.FullName, "BirkNext.Web", "wwwroot", "js", "databaseDiagram.js"));
         script.Should().Contain("role: 'group'").And.NotContain("role: 'img'", "table nodes are focusable buttons");

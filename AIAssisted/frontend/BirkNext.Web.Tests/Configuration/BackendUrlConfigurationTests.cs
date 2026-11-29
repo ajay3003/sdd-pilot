@@ -7,7 +7,7 @@ public sealed class BackendUrlConfigurationTests
     [Fact]
     public void DevelopmentRuntimeConfiguration_UsesHttpLoopbackBackend()
     {
-        var frontendRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "BirkNext.Web"));
+        var frontendRoot = Path.GetFullPath(Path.Combine(TestPaths.FrontendDirectory, "BirkNext.Web"));
         var configuration = new ConfigurationBuilder()
             .SetBasePath(frontendRoot)
             .AddJsonFile("wwwroot/appsettings.json", optional: false)
@@ -19,7 +19,7 @@ public sealed class BackendUrlConfigurationTests
     [Fact]
     public void RuntimeOverride_TakesPrecedenceOverPackagedDefault()
     {
-        var frontendRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "BirkNext.Web"));
+        var frontendRoot = Path.GetFullPath(Path.Combine(TestPaths.FrontendDirectory, "BirkNext.Web"));
         var configuration = new ConfigurationBuilder()
             .SetBasePath(frontendRoot)
             .AddJsonFile("wwwroot/appsettings.json", optional: false)
