@@ -54,6 +54,32 @@ public sealed partial class TestOverviewBrowserSession(IsolatedBrowserHost host,
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> AnchoredHosts = new(StringComparer.Ordinal);
 
+    /// <summary>
+    /// V4 round 8: chooses <paramref name="application"/> as the active Target Environment's application on its Target Application tab (a detected
+    /// candidate, or the search) — the way a person binds it. False when the page offers no way (the caller then reports the step, never passes it).
+    /// </summary>
+    public async Task<bool> BindEnvironmentAsync(string application)
+    {
+        await page.GotoAsync($"{host.WebUrl}/admin/system-settings?section=target-environments&tab=target", new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 120000 });
+        try { await page.GetByTestId("tai").WaitForAsync(new() { Timeout = 60000 }); } catch (TimeoutException) { return false; }
+        await Assertions.Expect(page.GetByTestId("tai-loading")).ToHaveCountAsync(0, new() { Timeout = 60000 });
+        if (await page.GetByTestId("tai-name").CountAsync() > 0 && (await page.GetByTestId("tai-name").InnerTextAsync()).Trim() == application) return true;
+        var candidate = page.Locator($"[data-testid=tai-candidate][data-name='{application}'] [data-testid=tai-use-candidate]");
+        if (await candidate.CountAsync() == 0)
+        {
+            if (await page.GetByTestId("tai-change").CountAsync() > 0) await page.GetByTestId("tai-change").ClickAsync();
+            await page.GetByTestId("tai-search").FillAsync(application);
+            var option = page.Locator("[data-testid=tai-options] [role=option]", new() { HasTextString = application }).First;
+            try { await option.WaitForAsync(new() { Timeout = 30000 }); } catch (TimeoutException) { return false; }
+            await option.ClickAsync();
+            var confirm = page.Locator("[data-testid=tai-confirm], [data-testid=tai-link-confirm]").First;
+            if (await confirm.CountAsync() > 0) await confirm.ClickAsync();
+        }
+        else await candidate.ClickAsync();
+        try { await Assertions.Expect(page.GetByTestId("tai-name")).ToHaveTextAsync(application, new() { Timeout = 60000 }); return true; }
+        catch (PlaywrightException) { return false; }
+    }
+
     /// <summary>Imports any archive through Project Import (Technical Testing V3: also the real M2LB source archive) and makes it current.</summary>
     public async Task ImportArchiveAsync(string name, byte[] archive, bool asNewVersion = false, bool withSource = false, int timeoutMs = 300000)
     {

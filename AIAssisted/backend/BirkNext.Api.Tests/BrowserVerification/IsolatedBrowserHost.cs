@@ -62,6 +62,9 @@ public sealed class IsolatedBrowserHost : IAsyncLifetime
 
     /// <summary>Why the host cannot start here (no built frontend), or null. <see cref="WebRootVariable"/> is either a published wwwroot folder or
     /// a build's <c>BirkNext.Web.staticwebassets.runtime.json</c> (the asset manifest a Debug build writes; no publish needed).</summary>
+    /// <summary>V4 round 8: this run switches execution in BirkNext on (explicit opt-in; the default isolated run keeps it off).</summary>
+    public static bool ManualExecutionRequested => Environment.GetEnvironmentVariable("BIRKNEXT_ISOLATED_MANUAL_EXECUTION") == "1";
+
     public static string? NotConfiguredReason() =>
         Environment.GetEnvironmentVariable(WebRootVariable) is { Length: > 0 } root
         && (File.Exists(Path.Combine(root, "index.html")) || root.EndsWith(".staticwebassets.runtime.json", StringComparison.OrdinalIgnoreCase) && File.Exists(root))
@@ -104,6 +107,8 @@ public sealed class IsolatedBrowserHost : IAsyncLifetime
                         ["FrontendBrowserRuntime:Enabled"] = "false", ["FrontendAccessibility:Enabled"] = "false", ["FrontendLighthouse:Enabled"] = "false",
                         ["FrontendPassiveSecurity:Enabled"] = "false", ["AuthenticatedReview:Enabled"] = "false",
                         ["LoggingSettings:LogPath"] = Path.Combine(_staging, "logs"), ["LoggingSettings:MinimumLevel"] = "Warning",
+                        // V4 round 8: execution in BirkNext only in a run that asks for it (the execution-blocking journey); off otherwise, as before.
+                        [BirkNext.TestPlanning.ManualExecutionSettings.Key] = ManualExecutionRequested ? "true" : "false",
                     });
                 });
             });
@@ -391,6 +396,18 @@ public sealed class IsolatedBrowserCollection : ICollectionFixture<IsolatedBrows
 
 /// <summary>A browser journey: reported SKIPPED with its exact prerequisite when no published frontend is configured — never as passed.</summary>
 [AttributeUsage(AttributeTargets.Method)]
+/// <summary>V4 round 8: a journey that needs execution in BirkNext switched on in the isolated host (<c>BIRKNEXT_ISOLATED_MANUAL_EXECUTION=1</c>);
+/// SKIPPED (= not verified) otherwise — never reported as passed without having run.</summary>
+public sealed class IsolatedBrowserExecutionFactAttribute : FactAttribute
+{
+    public IsolatedBrowserExecutionFactAttribute()
+    {
+        if (IsolatedBrowserHost.NotConfiguredReason() is { } reason) Skip = reason;
+        else if (!IsolatedBrowserHost.ManualExecutionRequested)
+            Skip = "Not verified in this run: execution in BirkNext is off. Run with BIRKNEXT_ISOLATED_MANUAL_EXECUTION=1 (its own isolated run).";
+    }
+}
+
 public sealed class IsolatedBrowserFactAttribute : FactAttribute
 {
     public IsolatedBrowserFactAttribute() { if (IsolatedBrowserHost.NotConfiguredReason() is { } reason) Skip = reason; }
