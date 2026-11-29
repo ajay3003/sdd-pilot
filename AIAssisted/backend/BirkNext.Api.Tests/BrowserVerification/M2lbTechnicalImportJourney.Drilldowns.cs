@@ -258,7 +258,7 @@ public sealed partial class M2lbTechnicalImportJourney
         return (rows, failures);
 
         // Written after every KPI, so an interrupted run keeps what it verified.
-        Task SaveAsync() => File.WriteAllTextAsync(Path.Combine(host.EvidenceDirectory, "m2lb-drilldowns.json"), JsonSerializer.Serialize(new { rows, failures, notes, diagnostics }, Indented));
+        Task SaveAsync() => File.WriteAllTextAsync(Path.Combine(host.EvidenceDirectory, "m2lb-drilldowns.json"), JsonSerializer.Serialize(new { rows, failures, notes, diagnostics, consoleErrors, manualE2EResponses = e2eResponses }, Indented));
     }
 
     private async Task OpenTechnicalAsync(IPage page)
