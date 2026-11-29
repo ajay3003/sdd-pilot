@@ -33,7 +33,10 @@ public sealed class ManualTestingWorkspace(IServiceProvider services)
 
     private T? Get<T>() where T : class => services.GetService(typeof(T)) as T;
 
-    public async Task<Snapshot> LoadAsync(bool discovery = true, bool requirements = true, CancellationToken ct = default)
+    /// <param name="known">V4 round 8 (performance): a discovery result the caller has just received from <c>POST discover</c> — the same stored
+    /// object the server returns from <c>GET discover/last</c> (it stores and returns one instance, both through the same window). Used instead of
+    /// downloading it again ONLY when it is for this project and exactly this selection scope; otherwise the stored result is read as before.</param>
+    public async Task<Snapshot> LoadAsync(bool discovery = true, bool requirements = true, CancellationToken ct = default, ScenarioDiscoveryResult? known = null)
     {
         var (key, name) = await ProjectAsync();
         string? environment = null;
@@ -56,7 +59,8 @@ public sealed class ManualTestingWorkspace(IServiceProvider services)
         if (Get<ITestPlanSuggestionsApiService>() is { } api)
         {
             (plans, error) = await api.ProjectAsync(key, environment, ct);
-            if (discovery) { var (d, _) = await api.LastDiscoveryAsync(key, snapshotId, scope, ct); last = d?.ProjectKey == key ? d : null; }
+            if (discovery && known is { } k && k.ProjectKey == key && string.Equals(k.SelectionScope, scope, StringComparison.Ordinal)) last = k;
+            else if (discovery) { var (d, _) = await api.LastDiscoveryAsync(key, snapshotId, scope, ct); last = d?.ProjectKey == key ? d : null; }
         }
         else error = "Test Plan Suggestions is not available in this host.";
         return new(key, name, environment, snapshotId, basis, plans, last, requirements ? evidence : null, requirements ? RequirementLinkPresentation.Options(evidence) : null, error)

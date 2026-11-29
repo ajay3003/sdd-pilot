@@ -36,7 +36,7 @@ public static class TestScenarioDiscoveryEngine
     /// 2026-11-27: 10,000 → 2,000. Server search (with the page's own scenario filters) and <see cref="Pick"/> reach everything beyond it, so the
     /// first load no longer pays for a population nobody scrolls through (10,000 synthetic scenarios were 15.7 MB on the wire).
     /// </summary>
-    public const int MaxCandidates = 2000;
+    public const int MaxCandidates = BirkNext.Web.Services.ScenarioBrowserPresentation.WindowSize;
 
     /// <summary>The order the window is cut in: source priority (specification and documented tests first), stable within a source — the same order
     /// for <see cref="Window"/> and <see cref="Search"/>, so "beyond the window" means the same candidates for both.</summary>
@@ -154,6 +154,10 @@ public static class TestScenarioDiscoveryEngine
     /// <summary>The stored candidates with these ids, in the window order (2026-11-27): a page that holds the window and is asked for a scenario
     /// beyond it (a link with <c>?scenario=</c>, a plan item, a Testoversikt selection) fetches exactly those instead of the whole population.
     /// At most 200 ids; unknown ids are simply absent.</summary>
+    /// <summary>V4 round 8: the candidates the window does not send, in the window's order (empty when the population fits).</summary>
+    public static List<DiscoveredScenario> Beyond(ScenarioDiscoveryResult result, int max = MaxCandidates) =>
+        result.Candidates.Count <= max ? [] : [.. WindowOrder(result).Skip(max)];
+
     public static List<DiscoveredScenario> Pick(ScenarioDiscoveryResult result, IEnumerable<string> ids)
     {
         var wanted = ids.Where(i => !string.IsNullOrWhiteSpace(i)).Take(200).ToHashSet(StringComparer.Ordinal);

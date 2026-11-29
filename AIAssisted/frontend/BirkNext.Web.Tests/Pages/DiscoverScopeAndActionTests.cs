@@ -136,6 +136,38 @@ public sealed class DiscoverScopeAndActionTests : BunitContext
     }
 
     [Fact]
+    public void V4_R8_a_fresh_discovery_for_this_selection_is_shown_as_received_not_downloaded_again()
+    {
+        // Measured at 5,000 scenarios: POST discover answered 4.56 MB, then GET discover/last downloaded the same stored result again (3.86 MB).
+        var cut = Open(MainPath, known: false, Spec1, Spec2, Ui);
+        cut.WaitForAssertion(() => (_discovery is not null).Should().BeTrue());
+        var asked = _scopes.Count;
+        var scope = _scopes[^1];
+        // The server's answer for exactly this selection (its SelectionScope is the page's scope). The stored result is NOT readable here (_known
+        // stays false): the scenarios can only come from the answer itself.
+        cut.InvokeAsync(() => _discovery!.SetResult((new ScenarioDiscoveryResult
+            { DiscoveryId = "d1", ProjectKey = "library", SelectionScope = scope, DiscoveredAt = DateTimeOffset.UtcNow, Candidates = [Spec1, Spec2, Ui] }, null)));
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=mtd-scenario]").Should().NotBeEmpty());
+        _scopes.Count.Should().Be(asked, "the stored result is not downloaded a second time");
+        cut.FindAll("[data-testid=mtd-scenario]").Select(e => e.GetAttribute("data-id")).Should().OnlyContain(id => id == "c-1" || id == "c-2" || id == "c-ui",
+            "the rows are the answer's scenarios (the stored result is not readable in this test)");
+    }
+
+    [Fact]
+    public void V4_R8_an_answer_for_another_selection_is_never_used_and_the_stored_result_is_read()
+    {
+        var cut = Open(MainPath, known: false, Spec1, Spec2, Ui);
+        cut.WaitForAssertion(() => (_discovery is not null).Should().BeTrue());
+        var asked = _scopes.Count;
+        _known = true;
+        cut.InvokeAsync(() => _discovery!.SetResult((new ScenarioDiscoveryResult
+            { DiscoveryId = "d-other", ProjectKey = "library", SelectionScope = "another-module|*", Candidates = [C("c-x", "Another module's scenario")] }, null)));
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=mtd-scenario]").Should().NotBeEmpty());
+        _scopes.Count.Should().Be(asked + 1, "another selection's answer is not trusted: the page reads its own selection's stored result");
+        cut.Markup.Should().NotContain("Another module's scenario");
+    }
+
+    [Fact]
     public void A_failed_fetch_says_so_offers_a_safe_retry_and_the_spinner_ends()
     {
         var cut = Open(MainPath, known: false, Spec1, Spec2, Ui);
@@ -208,16 +240,18 @@ public sealed class DiscoverScopeAndActionTests : BunitContext
         _notKept = 2_000;
         var far = C("c-12000", "Scenario nummer 12000 sendes på nytt");
         var calls = new List<(string Query, int Skip)>();
-        _api.Setup(x => x.SearchDiscoveryAsync("library", It.IsAny<string?>(), It.IsAny<string>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<ScenarioSearchFilter?>(), It.IsAny<CancellationToken>()))
-            .Callback<string, string?, string, int, int, ScenarioSearchFilter?, CancellationToken>((_, _, q, skip, _, _, _) => calls.Add((q, skip)))
-            .ReturnsAsync((string _, string? _, string q, int skip, int _, ScenarioSearchFilter? _, CancellationToken _) =>
-                (new ScenarioSearchPage("d1", q, 41, skip, skip == 0 ? [far, .. Enumerable.Range(1, 39).Select(i => C($"x{i}", $"Scenario nummer 12000 variant {i}"))] : [C("x40", "Scenario nummer 12000 variant 40")]), (string?)null));
+        QueryAnswers(r =>
+        {
+            calls.Add((r.Filter.Query, r.Skip));
+            return r.Filter.Query.Length == 0 ? new(r.DiscoveryId, 3000, 0, r.Skip, [])
+                : new(r.DiscoveryId, 3000, 41, r.Skip, r.Skip == 0 ? [far, .. Enumerable.Range(1, 39).Select(i => C($"x{i}", $"Scenario nummer 12000 variant {i}"))] : [C("x40", "Scenario nummer 12000 variant 40")]);
+        });
         var cut = Open(MainPath, Spec1, Spec2);
         cut.WaitForAssertion(() => cut.Find("[data-testid=mtd-scenarios]"));
 
         cut.Find("[data-testid=mtd-search]").Input("nummer 12000");
         cut.WaitForAssertion(() => cut.FindAll("[data-testid=mtd-beyond-row]").Should().HaveCount(40), TimeSpan.FromSeconds(5));
-        calls.Should().ContainSingle().Which.Should().Be(("nummer 12000", 0), "one request for the settled query, not one per keystroke result");
+        calls.Where(c => c.Query.Length > 0).Should().ContainSingle().Which.Should().Be(("nummer 12000", 0), "one request for the settled query, not one per keystroke result");
         cut.Find("[data-testid=mtd-beyond]").TextContent.Should().Contain("(41)");
         cut.Find("[data-testid=mtd-beyond-more-count]").TextContent.Should().Be("Viser 40 av 41 treff");
 
@@ -256,21 +290,29 @@ public sealed class DiscoverScopeAndActionTests : BunitContext
         cut.WaitForAssertion(() => cut.Find("[data-testid=mtd-scenarios]"));
         cut.Find("[data-testid=mtd-search]").Input("report");
         cut.FindAll("[data-testid=mtd-beyond]").Should().BeEmpty();
-        _api.Verify(x => x.SearchDiscoveryAsync(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<ScenarioSearchFilter?>(), It.IsAny<CancellationToken>()), Times.Never);
+        _api.Verify(x => x.QueryDiscoveryAsync(It.IsAny<ScenarioBrowserPresentation.QueryRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    /// <summary>V4 round 8: the server answers with the page's complete filter (POST discover/query); the requests are recorded.</summary>
+    private List<ScenarioBrowserPresentation.QueryRequest> QueryAnswers(Func<ScenarioBrowserPresentation.QueryRequest, ScenarioBrowserPresentation.QueryResponse> answer)
+    {
+        var asked = new List<ScenarioBrowserPresentation.QueryRequest>();
+        _api.Setup(x => x.QueryDiscoveryAsync(It.IsAny<ScenarioBrowserPresentation.QueryRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((ScenarioBrowserPresentation.QueryRequest r, CancellationToken _) => { lock (asked) asked.Add(r); return (answer(r), (string?)null); });
+        return asked;
     }
 
     [Fact]
-    public void A_filter_alone_searches_the_scenarios_not_loaded_with_that_filter_and_names_the_filters_it_cannot_apply()
+    public void V4_R8_a_filter_alone_searches_the_scenarios_not_loaded_with_the_pages_complete_filter()
     {
         // 2026-11-27: the area «Arkiv» exists only among the scenarios not loaded. It is offered (from the facets), and choosing it asks the server
-        // for that area's scenarios — no search words needed — with the filter sent, not ignored.
+        // for that area's scenarios — no search words needed. V4 round 8: with EVERY filter of the page (here also the default work queue and the
+        // Manuell view), never a subset named as «not applied».
         _notKept = 1_500;
         _notKeptFacets = new(["Arkiv"], [], ["REQ-900"], [], [], false, false);
-        var asked = new List<(string Query, ScenarioSearchFilter? Filter)>();
-        _api.Setup(x => x.SearchDiscoveryAsync("library", It.IsAny<string?>(), It.IsAny<string>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<ScenarioSearchFilter?>(), It.IsAny<CancellationToken>()))
-            .Callback<string, string?, string, int, int, ScenarioSearchFilter?, CancellationToken>((_, _, q, _, _, f, _) => asked.Add((q, f)))
-            .ReturnsAsync((string _, string? _, string q, int skip, int _, ScenarioSearchFilter? _, CancellationToken _) =>
-                (new ScenarioSearchPage("d1", q, 1, skip, [C("c-arkiv", "Arkivert rapport hentes") with { Area = "Arkiv" }]), (string?)null));
+        var asked = QueryAnswers(r => r.Filter.Area == "Arkiv"
+            ? new(r.DiscoveryId, 3000, 1, r.Skip, [C("c-arkiv", "Arkivert rapport hentes") with { Area = "Arkiv" }])
+            : new(r.DiscoveryId, 3000, 0, r.Skip, []));
         var cut = Open(MainPath, Spec1, Spec2);
         cut.WaitForAssertion(() => cut.Find("[data-testid=mtd-more-filters]"));
         cut.Find("[data-testid=mtd-more-filters]").Click();
@@ -279,21 +321,41 @@ public sealed class DiscoverScopeAndActionTests : BunitContext
 
         cut.Find("[data-testid=mtd-filter-area]").Change("Arkiv");
         cut.WaitForAssertion(() => cut.FindAll("[data-testid=mtd-beyond-row]").Should().ContainSingle(), TimeSpan.FromSeconds(5));
-        asked.Should().ContainSingle();
-        asked[0].Query.Should().BeEmpty();
-        asked[0].Filter.Should().Be(new ScenarioSearchFilter(Area: "Arkiv"));
-        cut.Find("[data-testid=mtd-beyond-unfiltered]").TextContent.Should().Contain("arbeidskø").And.Contain("Ikke brukt på disse treffene");
+        var request = asked.Last(r => r.Filter.Area == "Arkiv");
+        request.Filter.Query.Should().BeEmpty();
+        request.DiscoveryId.Should().Be("d1", "the discovery the page shows (another one is refused by the server)");
+        request.Filter.Queue.Should().NotBeNull("the page's default work queue is sent too — before, it was named «not applied»");
+        cut.FindAll("[data-testid=mtd-beyond-unfiltered]").Should().BeEmpty("no filter is left out any more");
+        cut.Find("[data-testid=mtd-beyond-filtered]").TextContent.Should().Be("Alle filtrene gjelder også her.");
     }
 
     [Fact]
-    public void Without_words_or_a_server_filter_the_scenarios_not_loaded_are_not_searched()
+    public void V4_R8_a_plan_status_or_queue_filter_reaches_the_scenarios_not_loaded_and_the_held_ones_are_not_asked_again()
     {
         _notKept = 1_500;
+        var asked = QueryAnswers(r => new(r.DiscoveryId, 3000, 0, r.Skip, []));
         var cut = Open(MainPath, Spec1, Spec2);
-        cut.WaitForAssertion(() => cut.Find("[data-testid=mtd-scenarios]"));
+        cut.WaitForAssertion(() => cut.Find("[data-testid=mtd-more-filters]"));
+        cut.Find("[data-testid=mtd-more-filters]").Click();
+
+        cut.Find("[data-testid=mtd-filter-plan-status]").Change("notinplan");
+        cut.WaitForAssertion(() => asked.Should().Contain(r => r.Filter.PlanStatus == "notinplan"), TimeSpan.FromSeconds(5));
+        var request = asked.Last(r => r.Filter.PlanStatus == "notinplan");
+        request.Held.Should().NotBeNull().And.BeEmpty("every scenario this page holds is in the window (nothing fetched by id)");
+        request.Take.Should().Be(40);
+    }
+
+    [Fact]
+    public void V4_R8_an_incomplete_population_always_shows_the_rest_of_what_the_current_filter_shows()
+    {
+        // Before round 8, without search words or a scenario-property filter, nothing beyond the window was shown — while the page's default view
+        // (a work queue, technical suggestions hidden) is itself a filter over the WHOLE population.
+        _notKept = 1_500;
+        var asked = QueryAnswers(r => new(r.DiscoveryId, 3000, 7, r.Skip, [.. Enumerable.Range(1, 7).Select(i => C($"far-{i}", $"Langt borte {i}"))]));
+        var cut = Open(MainPath, Spec1, Spec2);
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=mtd-beyond-row]").Should().HaveCount(7), TimeSpan.FromSeconds(5));
         cut.Find("[data-testid=mtd-search]").Input("r");
-        cut.FindAll("[data-testid=mtd-beyond]").Should().BeEmpty("one letter and no filter: nothing to search for");
-        _api.Verify(x => x.SearchDiscoveryAsync(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<ScenarioSearchFilter?>(), It.IsAny<CancellationToken>()), Times.Never);
+        cut.WaitForAssertion(() => asked.Last().Filter.Query.Should().BeEmpty("one letter is not a search word"));
     }
 
     [Fact]
@@ -532,18 +594,16 @@ public sealed class DiscoverScopeAndActionTests : BunitContext
         _notKept = 100;
         var far = new CoverageUserStory { Key = "us-120", StoryId = "US120", Title = "Siste historie", Ordinal = 120 };
         _notKeptFacets = new([], [], [], [], [far], false, false);
-        var asked = new List<ScenarioSearchFilter?>();
-        _api.Setup(x => x.SearchDiscoveryAsync("library", It.IsAny<string?>(), It.IsAny<string>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<ScenarioSearchFilter?>(), It.IsAny<CancellationToken>()))
-            .Callback<string, string?, string, int, int, ScenarioSearchFilter?, CancellationToken>((_, _, _, _, _, f, _) => asked.Add(f))
-            .ReturnsAsync((string _, string? _, string q, int skip, int _, ScenarioSearchFilter? _, CancellationToken _) =>
-                (new ScenarioSearchPage("d1", q, 100, skip, [C("c-far", "AC 1 i siste historie") with { Story = far }]), (string?)null));
+        var asked = QueryAnswers(r => r.Filter.Story == "us-120"
+            ? new(r.DiscoveryId, 3000, 100, r.Skip, [C("c-far", "AC 1 i siste historie") with { Story = far }])
+            : new(r.DiscoveryId, 3000, 0, r.Skip, []));
         var cut = Open(MainPath, Spec1, Spec2);
         cut.WaitForAssertion(() => cut.Find("[data-testid=mtd-unloaded-stories] [data-testid=mtd-story][data-story=us-120]"));
         cut.Find("[data-testid=mtd-unloaded-stories-h]").TextContent.Should().Contain("Ikke lastet inn (1)");
 
         cut.Find("[data-testid=mtd-unloaded-stories] [data-testid=mtd-story][data-story=us-120]").Click();
         cut.WaitForAssertion(() => cut.FindAll("[data-testid=mtd-beyond-row]").Should().ContainSingle(), TimeSpan.FromSeconds(5));
-        asked.Should().ContainSingle().Which!.Story.Should().Be("us-120");
+        asked.Where(r => r.Filter.Story is not null).Should().OnlyContain(r => r.Filter.Story == "us-120");
         cut.Find("[data-testid=mtd-beyond]").TextContent.Should().Contain("(100)");
     }
 }

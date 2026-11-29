@@ -265,8 +265,14 @@ public static partial class ScenarioBrowserPresentation
     };
 
     /// <summary>The project's active plans that hold at least one scenario of the list (for the «Testplan» chooser), by current name.</summary>
-    public static IReadOnlyList<(Guid Id, string Name)> ActivePlans(IEnumerable<Item> items) =>
-        [.. items.SelectMany(Memberships).Where(m => m.Active).DistinctBy(m => m.PlanId).OrderBy(m => m.PlanName, StringComparer.CurrentCultureIgnoreCase).Select(m => (m.PlanId, m.PlanName))];
+    public static IReadOnlyList<(Guid Id, string Name)> ActivePlans(IEnumerable<Item> items) => ActivePlans(items.SelectMany(Memberships));
+
+    /// <summary>V4 round 8: the active plans of the COMPLETE discovery (the work queues cover every scenario, not only the 2,000 loaded): a plan
+    /// whose scenarios all lie beyond the window is still offered as «Velg testplan».</summary>
+    public static IReadOnlyList<(Guid Id, string Name)> ActivePlans(IEnumerable<ScenarioWorkItem> work) => ActivePlans(work.SelectMany(w => w.Coverage?.Memberships ?? []));
+
+    private static IReadOnlyList<(Guid Id, string Name)> ActivePlans(IEnumerable<ScenarioPlanMembership> memberships) =>
+        [.. memberships.Where(m => m.Active).DistinctBy(m => m.PlanId).OrderBy(m => m.PlanName, StringComparer.CurrentCultureIgnoreCase).Select(m => (m.PlanId, m.PlanName))];
 
     /// <summary>Type-group keys besides <see cref="ScenarioRequirementType"/>: a requirement without an acceptance scenario, and proposals that are
     /// not acceptance scenarios of the specification (contracts, code, flows). Neither is part of the scenario-type classification.</summary>
@@ -467,4 +473,34 @@ public static partial class ScenarioBrowserPresentation
     /// <summary>The server's answer: the figures over the COMPLETE stored population of exactly that discovery (<see cref="Counts.Population"/> =
     /// every stored candidate), and the filter they were computed for (the page uses them only for that filter).</summary>
     public sealed record CountResponse(string DiscoveryId, int Stored, Filter Filter, Counts Counts);
+
+    // ── V4 round 8 (2026-11-29): the page's COMPLETE filter beyond the 2,000-scenario window — the same engine on the server ──────────────────────
+
+    /// <summary>The page window the server sends at once (<c>TestScenarioDiscoveryEngine.MaxCandidates</c> is this value): when the population is
+    /// larger, a page's discovery holds exactly these first, then any scenario it fetched by id.</summary>
+    public const int WindowSize = 2000;
+
+    /// <summary>
+    /// One page of the scenarios BEYOND the window that the page's filter shows, with their total: the discovery the page shows, its complete
+    /// filter (queue, status, Manuell/Teknisk view, scenario type, implementation status, approach, automatic tests, plan status, identities …)
+    /// and enrichment, as for <see cref="CountRequest"/>. <see cref="Held"/>: scenarios beyond the window the page already holds (fetched by id or
+    /// opened) — left out, so window + held + this answer never show a scenario twice.
+    /// </summary>
+    public sealed record QueryRequest(string ProjectKey, Guid? SnapshotId, string? Scope, string DiscoveryId, Filter Filter, Enrichment Enrichment, bool WithWork,
+        int Skip, int Take, string[]? Held = null);
+
+    /// <summary>A page of matches beyond the window (in the population's stable order, or the recommended rank) and the total over all of them.</summary>
+    public sealed record QueryResponse(string DiscoveryId, int Stored, int Total, int Skip, List<DiscoveredScenario> Items)
+    {
+        public bool HasMore => Skip + Items.Count < Total;
+    }
+
+    /// <summary>The page's own <see cref="Apply"/> over <paramref name="items"/> (the population beyond the window), minus the held ones; then one
+    /// page (1–200). Predicates before paging; the total never depends on the page size.</summary>
+    public static (int Total, List<DiscoveredScenario> Page) QueryPage(IReadOnlyList<Item> items, Filter filter, IReadOnlySet<string> held, int skip, int take)
+    {
+        var shown = Apply(items, filter).Shown.Where(i => !held.Contains(i.Candidate.CandidateId)).ToList();
+        take = Math.Clamp(take, 1, 200); skip = Math.Max(0, skip);
+        return (shown.Count, [.. shown.Skip(skip).Take(take).Select(i => i.Candidate)]);
+    }
 }

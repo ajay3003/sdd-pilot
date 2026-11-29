@@ -61,6 +61,10 @@ public interface ITestPlanSuggestionsApiService
     /// Default (hosts without it): nothing, so the page shows no figure rather than a figure of a cut population.</summary>
     Task<(ScenarioDiscoveryResult? Result, string? Error)> ManualE2EDiscoveryAsync(string projectKey, Guid? snapshotId, CancellationToken ct = default) =>
         Task.FromResult<(ScenarioDiscoveryResult?, string?)>((null, null));
+    /// <summary>V4 round 8: the page's complete filter over the scenarios beyond the window (POST discover/query): one page and the exact total.
+    /// Default (hosts without it): not available, so the page says it could not search rather than showing a partial result as complete.</summary>
+    Task<(ScenarioBrowserPresentation.QueryResponse? Result, string? Error)> QueryDiscoveryAsync(ScenarioBrowserPresentation.QueryRequest request, CancellationToken ct = default) =>
+        Task.FromResult<(ScenarioBrowserPresentation.QueryResponse?, string?)>((null, NotAvailable));
     /// <summary>Server-side search among the scenarios the discovery did not send (GET discover/search): one page of matches and their total.</summary>
     Task<(ScenarioSearchPage? Page, string? Error)> SearchDiscoveryAsync(string projectKey, string? scope, string query, int skip, int take, ScenarioSearchFilter? filter = null, CancellationToken ct = default) =>
         Task.FromResult<(ScenarioSearchPage?, string?)>((null, NotAvailable));
@@ -236,6 +240,9 @@ public sealed class TestPlanSuggestionsApiService(HttpClient http, LastDiscovery
 
     public Task<(ScenarioBrowserPresentation.CountResponse?, string?)> DiscoveryCountsAsync(ScenarioBrowserPresentation.CountRequest request, CancellationToken ct = default) =>
         Send<ScenarioBrowserPresentation.CountResponse>(() => http.PostAsJsonAsync($"{Base}/discover/counts", request, Json, ct), ct);
+
+    public Task<(ScenarioBrowserPresentation.QueryResponse?, string?)> QueryDiscoveryAsync(ScenarioBrowserPresentation.QueryRequest request, CancellationToken ct = default) =>
+        Send<ScenarioBrowserPresentation.QueryResponse>(() => http.PostAsJsonAsync($"{Base}/discover/query", request, Json, ct), ct);
 
     private async Task<(ScenarioDiscoveryResult?, string?)> LastAsync(string projectKey, Guid? snapshotId, string? scope, string? focus, CancellationToken ct)
     {

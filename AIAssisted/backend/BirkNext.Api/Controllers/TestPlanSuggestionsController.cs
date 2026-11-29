@@ -234,18 +234,46 @@ public sealed class TestPlanSuggestionsController(TestPlanSuggestionService serv
         if (await discovery.LastAsync(request.ProjectKey, request.SnapshotId, ct, request.Scope) is not { } result) return NoContent();
         if (!string.Equals(result.DiscoveryId, request.DiscoveryId, StringComparison.Ordinal))
             return Conflict(new { code = "discovery-changed", message = "Oppdagelsesresultatet er endret. Last siden på nytt.", discoveryId = result.DiscoveryId });
-        ScenarioWorkQueueView? work = null;
-        if (request.WithWork)
-            try { work = await service.WorkQueuesAsync(request.ProjectKey, result.DiscoveryId, ct); }
-            catch (BirkNext.Api.Services.TestPlanning.TestPlanException) { work = null; }
-        var items = work is { } view
-            ? BirkNext.Web.Services.ScenarioBrowserPresentation.Items(result.Candidates, view.Items.ToDictionary(w => w.CandidateId, StringComparer.Ordinal))
-            : BirkNext.Web.Services.ScenarioBrowserPresentation.Items(result.Candidates, new Dictionary<string, BirkNext.Web.Services.ScenarioBrowserPresentation.Prepared>());
-        items = BirkNext.Web.Services.ScenarioBrowserPresentation.Enrich(items, request.Enrichment);
-        var filter = work is null && request.Filter.Queue is not null ? request.Filter with { Queue = null } : request.Filter;
+        var (items, filter) = await PageItemsAsync(request.ProjectKey, result, result.Candidates, request.Filter, request.Enrichment, request.WithWork, ct);
         return Ok(new BirkNext.Web.Services.ScenarioBrowserPresentation.CountResponse(result.DiscoveryId, result.Candidates.Count, request.Filter,
             BirkNext.Web.Services.ScenarioBrowserPresentation.CountsOf(items, filter)));
     });
+
+    /// <summary>
+    /// V4 round 8 (2026-11-29): Finn og forstå's COMPLETE filter beyond the 2,000-scenario window. Before, the server search beyond the window
+    /// applied only area/type/story/requirement/priority/level; queue, status, Manuell/Teknisk view, scenario type, implementation status, approach,
+    /// automatic tests, plan status and Testoversikt's identities reached only the loaded window. Now the page's own engine (Items → Enrich → Apply,
+    /// the same source file as the page and discover/counts) runs on the server over every scenario beyond the window; predicates before paging,
+    /// the total independent of the page size, only one page of scenarios returned. A different discovery than the page's is refused (409).
+    /// </summary>
+    [HttpPost("discover/query")]
+    public Task<ActionResult> DiscoverQuery([FromBody] BirkNext.Web.Services.ScenarioBrowserPresentation.QueryRequest request,
+        [FromServices] TestScenarioDiscoveryService discovery, CancellationToken ct) => Run(async () =>
+    {
+        if (await discovery.LastAsync(request.ProjectKey, request.SnapshotId, ct, request.Scope) is not { } result) return NoContent();
+        if (!string.Equals(result.DiscoveryId, request.DiscoveryId, StringComparison.Ordinal))
+            return Conflict(new { code = "discovery-changed", message = "Oppdagelsesresultatet er endret. Last siden på nytt.", discoveryId = result.DiscoveryId });
+        var (items, filter) = await PageItemsAsync(request.ProjectKey, result, TestScenarioDiscoveryEngine.Beyond(result), request.Filter, request.Enrichment, request.WithWork, ct);
+        var (total, page) = BirkNext.Web.Services.ScenarioBrowserPresentation.QueryPage(items, filter, (request.Held ?? []).ToHashSet(StringComparer.Ordinal), request.Skip, request.Take);
+        return Ok(new BirkNext.Web.Services.ScenarioBrowserPresentation.QueryResponse(result.DiscoveryId, result.Candidates.Count, total, Math.Max(0, request.Skip), page));
+    });
+
+    /// <summary>The page's items for <paramref name="candidates"/>: with the work queues when the page holds them (else queue filters are dropped on
+    /// both sides), enriched with the page's choices. Shared by discover/counts and discover/query, so both read exactly what the page reads.</summary>
+    private async Task<(List<BirkNext.Web.Services.ScenarioBrowserPresentation.Item> Items, BirkNext.Web.Services.ScenarioBrowserPresentation.Filter Filter)> PageItemsAsync(
+        string projectKey, ScenarioDiscoveryResult result, IReadOnlyList<DiscoveredScenario> candidates, BirkNext.Web.Services.ScenarioBrowserPresentation.Filter requested,
+        BirkNext.Web.Services.ScenarioBrowserPresentation.Enrichment enrichment, bool withWork, CancellationToken ct)
+    {
+        ScenarioWorkQueueView? work = null;
+        if (withWork)
+            try { work = await service.WorkQueuesAsync(projectKey, result.DiscoveryId, ct); }
+            catch (BirkNext.Api.Services.TestPlanning.TestPlanException) { work = null; }
+        var items = work is { } view
+            ? BirkNext.Web.Services.ScenarioBrowserPresentation.Items(candidates, view.Items.ToDictionary(w => w.CandidateId, StringComparer.Ordinal))
+            : BirkNext.Web.Services.ScenarioBrowserPresentation.Items(candidates, new Dictionary<string, BirkNext.Web.Services.ScenarioBrowserPresentation.Prepared>());
+        items = BirkNext.Web.Services.ScenarioBrowserPresentation.Enrich(items, enrichment);
+        return (items, work is null && requested.Queue is not null ? requested with { Queue = null } : requested);
+    }
 
     [HttpPost("project-drafts")]
     [Authorize(Policy = BirkNextPermissions.IntegrationConfigurationWritePolicy)]

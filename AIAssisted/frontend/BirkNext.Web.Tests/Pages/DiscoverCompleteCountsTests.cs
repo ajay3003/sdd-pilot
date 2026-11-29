@@ -98,6 +98,61 @@ public sealed class DiscoverCompleteCountsTests : BunitContext
         _requests[^1].Filter.Queue.Should().Be(Q.NeedsClarification);
     }
 
+    private static string Body(S.CountRequest r) => System.Text.Json.JsonSerializer.Serialize(r);
+
+    [Fact]
+    public void V4_R8_the_load_asks_once_per_effective_query_not_once_per_async_completion()
+    {
+        // Measured at 5,000 scenarios (round 8 trace): Recompute() after the load, the grouping and the story status each asked again with the
+        // same body. Every request of a load is now a different effective query.
+        var cut = Open(serverAnswers: true);
+        cut.WaitForAssertion(() => cut.Find("[data-testid=mtd-not-kept]").GetAttribute("data-counts").Should().Be("complete"));
+        _requests.Select(Body).Should().OnlyHaveUniqueItems("no identical count request twice");
+
+        // The same filter chosen again (the current queue clicked) is not a new query.
+        var before = _requests.Count;
+        var current = cut.FindAll("[data-testid=mtd-queue]").Single(e => e.ClassList.Contains("is-current") || e.GetAttribute("aria-pressed") == "true" || e.GetAttribute("aria-current") is not null);
+        current.Click();
+        _requests.Should().HaveCount(before, "an unchanged query asks nothing");
+        QueueCount(cut, nameof(Q.Recommended)).Should().Be("1500", "the complete figures stay (not replaced by the 5 loaded)");
+
+        // A changed filter is: exactly one request.
+        cut.FindAll("[data-testid=mtd-queue]").Single(e => e.GetAttribute("data-queue") == nameof(Q.NeedsClarification)).Click();
+        cut.WaitForAssertion(() => _requests.Should().HaveCount(before + 1));
+        _requests[^1].Filter.Queue.Should().Be(Q.NeedsClarification);
+    }
+
+    [Fact]
+    public void V4_R8_an_identical_request_in_flight_is_shared_and_an_older_answer_never_overwrites_a_newer_one()
+    {
+        var pending = new Dictionary<string, TaskCompletionSource<(S.CountResponse?, string?)>>();
+        var cut = Open(serverAnswers: true);
+        cut.WaitForAssertion(() => cut.Find("[data-testid=mtd-not-kept]").GetAttribute("data-counts").Should().Be("complete"));
+        // From now on the server answers only when the test says so; each answer names its filter by its Shown figure.
+        _api.Setup(x => x.DiscoveryCountsAsync(It.IsAny<S.CountRequest>(), It.IsAny<CancellationToken>()))
+            .Returns((S.CountRequest r, CancellationToken _) =>
+            {
+                _requests.Add(r);
+                var source = new TaskCompletionSource<(S.CountResponse?, string?)>();
+                pending[r.Filter.Queue?.ToString() ?? "All"] = source;
+                return source.Task;
+            });
+        var before = _requests.Count;
+        Click(cut, nameof(Q.NeedsClarification));
+        Click(cut, nameof(Q.NeedsClarification)); // again while the first is in flight
+        _requests.Should().HaveCount(before + 1, "the identical request in flight is shared, not sent twice");
+
+        Click(cut, "All"); // a newer query while the older one is still running
+        _requests.Should().HaveCount(before + 2);
+        cut.InvokeAsync(() => pending["All"].SetResult((new S.CountResponse("d1", 2507, _requests[^1].Filter, Complete with { Shown = 2222 }), null)));
+        cut.WaitForAssertion(() => cut.Find("[data-testid=mtd-visible]").TextContent.Should().Contain("2222"));
+        cut.InvokeAsync(() => pending[nameof(Q.NeedsClarification)].SetResult((new S.CountResponse("d1", 2507, _requests[before].Filter, Complete with { Shown = 1111 }), null)));
+        cut.Find("[data-testid=mtd-visible]").TextContent.Should().Contain("2222").And.NotContain("1111", "the older answer is dropped");
+    }
+
+    private static void Click(IRenderedComponent<ManualTestingDiscover> cut, string queue) =>
+        cut.FindAll("[data-testid=mtd-queue]").Single(e => e.GetAttribute("data-queue") == queue).Click();
+
     [Fact]
     public void When_the_server_cannot_count_the_page_says_its_figures_are_partial()
     {

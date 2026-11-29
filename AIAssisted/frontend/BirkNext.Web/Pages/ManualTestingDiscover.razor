@@ -666,7 +666,7 @@
                                     <option value="">Alle (testplanstatus)</option>
                                     @foreach (var (key, label) in S.PlanStatusFilters) { <option value="@key" selected="@(_filter.PlanStatus == key)" disabled="@(key is "inchosen" or "notinchosen" && _filter.Plan is null)">@label</option> }
                                 </select>
-                                @if (S.ActivePlans(_items) is { Count: > 0 } planChoices)
+                                @if ((_workView is { } completeWork ? S.ActivePlans(completeWork.Items) : S.ActivePlans(_items)) is { Count: > 0 } planChoices)
                                 {
                                     <select class="msb-select" aria-label="Testplan" @onchange="SetPlanFilter" data-testid="mtd-filter-plan">
                                         <option value="">Velg testplan …</option>
@@ -683,11 +683,8 @@
                                 @* Server-side search (2026-11-26): the matches among the scenarios this page did not load — found without loading the ones before them. *@
                                 <section class="msb-beyond" aria-label="Treff i hele utvalget" data-testid="mtd-beyond">
                                     <h3 class="mtp-ctx-label">Treff blant scenarioene som ikke er lastet inn@(_beyond is { } bp ? $" ({bp.Total})" : "")</h3>
-                                    @if (NotAppliedBeyond(_filter) is { Count: > 0 } notApplied)
-                                    {
-                                        @* Honest about what the server cannot know (2026-11-27): these filters need the page's own state. *@
-                                        <p class="mt-muted msb-small" data-testid="mtd-beyond-unfiltered">Søk, område, type, brukerhistorie, krav, prioritet og testnivå gjelder også her. Ikke brukt på disse treffene: @string.Join(", ", notApplied).</p>
-                                    }
+                                    @* V4 round 8: every filter of the page applies here too (the server runs the page's own filter over the rest). *@
+                                    <p class="mt-muted msb-small" data-testid="mtd-beyond-filtered">Alle filtrene gjelder også her.</p>
                                     @if (_beyond is { Items.Count: > 0 } beyondPage)
                                     {
                                         <ul class="msb-rows">
@@ -1294,7 +1291,8 @@
             if (generation != _loadGeneration) return;
             if (result is null) { _discoverError = error ?? "Ukjent feil."; return; }
             _discovering = false;
-            await LoadAsync();
+            // V4 round 8 (performance): the answer IS the stored result (same object, same window) — not downloaded again (3.86 MB at 5,000).
+            await LoadAsync(result);
         }
         // The spinner belongs to the newest attempt: an older one that ends late never hides the spinner of a newer one.
         finally { if (attempt == _discoveryAttempt) _discovering = false; }
@@ -1404,13 +1402,13 @@
     /// writes anything, so a slow response can never overwrite a newer choice.</summary>
     private int _loadGeneration;
 
-    private async Task LoadAsync()
+    private async Task LoadAsync(ScenarioDiscoveryResult? justDiscovered = null)
     {
         var generation = ++_loadGeneration;
         _loading = true;
         try
         {
-            var ws = await new ManualTestingWorkspace(ServiceProvider).LoadAsync();
+            var ws = await new ManualTestingWorkspace(ServiceProvider).LoadAsync(known: justDiscovered);
             if (generation != _loadGeneration) return;
             _ws = ws;
             _trace = null;
@@ -1422,7 +1420,7 @@
             if (api is not null && _ws.ProjectKey is { } projectKey && _ws.Discovery is { } found)
                 work = await api.WorkQueuesAsync(projectKey, found.DiscoveryId);
             if (generation != _loadGeneration) return;
-            (_workView, _workError) = work;
+            (_workView, _workError) = work; _workRevision++;
             // Coming back to the page (from Plan & prepare): the search, filters and queue this tab used for this project.
             if (!_filterRestored && _ws.ProjectKey is { } restoreKey)
             {
@@ -1538,16 +1536,43 @@
     /// </summary>
     private async Task RefreshFullCountsAsync()
     {
+        if (_ws is not { ProjectKey: { } key, Discovery: { NotKept: > 0 } d } || ServiceProvider.GetService(typeof(ITestPlanSuggestionsApiService)) is not ITestPlanSuggestionsApiService api)
+        {
+            ++_fullGeneration; _full = null; _fullError = null; _countsKey = null;
+            return;
+        }
+        var request = new S.CountRequest(key, _ws.SnapshotId, _ws.DiscoveryScope, d.DiscoveryId, _filter, CurrentEnrichment(), _workView is not null);
+        // V4 round 8 (performance): one request per EFFECTIVE query and data revision. Recompute() runs after every independent async completion
+        // (load, grouping, an opened match, a grouping save, story status); when none of them changed what the counts depend on — the request
+        // (discovery, filter, enrichment) and the server's work queues the page holds (WorkRevision) — the figures already shown or already
+        // being fetched are the answer. A changed decision, status or grouping changes the enrichment and so the key: it is fetched.
+        var countsKey = RequestKey(request);
+        if (countsKey == _countsKey)
+        {
+            // Recompute() put the page's own queue figures back; the complete ones still hold (or arrive with the pending request).
+            if (_full is { } kept) { _queueCounts = new(kept.Counts.Queues); _allCount = kept.Counts.QueueAll; }
+            return;
+        }
+        _countsKey = countsKey;
         var generation = ++_fullGeneration;
         _full = null; _fullError = null;
-        if (_ws is not { ProjectKey: { } key, Discovery: { NotKept: > 0 } d } || ServiceProvider.GetService(typeof(ITestPlanSuggestionsApiService)) is not ITestPlanSuggestionsApiService api) return;
-        var (result, error) = await api.DiscoveryCountsAsync(new S.CountRequest(key, _ws.SnapshotId, _ws.DiscoveryScope, d.DiscoveryId, _filter, CurrentEnrichment(), _workView is not null));
+        var (result, error) = await api.DiscoveryCountsAsync(request);
         if (generation != _fullGeneration) return;
         _full = result is { } r && r.DiscoveryId == d.DiscoveryId ? r : null;
         _fullError = _full is null ? error ?? "Tallene for hele utvalget er ikke tilgjengelige." : null;
+        if (_full is null) _countsKey = null; // a failed answer is asked again next time
         if (_full is { } full) { _queueCounts = new(full.Counts.Queues); _allCount = full.Counts.QueueAll; }
         StateHasChanged();
     }
+
+    private string? _countsKey, _beyondKey;
+
+    /// <summary>The server's work queues the page holds, as a data revision: every new view (a reload, a plan change) counts up.</summary>
+    private int _workRevision;
+    private int WorkRevision => _workRevision;
+
+    /// <summary>What a count or query request depends on: its whole body plus the work-queue revision (not in the body: read on the server).</summary>
+    private string RequestKey(object request) => System.Text.Json.JsonSerializer.Serialize(request) + "|" + WorkRevision;
 
     /// <summary>A figure over the complete population when the server gave one, otherwise the page's own.</summary>
     private int Full(Func<S.Counts, int> pick, int local) => _full is { } f ? pick(f.Counts) : local;
@@ -1726,33 +1751,45 @@
     private async Task SearchBeyondAsync(bool more)
     {
         var query = _filter.Query.Trim();
+        // V4 round 8: the page's COMPLETE filter (queue, status, view, scenario type, implementation status, approach, automatic tests, plan status,
+        // identities …) on the server, over every scenario beyond the window; the ones this page already holds are left out (no duplicates).
+        var filter = _filter with { Query = query.Length >= 2 ? query : "" };
+        S.QueryRequest Request(string key, int skip) => new(key, _ws!.SnapshotId, _ws.DiscoveryScope, _ws.Discovery!.DiscoveryId, filter, CurrentEnrichment(),
+            _workView is not null, skip, 40, HeldBeyond());
+        // V4 round 8 (performance): the same effective query (filter, enrichment, held scenarios, data revision) as the list already shown — or the
+        // one being fetched — is not asked again: an unrelated async completion (Recompute) keeps the list and its loaded «Vis flere» pages.
+        string? firstKey = null;
+        if (!more && _ws?.ProjectKey is { } k && _ws.Discovery is { NotKept: > 0 })
+        {
+            firstKey = RequestKey(Request(k, 0));
+            if (firstKey == _beyondKey && _beyondError is null) return;
+        }
         var generation = more ? _beyondGeneration : ++_beyondGeneration;
-        if (!more) { _beyond = null; _beyondItems = []; _beyondError = null; }
+        if (!more) { _beyond = null; _beyondItems = []; _beyondError = null; _beyondKey = firstKey; }
         if (_ws?.Discovery is not { NotKept: > 0 } || !SearchesBeyond(_filter) || _ws.ProjectKey is not { } key
             || ServiceProvider.GetService(typeof(ITestPlanSuggestionsApiService)) is not ITestPlanSuggestionsApiService api) return;
         if (!more) { await Task.Delay(250); if (generation != _beyondGeneration) return; }
-        var (page, error) = await api.SearchDiscoveryAsync(key, _ws.DiscoveryScope, query.Length >= 2 ? query : "", more ? _beyondItems.Count : 0, 40, ServerFilter(_filter));
+        var (page, error) = await api.QueryDiscoveryAsync(Request(key, more ? _beyondItems.Count : 0));
         if (generation != _beyondGeneration) return;
-        if (page is null) { _beyondError = error ?? "Søket i hele utvalget feilet."; StateHasChanged(); return; }
+        if (page is null) { _beyondError = error ?? "Søket i hele utvalget feilet."; _beyondKey = null; StateHasChanged(); return; }
         _beyondError = null;
-        _beyond = page;
+        _beyond = new ScenarioSearchPage(page.DiscoveryId, query, page.Total, page.Skip, page.Items);
         _beyondItems = [.. _beyondItems, .. page.Items.Where(c => _beyondItems.All(b => b.CandidateId != c.CandidateId))];
         StateHasChanged();
     }
 
-    /// <summary>The page's filters the server applies too (2026-11-27): properties of the scenario itself (<see cref="ScenarioSearchFilter"/>).</summary>
-    private static ScenarioSearchFilter ServerFilter(S.Filter f) => new(f.Area, f.Type, f.Story, f.Requirement, f.Priority, f.TestLevel);
-
-    /// <summary>A server search runs for a query of two characters or more, or for any filter the server applies (an area, a user story …).</summary>
-    private static bool SearchesBeyond(S.Filter f) => f.Query.Trim().Length >= 2 || !ServerFilter(f).IsEmpty;
-
-    /// <summary>The active filters a server match is NOT filtered by (they need the page's own state), named on the page.</summary>
-    private static List<string> NotAppliedBeyond(S.Filter f) => [.. new (bool On, string Label)[]
+    /// <summary>Scenarios beyond the window this page already holds (fetched by id for a plan or a link, or opened from a match): the window is
+    /// the discovery's first <see cref="S.WindowSize"/> candidates, everything the page holds besides them is held beyond it.</summary>
+    private string[] HeldBeyond()
     {
-        (f.Queue is not null, "arbeidskø"), (f.Status is not null, "status"), (f.ScenarioType is not null, "scenariotype"),
-        (f.ImplementationStatus is not null, "implementeringsstatus"), (f.Approach is not null, "testtilnærming"), (f.Tech is not null, "automatiske tester"),
-        (f.PlanStatus is not null, "testplanstatus"), (!f.All && !f.Technical, "skjuling av tekniske forslag"),
-    }.Where(x => x.On).Select(x => x.Label)];
+        var window = (_ws?.Discovery?.Candidates ?? []).Take(S.WindowSize).Select(c => c.CandidateId).ToHashSet(StringComparer.Ordinal);
+        return [.. _items.Select(i => i.Id).Where(id => !window.Contains(id)).Distinct(StringComparer.Ordinal)];
+    }
+
+    /// <summary>V4 round 8: whenever the page holds only part of the population, the server shows the rest of what the CURRENT filter shows —
+    /// every filter, including the default view (a queue and hidden technical suggestions are filters too). Before, only a text query or the
+    /// scenario's own properties searched beyond the window and the other filters were named as «not applied».</summary>
+    private static bool SearchesBeyond(S.Filter f) => true;
 
     /// <summary>Opens a server match: it joins the page's scenarios (classified like the others) and its detail opens.</summary>
     private void OpenBeyond(DiscoveredScenario candidate)
@@ -1772,6 +1809,8 @@
         _items = S.Enrich(_items, CurrentEnrichment());
         (_queueCounts, _allCount) = S.QueueCounts(_items, _filter);
         _ = RefreshFullCountsAsync();
+        // V4 round 8: a Manuell/Teknisk/Begge choice (or another enrichment) changes which scenarios beyond the window the filter shows too.
+        _ = SearchBeyondAsync(more: false);
         try
         {
             _profiles = _groupInputs.Count == 0 ? [] : StoryGroupingEngine.Profiles(_groupInputs, _sections, _groupDoc);
@@ -2829,9 +2868,11 @@
         if (Api is not { } api || _ws?.ProjectKey is not { } key || _ws.Discovery is not { } found) return;
         var (view, error) = await api.WorkQueuesAsync(key, found.DiscoveryId);
         if (view is null || view.DiscoveryId != found.DiscoveryId) { _workError = error ?? _workError; return; }
-        _workView = view;
+        _workView = view; _workRevision++;
         _items = S.Items(found.Candidates, view.Items.ToDictionary(w => w.CandidateId, StringComparer.Ordinal));
-        (_queueCounts, _allCount) = S.QueueCounts(_items, _filter);
+        // V4 round 8: the plans changed on the server — the enrichment is applied again and the complete counts and the matches beyond the window
+        // are refreshed (before, the items lost their Manuell/Teknisk/Begge choices here and the complete figures stayed those of before the change).
+        Recompute();
         StateHasChanged();
     }
 
