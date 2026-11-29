@@ -150,13 +150,9 @@ public sealed class DiscoverCompleteCountsTests : BunitContext
         cut.Find("[data-testid=mtd-visible]").TextContent.Should().Contain("2222").And.NotContain("1111", "the older answer is dropped");
     }
 
-    /// <summary>
-    /// Clicks a queue button found in the CURRENT render. The page keeps rendering while its background loads finish (grouping, story status,
-    /// counts); a button found one render earlier carries an event-handler id that no longer exists (UnknownEventHandlerIdException — the click
-    /// was never dispatched). Inside WaitForAssertion a refused click is retried with the element of the next render: dispatched exactly once.
-    /// </summary>
+    /// <summary>Clicks a queue button of the CURRENT render (the page keeps rendering while its background loads finish): see StableEvents.</summary>
     private static void Click(IRenderedComponent<ManualTestingDiscover> cut, string queue) =>
-        cut.WaitForAssertion(() => cut.FindAll("[data-testid=mtd-queue]").Single(e => e.GetAttribute("data-queue") == queue).Click(), TimeSpan.FromSeconds(5));
+        StableEvents.Click(cut, () => cut.FindAll("[data-testid=mtd-queue]").Single(e => e.GetAttribute("data-queue") == queue));
 
     [Fact]
     public void When_the_server_cannot_count_the_page_says_its_figures_are_partial()

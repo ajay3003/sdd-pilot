@@ -8,7 +8,7 @@
     },
     {
       "path": "AIAssisted/frontend/BirkNext.Web/Components/SpecificationScopePicker.razor",
-      "testIds": ["ssp", "ssp-actions", "ssp-changed", "ssp-choose", "ssp-current", "ssp-discover", "ssp-feature", "ssp-module", "ssp-open-explorer", "ssp-refused", "ssp-save-warning", "ssp-specification"]
+      "testIds": ["ssp", "ssp-actions", "ssp-changed", "ssp-choose", "ssp-current", "ssp-discover", "ssp-feature", "ssp-module", "ssp-open-explorer", "ssp-refused", "ssp-save-warning", "ssp-saving", "ssp-specification"]
     }
   ],
   "controls": [

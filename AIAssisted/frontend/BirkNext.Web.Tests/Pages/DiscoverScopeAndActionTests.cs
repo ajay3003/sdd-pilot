@@ -314,12 +314,11 @@ public sealed class DiscoverScopeAndActionTests : BunitContext
             ? new(r.DiscoveryId, 3000, 1, r.Skip, [C("c-arkiv", "Arkivert rapport hentes") with { Area = "Arkiv" }])
             : new(r.DiscoveryId, 3000, 0, r.Skip, []));
         var cut = Open(MainPath, Spec1, Spec2);
-        cut.WaitForAssertion(() => cut.Find("[data-testid=mtd-more-filters]"));
-        cut.Find("[data-testid=mtd-more-filters]").Click();
-        cut.FindAll("[data-testid=mtd-filter-area] option").Select(o => o.TextContent).Should().Contain("Arkiv", "a value of the scenarios not loaded is offered too");
+        OpenMoreFilters(cut);
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=mtd-filter-area] option").Select(o => o.TextContent).Should().Contain("Arkiv", "a value of the scenarios not loaded is offered too"), TimeSpan.FromSeconds(5));
         cut.FindAll("[data-testid=mtd-filter-requirement] option").Select(o => o.TextContent).Should().Contain("REQ-900");
 
-        cut.Find("[data-testid=mtd-filter-area]").Change("Arkiv");
+        StableEvents.Raise(cut, () => cut.Find("[data-testid=mtd-filter-area]"), e => e.Change("Arkiv"));
         cut.WaitForAssertion(() => cut.FindAll("[data-testid=mtd-beyond-row]").Should().ContainSingle(), TimeSpan.FromSeconds(5));
         var request = asked.Last(r => r.Filter.Area == "Arkiv");
         request.Filter.Query.Should().BeEmpty();
@@ -337,7 +336,7 @@ public sealed class DiscoverScopeAndActionTests : BunitContext
         var cut = Open(MainPath, Spec1, Spec2);
         OpenMoreFilters(cut);
 
-        cut.WaitForAssertion(() => cut.Find("[data-testid=mtd-filter-plan-status]").Change("notinplan"), TimeSpan.FromSeconds(5));
+        StableEvents.Raise(cut, () => cut.Find("[data-testid=mtd-filter-plan-status]"), e => e.Change("notinplan"));
         cut.WaitForAssertion(() => asked.Should().Contain(r => r.Filter.PlanStatus == "notinplan"), TimeSpan.FromSeconds(5));
         var request = asked.Last(r => r.Filter.PlanStatus == "notinplan");
         request.Held.Should().NotBeNull().And.BeEmpty("every scenario this page holds is in the window (nothing fetched by id)");
@@ -345,16 +344,15 @@ public sealed class DiscoverScopeAndActionTests : BunitContext
     }
 
     /// <summary>
-    /// Opens «Flere filtre» and waits until its controls are rendered. The page keeps rendering while background loads finish; the toggle is found
-    /// in the current render (a stale one is refused and retried) and pressed only while closed, so a retry never closes it again.
+    /// Opens «Flere filtre» (pressed only while closed, on the toggle of the current render — StableEvents) and waits until its controls are rendered.
     /// </summary>
-    private static void OpenMoreFilters(IRenderedComponent<ManualTestingDiscover> cut) =>
-        cut.WaitForAssertion(() =>
-        {
-            var toggle = cut.Find("[data-testid=mtd-more-filters]");
-            if (toggle.GetAttribute("aria-expanded") != "true") toggle.Click();
-            cut.Find("[data-testid=mtd-filter-plan-status]");
-        }, TimeSpan.FromSeconds(5));
+    private static void OpenMoreFilters(IRenderedComponent<ManualTestingDiscover> cut)
+    {
+        cut.WaitForAssertion(() => cut.Find("[data-testid=mtd-more-filters]"), TimeSpan.FromSeconds(5));
+        if (cut.Find("[data-testid=mtd-more-filters]").GetAttribute("aria-expanded") != "true")
+            StableEvents.Click(cut, () => cut.Find("[data-testid=mtd-more-filters]"));
+        cut.WaitForAssertion(() => cut.Find("[data-testid=mtd-filter-plan-status]"), TimeSpan.FromSeconds(5));
+    }
 
     [Fact]
     public void V4_R8_an_incomplete_population_always_shows_the_rest_of_what_the_current_filter_shows()
