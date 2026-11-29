@@ -670,3 +670,112 @@ Earlier combined runs exposed test-isolation problems that only appear when ever
 3. `fix(explorers): show each logical document of the current version once after a newer import` — `ArtifactExplorerContext.cs`.
 4. `test(browser): partial-discovery identity checks and isolation-safe journeys` — `TechnicalWorkflowJourneys.cs`, `TechnicalWorkflowFixture.cs`, `ScopePersistenceJourneys.cs`, `TestOverviewBrowserJourneys.cs`, `TestOverviewBrowserSession.cs`.
 5. `docs(v4): Round 5 verification (NO-GO, critical defect fixed)` — this section.
+
+
+---
+
+# Round 6 (2026-11-29): data integrity and concurrency
+
+## R6.1 Round 5 checkpoint (local commits, not pushed)
+
+| Commit | Change |
+|---|---|
+| `32dd6b07` | `fix(discovery)`: preserve the complete project discovery population |
+| `7a7b6c3b` | `fix(method-choice)`: match Manuell/Teknisk/Begge choices by stable source identity |
+| `9c0d29b7` | `fix(explorers)`: show each current document once across imports of one application |
+| `0a6da860` | `test(browser)`: partial-discovery identity regression and isolation-safe journeys |
+| `3b800b75` | `docs(v4)`: Round 5 findings (critical defect fixed, still NO-GO) |
+
+Reviewed before committing: 18 modified + 2 new files, all Round 5; no secrets (scan hits were `CancellationToken` parameters only), no generated files, no databases.
+
+## R6.2 Plan save vs. automatic translation (DEF-V4-R5-01) — root cause and fix
+
+**Who owns the revision:** both the editor's save (`PUT drafts/{id}`, with the base revision the editor holds) and «translate all» (`TranslatePlanAsync`, started by Planlegg og klargjør by itself) write the WHOLE plan document as the next revision. Translation reads revision N, waits seconds for the translator, then writes N+1.
+
+**What each writes:** translation writes only translation fields (case translations, story and requirement translations, an edit-history line) and keeps texts a person wrote unless asked to overwrite; it never touches the tester's fields (`Edits`). The editor's save is a full-plan snapshot at its base revision (every case's human part, all case and story translations).
+
+**Why the conflict:** a save from base N while translation was running met the stale-base check or the unique `(plan, revision)` index → 409 «draft-changed». Optimistic concurrency worked (nothing overwritten). The editor already recovers when the translation was started by its OWN page (waits, takes the new revision, sends the change again) — that is why every step still passed in Round 5 while the first refused request showed in the console. When the translation came from elsewhere (another tab, already finished), every further save failed on the old revision and the only way on was a reload, which **discards the unsaved edit**.
+
+**Fix (optimistic concurrency kept; any other intervening change is still a 409):**
+- **Save:** when every revision after the save's base is a machine translation, the save is applied onto the newest plan by a three-way merge: the tester's fields from the save; a translation text the tester changed (differs from the base revision) is the tester's; a text the tester left alone keeps the newest (machine) text; translations added meanwhile stay; a story translation the tester removed (and nobody changed since) stays removed.
+- **Translation:** re-reads the plan right before writing; if someone saved meanwhile, it writes onto the newest plan and adds its results only where the item is still exactly as it was when translation started (compared on generated content, the tester's fields and translations — not on derived flags a save recomputes). It never overwrites a newer edit.
+- Every write is still one revision with its reason; the history stays complete and ordered.
+
+## R6.3 Tests for concurrency (deterministic: the translator blocks on a gate until the test has saved — no sleeps)
+
+| Id | Test | Result | Without the fix |
+|---|---|---|---|
+| C01, C03, C04 | Save while the translation runs: the save is kept, the translation finishes without 409, adds its result only to the unchanged case; history: «Translated to …» (N+2), «Saved» (N+1) | PASS | FAIL — the production message «changed by someone else at the same time (another save or an automatic translation)» |
+| C02, C05 | Save made before a finished translation: rebased; the tester's edit AND all machine translations (cases and stories) kept; new revision «Saved» | PASS | FAIL — «reload it; your change was not saved» |
+| C02 | A translation text the tester changed wins over the machine text saved meanwhile | PASS | FAIL |
+| C03 | Two people saving from the same revision: still 409, the first save stands | PASS | PASS (was already right) |
+| C06 | No false «saved»: the editor sets «Lagret.» only on success; a refused save keeps the form and shows the error | existing behaviour, unchanged | – |
+
+Backend planning/translation suites: **128/128** (`ScenarioCentricPlanningServiceTests`, `TestPlanSuggestion*`, `HierarchicalTestPlan*`, `SourceDrivenPlanning*`).
+
+## R6.4 Documents removed in a newer import (C07/C08): explicit import versioning per source line
+
+**Analysis.** The workspace's import records carried an application id but no «version of» relationship. An import joins an application either as a **new version** or as **more evidence** (a complementary package — `ApplicationContexts.MoveImport` documents M2LB.Common under Tiltak 2; older workspaces had all imports assigned to one application). The explorer read model could not tell the two apart (the package role needs the server's source setup; a supporting source package also has a snapshot), so hiding every document of an older same-application import would have hidden complementary packages. Round 5's rule (an earlier version of a document at the same path is not offered) covered changed documents only; a document removed in the newer version was still offered from the older import.
+
+**Decision (approved by the user):** a forward-only extension of the data model with an explicit relation per **source line**, not per application:
+
+| Relation | Meaning | Behaviour |
+|---|---|---|
+| New version | Replaces the earlier import of the same source line | The current view shows this version's documents |
+| Supplementary source | Supplements the application (another source line) | Shown together with the other active sources |
+| Historical version (derived, not stored) | An earlier version of a source line | Readable when opened explicitly |
+
+**Implementation.** `SddProjectImportRecord` gets three optional fields — `Relation`, `SourceLineKey` (the server's application key for the import) and `SupersedesImportId`. They are set only from the tester's EXPLICIT choice at import (`ProjectImportApplicationOutcome.Explicit`): «Ny versjon av eksisterende applikasjon» of line K → new version replacing the newest earlier import of line K the workspace knows (none known → nothing replaced); «Ny applikasjon» joining an existing project → supplementary. No explicit choice (documents only, the first application, older clients) → unknown. The explorer's current lists leave out every import of the current import's version line other than the one shown (earlier and, when an earlier version is opened, later versions); supplementary sources and unknown relations keep Round 5's behaviour.
+
+Requirements: existing imports keep today's behaviour (no relation is inferred); nothing is deleted; a new version replaces only within its source line; supplementary sources stay visible; unknown is never read as «new version»; plans, scenario identities, method choices and execution history are not touched (the relation is read only by the document lists). The backend stores the workspace lifecycle as JSON without a typed copy, so the new fields pass through unchanged.
+
+Tests: `ImportVersioningTests` (C07, C08, C10, version chains, unknown relations, re-import keeps the relation) and the browser journey `ImportLifecycleJourneys` (C07, C08, C09, C13) — results in R6.6.
+
+## R6.5 «Import project» enabled before the application choice is known (C11/C12)
+
+**Root cause:** `ImportApplicationChoice` loads the imported applications from the server; until the answer arrived it reported nothing, so the page kept its previous «no choice required» and «Import project» was enabled — then disabled when the choice appeared (seen in the browser in Round 5).
+
+**Fix:** the component reports «a choice may be required» as soon as the load starts and the real answer when it ends; the button stays disabled meanwhile and the component shows «Henter importerte applikasjoner …». The deliberate fallback is unchanged (if the applications cannot be read, the archive's own name is used). **C12:** a second submission was already impossible (`ProjectImportSession.StartImportAsync` returns the running import).
+
+bUnit `C11_the_import_waits_while_the_applications_are_loading_and_is_released_only_by_the_answer`: PASS. Frontend import/plan/translation/hardening suites: **322/322**.
+
+**Correction found in the browser (before the journey passed):** the first version of the rule recorded the source line only on an EXPLICIT choice. In the real flow the first import of a line has no choice to make (no application exists yet), so V1 had no line and V2's «Ny versjon» found nothing to replace — the browser journey showed V1's removed specification next to V2. The source line is a fact the server states for every import with a snapshot (the snapshot's application identity, which an explicit choice declares); it is now recorded for every such import, while the RELATION is still set only from an explicit choice. The first import keeps an unknown relation; an implicit «same identity» import never replaces anything; imports from before this change have no line and are never replaced. Unit tests updated to the real flow (the first import is implicit) plus a dedicated test for implicit imports.
+
+## R6.6 Browser verification (isolated host, PostgreSQL test database, test App_Data)
+
+| Journey | Checks | Result |
+|---|---|---|
+| `ImportLifecycleJourneys` (Lynx: V1 = 001-a + 002-b; V2 «Ny versjon» changes 001-a, removes 002-b) | C07/C09 current V2 offers only `001-a`, once; C13 a chosen specification survives a reload; C08 V1 opened explicitly still offers `001-a` + `002-b`; back to V2: `001-a` | PASS (evidence `import-lifecycle.json`) |
+| `VersionSwitchingJourneys` run ALONE | V1 ↔ V2 switching | PASS after the test-isolation fix below |
+| Full isolated regression after the versioning change (incl. Round 7 code) | 50 journeys (all except M2LB) | 49/50 PASS, 23 min 25 s; the one failure — `TECH_B13_B68` navigation timeout (60 s) in its drill-down — PASSES rerun alone on the same build (4 min 29 s) and passed in the previous full run: a timing flake, not a regression |
+| Full isolated regression before the versioning change (concurrency + C11 only) | 49 journeys | 49/49 PASS, 21 min 25 s |
+
+**Finding DEF-V4-R6-02 (pre-existing, not caused by Round 6; product rule needed):** the explorers' scope prefers the active Target Environment's bound project (`ArtifactExplorerContext.CurrentScope`: selected sample → explicit Explorer source → **environment's main import** → current import). The environment adopts the first application WITH source and its main import follows the analysis baseline, so after «Ny versjon … bruk som gjeldende» it is the newest version. Then «Show this package» on an older version of the SAME application changes the current import but not what Testoversikt/Explorers show, and nothing says so (`EnvironmentBoundElsewhere` covers only another application). It surfaced because `VersionSwitchingJourneys` fails when run alone (it was written to run after the M2LB journey, which binds the environment to another application). Proof that Round 6 is not the cause: with `ImportVersioning.Record` disabled, the journey fails alone the same way. Not changed (which of «environment binding» and «chosen package» wins is a product decision); tests made order-independent by importing an anchor application with source first (`TestOverviewBrowserSession.ImportEnvironmentAnchorAsync`, once per host). Recommendation: either show «Miljøet QA viser Lynx (versjon …); du har valgt en eldre versjon» or let an explicit «Show this package» win.
+
+**Product decision (2026-11-29, after Round 7):** the tester's explicit version selection controls which source version is displayed; the Target Environment controls where tests can be executed and must not silently override what the tester is viewing. When the chosen version is incompatible with the selected environment, BirkNext shows a clear warning instead of ignoring the selection. Not implemented yet — planned for Round 8.
+
+## R6.7 Regression (unit/component)
+
+| Suite | Result |
+|---|---|
+| Backend planning/translation (incl. C01–C05) | 128/128 |
+| Frontend import/plan/translation/hardening (incl. C11) | 322/322 |
+| Frontend versioning, import, explorer, discover (incl. `ImportVersioningTests` 6/6) | 154/154 and 998/1009 — the 11 are path-dependent tests that look for repository files from the test output folder (outside the repository in the isolated run: `examples/personSpec.md`, page sources); unrelated to the change |
+
+## R6.8 Remaining risks
+
+- Relations exist only for imports made from now on; older workspaces keep Round 5 behaviour (a document removed in a newer version stays offered from the older import of the same application) until a new explicit «Ny versjon» import.
+- A «Ny versjon» whose earlier import in the workspace has no recorded line (imported before this change) replaces nothing — by design (unknown is never read as «new version»).
+- DEF-V4-R6-02 (above): product rule decided 2026-11-29 (explicit version selection wins, the environment warns); implementation pending.
+
+## R6.9 Status: still NO-GO
+
+All Round 6 defects found are fixed and verified; DEF-V4-R6-02 is open and the release criteria of the V4 plan are not all met.
+
+## R6.10 Commits (local checkpoint 2026-11-29, not pushed)
+
+1. `fix(planning): apply a save onto concurrent machine translations instead of refusing it` — `TestPlanSuggestionService.cs`, `TestPlanSuggestionService.Concurrency.cs`, `ScenarioCentricPlanningServiceTests.cs`
+2. `fix(import): keep «Import project» disabled until the application choice is known` — `ImportApplicationChoice.razor`, `ManualTestingHardeningTests.cs`
+3. `feat(import): record explicit import relations per source line; the current version hides its earlier versions` — `SddLifecycleModels.cs`, `ImportVersioning.cs`, `ProjectImportActivation.cs`, `ArtifactExplorerContext.cs`, `ImportVersioningTests.cs`
+4. `test(browser): import lifecycle journey and order-independent version switching` — `ImportLifecycleJourneys.cs`, `TestOverviewBrowserSession.cs`, `VersionSwitchingJourneys.cs`
+5. `docs(v4): Round 6 findings (still NO-GO)` — the report
