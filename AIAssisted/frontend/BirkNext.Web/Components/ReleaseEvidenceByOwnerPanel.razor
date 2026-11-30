@@ -1,0 +1,109 @@
+@using BirkNext.CriticalE2E
+@using BirkNext.Web.Services
+@inject IServiceProvider Services
+
+@* Phase 2 / D1: each owner's latest evidence side by side for the selected application and active environment. Read-only; never a release decision —
+   evidence stays with its owner, nothing missing reads as fine, and a failed read says so. *@
+<section class="reo" aria-labelledby="reo-h" data-testid="reo">
+    <h3 id="reo-h" class="db-h3">Release evidence by owner</h3>
+    <p class="db-section-lead">The latest evidence each owner has recorded@(_environmentName is { } env ? $" in {env}" : ""). BirkNext does not combine these into a release decision: read each one, and open its owner for the details.</p>
+    @if (_rows is null)
+    {
+        <p class="db-muted" role="status" data-testid="reo-loading">Reading each owner's latest evidence…</p>
+    }
+    else
+    {
+        <table class="reo-table" data-testid="reo-table">
+            <thead><tr><th scope="col">Owner</th><th scope="col">State</th><th scope="col">Latest evidence</th><th scope="col">Recorded</th></tr></thead>
+            <tbody>
+                @foreach (var r in _rows)
+                {
+                    <tr data-testid="reo-row" data-key="@r.Key" data-state="@r.State">
+                        <th scope="row"><a href="@r.Href" data-testid="reo-open">@r.Owner</a></th>
+                        <td><span class="reo-state reo-@ReleaseEvidenceByOwner.Tone(r.State)">@ReleaseEvidenceByOwner.Label(r.State)</span></td>
+                        <td>@r.Summary</td>
+                        <td>@(r.At is { } at ? at.ToLocalTime().ToString("yyyy-MM-dd HH:mm") : "Nothing recorded")@(r.Environment is { Length: > 0 } e ? $" · {e}" : "")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</section>
+
+@code {
+    private IReadOnlyList<OwnerEvidence>? _rows;
+    private string? _environmentName;
+
+    T? Get<T>() where T : class => Services.GetService(typeof(T)) as T;
+
+    protected override async Task OnInitializedAsync()
+    {
+        ManualTestingWorkspace.Snapshot snapshot;
+        try { snapshot = await new ManualTestingWorkspace(Services).LoadAsync(discovery: false, requirements: false); }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            // The panel never breaks the Dashboard: without the workspace nothing is known, and every owner says so (never «not run»).
+            _rows = [.. new[] { ("manual", "Manual test execution", "manual-testing"), ("technical", "Technical test execution", "technical-testing"), ("api", "API Quality Review", "api-quality-review"),
+                ("integration", "Integration Review", "integration-quality-review"), ("frontend", "Frontend Quality Review", "frontend-quality-review"),
+                ("performance", "Performance", "performance-test-review"), ("critical-e2e", "Critical E2E flows", "critical-e2e-regression") }
+                .Select(o => ReleaseEvidenceByOwner.Unavailable(o.Item1, o.Item2, o.Item3, "The selected application and environment"))];
+            return;
+        }
+        var environmentId = snapshot.EnvironmentId;
+        _environmentName = Get<ITargetEnvironmentService>()?.ActiveEnvironment is { } active && active.Id == environmentId ? active.Name : null;
+        var rows = new List<OwnerEvidence>();
+
+        if (snapshot.ProjectKey is { } key && Get<ITestPlanSuggestionsApiService>() is { } plans)
+        {
+            var (overview, error) = await Safe(() => plans.OverviewAsync(key));
+            rows.AddRange(ReleaseEvidenceByOwner.Execution(overview, error));
+        }
+        else
+        {
+            rows.Add(new("manual", "Manual test execution", OwnerEvidenceState.NotRun, "No application is selected.", null, null, "manual-testing"));
+            rows.Add(new("technical", "Technical test execution", OwnerEvidenceState.NotRun, "No application is selected.", null, null, "technical-testing"));
+        }
+
+        if (environmentId is null)
+        {
+            foreach (var (k, owner, href) in new[] { ("api", "API Quality Review", "api-quality-review"), ("integration", "Integration Review", "integration-quality-review"),
+                         ("frontend", "Frontend Quality Review", "frontend-quality-review"), ("performance", "Performance", "performance-test-review"), ("critical-e2e", "Critical E2E flows", "critical-e2e-regression") })
+                rows.Add(new(k, owner, OwnerEvidenceState.NoEnvironment, ReleaseEvidenceByOwner.NoEnvironmentText, null, null, href));
+        }
+        else
+        {
+            var history = Get<ITechnicalHistoryApiService>();
+            rows.Add(history is null ? ReleaseEvidenceByOwner.Unavailable("api", "API Quality Review", "api-quality-review", "API Quality Review history")
+                : ReleaseEvidenceByOwner.ApiReview((await Safe(() => history.ApiReviewRunsAsync(environmentId, null))).Item1, null));
+            rows.Add(Get<IIntegrationCatalogApiService>() is { } iqr
+                ? ReleaseEvidenceByOwner.IntegrationReview(await SafeList(() => iqr.HistoryAsync(environmentId)), _environmentName)
+                : ReleaseEvidenceByOwner.Unavailable("integration", "Integration Review", "integration-quality-review", "Integration Review history"));
+            rows.Add(history is null ? ReleaseEvidenceByOwner.Unavailable("frontend", "Frontend Quality Review", "frontend-quality-review", "Frontend Quality Review history")
+                : ReleaseEvidenceByOwner.FrontendReview((await Safe(() => history.ReviewRunsAsync("frontend-quality-review", environmentId, null))).Item1, null));
+            rows.Add(Get<IPerformanceTestApiService>() is { } perf
+                ? ReleaseEvidenceByOwner.Performance(await SafeList(() => perf.RunsAsync(environmentId, null)), _environmentName)
+                : ReleaseEvidenceByOwner.Unavailable("performance", "Performance", "performance-test-review", "Performance runs"));
+            rows.Add(Get<ICriticalE2EApiService>() is { } e2e
+                ? ReleaseEvidenceByOwner.CriticalE2E(await SafeList(async () => (await e2e.OverviewAsync(new CriticalE2EOverviewRequest { ProfileId = environmentId, EnvironmentId = environmentId, EnvironmentName = _environmentName ?? "" })).Flows), _environmentName)
+                : ReleaseEvidenceByOwner.Unavailable("critical-e2e", "Critical E2E flows", "critical-e2e-regression", "Critical E2E flows"));
+        }
+        _rows = rows;
+    }
+
+    // A failed read is «could not be read» (null), never an empty list that would read as «not run».
+    private static async Task<(T?, string?)> Safe<T>(Func<Task<(T?, string?)>> read) where T : class
+    {
+        try { var (value, error) = await read(); return error is null ? (value, null) : (null, error); }
+        catch (Exception e) when (e is not OperationCanceledException) { return (null, e.Message); }
+    }
+
+    private static async Task<IReadOnlyList<T>?> SafeList<T>(Func<Task<List<T>>> read)
+    {
+        try { return await read(); } catch (Exception e) when (e is not OperationCanceledException) { return null; }
+    }
+
+    private static async Task<IReadOnlyList<T>?> SafeList<T>(Func<Task<IReadOnlyList<T>>> read)
+    {
+        try { return await read(); } catch (Exception e) when (e is not OperationCanceledException) { return null; }
+    }
+}

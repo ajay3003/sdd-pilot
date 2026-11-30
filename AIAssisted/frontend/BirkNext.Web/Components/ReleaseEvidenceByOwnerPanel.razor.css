@@ -1,0 +1,9 @@
+.reo { margin-top: 1rem; }
+.reo-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.reo-table th, .reo-table td { text-align: left; padding: .35rem .5rem; border-bottom: 1px solid var(--clr-border-subtle, #ddd); vertical-align: top; }
+.reo-state { display: inline-block; padding: .05rem .45rem; border-radius: 999px; font-size: .8rem; border: 1px solid currentColor; white-space: nowrap; }
+/* Evidence is neutral, never the «ready» green: this overview reports, it does not approve. */
+.reo-neutral { color: var(--clr-text, #222); }
+.reo-warn { color: var(--clr-warning-text, #7d4e00); font-weight: 600; }
+.reo-bad { color: var(--clr-danger-text, #a10000); font-weight: 600; }
+.reo-muted { color: var(--clr-text-muted, #666); }

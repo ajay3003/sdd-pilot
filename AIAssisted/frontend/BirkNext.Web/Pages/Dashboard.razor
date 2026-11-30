@@ -518,7 +518,7 @@
             @* Round 11 (cross-module audit P0-02, DEF-V4-R11-D01): these cards read only the documentation review. Say what they do not include, so a
                «Ready» here is never read as tested or releasable; each owner keeps its own results (no aggregation, presentation only). *@
             <p class="db-section-lead" data-testid="db-release-not-included">
-                Not included here: executed test results (<a href="manual-testing">Manual Testing</a>, <a href="technical-testing">Technical Testing</a>),
+                Not included in these documentation cards (each owner's latest evidence is listed below): executed test results (<a href="manual-testing">Manual Testing</a>, <a href="technical-testing">Technical Testing</a>),
                 API, integration, frontend and performance reviews (each review shows its own results), and the build-specific release gate
                 (<a href="critical-e2e-regression">Critical E2E Regression</a>). Release approval is made outside BirkNext.
             </p>
@@ -539,6 +539,8 @@
                 </div>
             </div>
         }
+        @* Phase 2 / D1: what the documentation cards do not include, from each owner — side by side, never combined into a decision. *@
+        <BirkNext.Web.Components.ReleaseEvidenceByOwnerPanel />
     </section>
 
     @* ══ Top Risks: "no risks" only after an assessment ═══════════════════════ *@
