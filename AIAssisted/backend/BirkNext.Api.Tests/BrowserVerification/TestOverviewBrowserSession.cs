@@ -75,8 +75,21 @@ public sealed partial class TestOverviewBrowserSession(IsolatedBrowserHost host,
             var option = page.Locator("[data-testid=tai-options] [role=option]", new() { HasTextString = application }).First;
             try { await option.WaitForAsync(new() { Timeout = 30000 }); } catch (TimeoutException) { return false; }
             await option.ClickAsync();
-            var confirm = page.Locator("[data-testid=tai-confirm], [data-testid=tai-link-confirm]").First;
-            if (await confirm.CountAsync() > 0) await confirm.ClickAsync();
+            // Round 11: choosing another application than the current one asks «Change the Target Application to …?» (tai-confirm-yes), and an
+            // imported project that is not yet registered asks for its name (tai-link-save). Both appear a render after the click: wait for one of
+            // them (or the chosen name) instead of looking once. Before, the harness looked after 3 ms and clicked the dialog section, not its
+            // button, so a switch away from an application chosen by an earlier journey (M2LB) never happened (res11-full TECH_B13, B47-env).
+            var yes = page.GetByTestId("tai-confirm-yes");
+            var link = page.GetByTestId("tai-link-save");
+            var chosen = page.Locator("[data-testid=tai-name]", new() { HasTextString = application });
+            for (var round = 0; round < 3; round++) // a newly linked project can still ask to replace the current application
+            {
+                try { await yes.Or(link).Or(chosen).First.WaitForAsync(new() { Timeout = 30000 }); } catch (TimeoutException) { return false; }
+                if (await yes.CountAsync() > 0) await yes.ClickAsync();
+                else if (await link.CountAsync() > 0 && await link.IsEnabledAsync()) await link.ClickAsync();
+                else break;
+                try { await Assertions.Expect(yes.Or(link)).ToHaveCountAsync(0, new() { Timeout = 30000 }); } catch (PlaywrightException) { }
+            }
         }
         else await candidate.ClickAsync();
         try { await Assertions.Expect(page.GetByTestId("tai-name")).ToHaveTextAsync(application, new() { Timeout = 60000 }); }
@@ -239,8 +252,17 @@ public sealed partial class TestOverviewBrowserSession(IsolatedBrowserHost host,
             await page.GotoAsync($"{host.WebUrl}/project-import", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
             var buttons = page.Locator($"[data-testid=pi-previous-use][aria-label=\"Show {application}'s documents\"]");
             await buttons.First.WaitForAsync(new() { Timeout = 120000 });
-            var count = await buttons.CountAsync();
-            if (count == 0) continue; // the list re-rendered between the wait and the count
+            // Round 11: the import list renders, then re-renders once its remaining parts load (res11-full STALE_02: found, then 0 buttons 0.3 s
+            // later, four times in a row, each spending an attempt without clicking). Wait until the buttons are there on two looks 1 s apart.
+            var count = 0;
+            for (var look = 0; look < 60; look++)
+            {
+                var a = await buttons.CountAsync();
+                await page.WaitForTimeoutAsync(1000);
+                var b = await buttons.CountAsync();
+                if (a > 0 && a == b) { count = b; break; }
+            }
+            if (count == 0) { seen.Add($"attempt {attempt}: no stable «Show this package» button"); continue; }
             await ClickAndWaitForSaveAsync(buttons.Nth(attempt % count));
             await OpenOverviewAsync();
             var stale = await page.GetByTestId("mto-source-stale").CountAsync() > 0;
