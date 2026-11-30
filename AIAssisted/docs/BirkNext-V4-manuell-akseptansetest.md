@@ -236,6 +236,7 @@ Disse testene gjøres mot **autoriserte interne testmål**. De er ikke verifiser
 | H-05 | P1 – Kritisk | Autorisasjon **[AVD] [INTERN]** | To testkontoer med ulik rolle | 1. Kjør autorisasjonssjekker. | Forskjeller i tilgang oppdages og rapporteres. | | Ikke testet | |
 | H-06 | P2 – Viktig | Testbevis | H-01–H-03 | 1. Åpne bevis for en teknisk kjøring. | Forespørsel og svar finnes, uten hemmeligheter. | | Ikke testet | |
 | H-07 | P1 – Kritisk | Registrering av resultater og testhistorikk | H-01 | 1. Registrer bestått, feilet og blokkert på tekniske testtilfeller. 2. Åpne teknisk dashboard og historikk. | Resultatene vises med riktig antall. Kildebaserte («automatiserte») tester telles ikke som utført. | | Ikke testet | |
+| H-09 | P2 – Viktig | Testtilfelle fra et funn («Prepare test») **[INTERN]** | Lagret kjøring i API Quality Review (eller Integration / Frontend Quality Review) med minst ett funn. En testplan for applikasjonen. | 1. Åpne et funn, velg «Prepare test». 2. Velg plan, testtype og tittel, og trykk «Add to plan». 3. Velg «Prepare test» på samme funn igjen. 4. Åpne testtilfellet i Planlegg og klargjør, og velg «Åpne funnet». | Testtilfellet legges til én gang og viser «Forberedt fra et funn i …». Andre gang viser funnet lenken til det eksisterende testtilfellet i stedet. «Åpne funnet» åpner nøyaktig den kjøringen funnet kom fra. Testtilfellet er «ikke kjørt». | | Ikke testet | |
 | H-08 | P2 – Viktig | Testoppsett fra spesifikasjon med flere dokumenter **[INTERN]** | Spesifikasjon med flere dokumenter | 1. Åpne Teknisk testing → planer. 2. Kontroller at alle dokumenter og krav er med. | Ingen krav eller dokumenter mangler. Planen kan lages og kjøres. | | Ikke testet | |
 
 ## Testområde I – Rapporter og teststatus
@@ -246,7 +247,8 @@ Disse testene gjøres mot **autoriserte interne testmål**. De er ikke verifiser
 | I-02 | P1 – Kritisk | Samsvar mellom registrerte resultater og tall | I-01 | 1. Tell resultatene i historikken (F-13). 2. Sammenlign med Testoversikt, plansammendrag og Teknisk dashboard. | Tallene er like overalt. | | Ikke testet | |
 | I-03 | P1 – Kritisk | Ikke gjennomførte tester | I-01 | 1. Se testtilfeller uten kjøring. | De vises som «ikke kjørt», aldri som bestått. | | Ikke testet | |
 | I-04 | P2 – Viktig | Dashboard: «Test and release evidence» (Release Readiness-siden er avviklet og sender til Dashboard) | I-01. En Document Quality Review er kjørt. | 1. Åpne Dashboard. 2. Se avsnittet «Test and release evidence». 3. Les merknaden «Not included here». | Kortene er merket «(documentation)» og bygger bare på dokumentasjonsgjennomgangen. Merknaden sier tydelig at kjørte tester, API-, integrasjons-, frontend- og ytelsesgjennomganger og release-porten i Critical E2E Regression **ikke** er med, og lenker dit. Ingenting her kan leses som «testet» eller «klar for produksjon». | | Ikke testet | |
-| I-07 | P1 – Kritisk | Hvor releasebeslutningen hentes fra | I-01–I-04, F-04–F-13 | 1. Testleder samler status fra Testoversikt (manuelle kjøringer), Teknisk testing, API-, integrasjons-, frontend- og ytelsesgjennomgangene og Critical E2E Regression. 2. Bekreft at testleder forstår at BirkNext ikke slår disse sammen til én releasebeslutning. | Testleder kan forklare hvor hvert resultat står. Godkjenning for produksjon skjer utenfor BirkNext. | | Ikke testet | |
+| I-07 | P1 – Kritisk | Hvor releasebeslutningen hentes fra | I-01–I-04, I-08, F-04–F-13 | 1. Testleder samler status fra «Release evidence by owner» (I-08) og åpner hver eier ved behov. 2. Bekreft at testleder forstår at BirkNext ikke slår disse sammen til én releasebeslutning. | Testleder kan forklare hvor hvert resultat står. Godkjenning for produksjon skjer utenfor BirkNext. | | Ikke testet | |
+| I-08 | P1 – Kritisk | «Release evidence by owner» på Dashboard | Aktivt testmiljø og valgt applikasjon. Noen kjøringer (F, H). | 1. Åpne Dashboard → «Test and release evidence». 2. Sammenlign hver rad med eierens egen side: Testoversikt, Teknisk testing, API, Integration, Frontend, Performance og Critical E2E. | Hver rad viser eierens siste resultat, med tidspunkt og miljø, og stemmer med eierens side. Eiere uten kjøring står som «Not run». Ingenting er grønt eller samlet til én beslutning. Lenken på eiernavnet åpner eieren (Frontend: nøyaktig den lagrede kjøringen). | | Ikke testet | |
 | I-05 | P2 – Viktig | Delivery Overview | I-01 | 1. Åpne Delivery Overview. | Viser riktig applikasjon og status, uten data fra andre applikasjoner. | | Ikke testet | |
 | I-06 | P2 – Viktig | Delivery Reports | I-01 | 1. Åpne Delivery Reports. 2. Lag eller eksporter en rapport. | Rapporten inneholder riktige tall og riktig applikasjon. | | Ikke testet | |
 
@@ -310,12 +312,12 @@ Fylles ut av testleder.
 | E – Planlegg og klargjør | 11 | | | | | | |
 | F – Testmiljø og testgjennomføring | 20 | | | | | | |
 | G – Endringer og sporbarhet | 6 | | | | | | |
-| H – Teknisk testing | 8 | | | | | | |
-| I – Rapporter og teststatus | 7 | | | | | | |
+| H – Teknisk testing | 9 | | | | | | |
+| I – Rapporter og teststatus | 8 | | | | | | |
 | J – Flere brukere på AVD | 9 | | | | | | |
 | K – Brukervennlighet | 7 | | | | | | |
 | L – Sikkerhetskopi og gjenoppretting | 6 | | | | | | |
-| **Totalt** | **106** | | | | | | |
+| **Totalt** | **108** | | | | | | |
 
 ## Åpne akseptanseblokkere
 

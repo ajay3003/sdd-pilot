@@ -90,7 +90,26 @@ Samtidig sørger BirkNext for at resultater alltid hører til riktig applikasjon
 >
 > Testleder og testere har ansvaret for at tilknytningen i BirkNext stemmer med det som er installert. Dette er en bevisst avgrensning og ikke en feil.
 
+## Funn blir testtilfeller (nytt etter Round 11)
+
+- Et funn i **API Quality Review**, **Frontend Quality Review** eller **Integration Review** kan gjøres om til et testtilfelle med **«Prepare test»**.
+- Slik fungerer det:
+  - du velger testplan, testtype (teknisk eller manuell) og tittel;
+  - testtilfellet husker hvilket funn og hvilken kjøring det kom fra;
+  - i Planlegg og klargjør står det «Forberedt fra et funn i …», med lenken «Åpne funnet» til nøyaktig den kjøringen;
+  - samme funn kan ikke legges inn to ganger i samme plan; funnet viser i stedet lenken til testtilfellet;
+  - testtilfellet starter som «ikke kjørt» og har sitt eget resultat. Funnet beholder sin status i gjennomgangen.
+
 ## Rapportering
+
+- Dashboard viser **«Release evidence by owner»**: siste resultat fra hver eier side om side, med tidspunkt og testmiljø. Eierne er:
+  - manuell og teknisk testkjøring;
+  - API-, integrasjons- og frontendgjennomgang;
+  - ytelse;
+  - Critical E2E.
+
+  BirkNext slår dem ikke sammen til én beslutning. «Not run» og «Could not be read» vises som det de er, aldri som grønt.
+- Impact Analysis og Sporbarhet sier nå hvilken modell for sammenhenger de bygger på (lagrede sporingslenker eller gjennomgåtte relasjoner), og at de to kan avvike.
 
 - Testoversikten viser bestått, feilet, blokkert og ikke kjørt. Tallene stemmer med de registrerte resultatene og med listene du kommer til når du klikker på dem.
 - Teknisk dashboard, Delivery Overview og Delivery Reports viser bare den valgte applikasjonen.
@@ -124,8 +143,8 @@ Samtidig sørger BirkNext for at resultater alltid hører til riktig applikasjon
 | Oppdateringsprogrammet godtar bare pakker fra Azure DevOps-pipelinen | Lokalt bygget pakke installeres ved å pakke ut og starte. |
 | Ingen egen gjenopprettingskommando | Gjenoppretting fra sikkerhetskopi gjøres av BirkNext-ansvarlig eller IT. |
 | Store lister (2 000+ rader) vises tregt | Bruk filtre for å begrense listen. |
-| BirkNext slår ikke sammen resultatene til én releasebeslutning | Manuelle og tekniske kjøringer, API-, integrasjons-, frontend- og ytelsesgjennomganger og Critical E2E har hver sine resultater. Testleder samler dem; godkjenning skjer utenfor BirkNext. |
-| Funn i gjennomgangene blir ikke automatisk til testtilfeller | Et funn i API-, integrasjons- eller frontendgjennomgang må følges opp manuelt som testtilfelle. |
+| BirkNext slår ikke sammen resultatene til én releasebeslutning | Dashboard viser hver eiers siste resultat side om side («Release evidence by owner»). Testleder vurderer dem; godkjenning skjer utenfor BirkNext. |
+| Funn blir ikke automatisk til testtilfeller | Du velger selv «Prepare test» på funnet (se «Funn blir testtilfeller» over). Bare API Quality Review har egen oppfølgingsstatus på selve funnet. For funn i frontend- og integrasjonsgjennomgangen registreres feilen på testtilfellets kjøring. |
 | Noen felles overskrifter, menyer og systeminnstillinger er på engelsk | Arbeidsflatene for manuell testing er på norsk. |
 | Søk mangler i Finn og analyser (teknisk), og planrevisjon vises ikke på siden for tekniske planer | Mindre mangler som ikke hindrer bruk. |
 
