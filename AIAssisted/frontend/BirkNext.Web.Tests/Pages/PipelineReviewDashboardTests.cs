@@ -20,7 +20,7 @@ namespace BirkNext.Web.Tests.Pages;
 public sealed class PipelineReviewDashboardTests : BunitContext
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-    private static string FixturePath(string name) => Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../Pages/Fixtures", name));
+    private static string FixturePath(string name) => Path.GetFullPath(Path.Combine(TestPaths.SourceDirectory, "Pages", "Fixtures", name));
     private static PipelineReviewResult Shop() => JsonSerializer.Deserialize<PipelineReviewResult>(File.ReadAllText(FixturePath("pipeline-review-shop.json")), Json)!;
 
     private static readonly Guid SnapshotId = Guid.Parse("5a0b0000-0000-0000-0000-000000000009");

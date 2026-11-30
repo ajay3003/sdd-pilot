@@ -238,11 +238,34 @@ public sealed class SddProjectImportRecord
     /// <summary>The tester answered "Keep it with this project" to the "looks like a different application" warning (reset when moved).</summary>
     public bool KeptWithApplication { get; set; }
     /// <summary>
+    /// V4 round 6 (2026-11-29): the import's relation to the other imports of its SOURCE LINE, recorded only from the tester's explicit choice at
+    /// import (never inferred from a name). Null = unknown — every import made before this existed — and then the workspace behaves as before.
+    /// </summary>
+    public ImportRelation? Relation { get; set; }
+    /// <summary>The source line the server recorded the import under (its application key: the chosen application for a new version, the
+    /// archive's own identity for a new application). Null when unknown.</summary>
+    public string? SourceLineKey { get; set; }
+    /// <summary>For <see cref="ImportRelation.NewVersion"/>: the earlier import of the same source line this one replaces; null when that
+    /// earlier import is not known (then nothing is replaced).</summary>
+    public string? SupersedesImportId { get; set; }
+    /// <summary>
     /// Immutable import history of this archive identity (the import id is derived from the archive hash, so importing the same bytes again reuses
     /// this record). The fields above are the mutable operational view (the latest import); every import that produced a different source
     /// snapshot is appended here and never rewritten, so an earlier snapshot keeps its provenance. Empty in workspaces saved before history existed.
     /// </summary>
     public List<SddProjectImportEvent> History { get; set; } = [];
+}
+
+/// <summary>
+/// V4 round 6: how an import relates to the other imports of its application. A «historical version» is not stored: it is an import that a newer
+/// version of the same source line replaces (<see cref="SddProjectImportRecord.SupersedesImportId"/>).
+/// </summary>
+public enum ImportRelation
+{
+    /// <summary>Replaces the earlier import of the same source line: the current view shows this version's documents, not the earlier ones.</summary>
+    NewVersion,
+    /// <summary>Supplements the application (another source line, e.g. a shared library or documentation package): shown with the other active sources.</summary>
+    Supplementary,
 }
 
 /// <summary>One import of an archive: when, which immutable Source Analysis snapshot it produced, and the archive/content identity. Append-only.</summary>

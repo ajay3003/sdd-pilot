@@ -14,7 +14,7 @@ namespace BirkNext.Web.Tests.Components;
 public sealed class SharedLoadingTests : BunitContext
 {
     private static string Css(string file) =>
-        File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "BirkNext.Web", "wwwroot", "css", file));
+        File.ReadAllText(Path.Combine(TestPaths.FrontendDirectory, "BirkNext.Web", "wwwroot", "css", file));
 
     [Fact]
     public void Thresholds_AreShared_AndHiddenUntilRevealedIsTheOnlyCssRule()

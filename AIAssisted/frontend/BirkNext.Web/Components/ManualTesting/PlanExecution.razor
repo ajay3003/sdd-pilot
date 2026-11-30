@@ -120,6 +120,7 @@
 @code {
     [Parameter, EditorRequired] public Guid PlanId { get; set; }
     [Parameter] public ITestPlanSuggestionsApiService? Api { get; set; }
+    [Inject] private IServiceProvider Services { get; set; } = default!;
     [Parameter] public bool CanWrite { get; set; }
 
     private PlanExecutionView? _view;
@@ -170,7 +171,9 @@
         _busy = true; _saveError = null;
         try
         {
-            var (view, error) = await Api.RecordResultAsync(PlanId, new RecordScenarioResultRequest(o.Key, status, _comment, _defect, o.Latest?.Id));
+            // V4 round 9: the server validates the result against the active environment's server-side binding (same application, same version).
+            var environmentId = BirkNext.Web.Services.ExecutionEnvironment.ActiveId(Services);
+            var (view, error) = await Api.RecordResultAsync(PlanId, new RecordScenarioResultRequest(o.Key, status, _comment, _defect, o.Latest?.Id, EnvironmentId: environmentId));
             if (view is null)
             {
                 _saveError = P.Friendly(error, "Resultatet kunne ikke lagres.");

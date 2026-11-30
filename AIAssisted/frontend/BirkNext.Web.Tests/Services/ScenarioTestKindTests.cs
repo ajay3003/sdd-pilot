@@ -62,6 +62,30 @@ public sealed class ScenarioTestKindTests
         act.Should().Throw<StoryGroupingEngine.GroupingRefusal>().Which.Code.Should().Be("missing-scenario");
     }
 
+    /// <summary>V4 round 5 (2026-11-29, DEF-V4-R4-04): the same scenario has another candidate id in a discovery of another selection (one document
+    /// vs the whole project). A choice stored with the scenario's source identity is found from either id; a later return to the suggestion under
+    /// the other id wins; and a choice for another identity under the same id is never applied.</summary>
+    [Fact]
+    public void A_choice_follows_its_scenario_by_source_identity_whatever_candidate_id_the_discovery_gave_it()
+    {
+        var documentScoped = Items().Select(i => i.Id == "US1-AS1" ? i with { Candidate = i.Candidate with { SourceIdentity = "tss-as1" } } : i).ToList();
+        var doc = StoryGroupingEngine.Apply(Empty, [new StoryGroupingOperation { Kind = StoryGroupingOperationKind.SetScenarioTestKind, ScenarioId = "US1-AS1",
+            SourceIdentity = "tss-as1", StoryKey = Us1.Key, TestKind = ScenarioTestKind.Both, DisplayId = "US1-AS1" }], "anna", DateTimeOffset.UtcNow, _ => true);
+        doc.TestKinds.Single().SourceIdentity.Should().Be("tss-as1", "the choice is stored with its identity");
+
+        // The project-wide discovery names the same scenario «project-AS1».
+        var projectWide = documentScoped.Select(i => i.Id == "US1-AS1" ? i with { Candidate = i.Candidate with { CandidateId = "project-AS1" } } : i).ToList();
+        var shown = S.WithTestKinds(projectWide, StoryGroupingEngine.TestKindDecisions(doc), Spec, StoryGroupingEngine.TestKindDecisionsByIdentity(doc));
+        shown.Single(i => i.Id == "project-AS1").Should().Match<S.Item>(i => i.KindDecided && i.Relevance == S.Relevance.Both, "found by identity under the other id");
+
+        var reset = StoryGroupingEngine.Apply(doc, [new StoryGroupingOperation { Kind = StoryGroupingOperationKind.SetScenarioTestKind, ScenarioId = "project-AS1",
+            SourceIdentity = "tss-as1", StoryKey = Us1.Key, TestKind = null, DisplayId = "US1-AS1" }], "anna", DateTimeOffset.UtcNow, _ => true);
+        S.WithTestKinds(documentScoped, StoryGroupingEngine.TestKindDecisions(reset), Spec, StoryGroupingEngine.TestKindDecisionsByIdentity(reset))
+            .Single(i => i.Id == "US1-AS1").KindDecided.Should().BeFalse("the later return to the suggestion (other id) wins; the older choice is not revived");
+
+        StoryGroupingEngine.TestKindDecision(doc, "US1-AS1", "tss-someone-else").Should().BeNull("a choice under the same id for another identity is not this scenario's");
+    }
+
     [Fact]
     public void Decisions_apply_to_the_specifications_scenarios_only_and_keep_the_suggestion_beside_them()
     {

@@ -624,7 +624,7 @@ public sealed class EventHubRuntimeEvidenceIqrTests
     [Fact]
     public void EventHubRuntimeEvidence_HasNoSendReceiveProcessorOrWritePath()
     {
-        var root = AppContext.BaseDirectory;
+        var root = BirkNext.Api.Tests.Infrastructure.SourceTree.Ai("backend"); // V4 R2: the source tree, whatever the build output path
         while (!Directory.Exists(Path.Combine(root, "BirkNext.Api"))) root = Path.GetDirectoryName(root)!;
         var integrations = Path.Combine(root, "BirkNext.Api", "Services", "Integrations");
         var files = Directory.GetFiles(Path.Combine(integrations, "EventHub"), "*.cs").Append(Path.Combine(integrations, "AzureIntegrationEvidence.cs"))

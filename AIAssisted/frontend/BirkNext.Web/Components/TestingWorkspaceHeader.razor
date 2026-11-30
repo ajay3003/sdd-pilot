@@ -36,6 +36,27 @@
                 before running technical or integration tests.
             </p>
         }
+        @if (VersionConflict is { } version)
+        {
+            @* V4 round 8 (DEF-V4-R6-02): the chosen source version decides what is shown; the environment decides where tests run. Never silent. *@
+            @if (version.SelectionShown)
+            {
+                <p class="mt-note mt-note-warn" role="alert" data-testid="twh-version-conflict" data-shown-import="@version.ShownImportId" data-environment-import="@version.EnvironmentImportId">
+                    Du ser versjonen du valgte: <strong>@version.ShownVersion</strong>. Testmiljøet <strong>@version.EnvironmentName</strong> er knyttet til en annen
+                    versjon: <strong>@version.EnvironmentVersion</strong>. Tester kan ikke kjøres i dette miljøet før versjonene stemmer —
+                    <a href="project-import" data-testid="twh-version-conflict-import">vis miljøets versjon</a> eller
+                    <a href="admin/system-settings?section=target-environments" data-testid="twh-version-conflict-environment">knytt miljøet til den valgte versjonen</a>.
+                </p>
+            }
+            else
+            {
+                <p class="mt-note mt-note-warn" role="status" data-testid="twh-version-unknown" data-shown-import="@version.ShownImportId" data-chosen-import="@version.ChosenImportId">
+                    Du valgte <strong>@version.ChosenVersion</strong>, men BirkNext vet ikke om den er en ny versjon eller en tilleggskilde. Derfor vises versjonen
+                    testmiljøet <strong>@version.EnvironmentName</strong> er knyttet til: <strong>@version.ShownVersion</strong>.
+                    Importer pakken som «Ny versjon» for å kunne vise den i stedet.
+                </p>
+            }
+        }
     }
 </header>
 
@@ -57,6 +78,9 @@
     /// <summary>The active Target Environment is bound to another application than the chosen one (see IArtifactExplorerContext).</summary>
     private BirkNext.Web.Services.Explorers.EnvironmentBindingElsewhere? BoundElsewhere =>
         (HeaderServices.GetService(typeof(BirkNext.Web.Services.Explorers.IArtifactExplorerContext)) as BirkNext.Web.Services.Explorers.IArtifactExplorerContext)?.EnvironmentBoundElsewhere;
+    /// <summary>The shown source version and the active environment's version differ (V4 round 8; see IArtifactExplorerContext).</summary>
+    private BirkNext.Web.Services.Explorers.EnvironmentVersionConflict? VersionConflict =>
+        (HeaderServices.GetService(typeof(BirkNext.Web.Services.Explorers.IArtifactExplorerContext)) as BirkNext.Web.Services.Explorers.IArtifactExplorerContext)?.EnvironmentVersionConflict;
     private bool HasSelector => HeaderServices.GetService(typeof(BirkNext.Web.Services.ProjectImport.ProjectSelection)) is not null;
     /// <summary>Extra context after the project (source snapshot, plan), shown as plain text.</summary>
     [Parameter] public string? Context { get; set; }

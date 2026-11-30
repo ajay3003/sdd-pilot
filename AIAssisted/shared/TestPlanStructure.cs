@@ -159,13 +159,41 @@ public static class PlanStructure
         return parts.Length >= 3 && parts[1].Equals("specs", StringComparison.OrdinalIgnoreCase) ? parts[0] : "Prosjektnivå";
     }
 
+    /// <summary>
+    /// The module a scenario is defined in — the ONE rule for Finn og forstå's «Modul» grouping, a new plan's «Modul» suites and «Legg til
+    /// scenarioer»'s module filter (2026-11-30, E2E ownership review): its user story's specification, else a module test specification's
+    /// document module, else the specification file its own evidence names (a requirement without an acceptance scenario, or an acceptance
+    /// scenario outside a user story, has no story but is still defined in «SkoleService/specs/…»). Null when no specification defines it — a
+    /// guide scenario, a test-pack journey or a contract operation belongs to the application, and its area or journey name is never a module.
+    /// </summary>
+    public static string? ModuleOf(DiscoveredScenario s)
+    {
+        if (s.Story?.SpecificationPath is { Length: > 0 } spec) return ModuleOf(spec);
+        if (s.CapabilityId == "test-specification") return s.Area is { Length: > 0 } docModule ? docModule : null;
+        if (s.CapabilityId != "specification") return null;
+        return s.Evidence.Where(e => e.Kind is "specification" or "requirement").Select(e => e.Reference.Split('#')[0])
+            .FirstOrDefault(p => p.EndsWith(".md", StringComparison.OrdinalIgnoreCase)) is { } file ? ModuleOf(file) : null;
+    }
+
+    /// <summary>PD-7 (2026-11-30): the group of an end-to-end flow through several systems (a guide or test-pack journey that is a confirmed or
+    /// candidate E2E flow). It belongs to the application, not to one module — never «Uten modul», which reads as missing data.</summary>
+    public const string ApplicationLevel = "Applikasjonsnivå (på tvers av moduler)";
+
+    /// <summary>A guide or integration journey that is an end-to-end flow (confirmed or candidate) — application level by nature.</summary>
+    public static bool IsApplicationFlow(DiscoveredScenario s) =>
+        s.CapabilityId is "system-guide" or "integration-journeys" && E2ERules.Assess(s).IsE2E;
+
+    /// <summary>The «Modul» group a scenario is shown and planned under: its module, else <see cref="ApplicationLevel"/> for an application flow,
+    /// else none («Uten modul»).</summary>
+    public static string? ModuleGroupOf(DiscoveredScenario s) => ModuleOf(s) ?? (IsApplicationFlow(s) ? ApplicationLevel : null);
+
     /// <summary>What the structure reads about one scenario (the same for the browser's preview and the server's creation).</summary>
     /// <remarks>AC-level classification (2026-11-26): the type is the acceptance scenario's OWN classification — a reviewer's decision for this
     /// scenario when given (<paramref name="decision"/>, server) or already resolved (<paramref name="resolvedType"/>, the browser's overview),
     /// else the proposal from the scenario's own text. Never the story's: a story is context, not a classification unit.</remarks>
     public static PlanStructureFacts FactsOf(string caseId, DiscoveredScenario s, string? fallbackArea = null, ScenarioTypeDecision? decision = null, ScenarioRequirementType? resolvedType = null) =>
         new(caseId, TestLevelClassifier.Of(s.Type).Level, string.IsNullOrWhiteSpace(s.Area) ? fallbackArea : s.Area,
-            s.Story?.SpecificationPath is { Length: > 0 } spec ? ModuleOf(spec) : s.CapabilityId == "test-specification" && s.Area is { Length: > 0 } docModule ? docModule : null,
+            ModuleGroupOf(s),
             s.Story is { } story ? $"{story.StoryId} {story.Title}".Trim() : null,
             ScenarioTypeClassifier.IsClassifiable(s) ? resolvedType ?? ScenarioTypeClassifier.Classify(s, decision).Type : null);
 

@@ -1,0 +1,244 @@
+{
+  "version": 1,
+  "purpose": "Testoversikt data-testid census. Adding a stable UI hook requires updating this registry and the applicable interaction tests.",
+  "guardedSources": [
+    {
+      "path": "AIAssisted/frontend/BirkNext.Web/Pages/ManualTesting.razor",
+      "testIds": ["mt", "mt-error", "mt-new-plan", "mt-new-plan-cancel", "mt-new-plan-create", "mt-new-plan-done", "mt-new-plan-e2e-candidates", "mt-new-plan-empty", "mt-new-plan-error", "mt-new-plan-form", "mt-new-plan-from-template", "mt-new-plan-methods", "mt-new-plan-name", "mt-new-plan-open", "mt-new-plan-preview", "mt-new-plan-scenario-only", "mt-new-plan-scenario-only-label", "mt-new-plan-selection", "mt-new-plan-structure", "mt-new-plan-structure-grouping", "mt-new-plan-suggested", "mt-new-plan-suggested-structure", "mt-new-plan-suite", "mt-new-plan-template", "mt-new-plan-template-note", "mt-new-plan-template-preview", "mt-new-plan-template-suite", "mt-new-plan-why", "mt-no-project", "mt-no-project-link", "mt-plan-actions", "mt-retry", "mt-transfer", "mt-transfer-close", "mt-transfer-error", "mt-transfer-panel", "mt-transfer-plan", "mto-action-empty", "mto-attention-open", "mto-band", "mto-bar", "mto-bar-empty", "mto-bar-open", "mto-custom", "mto-custom-cancel", "mto-custom-catalog", "mto-custom-group", "mto-custom-leave", "mto-custom-leave-discard", "mto-custom-leave-save", "mto-custom-leave-stay", "mto-custom-reset", "mto-custom-reset-confirm", "mto-custom-reset-yes", "mto-custom-save", "mto-custom-state", "mto-custom-tile", "mto-custom-tile-add", "mto-custom-tile-edit", "mto-custom-tile-remove", "mto-custom-widget", "mto-customize", "mto-drill", "mto-drill-case", "mto-drill-close", "mto-drill-count", "mto-drill-empty", "mto-drill-error", "mto-drill-group", "mto-drill-narrow", "mto-drill-open", "mto-drill-plan", "mto-drill-row", "mto-drill-scenario", "mto-drill-story", "mto-e2e", "mto-e2e-figure", "mto-e2e-not-computed", "mto-e2e-open", "mto-error", "mto-follow-count", "mto-follow-module", "mto-follow-n", "mto-follow-next", "mto-follow-none", "mto-follow-page-status", "mto-follow-prev", "mto-follow-reset", "mto-follow-search", "mto-follow-spec", "mto-follow-toggle", "mto-follow-why", "mto-history-unavailable", "mto-kpi", "mto-kpis", "mto-kpis-secondary", "mto-meter", "mto-module-overview-empty", "mto-outside-modules", "mto-plan-card", "mto-plan-exec", "mto-plan-exec-h", "mto-plan-no-exec", "mto-plan-open", "mto-plan-open-items", "mto-plan-open-more", "mto-plan-prep", "mto-plan-structure", "mto-readiness", "mto-readiness-count", "mto-readiness-none", "mto-readiness-open", "mto-retry", "mto-row", "mto-row-approved", "mto-row-cases", "mto-row-covered", "mto-row-details", "mto-row-followup", "mto-row-open", "mto-row-requirements", "mto-row-scenarios", "mto-row-share", "mto-row-why", "mto-scope-error", "mto-scope-invalid", "mto-scope-retry", "mto-show-all", "mto-slot-down", "mto-slot-hide", "mto-slot-tools", "mto-slot-up", "mto-sort", "mto-source", "mto-source-stale", "mto-source-text", "mto-tile", "mto-tile-breakdown", "mto-tile-count", "mto-tile-error", "mto-tile-explain", "mto-tile-metric", "mto-tile-notice", "mto-tile-open", "mto-tile-title", "mto-toolbar", "mto-widget"]
+    },
+    {
+      "path": "AIAssisted/frontend/BirkNext.Web/Components/SpecificationScopePicker.razor",
+      "testIds": ["ssp", "ssp-actions", "ssp-changed", "ssp-choose", "ssp-current", "ssp-discover", "ssp-feature", "ssp-module", "ssp-open-explorer", "ssp-refused", "ssp-save-warning", "ssp-saving", "ssp-specification"]
+    }
+  ],
+  "controls": [
+    {
+      "controlId": "ssp-module",
+      "component": "SpecificationScopePicker",
+      "type": "select",
+      "behavior": "Velg modul eller rydd modul og alle underordnede valg.",
+      "applicableScopes": ["S01", "S02", "S03", "S04", "S09", "S10", "S11"],
+      "destinationOrTransition": "Oppdater valgt modul i delt artefaktkontekst; ved tømming gå til prosjektomfang.",
+      "requiredParameters": ["application", "moduleIdentity"],
+      "automatedTestIds": ["SpecificationScopePickerTests", "Dropdown_selection_alone_scopes_every_dashboard_section_and_clear_restores_project_population", "B02_project_and_module", "B09_clear_module_restores_the_project", "B13_rapid_scope_changes_settle_on_the_last_choice"]
+    },
+    {
+      "controlId": "ssp-feature",
+      "component": "SpecificationScopePicker",
+      "type": "select",
+      "behavior": "Velg spesifikasjonspakke eller rydd pakken og dokumentvalget.",
+      "applicableScopes": ["S01", "S02", "S03", "S04", "S09"],
+      "destinationOrTransition": "Oppdater pakke innenfor valgt modul.",
+      "requiredParameters": ["application", "moduleIdentity", "specificationPackIdentity"],
+      "automatedTestIds": ["SpecificationScopePickerTests", "MultipleDocumentsPerFeatureTests", "B03_project_module_and_specification", "B10_clear_specification_keeps_the_module"]
+    },
+    {
+      "controlId": "ssp-specification",
+      "component": "SpecificationScopePicker",
+      "type": "select",
+      "behavior": "Velg eksakt kildedokument eller rydd dokumentvalget.",
+      "applicableScopes": ["S01", "S02", "S03", "S04", "S06", "S07", "S08", "S09", "S10"],
+      "destinationOrTransition": "Oppdater dokumentidentitet innenfor valgt applikasjon, modul og pakke.",
+      "requiredParameters": ["application", "sourceRegistration", "baseline", "documentIdentity"],
+      "automatedTestIds": ["SpecificationScopePickerTests", "MultipleDocumentsPerFeatureTests", "Dropdown_selection_alone_scopes_every_dashboard_section_and_clear_restores_project_population", "B04_full_hierarchy_with_document", "B11_clear_document_keeps_module_and_specification"]
+    },
+    {
+      "controlId": "mto-kpi",
+      "component": "ManualTestingOverview",
+      "type": "link",
+      "behavior": "Åpne populationen som tilsvarer KPI-flisens viste måltall.",
+      "applicableScopes": ["S01", "S02", "S03", "S04", "S09", "S10", "S12"],
+      "destinationOrTransition": "Naviger til scenario- eller testplanvisning med scope og måltallsfilter.",
+      "requiredParameters": ["application", "scope", "metric", "sourceBaseline"],
+      "automatedTestIds": ["Every_bar_and_follow_up_line_opens_exactly_as_many_records_as_it_shows", "ManualTestingWorkspaceTests", "B17_KPI_tile_and_scenario_KPI_navigation", "B23_back_and_forward_keep_the_scope", "B16_test_plan_figure_and_cards_open_their_plans"]
+    },
+    {
+      "controlId": "mto-attention-open",
+      "component": "ManualTestingOverview",
+      "type": "button",
+      "behavior": "«Viktig å følge opp»: P1 uten testtilfeller åpner Finn og forstå med de tellede scenarioidentitetene + prioritet P1; P1-testtilfeller som venter på godkjenning, ikke er klare eller må gjennomgås etter kildeendring åpner Planlegg og klargjør med nøyaktig de tellede (plan, testtilfelle).",
+      "applicableScopes": ["S01", "S02", "S03", "S04", "S07", "S08", "S09", "S10", "S11", "S12", "S13", "S14"],
+      "destinationOrTransition": "data-destination=discover: manual-testing/discover, filter Identities (+Priority=P1). data-destination=plan: manual-testing/plan?draft=<første plan>, sessionStorage mtp-cases.<prosjekt> = CaseSelection(plan, testtilfelle); andre planer navngis i banneret. Scope uendret.",
+      "requiredParameters": ["application", "scope", "followUpKey", "identities | (planId, caseId)"],
+      "automatedTestIds": ["B24_duplicate_display_ids_stay_separate", "CASE_01_P1_awaiting_approval_project", "CASE_02_P1_not_ready_project_and_reload_back", "CASE_04_module_scope_narrows_case_follow_ups", "CASE_05_specification_and_document_scope", "CASE_06_cases_of_another_application_never_appear", "P1_SCOPE_01_project_only", "P1_SCOPE_02_module", "P1_SCOPE_03_specification", "P1_SCOPE_04_document", "P1_SCOPE_05_06_07_clearing_restores_the_wider_population", "P1_SCOPE_08_switching_applications", "P1_SCOPE_10_duplicate_display_ids_in_different_documents", "P1_SCOPE_12_back_forward_and_reload_keep_scope_and_filter", "P1_SCOPE_13_zero_matching_scenarios", "P1_SCOPE_14_scope_changed_while_a_request_is_pending", "P1_SCOPE_15_no_inline_P1_or_readiness_list_remains", "UX107_the_P1_follow_up_opens_Finn_og_forsta_with_exactly_the_counted_scenarios_and_no_inline_list", "V12_a_handed_over_case_selection_shows_exactly_its_cases_names_other_plans_and_can_be_cleared", "V12_a_selected_case_that_left_the_plan_is_counted_as_missing_never_replaced", "V12_case_follow_ups_open_Planlegg_og_klargjor_with_exactly_the_counted_cases"]
+    },
+    {
+      "controlId": "mto-sort",
+      "component": "ManualTestingOverview.ModuleTable",
+      "type": "button",
+      "behavior": "Sorter tabellrader stabilt etter valgt kolonne.",
+      "applicableScopes": ["S01", "S02", "S03", "S04", "S09", "S10", "S12"],
+      "destinationOrTransition": "Samme tabellpopulasjon med ny sortering.",
+      "requiredParameters": ["scope", "column", "direction"],
+      "automatedTestIds": ["ManualTestingWorkspaceTests", "B18_table_links_and_sorting"]
+    },
+    {
+      "controlId": "mto-row-open",
+      "component": "ManualTestingOverview.ModuleTable",
+      "type": "button",
+      "behavior": "Åpne valgt modul-/gruppepopulasjon i Finn og forstå.",
+      "applicableScopes": ["S01", "S09", "S10"],
+      "destinationOrTransition": "Naviger til Discover med valgt modulidentitet.",
+      "requiredParameters": ["application", "moduleIdentity", "sourceBaseline"],
+      "automatedTestIds": ["ManualTestingWorkspaceTests", "B18_table_links_and_sorting"]
+    },
+    {
+      "controlId": "mto-follow-prev",
+      "component": "ManualTestingOverview.FollowUp",
+      "type": "button",
+      "behavior": "Vis forrige side i filtrert gruppeliste.",
+      "applicableScopes": ["S01", "S02", "S03", "S04", "S09", "S10"],
+      "destinationOrTransition": "Oppdater gruppeside uten å endre valgt foreldrescope.",
+      "requiredParameters": ["scope", "filters", "sort", "page"],
+      "automatedTestIds": ["ManualTestingWorkspaceTests", "B20_pagination_and_show_more"]
+    },
+    {
+      "controlId": "mto-follow-next",
+      "component": "ManualTestingOverview.FollowUp",
+      "type": "button",
+      "behavior": "Vis neste side i filtrert gruppeliste.",
+      "applicableScopes": ["S01", "S02", "S03", "S04", "S09", "S10"],
+      "destinationOrTransition": "Oppdater gruppeside uten å endre valgt foreldrescope.",
+      "requiredParameters": ["scope", "filters", "sort", "page"],
+      "automatedTestIds": ["ManualTestingWorkspaceTests", "B20_pagination_and_show_more"]
+    },
+    {
+      "controlId": "mto-readiness-open",
+      "component": "ManualTestingOverview.Readiness",
+      "type": "button",
+      "behavior": "«Start vurdering»/neste steg åpner Finn og forstå (klargjøringspanelet per scenario) med nøyaktig scenarioene i klargjøringsstatusen.",
+      "applicableScopes": ["S01", "S02", "S03", "S04", "S07", "S08", "S09", "S10", "S11", "S12", "S13", "S14"],
+      "destinationOrTransition": "Naviger til manual-testing/discover; filter Identities = scenarioene i statusen; scope uendret.",
+      "requiredParameters": ["application", "scope", "identities", "readinessKey"],
+      "automatedTestIds": ["UX109_readiness_cards_name_each_state_and_open_exactly_that_population_in_Finn_og_forsta", "READY_01_start_assessment_opens_exactly_the_review_needed_scenarios"]
+    },
+    {
+      "controlId": "mto-bar-open",
+      "component": "ManualTestingOverview.Chart",
+      "type": "button",
+      "behavior": "Diagramsøyler (prioritet, manglende dekning m.fl.) åpner en kompakt liste ved diagrammet med nøyaktig søylens scenarioer. Rader i «Testbarhet og blokkeringer» og «Kildeendringer» (data-destination=plan) åpner Planlegg og klargjør med nøyaktig radens testtilfeller.",
+      "applicableScopes": ["S01", "S02", "S03", "S04", "S09", "S10", "S12"],
+      "destinationOrTransition": "Diagram: inline liste (mto-drill). Blokkering/kilde: manual-testing/plan?draft=<plan> med CaseSelection; scope uendret.",
+      "requiredParameters": ["application", "scope", "chartId", "barKey", "sourceBaseline"],
+      "automatedTestIds": ["A_case_bar_opens_its_test_plan_with_exactly_its_cases", "B12_application_switching_replaces_every_figure", "B19_chart_bars_open_exactly_their_records", "B24_duplicate_display_ids_stay_separate", "CASE_03_blockers_hindrance_and_clarification", "Every_bar_and_follow_up_line_opens_exactly_as_many_records_as_it_shows", "V12_a_handed_over_case_selection_shows_exactly_its_cases_names_other_plans_and_can_be_cleared", "V12_a_selected_case_that_left_the_plan_is_counted_as_missing_never_replaced", "V12_blocker_and_source_change_lines_hand_over_their_exact_cases"]
+    },
+    {
+      "controlId": "mto-tile-open",
+      "component": "ManualTestingOverview.Tile",
+      "type": "button",
+      "behavior": "En KPI-flis åpner Finn og forstå med nøyaktig scenarioene den teller; tom flis åpner ingenting og sier det.",
+      "destinationOrTransition": "Naviger til manual-testing/discover; filter Identities = flisens populasjon; scope uendret.",
+      "applicableScopes": ["S01", "S02", "S03", "S04", "S07", "S08", "S09", "S10", "S11", "S12", "S13", "S14"],
+      "requiredParameters": ["application", "scope", "tileId", "identities"],
+      "automatedTestIds": ["T03_the_normal_view_has_no_tile_menus_and_the_default_tile_shows_its_count_and_meaning", "B17_KPI_tile_and_scenario_KPI_navigation"]
+    },
+    {
+      "controlId": "mto-e2e-open",
+      "component": "ManualTesting",
+      "type": "button",
+      "behavior": "Manuell E2E (V2 2026-11-28): et tall åpner nøyaktig sine poster — flyter i Finn og forstå (identiteter), testtilfeller i Planlegg og klargjør (plan/case-ID).",
+      "applicableScopes": ["S01", "S02", "S03", "S04"],
+      "destinationOrTransition": "Flyter: manual-testing/discover med identitetsfilter. Testtilfeller: manual-testing/plan med eksakt utvalg.",
+      "requiredParameters": ["application", "scope", "figureKey"],
+      "automatedTestIds": ["Manual_E2E_figures_count_only_manual_or_both_flows_and_their_manual_cases"]
+    }
+  ],
+  "notes": [
+    "The guard compares the exact stable-ID sets, rejects duplicates in the registry, and validates required behavior-contract fields.",
+    "V12 2026-11-27: every follow-up figure opens its work view with the exact counted population (scenarios -> Finn og forstå, cases -> Planlegg og klargjør); chart bars keep a compact list next to the chart.",
+    "controlScopeCoverage maps control x scope to the automated tests that verify exact identities; an empty list is a known missing pair reported in the Norwegian report."
+  ],
+  "controlScopeCoverage": {
+    "ssp-module": {
+      "S01": ["B01_project_only"],
+      "S02": ["B02_project_and_module", "B09_clear_module_restores_the_project"],
+      "S09": ["B07_project_level_source"],
+      "S11": ["B12_application_switching_replaces_every_figure"],
+      "S13": ["B13_rapid_scope_changes_settle_on_the_last_choice", "P1_SCOPE_14_scope_changed_while_a_request_is_pending"]
+    },
+    "ssp-feature": {
+      "S03": ["B03_project_module_and_specification", "B10_clear_specification_keeps_the_module"],
+      "S05": ["B05_B06_specification_or_document_without_module_is_not_offered"],
+      "S14": ["STALE_01_a_newer_import_is_announced_and_a_stale_selection_never_widens"]
+    },
+    "ssp-specification": {
+      "S04": ["B04_full_hierarchy_with_document", "B11_clear_document_keeps_module_and_specification"],
+      "S06": ["B05_B06_specification_or_document_without_module_is_not_offered"]
+    },
+    "mto-attention-open (p1-uncovered)": {
+      "S01": ["P1_SCOPE_01_project_only", "B14_P1_follow_up_opens_Finn_og_forsta_with_the_project_population"],
+      "S02": ["P1_SCOPE_02_module", "P1_SCOPE_10_duplicate_display_ids_in_different_documents"],
+      "S03": ["P1_SCOPE_03_specification"],
+      "S04": ["P1_SCOPE_04_document"],
+      "S09": [],
+      "S10": ["B08_unassigned_source"],
+      "S11": ["P1_SCOPE_08_switching_applications"],
+      "S12": ["P1_SCOPE_13_zero_matching_scenarios"],
+      "S14": []
+    },
+    "mto-attention-open (p1-approval)": {
+      "S01": ["CASE_01_P1_awaiting_approval_project", "B24_duplicate_display_ids_stay_separate"],
+      "S02": ["CASE_04_module_scope_narrows_case_follow_ups"],
+      "S03": [],
+      "S04": ["CASE_05_specification_and_document_scope"],
+      "S11": ["CASE_06_cases_of_another_application_never_appear"],
+      "S14": []
+    },
+    "mto-attention-open (p1-ready)": {
+      "S01": ["CASE_02_P1_not_ready_project_and_reload_back"],
+      "S02": ["CASE_04_module_scope_narrows_case_follow_ups"],
+      "S03": [],
+      "S04": []
+    },
+    "mto-attention-open (p1-source)": {
+      "S01": ["STALE_02_DEF_V12_01_plans_and_cases_follow_the_application_to_its_new_version_with_exact_identities"],
+      "S14": ["STALE_02_DEF_V12_01_plans_and_cases_follow_the_application_to_its_new_version_with_exact_identities"]
+    },
+    "mto-bar-open (chart.blockers)": {
+      "S01": ["CASE_03_blockers_hindrance_and_clarification"],
+      "S02": [],
+      "S03": [],
+      "S04": []
+    },
+    "mto-bar-open (chart.sourceChanges)": {
+      "S01": ["STALE_02_DEF_V12_01_plans_and_cases_follow_the_application_to_its_new_version_with_exact_identities"],
+      "S14": ["STALE_02_DEF_V12_01_plans_and_cases_follow_the_application_to_its_new_version_with_exact_identities"]
+    },
+    "mto-bar-open (chart.priority / chart.coverageGaps)": {
+      "S01": ["B19_chart_bars_open_exactly_their_records", "B20_pagination_and_show_more", "B24_duplicate_display_ids_stay_separate"],
+      "S02": ["B21_empty_results"],
+      "S03": ["B15_exact_scenario_opens_that_scenario"],
+      "S11": ["B12_application_switching_replaces_every_figure"]
+    },
+    "mto-readiness-open": {
+      "S01": ["READY_01_start_assessment_opens_exactly_the_review_needed_scenarios"],
+      "S02": ["READY_01_start_assessment_opens_exactly_the_review_needed_scenarios"],
+      "S03": ["READY_01_start_assessment_opens_exactly_the_review_needed_scenarios"],
+      "S04": []
+    },
+    "mto-tile-open": {
+      "S01": ["B17_KPI_tile_and_scenario_KPI_navigation"]
+    },
+    "mto-kpi (metric.scenarios / metric.testPlans)": {
+      "S01": ["B16_test_plan_figure_and_cards_open_their_plans"],
+      "S02": ["B17_KPI_tile_and_scenario_KPI_navigation", "B23_back_and_forward_keep_the_scope"]
+    },
+    "mto-sort / mto-row-open": {
+      "S01": ["B18_table_links_and_sorting"]
+    },
+    "mto-follow-prev / mto-follow-next / mto-follow-more": {
+      "S01": ["B20_pagination_and_show_more"]
+    },
+    "mtp-overview-selection": {
+      "S01": ["CASE_01_P1_awaiting_approval_project", "CASE_02_P1_not_ready_project_and_reload_back"],
+      "S02": ["CASE_04_module_scope_narrows_case_follow_ups"],
+      "S04": ["CASE_05_specification_and_document_scope"]
+    },
+    "mto-e2e-open": {
+      "S01": ["Manual_E2E_figures_count_only_manual_or_both_flows_and_their_manual_cases"],
+      "S02": [],
+      "S03": [],
+      "S04": []
+    }
+  }
+}

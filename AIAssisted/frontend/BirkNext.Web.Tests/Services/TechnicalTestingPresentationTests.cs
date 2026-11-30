@@ -30,11 +30,12 @@ public sealed class TechnicalTestingPresentationTests
     public void Stages_are_the_three_technical_stages_with_existing_routes()
     {
         T.Stages.Select(s => (s.Id, s.Title, s.Route)).Should().Equal(
-            ("assess", "Discover & assess", "technical-testing/assess"),
-            ("configure", "Configure & prepare", "technical-testing/configure"),
-            ("verify", "Verify & investigate", "technical-testing/verify"));
-        T.Areas.Select(T.Title).Should().Equal("Frontend & UI", "APIs & contracts", "Integrations", "Performance", "Critical E2E");
-        T.Areas.Select(T.ReviewId).Should().Equal("frontend-quality-review", "api-quality-review", "integration-quality-review", "performance-test-review", "critical-e2e-regression");
+            ("assess", "Finn og analyser", "technical-testing/assess"),
+            ("configure", "Planlegg og klargjør", "technical-testing/configure"),
+            ("verify", "Verifiser og undersøk", "technical-testing/verify"));
+        // Product decision 2026-11-30: Critical E2E Regression is a specialist module (All Modules), not a Technical Testing area.
+        T.Areas.Select(T.Title).Should().Equal("Frontend & UI", "APIs & contracts", "Integrations", "Performance");
+        T.Areas.Select(T.ReviewId).Should().Equal("frontend-quality-review", "api-quality-review", "integration-quality-review", "performance-test-review");
     }
 
     [Theory]
@@ -147,7 +148,7 @@ public sealed class TechnicalTestingPresentationTests
         var steps = T.Steps(Facts(Area(TechnicalArea.Api, ApplicabilityStatus.Applicable), Area(TechnicalArea.Frontend, ApplicabilityStatus.NotApplicable)));
         steps.Select(s => s.Href).Should().Equal(T.AssessRoute, T.ConfigureRoute, T.VerifyRoute);
         steps.Should().OnlyContain(s => s.DisabledReason == null);
-        steps[0].StatusLabel.Should().Be("1 of 5 areas in scope");
+        steps[0].StatusLabel.Should().Be("1 of 4 areas in scope");
         steps[2].State.Should().Be(GuidedStepState.Current, "an applicable area has no run and nothing needs configuration");
         steps[2].StatusLabel.Should().Be("Nothing run yet");
     }
@@ -161,7 +162,7 @@ public sealed class TechnicalTestingPresentationTests
                     "an area links to its specialist modules (and integrations to the Integration Testing flow), never back to a stage");
         T.Links(TechnicalArea.Frontend, "verify").Should().Contain(("Frontend Quality Review", "frontend-quality-review"));
         T.Links(TechnicalArea.Integration, "assess").Should().Contain(("Integration Testing", "technical-testing/integrations?stage=discover"));
-        T.FromSlug("e2e").Should().Be(TechnicalArea.CriticalE2E);
+        T.FromSlug("e2e").Should().BeNull("Critical E2E is not a Technical Testing area since 2026-11-30; the stage page says so and links the module");
         T.FromSlug("nope").Should().BeNull();
     }
 

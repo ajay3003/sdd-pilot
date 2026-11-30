@@ -169,7 +169,7 @@
     }
 
     private static string? Blank(object? v) => v?.ToString() is { Length: > 0 } s ? s : null;
-    private static string? Module(DiscoveredScenario c) => c.Story?.SpecificationPath is { Length: > 0 } spec ? PlanStructure.ModuleOf(spec) : c.Area;
+    private static string? Module(DiscoveredScenario c) => ScenarioSearchFilter.ModuleOf(c);
     private static string? Priority(DiscoveredScenario c) => c.Story?.Priority?.Trim().ToUpperInvariant() is { Length: 2 } p && p[0] == 'P' && char.IsDigit(p[1]) ? p : null;
     private static string Identity(DiscoveredScenario c) => c.Story is { } st ? $"{st.StoryId}{(c.NumberInStory is { } n ? $" · AC {n}" : "")}" : "Uten brukerhistorie";
 

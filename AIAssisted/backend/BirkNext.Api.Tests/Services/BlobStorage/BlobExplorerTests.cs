@@ -68,7 +68,7 @@ public sealed class BlobExplorerTests : IDisposable
 
     private static string FixtureDir()
     {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        var dir = new DirectoryInfo(BirkNext.Api.Tests.Infrastructure.SourceTree.SearchStart);
         while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "shared"))) dir = dir.Parent;
         return Path.Combine(dir!.FullName, "backend", "BirkNext.Api.Tests", "Services", "Parquet", "Fixtures");
     }

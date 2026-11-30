@@ -36,18 +36,73 @@ public static class TestScenarioDiscoveryEngine
     /// 2026-11-27: 10,000 → 2,000. Server search (with the page's own scenario filters) and <see cref="Pick"/> reach everything beyond it, so the
     /// first load no longer pays for a population nobody scrolls through (10,000 synthetic scenarios were 15.7 MB on the wire).
     /// </summary>
-    public const int MaxCandidates = 2000;
+    public const int MaxCandidates = BirkNext.Web.Services.ScenarioBrowserPresentation.WindowSize;
 
     /// <summary>The order the window is cut in: source priority (specification and documented tests first), stable within a source — the same order
     /// for <see cref="Window"/> and <see cref="Search"/>, so "beyond the window" means the same candidates for both.</summary>
     private static IEnumerable<DiscoveredScenario> WindowOrder(ScenarioDiscoveryResult result) => result.Candidates.OrderBy(c => CapPriority(c.CapabilityId));
+
+    public const string TechnicalPopulationRule = "technical-population-v1";
+
+    /// <summary>
+    /// Technical Testing V3 (DEF-V3-01, 2026-11-28) — the COMPLETE technical population of a stored discovery, never a window. Found on the real
+    /// M2LB import: the 2,000-candidate window (specification first) sent 196 of 457 contract operations, so Teknisk testoversikt undercounted. Any
+    /// ordering inside a fixed window still drops candidates the technical pages need (a specification scenario chosen as Teknisk/Begge, one that
+    /// needs classification), so the technical pages get a server-side FILTER instead of a cut: every stored candidate (stored order, no limit) whose
+    /// classification is technical by its source (<see cref="TestWorkClassification.TechnicalDefault"/> with no choice) OR with the project's own
+    /// choice for its source identity (<paramref name="decisionsByIdentity"/>). A candidate chosen as Manuell is still included when its source
+    /// makes it technical, so the page — which classifies again with the choices it holds — never misses one; the page decides, the server only
+    /// guarantees completeness. Only manual-by-source work without a technical choice is left out, and the result says how many (never silent).
+    /// </summary>
+    public static ScenarioDiscoveryResult TechnicalPopulation(ScenarioDiscoveryResult result, IReadOnlyDictionary<string, ScenarioTestKind> decisionsByIdentity) =>
+        Population(result, decisionsByIdentity, w => w.TechnicalDefault, TechnicalPopulationRule);
+
+    public const string ManualE2EPopulationRule = "manual-e2e-population-v1";
+
+    /// <summary>
+    /// V4 (2026-11-28) — the COMPLETE manual E2E population of a stored discovery (Testoversikt «Manuell E2E»): every candidate that is a manual
+    /// (or hybrid) end-to-end flow by its source or by the project's choice, with the same filter contract as <see cref="TechnicalPopulation"/>
+    /// (no window, stored order, exact <see cref="ScenarioDiscoveryResult.Population"/> figures). Before, the figures were computed from the
+    /// specification-first window, so on a large import E2E flows of other sources could be left out.
+    /// </summary>
+    public static ScenarioDiscoveryResult ManualE2EPopulation(ScenarioDiscoveryResult result, IReadOnlyDictionary<string, ScenarioTestKind> decisionsByIdentity) =>
+        Population(result, decisionsByIdentity, w => w.ManualDefault && w.E2E.IsE2E, ManualE2EPopulationRule);
+
+    /// <summary>A server-side population filter (never a cut): a candidate is included when <paramref name="member"/> holds for its classification
+    /// by source, or with the project's choice for its source identity (then counted in IncludedByChoice).</summary>
+    private static ScenarioDiscoveryResult Population(ScenarioDiscoveryResult result, IReadOnlyDictionary<string, ScenarioTestKind> decisionsByIdentity,
+        Func<TestWorkClassification, bool> member, string rule)
+    {
+        var byChoice = 0;
+        bool Included(DiscoveredScenario c)
+        {
+            if (member(TestWorkClassifier.Classify(c))) return true;
+            if (c.SourceIdentity is not { Length: > 0 } id || !decisionsByIdentity.TryGetValue(id, out var kind)) return false;
+            if (!member(TestWorkClassifier.Classify(c, kind))) return false;
+            byChoice++;
+            return true;
+        }
+        var included = result.Candidates.Where(Included).ToList();
+        return result with
+        {
+            Candidates = included,
+            NotKept = null, NotKeptNeedsClarification = null, NotKeptFacets = null, NotKeptByCapability = null,
+            Population = new TechnicalPopulationFilter(rule, result.Candidates.Count, included.Count, result.Candidates.Count - included.Count, byChoice),
+        };
+    }
+
+    /// <summary>The newest explicit Manuell/Teknisk/Begge choice per source identity — the same reading as the technical pages (a choice without an
+    /// identity applies to nothing).</summary>
+    public static IReadOnlyDictionary<string, ScenarioTestKind> DecisionsByIdentity(IEnumerable<OverviewMethodDecision> decisions) =>
+        decisions.Where(d => d.SourceIdentity is { Length: > 0 }).GroupBy(d => d.SourceIdentity!, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.OrderBy(d => d.At).Last().Kind, StringComparer.Ordinal);
 
     /// <summary>The result as sent to a client: at most <paramref name="max"/> candidates (the stored order, source-backed first), NotKept and a
     /// limitation naming what was not sent. The stored result itself is never cut.</summary>
     public static ScenarioDiscoveryResult Window(ScenarioDiscoveryResult result, int max = MaxCandidates)
     {
         if (result.Candidates.Count <= max) return result;
-        var ordered = WindowOrder(result);
+        var ordered = WindowOrder(result).ToList();
         var rest = ordered.Skip(max).GroupBy(c => c.CapabilityId).ToDictionary(g => g.Key, g => g.Count());
         return result with
         {
@@ -55,6 +110,7 @@ public static class TestScenarioDiscoveryEngine
             NotKept = result.Candidates.Count - max,
             NotKeptNeedsClarification = ordered.Skip(max).Count(c => c.NeedsClarification),
             NotKeptFacets = Facets(ordered.Skip(max)),
+            NotKeptByCapability = rest,
             Limitations = [.. result.Limitations, $"{result.Candidates.Count - max} of {result.Candidates.Count} candidates are not sent at once (source-backed first); "
                 + "search finds them on the server. Not sent: " + string.Join(", ", rest.OrderBy(d => CapPriority(d.Key)).Select(d => $"{d.Value} {d.Key}")) + "."],
         };
@@ -92,12 +148,17 @@ public static class TestScenarioDiscoveryEngine
             list.Any(c => c.Story is null), list.Any(c => string.IsNullOrEmpty(c.Story?.Priority)))
         {
             Modules = [.. list.Select(ScenarioSearchFilter.ModuleOf).OfType<string>().Distinct(StringComparer.Ordinal).Order(StringComparer.CurrentCultureIgnoreCase)],
+            Systems = [.. list.SelectMany(c => c.ParticipatingSystems ?? []).Distinct(StringComparer.Ordinal).Order(StringComparer.CurrentCultureIgnoreCase)],
         };
     }
 
     /// <summary>The stored candidates with these ids, in the window order (2026-11-27): a page that holds the window and is asked for a scenario
     /// beyond it (a link with <c>?scenario=</c>, a plan item, a Testoversikt selection) fetches exactly those instead of the whole population.
     /// At most 200 ids; unknown ids are simply absent.</summary>
+    /// <summary>V4 round 8: the candidates the window does not send, in the window's order (empty when the population fits).</summary>
+    public static List<DiscoveredScenario> Beyond(ScenarioDiscoveryResult result, int max = MaxCandidates) =>
+        result.Candidates.Count <= max ? [] : [.. WindowOrder(result).Skip(max)];
+
     public static List<DiscoveredScenario> Pick(ScenarioDiscoveryResult result, IEnumerable<string> ids)
     {
         var wanted = ids.Where(i => !string.IsNullOrWhiteSpace(i)).Take(200).ToHashSet(StringComparer.Ordinal);
@@ -382,6 +443,7 @@ public static class TestScenarioDiscoveryEngine
                         string.Join(" · ", new[] { e.SourceLabel, e.Class.ToString(), e.Symbol, e.TestId, e.Note }.Where(x => !string.IsNullOrWhiteSpace(x))))),
                     .. s.SourceIdentity is { Length: > 0 } derived ? new[] { new CandidateEvidenceRef(ScenarioConsolidation.DerivedFrom, derived) } : []],
                 CanonicalKey = $"guide:{revision.GuideKey}/{s.Id}",
+                ParticipatingSystems = components.Count > 1 ? [.. components.Select(id => guide.Components.FirstOrDefault(c => c.Id == id)?.Name ?? id)] : null,
                 // A scenario generated from a discovered one names it: consolidation merges the two (the guide adds its review), never offering both.
                 ScopeKeys = ["Scenario:" + BirkNext.Interpretation.CanonicalKeys.EntityKey(BirkNext.Interpretation.CanonicalEntityType.Scenario,
                     BirkNext.Interpretation.CorrelationRules.GuideScenarioIdentity(revision.GuideKey, s.Id))],
@@ -575,7 +637,7 @@ public static class TestScenarioDiscoveryEngine
                 new("message", "Message", null), new("processing", "Expected processing", null),
             ],
             Evidence = [new("journey", id, $"Declared by {j.DeclaredBy}, revision {j.Revision}")],
-            CanonicalKey = "journey:" + id, ScopeKeys = ["Journey:" + id], Engine = "Declared integration journeys",
+            CanonicalKey = "journey:" + id, ScopeKeys = ["Journey:" + id], Engine = "Declared integration journeys", ParticipatingSystems = [.. j.Components.Distinct(StringComparer.Ordinal)],
             OpenQuestions = ["The declared journey names components only: describe the trigger, the message and the expected processing."],
         }, projectKey);
     })];
@@ -606,6 +668,7 @@ public static class TestScenarioDiscoveryEngine
             ],
             Evidence = [new("journey", id, packName)],
             CanonicalKey = "journey:" + id, Engine = $"Test pack {pack.PackId} {pack.PackVersion}",
+            ParticipatingSystems = JourneySystems(j),
             Gaps = gaps,
             OpenQuestions = [.. gaps.Where(g => g.Kind != EvidenceGapKind.AssociationNeedsReview).Select(g => $"{EvidenceGaps.Label(g.Kind)}: {g.Question}")],
             SourcesChecked = [new($"Test pack {packName}", true, s.Gaps is { Count: > 0 } || s.ExpectedOutcome is not null
@@ -613,6 +676,14 @@ public static class TestScenarioDiscoveryEngine
                 : "Scenario and steps; the pack states no separate outcome")],
         }, projectKey);
     }))];
+
+    /// <summary>PD-1: the systems a pack journey's steps name, in step order (from, to, else the step owner), each once.</summary>
+    internal static List<string>? JourneySystems(IntegrationJourneyDefinition j)
+    {
+        var list = j.Steps.SelectMany(x => new[] { x.FromComponent ?? x.Owner, x.ToComponent ?? x.Owner }).Where(n => !string.IsNullOrWhiteSpace(n)).Select(n => n!.Trim())
+            .Distinct(StringComparer.Ordinal).ToList();
+        return list.Count > 1 ? list : null;
+    }
 
     /// <summary>The pack's classified open points; a pack that only gives a free-text reason keeps it as one unclassified point (never guessed).</summary>
     internal static List<EvidenceGap> PackGaps(JourneyScenarioDescriptor s, string packName)
@@ -808,6 +879,20 @@ public static class TestScenarioDiscoveryEngine
     }
 
     private static string Norm(string requirementId) => requirementId.Trim().ToUpperInvariant();
+
+    /// <summary>
+    /// PD-3 (2026-11-30): a specification scenario of a module that has no page of its own in the analysed UI source — a backend worker, adapter or
+    /// service — is marked, so the rules propose Teknisk for it (a person's choice still decides). Framework pages and developer/demo tools do not count
+    /// as a UI. Without any UI analysis nothing is marked (unknown is never read as «no UI»).
+    /// </summary>
+    public static List<DiscoveredScenario> MarkModulesWithoutUi(List<DiscoveredScenario> candidates, IEnumerable<IqrSourceSnapshot> snapshots)
+    {
+        var surfaces = snapshots.Select(s => s.UiSurface).OfType<SourceUiSurface>().ToList();
+        if (surfaces.Count == 0) return candidates;
+        var withUi = surfaces.SelectMany(u => u.Pages).Where(p => !IsFrameworkPage(p) && !IsDeveloperToolPage(p))
+            .Select(p => ModuleOf(p.File)).Where(m => m.Length > 0).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return [.. candidates.Select(c => c.CapabilityId == Specification && SpecModule(c) is { } m && !withUi.Contains(m) ? c with { ModuleWithoutUi = true } : c)];
+    }
 
     /// <summary>The module of a scenario's specification when the repository is laid out by module ("SkoleService/specs/001-…/spec.md" →
     /// "SkoleService"): from its user story, else from its requirement evidence ("SkoleService/specs/001-…/spec.md#FR-025" — a scenario derived from

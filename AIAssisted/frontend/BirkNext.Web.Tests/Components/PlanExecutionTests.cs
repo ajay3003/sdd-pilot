@@ -54,6 +54,33 @@ public sealed class PlanExecutionTests : BunitContext
     }
 
     [Fact]
+    public void V4_R9_recording_a_result_names_the_active_environment_and_never_changes_its_binding()
+    {
+        // Round 9 audit: executing a test never creates, changes or overwrites an environment binding (two testers must not rebind each other's
+        // environment through normal execution). The write only names the environment; the server validates it.
+        var settings = new FrontendAnalysisSettingsService();
+        settings.LoadAsync(new BirkNext.Web.Tests.Services.ActiveTargetEnvironmentTests.Storage()).GetAwaiter().GetResult();
+        settings.SelectActiveProfile("dev");
+        settings.Settings.Profiles.Single(p => p.Id == "dev").Project = new BirkNext.Web.Models.EnvironmentProject { ProjectName = "Vela", ProjectImportId = "v2" };
+        Services.AddSingleton<IFrontendAnalysisSettingsService>(settings);
+        var runs = new Mock<IManualTestRunsApiService>();
+        Services.AddSingleton(runs.Object);
+        RecordScenarioResultRequest? sent = null;
+        _api.Setup(x => x.RecordResultAsync(PlanId, It.IsAny<RecordScenarioResultRequest>(), It.IsAny<CancellationToken>()))
+            .Callback((Guid _, RecordScenarioResultRequest r, CancellationToken _) => sent = r).ReturnsAsync((View(), (string?)null));
+        var cut = Render(View());
+        cut.WaitForAssertion(() => cut.Find("[data-testid=mtx-row][data-key='scenario:a3'] [data-testid=mtx-row-open]"));
+
+        cut.Find("[data-testid=mtx-row][data-key='scenario:a3'] [data-testid=mtx-row-open]").Click();
+        cut.Find("[data-testid=mtx-choice][data-status=Passed]").Change(true);
+        cut.Find("[data-testid=mtx-save]").Click();
+
+        sent!.EnvironmentId.Should().Be("dev", "the server validates the result against Dev's configured binding");
+        runs.Verify(x => x.BindEnvironmentAsync(It.IsAny<string>(), It.IsAny<BindTestEnvironmentRequest>(), It.IsAny<CancellationToken>()), Times.Never,
+            "recording a result never binds the environment");
+    }
+
+    [Fact]
     public void V12_progress_says_how_many_are_handled_and_never_counts_blocked_as_verified()
     {
         var blocked = new ScenarioExecutionEvent(Guid.NewGuid(), ScenarioExecutionStatus.Blocked, "Miljøet mangler", null, "tester", DateTimeOffset.UtcNow);

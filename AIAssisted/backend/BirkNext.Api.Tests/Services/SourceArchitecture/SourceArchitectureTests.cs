@@ -375,7 +375,7 @@ public sealed class SourceArchitectureTests
     [Fact]
     public void CoreExtraction_HasNoProjectSpecificNames()
     {
-        var root = AppContext.BaseDirectory;
+        var root = BirkNext.Api.Tests.Infrastructure.SourceTree.Ai("backend"); // V4 R2: the source tree, whatever the build output path
         while (!Directory.Exists(Path.Combine(root, "BirkNext.Api"))) root = Path.GetDirectoryName(root)!;
         var files = Directory.GetFiles(Path.Combine(root, "BirkNext.Api", "Services", "SourceArchitecture"), "*.cs").ToList();
         files.Should().HaveCountGreaterThanOrEqualTo(3);

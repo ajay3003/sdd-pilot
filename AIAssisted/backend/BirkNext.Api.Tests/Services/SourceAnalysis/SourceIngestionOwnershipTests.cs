@@ -10,7 +10,7 @@ namespace BirkNext.Api.Tests.Services.SourceAnalysis;
 /// </summary>
 public sealed class SourceIngestionOwnershipTests
 {
-    private static readonly string Api = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../BirkNext.Api"));
+    private static readonly string Api = Path.GetFullPath(Path.Combine(BirkNext.Api.Tests.Infrastructure.SourceTree.SearchStart, "../../../../BirkNext.Api"));
 
     private static IEnumerable<(string Rel, string Text)> Sources() => Directory.GetFiles(Api, "*.cs", SearchOption.AllDirectories)
         .Select(f => (Rel: Path.GetRelativePath(Api, f).Replace('\\', '/'), Full: f))

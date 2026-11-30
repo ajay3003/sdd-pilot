@@ -126,7 +126,7 @@ public sealed class ActiveEventObservationTests
     [Fact]
     public void Architecture_OneSendPath_AndTheGenericCoreIsDomainNeutral()
     {
-        var root = AppContext.BaseDirectory;
+        var root = BirkNext.Api.Tests.Infrastructure.SourceTree.Ai("backend"); // V4 R2: the source tree, whatever the build output path
         while (!Directory.Exists(Path.Combine(root, "BirkNext.Api"))) root = Path.GetDirectoryName(root)!;
         var api = Path.Combine(root, "BirkNext.Api");
         string Code(string file) => string.Join('\n', File.ReadAllLines(file).Where(l => !l.TrimStart().StartsWith("//") && !l.TrimStart().StartsWith("///")));

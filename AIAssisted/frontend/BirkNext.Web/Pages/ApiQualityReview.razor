@@ -2152,6 +2152,11 @@
                                     {
                                         <BirkNext.Web.Components.TechnicalFindingFollowUp ProjectKey="@_projectKey" RunId="@_storedRunId" Finding="f" Runs="_storedRuns"
                                             Followed="@_followUps.GetValueOrDefault(BirkNext.TechnicalHistory.TechnicalFindingRules.Key(f))" Changed="FollowUpChanged" />
+                                        @* Phase 2 / D3: a technical test case from this finding, keeping the finding and stored run as its origin. *@
+                                        <BirkNext.Web.Components.PrepareTestFromFinding Review="@BirkNext.TestPlanning.TestCaseOrigin.ApiQualityReview" RunId="@_storedRunId?.ToString()"
+                                            FindingKey="@BirkNext.TechnicalHistory.TechnicalFindingRules.Key(f)" FindingTitle="@f.Title" Severity="@f.Severity.ToString()"
+                                            EnvironmentId="@(_storedRuns?.FirstOrDefault(r => r.Id == _storedRunId)?.EnvironmentId)" Purpose="@f.Recommendation"
+                                            DefaultKind="BirkNext.TestPlanning.ScenarioTestKind.Technical" />
                                     }
                                     <dl class="aqr-dl aqr-dl-technical">
                                         @if (issue is not null)

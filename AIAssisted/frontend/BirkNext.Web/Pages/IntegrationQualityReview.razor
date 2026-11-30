@@ -36,6 +36,10 @@
     {
         <div class="iqr-banner iqr-banner-error" role="alert" data-testid="iqr-error">@error</div>
     }
+    @if (_linkedRunProblem is { } linked)
+    {
+        <div class="iqr-banner iqr-banner-error" role="alert" data-testid="iqr-linked-run-problem">@linked</div>
+    }
 
     @if (_profile is null && _error is null)
     {
@@ -874,7 +878,7 @@
                 {
                     <div class="iqr-tablewrap" tabindex="0" role="region" aria-label="Findings">
                         <table class="iqr-table" data-testid="iqr-findings-table">
-                            <thead><tr><th scope="col">Severity</th><th scope="col">Domain</th><th scope="col">Integration / topic</th><th scope="col">Finding</th><th scope="col">Evidence</th><th scope="col">Recommendation</th><th scope="col">Standards</th></tr></thead>
+                            <thead><tr><th scope="col">Severity</th><th scope="col">Domain</th><th scope="col">Integration / topic</th><th scope="col">Finding</th><th scope="col">Evidence</th><th scope="col">Recommendation</th><th scope="col">Standards</th><th scope="col">Test</th></tr></thead>
                             <tbody>
                                 @foreach (var f in result.Findings)
                                 {
@@ -886,6 +890,10 @@
                                         <td>@string.Join(" ", f.Evidence)</td>
                                         <td>@f.Recommendation</td>
                                         <td><StandardReferences References="f.StandardsReferences" /></td>
+                                        @* Phase 2 / D3: a technical test case from this finding, keeping the finding and run as its origin. *@
+                                        <td><BirkNext.Web.Components.PrepareTestFromFinding Review="@BirkNext.TestPlanning.TestCaseOrigin.IntegrationReview" RunId="@result.RunId.ToString()"
+                                                FindingKey="@f.Key" FindingTitle="@f.Title" Severity="@f.Severity.ToString()" EnvironmentId="@result.EnvironmentId" Purpose="@f.Recommendation"
+                                                DefaultKind="BirkNext.TestPlanning.ScenarioTestKind.Technical" /></td>
                                     </tr>
                                 }
                             </tbody>
@@ -1290,7 +1298,22 @@
         _profile = context.ActiveProfile;
         _sourceSetupOpen = string.Equals(EvidenceParam, "bind", StringComparison.OrdinalIgnoreCase);
         await LoadReadinessAsync();
+        // Phase 2 / P1-04: «?run=» opens exactly that run (a test case prepared from one of its findings links here). A run of another environment, or
+        // one that no longer exists, is said so — never replaced by another run.
+        if (RunParam is { } runId)
+            try
+            {
+                var run = await Api.GetRunAsync(runId);
+                if (run is null) _linkedRunProblem = "The linked Integration Review run no longer exists.";
+                else if (_profile is not null && !string.Equals(run.EnvironmentId, _profile.Id, StringComparison.Ordinal))
+                    _linkedRunProblem = $"The linked Integration Review run belongs to another Target Environment ({run.EnvironmentName}). Activate that environment to open it.";
+                else { _result = run; _tab = "Overview"; }
+            }
+            catch (Exception e) when (e is not OperationCanceledException) { _linkedRunProblem = "The linked Integration Review run could not be read."; }
     }
+
+    [SupplyParameterFromQuery(Name = "run")] public Guid? RunParam { get; set; }
+    private string? _linkedRunProblem;
 
     /// <summary>The current readiness evaluation: a newer one (subject change, retry, binding change) cancels it and its result is discarded.</summary>
     private ReviewAssessment? _assessment;

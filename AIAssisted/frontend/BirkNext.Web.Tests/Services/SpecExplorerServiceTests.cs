@@ -976,7 +976,7 @@ public sealed class SpecExplorerServiceTests
 
     private static string FindPersonSpecPath()
     {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        var directory = new DirectoryInfo(TestPaths.SourceDirectory);
         while (directory is not null)
         {
             var path = Path.Combine(directory.FullName, "examples", "personSpec.md");

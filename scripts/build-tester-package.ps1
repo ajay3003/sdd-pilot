@@ -230,6 +230,12 @@ Offline translation (runtime/translation): model $($translationManifest.model.id
         $src = Join-Path $repo "docs/deployment/$doc"
         if (Test-Path $src) { Copy-Item $src (Join-Path $stage "docs/$doc") }
     }
+    # V4: the Norwegian tester documents (installation/upgrade, manual acceptance checklist, release notes) ship with every package.
+    foreach ($doc in @('BirkNext-V4-installasjon-og-oppgradering.md', 'BirkNext-V4-manuell-akseptansetest.md', 'BirkNext-V4-release-notes.md')) {
+        $src = Join-Path $ai "docs/$doc"
+        if (-not (Test-Path -LiteralPath $src)) { throw "Tester document missing: $src" }
+        Copy-Item -LiteralPath $src (Join-Path $stage "docs/$doc")
+    }
     # One page for the tester: the normal path first, then what to do when something goes wrong.
     $readme = @(
         'BirkNext Tester (Windows)',
@@ -266,7 +272,8 @@ Offline translation (runtime/translation): model $($translationManifest.model.id
         '  Version:  the window title, or Start-BirkNext.exe --status',
         '  Azure Virtual Desktop / managed PCs: if Windows blocks Start-BirkNext.exe, ask IT to allow it (do not bypass security).',
         '',
-        'More: docs\birknext-windows-tester-installation.md and docs\birknext-windows-tester-upgrade-recovery.md'
+        'More: docs\birknext-windows-tester-installation.md and docs\birknext-windows-tester-upgrade-recovery.md',
+        'Norsk: docs\BirkNext-V4-installasjon-og-oppgradering.md, docs\BirkNext-V4-manuell-akseptansetest.md, docs\BirkNext-V4-release-notes.md'
     ) -join "`r`n"
     [IO.File]::WriteAllText((Join-Path $stage 'README.txt'), $readme + "`r`n", (New-Object Text.UTF8Encoding($false)))
 

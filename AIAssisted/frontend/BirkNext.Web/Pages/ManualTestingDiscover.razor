@@ -135,14 +135,14 @@
                             </select></label>
                     }
                     <select class="msb-select mtw-story-select" aria-label="Brukerhistorie" @onchange="e => SelectStory(Opt(e))" data-testid="mtd-story-select">
-                        <option value="" selected="@(_filter.Story is null)">Alle scenarioer (@allView.Shown.Count)</option>
+                        <option value="" selected="@(_filter.Story is null)">Alle scenarioer (@Full(c => c.AllShown, allView.Shown.Count))</option>
                         @foreach (var st in railStories) { <option value="@st.Key" selected="@(_filter.Story == st.Key)">@st.Label — @st.Title</option> }
                         @foreach (var ul in UnloadedStories(railStories)) { <option value="@ul.Key" selected="@(_filter.Story == ul.Key)">@(ul.StoryId ?? "US") — @ul.Title (ikke lastet inn)</option> }
                     </select>
                     <ul class="mtw-story-list">
                         <li><button type="button" class="mtw-story is-all @(_filter.Story is null ? "is-current" : null)" aria-pressed="@(_filter.Story is null ? "true" : "false")"
-                                    @onclick="() => { _showAll = true; SelectStory(null); }" data-testid="mtd-story" data-story="">
-                            <span class="mtw-story-title">Alle scenarioer</span><span class="mtw-story-meta" data-testid="mtd-story-all-count">@(showTechnical ? $"{_items.Count} scenarioer" : $"{allView.Shown.Count} for manuell testing")@(allView.HiddenTechnical > 0 ? $" · {allView.HiddenTechnical} tekniske skjult" : "") · søk på tvers av alt</span></button></li>
+                                    @onclick="() => { _showAll = true; SelectAllScenarios(); }" data-testid="mtd-story" data-story="">
+                            <span class="mtw-story-title">Alle scenarioer</span><span class="mtw-story-meta" data-testid="mtd-story-all-count">@(showTechnical ? $"{Full(c => c.Population, _items.Count)} scenarioer" : $"{Full(c => c.AllShown, allView.Shown.Count)} for manuell testing")@(Full(c => c.AllHiddenTechnical, allView.HiddenTechnical) is var allHidden && allHidden > 0 ? $" · {allHidden} tekniske skjult" : "") · søk på tvers av alt</span></button></li>
                         @if (_groupMode is G.Mode.Functional or G.Mode.Business && _groupInputs.Count > 0 && _groupError is null)
                         {
                             var tree = G.Tree(_groupMode, _profiles, _groupDoc, _sections);
@@ -380,7 +380,9 @@
                     {
                         var groupsNow = G.Tree(_groupMode, _profiles, _groupDoc, _sections);
                         var entries = railStories.Where(e => e.Story is not null).ToDictionary(e => e.Key);
-                        var kindCounts = _items.Where(i => i.Candidate.Story is not null).GroupBy(i => i.Candidate.Story!.Key)
+                        var kindCounts = _full is { } fullKinds
+                            ? fullKinds.Counts.Stories.ToDictionary(kv => kv.Key, kv => (Manual: kv.Value.Manual, Technical: kv.Value.Technical, Both: kv.Value.Both))
+                            : _items.Where(i => i.Candidate.Story is not null).GroupBy(i => i.Candidate.Story!.Key)
                             .ToDictionary(g => g.Key, g => (Manual: g.Count(i => i.Relevance == S.Relevance.Manual), Technical: g.Count(i => i.Relevance == S.Relevance.Technical), Both: g.Count(i => i.Relevance == S.Relevance.Both)));
                         var drilled = _drillGroup is null ? null : groupsNow.FirstOrDefault(n => n.Key == _drillGroup);
                         <section class="mtw-overview" aria-label="Oversikt" data-testid="mtd-overview">
@@ -396,7 +398,7 @@
                                 <input type="search" class="msb-search mtw-overview-search" placeholder="Søk i scenarioer" aria-label="Søk i scenarioer" value="@_filter.Query"
                                        @oninput="e => Set(_filter with { Query = e.Value?.ToString() ?? string.Empty })" data-testid="mtd-overview-search" />
                                 @KindViewSwitch()
-                                <button type="button" class="msb-link" @onclick="() => _showAll = true" data-testid="mtd-show-all">Alle scenarioer (@allView.Shown.Count)</button>
+                                <button type="button" class="msb-link" @onclick="() => _showAll = true" data-testid="mtd-show-all">Alle scenarioer (@Full(c => c.AllShown, allView.Shown.Count))</button>
                             </div>
                             @if (drilled is null)
                             {
@@ -404,8 +406,8 @@
                                     @foreach (var node in groupsNow.Where(n => n.Stories.Count > 0))
                                     {
                                         var n = node;
-                                        var acs = n.Stories.Sum(p => entries.TryGetValue(p.StoryKey, out var e) ? e.Shown : 0);
-                                        var prepared = n.Stories.Sum(p => entries.TryGetValue(p.StoryKey, out var e) ? e.WithCases : 0);
+                                        var acs = n.Stories.Sum(p => entries.TryGetValue(p.StoryKey, out var e) ? StoryFull(e.Key, s => s.Shown, e.Shown) : 0);
+                                        var prepared = n.Stories.Sum(p => entries.TryGetValue(p.StoryKey, out var e) ? StoryFull(e.Key, s => s.WithCases, e.WithCases) : 0);
                                         var gm = n.Stories.Sum(p => kindCounts.TryGetValue(p.StoryKey, out var kc) ? kc.Manual : 0);
                                         var gt = n.Stories.Sum(p => kindCounts.TryGetValue(p.StoryKey, out var kc) ? kc.Technical : 0);
                                         var gb = n.Stories.Sum(p => kindCounts.TryGetValue(p.StoryKey, out var kc) ? kc.Both : 0);
@@ -430,7 +432,7 @@
                                         <li><button type="button" class="mtw-card is-story" @onclick="() => SelectStory(e.Key)" data-testid="mtd-story-card" data-story="@e.Key">
                                             <span class="mtw-card-top"><span class="mtw-us">@e.Label</span>@if (e.Priority is { Length: > 0 } pr) { <span class="mtw-prio">@pr</span> }</span>
                                             <span class="mtw-card-title">@e.Title</span>
-                                            <span class="mtw-card-stats"><b>@e.Shown</b> AC@(e.WithCases > 0 ? $" · {e.WithCases} med testtilfeller" : "")</span>
+                                            <span class="mtw-card-stats"><b>@StoryFull(e.Key, s => s.Shown, e.Shown)</b> AC@(StoryFull(e.Key, s => s.WithCases, e.WithCases) is var withCases && withCases > 0 ? $" · {withCases} med testtilfeller" : "")</span>
                                             @CompactStatus(e.Key)
                                             @KindCounts(skc.Manual, skc.Technical, skc.Both)
                                             @if (reason is not null) { <span class="mtw-card-reason" data-testid="mtd-story-card-reason">@reason</span> }
@@ -602,7 +604,7 @@
                             {
                                 <button type="button" class="msb-link" @onclick="() => Set(S.ResetFilters(_filter) with { Story = _filter.Story })" data-testid="mtd-reset-filters">Nullstill filtre</button>
                             }
-                            <span class="msb-visible mt-muted" data-testid="mtd-visible" aria-live="polite">Viser @shown.Count av @_items.Count forslag@(hidden > 0 ? $" · {hidden} tekniske skjult" : "")</span>
+                            <span class="msb-visible mt-muted" data-testid="mtd-visible" aria-live="polite">Viser @Full(c => c.Shown, shown.Count) av @Full(c => c.Population, _items.Count) forslag@(Full(c => c.HiddenTechnical, hidden) is var hiddenAll && hiddenAll > 0 ? $" · {hiddenAll} tekniske skjult" : "")</span>
                             @if (hidden > 0)
                             {
                                 <button type="button" class="msb-link" @onclick="() => Set(new S.Filter(All: true))" data-testid="mtd-show-all">Vis alle</button>
@@ -628,6 +630,16 @@
                                     <option value="">Alle områder</option>
                                     @foreach (var a in _areas) { <option value="@a" selected="@(_filter.Area == a)">@a</option> }
                                 </select>
+                                @if (_systems.Count > 0)
+                                {
+                                    @* PD-1 (2026-11-30): flows through a system — as the guide or test pack names it; an E2E journey belongs to the application, and
+                                       this finds it from any system it passes through. *@
+                                    <select class="msb-select" aria-label="Deltakende system" title="Ende-til-ende-flyter som går gjennom systemet (slik guiden eller testpakken navngir det)"
+                                            @onchange="e => Set(_filter with { System = Opt(e) })" data-testid="mtd-filter-system">
+                                        <option value="">Alle deltakende systemer</option>
+                                        @foreach (var sy in _systems) { <option value="@sy" selected="@(_filter.System == sy)">@sy</option> }
+                                    </select>
+                                }
                                 @* V12 bundle: two filters both said «Alle typer»; this one is the scenario's kind (forretningsfunksjon, UI, API-kontrakt …). *@
                                 <select class="msb-select" aria-label="Kategori" title="Hva slags scenario det er (forretningsfunksjon, brukergrensesnitt, API-kontrakt …)" @onchange="e => Set(_filter with { Type = Opt(e) })" data-testid="mtd-filter-type">
                                     <option value="">Alle kategorier</option>
@@ -664,7 +676,7 @@
                                     <option value="">Alle (testplanstatus)</option>
                                     @foreach (var (key, label) in S.PlanStatusFilters) { <option value="@key" selected="@(_filter.PlanStatus == key)" disabled="@(key is "inchosen" or "notinchosen" && _filter.Plan is null)">@label</option> }
                                 </select>
-                                @if (S.ActivePlans(_items) is { Count: > 0 } planChoices)
+                                @if ((_workView is { } completeWork ? S.ActivePlans(completeWork.Items) : S.ActivePlans(_items)) is { Count: > 0 } planChoices)
                                 {
                                     <select class="msb-select" aria-label="Testplan" @onchange="SetPlanFilter" data-testid="mtd-filter-plan">
                                         <option value="">Velg testplan …</option>
@@ -675,17 +687,16 @@
                         }
 
                         @* The scenario collection: compact rows, paged, keyboard-navigable, multi-select. *@
-                        <section class="msb-list" aria-label="Scenarioer" data-testid="mtd-scenarios">
-                            @if (_ws?.Discovery?.NotKept is > 0 && SearchesBeyond(_filter))
+                        <section class="msb-list" aria-label="Scenarioer" data-testid="mtd-scenarios" data-beyond="@(_beyond is { } beyondState ? beyondState.Total.ToString() : _beyondError is not null ? "error" : "pending")">
+                            @* DEF-DASH-03 (2026-11-30): shown only when the scenarios not loaded hold matches (or the search failed). Before, «Alle scenarioer»
+                               on a population over the window opened with «Treff … (0) · Ingen treff» above the list — read as «nothing is shown». *@
+                            @if (_ws?.Discovery?.NotKept is > 0 && SearchesBeyond(_filter) && (_beyond is { Total: > 0 } || _beyondError is not null))
                             {
                                 @* Server-side search (2026-11-26): the matches among the scenarios this page did not load — found without loading the ones before them. *@
                                 <section class="msb-beyond" aria-label="Treff i hele utvalget" data-testid="mtd-beyond">
                                     <h3 class="mtp-ctx-label">Treff blant scenarioene som ikke er lastet inn@(_beyond is { } bp ? $" ({bp.Total})" : "")</h3>
-                                    @if (NotAppliedBeyond(_filter) is { Count: > 0 } notApplied)
-                                    {
-                                        @* Honest about what the server cannot know (2026-11-27): these filters need the page's own state. *@
-                                        <p class="mt-muted msb-small" data-testid="mtd-beyond-unfiltered">Søk, område, type, brukerhistorie, krav, prioritet og testnivå gjelder også her. Ikke brukt på disse treffene: @string.Join(", ", notApplied).</p>
-                                    }
+                                    @* V4 round 8: every filter of the page applies here too (the server runs the page's own filter over the rest). *@
+                                    <p class="mt-muted msb-small" data-testid="mtd-beyond-filtered">Alle filtrene gjelder også her.</p>
                                     @if (_beyond is { Items.Count: > 0 } beyondPage)
                                     {
                                         <ul class="msb-rows">
@@ -709,7 +720,8 @@
                             @if (_ws?.Discovery?.NotKept is > 0 and var notKept)
                             {
                                 @* An incomplete population is said where the scenarios are listed (2026-11-26), with the way to the rest. *@
-                                <p class="mt-alert msb-small" role="status" data-testid="mtd-not-kept">Ikke alle scenarioer er lastet inn: @notKept scenario@(notKept == 1 ? "" : "er") utover de første @(_ws.Discovery.Candidates.Count) vises ikke i listen (kildescenarioer først). Søk finner dem i hele utvalget.</p>
+                                <p class="mt-alert msb-small" role="status" data-testid="mtd-not-kept" data-counts="@(_full is null ? "partial" : "complete")">Ikke alle scenarioer er lastet inn: @notKept scenario@(notKept == 1 ? "" : "er") utover de første @(_ws.Discovery.Candidates.Count) vises ikke i listen (kildescenarioer først). Søk finner dem i hele utvalget.
+                                    @(_full is not null ? " Tallene gjelder hele utvalget." : _fullError is { } fe ? $" Tallene gjelder bare de innlastede scenarioene ({fe})." : " Tallene for hele utvalget hentes …")</p>
                             }
                             @if (shown.Count == 0)
                             {
@@ -829,7 +841,11 @@
                         @ScenarioTypeSection(active)
                         @if (!string.Equals(W.RowTitle(active), c.Title, StringComparison.Ordinal) && !string.Equals(active.Title, c.Title, StringComparison.Ordinal)) { <p class="msb-original" data-testid="mtd-detail-original">Opprinnelig tittel: @c.Title</p> }
                         <p class="msb-chips"><span>@active.TypeLabel</span><span>@active.Area</span>@if (active.Relevance != S.Relevance.Manual) { <span>@(active.Relevance == S.Relevance.Both ? "Manuell + teknisk" : "Teknisk")</span> }</p>
-                        @{ var kindDecision = StoryGroupingEngine.TestKindDecision(_groupDoc, active.Id); var canSetKind = CanSetKind(active); }
+                        @if (active.Candidate.ParticipatingSystems is { Count: > 0 } systems)
+                        {
+                            <p class="mt-muted msb-small" data-testid="mtd-detail-systems">Deltakende systemer (slik kilden navngir dem): @string.Join(" → ", systems)</p>
+                        }
+                        @{ var kindDecision = StoryGroupingEngine.TestKindDecision(_groupDoc, active.Id, active.Candidate.SourceIdentity); var canSetKind = CanSetKind(active); }
                         <div class="mtw-kind" data-testid="mtd-kind" data-kind="@active.Relevance" data-decided="@(active.KindDecided ? "true" : "false")">
                             <span class="mtp-ctx-label">Testtype</span>
                             <div class="mtw-seg" role="radiogroup" aria-label="Testtype for scenarioet">
@@ -845,6 +861,8 @@
                                 @if (kindDecision is not null)
                                 {
                                     @($"Valgt av {kindDecision.By} {kindDecision.At.ToLocalTime():dd.MM.yyyy HH:mm} · forslaget var {S.KindLabel(active.Suggested).ToLowerInvariant()}.")
+                                    @* Technical Testing V3: a choice made in an earlier import of the same application, carried by exact source identity. *@
+                                    @if (kindDecision.InheritedFrom is not null) { <span data-testid="mtd-kind-inherited"> Valget er ført videre fra en tidligere import av samme applikasjon.</span> }
                                 }
                                 else
                                 {
@@ -1222,6 +1240,13 @@
                     }
                 </ul>
                 @foreach (var l in disc.Limitations.Take(6)) { <p class="mt-muted msb-small">@l</p> }
+                @* V4 round 7: the rest is never cut silently (the window notice could be the 7th limitation). *@
+                @if (disc.Limitations.Count > 6)
+                {
+                    <details class="msb-small" data-testid="mtd-limitations-more"><summary>@(disc.Limitations.Count - 6) flere begrensninger</summary>
+                        @foreach (var l in disc.Limitations.Skip(6)) { <p class="mt-muted msb-small">@l</p> }
+                    </details>
+                }
             </details>
         }
     }
@@ -1243,7 +1268,7 @@
         // Search, type, priority and the other view filters stay; the checkbox selection stays and is reported when outside the new scope.
         if (_filter.Identities is not null || _filter.Selection is not null || _filter.Story is not null || _filter.Requirement is not null)
             Set(_filter with { Identities = null, Selection = null, Story = null, Requirement = null });
-        _items = []; _stories = []; _requirementIds = []; _areas = []; _types = []; _priorities = []; _trace = null; _workView = null; _workError = null;
+        _items = []; _stories = []; _requirementIds = []; _areas = []; _types = []; _systems = []; _priorities = []; _trace = null; _workView = null; _workError = null;
         _active = null; _activeTitle = null; _missingScenario = null; _discoverError = null; _drillGroup = null;
         // Another module or specification starts with the default display grouping («Brukerhistorier»), never an earlier choice.
         (_groupMode, _groupModeChosen) = (G.Mode.Stories, false);
@@ -1282,7 +1307,8 @@
             if (generation != _loadGeneration) return;
             if (result is null) { _discoverError = error ?? "Ukjent feil."; return; }
             _discovering = false;
-            await LoadAsync();
+            // V4 round 8 (performance): the answer IS the stored result (same object, same window) — not downloaded again (3.86 MB at 5,000).
+            await LoadAsync(result);
         }
         // The spinner belongs to the newest attempt: an older one that ends late never hides the spinner of a newer one.
         finally { if (attempt == _discoveryAttempt) _discovering = false; }
@@ -1291,7 +1317,7 @@
     private List<S.Item> _items = [];
     private List<BirkNext.TestCoverage.CoverageUserStory> _stories = [];
     private List<string> _requirementIds = [];
-    private List<string> _areas = [], _types = [];
+    private List<string> _areas = [], _types = [], _systems = [];
     private IReadOnlyList<string> _priorities = [];
     private bool _moreFilters;
     private bool _filterRestored;
@@ -1392,13 +1418,13 @@
     /// writes anything, so a slow response can never overwrite a newer choice.</summary>
     private int _loadGeneration;
 
-    private async Task LoadAsync()
+    private async Task LoadAsync(ScenarioDiscoveryResult? justDiscovered = null)
     {
         var generation = ++_loadGeneration;
         _loading = true;
         try
         {
-            var ws = await new ManualTestingWorkspace(ServiceProvider).LoadAsync();
+            var ws = await new ManualTestingWorkspace(ServiceProvider).LoadAsync(known: justDiscovered);
             if (generation != _loadGeneration) return;
             _ws = ws;
             _trace = null;
@@ -1410,7 +1436,7 @@
             if (api is not null && _ws.ProjectKey is { } projectKey && _ws.Discovery is { } found)
                 work = await api.WorkQueuesAsync(projectKey, found.DiscoveryId);
             if (generation != _loadGeneration) return;
-            (_workView, _workError) = work;
+            (_workView, _workError) = work; _workRevision++;
             // Coming back to the page (from Plan & prepare): the search, filters and queue this tab used for this project.
             if (!_filterRestored && _ws.ProjectKey is { } restoreKey)
             {
@@ -1426,6 +1452,7 @@
             (_queueCounts, _allCount) = S.QueueCounts(_items, _filter);
             _stories = [.. candidates.Select(c => c.Story).OfType<BirkNext.TestCoverage.CoverageUserStory>().DistinctBy(s => s.Key).OrderBy(s => s.Ordinal)];
             _areas = [.. _items.Select(i => i.Area).Distinct().Order()];
+            _systems = [.. candidates.SelectMany(c => c.ParticipatingSystems ?? []).Distinct(StringComparer.Ordinal).Order(StringComparer.CurrentCultureIgnoreCase)];
             _types = [.. _items.Select(i => i.TypeLabel).Distinct().Order()];
             _priorities = S.Priorities(_items);
             _requirementIds = [.. candidates.SelectMany(c => c.RequirementIds).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)];
@@ -1434,6 +1461,7 @@
             {
                 _stories = [.. _stories.Concat(more.Stories).DistinctBy(s => s.Key).OrderBy(s => s.Ordinal)];
                 _areas = [.. _areas.Concat(more.Areas).Distinct().Order()];
+                _systems = [.. _systems.Concat(more.Systems).Distinct(StringComparer.Ordinal).Order(StringComparer.CurrentCultureIgnoreCase)];
                 _types = [.. _types.Concat(more.Types).Distinct().Order()];
                 _requirementIds = [.. _requirementIds.Concat(more.RequirementIds).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)];
                 var declared = _priorities.Where(p => p != S.NoPriority).Concat(more.Priorities).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
@@ -1500,6 +1528,74 @@
 
     private static string? Opt(ChangeEventArgs e) => e.Value?.ToString() is { Length: > 0 } v ? v : null;
 
+    // ── V4 round 2 (2026-11-28): complete figures when the page holds only a window of the discovery ──
+    private S.CountResponse? _full;
+    private string? _fullError;
+    private int _fullGeneration;
+
+    /// <summary>The page's enrichment as plain values (what <see cref="Recompute"/> applies; the server applies the same to every scenario).</summary>
+    private S.Enrichment CurrentEnrichment() => new()
+    {
+        KindDecisions = StoryGroupingEngine.TestKindDecisions(_groupDoc),
+        KindDecisionsByIdentity = StoryGroupingEngine.TestKindDecisionsByIdentity(_groupDoc),
+        KindSpecificationPath = _groupSpecPath,
+        TypeDecisions = StoryGroupingEngine.ScenarioTypeDecisions(_groupDoc),
+        RequirementTexts = new Dictionary<string, string>(RequirementTexts, StringComparer.OrdinalIgnoreCase),
+        StoryStatus = _storyStatus.ToDictionary(kv => kv.Key, kv => kv.Value.Status, StringComparer.Ordinal),
+        TechDecisions = TechDecisions,
+        TestsRead = _ws?.Discovery?.TestsReadForScenarios ?? false,
+    };
+
+    /// <summary>
+    /// When the page holds only a window of the discovery (<see cref="ScenarioDiscoveryResult.NotKept"/> &gt; 0), every figure — list total, hidden
+    /// technical, queues, «Alle scenarioer», Manuell/Teknisk/Alle and the user-story cards — comes from the server over the COMPLETE stored
+    /// population, with this page's filter and enrichment (the same code). The list itself stays a page of the window plus the server search.
+    /// Until the answer arrives (or when it fails) the page's own figures are shown with the «Ikke alle scenarioer er lastet inn» notice.
+    /// </summary>
+    private async Task RefreshFullCountsAsync()
+    {
+        if (_ws is not { ProjectKey: { } key, Discovery: { NotKept: > 0 } d } || ServiceProvider.GetService(typeof(ITestPlanSuggestionsApiService)) is not ITestPlanSuggestionsApiService api)
+        {
+            ++_fullGeneration; _full = null; _fullError = null; _countsKey = null;
+            return;
+        }
+        var request = new S.CountRequest(key, _ws.SnapshotId, _ws.DiscoveryScope, d.DiscoveryId, _filter, CurrentEnrichment(), _workView is not null);
+        // V4 round 8 (performance): one request per EFFECTIVE query and data revision. Recompute() runs after every independent async completion
+        // (load, grouping, an opened match, a grouping save, story status); when none of them changed what the counts depend on — the request
+        // (discovery, filter, enrichment) and the server's work queues the page holds (WorkRevision) — the figures already shown or already
+        // being fetched are the answer. A changed decision, status or grouping changes the enrichment and so the key: it is fetched.
+        var countsKey = RequestKey(request);
+        if (countsKey == _countsKey)
+        {
+            // Recompute() put the page's own queue figures back; the complete ones still hold (or arrive with the pending request).
+            if (_full is { } kept) { _queueCounts = new(kept.Counts.Queues); _allCount = kept.Counts.QueueAll; }
+            return;
+        }
+        _countsKey = countsKey;
+        var generation = ++_fullGeneration;
+        _full = null; _fullError = null;
+        var (result, error) = await api.DiscoveryCountsAsync(request);
+        if (generation != _fullGeneration) return;
+        _full = result is { } r && r.DiscoveryId == d.DiscoveryId ? r : null;
+        _fullError = _full is null ? error ?? "Tallene for hele utvalget er ikke tilgjengelige." : null;
+        if (_full is null) _countsKey = null; // a failed answer is asked again next time
+        if (_full is { } full) { _queueCounts = new(full.Counts.Queues); _allCount = full.Counts.QueueAll; }
+        StateHasChanged();
+    }
+
+    private string? _countsKey, _beyondKey;
+
+    /// <summary>The server's work queues the page holds, as a data revision: every new view (a reload, a plan change) counts up.</summary>
+    private int _workRevision;
+    private int WorkRevision => _workRevision;
+
+    /// <summary>What a count or query request depends on: its whole body plus the work-queue revision (not in the body: read on the server).</summary>
+    private string RequestKey(object request) => System.Text.Json.JsonSerializer.Serialize(request) + "|" + WorkRevision;
+
+    /// <summary>A figure over the complete population when the server gave one, otherwise the page's own.</summary>
+    private int Full(Func<S.Counts, int> pick, int local) => _full is { } f ? pick(f.Counts) : local;
+    private int StoryFull(string key, Func<S.StoryCount, int> pick, int local) => _full is { } f ? f.Counts.Stories.TryGetValue(key, out var s) ? pick(s) : 0 : local;
+
     /// <summary>Filters change what is shown, never the selection (it persists across filters).</summary>
     private void Set(S.Filter filter)
     {
@@ -1509,6 +1605,7 @@
         (_queueCounts, _allCount) = S.QueueCounts(_items, _filter);
         var shown = S.Apply(_items, _filter).Shown;
         _ = SearchBeyondAsync(more: false);
+        _ = RefreshFullCountsAsync();
         // The open scenario stays open when a filter hides it (the detail says so); only an empty detail takes the first shown one.
         if (_active is null && _missingScenario is null) _active = shown.FirstOrDefault()?.Id;
         _ = SaveContextAsync();
@@ -1633,6 +1730,7 @@
         try
         {
             _kindError = await ApplyGroupingAsync([new StoryGroupingOperation { Kind = StoryGroupingOperationKind.SetScenarioTestKind, ScenarioId = i.Id,
+                SourceIdentity = i.Candidate.SourceIdentity is { Length: > 0 } sid ? sid : null, // V4 round 5: the stable identity (the server prefers its own)
                 StoryKey = i.Candidate.Story?.Key, TestKind = kind, DisplayId = $"{W.OtherScenarioLabel(i)}" }]);
         }
         finally { _kindSaving = false; }
@@ -1641,9 +1739,9 @@
     /// <summary>«Manuell | Teknisk | Alle» with counts (the overview and the scenario toolbar show the same switch; one is visible at a time).</summary>
     private RenderFragment KindViewSwitch() => __builder =>
     {
-        var current = S.ViewOf(_filter); var manualN = _items.Count(i => i.Relevance != S.Relevance.Technical); var technicalN = _items.Count(i => i.Relevance != S.Relevance.Manual);
+        var current = S.ViewOf(_filter); var manualN = Full(c => c.ViewManual, _items.Count(i => i.Relevance != S.Relevance.Technical)); var technicalN = Full(c => c.ViewTechnical, _items.Count(i => i.Relevance != S.Relevance.Manual));
         <div class="mtw-seg" role="radiogroup" aria-label="Testtype" data-testid="mtd-kind-view">
-            @foreach (var (v, label, n) in new[] { (S.KindView.Manual, "Manuell", manualN), (S.KindView.Technical, "Teknisk", technicalN), (S.KindView.All, "Alle", _items.Count) })
+            @foreach (var (v, label, n) in new[] { (S.KindView.Manual, "Manuell", manualN), (S.KindView.Technical, "Teknisk", technicalN), (S.KindView.All, "Alle", Full(c => c.ViewAll, _items.Count)) })
             {
                 var kv = v;
                 <button type="button" role="radio" class="mtw-seg-btn is-@kv.ToString().ToLowerInvariant()" aria-checked="@(current == kv ? "true" : "false")"
@@ -1671,33 +1769,45 @@
     private async Task SearchBeyondAsync(bool more)
     {
         var query = _filter.Query.Trim();
+        // V4 round 8: the page's COMPLETE filter (queue, status, view, scenario type, implementation status, approach, automatic tests, plan status,
+        // identities …) on the server, over every scenario beyond the window; the ones this page already holds are left out (no duplicates).
+        var filter = _filter with { Query = query.Length >= 2 ? query : "" };
+        S.QueryRequest Request(string key, int skip) => new(key, _ws!.SnapshotId, _ws.DiscoveryScope, _ws.Discovery!.DiscoveryId, filter, CurrentEnrichment(),
+            _workView is not null, skip, 40, HeldBeyond());
+        // V4 round 8 (performance): the same effective query (filter, enrichment, held scenarios, data revision) as the list already shown — or the
+        // one being fetched — is not asked again: an unrelated async completion (Recompute) keeps the list and its loaded «Vis flere» pages.
+        string? firstKey = null;
+        if (!more && _ws?.ProjectKey is { } k && _ws.Discovery is { NotKept: > 0 })
+        {
+            firstKey = RequestKey(Request(k, 0));
+            if (firstKey == _beyondKey && _beyondError is null) return;
+        }
         var generation = more ? _beyondGeneration : ++_beyondGeneration;
-        if (!more) { _beyond = null; _beyondItems = []; _beyondError = null; }
+        if (!more) { _beyond = null; _beyondItems = []; _beyondError = null; _beyondKey = firstKey; }
         if (_ws?.Discovery is not { NotKept: > 0 } || !SearchesBeyond(_filter) || _ws.ProjectKey is not { } key
             || ServiceProvider.GetService(typeof(ITestPlanSuggestionsApiService)) is not ITestPlanSuggestionsApiService api) return;
         if (!more) { await Task.Delay(250); if (generation != _beyondGeneration) return; }
-        var (page, error) = await api.SearchDiscoveryAsync(key, _ws.DiscoveryScope, query.Length >= 2 ? query : "", more ? _beyondItems.Count : 0, 40, ServerFilter(_filter));
+        var (page, error) = await api.QueryDiscoveryAsync(Request(key, more ? _beyondItems.Count : 0));
         if (generation != _beyondGeneration) return;
-        if (page is null) { _beyondError = error ?? "Søket i hele utvalget feilet."; StateHasChanged(); return; }
+        if (page is null) { _beyondError = error ?? "Søket i hele utvalget feilet."; _beyondKey = null; StateHasChanged(); return; }
         _beyondError = null;
-        _beyond = page;
+        _beyond = new ScenarioSearchPage(page.DiscoveryId, query, page.Total, page.Skip, page.Items);
         _beyondItems = [.. _beyondItems, .. page.Items.Where(c => _beyondItems.All(b => b.CandidateId != c.CandidateId))];
         StateHasChanged();
     }
 
-    /// <summary>The page's filters the server applies too (2026-11-27): properties of the scenario itself (<see cref="ScenarioSearchFilter"/>).</summary>
-    private static ScenarioSearchFilter ServerFilter(S.Filter f) => new(f.Area, f.Type, f.Story, f.Requirement, f.Priority, f.TestLevel);
-
-    /// <summary>A server search runs for a query of two characters or more, or for any filter the server applies (an area, a user story …).</summary>
-    private static bool SearchesBeyond(S.Filter f) => f.Query.Trim().Length >= 2 || !ServerFilter(f).IsEmpty;
-
-    /// <summary>The active filters a server match is NOT filtered by (they need the page's own state), named on the page.</summary>
-    private static List<string> NotAppliedBeyond(S.Filter f) => [.. new (bool On, string Label)[]
+    /// <summary>Scenarios beyond the window this page already holds (fetched by id for a plan or a link, or opened from a match): the window is
+    /// the discovery's first <see cref="S.WindowSize"/> candidates, everything the page holds besides them is held beyond it.</summary>
+    private string[] HeldBeyond()
     {
-        (f.Queue is not null, "arbeidskø"), (f.Status is not null, "status"), (f.ScenarioType is not null, "scenariotype"),
-        (f.ImplementationStatus is not null, "implementeringsstatus"), (f.Approach is not null, "testtilnærming"), (f.Tech is not null, "automatiske tester"),
-        (f.PlanStatus is not null, "testplanstatus"), (!f.All && !f.Technical, "skjuling av tekniske forslag"),
-    }.Where(x => x.On).Select(x => x.Label)];
+        var window = (_ws?.Discovery?.Candidates ?? []).Take(S.WindowSize).Select(c => c.CandidateId).ToHashSet(StringComparer.Ordinal);
+        return [.. _items.Select(i => i.Id).Where(id => !window.Contains(id)).Distinct(StringComparer.Ordinal)];
+    }
+
+    /// <summary>V4 round 8: whenever the page holds only part of the population, the server shows the rest of what the CURRENT filter shows —
+    /// every filter, including the default view (a queue and hidden technical suggestions are filters too). Before, only a text query or the
+    /// scenario's own properties searched beyond the window and the other filters were named as «not applied».</summary>
+    private static bool SearchesBeyond(S.Filter f) => true;
 
     /// <summary>Opens a server match: it joins the page's scenarios (classified like the others) and its detail opens.</summary>
     private void OpenBeyond(DiscoveredScenario candidate)
@@ -1713,12 +1823,12 @@
     private void Recompute()
     {
         // Reviewers' manual/technical decisions are part of the grouping document: applied (idempotently) whenever it changes.
-        _items = S.WithTestKinds(_items, StoryGroupingEngine.TestKindDecisions(_groupDoc), _groupSpecPath);
-        _items = S.WithScenarioTypes(_items, StoryGroupingEngine.ScenarioTypeDecisions(_groupDoc), RequirementTexts);
-        _items = S.WithStoryStatus(_items, _storyStatus.ToDictionary(kv => kv.Key, kv => kv.Value.Status, StringComparer.Ordinal));
-        var techDecisions = TechDecisions; var testsRead = _ws?.Discovery?.TestsReadForScenarios ?? false;
-        _items = [.. _items.Select(i => i with { Tech = TC.Of(i.Candidate, techDecisions, testsRead).State })];
+        // V4 round 2: the shared enrichment (the server runs the same definition over the complete population).
+        _items = S.Enrich(_items, CurrentEnrichment());
         (_queueCounts, _allCount) = S.QueueCounts(_items, _filter);
+        _ = RefreshFullCountsAsync();
+        // V4 round 8: a Manuell/Teknisk/Begge choice (or another enrichment) changes which scenarios beyond the window the filter shows too.
+        _ = SearchBeyondAsync(more: false);
         try
         {
             _profiles = _groupInputs.Count == 0 ? [] : StoryGroupingEngine.Profiles(_groupInputs, _sections, _groupDoc);
@@ -2194,7 +2304,7 @@
             <span class="mtw-story-head"><span class="mtw-us">@entry.Label</span>@if (entry.Priority is { Length: > 0 } pr) { <span class="mtw-prio">@pr</span> }@if (entry.Feature is { } feature) { <span class="mtw-feature">@feature</span> }</span>
             <span class="mtw-story-title">@entry.Title</span>
             @CompactStatus(entry.Key)
-            <span class="mtw-story-meta" data-testid="mtd-story-counts">@(entry.Declared is { } declared ? $"{declared} scenarioer" : showTechnical ? $"{entry.Discovered} scenarioer" : $"{entry.Shown} for manuell testing")@(entry.WithCases > 0 ? $" · {entry.WithCases} med testtilfeller" : "")@(entry.Declared is not null && entry.Shown != entry.Discovered ? $" · {entry.Shown} i utvalget" : "")</span>
+            <span class="mtw-story-meta" data-testid="mtd-story-counts">@{ var eShown = StoryFull(entry.Key, s => s.Shown, entry.Shown); var eCases = StoryFull(entry.Key, s => s.WithCases, entry.WithCases); var eAll = StoryFull(entry.Key, s => s.Manual + s.Technical + s.Both, entry.Discovered); }@(entry.Declared is { } declared ? $"{declared} scenarioer" : showTechnical ? $"{eAll} scenarioer" : $"{eShown} for manuell testing")@(eCases > 0 ? $" · {eCases} med testtilfeller" : "")@(entry.Declared is not null && eShown != eAll ? $" · {eShown} i utvalget" : "")</span>
         </button>
     };
 
@@ -2246,6 +2356,15 @@
         // The area of a newly chosen story is shown open again (it may have been collapsed earlier).
         if (key is not null && _profiles.FirstOrDefault(p => p.StoryKey == key) is { } chosen) _closedGroups.Remove(NodeKeyOf(chosen));
         Set(_filter with { Story = key, Queue = key is null ? _filter.Queue : null });
+    }
+
+    /// <summary>DEF-DASH-05 (2026-11-30): the «Alle scenarioer» card counts every scenario of the view across all work queues; choosing it also
+    /// chooses the «Alle scenarioer» queue, so the list holds what the card says (before, the default queue «Anbefalt å forberede» stayed: the card
+    /// said 1,425 on M2LB and the list held 1,332).</summary>
+    private void SelectAllScenarios()
+    {
+        SelectStory(null);
+        if (_filter.Queue is not null) Set(_filter with { Queue = null });
     }
 
     private void SetTab(string tab) { _tab = tab; _ = SaveContextAsync(); }
@@ -2365,6 +2484,7 @@
         if (f.Priority is { } pr) chips.Add((pr == S.NoPriority ? "Prioritet ikke oppgitt" : $"Prioritet {pr}", x => x with { Priority = null }));
         if (f.Status is { } st) chips.Add((S.Statuses.FirstOrDefault(x => x.Item1 == st).Item2 ?? st, x => x with { Status = null }));
         if (f.Area is { } ar) chips.Add(($"Område: {ar}", x => x with { Area = null }));
+        if (f.System is { } sy) chips.Add(($"Deltakende system: {sy}", x => x with { System = null }));
         if (f.Type is { } ty) chips.Add(($"Type: {ty}", x => x with { Type = null }));
         if (f.Requirement is { } rq) chips.Add(($"Krav: {rq}", x => x with { Requirement = null }));
         if (f.Approach is { } ap) chips.Add((TestDesignAdvisor.ApproachLabel(ap), x => x with { Approach = null }));
@@ -2776,9 +2896,11 @@
         if (Api is not { } api || _ws?.ProjectKey is not { } key || _ws.Discovery is not { } found) return;
         var (view, error) = await api.WorkQueuesAsync(key, found.DiscoveryId);
         if (view is null || view.DiscoveryId != found.DiscoveryId) { _workError = error ?? _workError; return; }
-        _workView = view;
+        _workView = view; _workRevision++;
         _items = S.Items(found.Candidates, view.Items.ToDictionary(w => w.CandidateId, StringComparer.Ordinal));
-        (_queueCounts, _allCount) = S.QueueCounts(_items, _filter);
+        // V4 round 8: the plans changed on the server — the enrichment is applied again and the complete counts and the matches beyond the window
+        // are refreshed (before, the items lost their Manuell/Teknisk/Begge choices here and the complete figures stayed those of before the change).
+        Recompute();
         StateHasChanged();
     }
 

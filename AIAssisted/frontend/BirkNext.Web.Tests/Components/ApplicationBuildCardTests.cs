@@ -24,7 +24,7 @@ public sealed class ApplicationBuildCardTests : BunitContext
 
     private static string PropsVersion()
     {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        var dir = new DirectoryInfo(TestPaths.SourceDirectory);
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "versioning", "BirkNext.Version.props"))) dir = dir.Parent;
         return Regex.Match(File.ReadAllText(Path.Combine(dir!.FullName, "versioning", "BirkNext.Version.props")), "<BirkNextApplicationVersion>([^<]+)</BirkNextApplicationVersion>").Groups[1].Value;
     }

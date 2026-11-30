@@ -129,7 +129,23 @@ public static partial class PlanPreparePresentation
 
     /// <summary>The plan's scenarios with their visible cases (technical ones only when <paramref name="showTechnical"/>), filtered by
     /// <paramref name="query"/> (title, story, requirement id); and how many cases are hidden as technical.</summary>
-    public static (List<ScenarioRow> Rows, int HiddenTechnical) Rows(TestPlanDraft plan, bool showTechnical, string? query = null)
+    /// <summary>One test case handed over from Testoversikt: its plan and its case identity (<see cref="IdOf"/>).</summary>
+    public sealed record CaseRef(Guid PlanId, string CaseId);
+
+    /// <summary>
+    /// A case population handed over from a Testoversikt figure (V12, 2026-11-27): exactly the cases the figure counted, in every plan they are in.
+    /// Planlegg og klargjør shows only these cases of the open plan (technical ones included: they were counted) and names the other plans.
+    /// </summary>
+    public sealed record CaseSelection(string Label, List<CaseRef> Cases)
+    {
+        public IReadOnlySet<string> In(Guid planId) => Cases.Where(c => c.PlanId == planId).Select(c => c.CaseId).ToHashSet(StringComparer.Ordinal);
+
+        /// <summary>The other plans holding selected cases, with their count (plan order as handed over).</summary>
+        public IReadOnlyList<(Guid PlanId, int Count)> OtherPlans(Guid planId) =>
+            [.. Cases.Where(c => c.PlanId != planId).GroupBy(c => c.PlanId).Select(g => (g.Key, g.Count()))];
+    }
+
+    public static (List<ScenarioRow> Rows, int HiddenTechnical) Rows(TestPlanDraft plan, bool showTechnical, string? query = null, IReadOnlySet<string>? onlyCases = null)
     {
         var q = query?.Trim() ?? "";
         var rows = new List<ScenarioRow>();
@@ -137,7 +153,9 @@ public static partial class PlanPreparePresentation
         foreach (var group in ScenarioPlanning.Groups(plan))
         {
             var cases = group.Cases.Where(c => c.Review != TestCaseReviewState.Superseded).ToList();
-            var technical = cases.Where(c => TechnicalReason(c) is not null).ToList();
+            // A handed-over selection narrows to exactly its cases; a counted technical case is shown (never hidden from its own selection).
+            if (onlyCases is not null) cases = [.. cases.Where(c => onlyCases.Contains(IdOf(c)))];
+            var technical = onlyCases is null ? cases.Where(c => TechnicalReason(c) is not null).ToList() : [];
             var visible = showTechnical ? cases : cases.Except(technical).ToList();
             hidden += cases.Count - visible.Count;
             if (visible.Count == 0) continue;
@@ -268,6 +286,9 @@ public static partial class PlanPreparePresentation
         public string EnvironmentPrerequisites { get; set; } = "";
         /// <summary>What stops the test from starting now (responsible / note included as the tester writes it); empty = nothing recorded.</summary>
         public string BlockedBy { get; set; } = "";
+        /// <summary>Technical Testing V2 (2026-11-28): the technical details of a technical case («tech.*» template values, TechnicalCaseTemplates),
+        /// key without prefix → value. Shown only for a case typed «Teknisk»; never required.</summary>
+        public Dictionary<string, string> Technical { get; set; } = new(StringComparer.Ordinal);
         public List<StepRow> Steps { get; set; } = [];
         /// <summary>Linked Test Data assets (immutable asset ids; values are never copied).</summary>
         public List<string> TestDataAssetIds { get; set; } = [];
@@ -311,6 +332,8 @@ public static partial class PlanPreparePresentation
             ObservationMethod = c.Edits.ObservationMethod ?? "",
             EnvironmentPrerequisites = c.Edits.EnvironmentPrerequisites ?? "",
             BlockedBy = c.Edits.BlockedBy ?? "",
+            Technical = (c.Edits.TemplateValues ?? []).Where(kv => kv.Key.StartsWith(TechnicalCaseTemplates.Prefix, StringComparison.Ordinal))
+                .ToDictionary(kv => kv.Key[TechnicalCaseTemplates.Prefix.Length..], kv => kv.Value, StringComparer.Ordinal),
             Steps = [.. c.EffectiveSteps.Select((s, i) => new StepRow { Action = s, Expected = c.EffectiveStepExpected.ElementAtOrDefault(i) ?? "" })],
         };
 
@@ -399,8 +422,21 @@ public static partial class PlanPreparePresentation
                 ObservationMethod = Blank(ObservationMethod),
                 EnvironmentPrerequisites = Blank(EnvironmentPrerequisites),
                 BlockedBy = Blank(BlockedBy),
+                TemplateValues = WithTechnical(saved.Edits.TemplateValues, Technical),
             };
         }
+
+        /// <summary>The case's template values with its «tech.*» part replaced by the form's (other template values kept; blanks dropped).</summary>
+        private static Dictionary<string, string>? WithTechnical(Dictionary<string, string>? existing, Dictionary<string, string> technical)
+        {
+            var merged = (existing ?? []).Where(kv => !kv.Key.StartsWith(TechnicalCaseTemplates.Prefix, StringComparison.Ordinal))
+                .ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal);
+            foreach (var (k, v) in technical) if (!string.IsNullOrWhiteSpace(v)) merged[TechnicalCaseTemplates.Prefix + k] = v.Trim();
+            return merged.Count > 0 ? merged : null;
+        }
+
+        private static string TechnicalKey(Dictionary<string, string> t) =>
+            string.Join("|", t.Where(kv => !string.IsNullOrWhiteSpace(kv.Value)).OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => $"{kv.Key}={kv.Value.Trim()}"));
 
         /// <summary>Whether the form differs from the saved case (what "unsaved changes" means).</summary>
         public bool IsDirty(TestCaseDraft saved)
@@ -417,6 +453,7 @@ public static partial class PlanPreparePresentation
                 || !string.Equals(ObservationMethod.Trim(), now.ObservationMethod.Trim(), StringComparison.Ordinal)
                 || !string.Equals(EnvironmentPrerequisites.Trim(), now.EnvironmentPrerequisites.Trim(), StringComparison.Ordinal)
                 || !string.Equals(BlockedBy.Trim(), now.BlockedBy.Trim(), StringComparison.Ordinal)
+                || TechnicalKey(Technical) != TechnicalKey(now.Technical)
                 || !TestDataAssetIds.Order(StringComparer.Ordinal).SequenceEqual(now.TestDataAssetIds.Order(StringComparer.Ordinal))
                 || !Kept.Select(s => (s.Action.Trim(), s.Expected.Trim())).SequenceEqual(now.Kept.Select(s => (s.Action.Trim(), s.Expected.Trim())))
                 || !ReferenceEquals(ToTranslation(saved), saved.Translation(ScenarioPlanning.Norwegian));

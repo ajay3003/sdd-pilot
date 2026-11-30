@@ -48,7 +48,7 @@ public sealed class ParquetExplorerTests : IDisposable
 
     private static string SourceRoot()
     {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        var dir = new DirectoryInfo(BirkNext.Api.Tests.Infrastructure.SourceTree.SearchStart);
         while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "shared"))) dir = dir.Parent;
         return dir!.FullName;
     }

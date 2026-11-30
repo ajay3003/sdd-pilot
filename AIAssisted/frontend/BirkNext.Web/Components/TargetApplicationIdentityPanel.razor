@@ -39,6 +39,8 @@
                 <button type="button" class="btn btn-secondary btn-sm" data-testid="tai-change" @onclick="StartPicking">Change application</button>
                 <a class="btn btn-link btn-sm" href="@ProjectEvidenceResolver.ProjectTabHref(EnvironmentId)" data-testid="tai-project-link">View project evidence</a>
             </div>
+            @* V4 round 9: the version test runs and recorded results are validated against (an explicit configuration, never a side effect). *@
+            <BirkNext.Web.Components.EnvironmentBindingPanel EnvironmentId="@EnvironmentId" />
         }
         else
         {

@@ -146,8 +146,8 @@ public sealed class ReconciliationSemanticsTests : BunitContext
     [Fact]
     public void Generic_ui_code_names_no_domain_or_project()
     {
-        var root = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "BirkNext.Web");
-        if (!Directory.Exists(root)) return; // Source-level check runs where the repository sources are present.
+        var root = Path.Combine(TestPaths.FrontendDirectory, "BirkNext.Web");
+        Directory.Exists(root).Should().BeTrue("a source-level check reads the repository sources (TestPaths); it never passes without them");
         var files = new[]
         {
             "Services/TestPackPresentation.cs", "Components/IntegrationJourneyPanel.razor", "Components/IqrSourceSetup.razor", "Components/TargetEnvironmentStateSummary.razor",

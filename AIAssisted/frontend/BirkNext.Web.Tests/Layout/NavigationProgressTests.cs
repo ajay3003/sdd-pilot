@@ -355,7 +355,7 @@ public sealed class NavigationProgressTests : BunitContext
     }
 
     private static string Css(params string[] path) =>
-        File.ReadAllText(Path.Combine([AppContext.BaseDirectory, "..", "..", "..", "..", "BirkNext.Web", .. path]));
+        File.ReadAllText(Path.Combine([TestPaths.FrontendDirectory, "BirkNext.Web", .. path]));
 
     private void AddLayoutServices()
     {

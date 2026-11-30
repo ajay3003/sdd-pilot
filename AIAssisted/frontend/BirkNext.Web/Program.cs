@@ -61,6 +61,8 @@ builder.Services.AddHttpClient<ISystemUnderstandingApiService, SystemUnderstandi
 // One parsed last discovery per project and snapshot for the session, revalidated by ETag (LastDiscoveryCache).
 builder.Services.AddSingleton<LastDiscoveryCache>();
 builder.Services.AddHttpClient<ITestPlanSuggestionsApiService, TestPlanSuggestionsApiService>(client => client.BaseAddress = backendBase);
+// Phase 2 / D3: «Prepare test from finding» (one read of the application's plans and prepared links per page, shared by every finding row).
+builder.Services.AddScoped<FindingTestPreparation>();
 // Automatic translation in Planlegg og klargjør: one request per plan revision for the browser session (shared across reopening and tab changes).
 builder.Services.AddSingleton<AutoTranslationRegistry>();
 // Testgjennomføring i BirkNext (optional, 2026-11-25): records what a tester did in a run; Azure DevOps Test Plans stays the default.
@@ -174,6 +176,7 @@ builder.Services.AddScoped<ICurrentWorkspaceProjection, CurrentWorkspaceProjecti
 builder.Services.AddScoped<SourceAnalysisSnapshotState>();
 builder.Services.AddScoped<IWorkflowReadinessService, WorkflowReadinessService>();
 builder.Services.AddScoped<IWorkspaceAutoSaveService, WorkspaceAutoSaveService>();
+builder.Services.AddScoped<ScopeSaveTracker>(); // V4 round 4: pending scope saves outlive a re-created picker
 builder.Services.AddScoped<RuntimeReviewSessionService>();
 builder.Services.AddScoped<IntegrationMappingEvidenceSession>();
 builder.Services.AddScoped<QualityReviewSessionService>();

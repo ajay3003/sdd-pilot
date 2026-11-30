@@ -136,7 +136,7 @@ public sealed class SpecificationExplorerReviewCountsTests : BunitContext
     [InlineData("RecommendedWorkflow.razor")]
     public void DashboardQualityReviewAndWorkflowDoNotConsumeReviewCandidates(string page)
     {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        var dir = new DirectoryInfo(TestPaths.SourceDirectory);
         while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "BirkNext.Web", "Pages"))) dir = dir.Parent;
         var source = File.ReadAllText(Path.Combine(dir!.FullName, "BirkNext.Web", "Pages", page));
 

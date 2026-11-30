@@ -72,4 +72,53 @@ public sealed class TestingWorkspaceHeaderTests : BunitContext
         Services.AddSingleton(explorers.Object);
         Header("LendoPlus").FindAll("[data-testid=twh-environment-elsewhere]").Should().BeEmpty();
     }
+
+    private static BirkNext.Web.Services.Explorers.EnvironmentVersionConflict Conflict(bool shown) =>
+        new("QA", shown ? "import-v1" : "import-v2", shown ? "Vela, importert 01.11.2026 09:00 (import-v1)" : "Vela, importert 02.11.2026 09:00 (import-v2)",
+            "import-v2", "Vela, importert 02.11.2026 09:00 (import-v2)", "import-v1", "Vela, importert 01.11.2026 09:00 (import-v1)", shown);
+
+    [Fact]
+    public void V4_R8_an_explicitly_chosen_version_the_environment_does_not_run_is_stated_in_Norwegian_with_both_versions_and_both_ways_out()
+    {
+        Services.AddSingleton(WorkspaceSnapshots.Projection(CurrentWorkspaceSnapshot.None()).Object);
+        var explorers = new Mock<BirkNext.Web.Services.Explorers.IArtifactExplorerContext>();
+        explorers.SetupGet(e => e.EnvironmentVersionConflict).Returns(Conflict(shown: true));
+        Services.AddSingleton(explorers.Object);
+
+        var notice = Header("Vela").Find("[data-testid=twh-version-conflict]");
+
+        notice.TextContent.Should().Contain("Du ser versjonen du valgte").And.Contain("(import-v1)").And.Contain("QA").And.Contain("(import-v2)")
+            .And.Contain("Tester kan ikke kjøres i dette miljøet før versjonene stemmer");
+        (notice.GetAttribute("data-shown-import"), notice.GetAttribute("data-environment-import")).Should().Be(("import-v1", "import-v2"));
+        notice.GetAttribute("role").Should().Be("alert");
+        notice.QuerySelector("[data-testid=twh-version-conflict-environment]")!.GetAttribute("href").Should().Be("admin/system-settings?section=target-environments");
+        Header("Vela").FindAll("[data-testid=twh-version-unknown]").Should().BeEmpty();
+    }
+
+    [Fact]
+    public void V4_R8_a_chosen_package_of_unknown_relation_is_never_overridden_silently()
+    {
+        Services.AddSingleton(WorkspaceSnapshots.Projection(CurrentWorkspaceSnapshot.None()).Object);
+        var explorers = new Mock<BirkNext.Web.Services.Explorers.IArtifactExplorerContext>();
+        explorers.SetupGet(e => e.EnvironmentVersionConflict).Returns(Conflict(shown: false));
+        Services.AddSingleton(explorers.Object);
+
+        var notice = Header("Vela").Find("[data-testid=twh-version-unknown]");
+
+        notice.TextContent.Should().Contain("Du valgte").And.Contain("(import-v1)").And.Contain("vet ikke om den er en ny versjon eller en tilleggskilde")
+            .And.Contain("(import-v2)");
+        (notice.GetAttribute("data-shown-import"), notice.GetAttribute("data-chosen-import")).Should().Be(("import-v2", "import-v1"));
+    }
+
+    [Fact]
+    public void V4_R8_no_version_notice_when_the_versions_agree()
+    {
+        Services.AddSingleton(WorkspaceSnapshots.Projection(CurrentWorkspaceSnapshot.None()).Object);
+        var explorers = new Mock<BirkNext.Web.Services.Explorers.IArtifactExplorerContext>();
+        explorers.SetupGet(e => e.EnvironmentVersionConflict).Returns((BirkNext.Web.Services.Explorers.EnvironmentVersionConflict?)null);
+        Services.AddSingleton(explorers.Object);
+        var header = Header("Vela");
+        header.FindAll("[data-testid=twh-version-conflict]").Should().BeEmpty();
+        header.FindAll("[data-testid=twh-version-unknown]").Should().BeEmpty();
+    }
 }

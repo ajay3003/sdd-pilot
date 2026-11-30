@@ -494,14 +494,22 @@ public static class WorkspaceViews
         CreateManualTesting(),
         Groups(WorkspaceView.TechnicalTester, "Technical Testing", "Assess and verify frontends, APIs, contracts, integrations, E2E flows and performance.", "technical-testing",
         [
-            new("tt-workspace", "Technical Testing", "nav-icon-workflow", ["technical-testing", "technical-testing/assess", "technical-testing/configure", "technical-testing/verify", "technical-testing/integrations"]),
-            new("tt-context", "Project & environment", "nav-icon-import", ["sources", "system-understanding", NavigationCatalog.TargetEnvironmentsRoute]),
-            new("tt-contracts", "Frontend, APIs & contracts", "nav-icon-task-alignment", ["frontend-quality-review", "api-quality-review/contracts", "api-quality-review", "schema-studio"]),
-            new("tt-integration", "Integration & E2E", "nav-icon-source-analysis", ["integration-suites", "critical-e2e-regression", "integration-quality-review", "integration-journeys", "integration-topology"]),
-            new("tt-data", "Test data & execution", "nav-icon-task-alignment", ["test-data", "execution-results", "parquet-viewer"]),
-            new("tt-risk", "Performance & risk", "nav-icon-constitution-compliance", ["performance-test-review", "test-coverage-review", "code-risk-review"]),
-            new("tt-follow-up", "Quality & follow-up", "nav-icon-dashboard", ["dashboard", "artifact-traceability", "user-guide"]),
-        ]),
+            // Final sidebar (2026-11-30, approved): a FOCUSED view like Manual Testing — exactly the six technical testing pages, then All Modules and
+            // System Settings. The specialist modules (FQR, AQR, IQR, Critical E2E, Performance, Schema Studio, Test Data …) and Project Extensions
+            // stay registered, enabled and reachable: through All Modules, the contextual links on the pages, search in the other workspaces and URL.
+            new("tt-workspace", "Technical Testing", "nav-icon-workflow",
+                [TechnicalTestingPresentation.HomeRoute, TechnicalTestingPresentation.AssessRoute, TechnicalTestingPresentation.ConfigureRoute, TechnicalTestingPresentation.PlansRoute,
+                 TechnicalTestingPresentation.VerifyRoute, TechnicalTestingPresentation.IntegrationsRoute],
+                [
+                    new(TechnicalTestingPresentation.HomeRoute, TechnicalTestingPresentation.HomeRoute, "Teknisk testoversikt", "technical scenarios, API operations, prepared and executed tests"),
+                    new(TechnicalTestingPresentation.AssessRoute, TechnicalTestingPresentation.AssessRoute, "Finn og analyser", "which flows, operations and integrations exist, from source evidence"),
+                    new(TechnicalTestingPresentation.ConfigureRoute, TechnicalTestingPresentation.ConfigureRoute, "Planlegg og klargjør", "environment, authentication, data and dependencies the technical tests need"),
+                    new(TechnicalTestingPresentation.PlansRoute, TechnicalTestingPresentation.HomeRoute, "Testplaner", "the shared test plans, seen from their technical cases"),
+                    new(TechnicalTestingPresentation.VerifyRoute, TechnicalTestingPresentation.VerifyRoute, "Verifiser og undersøk", "recorded results and evidence of the technical checks"),
+                    new(TechnicalTestingPresentation.IntegrationsRoute, TechnicalTestingPresentation.IntegrationsRoute, "Integrasjonstesting", "topology, journeys, suites and integration quality review"),
+                ]),
+            new("tt-common", "Felles", "nav-icon-settings", [NavigationCatalog.AllModulesRoute, "admin/system-settings"]),
+        ], focused: true),
         Groups(WorkspaceView.Developer, "Developer", "Review implementation, source changes and code quality.", "source-analysis",
         [
             new("dev-source", "Source", "nav-icon-source-analysis", ["sources", "source-analysis", "project-import", "demo-projects"]),
@@ -527,10 +535,10 @@ public static class WorkspaceViews
 
     /// <summary>
     /// Manual Testing (V6, 2026-11-26): a FOCUSED view — the sidebar lists exactly the tester's four destinations (the same routes as the step
-    /// bar on the Manual Testing pages, <see cref="ManualTestingPresentation"/>) and System Settings at the bottom. No other group, no
-    /// "All modules", no every-view rows, no additions and no row for an open page outside it: other modules stay registered and enabled,
-    /// open by URL and by the contextual links on the pages, and are listed in the other workspaces. A navigation preference only: no
-    /// permission, feature or source baseline changes.
+    /// bar on the Manual Testing pages, <see cref="ManualTestingPresentation"/>) and, at the bottom, All Modules and System Settings (final sidebar
+    /// 2026-11-30: the same common rows as Technical Testing). No other group, no every-view rows, no additions and no row for an open page outside
+    /// it: other modules stay registered and enabled, open by URL, by the contextual links on the pages and through All Modules. A navigation
+    /// preference only: no permission, feature or source baseline changes.
     /// </summary>
     private static WorkspaceViewDefinition CreateManualTesting() => Groups(WorkspaceView.ManualTesting, "Manual Testing",
         "Review requirements, prepare functional tests and test data, run them and record results.", ManualTestingPresentation.HomeRoute,
@@ -543,7 +551,8 @@ public static class WorkspaceViews
                     new(ManualTestingPresentation.PlanRoute, ManualTestingPresentation.PlanRoute, "Planlegg og klargjør", "write and review the test cases of the chosen scenarios"),
                     new(ManualTestingPresentation.PlansRoute, ManualTestingPresentation.HomeRoute, "Testplaner", "the project's test plans: create, open, execute, transfer to Azure DevOps"),
                 ]),
-            new("manual-settings", "Help & Settings", "nav-icon-settings", ["admin/system-settings"]),
+            // Final sidebar (2026-11-30, approved): All Modules and System Settings at the bottom of both testing workspaces.
+            new("manual-settings", "Felles", "nav-icon-settings", [NavigationCatalog.AllModulesRoute, "admin/system-settings"]),
         ], focused: true);
 
     private static WorkspaceViewDefinition Groups(WorkspaceView view, string label, string description, string landing, IReadOnlyList<WorkspaceViewGroup> groups,

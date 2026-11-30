@@ -4292,6 +4292,47 @@ namespace BirkNext.Api.Data.Migrations
                     b.ToTable("test_coverage_review_runs", (string)null);
                 });
 
+            modelBuilder.Entity("BirkNext.Api.Models.TestEnvironmentBindingRecord", b =>
+                {
+                    b.Property<string>("EnvironmentId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("ApplicationKey")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)");
+
+                    b.Property<DateTimeOffset>("BoundAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("BoundBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("EnvironmentName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("ImportId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("SnapshotId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("EnvironmentId");
+
+                    b.ToTable("test_environment_bindings", (string)null);
+                });
+
             modelBuilder.Entity("BirkNext.Api.Models.TestPlanDraftRecord", b =>
                 {
                     b.Property<Guid>("Id")

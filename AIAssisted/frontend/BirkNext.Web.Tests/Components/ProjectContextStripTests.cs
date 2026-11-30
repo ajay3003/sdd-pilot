@@ -32,6 +32,46 @@ public sealed class ProjectContextStripTests : BunitContext
         evidence.Verify(e => e.GetAsync(It.IsAny<string?>(), false, It.IsAny<CancellationToken>()), Times.Once());
     }
 
+    /// <summary>V4 round 11 (cross-workspace journey): the strip names the ACTIVE environment's project. When that environment belongs to another
+    /// application than the selected one, it says so — it never silently names the other application as the page's project.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_environment_project_of_another_application_is_marked_as_such(bool elsewhere)
+    {
+        var resolved = new ProjectEvidenceView("dev", "Development", new EnvironmentProject { ProjectName = "Orla" }, null, [], [], [], []) { Classified = true };
+        var evidence = new Mock<IProjectEvidenceService>();
+        evidence.Setup(e => e.Peek(It.IsAny<string?>())).Returns(resolved);
+        var context = new Mock<BirkNext.Web.Services.Explorers.IArtifactExplorerContext>();
+        context.Setup(c => c.EnvironmentBoundElsewhere).Returns(elsewhere ? new BirkNext.Web.Services.Explorers.EnvironmentBindingElsewhere("Development", "Orla") : null);
+        Services.AddSingleton(evidence.Object);
+        Services.AddSingleton(Mock.Of<IFrontendAnalysisSettingsService>());
+        Services.AddSingleton(context.Object);
+
+        var cut = Render<ProjectContextStrip>();
+
+        cut.Find("[data-testid=project-context-project]").TextContent.Should().Be("Orla");
+        cut.FindAll("[data-testid=project-context-elsewhere]").Should().HaveCount(elsewhere ? 1 : 0);
+        if (elsewhere) cut.Find("[data-testid=project-context-elsewhere]").TextContent.Should().Contain("not the selected application");
+    }
+
+    [Fact]
+    public void A_selected_environment_is_never_marked_as_belonging_elsewhere()
+    {
+        var resolved = new ProjectEvidenceView("qa", "QA", new EnvironmentProject { ProjectName = "Orla" }, null, [], [], [], []) { Classified = true };
+        var evidence = new Mock<IProjectEvidenceService>();
+        evidence.Setup(e => e.Peek(It.IsAny<string?>())).Returns(resolved);
+        var context = new Mock<BirkNext.Web.Services.Explorers.IArtifactExplorerContext>();
+        context.Setup(c => c.EnvironmentBoundElsewhere).Returns(new BirkNext.Web.Services.Explorers.EnvironmentBindingElsewhere("Development", "Orla"));
+        Services.AddSingleton(evidence.Object);
+        Services.AddSingleton(Mock.Of<IFrontendAnalysisSettingsService>());
+        Services.AddSingleton(context.Object);
+
+        var cut = Render<ProjectContextStrip>(p => p.Add(x => x.EnvironmentId, "qa"));
+
+        cut.FindAll("[data-testid=project-context-elsewhere]").Should().BeEmpty("the note is about the ACTIVE environment only");
+    }
+
     [Fact]
     public void A_resolved_and_classified_view_is_shown_without_another_read()
     {

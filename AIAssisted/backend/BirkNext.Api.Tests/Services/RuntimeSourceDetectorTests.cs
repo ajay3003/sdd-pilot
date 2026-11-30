@@ -70,9 +70,13 @@ public sealed class RuntimeSourceDetectorTests : IDisposable
         RuntimeSourceDetector.IsSourceBuild(Dir("Other", "bin", "Debug", "net8.0"), Project).Should().BeFalse();
     }
 
+    /// <remarks>V4 round 2 (2026-11-28): the default source-build layout of this test project, not wherever this run's output happens to be
+    /// (<c>--artifacts-path</c> outside the repository is a legitimate run, and then the running host is by definition not a source build).</remarks>
     [Fact]
-    public void TheRunningTestHostIsASourceBuild()
+    public void TheSourceBuildLayoutOfTheTestProjectIsASourceBuild()
     {
-        RuntimeSourceDetector.IsSourceBuild(AppContext.BaseDirectory, "BirkNext.Api.Tests.csproj").Should().BeTrue();
+        var defaultOutput = BirkNext.Api.Tests.Infrastructure.SourceTree.Ai("backend", "BirkNext.Api.Tests", "bin", "Debug", "net8.0");
+        RuntimeSourceDetector.IsSourceBuild(defaultOutput, "BirkNext.Api.Tests.csproj").Should().BeTrue();
+        RuntimeSourceDetector.IsSourceBuild(Path.Combine(Path.GetTempPath(), "not-a-source-tree", "bin"), "BirkNext.Api.Tests.csproj").Should().BeFalse();
     }
 }

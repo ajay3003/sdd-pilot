@@ -189,6 +189,76 @@ public sealed class ScenarioCentricPlanningServiceTests : IAsyncLifetime, IDispo
         (await unknown.Should().ThrowAsync<TestPlanException>()).Which.Code.Should().Be("scenario-unknown");
     }
 
+    // ── Phase 2 / D3: a test prepared from a specialist-review finding ──────────────────────────────────────────────────────────────────────
+
+    private static TestCaseOrigin AqrFinding(string key = "AQR-AUTH-01|target-1|GET /api/children") => new()
+    {
+        Review = TestCaseOrigin.ApiQualityReview, RunId = "5f0c3b5e-1b0a-4a51-9c8a-2b4b0a6f9d11", FindingKey = key, Title = "Endpoint answers without authentication",
+        Severity = "High", EnvironmentId = "env-qa",
+    };
+
+    [Fact]
+    public async Task D3_a_case_prepared_from_a_finding_keeps_its_origin_is_not_run_and_the_same_finding_again_returns_the_existing_case()
+    {
+        await using var db = Context();
+        var (service, plan, _, _) = await PlanAsync(db);
+        var before = plan.Cases.Count;
+
+        plan = await service.AddManualCaseAsync(plan.Id, new AddManualTestCaseRequest(plan.Revision, "Verify GET /api/children requires authentication",
+            "Prepared from an API Quality Review finding", null, TestKind: ScenarioTestKind.Technical, Origin: AqrFinding()), "anna", default);
+
+        var prepared = plan.Cases.Single(c => c.Origin is not null);
+        plan.Cases.Should().HaveCount(before + 1);
+        prepared.Origin!.Review.Should().Be(TestCaseOrigin.ApiQualityReview);
+        prepared.Origin.FindingKey.Should().Be("AQR-AUTH-01|target-1|GET /api/children");
+        prepared.Origin.RunId.Should().Be("5f0c3b5e-1b0a-4a51-9c8a-2b4b0a6f9d11");
+        prepared.Origin.PreparedBy.Should().Be("anna", "who prepared it is the actor, never the client's claim");
+        prepared.Edits.TestKind.Should().Be(ScenarioTestKind.Technical);
+        prepared.EditHistory.SelectMany(e => e.Fields).Should().Contain(f => f.StartsWith("Prepared from API Quality Review finding", StringComparison.Ordinal));
+        (await service.OverviewAsync(plan.ProjectKey!, default)).Cases.Single(c => c.Title == prepared.EffectiveTitle).Execution
+            .Should().BeNull("a prepared case is not run — never passed because its finding exists");
+
+        var revision = plan.Revision;
+        var again = await service.AddManualCaseAsync(plan.Id, new AddManualTestCaseRequest(plan.Revision, "Another title", null, null, Origin: AqrFinding()), "bjorn", default);
+        again.Revision.Should().Be(revision, "the same finding prepared again changes nothing");
+        again.Cases.Count(c => c.Origin is not null).Should().Be(1);
+
+        var other = await service.AddManualCaseAsync(plan.Id, new AddManualTestCaseRequest(plan.Revision, "Second finding", null, null, Origin: AqrFinding("AQR-CORS-02|target-1|GET /api/x")), "anna", default);
+        other.Cases.Count(c => c.Origin is not null).Should().Be(2, "a different finding is a different case");
+    }
+
+    [Fact]
+    public async Task D3_the_origin_survives_a_persons_save_and_a_reload_and_lists_as_a_finding_link()
+    {
+        await using var db = Context();
+        var (service, plan, _, _) = await PlanAsync(db);
+        plan = await service.AddManualCaseAsync(plan.Id, new AddManualTestCaseRequest(plan.Revision, "From a finding", null, null, Origin: AqrFinding()), "anna", default);
+        var id = plan.Cases.Single(c => c.Origin is not null).Source.ScenarioId;
+
+        plan = await service.SaveAsync(plan.Id, Human(plan, (c, part) => c.Source.ScenarioId == id ? part with { Edits = part.Edits with { Steps = ["Call without a token"] } } : part), "anna", default);
+
+        await using var fresh = Context();
+        var reread = await Service(fresh).DraftAsync(plan.Id, default);
+        reread.Cases.Single(c => c.Source.ScenarioId == id).Origin!.Key.Should().Be(AqrFinding().Key, "the origin is server-owned and kept on every save");
+        var links = await Service(fresh).FindingOriginsAsync(plan.ProjectKey!, default);
+        links.Should().ContainSingle().Which.Should().Be(new FindingOriginLink(AqrFinding().Key, plan.Id, plan.PlanName, id, reread.Cases.Single(c => c.Source.ScenarioId == id).EffectiveTitle));
+    }
+
+    [Fact]
+    public async Task D3_an_unknown_review_or_an_incomplete_finding_is_refused_and_a_case_without_origin_stores_no_origin()
+    {
+        await using var db = Context();
+        var (service, plan, _, _) = await PlanAsync(db);
+        var unknown = () => service.AddManualCaseAsync(plan.Id, new AddManualTestCaseRequest(plan.Revision, "x", null, null, Origin: AqrFinding() with { Review = "security-review" }), "anna", default);
+        (await unknown.Should().ThrowAsync<TestPlanException>()).Which.Code.Should().Be("origin-review-unknown");
+        var incomplete = () => service.AddManualCaseAsync(plan.Id, new AddManualTestCaseRequest(plan.Revision, "x", null, null, Origin: AqrFinding() with { FindingKey = " " }), "anna", default);
+        (await incomplete.Should().ThrowAsync<TestPlanException>()).Which.Code.Should().Be("origin-incomplete");
+
+        plan = await service.AddManualCaseAsync(plan.Id, new AddManualTestCaseRequest(plan.Revision, "Hand-written", null, null), "anna", default);
+        System.Text.Json.JsonSerializer.Serialize(plan.Cases.Single(c => c.Source.Kind == ScenarioSourceKind.Manual), TestPlanSuggestionEngine.Json)
+            .Should().NotContain("\"origin\"", "a case without origin stores nothing new, so existing plans keep their fingerprint");
+    }
+
     [Fact]
     public async Task Editing_one_case_never_changes_its_siblings_and_each_save_is_a_revision()
     {
@@ -661,6 +731,108 @@ public sealed class ScenarioCentricPlanningServiceTests : IAsyncLifetime, IDispo
         (again.Draft ?? edited).StoryTranslations!.Single(t => t.StoryKey == storyKey).Title.Should().Be("Brukerhistorie 6 – Forventet populasjon");
     }
 
+    // ── V4 round 6 (2026-11-29): a tester's save and the automatic translation of the same plan (C01–C05) ───────────────────────────────────
+    // The overlap is forced deterministically: the translator blocks on a gate until the test has saved (no sleeps, no timing).
+
+    /// <summary>A translator that signals when it is called and then waits for the test to open the gate.</summary>
+    private sealed class GatedTranslator : ITestCaseTranslator
+    {
+        private readonly FakeTranslator _inner = new();
+        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Gate { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TranslationAvailability Availability => _inner.Availability;
+        public async Task<TranslatedTexts> TranslateAsync(IReadOnlyList<string?> texts, string source, string target, CancellationToken ct)
+        {
+            Entered.TrySetResult();
+            await Gate.Task.WaitAsync(ct);
+            return await _inner.TranslateAsync(texts, source, target, ct);
+        }
+    }
+
+    private static Func<TestCaseDraft, TestCaseHumanPart, TestCaseHumanPart> Retitle(string scenarioId, string title) =>
+        (c, part) => c.Source.ScenarioId == scenarioId ? part with { Edits = part.Edits with { Title = title } } : part;
+
+    [Fact]
+    public async Task C01_C03_C04_a_save_while_the_translation_runs_is_kept_and_the_translation_is_added_only_where_nothing_changed()
+    {
+        await using var setup = Context();
+        var (_, plan, s42, s7) = await PlanWithStoriesAsync(setup);
+        var revisionsBefore = (await Service(setup).RevisionsAsync(plan.Id, default)).Count;
+        var translator = new GatedTranslator();
+
+        // The automatic translation starts on revision N (its own request and database context) and waits inside the translator …
+        await using var translationDb = Context();
+        var translation = Service(translationDb).TranslatePlanAsync(plan.Id, new TranslatePlanRequest(plan.Revision), translator, Settings, "auto", default);
+        await translator.Entered.Task;
+
+        // … while the tester saves a new title for scenario 42 from the same revision N.
+        await using var saveDb = Context();
+        var saved = await Service(saveDb).SaveAsync(plan.Id, Human(plan, Retitle(s42, "Ingers tittel")), "inger", default);
+        saved.Revision.Should().Be(plan.Revision + 1, "C03: the tester's save is not refused and nothing overwrote it");
+
+        translator.Gate.SetResult();
+        var result = await translation; // C01: no 409 for the translation either
+
+        var final = result.Draft!;
+        final.Revision.Should().Be(plan.Revision + 2);
+        final.Cases.Single(c => c.Source.ScenarioId == s42).Edits.Title.Should().Be("Ingers tittel", "C03: the translation never overwrites a newer edit");
+        final.Cases.Single(c => c.Source.ScenarioId == s42).Translation("nb").Should().BeNull("scenario 42 changed while it was translated: its translation is not attached");
+        final.Cases.Single(c => c.Source.ScenarioId == s7).Translation("nb").Should().NotBeNull("scenario 7 was unchanged: its translation is added");
+        await using var readDb = Context();
+        var history = await Service(readDb).RevisionsAsync(plan.Id, default);
+        history.Should().HaveCount(revisionsBefore + 2, "C04: one revision per write, none lost");
+        history.Take(2).Select(r => r.Revision).Should().Equal([plan.Revision + 2, plan.Revision + 1], "C04: newest first, in order");
+        history[0].Reason.Should().StartWith(TestPlanSuggestionService.TranslationReasonPrefix);
+        history[1].Reason.Should().Be("Saved");
+    }
+
+    [Fact]
+    public async Task C02_C05_a_save_made_before_a_finished_translation_is_rebased_and_keeps_both_the_edit_and_the_translations()
+    {
+        await using var setup = Context();
+        var (service, plan, s42, s7) = await PlanWithStoriesAsync(setup);
+        // The translation finishes first (revision N+1); the tester's editor still holds revision N.
+        var translated = (await service.TranslatePlanAsync(plan.Id, new TranslatePlanRequest(plan.Revision), new FakeTranslator(), Settings, "auto", default)).Draft!;
+        translated.Revision.Should().Be(plan.Revision + 1);
+
+        await using var saveDb = Context();
+        var saved = await Service(saveDb).SaveAsync(plan.Id, Human(plan, Retitle(s42, "Ingers tittel")), "inger", default);
+
+        saved.Revision.Should().Be(plan.Revision + 2, "C05: the save from revision N is applied onto N+1 (only a machine translation came between)");
+        saved.Cases.Single(c => c.Source.ScenarioId == s42).Edits.Title.Should().Be("Ingers tittel", "C02: the tester's change is kept");
+        saved.Cases.Should().OnlyContain(c => c.Translation("nb") != null, "the machine translations saved meanwhile are kept, not wiped by the older snapshot");
+        saved.StoryTranslations.Should().NotBeNullOrEmpty("story translations saved meanwhile are kept");
+        (await Service(saveDb).RevisionsAsync(plan.Id, default)).First().Reason.Should().Be("Saved");
+        _ = s7;
+    }
+
+    [Fact]
+    public async Task C02_a_translation_text_the_tester_changed_wins_over_the_machine_text_saved_meanwhile()
+    {
+        await using var setup = Context();
+        var (service, plan, _, s7) = await PlanWithStoriesAsync(setup);
+        await service.TranslatePlanAsync(plan.Id, new TranslatePlanRequest(plan.Revision), new FakeTranslator(), Settings, "auto", default);
+        // The tester wrote scenario 7's Norwegian title by hand on revision N (where it had no translation yet).
+        var own = new TestCaseTranslation { Language = "nb", Title = "Ingers norske tittel" };
+        await using var saveDb = Context();
+        var saved = await Service(saveDb).SaveAsync(plan.Id, Human(plan, (c, part) => c.Source.ScenarioId == s7
+            ? part with { Translations = new Dictionary<string, TestCaseTranslation> { ["nb"] = own } } : part), "inger", default);
+        saved.Cases.Single(c => c.Source.ScenarioId == s7).Translation("nb")!.Title.Should().Be("Ingers norske tittel");
+    }
+
+    [Fact]
+    public async Task C03_two_people_saving_from_the_same_revision_is_still_a_conflict_never_a_silent_overwrite()
+    {
+        await using var setup = Context();
+        var (service, plan, s42, _) = await PlanWithStoriesAsync(setup);
+        await service.SaveAsync(plan.Id, Human(plan, Retitle(s42, "Første")), "anna", default);
+        await using var secondDb = Context();
+        var second = () => Service(secondDb).SaveAsync(plan.Id, Human(plan, Retitle(s42, "Andre")), "inger", default);
+        (await second.Should().ThrowAsync<TestPlanException>()).Which.Should().Match<TestPlanException>(e => e.Status == 409 && e.Code == "draft-changed");
+        await using var readDb = Context();
+        (await Service(readDb).DraftAsync(plan.Id, default)).Cases.Single(c => c.Source.ScenarioId == s42).Edits.Title.Should().Be("Første", "the first save stands");
+    }
+
     // ── Automatic translation: only missing (2026-11-25) ─────────────────────────────────────────────────────
 
     [Fact]
@@ -946,5 +1118,30 @@ public sealed class ScenarioCentricPlanningServiceTests : IAsyncLifetime, IDispo
 
         plan = await service.SaveAsync(plan.Id, Human(plan, (c, part) => c.Source.ScenarioId == s42 ? part with { Edits = part.Edits with { TestKind = ScenarioTestKind.Both } } : part), "anna", default);
         plan.Cases.Single(c => c.Source.ScenarioId == s42).Edits.TestKind.Should().BeNull("a save never stores «Begge» on a case");
+    }
+
+    /// <summary>«Foreslått testplan» (2026-11-30): a module preset's reviewed suggestion becomes a plan of exactly its included scenarios — drafts only,
+    /// nothing approved — and the requirement no acceptance scenario describes stays out, as the preview said.</summary>
+    [Fact]
+    public async Task A_suggested_plan_holds_exactly_the_included_scenarios_as_unapproved_drafts()
+    {
+        await using var db = Context();
+        const string project = "import:suggest";
+        await DiscoverAsync(project, "US6");
+        var population = _discoveries.ProjectPopulation(project)!;
+        var preview = SuggestedPlanBuilder.Preview(population, new SuggestPlanRequest { ProjectKey = project, PresetIds = ["module:SkoleService"] },
+            new Dictionary<string, ScenarioTestKind>(), TestPlanSuggestionService.MaxCases);
+        preview.Included.Select(i => i.Title).Should().BeEquivalentTo(["Child past compulsory school age", "Valid report"]);
+        preview.Excluded.Should().ContainSingle(i => i.Excluded == SuggestedPlanExclusion.RequirementWithoutScenario, "FR-027 has no acceptance scenario of its own");
+        preview.Notes.Should().Contain(n => n.Contains("én valgt spesifikasjon"), "a one-document discovery is never presented as the whole project");
+
+        var plan = await Service(db).CreateProjectAsync(new CreateProjectTestPlanRequest
+        {
+            ProjectKey = project, ProjectName = "SkoleService", PlanName = preview.ProposedName, DiscoveryId = preview.DiscoveryId,
+            CandidateIds = [.. preview.Included.Select(i => i.CandidateId)], Structure = PlanStructureTemplates.Default,
+        }, "tester", default);
+        plan.Cases.Select(c => c.Source.ScenarioId).Should().BeEquivalentTo(preview.Included.Select(i => i.CandidateId));
+        plan.Cases.Should().OnlyContain(c => c.Review != TestCaseReviewState.Accepted, "a suggestion never approves a case");
+        plan.PlanName.Should().Be("Forslag – Modul SkoleService");
     }
 }

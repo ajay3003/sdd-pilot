@@ -1,0 +1,111 @@
+@using BirkNext.TestPlanning
+@using BirkNext.Web.Services
+@inject IServiceProvider Services
+
+@* Phase 2 / D3: «Prepare test from finding». Explicit: the tester chooses the plan, the kind and the title; the case keeps this finding as its origin and
+   starts «not run». A finding already prepared links to its case instead of offering a second one. *@
+<div class="ptf" data-testid="ptf" data-origin="@OriginKey">
+    @if (_context is null)
+    {
+        <span class="ptf-muted" role="status" data-testid="ptf-loading">Checking the application's test plans…</span>
+    }
+    else if ((_prepared ?? _context.LinkOf(OriginKey)) is { } link)
+    {
+        <p class="ptf-done" data-testid="ptf-prepared">Prepared as a test in «@link.PlanName»: <a href="@FindingTestPreparation.CaseHref(link)" data-testid="ptf-open-case">@link.CaseTitle</a></p>
+    }
+    else if (string.IsNullOrWhiteSpace(RunId))
+    {
+        <p class="ptf-muted" data-testid="ptf-no-run">To prepare a test from this finding, open it from a stored run (the test keeps a link to that run).</p>
+    }
+    else if (!_open)
+    {
+        <button type="button" class="btn btn-secondary btn-sm" data-testid="ptf-start" @onclick="Start">Prepare test</button>
+    }
+    else
+    {
+        <fieldset class="ptf-form" data-testid="ptf-form">
+            <legend>Prepare a test from this finding</legend>
+            @if (_context.Problem is { } problem)
+            {
+                <p class="ptf-problem" role="alert" data-testid="ptf-problem">@problem</p>
+            }
+            else if (_context.Plans.Count == 0)
+            {
+                <p class="ptf-muted" data-testid="ptf-no-plan">This application has no test plan yet. <a href="manual-testing/plan">Create one in Planlegg og klargjør</a>, then prepare the test here.</p>
+            }
+            else
+            {
+                <label>Test plan
+                    <select class="form-select form-select-sm" data-testid="ptf-plan" @bind="_planId">
+                        <option value="">Choose a plan…</option>
+                        @foreach (var plan in _context.Plans) { <option value="@plan.Id">@plan.Name</option> }
+                    </select>
+                </label>
+                <label>Test type
+                    <select class="form-select form-select-sm" data-testid="ptf-kind" @bind="_kind">
+                        <option value="@ScenarioTestKind.Technical">Technical</option>
+                        <option value="@ScenarioTestKind.Manual">Manual</option>
+                    </select>
+                </label>
+                <label>Test case title <input class="form-control form-control-sm" maxlength="300" data-testid="ptf-title" @bind="_title" @bind:event="oninput" /></label>
+                <p class="ptf-muted">The case starts «not run» and keeps a link to this finding and run. Nothing is marked passed.</p>
+                <div class="ptf-actions">
+                    <button type="button" class="btn btn-primary btn-sm" data-testid="ptf-add" disabled="@(_busy || string.IsNullOrEmpty(_planId) || string.IsNullOrWhiteSpace(_title))" @onclick="PrepareAsync">Add to plan</button>
+                    <button type="button" class="btn btn-secondary btn-sm" data-testid="ptf-cancel" @onclick="() => _open = false">Cancel</button>
+                </div>
+            }
+            @if (_error is { } error) { <p class="ptf-problem" role="alert" data-testid="ptf-error">@error</p> }
+        </fieldset>
+    }
+</div>
+
+@code {
+    /// <summary>TestCaseOrigin.ApiQualityReview / FrontendQualityReview / IntegrationReview.</summary>
+    [Parameter, EditorRequired] public string Review { get; set; } = "";
+    /// <summary>The stored run the finding belongs to; without one no test is prepared (the origin must point at a run).</summary>
+    [Parameter] public string? RunId { get; set; }
+    [Parameter, EditorRequired] public string FindingKey { get; set; } = "";
+    [Parameter, EditorRequired] public string FindingTitle { get; set; } = "";
+    [Parameter] public string? Severity { get; set; }
+    [Parameter] public string? EnvironmentId { get; set; }
+    [Parameter] public string? Purpose { get; set; }
+    [Parameter] public ScenarioTestKind DefaultKind { get; set; } = ScenarioTestKind.Technical;
+
+    private string OriginKey => new TestCaseOrigin { Review = Review, FindingKey = FindingKey }.Key;
+    private FindingTestPreparation Preparation => _preparation ??= Services.GetService(typeof(FindingTestPreparation)) as FindingTestPreparation ?? new FindingTestPreparation(Services);
+    private FindingTestPreparation? _preparation;
+    private FindingTestPreparation.Context? _context;
+    private FindingOriginLink? _prepared;
+    private bool _open, _busy;
+    private string _planId = "";
+    private ScenarioTestKind _kind;
+    private string _title = "";
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _kind = DefaultKind;
+        _context = await Preparation.GetAsync();
+    }
+
+    private void Start()
+    {
+        _open = true; _error = null;
+        _title = string.IsNullOrWhiteSpace(_title) ? $"Verify: {FindingTitle}" : _title;
+        if (_context is { Plans.Count: 1 } only) _planId = only.Plans[0].Id.ToString();
+    }
+
+    private async Task PrepareAsync()
+    {
+        if (!Guid.TryParse(_planId, out var planId)) return;
+        _busy = true; _error = null;
+        try
+        {
+            var origin = new TestCaseOrigin { Review = Review, RunId = RunId ?? "", FindingKey = FindingKey, Title = FindingTitle, Severity = Severity, EnvironmentId = EnvironmentId };
+            var (link, problem) = await Preparation.PrepareAsync(origin, _title, Purpose, _kind, planId);
+            if (link is null) _error = problem;
+            else { _prepared = link; _open = false; }
+        }
+        finally { _busy = false; }
+    }
+}

@@ -57,8 +57,10 @@ public static class SpecExplorerService
         RegexOptions.Compiled);
 
     // Traditional BDD scenario header: "**Scenario 1:** title", "Scenario: title", "### Scenario 1: Title"
+    // DEF-V3-02 (2026-11-28): "Scenario" must be the whole word — a prose sentence such as "Scenarios 1 and 2 are replaced by: **Given** …" (a
+    // revision note in M2LB) is not a scenario header; without the guard it became a scenario titled "s 1 and 2 are replaced by: …".
     private static readonly Regex BddScenarioRe = new(
-        @"^\s*(?:[-*]\s*)?\*{0,2}Scenario\s*(?:#?\d+)?[:\*\s–-]*\*{0,2}\s*(.*?)[\*]*\s*$",
+        @"^\s*(?:[-*]\s*)?\*{0,2}Scenario(?!\p{L})\s*(?:#?\d+)?[:\*\s–-]*\*{0,2}\s*(.*?)[\*]*\s*$",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     // Scenario heading: "### Scenario 1: Title" or "## Scenario 1: Title"

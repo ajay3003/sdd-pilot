@@ -519,7 +519,7 @@ public sealed class ApplicationMessagingEvidenceTests
     [Fact]
     public void ApplicationMessagingSourcesHaveNoSendReceiveOrMutationPath()
     {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        var dir = new DirectoryInfo(BirkNext.Api.Tests.Infrastructure.SourceTree.SearchStart);
         while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "backend/BirkNext.Api/Services/Integrations/ApplicationMessaging"))) dir = dir.Parent;
         foreach (var file in Directory.GetFiles(Path.Combine(dir!.FullName, "backend/BirkNext.Api/Services/Integrations/ApplicationMessaging"), "*.cs"))
         {

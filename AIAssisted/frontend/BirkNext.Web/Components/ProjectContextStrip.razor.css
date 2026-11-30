@@ -3,3 +3,4 @@
 .pcs-item { display: inline-flex; flex-wrap: wrap; gap: .35rem; align-items: baseline; min-width: 0; overflow-wrap: anywhere; }
 .pcs-label { font-size: .7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--clr-text-muted, #57606a); }
 .pcs-state { color: var(--clr-text-muted, #57606a); }
+.pcs-warn { color: var(--clr-warning-text, #7d4e00); font-weight: 600; }

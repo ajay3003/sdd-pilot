@@ -184,12 +184,14 @@ public sealed class ProjectImportMultiImportTests : BunitContext
         cut.WaitForAssertion(() => cut.Find("[data-testid=pi-choose]"));
         cut.Find("#pi-choose-heading").TextContent.Should().StartWith("Import a ZIP into ");
         cut.Find("[data-testid=pi-choose-keeps]").TextContent.Should().Contain("orders-a stays the current import until the new import succeeds").And.Contain("Imported packages remain available in history.");
-        JSInterop.Invocations.Where(i => i.Identifier == "birknextFocusElement").Last().Arguments.Single().Should().Be("pi-roles");
+        // DEF-V4-R11-T04: the focus call is recorded by the renderer after the render; reading bUnit's invocation list from the test thread at the
+        // same moment threw «Collection was modified» under full-suite load (p2-fe-final). Same assertion, read on the renderer's schedule.
+        cut.WaitForAssertion(() => JSInterop.Invocations.Where(i => i.Identifier == "birknextFocusElement").Last().Arguments.Single().Should().Be("pi-roles"));
 
         cut.Find("[data-testid=pi-choose-cancel]").Click();
         cut.FindAll("[data-testid=pi-choose]").Should().BeEmpty();
         cut.Find("[data-testid=pi-current-import-another]").GetAttribute("aria-expanded").Should().Be("false");
-        JSInterop.Invocations.Where(i => i.Identifier == "birknextFocusElement").Last().Arguments.Single().Should().Be("pi-current-import-another");
+        cut.WaitForAssertion(() => JSInterop.Invocations.Where(i => i.Identifier == "birknextFocusElement").Last().Arguments.Single().Should().Be("pi-current-import-another"));
         cut.Find("#pi-current-import-another").GetAttribute("data-testid").Should().Be("pi-current-import-another", "the focus helper finds elements by id");
         Services.GetRequiredService<NavigationManager>().Uri.Should().EndWith("/project-import", "a reload does not reopen import mode");
         JsonSerializer.Serialize(_repository.SddLifecycle).Should().Be(before, "Cancel is not Clear current project");

@@ -12,7 +12,7 @@ internal static class RealSchemaFixtures
 
     private static string Folder()
     {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        var directory = new DirectoryInfo(BirkNext.Api.Tests.Infrastructure.SourceTree.SearchStart);
         while (directory is not null && !Directory.Exists(Path.Combine(directory.FullName, "AIAssisted", "xsd"))) directory = directory.Parent;
         return directory is null
             ? throw new DirectoryNotFoundException("AIAssisted/xsd was not found above the test output directory.")

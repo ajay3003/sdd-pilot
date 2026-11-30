@@ -197,7 +197,7 @@ public sealed class IntegrationMappingEvidenceTests
     [Fact]
     public void OrchestratorHasNoWriteReceiveOrCatalogMutationPath()
     {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        var dir = new DirectoryInfo(BirkNext.Api.Tests.Infrastructure.SourceTree.SearchStart);
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "backend/BirkNext.Api/Services/Integrations/IntegrationMappingEvidenceService.cs"))) dir = dir.Parent;
         var source = File.ReadAllText(Path.Combine(dir!.FullName, "backend/BirkNext.Api/Services/Integrations/IntegrationMappingEvidenceService.cs"));
         source.Should().NotContainAny("EventHubProducerClient", "SendAsync", "ReceiveAsync", "ReadEvents", "CreateConsumerGroup", "UpdateCheckpoint", "SetMetadata", "Upload", "SaveChanges", "UpdateAsync", "HttpClient", "ProbeAsync");

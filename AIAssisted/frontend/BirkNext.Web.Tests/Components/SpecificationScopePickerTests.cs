@@ -35,6 +35,7 @@ public sealed class SpecificationScopePickerTests : BunitContext
     {
         _state = state;
         _explorer.Setup(x => x.GetStateAsync(WorkspaceArtifactType.Specification, It.IsAny<CancellationToken>())).ReturnsAsync(() => _state);
+        _explorer.Setup(x => x.ClearSelectionAsync(It.IsAny<WorkspaceArtifactType>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
         _save.Setup(x => x.FlushAsync()).ReturnsAsync(true);
         Services.AddSingleton(_explorer.Object);
         Services.AddSingleton(_save.Object);
@@ -52,7 +53,7 @@ public sealed class SpecificationScopePickerTests : BunitContext
         var changed = 0;
         var cut = Open(State(ExplorerArtifactStatus.SelectionRequired), () => changed++);
         cut.Find("[data-testid=ssp-current]").GetAttribute("data-state").Should().Be("module");
-        cut.FindAll("[data-testid=ssp-module] option").Select(o => o.TextContent).Should().Equal("Velg modul …", "HendelseAdapter — 4 funksjoner", "SkoleService — 2 spesifikasjoner");
+        cut.FindAll("[data-testid=ssp-module] option").Select(o => o.TextContent).Should().Equal("Alle moduler", "HendelseAdapter — 4 funksjoner", "SkoleService — 2 spesifikasjoner");
         cut.FindAll("[data-testid=ssp-feature]").Should().BeEmpty("a feature list waits for the module");
 
         _state = State(ExplorerArtifactStatus.SelectionRequired, module: "HendelseAdapter", packRequired: true, packs: true);
@@ -63,7 +64,116 @@ public sealed class SpecificationScopePickerTests : BunitContext
         _save.Verify(x => x.SaveNowAsync(), Times.Never, "the auto-save already saves the change: no second full save");
         changed.Should().Be(1);
         cut.Find("[data-testid=ssp-current]").GetAttribute("data-state").Should().Be("feature");
-        cut.FindAll("[data-testid=ssp-feature] option").Select(o => o.TextContent).Should().Equal("Velg spesifikasjon …", "BiRK Hendelsesadapter (001-adapter)", "Translate HendelseAdapter (004-translate)");
+        cut.FindAll("[data-testid=ssp-feature] option").Select(o => o.TextContent).Should().Equal("Alle spesifikasjoner", "BiRK Hendelsesadapter (001-adapter)", "Translate HendelseAdapter (004-translate)");
+    }
+
+    /// <summary>V4 round 3 (2026-11-29): the page shows a new choice before the workspace save finishes (seconds on M2LB). A reload in that window
+    /// silently restored the previous module (Testoversikt kept SkoleService after Teknisk testoversikt showed «Hele prosjektet»). The window is
+    /// now explicit: data-saving and «Lagrer valget …» until the save has finished.</summary>
+    [Fact]
+    public void A_change_is_marked_as_saving_until_the_workspace_save_has_finished()
+    {
+        var cut = Open(State(ExplorerArtifactStatus.Loaded, module: "SkoleService"));
+        var flush = new TaskCompletionSource<bool>();
+        _save.Setup(x => x.FlushAsync()).Returns(flush.Task);
+        cut.Find("[data-testid=ssp]").GetAttribute("data-saving").Should().Be("false");
+
+        _state = State(ExplorerArtifactStatus.SelectionRequired);
+        cut.Find("[data-testid=ssp-module]").Change("(all-modules)");
+
+        _explorer.Verify(x => x.SelectModuleAsync(null, It.IsAny<CancellationToken>()));
+        cut.Find("[data-testid=ssp-module]").GetAttribute("value").Should().Be("(all-modules)", "the new choice is shown before the save");
+        cut.Find("[data-testid=ssp]").GetAttribute("data-saving").Should().Be("true", "the save has not finished: a reload now would lose the choice");
+        cut.Find("[data-testid=ssp-saving]").TextContent.Should().Contain("Lagrer valget");
+
+        flush.SetResult(true);
+        cut.WaitForAssertion(() => cut.Find("[data-testid=ssp]").GetAttribute("data-saving").Should().Be("false"));
+        cut.FindAll("[data-testid=ssp-saving]").Should().BeEmpty();
+        cut.FindAll("[data-testid=ssp-save-warning]").Should().BeEmpty();
+    }
+
+    /// <summary>V4 round 4 (2026-11-29): the dropdowns are enabled again while the first choice is still being saved, so a second choice can start
+    /// before the first save finished. Before: the first save's completion cleared the saving state although the second choice was not yet saved —
+    /// the page claimed a durable choice and a reload then lost it. The saving state now lasts until the LAST pending save has finished.</summary>
+    [Fact]
+    public void A_second_choice_during_a_pending_save_stays_marked_as_saving_until_its_own_save_has_finished()
+    {
+        var cut = Open(State(ExplorerArtifactStatus.Loaded, module: "SkoleService"));
+        var first = new TaskCompletionSource<bool>();
+        var second = new TaskCompletionSource<bool>();
+        var flushes = new Queue<Task<bool>>([first.Task, second.Task]);
+        _save.Setup(x => x.FlushAsync()).Returns(() => flushes.Dequeue());
+
+        _state = State(ExplorerArtifactStatus.SelectionRequired);
+        cut.Find("[data-testid=ssp-module]").Change("(all-modules)");
+        cut.Find("[data-testid=ssp]").GetAttribute("data-saving").Should().Be("true");
+        _state = State(ExplorerArtifactStatus.Loaded, module: "SkoleService");
+        cut.Find("[data-testid=ssp-module]").Change("SkoleService");
+
+        first.SetResult(true);
+        cut.WaitForAssertion(() => cut.Find("[data-testid=ssp]").GetAttribute("data-saving").Should().Be("true", "the second choice is not saved yet"));
+        cut.Find("[data-testid=ssp]").GetAttribute("aria-busy").Should().Be("true");
+
+        second.SetResult(true);
+        cut.WaitForAssertion(() => cut.Find("[data-testid=ssp]").GetAttribute("data-saving").Should().Be("false"));
+        cut.FindAll("[data-testid=ssp-save-warning]").Should().BeEmpty();
+    }
+
+    /// <summary>V4 round 4 (2026-11-29), found in the browser: Testoversikt re-creates its picker when the workspace changes — which the choice itself
+    /// causes. The new picker showed «saved» while the save started by the old one was still held; a reload then lost the choice. The pending save
+    /// lives in the session's <see cref="ScopeSaveTracker"/>, so a picker created during the save still says it is saving, until the save returned.</summary>
+    [Fact]
+    public void A_picker_created_while_a_choice_is_still_being_saved_shows_that_save_until_it_has_finished()
+    {
+        Services.AddSingleton(new ScopeSaveTracker());
+        var first = Open(State(ExplorerArtifactStatus.Loaded, module: "SkoleService"));
+        var flush = new TaskCompletionSource<bool>();
+        _save.Setup(x => x.FlushAsync()).Returns(flush.Task);
+        _state = State(ExplorerArtifactStatus.SelectionRequired);
+        first.Find("[data-testid=ssp-module]").Change("(all-modules)");
+
+        first.Instance.Dispose(); // the page re-renders and replaces the picker (as Testoversikt does on a workspace change)
+        var second = Render<SpecificationScopePicker>();
+        second.Find("[data-testid=ssp]").GetAttribute("data-saving").Should().Be("true", "the choice made in the replaced picker is not saved yet");
+        second.Find("[data-testid=ssp-saving]").TextContent.Should().Contain("Lagrer valget");
+
+        flush.SetResult(false);
+        second.WaitForAssertion(() => second.Find("[data-testid=ssp]").GetAttribute("data-saving").Should().Be("false"));
+        second.Find("[data-testid=ssp-save-warning]").TextContent.Should().Contain("forsvinner ved ny innlasting", "a failed save is reported by the picker now shown");
+    }
+
+    /// <summary>With two pending saves the warning follows the save that finished LAST (a flush reports whether anything is still unsaved).</summary>
+    [Fact]
+    public void With_two_pending_saves_the_warning_follows_the_save_that_finished_last()
+    {
+        var cut = Open(State(ExplorerArtifactStatus.Loaded, module: "SkoleService"));
+        var first = new TaskCompletionSource<bool>();
+        var second = new TaskCompletionSource<bool>();
+        var flushes = new Queue<Task<bool>>([first.Task, second.Task]);
+        _save.Setup(x => x.FlushAsync()).Returns(() => flushes.Dequeue());
+
+        _state = State(ExplorerArtifactStatus.SelectionRequired);
+        cut.Find("[data-testid=ssp-module]").Change("(all-modules)");
+        _state = State(ExplorerArtifactStatus.Loaded, module: "SkoleService");
+        cut.Find("[data-testid=ssp-module]").Change("SkoleService");
+        second.SetResult(false);
+        first.SetResult(false);
+
+        cut.WaitForAssertion(() => cut.Find("[data-testid=ssp]").GetAttribute("data-saving").Should().Be("false"));
+        cut.Find("[data-testid=ssp-save-warning]").TextContent.Should().Contain("forsvinner ved ny innlasting");
+    }
+
+    [Fact]
+    public void A_failed_save_ends_the_saving_state_and_says_the_choice_is_not_kept()
+    {
+        var cut = Open(State(ExplorerArtifactStatus.Loaded, module: "SkoleService"));
+        _save.Setup(x => x.FlushAsync()).ReturnsAsync(false);
+        _state = State(ExplorerArtifactStatus.SelectionRequired);
+
+        cut.Find("[data-testid=ssp-module]").Change("(all-modules)");
+
+        cut.Find("[data-testid=ssp]").GetAttribute("data-saving").Should().Be("false");
+        cut.Find("[data-testid=ssp-save-warning]").TextContent.Should().Contain("forsvinner ved ny innlasting");
     }
 
     [Fact]
@@ -78,7 +188,7 @@ public sealed class SpecificationScopePickerTests : BunitContext
         _explorer.Verify(x => x.SelectPackAsync("004-translate", "HendelseAdapter", It.IsAny<CancellationToken>()));
         cut.Find("[data-testid=ssp-current]").TextContent.Should().Contain("Translate HendelseAdapter").And.Contain("HendelseAdapter/specs/004-translate/spec.md");
         cut.Find("[data-testid=ssp-feature]").GetAttribute("value").Should().Be("004-translate");
-        cut.FindAll("[data-testid=ssp-specification]").Should().BeEmpty("one specification needs no third list");
+        cut.FindAll("[data-testid=ssp-specification] option").Select(o => o.TextContent).Should().Equal("Alle dokumenter", "Translate HendelseAdapter (HendelseAdapter/specs/004-translate/spec.md)");
         cut.Find("[data-testid=ssp-changed]").TextContent.Should().Contain("kom fra den forrige");
         cut.Find("[data-testid=ssp-discover]").GetAttribute("href").Should().Be("test-plan-suggestions?area=choose&discover=now", "Discover now runs it on arrival");
     }
@@ -110,7 +220,7 @@ public sealed class SpecificationScopePickerTests : BunitContext
         var other = Spec("d", "SkoleService/docs/avhengigheter.md", "Avhengigheter", "SkoleService");
         var cut = Open(State(ExplorerArtifactStatus.Loaded, [main, other], main, module: "SkoleService"));
 
-        cut.FindAll("[data-testid=ssp-specification] option").Select(o => o.TextContent).Should().HaveCount(2);
+        cut.FindAll("[data-testid=ssp-specification] option").Select(o => o.TextContent).Should().Contain("Alle spesifikasjoner").And.HaveCount(3);
         cut.Find("[data-testid=ssp-specification]").Change("d");
 
         _explorer.Verify(x => x.Select(WorkspaceArtifactType.Specification, "d", null));
@@ -125,6 +235,61 @@ public sealed class SpecificationScopePickerTests : BunitContext
         option.GetAttribute("value").Should().NotBeNullOrEmpty("an empty value would be the placeholder");
         cut.Find("[data-testid=ssp-module]").Change(option.GetAttribute("value"));
         _explorer.Verify(x => x.SelectModuleAsync(ArtifactModules.ProjectLevel, It.IsAny<CancellationToken>()));
+    }
+
+    [Fact]
+    public void Selectors_keep_clear_options_after_a_value_is_selected()
+    {
+        var main = Spec("s", "SkoleService/specs/001-skoleservice/spec.md", "Feature Specification: SkoleService", "SkoleService");
+        var other = Spec("d", "SkoleService/docs/avhengigheter-bestilling.md", "Avhengigheter for SkoleService før go-live", "SkoleService");
+        var cut = Open(State(ExplorerArtifactStatus.Loaded, [main, other], main, module: "SkoleService"));
+
+        cut.Find("[data-testid=ssp-module]").GetAttribute("value").Should().Be("SkoleService");
+        cut.FindAll("[data-testid=ssp-module] option").First().TextContent.Should().Be("Alle moduler");
+        cut.FindAll("[data-testid=ssp-specification] option").First().TextContent.Should().Be("Alle spesifikasjoner");
+    }
+
+    [Fact]
+    public void Clearing_module_clears_specification_selection_and_returns_to_application_scope()
+    {
+        var main = Spec("s", "SkoleService/specs/001-skoleservice/spec.md", "Feature Specification: SkoleService", "SkoleService");
+        var cut = Open(State(ExplorerArtifactStatus.Loaded, [main], main, module: "SkoleService"));
+
+        cut.Find("[data-testid=ssp-module]").Change("(all-modules)");
+
+        _explorer.Verify(x => x.ClearSelectionAsync(WorkspaceArtifactType.Specification, null, null, false, It.IsAny<CancellationToken>()));
+        _explorer.Verify(x => x.SelectModuleAsync(null, It.IsAny<CancellationToken>()));
+    }
+
+    [Fact]
+    public void Clearing_specification_preserves_module_and_clears_only_its_document_choice()
+    {
+        var main = Spec("s", "SkoleService/specs/001-skoleservice/spec.md", "Feature Specification: SkoleService", "SkoleService");
+        var other = Spec("d", "SkoleService/docs/avhengigheter-bestilling.md", "Avhengigheter for SkoleService før go-live", "SkoleService");
+        var cut = Open(State(ExplorerArtifactStatus.Loaded, [main, other], main, module: "SkoleService"));
+
+        cut.Find("[data-testid=ssp-specification]").Change("");
+
+        _explorer.Verify(x => x.ClearSelectionAsync(WorkspaceArtifactType.Specification, "SkoleService", null, true, It.IsAny<CancellationToken>()));
+        _explorer.Verify(x => x.SelectModuleAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public void Clearing_feature_returns_to_module_scope()
+    {
+        var doc = Spec("h4", "HendelseAdapter/specs/004-translate/spec.md", "Translate HendelseAdapter", "HendelseAdapter");
+        var feature = Open(State(ExplorerArtifactStatus.Loaded, [doc], doc, module: "HendelseAdapter", pack: "004-translate", packs: true));
+        feature.Find("[data-testid=ssp-feature]").Change("");
+        _explorer.Verify(x => x.ClearSelectionAsync(WorkspaceArtifactType.Specification, "HendelseAdapter", null, false, It.IsAny<CancellationToken>()));
+        _explorer.Verify(x => x.SelectPackAsync(null, "HendelseAdapter", It.IsAny<CancellationToken>()));
+    }
+
+    [Fact]
+    public void Clearing_document_preserves_its_specification_pack()
+    {
+        var docs = Open(State(ExplorerArtifactStatus.Loaded, [Main, Dependencies], Main, module: "SkoleService"));
+        docs.Find("[data-testid=ssp-specification]").Change("");
+        _explorer.Verify(x => x.ClearSelectionAsync(WorkspaceArtifactType.Specification, "SkoleService", null, true, It.IsAny<CancellationToken>()));
     }
 
     [Fact]

@@ -1,0 +1,135 @@
+@using BirkNext.TestPlanning
+@using BirkNext.Web.Services
+@* «Foreslått testplan» (2026-11-30): the tester chooses presets — a module, a test pack, a System Understanding guide or the UI pages — and sees,
+   before anything is created, every scenario they reach: what is included, what is left out and why, and what the included ones still lack.
+   Read from the project's complete discovery on the server (never the page window). Nothing is approved, executed or passed by a suggestion. *@
+
+<div class="sgp" data-testid="sgp">
+    @if (_error is { } err) { <p class="mt-alert" role="alert" data-testid="sgp-error">@err</p> }
+    @if (_preview is null)
+    {
+        <p class="mt-muted msb-small" role="status" data-testid="sgp-loading">@(_error is null ? "Henter forhåndsvalgene …" : "")</p>
+    }
+    else if (_preview.Presets.Count == 0)
+    {
+        <p class="msb-empty" data-testid="sgp-no-presets">Ingen forhåndsvalg: prosjektets scenarioer har ingen modul, testpakke, systemguide eller UI-side å velge etter.</p>
+    }
+    else
+    {
+        <p class="mt-muted msb-small" data-testid="sgp-basis">Leser alle scenarioene BirkNext har funnet for prosjektet@(_preview.SnapshotLabel is { } s ? $" ({s})" : "") — ikke bare siden du ser i Finn og forstå. Velg ett eller flere forhåndsvalg.</p>
+        <fieldset class="sgp-presets" disabled="@Disabled" data-testid="sgp-presets">
+            <legend class="mtp-field"><span>Forhåndsvalg</span></legend>
+            @foreach (var p in _preview.Presets)
+            {
+                <label class="adx-check sgp-preset" data-testid="sgp-preset" data-preset="@p.Id">
+                    <input type="checkbox" checked="@_chosen.Contains(p.Id)" @onchange="e => ToggleAsync(p.Id, e.Value is true)" data-testid="sgp-preset-check" />
+                    <span><strong>@p.Label</strong> <span class="mt-muted msb-small">· @p.Scenarios scenario@(p.Scenarios == 1 ? "" : "er")</span>
+                        <span class="mt-muted msb-small sgp-criterion" data-testid="sgp-preset-criterion">@p.Criterion</span></span>
+                </label>
+            }
+        </fieldset>
+        <fieldset class="sgp-options" disabled="@Disabled" data-testid="sgp-options">
+            <legend class="mtp-field"><span>Ta også med</span></legend>
+            <label class="adx-check"><input type="checkbox" checked="@_options.IncludeE2ECandidates" @onchange="e => OptionAsync(o => o with { IncludeE2ECandidates = e.Value is true })" data-testid="sgp-opt-candidates" />
+                <span>E2E-kandidater <span class="mt-muted msb-small">(erklært eller antydet, ikke kildebekreftet; de forblir kandidater)</span></span></label>
+            <label class="adx-check"><input type="checkbox" checked="@_options.IncludeWithoutExpectedResult" @onchange="e => OptionAsync(o => o with { IncludeWithoutExpectedResult = e.Value is true })" data-testid="sgp-opt-unclear" />
+                <span>Scenarioer uten forventet resultat i kilden <span class="mt-muted msb-small">(starter som «Må avklares»)</span></span></label>
+            <label class="adx-check"><input type="checkbox" checked="@_options.IncludeRequirementsWithoutScenario" @onchange="e => OptionAsync(o => o with { IncludeRequirementsWithoutScenario = e.Value is true })" data-testid="sgp-opt-requirements" />
+                <span>Krav uten akseptansescenario <span class="mt-muted msb-small">(ingen steg å teste ennå)</span></span></label>
+            <label class="adx-check"><input type="checkbox" checked="@_options.IncludeTechnical" @onchange="e => OptionAsync(o => o with { IncludeTechnical = e.Value is true })" data-testid="sgp-opt-technical" />
+                <span>Scenarioer med testmetode Teknisk <span class="mt-muted msb-small">(verifiseres normalt i Teknisk testing)</span></span></label>
+        </fieldset>
+        @foreach (var note in _preview.Notes) { <p class="msb-callout is-warn" data-testid="sgp-note">@note</p> }
+        @if (_preview.Chosen.Count > 0)
+        {
+            <div class="mt-new-plan-preview" role="status" aria-live="polite" data-testid="sgp-summary">
+                <p><strong data-testid="sgp-included-count">@_preview.Included.Count</strong> scenario@(_preview.Included.Count == 1 ? "" : "er") tas med ·
+                    <strong data-testid="sgp-excluded-count">@_preview.Excluded.Count</strong> holdes utenfor</p>
+                @{ var flags = FlagCounts(_preview.Included); }
+                @if (flags.Count > 0)
+                {
+                    <ul class="mt-plain msb-small" data-testid="sgp-flags">
+                        @foreach (var (flag, n) in flags) { <li data-testid="sgp-flag" data-flag="@flag">@n · @SuggestedTestPlans.FlagLabel(flag)</li> }
+                    </ul>
+                }
+                @if (_preview.Excluded.Count > 0)
+                {
+                    <details data-testid="sgp-excluded">
+                        <summary>Holdes utenfor (@_preview.Excluded.Count)</summary>
+                        @foreach (var g in _preview.Excluded.GroupBy(i => i.Excluded!.Value).OrderBy(g => g.Key))
+                        {
+                            <p class="msb-small" data-testid="sgp-excluded-reason" data-reason="@g.Key"><strong>@SuggestedTestPlans.ExclusionLabel(g.Key)</strong> · @g.Count()</p>
+                            <ul class="mt-plain msb-small">
+                                @foreach (var i in g.Take(ListLimit)) { <li>@i.Title <span class="mt-muted">· @i.Group</span></li> }
+                                @if (g.Count() > ListLimit) { <li class="mt-muted">… og @(g.Count() - ListLimit) til</li> }
+                            </ul>
+                        }
+                    </details>
+                }
+                @if (_preview.Included.Count > 0)
+                {
+                    <details data-testid="sgp-included">
+                        <summary>Tas med (@_preview.Included.Count)</summary>
+                        @foreach (var g in _preview.Included.GroupBy(i => i.Group))
+                        {
+                            <p class="msb-small"><strong>@g.Key</strong> · @g.Count()</p>
+                            <ul class="mt-plain msb-small">
+                                @foreach (var i in g.Take(ListLimit))
+                                {
+                                    <li data-testid="sgp-included-item">@i.Title@if (i.Flags.Count > 0) { <span class="mt-muted"> · @string.Join(", ", i.Flags.Select(SuggestedTestPlans.FlagLabel))</span> }</li>
+                                }
+                                @if (g.Count() > ListLimit) { <li class="mt-muted">… og @(g.Count() - ListLimit) til</li> }
+                            </ul>
+                        }
+                    </details>
+                }
+                <p class="mt-muted msb-small" data-testid="sgp-promise">Testplanen opprettes som utkast. Ingenting godkjennes, kjøres eller markeres som bestått, og en E2E-kandidat blir ikke bekreftet av å stå i en plan.</p>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    private const int ListLimit = 25;
+
+    [Parameter, EditorRequired] public string ProjectKey { get; set; } = "";
+    [Parameter] public bool Disabled { get; set; }
+    /// <summary>The current suggestion (null while nothing is chosen or it could not be read).</summary>
+    [Parameter] public EventCallback<SuggestedPlanPreview?> OnChanged { get; set; }
+    [Inject] private IServiceProvider ServiceProvider { get; set; } = default!;
+
+    private SuggestedPlanPreview? _preview;
+    private readonly HashSet<string> _chosen = new(StringComparer.Ordinal);
+    private SuggestedPlanOptions _options = new();
+    private string? _error;
+    private int _load;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private Task ToggleAsync(string id, bool on)
+    {
+        if (on) _chosen.Add(id); else _chosen.Remove(id);
+        return LoadAsync();
+    }
+
+    private Task OptionAsync(Func<SuggestedPlanOptions, SuggestedPlanOptions> change)
+    {
+        _options = change(_options);
+        return LoadAsync();
+    }
+
+    /// <summary>Loads are numbered: an older answer that arrives after a newer choice is dropped (never shown for the wrong presets).</summary>
+    private async Task LoadAsync()
+    {
+        var load = ++_load;
+        if (ServiceProvider.GetService(typeof(ITestPlanSuggestionsApiService)) is not ITestPlanSuggestionsApiService api) { _error = "Forslag er ikke tilgjengelig i denne installasjonen."; return; }
+        var (preview, error) = await api.SuggestPlanAsync(new SuggestPlanRequest { ProjectKey = ProjectKey, PresetIds = [.. _chosen], Options = _options });
+        if (load != _load) return;
+        _error = preview is null ? PlanPreparePresentation.Friendly(error, "Forslaget kunne ikke leses.") : null;
+        _preview = preview ?? _preview;
+        await OnChanged.InvokeAsync(preview is { Chosen.Count: > 0 } ? preview : null);
+    }
+
+    private static List<(SuggestedPlanFlag Flag, int Count)> FlagCounts(IEnumerable<SuggestedPlanItem> items) =>
+        [.. items.SelectMany(i => i.Flags).GroupBy(f => f).OrderBy(g => g.Key).Select(g => (g.Key, g.Count()))];
+}

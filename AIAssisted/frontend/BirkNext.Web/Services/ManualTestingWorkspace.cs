@@ -33,7 +33,10 @@ public sealed class ManualTestingWorkspace(IServiceProvider services)
 
     private T? Get<T>() where T : class => services.GetService(typeof(T)) as T;
 
-    public async Task<Snapshot> LoadAsync(bool discovery = true, bool requirements = true, CancellationToken ct = default)
+    /// <param name="known">V4 round 8 (performance): a discovery result the caller has just received from <c>POST discover</c> — the same stored
+    /// object the server returns from <c>GET discover/last</c> (it stores and returns one instance, both through the same window). Used instead of
+    /// downloading it again ONLY when it is for this project and exactly this selection scope; otherwise the stored result is read as before.</param>
+    public async Task<Snapshot> LoadAsync(bool discovery = true, bool requirements = true, CancellationToken ct = default, ScenarioDiscoveryResult? known = null)
     {
         var (key, name) = await ProjectAsync();
         string? environment = null;
@@ -56,12 +59,16 @@ public sealed class ManualTestingWorkspace(IServiceProvider services)
         if (Get<ITestPlanSuggestionsApiService>() is { } api)
         {
             (plans, error) = await api.ProjectAsync(key, environment, ct);
-            if (discovery) { var (d, _) = await api.LastDiscoveryAsync(key, snapshotId, scope, ct); last = d?.ProjectKey == key ? d : null; }
+            if (discovery && known is { } k && k.ProjectKey == key && string.Equals(k.SelectionScope, scope, StringComparison.Ordinal)) last = k;
+            else if (discovery) { var (d, _) = await api.LastDiscoveryAsync(key, snapshotId, scope, ct); last = d?.ProjectKey == key ? d : null; }
         }
         else error = "Test Plan Suggestions is not available in this host.";
         return new(key, name, environment, snapshotId, basis, plans, last, requirements ? evidence : null, requirements ? RequirementLinkPresentation.Options(evidence) : null, error)
             { Specification = specification, DiscoveryScope = discovery ? scope : null };
     }
+
+    /// <summary>Ids per <c>discover/candidates</c> request: below the server's 200 and short enough for the query string.</summary>
+    public const int DiscoveryIdChunk = 150;
 
     /// <summary>
     /// The snapshot with these scenarios added to its discovery when they are beyond the loaded window (2026-11-27): a page asked for a scenario
@@ -75,8 +82,12 @@ public sealed class ManualTestingWorkspace(IServiceProvider services)
         var held = d.Candidates.SelectMany(c => new[] { c.CandidateId, c.SourceIdentity }).ToHashSet(StringComparer.Ordinal);
         var missing = ids.OfType<string>().Where(i => i.Length > 0 && !held.Contains(i)).Distinct(StringComparer.Ordinal).ToList();
         if (missing.Count == 0) return snapshot;
-        var (found, _) = await api.DiscoveryCandidatesAsync(key, snapshot.DiscoveryScope, missing, ct);
-        var added = (found ?? []).Where(c => !held.Contains(c.CandidateId)).DistinctBy(c => c.CandidateId).ToList();
+        // V4 round 7 (2026-11-29): the server answers at most 200 ids per request (and the client used to cut the list there silently), so a plan
+        // with more scenarios beyond the window lost the rest. The ids are sent in chunks; every requested id is asked for.
+        var found = new List<DiscoveredScenario>();
+        foreach (var chunk in missing.Chunk(DiscoveryIdChunk))
+            found.AddRange((await api.DiscoveryCandidatesAsync(key, snapshot.DiscoveryScope, chunk, ct)).Item1 ?? []);
+        var added = found.Where(c => !held.Contains(c.CandidateId)).DistinctBy(c => c.CandidateId).ToList();
         if (added.Count == 0) return snapshot;
         return snapshot with
         {
@@ -126,11 +137,32 @@ public sealed class ManualTestingWorkspace(IServiceProvider services)
         {
             if (services.GetService(typeof(ProjectEvidence.IProjectEvidenceService)) is not ProjectEvidence.IProjectEvidenceService evidence) return [];
             var view = evidence.Peek();
-            var bound = ProjectEvidence.ProjectEvidenceResolver.BoundSnapshots(view.Project).ToList();
+            // DEF-V12-04 (2026-11-28): the Target Environment project's bound sources belong to ITS application; a shown import of another
+            // application never borrows them (its discovery read the other application's specification).
+            var bound = EnvironmentProjectIsShown(services, view) ? ProjectEvidence.ProjectEvidenceResolver.BoundSnapshots(view.Project).ToList() : [];
             if (ResolveSnapshot(services).Id is { } main && !bound.Contains(main)) bound.Insert(0, main);
             return bound;
         }
         catch (InvalidOperationException) { return []; }
+    }
+
+    /// <summary>
+    /// DEF-V12-04 (2026-11-28): whether the Target Environment project's packages may stand in for the shown import — only when no import is shown,
+    /// the shown import IS that project's main import, or both imports belong to the same project in the Project list (the tester's own grouping).
+    /// Before, a documents-only import (no snapshot of its own) took the environment project's main snapshot, which can be another application:
+    /// its «Finn og forstå» then stored the other application's scenarios under its own project key.
+    /// </summary>
+    private static bool EnvironmentProjectIsShown(IServiceProvider services, ProjectEvidence.ProjectEvidenceView view)
+    {
+        var scope = (services.GetService(typeof(IArtifactExplorerContext)) as IArtifactExplorerContext)?.CurrentScope;
+        if (scope is not { } s || !s.StartsWith("import:", StringComparison.Ordinal)) return true;
+        var shown = s["import:".Length..];
+        if (view.Main?.ImportId is not { } mainImport || mainImport == shown) return true;
+        if (services.GetService(typeof(IWorkspaceSessionService)) is not IWorkspaceSessionService session) return false;
+        var imports = session.SddLifecycle.ProjectImports;
+        var a = imports.FirstOrDefault(i => i.ImportId == shown)?.ApplicationId;
+        var b = imports.FirstOrDefault(i => i.ImportId == mainImport)?.ApplicationId;
+        return a is { Length: > 0 } && a == b;
     }
 
     /// <summary>The project's snapshot: the imported package of the current workspace scope, else the project evidence's main package. Never the
@@ -144,7 +176,7 @@ public sealed class ManualTestingWorkspace(IServiceProvider services)
             var scope = (services.GetService(typeof(IArtifactExplorerContext)) as IArtifactExplorerContext)?.CurrentScope;
             if (scope is { } s && s.StartsWith("import:", StringComparison.Ordinal) && view.Packages.FirstOrDefault(p => p.ImportId == s["import:".Length..]) is { SnapshotId: { } imported } package)
                 return (imported, $"Imported package {package.DisplayName}");
-            if (view.Main?.SnapshotId is { } main) return (main, $"Project evidence: {view.Main.DisplayName}");
+            if (view.Main?.SnapshotId is { } main && EnvironmentProjectIsShown(services, view)) return (main, $"Project evidence: {view.Main.DisplayName}");
         }
         catch (InvalidOperationException) { }
         return (null, null);

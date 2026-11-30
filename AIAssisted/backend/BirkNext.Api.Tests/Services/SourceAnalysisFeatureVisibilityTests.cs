@@ -69,7 +69,7 @@ public sealed class SourceAnalysisFeatureVisibilityTests : IDisposable
     [Fact]
     public void DefaultConfigurationEnablesIt()
     {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        var dir = new DirectoryInfo(BirkNext.Api.Tests.Infrastructure.SourceTree.SearchStart);
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "BirkNext.Api", "appsettings.json"))) dir = dir.Parent;
         dir.Should().NotBeNull("the backend appsettings.json is found above the test output");
         var json = JsonNode.Parse(File.ReadAllText(Path.Combine(dir!.FullName, "BirkNext.Api", "appsettings.json")))!;

@@ -208,7 +208,7 @@ public sealed class TestCoverageReviewPageTests : BunitContext
     [Fact]
     public void Production_review_code_names_no_project_specific_components()
     {
-        var root = AppContext.BaseDirectory;
+        var root = TestPaths.SourceDirectory;
         while (!Directory.Exists(Path.Combine(root, "backend"))) root = Path.GetDirectoryName(root)!;
         var files = new[]
         {

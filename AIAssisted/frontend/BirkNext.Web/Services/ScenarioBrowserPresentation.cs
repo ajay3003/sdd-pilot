@@ -147,12 +147,19 @@ public static partial class ScenarioBrowserPresentation
     /// of <paramref name="specificationPath"/>. Idempotent: an item keeps its automatic suggestion beside the decision, and an item without a decision
     /// (or outside the specification) shows the suggestion. Takes plain values, never grouping state: grouping stays navigation only.
     /// </summary>
-    public static List<Item> WithTestKinds(IReadOnlyList<Item> items, IReadOnlyDictionary<string, ScenarioTestKind> decided, string? specificationPath) =>
+    /// <param name="byIdentity">V4 round 5: the decisions per stable source identity (<see cref="StoryGroupingEngine.TestKindDecisionsByIdentity"/>).
+    /// A scenario's decision is found by its identity first — its candidate id differs between discoveries of different selections — and by its
+    /// candidate id only for decisions without an identity.</param>
+    public static List<Item> WithTestKinds(IReadOnlyList<Item> items, IReadOnlyDictionary<string, ScenarioTestKind> decided, string? specificationPath,
+        IReadOnlyDictionary<string, ScenarioTestKind?>? byIdentity = null) =>
         [.. items.Select(i =>
         {
             var auto = i.Suggested;
             var inScope = specificationPath is not null && i.Candidate.Story?.SpecificationPath is { } p && BirkNext.Specifications.SpecificationCatalogRules.SamePath(p, specificationPath);
-            return inScope && decided.TryGetValue(i.Id, out var k)
+            ScenarioTestKind? k = null;
+            if (inScope && byIdentity is not null && i.Candidate.SourceIdentity is { Length: > 0 } sid && byIdentity.TryGetValue(sid, out var byId)) k = byId; // null = back to the suggestion
+            else if (inScope && decided.TryGetValue(i.Id, out var byCandidate)) k = byCandidate;
+            return k is not null
                 ? i with { Relevance = k switch { ScenarioTestKind.Technical => Relevance.Technical, ScenarioTestKind.Both => Relevance.Both, _ => Relevance.Manual }, AutomaticRelevance = auto }
                 : i with { Relevance = auto, AutomaticRelevance = null };
         })];
@@ -231,7 +238,7 @@ public static partial class ScenarioBrowserPresentation
     public sealed record Filter(string Query = "", string? Area = null, string? Type = null, string? Status = null, string? Story = null, string? Requirement = null, bool Technical = false, bool All = false,
         ScenarioWorkQueue? Queue = null, string? Priority = null, ExecutionApproach? Approach = null, bool OnlyTechnical = false, string? Tech = null,
         string[]? Identities = null, string? Selection = null, string? ScenarioType = null, string? ImplementationStatus = null, string? TestLevel = null,
-        string? PlanStatus = null, Guid? Plan = null);
+        string? PlanStatus = null, Guid? Plan = null, string? System = null);
 
     // ── Saved test plan membership (2026-11-26) ──
     // From the server's stored plans (ScenarioCaseCoverage.Memberships), never from a selection, a prepared-case count or a developer test.
@@ -258,8 +265,14 @@ public static partial class ScenarioBrowserPresentation
     };
 
     /// <summary>The project's active plans that hold at least one scenario of the list (for the «Testplan» chooser), by current name.</summary>
-    public static IReadOnlyList<(Guid Id, string Name)> ActivePlans(IEnumerable<Item> items) =>
-        [.. items.SelectMany(Memberships).Where(m => m.Active).DistinctBy(m => m.PlanId).OrderBy(m => m.PlanName, StringComparer.CurrentCultureIgnoreCase).Select(m => (m.PlanId, m.PlanName))];
+    public static IReadOnlyList<(Guid Id, string Name)> ActivePlans(IEnumerable<Item> items) => ActivePlans(items.SelectMany(Memberships));
+
+    /// <summary>V4 round 8: the active plans of the COMPLETE discovery (the work queues cover every scenario, not only the 2,000 loaded): a plan
+    /// whose scenarios all lie beyond the window is still offered as «Velg testplan».</summary>
+    public static IReadOnlyList<(Guid Id, string Name)> ActivePlans(IEnumerable<ScenarioWorkItem> work) => ActivePlans(work.SelectMany(w => w.Coverage?.Memberships ?? []));
+
+    private static IReadOnlyList<(Guid Id, string Name)> ActivePlans(IEnumerable<ScenarioPlanMembership> memberships) =>
+        [.. memberships.Where(m => m.Active).DistinctBy(m => m.PlanId).OrderBy(m => m.PlanName, StringComparer.CurrentCultureIgnoreCase).Select(m => (m.PlanId, m.PlanName))];
 
     /// <summary>Type-group keys besides <see cref="ScenarioRequirementType"/>: a requirement without an acceptance scenario, and proposals that are
     /// not acceptance scenarios of the specification (contracts, code, flows). Neither is part of the scenario-type classification.</summary>
@@ -316,7 +329,7 @@ public static partial class ScenarioBrowserPresentation
 
     /// <summary>Filters behind «Flere filtre» that are set (status, type, user story, requirement, priority).</summary>
     public static int AdvancedFilterCount(Filter f) =>
-        new[] { f.Status, f.Type, f.Story, f.Requirement, f.Priority, f.Approach?.ToString(), f.Tech, f.ScenarioType, f.ImplementationStatus, f.TestLevel, f.PlanStatus }.Count(v => v is not null);
+        new[] { f.Status, f.Type, f.Story, f.Requirement, f.Priority, f.Approach?.ToString(), f.Tech, f.ScenarioType, f.ImplementationStatus, f.TestLevel, f.PlanStatus, f.System }.Count(v => v is not null);
 
     /// <summary>Whether search or any filter narrows the view (the queue and «Vis teknisk innhold» are views, not filters).</summary>
     public static bool HasFilters(Filter f) => f.Query.Length > 0 || f.Area is not null || AdvancedFilterCount(f) > 0 || f.Identities is not null;
@@ -345,6 +358,8 @@ public static partial class ScenarioBrowserPresentation
             (f.All || f.Technical || i.Relevance != Relevance.Technical)
             && (!f.OnlyTechnical || i.Relevance != Relevance.Manual)
             && (f.Area is null || i.Area == f.Area)
+            // PD-1: a flow the chosen system takes part in (as its guide or test pack names it); a scenario of no flow never matches.
+            && (f.System is null || i.Candidate.ParticipatingSystems?.Contains(f.System, StringComparer.Ordinal) == true)
             && (f.Type is null || i.TypeLabel == f.Type)
             && (f.Status is null || i.Status.Key == f.Status)
             && (f.Story is null || (f.Story == ScenarioWorkspacePresentation.NoStory ? i.Candidate.Story is null : i.Candidate.Story?.Key == f.Story))
@@ -381,4 +396,113 @@ public static partial class ScenarioBrowserPresentation
 
     /// <summary>Why the scenario is suggested, in one sentence.</summary>
     public static string Why(Item i) => i.Owner.Basis;
+
+    // ── V4 round 2 (2026-11-28): complete counts — ONE engine for the page and the server ─────────────────────────────────────────────────────
+    // This file is compiled into the API too (BirkNext.Api.csproj links it), so the server counts the COMPLETE stored population with exactly the
+    // page's filter (Apply), enrichment (Enrich) and counting (CountsOf) — never a second, subtly different filter engine.
+
+    /// <summary>What the page applies to its scenarios besides the source: the reviewers' Manuell/Teknisk/Begge and scenario-type choices of the
+    /// open specification, the requirement texts, the user stories' implementation status and the test-link decisions — as plain values.</summary>
+    public sealed record Enrichment
+    {
+        public Dictionary<string, ScenarioTestKind> KindDecisions { get; init; } = [];
+        /// <summary>V4 round 5: the same decisions per stable source identity (found first; see <see cref="WithTestKinds"/>).</summary>
+        public Dictionary<string, ScenarioTestKind?> KindDecisionsByIdentity { get; init; } = [];
+        public string? KindSpecificationPath { get; init; }
+        public Dictionary<string, ScenarioTypeDecision> TypeDecisions { get; init; } = [];
+        public Dictionary<string, string> RequirementTexts { get; init; } = [];
+        public Dictionary<string, UserStoryTaskStatus> StoryStatus { get; init; } = [];
+        public Dictionary<string, TechnicalCoveragePresentation.Decision> TechDecisions { get; init; } = [];
+        public bool TestsRead { get; init; }
+    }
+
+    /// <summary>The page's enrichment, in the page's order (the single definition the page and the server both run).</summary>
+    public static List<Item> Enrich(IReadOnlyList<Item> items, Enrichment e)
+    {
+        var r = WithTestKinds(items, e.KindDecisions, e.KindSpecificationPath, e.KindDecisionsByIdentity);
+        // The page matches requirement texts case-insensitively; a dictionary that crossed JSON has lost its comparer.
+        r = WithScenarioTypes(r, e.TypeDecisions, new Dictionary<string, string>(e.RequirementTexts, StringComparer.OrdinalIgnoreCase));
+        r = WithStoryStatus(r, e.StoryStatus);
+        return [.. r.Select(i => i with { Tech = TechnicalCoveragePresentation.Of(i.Candidate, e.TechDecisions, e.TestsRead).State })];
+    }
+
+    /// <summary>One user story's figures (or «Uten brukerhistorie»): scenarios shown by the filter, with saved cases, and the Manuell/Teknisk/Begge
+    /// split of all its scenarios.</summary>
+    public sealed record StoryCount(int Shown, int WithCases, int Manual, int Technical, int Both);
+
+    /// <summary>Every figure Finn og forstå shows over a population: the list (<see cref="Shown"/>, hidden technical), the queues, «Alle
+    /// scenarioer», the Manuell/Teknisk/Alle switch and each user story's card.</summary>
+    public sealed record Counts
+    {
+        public int Population { get; init; }
+        public int Shown { get; init; }
+        public int HiddenTechnical { get; init; }
+        public Dictionary<ScenarioWorkQueue, int> Queues { get; init; } = [];
+        public int QueueAll { get; init; }
+        public int AllShown { get; init; }
+        public int AllHiddenTechnical { get; init; }
+        public int ViewManual { get; init; }
+        public int ViewTechnical { get; init; }
+        public int ViewAll { get; init; }
+        public Dictionary<string, StoryCount> Stories { get; init; } = [];
+    }
+
+    public static Counts CountsOf(IReadOnlyList<Item> items, Filter f)
+    {
+        var (shown, hidden) = Apply(items, f);
+        var (queues, queueAll) = QueueCounts(items, f);
+        var all = Apply(items, f with { Story = null, Queue = null });
+        var kinds = items.GroupBy(i => i.Candidate.Story?.Key ?? ScenarioWorkspacePresentation.NoStory, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => (Manual: g.Count(i => i.Relevance == Relevance.Manual), Technical: g.Count(i => i.Relevance == Relevance.Technical), Both: g.Count(i => i.Relevance == Relevance.Both)), StringComparer.Ordinal);
+        var stories = ScenarioWorkspacePresentation.Stories(items, f).ToDictionary(e => e.Key, e =>
+        {
+            var k = kinds.GetValueOrDefault(e.Key);
+            return new StoryCount(e.Shown, e.WithCases, k.Manual, k.Technical, k.Both);
+        }, StringComparer.Ordinal);
+        return new Counts
+        {
+            Population = items.Count, Shown = shown.Count, HiddenTechnical = hidden, Queues = queues, QueueAll = queueAll,
+            AllShown = all.Shown.Count, AllHiddenTechnical = all.HiddenTechnical,
+            ViewManual = items.Count(i => i.Relevance != Relevance.Technical), ViewTechnical = items.Count(i => i.Relevance != Relevance.Manual), ViewAll = items.Count,
+            Stories = stories,
+        };
+    }
+
+    /// <summary>A count request: the discovery the page shows, its filter and enrichment. <see cref="WithWork"/>: the page holds the work queues
+    /// (otherwise queues and prepared cases are unknown on both sides).</summary>
+    public sealed record CountRequest(string ProjectKey, Guid? SnapshotId, string? Scope, string DiscoveryId, Filter Filter, Enrichment Enrichment, bool WithWork);
+
+    /// <summary>The server's answer: the figures over the COMPLETE stored population of exactly that discovery (<see cref="Counts.Population"/> =
+    /// every stored candidate), and the filter they were computed for (the page uses them only for that filter).</summary>
+    public sealed record CountResponse(string DiscoveryId, int Stored, Filter Filter, Counts Counts);
+
+    // ── V4 round 8 (2026-11-29): the page's COMPLETE filter beyond the 2,000-scenario window — the same engine on the server ──────────────────────
+
+    /// <summary>The page window the server sends at once (<c>TestScenarioDiscoveryEngine.MaxCandidates</c> is this value): when the population is
+    /// larger, a page's discovery holds exactly these first, then any scenario it fetched by id.</summary>
+    public const int WindowSize = 2000;
+
+    /// <summary>
+    /// One page of the scenarios BEYOND the window that the page's filter shows, with their total: the discovery the page shows, its complete
+    /// filter (queue, status, Manuell/Teknisk view, scenario type, implementation status, approach, automatic tests, plan status, identities …)
+    /// and enrichment, as for <see cref="CountRequest"/>. <see cref="Held"/>: scenarios beyond the window the page already holds (fetched by id or
+    /// opened) — left out, so window + held + this answer never show a scenario twice.
+    /// </summary>
+    public sealed record QueryRequest(string ProjectKey, Guid? SnapshotId, string? Scope, string DiscoveryId, Filter Filter, Enrichment Enrichment, bool WithWork,
+        int Skip, int Take, string[]? Held = null);
+
+    /// <summary>A page of matches beyond the window (in the population's stable order, or the recommended rank) and the total over all of them.</summary>
+    public sealed record QueryResponse(string DiscoveryId, int Stored, int Total, int Skip, List<DiscoveredScenario> Items)
+    {
+        public bool HasMore => Skip + Items.Count < Total;
+    }
+
+    /// <summary>The page's own <see cref="Apply"/> over <paramref name="items"/> (the population beyond the window), minus the held ones; then one
+    /// page (1–200). Predicates before paging; the total never depends on the page size.</summary>
+    public static (int Total, List<DiscoveredScenario> Page) QueryPage(IReadOnlyList<Item> items, Filter filter, IReadOnlySet<string> held, int skip, int take)
+    {
+        var shown = Apply(items, filter).Shown.Where(i => !held.Contains(i.Candidate.CandidateId)).ToList();
+        take = Math.Clamp(take, 1, 200); skip = Math.Max(0, skip);
+        return (shown.Count, [.. shown.Skip(skip).Take(take).Select(i => i.Candidate)]);
+    }
 }

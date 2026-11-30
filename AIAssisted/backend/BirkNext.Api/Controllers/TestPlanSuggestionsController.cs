@@ -62,8 +62,14 @@ public sealed class TestPlanSuggestionsController(TestPlanSuggestionService serv
     /// <summary>Records one scenario result in the plan (a new event; 409 when a newer result was recorded meanwhile).</summary>
     [HttpPost("drafts/{id:guid}/execution")]
     [Authorize(Policy = BirkNextPermissions.IntegrationConfigurationWritePolicy)]
-    public Task<ActionResult> RecordResult(Guid id, [FromBody] RecordScenarioResultRequest request, CancellationToken ct) =>
-        Run(async () => Ok(await service.RecordResultAsync(id, request, Actor, ct)));
+    public Task<ActionResult> RecordResult(Guid id, [FromBody] RecordScenarioResultRequest request, [FromServices] TestEnvironmentBindingService environments, CancellationToken ct) =>
+        Run(async () =>
+        {
+            // V4 round 9: only in an environment whose server-side binding is the plan's source version — checked and recorded in one transaction
+            // that holds the binding; a refusal records nothing, and recording never changes the binding.
+            var plan = await service.DraftAsync(id, ct);
+            return Ok(await environments.ExecuteCheckedAsync(request.EnvironmentId, plan, _ => service.RecordResultAsync(id, request, Actor, ct), ct));
+        });
 
     /// <summary>What «Kopier testplan» would copy (read-only).</summary>
     [HttpGet("drafts/{id:guid}/duplicate-preview")]
@@ -148,13 +154,14 @@ public sealed class TestPlanSuggestionsController(TestPlanSuggestionService serv
     public Task<ActionResult> SearchDiscovery([FromQuery] string projectKey, [FromQuery] string? scope, [FromQuery] string? q, [FromQuery] int skip,
         [FromQuery] int take, [FromServices] TestScenarioDiscoveryService discovery, CancellationToken ct,
         [FromQuery] string? area = null, [FromQuery] string? type = null, [FromQuery] string? story = null, [FromQuery] string? requirement = null,
-        [FromQuery] string? priority = null, [FromQuery] string? level = null, [FromQuery] string? module = null, [FromQuery] bool plannable = false) =>
+        [FromQuery] string? priority = null, [FromQuery] string? level = null, [FromQuery] string? module = null, [FromQuery] bool plannable = false,
+        [FromQuery] string? system = null) =>
         Run(async () =>
         {
             if (await discovery.LastAsync(projectKey, null, ct, scope) is not { } result) return NoContent();
             // The page's scenario filters (2026-11-27) apply on the server too, so a filtered search beyond the window means the same as on the page.
             var filter = new ScenarioSearchFilter(Blank(area), Blank(type), Blank(story), Blank(requirement), Blank(priority), Blank(level))
-                { Module = Blank(module), ClassifiableOnly = plannable };
+                { Module = Blank(module), System = Blank(system), ClassifiableOnly = plannable };
             return Ok(TestScenarioDiscoveryEngine.Search(result, q, TestScenarioDiscoveryEngine.MaxCandidates, skip, take <= 0 ? 40 : take, filter));
         });
 
@@ -192,13 +199,26 @@ public sealed class TestPlanSuggestionsController(TestPlanSuggestionService serv
     /// </remarks>
     [HttpGet("discover/last")]
     public Task<ActionResult> LastDiscovery([FromQuery] string projectKey, [FromQuery] Guid? snapshotId, [FromQuery] string? scope, [FromQuery] bool compact, [FromServices] TestScenarioDiscoveryService discovery,
+        [FromQuery] string? focus,
         [FromServices] Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Mvc.JsonOptions> json, CancellationToken ct) =>
         Run(async () =>
         {
             // With a scope (module + specification, DiscoveryScope): only a result computed for exactly that selection (2026-11-25).
-            if (await discovery.LastAsync(projectKey, snapshotId, ct, scope) is not { } result) return NoContent();
+            // V4 round 5: the project-wide populations (focus=technical, focus=manual-e2e) read the project's COMPLETE discovery, never the newest
+            // discovery of one selected document (that made every project figure shrink to one document).
+            var population = scope is null && focus is "technical" or "manual-e2e";
+            if ((population ? await discovery.ProjectPopulationAsync(projectKey, snapshotId, ct) : await discovery.LastAsync(projectKey, snapshotId, ct, scope)) is not { } result)
+                return NoContent();
             // compact=true (2026-11-26): each user story and existing test once (ScenarioDiscoveryWire); the client expands it to the same result.
-            var sent = TestScenarioDiscoveryEngine.Window(result); // at most MaxCandidates; the rest is searched on the server (discover/search)
+            // at most MaxCandidates; the rest is searched on the server (discover/search). focus=technical (Technical Testing V3, DEF-V3-01): the
+            // COMPLETE technical population instead (a server-side filter with the project's Manuell/Teknisk/Begge choices, no limit, never a cut).
+            // focus=manual-e2e (V4): the complete manual E2E population (Testoversikt «Manuell E2E»), the same filter contract.
+            var sent = focus switch
+            {
+                "technical" => TestScenarioDiscoveryEngine.TechnicalPopulation(result, TestScenarioDiscoveryEngine.DecisionsByIdentity(await service.MethodDecisionsAsync(TestScenarioDiscoveryService.Key(projectKey), ct))),
+                "manual-e2e" => TestScenarioDiscoveryEngine.ManualE2EPopulation(result, TestScenarioDiscoveryEngine.DecisionsByIdentity(await service.MethodDecisionsAsync(TestScenarioDiscoveryService.Key(projectKey), ct))),
+                _ => TestScenarioDiscoveryEngine.Window(result),
+            };
             var body = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(compact ? ScenarioDiscoveryWire.Compact(sent) : sent, json.Value.JsonSerializerOptions);
             var etag = $"\"{Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(body))}\"";
             Response.Headers.ETag = etag;
@@ -207,6 +227,60 @@ public sealed class TestPlanSuggestionsController(TestPlanSuggestionService serv
                 return StatusCode(StatusCodes.Status304NotModified);
             return File(body, "application/json; charset=utf-8");
         });
+
+    /// <summary>
+    /// V4 round 2 (2026-11-28): Finn og forstå's figures over the COMPLETE stored population of the discovery the page shows — the page's own filter,
+    /// enrichment and counting (<see cref="BirkNext.Web.Services.ScenarioBrowserPresentation.CountsOf"/>, the same source file), so a 2,000-candidate
+    /// page window never makes a figure partial. Only figures are returned, never the candidates. A different discovery than the page's is refused
+    /// (409: the page reloads rather than showing figures of another source version).
+    /// </summary>
+    [HttpPost("discover/counts")]
+    public Task<ActionResult> DiscoverCounts([FromBody] BirkNext.Web.Services.ScenarioBrowserPresentation.CountRequest request,
+        [FromServices] TestScenarioDiscoveryService discovery, CancellationToken ct) => Run(async () =>
+    {
+        if (await discovery.LastAsync(request.ProjectKey, request.SnapshotId, ct, request.Scope) is not { } result) return NoContent();
+        if (!string.Equals(result.DiscoveryId, request.DiscoveryId, StringComparison.Ordinal))
+            return Conflict(new { code = "discovery-changed", message = "Oppdagelsesresultatet er endret. Last siden på nytt.", discoveryId = result.DiscoveryId });
+        var (items, filter) = await PageItemsAsync(request.ProjectKey, result, result.Candidates, request.Filter, request.Enrichment, request.WithWork, ct);
+        return Ok(new BirkNext.Web.Services.ScenarioBrowserPresentation.CountResponse(result.DiscoveryId, result.Candidates.Count, request.Filter,
+            BirkNext.Web.Services.ScenarioBrowserPresentation.CountsOf(items, filter)));
+    });
+
+    /// <summary>
+    /// V4 round 8 (2026-11-29): Finn og forstå's COMPLETE filter beyond the 2,000-scenario window. Before, the server search beyond the window
+    /// applied only area/type/story/requirement/priority/level; queue, status, Manuell/Teknisk view, scenario type, implementation status, approach,
+    /// automatic tests, plan status and Testoversikt's identities reached only the loaded window. Now the page's own engine (Items → Enrich → Apply,
+    /// the same source file as the page and discover/counts) runs on the server over every scenario beyond the window; predicates before paging,
+    /// the total independent of the page size, only one page of scenarios returned. A different discovery than the page's is refused (409).
+    /// </summary>
+    [HttpPost("discover/query")]
+    public Task<ActionResult> DiscoverQuery([FromBody] BirkNext.Web.Services.ScenarioBrowserPresentation.QueryRequest request,
+        [FromServices] TestScenarioDiscoveryService discovery, CancellationToken ct) => Run(async () =>
+    {
+        if (await discovery.LastAsync(request.ProjectKey, request.SnapshotId, ct, request.Scope) is not { } result) return NoContent();
+        if (!string.Equals(result.DiscoveryId, request.DiscoveryId, StringComparison.Ordinal))
+            return Conflict(new { code = "discovery-changed", message = "Oppdagelsesresultatet er endret. Last siden på nytt.", discoveryId = result.DiscoveryId });
+        var (items, filter) = await PageItemsAsync(request.ProjectKey, result, TestScenarioDiscoveryEngine.Beyond(result), request.Filter, request.Enrichment, request.WithWork, ct);
+        var (total, page) = BirkNext.Web.Services.ScenarioBrowserPresentation.QueryPage(items, filter, (request.Held ?? []).ToHashSet(StringComparer.Ordinal), request.Skip, request.Take);
+        return Ok(new BirkNext.Web.Services.ScenarioBrowserPresentation.QueryResponse(result.DiscoveryId, result.Candidates.Count, total, Math.Max(0, request.Skip), page));
+    });
+
+    /// <summary>The page's items for <paramref name="candidates"/>: with the work queues when the page holds them (else queue filters are dropped on
+    /// both sides), enriched with the page's choices. Shared by discover/counts and discover/query, so both read exactly what the page reads.</summary>
+    private async Task<(List<BirkNext.Web.Services.ScenarioBrowserPresentation.Item> Items, BirkNext.Web.Services.ScenarioBrowserPresentation.Filter Filter)> PageItemsAsync(
+        string projectKey, ScenarioDiscoveryResult result, IReadOnlyList<DiscoveredScenario> candidates, BirkNext.Web.Services.ScenarioBrowserPresentation.Filter requested,
+        BirkNext.Web.Services.ScenarioBrowserPresentation.Enrichment enrichment, bool withWork, CancellationToken ct)
+    {
+        ScenarioWorkQueueView? work = null;
+        if (withWork)
+            try { work = await service.WorkQueuesAsync(projectKey, result.DiscoveryId, ct); }
+            catch (BirkNext.Api.Services.TestPlanning.TestPlanException) { work = null; }
+        var items = work is { } view
+            ? BirkNext.Web.Services.ScenarioBrowserPresentation.Items(candidates, view.Items.ToDictionary(w => w.CandidateId, StringComparer.Ordinal))
+            : BirkNext.Web.Services.ScenarioBrowserPresentation.Items(candidates, new Dictionary<string, BirkNext.Web.Services.ScenarioBrowserPresentation.Prepared>());
+        items = BirkNext.Web.Services.ScenarioBrowserPresentation.Enrich(items, enrichment);
+        return (items, work is null && requested.Queue is not null ? requested with { Queue = null } : requested);
+    }
 
     [HttpPost("project-drafts")]
     [Authorize(Policy = BirkNextPermissions.IntegrationConfigurationWritePolicy)]
@@ -264,6 +338,23 @@ public sealed class TestPlanSuggestionsController(TestPlanSuggestionService serv
     /// <summary>Test-case variants the evidence of one scenario of the plan supports (proposals only; nothing is added).</summary>
     [HttpGet("drafts/{id:guid}/variants")]
     public Task<ActionResult> Variants(Guid id, [FromQuery] string scenario, CancellationToken ct) => Run(async () => Ok(await service.VariantsAsync(id, scenario ?? "", ct)));
+
+    /// <summary>«Foreslått testplan» (2026-11-30): the presets of the project's complete current discovery and, for the chosen ones, every scenario
+    /// they reach — included or excluded with the reason. Read-only; nothing is created.</summary>
+    [HttpPost("project/suggest-plan")]
+    public Task<ActionResult> SuggestPlan([FromBody] SuggestPlanRequest request, [FromServices] TestScenarioDiscoveryService discovery, CancellationToken ct) => Run(async () =>
+    {
+        var key = TestScenarioDiscoveryService.Key(request.ProjectKey);
+        var population = await discovery.ProjectPopulationAsync(key, null, ct)
+            ?? throw new BirkNext.Api.Services.TestPlanning.TestPlanException(409, "discovery-missing", "Scenarioene for dette prosjektet er ikke lest ennå. Åpne Finn og forstå først.");
+        var decisions = TestScenarioDiscoveryEngine.DecisionsByIdentity(await service.MethodDecisionsAsync(key, ct));
+        return Ok(BirkNext.Api.Services.TestPlanning.SuggestedPlanBuilder.Preview(population, request, decisions, BirkNext.Api.Services.TestPlanning.TestPlanSuggestionService.MaxCases));
+    });
+
+    /// <summary>Phase 2 / D3: the project's cases prepared from specialist-review findings (origin key → plan and case), read-only.</summary>
+    [HttpGet("project/finding-origins")]
+    public Task<ActionResult> FindingOrigins([FromQuery] string projectKey, CancellationToken ct) =>
+        Run(async () => Ok(await service.FindingOriginsAsync(projectKey, ct)));
 
     /// <summary>Testoversikt (2026-11-25): the project's saved test work and its specifications' scenarios, read-only (no discovery, no write).</summary>
     [HttpGet("project/overview")]

@@ -181,7 +181,7 @@ public sealed class SpecificationReviewComponentsTests : BunitContext
     [Fact]
     public void ScenarioKeywordColoursAreNeverRedOrThePassedColour()
     {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        var dir = new DirectoryInfo(TestPaths.SourceDirectory);
         while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "BirkNext.Web", "Components"))) dir = dir.Parent;
         var css = File.ReadAllText(Path.Combine(dir!.FullName, "BirkNext.Web", "Components", "TraceabilityItemText.razor.css"));
         foreach (var keyword in new[] { "given", "when", "then" })

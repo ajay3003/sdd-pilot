@@ -59,7 +59,9 @@ public sealed partial class TestPlanSuggestionService
         if (discoveries is null) return [];
         if (discoveryStore is not null)
             try { await discoveryStore.RestoreAsync(key, null, ct); } catch (Exception e) when (e is not OperationCanceledException) { }
-        if (discoveries.Latest(key) is not { } latest) return [];
+        // DEF-DASH-02 (2026-11-30): the project's COMPLETE discovery, never the newest one — a Finn og forstå view of one selected document made
+        // the project-wide «Scenarioer» figure lose every other document's tests (and opening the page at all changed it).
+        if (discoveries.ProjectPopulation(key) is not { } latest) return [];
         return [.. latest.Candidates.Where(c => c.CapabilityId == D.TestSpecification && c.SourceIdentity.Length > 0)
             .DistinctBy(c => c.SourceIdentity, StringComparer.Ordinal)
             .GroupBy(c => c.CanonicalKey["testspec:".Length..].Split('#')[0], StringComparer.Ordinal)
@@ -130,16 +132,32 @@ public sealed partial class TestPlanSuggestionService
         var revisions = new List<OverviewRevision>();
         // Scenario-level execution per plan (one query for every active plan; read-only).
         var draftIds = workspace.Drafts.Select(d => d.Id).ToList();
-        var latestByPlan = (await db.ManualTestRuns.AsNoTracking().Where(r => draftIds.Contains(r.DraftId) && r.CaseId.StartsWith("occ:")).ToListAsync(ct))
+        var runRows = await db.ManualTestRuns.AsNoTracking().Where(r => draftIds.Contains(r.DraftId) && r.CaseId.StartsWith("occ:")).ToListAsync(ct);
+        var latestByPlan = runRows
             .GroupBy(r => (r.DraftId, Key: r.CaseId[4..]))
             .ToDictionary(g => g.Key, g => g.OrderByDescending(r => r.CompletedAt ?? r.StartedAt).ThenByDescending(r => r.Id).First().Outcome);
+        // Technical Testing V2 (2026-11-28): the recorded events per occurrence, to give each case its own latest result (a result for the case, or
+        // for the whole occurrence). Unreadable rows are skipped.
+        var eventsByOccurrence = runRows
+            .Select(r => { try { return (r.DraftId, Key: r.CaseId[4..], Event: System.Text.Json.JsonSerializer.Deserialize<ScenarioExecutionEvent>(r.ContentJson, BirkNext.Api.Services.TestPlanning.TestPlanSuggestionEngine.Json)); } catch (System.Text.Json.JsonException) { return (r.DraftId, Key: r.CaseId[4..], Event: (ScenarioExecutionEvent?)null); } })
+            .Where(x => x.Event is not null)
+            .GroupBy(x => (x.DraftId, x.Key))
+            .ToDictionary(g => g.Key, g => g.Select(x => x.Event!).OrderByDescending(x => x.At).ThenByDescending(x => x.Id).ToList());
         foreach (var summary in workspace.Drafts)
         {
             TestPlanDraft plan;
             try { plan = await DraftAsync(summary.Id, ct); }
             catch (TestPlanException) { continue; }
             var active = plan.Cases.Where(c => c.Review is not (TestCaseReviewState.Excluded or TestCaseReviewState.Superseded)).ToList();
+            // DEF-V12-01 (2026-11-28): a newer source version of the application that no discovery has compared the plan with yet. Its cases are
+            // then «Ikke sammenlignet» — never «i samsvar» with a version nobody compared them with (a change or removal already found is kept).
+            var status = workspace.PlanStatus?.GetValueOrDefault(summary.Id) ?? await StatusAsync(plan, ct);
+            var uncompared = status.NewerSources.Count > 0;
             var parents = plan.Cases.Where(c => c.Source.Kind != ScenarioSourceKind.Manual).ToDictionary(c => c.Source.ScenarioId, StringComparer.Ordinal);
+            var occurrenceOf = Occurrences(plan).SelectMany(o => o.CaseIds.Select(id => (Case: id, o.Key))).GroupBy(x => x.Case, StringComparer.Ordinal)
+                .ToDictionary(g => g.Key, g => g.First().Key, StringComparer.Ordinal);
+            ScenarioExecutionEvent? LatestFor(string caseId) => occurrenceOf.TryGetValue(caseId, out var occ) && eventsByOccurrence.TryGetValue((plan.Id, occ), out var list)
+                ? list.FirstOrDefault(x => x.CaseId is null || string.Equals(x.CaseId, caseId, StringComparison.Ordinal)) : null;
             foreach (var c in active)
             {
                 var own = c.Source.Kind == ScenarioSourceKind.Manual && c.ScenarioKey is { } parentKey && parents.TryGetValue(parentKey, out var parent) ? parent : c;
@@ -154,7 +172,9 @@ public sealed partial class TestPlanSuggestionService
                     Review = c.Review, Ready = c.Testability.Ready,
                     MissingExpected = c.Missing.Any(m => m.StartsWith("Expected result: NEEDS", StringComparison.Ordinal)),
                     NoTestData = c.TestData.Count == 0, Hindrance = !string.IsNullOrWhiteSpace(c.Edits.BlockedBy), MissingSteps = c.EffectiveSteps.Count == 0,
-                    SourceState = c.SourceState, TestKind = c.Edits.TestKind,
+                    SourceState = uncompared && c.Source.Kind == ScenarioSourceKind.ProjectDiscovery && c.SourceState is null or CaseSourceState.Current ? CaseSourceState.NotCompared : c.SourceState,
+                    TestKind = c.Edits.TestKind,
+                    Execution = LatestFor(c.Source.ScenarioId)?.Status, ExecutedAt = LatestFor(c.Source.ScenarioId)?.At,
                     Translation = ScenarioPlanning.StateOf(c), TranslationOrigin = c.Translation(ScenarioPlanning.Norwegian)?.Origin,
                 });
             }
@@ -175,9 +195,58 @@ public sealed partial class TestPlanSuggestionService
 
         return new ManualTestingOverview
         {
+            MethodDecisions = await MethodDecisionsAsync(key, ct),
             ProjectKey = key, ComputedAt = Now, ScenariosAvailable = specifications.Count > 0, Specifications = specifications, Cases = cases, Plans = plans,
             RecentRevisions = [.. revisions.OrderByDescending(r => r.SavedAt).Take(10)],
         };
+    }
+
+    /// <summary>
+    /// Technical Testing V2 (2026-11-28): every explicit Manuell/Teknisk/Begge choice of the project's specification documents (Finn og forstå), newest
+    /// per scenario, with the scenario's source identity from the project's current discovery. A choice whose candidate is not in that discovery is
+    /// returned without an identity (kept and shown, never mapped by title). Read-only.
+    /// </summary>
+    /// <remarks>V4 round 5 (2026-11-29): each choice's identity is its stored source identity, or — for an older choice — the identity its candidate id
+    /// resolves to UNIQUELY within its own specification over the project's known discoveries (<see cref="ScenarioDecisionIdentity"/>). Before, only
+    /// the project's latest discovery was asked; a discovery of another selection (other candidate ids) left every choice without an identity and the
+    /// work dropped out of both populations. The newest choice per identity wins (a choice can be made under several candidate ids of one scenario);
+    /// an ambiguous older choice is never applied.</remarks>
+    internal async Task<List<OverviewMethodDecision>> MethodDecisionsAsync(string key, CancellationToken ct)
+    {
+        if (discoveryStore is not null) { await discoveryStore.RestoreAsync(key, null, ct); await discoveryStore.RestoreScopesAsync(key, ct); }
+        var known = ScenarioDecisionIdentity.Known(discoveries, key);
+        var list = new List<OverviewMethodDecision>();
+        var own = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal); // spec path → scenarios and identities this import decided (also «back to the suggestion»)
+        foreach (var row in await db.StoryGroupings.AsNoTracking().Where(r => r.ProjectKey == key).ToListAsync(ct))
+        {
+            StoryGroupingDocument? doc;
+            try { doc = System.Text.Json.JsonSerializer.Deserialize<StoryGroupingDocument>(row.ContentJson, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)); }
+            catch (System.Text.Json.JsonException) { continue; }
+            var resolved = (doc?.TestKinds ?? []).Select(d => (Decision: d, Id: ScenarioDecisionIdentity.Resolve(d.ScenarioId, d.SourceIdentity, row.SpecificationPath, known))).ToList();
+            var latest = resolved.Where(x => x.Id.State != ScenarioDecisionIdentity.State.Ambiguous)
+                .GroupBy(x => x.Id.Identity ?? "#" + x.Decision.ScenarioId, StringComparer.Ordinal).Select(g => g.Last()).ToList();
+            own[row.SpecificationPath] = [.. resolved.Select(x => x.Decision.ScenarioId), .. resolved.Where(x => x.Id.Identity is not null).Select(x => "@" + x.Id.Identity)];
+            foreach (var (d, id) in latest.Where(x => x.Decision.Kind is not null))
+                list.Add(new(row.SpecificationPath, d.ScenarioId, id.Identity, d.Kind!.Value, d.By, d.At));
+        }
+        // Technical Testing V3: decisions of earlier imports of the same application, carried by exact source identity (TestKindContinuityResolver),
+        // unless this import decided the scenario itself. Both workspaces read this list, so a carried choice places the work in the same population.
+        foreach (var path in await EarlierDecisionPathsAsync(key, ct))
+            foreach (var c in await TestKindContinuityResolver.ResolveAsync(db, key, path, ct))
+                if (c.State == TestKindContinuity.Carried && c.ScenarioId is { } sid
+                    && !(own.TryGetValue(path, out var decided) && (decided.Contains(sid) || c.SourceIdentity is { } ci && decided.Contains("@" + ci))))
+                    list.Add(new(path, sid, c.SourceIdentity, c.Kind, c.By, c.At));
+        return list;
+    }
+
+    /// <summary>Specification paths with decision documents in OTHER imports of this import's application (cheap: no JSON is read).</summary>
+    private async Task<List<string>> EarlierDecisionPathsAsync(string key, CancellationToken ct)
+    {
+        var application = await db.ScenarioDiscoveryResults.AsNoTracking().Where(r => r.ProjectKey == key && r.ApplicationKey != null)
+            .OrderByDescending(r => r.DiscoveredAt).Select(r => r.ApplicationKey).FirstOrDefaultAsync(ct);
+        if (string.IsNullOrEmpty(application)) return [];
+        var others = await db.ScenarioDiscoveryResults.AsNoTracking().Where(r => r.ApplicationKey == application && r.ProjectKey != key).Select(r => r.ProjectKey).Distinct().ToListAsync(ct);
+        return others.Count == 0 ? [] : await db.StoryGroupings.AsNoTracking().Where(r => others.Contains(r.ProjectKey)).Select(r => r.SpecificationPath).Distinct().ToListAsync(ct);
     }
 
     private static PlanExecutionCounts ExecutionCounts(TestPlanDraft plan, IReadOnlyDictionary<(Guid, string), string> latest)

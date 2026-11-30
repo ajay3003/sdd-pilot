@@ -21,6 +21,8 @@ internal static class ImportFormSteps
     public static void Answer(IRenderedComponent<IComponent> cut)
     {
         if (cut.FindAll("[data-testid=pi-choose]").Count == 0) cut.Find("[data-testid=pi-header-import]").Click();
+        // Round 10: the form can appear on a later render (seen once under full parallel load: «No elements … pi-zip-detect»); wait for it.
+        cut.WaitForAssertion(() => cut.Find("[data-testid=pi-zip-detect]"));
         var answered = cut.FindAll("[data-testid=pi-zip-role], [data-testid=pi-zip-detect]").Any(i => i.HasAttribute("checked"));
         if (!answered) cut.Find("[data-testid=pi-zip-detect]").Change(true);
     }

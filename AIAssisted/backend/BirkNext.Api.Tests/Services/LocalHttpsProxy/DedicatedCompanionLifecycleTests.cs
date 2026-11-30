@@ -367,7 +367,7 @@ public sealed class DedicatedCompanionLifecycleTests : IDisposable
 
     private static string FindRepoDirectory(string name)
     {
-        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        for (var dir = new DirectoryInfo(BirkNext.Api.Tests.Infrastructure.SourceTree.SearchStart); dir is not null; dir = dir.Parent)
         {
             var candidate = Path.Combine(dir.FullName, name);
             if (Directory.Exists(candidate)) return candidate;

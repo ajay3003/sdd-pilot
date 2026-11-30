@@ -221,6 +221,13 @@ public sealed record DiscoveredScenario
     /// <summary>Expected-result conflicts with other sources for the same situation (each claim kept with its provenance).</summary>
     public List<ScenarioConflict> Conflicts { get; init; } = [];
     [JsonIgnore] public bool NeedsClarification => ExpectedBehaviour is null;
+    /// <summary>PD-1 (2026-11-30): the systems a flow runs through, exactly as its source names them (guide components of its steps, a test pack's
+    /// step components, a declared journey's components) — read-only, never mapped to source folders by name. Null for anything that is not a flow.
+    /// Not part of the fingerprint: adding it never marks a scenario as changed.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<string>? ParticipatingSystems { get; init; }
+    /// <summary>PD-3 (2026-11-30): true for a specification scenario of a module that has no page in the analysed UI source (a backend worker,
+    /// adapter or service), so the rules propose Teknisk; null when it is unknown (no UI analysis) or not a module specification.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? ModuleWithoutUi { get; init; }
 }
 
 public sealed record DiscoveryCapability
@@ -344,6 +351,12 @@ public static class DiscoveryScope
         var spec = workspace?.SpecificationArtifacts.FirstOrDefault()?.Path is { Length: > 0 } path ? path.Trim().Replace('\\', '/').ToLowerInvariant() : AllSpecifications;
         return module + "|" + spec;
     }
+
+    /// <summary>V4 round 5 (2026-11-29): a discovery of the project's COMPLETE specification input — no document selected (every specification
+    /// file is read; the module part only labels it). A discovery of one selected document is partial: it holds that document's scenarios only and
+    /// may never stand for the project's population. A result without a recorded scope predates scopes and was always project-wide.</summary>
+    public static bool IsComplete(string? selectionScope) =>
+        selectionScope is null || selectionScope.EndsWith("|" + AllSpecifications, StringComparison.Ordinal);
 }
 
 /// <summary>Filter values of a set of candidates (see <see cref="ScenarioDiscoveryResult.NotKeptFacets"/>).</summary>
@@ -352,6 +365,8 @@ public sealed record ScenarioFacets(List<string> Areas, List<string> Types, List
 {
     /// <summary>«Legg til scenarioer»'s modules of these candidates (<see cref="ScenarioSearchFilter.ModuleOf"/>).</summary>
     public List<string> Modules { get; init; } = [];
+    /// <summary>PD-1: the systems the flows of these candidates run through (<see cref="DiscoveredScenario.ParticipatingSystems"/>).</summary>
+    public List<string> Systems { get; init; } = [];
 }
 
 /// <summary>
@@ -393,6 +408,11 @@ public sealed record ScenarioDiscoveryResult
     /// <summary>The filter values (areas, types, user stories, requirements, priorities) of the candidates NOT sent (2026-11-27), so the page's
     /// filters offer them too and a server search (<see cref="ScenarioSearchFilter"/>) can find them. Null when everything is sent.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ScenarioFacets? NotKeptFacets { get; init; }
+    /// <summary>Technical Testing V3 (DEF-V3-01): how many candidates of each source capability were not sent (beyond the window); null when all were.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public Dictionary<string, int>? NotKeptByCapability { get; init; }
+    /// <summary>Technical Testing V3 (DEF-V3-01): set when this result is the complete technical population of the stored discovery (a filter, never
+    /// a cut) — how many stored candidates there are, how many are sent and how many were left out as manual by source with no technical choice.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public TechnicalPopulationFilter? Population { get; init; }
     /// <summary>Candidates needing clarification over the whole population.</summary>
     [JsonIgnore] public int TotalNeedsClarification => Candidates.Count(c => c.NeedsClarification) + (NotKeptNeedsClarification ?? 0);
     /// <summary>Compact wire form only (<see cref="ScenarioDiscoveryWire"/>): each distinct user story once, by key.</summary>
@@ -448,7 +468,9 @@ public sealed record CreateProjectTestPlanRequest
 /// <see cref="TestKind"/> = Manuell or Teknisk chosen when creating the case (2026-11-25); a duplicate keeps its source case's type unless one is given.</summary>
 public sealed record AddManualTestCaseRequest(int BaseRevision, string Title, string? Purpose, ScenarioCandidateType? Type,
     string? ScenarioKey = null, string? CopyFrom = null, string? Variant = null, ScenarioTestKind? TestKind = null,
-    string? SuiteId = null, ScenarioTestLevel? TestLevel = null, ScenarioRequirementType? ScenarioType = null);
+    string? SuiteId = null, ScenarioTestLevel? TestLevel = null, ScenarioRequirementType? ScenarioType = null,
+    // Phase 2 / D3: the specialist-review finding the case is prepared from (optional; the same finding again returns the existing case).
+    TestCaseOrigin? Origin = null);
 
 /// <summary>
 /// What changed in an application's scenarios with a new import (2026-11-23): the new import's discovery compared with the application's previous
@@ -576,3 +598,9 @@ public sealed record ScenarioWorkQueueView
     /// the same stored translation as Planlegg og klargjør. Nothing is translated to fill this; the client checks currency by fingerprint.</summary>
     public List<StoryTranslation> StoryTranslations { get; init; } = [];
 }
+
+/// <summary>Technical Testing V3 (DEF-V3-01): a server-side population filter applied to a stored discovery — the technical population
+/// (<c>TestScenarioDiscoveryEngine.TechnicalPopulation</c>, rule technical-population-v1) or, since V4, the manual E2E population (rule
+/// manual-e2e-population-v1). The name is kept for wire compatibility. Stored = Included + ExcludedManual; IncludedByChoice = included only because of a
+/// Teknisk/Begge choice.</summary>
+public sealed record TechnicalPopulationFilter(string Rule, int Stored, int Included, int ExcludedManual, int IncludedByChoice);

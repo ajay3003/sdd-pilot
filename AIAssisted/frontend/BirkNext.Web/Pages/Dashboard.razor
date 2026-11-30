@@ -514,11 +514,18 @@
         <h2 id="db-release-heading" class="db-h2">Test and release evidence</h2>
         @if (Snapshot.DeliveryReport is not null || Snapshot.ReadinessReport is not null)
         {
-            <p class="db-section-lead">From the latest Document Quality Review readiness packs. Review readiness above is not a release decision.</p>
+            <p class="db-section-lead">From the latest Document Quality Review readiness packs: they assess the project's documentation, not executed tests. Review readiness above is not a release decision.</p>
+            @* Round 11 (cross-module audit P0-02, DEF-V4-R11-D01): these cards read only the documentation review. Say what they do not include, so a
+               «Ready» here is never read as tested or releasable; each owner keeps its own results (no aggregation, presentation only). *@
+            <p class="db-section-lead" data-testid="db-release-not-included">
+                Not included in these documentation cards (each owner's latest evidence is listed below): executed test results (<a href="manual-testing">Manual Testing</a>, <a href="technical-testing">Technical Testing</a>),
+                API, integration, frontend and performance reviews (each review shows its own results), and the build-specific release gate
+                (<a href="critical-e2e-regression">Critical E2E Regression</a>). Release approval is made outside BirkNext.
+            </p>
             <div class="db-readiness-grid">
-                @ReadinessCard("Development", Snapshot.DeliveryReport?.DevelopmentDecision.State, Snapshot.DeliveryReport?.Health.DevelopmentScore, "quality/document")
-                @ReadinessCard("Testing",     Snapshot.DeliveryReport?.TestingDecision.State,     Snapshot.DeliveryReport?.Health.TestingScore,     "quality/document")
-                @ReadinessCard(Snapshot.DeliveryReport?.ReleaseSignificant == true ? "Release" : "Documentation gate (advisory)", Snapshot.DeliveryReport?.ReleaseDecision.State, Snapshot.DeliveryReport?.Health.ReleaseScore, "quality/document",
+                @ReadinessCard("Development (documentation)", Snapshot.DeliveryReport?.DevelopmentDecision.State, Snapshot.DeliveryReport?.Health.DevelopmentScore, "quality/document")
+                @ReadinessCard("Testing (documentation)",     Snapshot.DeliveryReport?.TestingDecision.State,     Snapshot.DeliveryReport?.Health.TestingScore,     "quality/document")
+                @ReadinessCard(Snapshot.DeliveryReport?.ReleaseSignificant == true ? "Release (documentation policy)" : "Documentation gate (advisory)", Snapshot.DeliveryReport?.ReleaseDecision.State, Snapshot.DeliveryReport?.Health.ReleaseScore, "quality/document",
                     advisory: Snapshot.DeliveryReport?.ReleaseSignificant != true)
                 @ReadinessCardScore("QA Readiness", Snapshot.ReadinessReport?.OverallScore, "quality/document")
             </div>
@@ -532,6 +539,8 @@
                 </div>
             </div>
         }
+        @* Phase 2 / D1: what the documentation cards do not include, from each owner — side by side, never combined into a decision. *@
+        <BirkNext.Web.Components.ReleaseEvidenceByOwnerPanel />
     </section>
 
     @* ══ Top Risks: "no risks" only after an assessment ═══════════════════════ *@

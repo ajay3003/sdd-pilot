@@ -9,6 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using M = BirkNext.Web.Services.ManualTestingPresentation;
 using O = BirkNext.Web.Services.ManualTestingOverviewPresentation;
+using P = BirkNext.Web.Services.PlanPreparePresentation;
 
 namespace BirkNext.Web.Tests.Pages;
 
@@ -181,6 +182,44 @@ public sealed class ManualTestingWorkspaceTests : BunitContext
         Plans = [new(PlanId, "Library – test plan", 7, 2, 5, 1, ["Frontend", "SkoleService", "Uten modultilknytning"], DateTimeOffset.UtcNow)],
     };
 
+    /// <summary>The case population a Testoversikt figure handed to Planlegg og klargjør (the last one written).</summary>
+    private P.CaseSelection CasesHandedOver()
+    {
+        var written = JSInterop.Invocations.Where(i => i.Identifier == "sessionStorage.setItem" && (string)i.Arguments[0]! == TabDraftStore.PlanCaseSelectionKey("library")).Last();
+        return System.Text.Json.JsonSerializer.Deserialize<P.CaseSelection>((string)written.Arguments[1]!)!;
+    }
+
+    [Fact]
+    public void V12_case_follow_ups_open_Planlegg_og_klargjor_with_exactly_the_counted_cases()
+    {
+        SetupOverview();
+        Setup([Summary()], Discovery(3));
+        var cut = Open<ManualTesting>("manual-testing");
+        cut.WaitForAssertion(() => cut.Find("li[data-key=p1-approval] [data-testid=mto-attention-open]"));
+        var line = cut.Find("li[data-key=p1-approval] [data-testid=mto-attention-open]");
+        line.GetAttribute("data-destination").Should().Be("plan");
+        line.Click();
+        cut.WaitForAssertion(() => Services.GetRequiredService<NavigationManager>().Uri.Should().EndWith($"manual-testing/plan?draft={PlanId}"));
+        // Independent expectation from Overview()'s construction: the P1 cases s1-2..s1-5 are not accepted (s1-1 is).
+        CasesHandedOver().Cases.Should().BeEquivalentTo(new[] { "s1-2", "s1-3", "s1-4", "s1-5" }.Select(id => new P.CaseRef(PlanId, id)));
+        cut.FindAll("[data-testid=mto-drill]").Should().BeEmpty("no inline case list");
+    }
+
+    [Fact]
+    public void V12_blocker_and_source_change_lines_hand_over_their_exact_cases()
+    {
+        SetupOverview();
+        Setup([Summary()], Discovery(3));
+        var cut = Open<ManualTesting>("manual-testing");
+        cut.WaitForAssertion(() => cut.Find("[data-widget='chart.sourceChanges'] [data-testid=mto-bar][data-key=changed] [data-testid=mto-bar-open]"));
+        cut.Find("[data-widget='chart.sourceChanges'] [data-testid=mto-bar][data-key=changed] [data-testid=mto-bar-open]").Click();
+        cut.WaitForAssertion(() => CasesHandedOver().Cases.Should().Equal(new P.CaseRef(PlanId, "f1")));
+        Services.GetRequiredService<NavigationManager>().NavigateTo("manual-testing");
+        cut.WaitForAssertion(() => cut.Find("[data-widget='chart.blockers'] [data-testid=mto-bar][data-key=hindrance] [data-testid=mto-bar-open]"));
+        cut.Find("[data-widget='chart.blockers'] [data-testid=mto-bar][data-key=hindrance] [data-testid=mto-bar-open]").Click();
+        cut.WaitForAssertion(() => CasesHandedOver().Cases.Should().Equal(new P.CaseRef(PlanId, "s1-2")));
+    }
+
     private void SetupOverview(ManualTestingDashboardSettings? settings = null)
     {
         _plans.Setup(x => x.OverviewAsync("library", It.IsAny<CancellationToken>())).ReturnsAsync((Overview(), (string?)null));
@@ -198,7 +237,8 @@ public sealed class ManualTestingWorkspaceTests : BunitContext
         cut.Find("[data-testid=twh-stage][data-stage=home]").GetAttribute("aria-current").Should().Be("page");
         cut.FindAll("[data-testid=mt-next]").Should().BeEmpty("«Neste steg» is removed");
         cut.WaitForAssertion(() => cut.Find("[data-testid=mto-kpis]"));
-        cut.Find("[data-testid=mto-scope]").TextContent.Should().Be("Hele prosjektet");
+        cut.FindAll("[data-testid=mto-scope]").Should().BeEmpty("the dropdowns are the sole scope controls; no repeated scope chip");
+        cut.FindAll("[data-testid=mto-level-option]").Should().BeEmpty("no redundant project/module/specification buttons");
         string Kpi(string id) => cut.Find($"[data-testid=mto-kpi][data-widget='{id}'] .mto-kpi-v").TextContent;
         Kpi("metric.scenarios").Should().Be("4");
         Kpi("metric.testCases").Should().Be("7", "the hand-written case without a source is counted, not dropped");
@@ -207,8 +247,14 @@ public sealed class ManualTestingWorkspaceTests : BunitContext
         cut.FindAll("[data-testid=mto-kpi][data-widget='metric.testPlans']").Should().BeEmpty("off by default");
         cut.Markup.Should().NotContain("Gjennomført").And.NotContain("Bestått").And.NotContain("Feilet");
         cut.FindAll("[data-testid=mto-row]").Select(r => r.GetAttribute("data-key")).Should().Equal("Frontend", "SkoleService", "Uten modultilknytning");
-        var skole = cut.Find("[data-testid=mto-row][data-key=SkoleService]").QuerySelectorAll("td").Select(td => td.TextContent).ToList();
-        skole.Should().Equal("SkoleService", "3", "0", "1", "33 %", "5", "1", "4"); // v3: «Dekning» uses the one share policy; 2026-11-27: «Krav uten scenario» (0) after «Scenarioer»
+        var skole = cut.Find("[data-testid=mto-row][data-key=SkoleService]");
+        skole.QuerySelectorAll("td").Should().HaveCount(5, "secondary case metrics are disclosed in the first cell, not repeated in cramped columns");
+        skole.QuerySelector("[data-testid=mto-row-scenarios]")!.TextContent.Should().Be("3");
+        skole.QuerySelector("[data-testid=mto-row-requirements]")!.TextContent.Should().Be("0");
+        skole.QuerySelector("[data-testid=mto-row-share]")!.TextContent.Should().Be("33 %");
+        skole.QuerySelector("[data-testid=mto-row-followup]")!.TextContent.Should().Be("4");
+        skole.QuerySelector("[data-testid=mto-row-cases]")!.TextContent.Should().Be("5");
+        skole.QuerySelector("[data-testid=mto-row-approved]")!.TextContent.Should().Be("1");
         cut.FindAll("[data-testid=mto-widget][data-widget='chart.history']").Should().BeEmpty("optional charts are off by default");
     }
 
@@ -260,6 +306,101 @@ public sealed class ManualTestingWorkspaceTests : BunitContext
         O.SourceChanges(project).Should().ContainSingle(b => b.Key == "changed" && b.Value == 1);
         O.P1Attention(project).Select(a => a.Key).Should().Contain(["p1-uncovered", "p1-approval", "p1-ready"]);
         O.Rows(spec, O.Level.Specification).Should().ContainSingle(r => r.Label == "US1 Search" && r.Covered == 1);
+    }
+
+    /// <summary>DEF-V12-01 (2026-11-28): cases nobody compared with the current source version yet are counted as «Ikke sammenlignet ennå», and the
+    /// row opens exactly those cases (never «in line», never mixed with changed/removed).</summary>
+    [Fact]
+    public void DEF_V12_01_cases_not_compared_with_the_new_version_get_their_own_row_and_drill_to_exactly_them()
+    {
+        var o = Overview() with
+        {
+            Cases = [.. Overview().Cases.Select(c => c.CaseId is "s1-1" or "s1-2" ? c with { SourceState = CaseSourceState.NotCompared } : c)],
+        };
+        var project = O.Of(o, new O.Scope(O.Level.Project, null, null));
+        O.SourceChanges(project).Select(b => (b.Key, b.Value)).Should().Equal(("changed", 1), ("notCompared", 2));
+        O.DrillDown(project, O.Level.Project, "chart.sourceChanges", "notCompared")!.Cases.Select(c => c.CaseId).Should().Equal("s1-1", "s1-2");
+        O.DrillDown(project, O.Level.Project, "chart.sourceChanges", "changed")!.Cases.Select(c => c.CaseId).Should().Equal("f1");
+    }
+
+    /// <summary>DEF-V12-01 follow-up (2026-11-28): a specification pack chosen while the module is implied (null = all modules, as for a document) counts
+    /// that pack's specifications and cases — it is never read as «Prosjektnivå» and reported as not in the source basis.</summary>
+    [Fact]
+    public void A_pack_scope_with_an_implied_module_counts_that_pack_and_only_that_pack()
+    {
+        var o = Overview();
+        var implied = O.Of(o, new O.Scope(O.Level.Specification, null, null, "001-skoleservice"));
+        implied.Specifications.Select(x => x.Path).Should().Equal(Skole);
+        implied.Cases.Select(c => c.CaseId).Should().Equal("s1-1", "s1-2", "s1-3", "s1-4", "s1-5");
+        O.Of(o, new O.Scope(O.Level.Specification, "SkoleService", null, "001-skoleservice")).Cases.Should().HaveCount(5, "an explicit module still applies");
+        O.Of(o, new O.Scope(O.Level.Specification, "Frontend", null, "001-skoleservice")).Specifications.Should().BeEmpty("another module's pack never matches");
+        O.Of(o, new O.Scope(O.Level.Specification, "", null, "001-skoleservice")).Specifications.Should().BeEmpty("the empty string is the project level, not «all»");
+    }
+
+    [Fact]
+    public void Scope_matrix_intersects_application_module_pack_and_exact_document_without_fallback()
+    {
+        var o = Overview();
+        var project = O.Of(o, O.Scope.Project);
+        var module = O.Of(o, new O.Scope(O.Level.Module, "SkoleService", null));
+        var pack = O.Of(o, new O.Scope(O.Level.Specification, "SkoleService", null, "001-skoleservice"));
+        var document = O.Of(o, new O.Scope(O.Level.Specification, "SkoleService", Skole));
+        var projectSpecification = O.Of(o, new O.Scope(O.Level.Specification, null, Skole));
+        var invalidParent = O.Of(o, new O.Scope(O.Level.Specification, "Frontend", Skole));
+        var invalidMissingIdentity = O.Of(o, new O.Scope(O.Level.Specification, "SkoleService", null));
+
+        project.Specifications.SelectMany(x => x.Scenarios).Select(x => x.Identity).Should().Contain(["tss-1", "tss-f1"]);
+        module.Specifications.Should().ContainSingle().Which.Path.Should().Be(Skole);
+        pack.Specifications.Should().ContainSingle().Which.Path.Should().Be(Skole, "All documents in the selected package currently resolve to this source document");
+        document.Specifications.Should().ContainSingle().Which.Path.Should().Be(Skole);
+        projectSpecification.Specifications.Should().ContainSingle().Which.Path.Should().Be(Skole, "a stable exact source path is sufficient when parent-module selection is All");
+        invalidParent.Specifications.Should().BeEmpty("a child identity from another module must not override the selected parent");
+        invalidParent.Cases.Should().BeEmpty();
+        invalidMissingIdentity.Specifications.Should().BeEmpty("an empty specification scope must never broaden to all-project data");
+    }
+
+    [Fact]
+    public void Dropdown_selection_alone_scopes_every_dashboard_section_and_clear_restores_project_population()
+    {
+        Setup([Summary()], Discovery(3));
+        SetupOverview();
+        var skole = new BirkNext.Web.Services.Explorers.ExplorerArtifact("school-spec", WorkspaceArtifactType.Specification, "Skole", "spec.md", Skole,
+            BirkNext.Web.Services.Explorers.ExplorerArtifactSource.Workspace, "ProjectImport", 1, 1, "Draft", BirkNext.Web.Services.Explorers.ExplorerArtifactCurrentness.Current, null, Module: "SkoleService");
+        var front = new BirkNext.Web.Services.Explorers.ExplorerArtifact("front-spec", WorkspaceArtifactType.Specification, "Frontend", "spec.md", Front,
+            BirkNext.Web.Services.Explorers.ExplorerArtifactSource.Workspace, "ProjectImport", 1, 1, "Draft", BirkNext.Web.Services.Explorers.ExplorerArtifactCurrentness.Current, null, Module: "Frontend");
+        var modules = (IReadOnlyList<BirkNext.Web.Services.Explorers.ArtifactModuleRoleState>)
+        [new("Frontend", 1, null, null), new("SkoleService", 1, null, null)];
+        BirkNext.Web.Services.Explorers.ArtifactExplorerState State(string? module, BirkNext.Web.Services.Explorers.ExplorerArtifact? selected = null) =>
+            new(WorkspaceArtifactType.Specification, selected is null ? BirkNext.Web.Services.Explorers.ExplorerArtifactStatus.SelectionRequired : BirkNext.Web.Services.Explorers.ExplorerArtifactStatus.Loaded, "library", "Library",
+                module switch { "Frontend" => [front], "SkoleService" => [skole], _ => [front, skole] }, selected,
+                Modules: modules, Module: module);
+        var current = State(null);
+        var explorer = new Mock<BirkNext.Web.Services.Explorers.IArtifactExplorerContext>();
+        explorer.Setup(x => x.GetStateAsync(WorkspaceArtifactType.Specification, It.IsAny<CancellationToken>())).ReturnsAsync(() => current);
+        explorer.Setup(x => x.ClearSelectionAsync(It.IsAny<WorkspaceArtifactType>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        explorer.Setup(x => x.SelectModuleAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .Callback((string? module, CancellationToken _) => current = State(module)).Returns(Task.CompletedTask);
+        explorer.Setup(x => x.Select(WorkspaceArtifactType.Specification, It.IsAny<string>(), It.IsAny<string?>()))
+            .Callback((WorkspaceArtifactType _, string id, string? _) => current = State("SkoleService", id == skole.Id ? skole : front));
+        Services.AddSingleton(explorer.Object);
+
+        var cut = Open<ManualTesting>("manual-testing");
+        cut.WaitForAssertion(() => cut.Find("[data-testid=mto-kpi][data-widget='metric.scenarios'] .mto-kpi-v").TextContent.Should().Be("4"));
+        cut.Find("[data-testid=ssp-module]").Change("SkoleService");
+        cut.WaitForAssertion(() => cut.Find("[data-testid=mto-kpi][data-widget='metric.scenarios'] .mto-kpi-v").TextContent.Should().Be("3"));
+        cut.FindAll("[data-testid=mto-row]").Select(x => x.GetAttribute("data-key")).Should().Equal(Skole);
+        cut.FindAll("[data-testid=mto-widget][data-widget='chart.priority'] [data-testid=mto-bar]").Select(x => x.GetAttribute("data-key")).Should().Contain("P1");
+        cut.Find("[data-testid=mto-widget][data-widget='chart.priority'] [data-testid=mto-bar][data-key=P1] [data-testid=mto-bar-value]").TextContent.Should().Be("2");
+
+        cut.Find("[data-testid=ssp-specification]").Change(skole.Id);
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=mto-row]").Select(x => x.GetAttribute("data-key")).Should().Equal($"{Skole}|k1", $"{Skole}|k2"));
+        cut.Find("[data-testid=mto-kpi][data-widget='metric.testCases'] .mto-kpi-v").TextContent.Should().Be("5");
+
+        cut.Find("[data-testid=ssp-module]").Change("(all-modules)");
+        cut.WaitForAssertion(() => cut.Find("[data-testid=mto-kpi][data-widget='metric.scenarios'] .mto-kpi-v").TextContent.Should().Be("4"));
+        cut.FindAll("[data-testid=mto-row]").Select(x => x.GetAttribute("data-key")).Should().Contain(["Frontend", "SkoleService"]);
+        cut.FindAll("[data-testid=mto-level-option]").Should().BeEmpty();
+        cut.FindAll("[data-testid=mto-scope]").Should().BeEmpty();
     }
 
     // ── Drill-down and loading (2026-11-26) ───────────────────────────────────────────────────────────────────
@@ -331,6 +472,8 @@ public sealed class ManualTestingWorkspaceTests : BunitContext
         var drill = cut.Find("[data-testid=mto-drill]");
         drill.QuerySelector("[data-testid=mto-drill-count]")!.TextContent.Should().Be("(1)");
         // UX-107 (2026-11-27): a compact row — the title, its label (US · AC) below it, and one «Åpne» per scenario.
+        cut.Find("[data-testid=mto-follow-toggle]").Click();
+        drill = cut.Find("[data-testid=mto-drill]");
         drill.QuerySelectorAll("[data-testid=mto-drill-row] .mto-follow-title").Select(e => e.TextContent.Trim()).Should().Equal("B");
         drill.QuerySelectorAll("[data-testid=mto-drill-scenario]").Should().ContainSingle().Which.GetAttribute("aria-label").Should().Be("Åpne «B» i Finn og forstå");
 
@@ -359,16 +502,15 @@ public sealed class ManualTestingWorkspaceTests : BunitContext
     }
 
     [Fact]
-    public void A_case_bar_lists_its_cases_with_links_to_each_case_in_its_test_plan()
+    public void A_case_bar_opens_its_test_plan_with_exactly_its_cases()
     {
         Setup([Summary()], Discovery(3));
         SetupOverview();
         var cut = Open<ManualTesting>("manual-testing");
         cut.WaitForAssertion(() => cut.Find("[data-testid=mto-kpis]"));
         cut.Find("[data-widget='chart.blockers'] [data-testid=mto-bar][data-key=hindrance] [data-testid=mto-bar-open]").Click();
-        cut.FindAll("[data-testid=mto-drill-case]").Select(a => a.GetAttribute("href")).Should().Equal($"{M.PlanRoute}?draft={PlanId}&case=s1-2");
-        cut.Find("[data-widget='chart.blockers'] [data-key=hindrance] [data-testid=mto-bar-open]").GetAttribute("aria-pressed").Should().Be("true");
-        cut.Find("[data-testid=mto-drill-close]").Click();
+        cut.WaitForAssertion(() => Services.GetRequiredService<NavigationManager>().Uri.Should().EndWith($"{M.PlanRoute}?draft={PlanId}"));
+        CasesHandedOver().Cases.Should().Equal(new P.CaseRef(PlanId, "s1-2"));
         cut.FindAll("[data-testid=mto-drill]").Should().BeEmpty();
     }
 
@@ -521,8 +663,10 @@ public sealed class ManualTestingWorkspaceTests : BunitContext
         cut.FindAll("[data-testid=mto-action-empty]").Should().BeEmpty("the fixture has a changed source and a hindrance");
         var band = cut.Find("[data-testid=mto-band][data-band=action]");
         band.QuerySelectorAll("[data-testid=mto-widget]").Select(w => w.GetAttribute("data-widget")).Should().Contain(["chart.blockers", "chart.sourceChanges"]);
+        // V12: the line opens Planlegg og klargjør with exactly the changed case (f1), not an inline list.
         cut.Find("[data-testid=mto-band][data-band=action] [data-testid=mto-widget][data-widget='chart.sourceChanges'] [data-testid=mto-bar-open]").Click();
-        cut.Find("[data-testid=mto-drill]").GetAttribute("data-chart").Should().Be("chart.sourceChanges");
+        cut.WaitForAssertion(() => CasesHandedOver().Cases.Should().Equal(new P.CaseRef(PlanId, "f1")));
+        cut.FindAll("[data-testid=mto-drill]").Should().BeEmpty();
     }
 
     [Fact]
@@ -551,6 +695,26 @@ public sealed class ManualTestingWorkspaceTests : BunitContext
 
         cut.FindAll("[data-testid=mto-action-empty]").Should().BeEmpty("a plan has scenarios to follow up");
         cut.Find("[data-testid=mto-plan-open-items]").GetAttribute("href").Should().Be($"manual-testing/plan-execution?plan={Overview().Plans[0].Id}");
+    }
+
+    [Theory]
+    [InlineData(7, 2)]
+    [InlineData(5, 0)]
+    public void V4_R7_more_than_five_open_sprint_plans_say_how_many_more_and_link_to_every_plan(int plans, int more)
+    {
+        // V4 round 7 (U2): «Sprintplaner med gjenstående AC-er» lists five; the rest is never cut silently.
+        Setup([Summary()], Discovery(3));
+        var empty = Overview() with { Cases = [] };
+        var open = Enumerable.Range(1, plans).Select(i => Overview().Plans[0] with { Id = Guid.NewGuid(), Name = $"Sprint {i}", Execution = new PlanExecutionCounts(4, 1, 2, 1, 0) }).ToList();
+        _plans.Setup(x => x.OverviewAsync("library", It.IsAny<CancellationToken>())).ReturnsAsync((empty with { Plans = open, Specifications = [.. empty.Specifications.Select(s => s with { Scenarios = [.. s.Scenarios.Select(sc => sc with { Priority = "P3" })] })] }, (string?)null));
+        _plans.Setup(x => x.DashboardSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync((new ManualTestingDashboardSettings(), (string?)null));
+        var cut = Open<ManualTesting>("manual-testing");
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=mto-plan-open-items]").Should().HaveCount(5));
+
+        var line = cut.FindAll("[data-testid=mto-plan-open-more]");
+        if (more == 0) { line.Should().BeEmpty("five plans are all shown"); return; }
+        line.Should().ContainSingle().Which.TextContent.Should().StartWith($"og {more} sprintplaner til");
+        line[0].QuerySelector("a")!.GetAttribute("href").Should().Be(ManualTestingPresentation.PlanRoute, "the rest is one click away");
     }
 
     [Fact]
@@ -607,7 +771,7 @@ public sealed class ManualTestingWorkspaceTests : BunitContext
     [Fact]
     public void R06_the_stylesheet_lifts_the_width_cap_for_Testoversikt_only_and_uses_container_aware_columns()
     {
-        var css = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "BirkNext.Web", "wwwroot", "css", "manual-testing.css"));
+        var css = File.ReadAllText(Path.Combine(TestPaths.FrontendDirectory, "BirkNext.Web", "wwwroot", "css", "manual-testing.css"));
         css.Should().Contain(".mt.mto-page { max-width: none; container: mto / inline-size; }");
         css.Should().Contain(".mt { max-width: 72rem; }", "other Manual Testing pages keep their reading width");
         css.Should().Contain(".mto-grid.mto-grid-3 > .mto-card { flex: 1 1 22rem; }", "cards fill each row: two cards never leave an empty column").And.Contain("@container mto (max-width: 30rem)");
@@ -641,8 +805,9 @@ public sealed class ManualTestingWorkspaceTests : BunitContext
         cut.WaitForAssertion(() => cut.Find("[data-testid=mto-band][data-band=action]"));
         var source = cut.Find("[data-testid=mto-widget][data-widget='chart.sourceChanges']");
         source.QuerySelectorAll("[data-testid=mto-bar]").Should().OnlyContain(r => r.QuerySelector(".mto-action-count")!.TextContent != "0", "only rows with a count");
+        var shown = int.Parse(cut.Find("[data-testid=mto-widget][data-widget='chart.sourceChanges'] [data-testid=mto-bar] .mto-action-count").TextContent);
         cut.Find("[data-testid=mto-widget][data-widget='chart.sourceChanges'] [data-testid=mto-bar-open]").Click();
-        cut.Find("[data-testid=mto-drill]").GetAttribute("data-chart").Should().Be("chart.sourceChanges");
+        cut.WaitForAssertion(() => CasesHandedOver().Cases.Should().HaveCount(shown, "the row's count is the handed-over population"));
     }
 
     [Fact]
@@ -676,7 +841,7 @@ public sealed class ManualTestingWorkspaceTests : BunitContext
         // Project-level audit (2026-11-27): sorting orders the real modules; the groups outside the modules stay in their own section below.
         cut.FindAll("[data-testid=mto-row][data-outside=false]").Select(r => r.GetAttribute("data-key")).Last().Should().Be("SkoleService");
         cut.FindAll("[data-testid=mto-row]").Select(r => r.GetAttribute("data-outside")).Should().BeInAscendingOrder(StringComparer.Ordinal, "«false» rows before «true» rows");
-        cut.Find("th[aria-sort=ascending] [data-testid=mto-sort]").GetAttribute("data-col").Should().Be("cases");
+        cut.Find("[data-testid=mto-sort][data-col=cases]").GetAttribute("aria-pressed").Should().Be("true");
     }
 
     [Fact]
@@ -716,16 +881,16 @@ public sealed class ManualTestingWorkspaceTests : BunitContext
         var project = O.Of(TileOverview(), O.Scope.Project);
         var e2e = DashboardKpiTiles.Defaults.Single();
         (e2e.Id, DashboardKpiTiles.DisplayTitle(e2e), e2e.Dimension, e2e.Metric).Should().Be(("tile.e2e", "Ende-til-ende-tester", KpiTileDimension.TestLevel, "EndToEnd"));
-        O.TileScenarios(project).Should().HaveCount(6, "4 ACs (ac-1 once although listed twice) + 2 standalone tests; the requirement and the story are not scenarios");
+        O.TileScenarios(project).Should().HaveCount(7, "source identity is scoped to its specification; same identity in another document is distinct, plus two standalone tests");
         O.TileCount(project, e2e).Should().Be(2, "the documented TEST-E tests; the acceptance scenarios state no level");
         O.TileDeclared(project, e2e).Should().Be(2, "declared by the document, not verified");
         var functional = new DashboardKpiTile("t2", "Funksjonelle", KpiTileDimension.ScenarioType, "Functional");
         var nonFunctional = new DashboardKpiTile("t3", null, KpiTileDimension.ScenarioType, "NonFunctional");
-        (O.TileCount(project, functional), O.TileCount(project, nonFunctional)).Should().Be((2, 2), "ac-1 + doc-e1; ac-2 + doc-e2 — each AC by its OWN type, US2 is never counted");
+        (O.TileCount(project, functional), O.TileCount(project, nonFunctional)).Should().Be((3, 2), "both source-scoped ac-1 records + doc-e1; ac-2 + doc-e2 — each AC by its OWN type");
         O.TileCount(project, new("t4", null, KpiTileDimension.ScenarioType, "Mixed")).Should().Be(1);
         O.TileCount(project, new("t5", null, KpiTileDimension.ScenarioType, "Unclassified")).Should().Be(1);
-        O.TileCount(project, new("t6", null, KpiTileDimension.TestLevel, "Unclassified")).Should().Be(4, "test level is independent of the type");
-        O.TileCount(project, functional with { Title = "Helt annet navn" }).Should().Be(2, "the title never changes the count");
+        O.TileCount(project, new("t6", null, KpiTileDimension.TestLevel, "Unclassified")).Should().Be(5, "test level is independent of the type and source identities are document-scoped");
+        O.TileCount(project, functional with { Title = "Helt annet navn" }).Should().Be(3, "the title never changes the count");
         O.TileCount(O.Of(TileOverview(), new O.Scope(O.Level.Module, "Frontend", null)), functional).Should().Be(1, "the scope changes the count, not the metric");
         O.TileCount(O.Of(TileOverview() with { ScenariosAvailable = false }, O.Scope.Project), e2e).Should().BeNull("unavailable is «—», never an invented 0");
         (O.TileFilter(e2e).TestLevel, O.TileFilter(e2e).ScenarioType, O.TileFilter(nonFunctional).ScenarioType, O.TileFilter(nonFunctional).TestLevel)
@@ -789,11 +954,12 @@ public sealed class ManualTestingWorkspaceTests : BunitContext
         cut.Find("[data-testid=mto-tile-explain]").TextContent.Should().Contain("dokumentert som E2E i kilden – ikke verifisert");
         // FUN-014 (2026-11-27): a tile opens EXACTLY the scenarios it counts (here 2), with what it does and does not count — never a broader
         // level filter in Finn og forstå (which mixed in E2E candidates of the selected module: 8 counted, 11 shown).
+        // V12 (2026-11-27): the tile opens Finn og forstå with exactly those 2 scenarios (the same scope, no broader level filter).
         cut.Find("[data-testid=mto-tile-open]").Click();
-        cut.WaitForAssertion(() => cut.Find("[data-testid=mto-drill-count]").TextContent.Should().Be("(2)"));
-        cut.Find("[data-testid=mto-follow-why]").TextContent.Should().Contain("E2E-scenarioforslag").And.Contain("telles ikke her").And.NotContain("kandidat");
-        cut.Find("[data-testid=mto-tile-breakdown]").TextContent.Should().StartWith("2 i alt");
-        Services.GetRequiredService<NavigationManager>().Uri.Should().EndWith("manual-testing", "nothing is opened until the tester chooses a group or a scenario");
+        cut.WaitForAssertion(() => Services.GetRequiredService<NavigationManager>().Uri.Should().EndWith("manual-testing/discover"));
+        var filter = HandedOver();
+        filter.Identities.Should().HaveCount(2, "a tile hands over exactly what it counts");
+        filter.TestLevel.Should().BeNull("never the broader level filter");
     }
 
     [Fact]
@@ -996,58 +1162,55 @@ public sealed class ManualTestingWorkspaceTests : BunitContext
         return cut;
     }
 
+    /// <summary>The Finn og forstå filter Testoversikt handed over (the last one written for the project).</summary>
+    private ScenarioBrowserPresentation.Filter HandedOver()
+    {
+        var written = JSInterop.Invocations.Where(i => i.Identifier == "sessionStorage.setItem" && (string)i.Arguments[0]! == TabDraftStore.DiscoverFilterKey("library")).Last();
+        return System.Text.Json.JsonSerializer.Deserialize<ScenarioBrowserPresentation.Filter>((string)written.Arguments[1]!)!;
+    }
+
+    /// <summary>Independent expectation from the fixture's own construction (never the presentation's aggregation).</summary>
+    private static IEnumerable<OverviewScenario> LargeScenarios(Func<OverviewScenario, bool> where) =>
+        LargeOverview().Specifications.SelectMany(s => s.Scenarios).Where(where);
+
     [Fact]
-    public void UX107_the_P1_follow_up_opens_compact_its_count_matches_the_list_and_groups_reconcile()
+    public void UX107_the_P1_follow_up_opens_Finn_og_forsta_with_exactly_the_counted_scenarios_and_no_inline_list()
     {
         var cut = OpenLarge();
         var line = cut.FindAll("[data-testid=mto-attention-open]").Single(b => b.TextContent.Contains("P1-scenario"));
         line.TextContent.Should().Contain("259 P1-scenarioer mangler testtilfeller", "260 P1 scenarios, one has a case");
+        line.GetAttribute("data-destination").Should().Be("discover");
         line.Click();
-        var drill = cut.Find("[data-testid=mto-drill]");
-        drill.QuerySelector("[data-testid=mto-drill-count]")!.TextContent.Should().Be("(259)", "the KPI and its list are the same set");
-        cut.Find("[data-testid=mto-follow-why]").TextContent.Should().Contain("Ikke alle trenger et manuelt testtilfelle");
-        var groups = cut.FindAll("[data-testid=mto-drill-group]");
-        groups.Should().HaveCount(6);
-        groups.Sum(g => int.Parse(g.QuerySelector("[data-testid=mto-follow-n]")!.TextContent)).Should().Be(259, "group counts add up to the total");
-        groups.Should().OnlyContain(g => g.GetAttribute("data-open") == "false", "a large list starts collapsed");
-        cut.FindAll("[data-testid=mto-drill-row]").Should().BeEmpty("no scenario rows until a group is opened");
-
-        // The follow-up opens under «Viktig å følge opp», after «Testplaner og mer innsikt» — never pushing it down.
-        var html = cut.Markup;
-        html.IndexOf("data-band=\"insight\"", StringComparison.Ordinal).Should().BeLessThan(html.IndexOf("data-testid=\"mto-drill\"", StringComparison.Ordinal));
-
-        // Opening one group: compact rows, the shared «Vis flere», no repeated P1 label (every row is P1).
-        cut.FindAll("[data-testid=mto-follow-toggle]")[0].Click();
-        cut.FindAll("[data-testid=mto-drill-row]").Should().HaveCount(10);
-        cut.FindAll("[data-testid=mto-drill-row]").Should().OnlyContain(r => !r.TextContent.Contains("P1"));
-        cut.Find("[data-testid=mto-follow-more]").Click();
-        cut.FindAll("[data-testid=mto-drill-row]").Should().HaveCount(30);
-        cut.FindAll("[data-testid=mto-drill-row]").Select(r => r.GetAttribute("data-identity")).Should().OnlyHaveUniqueItems();
+        cut.WaitForAssertion(() => Services.GetRequiredService<NavigationManager>().Uri.Should().EndWith("manual-testing/discover"));
+        var filter = HandedOver();
+        var expected = LargeScenarios(x => x.Priority == "P1" && x.Identity != "tss-0-1").Select(x => x.Identity).ToList();
+        filter.Identities.Should().BeEquivalentTo(expected, "the destination gets exactly the 259 counted identities — not a broader filter");
+        filter.Priority.Should().Be("P1");
+        filter.Queue.Should().BeNull("no work queue hides a scenario of the selection");
+        cut.FindAll("[data-testid=mto-drill]").Should().BeEmpty("V12: no inline list of hundreds of scenarios on Testoversikt");
     }
 
     [Fact]
-    public void UX107_search_and_filters_cover_the_whole_population_and_a_group_opens_exactly_its_matching_scenarios()
+    public void UX107_a_chart_list_keeps_search_and_filters_over_the_whole_population()
     {
+        // The P1 follow-up line navigates (V12); the chart's own list (P1 bar) keeps its compact search and filters.
         var cut = OpenLarge();
-        cut.FindAll("[data-testid=mto-attention-open]").Single(b => b.TextContent.Contains("P1-scenario")).Click();
+        cut.Find("[data-widget='chart.priority'] [data-testid=mto-bar][data-key=P1] [data-testid=mto-bar-open]").Click();
         cut.Find("[data-testid=mto-follow-search]").Input("Scenario 259");
-        cut.Find("[data-testid=mto-follow-count]").TextContent.Should().Be("Viser 1 av 259 scenarioer i 1 gruppe");
+        cut.Find("[data-testid=mto-follow-count]").TextContent.Should().Be("Viser 1 av 260 scenarioer i 1 gruppe");
         cut.Find("[data-testid=mto-follow-search]").Input("");
         cut.Find("[data-testid=mto-follow-module]").Change("Alpha");
-        cut.Find("[data-testid=mto-follow-count]").TextContent.Should().Be("Viser 99 av 259 scenarioer i 2 grupper");
+        cut.Find("[data-testid=mto-follow-count]").TextContent.Should().Be("Viser 100 av 260 scenarioer i 2 grupper");
         cut.FindAll("[data-testid=mto-follow-spec] option").Should().HaveCount(3, "«Alle» and Alpha's two specifications");
         cut.Find("[data-testid=mto-follow-spec]").Change("Alpha/specs/002-b/spec.md");
-        cut.Find("[data-testid=mto-follow-count]").TextContent.Should().Be("Viser 40 av 259 scenarioer i 1 gruppe");
+        cut.Find("[data-testid=mto-follow-count]").TextContent.Should().Be("Viser 40 av 260 scenarioer i 1 gruppe");
         cut.Find("[data-testid=mto-follow-reset]").Click();
-        cut.Find("[data-testid=mto-follow-count]").TextContent.Should().Be("Viser 259 av 259 scenarioer i 6 grupper");
-        // The project's own specifications stay their own group, never forced into a module.
+        cut.Find("[data-testid=mto-follow-count]").TextContent.Should().Be("Viser 260 av 260 scenarioer i 6 grupper");
         cut.FindAll("[data-testid=mto-drill-group]").Should().Contain(g => g.GetAttribute("data-spec") == "specs/001-platform/spec.md");
-        JSInterop.Invocations.Should().Contain(i => i.Identifier == "sessionStorage.setItem" && i.Arguments[0]!.ToString() == TabDraftStore.OverviewFollowUpKey("library"),
-            "the filters are kept for the tab");
     }
 
     [Fact]
-    public void UX109_readiness_cards_name_each_state_its_meaning_and_next_step_and_open_exactly_that_population()
+    public void UX109_readiness_cards_name_each_state_and_open_exactly_that_population_in_Finn_og_forsta()
     {
         var cut = OpenLarge();
         var cards = cut.FindAll("[data-testid=mto-readiness]");
@@ -1055,26 +1218,30 @@ public sealed class ManualTestingWorkspaceTests : BunitContext
         var prep = int.Parse(cut.Find("[data-testid=mto-readiness][data-key=NeedsPreparation] [data-testid=mto-readiness-count]").TextContent);
         var assess = int.Parse(cut.Find("[data-testid=mto-readiness][data-key=NeedsAssessment] [data-testid=mto-readiness-count]").TextContent);
         (prep + assess).Should().Be(260);
-        cut.Find("[data-testid=mto-readiness][data-key=NeedsAssessment] [data-testid=mto-readiness-open]").TextContent.Should().Be("Start vurdering");
-        cut.Find("[data-testid=mto-readiness][data-key=NeedsAssessment]").TextContent.Should().Contain("Det betyr ikke at noe mangler");
-
-        cut.Find("[data-testid=mto-readiness][data-key=NeedsPreparation] [data-testid=mto-readiness-open]").Click();
-        cut.Find("[data-testid=mto-drill-count]").TextContent.Should().Be($"({prep})", "the card's count is the list's count");
-        cut.Find("[data-testid=mto-readiness][data-key=NeedsAssessment] [data-testid=mto-readiness-open]").Click();
-        cut.Find("[data-testid=mto-drill-count]").TextContent.Should().Be($"({assess})");
+        var start = cut.Find("[data-testid=mto-readiness][data-key=NeedsAssessment] [data-testid=mto-readiness-open]");
+        start.TextContent.Should().Be("Start vurdering");
+        start.GetAttribute("data-destination").Should().Be("discover", "the assessment is done in Finn og forstå's «Klargjøring», not in an inline list");
+        start.Click();
+        cut.WaitForAssertion(() => Services.GetRequiredService<NavigationManager>().Uri.Should().EndWith("manual-testing/discover"));
+        var filter = HandedOver();
+        filter.Identities.Should().BeEquivalentTo(LargeScenarios(x => x.Preparation == BirkNext.TestPlanning.PreparationStatus.NeedsAssessment).Select(x => x.Identity));
+        filter.Identities!.Should().HaveCount(assess, "the card's count is the destination's population");
+        filter.Priority.Should().BeNull("readiness is not about priority");
+        cut.FindAll("[data-testid=mto-drill]").Should().BeEmpty();
     }
 
     [Fact]
-    public void UX107_coming_back_restores_the_open_follow_up_list_its_filter_and_open_groups()
+    public void UX107_a_saved_P1_follow_up_list_is_not_reopened_inline()
     {
+        // A tab saved before V12 may still name the P1 follow-up as its open list: it is not rendered inline any more.
         Setup([Summary()], Discovery(3));
         _plans.Setup(x => x.OverviewAsync("library", It.IsAny<CancellationToken>())).ReturnsAsync((LargeOverview(), (string?)null));
         _plans.Setup(x => x.DashboardSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync((new ManualTestingDashboardSettings(), (string?)null));
         JSInterop.Setup<string?>("sessionStorage.getItem", TabDraftStore.OverviewFollowUpKey("library")).SetResult(
             "{\"Chart\":\"panel.p1Attention\",\"Key\":\"p1-uncovered\",\"Filter\":{\"Query\":\"\",\"Module\":\"Beta\",\"Specification\":null},\"Toggled\":[\"Beta/specs/001-c/spec.md\"]}");
         var cut = Open<ManualTesting>("manual-testing");
-        cut.WaitForAssertion(() => cut.Find("[data-testid=mto-drill]"));
-        cut.Find("[data-testid=mto-follow-count]").TextContent.Should().Be("Viser 40 av 259 scenarioer i 1 gruppe");
-        cut.Find("[data-testid=mto-drill-group]").GetAttribute("data-open").Should().Be("true");
+        cut.WaitForAssertion(() => cut.Find("[data-testid=mto-attention-open]"));
+        cut.FindAll("[data-testid=mto-drill]").Should().BeEmpty();
     }
+
 }

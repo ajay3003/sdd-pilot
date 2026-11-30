@@ -9,7 +9,7 @@ namespace BirkNext.Api.Tests.BrowserAuthentication;
 /// </summary>
 public sealed class BrowserAuthenticationBoundaryTests
 {
-    private static readonly string Api = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../BirkNext.Api"));
+    private static readonly string Api = Path.GetFullPath(Path.Combine(BirkNext.Api.Tests.Infrastructure.SourceTree.SearchStart, "../../../../BirkNext.Api"));
 
     private static IEnumerable<(string Rel, string Text)> Sources(string folder) =>
         Directory.GetFiles(Path.Combine(Api, folder), "*.cs", SearchOption.AllDirectories)

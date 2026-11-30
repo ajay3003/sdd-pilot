@@ -123,6 +123,11 @@ public sealed record ManualTestRun
     public List<string> TestData { get; init; } = [];
     /// <summary>Where the test was run, as the tester names it (free text, e.g. "QA", "Test environment 2"); null = not stated.</summary>
     public string? Environment { get; init; }
+    /// <summary>V4 round 9: the test environment the run was started in (its server-side binding was checked at start). Null for runs started
+    /// before environments were validated — those may still be completed (existing history is preserved).</summary>
+    public string? ExecutionEnvironmentId { get; init; }
+    /// <summary>V4 round 9: the exact source version (import id) the environment ran when the run was started.</summary>
+    public string? ExecutionImportId { get; init; }
     public string Tester { get; init; } = "";
     public DateTimeOffset StartedAt { get; init; }
     public DateTimeOffset? CompletedAt { get; init; }
@@ -166,7 +171,9 @@ public sealed record ManualRunSummary(Guid Id, Guid DraftId, string CaseId, stri
     ManualRunOutcome Outcome, string Tester, string? Environment, DateTimeOffset StartedAt, DateTimeOffset? CompletedAt, int Steps, int Passed, int Failed, int Blocked,
     int NotRun, int Undecided, int Defects, int OpenDefects, int Evidence, Guid? RetestOf = null);
 
-public sealed record StartManualRunRequest(string ProjectKey, Guid DraftId, string CaseId, string? Environment);
+/// <param name="EnvironmentId">V4 round 9: the test environment the run is executed in. For a plan of an imported source version the server
+/// requires it and checks its server-side binding (same application, same import); otherwise the run is refused and nothing is created.</param>
+public sealed record StartManualRunRequest(string ProjectKey, Guid DraftId, string CaseId, string? Environment, string? EnvironmentId = null);
 
 /// <summary>One page of a project's runs, newest first, with the exact number of matching runs (so a list never hides that it is partial).</summary>
 public sealed record ManualRunPage(List<ManualRunSummary> Runs, int Total, int Skip, int Take);
@@ -263,7 +270,16 @@ public static class ManualRunRules
 [JsonConverter(typeof(JsonStringEnumConverter))]
 public enum ScenarioExecutionStatus { NotRun, Passed, Failed, Blocked }
 
-public sealed record ScenarioExecutionEvent(Guid Id, ScenarioExecutionStatus Status, string? Comment, string? DefectReference, string By, DateTimeOffset At);
+/// <param name="CaseId">Technical Testing V2 (2026-11-28): the case this result is for; null = the scenario occurrence as a whole (every case of it).
+/// The occurrence's status stays its latest event of either kind (plan summaries unchanged); a case's status is its latest event for itself or for
+/// the whole occurrence.</param>
+/// <param name="Environment">The environment the test ran in (a name, never a credential).</param>
+/// <param name="PlanRevision">The plan revision (and with it the case revision) the result was recorded against.</param>
+/// <param name="Expected">The expected result as the tester saw it.</param>
+/// <param name="Actual">The actual result.</param>
+/// <param name="Evidence">References to evidence (log ids, correlation ids, file names) — never tokens or secrets.</param>
+public sealed record ScenarioExecutionEvent(Guid Id, ScenarioExecutionStatus Status, string? Comment, string? DefectReference, string By, DateTimeOffset At,
+    string? CaseId = null, string? Environment = null, int? PlanRevision = null, string? Expected = null, string? Actual = null, List<string>? Evidence = null);
 
 /// <summary>One scenario of a plan to execute: its key in the plan (scenario:{id} or case:{id} for a hand-written case without a scenario), what to
 /// test, the optional cases, and its own execution status and history in THIS plan.</summary>
@@ -308,8 +324,21 @@ public sealed record PlanExecutionView
 
 /// <summary>Record one scenario result in a plan. <see cref="ExpectedLatestEventId"/> is the latest event the tester saw (null = none): a newer
 /// result recorded meanwhile is a conflict (409), never overwritten silently.</summary>
-public sealed record RecordScenarioResultRequest(string OccurrenceKey, ScenarioExecutionStatus Status, string? Comment, string? DefectReference, Guid? ExpectedLatestEventId);
+public sealed record RecordScenarioResultRequest(string OccurrenceKey, ScenarioExecutionStatus Status, string? Comment, string? DefectReference, Guid? ExpectedLatestEventId,
+    string? CaseId = null, string? Environment = null, string? Expected = null, string? Actual = null, List<string>? Evidence = null, string? EnvironmentId = null);
 
 public sealed record DuplicatePlanRequest(string PlanName, string? SprintLabel = null, string? CreationRequestId = null);
 
 public sealed record DuplicatePlanPreview(Guid SourcePlanId, string SourcePlanName, int Suites, int Scenarios, int Cases, int ScenarioOnly, int ApprovedCases);
+
+/// <summary>
+/// V4 round 9: a test environment's authoritative server-side binding — the application and the exact source version (import + snapshot) it runs.
+/// The application and snapshot are derived on the server from the import. Execution writes are validated against it.
+/// </summary>
+public sealed record TestEnvironmentBinding(string EnvironmentId, string EnvironmentName, string ApplicationKey, string ImportId, Guid SnapshotId,
+    DateTimeOffset BoundAt, string BoundBy, int Revision);
+
+/// <summary>Binds an environment to the source version a person states it runs (an explicit configuration change): only the import is named; the
+/// server derives application and snapshot. <paramref name="ExpectedRevision"/>: the binding revision the person saw (0 = none yet); a binding
+/// changed meanwhile is refused (409), never silently overwritten.</summary>
+public sealed record BindTestEnvironmentRequest(string EnvironmentName, string ImportId, int? ExpectedRevision = null);

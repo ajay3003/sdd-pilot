@@ -503,7 +503,7 @@ public sealed class IqrIntegrationPathTests
     [Fact]
     public void PathAnalysis_NeverCreatesAClientOrSendsAnything()
     {
-        var root = AppContext.BaseDirectory;
+        var root = BirkNext.Api.Tests.Infrastructure.SourceTree.Ai("backend"); // V4 R2: the source tree, whatever the build output path
         while (!Directory.Exists(System.IO.Path.Combine(root, "BirkNext.Api"))) root = System.IO.Path.GetDirectoryName(root)!;
         foreach (var file in new[] { "IqrPathAnalyzer.cs", "IqrPathReview.cs" })
         {

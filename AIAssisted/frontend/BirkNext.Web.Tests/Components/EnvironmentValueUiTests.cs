@@ -74,8 +74,8 @@ public sealed class EnvironmentValueUiTests : BunitContext
     [Fact]
     public void NoRealEnvironmentHost_IsHardCodedInSharedConfigurationCode()
     {
-        var web = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "BirkNext.Web");
-        if (!Directory.Exists(web)) return; // Source-level check runs where the repository sources are present.
+        var web = Path.Combine(TestPaths.FrontendDirectory, "BirkNext.Web");
+        Directory.Exists(web).Should().BeTrue("a source-level check reads the repository sources (TestPaths); it never passes without them");
         var shared = Path.Combine(web, "..", "..", "shared");
         var files = new[]
         {

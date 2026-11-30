@@ -180,7 +180,8 @@ public sealed partial class TestPlanSuggestionService(AppDbContext db, SystemGui
     public async Task<TestPlanDraft> SaveAsync(Guid id, SaveTestPlanDraftRequest request, string actor, CancellationToken ct)
     {
         var row = await Mutable(id, ct);
-        if (row.Revision != request.BaseRevision) throw Stale(row);
+        // V4 round 6: a base revision that is older only because of machine translations is rebased (three-way merge); anything else is stale.
+        if (row.Revision != request.BaseRevision) request = await RebaseOverTranslationsAsync(row, request, ct) ?? throw Stale(row);
         var current = Read(row);
         if (current.ProjectKey is not null) return await SaveProjectAsync(row, current, request, actor, ct);
         var previous = current.Cases.ToDictionary(c => c.Source.ScenarioId, StringComparer.Ordinal);
@@ -469,7 +470,11 @@ public sealed partial class TestPlanSuggestionService(AppDbContext db, SystemGui
         var pairs = e.Steps?.Select((s, i) => (Step: s, Expected: e.StepExpected is { } x && i < x.Count ? x[i] : null)).Where(p => !string.IsNullOrWhiteSpace(p.Step)).Take(50).ToList();
         var steps = pairs?.Select(p => T(p.Step, 2000)!).ToList();
         var stepExpected = pairs is { Count: > 0 } && e.StepExpected is not null ? pairs.Select(p => T(p.Expected, 2000)).ToList() : null;
-        var template = e.TemplateValues?.Where(kv => !string.IsNullOrWhiteSpace(kv.Key) && !string.IsNullOrWhiteSpace(kv.Value)).Take(20)
+        // Technical Testing V2 (2026-11-28): technical case details live here («tech.*», TechnicalCaseTemplates) — room for them beside other template
+        // values, and never a credential (refused, not silently dropped, so the tester knows why).
+        if (e.TemplateValues?.Values.FirstOrDefault(TechnicalCaseTemplates.LooksLikeSecret) is not null || TechnicalCaseTemplates.LooksLikeSecret(e.EnvironmentPrerequisites))
+            throw new TestPlanException(400, "secret-value", "Et felt ser ut som et passord, token eller en nøkkel. Beskriv tilgangen (for eksempel rollen) i stedet; hemmeligheter lagres aldri i et testtilfelle.");
+        var template = e.TemplateValues?.Where(kv => !string.IsNullOrWhiteSpace(kv.Key) && !string.IsNullOrWhiteSpace(kv.Value)).Take(40)
             .ToDictionary(kv => kv.Key.Trim()[..Math.Min(kv.Key.Trim().Length, 60)], kv => T(kv.Value, 1000)!, StringComparer.Ordinal);
         return new TestCaseEdits
         {
@@ -592,6 +597,19 @@ public sealed partial class TestPlanSuggestionService(AppDbContext db, SystemGui
         return await BirkNext.Api.Services.IntegrationSuites.IntegrationRequirementTrace.WithIntegrationAsync(view, projectKey.Trim(), requirementLinks, declaredJourneys, integrationSuites, ct);
     }
 
+    /// <summary>
+    /// DEF-V12-01 (2026-11-28): the application of a project (one import) as its OWN import recorded it — the source snapshot the import produced,
+    /// stored with the import's specification catalog, and that snapshot's repository identity (the «Ny applikasjon» / «Ny versjon av …» choice made
+    /// at import). Before, only the project's latest discovery told its application, so a newer import nobody had run «Finn og forstå» on showed none
+    /// of the application's plans. Null when the import recorded no snapshot (nothing is guessed from names, titles or numbers).
+    /// </summary>
+    private async Task<string?> ImportedApplicationAsync(string projectKey, CancellationToken ct)
+    {
+        if (specificationCatalogs is null || await specificationCatalogs.CurrentAsync(projectKey, ct) is not { SnapshotId: { } snapshotId }) return null;
+        var snapshot = (await baselines.SnapshotsAsync(ct)).FirstOrDefault(s => s.Id == snapshotId);
+        return snapshot is null ? null : SourceBaselineService.KeyOf(snapshot);
+    }
+
     /// <summary>The project's plans and snapshots (only this project's), Test Data options and the Critical E2E flows of its environment.</summary>
     public async Task<TestPlanWorkspace> ProjectWorkspaceAsync(string projectKey, string? environmentId, bool canWrite, CancellationToken ct)
     {
@@ -603,7 +621,7 @@ public sealed partial class TestPlanSuggestionService(AppDbContext db, SystemGui
         // The application's plans from earlier imports of it (a newer import continues them) and the current basis of the application.
         if (discoveryStore is not null) await discoveryStore.RestoreAsync(key, null, ct);
         var current = discoveries?.Latest(key);
-        var application = current?.Basis?.ApplicationKey ?? drafts.Select(d => d.ApplicationKey).FirstOrDefault(a => a is not null);
+        var application = current?.Basis?.ApplicationKey ?? await ImportedApplicationAsync(key, ct) ?? drafts.Select(d => d.ApplicationKey).FirstOrDefault(a => a is not null);
         if (application is not null)
         {
             if (discoveryStore is not null) await discoveryStore.RestoreApplicationAsync(application, ct);
@@ -789,6 +807,10 @@ public sealed partial class TestPlanSuggestionService(AppDbContext db, SystemGui
         if (current.ProjectKey is not { } key) throw new TestPlanException(400, "not-a-project-plan", "Hand-written cases are added to project plans.");
         if (string.IsNullOrWhiteSpace(request.Title)) throw new TestPlanException(400, "title-required", "Give the test case a title.");
         var title = request.Title.Trim()[..Math.Min(request.Title.Trim().Length, 300)];
+        // Phase 2 / D3: a case prepared from a specialist-review finding keeps that finding as its origin. One case per finding and plan: the same
+        // finding prepared again returns the plan unchanged (idempotent, nothing written).
+        var origin = request.Origin is null ? null : ValidOrigin(request.Origin, actor);
+        if (origin is not null && current.Cases.Any(c => c.Origin?.Key == origin.Key)) return current;
 
         // Scenario-centric: a case is written under a scenario of this plan, duplicated from a case, or started from a variant the scenario's
         // evidence supports. The scenario must be one the plan holds; nothing is assigned to a scenario by guesswork.
@@ -847,8 +869,10 @@ public sealed partial class TestPlanSuggestionService(AppDbContext db, SystemGui
             : current.Suites.FirstOrDefault(s => s.Id == request.SuiteId) ?? throw new TestPlanException(400, "suite-unknown", "Testgruppen finnes ikke i testplanen.");
         if (request.TestLevel is { } level) { edits = (edits ?? new TestCaseEdits { Title = title }) with { TestLevel = level }; fields.Add($"Test level: {level}"); }
         if (request.ScenarioType is { } type) { edits = (edits ?? new TestCaseEdits { Title = title }) with { ScenarioType = type }; fields.Add($"Scenario type: {type}"); }
+        if (origin is not null) fields.Add($"Prepared from {TestCaseOrigin.ReviewLabel(origin.Review)} finding \"{origin.Title}\" (run {origin.RunId})");
         manual = manual with
         {
+            Origin = origin,
             ScenarioKey = scenarioKey,
             ScenarioTitle = scenarioKey is null ? null : parent?.Generated.Title ?? siblings.Select(s => s.ScenarioTitle).FirstOrDefault(t => t is not null),
             DuplicatedFrom = copy?.Source.ScenarioId,
@@ -865,6 +889,26 @@ public sealed partial class TestPlanSuggestionService(AppDbContext db, SystemGui
         return await WriteAsync(row, current with { Cases = [.. current.Cases, manual], Suites = suites, Revision = row.Revision + 1, UpdatedBy = actor, UpdatedAt = Now }, ct,
             copy is not null ? "Test case duplicated" : "Test case added");
     }
+
+    /// <summary>A finding origin as stored: a known review, a run and a finding key (bounded), stamped with who prepared it and when. Never trusted beyond that.</summary>
+    private TestCaseOrigin ValidOrigin(TestCaseOrigin origin, string actor)
+    {
+        static string? Cut(string? value, int max) => string.IsNullOrWhiteSpace(value) ? null : value.Trim()[..Math.Min(value.Trim().Length, max)];
+        if (!TestCaseOrigin.Reviews.Contains(origin.Review))
+            throw new TestPlanException(400, "origin-review-unknown", "A test case can be prepared from an API Quality Review, Frontend Quality Review or Integration Review finding.");
+        if (Cut(origin.RunId, 100) is not { } run || Cut(origin.FindingKey, 600) is not { } finding)
+            throw new TestPlanException(400, "origin-incomplete", "The finding's review run and key are required to prepare a test from it.");
+        return new TestCaseOrigin
+        {
+            Review = origin.Review, RunId = run, FindingKey = finding, Title = Cut(origin.Title, 300) ?? finding, Severity = Cut(origin.Severity, 40),
+            EnvironmentId = Cut(origin.EnvironmentId, 200), PreparedAt = Now, PreparedBy = actor,
+        };
+    }
+
+    /// <summary>Phase 2 / D3: every case of this project prepared from a finding, with its plan — the reviews link each finding back to its case.</summary>
+    public async Task<List<FindingOriginLink>> FindingOriginsAsync(string projectKey, CancellationToken ct) =>
+        [.. (await ProjectDraftsAsync(projectKey, ct)).SelectMany(p => p.Cases.Where(c => c.Origin is not null)
+            .Select(c => new FindingOriginLink(c.Origin!.Key, p.Id, p.PlanName, c.Source.ScenarioId, c.EffectiveTitle)))];
 
     /// <summary>The variants the evidence of a scenario of this plan supports (proposals; nothing is added).</summary>
     public async Task<List<TestCaseVariantProposal>> VariantsAsync(Guid id, string scenarioKey, CancellationToken ct)
@@ -1029,12 +1073,18 @@ public sealed partial class TestPlanSuggestionService(AppDbContext db, SystemGui
         var storiesChanged = !storyTranslations.SequenceEqual(current.StoryTranslations ?? []);
         var requirementsChanged = !requirementTranslations.SequenceEqual(current.RequirementTranslations ?? []);
         if (updated.Count > 0 || storiesChanged || requirementsChanged)
-            plan = await WriteAsync(row, current with
+        {
+            var translatedPlan = current with
             {
-                Cases = [.. current.Cases.Select(c => updated.GetValueOrDefault(c.Source.ScenarioId) ?? c)], Revision = row.Revision + 1, UpdatedBy = actor, UpdatedAt = Now,
+                Cases = [.. current.Cases.Select(c => updated.GetValueOrDefault(c.Source.ScenarioId) ?? c)],
                 StoryTranslations = storyTranslations.Count == 0 ? null : storyTranslations,
                 RequirementTranslations = requirementTranslations.Count == 0 ? null : requirementTranslations,
-            }, ct, $"Translated to {name}");
+            };
+            // V4 round 6: the translator took seconds; a tester may have saved meanwhile. Write onto the NEWEST plan, adding results only where an item
+            // is unchanged since the translation started (never over a newer edit), instead of failing on the old revision.
+            var (fresh, target2) = await FreshTranslationTargetAsync(row, current, translatedPlan, ct);
+            plan = await WriteAsync(fresh, target2 with { Revision = fresh.Revision + 1, UpdatedBy = actor, UpdatedAt = Now }, ct, TranslationReasonPrefix + name);
+        }
         var message = updated.Count == 0 && plan is null ? "Nothing was translated."
             : $"Translated {translated.Count} test case{(translated.Count == 1 ? "" : "s")}{(scenarioKeys.Count > 1 ? $" in {cases.Select(c => c.ParentScenario).Distinct().Count()} scenarios" : "")} to {name}{(provider is null ? "" : $" ({provider})")}. Saved; translating approves nothing.";
         if (kept.Count > 0) message += $" Kept {kept.Count} {name} text{(kept.Count == 1 ? "" : "s")} written by a person.";

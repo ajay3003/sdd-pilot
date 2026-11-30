@@ -1,0 +1,8 @@
+.ptf { margin: .5rem 0; }
+.ptf-form { border: 1px solid var(--clr-border-subtle, #ddd); border-radius: 6px; padding: .5rem .75rem; display: grid; gap: .4rem; max-width: 36rem; }
+.ptf-form legend { font-size: .9rem; font-weight: 600; padding: 0 .25rem; width: auto; float: none; margin: 0; }
+.ptf-form label { display: grid; gap: .15rem; font-size: .85rem; }
+.ptf-actions { display: flex; gap: .5rem; }
+.ptf-muted { color: var(--clr-text-muted, #666); font-size: .85rem; margin: 0; }
+.ptf-done { font-size: .85rem; margin: 0; }
+.ptf-problem { color: var(--clr-danger-text, #a10000); font-size: .85rem; margin: 0; }

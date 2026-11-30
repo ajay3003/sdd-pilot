@@ -2,6 +2,7 @@ using System.Text;
 using BirkNext.Web.Models;
 using BirkNext.Web.Services;
 using BirkNext.Web.Services.ProjectEvidence;
+using BirkNext.Web.Services.ProjectImport;
 using BirkNext.Web.Services.SampleProjects;
 
 namespace BirkNext.Web.Services.Explorers;
@@ -212,6 +213,19 @@ public sealed record ArtifactImportResult(string? ArtifactId, string? Error, Wor
 /// <summary>The active Target Environment (<paramref name="EnvironmentName"/>) is bound to <paramref name="ApplicationName"/>, not the current application.</summary>
 public sealed record EnvironmentBindingElsewhere(string EnvironmentName, string ApplicationName);
 
+/// <summary>
+/// V4 round 8 (DEF-V4-R6-02): the source version shown and the version the active Target Environment is bound to differ within ONE application.
+/// Keys are import ids (never display names); the labels are for the page. <paramref name="SelectionShown"/> true: the tester's explicitly chosen
+/// version is shown and the environment runs another one — tests must not be executed until they agree. False: the chosen package's relation to the
+/// environment's version is unknown (never read as «Ny versjon», V4 round 6), so the environment's version is shown — and the page says so.
+/// </summary>
+public sealed record EnvironmentVersionConflict(string EnvironmentName, string ShownImportId, string ShownVersion, string EnvironmentImportId,
+    string EnvironmentVersion, string ChosenImportId, string ChosenVersion, bool SelectionShown)
+{
+    /// <summary>Executing tests in this environment would run them against another source version than the one shown.</summary>
+    public bool BlocksExecution => SelectionShown;
+}
+
 public interface IArtifactExplorerContext
 {
     /// <summary>Raised when artifacts, selection, authority or the selected project change, and after a reset.</summary>
@@ -249,6 +263,10 @@ public interface IArtifactExplorerContext
     /// </summary>
     EnvironmentBindingElsewhere? EnvironmentBoundElsewhere => null;
 
+    /// <summary>The shown source version and the active environment's version differ within the current application (null when they agree, no
+    /// environment is bound, or a Sample Project / single-source view is shown). See <see cref="EnvironmentVersionConflict"/>.</summary>
+    EnvironmentVersionConflict? EnvironmentVersionConflict => null;
+
     Task<ArtifactExplorerState> GetStateAsync(WorkspaceArtifactType role, CancellationToken cancellationToken = default);
 
     /// <summary>The state of several roles, resolved from one load of the scope (each <see cref="GetStateAsync"/> loads it again).</summary>
@@ -264,6 +282,9 @@ public interface IArtifactExplorerContext
     /// Not authority: approval and baselines do not change. A selection for one module never changes another module's selection.
     /// </summary>
     void Select(WorkspaceArtifactType role, string artifactId, string? module = null);
+
+    /// <summary>Clears the explicit choice of one role in a module (or all modules when module is null), without changing its source.</summary>
+    Task ClearSelectionAsync(WorkspaceArtifactType role, string? module = null, string? pack = null, bool keepEmptyChoice = true, CancellationToken cancellationToken = default) => Task.CompletedTask;
 
     /// <summary>The module that explorers and reviews focus on when the scope has several modules; null clears the focus.</summary>
     Task SelectModuleAsync(string? module, CancellationToken cancellationToken = default) => Task.CompletedTask;
@@ -406,8 +427,51 @@ public sealed class ArtifactExplorerContext : IArtifactExplorerContext, IDisposa
     /// otherwise null (legacy fallback). An environment bound to another application never outranks the application the tester chose
     /// (see <see cref="EnvironmentBoundElsewhere"/>), so every consumer here sees one consistent project.
     /// </summary>
+    /// <remarks>V4 round 8 (DEF-V4-R6-02, product rule 2026-11-29): the tester's explicit version selection decides which source version is shown;
+    /// the environment decides where tests run. When the current import is ANOTHER VERSION of the environment's main import (explicit «Ny versjon»
+    /// links, <see cref="ImportVersioning.VersionLine"/>), it takes the main import's place — the project's other sources (documentation bindings,
+    /// supplementary packages) stay as they are. A package whose relation is unknown is never read as a version (V4 round 6); the page is told
+    /// (<see cref="EnvironmentVersionConflict"/>).</remarks>
     private (FrontendAnalysisProfile Profile, EnvironmentProject Project, SddProjectImportRecord Main)? EnvironmentProject() =>
-        BoundEnvironmentProject() is { } bound && !OfAnotherApplication(bound.Main) ? bound : null;
+        BoundEnvironmentProject() is { } bound && !OfAnotherApplication(bound.Main)
+            ? ChosenVersionOf(bound.Main) is { } chosen ? (bound.Profile, bound.Project, chosen) : bound
+            : null;
+
+    /// <summary>The current import when it is another version (earlier or later) of <paramref name="environmentMain"/>'s source line; else null.</summary>
+    private SddProjectImportRecord? ChosenVersionOf(SddProjectImportRecord environmentMain)
+    {
+        var lifecycle = _workspace.SddLifecycle;
+        return lifecycle.CurrentProjectImportId is { Length: > 0 } id && id != environmentMain.ImportId
+            && ImportVersioning.VersionLine(lifecycle, environmentMain.ImportId).Contains(id)
+            ? lifecycle.ProjectImports.FirstOrDefault(i => i.ImportId == id) : null;
+    }
+
+    public EnvironmentVersionConflict? EnvironmentVersionConflict
+    {
+        get
+        {
+            // A Sample Project or an explicitly chosen single source is not the project view: nothing of the environment is shown there.
+            if (_resolver.GetSelectedProject() is { Length: > 0 } || ExplicitImport() is not null) return null;
+            if (BoundEnvironmentProject() is not { } bound || OfAnotherApplication(bound.Main)) return null;
+            var lifecycle = _workspace.SddLifecycle;
+            if (ChosenVersionOf(bound.Main) is { } chosen)
+                return new(bound.Profile.Name, chosen.ImportId, VersionLabel(chosen), bound.Main.ImportId, VersionLabel(bound.Main), chosen.ImportId, VersionLabel(chosen), SelectionShown: true);
+            // A document package of the same application chosen whose relation is unknown: the environment's version is shown, and the page says so.
+            // Packages that are part of the project anyway (bound roles, supplementary sources) are shown with it and need no notice.
+            if (lifecycle.CurrentProjectImportId is not { Length: > 0 } id || id == bound.Main.ImportId
+                || lifecycle.ProjectImports.FirstOrDefault(i => i.ImportId == id) is not { } current
+                || current.ApplicationId is not { Length: > 0 } application || application != bound.Main.ApplicationId
+                || current.Relation == ImportRelation.Supplementary
+                || (ProjectAssociations().TryGetValue(id, out var association) && association != ExplorerSourceAssociation.SameApplication)
+                || !lifecycle.Revisions.Any(r => r.WorkspaceScope == ProjectImportScope.For(id) && r.HasDocument && r.Origin == ProjectImportOrigin))
+                return null;
+            return new(bound.Profile.Name, bound.Main.ImportId, VersionLabel(bound.Main), bound.Main.ImportId, VersionLabel(bound.Main), current.ImportId, VersionLabel(current), SelectionShown: false);
+        }
+    }
+
+    /// <summary>A version as the page names it: package, import time and the import id (the unambiguous key; names repeat across versions).</summary>
+    private static string VersionLabel(SddProjectImportRecord record) =>
+        $"{(string.IsNullOrWhiteSpace(record.ProjectName) ? record.ArchiveFileName : record.ProjectName)}, importert {record.ImportedAt.ToLocalTime():dd.MM.yyyy HH:mm} ({record.ImportId})";
 
     /// <summary>The active Target Environment's Project as bound, whatever application is current.</summary>
     private (FrontendAnalysisProfile Profile, EnvironmentProject Project, SddProjectImportRecord Main)? BoundEnvironmentProject()
@@ -700,6 +764,20 @@ public sealed class ArtifactExplorerContext : IArtifactExplorerContext, IDisposa
         await MirrorFocusAsync(scope, cancellationToken);
     }
 
+    public async Task ClearSelectionAsync(WorkspaceArtifactType role, string? module = null, string? pack = null, bool keepEmptyChoice = true, CancellationToken cancellationToken = default)
+    {
+        var scope = CurrentScope;
+        var selections = _workspace.SddLifecycle.ExplorerSelections;
+        selections.RemoveAll(s => s.WorkspaceScope == scope && s.Role == role.ToString()
+            && (module is null || (s.Module ?? ArtifactModules.ProjectLevel) == module)
+            && (pack is null || s.Pack is null || s.Pack == pack));
+        if (role == WorkspaceArtifactType.Specification && (!keepEmptyChoice || pack is null))
+            _workspace.SddLifecycle.PackFocus.RemoveAll(f => f.WorkspaceScope == scope && (module is null || f.Module == module) && (pack is null || f.Pack == pack));
+        if (keepEmptyChoice && module is not null)
+            selections.Add(new SddExplorerSelection { WorkspaceScope = scope, Role = role.ToString(), Module = module, Pack = pack, ArtifactId = "", SelectedAt = DateTimeOffset.UtcNow });
+        await MirrorFocusAsync(scope, cancellationToken);
+    }
+
     public async Task SelectPackAsync(string? pack, string? module = null, CancellationToken cancellationToken = default)
     {
         var scope = CurrentScope;
@@ -875,6 +953,9 @@ public sealed class ArtifactExplorerContext : IArtifactExplorerContext, IDisposa
         // pack-scoped role they are neither listed as the feature's alternatives nor used for it unless the tester opens one for this feature.
         var borrowedOnly = ArtifactPacks.IsPackScoped(role) && fromProject && !sharedOnly;
         var listed = (borrowedOnly && local.Count > 0 ? local : local.Concat(shared)).Select(e => e.Artifact).ToList();
+        if (_workspace.SddLifecycle.ExplorerSelections.Any(s => s.WorkspaceScope == model.Scope && s.Role == role.ToString()
+            && (s.Module ?? ArtifactModules.ProjectLevel) == module && s.Pack == viewing && s.ArtifactId.Length == 0))
+            return State(ExplorerArtifactStatus.SelectionRequired, listed, ambiguous: true);
         ScopeEntry? Stored(IEnumerable<ScopeEntry> candidates) => _workspace.SddLifecycle.ExplorerSelections
             .Where(s => s.WorkspaceScope == model.Scope && s.Role == role.ToString() && (s.Module ?? ArtifactModules.ProjectLevel) == module)
             .Select(s => candidates.FirstOrDefault(c => c.Artifact.Id == s.ArtifactId)).LastOrDefault(c => c is not null);
@@ -1016,8 +1097,8 @@ public sealed class ArtifactExplorerContext : IArtifactExplorerContext, IDisposa
         }
 
         foreach (var role in SampleArtifactClassifier.RoleOrder)
-            roles[role].AddRange(Distinct(WorkspaceArtifacts(role, scope)).Select(i => new ScopeEntry(i.Artifact, () => i.Revision.Content, i.Revision.IsCurrentSelection)));
-        supporting.AddRange(Distinct(WorkspaceArtifacts(WorkspaceArtifactType.SupportingDocument, scope)).Select(i => new ScopeEntry(i.Artifact, () => i.Revision.Content, false)));
+            roles[role].AddRange(Distinct(CurrentVersions(WorkspaceArtifacts(role, scope))).Select(i => new ScopeEntry(i.Artifact, () => i.Revision.Content, i.Revision.IsCurrentSelection)));
+        supporting.AddRange(Distinct(CurrentVersions(WorkspaceArtifacts(WorkspaceArtifactType.SupportingDocument, scope))).Select(i => new ScopeEntry(i.Artifact, () => i.Revision.Content, false)));
         // Module roots come from the artifacts' own paths (every role, every revision of the scope) — the same evidence before and after an
         // import and for Demo Projects. A stray specs/ folder among unclassified documents does not create a module.
         var evidenceScopes = EvidenceScopes(scope);
@@ -1048,6 +1129,32 @@ public sealed class ArtifactExplorerContext : IArtifactExplorerContext, IDisposa
     /// The same document bound twice (two packages carrying an identical file at the same path) is one artifact: kept from the first source in
     /// binding order. Different content at the same path stays two candidates — a decision, never "the newest".
     /// </summary>
+    /// <summary>
+    /// V4 round 5 (2026-11-29, DEF-V4-R4-05): the current baseline shows each logical document once. Every import of the same application joins
+    /// the project corpus (<see cref="ExplorerSourceAssociation.SameApplication"/>), so after a newer version was imported, a CHANGED document was
+    /// offered twice — the current import's and the previous version's (identical labels); an unchanged one collapsed in <see cref="Distinct"/>
+    /// (same content). A document of a same-application import whose path the current (main) import also holds is that document's earlier version:
+    /// it is left out of the current lists here. Nothing is deleted; the earlier import stays readable on its own (Single source view, import
+    /// history). Documents of explicitly bound packages (documentation, project roles) are unchanged — a different text at the same path there is a
+    /// conflict and is still shown as one.
+    /// </summary>
+    private List<(ExplorerArtifact Artifact, SddArtifactRevision Revision)> CurrentVersions(List<(ExplorerArtifact Artifact, SddArtifactRevision Revision)> items)
+    {
+        static bool Other(ExplorerArtifact a) => a.Id.StartsWith(WorkspacePrefix + "@", StringComparison.Ordinal);
+        static string PathOf(ExplorerArtifact a) => (a.SourcePath ?? a.FileName).Replace('\\', '/').TrimStart('/');
+        if (!items.Any(i => Other(i.Artifact))) return items;
+        var current = items.Where(i => !Other(i.Artifact)).Select(i => PathOf(i.Artifact)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var associations = ProjectAssociations();
+        // V4 round 6: an import recorded as another VERSION of the current import's source line (explicit «Ny versjon» links) contributes no document
+        // to the current lists — also documents the current version removed. Supplementary sources and imports whose relation is unknown are not in
+        // the line and keep the rule below.
+        var main = EnvironmentProject()?.Main.ImportId;
+        var line = main is null ? null : ImportVersioning.VersionLine(_workspace.SddLifecycle, main);
+        return [.. items.Where(i => !Other(i.Artifact) || i.Artifact.EvidenceImportId is not { } import
+            || !(line is not null && line.Contains(import) && import != main)
+               && (!associations.TryGetValue(import, out var association) || association != ExplorerSourceAssociation.SameApplication || !current.Contains(PathOf(i.Artifact))))];
+    }
+
     private static IEnumerable<(ExplorerArtifact Artifact, SddArtifactRevision Revision)> Distinct(IEnumerable<(ExplorerArtifact Artifact, SddArtifactRevision Revision)> items)
     {
         var seen = new HashSet<(string, string)>();
@@ -1170,6 +1277,11 @@ public sealed class ArtifactExplorerContext : IArtifactExplorerContext, IDisposa
         WorkspaceArtifactType role, ScopeModel model, IReadOnlyList<ScopeEntry> entries, string module, bool anyModule)
     {
         bool Exists(string? id) => id is not null && entries.Any(a => a.Artifact.Id == id);
+
+        // An empty id is an explicit "all documents" choice. Without it, a one-document module is auto-selected again after clearing.
+        if (_workspace.SddLifecycle.ExplorerSelections.LastOrDefault(s => s.WorkspaceScope == model.Scope && s.Role == role.ToString()
+            && (s.Module ?? ArtifactModules.ProjectLevel) == module && s.ArtifactId.Length == 0) is not null)
+            return (null, null);
 
         // Without modules every stored selection of the role counts (older selections have no module).
         var stored = _workspace.SddLifecycle.ExplorerSelections

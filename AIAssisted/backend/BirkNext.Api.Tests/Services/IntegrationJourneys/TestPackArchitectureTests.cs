@@ -126,8 +126,8 @@ public sealed class TestPackArchitectureTests
     [Fact]
     public void Generic_test_pack_code_names_no_domain_or_project()
     {
-        var api = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "BirkNext.Api");
-        var shared = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "shared");
+        var api = Path.Combine(BirkNext.Api.Tests.Infrastructure.SourceTree.SearchStart, "..", "..", "..", "..", "BirkNext.Api");
+        var shared = Path.Combine(BirkNext.Api.Tests.Infrastructure.SourceTree.SearchStart, "..", "..", "..", "..", "..", "shared");
         if (!Directory.Exists(api)) return; // Source-level check runs where the repository sources are present.
         var files = new[]
         {

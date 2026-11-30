@@ -83,4 +83,52 @@ public sealed class ScenarioGroupingTests
         ScenarioGrouping.Parse("garbage").Should().BeNull();
         ScenarioGrouping.Build([Item("a", null, null)], ScenarioGroupAxis.None, ScenarioGroupAxis.Story).Should().BeEmpty();
     }
+
+    private static S.Item Sourced(string id, string capability, string area, params CandidateEvidenceRef[] evidence) =>
+        Item(id, null, null, area: area) with { Candidate = new DiscoveredScenario { CandidateId = id, CapabilityId = capability, Area = area, Evidence = [.. evidence] } };
+
+    /// <summary>
+    /// DEF-E2E-OWN-01 (2026-11-30, E2E ownership review on the real M2LB archive): Finn og forstå's «Modul» grouping read the first evidence path
+    /// containing «/specs/» from ANY source, so Skolenærvær guide scenarios citing «M2LB.zip (…):SkoleService/specs/…/rapportinntak.md» were grouped
+    /// under «Prosjektnivå» (the root) and those citing «M2LB (6).zip:Skole/specs/…» under a module «M2LB (6).zip:Skole»; a new plan's «Modul»
+    /// suites put the 475 M2LB requirements without an acceptance scenario under «Uten modul»; «Legg til scenarioer» offered file paths and guide
+    /// stage names as modules. One rule now: the module a scenario's own specification lies in, else none.
+    /// </summary>
+    [Fact]
+    public void DEF_E2E_OWN_01_a_cross_service_guide_scenario_is_never_placed_at_project_level_and_every_reader_uses_the_same_module()
+    {
+        var guide = Sourced("g", "system-guide", "Skoletjenesten tar imot", new CandidateEvidenceRef("guide-scenario", "skolenaervaer/manglende-barn"),
+            new CandidateEvidenceRef("source-evidence", "M2LB.zip (AIAssisted/testdata; archived 2026-10-28):SkoleService/specs/001-skoleservice/contracts/rapportinntak.md"));
+        var bufdata = Sourced("b", "system-guide", "Levering til Bufdata", new CandidateEvidenceRef("guide-scenario", "skolenaervaer/bufdata-fil"),
+            new CandidateEvidenceRef("source-evidence", "M2LB (6).zip:Skole/specs/001-skoletjenesten/contracts/bufdata-leveranse.md"));
+        var journey = Sourced("j", "integration-journeys", "Rapportmottak", new CandidateEvidenceRef("journey", "skolenaervaer:rapportmottak:valid-report"));
+        var requirement = Sourced("r", "specification", "Autorisasjon/specs/001-translate-source-english/spec.md",
+            new CandidateEvidenceRef("requirement", "Autorisasjon/specs/001-translate-source-english/spec.md#FR-001"));
+        var noStory = Sourced("s", "specification", "Module Hendelse", new CandidateEvidenceRef("specification", "Hendelse/specs/001-hendelsestjenesten/spec.md#scenario-1"));
+        var items = new[] { guide, bufdata, journey, requirement, noStory };
+
+        ScenarioGrouping.Build(items, ScenarioGroupAxis.Module, ScenarioGroupAxis.None).Select(g => (g.Label, string.Join(",", g.Items.Select(i => i.Id))))
+            .Should().Equal(("Autorisasjon", "r"), ("Hendelse", "s"), (PlanStructure.ApplicationLevel, "j"), ("Uten modultilknytning", "g,b"));
+        foreach (var i in items)
+        {
+            PlanStructure.ModuleGroupOf(i.Candidate).Should().Be(PlanStructure.FactsOf(i.Id, i.Candidate).Module, "the list and a new plan's «Modul» suites agree");
+            ScenarioSearchFilter.ModuleOf(i.Candidate).Should().Be(ScenarioGrouping.ModuleOf(i), "«Legg til scenarioer» filters by the same module");
+        }
+        ScenarioSearchFilter.ModuleOf(journey.Candidate).Should().BeNull("a journey's name is not a module");
+    }
+
+    /// <summary>PD-1 (2026-11-30): «Deltakende system» finds the flows that run through a system, as the guide or test pack names it; a scenario of
+    /// no flow never matches, and an application-level flow is grouped as such (PD-7).</summary>
+    [Fact]
+    public void PD1_the_participating_system_filter_finds_flows_through_that_system_only()
+    {
+        var flow = Sourced("j", "integration-journeys", "Rapportmottak", new CandidateEvidenceRef("journey", "skolenaervaer:rapportmottak:valid-report"));
+        flow = flow with { Candidate = flow.Candidate with { ParticipatingSystems = ["Altinn", "MU", "MM", "Skoletjenesten"] } };
+        var spec = Sourced("s", "specification", "x", new CandidateEvidenceRef("specification", "SkoleService/specs/001-skoleservice/spec.md#scenario-1"));
+        var items = new[] { flow, spec };
+        S.Apply(items, new S.Filter(All: true, System: "MM")).Shown.Select(i => i.Id).Should().Equal("j");
+        S.Apply(items, new S.Filter(All: true, System: "Person")).Shown.Should().BeEmpty();
+        S.AdvancedFilterCount(new S.Filter(System: "MM")).Should().Be(1);
+        ScenarioGrouping.Build(items, ScenarioGroupAxis.Module, ScenarioGroupAxis.None).Select(g => g.Label).Should().Equal("SkoleService", PlanStructure.ApplicationLevel);
+    }
 }

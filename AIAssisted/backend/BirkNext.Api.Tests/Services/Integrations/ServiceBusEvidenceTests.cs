@@ -297,7 +297,7 @@ public sealed class ServiceBusEvidenceTests
     [Fact]
     public void ServiceBusReviewCodeNeverSendsReceivesSettlesOrMutates()
     {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        var dir = new DirectoryInfo(BirkNext.Api.Tests.Infrastructure.SourceTree.SearchStart);
         while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "backend/BirkNext.Api/Services/Integrations/ServiceBus"))) dir = dir.Parent;
         foreach (var file in Directory.GetFiles(Path.Combine(dir!.FullName, "backend/BirkNext.Api/Services/Integrations/ServiceBus"), "*.cs"))
         {
@@ -487,7 +487,7 @@ public sealed class ServiceBusEvidenceTests
     [Fact]
     public void ServiceBusEvidenceCodeUsesNoMessageOperationOrDataPlaneClient()
     {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        var dir = new DirectoryInfo(BirkNext.Api.Tests.Infrastructure.SourceTree.SearchStart);
         while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "BirkNext.Api", "Services", "Integrations", "ServiceBus"))) dir = dir.Parent;
         dir.Should().NotBeNull("the source tree is next to the test build");
         var root = Path.Combine(dir!.FullName, "BirkNext.Api");

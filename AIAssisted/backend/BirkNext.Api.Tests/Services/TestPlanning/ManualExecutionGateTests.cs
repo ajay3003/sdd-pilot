@@ -32,9 +32,9 @@ public sealed class ManualExecutionGateTests
         var off = Controller("false"); // the service is null: a refused call never reaches it
         var results = new[]
         {
-            await off.Start(new StartManualRunRequest("p", Guid.NewGuid(), "c1", null), default),
-            await off.Save(Guid.NewGuid(), "p", new SaveManualRunRequest(), default),
-            await off.Complete(Guid.NewGuid(), "p", new CompleteManualRunRequest(1), default),
+            await off.Start(new StartManualRunRequest("p", Guid.NewGuid(), "c1", null), null!, null!, default),
+            await off.Save(Guid.NewGuid(), "p", new SaveManualRunRequest(), null!, null!, default),
+            await off.Complete(Guid.NewGuid(), "p", new CompleteManualRunRequest(1), null!, null!, default),
             await off.Abandon(Guid.NewGuid(), "p", new AbandonManualRunRequest(1, "x"), default),
             await off.UpdateDefect(Guid.NewGuid(), "d1", "p", new UpdateManualDefectRequest(1, ManualDefectStatus.Closed, null, null, null), default),
             await off.Withdraw(Guid.NewGuid(), Guid.NewGuid(), "p", new WithdrawAttachmentRequest("x"), default),

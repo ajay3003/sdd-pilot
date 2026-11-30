@@ -40,6 +40,12 @@ public interface ITestPlanSuggestionsApiService
     /// <summary>The project's plans, snapshots, Test Data options and its environment's Critical E2E flows (GET project).</summary>
     Task<(TestPlanWorkspace? Workspace, string? Error)> ProjectAsync(string projectKey, string? environmentId, CancellationToken ct = default) =>
         Task.FromResult<(TestPlanWorkspace?, string?)>((null, NotAvailable));
+    /// <summary>«Foreslått testplan» (2026-11-30): presets and the included/excluded scenarios of the project's complete discovery (read-only).</summary>
+    Task<(SuggestedPlanPreview? Preview, string? Error)> SuggestPlanAsync(SuggestPlanRequest request, CancellationToken ct = default) =>
+        Task.FromResult<(SuggestedPlanPreview?, string?)>((null, NotAvailable));
+    /// <summary>Phase 2 / D3: the project's cases prepared from specialist-review findings (origin key → plan and case).</summary>
+    Task<(List<FindingOriginLink>? Links, string? Error)> FindingOriginsAsync(string projectKey, CancellationToken ct = default) =>
+        Task.FromResult<(List<FindingOriginLink>?, string?)>((null, NotAvailable));
     /// <summary>Runs discovery for one project (POST discover). Explicit only.</summary>
     Task<(ScenarioDiscoveryResult? Result, string? Error)> DiscoverAsync(ScenarioDiscoveryRequest request, CancellationToken ct = default) =>
         Task.FromResult<(ScenarioDiscoveryResult?, string?)>((null, NotAvailable));
@@ -47,6 +53,24 @@ public interface ITestPlanSuggestionsApiService
     /// <paramref name="scope"/> (<see cref="DiscoveryScope"/>): only a result computed for exactly that module + specification.</summary>
     Task<(ScenarioDiscoveryResult? Result, string? Error)> LastDiscoveryAsync(string projectKey, Guid? snapshotId, string? scope = null, CancellationToken ct = default) =>
         Task.FromResult<(ScenarioDiscoveryResult?, string?)>((null, null));
+    /// <summary>Technical Testing V3 (DEF-V3-01): the COMPLETE technical population of the last discovery (<c>focus=technical</c>: a server-side
+    /// filter with the project's method choices, no window, <see cref="ScenarioDiscoveryResult.Population"/> set). Default: the ordinary window.</summary>
+    Task<(ScenarioDiscoveryResult? Result, string? Error)> TechnicalDiscoveryAsync(string projectKey, Guid? snapshotId, CancellationToken ct = default) =>
+        LastDiscoveryAsync(projectKey, snapshotId, null, ct);
+
+    /// <summary>V4 round 2: Finn og forstå's figures over the complete stored population (only figures, never the candidates). Default: none, so
+    /// the page keeps its own figures and says they are partial.</summary>
+    Task<(ScenarioBrowserPresentation.CountResponse? Result, string? Error)> DiscoveryCountsAsync(ScenarioBrowserPresentation.CountRequest request, CancellationToken ct = default) =>
+        Task.FromResult<(ScenarioBrowserPresentation.CountResponse?, string?)>((null, null));
+
+    /// <summary>V4 (2026-11-28): the COMPLETE manual E2E population of the last discovery (<c>focus=manual-e2e</c>, server filter, no window).
+    /// Default (hosts without it): nothing, so the page shows no figure rather than a figure of a cut population.</summary>
+    Task<(ScenarioDiscoveryResult? Result, string? Error)> ManualE2EDiscoveryAsync(string projectKey, Guid? snapshotId, CancellationToken ct = default) =>
+        Task.FromResult<(ScenarioDiscoveryResult?, string?)>((null, null));
+    /// <summary>V4 round 8: the page's complete filter over the scenarios beyond the window (POST discover/query): one page and the exact total.
+    /// Default (hosts without it): not available, so the page says it could not search rather than showing a partial result as complete.</summary>
+    Task<(ScenarioBrowserPresentation.QueryResponse? Result, string? Error)> QueryDiscoveryAsync(ScenarioBrowserPresentation.QueryRequest request, CancellationToken ct = default) =>
+        Task.FromResult<(ScenarioBrowserPresentation.QueryResponse?, string?)>((null, NotAvailable));
     /// <summary>Server-side search among the scenarios the discovery did not send (GET discover/search): one page of matches and their total.</summary>
     Task<(ScenarioSearchPage? Page, string? Error)> SearchDiscoveryAsync(string projectKey, string? scope, string query, int skip, int take, ScenarioSearchFilter? filter = null, CancellationToken ct = default) =>
         Task.FromResult<(ScenarioSearchPage?, string?)>((null, NotAvailable));
@@ -204,20 +228,35 @@ public sealed class TestPlanSuggestionsApiService(HttpClient http, LastDiscovery
         if (f is null || f.IsEmpty && !f.ClassifiableOnly) return "";
         static string P(string name, string? value) => value is null ? "" : $"&{name}={Uri.EscapeDataString(value)}";
         return P("area", f.Area) + P("type", f.Type) + P("story", f.Story) + P("requirement", f.Requirement) + P("priority", f.Priority) + P("level", f.TestLevel)
-            + P("module", f.Module) + (f.ClassifiableOnly ? "&plannable=true" : "");
+            + P("module", f.Module) + P("system", f.System) + (f.ClassifiableOnly ? "&plannable=true" : "");
     }
 
     public Task<(List<DiscoveredScenario>?, string?)> DiscoveryCandidatesAsync(string projectKey, string? scope, IReadOnlyCollection<string> ids, CancellationToken ct = default) =>
         ids.Count == 0 ? Task.FromResult<(List<DiscoveredScenario>?, string?)>(([], null))
         : Send<List<DiscoveredScenario>>(() => http.GetAsync($"{Base}/discover/candidates?projectKey={Uri.EscapeDataString(projectKey)}{(scope is { } sc ? $"&scope={Uri.EscapeDataString(sc)}" : "")}{string.Concat(ids.Take(200).Select(i => "&id=" + Uri.EscapeDataString(i)))}", ct), ct);
 
-    public async Task<(ScenarioDiscoveryResult?, string?)> LastDiscoveryAsync(string projectKey, Guid? snapshotId, string? scope = null, CancellationToken ct = default)
+    public Task<(ScenarioDiscoveryResult?, string?)> LastDiscoveryAsync(string projectKey, Guid? snapshotId, string? scope = null, CancellationToken ct = default) =>
+        LastAsync(projectKey, snapshotId, scope, null, ct);
+
+    public Task<(ScenarioDiscoveryResult?, string?)> TechnicalDiscoveryAsync(string projectKey, Guid? snapshotId, CancellationToken ct = default) =>
+        LastAsync(projectKey, snapshotId, null, "technical", ct);
+
+    public Task<(ScenarioDiscoveryResult?, string?)> ManualE2EDiscoveryAsync(string projectKey, Guid? snapshotId, CancellationToken ct = default) =>
+        LastAsync(projectKey, snapshotId, null, "manual-e2e", ct);
+
+    public Task<(ScenarioBrowserPresentation.CountResponse?, string?)> DiscoveryCountsAsync(ScenarioBrowserPresentation.CountRequest request, CancellationToken ct = default) =>
+        Send<ScenarioBrowserPresentation.CountResponse>(() => http.PostAsJsonAsync($"{Base}/discover/counts", request, Json, ct), ct);
+
+    public Task<(ScenarioBrowserPresentation.QueryResponse?, string?)> QueryDiscoveryAsync(ScenarioBrowserPresentation.QueryRequest request, CancellationToken ct = default) =>
+        Send<ScenarioBrowserPresentation.QueryResponse>(() => http.PostAsJsonAsync($"{Base}/discover/query", request, Json, ct), ct);
+
+    private async Task<(ScenarioDiscoveryResult?, string?)> LastAsync(string projectKey, Guid? snapshotId, string? scope, string? focus, CancellationToken ct)
     {
-        var key = LastDiscoveryCache.KeyOf(projectKey, snapshotId, scope);
+        var key = LastDiscoveryCache.KeyOf(projectKey, snapshotId, focus is null ? scope : $"{scope}|focus:{focus}");
         try
         {
             // compact=true: stories and existing tests are sent once and expanded here (ScenarioDiscoveryWire; ~half the bytes on M2LB).
-            using var request = new HttpRequestMessage(HttpMethod.Get, $"{Base}/discover/last?projectKey={Uri.EscapeDataString(projectKey)}{(snapshotId is { } id ? $"&snapshotId={id}" : "")}{(scope is { } sc ? $"&scope={Uri.EscapeDataString(sc)}" : "")}&compact=true");
+            using var request = new HttpRequestMessage(HttpMethod.Get, $"{Base}/discover/last?projectKey={Uri.EscapeDataString(projectKey)}{(snapshotId is { } id ? $"&snapshotId={id}" : "")}{(scope is { } sc ? $"&scope={Uri.EscapeDataString(sc)}" : "")}{(focus is null ? "" : $"&focus={focus}")}&compact=true");
             // Revalidate the result already parsed in this session: 304 = byte-identical, reuse it (see LastDiscoveryCache).
             ScenarioDiscoveryResult? cached = null;
             if (lastDiscoveries is not null && lastDiscoveries.TryGet(key, out var etag, out var held))
@@ -310,6 +349,12 @@ public sealed class TestPlanSuggestionsApiService(HttpClient http, LastDiscovery
 
     public Task<(ManualTestingOverview?, string?)> OverviewAsync(string projectKey, CancellationToken ct = default) =>
         Send<ManualTestingOverview>(() => http.GetAsync($"{Base}/project/overview?projectKey={Uri.EscapeDataString(projectKey)}", ct), ct);
+
+    public Task<(SuggestedPlanPreview?, string?)> SuggestPlanAsync(SuggestPlanRequest request, CancellationToken ct = default) =>
+        Send<SuggestedPlanPreview>(() => http.PostAsJsonAsync($"{Base}/project/suggest-plan", request, Json, ct), ct);
+
+    public Task<(List<FindingOriginLink>?, string?)> FindingOriginsAsync(string projectKey, CancellationToken ct = default) =>
+        Send<List<FindingOriginLink>>(() => http.GetAsync($"{Base}/project/finding-origins?projectKey={Uri.EscapeDataString(projectKey)}", ct), ct);
 
     public Task<(UserStoryStatusView?, string?)> StoryStatusAsync(string projectKey, string? specificationPath, CancellationToken ct = default) =>
         Send<UserStoryStatusView>(() => http.GetAsync($"{Base}/project/story-status?projectKey={Uri.EscapeDataString(projectKey)}"

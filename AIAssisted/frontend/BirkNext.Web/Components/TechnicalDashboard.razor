@@ -1,0 +1,179 @@
+@using BirkNext.TestPlanning
+@using BirkNext.Web.Services
+@using D = BirkNext.Web.Services.TechnicalTestingDashboard
+@using O = BirkNext.Web.Services.ManualTestingOverviewPresentation
+@inject IServiceProvider ServiceProvider
+@inject IJSRuntime JS
+@inject NavigationManager Nav
+
+@* Teknisk testoversikt (V1/V2, 2026-11-28): compact figures over the shared inventory and plans, in the shared source scope (the same picker and
+   scope contract as Testoversikt). Three groups that are never mixed: found in the source (static evidence), prepared (saved cases), and recorded
+   execution (results). Candidate figures open Finn og analyser filtered to exactly those candidates; case figures open Planlegg og klargjør with
+   exactly those cases. A test found in the source is never an executed test. *@
+<section class="mt-card ttd" data-testid="ttd" data-scope="@TestScopeReader.Describe(_scope)" aria-labelledby="ttd-h">
+    <h2 class="mt-h" id="ttd-h">Teknisk testarbeid</h2>
+    <SpecificationScopePicker @key="_pickerKey" Changed="OnScopeChangedAsync" ShowDiscoverLink="false" />
+    @if (_loading)
+    {
+        <p class="mt-muted" role="status" data-testid="ttd-loading">@(_computing ? "Leser scenarioforslagene i hele prosjektet første gang (kan ta litt tid) …" : "Henter scenarioforslag og testplaner …")</p>
+    }
+    else if (_error is { } error)
+    {
+        <p class="mt-alert" role="alert" data-testid="ttd-error">@error</p>
+    }
+    else if (_invalid)
+    {
+        <p class="mt-alert" role="alert" data-testid="ttd-scope-invalid">Det valgte utvalget finnes ikke i kildegrunnlaget. Velg et gyldig utvalg eller et bredere utvalg.</p>
+    }
+    else if (_dashboard is { } d)
+    {
+        @if (!_discovered)
+        {
+            <p class="mt-alert" role="status" data-testid="ttd-no-discovery">Scenarioforslagene er ikke beregnet@(_discoverError is { } de ? $": {de}" : ".") Tallene for «Funnet i kilden» vises når de er beregnet. <a href="@TechnicalTestingPresentation.AssessRoute">Finn og analyser</a></p>
+        }
+        @if (_notSent > 0)
+        {
+            @* DEF-V3-01: never a silently smaller population — the figures say they are partial and by how much. *@
+            <p class="mt-alert" role="status" data-testid="ttd-partial" data-missing="@_notSent">Tallene er ufullstendige: @_notSent forslag i kildegrunnlaget er ikke hentet. Søk i <a href="@TechnicalTestingPresentation.AssessRoute">Finn og analyser</a>.</p>
+        }
+        else if (_population is { } pop)
+        {
+            <p class="mt-muted" data-testid="ttd-population" data-stored="@pop.Stored" data-included="@pop.Included" data-excluded="@pop.ExcludedManual">Teknisk grunnlag: @pop.Included av @pop.Stored forslag. @pop.ExcludedManual er manuelle etter kilden og vises i Manuell testing.</p>
+        }
+        @if (_scope.Level != O.Level.Project && d.ApplicationLevel > 0)
+        {
+            <p class="mt-muted msb-small" data-testid="ttd-application-level" data-count="@d.ApplicationLevel">@d.ApplicationLevel tekniske forslag uten modultilknytning (bl.a. integrasjonsreiser på tvers av moduler) telles bare for hele prosjektet, ikke i dette utvalget.</p>
+        }
+        @* Technical Testing UI review (2026-11-30): four primary figures and ONE next step first; every other figure (unchanged, same calculations)
+           under «Vis flere detaljer». API operations are contract operations, never executable test cases. *@
+        var inScopeCount = _discovered ? d.All.Count(w => D.InScope(w, _scope)) : (int?)null;
+        int V(string key) => d.Find(key)?.Value ?? 0;
+        <div class="ttd-primary-row" data-testid="ttd-primary-row">
+            <div class="ttd-kpi ttd-primary" data-testid="ttd-primary" data-key="suggestions" data-value="@(inScopeCount?.ToString() ?? "")">
+                @if (inScopeCount is { } n and > 0) { <a class="ttd-value ttd-open" href="@TechnicalTestingPresentation.AssessRoute" data-testid="ttd-primary-open">@n</a> }
+                else { <span class="ttd-value">@(inScopeCount?.ToString() ?? "–")</span> }
+                <span class="ttd-label">Tekniske scenarioforslag</span>
+                <span class="mt-muted ttd-detail">@(inScopeCount is null ? "ikke beregnet" : TestScopeReader.Describe(_scope))</span>
+            </div>
+            <div class="ttd-kpi ttd-primary" data-testid="ttd-primary" data-key="api-operations" data-value="@(_discovered ? (V(D.Api) + V(D.GraphQl)).ToString() : "")">
+                @if (_discovered && V(D.Api) + V(D.GraphQl) > 0) { <a class="ttd-value ttd-open" href="@D.Href(D.Api)" data-testid="ttd-primary-open">@(V(D.Api) + V(D.GraphQl))</a> }
+                else { <span class="ttd-value">@(_discovered ? "0" : "–")</span> }
+                <span class="ttd-label">API-operasjoner</span>
+                <span class="mt-muted ttd-detail">@(_discovered ? $"{V(D.Api)} REST · {V(D.GraphQl)} GraphQL — kontraktoperasjoner, ikke testtilfeller" : "ikke beregnet")</span>
+            </div>
+            <div class="ttd-kpi ttd-primary" data-testid="ttd-primary" data-key="prepared" data-value="@V(D.Prepared)">
+                @if (V(D.Prepared) > 0 && d.Find(D.Prepared) is { } prep) { <button type="button" class="ttd-value ttd-open" data-testid="ttd-primary-open" @onclick="() => OpenCasesAsync(prep)">@prep.Value</button> }
+                else { <span class="ttd-value">@V(D.Prepared)</span> }
+                <span class="ttd-label">Forberedte testtilfeller</span>
+                <span class="mt-muted ttd-detail">tekniske, lagret i testplanene</span>
+            </div>
+            <div class="ttd-kpi ttd-primary" data-testid="ttd-primary" data-key="executed" data-value="@V(D.Executed)">
+                @if (V(D.Executed) > 0 && d.Find(D.Executed) is { } ex) { <button type="button" class="ttd-value ttd-open" data-testid="ttd-primary-open" @onclick="() => OpenCasesAsync(ex)">@ex.Value</button> }
+                else { <span class="ttd-value">@V(D.Executed)</span> }
+                <span class="ttd-label">Gjennomførte tester</span>
+                <span class="mt-muted ttd-detail">registrerte kjøringer — ikke kildebevis</span>
+            </div>
+        </div>
+        var next = D.Next(d, _discovered, inScopeCount ?? 0);
+        <section class="mt-next ttd-next" aria-labelledby="ttd-next-h" data-testid="ttd-next" data-next="@next.Key">
+            <h3 id="ttd-next-h" class="mt-h">Neste steg</h3>
+            <a class="btn btn-primary" href="@next.Href" data-testid="ttd-next-action">@next.Label</a>
+            <p class="mt-muted" data-testid="ttd-next-why">@next.Why</p>
+        </section>
+        <details class="ttd-more" data-testid="ttd-more">
+            <summary>Vis flere detaljer</summary>
+        @foreach (var (title, group, id) in new[] { ("Funnet i kilden", d.Discovered, "found"), ("Forberedt", d.Prepared, "prepared"), ("Kjøring", d.Execution, "execution") })
+        {
+            @* DEF-DASH-01: a figure that was not counted is not shown as 0 — without a discovery the source figures are «ikke beregnet». *@
+            if (id == "found" && !_discovered) { continue; }
+            <h3 class="ttd-group" data-testid="ttd-group" data-group="@id">@title</h3>
+            <div class="ttd-kpis" data-testid="ttd-kpis" data-group="@id">
+                @foreach (var f in group)
+                {
+                    <div class="ttd-kpi" data-testid="ttd-kpi" data-key="@f.Key" data-value="@f.Value">
+                        @if (f.Value == 0)
+                        {
+                            <span class="ttd-value">0</span>
+                        }
+                        else if (f.OpensCases)
+                        {
+                            <button type="button" class="ttd-value ttd-open" data-testid="ttd-open" data-destination="plan" @onclick="() => OpenCasesAsync(f)">@f.Value</button>
+                        }
+                        else
+                        {
+                            <a class="ttd-value ttd-open" href="@D.Href(f.Key)" data-testid="ttd-open" data-destination="assess">@f.Value</a>
+                        }
+                        <span class="ttd-label">@f.Label</span>
+                        <span class="mt-muted ttd-detail">@f.Detail</span>
+                    </div>
+                }
+            </div>
+        }
+        <p class="mt-muted mt-boundary" data-testid="ttd-boundary">«Funnet» og «automatisert test finnes» er kildebevis, ikke kjøringer. <a href="@TechnicalTestingPresentation.PlansRoute">Testplaner</a> · <a href="@TechnicalTestingPresentation.VerifyRoute">Verifiser og undersøk</a> · <a href="@TechnicalTestingPresentation.IntegrationsRoute">Integrasjonstesting</a></p>
+        </details>
+    }
+</section>
+
+@code {
+    [Parameter] public string? ProjectKey { get; set; }
+
+    private bool _loading = true, _discovered, _invalid, _computing;
+    private string? _error, _loadedFor, _discoverError;
+    private int _pickerKey;
+    private O.Scope _scope = O.Scope.Project;
+    private D.Dashboard? _dashboard;
+    private int _notSent;
+    private TechnicalPopulationFilter? _population;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loadedFor == ProjectKey && !_loading) return;
+        _loadedFor = ProjectKey;
+        await LoadAsync();
+    }
+
+    private async Task OnScopeChangedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true; _error = null; _dashboard = null; _discovered = false; _invalid = false; _notSent = 0; _population = null; _discoverError = null;
+        try
+        {
+            if (ProjectKey is not { Length: > 0 } project || ServiceProvider.GetService(typeof(ITestPlanSuggestionsApiService)) is not ITestPlanSuggestionsApiService api) return;
+            var read = await TestScopeReader.ReadAsync(ServiceProvider);
+            _scope = read.Scope;
+            if (read.Error is { } scopeError) { _error = "Utvalget kunne ikke leses: " + scopeError; return; }
+            // DEF-DASH-01: the project's complete discovery is made once when none exists (straight after an import), never left to another page.
+            _computing = true; StateHasChanged();
+            (_, _discoverError) = await ProjectDiscoveryEnsurer.EnsureCompleteAsync(ServiceProvider, api, project);
+            _computing = false;
+            var (snapshot, _) = ManualTestingWorkspace.ResolveSnapshot(ServiceProvider);
+            // DEF-V3-01: the complete technical population (a server filter, no window), never the specification-first window.
+            var (last, _) = await api.TechnicalDiscoveryAsync(project, snapshot);
+            if (last is null && snapshot is not null) (last, _) = await api.TechnicalDiscoveryAsync(project, null);
+            var candidates = last?.ProjectKey == project ? last.Candidates : [];
+            // A discovery with no technical work is still a discovery (its population says how many stored candidates were looked at).
+            _discovered = candidates.Count > 0 || last?.ProjectKey == project && last.Population is { Stored: > 0 };
+            _notSent = last?.ProjectKey == project ? D.TechnicalNotSent(last) : 0;
+            _population = last?.ProjectKey == project ? last.Population : null;
+            var (overview, overviewError) = await api.OverviewAsync(project);
+            if (overview is null && overviewError is not null) { _error = "Testplanene kunne ikke leses: " + overviewError; return; }
+            var ov = overview?.ProjectKey == project ? overview : new ManualTestingOverview { ProjectKey = project };
+            var slice = O.Of(ov, _scope);
+            var specPaths = ov.Specifications.Select(s => s.Path);
+            _dashboard = D.Build(candidates, slice.Cases, D.Decisions(ov.MethodDecisions), _scope, specPaths);
+            // An invalid specification/document choice shows nothing rather than a broader population.
+            _invalid = _scope.Level == O.Level.Specification && slice.Specifications.Count == 0 && slice.Cases.Count == 0
+                && !_dashboard.All.Any(w => D.InScope(w, _scope));
+        }
+        catch (Exception e) when (e is not OperationCanceledException) { _error = "Teknisk testoversikt kunne ikke leses."; }
+        finally { _loading = false; }
+    }
+
+    private async Task OpenCasesAsync(D.Figure figure)
+    {
+        if (ProjectKey is not { } project || figure.Cases.Count == 0) return;
+        await ManualTestingDrillNavigation.OpenCasesAsync(JS, Nav, project, $"{figure.Label} · {TestScopeReader.Describe(_scope)}",
+            [.. figure.Cases.Select(c => new PlanPreparePresentation.CaseRef(c.PlanId, c.CaseId))]);
+    }
+}

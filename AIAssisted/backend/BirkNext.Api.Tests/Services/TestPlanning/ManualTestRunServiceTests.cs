@@ -421,6 +421,30 @@ public sealed class ManualTestRunServiceTests : IAsyncLifetime, IDisposable
         (await excluded.Should().ThrowAsync<TestPlanException>()).Which.Code.Should().Be("case-not-runnable");
     }
 
+    /// <summary>V4 round 4 (2026-11-29), found in the browser (TECH-B67): a plan's recorded scenario results are stored in the same table as
+    /// manual runs («occ:» rows, another JSON shape). The plan page's run list read them as manual runs and failed (the browser saw a request
+    /// without CORS headers) as soon as the plan had one result. Scenario results are not manual runs: the run list and the traceability read
+    /// skip them; the plan's execution view still has them.</summary>
+    [Fact]
+    public async Task Recorded_scenario_results_never_break_or_join_the_manual_run_list()
+    {
+        await using var db = Context();
+        var (plan, scenario) = await PlanAsync(db);
+        var runs = Runs(db);
+        var run = await runs.StartAsync(new StartManualRunRequest("library", plan.Id, scenario.Source.ScenarioId, null), "anna", default);
+        var view = await Plans(db).ExecutionAsync(plan.Id, default);
+        var occurrence = view.Occurrences.First();
+        await Plans(db).RecordResultAsync(plan.Id, new RecordScenarioResultRequest(occurrence.Key, ScenarioExecutionStatus.Failed, null, "BUG-1", occurrence.Latest?.Id,
+            Environment: "QA", Actual: "500 on save"), "anna", default);
+
+        var listed = await runs.ListAsync("library", plan.Id, null, default);
+        listed.Select(r => r.Id).Should().Equal([run.Id], "only the manual run is a run; the recorded scenario result is not");
+        (await runs.ListPageAsync("library", plan.Id, null, 0, 50, default)).Total.Should().Be(1);
+        (await ManualTestRunService.ReadTraceabilityRunsAsync(db, "library", default)).Select(r => r.Id).Should().Equal([run.Id]);
+        (await Plans(db).ExecutionAsync(plan.Id, default)).Occurrences.Single(o => o.Key == occurrence.Key).Status.Should().Be(ScenarioExecutionStatus.Failed,
+            "the plan's execution view still reads the recorded result");
+    }
+
     // 2026-11-25: execution in Requirements Traceability / Test Coverage is not restored with optional execution (they show test design only;
     // see docs/manual-test-execution-plan-2026-11-25.md). The test of that display was removed with it.
     [Fact]
