@@ -85,8 +85,7 @@ public sealed partial class DirectDashboardJourney(IsolatedBrowserHost host)
             var inGroups = groups.Sum(g => int.TryParse(new string(g.Where(char.IsDigit).ToArray()), out var n) ? n : 0);
             var listed = Math.Max(rows, inGroups);
             evidence["3-alle-listed"] = new { rows, groups = groups.Count, inGroups };
-            var cardCount = int.TryParse(new string(((allLabel ?? "").Split('
-').ElementAtOrDefault(1) ?? "").TakeWhile(ch => char.IsDigit(ch) || ch == ' ' || ch == ' ').Where(char.IsDigit).ToArray()), out var cc) ? cc : (int?)null;
+            var cardCount = int.TryParse(new string(((allLabel ?? "").Split('\n').ElementAtOrDefault(1) ?? "").TakeWhile(ch => char.IsDigit(ch) || ch == ' ' || ch == '\u00A0').Where(char.IsDigit).ToArray()), out var cc) ? cc : (int?)null;
             evidence["3-alle-card"] = cardCount;
             if (cardCount is { } promised && listed != promised) problems.Add($"«Alle scenarioer» says {promised} but lists {listed} (DEF-DASH-05).");
             if (suggestions is > 0 && listed == 0) problems.Add($"«Alle scenarioer» lists nothing although the page counts {suggestions} suggestions ({empty ?? "no empty-state text"}).");

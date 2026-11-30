@@ -897,8 +897,9 @@ public static class TestScenarioDiscoveryEngine
 
     private static string? PathModule(string? specificationPath)
     {
-        var parts = (specificationPath ?? "").Replace('\\', '/').TrimStart('/').Split('/', StringSplitOptions.RemoveEmptyEntries);
-        return parts.Length >= 3 && parts[1].Equals("specs", StringComparison.OrdinalIgnoreCase) && parts[^1].EndsWith(".md", StringComparison.OrdinalIgnoreCase) ? parts[0] : null;
+        // The shared rule (Spec Kit «M/specs/…», OpenSpec «M/openspec/specs/…»; OpenSpec's root «openspec/specs/…» is the project level).
+        var path = (specificationPath ?? "").Replace('\\', '/').TrimStart('/');
+        return path.EndsWith(".md", StringComparison.OrdinalIgnoreCase) ? PlanStructure.SpecificationModule(path) : null;
     }
 
     // ── Candidate → Test Case content ────────────────────────────────────────────────────────────────────────

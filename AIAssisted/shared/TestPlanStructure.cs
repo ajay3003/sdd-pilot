@@ -153,10 +153,19 @@ public static class PlanStructure
         "suite:t:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(path.Trim().ToLowerInvariant())))[..12].ToLowerInvariant();
 
     /// <summary>The module of a specification path: «SkoleService» for «SkoleService/specs/001-…/spec.md», «Prosjektnivå» at the root.</summary>
-    public static string ModuleOf(string specificationPath)
+    public static string ModuleOf(string specificationPath) => SpecificationModule(specificationPath) ?? "Prosjektnivå";
+
+    /// <summary>
+    /// The module folder a specification lies in, or null at the project level: Spec Kit «&lt;module&gt;/specs/…», OpenSpec «&lt;module&gt;/openspec/specs/…».
+    /// OpenSpec's own root «openspec/specs/&lt;capability&gt;/spec.md» is the PROJECT level, never a module named «openspec» (2026-11-30: before, the
+    /// OpenSpec scenarios of a project were grouped under «openspec», and PD-3 proposed Teknisk for all of them because no UI page lies in «openspec/»).
+    /// </summary>
+    public static string? SpecificationModule(string? specificationPath)
     {
-        var parts = specificationPath.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries);
-        return parts.Length >= 3 && parts[1].Equals("specs", StringComparison.OrdinalIgnoreCase) ? parts[0] : "Prosjektnivå";
+        var parts = (specificationPath ?? "").Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length >= 4 && parts[1].Equals("openspec", StringComparison.OrdinalIgnoreCase) && parts[2].Equals("specs", StringComparison.OrdinalIgnoreCase)) return parts[0];
+        if (parts.Length >= 3 && parts[1].Equals("specs", StringComparison.OrdinalIgnoreCase) && !parts[0].Equals("openspec", StringComparison.OrdinalIgnoreCase)) return parts[0];
+        return null;
     }
 
     /// <summary>
