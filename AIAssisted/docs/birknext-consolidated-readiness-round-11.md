@@ -87,8 +87,6 @@ A skipped test is never counted as passed. Earlier failed runs are kept, and lat
 > - The release candidate is now the package from **`b8c93bed`** (Addendum A.3).
 > - On this Bufdir-managed PC, Microsoft Defender also blocks the new package's launcher, so IT approval (B-ASR) comes before acceptance.
 
-> **Update after the handover:** the cross-module audit was reconciled and Phase 2 was implemented as an approved change request (**Addendum A** at the end). The release candidate is now the package from **`b8c93bed`** (Addendum A.3). On this Bufdir-managed PC, Microsoft Defender blocks the new package's launcher as well, so IT approval (B-ASR) comes before acceptance.
-
 **Round 11 was the final planned development round for V4.** It was verification-first: no new features or modules, and targeted fixes only.
 
 **What Round 11 established, all on the release candidate code:**
