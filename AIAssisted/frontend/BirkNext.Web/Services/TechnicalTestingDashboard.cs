@@ -38,6 +38,9 @@ public static class TechnicalTestingDashboard
         IReadOnlyList<OverviewCase> TechnicalCases)
     {
         public Figure? Find(string key) => Discovered.Concat(Prepared).Concat(Execution).FirstOrDefault(f => f.Key == key);
+        /// <summary>DEF-DASH-04: work no source file places in a module (test-pack journeys, guide flows without file evidence): counted for the whole
+        /// project only, so a module or document view says how many it does not include instead of silently showing fewer.</summary>
+        public int ApplicationLevel => All.Count(w => w.Modules.Count == 1 && w.Modules[0] == ModuleStructure.Unassigned);
     }
 
     // ── Method decisions (precedence: evidence → rules → the person's choice) ───────────────────────────────────────────────────────────────────
@@ -59,6 +62,14 @@ public static class TechnicalTestingDashboard
         {
             var r = e.Reference;
             if (string.IsNullOrWhiteSpace(r)) continue;
+            // DEF-DASH-04 (2026-11-30): a guide's source evidence is «label:file:lines …» («M2LB.zip (AIAssisted/testdata; …):SkoleService/specs/…:lines 46»);
+            // only the file part is a path — the archive label made the flow a module of its own («M2LB.zip (AIAssisted»).
+            if (e.Kind == "source-evidence")
+            {
+                if (r.Split(':').FirstOrDefault(p => p.Contains('/') && !p.Contains(".zip", StringComparison.OrdinalIgnoreCase) && !p.StartsWith("lines", StringComparison.Ordinal)) is { } file)
+                    list.Add(file.Trim().Replace('\\', '/'));
+                continue;
+            }
             var hash = r.IndexOf('#');
             var path = hash > 0 ? r[..hash] : r;
             var colon = path.LastIndexOf(':');

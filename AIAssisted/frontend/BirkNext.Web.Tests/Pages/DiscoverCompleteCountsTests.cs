@@ -155,13 +155,15 @@ public sealed class DiscoverCompleteCountsTests : BunitContext
     }
 
     /// <summary>
-    /// Clicks a queue button once the page has settled: the debounced server query for the matches beyond the window has answered (its heading
-    /// shows the total), so no background render can replace the button between finding and clicking it. The click itself runs on the renderer's
+    /// Clicks a queue button once the page has settled: the debounced server query for the matches beyond the window has answered (the list's
+    /// data-beyond carries its total — DEF-DASH-03: a «(0)» heading is no longer shown to testers), so no background render can replace the button
+    /// between finding and clicking it. The click itself runs on the renderer's
     /// dispatcher (StableEvents). No sleeps.
     /// </summary>
     private static void Click(IRenderedComponent<ManualTestingDiscover> cut, string queue)
     {
-        cut.WaitForAssertion(() => cut.Find("[data-testid=mtd-beyond] h3").TextContent.Should().Contain("(0)"), TimeSpan.FromSeconds(5));
+        cut.WaitForAssertion(() => cut.Find("[data-testid=mtd-scenarios]").GetAttribute("data-beyond").Should().Be("0"), TimeSpan.FromSeconds(5));
+        cut.FindAll("[data-testid=mtd-beyond]").Should().BeEmpty("DEF-DASH-03: no «Treff … (0)» section above the list when nothing beyond the window matches");
         StableEvents.Click(cut, () => cut.FindAll("[data-testid=mtd-queue]").Single(e => e.GetAttribute("data-queue") == queue));
     }
 
@@ -171,5 +173,19 @@ public sealed class DiscoverCompleteCountsTests : BunitContext
         var cut = Open(serverAnswers: false);
         cut.WaitForAssertion(() => cut.Find("[data-testid=mtd-not-kept]").GetAttribute("data-counts").Should().Be("partial"));
         cut.Find("[data-testid=mtd-not-kept]").TextContent.Should().Contain("Tallene gjelder bare de innlastede scenarioene");
+    }
+
+    /// <summary>DEF-DASH-05 (2026-11-30, isolated browser on the real M2LB archive): the «Alle scenarioer» card counts every scenario across the work
+    /// queues; choosing it also chooses the «Alle scenarioer» queue, so the list holds what the card says (before: card 1,425, list 1,332).</summary>
+    [Fact]
+    public void DEF_DASH_05_the_Alle_scenarioer_card_shows_every_queue_not_only_the_recommended_one()
+    {
+        var cut = Open(serverAnswers: true);
+        cut.WaitForAssertion(() => cut.Find("[data-testid=mtd-not-kept]").GetAttribute("data-counts").Should().Be("complete"));
+        cut.FindAll("[data-testid=mtd-queue]").Single(e => e.GetAttribute("aria-pressed") == "true").GetAttribute("data-queue").Should().Be(nameof(Q.Recommended), "the default view");
+        StableEvents.Click(cut, () => cut.FindAll("[data-testid=mtd-story]").First(e => e.GetAttribute("data-story") == ""));
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=mtd-queue]").Single(e => e.GetAttribute("aria-pressed") == "true").GetAttribute("data-queue").Should().Be("All"));
+        _requests[^1].Filter.Queue.Should().BeNull("the counts are asked for every queue");
+        _requests[^1].Filter.Story.Should().BeNull();
     }
 }

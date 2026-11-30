@@ -59,7 +59,9 @@ public sealed partial class TestPlanSuggestionService
         if (discoveries is null) return [];
         if (discoveryStore is not null)
             try { await discoveryStore.RestoreAsync(key, null, ct); } catch (Exception e) when (e is not OperationCanceledException) { }
-        if (discoveries.Latest(key) is not { } latest) return [];
+        // DEF-DASH-02 (2026-11-30): the project's COMPLETE discovery, never the newest one — a Finn og forstå view of one selected document made
+        // the project-wide «Scenarioer» figure lose every other document's tests (and opening the page at all changed it).
+        if (discoveries.ProjectPopulation(key) is not { } latest) return [];
         return [.. latest.Candidates.Where(c => c.CapabilityId == D.TestSpecification && c.SourceIdentity.Length > 0)
             .DistinctBy(c => c.SourceIdentity, StringComparer.Ordinal)
             .GroupBy(c => c.CanonicalKey["testspec:".Length..].Split('#')[0], StringComparer.Ordinal)

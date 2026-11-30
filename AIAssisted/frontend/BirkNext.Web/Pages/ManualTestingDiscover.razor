@@ -141,7 +141,7 @@
                     </select>
                     <ul class="mtw-story-list">
                         <li><button type="button" class="mtw-story is-all @(_filter.Story is null ? "is-current" : null)" aria-pressed="@(_filter.Story is null ? "true" : "false")"
-                                    @onclick="() => { _showAll = true; SelectStory(null); }" data-testid="mtd-story" data-story="">
+                                    @onclick="() => { _showAll = true; SelectAllScenarios(); }" data-testid="mtd-story" data-story="">
                             <span class="mtw-story-title">Alle scenarioer</span><span class="mtw-story-meta" data-testid="mtd-story-all-count">@(showTechnical ? $"{Full(c => c.Population, _items.Count)} scenarioer" : $"{Full(c => c.AllShown, allView.Shown.Count)} for manuell testing")@(Full(c => c.AllHiddenTechnical, allView.HiddenTechnical) is var allHidden && allHidden > 0 ? $" · {allHidden} tekniske skjult" : "") · søk på tvers av alt</span></button></li>
                         @if (_groupMode is G.Mode.Functional or G.Mode.Business && _groupInputs.Count > 0 && _groupError is null)
                         {
@@ -687,8 +687,10 @@
                         }
 
                         @* The scenario collection: compact rows, paged, keyboard-navigable, multi-select. *@
-                        <section class="msb-list" aria-label="Scenarioer" data-testid="mtd-scenarios">
-                            @if (_ws?.Discovery?.NotKept is > 0 && SearchesBeyond(_filter))
+                        <section class="msb-list" aria-label="Scenarioer" data-testid="mtd-scenarios" data-beyond="@(_beyond is { } beyondState ? beyondState.Total.ToString() : _beyondError is not null ? "error" : "pending")">
+                            @* DEF-DASH-03 (2026-11-30): shown only when the scenarios not loaded hold matches (or the search failed). Before, «Alle scenarioer»
+                               on a population over the window opened with «Treff … (0) · Ingen treff» above the list — read as «nothing is shown». *@
+                            @if (_ws?.Discovery?.NotKept is > 0 && SearchesBeyond(_filter) && (_beyond is { Total: > 0 } || _beyondError is not null))
                             {
                                 @* Server-side search (2026-11-26): the matches among the scenarios this page did not load — found without loading the ones before them. *@
                                 <section class="msb-beyond" aria-label="Treff i hele utvalget" data-testid="mtd-beyond">
@@ -2354,6 +2356,15 @@
         // The area of a newly chosen story is shown open again (it may have been collapsed earlier).
         if (key is not null && _profiles.FirstOrDefault(p => p.StoryKey == key) is { } chosen) _closedGroups.Remove(NodeKeyOf(chosen));
         Set(_filter with { Story = key, Queue = key is null ? _filter.Queue : null });
+    }
+
+    /// <summary>DEF-DASH-05 (2026-11-30): the «Alle scenarioer» card counts every scenario of the view across all work queues; choosing it also
+    /// chooses the «Alle scenarioer» queue, so the list holds what the card says (before, the default queue «Anbefalt å forberede» stayed: the card
+    /// said 1,425 on M2LB and the list held 1,332).</summary>
+    private void SelectAllScenarios()
+    {
+        SelectStory(null);
+        if (_filter.Queue is not null) Set(_filter with { Queue = null });
     }
 
     private void SetTab(string tab) { _tab = tab; _ = SaveContextAsync(); }

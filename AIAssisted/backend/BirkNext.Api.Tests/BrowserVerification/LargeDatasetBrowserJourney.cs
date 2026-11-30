@@ -407,19 +407,22 @@ public sealed partial class LargeDatasetBrowserJourney(IsolatedBrowserHost host)
 
     private static async Task<List<string>> BeyondTokensAsync(IPage page)
     {
-        var section = page.GetByTestId("mtd-beyond");
-        if (await section.CountAsync() == 0) return [];
-        // The section's heading carries the server's total once the query has answered.
-        var heading = section.Locator("h3");
+        // DEF-DASH-03 (2026-11-30): the list's data-beyond carries the server's total once the query has answered ("pending" before); the
+        // «Treff …» section itself is shown only when there are matches (or an error).
+        var list = page.GetByTestId("mtd-scenarios");
+        if (await list.CountAsync() == 0) return [];
         var clock = Stopwatch.StartNew();
-        Match total;
-        while (!(total = Regex.Match(await heading.InnerTextAsync(), @"\((\d+)\)")).Success)
+        string state;
+        while ((state = await list.GetAttributeAsync("data-beyond") ?? "pending") == "pending")
         {
-            if (await page.GetByTestId("mtd-beyond-error").CountAsync() > 0) throw new InvalidOperationException(await page.GetByTestId("mtd-beyond-error").InnerTextAsync());
             if (clock.ElapsedMilliseconds > 120000) throw new TimeoutException("The server query beyond the window never answered.");
             await Task.Delay(100);
         }
-        var want = int.Parse(total.Groups[1].Value);
+        if (state == "error") throw new InvalidOperationException(await page.GetByTestId("mtd-beyond-error").InnerTextAsync());
+        var want = int.Parse(state);
+        if (want == 0) return [];
+        var section = page.GetByTestId("mtd-beyond");
+        await section.WaitForAsync(new() { Timeout = 60000 });
         for (var i = 0; i < 400 && await page.GetByTestId("mtd-beyond-row").CountAsync() < want; i++)
         {
             var before = await page.GetByTestId("mtd-beyond-row").CountAsync();

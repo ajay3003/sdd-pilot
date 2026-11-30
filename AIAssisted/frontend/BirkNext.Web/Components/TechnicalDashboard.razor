@@ -15,7 +15,7 @@
     <SpecificationScopePicker @key="_pickerKey" Changed="OnScopeChangedAsync" ShowDiscoverLink="false" />
     @if (_loading)
     {
-        <p class="mt-muted" role="status" data-testid="ttd-loading">Henter scenarioforslag og testplaner …</p>
+        <p class="mt-muted" role="status" data-testid="ttd-loading">@(_computing ? "Leser scenarioforslagene i hele prosjektet første gang (kan ta litt tid) …" : "Henter scenarioforslag og testplaner …")</p>
     }
     else if (_error is { } error)
     {
@@ -29,7 +29,7 @@
     {
         @if (!_discovered)
         {
-            <p class="mt-muted" data-testid="ttd-no-discovery">Ingen scenarioforslag er laget for prosjektet ennå. <a href="@TechnicalTestingPresentation.AssessRoute">Finn og analyser</a></p>
+            <p class="mt-alert" role="status" data-testid="ttd-no-discovery">Scenarioforslagene er ikke beregnet@(_discoverError is { } de ? $": {de}" : ".") Tallene for «Funnet i kilden» vises når de er beregnet. <a href="@TechnicalTestingPresentation.AssessRoute">Finn og analyser</a></p>
         }
         @if (_notSent > 0)
         {
@@ -40,8 +40,14 @@
         {
             <p class="mt-muted" data-testid="ttd-population" data-stored="@pop.Stored" data-included="@pop.Included" data-excluded="@pop.ExcludedManual">Teknisk grunnlag: @pop.Included av @pop.Stored forslag. @pop.ExcludedManual er manuelle etter kilden og vises i Manuell testing.</p>
         }
+        @if (_scope.Level != O.Level.Project && d.ApplicationLevel > 0)
+        {
+            <p class="mt-muted msb-small" data-testid="ttd-application-level" data-count="@d.ApplicationLevel">@d.ApplicationLevel tekniske forslag uten modultilknytning (bl.a. integrasjonsreiser på tvers av moduler) telles bare for hele prosjektet, ikke i dette utvalget.</p>
+        }
         @foreach (var (title, group, id) in new[] { ("Funnet i kilden", d.Discovered, "found"), ("Forberedt", d.Prepared, "prepared"), ("Kjøring", d.Execution, "execution") })
         {
+            @* DEF-DASH-01: a figure that was not counted is not shown as 0 — without a discovery the source figures are «ikke beregnet». *@
+            if (id == "found" && !_discovered) { continue; }
             <h3 class="ttd-group" data-testid="ttd-group" data-group="@id">@title</h3>
             <div class="ttd-kpis" data-testid="ttd-kpis" data-group="@id">
                 @foreach (var f in group)
@@ -72,8 +78,8 @@
 @code {
     [Parameter] public string? ProjectKey { get; set; }
 
-    private bool _loading = true, _discovered, _invalid;
-    private string? _error, _loadedFor;
+    private bool _loading = true, _discovered, _invalid, _computing;
+    private string? _error, _loadedFor, _discoverError;
     private int _pickerKey;
     private O.Scope _scope = O.Scope.Project;
     private D.Dashboard? _dashboard;
@@ -91,13 +97,17 @@
 
     private async Task LoadAsync()
     {
-        _loading = true; _error = null; _dashboard = null; _discovered = false; _invalid = false; _notSent = 0; _population = null;
+        _loading = true; _error = null; _dashboard = null; _discovered = false; _invalid = false; _notSent = 0; _population = null; _discoverError = null;
         try
         {
             if (ProjectKey is not { Length: > 0 } project || ServiceProvider.GetService(typeof(ITestPlanSuggestionsApiService)) is not ITestPlanSuggestionsApiService api) return;
             var read = await TestScopeReader.ReadAsync(ServiceProvider);
             _scope = read.Scope;
             if (read.Error is { } scopeError) { _error = "Utvalget kunne ikke leses: " + scopeError; return; }
+            // DEF-DASH-01: the project's complete discovery is made once when none exists (straight after an import), never left to another page.
+            _computing = true; StateHasChanged();
+            (_, _discoverError) = await ProjectDiscoveryEnsurer.EnsureCompleteAsync(ServiceProvider, api, project);
+            _computing = false;
             var (snapshot, _) = ManualTestingWorkspace.ResolveSnapshot(ServiceProvider);
             // DEF-V3-01: the complete technical population (a server filter, no window), never the specification-first window.
             var (last, _) = await api.TechnicalDiscoveryAsync(project, snapshot);

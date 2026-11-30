@@ -148,6 +148,11 @@
                         </ul>
                     </section>
                 }
+                else if (_manualE2E is null && _discoveryError is { } notComputed)
+                {
+                    @* DEF-DASH-02: without the project's scenario suggestions «Manuell E2E» is not computed — said, never shown as nothing or zero. *@
+                    <p class="mt-alert" role="status" data-testid="mto-e2e-not-computed">Manuell E2E er ikke beregnet: @notComputed</p>
+                }
 
                 @* UX-107–111 (2026-11-27): «Testplaner og mer innsikt» directly after the key figures — the plans and the scenarios' readiness are
                    visible without scrolling past follow-up lists. Order: key figures → this → «Viktig å følge opp» → modules and detailed analysis. *@
@@ -1276,6 +1281,10 @@
         _overviewLoading = true; _overviewError = null;
         try
         {
+            // DEF-DASH-02 (2026-11-30): documented tests and «Manuell E2E» come from the project's complete discovery — made once here when none
+            // exists (straight after an import), so a figure never changes only because Finn og forstå was opened.
+            (_, _discoveryError) = await ProjectDiscoveryEnsurer.EnsureCompleteAsync(ServiceProvider, api, key);
+            if (generation != _overviewGeneration) return;
             var settingsTask = api.DashboardSettingsAsync();
             var overviewTask = api.OverviewAsync(key);
             var scopeTask = ReadScopeAsync();
@@ -1296,6 +1305,8 @@
     }
 
     private ScenarioDiscoveryResult? _manualE2E;
+    /// <summary>Why the project's scenario suggestions could not be computed (then «Manuell E2E» says so instead of showing no band).</summary>
+    private string? _discoveryError;
 
     /// <summary>V4: the complete manual E2E population of the project's last discovery (the shown snapshot, else the newest); only a result of
     /// this project, and only a complete one (a population filter, or an uncut result).</summary>
