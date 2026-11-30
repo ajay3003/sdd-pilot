@@ -172,6 +172,11 @@ public sealed class CrossWorkspaceConsistencyJourney(IsolatedBrowserHost host)
           // and the context strip's environment project when the strip itself says it is not the selected application.
           copy.querySelectorAll('[data-testid=twh-environment-elsewhere], [data-testid=sdd-packages]').forEach(e => e.remove());
           copy.querySelectorAll('[data-testid=project-context]').forEach(c => { if (c.querySelector('[data-testid=project-context-elsewhere]')) c.querySelectorAll('[data-testid=project-context-project]').forEach(e => e.remove()); });
+          // Round 11 (res11-xws-d01): Target Environments → Target Application shows the ENVIRONMENT's own application — a unique strong detection
+          // becomes it with provenance «Detected automatically» (TargetApplicationInference.Apply, by design) — environment configuration, not
+          // workspace content. Only that identity summary and its «Why …?» reasons are left out; every other part of the page is still checked.
+          copy.querySelectorAll('[data-testid=tai]').forEach(t => { if (t.querySelector('[data-testid=tai-current] [data-testid=tai-provenance]'))
+            t.querySelectorAll('[data-testid=tai-current], [data-testid=tai-why]').forEach(e => e.remove()); });
           return copy.textContent || '';
         }
         """;

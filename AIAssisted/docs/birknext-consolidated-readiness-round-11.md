@@ -130,7 +130,7 @@ A skipped test is never counted as passed. Earlier failed runs are kept, and lat
    - Two load-sensitive backend tests failed once each in the full suite and pass when run alone (§19).
 9. **Norwegian tester documentation** is ready and ships in the package:
    - installation and upgrade guide;
-   - manual acceptance checklist (105 cases);
+   - manual acceptance checklist (106 cases);
    - release notes.
 
 **Readiness, as stages (§34):**
@@ -365,7 +365,7 @@ Linking any of them would be a new feature and is outside V4. The documented dec
 - Test-plan suggestions, Target Environments;
 - Traceability, with Suggestions;
 - Change Traceability, Impact Analysis, Test Data, Performance Test Review;
-- Release Readiness, Delivery Overview, Delivery Reporting.
+- Release Readiness (the retired route; it redirects to the Dashboard, so this row re-checks the Dashboard), Delivery Overview, Delivery Reporting.
 
 **Sweeps:**
 1. after importing B;
@@ -606,7 +606,11 @@ The opt-in run that supplied the local prerequisites is in §8.
 | DEF-V4-R11-H04 | Harness | MRL / XWS first drafts (single-import selection; `mte-runner` scope; selector `<option>` lists) | P3 (test) | Journey design | Corrected before commit `9d511e39` | res11-mrl4, res11-xws3 | Fixed |
 | **DEF-V4-R11-L01** | Launcher / operations | When Windows refused to start the backend (here a Defender ASR rule), the tester saw «unexpected error: No process is associated with this object» instead of «Windows did not allow the BirkNext service to start … Ask IT». The local database was also not stopped cleanly (the job object ended it; stale `postmaster.pid`). | **P1** (operational: on a managed AVD the actionable cause would be hidden) | The `finally` block's `BackendProcess.Dispose()` → `Stop()` read `HasExited` on a `Process` that never started; the exception replaced the start error and skipped `postgres.Stop()` | `BackendProcess` tracks whether the process started; `HasExited`, `ProcessId`, `ExitCode` and `Stop` never query an unstarted process | New test `DEF_V4_R11_L01_…`: passes with the fix, fails without it (negative control). Launcher and updater tests 83/83 on `89e90de9`. Package-level: correct message, PostgreSQL stop exit 0 | **Fixed** (`89e90de9`) |
 
-**Summary:** no P0 product defect was found in Round 11. One P1 operational defect (L01) was found during package verification and fixed.
+| **DEF-V4-R11-D01** | Dashboard / release presentation | Under «Test and release evidence», the cards «Testing» and «Release» (when a project policy makes the documentation gate release-significant) show a state such as «Ready» that comes **only** from Document Quality Review, without saying that executed tests, the specialist reviews and the Critical E2E gate are not included. Found while reconciling the cross-module audit (its P0-02). | P2 (UX: could be read as tested or releasable) | Copy: the cards did not name their basis or their exclusions. The Release Readiness page was retired on 2026-11-19 (`/release-readiness` → Dashboard), so this section is the release view users see | Cards labelled «(documentation)»; the lead states the basis; a «Not included here» note links to Manual Testing, Technical Testing and Critical E2E Regression and says release approval is outside BirkNext. No state, colour or logic changed | `DEF_V4_R11_D01_…` (bUnit): fails without the fix, passes with it. Dashboard tests 16/16. Frontend full suite **10,065 / 10,065** after a clean rebuild (`r11-fe-d01b.trx`). The first run `r11-fe-d01` had 1 failure from a stale incremental build (negative-control restore kept an old timestamp); it is kept in the record | **Fixed** (Phase 1 commit) |
+
+| **DEF-V4-R11-H05** | Harness (XWS) | XWS failed intermittently (`res11-xws-d01`, `res11-xws-h05-1`) on Target Environments → Target Application. The panel showed «Orla» while «Pell» was selected | P3 (test, false negative) | By design, a unique strong detection becomes the environment's Target Application, with provenance «Detected automatically» (`TargetApplicationInference.Apply`). It is environment configuration, not workspace content, and it depends on detection timing (2 of 6 runs). The first exclusion attempt removed the panel before reading its provenance (`res11-xws-h05-1` still failed) | The journey leaves out only the panel's identity summary and «Why …?» reasons, and only when the panel shows provenance; the rest of the page is still checked. The execution binding is separate and explicit | `res11-xws-d01b`, `res11-xws-h05-2..5`: 70/70 each. A passing run that went through the detection path is **not** confirmed | Fixed (harness) |
+
+**Summary:** no P0 product defect was found in Round 11. One P1 operational defect (L01) was found during package verification and fixed. One P2 presentation defect (D01) was found while reconciling the cross-module audit and fixed.
 
 ## 24. Remaining defects
 
@@ -618,6 +622,8 @@ The opt-in run that supplied the local prerequisites is in §8.
 | R-04 | B33 no search in Finn og analyser; B65 revision not shown | P3 | Open |
 | R-05 | Two backend tests fail intermittently under full-suite memory or CPU load (`Run_TimeoutIsEnforcedPerRequest`, `CI_DEF_3_the_connect_callback…`); both pass when run alone (§19) | P3 (test stability) | Open, documented; not weakened |
 | R-06 | `appsettings.json` in the package carries the generic development connection string (overridden by the launcher; not a secret) (§28) | P3 | Open, documented |
+| R-07 | Cross-module architecture gaps from `birknext-cross-module-integration-audit-2026-11-30.md` (reconciled in its addendum): no finding → test → execution chain for FQR, AQR and IQR; release evidence not aggregated across owners; two traceability models; no shared E2E flow identity; links open module overviews, not the exact record | P1/P2 (architecture) | Taken up as an approved change request (Phase 2); see that section of this report |
+| R-08 | Release Readiness page retired (2026-11-19); the canonical release assessment API has no UI consumer | Information | Documented; the Dashboard section and Critical E2E are the release views (D01) |
 
 ## 25. Known limitations
 
@@ -765,7 +771,7 @@ Both English guides also ship in the package.
 
 **Document:** `docs/BirkNext-V4-manuell-akseptansetest.md`, in Norwegian.
 
-**Scope:** 105 cases in areas A–L:
+**Scope:** 106 cases in areas A–L:
 
 | Area | Cases |
 |---|---|
@@ -777,7 +783,7 @@ Both English guides also ship in the package.
 | F – Environment and execution | 20 |
 | G – Changes and traceability | 6 |
 | H – Technical testing | 8 |
-| I – Reports and status | 6 |
+| I – Reports and status | 7 (I-07 added after the audit reconciliation) |
 | J – Multiple users on AVD | 9 |
 | K – Usability | 7 |
 | L – Backup and recovery | 6 |

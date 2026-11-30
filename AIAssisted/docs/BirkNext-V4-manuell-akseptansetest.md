@@ -152,7 +152,7 @@ Bruk en ekte intern applikasjon (spesifikasjon og kildekode som zip) **og**, hvi
 | C-04 | P1 – Kritisk | Bytte mellom applikasjoner | To importerte applikasjoner | 1. Velg applikasjon A i applikasjonsvelgeren. 2. Åpne Testoversikt, Finn og forstå og Planlegg og klargjør. 3. Bytt til B og gjenta. | Hver side viser bare den valgte applikasjonens innhold. | | Ikke testet | |
 | C-05 | P1 – Kritisk | Bytte mellom versjoner | C-02 | 1. Prosjektimport → «Show this package» på den eldre importen. 2. Åpne Testoversikt. 3. Velg den nyeste igjen. | Eldre versjon vises, og Testoversikten sier at en nyere import finnes. Etter bytte tilbake forsvinner meldingen. | | Ikke testet | |
 | C-06 | P1 – Kritisk | Åpne tidligere versjon uten å endre den | C-05 | 1. Åpne eldre versjon. 2. Se scenarioer og testtilfeller. | Innholdet er det samme som da versjonen ble importert. Nyere endringer vises ikke i den gamle versjonen. | | Ikke testet | |
-| C-07 | P1 – Kritisk | Informasjon blandes ikke mellom applikasjoner | C-04 | 1. Gå gjennom Dashboard, Sporbarhet, Endringsanalyse, Testdata, Release Readiness, Delivery Overview og Delivery Reports for A og B. | Ingen navn, scenarioer, moduler eller tall fra den andre applikasjonen vises. Kjent: når det aktive testmiljøet tilhører en annen applikasjon, står det tydelig i toppen av siden («the active Target Environment … belongs to …»). Det er riktig oppførsel. | | Ikke testet | |
+| C-07 | P1 – Kritisk | Informasjon blandes ikke mellom applikasjoner | C-04 | 1. Gå gjennom Dashboard, Sporbarhet, Endringsanalyse, Testdata, Delivery Overview og Delivery Reports for A og B. | Ingen navn, scenarioer, moduler eller tall fra den andre applikasjonen vises. Kjent: når det aktive testmiljøet tilhører en annen applikasjon, står det tydelig i toppen av siden («the active Target Environment … belongs to …»). Det er riktig oppførsel. | | Ikke testet | |
 
 ## Testområde D – Finn og forstå
 
@@ -245,7 +245,8 @@ Disse testene gjøres mot **autoriserte interne testmål**. De er ikke verifiser
 | I-01 | P1 – Kritisk | Teststatus og dekning | Gjennomførte kjøringer (F-04–F-12) | 1. Åpne Testoversikt. | Antall bestått, feilet, blokkert og ikke kjørt vises. Dekningen er forståelig. | | Ikke testet | |
 | I-02 | P1 – Kritisk | Samsvar mellom registrerte resultater og tall | I-01 | 1. Tell resultatene i historikken (F-13). 2. Sammenlign med Testoversikt, plansammendrag og Teknisk dashboard. | Tallene er like overalt. | | Ikke testet | |
 | I-03 | P1 – Kritisk | Ikke gjennomførte tester | I-01 | 1. Se testtilfeller uten kjøring. | De vises som «ikke kjørt», aldri som bestått. | | Ikke testet | |
-| I-04 | P2 – Viktig | Release Readiness | I-01 | 1. Åpne Release Readiness. | Status bygger på faktiske resultater. Åpne feil og blokkerte tester vises. | | Ikke testet | |
+| I-04 | P2 – Viktig | Dashboard: «Test and release evidence» (Release Readiness-siden er avviklet og sender til Dashboard) | I-01. En Document Quality Review er kjørt. | 1. Åpne Dashboard. 2. Se avsnittet «Test and release evidence». 3. Les merknaden «Not included here». | Kortene er merket «(documentation)» og bygger bare på dokumentasjonsgjennomgangen. Merknaden sier tydelig at kjørte tester, API-, integrasjons-, frontend- og ytelsesgjennomganger og release-porten i Critical E2E Regression **ikke** er med, og lenker dit. Ingenting her kan leses som «testet» eller «klar for produksjon». | | Ikke testet | |
+| I-07 | P1 – Kritisk | Hvor releasebeslutningen hentes fra | I-01–I-04, F-04–F-13 | 1. Testleder samler status fra Testoversikt (manuelle kjøringer), Teknisk testing, API-, integrasjons-, frontend- og ytelsesgjennomgangene og Critical E2E Regression. 2. Bekreft at testleder forstår at BirkNext ikke slår disse sammen til én releasebeslutning. | Testleder kan forklare hvor hvert resultat står. Godkjenning for produksjon skjer utenfor BirkNext. | | Ikke testet | |
 | I-05 | P2 – Viktig | Delivery Overview | I-01 | 1. Åpne Delivery Overview. | Viser riktig applikasjon og status, uten data fra andre applikasjoner. | | Ikke testet | |
 | I-06 | P2 – Viktig | Delivery Reports | I-01 | 1. Åpne Delivery Reports. 2. Lag eller eksporter en rapport. | Rapporten inneholder riktige tall og riktig applikasjon. | | Ikke testet | |
 
@@ -310,11 +311,11 @@ Fylles ut av testleder.
 | F – Testmiljø og testgjennomføring | 20 | | | | | | |
 | G – Endringer og sporbarhet | 6 | | | | | | |
 | H – Teknisk testing | 8 | | | | | | |
-| I – Rapporter og teststatus | 6 | | | | | | |
+| I – Rapporter og teststatus | 7 | | | | | | |
 | J – Flere brukere på AVD | 9 | | | | | | |
 | K – Brukervennlighet | 7 | | | | | | |
 | L – Sikkerhetskopi og gjenoppretting | 6 | | | | | | |
-| **Totalt** | **105** | | | | | | |
+| **Totalt** | **106** | | | | | | |
 
 ## Åpne akseptanseblokkere
 

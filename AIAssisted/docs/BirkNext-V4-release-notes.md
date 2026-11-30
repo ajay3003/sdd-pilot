@@ -93,7 +93,8 @@ Samtidig sørger BirkNext for at resultater alltid hører til riktig applikasjon
 ## Rapportering
 
 - Testoversikten viser bestått, feilet, blokkert og ikke kjørt. Tallene stemmer med de registrerte resultatene og med listene du kommer til når du klikker på dem.
-- Teknisk dashboard, Release Readiness, Delivery Overview og Delivery Reports viser bare den valgte applikasjonen.
+- Teknisk dashboard, Delivery Overview og Delivery Reports viser bare den valgte applikasjonen.
+- Release Readiness-siden er avviklet; gamle lenker går til Dashboard. Avsnittet «Test and release evidence» på Dashboard bygger bare på dokumentasjonsgjennomgangen. Det sier nå tydelig at kjørte tester, de spesialiserte gjennomgangene og release-porten i Critical E2E Regression ikke er med.
 - Testtilfeller uten gjennomføring vises som «ikke kjørt», aldri som bestått.
 
 ## Ytelsesforbedringer
@@ -123,6 +124,8 @@ Samtidig sørger BirkNext for at resultater alltid hører til riktig applikasjon
 | Oppdateringsprogrammet godtar bare pakker fra Azure DevOps-pipelinen | Lokalt bygget pakke installeres ved å pakke ut og starte. |
 | Ingen egen gjenopprettingskommando | Gjenoppretting fra sikkerhetskopi gjøres av BirkNext-ansvarlig eller IT. |
 | Store lister (2 000+ rader) vises tregt | Bruk filtre for å begrense listen. |
+| BirkNext slår ikke sammen resultatene til én releasebeslutning | Manuelle og tekniske kjøringer, API-, integrasjons-, frontend- og ytelsesgjennomganger og Critical E2E har hver sine resultater. Testleder samler dem; godkjenning skjer utenfor BirkNext. |
+| Funn i gjennomgangene blir ikke automatisk til testtilfeller | Et funn i API-, integrasjons- eller frontendgjennomgang må følges opp manuelt som testtilfelle. |
 | Noen felles overskrifter, menyer og systeminnstillinger er på engelsk | Arbeidsflatene for manuell testing er på norsk. |
 | Søk mangler i Finn og analyser (teknisk), og planrevisjon vises ikke på siden for tekniske planer | Mindre mangler som ikke hindrer bruk. |
 

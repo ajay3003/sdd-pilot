@@ -130,6 +130,38 @@ public class DashboardPageTests : BunitContext
     }
 
     [Fact]
+    public void DEF_V4_R11_D01_documentation_readiness_never_reads_as_test_or_release_evidence()
+    {
+        // Round 11 cross-module audit (P0-02): the «Test and release evidence» cards come only from Document Quality Review. With every gate Ready and a
+        // project policy that makes the documentation gate release-significant, the section must still say it is documentation, and name what it does
+        // not include (executed tests, the specialist reviews, the Critical E2E release gate) with links to their owners.
+        var ready = new ReadinessDecision { State = ReadinessState.Ready, Score = 100 };
+        var snapshot = new Mock<IDashboardSnapshotService>();
+        snapshot.SetupGet(s => s.DeliveryReport).Returns(new DeliveryReadinessReport
+        {
+            DevelopmentDecision = ready, TestingDecision = ready, ReleaseDecision = ready, ReleaseSignificant = true,
+            Health = new DeliveryReadinessHealth { DevelopmentScore = 100, TestingScore = 100, ReleaseScore = 100, OverallReadinessScore = 100 },
+        });
+        Services.AddSingleton(snapshot.Object);
+        RegisterClient([], []);
+
+        var cut = Render<Dashboard>();
+
+        cut.WaitForAssertion(() =>
+        {
+            var section = cut.Find("[data-testid=db-release-evidence]");
+            section.TextContent.Should().Contain("assess the project's documentation, not executed tests");
+            var labels = section.QuerySelectorAll(".db-readiness-label").Select(l => l.TextContent.Trim()).ToList();
+            labels.Should().Contain(["Development (documentation)", "Testing (documentation)", "Release (documentation policy)"]);
+            labels.Should().NotContain(["Testing", "Release"], "a bare «Testing: Ready» or «Release: Ready» reads as executed or releasable");
+            var notIncluded = cut.Find("[data-testid=db-release-not-included]");
+            notIncluded.TextContent.Should().Contain("executed test results").And.Contain("API, integration, frontend and performance reviews")
+                .And.Contain("Release approval is made outside BirkNext");
+            notIncluded.QuerySelectorAll("a").Select(a => a.GetAttribute("href")).Should().BeEquivalentTo(["manual-testing", "technical-testing", "critical-e2e-regression"]);
+        }, timeout: TimeSpan.FromSeconds(1));
+    }
+
+    [Fact]
     public void Dashboard_ApiFailure_ShowsInlineError()
     {
         var reviewedQuery = new Mock<IGetReviewedCandidatesQuery>();
