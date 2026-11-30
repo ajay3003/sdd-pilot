@@ -1119,4 +1119,29 @@ public sealed class ScenarioCentricPlanningServiceTests : IAsyncLifetime, IDispo
         plan = await service.SaveAsync(plan.Id, Human(plan, (c, part) => c.Source.ScenarioId == s42 ? part with { Edits = part.Edits with { TestKind = ScenarioTestKind.Both } } : part), "anna", default);
         plan.Cases.Single(c => c.Source.ScenarioId == s42).Edits.TestKind.Should().BeNull("a save never stores «Begge» on a case");
     }
+
+    /// <summary>«Foreslått testplan» (2026-11-30): a module preset's reviewed suggestion becomes a plan of exactly its included scenarios — drafts only,
+    /// nothing approved — and the requirement no acceptance scenario describes stays out, as the preview said.</summary>
+    [Fact]
+    public async Task A_suggested_plan_holds_exactly_the_included_scenarios_as_unapproved_drafts()
+    {
+        await using var db = Context();
+        const string project = "import:suggest";
+        await DiscoverAsync(project, "US6");
+        var population = _discoveries.ProjectPopulation(project)!;
+        var preview = SuggestedPlanBuilder.Preview(population, new SuggestPlanRequest { ProjectKey = project, PresetIds = ["module:SkoleService"] },
+            new Dictionary<string, ScenarioTestKind>(), TestPlanSuggestionService.MaxCases);
+        preview.Included.Select(i => i.Title).Should().BeEquivalentTo(["Child past compulsory school age", "Valid report"]);
+        preview.Excluded.Should().ContainSingle(i => i.Excluded == SuggestedPlanExclusion.RequirementWithoutScenario, "FR-027 has no acceptance scenario of its own");
+        preview.Notes.Should().Contain(n => n.Contains("én valgt spesifikasjon"), "a one-document discovery is never presented as the whole project");
+
+        var plan = await Service(db).CreateProjectAsync(new CreateProjectTestPlanRequest
+        {
+            ProjectKey = project, ProjectName = "SkoleService", PlanName = preview.ProposedName, DiscoveryId = preview.DiscoveryId,
+            CandidateIds = [.. preview.Included.Select(i => i.CandidateId)], Structure = PlanStructureTemplates.Default,
+        }, "tester", default);
+        plan.Cases.Select(c => c.Source.ScenarioId).Should().BeEquivalentTo(preview.Included.Select(i => i.CandidateId));
+        plan.Cases.Should().OnlyContain(c => c.Review != TestCaseReviewState.Accepted, "a suggestion never approves a case");
+        plan.PlanName.Should().Be("Forslag – Modul SkoleService");
+    }
 }

@@ -40,6 +40,9 @@ public interface ITestPlanSuggestionsApiService
     /// <summary>The project's plans, snapshots, Test Data options and its environment's Critical E2E flows (GET project).</summary>
     Task<(TestPlanWorkspace? Workspace, string? Error)> ProjectAsync(string projectKey, string? environmentId, CancellationToken ct = default) =>
         Task.FromResult<(TestPlanWorkspace?, string?)>((null, NotAvailable));
+    /// <summary>«Foreslått testplan» (2026-11-30): presets and the included/excluded scenarios of the project's complete discovery (read-only).</summary>
+    Task<(SuggestedPlanPreview? Preview, string? Error)> SuggestPlanAsync(SuggestPlanRequest request, CancellationToken ct = default) =>
+        Task.FromResult<(SuggestedPlanPreview?, string?)>((null, NotAvailable));
     /// <summary>Phase 2 / D3: the project's cases prepared from specialist-review findings (origin key → plan and case).</summary>
     Task<(List<FindingOriginLink>? Links, string? Error)> FindingOriginsAsync(string projectKey, CancellationToken ct = default) =>
         Task.FromResult<(List<FindingOriginLink>?, string?)>((null, NotAvailable));
@@ -346,6 +349,9 @@ public sealed class TestPlanSuggestionsApiService(HttpClient http, LastDiscovery
 
     public Task<(ManualTestingOverview?, string?)> OverviewAsync(string projectKey, CancellationToken ct = default) =>
         Send<ManualTestingOverview>(() => http.GetAsync($"{Base}/project/overview?projectKey={Uri.EscapeDataString(projectKey)}", ct), ct);
+
+    public Task<(SuggestedPlanPreview?, string?)> SuggestPlanAsync(SuggestPlanRequest request, CancellationToken ct = default) =>
+        Send<SuggestedPlanPreview>(() => http.PostAsJsonAsync($"{Base}/project/suggest-plan", request, Json, ct), ct);
 
     public Task<(List<FindingOriginLink>?, string?)> FindingOriginsAsync(string projectKey, CancellationToken ct = default) =>
         Send<List<FindingOriginLink>>(() => http.GetAsync($"{Base}/project/finding-origins?projectKey={Uri.EscapeDataString(projectKey)}", ct), ct);

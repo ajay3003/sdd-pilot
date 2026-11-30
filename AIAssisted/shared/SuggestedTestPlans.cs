@@ -1,0 +1,185 @@
+using System.Text.Json.Serialization;
+
+namespace BirkNext.TestPlanning;
+
+// ── Suggested test plans (2026-11-30) ─────────────────────────────────────────────────────────────────────────────────────────────────────
+// «Foreslått testplan»: a named PRESET selects discovered scenarios by explicit, visible criteria read from each scenario's own stable source
+// identity — the module its specification lies in (PlanStructure.ModuleOf), its test pack or System Understanding guide (canonical key), or the UI
+// source — never from a title. The preview lists every scenario the presets reach, included or excluded, with the reason. Nothing is created until
+// the tester confirms; then the ordinary plan creation runs with the included scenario ids (server-validated against the same discovery). A
+// suggestion never approves, executes or passes anything, and never turns a candidate into a confirmed E2E.
+
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum SuggestedPlanPresetKind { Module, TestPack, Guide, UiPages }
+
+/// <param name="Criterion">The rule in plain Norwegian, shown beside the preset (what it selects and from where).</param>
+/// <param name="Scenarios">How many discovered scenarios the preset reaches (before the options).</param>
+public sealed record SuggestedPlanPreset(string Id, SuggestedPlanPresetKind Kind, string Label, string Criterion, int Scenarios);
+
+/// <summary>What a preset leaves out by default; each can be included explicitly.</summary>
+public sealed record SuggestedPlanOptions
+{
+    /// <summary>Scenarios whose method is Technical (by the tester's choice, else the proposal). Default: left out of a manual plan.</summary>
+    public bool IncludeTechnical { get; init; }
+    /// <summary>Scenarios without an expected result in the source (they start as «Må avklares»).</summary>
+    public bool IncludeWithoutExpectedResult { get; init; }
+    /// <summary>Requirements no acceptance scenario describes (no steps to test yet).</summary>
+    public bool IncludeRequirementsWithoutScenario { get; init; }
+    /// <summary>E2E candidates (declared or suggested, not confirmed by the source). Default: included, and marked.</summary>
+    public bool IncludeE2ECandidates { get; init; } = true;
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum SuggestedPlanExclusion { RequirementWithoutScenario, WithoutExpectedResult, E2ECandidate, TechnicalMethod, OverLimit }
+
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum SuggestedPlanFlag { SourceConfirmedE2E, E2ECandidate, NoSteps, NotAssessedDownstream, PossibleOverlap, TechnicalMethod, WithoutExpectedResult, RequirementOnly, PrerequisiteMissing }
+
+/// <param name="Group">Where the scenario belongs: its module, else its area (journey, guide stage) or source.</param>
+/// <param name="Presets">The chosen presets that reach it (a scenario reached by two presets is listed once).</param>
+public sealed record SuggestedPlanItem(string CandidateId, string Title, string Group, string SourceCategory, List<string> Presets, List<SuggestedPlanFlag> Flags,
+    SuggestedPlanExclusion? Excluded = null);
+
+public sealed record SuggestPlanRequest
+{
+    public string ProjectKey { get; init; } = "";
+    public List<string> PresetIds { get; init; } = [];
+    public SuggestedPlanOptions Options { get; init; } = new();
+}
+
+public sealed record SuggestedPlanPreview
+{
+    /// <summary>The discovery the suggestion was read from; the plan is created from exactly this one (a newer discovery makes the preview stale).</summary>
+    public string DiscoveryId { get; init; } = "";
+    public string? SnapshotLabel { get; init; }
+    public DateTimeOffset DiscoveredAt { get; init; }
+    /// <summary>Every preset the project's discovery offers.</summary>
+    public List<SuggestedPlanPreset> Presets { get; init; } = [];
+    public List<string> Chosen { get; init; } = [];
+    public SuggestedPlanOptions Options { get; init; } = new();
+    public List<SuggestedPlanItem> Included { get; init; } = [];
+    public List<SuggestedPlanItem> Excluded { get; init; } = [];
+    public int Limit { get; init; }
+    /// <summary>What the tester must know about the basis (partial discovery, source problems) — never hidden.</summary>
+    public List<string> Notes { get; init; } = [];
+    /// <summary>A plan name proposed from the chosen presets.</summary>
+    public string ProposedName { get; init; } = "";
+}
+
+public static class SuggestedTestPlans
+{
+    public const string RuleVersion = "suggested-plans/1";
+    public const string UiPresetId = "ui";
+
+    /// <summary>The presets a scenario belongs to (each by its own source identity; none for a contract operation or a declared test).</summary>
+    public static IEnumerable<(string Id, SuggestedPlanPresetKind Kind, string Name)> PresetsOf(DiscoveredScenario c)
+    {
+        if (c.CapabilityId == "specification" && PlanStructure.ModuleOf(c) is { } module) yield return ("module:" + module, SuggestedPlanPresetKind.Module, module);
+        if (c.CapabilityId == "integration-journeys" && c.CanonicalKey.StartsWith("journey:", StringComparison.Ordinal)
+            && c.CanonicalKey["journey:".Length..].Split(':') is { Length: >= 2 } parts && parts[0].Length > 0)
+            yield return ("pack:" + parts[0], SuggestedPlanPresetKind.TestPack,
+                c.Evidence.FirstOrDefault(e => e.Kind == "journey")?.Detail is { Length: > 0 } name && c.Engine.StartsWith("Test pack", StringComparison.Ordinal) ? name : parts[0]);
+        if (c.CapabilityId == "system-guide" && c.CanonicalKey.StartsWith("guide:", StringComparison.Ordinal)
+            && c.CanonicalKey["guide:".Length..].Split('/')[0] is { Length: > 0 } guide)
+            yield return ("guide:" + guide, SuggestedPlanPresetKind.Guide, guide);
+        if (c.CapabilityId == "ui-source") yield return (UiPresetId, SuggestedPlanPresetKind.UiPages, "UI");
+    }
+
+    /// <summary>Every preset of the population with its count, in a stable order: test packs and guides, modules, then the UI pages.</summary>
+    public static List<SuggestedPlanPreset> Catalog(IEnumerable<DiscoveredScenario> population) =>
+        [.. population.SelectMany(c => PresetsOf(c).Select(p => (p, c.CandidateId)))
+            .GroupBy(x => x.p.Id, StringComparer.Ordinal)
+            .Select(g => (First: g.First().p, Count: g.Select(x => x.CandidateId).Distinct(StringComparer.Ordinal).Count()))
+            .Select(x => new SuggestedPlanPreset(x.First.Id, x.First.Kind, Label(x.First.Kind, x.First.Name), Criterion(x.First.Kind, x.First.Name, x.First.Id), x.Count))
+            .OrderBy(p => p.Kind switch { SuggestedPlanPresetKind.TestPack => 0, SuggestedPlanPresetKind.Guide => 1, SuggestedPlanPresetKind.Module => 2, _ => 3 })
+            .ThenBy(p => p.Label, StringComparer.CurrentCultureIgnoreCase)];
+
+    public static string Label(SuggestedPlanPresetKind kind, string name) => kind switch
+    {
+        SuggestedPlanPresetKind.Module => $"Modul {name}",
+        SuggestedPlanPresetKind.TestPack => $"Testpakke {name}",
+        SuggestedPlanPresetKind.Guide => $"Systemguide «{name}»",
+        _ => "Sider i brukergrensesnittet",
+    };
+
+    public static string Criterion(SuggestedPlanPresetKind kind, string name, string id) => kind switch
+    {
+        SuggestedPlanPresetKind.Module => $"Akseptansescenarioer og krav fra spesifikasjonene i {name}/specs/ (modulen spesifikasjonen ligger i).",
+        SuggestedPlanPresetKind.TestPack => $"Reisene og scenarioene i testpakken ({id[5..]}): tekniske kjeder på tvers av moduler.",
+        SuggestedPlanPresetKind.Guide => $"Scenarioene og stegsjekkene i System Understanding-guiden «{name}»: forretningsflyten slik guiden beskriver den.",
+        _ => "Sider med egen rute funnet i UI-kilden (Razor/HTML). Én side er ikke en ende-til-ende-flyt.",
+    };
+
+    /// <summary>
+    /// The suggestion: every scenario the chosen presets reach (once, in the population's order), included or excluded with the first reason that
+    /// applies. <paramref name="decisions"/> are the project's explicit Manuell/Teknisk/Begge choices by source identity (they decide the method).
+    /// </summary>
+    public static (List<SuggestedPlanItem> Included, List<SuggestedPlanItem> Excluded) Evaluate(IEnumerable<DiscoveredScenario> population, IReadOnlyCollection<string> presetIds,
+        SuggestedPlanOptions options, IReadOnlyDictionary<string, ScenarioTestKind> decisions, int limit)
+    {
+        var chosen = presetIds.ToHashSet(StringComparer.Ordinal);
+        var included = new List<SuggestedPlanItem>();
+        var excluded = new List<SuggestedPlanItem>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var c in population)
+        {
+            var presets = PresetsOf(c).Select(p => p.Id).Where(chosen.Contains).ToList();
+            if (presets.Count == 0 || !seen.Add(c.CandidateId)) continue;
+            var work = TestWorkClassifier.Classify(c, c.SourceIdentity is { Length: > 0 } id && decisions.TryGetValue(id, out var kind) ? kind : null);
+            var flags = new List<SuggestedPlanFlag>();
+            if (work.E2E.Status == E2EStatus.Confirmed) flags.Add(SuggestedPlanFlag.SourceConfirmedE2E);
+            if (work.E2E.Status == E2EStatus.Candidate) flags.Add(SuggestedPlanFlag.E2ECandidate);
+            var requirementOnly = c.CanonicalKey.StartsWith("requirement:", StringComparison.Ordinal);
+            if (requirementOnly) flags.Add(SuggestedPlanFlag.RequirementOnly);
+            if (c.NeedsClarification) flags.Add(SuggestedPlanFlag.WithoutExpectedResult);
+            if (c.Steps.Count == 0) flags.Add(SuggestedPlanFlag.NoSteps);
+            // No permitted way to observe the result yet (or evidence not examined): those steps stay Ikke vurdert when the test is run.
+            if (c.Gaps.Any(g => g.Kind is EvidenceGapKind.VerificationMechanismMissing or EvidenceGapKind.EvidenceNotEvaluated)) flags.Add(SuggestedPlanFlag.NotAssessedDownstream);
+            if (c.Gaps.Any(g => g.Kind == EvidenceGapKind.TestPrerequisiteMissing)) flags.Add(SuggestedPlanFlag.PrerequisiteMissing);
+            if (c.Relations.Count > 0) flags.Add(SuggestedPlanFlag.PossibleOverlap);
+            var technical = work.E2E.Execution == TestExecutionStyle.Technical;
+            if (technical) flags.Add(SuggestedPlanFlag.TechnicalMethod);
+            SuggestedPlanExclusion? reason =
+                requirementOnly && !options.IncludeRequirementsWithoutScenario ? SuggestedPlanExclusion.RequirementWithoutScenario
+                : c.NeedsClarification && !options.IncludeWithoutExpectedResult ? SuggestedPlanExclusion.WithoutExpectedResult
+                : work.E2E.Status == E2EStatus.Candidate && !options.IncludeE2ECandidates ? SuggestedPlanExclusion.E2ECandidate
+                : technical && !options.IncludeTechnical ? SuggestedPlanExclusion.TechnicalMethod
+                : included.Count >= limit ? SuggestedPlanExclusion.OverLimit
+                : null;
+            var item = new SuggestedPlanItem(c.CandidateId, c.Title, PlanStructure.ModuleOf(c) ?? (string.IsNullOrWhiteSpace(c.Area) ? c.SourceCategory : c.Area!),
+                c.SourceCategory, presets, flags, reason);
+            (reason is null ? included : excluded).Add(item);
+        }
+        return (included, excluded);
+    }
+
+    public static string ExclusionLabel(SuggestedPlanExclusion reason) => reason switch
+    {
+        SuggestedPlanExclusion.RequirementWithoutScenario => "Krav uten akseptansescenario (ingen steg å teste ennå)",
+        SuggestedPlanExclusion.WithoutExpectedResult => "Mangler forventet resultat i kilden",
+        SuggestedPlanExclusion.E2ECandidate => "E2E-kandidat (ikke kildebekreftet)",
+        SuggestedPlanExclusion.TechnicalMethod => "Testmetode Teknisk (verifiseres i Teknisk testing)",
+        _ => "Over grensen for antall testtilfeller i én testplan",
+    };
+
+    public static string FlagLabel(SuggestedPlanFlag flag) => flag switch
+    {
+        SuggestedPlanFlag.SourceConfirmedE2E => "Kildebekreftet E2E",
+        SuggestedPlanFlag.E2ECandidate => "E2E-kandidat",
+        SuggestedPlanFlag.NoSteps => "Ingen steg i kilden",
+        SuggestedPlanFlag.NotAssessedDownstream => "Resultat som ikke kan observeres ennå (forblir Ikke vurdert)",
+        SuggestedPlanFlag.PossibleOverlap => "Mulig overlapp",
+        SuggestedPlanFlag.TechnicalMethod => "Teknisk metode",
+        SuggestedPlanFlag.WithoutExpectedResult => "Uten forventet resultat",
+        SuggestedPlanFlag.PrerequisiteMissing => "Mangler testforutsetning (testdata, tilgang eller miljø)",
+        _ => "Krav uten scenario",
+    };
+
+    /// <summary>«Forslag – Testpakke Skolenærvær 1.0 + Modul SkoleService»: the chosen presets' labels (at most three named).</summary>
+    public static string ProposedName(IReadOnlyList<SuggestedPlanPreset> catalog, IReadOnlyCollection<string> chosen)
+    {
+        var labels = catalog.Where(p => chosen.Contains(p.Id)).Select(p => p.Label).ToList();
+        return labels.Count == 0 ? "Foreslått testplan"
+            : "Forslag – " + string.Join(" + ", labels.Take(3)) + (labels.Count > 3 ? $" + {labels.Count - 3} til" : "");
+    }
+}

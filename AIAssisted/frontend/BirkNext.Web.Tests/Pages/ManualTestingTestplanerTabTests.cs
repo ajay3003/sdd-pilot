@@ -288,4 +288,45 @@ public sealed class ManualTestingTestplanerTabTests : BunitContext
         (sent!.PlanName, sent.SprintLabel).Should().Be(("Sprint 13", "Sprint 13"));
         sent.CreationRequestId.Should().NotBeNullOrWhiteSpace("a retry reuses the request id");
     }
+
+    /// <summary>«Foreslått testplan» (2026-11-30): the plan is created from exactly the reviewed suggestion — its discovery and its included scenarios —
+    /// named after the presets until the tester writes a name; with nothing included, nothing is created and the tester is told why.</summary>
+    [Fact]
+    public void Foreslatt_testplan_creates_a_draft_of_exactly_the_included_scenarios_of_the_reviewed_suggestion()
+    {
+        Setup();
+        var included = false;
+        _plans.Setup(x => x.SuggestPlanAsync(It.IsAny<SuggestPlanRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((SuggestPlanRequest r, CancellationToken _) => (new SuggestedPlanPreview
+            {
+                DiscoveryId = "disc-7", Chosen = r.PresetIds, Limit = 300, ProposedName = "Forslag – Modul SkoleService",
+                Presets = [new("module:SkoleService", SuggestedPlanPresetKind.Module, "Modul SkoleService", "Fra SkoleService/specs/.", 3)],
+                Included = r.PresetIds.Count == 0 || !included ? [] : [new SuggestedPlanItem("c1", "Valid report", "SkoleService", "Specification", ["module:SkoleService"], []),
+                    new SuggestedPlanItem("c2", "Correction", "SkoleService", "Specification", ["module:SkoleService"], [])],
+                Excluded = r.PresetIds.Count == 0 ? [] : [new SuggestedPlanItem("c3", "FR-027", "SkoleService", "Specification", ["module:SkoleService"], [SuggestedPlanFlag.RequirementOnly],
+                    SuggestedPlanExclusion.RequirementWithoutScenario)],
+            }, (string?)null));
+        var cut = Open();
+        cut.Find("[data-testid=mt-new-plan]").Click();
+        cut.Find("[data-testid=mt-new-plan-suggested]").Change(true);
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=sgp-preset-check]").Should().ContainSingle());
+
+        // Nothing included: nothing is created.
+        cut.Find("[data-testid=sgp-preset-check]").Change(true);
+        cut.WaitForAssertion(() => cut.Find("[data-testid=sgp-included-count]").TextContent.Should().Be("0"));
+        cut.Find("[data-testid=mt-new-plan-create]").Click();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=mt-new-plan-error]").TextContent.Should().Contain("tar ikke med noen scenarioer"));
+        _requests.Should().BeEmpty();
+
+        included = true;
+        cut.Find("[data-testid=sgp-opt-technical]").Change(true); // any change reads the suggestion again
+        cut.WaitForAssertion(() => cut.Find("[data-testid=mt-new-plan-create]").TextContent.Should().Be("Opprett utkast med 2 scenarioer"));
+        cut.Find("[data-testid=mt-new-plan-name]").GetAttribute("value").Should().StartWith("Forslag – Modul SkoleService (");
+        cut.Find("[data-testid=mt-new-plan-create]").Click();
+        cut.WaitForAssertion(() => _requests.Should().ContainSingle());
+        var sent = _requests[0];
+        (sent.DiscoveryId, sent.AllowEmpty, sent.TemplateId).Should().Be(("disc-7", false, (string?)null));
+        sent.CandidateIds.Should().Equal("c1", "c2");
+        sent.Structure.Should().NotBeNullOrWhiteSpace();
+    }
 }

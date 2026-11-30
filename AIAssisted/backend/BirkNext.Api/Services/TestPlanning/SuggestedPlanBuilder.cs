@@ -1,0 +1,35 @@
+using BirkNext.TestPlanning;
+
+namespace BirkNext.Api.Services.TestPlanning;
+
+/// <summary>
+/// «Foreslått testplan» (2026-11-30): the preview of a suggested plan over the project's COMPLETE current discovery (never a 2,000-candidate page
+/// window, never one selected document's result, never a historical inspection). Read-only: the plan is created afterwards by the ordinary
+/// project-draft creation with the included ids, which validates them against this same discovery.
+/// </summary>
+public static class SuggestedPlanBuilder
+{
+    public static SuggestedPlanPreview Preview(ScenarioDiscoveryResult population, SuggestPlanRequest request, IReadOnlyDictionary<string, ScenarioTestKind> decisions, int limit)
+    {
+        if (!population.IsCurrent)
+            throw new TestPlanException(409, "historical-discovery", "Forslaget lages bare fra gjeldende kildegrunnlag, ikke fra et historisk innsyn.");
+        var catalog = SuggestedTestPlans.Catalog(population.Candidates);
+        var known = catalog.Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
+        var chosen = request.PresetIds.Where(known.Contains).Distinct(StringComparer.Ordinal).ToList();
+        var options = request.Options ?? new SuggestedPlanOptions();
+        var (included, excluded) = SuggestedTestPlans.Evaluate(population.Candidates, chosen, options, decisions, limit);
+        var notes = new List<string>();
+        if (!DiscoveryScope.IsComplete(population.SelectionScope))
+            notes.Add("Forslaget bygger på scenarioene fra én valgt spesifikasjon, ikke hele prosjektet. Åpne Finn og forstå uten valgt dokument for å lese alt.");
+        if (population.Basis is { Problems.Count: > 0 } basis)
+            notes.AddRange(basis.Problems.Select(p => "Kildegrunnlaget: " + p));
+        if (chosen.Count < request.PresetIds.Count)
+            notes.Add("Et forhåndsvalg finnes ikke lenger i prosjektets scenarioer og er ikke brukt.");
+        return new SuggestedPlanPreview
+        {
+            DiscoveryId = population.DiscoveryId, SnapshotLabel = population.SnapshotLabel, DiscoveredAt = population.DiscoveredAt,
+            Presets = catalog, Chosen = chosen, Options = options, Included = included, Excluded = excluded, Limit = limit, Notes = notes,
+            ProposedName = SuggestedTestPlans.ProposedName(catalog, chosen),
+        };
+    }
+}

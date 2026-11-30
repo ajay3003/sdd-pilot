@@ -39,7 +39,7 @@ public sealed class E2EOwnershipMeasurementTests
     }
 
     /// <summary>Every module specification of the archive as a complete discovery reads it (several files, no selection: the scope is the path).</summary>
-    private static List<(string Path, string Module, DiscoveredScenario Scenario)> Specifications()
+    internal static List<(string Path, string Module, DiscoveredScenario Scenario)> Specifications()
     {
         using var zip = ZipFile.OpenRead(Archive());
         var entries = zip.Entries.Where(e => e.Length > 0).ToList();
@@ -59,14 +59,14 @@ public sealed class E2EOwnershipMeasurementTests
     private static SystemGuideRevision Guide() =>
         new() { GuideKey = "skolenaervaer", Revision = 1, State = GuideRevisionState.Draft, Content = SystemGuideService.LoadSeed("SystemGuide.skolenaervaer.guide.json") };
 
-    private static IIntegrationJourneyPack Pack()
+    internal static IIntegrationJourneyPack Pack()
     {
         var flows = new IntegrationJourneyHarness.FakeMessageFlows();
         var kit = new AltinnTestKit();
         return new SkoleNaervaerJourneyPack(flows, kit.Policy, kit.Contracts(flows));
     }
 
-    private static List<DiscoveredScenario> Population(List<(string Path, string Module, DiscoveredScenario Scenario)> specs) =>
+    internal static List<DiscoveredScenario> Population(List<(string Path, string Module, DiscoveredScenario Scenario)> specs) =>
         D.Finalize(Project, "snapshot", [.. specs.Select(s => s.Scenario), .. D.FromGuide(Project, Guide(), new HashSet<string> { "m2lb" }), .. D.FromPackJourneys(Project, Pack())], [], []);
 
     [Fact]

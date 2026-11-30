@@ -394,7 +394,7 @@
                 <section class="mt-new-plan" aria-labelledby="mt-new-plan-title" data-testid="mt-new-plan-form">
                     <h2 id="mt-new-plan-title" class="msb-h">Ny testplan</h2>
                     <label class="mtp-field" for="mt-new-plan-name"><span>Navn</span></label>
-                    <input id="mt-new-plan-name" class="form-control mt-new-plan-name" maxlength="200" value="@draft.Name" @oninput="e => draft.Name = e.Value?.ToString() ?? string.Empty"
+                    <input id="mt-new-plan-name" class="form-control mt-new-plan-name" maxlength="200" value="@draft.Name" @oninput="e => { draft.Name = e.Value?.ToString() ?? string.Empty; draft.NameEdited = true; }"
                            disabled="@_creating" aria-describedby="mt-new-plan-help" data-testid="mt-new-plan-name" />
                     <span id="mt-new-plan-help" class="mt-muted msb-small">Foreslått navn med dato og klokkeslett. Du kan skrive et eget navn.</span>
                     @* Three ways to start (2026-11-26): from a template (structure only), completely empty, or from the scenarios chosen in Finn og forstå. *@
@@ -409,7 +409,13 @@
                             <label class="adx-check"><input type="radio" name="mt-new-plan-method" checked="@draft.WithSelection" disabled="@_creating" @onchange="e => draft.WithSelection = e.Value is not false" data-testid="mt-new-plan-selection" />
                                 <span><strong>Fra valgte scenarioer</strong> <span class="mt-muted msb-small">Ta med @_selection.Count scenario@(_selection.Count == 1 ? "" : "er") valgt i Finn og forstå.</span></span></label>
                         }
+                        <label class="adx-check"><input type="radio" name="mt-new-plan-method" checked="@(draft.Method == NewPlanMethod.Suggested)" disabled="@_creating" @onchange="() => draft.Method = NewPlanMethod.Suggested" data-testid="mt-new-plan-suggested" />
+                            <span><strong>Foreslått testplan</strong> <span class="mt-muted msb-small">Velg modul, testpakke, systemguide eller UI-sider. Du ser hva som tas med, hva som holdes utenfor og hvorfor, før noe opprettes.</span></span></label>
                     </fieldset>
+                    @if (draft.Method == NewPlanMethod.Suggested && _ws?.ProjectKey is { } suggestKey)
+                    {
+                        <BirkNext.Web.Components.ManualTesting.SuggestedPlanPanel ProjectKey="@suggestKey" Disabled="_creating" OnChanged="s => OnSuggestion(draft, s)" />
+                    }
                     @if (draft.Method == NewPlanMethod.FromTemplate)
                     {
                         var template = Templates.FirstOrDefault(t => t.Id == draft.TemplateId) ?? Templates.FirstOrDefault();
@@ -431,7 +437,7 @@
                             </div>
                         }
                     }
-                    @if (draft.WithSelection)
+                    @if (draft.WithSelection || draft.Method == NewPlanMethod.Suggested)
                     {
                             <label class="mtp-field" for="mt-new-plan-structure"><span>Testplanstruktur</span></label>
                             <select id="mt-new-plan-structure" class="form-select form-select-sm mt-new-plan-structure" disabled="@_creating" @onchange="e => draft.Structure = e.Value?.ToString() ?? PlanStructureTemplates.Default" data-testid="mt-new-plan-structure">
@@ -445,6 +451,12 @@
                             var proposed = ProposedStructure(draft.Structure);
                             <label class="adx-check" data-testid="mt-new-plan-scenario-only-label"><input type="checkbox" checked="@draft.ScenarioOnly" disabled="@_creating" @onchange="e => draft.ScenarioOnly = e.Value is true" data-testid="mt-new-plan-scenario-only" />
                                 <span><strong>Legg til scenarioene uten testtilfeller</strong> <span class="mt-muted msb-small">Scenarioene planlegges nå; testtilfeller kan forberedes senere i Planlegg og klargjør. Ingenting markeres som klart til kjøring.</span></span></label>
+                            @if (!draft.WithSelection)
+                            {
+                                <p class="mt-muted msb-small" data-testid="mt-new-plan-suggested-structure">Testgruppene lages etter strukturen du velger, med de samme reglene som for valgte scenarioer.</p>
+                            }
+                            else
+                            {
                             <div class="mt-new-plan-preview" data-testid="mt-new-plan-preview">
                                 <span class="mt-muted msb-small">Testgruppene i den nye testplanen (@proposed.Suites.Count testgrupper, @proposed.Assignment.Count testtilfeller):</span>
                                 <ul class="mt-structure-tree">
@@ -459,10 +471,11 @@
                                     <p class="mt-muted msb-small" data-testid="mt-new-plan-e2e-candidates">E2E-scenarioene er scenarioforslag fra dokumenterte forretningsflyter. Testtilfellene lages som utkast og må gjennomgås.</p>
                                 }
                             </div>
+                            }
                     }
                     @if (_createError is { } ce) { <p class="mt-alert" role="alert" data-testid="mt-new-plan-error">@ce</p> }
                     <div class="mt-new-plan-actions">
-                        <button type="button" class="btn btn-primary btn-sm" disabled="@(_creating || string.IsNullOrWhiteSpace(draft.Name))" @onclick="CreateAsync" data-testid="mt-new-plan-create">@(_creating ? "Oppretter …" : "Opprett testplan")</button>
+                        <button type="button" class="btn btn-primary btn-sm" disabled="@(_creating || string.IsNullOrWhiteSpace(draft.Name))" @onclick="CreateAsync" data-testid="mt-new-plan-create">@(_creating ? "Oppretter …" : draft.Method == NewPlanMethod.Suggested && draft.Suggestion is { } sug ? $"Opprett utkast med {sug.Included.Count} scenario{(sug.Included.Count == 1 ? "" : "er")}" : "Opprett testplan")</button>
                         <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@_creating" @onclick="() => _new = null" data-testid="mt-new-plan-cancel">Avbryt</button>
                     </div>
                 </section>
@@ -1372,6 +1385,17 @@
         /// <summary>The grouping template of the new plan (2026-11-26); the System Settings default unless the tester picks another.</summary>
         public string Structure { get; set; } = PlanStructureTemplates.Default;
         public string RequestId { get; } = Guid.NewGuid().ToString("N");
+        /// <summary>The tester typed a name: a suggestion never replaces it.</summary>
+        public bool NameEdited { get; set; }
+        /// <summary>«Foreslått testplan» (2026-11-30): the reviewed suggestion; its included scenarios become the plan.</summary>
+        public SuggestedPlanPreview? Suggestion { get; set; }
+    }
+
+    /// <summary>A new suggestion: kept with the draft, and its proposed name used until the tester writes one.</summary>
+    private void OnSuggestion(NewPlanDraft draft, SuggestedPlanPreview? suggestion)
+    {
+        draft.Suggestion = suggestion;
+        if (!draft.NameEdited && suggestion is not null) draft.Name = $"{suggestion.ProposedName} ({DateTime.Now:yyyy-MM-dd HH:mm})";
     }
 
     private NewPlanDraft? _new;
@@ -1512,12 +1536,21 @@
         try
         {
             var withSelection = draft.WithSelection && _selection.Count > 0 && _ws.Discovery is not null;
+            // «Foreslått testplan»: exactly the reviewed suggestion's included scenarios, from the discovery it was read from (the server checks them).
+            var suggested = draft.Method == NewPlanMethod.Suggested ? draft.Suggestion : null;
+            if (draft.Method == NewPlanMethod.Suggested && suggested is not { Included.Count: > 0 })
+            {
+                _createError = "Forslaget tar ikke med noen scenarioer. Velg et forhåndsvalg, eller ta med flere under «Ta også med».";
+                return;
+            }
             var (plan, error) = await api.CreateProjectAsync(new CreateProjectTestPlanRequest
             {
                 ProjectKey = key, ProjectName = _ws.ProjectName, PlanName = draft.Name.Trim(), CreationRequestId = draft.RequestId,
-                DiscoveryId = withSelection ? _ws.Discovery!.DiscoveryId : "", CandidateIds = withSelection ? [.. _selection] : [], AllowEmpty = !withSelection,
-                Structure = withSelection ? draft.Structure : null,
-                ScenarioOnly = withSelection && draft.ScenarioOnly,
+                DiscoveryId = suggested?.DiscoveryId ?? (withSelection ? _ws.Discovery!.DiscoveryId : ""),
+                CandidateIds = suggested is not null ? [.. suggested.Included.Select(i => i.CandidateId)] : withSelection ? [.. _selection] : [],
+                AllowEmpty = !withSelection && suggested is null,
+                Structure = withSelection || suggested is not null ? draft.Structure : null,
+                ScenarioOnly = (withSelection || suggested is not null) && draft.ScenarioOnly,
                 TemplateId = !withSelection && draft.Method == NewPlanMethod.FromTemplate ? draft.TemplateId : null,
             });
             // A failed save keeps the draft (same name, same request id: a retry never creates a second test plan).

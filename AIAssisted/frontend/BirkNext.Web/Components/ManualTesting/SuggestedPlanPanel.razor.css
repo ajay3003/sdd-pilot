@@ -1,0 +1,5 @@
+.sgp { display: flex; flex-direction: column; gap: .6rem; margin: .5rem 0; max-width: 60rem; }
+.sgp-presets, .sgp-options { display: flex; flex-direction: column; gap: .35rem; border: 0; padding: 0; margin: 0; }
+.sgp-criterion { display: block; }
+.sgp details summary { cursor: pointer; }
+.sgp ul { margin: .2rem 0 .5rem; padding-left: 1.1rem; }

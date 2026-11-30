@@ -33,9 +33,9 @@ public sealed record SaveTestPlanTemplateRequest(string Name, string? Descriptio
 [JsonConverter(typeof(JsonStringEnumConverter))]
 public enum TemplateAction { Archive, Restore, Duplicate }
 
-/// <summary>The three ways to start a test plan in «Ny testplan».</summary>
+/// <summary>The ways to start a test plan in «Ny testplan»; <c>Suggested</c> (2026-11-30): a preset selects scenarios (<see cref="BirkNext.TestPlanning.SuggestedTestPlans"/>).</summary>
 [JsonConverter(typeof(JsonStringEnumConverter))]
-public enum NewPlanMethod { FromTemplate, Empty, FromSelection }
+public enum NewPlanMethod { FromTemplate, Empty, FromSelection, Suggested }
 
 public static class TestPlanTemplateRules
 {

@@ -338,6 +338,18 @@ public sealed class TestPlanSuggestionsController(TestPlanSuggestionService serv
     [HttpGet("drafts/{id:guid}/variants")]
     public Task<ActionResult> Variants(Guid id, [FromQuery] string scenario, CancellationToken ct) => Run(async () => Ok(await service.VariantsAsync(id, scenario ?? "", ct)));
 
+    /// <summary>«Foreslått testplan» (2026-11-30): the presets of the project's complete current discovery and, for the chosen ones, every scenario
+    /// they reach — included or excluded with the reason. Read-only; nothing is created.</summary>
+    [HttpPost("project/suggest-plan")]
+    public Task<ActionResult> SuggestPlan([FromBody] SuggestPlanRequest request, [FromServices] TestScenarioDiscoveryService discovery, CancellationToken ct) => Run(async () =>
+    {
+        var key = TestScenarioDiscoveryService.Key(request.ProjectKey);
+        var population = await discovery.ProjectPopulationAsync(key, null, ct)
+            ?? throw new BirkNext.Api.Services.TestPlanning.TestPlanException(409, "discovery-missing", "Scenarioene for dette prosjektet er ikke lest ennå. Åpne Finn og forstå først.");
+        var decisions = TestScenarioDiscoveryEngine.DecisionsByIdentity(await service.MethodDecisionsAsync(key, ct));
+        return Ok(BirkNext.Api.Services.TestPlanning.SuggestedPlanBuilder.Preview(population, request, decisions, BirkNext.Api.Services.TestPlanning.TestPlanSuggestionService.MaxCases));
+    });
+
     /// <summary>Phase 2 / D3: the project's cases prepared from specialist-review findings (origin key → plan and case), read-only.</summary>
     [HttpGet("project/finding-origins")]
     public Task<ActionResult> FindingOrigins([FromQuery] string projectKey, CancellationToken ct) =>
