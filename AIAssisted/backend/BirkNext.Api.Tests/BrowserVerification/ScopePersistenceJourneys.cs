@@ -39,7 +39,7 @@ public sealed class ScopePersistenceJourneys(IsolatedBrowserHost host)
             async Task<string?> TechnicalScopeAsync()
             {
                 await page.GotoAsync($"{host.WebUrl}/technical-testing", new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 120000 });
-                await page.GetByTestId("ttd-kpi").Or(page.GetByTestId("ttd-no-discovery")).Or(page.GetByTestId("ttd-error")).First.WaitForAsync(new() { Timeout = 180000 });
+                await TechnicalDashboardDetails.WaitAsync(page, 180000);
                 await Assertions.Expect(page.GetByTestId("ttd-loading")).ToHaveCountAsync(0, new() { Timeout = 180000 });
                 return await page.GetByTestId("ttd").GetAttributeAsync("data-scope");
             }

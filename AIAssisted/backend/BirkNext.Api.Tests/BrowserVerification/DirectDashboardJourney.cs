@@ -53,7 +53,7 @@ public sealed partial class DirectDashboardJourney(IsolatedBrowserHost host)
 
             // 2. Teknisk testoversikt, still without Finn og forstå.
             await s.Page.GotoAsync($"{host.WebUrl}/technical-testing", new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 120000 });
-            await s.Page.GetByTestId("ttd-kpi").Or(s.Page.GetByTestId("ttd-error")).Or(s.Page.GetByTestId("ttd-no-discovery")).First.WaitForAsync(new() { Timeout = 300000 });
+            await TechnicalDashboardDetails.WaitAsync(s.Page, 300000);
             await Assertions.Expect(s.Page.GetByTestId("ttd-loading")).ToHaveCountAsync(0, new() { Timeout = 300000 });
             evidence["2-teknisk"] = await ReadTechnicalAsync(s);
             if (((TechRead)evidence["2-teknisk"]!).NoDiscovery is { } nd) problems.Add($"Teknisk testoversikt opened straight after the import says: {nd}");
@@ -151,7 +151,7 @@ public sealed partial class DirectDashboardJourney(IsolatedBrowserHost host)
                 await s.SelectModuleAsync("SkoleService");
                 await s.WaitForScopeSavedAsync();
                 await s.Page.GotoAsync($"{host.WebUrl}/technical-testing", new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 120000 });
-                await s.Page.GetByTestId("ttd-kpi").Or(s.Page.GetByTestId("ttd-error")).First.WaitForAsync(new() { Timeout = 300000 });
+                await TechnicalDashboardDetails.WaitAsync(s.Page, 300000);
                 await Assertions.Expect(s.Page.GetByTestId("ttd-loading")).ToHaveCountAsync(0, new() { Timeout = 300000 });
                 var module = await ReadTechnicalAsync(s);
                 evidence["5-teknisk-skoleservice"] = module;

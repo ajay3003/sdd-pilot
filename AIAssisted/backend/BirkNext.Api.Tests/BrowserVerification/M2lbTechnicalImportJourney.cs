@@ -136,7 +136,7 @@ public sealed partial class M2lbTechnicalImportJourney(IsolatedBrowserHost host)
             };
             clock.Restart();
             await s.Page.GotoAsync($"{host.WebUrl}/technical-testing", new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 120000 });
-            await s.Page.GetByTestId("ttd-kpi").Or(s.Page.GetByTestId("ttd-error")).Or(s.Page.GetByTestId("ttd-no-discovery")).First.WaitForAsync(new() { Timeout = 300000 });
+            await TechnicalDashboardDetails.WaitAsync(s.Page, 300000);
             await Assertions.Expect(s.Page.GetByTestId("ttd-loading")).ToHaveCountAsync(0, new() { Timeout = 300000 });
             var dashboardMs = clock.ElapsedMilliseconds;
             (await s.Page.GetByTestId("ttd-error").CountAsync()).Should().Be(0, "Teknisk testoversikt loads the real import");
