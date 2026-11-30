@@ -807,6 +807,10 @@ public sealed partial class TestPlanSuggestionService(AppDbContext db, SystemGui
         if (current.ProjectKey is not { } key) throw new TestPlanException(400, "not-a-project-plan", "Hand-written cases are added to project plans.");
         if (string.IsNullOrWhiteSpace(request.Title)) throw new TestPlanException(400, "title-required", "Give the test case a title.");
         var title = request.Title.Trim()[..Math.Min(request.Title.Trim().Length, 300)];
+        // Phase 2 / D3: a case prepared from a specialist-review finding keeps that finding as its origin. One case per finding and plan: the same
+        // finding prepared again returns the plan unchanged (idempotent, nothing written).
+        var origin = request.Origin is null ? null : ValidOrigin(request.Origin, actor);
+        if (origin is not null && current.Cases.Any(c => c.Origin?.Key == origin.Key)) return current;
 
         // Scenario-centric: a case is written under a scenario of this plan, duplicated from a case, or started from a variant the scenario's
         // evidence supports. The scenario must be one the plan holds; nothing is assigned to a scenario by guesswork.
@@ -865,8 +869,10 @@ public sealed partial class TestPlanSuggestionService(AppDbContext db, SystemGui
             : current.Suites.FirstOrDefault(s => s.Id == request.SuiteId) ?? throw new TestPlanException(400, "suite-unknown", "Testgruppen finnes ikke i testplanen.");
         if (request.TestLevel is { } level) { edits = (edits ?? new TestCaseEdits { Title = title }) with { TestLevel = level }; fields.Add($"Test level: {level}"); }
         if (request.ScenarioType is { } type) { edits = (edits ?? new TestCaseEdits { Title = title }) with { ScenarioType = type }; fields.Add($"Scenario type: {type}"); }
+        if (origin is not null) fields.Add($"Prepared from {TestCaseOrigin.ReviewLabel(origin.Review)} finding \"{origin.Title}\" (run {origin.RunId})");
         manual = manual with
         {
+            Origin = origin,
             ScenarioKey = scenarioKey,
             ScenarioTitle = scenarioKey is null ? null : parent?.Generated.Title ?? siblings.Select(s => s.ScenarioTitle).FirstOrDefault(t => t is not null),
             DuplicatedFrom = copy?.Source.ScenarioId,
@@ -883,6 +889,26 @@ public sealed partial class TestPlanSuggestionService(AppDbContext db, SystemGui
         return await WriteAsync(row, current with { Cases = [.. current.Cases, manual], Suites = suites, Revision = row.Revision + 1, UpdatedBy = actor, UpdatedAt = Now }, ct,
             copy is not null ? "Test case duplicated" : "Test case added");
     }
+
+    /// <summary>A finding origin as stored: a known review, a run and a finding key (bounded), stamped with who prepared it and when. Never trusted beyond that.</summary>
+    private TestCaseOrigin ValidOrigin(TestCaseOrigin origin, string actor)
+    {
+        static string? Cut(string? value, int max) => string.IsNullOrWhiteSpace(value) ? null : value.Trim()[..Math.Min(value.Trim().Length, max)];
+        if (!TestCaseOrigin.Reviews.Contains(origin.Review))
+            throw new TestPlanException(400, "origin-review-unknown", "A test case can be prepared from an API Quality Review, Frontend Quality Review or Integration Review finding.");
+        if (Cut(origin.RunId, 100) is not { } run || Cut(origin.FindingKey, 600) is not { } finding)
+            throw new TestPlanException(400, "origin-incomplete", "The finding's review run and key are required to prepare a test from it.");
+        return new TestCaseOrigin
+        {
+            Review = origin.Review, RunId = run, FindingKey = finding, Title = Cut(origin.Title, 300) ?? finding, Severity = Cut(origin.Severity, 40),
+            EnvironmentId = Cut(origin.EnvironmentId, 200), PreparedAt = Now, PreparedBy = actor,
+        };
+    }
+
+    /// <summary>Phase 2 / D3: every case of this project prepared from a finding, with its plan — the reviews link each finding back to its case.</summary>
+    public async Task<List<FindingOriginLink>> FindingOriginsAsync(string projectKey, CancellationToken ct) =>
+        [.. (await ProjectDraftsAsync(projectKey, ct)).SelectMany(p => p.Cases.Where(c => c.Origin is not null)
+            .Select(c => new FindingOriginLink(c.Origin!.Key, p.Id, p.PlanName, c.Source.ScenarioId, c.EffectiveTitle)))];
 
     /// <summary>The variants the evidence of a scenario of this plan supports (proposals; nothing is added).</summary>
     public async Task<List<TestCaseVariantProposal>> VariantsAsync(Guid id, string scenarioKey, CancellationToken ct)

@@ -516,7 +516,8 @@
                 }
                 else
                 {
-                    <FrontendQualityLogicalIssues Issues="visibleIssues" ImpactOf="issue => FrontendQualityPostRunPresentation.IssueImpact(report, issue)" />
+                    <FrontendQualityLogicalIssues Issues="visibleIssues" ImpactOf="issue => FrontendQualityPostRunPresentation.IssueImpact(report, issue)"
+                                              PrepareTests="true" StoredRunId="@_storedRunId?.ToString()" EnvironmentId="@_context?.ActiveProfile.Id" />
                 }
             </section>
 
@@ -1770,7 +1771,8 @@
         if (_context is not null && !orchestration.PreflightBlocked)
         {
             var (profileId, profileName) = (_context.ActiveProfile.Id, _context.ActiveProfile.Name);
-            await TechnicalReviewArchive.StoreAsync(ServiceProvider, key => TechnicalReviewArchive.FrontendQuality(key, profileId, profileName, completedReport));
+            var stored = await TechnicalReviewArchive.StoreAsync(ServiceProvider, key => TechnicalReviewArchive.FrontendQuality(key, profileId, profileName, completedReport));
+            _storedRunId = stored?.Id; // Phase 2 / D3: tests prepared from this run's issues link back to exactly this stored run
         }
         ClearFilters();
         ClearIssueFilters();
@@ -1778,6 +1780,7 @@
 
     private async Task BackToReview()
     {
+        _storedRunId = null;
         _report = null;
         _openedHistoryEntry = null;
         _tab = FrontendQualityResultTab.Summary;
@@ -1826,6 +1829,8 @@
     /// <summary>A review stored on the server (Technical Testing → Verify): opened read-only as a previous run, exactly as it completed.</summary>
     [SupplyParameterFromQuery(Name = "storedRun")] public Guid? StoredRunParam { get; set; }
     private string? _storedRunError;
+    /// <summary>The stored server run the shown report is (null for a browser-history run or before archiving): «Prepare test» needs it.</summary>
+    private Guid? _storedRunId;
     private FrontendQualityResultTab? _urlTab;
 
     protected override void OnParametersSet()
@@ -1948,11 +1953,13 @@
             catch (System.Text.Json.JsonException) { error = "The stored review could not be read."; }
         if (report is null) { _storedRunError = error ?? "The stored review was not found in this project."; return; }
         OpenHistoryRun(FrontendQualityReviewHistory.Entry(_context.ActiveProfile.Id, report));
+        _storedRunId = id;
     }
 
     /// <summary>Shows a stored run exactly as it completed. Nothing is recomputed against current settings.</summary>
     private void OpenHistoryRun(FrontendQualityReviewHistoryEntry entry)
     {
+        _storedRunId = null; // a browser-history run has no stored run of its own; OpenStoredRunAsync sets it after this
         _report = entry.Report;
         _openedHistoryEntry = entry;
         _tab = FrontendQualityResultTab.Summary;

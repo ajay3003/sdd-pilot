@@ -459,7 +459,9 @@ public sealed record CreateProjectTestPlanRequest
 /// <see cref="TestKind"/> = Manuell or Teknisk chosen when creating the case (2026-11-25); a duplicate keeps its source case's type unless one is given.</summary>
 public sealed record AddManualTestCaseRequest(int BaseRevision, string Title, string? Purpose, ScenarioCandidateType? Type,
     string? ScenarioKey = null, string? CopyFrom = null, string? Variant = null, ScenarioTestKind? TestKind = null,
-    string? SuiteId = null, ScenarioTestLevel? TestLevel = null, ScenarioRequirementType? ScenarioType = null);
+    string? SuiteId = null, ScenarioTestLevel? TestLevel = null, ScenarioRequirementType? ScenarioType = null,
+    // Phase 2 / D3: the specialist-review finding the case is prepared from (optional; the same finding again returns the existing case).
+    TestCaseOrigin? Origin = null);
 
 /// <summary>
 /// What changed in an application's scenarios with a new import (2026-11-23): the new import's discovery compared with the application's previous

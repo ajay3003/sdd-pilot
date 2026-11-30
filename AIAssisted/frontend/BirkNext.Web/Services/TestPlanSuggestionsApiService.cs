@@ -40,6 +40,9 @@ public interface ITestPlanSuggestionsApiService
     /// <summary>The project's plans, snapshots, Test Data options and its environment's Critical E2E flows (GET project).</summary>
     Task<(TestPlanWorkspace? Workspace, string? Error)> ProjectAsync(string projectKey, string? environmentId, CancellationToken ct = default) =>
         Task.FromResult<(TestPlanWorkspace?, string?)>((null, NotAvailable));
+    /// <summary>Phase 2 / D3: the project's cases prepared from specialist-review findings (origin key → plan and case).</summary>
+    Task<(List<FindingOriginLink>? Links, string? Error)> FindingOriginsAsync(string projectKey, CancellationToken ct = default) =>
+        Task.FromResult<(List<FindingOriginLink>?, string?)>((null, NotAvailable));
     /// <summary>Runs discovery for one project (POST discover). Explicit only.</summary>
     Task<(ScenarioDiscoveryResult? Result, string? Error)> DiscoverAsync(ScenarioDiscoveryRequest request, CancellationToken ct = default) =>
         Task.FromResult<(ScenarioDiscoveryResult?, string?)>((null, NotAvailable));
@@ -343,6 +346,9 @@ public sealed class TestPlanSuggestionsApiService(HttpClient http, LastDiscovery
 
     public Task<(ManualTestingOverview?, string?)> OverviewAsync(string projectKey, CancellationToken ct = default) =>
         Send<ManualTestingOverview>(() => http.GetAsync($"{Base}/project/overview?projectKey={Uri.EscapeDataString(projectKey)}", ct), ct);
+
+    public Task<(List<FindingOriginLink>?, string?)> FindingOriginsAsync(string projectKey, CancellationToken ct = default) =>
+        Send<List<FindingOriginLink>>(() => http.GetAsync($"{Base}/project/finding-origins?projectKey={Uri.EscapeDataString(projectKey)}", ct), ct);
 
     public Task<(UserStoryStatusView?, string?)> StoryStatusAsync(string projectKey, string? specificationPath, CancellationToken ct = default) =>
         Send<UserStoryStatusView>(() => http.GetAsync($"{Base}/project/story-status?projectKey={Uri.EscapeDataString(projectKey)}"

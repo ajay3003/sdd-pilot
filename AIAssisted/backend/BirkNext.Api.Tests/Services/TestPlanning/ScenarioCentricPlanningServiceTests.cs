@@ -189,6 +189,76 @@ public sealed class ScenarioCentricPlanningServiceTests : IAsyncLifetime, IDispo
         (await unknown.Should().ThrowAsync<TestPlanException>()).Which.Code.Should().Be("scenario-unknown");
     }
 
+    // ── Phase 2 / D3: a test prepared from a specialist-review finding ──────────────────────────────────────────────────────────────────────
+
+    private static TestCaseOrigin AqrFinding(string key = "AQR-AUTH-01|target-1|GET /api/children") => new()
+    {
+        Review = TestCaseOrigin.ApiQualityReview, RunId = "5f0c3b5e-1b0a-4a51-9c8a-2b4b0a6f9d11", FindingKey = key, Title = "Endpoint answers without authentication",
+        Severity = "High", EnvironmentId = "env-qa",
+    };
+
+    [Fact]
+    public async Task D3_a_case_prepared_from_a_finding_keeps_its_origin_is_not_run_and_the_same_finding_again_returns_the_existing_case()
+    {
+        await using var db = Context();
+        var (service, plan, _, _) = await PlanAsync(db);
+        var before = plan.Cases.Count;
+
+        plan = await service.AddManualCaseAsync(plan.Id, new AddManualTestCaseRequest(plan.Revision, "Verify GET /api/children requires authentication",
+            "Prepared from an API Quality Review finding", null, TestKind: ScenarioTestKind.Technical, Origin: AqrFinding()), "anna", default);
+
+        var prepared = plan.Cases.Single(c => c.Origin is not null);
+        plan.Cases.Should().HaveCount(before + 1);
+        prepared.Origin!.Review.Should().Be(TestCaseOrigin.ApiQualityReview);
+        prepared.Origin.FindingKey.Should().Be("AQR-AUTH-01|target-1|GET /api/children");
+        prepared.Origin.RunId.Should().Be("5f0c3b5e-1b0a-4a51-9c8a-2b4b0a6f9d11");
+        prepared.Origin.PreparedBy.Should().Be("anna", "who prepared it is the actor, never the client's claim");
+        prepared.Edits.TestKind.Should().Be(ScenarioTestKind.Technical);
+        prepared.EditHistory.SelectMany(e => e.Fields).Should().Contain(f => f.StartsWith("Prepared from API Quality Review finding", StringComparison.Ordinal));
+        (await service.OverviewAsync(plan.ProjectKey!, default)).Cases.Single(c => c.Title == prepared.EffectiveTitle).Execution
+            .Should().BeNull("a prepared case is not run — never passed because its finding exists");
+
+        var revision = plan.Revision;
+        var again = await service.AddManualCaseAsync(plan.Id, new AddManualTestCaseRequest(plan.Revision, "Another title", null, null, Origin: AqrFinding()), "bjorn", default);
+        again.Revision.Should().Be(revision, "the same finding prepared again changes nothing");
+        again.Cases.Count(c => c.Origin is not null).Should().Be(1);
+
+        var other = await service.AddManualCaseAsync(plan.Id, new AddManualTestCaseRequest(plan.Revision, "Second finding", null, null, Origin: AqrFinding("AQR-CORS-02|target-1|GET /api/x")), "anna", default);
+        other.Cases.Count(c => c.Origin is not null).Should().Be(2, "a different finding is a different case");
+    }
+
+    [Fact]
+    public async Task D3_the_origin_survives_a_persons_save_and_a_reload_and_lists_as_a_finding_link()
+    {
+        await using var db = Context();
+        var (service, plan, _, _) = await PlanAsync(db);
+        plan = await service.AddManualCaseAsync(plan.Id, new AddManualTestCaseRequest(plan.Revision, "From a finding", null, null, Origin: AqrFinding()), "anna", default);
+        var id = plan.Cases.Single(c => c.Origin is not null).Source.ScenarioId;
+
+        plan = await service.SaveAsync(plan.Id, Human(plan, (c, part) => c.Source.ScenarioId == id ? part with { Edits = part.Edits with { Steps = ["Call without a token"] } } : part), "anna", default);
+
+        await using var fresh = Context();
+        var reread = await Service(fresh).DraftAsync(plan.Id, default);
+        reread.Cases.Single(c => c.Source.ScenarioId == id).Origin!.Key.Should().Be(AqrFinding().Key, "the origin is server-owned and kept on every save");
+        var links = await Service(fresh).FindingOriginsAsync(plan.ProjectKey!, default);
+        links.Should().ContainSingle().Which.Should().Be(new FindingOriginLink(AqrFinding().Key, plan.Id, plan.PlanName, id, reread.Cases.Single(c => c.Source.ScenarioId == id).EffectiveTitle));
+    }
+
+    [Fact]
+    public async Task D3_an_unknown_review_or_an_incomplete_finding_is_refused_and_a_case_without_origin_stores_no_origin()
+    {
+        await using var db = Context();
+        var (service, plan, _, _) = await PlanAsync(db);
+        var unknown = () => service.AddManualCaseAsync(plan.Id, new AddManualTestCaseRequest(plan.Revision, "x", null, null, Origin: AqrFinding() with { Review = "security-review" }), "anna", default);
+        (await unknown.Should().ThrowAsync<TestPlanException>()).Which.Code.Should().Be("origin-review-unknown");
+        var incomplete = () => service.AddManualCaseAsync(plan.Id, new AddManualTestCaseRequest(plan.Revision, "x", null, null, Origin: AqrFinding() with { FindingKey = " " }), "anna", default);
+        (await incomplete.Should().ThrowAsync<TestPlanException>()).Which.Code.Should().Be("origin-incomplete");
+
+        plan = await service.AddManualCaseAsync(plan.Id, new AddManualTestCaseRequest(plan.Revision, "Hand-written", null, null), "anna", default);
+        System.Text.Json.JsonSerializer.Serialize(plan.Cases.Single(c => c.Source.Kind == ScenarioSourceKind.Manual), TestPlanSuggestionEngine.Json)
+            .Should().NotContain("\"origin\"", "a case without origin stores nothing new, so existing plans keep their fingerprint");
+    }
+
     [Fact]
     public async Task Editing_one_case_never_changes_its_siblings_and_each_save_is_a_revision()
     {

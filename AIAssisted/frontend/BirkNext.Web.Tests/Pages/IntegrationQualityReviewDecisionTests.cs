@@ -45,6 +45,37 @@ public sealed class IntegrationQualityReviewDecisionTests : BunitContext
         CanRun = canRun, EnabledIntegrations = canRun ? 3 : 0, ConfiguredIntegrations = canRun ? 3 : 0, Headline = canRun ? "Can run with limitations" : "Cannot run", Domains = [.. domains],
     };
 
+    // ── Phase 2 / P1-04: «?run=» opens exactly that run (a test case prepared from one of its findings links here) ──────────────────────────────
+
+    private IRenderedComponent<IntegrationQualityReview> RenderAt(string url)
+    {
+        Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>().NavigateTo(url);
+        return Render<IntegrationQualityReview>();
+    }
+
+    [Fact]
+    public void P1_04_a_linked_run_of_the_active_environment_opens_that_run()
+    {
+        var runId = Guid.NewGuid();
+        _api.Result = M2lbFixture.Result() with { RunId = runId, EnvironmentId = "dev", EnvironmentName = "Dev" };
+        var cut = RenderAt($"integration-quality-review?run={runId}");
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=iqr-result]").Should().ContainSingle());
+        cut.FindAll("[data-testid=iqr-linked-run-problem]").Should().BeEmpty();
+    }
+
+    [Fact]
+    public void P1_04_a_linked_run_of_another_environment_or_a_missing_run_is_said_so_never_replaced()
+    {
+        _api.Result = M2lbFixture.Result() with { RunId = Guid.NewGuid(), EnvironmentId = "prod", EnvironmentName = "Prod" };
+        var other = RenderAt($"integration-quality-review?run={Guid.NewGuid()}");
+        other.WaitForAssertion(() => other.Find("[data-testid=iqr-linked-run-problem]").TextContent.Should().Contain("belongs to another Target Environment (Prod)"));
+        other.FindAll("[data-testid=iqr-result]").Should().BeEmpty("another environment's run is never shown in this one");
+
+        _api.Result = null;
+        var missing = RenderAt($"integration-quality-review?run={Guid.NewGuid()}");
+        missing.WaitForAssertion(() => missing.Find("[data-testid=iqr-linked-run-problem]").TextContent.Should().Contain("no longer exists"));
+    }
+
     [Fact]
     public void A_configured_integration_with_static_evidence_only_is_ready_for_static_review_with_runtime_unavailable()
     {

@@ -338,6 +338,11 @@ public sealed class TestPlanSuggestionsController(TestPlanSuggestionService serv
     [HttpGet("drafts/{id:guid}/variants")]
     public Task<ActionResult> Variants(Guid id, [FromQuery] string scenario, CancellationToken ct) => Run(async () => Ok(await service.VariantsAsync(id, scenario ?? "", ct)));
 
+    /// <summary>Phase 2 / D3: the project's cases prepared from specialist-review findings (origin key → plan and case), read-only.</summary>
+    [HttpGet("project/finding-origins")]
+    public Task<ActionResult> FindingOrigins([FromQuery] string projectKey, CancellationToken ct) =>
+        Run(async () => Ok(await service.FindingOriginsAsync(projectKey, ct)));
+
     /// <summary>Testoversikt (2026-11-25): the project's saved test work and its specifications' scenarios, read-only (no discovery, no write).</summary>
     [HttpGet("project/overview")]
     public Task<ActionResult> Overview([FromQuery] string projectKey, [FromServices] BirkNext.Api.Services.TestPlanning.UserStoryStatusService stories, CancellationToken ct) => Run(async () =>

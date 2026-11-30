@@ -66,6 +66,14 @@
                         <p class="fqr-issue-manual" data-testid="fqr-issue-manual">Automated evidence cannot settle this; a person has to verify it.</p>
                     }
 
+                    @if (PrepareTests && !Compact)
+                    {
+                        @* Phase 2 / D3: a (by default manual) test case from this logical issue, keeping the issue and stored run as its origin. *@
+                        <BirkNext.Web.Components.PrepareTestFromFinding Review="@BirkNext.TestPlanning.TestCaseOrigin.FrontendQualityReview" RunId="@StoredRunId"
+                            FindingKey="@issue.LogicalId" FindingTitle="@issue.CanonicalTitle" Severity="@issue.PrimarySeverity.ToString()" EnvironmentId="@EnvironmentId"
+                            Purpose="@issue.Recommendation" DefaultKind="BirkNext.TestPlanning.ScenarioTestKind.Manual" />
+                    }
+
                     @if (Compact)
                     {
                         @* Top of the page: summary and action only. Pages, provenance and observations open on request and are
@@ -157,6 +165,10 @@
     [Parameter, EditorRequired] public IReadOnlyList<FrontendQualityLogicalIssue> Issues { get; set; } = [];
     /// <summary>Summary cards with one details toggle — the Key logical issues surface. The full list keeps every disclosure.</summary>
     [Parameter] public bool Compact { get; set; }
+    /// <summary>Phase 2 / D3: offer «Prepare test» per issue (the Issues tab). Needs <see cref="StoredRunId"/> to prepare; without it the issue says so.</summary>
+    [Parameter] public bool PrepareTests { get; set; }
+    [Parameter] public string? StoredRunId { get; set; }
+    [Parameter] public string? EnvironmentId { get; set; }
     /// <summary>The release impact of each actionable issue, from the stored report's blockers. Omitted: no impact is shown.</summary>
     [Parameter] public Func<FrontendQualityLogicalIssue, FrontendQualityReleaseImpact>? ImpactOf { get; set; }
 

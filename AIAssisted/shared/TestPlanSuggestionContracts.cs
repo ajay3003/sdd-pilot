@@ -305,6 +305,9 @@ public sealed record TestCaseDraft
     /// <summary>The test-design proposal (variant key) this case was added from (2026-11-24): the proposal is not offered again even after the
     /// case's title is edited. Null for other cases.</summary>
     public string? FromVariant { get; init; }
+    /// <summary>Phase 2 / D3 (2026-11-30): the specialist-review finding this case was prepared from (explicitly, by a person), or null. Server-owned
+    /// and kept on every save; null is omitted from the stored JSON, so plans without it keep their fingerprint.</summary>
+    public TestCaseOrigin? Origin { get; init; }
     /// <summary>Translations of the case by language code ("nb" = Norwegian bokmål, …), machine-translated and/or written by a person. The
     /// original stays authoritative and unchanged.</summary>
     public Dictionary<string, TestCaseTranslation>? Translations { get; init; }
@@ -1047,3 +1050,41 @@ public sealed record PlannedScenario
     public string AddedBy { get; init; } = "";
     public DateTimeOffset AddedAt { get; init; }
 }
+
+/// <summary>
+/// Phase 2 / D3 (docs/birknext-phase2-cross-module-decisions-2026-11-30.md): the finding of a specialist review a test case was prepared from — which
+/// review, which stored run, the finding's stable key there, and what it said when the case was prepared. A reference, never a result: the case starts
+/// «not run» like any other, and the finding keeps its own state in its review.
+/// </summary>
+public sealed record TestCaseOrigin
+{
+    public const string ApiQualityReview = "api-quality-review";
+    public const string FrontendQualityReview = "frontend-quality-review";
+    public const string IntegrationReview = "integration-review";
+    public static readonly IReadOnlyList<string> Reviews = [ApiQualityReview, FrontendQualityReview, IntegrationReview];
+
+    public string Review { get; init; } = "";
+    /// <summary>The stored run the finding was read from (AQR / FQR stored run id, IQR run id).</summary>
+    public string RunId { get; init; } = "";
+    /// <summary>The finding's stable key in its review (AQR TechnicalFindingRules.Key, FQR logical issue id, IQR finding key).</summary>
+    public string FindingKey { get; init; } = "";
+    public string Title { get; init; } = "";
+    public string? Severity { get; init; }
+    public string? EnvironmentId { get; init; }
+    public DateTimeOffset PreparedAt { get; init; }
+    public string? PreparedBy { get; init; }
+
+    /// <summary>One case per finding and plan: the same finding prepared again returns the existing case.</summary>
+    public string Key => $"{Review}|{FindingKey}";
+
+    public static string ReviewLabel(string review) => review switch
+    {
+        ApiQualityReview => "API Quality Review",
+        FrontendQualityReview => "Frontend Quality Review",
+        IntegrationReview => "Integration Review",
+        _ => review,
+    };
+}
+
+/// <summary>A case prepared from a finding, where it is (for the review's link back to its case).</summary>
+public sealed record FindingOriginLink(string OriginKey, Guid DraftId, string PlanName, string CaseId, string CaseTitle);

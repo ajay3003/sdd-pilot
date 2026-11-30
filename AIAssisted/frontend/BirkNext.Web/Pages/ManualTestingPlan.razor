@@ -455,6 +455,14 @@
                             {
                                 <p class="mtp-source-banner" data-testid="mtp-case-source-reason">@reason</p>
                             }
+                            @if (current.Origin is { } origin)
+                            {
+                                @* Phase 2 / D3 + P1-04: the finding this case was prepared from, opened in exactly its review run. *@
+                                <p class="mtp-origin" data-testid="mtp-case-origin" data-review="@origin.Review">Forberedt fra et funn i @BirkNext.TestPlanning.TestCaseOrigin.ReviewLabel(origin.Review):
+                                    «@origin.Title»@(origin.Severity is { Length: > 0 } sev ? $" (alvorlighet {sev})" : "") ·
+                                    <a href="@BirkNext.Web.Services.FindingTestPreparation.OriginHref(origin)" data-testid="mtp-case-origin-open">Åpne funnet</a>.
+                                    Testtilfellet har sitt eget resultat; funnet beholder sin status i gjennomgangen.</p>
+                            }
                             @if (current.HasUnresolvedConflict && current.Generated.Conflicts is { Count: > 0 } conflicts)
                             {
                                 <div class="mtp-conflict" data-testid="mtp-conflict">
