@@ -128,6 +128,10 @@
                 }
                 @if (report.Limitations.Count > 0) { <h3>What is not known</h3><ul>@foreach (var item in report.Limitations) { <li>@item</li> }</ul> }
                 <p class="unified-impact-muted">Source and traceability relationships do not verify deployed behavior, test execution, or a failure.</p>
+                @* Phase 2 / D2: say which relationship model this report uses (the saved trace links), and that release test design reads another one. *@
+                <p class="unified-impact-muted" data-testid="impact-model-basis"><strong>Basis:</strong> saved trace links (the link model Impact Analysis uses).
+                    Requirement test design and <a href="correlation-review">Relationship Review</a> use the reviewed canonical relationships instead. The two are kept
+                    separately and can differ: a link here is not a reviewed relationship.</p>
             </section>
         }
 

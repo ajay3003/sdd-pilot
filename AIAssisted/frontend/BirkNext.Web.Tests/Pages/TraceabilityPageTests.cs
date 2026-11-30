@@ -58,4 +58,13 @@ public sealed class TraceabilityPageTests : BunitContext
         cut.Markup.Should().Contain("Shared SDD evidence graph");
         cut.FindAll("button").Should().BeEmpty();
     }
+
+    [Fact]
+    public void D2_the_page_says_its_matrix_and_its_reviewed_coverage_read_different_models()
+    {
+        var cut = Render<Traceability>();
+        var note = cut.Find("[data-testid=trc-model-note]");
+        note.TextContent.Should().Contain("reviewed canonical relationships").And.Contain("can differ");
+        note.QuerySelector("a")!.GetAttribute("href").Should().Be("correlation-review");
+    }
 }

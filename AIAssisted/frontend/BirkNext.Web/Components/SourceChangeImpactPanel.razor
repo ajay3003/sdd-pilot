@@ -137,7 +137,7 @@
             @if (report.RecommendedTests.Count == 0) { <p>No linked tests found. No tests have been inferred.</p> }
             else
             {
-                <p class="sci-muted" data-testid="sci-tests-basis">From saved code and traceability links. These links carry no review or freshness state, and no test was executed: each entry is a test to review, not a confirmed functional impact.</p>
+                <p class="sci-muted" data-testid="sci-tests-basis">From saved code and traceability links (not the reviewed relationships of <a href="correlation-review">Relationship Review</a>; the two can differ). These links carry no review or freshness state, and no test was executed: each entry is a test to review, not a confirmed functional impact.</p>
                 <ul>@foreach (var test in report.RecommendedTests)
                 {
                     <li data-testid="sci-test" data-level="@test.EvidenceLevel"><strong>@test.Title</strong> <span>(@test.TestKind)</span>

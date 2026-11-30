@@ -74,6 +74,18 @@
 
 **Why:** the audit found different units, but no double counting. Labelling is the safe step. A stored cross-module identity would need a migration and an alias policy.
 
+**Result (2026-11-30): verified, no change needed.** Every E2E counter already names its unit.
+
+| Counter | Where | Unit named |
+|---|---|---|
+| Testoversikt E2E figures | `TechnicalTestingDashboard.cs:200-206` | «Logiske E2E-flyter» (flows by `E2EFlows.KeyOf`), «Bekreftede E2E-scenarioer», «E2E-kandidater (scenarioer)», «E2E-testtilfeller» |
+| Teknisk testoversikt | `TechnicalTestingDashboard.cs:149-151` | «Logiske tekniske E2E-flyter», «… E2E-scenarioer» |
+| Manual Testing KPI tile | `ManualTestingOverviewPresentation.TileMeaning` | Documented E2E tests only; it says explicitly that suggested E2E scenarios from other sources are not counted |
+| Critical E2E | its own page | «critical flows», its own definitions and the release-gate authority |
+| Owner overview (D1) | Dashboard | «enabled flows, latest run each» |
+
+No two of these are added together anywhere.
+
 ## D5 – Defects: external reference, one lifecycle per owner
 
 **Decision:**
@@ -83,6 +95,17 @@
 - No local shared defect entity is created.
 
 **Why:** the store and the status lifecycle already exist for AQR. Reusing them gives FQR and IQR findings follow-up and an external reference without a new table.
+
+**Revised during implementation (2026-11-30):** finding-level follow-up for FQR and IQR is **not** added. The path to a defect goes through D3 instead.
+
+- **FQR:** the logical-issue key is computed in the browser (`FrontendQualityLogicalIssueGrouper`). The server cannot check that a key it would track exists in the stored run, so tracking it would trust the client. That breaks the rule that the server validates every write.
+- **IQR:** runs have no project (`integration_review_runs` has no `ProjectKey`). A project-scoped follow-up would first need a policy for linking a run to a project.
+- **What FQR and IQR findings get instead:** the finding is prepared as a test case (D3). Its execution records the defect:
+  - `DefectReference` on technical results;
+  - manual run defects with `ExternalReference` and an Open / Ready for retest / Closed lifecycle.
+  
+  Every step of that path is server-validated.
+- **AQR:** keeps its existing finding-level follow-up.
 
 ## Not done in Phase 2, with reason
 
