@@ -87,4 +87,29 @@ public sealed class E2EFollowUpDecisionTests
         app.Select(c => (c.CapabilityId == D.SystemGuide || c.CapabilityId == D.IntegrationJourneys) && TestWorkClassifier.Classify(c).E2E.IsE2E).Should().OnlyContain(ok => ok);
         population.Where(c => c.CapabilityId == D.Specification).Should().OnlyContain(c => PlanStructure.ModuleGroupOf(c) == PlanStructure.ModuleOf(c), "a module's scenario keeps its module");
     }
+
+    /// <summary>OpenSpec (feature/openspec-isolated-route): «openspec/specs/&lt;capability&gt;/spec.md» is the project's specification root, not a module
+    /// named «openspec» — so its scenarios are project level, and PD-3 never proposes Teknisk for them just because no UI page lies in «openspec/».
+    /// A module's own OpenSpec root («svc/openspec/specs/…») belongs to that module.</summary>
+    [Fact]
+    public void OpenSpec_paths_are_project_level_at_the_root_and_module_level_under_a_module()
+    {
+        DiscoveredScenario Spec(string file) => new()
+        {
+            CandidateId = file, CapabilityId = D.Specification, CanonicalKey = "scenario:|" + file, Title = "x",
+            Evidence = [new("specification", file + "#os:scenario:1")],
+        };
+        var root = Spec("openspec/specs/auth/spec.md");
+        var nested = Spec("Frontend/openspec/specs/search/spec.md");
+        var spec = Spec("SkoleService/specs/001-skoleservice/spec.md");
+        PlanStructure.ModuleOf(root).Should().Be("Prosjektnivå");
+        PlanStructure.SpecificationModule("openspec/specs/auth/spec.md").Should().BeNull();
+        D.SpecModule(root).Should().BeNull();
+        PlanStructure.ModuleOf(nested).Should().Be("Frontend");
+        PlanStructure.ModuleOf(spec).Should().Be("SkoleService");
+        var marked = D.MarkModulesWithoutUi([root, nested, spec], [WithFrontendUi()]);
+        marked.Single(c => c.CandidateId == root.CandidateId).ModuleWithoutUi.Should().BeNull("the project level is not a module without UI");
+        marked.Single(c => c.CandidateId == nested.CandidateId).ModuleWithoutUi.Should().BeNull("Frontend has pages");
+        marked.Single(c => c.CandidateId == spec.CandidateId).ModuleWithoutUi.Should().BeTrue();
+    }
 }
