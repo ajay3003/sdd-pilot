@@ -2,6 +2,7 @@ using BirkNext.CriticalE2E;
 using BirkNext.Integrations;
 using BirkNext.TestPlanning;
 using FluentAssertions;
+using BirkNext.Api.Tests.TestInfrastructure;
 using Xunit;
 using D = BirkNext.Api.Services.TestPlanning.TestScenarioDiscoveryEngine;
 
@@ -30,7 +31,7 @@ public sealed class E2EFollowUpDecisionTests
         },
     };
 
-    [Fact]
+    [M2lbArchiveFact]
     public void PD1_a_test_pack_journey_names_the_systems_its_steps_run_through_and_the_filter_finds_it_from_any_of_them()
     {
         var population = M2lb.Value;
@@ -53,7 +54,7 @@ public sealed class E2EFollowUpDecisionTests
         D.FinishCandidate(first with { ParticipatingSystems = null }, "m2lb").Fingerprint.Should().Be(D.FinishCandidate(first, "m2lb").Fingerprint);
     }
 
-    [Fact]
+    [M2lbArchiveFact]
     public void PD3_specifications_of_modules_without_UI_pages_are_proposed_Teknisk_and_a_persons_choice_still_decides()
     {
         var population = D.MarkModulesWithoutUi(M2lb.Value, [WithFrontendUi()]);
@@ -78,7 +79,7 @@ public sealed class E2EFollowUpDecisionTests
         D.FinishCandidate(adapter with { ModuleWithoutUi = null }, "m2lb").Fingerprint.Should().Be(D.FinishCandidate(adapter, "m2lb").Fingerprint);
     }
 
-    [Fact]
+    [M2lbArchiveFact]
     public void PD7_cross_module_flows_are_grouped_at_application_level_and_nothing_else_is()
     {
         var population = M2lb.Value;
