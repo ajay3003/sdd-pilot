@@ -9,6 +9,7 @@ using BirkNext.Api.Tests.Services.IntegrationJourneys;
 using BirkNext.SystemUnderstanding;
 using BirkNext.TestPlanning;
 using FluentAssertions;
+using BirkNext.Api.Tests.TestInfrastructure;
 using Xunit;
 using D = BirkNext.Api.Services.TestPlanning.TestScenarioDiscoveryEngine;
 
@@ -24,19 +25,8 @@ public sealed class E2EOwnershipMeasurementTests
 {
     private const string Project = "m2lb";
 
-    private static string Archive([System.Runtime.CompilerServices.CallerFilePath] string here = "")
-    {
-        // The test output may live outside the repository (--artifacts-path): search from this source file as well.
-        foreach (var start in new[] { AppContext.BaseDirectory, Path.GetDirectoryName(here) ?? "" })
-        for (var dir = new DirectoryInfo(start); dir is not null; dir = dir.Parent)
-        {
-            var candidate = Path.Combine(dir.FullName, "testdata", "M2LB.zip");
-            if (File.Exists(candidate)) return candidate;
-            candidate = Path.Combine(dir.FullName, "AIAssisted", "testdata", "M2LB.zip");
-            if (File.Exists(candidate)) return candidate;
-        }
-        throw new FileNotFoundException("AIAssisted/testdata/M2LB.zip was not found above the test output directory.");
-    }
+    /// <summary>The real archive (see M2lbArchive: the real-archive folder, else the repository's git-ignored testdata).</summary>
+    private static string Archive() => M2lbArchive.Path() ?? throw new FileNotFoundException("M2LB.zip is not available; the test should have been skipped.");
 
     /// <summary>Every module specification of the archive as a complete discovery reads it (several files, no selection: the scope is the path).</summary>
     internal static List<(string Path, string Module, DiscoveredScenario Scenario)> Specifications()
@@ -69,7 +59,7 @@ public sealed class E2EOwnershipMeasurementTests
     internal static List<DiscoveredScenario> Population(List<(string Path, string Module, DiscoveredScenario Scenario)> specs) =>
         D.Finalize(Project, "snapshot", [.. specs.Select(s => s.Scenario), .. D.FromGuide(Project, Guide(), new HashSet<string> { "m2lb" }), .. D.FromPackJourneys(Project, Pack())], [], []);
 
-    [Fact]
+    [M2lbArchiveFact]
     public void Every_M2LB_specification_scenario_keeps_the_module_its_specification_lies_in_wherever_the_module_is_read()
     {
         var specs = Specifications();
@@ -87,7 +77,7 @@ public sealed class E2EOwnershipMeasurementTests
         population.Select(c => PlanStructure.FactsOf(c.CandidateId, c).Module).Should().NotContain("Prosjektnivå", "M2LB has no specification at the repository root");
     }
 
-    [Fact]
+    [M2lbArchiveFact]
     public void Cross_service_journeys_have_no_owning_module_and_are_never_placed_at_project_level()
     {
         var population = Population(Specifications());
@@ -105,7 +95,7 @@ public sealed class E2EOwnershipMeasurementTests
         E2EFlows.Count(pack).Should().BeLessThan(pack.Count);
     }
 
-    [Fact]
+    [M2lbArchiveFact]
     public void Writes_the_measured_inventory_when_asked()
     {
         var specs = Specifications();

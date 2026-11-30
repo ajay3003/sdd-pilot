@@ -1,6 +1,7 @@
 using BirkNext.Api.Services.TestPlanning;
 using BirkNext.TestPlanning;
 using FluentAssertions;
+using BirkNext.Api.Tests.TestInfrastructure;
 using Xunit;
 
 namespace BirkNext.Api.Tests.Services.TestPlanning;
@@ -24,7 +25,7 @@ public sealed class SuggestedTestPlanTests
     private static HashSet<string> OwnedBy(List<DiscoveredScenario> population, string module) =>
         [.. population.Where(c => c.CapabilityId == "specification" && c.Evidence.Any(e => e.Reference.StartsWith(module + "/specs/", StringComparison.Ordinal))).Select(c => c.CandidateId)];
 
-    [Fact]
+    [M2lbArchiveFact]
     public void The_catalog_offers_each_module_the_test_pack_and_the_guide_with_the_scenarios_their_sources_hold()
     {
         var (specs, population) = M2lb.Value;
@@ -39,7 +40,7 @@ public sealed class SuggestedTestPlanTests
         catalog.Should().OnlyContain(p => p.Criterion.Length > 0, "every preset says what it selects");
     }
 
-    [Fact]
+    [M2lbArchiveFact]
     public void A_module_preset_takes_its_acceptance_scenarios_and_leaves_requirements_without_a_scenario_out_with_the_reason()
     {
         var (_, population) = M2lb.Value;
@@ -57,7 +58,7 @@ public sealed class SuggestedTestPlanTests
         all.Included.Where(i => byId[i.CandidateId].CanonicalKey.StartsWith("requirement:")).Should().OnlyContain(i => i.Flags.Contains(SuggestedPlanFlag.RequirementOnly));
     }
 
-    [Fact]
+    [M2lbArchiveFact]
     public void A_Skolenaervaer_suggestion_keeps_candidates_as_candidates_marks_what_cannot_be_assessed_and_never_lists_a_scenario_twice()
     {
         var (_, population) = M2lb.Value;
@@ -85,7 +86,7 @@ public sealed class SuggestedTestPlanTests
         withoutCandidates.Excluded.Should().Contain(i => i.Excluded == SuggestedPlanExclusion.E2ECandidate);
     }
 
-    [Fact]
+    [M2lbArchiveFact]
     public void The_testers_Technical_choice_decides_and_the_plan_limit_is_honoured_with_a_reason()
     {
         var (_, population) = M2lb.Value;
@@ -103,7 +104,7 @@ public sealed class SuggestedTestPlanTests
         limited.Excluded.Count(i => i.Excluded == SuggestedPlanExclusion.OverLimit).Should().Be(first.Count - 3);
     }
 
-    [Fact]
+    [M2lbArchiveFact]
     public void The_preview_refuses_a_historical_inspection_and_says_when_a_preset_no_longer_exists()
     {
         var (_, population) = M2lb.Value;
