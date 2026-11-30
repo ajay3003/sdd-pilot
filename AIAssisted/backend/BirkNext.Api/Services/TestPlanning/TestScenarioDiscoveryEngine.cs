@@ -148,6 +148,7 @@ public static class TestScenarioDiscoveryEngine
             list.Any(c => c.Story is null), list.Any(c => string.IsNullOrEmpty(c.Story?.Priority)))
         {
             Modules = [.. list.Select(ScenarioSearchFilter.ModuleOf).OfType<string>().Distinct(StringComparer.Ordinal).Order(StringComparer.CurrentCultureIgnoreCase)],
+            Systems = [.. list.SelectMany(c => c.ParticipatingSystems ?? []).Distinct(StringComparer.Ordinal).Order(StringComparer.CurrentCultureIgnoreCase)],
         };
     }
 
@@ -437,6 +438,7 @@ public static class TestScenarioDiscoveryEngine
                         string.Join(" · ", new[] { e.SourceLabel, e.Class.ToString(), e.Symbol, e.TestId, e.Note }.Where(x => !string.IsNullOrWhiteSpace(x))))),
                     .. s.SourceIdentity is { Length: > 0 } derived ? new[] { new CandidateEvidenceRef(ScenarioConsolidation.DerivedFrom, derived) } : []],
                 CanonicalKey = $"guide:{revision.GuideKey}/{s.Id}",
+                ParticipatingSystems = components.Count > 1 ? [.. components.Select(id => guide.Components.FirstOrDefault(c => c.Id == id)?.Name ?? id)] : null,
                 // A scenario generated from a discovered one names it: consolidation merges the two (the guide adds its review), never offering both.
                 ScopeKeys = ["Scenario:" + BirkNext.Interpretation.CanonicalKeys.EntityKey(BirkNext.Interpretation.CanonicalEntityType.Scenario,
                     BirkNext.Interpretation.CorrelationRules.GuideScenarioIdentity(revision.GuideKey, s.Id))],
@@ -630,7 +632,7 @@ public static class TestScenarioDiscoveryEngine
                 new("message", "Message", null), new("processing", "Expected processing", null),
             ],
             Evidence = [new("journey", id, $"Declared by {j.DeclaredBy}, revision {j.Revision}")],
-            CanonicalKey = "journey:" + id, ScopeKeys = ["Journey:" + id], Engine = "Declared integration journeys",
+            CanonicalKey = "journey:" + id, ScopeKeys = ["Journey:" + id], Engine = "Declared integration journeys", ParticipatingSystems = [.. j.Components.Distinct(StringComparer.Ordinal)],
             OpenQuestions = ["The declared journey names components only: describe the trigger, the message and the expected processing."],
         }, projectKey);
     })];
@@ -661,6 +663,7 @@ public static class TestScenarioDiscoveryEngine
             ],
             Evidence = [new("journey", id, packName)],
             CanonicalKey = "journey:" + id, Engine = $"Test pack {pack.PackId} {pack.PackVersion}",
+            ParticipatingSystems = JourneySystems(j),
             Gaps = gaps,
             OpenQuestions = [.. gaps.Where(g => g.Kind != EvidenceGapKind.AssociationNeedsReview).Select(g => $"{EvidenceGaps.Label(g.Kind)}: {g.Question}")],
             SourcesChecked = [new($"Test pack {packName}", true, s.Gaps is { Count: > 0 } || s.ExpectedOutcome is not null
@@ -668,6 +671,14 @@ public static class TestScenarioDiscoveryEngine
                 : "Scenario and steps; the pack states no separate outcome")],
         }, projectKey);
     }))];
+
+    /// <summary>PD-1: the systems a pack journey's steps name, in step order (from, to, else the step owner), each once.</summary>
+    internal static List<string>? JourneySystems(IntegrationJourneyDefinition j)
+    {
+        var list = j.Steps.SelectMany(x => new[] { x.FromComponent ?? x.Owner, x.ToComponent ?? x.Owner }).Where(n => !string.IsNullOrWhiteSpace(n)).Select(n => n!.Trim())
+            .Distinct(StringComparer.Ordinal).ToList();
+        return list.Count > 1 ? list : null;
+    }
 
     /// <summary>The pack's classified open points; a pack that only gives a free-text reason keeps it as one unclassified point (never guessed).</summary>
     internal static List<EvidenceGap> PackGaps(JourneyScenarioDescriptor s, string packName)
@@ -863,6 +874,20 @@ public static class TestScenarioDiscoveryEngine
     }
 
     private static string Norm(string requirementId) => requirementId.Trim().ToUpperInvariant();
+
+    /// <summary>
+    /// PD-3 (2026-11-30): a specification scenario of a module that has no page of its own in the analysed UI source — a backend worker, adapter or
+    /// service — is marked, so the rules propose Teknisk for it (a person's choice still decides). Framework pages and developer/demo tools do not count
+    /// as a UI. Without any UI analysis nothing is marked (unknown is never read as «no UI»).
+    /// </summary>
+    public static List<DiscoveredScenario> MarkModulesWithoutUi(List<DiscoveredScenario> candidates, IEnumerable<IqrSourceSnapshot> snapshots)
+    {
+        var surfaces = snapshots.Select(s => s.UiSurface).OfType<SourceUiSurface>().ToList();
+        if (surfaces.Count == 0) return candidates;
+        var withUi = surfaces.SelectMany(u => u.Pages).Where(p => !IsFrameworkPage(p) && !IsDeveloperToolPage(p))
+            .Select(p => ModuleOf(p.File)).Where(m => m.Length > 0).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return [.. candidates.Select(c => c.CapabilityId == Specification && SpecModule(c) is { } m && !withUi.Contains(m) ? c with { ModuleWithoutUi = true } : c)];
+    }
 
     /// <summary>The module of a scenario's specification when the repository is laid out by module ("SkoleService/specs/001-…/spec.md" →
     /// "SkoleService"): from its user story, else from its requirement evidence ("SkoleService/specs/001-…/spec.md#FR-025" — a scenario derived from

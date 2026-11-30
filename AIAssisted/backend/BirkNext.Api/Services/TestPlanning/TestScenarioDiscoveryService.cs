@@ -355,7 +355,7 @@ public sealed partial class TestScenarioDiscoveryService(IqrSourceStore sources,
             capabilities.Add(D.MergeCapabilities(outputs));
         }
         var snapshotKey = primary?.Id.ToString() ?? "";
-        var final = D.Finalize(projectKey, snapshotKey, candidates, links, scenarioLinks);
+        var final = D.MarkModulesWithoutUi(D.Finalize(projectKey, snapshotKey, candidates, links, scenarioLinks), snapshots);
         // The complete population is kept and stored (2026-11-26); only what is sent to a client is windowed (D.Window, in the controller).
         var fingerprint = E.Sha(string.Join("\n", final.Select(c => c.CandidateId + ":" + c.Fingerprint)));
         // The selection it was computed for is part of its identity: two modules with the same scenarios are still two results.

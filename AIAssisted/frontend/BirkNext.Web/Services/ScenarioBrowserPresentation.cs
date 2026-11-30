@@ -238,7 +238,7 @@ public static partial class ScenarioBrowserPresentation
     public sealed record Filter(string Query = "", string? Area = null, string? Type = null, string? Status = null, string? Story = null, string? Requirement = null, bool Technical = false, bool All = false,
         ScenarioWorkQueue? Queue = null, string? Priority = null, ExecutionApproach? Approach = null, bool OnlyTechnical = false, string? Tech = null,
         string[]? Identities = null, string? Selection = null, string? ScenarioType = null, string? ImplementationStatus = null, string? TestLevel = null,
-        string? PlanStatus = null, Guid? Plan = null);
+        string? PlanStatus = null, Guid? Plan = null, string? System = null);
 
     // ── Saved test plan membership (2026-11-26) ──
     // From the server's stored plans (ScenarioCaseCoverage.Memberships), never from a selection, a prepared-case count or a developer test.
@@ -329,7 +329,7 @@ public static partial class ScenarioBrowserPresentation
 
     /// <summary>Filters behind «Flere filtre» that are set (status, type, user story, requirement, priority).</summary>
     public static int AdvancedFilterCount(Filter f) =>
-        new[] { f.Status, f.Type, f.Story, f.Requirement, f.Priority, f.Approach?.ToString(), f.Tech, f.ScenarioType, f.ImplementationStatus, f.TestLevel, f.PlanStatus }.Count(v => v is not null);
+        new[] { f.Status, f.Type, f.Story, f.Requirement, f.Priority, f.Approach?.ToString(), f.Tech, f.ScenarioType, f.ImplementationStatus, f.TestLevel, f.PlanStatus, f.System }.Count(v => v is not null);
 
     /// <summary>Whether search or any filter narrows the view (the queue and «Vis teknisk innhold» are views, not filters).</summary>
     public static bool HasFilters(Filter f) => f.Query.Length > 0 || f.Area is not null || AdvancedFilterCount(f) > 0 || f.Identities is not null;
@@ -358,6 +358,8 @@ public static partial class ScenarioBrowserPresentation
             (f.All || f.Technical || i.Relevance != Relevance.Technical)
             && (!f.OnlyTechnical || i.Relevance != Relevance.Manual)
             && (f.Area is null || i.Area == f.Area)
+            // PD-1: a flow the chosen system takes part in (as its guide or test pack names it); a scenario of no flow never matches.
+            && (f.System is null || i.Candidate.ParticipatingSystems?.Contains(f.System, StringComparer.Ordinal) == true)
             && (f.Type is null || i.TypeLabel == f.Type)
             && (f.Status is null || i.Status.Key == f.Status)
             && (f.Story is null || (f.Story == ScenarioWorkspacePresentation.NoStory ? i.Candidate.Story is null : i.Candidate.Story?.Key == f.Story))

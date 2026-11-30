@@ -221,6 +221,13 @@ public sealed record DiscoveredScenario
     /// <summary>Expected-result conflicts with other sources for the same situation (each claim kept with its provenance).</summary>
     public List<ScenarioConflict> Conflicts { get; init; } = [];
     [JsonIgnore] public bool NeedsClarification => ExpectedBehaviour is null;
+    /// <summary>PD-1 (2026-11-30): the systems a flow runs through, exactly as its source names them (guide components of its steps, a test pack's
+    /// step components, a declared journey's components) — read-only, never mapped to source folders by name. Null for anything that is not a flow.
+    /// Not part of the fingerprint: adding it never marks a scenario as changed.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<string>? ParticipatingSystems { get; init; }
+    /// <summary>PD-3 (2026-11-30): true for a specification scenario of a module that has no page in the analysed UI source (a backend worker,
+    /// adapter or service), so the rules propose Teknisk; null when it is unknown (no UI analysis) or not a module specification.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? ModuleWithoutUi { get; init; }
 }
 
 public sealed record DiscoveryCapability
@@ -358,6 +365,8 @@ public sealed record ScenarioFacets(List<string> Areas, List<string> Types, List
 {
     /// <summary>«Legg til scenarioer»'s modules of these candidates (<see cref="ScenarioSearchFilter.ModuleOf"/>).</summary>
     public List<string> Modules { get; init; } = [];
+    /// <summary>PD-1: the systems the flows of these candidates run through (<see cref="DiscoveredScenario.ParticipatingSystems"/>).</summary>
+    public List<string> Systems { get; init; } = [];
 }
 
 /// <summary>

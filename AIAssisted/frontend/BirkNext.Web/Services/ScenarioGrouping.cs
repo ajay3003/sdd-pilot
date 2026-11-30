@@ -43,7 +43,9 @@ public static class ScenarioGrouping
             case ScenarioGroupAxis.Area:
                 return string.IsNullOrWhiteSpace(i.Area) ? new("~none", ScenarioGroupAxes.NoArea, 99) : new(i.Area, i.Area, 0);
             case ScenarioGroupAxis.Module:
-                return ModuleOf(i) is { } m ? new(m, m, 0) : new("~none", ScenarioGroupAxes.NoModule, 99);
+                return ModuleOf(i) is { } m ? new(m, m, 0)
+                    : PlanStructure.IsApplicationFlow(i.Candidate) ? new("~application", PlanStructure.ApplicationLevel, 98)
+                    : new("~none", ScenarioGroupAxes.NoModule, 99);
             case ScenarioGroupAxis.Specification:
                 // V12: the specification the scenario is documented in (its story's source path). Nothing is inferred: a scenario from code,
                 // contracts or flows has no specification and is listed under «Uten spesifikasjon».

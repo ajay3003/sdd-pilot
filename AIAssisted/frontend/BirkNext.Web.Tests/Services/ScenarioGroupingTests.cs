@@ -108,12 +108,27 @@ public sealed class ScenarioGroupingTests
         var items = new[] { guide, bufdata, journey, requirement, noStory };
 
         ScenarioGrouping.Build(items, ScenarioGroupAxis.Module, ScenarioGroupAxis.None).Select(g => (g.Label, string.Join(",", g.Items.Select(i => i.Id))))
-            .Should().Equal(("Autorisasjon", "r"), ("Hendelse", "s"), ("Uten modultilknytning", "g,b,j"));
+            .Should().Equal(("Autorisasjon", "r"), ("Hendelse", "s"), (PlanStructure.ApplicationLevel, "j"), ("Uten modultilknytning", "g,b"));
         foreach (var i in items)
         {
-            ScenarioGrouping.ModuleOf(i).Should().Be(PlanStructure.FactsOf(i.Id, i.Candidate).Module, "the list and a new plan's «Modul» suites agree");
+            PlanStructure.ModuleGroupOf(i.Candidate).Should().Be(PlanStructure.FactsOf(i.Id, i.Candidate).Module, "the list and a new plan's «Modul» suites agree");
             ScenarioSearchFilter.ModuleOf(i.Candidate).Should().Be(ScenarioGrouping.ModuleOf(i), "«Legg til scenarioer» filters by the same module");
         }
         ScenarioSearchFilter.ModuleOf(journey.Candidate).Should().BeNull("a journey's name is not a module");
+    }
+
+    /// <summary>PD-1 (2026-11-30): «Deltakende system» finds the flows that run through a system, as the guide or test pack names it; a scenario of
+    /// no flow never matches, and an application-level flow is grouped as such (PD-7).</summary>
+    [Fact]
+    public void PD1_the_participating_system_filter_finds_flows_through_that_system_only()
+    {
+        var flow = Sourced("j", "integration-journeys", "Rapportmottak", new CandidateEvidenceRef("journey", "skolenaervaer:rapportmottak:valid-report"));
+        flow = flow with { Candidate = flow.Candidate with { ParticipatingSystems = ["Altinn", "MU", "MM", "Skoletjenesten"] } };
+        var spec = Sourced("s", "specification", "x", new CandidateEvidenceRef("specification", "SkoleService/specs/001-skoleservice/spec.md#scenario-1"));
+        var items = new[] { flow, spec };
+        S.Apply(items, new S.Filter(All: true, System: "MM")).Shown.Select(i => i.Id).Should().Equal("j");
+        S.Apply(items, new S.Filter(All: true, System: "Person")).Shown.Should().BeEmpty();
+        S.AdvancedFilterCount(new S.Filter(System: "MM")).Should().Be(1);
+        ScenarioGrouping.Build(items, ScenarioGroupAxis.Module, ScenarioGroupAxis.None).Select(g => g.Label).Should().Equal("SkoleService", PlanStructure.ApplicationLevel);
     }
 }

@@ -94,7 +94,10 @@ public sealed class E2EOwnershipMeasurementTests
         var flows = population.Where(c => c.CapabilityId is D.SystemGuide or D.IntegrationJourneys).ToList();
         flows.Should().NotBeEmpty();
         // Application level by design: no specification path, so no module and never «Prosjektnivå» (which is reserved for a root specification).
-        flows.Select(c => PlanStructure.FactsOf(c.CandidateId, c).Module).Should().OnlyContain(m => m == null);
+        // PD-7: an end-to-end flow is planned and grouped at application level; any other guide item has no module group.
+        foreach (var c in flows)
+            PlanStructure.FactsOf(c.CandidateId, c).Module.Should().Be(PlanStructure.IsApplicationFlow(c) ? PlanStructure.ApplicationLevel : null, c.CanonicalKey);
+        flows.Count(PlanStructure.IsApplicationFlow).Should().Be(flows.Count(c => TestWorkClassifier.Classify(c).E2E.IsE2E));
         flows.Select(ScenarioSearchFilter.ModuleOf).Should().OnlyContain(m => m == null, "a journey's or guide stage's name is not a module");
         // One logical flow per pack journey (its scenarios), one per guide scenario: never one per scenario row, never one per title.
         var pack = flows.Where(c => c.CanonicalKey.StartsWith("journey:", StringComparison.Ordinal)).ToList();

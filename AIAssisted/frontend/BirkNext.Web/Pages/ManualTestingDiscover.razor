@@ -630,6 +630,16 @@
                                     <option value="">Alle områder</option>
                                     @foreach (var a in _areas) { <option value="@a" selected="@(_filter.Area == a)">@a</option> }
                                 </select>
+                                @if (_systems.Count > 0)
+                                {
+                                    @* PD-1 (2026-11-30): flows through a system — as the guide or test pack names it; an E2E journey belongs to the application, and
+                                       this finds it from any system it passes through. *@
+                                    <select class="msb-select" aria-label="Deltakende system" title="Ende-til-ende-flyter som går gjennom systemet (slik guiden eller testpakken navngir det)"
+                                            @onchange="e => Set(_filter with { System = Opt(e) })" data-testid="mtd-filter-system">
+                                        <option value="">Alle deltakende systemer</option>
+                                        @foreach (var sy in _systems) { <option value="@sy" selected="@(_filter.System == sy)">@sy</option> }
+                                    </select>
+                                }
                                 @* V12 bundle: two filters both said «Alle typer»; this one is the scenario's kind (forretningsfunksjon, UI, API-kontrakt …). *@
                                 <select class="msb-select" aria-label="Kategori" title="Hva slags scenario det er (forretningsfunksjon, brukergrensesnitt, API-kontrakt …)" @onchange="e => Set(_filter with { Type = Opt(e) })" data-testid="mtd-filter-type">
                                     <option value="">Alle kategorier</option>
@@ -829,6 +839,10 @@
                         @ScenarioTypeSection(active)
                         @if (!string.Equals(W.RowTitle(active), c.Title, StringComparison.Ordinal) && !string.Equals(active.Title, c.Title, StringComparison.Ordinal)) { <p class="msb-original" data-testid="mtd-detail-original">Opprinnelig tittel: @c.Title</p> }
                         <p class="msb-chips"><span>@active.TypeLabel</span><span>@active.Area</span>@if (active.Relevance != S.Relevance.Manual) { <span>@(active.Relevance == S.Relevance.Both ? "Manuell + teknisk" : "Teknisk")</span> }</p>
+                        @if (active.Candidate.ParticipatingSystems is { Count: > 0 } systems)
+                        {
+                            <p class="mt-muted msb-small" data-testid="mtd-detail-systems">Deltakende systemer (slik kilden navngir dem): @string.Join(" → ", systems)</p>
+                        }
                         @{ var kindDecision = StoryGroupingEngine.TestKindDecision(_groupDoc, active.Id, active.Candidate.SourceIdentity); var canSetKind = CanSetKind(active); }
                         <div class="mtw-kind" data-testid="mtd-kind" data-kind="@active.Relevance" data-decided="@(active.KindDecided ? "true" : "false")">
                             <span class="mtp-ctx-label">Testtype</span>
@@ -1252,7 +1266,7 @@
         // Search, type, priority and the other view filters stay; the checkbox selection stays and is reported when outside the new scope.
         if (_filter.Identities is not null || _filter.Selection is not null || _filter.Story is not null || _filter.Requirement is not null)
             Set(_filter with { Identities = null, Selection = null, Story = null, Requirement = null });
-        _items = []; _stories = []; _requirementIds = []; _areas = []; _types = []; _priorities = []; _trace = null; _workView = null; _workError = null;
+        _items = []; _stories = []; _requirementIds = []; _areas = []; _types = []; _systems = []; _priorities = []; _trace = null; _workView = null; _workError = null;
         _active = null; _activeTitle = null; _missingScenario = null; _discoverError = null; _drillGroup = null;
         // Another module or specification starts with the default display grouping («Brukerhistorier»), never an earlier choice.
         (_groupMode, _groupModeChosen) = (G.Mode.Stories, false);
@@ -1301,7 +1315,7 @@
     private List<S.Item> _items = [];
     private List<BirkNext.TestCoverage.CoverageUserStory> _stories = [];
     private List<string> _requirementIds = [];
-    private List<string> _areas = [], _types = [];
+    private List<string> _areas = [], _types = [], _systems = [];
     private IReadOnlyList<string> _priorities = [];
     private bool _moreFilters;
     private bool _filterRestored;
@@ -1436,6 +1450,7 @@
             (_queueCounts, _allCount) = S.QueueCounts(_items, _filter);
             _stories = [.. candidates.Select(c => c.Story).OfType<BirkNext.TestCoverage.CoverageUserStory>().DistinctBy(s => s.Key).OrderBy(s => s.Ordinal)];
             _areas = [.. _items.Select(i => i.Area).Distinct().Order()];
+            _systems = [.. candidates.SelectMany(c => c.ParticipatingSystems ?? []).Distinct(StringComparer.Ordinal).Order(StringComparer.CurrentCultureIgnoreCase)];
             _types = [.. _items.Select(i => i.TypeLabel).Distinct().Order()];
             _priorities = S.Priorities(_items);
             _requirementIds = [.. candidates.SelectMany(c => c.RequirementIds).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)];
@@ -1444,6 +1459,7 @@
             {
                 _stories = [.. _stories.Concat(more.Stories).DistinctBy(s => s.Key).OrderBy(s => s.Ordinal)];
                 _areas = [.. _areas.Concat(more.Areas).Distinct().Order()];
+                _systems = [.. _systems.Concat(more.Systems).Distinct(StringComparer.Ordinal).Order(StringComparer.CurrentCultureIgnoreCase)];
                 _types = [.. _types.Concat(more.Types).Distinct().Order()];
                 _requirementIds = [.. _requirementIds.Concat(more.RequirementIds).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)];
                 var declared = _priorities.Where(p => p != S.NoPriority).Concat(more.Priorities).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
@@ -2457,6 +2473,7 @@
         if (f.Priority is { } pr) chips.Add((pr == S.NoPriority ? "Prioritet ikke oppgitt" : $"Prioritet {pr}", x => x with { Priority = null }));
         if (f.Status is { } st) chips.Add((S.Statuses.FirstOrDefault(x => x.Item1 == st).Item2 ?? st, x => x with { Status = null }));
         if (f.Area is { } ar) chips.Add(($"Område: {ar}", x => x with { Area = null }));
+        if (f.System is { } sy) chips.Add(($"Deltakende system: {sy}", x => x with { System = null }));
         if (f.Type is { } ty) chips.Add(($"Type: {ty}", x => x with { Type = null }));
         if (f.Requirement is { } rq) chips.Add(($"Krav: {rq}", x => x with { Requirement = null }));
         if (f.Approach is { } ap) chips.Add((TestDesignAdvisor.ApproachLabel(ap), x => x with { Approach = null }));

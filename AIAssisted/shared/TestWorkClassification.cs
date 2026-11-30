@@ -92,7 +92,8 @@ public sealed record TestWorkClassification(TestWorkCategory Category, E2EAssess
 /// </summary>
 public static class E2ERules
 {
-    public const string RuleVersion = "e2e-rules/2";
+    /// <summary>3 (2026-11-30, PD-3): a specification scenario of a module without UI pages is proposed Teknisk.</summary>
+    public const string RuleVersion = "e2e-rules/3";
     public const string TestSpecification = "test-specification";
 
     private static bool HasTrigger(DiscoveredScenario c) =>
@@ -154,6 +155,8 @@ public static class E2ERules
         }
 
         var proposed = Propose(c, status);
+        if (c.CapabilityId == ScenarioOwnership.Specification && c.ModuleWithoutUi == true)
+            reasons.Add("Modulen har ingen sider i UI-kilden (en bakgrunnstjeneste, adapter eller tjeneste): foreslått teknisk testing.");
         var execution = reviewed switch
         {
             ScenarioTestKind.Manual => TestExecutionStyle.Manual,
@@ -173,6 +176,8 @@ public static class E2ERules
     {
         var endToEnd = status is E2EStatus.Confirmed or E2EStatus.Candidate;
         if (c.CapabilityId == TestSpecification) return endToEnd ? TestExecutionStyle.Hybrid : TestExecutionStyle.Technical;
+        // PD-3: a module with no page in the UI source is verified through its APIs, messages and data — proposed Teknisk (never decided).
+        if (c.CapabilityId == ScenarioOwnership.Specification && c.ModuleWithoutUi == true) return TestExecutionStyle.Technical;
         var ownership = ScenarioOwnership.Of(c);
         var both = ownership.Primary is not null && ownership.Secondary is not null && ownership.Primary != ownership.Secondary;
         return both && endToEnd ? TestExecutionStyle.Hybrid
@@ -215,7 +220,7 @@ public static class E2EFlows
 
 public static class TestWorkClassifier
 {
-    public const string RuleVersion = "test-work/2";
+    public const string RuleVersion = "test-work/3";
 
     /// <summary>The surface the evidence names: a contract operation's recorded contract type (OpenAPI → REST, GraphQL schema/operations →
     /// GraphQL), a messaging integration, or a UI source finding.</summary>

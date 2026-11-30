@@ -128,8 +128,8 @@ public sealed class TechnicalTestingSeparationTests : BunitContext
         TestWorkClassifier.Classify(TestE, ScenarioTestKind.Technical).E2E.Status.Should().Be(E2EStatus.Candidate, "never promoted to Confirmed");
         TestWorkClassifier.Classify(Journey, ScenarioTestKind.Technical).Category.Should().Be(TestWorkCategory.TechnicalE2E);
         TestWorkClassifier.Classify(Journey, ScenarioTestKind.Both).E2E.Deviates.Should().BeFalse("same as the proposal");
-        TestWorkClassifier.RuleVersion.Should().Be("test-work/2");
-        E2ERules.RuleVersion.Should().Be("e2e-rules/2");
+        TestWorkClassifier.RuleVersion.Should().Be("test-work/3", "PD-3 (2026-11-30): modules without UI pages are proposed Teknisk");
+        E2ERules.RuleVersion.Should().Be("e2e-rules/3");
     }
 
     [Fact]
