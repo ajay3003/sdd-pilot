@@ -222,7 +222,7 @@ Se tabellen under. Tallene er fra faktiske kjøringer 2026-11-27 i denne worktre
 | Datakvalitet-tester (008 + nye) etter integrasjon | 33/33 bestått |
 | Nye backend-tester etter integrasjon | 44/44 bestått |
 | Full frontend-suite | 9 911/9 912 bestått; 1 ustabil (`ProjectImportMultiImportTests.Import_source_opens_import_mode…`) feilet under last og består 3/3 isolert |
-| Nettleser (Playwright) | **IKKE KJØRT – IKKE VERIFISERT** |
+| Nettleser (Playwright), `SpecificationFormatWorkflowTests` | **1/1 bestått** (57 s) på isolert instans: publisert fra worktreen, egne porter, egen App_Data, engangsdatabase opprettet og slettet; ingen Podman/Docker, utviklerinstansen 5000/5173 ikke rørt |
 
 ### 13a. Full backend-suite
 
@@ -230,9 +230,21 @@ Den ene feilen var `ApiReviewEngineTests.CI_DEF_3_the_connect_callback_lets_an_a
 
 **Etter sammenslåing med 008:** Fire tester feilet i fullkjøringen: `RuntimeAuthenticationTests.Unattended_StatesFollowTheValidatedLogin`, `ApiReviewEngineTests.CI_DEF_3…`, `UpdaterTests.Rollback_is_allowed_only_when_the_database_was_not_changed` og `TestHostMemoryDiagnostics.A_disposed_API_host_releases_its_memory…`. Ingen av dem er i kode endret her. Etter nytt bygg ble de kjørt isolert, og alle besto (1/1, 113/113, 1/1, 1/1): de er tidsavhengige under full last. Fullkjøringen ble startet før Datakvalitet-integrasjonen. Den endringen er dekket av Datakvalitet-testene (33/33) og de nye testene (44/44), kjørt på nytt bygg.
 
+### 13b. Nettlesertest
+
+`AIAssisted/frontend/BirkNext.Web.PlaywrightTests/Tests/Workflows/SpecificationFormatWorkflowTests.cs` kjørte i Chromium mot en isolert BirkNext:
+1. En syntetisk OpenSpec-pakke importeres via Prosjektimport som ny applikasjon (behandles som Spec Kit). Testoversikt viser ikke noe OpenSpec-panel.
+2. I Systeminnstillinger → Spesifikasjonsformat byttes applikasjonen til OpenSpec. Konsekvensene vises, «Lagre» er sperret til bekreftelse, og etter lagring vises «bruker nå OpenSpec».
+3. Etter omlasting viser siden «Aktivt format: OpenSpec». Modulstøttetabellen viser «Ikke støttet».
+4. Samme pakke importeres som ny versjon. Testoversikt viser panelet med gjeldende krav 4, gjeldende scenarioer 4, krav uten scenario 1, foreslåtte endringer 2 (ikke i dekning), arkiverte 1, konflikten mellom to forslag, og kildeendringer med baseline og forslag hver for seg. Dashbordets Scenarioforslag = 5 (4 + 1 kravkandidat), modul «Uten modultilknytning», 0 E2E (ingen oppfunnet).
+5. OpenSpec-avstemmingen kjøres på forespørsel: samlet **BESTÅTT**, ingen FEILET, og rapporten kan lastes ned.
+6. Ingen sidefeil og ingen 5xx-svar.
+
+Observasjoner (ikke feil): modulforklaringen i Testoversikt («Dokumenter som ligger utenfor alle modulmappene (for eksempel docs/analysis)») er generell Spec Kit-tekst og passer dårlig for OpenSpec. Avstemmingstabellen er trang i smale vinduer.
+
 ## 14. Uverifisert atferd og kjente begrensninger
 
-1. **Nettleserverifisering er ikke kjørt.** Ingen Playwright-test ble startet; UI-en er bare verifisert med bUnit.
+1. **Nettleserverifisering** dekker én arbeidsflyt (§13b). Finn og forstå, Planlegg og klargjør, Testplaner og kjøring er ikke kjørt i nettleser med OpenSpec-data; de er bare verifisert på tjenestenivå.
 2. **Datakvalitet-senteret** bruker OpenSpec-avstemmingen for OpenSpec-kataloger. Spec Kit-referansekontrollene kjøres ikke for dem (står i rapporten).
 3. **Nettleserens tolkning i Specifications Explorer, Test Coverage-visningen, Artifact Traceability m.fl.** bruker Spec Kit-parseren og er markert «Ikke støttet» / «Ikke verifisert» for OpenSpec. Finn og forstå viser ingen tilleggskontekst (FR-seksjoner, avklaringer) for OpenSpec. Kandidater og tellinger påvirkes ikke.
 4. **Leveranserapporter** (`DeliverySnapshotParser`) og **System Understanding** er ikke verifisert med OpenSpec-kilder.
@@ -249,13 +261,13 @@ Den ene feilen var `ApiReviewEngineTests.CI_DEF_3_the_connect_callback_lets_an_a
 |---|---|
 | A. Spec Kit standard og intakt; identiteter, relasjoner, M2LB-antall og grupper uendret | **PASS** (golden + S01 + full suite) |
 | B. OpenSpec eksplisitt per applikasjon, egen rute, ID-løse krav, historieløse scenarioer, gjeldende/forslag/arkiv adskilt, ingen KPI-inflasjon, stabil identitet | **PASS** (backend/bUnit) |
-| C. Manual Testing fungerer for begge formater | **PASS på tjenestenivå / IKKE VERIFISERT i nettleser** |
+| C. Manual Testing fungerer for begge formater | **PASS på tjenestenivå**; i nettleser verifisert for Spesifikasjonsformat, Testoversikt og avstemming; øvrige Manual Testing-sider IKKE VERIFISERT i nettleser |
 | D. Uavhengig avstemming, ingen stille utelatelse, ingen gjettede identiteter | **PASS** (fixture + database + Datakvalitet-senteret) |
 | E. Ingen srcid/2, ingen automatisk migrering, ingen destruktive endringer, ingen ADO-skriving, ingen Docker/Podman/Internett, ingen commit/push | **PASS** |
 
 **Beslutning:** **NO-GO for produksjon. GO for intern pilot** på én ikke-produktiv applikasjon når følgende er gjort:
 
-1. Manuell nettleserkontroll av Spesifikasjonsformat, Testoversikt-panelet og Datakvalitet med en ekte OpenSpec-import.
+1. Nettleserkontroll av Finn og forstå, Planlegg og klargjør og Testplaner med OpenSpec-data, helst med en ekte OpenSpec-pakke.
 2. Gjennomgang av OpenSpec-identitetsreglene (§6) av produkteier/testleder.
 
 ## 16. Endrede filer
@@ -289,7 +301,7 @@ Gren `feature/openspec-isolated-route`. `008-traceability-first` (`ed472b7a`) er
 
 | Risiko | Alvor | Tiltak |
 |---|---|---|
-| UI ikke verifisert i nettleser | P1 for release | Manuell/Playwright-kontroll før pilot |
+| Bare én nettleserarbeidsflyt verifisert | P2 | Utvid med Finn og forstå / Planlegg / Testplaner |
 | Nettleserbaserte moduler tolker OpenSpec som Spec Kit | P2 (synlig merket) | OpenSpec-støtte i explorere ved behov |
 | Egendefinerte OpenSpec-skjemaer | P2 | Rapporteres som IKKE VERIFISERT |
 | Applikasjoner bare med dokumenter mangler i formatlisten | P3 | Utvid applikasjonslisten ved behov |
