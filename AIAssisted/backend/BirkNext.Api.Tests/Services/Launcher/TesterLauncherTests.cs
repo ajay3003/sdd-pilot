@@ -150,6 +150,29 @@ public sealed class TesterLauncherTests
     }
 
     [Fact]
+    public void DEF_V4_R11_L01_a_backend_Windows_refuses_to_start_reports_that_reason_and_stopping_it_does_not_hide_it()
+    {
+        // Round 11 package verification: a Defender attack-surface-reduction rule refused BirkNext.Api.exe; the launcher then reported
+        // «unexpected error: No process is associated with this object» because stopping read HasExited on a never-started Process.
+        // A file that is not a program is refused by Process.Start the same way (Win32Exception) on every platform.
+        var root = TempDir();
+        var package = new PackageLayout(root, Manifest());
+        Directory.CreateDirectory(package.Backend);
+        File.WriteAllText(package.BackendExe, "not a program");
+        var data = new DataLayout(TempDir());
+        var backend = new BackendProcess(package, data, new LauncherLog(data.Logs));
+
+        var start = () => backend.Start(new Ports.Assignment(55433, 5480, 5481), DatabaseCredentials.New());
+
+        start.Should().Throw<LauncherException>().Which.Message.Should().Be("Windows did not allow the BirkNext service to start.");
+        backend.HasExited.Should().BeTrue("a process that never started is not running");
+        backend.ProcessId.Should().BeNull();
+        backend.ExitCode.Should().BeNull();
+        var stop = () => backend.Dispose();
+        stop.Should().NotThrow("stopping must never replace the start error the tester has to act on");
+    }
+
+    [Fact]
     public void The_backend_gets_a_restore_provisioning_login_only_when_one_was_provisioned()
     {
         var data = new DataLayout(TempDir());

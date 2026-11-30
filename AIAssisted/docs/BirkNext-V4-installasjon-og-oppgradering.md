@@ -219,6 +219,9 @@ Vinduet til `Start-BirkNext.exe` sier alltid hva som har skjedd og hva du bør g
 - Står det at **Visual C++ Redistributable** mangler, må IT installere den.
 - Står det at pakken er **ufullstendig eller endret** («incomplete / has been changed»), pakker du ut zip-filen på nytt til en ny mappe.
 - Står det at **Windows ikke tillot programmet å starte** («Windows did not allow … to start»), blokkerer en sikkerhetspolicy programmet. Kontakt IT. Ikke omgå blokkeringen.
+  - **Kjent på Bufdirs administrerte maskiner:** en regel i Microsoft Defender (Attack Surface Reduction) blokkerte `AIAssisted\backend\BirkNext.Api.exe` fra en nybygd pakke. Regel-ID: `01443614-CD74-433A-B99E-2ECDC07BFC25`, «Block executable files from running unless they meet a prevalence, age, or trusted list criterion».
+  - I Windows Hendelsesliste står hendelsen under *Microsoft-Windows-Windows Defender/Operational*, hendelse 1121.
+  - IT må godkjenne pakken, for eksempel ved signering, et unntak for pakkemappen eller en klarert pipelinepakke.
 
 ### 7.2 Webapplikasjonen er utilgjengelig
 

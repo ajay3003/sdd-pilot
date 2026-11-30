@@ -14,9 +14,13 @@ namespace BirkNext.Launcher;
 internal sealed class BackendProcess(PackageLayout package, DataLayout data, LauncherLog log, LauncherJob? job = null) : IDisposable
 {
     private Process? _process;
+    // Round 11 (DEF-V4-R11-L01): set only once Windows actually started the process. A Process object whose Start() was refused (for example by
+    // a Defender attack-surface-reduction or application-control rule) throws on HasExited/Id; reading them while stopping replaced the start
+    // error («Windows did not allow the BirkNext service to start …») with «No process is associated with this object».
+    private bool _started;
     private StreamWriter? _console;
-    public int? ProcessId => _process?.Id;
-    public int? ExitCode => _process is { HasExited: true } p ? p.ExitCode : null;
+    public int? ProcessId => _started ? _process?.Id : null;
+    public int? ExitCode => _started && _process is { HasExited: true } p ? p.ExitCode : null;
     public string ConsoleLog => Path.Combine(data.Logs, "backend-console.log");
 
     /// <summary>
@@ -80,7 +84,7 @@ internal sealed class BackendProcess(PackageLayout package, DataLayout data, Lau
         }
         _process.OutputDataReceived += (_, e) => Write(e.Data);
         _process.ErrorDataReceived += (_, e) => Write(e.Data);
-        try { _process.Start(); }
+        try { _process.Start(); _started = true; }
         catch (System.ComponentModel.Win32Exception e)
         {
             throw new LauncherException("Windows did not allow the BirkNext service to start.", "An application-control or antivirus policy may block it. Ask IT, and send the diagnostics.", e.Message);
@@ -93,7 +97,7 @@ internal sealed class BackendProcess(PackageLayout package, DataLayout data, Lau
         log.Info($"Backend started (pid {_process.Id}{(inJob ? ", in the launcher's job" : "")}) on http://localhost:{ports.Backend}.");
     }
 
-    public bool HasExited => _process is null || _process.HasExited;
+    public bool HasExited => _process is null || !_started || _process.HasExited;
 
     /// <summary>
     /// Healthy = the backend answers its API (after startup migrations, which run before it listens). 401 is healthy: the API is up and asks the
@@ -136,7 +140,7 @@ internal sealed class BackendProcess(PackageLayout package, DataLayout data, Lau
     /// </summary>
     public void Stop()
     {
-        if (_process is { HasExited: false })
+        if (_started && _process is { HasExited: false })
         {
             try { _process.Kill(entireProcessTree: true); _process.WaitForExit(5_000); } catch (InvalidOperationException) { }
             log.Info("Backend stopped.");

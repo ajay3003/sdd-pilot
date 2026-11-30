@@ -119,7 +119,7 @@ Samtidig sørger BirkNext for at resultater alltid hører til riktig applikasjon
 | Ingen felles database for flere testere | Hver Windows-bruker har sin egen BirkNext med egne data. Teamet må avtale hvordan planer og resultater deles, for eksempel med eksport eller rapporter. |
 | Ikke testet på Bufdirs AVD | Installasjon, tilganger, lagring og flere brukere på AVD kontrolleres i akseptansetesten. |
 | REST-, GraphQL- og integrasjonstester er ikke prøvd mot ekte interne mål | Kontrolleres i akseptansetesten (område H). |
-| Pakken er ikke kodesignert | IT kan måtte godkjenne programmene i AppLocker/WDAC. |
+| Pakken er ikke kodesignert | IT kan måtte godkjenne programmene i AppLocker/WDAC eller Microsoft Defender. En Defender-regel som stopper ukjente programmer, blokkerte BirkNext-tjenesten i en nybygd pakke på en Bufdir-maskin. BirkNext sier da tydelig fra («Windows did not allow the BirkNext service to start»). |
 | Oppdateringsprogrammet godtar bare pakker fra Azure DevOps-pipelinen | Lokalt bygget pakke installeres ved å pakke ut og starte. |
 | Ingen egen gjenopprettingskommando | Gjenoppretting fra sikkerhetskopi gjøres av BirkNext-ansvarlig eller IT. |
 | Store lister (2 000+ rader) vises tregt | Bruk filtre for å begrense listen. |
