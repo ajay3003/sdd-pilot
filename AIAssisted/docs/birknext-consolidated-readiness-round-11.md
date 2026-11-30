@@ -82,6 +82,13 @@ A skipped test is never counted as passed. Earlier failed runs are kept, and lat
 
 ## 1. Executive summary
 
+> **Update after the handover:** the cross-module audit was reconciled, and Phase 2 was implemented as an approved change request (see **Addendum A** at the end).
+>
+> - The release candidate is now the package from **`b8c93bed`** (Addendum A.3).
+> - On this Bufdir-managed PC, Microsoft Defender also blocks the new package's launcher, so IT approval (B-ASR) comes before acceptance.
+
+> **Update after the handover:** the cross-module audit was reconciled and Phase 2 was implemented as an approved change request (**Addendum A** at the end). The release candidate is now the package from **`b8c93bed`** (Addendum A.3). On this Bufdir-managed PC, Microsoft Defender blocks the new package's launcher as well, so IT approval (B-ASR) comes before acceptance.
+
 **Round 11 was the final planned development round for V4.** It was verification-first: no new features or modules, and targeted fixes only.
 
 **What Round 11 established, all on the release candidate code:**
@@ -610,6 +617,8 @@ The opt-in run that supplied the local prerequisites is in §8.
 
 | **DEF-V4-R11-H05** | Harness (XWS) | XWS failed intermittently (`res11-xws-d01`, `res11-xws-h05-1`) on Target Environments → Target Application. The panel showed «Orla» while «Pell» was selected | P3 (test, false negative) | By design, a unique strong detection becomes the environment's Target Application, with provenance «Detected automatically» (`TargetApplicationInference.Apply`). It is environment configuration, not workspace content, and it depends on detection timing (2 of 6 runs). The first exclusion attempt removed the panel before reading its provenance (`res11-xws-h05-1` still failed) | The journey leaves out only the panel's identity summary and «Why …?» reasons, and only when the panel shows provenance; the rest of the page is still checked. The execution binding is separate and explicit | `res11-xws-d01b`, `res11-xws-h05-2..5`: 70/70 each. A passing run that went through the detection path is **not** confirmed | Fixed (harness) |
 
+| DEF-V4-R11-T04 | Test stability (frontend) | `ProjectImportMultiImportTests`: «Collection was modified» under full-suite load | P3 (test) | The test read bUnit's invocation list while the renderer recorded the focus call | Same assertions inside `WaitForAssertion` | Frontend full 10,084 / 10,084 | Fixed (`b8c93bed`) |
+
 **Summary:** no P0 product defect was found in Round 11. One P1 operational defect (L01) was found during package verification and fixed. One P2 presentation defect (D01) was found while reconciling the cross-module audit and fixed.
 
 ## 24. Remaining defects
@@ -620,9 +629,9 @@ The opt-in run that supplied the local prerequisites is in §8.
 | R-02 | The import list re-renders about 0.3 s after first showing (H03 trigger); a tester may see a button flicker | P3 | Open, documented |
 | R-03 | Shared header and context strip are English on Norwegian workspaces («No project selected», «the active Target Environment …») | P3 | Open, documented (changing would also change asserted wording) |
 | R-04 | B33 no search in Finn og analyser; B65 revision not shown | P3 | Open |
-| R-05 | Two backend tests fail intermittently under full-suite memory or CPU load (`Run_TimeoutIsEnforcedPerRequest`, `CI_DEF_3_the_connect_callback…`); both pass when run alone (§19) | P3 (test stability) | Open, documented; not weakened |
+| R-05 | Two backend tests fail intermittently under full-suite memory or CPU load (`Run_TimeoutIsEnforcedPerRequest`, `CI_DEF_3_the_connect_callback…`); both pass when run alone (§19). `CI_DEF_3` failed again in Phase 2 under load; diagnostic reruns could not reproduce it (Addendum A.2) | P3 (test stability) | Open, documented; not weakened |
 | R-06 | `appsettings.json` in the package carries the generic development connection string (overridden by the launcher; not a secret) (§28) | P3 | Open, documented |
-| R-07 | Cross-module architecture gaps from `birknext-cross-module-integration-audit-2026-11-30.md` (reconciled in its addendum): no finding → test → execution chain for FQR, AQR and IQR; release evidence not aggregated across owners; two traceability models; no shared E2E flow identity; links open module overviews, not the exact record | P1/P2 (architecture) | Taken up as an approved change request (Phase 2); see that section of this report |
+| R-07 | Cross-module architecture gaps from `birknext-cross-module-integration-audit-2026-11-30.md` (reconciled in its addendum): no finding → test → execution chain for FQR, AQR and IQR; release evidence not aggregated across owners; two traceability models; no shared E2E flow identity; links open module overviews, not the exact record | P1/P2 (architecture) | Phase 2 (Addendum A): D1, D3 and D2 implemented; D4 verified; D5 narrowed; P2-01 and P3-01 not done, with reasons |
 | R-08 | Release Readiness page retired (2026-11-19); the canonical release assessment API has no UI consumer | Information | Documented; the Dashboard section and Critical E2E are the release views (D01) |
 
 ## 25. Known limitations
@@ -807,7 +816,7 @@ Both English guides also ship in the package.
 | Cross-workspace consistency | P2 | Conflicting figures | — | Development | **Resolved** (§13, X01 fixed) |
 | Operation on Bufdir AVD not verified | P1 | Could not start or keep data | Run A, B, J, L | Test Lead / IT | **Open – manual acceptance** |
 | REST / GraphQL / integration against real internal targets not verified | P1 | Technical testing usability | Run H-01..H-05 | Test Lead / technical testers | **Open – manual acceptance** |
-| **B-ASR** – Microsoft Defender ASR «prevalence» rule blocked the packaged `BirkNext.Api.exe` on a Bufdir-managed PC (§29); AppLocker/WDAC may add to this on AVD | **P1 (environmental)** | BirkNext cannot start for testers | IT decides how BirkNext is approved: signing, ASR exclusion for the package folder, or a reputable pipeline package. Then run A-01 | IT / Test Lead | **Open – decision needed before acceptance** |
+| **B-ASR** – Microsoft Defender ASR «prevalence» rule blocked the packaged `BirkNext.Api.exe` on a Bufdir-managed PC (§29); AppLocker/WDAC may add to this on AVD | **P1 (environmental)** | BirkNext cannot start for testers | IT decides how BirkNext is approved: signing, ASR exclusion for the package folder, or a reputable pipeline package. Then run A-01 | IT / Test Lead | **Open – decision needed before acceptance.** Stronger after Phase 2: the new package's launcher itself is blocked (Addendum A.3) |
 | Launcher hid the start-block reason (DEF-V4-R11-L01) | P1 | Undiagnosable start failure | — | Development | **Resolved** (`89e90de9`) |
 | Rendering of 2,000+ rows | P2 | Slow large lists | Accept or plan a fix after acceptance | Test Lead / product owner | Open, non-blocking |
 | Pipeline-built package for updater-based upgrades | P2 | Updater refuses a local build | Build in Azure DevOps if updater use is wanted | Build owner | Open, decision |
@@ -930,3 +939,111 @@ No further development round is recommended. New work only for confirmed accepta
 Then name the role responsible for environment bindings (F-02).
 
 **Decide** GO / NO-GO in the checklist's final section. Report confirmed defects with the test ID; they are the only trigger for further development.
+
+---
+
+## Addendum A – Cross-module audit, Phases 0–2 (2026-11-30, after the Round 11 handover)
+
+**Trigger:** the user handed over `birknext-cross-module-integration-audit-2026-11-30.md` and approved:
+1. Phases 0 and 1 (reconciliation, and the release-view check);
+2. Phase 2 as an explicit change request, without waiting for input.
+
+The Phase 2 product decisions are recorded with their reasons in `birknext-phase2-cross-module-decisions-2026-11-30.md`.
+
+**Constraints kept throughout:**
+- no new migration;
+- no change to history;
+- no automatic pass;
+- no merging of modules;
+- nothing pushed or deployed.
+
+### A.1 What was done
+
+| Phase / item | Audit ref. | Result | Commit |
+|---|---|---|---|
+| 0 – Reconciliation addendum in the audit | — | P0-01 and P2-02 resolved by Rounds 8–10; P0-02 rested partly on the retired Release Readiness page | `0f21382f` |
+| 0 – Tester documents corrected | — | Checklist I-04 was wrong; I-07 added; release notes corrected | `0f21382f` |
+| 1 – Release view check | P0-02 | DEF-V4-R11-D01 fixed (Dashboard documentation cards say what they do not include) | `0f21382f` |
+| 1 – Cross-workspace journey | — | DEF-V4-R11-H05 fixed (harness) | `0f21382f` |
+| 2 / D1 – «Release evidence by owner» on the Dashboard | P0-02b, P1-05 (partial: run time and environment per owner) | Each owner's latest evidence side by side; never a decision | `43a6f36a` |
+| 2 / D3 – «Prepare test from finding» | P1-01 | Cases carry a `TestCaseOrigin` (AQR, FQR, IQR); explicit and idempotent; starts not run | `56f7568d` |
+| 2 / D3 – Exact links in both directions | P1-04 | Case → exact review run (AQR `?run=`, FQR `?storedRun=`, IQR `?run=`, the last one new); finding → its case | `56f7568d` |
+| 2 / D2 – Model labels | P1-03 | Impact Analysis, the source-change impact panel and Traceability name their model | `6d145452` |
+| 2 / D4 – E2E units | P1-02 | Verified: every counter names its unit; nothing is summed across them | `6d145452` (record only) |
+| 2 / D5 – Defect path | P2-03 | Narrowed (see below) | `6d145452` (record only) |
+| Tester documents | — | Release notes (new features, limitations), checklist H-09 and I-08 (108 cases) | Phase 2 documentation commit |
+
+**D5 in detail:**
+- Finding-level follow-up stays AQR-only.
+- An FQR issue key is computed in the browser, so the server could not validate it; IQR runs have no project.
+- FQR and IQR findings reach a defect through D3: the prepared case's execution records the defect.
+
+**Not done, with reason:**
+- P2-01: broader role workflows had no confirmed problem behind them.
+- P3-01: the Skolenærvær catalog needs domain-confirmed identities; the audit itself says not to infer them.
+- A stored cross-module E2E identity.
+- A computed release GO.
+
+### A.2 Verification
+
+All runs below are on the Phase 2 code and use the approved limits:
+- xUnit 2 threads, or 4 where stated;
+- the 4.5 GB free-memory guard;
+- one run at a time.
+
+| Run | Scope | Result | Status |
+|---|---|---|---|
+| `p2-be-full` | Backend full, 4 threads | Stopped by the guard after 163 s (free 4.26 GB); Claude Code's memory protection also stopped the task; 1 failure before the stop (`CI_DEF_3`) | **INCOMPLETE**, not a regression result |
+| `p2-be-full2` | Backend full, 2 threads | Stopped by the guard after 189 s (free 3.98 GB); 1 failure before the stop (`CI_DEF_3`) | **INCOMPLETE**, not a regression result |
+| `p2-be-shard-g1..g6` | Backend full suite in 6 sequential shards (fresh test host each; the last two are the exact complement of the first four) | **7,786 tests** (= the expected 7,782 + 4 new): **7,765 passed, 1 failed, 20 skipped** | Complete. The failure is `CI_DEF_3` (shard g4, 30 s) |
+| `p2-g4-expA` / `expB` | Shard g4 alone, without and with a raised thread-pool minimum (`DOTNET_ThreadPool_ForceMinWorkerThreads=64`) | 1,289 / 1,289 passed in each (1 min 3 s and 1 min, against 2 min 24 s in the failing shard) | Diagnostic |
+| `p2-fe-d1`, `p2-fe-d3` | Frontend full after D1 and after D3 | 10,075 / 10,075; 10,083 / 10,083 | Complete |
+| `p2-fe-final` | Frontend full, final | 10,083 passed, **1 failed** (DEF-V4-R11-T04) | Failure kept |
+| `p2-fe-final2` | Frontend full, final, after T04 | **10,084 / 10,084** | Complete |
+| `p2-browser` | XWS, EXEC_BLOCK, MANUAL_RUN_lifecycle, TECH_B13 (execution on) | **4 / 4 PASS**: XWS 70/70; MRL 33 PASS / 1 NV; TECH 54 / 5 NV / 4 N/A | Complete |
+
+**`CI_DEF_3_the_connect_callback_lets_an_allowed_host_through`** (R-05):
+- **Failures:** 3 under load or memory pressure (`r11-be-final2`, `p2-be-full2`, shard g4); 0 in 12 isolated or reduced-load executions.
+- **Timing:** the fetch's own 20-second cancellation (`ContractSourceFetcher`, `CancelAfter(20 s)`) fired 10–25 s late. The process itself stalled, through thread-pool starvation or paging near the memory limit.
+- **Cause:** not confirmed. The failure could not be reproduced on demand, with or without a raised thread-pool minimum.
+- **Not changed:** the test and its timeout, as instructed.
+
+**DEF-V4-R11-T04** (frontend test stability, P3):
+- **What happened:** `ProjectImportMultiImportTests` read bUnit's JS invocation list on the test thread while the renderer was recording the focus call: «Collection was modified». This happened under full-suite load and passed 5/5 alone.
+- **Root cause:** confirmed by the stack trace.
+- **Fix:** the same assertions now run inside `WaitForAssertion`. Committed in `b8c93bed`.
+
+**Unit, component and service tests added in Phase 2:**
+
+| Area | Tests |
+|---|---|
+| D1 | `ReleaseEvidenceByOwnerTests` (9), `ReleaseEvidenceByOwnerPanelTests` (1) |
+| D3 backend | `ScenarioCentricPlanningServiceTests` D3 ×3 |
+| D3 frontend | `PrepareTestFromFindingTests` (6), `IntegrationQualityReviewDecisionTests` P1_04 ×2 |
+| D2 | `TraceabilityPageTests` D2 |
+| D01 | `DashboardPageTests` D01 |
+
+### A.3 Release package after Phase 2
+
+| Item | Value |
+|---|---|
+| Package | `BirkNext-Tester-Windows-x64-1.0.0-local.zip` |
+| Location | `C:\Users\ajaan\source\v4out3\archive\` |
+| Size | 386,174,117 bytes |
+| SHA-256 | `08c26829f92e4920fe6417383f6eef93dc997bae07be6a20d938ec6404b9ae6f` (the `.sha256` file matches `Get-FileHash`) |
+| Source commit | `b8c93bed2218aa8f3cfcffebf17e1371635deb26`, built from a clean worktree, `sourceDirty: false`, Release, 102 migrations (none new) |
+| Exclusion scan | No forbidden files |
+| Documents | The three Norwegian documents, in their Phase 2 versions, are included |
+| Supersedes | The `89e90de9` package (§28–§29, `v4out2`, kept as evidence; **do not distribute**) |
+
+**Isolated verification on this PC: BLOCKED.** Microsoft Defender's ASR prevalence rule (`01443614-…`, event 1121) now blocks the newly built, unsigned **`Start-BirkNext.exe`** itself («Ingen tilgang»). Even `--validate` could not run. The block was not bypassed.
+
+**What still holds from the `89e90de9` package:** the launcher and the package scripts are byte-identical between `89e90de9` and `b8c93bed` (0 lines of diff). So these results still apply to the launcher code:
+- `--validate`;
+- bundled PostgreSQL;
+- `--status`;
+- the L01 «Windows did not allow …» message with a clean database stop.
+
+**What is not verified for this package:** running it at all on a Bufdir-managed PC. This strengthens **B-ASR** (§32): IT must approve BirkNext before acceptance can start. Options are signing, an ASR exclusion for the package folder, or a pipeline package with reputation.
+
+**Release candidate for manual acceptance:** this package, from `b8c93bed`. The report commit that follows changes documentation only and is not part of the package.
