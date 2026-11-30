@@ -135,6 +135,7 @@ public sealed partial class M2lbTechnicalImportJourney
                 if (value != expectedValue) failures.Add($"{scope.Name} {key}: shown {value}, expected {expectedValue}");
                 if (value > 0)
                 {
+                    await TechnicalDashboardDetails.OpenAsync(page);
                     await page.Locator($"[data-testid=ttd-kpi][data-key={key}] [data-testid=ttd-open]").ClickAsync();
                     await page.WaitForURLAsync(u => u.Contains("/technical-testing/assess", StringComparison.Ordinal) && u.Contains($"work={key}", StringComparison.Ordinal), new() { Timeout = 60000 });
                     var (actual, pages) = await WorkListAsync(page);
@@ -147,6 +148,7 @@ public sealed partial class M2lbTechnicalImportJourney
                     // Back: the dashboard with the same figure, same baseline.
                     await page.EvaluateAsync("() => history.go(-1)");
                     await page.WaitForURLAsync(u => u.EndsWith("/technical-testing", StringComparison.Ordinal), new() { Timeout = 60000 });
+                    await TechnicalDashboardDetails.WaitAsync(page);
                     await page.Locator($"[data-testid=ttd-kpi][data-key={key}]").WaitForAsync(new() { Timeout = 180000 }); // rendered again
                     var again = await TechnicalKpisAsync(page);
                     row["backValue"] = again.GetValueOrDefault(key, -1);
@@ -264,7 +266,7 @@ public sealed partial class M2lbTechnicalImportJourney
     private async Task OpenTechnicalAsync(IPage page)
     {
         await page.GotoAsync($"{host.WebUrl}/technical-testing", new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 120000 });
-        await page.GetByTestId("ttd-kpi").Or(page.GetByTestId("ttd-error")).Or(page.GetByTestId("ttd-scope-invalid")).First.WaitForAsync(new() { Timeout = 300000 });
+        await TechnicalDashboardDetails.WaitAsync(page, 300000);
         await Assertions.Expect(page.GetByTestId("ttd-loading")).ToHaveCountAsync(0, new() { Timeout = 300000 });
     }
 

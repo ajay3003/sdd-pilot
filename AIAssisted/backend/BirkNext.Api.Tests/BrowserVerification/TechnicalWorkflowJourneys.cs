@@ -123,6 +123,7 @@ public sealed partial class TechnicalWorkflowJourneys(IsolatedBrowserHost host)
 
             // ── Finn og analyser: source evidence, rule explanation, list total, navigation ──────────────────────────────────────────────────
             await OpenDashboardAsync(page);
+            await TechnicalDashboardDetails.OpenAsync(page);
             await page.Locator("[data-testid=ttd-kpi][data-key=api] [data-testid=ttd-open]").ClickAsync();
             await page.WaitForURLAsync(u => u.Contains("work=api", StringComparison.Ordinal), new() { Timeout = 60000 });
             var restItems = await ItemsAsync(page);
@@ -336,6 +337,7 @@ public sealed partial class TechnicalWorkflowJourneys(IsolatedBrowserHost host)
                 $"automated {automated}, executed {exec.GetValueOrDefault("executed")}", automated == 0 && exec.GetValueOrDefault("executed") == 3);
 
             // Navigation from an execution figure to the plan and back to the dashboard.
+            await TechnicalDashboardDetails.OpenAsync(page);
             await page.Locator("[data-testid=ttd-kpi][data-key=failed] [data-testid=ttd-open]").ClickAsync();
             await page.WaitForURLAsync(u => u.Contains("manual-testing/plan", StringComparison.Ordinal), new() { Timeout = 60000 });
             var planUrl = page.Url;
@@ -537,6 +539,7 @@ public sealed partial class TechnicalWorkflowJourneys(IsolatedBrowserHost host)
                         continue;
                     }
                     await OpenDashboardAsync(page);
+                    await TechnicalDashboardDetails.OpenAsync(page);
                     await page.Locator($"[data-testid=ttd-kpi][data-key={k}] [data-testid=ttd-open]").ClickAsync();
                     await page.WaitForURLAsync(u => u.Contains($"work={k}", StringComparison.Ordinal), new() { Timeout = 60000 });
                     var items = await ItemsAsync(page);
@@ -559,6 +562,7 @@ public sealed partial class TechnicalWorkflowJourneys(IsolatedBrowserHost host)
 
     private async Task<HashSet<string>> DrillAsync(IPage page, string key)
     {
+        await TechnicalDashboardDetails.OpenAsync(page);
         await page.Locator($"[data-testid=ttd-kpi][data-key={key}] [data-testid=ttd-open]").ClickAsync();
         await page.WaitForURLAsync(u => u.Contains($"work={key}", StringComparison.Ordinal), new() { Timeout = 60000 });
         var items = await ItemsAsync(page);
@@ -843,14 +847,14 @@ public sealed partial class TechnicalWorkflowJourneys(IsolatedBrowserHost host)
     private async Task OpenDashboardAsync(IPage page)
     {
         await page.GotoAsync($"{host.WebUrl}/technical-testing", new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 120000 });
-        await page.GetByTestId("ttd-kpi").Or(page.GetByTestId("ttd-error")).Or(page.GetByTestId("ttd-no-discovery")).First.WaitForAsync(new() { Timeout = 180000 });
+        await TechnicalDashboardDetails.WaitAsync(page, 180000);
         await Assertions.Expect(page.GetByTestId("ttd-loading")).ToHaveCountAsync(0, new() { Timeout = 180000 });
     }
 
     private static async Task<Dictionary<string, int>> KpisAsync(IPage page)
     {
         await Assertions.Expect(page.GetByTestId("ttd-loading")).ToHaveCountAsync(0, new() { Timeout = 180000 });
-        await page.GetByTestId("ttd-kpi").First.WaitForAsync(new() { Timeout = 180000 });
+        await TechnicalDashboardDetails.OpenAsync(page); await page.GetByTestId("ttd-kpi").First.WaitForAsync(new() { Timeout = 180000 });
         var shown = new Dictionary<string, int>();
         foreach (var k in await page.GetByTestId("ttd-kpi").AllAsync())
             shown[(await k.GetAttributeAsync("data-key"))!] = int.Parse((await k.GetAttributeAsync("data-value"))!);

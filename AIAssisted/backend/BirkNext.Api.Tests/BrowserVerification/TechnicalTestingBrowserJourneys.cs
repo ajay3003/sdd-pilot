@@ -59,6 +59,7 @@ public sealed partial class TechnicalTestingBrowserJourneys(IsolatedBrowserHost 
             foreach (var (figure, expected) in new[] { ("api", restIds), ("graphql", graphIds) })
             {
                 await OpenDashboardAsync(page);
+                await TechnicalDashboardDetails.OpenAsync(page);
                 await page.Locator($"[data-testid=ttd-kpi][data-key={figure}] [data-testid=ttd-open]").ClickAsync();
                 await page.WaitForURLAsync(u => u.Contains("/technical-testing/assess", StringComparison.Ordinal) && u.Contains($"work={figure}", StringComparison.Ordinal), new() { Timeout = 60000 });
                 var shown = await ItemsAsync(page);
@@ -88,6 +89,7 @@ public sealed partial class TechnicalTestingBrowserJourneys(IsolatedBrowserHost 
             Step("TECH-B08 reload", kpi);
 
             // TECH-B09 back/forward: dashboard → drill-down → back (dashboard, same figures) → forward (the same drill-down identities).
+            await TechnicalDashboardDetails.OpenAsync(page);
             await page.Locator("[data-testid=ttd-kpi][data-key=api] [data-testid=ttd-open]").ClickAsync();
             await page.WaitForURLAsync(u => u.Contains("work=api", StringComparison.Ordinal), new() { Timeout = 60000 });
             await page.EvaluateAsync("() => history.go(-1)");
@@ -228,7 +230,7 @@ public sealed partial class TechnicalTestingBrowserJourneys(IsolatedBrowserHost 
     private async Task OpenDashboardAsync(IPage page, bool allowNoDiscovery = false)
     {
         await page.GotoAsync($"{host.WebUrl}/technical-testing", new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 120000 });
-        await page.GetByTestId("ttd-kpi").Or(page.GetByTestId("ttd-error")).Or(page.GetByTestId("ttd-no-discovery")).First.WaitForAsync(new() { Timeout = 180000 });
+        await TechnicalDashboardDetails.WaitAsync(page, 180000);
         await Assertions.Expect(page.GetByTestId("ttd-loading")).ToHaveCountAsync(0, new() { Timeout = 180000 });
         (await page.GetByTestId("ttd-error").CountAsync()).Should().Be(0);
         if (!allowNoDiscovery) (await page.GetByTestId("ttd-no-discovery").CountAsync()).Should().Be(0);
@@ -237,7 +239,7 @@ public sealed partial class TechnicalTestingBrowserJourneys(IsolatedBrowserHost 
     private static async Task<Dictionary<string, int>> KpisAsync(IPage page, bool allowNone = false)
     {
         await Assertions.Expect(page.GetByTestId("ttd-loading")).ToHaveCountAsync(0, new() { Timeout = 180000 });
-        if (!allowNone) await page.GetByTestId("ttd-kpi").First.WaitForAsync(new() { Timeout = 180000 });
+        if (!allowNone) { await TechnicalDashboardDetails.OpenAsync(page); await page.GetByTestId("ttd-kpi").First.WaitForAsync(new() { Timeout = 180000 }); }
         var shown = new Dictionary<string, int>();
         foreach (var k in await page.GetByTestId("ttd-kpi").AllAsync())
             shown[(await k.GetAttributeAsync("data-key"))!] = int.Parse((await k.GetAttributeAsync("data-value"))!);
