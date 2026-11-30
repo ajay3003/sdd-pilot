@@ -15,7 +15,7 @@
 
 <div class="mt tt" data-testid="ttp" aria-busy="@(_loading ? "true" : "false")">
     <BirkNext.Web.Components.TestingWorkspaceHeader Workspace="Technical Testing" HomeRoute="@T.HomeRoute" Stages="T.Stages" Current="@null" Title="Testplaner"
-        ProjectName="@_projectName" Lead="Prosjektets testplaner med tekniske testtilfeller. Samme planer som i Manual Testing.">
+        ProjectName="@_projectName" Lead="Samle tekniske testtilfeller i en testplan: hva som skal testes, hvilke forutsetninger som kreves og hvordan resultatene dokumenteres. Det er de samme planene som i Manuell testing — hvert arbeidsområde viser sine testtilfeller.">
         <Help><BirkNext.Web.Components.HelpLink Topic="technical-testing" Text="Slik fungerer det" /></Help>
     </BirkNext.Web.Components.TestingWorkspaceHeader>
 
@@ -29,7 +29,15 @@
     }
     else if (_rows.Count == 0)
     {
-        <p class="mt-muted" data-testid="ttp-empty">Ingen testplaner for prosjektet ennå. <a href="@T.AssessRoute">Finn og analyser</a></p>
+        <section class="mt-card ttp-empty" data-testid="ttp-empty">
+            <h2 class="mt-h">Ingen tekniske testplaner ennå</h2>
+            <p>Samle tekniske testtilfeller i en testplan for å organisere hva som skal testes, hvilke forutsetninger som kreves og hvordan resultatene skal dokumenteres. Oppdagede scenarioforslag blir ikke testplaner av seg selv.</p>
+            <p class="ttp-actions">
+                <a class="btn btn-primary btn-sm" href="@CreateHref" data-testid="ttp-create">Ny testplan</a>
+                <a class="btn btn-secondary btn-sm" href="@T.AssessRoute" data-testid="ttp-assess">Finn og analyser</a>
+            </p>
+            @StepsExplained()
+        </section>
     }
     else
     {
@@ -85,11 +93,30 @@
                 </li>
             }
         </ul>
-        <p class="mt-muted mt-boundary">Kjøringsresultater for API, integrasjon og E2E: <a href="@T.VerifyRoute">Verifiser og undersøk</a></p>
+        <p class="ttp-actions"><a class="btn btn-secondary btn-sm" href="@CreateHref" data-testid="ttp-create">Ny testplan</a></p>
+        <p class="mt-muted mt-boundary">Resultater registrert her gjelder testtilfellet i planen. Automatiske resultater fra spesialistmodulene (API, frontend, integrasjon) ligger i <a href="@T.VerifyRoute">Verifiser og undersøk</a> og blir aldri skrevet inn i en plan.</p>
+        @StepsExplained()
     }
 </div>
 
 @code {
+    /// <summary>The shared «Ny testplan» (one plan model for both workspaces; «Foreslått testplan» can take technical scenarios in).</summary>
+    private static string CreateHref => ManualTestingPresentation.PlansRoute + "?create=1";
+
+    /// <summary>What each technical testing page answers (2026-11-30): discovered ≠ planned ≠ executed.</summary>
+    private static RenderFragment StepsExplained() => __builder =>
+    {
+        <details class="ttp-steps" data-testid="ttp-steps">
+            <summary>Hva er forskjellen på sidene?</summary>
+            <dl>
+                <dt>Finn og analyser</dt><dd>Hvilke tekniske scenarioer finnes?</dd>
+                <dt>Planlegg og klargjør</dt><dd>Hva skal vi teste, og hva trengs (miljø, tilgang, testdata)?</dd>
+                <dt>Testplaner</dt><dd>Hvilke tester har vi organisert og lagret?</dd>
+                <dt>Verifiser og undersøk</dt><dd>Hva skjedde faktisk da vi testet?</dd>
+            </dl>
+        </details>
+    };
+
     private sealed record Row(OverviewPlan Plan, IReadOnlyList<OverviewCase> Technical, int SourceAffected);
 
     private bool _loading = true;

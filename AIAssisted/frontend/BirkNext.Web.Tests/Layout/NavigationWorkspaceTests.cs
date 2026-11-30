@@ -124,7 +124,7 @@ public sealed class NavigationWorkspaceTests : BunitContext
 
     [Theory]
     [InlineData(WorkspaceView.TestLead, new[] { "artifact-traceability", "test-data", "manual-testing/plan", "system-understanding", "specification-explorer", "test-coverage-review", "api-quality-review", "api-quality-review/contracts", "integration-quality-review", "performance-test-review", "critical-e2e-regression", "execution-results" })]
-    [InlineData(WorkspaceView.TechnicalTester, new[] { "api-quality-review/contracts", "api-quality-review", "integration-suites", "execution-results", "critical-e2e-regression", "integration-quality-review", "test-data", "test-coverage-review", "performance-test-review", "integration-topology" })]
+    [InlineData(WorkspaceView.TechnicalTester, new[] { "technical-testing", "technical-testing/assess", "technical-testing/configure", "technical-testing/verify", "technical-testing/integrations", "all-modules", "admin/system-settings" })]
     [InlineData(WorkspaceView.ManualTesting, new[] { "manual-testing", "manual-testing/discover", "manual-testing/plan", "admin/system-settings" })]
     [InlineData(WorkspaceView.ScrumMaster, new[] { "delivery-reporting", "delivery-overview", "task-alignment" })]
     [InlineData(WorkspaceView.ProjectLeader, new[] { "dashboard", "delivery-overview", "delivery-reporting", "critical-e2e-regression", "snapshots", "correlation-review" })]
@@ -190,7 +190,8 @@ public sealed class NavigationWorkspaceTests : BunitContext
             view.Modules.Count.Should().BeLessThan(all / 2, $"{view.Label} narrows the sidebar");
         var (tech, dev, manual, lead) = (Of(WorkspaceView.TechnicalTester), Of(WorkspaceView.Developer), Of(WorkspaceView.ManualTesting), Of(WorkspaceView.TestLead));
         tech.SetEquals(dev).Should().BeFalse(); tech.SetEquals(manual).Should().BeFalse();
-        tech.Should().Contain(["integration-suites", "critical-e2e-regression", "execution-results"]).And.NotContain(["plan-explorer", "task-alignment", "pipeline-review"]);
+        // Final sidebar 2026-11-30: Technical Testing lists its six pages; the specialist modules are reached through All Modules.
+        tech.Should().Contain(["technical-testing", "technical-testing/verify", "technical-testing/integrations"]).And.NotContain(["integration-suites", "critical-e2e-regression", "plan-explorer", "task-alignment", "pipeline-review"]);
         dev.Should().Contain(["pipeline-review", "task-explorer", "source-analysis"]).And.NotContain(["integration-suites", "critical-e2e-regression", "manual-testing/plan"]);
         manual.Should().NotContain(["source-analysis", "api-quality-review", "pipeline-review", "code-risk-review"], "no developer diagnostics as manual tasks");
         lead.Should().Contain(["manual-testing/plan", "test-data"], "Test Lead covers functional preparation")

@@ -6,45 +6,51 @@
 
 @* Technical Testing home: which project and target, which technical areas apply, what each needs, what was verified, and one next step — from
    stored state of the specialist modules only. Nothing runs from here; the three stages are destinations, never gates. *@
-<PageTitle>Technical Testing</PageTitle>
+<PageTitle>Teknisk testoversikt</PageTitle>
 
 <div class="mt tt" data-testid="tt" aria-busy="@(_loading ? "true" : "false")">
-    <BirkNext.Web.Components.TestingWorkspaceHeader Workspace="Technical Testing" HomeRoute="@T.HomeRoute" Stages="T.Stages" Current="@null" Title="Technical Testing"
+    <BirkNext.Web.Components.TestingWorkspaceHeader Workspace="Technical Testing" HomeRoute="@T.HomeRoute" Stages="T.Stages" Current="@null" Title="Teknisk testoversikt"
         ProjectName="@_ws?.Facts.ProjectName" Context="@Context"
-        Lead="Frontend, API, integration, performance and critical-flow testing for the selected project: what applies, what the checks need, and what was verified — in the specialist modules that do the work.">
-        <Help><BirkNext.Web.Components.HelpLink Topic="technical-testing" Text="How this works" /></Help>
+        Lead="Hva kan testes teknisk i prosjektet, hva er forberedt, hva er kjørt — og hva er neste steg.">
+        <Help><BirkNext.Web.Components.HelpLink Topic="technical-testing" Text="Slik fungerer det" /></Help>
     </BirkNext.Web.Components.TestingWorkspaceHeader>
 
     @if (_loading)
     {
-        <p class="mt-muted" role="status" data-testid="tt-loading">Loading the project's technical evidence…</p>
+        <p class="mt-muted" role="status" data-testid="tt-loading">Henter prosjektets tekniske grunnlag …</p>
     }
     else if (_ws is null)
     {
-        <p class="mt-alert" role="alert" data-testid="tt-error">Technical Testing could not be loaded. <button type="button" class="btn btn-secondary btn-sm" @onclick="LoadAsync" data-testid="tt-retry">Try again</button></p>
+        <p class="mt-alert" role="alert" data-testid="tt-error">Teknisk testoversikt kunne ikke hentes. <button type="button" class="btn btn-secondary btn-sm" @onclick="LoadAsync" data-testid="tt-retry">Prøv igjen</button></p>
     }
     else
     {
         var facts = _ws.Facts;
-        var next = T.Next(facts);
         @if (facts.Error is { } error)
         {
-            <p class="mt-alert" role="alert" data-testid="tt-error">@error <button type="button" class="btn btn-secondary btn-sm" @onclick="LoadAsync" data-testid="tt-retry">Try again</button></p>
+            <p class="mt-alert" role="alert" data-testid="tt-error">@error <button type="button" class="btn btn-secondary btn-sm" @onclick="LoadAsync" data-testid="tt-retry">Prøv igjen</button></p>
         }
         @if (facts.EnvironmentNotice is { } envNotice) { <p class="@(facts.EnvironmentNoticeIsWarning ? "mt-note mt-note-warn" : "mt-note")" role="status" data-testid="tt-environment-notice">@envNotice <a href="admin/system-settings?section=target-environments">Target Environments</a></p> }
-        <section class="mt-next" aria-labelledby="tt-next-title" data-testid="tt-next">
-            <h2 id="tt-next-title" class="mt-h">Next step</h2>
-            <a class="btn btn-primary" href="@next.Href" data-testid="tt-next-action">@next.Label</a>
-            <p class="mt-muted" data-testid="tt-next-why">@next.Why</p>
-        </section>
 
+        @if (facts.ProjectKey is null)
+        {
+            var start = T.Next(facts);
+            <section class="mt-next" aria-labelledby="tt-next-title" data-testid="tt-next">
+                <h2 id="tt-next-title" class="mt-h">Neste steg</h2>
+                <a class="btn btn-primary" href="@start.Href" data-testid="tt-next-action">Importer eller velg et prosjekt</a>
+                <p class="mt-muted" data-testid="tt-next-why">Teknisk testing arbeider med det valgte prosjektets kilde og testmiljøer.</p>
+            </section>
+        }
+        @* With a project, the ONE next step comes from the testing status (TechnicalDashboard, TechnicalTestingDashboard.Next). *@
         @if (facts.ProjectKey is { } dashboardProject) { <BirkNext.Web.Components.TechnicalDashboard ProjectKey="@dashboardProject" /> }
-
-        <BirkNext.Web.Components.GuidedStepList Steps="@T.Steps(facts)" TitleLevel="2" TestId="tt-stages" StepTestId="tt-stage" Label="Technical Testing stages" LinkTitles="true" />
 
         @if (facts.ProjectKey is not null)
         {
             var inScope = T.InScope(facts);
+            @* Technical Testing UI review (2026-11-30): the specialist areas are secondary information — available on demand, never crowding the
+               four primary figures and the one next step. The sidebar already holds the workflow; no repeated stage list. *@
+            <details class="tt-details" data-testid="tt-areas-details">
+                <summary>Spesialistområder (frontend, API, integrasjon, ytelse)</summary>
             @* Five or six areas: three per row (3 + 2 / 3 + 3) instead of four and a lone card. *@
             <div class="mt-grid tt-grid @(inScope.Count is 5 or 6 ? "tt-grid-3" : null)" data-testid="tt-areas">
                 @foreach (var area in inScope)
@@ -54,10 +60,11 @@
             </div>
             @if (facts.Areas.Except(inScope).ToList() is { Count: > 0 } other)
             {
-                <p class="mt-muted" data-testid="tt-other-areas">Not supported by this project's evidence: @string.Join(", ", other.Select(a => $"{T.Title(a.Area)} ({T.EvidenceLabel(T.Evidence(a)).ToLowerInvariant()})")).
-                    <a href="@T.AssessRoute">See why</a>.</p>
+                <p class="mt-muted" data-testid="tt-other-areas">Ikke støttet av prosjektets kildegrunnlag: @string.Join(", ", other.Select(a => $"{T.Title(a.Area)} ({T.EvidenceLabel(T.Evidence(a)).ToLowerInvariant()})")).
+                    <a href="@T.AssessRoute">Se hvorfor</a>.</p>
             }
-            <p class="mt-muted mt-boundary">Evidence and configuration come from the analysed source and the specialist modules' settings; a runtime result is only what a check recorded when it ran against a Target Environment. Static analysis is never shown as a runtime pass. Frontend and API Quality Review results are stored in this browser.</p>
+            </details>
+            <p class="mt-muted mt-boundary">Kildegrunnlag og konfigurasjon kommer fra den analyserte kilden og spesialistmodulenes innstillinger. Et kjøringsresultat er bare det en kontroll faktisk registrerte mot et testmiljø; statisk analyse vises aldri som bestått.</p>
         }
     }
 </div>

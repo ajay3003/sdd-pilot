@@ -6,3 +6,10 @@
 .ttd-label { font-weight: 650; overflow-wrap: anywhere; }
 .ttd-detail { font-size: 0.82rem; overflow-wrap: anywhere; }
 .ttd-group { font-size: 0.95rem; margin: 0.8rem 0 0.2rem; }
+/* Technical Testing UI review (2026-11-30): four primary figures, one next step, the rest under «Vis flere detaljer». */
+.ttd-primary-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.75rem; margin: 0.75rem 0; }
+@media (max-width: 900px) { .ttd-primary-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 480px) { .ttd-primary-row { grid-template-columns: minmax(0, 1fr); } }
+.ttd-primary .ttd-value { font-size: 1.8rem; }
+.ttd-next { margin: 0.75rem 0; }
+.ttd-more > summary { cursor: pointer; font-weight: 600; margin: 0.5rem 0; }

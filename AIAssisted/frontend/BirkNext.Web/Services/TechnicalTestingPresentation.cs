@@ -55,12 +55,15 @@ public static class TechnicalTestingPresentation
 
     public static readonly IReadOnlyList<WorkspaceStage> Stages =
     [
-        new("assess", "Discover & assess", "What technical behaviour can be tested?", AssessRoute),
-        new("configure", "Configure & prepare", "What do the checks need?", ConfigureRoute),
-        new("verify", "Verify & investigate", "What was verified, and what needs investigating?", VerifyRoute),
+        new("assess", "Finn og analyser", "Hvilke tekniske scenarioer finnes?", AssessRoute),
+        new("configure", "Planlegg og klargjør", "Hva trengs for å teste (miljø, tilgang, testdata)?", ConfigureRoute),
+        new("verify", "Verifiser og undersøk", "Hva skjedde da vi testet, og hva må undersøkes?", VerifyRoute),
     ];
 
-    public static readonly IReadOnlyList<TechnicalArea> Areas = [TechnicalArea.Frontend, TechnicalArea.Api, TechnicalArea.Integration, TechnicalArea.Performance, TechnicalArea.CriticalE2E];
+    /// <summary>The areas Technical Testing presents. Product decision 2026-11-30: Critical E2E Regression is a separate specialist capability for
+    /// automated browser regression — not a step of the Technical Testing workflow — so it is not an area here (no card, no counter, no next step).
+    /// It stays a module of its own (routes, configuration, engine, results, history, Release Readiness), reachable through All Modules.</summary>
+    public static readonly IReadOnlyList<TechnicalArea> Areas = [TechnicalArea.Frontend, TechnicalArea.Api, TechnicalArea.Integration, TechnicalArea.Performance];
 
     /// <summary>The area's Technology Coverage review id (the applicability rules that already exist for it).</summary>
     public static string ReviewId(TechnicalArea a) => a switch

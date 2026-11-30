@@ -59,7 +59,7 @@ public sealed class TechnicalTestingWorkspace(IServiceProvider services)
             await ApiAsync(key, profile, For(TechnicalArea.Api), targetGaps, snapshotId, ct),
             await IntegrationAsync(key, profile, For(TechnicalArea.Integration), ct),
             await PerformanceAsync(profile, For(TechnicalArea.Performance), targetGaps, snapshotId, ct),
-            await CriticalE2EAsync(profile, For(TechnicalArea.CriticalE2E), ct),
+            // Critical E2E is not a Technical Testing area (product decision 2026-11-30); its module is read on its own pages only.
         };
         int? assets = null;
         if (Get<ITestDataApiService>() is { } testData)

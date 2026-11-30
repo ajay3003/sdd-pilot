@@ -231,6 +231,32 @@ public static class TechnicalTestingDashboard
     /// <summary>The drilldown address of a technical candidate figure: Finn og analyser filtered to exactly that figure (in the shared scope).</summary>
     public static string Href(string key) => $"{TechnicalTestingPresentation.AssessRoute}?work={Uri.EscapeDataString(key)}";
 
+    /// <summary>One recommended next step, from the tester's actual technical testing status (Technical Testing UI review, 2026-11-30).</summary>
+    public sealed record NextStep(string Key, string Label, string Href, string Why);
+
+    /// <summary>
+    /// The one next step on Teknisk testoversikt, from the figures of the shown scope — never from a specialist module's empty configuration (before:
+    /// «Configure Critical E2E» whenever no critical flow existed, also with hundreds of scenarios waiting). Order: nothing discovered → source
+    /// coverage; failed or blocked results → investigate; suggestions without prepared cases → Finn og analyser; prepared but none ready →
+    /// Planlegg og klargjør; ready but not executed → Verifiser og undersøk; otherwise the plans and their results.
+    /// </summary>
+    public static NextStep Next(Dashboard d, bool discovered, int suggestions)
+    {
+        int V(string key) => d.Find(key)?.Value ?? 0;
+        if (!discovered || suggestions == 0)
+            return new("coverage", "Se kildedekningen", TechnicalTestingPresentation.AssessRoute,
+                discovered ? "Ingen tekniske scenarioforslag i dette utvalget. Se hvilke kilder som er lest, og hva som mangler." : "Scenarioforslagene er ikke beregnet ennå.");
+        if (V(Failed) + V(Blocked) is var problems and > 0)
+            return new("investigate", "Undersøk feilede og blokkerte tester", TechnicalTestingPresentation.VerifyRoute, $"{problems} teknisk{(problems == 1 ? "" : "e")} test{(problems == 1 ? "" : "er")} feilet eller ble blokkert.");
+        if (V(Prepared) == 0)
+            return new("assess", "Finn og analyser", TechnicalTestingPresentation.AssessRoute, $"{suggestions} tekniske scenarioforslag, ingen forberedt ennå. Velg hva som skal testes.");
+        if (V(Ready) == 0)
+            return new("configure", "Planlegg og klargjør", TechnicalTestingPresentation.ConfigureRoute, $"{V(Prepared)} forberedte testtilfeller, ingen klare til kjøring ennå.");
+        if (V(Executed) == 0)
+            return new("verify", "Verifiser og undersøk", TechnicalTestingPresentation.VerifyRoute, $"{V(Ready)} testtilfeller er klare, ingen er kjørt ennå.");
+        return new("plans", "Se testplanene", TechnicalTestingPresentation.PlansRoute, $"{V(Executed)} tester er kjørt. Se resultatene per testplan.");
+    }
+
     public static string Label(TechnicalSurface surface) => surface switch
     {
         TechnicalSurface.Rest => "REST",

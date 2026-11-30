@@ -57,7 +57,7 @@ public sealed class TechnicalTestingWorkspaceTests
         coverage.Verify(c => c.GetAsync(It.IsAny<string>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()), Times.Never());
         coverage.Verify(c => c.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never());
         ws.Facts.ProjectKey.Should().Be("roomly");
-        ws.Facts.Areas.Should().HaveCount(5).And.OnlyContain(a => a.Applicability != null, "applicability is still evaluated, with no source evidence");
+        ws.Facts.Areas.Should().HaveCount(4).And.OnlyContain(a => a.Applicability != null, "applicability is still evaluated, with no source evidence");
     }
 
     [Fact]
