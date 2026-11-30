@@ -63,11 +63,7 @@ public static class ScenarioGrouping
     }
 
     /// <summary>The scenario's module: its specification's module (the same rule as the plan structure); null when it has none.</summary>
-    public static string? ModuleOf(S.Item i) =>
-        i.Candidate.Story?.SpecificationPath is { Length: > 0 } spec ? PlanStructure.ModuleOf(spec)
-        : i.Candidate.CapabilityId == "test-specification" && i.Candidate.Area is { Length: > 0 } docModule ? docModule
-        : i.Candidate.Evidence.Select(e => e.Reference).FirstOrDefault(p => !string.IsNullOrWhiteSpace(p) && p!.Contains("/specs/", StringComparison.OrdinalIgnoreCase)) is { } path
-            ? PlanStructure.ModuleOf(path) : null;
+    public static string? ModuleOf(S.Item i) => PlanStructure.ModuleOf(i.Candidate);
 
     /// <summary>The specification a scenario's story is documented in (normalised path); null when it has none.</summary>
     public static string? SpecificationOf(S.Item i) =>

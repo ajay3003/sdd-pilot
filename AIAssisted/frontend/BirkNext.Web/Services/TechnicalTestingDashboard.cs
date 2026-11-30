@@ -198,9 +198,9 @@ public static class TechnicalTestingDashboard
         return
         [
             Flows(ManualE2EFlows, "Logiske E2E-flyter", flows.Where(w => w.Classification.E2E.Status is E2EStatus.Confirmed or E2EStatus.Candidate)),
-            F(ManualE2EConfirmed, "Bekreftede E2E-scenarioer", "manuell eller begge", flows.Where(w => w.Classification.E2E.Status == E2EStatus.Confirmed)),
+            F(ManualE2EConfirmed, "Kildebekreftede E2E-scenarioer", "manuell eller begge", flows.Where(w => w.Classification.E2E.Status == E2EStatus.Confirmed)),
             F(ManualE2ECandidate, "E2E-kandidater (scenarioer)", "må vurderes", flows.Where(w => w.Classification.E2E.Status == E2EStatus.Candidate)),
-            F(ManualE2EMissing, "Scenarioer uten testtilfelle", "bekreftede og kandidater", flows.Where(w => !withCases.Contains(w.Candidate.SourceIdentity))),
+            F(ManualE2EMissing, "Scenarioer uten testtilfelle", "kildebekreftede og kandidater", flows.Where(w => !withCases.Contains(w.Candidate.SourceIdentity))),
             K(ManualE2ECases, "E2E-testtilfeller", "forberedt", _ => true),
             K(ManualE2EReady, "Klare", "av E2E-testtilfellene", c => c.Ready),
             K(ManualE2ESource, "Påvirket av kildeendring", "av E2E-testtilfellene", Affected),

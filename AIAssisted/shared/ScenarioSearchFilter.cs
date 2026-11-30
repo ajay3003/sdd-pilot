@@ -21,8 +21,10 @@ public sealed record ScenarioSearchFilter(string? Area = null, string? Type = nu
     /// <summary>No narrowing filter (<see cref="ClassifiableOnly"/> narrows the population, it is not a search on its own).</summary>
     public bool IsEmpty => Area is null && Type is null && Story is null && Requirement is null && Priority is null && TestLevel is null && Module is null;
 
-    /// <summary>The module «Legg til scenarioer» shows: the specification's module, else the area.</summary>
-    public static string? ModuleOf(DiscoveredScenario c) => c.Story?.SpecificationPath is { Length: > 0 } spec ? PlanStructure.ModuleOf(spec) : c.Area;
+    /// <summary>The module «Legg til scenarioer» shows: the module the scenario is defined in (<see cref="PlanStructure.ModuleOf(DiscoveredScenario)"/>).
+    /// Before 2026-11-30 the fallback was the area, so a scenario outside a user story was offered under its file path or «Module X», and a guide
+    /// stage or journey name appeared as a module.</summary>
+    public static string? ModuleOf(DiscoveredScenario c) => PlanStructure.ModuleOf(c);
 
     /// <summary>The page's area: the scenario's area, or its source category when it has none.</summary>
     public static string AreaOf(DiscoveredScenario c) => string.IsNullOrWhiteSpace(c.Area) ? c.SourceCategory : c.Area!;

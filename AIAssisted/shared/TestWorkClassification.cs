@@ -304,7 +304,7 @@ public static class TestWorkClassifier
 
     public static string Label(E2EStatus status) => status switch
     {
-        E2EStatus.Confirmed => "Bekreftet E2E",
+        E2EStatus.Confirmed => "Kildebekreftet E2E",
         E2EStatus.Candidate => "E2E-kandidat",
         E2EStatus.NotE2E => "Ikke E2E",
         _ => "Må avklares",
