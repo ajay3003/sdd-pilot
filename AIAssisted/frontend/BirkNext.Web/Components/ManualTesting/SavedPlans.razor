@@ -251,7 +251,7 @@
                                     @* 2026-12-01: the group's own name is not repeated before each title («Periodeavslutning · Close valid period» under
                                        «Periodeavslutning»), and only a count that needs attention is tagged — none, or several (one per scenario is the rule). *@
                                     <li data-testid="mt-plan-structure-item">@(o.StoryId is { } st && o.NumberInStory is { } n ? $"{st} · AC {n} — " : "")@WithoutGroup(o.Title, PlanStructure.SuiteDisplayName(suite.Name))
-                                        @if (o.CaseIds.Count != 1) { <span class="msb-tag@(o.CaseIds.Count == 0 ? " is-warn" : "")">@(o.CaseIds.Count == 0 ? "uten testtilfelle" : $"{o.CaseIds.Count} testtilfeller")</span> }</li>
+                                        @if (o.CaseIds.Count != 1) { @(" ")<span class="msb-tag@(o.CaseIds.Count == 0 ? " is-warn" : "")">@(o.CaseIds.Count == 0 ? "uten testtilfelle" : $"{o.CaseIds.Count} testtilfeller")</span> }</li>
                                 }
                                 @if (inSuite.Count > StructureRows) { <li class="mt-muted msb-small">… og @(inSuite.Count - StructureRows) til i testplanen</li> }
                             </ul>

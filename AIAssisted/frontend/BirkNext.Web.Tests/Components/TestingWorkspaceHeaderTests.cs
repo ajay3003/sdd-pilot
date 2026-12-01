@@ -28,7 +28,7 @@ public sealed class TestingWorkspaceHeaderTests : BunitContext
         var cut = Header(null);
 
         cut.Find("[data-testid=twh-project-restoring]").TextContent.Should().Be("Henter valgt prosjekt …"); // 2026-12-01: the testing workspaces are Norwegian
-        cut.Find("[data-testid=twh-project]").TextContent.Should().NotContain("No project selected");
+        cut.Find("[data-testid=twh-project]").TextContent.Should().NotContain("Ingen prosjekt valgt");
     }
 
     [Fact]
@@ -36,7 +36,7 @@ public sealed class TestingWorkspaceHeaderTests : BunitContext
     {
         Services.AddSingleton(WorkspaceSnapshots.Projection(CurrentWorkspaceSnapshot.None()).Object);
 
-        Header(null).Find("[data-testid=twh-project]").TextContent.Should().Contain("No project selected");
+        Header(null).Find("[data-testid=twh-project]").TextContent.Should().Contain("Ingen prosjekt valgt"); // 2026-12-01: Norwegian header
         Header("LendoPlus").Find("[data-testid=twh-project]").TextContent.Should().Contain("LendoPlus");
     }
 

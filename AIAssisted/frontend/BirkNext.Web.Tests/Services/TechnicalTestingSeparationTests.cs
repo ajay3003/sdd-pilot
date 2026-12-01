@@ -406,7 +406,7 @@ public sealed class TechnicalTestingSeparationTests : BunitContext
     {
         var group = WorkspaceViews.Of(WorkspaceView.TechnicalTester).Groups!.Single(g => g.Id == "tt-workspace");
         // Final sidebar 2026-11-30 (approved): six primary pages, «Verifiser og undersøk» included.
-        group.Links!.Select(l => l.Label).Should().Equal("Teknisk testoversikt", "Finn og analyser", "Planlegg og klargjør", "Testplaner", "Verifiser og undersøk", "Integrasjonstesting");
+        group.Links!.Select(l => l.Label).Should().Equal("Teknisk testoversikt", "Finn og analyser", "Planlegg og klargjør", "Verifiser og undersøk", "Integrasjonstesting"); // 2026-12-01: the shared plans live in Manual Testing → Testplaner
         group.Links!.Select(l => l.Route).Should().OnlyHaveUniqueItems();
         group.Routes.Should().Contain(TechnicalTestingPresentation.VerifyRoute, "Verify & investigate stays reachable as a sub-workflow");
         var manual = WorkspaceViews.Of(WorkspaceView.ManualTesting).Groups!.Single(g => g.Id == "manual-workspace");

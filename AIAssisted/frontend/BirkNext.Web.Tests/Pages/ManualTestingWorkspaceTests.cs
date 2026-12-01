@@ -628,7 +628,7 @@ public sealed class ManualTestingWorkspaceTests : BunitContext
 
         cut.Find("[data-testid=mt]").ClassList.Should().Contain("mto-page", "Testoversikt uses the full content width");
         cut.FindAll("[data-testid=mto-kpis] [data-testid=mto-kpi]").Select(k => k.GetAttribute("data-widget")).Should().Equal(
-            "metric.scenarios", "metric.testCases", "metric.approved", "metric.ready");
+            "metric.scenarios", "metric.testCases", "metric.approved", "metric.e2e", "metric.ready"); // 2026-12-01: the «Ende-til-ende» core card
         // UX-107–111 (2026-11-27): «Testplaner og mer innsikt» right after the key figures and BEFORE the follow-up; detailed analysis last.
         cut.FindAll("[data-testid=mto-band]").Select(b => b.GetAttribute("data-band")).Should().Equal("insight", "action", "readiness", "modules");
         cut.Find("[data-testid=mto-band][data-band=insight] h2").TextContent.Should().Be("Testplaner og mer innsikt");
@@ -875,11 +875,20 @@ public sealed class ManualTestingWorkspaceTests : BunitContext
         ],
     };
 
+    /// <summary>The former default tile (stated test level «Ende til ende»), saved explicitly by the tile tests since 2026-12-01.</summary>
+    private static readonly DashboardKpiTile StatedE2ETile = new(DashboardKpiTiles.DefaultId, "Ende-til-ende-tester", KpiTileDimension.TestLevel, "EndToEnd");
+
+    /// <summary>Settings with that tile saved and the core «Ende-til-ende» card hidden, so a tile test sees tiles only.</summary>
+    private static ManualTestingDashboardSettings TileSettings() =>
+        new() { Tiles = [StatedE2ETile], Visible = new() { ["metric.e2e"] = false } };
+
     [Fact]
     public void T01_tiles_count_unique_scenarios_on_one_dimension_never_user_stories_requirements_or_duplicates()
     {
         var project = O.Of(TileOverview(), O.Scope.Project);
-        var e2e = DashboardKpiTiles.Defaults.Single();
+        // 2026-12-01: no default tile any more — the core «Ende-til-ende» card replaced it; the stated-level tile is one a person can add.
+        DashboardKpiTiles.Defaults.Should().BeEmpty();
+        var e2e = StatedE2ETile;
         (e2e.Id, DashboardKpiTiles.DisplayTitle(e2e), e2e.Dimension, e2e.Metric).Should().Be(("tile.e2e", "Ende-til-ende-tester", KpiTileDimension.TestLevel, "EndToEnd"));
         O.TileScenarios(project).Should().HaveCount(7, "source identity is scoped to its specification; same identity in another document is distinct, plus two standalone tests");
         O.TileCount(project, e2e).Should().Be(2, "the documented TEST-E tests; the acceptance scenarios state no level");
@@ -940,7 +949,7 @@ public sealed class ManualTestingWorkspaceTests : BunitContext
     [Fact]
     public void T03_the_normal_view_has_no_tile_menus_and_the_default_tile_shows_its_count_and_meaning()
     {
-        SetupTiles(new ManualTestingDashboardSettings());
+        SetupTiles(TileSettings());
         var cut = Open<ManualTesting>("manual-testing");
         cut.WaitForAssertion(() => cut.Find("[data-testid=mto-tile]"));
         cut.FindAll("[data-testid=mto-tile-menu]").Should().BeEmpty("customisation is a mode, not a menu on every tile (v5)");
@@ -965,7 +974,7 @@ public sealed class ManualTestingWorkspaceTests : BunitContext
     [Fact]
     public void T04_Tilpass_oversikten_is_a_local_draft_mode_cancel_writes_nothing_and_Ferdig_saves_once()
     {
-        var requests = SetupTiles(new ManualTestingDashboardSettings());
+        var requests = SetupTiles(TileSettings());
         var cut = Open<ManualTesting>("manual-testing");
         cut.WaitForAssertion(() => cut.Find("[data-testid=mto-tile]"));
         var before = Services.GetRequiredService<NavigationManager>().Uri;
@@ -1017,8 +1026,8 @@ public sealed class ManualTestingWorkspaceTests : BunitContext
     {
         var stored = new ManualTestingDashboardSettings
         {
-            Visible = new() { ["metric.approved"] = false }, KpiOrder = ["metric.ready", "metric.scenarios", "ghost.removed", "metric.ready"],
-            Tiles = [.. DashboardKpiTiles.Defaults, new("tile.nf", "Ikke-funksjonelle", KpiTileDimension.ScenarioType, "NonFunctional", false, 1)],
+            Visible = new() { ["metric.approved"] = false, ["metric.e2e"] = false }, KpiOrder = ["metric.ready", "metric.scenarios", "ghost.removed", "metric.ready"],
+            Tiles = [StatedE2ETile, new("tile.nf", "Ikke-funksjonelle", KpiTileDimension.ScenarioType, "NonFunctional", false, 1)],
         };
         var requests = SetupTiles(stored);
         var cut = Open<ManualTesting>("manual-testing");
@@ -1028,7 +1037,7 @@ public sealed class ManualTestingWorkspaceTests : BunitContext
         cut.Find("[data-testid=mto-customize]").Click();
         cut.Find("[data-testid=mto-custom-reset]").Click();
         cut.Find("[data-testid=mto-custom-reset-yes]").Click();
-        Row(cut).Should().Equal("metric.scenarios", "metric.testCases", "metric.approved", "tile.e2e", "metric.ready");
+        Row(cut).Should().Equal("metric.scenarios", "metric.testCases", "metric.approved", "metric.e2e", "tile.e2e", "metric.ready", "the restored layout shows every core card again (the saved tiles stay)");
         Services.GetRequiredService<NavigationManager>().NavigateTo("manual-testing/plans");
         cut.WaitForAssertion(() => cut.Find("[data-testid=mto-custom-leave]"));
         cut.Find("[data-testid=mto-custom-save]").Click();

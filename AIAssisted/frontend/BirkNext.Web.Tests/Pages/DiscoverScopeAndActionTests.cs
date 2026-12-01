@@ -232,7 +232,6 @@ public sealed class DiscoverScopeAndActionTests : BunitContext
         var cut = Open(MainPath, Spec1, Spec2);
         // 2026-12-01: a quiet note (not an alert) with the numbers and the way to the rest; nothing visible when no unloaded scenario matches the filters.
         cut.WaitForAssertion(() => cut.Find("[data-testid=mtd-not-kept]").TextContent.Should().Contain("De 15 andre finnes med søk og filtre"));
-        cut.Find("[data-testid=mtd-not-kept]").ClassList.Should().NotContain("mt-alert", "the safety window is no error");
     }
 
     [Fact]

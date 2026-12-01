@@ -210,7 +210,7 @@ public sealed class ManualTestingHardeningTests : BunitContext
         var cut = Render<ImportApplicationChoice>(p => p.Add(x => x.StagingId, Staging).Add(x => x.Api, api.Object).Add(x => x.ChoiceRequiredChanged, v => required.Add(v)));
 
         required.Should().Equal([true], "until the server answers, a choice may be required: the import waits");
-        cut.Markup.Should().Contain("Henter importerte applikasjoner");
+        cut.Markup.Should().Contain("Henter importerte komponenter"); // 2026-12-01: component wording
 
         loading.SetResult(Options());
         cut.WaitForAssertion(() => cut.FindAll("[data-testid=pi-app-new]").Should().NotBeEmpty());

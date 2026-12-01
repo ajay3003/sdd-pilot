@@ -147,10 +147,12 @@ public sealed class SuggestedTestPlanTests
         var (included, excluded) = SuggestedTestPlans.Evaluate(population, ["module:SkoleService"], new SuggestedPlanOptions { MaxPriority = 1 }, NoChoices, 300);
         var byId = population.ToDictionary(c => c.CandidateId);
 
-        included.Should().NotBeEmpty().And.OnlyContain(i => (byId[i.CandidateId].Story!.Priority ?? "").Contains("P1"), "the user story states P1");
+        included.Should().NotBeEmpty().And.OnlyContain(i => PriorityText(byId[i.CandidateId]).Contains("P1"), "the user story states P1");
         excluded.Where(i => i.Excluded == SuggestedPlanExclusion.PriorityOutside)
-            .Should().NotBeEmpty().And.OnlyContain(i => !(byId[i.CandidateId].Story?.Priority ?? "").Contains("P1"));
+            .Should().NotBeEmpty().And.OnlyContain(i => !PriorityText(byId[i.CandidateId]).Contains("P1"));
     }
+
+    private static string PriorityText(DiscoveredScenario c) => c.Story?.Priority ?? "";
 
     [M2lbArchiveFact]
     public void Scenarios_already_in_an_active_plan_are_left_out_with_the_plan_named_unless_the_tester_keeps_them()

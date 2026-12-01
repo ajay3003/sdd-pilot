@@ -133,7 +133,7 @@ public sealed class ManualTestingViewTests : BunitContext
 
         cut.Find("[data-testid=nav-workspace-view]").Change(WorkspaceView.ManualTesting.ToString());
         cut.FindAll("#nav-groups a").Select(a => a.GetAttribute("href")).Should().Equal([.. Destinations.Select(d => (string?)d.Href), "all-modules", "admin/system-settings"]);
-        cut.Find("a[href='manual-testing']").GetAttribute("aria-current").Should().Be("page", "back in Manual Testing on its start page, Testoversikt");
+        cut.Find("#nav-groups a[href='manual-testing']").GetAttribute("aria-current").Should().Be("page", "back in Manual Testing on its start page, Testoversikt (the sidebar row, not the brand link)");
         _repository.ProjectName.Should().Be("M2LB", "a workspace switch never changes the project");
         Nav.ToBaseRelativePath(Nav.Uri).Should().Be("manual-testing");
     }
