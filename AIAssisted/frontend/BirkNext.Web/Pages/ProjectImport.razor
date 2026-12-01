@@ -580,11 +580,16 @@
         }
         @if (preview.Source.Detected && SourceAnalysisAvailable)
         {
-            <ImportApplicationChoice StagingId="preview.StagingId" Api="Api" Disabled="Session.IsBusy" ChoiceRequiredChanged="v => _appChoiceRequired = v" />
+            <ImportApplicationChoice StagingId="preview.StagingId" Api="Api" Disabled="Session.IsBusy" ChoiceRequiredChanged="v => _appChoiceRequired = v" Chosen="() => _appChoiceVersion++" />
+        }
+        @if (ProjectImportPresentation.HasImportableContent(preview, discovery))
+        {
+            <ImportSpecificationFormatChoice StagingId="preview.StagingId" Api="Api" Disabled="Session.IsBusy" ApplicationVersion="_appChoiceVersion" ChoiceRequiredChanged="v => _formatChoiceRequired = v" />
         }
         <div class="pi-actions">
-            <button type="button" class="btn-primary" data-testid="pi-import" disabled="@(!ProjectImportPresentation.HasImportableContent(preview, discovery) || (_duplicate is not null && !_importAgain) || NewProjectNameProblem(preview) is not null || (_appChoiceRequired && preview.Source.Detected && SourceAnalysisAvailable))" @onclick="ImportAsync">@(_failure is null ? "Import project" : "Retry import")</button>
+            <button type="button" class="btn-primary" data-testid="pi-import" disabled="@(!ProjectImportPresentation.HasImportableContent(preview, discovery) || (_duplicate is not null && !_importAgain) || NewProjectNameProblem(preview) is not null || (_appChoiceRequired && preview.Source.Detected && SourceAnalysisAvailable) || _formatChoiceRequired)" @onclick="ImportAsync">@(_failure is null ? "Import project" : "Retry import")</button>
             @if (_appChoiceRequired && preview.Source.Detected && SourceAnalysisAvailable) { <span class="pi-muted" data-testid="pi-app-required">Velg «Ny applikasjon» eller «Ny versjon av eksisterende applikasjon» først.</span> }
+            @if (_formatChoiceRequired) { <span class="pi-muted" data-testid="pi-format-required">Velg spesifikasjonsformat først.</span> }
             @if (Session.GitRevision is not null)
             {
                 <button type="button" class="btn-secondary" data-testid="pi-cancel" @onclick="ChooseAnotherRepository">Choose another repository</button>
@@ -634,12 +639,16 @@
             }
             @* OpenSpec (2026-12-01): the specification route's outcome is said here; a route problem (no openspec/ root, no current specification)
                was only logged, and the tester first met it as empty figures in Manual and Technical Testing. *@
+            @if (_commit?.Specification is { FormatRecorded: { } recordedFormat })
+            {
+                <p class="pi-muted" role="status" data-testid="pi-format-recorded">Spesifikasjonsformatet @recordedFormat er lagret for applikasjonen; neste import foreslår det. Se Systeminnstillinger → Specification format.</p>
+            }
             @if (_commit?.Specification is { IsOpenSpec: true } spec)
             {
                 @if (spec.Problem is { } why)
                 {
                     <p class="pi-warning" role="status" data-testid="pi-openspec-problem" data-code="@spec.ProblemCode"><strong>OpenSpec: ingen spesifikasjon ble lest.</strong> @why
-                        Applikasjonen er satt til OpenSpec, så Spec Kit-tolkningen brukes ikke som reserve. Se Systeminnstillinger → Spesifikasjonsformat.</p>
+                        Importen ble lest som OpenSpec, så Spec Kit-tolkningen brukes ikke som reserve. Se Systeminnstillinger → Specification format.</p>
                 }
                 else
                 {
@@ -756,6 +765,9 @@
     private ProjectImportPreview? _preview { get => Session.Preview; set => Session.Preview = value; }
     /// <summary>Applications are already imported and the tester has not said whether this ZIP is a new application or a new version.</summary>
     private bool _appChoiceRequired;
+    /// <summary>2026-12-01: the specification format card waits for a choice/confirmation; bumped when the application choice changes.</summary>
+    private bool _formatChoiceRequired;
+    private int _appChoiceVersion;
     private ProjectImportArtifactDiscovery? _discovery { get => Session.Discovery; set => Session.Discovery = value; }
     private ProjectImportCommitResult? _commit { get => Session.Commit; set => Session.Commit = value; }
     private SourceUploadFailure? _failure { get => Session.Failure; set => Session.Failure = value; }

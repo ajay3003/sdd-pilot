@@ -25,6 +25,9 @@ public sealed class StagedProjectImport(Guid stagingId, string importId, string 
     public ProjectImportCommitResult? Committed { get; internal set; }
     /// <summary>The tester's application choice for this upload ("Ny applikasjon" / "Ny versjon av …"); null = the archive's own identity.</summary>
     public ProjectImportApplicationChoice? Application { get; internal set; }
+    /// <summary>The tester's specification format choice for this upload (2026-12-01); null = the stored or detected format. With its actor.</summary>
+    public ProjectImportFormatChoice? Format { get; internal set; }
+    public string? FormatActor { get; internal set; }
     /// <summary>Serialises commits of this staging so two clicks cannot create two snapshots from one upload.</summary>
     public SemaphoreSlim Gate { get; } = new(1, 1);
 }

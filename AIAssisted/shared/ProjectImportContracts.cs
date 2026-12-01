@@ -150,6 +150,8 @@ public sealed record ProjectImportCommitResult
 public sealed record ProjectImportSpecificationOutcome(string Format, int? Requirements, string? ProblemCode, string? Problem)
 {
     public bool IsOpenSpec => Format == "OpenSpec";
+    /// <summary>Set when this import stored its format as the application's format (2026-12-01): the format's label.</summary>
+    public string? FormatRecorded { get; init; }
 }
 
 // ── Application identity at import (2026-11-23) ─────────────────────────────────────────────────────────────────────
@@ -230,3 +232,30 @@ public sealed record ProjectImportCommitEvent
     public string? ErrorMessage { get; init; }
     public string? CorrelationId { get; init; }
 }
+
+// ── Specification format at import (2026-12-01) ───────────────────────────────────────────────────────────────────────
+// The import detects the format from the archive's paths and offers an override; the choice is stored as the application's format on commit
+// (System Settings → Specification format shows it and its history). An application whose stored format differs from this import's format
+// needs an explicit confirmation: a silent flip would give every scenario a new identity.
+
+/// <summary>What the import page shows about the specification format of a staged upload.</summary>
+public sealed record ProjectImportFormatOptions
+{
+    public BirkNext.Specifications.SpecificationFormatDetection Detection { get; init; } = new();
+    /// <summary>The application this import will belong to (as far as the choices so far decide it) and its stored format, if one was stored.</summary>
+    public string? ApplicationKey { get; init; }
+    public string? ApplicationName { get; init; }
+    public BirkNext.Specifications.SpecificationFormat? Stored { get; init; }
+    /// <summary>What the import uses when the tester does not choose: the stored format, else the detected one; null = a choice is needed.</summary>
+    public BirkNext.Specifications.SpecificationFormat? Proposed { get; init; }
+    /// <summary>The tester's choice recorded on this staged import, if any.</summary>
+    public ProjectImportFormatChoice? Choice { get; init; }
+    /// <summary>True while the import cannot start: both formats were found and nothing is chosen, or the format differs from the stored one unconfirmed.</summary>
+    public bool ChoiceRequired { get; init; }
+    /// <summary>Why a choice or a confirmation is needed (Norwegian), or null.</summary>
+    public string? Reason { get; init; }
+}
+
+/// <param name="Format">The format this import is read as.</param>
+/// <param name="ConfirmChange">The tester confirmed reading the import in another format than the application's stored one.</param>
+public sealed record ProjectImportFormatChoice(BirkNext.Specifications.SpecificationFormat Format, bool ConfirmChange = false);

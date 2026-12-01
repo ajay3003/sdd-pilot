@@ -40,15 +40,15 @@ public sealed class SpecificationFormatApiService(HttpClient http) : ISpecificat
         {
             using var response = await http.PutAsJsonAsync(Base, request, Json, ct);
             if (response.IsSuccessStatusCode) return (await response.Content.ReadFromJsonAsync<SpecificationFormatSettingsView>(Json, ct), null, null);
-            if ((int)response.StatusCode is 401 or 403) return (null, null, "Du har ikke tilgang til å endre systeminnstillinger.");
+            if ((int)response.StatusCode is 401 or 403) return (null, null, "You do not have permission to change system settings.");
             var body = await Body(response, ct);
             SpecificationFormatImpact? impact = null;
             if (body is { } b && b.TryGetProperty("impact", out var i)) impact = i.Deserialize<SpecificationFormatImpact>(Json);
-            return (null, impact, Message(body) ?? $"Lagringen feilet (HTTP {(int)response.StatusCode}).");
+            return (null, impact, Message(body) ?? $"Saving failed (HTTP {(int)response.StatusCode}).");
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException or NotSupportedException)
         {
-            return (null, null, "Innstillingene for spesifikasjonsformat kunne ikke nås.");
+            return (null, null, "The specification format settings could not be reached.");
         }
     }
 
@@ -68,7 +68,7 @@ public sealed class SpecificationFormatApiService(HttpClient http) : ISpecificat
         try
         {
             using var response = await http.GetAsync($"{Project(projectKey)}/reconciliation/export", ct);
-            return response.IsSuccessStatusCode ? (await response.Content.ReadAsStringAsync(ct), null) : (null, $"Rapporten kunne ikke hentes (HTTP {(int)response.StatusCode}).");
+            return response.IsSuccessStatusCode ? (await response.Content.ReadAsStringAsync(ct), null) : (null, $"The report could not be fetched (HTTP {(int)response.StatusCode}).");
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { return (null, "Rapporten kunne ikke hentes."); }
     }

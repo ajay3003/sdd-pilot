@@ -1,0 +1,93 @@
+@using BirkNext.ProjectImport
+@using BirkNext.Specifications
+@using BirkNext.Web.Services.ProjectImport
+@* Spesifikasjonsformat (2026-12-01): the import detects the format from the archive's paths and the tester may override it. The import is read as
+   the choice, else the application's stored format, else the detected one; nothing is guessed — both formats in the archive, or another format
+   than the application's stored one, wait for an explicit choice/confirmation (a silent flip gives every scenario a new identity). On commit the
+   format is stored as the application's format (System Settings → Specification format shows it and its history). *@
+<section class="pi-card pi-format" aria-labelledby="pi-format-heading" data-testid="pi-format" data-kind="@_options?.Detection.Kind" data-proposed="@_options?.Proposed">
+    <h2 id="pi-format-heading">Spesifikasjonsformat</h2>
+    @if (_options is null)
+    {
+        <p class="pi-muted" role="status">@(_loadError ?? "Ser etter spesifikasjoner i arkivet …")</p>
+    }
+    else
+    {
+        <p data-testid="pi-format-detected">@_options.Detection.Basis</p>
+        @if (_options.Stored is { } stored)
+        {
+            <p class="pi-muted" data-testid="pi-format-stored">@(_options.ApplicationName ?? "Applikasjonen") er lagret som @SpecificationFormatMarker.Label(stored) (fra tidligere importer eller Systeminnstillinger).</p>
+        }
+        <fieldset class="pi-app-modes" disabled="@Disabled">
+            <legend class="pi-muted">Les importen som:</legend>
+            @foreach (var (format, title, text) in Choices)
+            {
+                var f = format;
+                <label class="pi-app-mode" data-testid="pi-format-option" data-value="@f">
+                    <input type="radio" name="pi-format" checked="@(Shown == f)" @onchange="() => ChooseAsync(f, confirm: false)" />
+                    <span><strong>@title</strong>@if (_options.Detection.Format == f) { <span class="pi-muted"> (oppdaget)</span> } <span class="pi-muted">@text</span></span>
+                </label>
+            }
+        </fieldset>
+        @if (_options.Reason is { } reason)
+        {
+            <p class="pi-warning" role="status" data-testid="pi-format-reason">@reason</p>
+            @if (_options.Choice is { ConfirmChange: false } chosen && _options.Stored is { } s && chosen.Format != s)
+            {
+                <label class="pi-app-current"><input type="checkbox" checked="false" disabled="@Disabled" @onchange="async e => { if (e.Value is true) await ChooseAsync(chosen.Format, confirm: true); }" data-testid="pi-format-confirm" />
+                    Jeg forstår konsekvensen og vil lese denne importen som @SpecificationFormatMarker.Label(chosen.Format).</label>
+            }
+        }
+        @if (_error is { } error) { <p class="pi-warning" role="alert" data-testid="pi-format-error">@error</p> }
+        @if (!_options.ChoiceRequired && Shown is { } shown)
+        {
+            <p class="pi-muted" role="status" data-testid="pi-format-chosen">Importen leses som @SpecificationFormatMarker.Label(shown)@(_options.Stored != shown ? $" og lagres som formatet til {_options.ApplicationName ?? "applikasjonen"}" : "").</p>
+        }
+        else if (!_options.ChoiceRequired)
+        {
+            <p class="pi-muted" role="status" data-testid="pi-format-chosen">Ingen spesifikasjon å lese; formatet endres ikke.</p>
+        }
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public Guid StagingId { get; set; }
+    [Parameter, EditorRequired] public IProjectImportApiService Api { get; set; } = null!;
+    [Parameter] public bool Disabled { get; set; }
+    /// <summary>Changes when the application choice changes (the target application, and so its stored format, may differ).</summary>
+    [Parameter] public int ApplicationVersion { get; set; }
+    /// <summary>True while the import must wait for a format choice or confirmation.</summary>
+    [Parameter] public EventCallback<bool> ChoiceRequiredChanged { get; set; }
+
+    private static readonly (SpecificationFormat Format, string Title, string Text)[] Choices =
+    [
+        (SpecificationFormat.SpecKit, "Spec Kit", "specs/<feature>/spec.md med brukerhistorier, akseptansescenarioer og FR-krav."),
+        (SpecificationFormat.OpenSpec, "OpenSpec", "openspec/specs/<capability>/spec.md med «Requirement» og «Scenario»; endringsforslag og arkiv holdes utenfor."),
+    ];
+
+    private ProjectImportFormatOptions? _options;
+    private string? _error, _loadError;
+    private (Guid Staging, int Version) _loaded;
+
+    private SpecificationFormat? Shown => _options?.Choice?.Format ?? _options?.Proposed;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loaded == (StagingId, ApplicationVersion)) return;
+        var newUpload = _loaded.Staging != StagingId;
+        _loaded = (StagingId, ApplicationVersion);
+        if (newUpload) { _options = null; _error = null; }
+        await ChoiceRequiredChanged.InvokeAsync(true); // wait until the server answered (as the application choice does)
+        _options = await Api.FormatOptionsAsync(StagingId);
+        _loadError = _options is null ? "Spesifikasjonsformatet kunne ikke kontrolleres. Applikasjonens lagrede format brukes." : null;
+        await ChoiceRequiredChanged.InvokeAsync(_options?.ChoiceRequired == true);
+    }
+
+    private async Task ChooseAsync(SpecificationFormat format, bool confirm)
+    {
+        var (options, error) = await Api.ChooseFormatAsync(StagingId, new ProjectImportFormatChoice(format, confirm));
+        if (options is not null) _options = options;
+        _error = options is null ? error : null;
+        await ChoiceRequiredChanged.InvokeAsync(_options?.ChoiceRequired == true);
+    }
+}

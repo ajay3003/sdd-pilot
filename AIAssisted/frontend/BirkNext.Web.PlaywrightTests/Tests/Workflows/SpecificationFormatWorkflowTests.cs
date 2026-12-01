@@ -98,8 +98,10 @@ public sealed class SpecificationFormatWorkflowTests : IAsyncLifetime
 
     private static Dictionary<string, string> Unsafe => new() { ["Origin"] = BrowserTestServers.FrontendUrl, ["X-BirkNext-Client"] = "playwright-tests" };
 
-    /// <summary>Imports the same package again as a NEW VERSION of <paramref name="applicationKey"/> (Project Import API: preview → choice → commit).</summary>
-    private async Task ImportAsNewVersionAsync(string name, byte[] archive, string applicationKey)
+    /// <summary>Imports the same package again as a NEW VERSION of <paramref name="applicationKey"/> (Project Import API: preview → choice → commit).
+    /// 2026-12-01: first without a format choice — refused, because the stored format differs from the detected one — then with the confirmed
+    /// choice <paramref name="format"/>.</summary>
+    private async Task ImportAsNewVersionAsync(string name, byte[] archive, string applicationKey, string format)
     {
         var api = _fixture.Context.APIRequest;
         var backend = BrowserTestServers.BackendUrl;
@@ -115,12 +117,20 @@ public sealed class SpecificationFormatWorkflowTests : IAsyncLifetime
             Headers = Unsafe, DataObject = new { mode = "NewVersion", applicationKey, useAsCurrent = true },
         });
         choice.Ok.Should().BeTrue($"choice answered {choice.Status}: {await choice.TextAsync()}");
+        var refused = await api.PostAsync($"{backend}/api/project-import/{staging}/commit", new() { Headers = Unsafe, Timeout = 600000 });
+        refused.Status.Should().Be(409, "the stored format differs from the detected one: the import waits for an explicit choice");
+        (await refused.TextAsync()).Should().Contain("SPECIFICATION_FORMAT_CHOICE_REQUIRED");
+        var chosen = await api.PostAsync($"{backend}/api/project-import/{staging}/specification-format", new()
+        {
+            Headers = Unsafe, DataObject = new { format, confirmChange = true },
+        });
+        chosen.Ok.Should().BeTrue($"format choice answered {chosen.Status}: {await chosen.TextAsync()}");
         var commit = await api.PostAsync($"{backend}/api/project-import/{staging}/commit", new() { Headers = Unsafe, Timeout = 600000 });
         commit.Ok.Should().BeTrue($"commit answered {commit.Status}: {await commit.TextAsync()}");
     }
 
     [BrowserFact]
-    public async Task An_application_is_switched_to_OpenSpec_in_System_Settings_and_Testoversikt_shows_current_proposed_and_archived_apart()
+    public async Task An_OpenSpec_import_is_detected_stored_corrected_in_System_Settings_and_Testoversikt_shows_current_proposed_and_archived_apart()
     {
         var page = await _fixture.Context.NewPageAsync();
         var pageErrors = new List<string>();
@@ -131,13 +141,13 @@ public sealed class SpecificationFormatWorkflowTests : IAsyncLifetime
         var archive = OpenSpecArchive(project);
         var frontend = BrowserTestServers.FrontendUrl;
 
-        // 1. A new application: imported with the default format (Spec Kit). Testoversikt shows no OpenSpec panel.
+        // 1. A new application: Project Import detects OpenSpec and reads it as OpenSpec on the first import (2026-12-01; no switch first).
         await SyntheticProjects.ImportAndUseAsync(page, project, archive);
         await page.GotoAsync($"{frontend}/manual-testing", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
-        await page.GetByTestId("mto-toolbar").WaitForAsync(new() { Timeout = 240000 });
-        await Assertions.Expect(page.GetByTestId("osp")).ToHaveCountAsync(0, new() { Timeout = 15000 });
+        await page.GetByTestId("osp").WaitForAsync(new() { Timeout = 240000 });
 
-        // 2. System Settings → Spesifikasjonsformat: the application is on Spec Kit (default); switching shows the impact and needs a confirmation.
+        // 2. System Settings → Specification format: the import stored OpenSpec (with its history); a correction to Spec Kit shows the impact and needs a
+        //    confirmation, and is persisted across a reload.
         await page.GotoAsync($"{frontend}/admin/system-settings?section=specification-format", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
         var select = page.GetByTestId("sfx-application");
         await select.WaitForAsync(new() { Timeout = 120000 });
@@ -145,24 +155,23 @@ public sealed class SpecificationFormatWorkflowTests : IAsyncLifetime
         var applicationKey = await option.GetAttributeAsync("value");
         applicationKey.Should().NotBeNullOrEmpty();
         await select.SelectOptionAsync(applicationKey!);
-        await Assertions.Expect(page.GetByTestId("sfx-active")).ToContainTextAsync("Spec Kit (standard)");
-        await page.Locator("[data-testid=sfx-format-option][data-value=OpenSpec] input").CheckAsync();
-        await Assertions.Expect(page.GetByTestId("sfx-impact")).ToContainTextAsync("fremtidige importer", new() { Timeout = 30000 });
+        await Assertions.Expect(page.GetByTestId("sfx-active")).ToContainTextAsync("Active format: OpenSpec");
+        await Assertions.Expect(page.GetByTestId("sfx-history")).ToContainTextAsync("Prosjektimport");
+        await page.Locator("[data-testid=sfx-format-option][data-value=SpecKit] input").CheckAsync();
+        await Assertions.Expect(page.GetByTestId("sfx-impact")).ToContainTextAsync("future imports", new() { Timeout = 30000 });
         await Assertions.Expect(page.GetByTestId("sfx-save")).ToBeDisabledAsync();
         await page.GetByTestId("sfx-confirm").CheckAsync();
         await page.GetByTestId("sfx-save").ClickAsync();
-        await Assertions.Expect(page.GetByTestId("sfx-message")).ToContainTextAsync("bruker nå OpenSpec", new() { Timeout = 30000 });
-        await page.ScreenshotAsync(new() { Path = Shot("spesifikasjonsformat-lagret"), FullPage = true });
-
-        // 3. The choice is persisted: after a reload the application shows OpenSpec.
+        await Assertions.Expect(page.GetByTestId("sfx-message")).ToContainTextAsync("now uses Spec Kit", new() { Timeout = 30000 });
+        await page.ScreenshotAsync(new() { Path = Shot("specification-format-saved"), FullPage = true });
         await page.ReloadAsync(new() { WaitUntil = WaitUntilState.DOMContentLoaded });
         await select.WaitForAsync(new() { Timeout = 120000 });
         await select.SelectOptionAsync(applicationKey!);
-        await Assertions.Expect(page.GetByTestId("sfx-active")).ToContainTextAsync("Aktivt format: OpenSpec", new() { Timeout = 30000 });
-        await Assertions.Expect(page.GetByTestId("sfx-consumers")).ToContainTextAsync("Ikke støttet");
+        await Assertions.Expect(page.GetByTestId("sfx-active")).ToContainTextAsync("Active format: Spec Kit", new() { Timeout = 30000 });
+        await Assertions.Expect(page.GetByTestId("sfx-consumers")).ToContainTextAsync("Not supported");
 
-        // 4. The same package as a new version of the application: now processed by the OpenSpec route.
-        await ImportAsNewVersionAsync(project, archive, applicationKey!);
+        // 3-4. The same package as a new version: refused without a choice (stored Spec Kit, detected OpenSpec), read as OpenSpec once confirmed.
+        await ImportAsNewVersionAsync(project, archive, applicationKey!, "OpenSpec");
 
         // 5. Testoversikt: the OpenSpec source status — current figures, proposals and archive apart.
         await page.GotoAsync($"{frontend}/manual-testing", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
@@ -187,7 +196,7 @@ public sealed class SpecificationFormatWorkflowTests : IAsyncLifetime
         await select.SelectOptionAsync(applicationKey!);
         await page.GetByTestId("sfx-quality").Locator("summary").ClickAsync();
         await page.GetByTestId("sfx-reconcile").ClickAsync();
-        await Assertions.Expect(page.GetByTestId("sfx-report-overall")).ToContainTextAsync(new Regex("BESTÅTT"), new() { Timeout = 60000 });
+        await Assertions.Expect(page.GetByTestId("sfx-report-overall")).ToContainTextAsync(new Regex("PASSED"), new() { Timeout = 60000 });
         (await page.Locator("[data-testid=sfx-report] tbody tr[data-status=Fail]").CountAsync()).Should().Be(0);
         await Assertions.Expect(page.GetByTestId("sfx-export")).ToHaveAttributeAsync("href", new Regex("^data:text/markdown"));
         await page.ScreenshotAsync(new() { Path = Shot("datakvalitet-openspec"), FullPage = true });

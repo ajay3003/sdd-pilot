@@ -71,6 +71,8 @@
     [Parameter] public bool Disabled { get; set; }
     /// <summary>True when the import must wait for a choice (applications are already imported and none is chosen yet).</summary>
     [Parameter] public EventCallback<bool> ChoiceRequiredChanged { get; set; }
+    /// <summary>2026-12-01: raised after the server recorded a choice (the specification format card reads the chosen application's stored format).</summary>
+    [Parameter] public EventCallback Chosen { get; set; }
 
     private ProjectImportApplicationOptions? _options;
     private ProjectImportApplicationChoice? _choice;
@@ -107,6 +109,7 @@
         _choice = choice;
         _error = choice is null ? error : null;
         await ReportAsync();
+        if (choice is not null) await Chosen.InvokeAsync();
     }
 
     private async Task TargetAsync(string? key)

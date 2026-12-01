@@ -2,29 +2,30 @@
 @using BirkNext.Web.Services
 @inject IServiceProvider Services
 
-@* System Settings → Spesifikasjonsformat (2026-11-27): the specification format of ONE application at a time (default Spec Kit). The choice decides how
-   FUTURE imports of that application are processed; nothing is reprocessed and no plan, case, approval or execution is touched. Changing the format of
-   an application with imported data shows the impact first and needs an explicit confirmation. The server checks the permission. *@
+@* System Settings → Specification format (2026-11-27; English and import-detected since 2026-12-01): the specification format of ONE application at a
+   time. Project Import detects the format and stores it per application; this card shows it with its history and corrects it. A change decides how
+   FUTURE imports are processed; nothing is reprocessed and no plan, case, approval or execution is touched. Changing the format of an application with
+   imported data shows the impact first and needs an explicit confirmation. The server checks the permission. *@
 <section class="gsx sfx" aria-labelledby="sfx-title" data-testid="sfx">
     <header class="gsx-header">
         <div>
-            <h2 id="sfx-title" class="gsx-title">Spesifikasjonsformat</h2>
-            <p class="gsx-subtitle">Kildebehandling per applikasjon: hvilket spesifikasjonsformat BirkNext leser ved import. Spec Kit er standard.</p>
+            <h2 id="sfx-title" class="gsx-title">Specification format</h2>
+            <p class="gsx-subtitle">Which specification format BirkNext reads for each application. Project Import detects the format and stores it here; change it only to correct it. Spec Kit is the default.</p>
         </div>
         @if (Selected is { } shown)
         {
-            <span class="gsx-pill @(shown.Format == SpecificationFormat.OpenSpec ? "gsx-pill-pending" : "gsx-pill-ok")" role="status" data-testid="sfx-active">Aktivt format: @SpecificationFormatMarker.Label(shown.Format)@(shown.IsDefault ? " (standard)" : "")</span>
+            <span class="gsx-pill @(shown.Format == SpecificationFormat.OpenSpec ? "gsx-pill-pending" : "gsx-pill-ok")" role="status" data-testid="sfx-active">Active format: @SpecificationFormatMarker.Label(shown.Format)@(shown.IsDefault ? " (default)" : "")</span>
         }
     </header>
 
     @if (_view is null)
     {
-        <p class="gsx-muted" role="status" data-testid="sfx-loading">@(_error ?? "Leser innstillingene …")</p>
-        @if (_error is not null) { <button type="button" class="btn-secondary btn-sm" @onclick="LoadAsync" data-testid="sfx-retry">Prøv igjen</button> }
+        <p class="gsx-muted" role="status" data-testid="sfx-loading">@(_error ?? "Reading the settings …")</p>
+        @if (_error is not null) { <button type="button" class="btn-secondary btn-sm" @onclick="LoadAsync" data-testid="sfx-retry">Try again</button> }
     }
     else if (_view.Applications.Count == 0)
     {
-        <p class="gsx-notice" data-testid="sfx-empty">Ingen applikasjon er importert ennå. Importer et prosjekt (Prosjektimport) først; da kan formatet velges her før neste import.</p>
+        <p class="gsx-notice" data-testid="sfx-empty">No application has been imported yet. Project Import detects the format of the first import and stores it here.</p>
     }
     else
     {
@@ -33,17 +34,29 @@
 
         <div class="gsx-panel">
             <label class="gar-field">
-                <span>Applikasjon</span>
+                <span>Application</span>
                 <select value="@_applicationKey" @onchange="e => SelectAsync(e.Value?.ToString())" disabled="@_busy" data-testid="sfx-application">
                     @foreach (var a in _view.Applications)
                     {
-                        <option value="@a.ApplicationKey">@a.ApplicationName — @SpecificationFormatMarker.Label(a.Format)@(a.IsDefault ? " (standard)" : "")</option>
+                        <option value="@a.ApplicationKey">@a.ApplicationName — @SpecificationFormatMarker.Label(a.Format)@(a.IsDefault ? " (default)" : "")</option>
                     }
                 </select>
             </label>
             @if (Selected is { } app)
             {
-                <p class="gsx-muted sfx-facts" data-testid="sfx-facts">@app.Imports import(er)@(app.LatestImportedAt is { } at ? $" · siste {at.ToLocalTime():yyyy-MM-dd HH:mm}" : "")@(app.UpdatedAt is { } u ? $" · format endret {u.ToLocalTime():yyyy-MM-dd HH:mm} av {app.UpdatedBy}" : " · formatet er aldri valgt eksplisitt")</p>
+                <p class="gsx-muted sfx-facts" data-testid="sfx-facts">@app.Imports import(s)@(app.LatestImportedAt is { } at ? $" · latest {at.ToLocalTime():yyyy-MM-dd HH:mm}" : "")@(app.UpdatedAt is { } u ? $" · format set {u.ToLocalTime():yyyy-MM-dd HH:mm} by {app.UpdatedBy}" : " · format never stored (the default applies)")</p>
+                @if (app.History.Count > 0)
+                {
+                    <details class="sfx-history" data-testid="sfx-history">
+                        <summary class="gsx-muted">Format history (@app.History.Count)</summary>
+                        <ul class="sfx-list">
+                            @foreach (var h in app.History)
+                            {
+                                <li data-testid="sfx-history-item">@h.At.ToLocalTime().ToString("yyyy-MM-dd HH:mm") · @SpecificationFormatMarker.Label(h.From) → @SpecificationFormatMarker.Label(h.To) · @h.By</li>
+                            }
+                        </ul>
+                    </details>
+                }
             }
         </div>
 
@@ -57,50 +70,50 @@
                     <span><strong>@title</strong><span class="gsx-muted sfx-desc">@text</span></span>
                 </label>
             }
-            @if (!_view.CanWrite) { <p class="gsx-muted" data-testid="sfx-readonly">Du kan se innstillingen, men ikke endre den (krever tilgang til systemkonfigurasjon).</p> }
+            @if (!_view.CanWrite) { <p class="gsx-muted" data-testid="sfx-readonly">You can see the setting but not change it (system configuration permission is required).</p> }
         </fieldset>
 
         @if (_impact is { Changes: true } impact)
         {
             <div class="gsx-panel sfx-impact" data-testid="sfx-impact">
-                <div class="gsx-panel-head"><h3 class="gsx-panel-title">Konsekvenser av endringen</h3></div>
+                <div class="gsx-panel-head"><h3 class="gsx-panel-title">Consequences of the change</h3></div>
                 <ul class="sfx-list">
                     @foreach (var line in impact.Consequences) { <li>@line</li> }
                 </ul>
                 @if (impact.RequiresConfirmation)
                 {
                     <label class="sfx-confirm"><input type="checkbox" checked="@_confirmed" @onchange="e => _confirmed = e.Value is true" data-testid="sfx-confirm" />
-                        Jeg forstår at endringen gjelder fremtidige importer og ikke endrer eksisterende kildeversjoner, testplaner eller kjøringer.</label>
+                        I understand that the change applies to future imports and does not change existing source versions, test plans or runs.</label>
                 }
             </div>
         }
 
         <div class="gar-actions">
-            <button type="button" class="btn-primary btn-sm" disabled="@(!CanSave)" @onclick="SaveAsync" data-testid="sfx-save">@(_busy ? "Lagrer …" : "Lagre")</button>
-            @if (_draft != Selected?.Format) { <button type="button" class="btn-secondary btn-sm" disabled="@_busy" @onclick="Reset" data-testid="sfx-cancel">Avbryt</button> }
+            <button type="button" class="btn-primary btn-sm" disabled="@(!CanSave)" @onclick="SaveAsync" data-testid="sfx-save">@(_busy ? "Saving …" : "Save")</button>
+            @if (_draft != Selected?.Format) { <button type="button" class="btn-secondary btn-sm" disabled="@_busy" @onclick="Reset" data-testid="sfx-cancel">Cancel</button> }
         </div>
 
         @if (Selected is { Projects.Count: > 0 } withProjects)
         {
             <details class="gsx-panel sfx-quality" data-testid="sfx-quality">
-                <summary class="gsx-panel-title">Datakvalitet – OpenSpec-avstemming</summary>
-                <p class="gsx-muted">Uavhengig avstemming av kilde, katalog, discovery og Testoversikt for én import. Skrivebeskyttet; ingenting kjøres før du ber om det.</p>
+                <summary class="gsx-panel-title">Data quality – OpenSpec reconciliation</summary>
+                <p class="gsx-muted">An independent reconciliation of source, catalog, discovery and Testoversikt for one import. Read-only; nothing runs until you ask. The check rows are in Norwegian, as in Data Quality.</p>
                 <div class="gar-inline">
                     <select @bind="_project" data-testid="sfx-project">
                         @foreach (var p in withProjects.Projects) { <option value="@p">@p</option> }
                     </select>
-                    <button type="button" class="btn-secondary btn-sm" disabled="@_reconciling" @onclick="ReconcileAsync" data-testid="sfx-reconcile">@(_reconciling ? "Avstemmer …" : "Kjør avstemming")</button>
+                    <button type="button" class="btn-secondary btn-sm" disabled="@_reconciling" @onclick="ReconcileAsync" data-testid="sfx-reconcile">@(_reconciling ? "Reconciling …" : "Run reconciliation")</button>
                 </div>
                 @if (_reconcileError is not null) { <p class="gsx-error" role="alert">@_reconcileError</p> }
                 @if (_report is { } r)
                 {
-                    <p class="gsx-muted" role="status" data-testid="sfx-report-overall">Samlet: <strong>@Status(r.Overall)</strong> · @SpecificationFormatMarker.Label(r.CatalogFormat)@(r.CatalogRevision is { } rev ? $" · katalogrevisjon {rev}" : "")</p>
+                    <p class="gsx-muted" role="status" data-testid="sfx-report-overall">Overall: <strong>@Status(r.Overall)</strong> · @SpecificationFormatMarker.Label(r.CatalogFormat)@(r.CatalogRevision is { } rev ? $" · catalog revision {rev}" : "")</p>
                     @foreach (var n in r.Notes) { <p class="gsx-notice">@n</p> }
                     @if (r.Checks.Count > 0)
                     {
                         <div class="table-responsive">
                             <table class="settings-table" data-testid="sfx-report">
-                                <thead><tr><th>Kontroll</th><th>Status</th><th>Forventet</th><th>Observert</th></tr></thead>
+                                <thead><tr><th>Check</th><th>Status</th><th>Expected</th><th>Observed</th></tr></thead>
                                 <tbody>
                                     @foreach (var c in r.Checks)
                                     {
@@ -112,7 +125,7 @@
                     }
                     @if (_markdown is not null)
                     {
-                        <a class="gsx-link" download="openspec-avstemming.md" href="@("data:text/markdown;charset=utf-8," + Uri.EscapeDataString(_markdown))" data-testid="sfx-export">Last ned avstemmingsrapport (.md)</a>
+                        <a class="gsx-link" download="openspec-reconciliation.md" href="@("data:text/markdown;charset=utf-8," + Uri.EscapeDataString(_markdown))" data-testid="sfx-export">Download the reconciliation report (.md)</a>
                     }
                 }
             </details>
@@ -121,10 +134,10 @@
         @if (_consumers is { Count: > 0 })
         {
             <details class="gsx-panel" data-testid="sfx-consumers">
-                <summary class="gsx-panel-title">Støtte i BirkNext-moduler</summary>
+                <summary class="gsx-panel-title">Support in BirkNext modules</summary>
                 <div class="table-responsive">
                     <table class="settings-table">
-                        <thead><tr><th>Modul</th><th>Spec Kit</th><th>OpenSpec</th><th>Grunnlag</th></tr></thead>
+                        <thead><tr><th>Module</th><th>Spec Kit</th><th>OpenSpec</th><th>Basis</th></tr></thead>
                         <tbody>
                             @foreach (var c in _consumers)
                             {
@@ -141,10 +154,10 @@
 @code {
     private static readonly (SpecificationFormat Format, string Title, string Text)[] Choices =
     [
-        (SpecificationFormat.SpecKit, "Spec Kit – eksisterende format",
-            "specs/<feature>/spec.md med User Stories, akseptansescenarioer og FR-krav. Uendret behandling; standard for alle applikasjoner."),
-        (SpecificationFormat.OpenSpec, "OpenSpec – nytt format",
-            "openspec/specs/<capability>/spec.md med «Requirement» og «Scenario». Bare gjeldende spesifikasjoner teller; aktive endringer (openspec/changes) og arkiv vises separat. Krav får BirkNext-nøkler (os:…), ikke FR-ID-er."),
+        (SpecificationFormat.SpecKit, "Spec Kit",
+            "specs/<feature>/spec.md with user stories, acceptance scenarios and FR requirements. Unchanged processing; the default."),
+        (SpecificationFormat.OpenSpec, "OpenSpec",
+            "openspec/specs/<capability>/spec.md with «Requirement» and «Scenario». Only current specifications count; active changes (openspec/changes) and the archive are shown separately. Requirements get BirkNext keys (os:…), not FR ids."),
     ];
 
     private ISpecificationFormatApiService? Api => Services.GetService<ISpecificationFormatApiService>();
@@ -164,7 +177,7 @@
 
     private async Task LoadAsync()
     {
-        if (Api is not { } api) { _error = "Innstillingene for spesifikasjonsformat er ikke tilgjengelige."; return; }
+        if (Api is not { } api) { _error = "The specification format settings are not available."; return; }
         _error = null;
         var (view, error) = await api.GetAsync();
         _view = view; _error = error;
@@ -215,7 +228,7 @@
             }
             _view = view;
             Reset();
-            _message = $"Lagret: {Selected?.ApplicationName} bruker nå {SpecificationFormatMarker.Label(Selected?.Format ?? SpecificationFormat.SpecKit)}. Gjelder fra neste import.";
+            _message = $"Saved: {Selected?.ApplicationName} now uses {SpecificationFormatMarker.Label(Selected?.Format ?? SpecificationFormat.SpecKit)}. Applies from the next import.";
         }
         finally { _busy = false; }
     }
@@ -235,17 +248,17 @@
 
     private static string Status(ReconciliationStatus s) => s switch
     {
-        ReconciliationStatus.Pass => "BESTÅTT",
-        ReconciliationStatus.Fail => "FEILET",
-        ReconciliationStatus.NotVerified => "IKKE VERIFISERT",
-        _ => "IKKE AKTUELT",
+        ReconciliationStatus.Pass => "PASSED",
+        ReconciliationStatus.Fail => "FAILED",
+        ReconciliationStatus.NotVerified => "NOT VERIFIED",
+        _ => "NOT APPLICABLE",
     };
 
     private static string Support(FormatConsumerSupport s) => s switch
     {
-        FormatConsumerSupport.Supported => "Støttet",
-        FormatConsumerSupport.PreviewOnly => "Kun forhåndsvisning",
-        FormatConsumerSupport.NotVerified => "Ikke verifisert",
-        _ => "Ikke støttet",
+        FormatConsumerSupport.Supported => "Supported",
+        FormatConsumerSupport.PreviewOnly => "Preview only",
+        FormatConsumerSupport.NotVerified => "Not verified",
+        _ => "Not supported",
     };
 }

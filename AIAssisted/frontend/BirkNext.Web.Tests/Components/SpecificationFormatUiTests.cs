@@ -38,10 +38,10 @@ public sealed class SpecificationFormatUiTests : BunitContext
     public void C01_the_default_is_shown_per_application_and_nothing_can_be_saved_until_a_change()
     {
         var cut = RenderCard(View());
-        cut.Find("[data-testid=sfx-active]").TextContent.Should().Contain("Aktivt format: Spec Kit (standard)");
-        cut.FindAll("[data-testid=sfx-format-option]").Select(o => o.TextContent).Should().Contain(t => t.Contains("Spec Kit – eksisterende format")).And.Contain(t => t.Contains("OpenSpec – nytt format"));
+        cut.Find("[data-testid=sfx-active]").TextContent.Should().Contain("Active format: Spec Kit (default)");
+        cut.FindAll("[data-testid=sfx-format-option]").Select(o => o.TextContent).Should().Contain(t => t.Contains("Spec Kit") && t.Contains("user stories")).And.Contain(t => t.Contains("OpenSpec") && t.Contains("openspec/specs"));
         cut.Find("[data-testid=sfx-save]").HasAttribute("disabled").Should().BeTrue();
-        cut.Find("[data-testid=sfx-consumers]").TextContent.Should().Contain("Ikke støttet", "unsupported consumers are stated, not hidden");
+        cut.Find("[data-testid=sfx-consumers]").TextContent.Should().Contain("Not supported", "unsupported consumers are stated, not hidden");
     }
 
     [Fact]
@@ -50,7 +50,7 @@ public sealed class SpecificationFormatUiTests : BunitContext
         _api.Setup(x => x.ImpactAsync("repo:m2lb", SpecificationFormat.OpenSpec, It.IsAny<CancellationToken>())).ReturnsAsync((new SpecificationFormatImpact
         {
             ApplicationKey = "repo:m2lb", Current = SpecificationFormat.SpecKit, Requested = SpecificationFormat.OpenSpec, Changes = true, HasImportedData = true, RequiresConfirmation = true,
-            Consequences = ["Valget gjelder fremtidige importer", "Eksisterende data endres ikke"],
+            Consequences = ["The choice applies to future imports", "Existing data is not changed"],
         }, (string?)null));
         SaveSpecificationFormatRequest? sent = null;
         var saved = View() with { Applications = [View().Applications[0] with { Format = SpecificationFormat.OpenSpec, IsDefault = false }, View().Applications[1]] };
@@ -59,14 +59,14 @@ public sealed class SpecificationFormatUiTests : BunitContext
         var cut = RenderCard(View());
 
         cut.Find("[data-testid=sfx-format-option][data-value=OpenSpec] input").Change(true);
-        cut.WaitForAssertion(() => cut.Find("[data-testid=sfx-impact]").TextContent.Should().Contain("Eksisterende data endres ikke"));
+        cut.WaitForAssertion(() => cut.Find("[data-testid=sfx-impact]").TextContent.Should().Contain("Existing data is not changed"));
         cut.Find("[data-testid=sfx-save]").HasAttribute("disabled").Should().BeTrue("the impact must be confirmed first");
         cut.Find("[data-testid=sfx-confirm]").Change(true);
         cut.Find("[data-testid=sfx-save]").Click();
 
-        cut.WaitForAssertion(() => cut.Find("[data-testid=sfx-message]").TextContent.Should().Contain("bruker nå OpenSpec"));
+        cut.WaitForAssertion(() => cut.Find("[data-testid=sfx-message]").TextContent.Should().Contain("now uses OpenSpec"));
         sent.Should().BeEquivalentTo(new SaveSpecificationFormatRequest { ApplicationKey = "repo:m2lb", Format = SpecificationFormat.OpenSpec, ConfirmImpact = true });
-        cut.Find("[data-testid=sfx-active]").TextContent.Should().Contain("Aktivt format: OpenSpec", "C03: the persisted value comes back from the server");
+        cut.Find("[data-testid=sfx-active]").TextContent.Should().Contain("Active format: OpenSpec", "C03: the persisted value comes back from the server");
     }
 
     [Fact]

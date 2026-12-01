@@ -12,7 +12,7 @@ public sealed record SpecificationRouteOutcome(SpecificationFormat Format, Speci
 /// the Markdown documents alone. Null = only the documents are known (earlier behaviour).</param>
 public sealed record SpecificationRouteRequest(string? ApplicationKey, string ImportId, string? ArchiveSha256, Guid? SnapshotId,
     IReadOnlyList<SpecificationCatalogService.Document> Documents, IReadOnlyList<SpecificationCatalogService.Document>? ConfigurationFiles = null,
-    IReadOnlyList<string>? AllPaths = null);
+    IReadOnlyList<string>? AllPaths = null, SpecificationFormat? Format = null);
 
 /// <summary>
 /// The single routing boundary between specification formats (2026-11-27). Reads the application's explicitly configured format
@@ -31,12 +31,19 @@ public sealed class SpecificationProcessingRouter(SpecificationFormatSettingsSto
     /// <summary>The configured format of an application (the authoritative selection). Unknown or empty application → Spec Kit.</summary>
     public SpecificationFormat FormatFor(string? applicationKey) => settings.FormatOf(applicationKey).Format;
 
+    /// <summary>The format explicitly stored for an application (in System Settings or by an earlier import); null when never stored.</summary>
+    public SpecificationFormat? StoredFormat(string? applicationKey) => settings.FormatOf(applicationKey).Explicit?.Format;
+
+    /// <summary>Stores the format an import was read as as the application's format (Project Import, 2026-12-01). History records the actor.</summary>
+    public void Remember(string applicationKey, SpecificationFormat format, string actor, DateTimeOffset now) => settings.Save(applicationKey, format, actor, now);
+
     /// <summary>The route that produced a captured catalog (immutable marker in its fingerprint).</summary>
     public static SpecificationFormat FormatOfCatalog(SpecificationCatalogView? catalog) => SpecificationFormatMarker.FormatOf(catalog?.Fingerprint);
 
     public async Task<SpecificationRouteOutcome> CaptureAsync(SpecificationRouteRequest request, CancellationToken ct)
     {
-        var format = FormatFor(request.ApplicationKey);
+        // The import's own decision (chosen, stored or detected at import, 2026-12-01) wins; without one, the stored setting as before.
+        var format = request.Format ?? FormatFor(request.ApplicationKey);
         if (format == SpecificationFormat.SpecKit)
             return new(format, await catalogs.CaptureAsync(request.ImportId, request.ArchiveSha256, request.SnapshotId, request.Documents, ct));
         var outcome = await openSpec.CaptureAsync(request, ct);

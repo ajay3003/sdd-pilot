@@ -39,11 +39,13 @@ public sealed class SpecificationFormatController(SpecificationFormatSettingsSto
         var snapshots = await baselines.SnapshotsAsync(ct);
         List<string> ProjectsOf(string key) => [.. snapshots.Where(s => SourceBaselineService.KeyOf(s) == key && s.ProjectImport?.ImportId is not null).OrderByDescending(s => s.AnalyzedAt)
             .Select(s => SpecificationCatalogService.ProjectKeyOf(s.ProjectImport!.ImportId)).Distinct(StringComparer.Ordinal)];
+        List<SpecificationFormatHistoryItem> HistoryOf(string key) => [.. doc.History.Where(h => h.ApplicationKey == key).OrderByDescending(h => h.At).Take(10)
+            .Select(h => new SpecificationFormatHistoryItem(h.From, h.To, h.At, h.By))];
         return new SpecificationFormatSettingsView
         {
             Applications = [.. known.Select(a => doc.Applications.TryGetValue(a.Key, out var e)
-                ? new SpecificationFormatApplication { ApplicationKey = a.Key, ApplicationName = a.Name, Format = e.Format, IsDefault = false, UpdatedAt = e.UpdatedAt, UpdatedBy = e.UpdatedBy, Imports = a.Imports, LatestImportedAt = a.LatestImportedAt, Projects = ProjectsOf(a.Key) }
-                : new SpecificationFormatApplication { ApplicationKey = a.Key, ApplicationName = a.Name, Format = SpecificationFormat.SpecKit, IsDefault = true, Imports = a.Imports, LatestImportedAt = a.LatestImportedAt, Projects = ProjectsOf(a.Key) })],
+                ? new SpecificationFormatApplication { ApplicationKey = a.Key, ApplicationName = a.Name, Format = e.Format, IsDefault = false, UpdatedAt = e.UpdatedAt, UpdatedBy = e.UpdatedBy, Imports = a.Imports, LatestImportedAt = a.LatestImportedAt, Projects = ProjectsOf(a.Key), History = HistoryOf(a.Key) }
+                : new SpecificationFormatApplication { ApplicationKey = a.Key, ApplicationName = a.Name, Format = SpecificationFormat.SpecKit, IsDefault = true, Imports = a.Imports, LatestImportedAt = a.LatestImportedAt, Projects = ProjectsOf(a.Key), History = HistoryOf(a.Key) })],
             CanWrite = (await authorization.AuthorizeAsync(User, null, SystemConfigurationPermissions.Policy)).Succeeded,
         };
     }
@@ -60,17 +62,17 @@ public sealed class SpecificationFormatController(SpecificationFormatSettingsSto
     [Authorize(Policy = SystemConfigurationPermissions.Policy)]
     public async Task<ActionResult<SpecificationFormatSettingsView>> Save([FromBody] SaveSpecificationFormatRequest request, CancellationToken ct)
     {
-        if (!Enum.IsDefined(request.Format)) return BadRequest(new { code = "specification-format-unknown", message = "Ukjent spesifikasjonsformat." });
+        if (!Enum.IsDefined(request.Format)) return BadRequest(new { code = "specification-format-unknown", message = "Unknown specification format." });
         var known = (await imports.ApplicationsAsync(ct)).FirstOrDefault(a => a.Key == request.ApplicationKey);
-        if (known is null) return BadRequest(new { code = "application-unknown", message = "Velg en applikasjon som er importert." });
+        if (known is null) return BadRequest(new { code = "application-unknown", message = "Choose an application that has been imported." });
         var impact = await ImpactOfAsync(known, request.Format, ct);
         if (impact.RequiresConfirmation && !request.ConfirmImpact)
-            return Conflict(new { code = "impact-confirmation-required", message = "Applikasjonen har importerte data. Se over konsekvensene og bekreft endringen.", impact });
+            return Conflict(new { code = "impact-confirmation-required", message = "The application has imported data. Review the consequences and confirm the change.", impact });
         try { settings.Save(known.Key, request.Format, Actor, Now); }
         catch (ArgumentException e) { return BadRequest(new { code = "specification-format-invalid", message = e.Message }); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
-            return StatusCode(500, new { code = "specification-format-not-saved", message = "Spesifikasjonsformatet kunne ikke lagres. Ingenting er endret." });
+            return StatusCode(500, new { code = "specification-format-not-saved", message = "The specification format could not be saved. Nothing was changed." });
         }
         return await Get(ct);
     }
@@ -116,16 +118,16 @@ public sealed class SpecificationFormatController(SpecificationFormatSettingsSto
         var hasData = app.Imports > 0 || catalogs.Count > 0 || plans.Count > 0;
         var changes = current != requested;
         var consequences = new List<string>();
-        if (!changes) consequences.Add($"{app.Name} bruker allerede {SpecificationFormatMarker.Label(requested)}. Ingenting endres.");
+        if (!changes) consequences.Add($"{app.Name} already uses {SpecificationFormatMarker.Label(requested)}. Nothing changes.");
         else
         {
-            consequences.Add($"Valget gjelder fremtidige importer og kildeoppdateringer av {app.Name}. Det behandler ingenting på nytt nå.");
-            consequences.Add($"Eksisterende data endres ikke: {app.Imports} kildeversjon(er), {catalogs.Count} spesifikasjonskatalog(er) ({catalogs.Count - openSpecCatalogs} Spec Kit, {openSpecCatalogs} OpenSpec), {plans.Count} testplan(er), {cases} testtilfelle(r), godkjenninger og kjøringshistorikk.");
+            consequences.Add($"The choice applies to future imports and source updates of {app.Name} (an import can still choose otherwise, with a confirmation). Nothing is reprocessed now.");
+            consequences.Add($"Existing data is not changed: {app.Imports} source version(s), {catalogs.Count} specification catalog(s) ({catalogs.Count - openSpecCatalogs} Spec Kit, {openSpecCatalogs} OpenSpec), {plans.Count} test plan(s), {cases} test case(s), approvals and run history.");
             consequences.Add(requested == SpecificationFormat.OpenSpec
-                ? "Neste import leses av OpenSpec-ruten: bare openspec/specs/ blir gjeldende krav og scenarioer; aktive forslag (openspec/changes/) og arkiv vises separat og teller ikke i dekning. Uten openspec/-mappe lagres ingen spesifikasjon — Spec Kit brukes ikke som reserve."
-                : "Neste import leses av Spec Kit-ruten som før. OpenSpec-kataloger som allerede er lagret, beholdes som historikk.");
-            consequences.Add("Lagrede testtilfeller beholder sine kildeidentiteter. Spec Kit- og OpenSpec-identiteter kobles aldri automatisk; tilfeller fra den gamle baselinen kan vises som «kilde ikke tilgjengelig» mot en ny baseline og må vurderes manuelt.");
-            if (hasData) consequences.Add("Trenger du en ren overgang uten blandet historikk, importer kilden som en ny applikasjon (isolert kildegrunnlag) i stedet for å bytte format.");
+                ? "The next import is read by the OpenSpec route: only openspec/specs/ becomes current requirements and scenarios; active proposals (openspec/changes/) and the archive are shown separately and do not count in coverage. Without an openspec/ folder no specification is stored; Spec Kit is not used as a fallback."
+                : "The next import is read by the Spec Kit route as before. OpenSpec catalogs already stored are kept as history.");
+            consequences.Add("Saved test cases keep their source identities. Spec Kit and OpenSpec identities are never linked automatically; cases from the old baseline can show as «source not available» against a new baseline and need a manual review.");
+            if (hasData) consequences.Add("For a clean switch without mixed history, import the source as a new application (an isolated source basis) instead of changing the format.");
         }
         return new SpecificationFormatImpact
         {
@@ -141,22 +143,22 @@ public static class SpecificationFormatConsumers
 {
     public static readonly List<FormatConsumerStatus> All =
     [
-        new("Manual Testing – Testoversikt", FormatConsumerSupport.Supported, FormatConsumerSupport.Supported, "Leser lagret evidens fra den rutede katalogen; OpenSpec i openspec/ på rotnivå er «Prosjektnivå» (samme modulregel som Finn og forstå, testplanene, Teknisk testoversikt og utforskerne; M/openspec/ er modul M); forslag vises separat."),
-        new("Manual Testing – Finn og forstå / Planlegg og klargjør", FormatConsumerSupport.Supported, FormatConsumerSupport.Supported, "Discovery leser den importerte, rutede evidensen. Nettleserens Spec Kit-tolkning (arbeidsutkast) avvises for OpenSpec. Finn og forstå grupperer OpenSpec etter capability (Spesifikasjon); kravkoblinger kontrolleres mot server-katalogens os:-nøkler."),
-        new("Manual Testing – Testplaner / Testgjennomføring / Versjoner", FormatConsumerSupport.Supported, FormatConsumerSupport.Supported, "Formatnøytralt: lagrede testtilfeller, revisjoner og kjøringer beholder sin kildeidentitet og kildeversjon."),
-        new("Manual Testing – Kildeendringer", FormatConsumerSupport.Supported, FormatConsumerSupport.Supported, "Spec Kit: eksisterende sammenligning. OpenSpec: egen baseline-sammenligning og separat forslagspåvirkning."),
-        new("Requirements Traceability (server-katalog)", FormatConsumerSupport.Supported, FormatConsumerSupport.Supported, "Kravreferanser kontrolleres mot katalogen; OpenSpec-krav har os:-nøkler (BirkNext-genererte, ikke kildens ID)."),
-        new("Test Coverage (kravdekning)", FormatConsumerSupport.Supported, FormatConsumerSupport.NotVerified, "Serverdekning leser katalogen; nettleserens dekningsvisning tolker dokumenter med Spec Kit-parseren og er ikke verifisert for OpenSpec."),
-        new("Specifications Explorer", FormatConsumerSupport.Supported, FormatConsumerSupport.NotSupported, "Tolker dokumenter i nettleseren med Spec Kit-parseren. For OpenSpec: bruk Testoversikt og OpenSpec-statusen."),
-        new("System Understanding", FormatConsumerSupport.Supported, FormatConsumerSupport.NotVerified, "Guidegenerering leser katalogens evidens (formatnøytral), men er ikke verifisert med OpenSpec-kilder."),
-        new("Relationship Review / Test Data / Performance Review", FormatConsumerSupport.Supported, FormatConsumerSupport.NotVerified, "Ingen direkte parseravhengighet funnet; ikke verifisert med OpenSpec-identiteter."),
-        new("Release Readiness / Delivery Overview / Delivery Reports", FormatConsumerSupport.Supported, FormatConsumerSupport.NotVerified, "Leveranserapporter tolker spesifikasjoner med Spec Kit-parseren (DeliverySnapshotParser); OpenSpec er ikke verifisert."),
-        new("Manual Testing – Foreslått testplan", FormatConsumerSupport.Supported, FormatConsumerSupport.Supported, "Formatnøytralt over den rutede oppdagelsen. OpenSpec: ett forslag per capability (openspec/specs/<capability>/spec.md)."),
-        new("Technical Testing – Teknisk testoversikt / Finn og analyser / stadier", FormatConsumerSupport.Supported, FormatConsumerSupport.Supported, "Leser prosjektets lagrede, komplette oppdagelse (rutet). Samme modulregel som Testoversikt. Mangler OpenSpec-katalogen, sier oversikten det i stedet for å vise 0."),
-        new("Prosjektimport – implementasjonsgap", FormatConsumerSupport.Supported, FormatConsumerSupport.NotSupported, "Leser Spec Kit-dokumenter (tasks.md/spec.md). Dokumenter under openspec/ er utelatt fra analysen og nevnt i resultatet; importen viser OpenSpec-rutens utfall."),
-        new("Implementation Review / Task-to-Spec Alignment / Task & Plan Explorer", FormatConsumerSupport.Supported, FormatConsumerSupport.NotSupported, "Tolker tasks.md og plan.md med Spec Kit-parseren i nettleseren. OpenSpec-endringers tasks.md er ikke Spec Kit-oppgaver."),
-        new("Artifact Traceability / Traceability / Documentation Drift", FormatConsumerSupport.Supported, FormatConsumerSupport.NotVerified, "Bygger sporbarhet fra nettleserens Spec Kit-tolkning (FR-id-er). OpenSpec-krav har ingen kilde-id-er; ikke verifisert."),
-        new("Specification Review / Quality Review / Dashboard", FormatConsumerSupport.Supported, FormatConsumerSupport.NotVerified, "Tallene kommer fra nettleserens Spec Kit-tolkning av dokumentene; ikke verifisert for OpenSpec."),
-        new("Azure DevOps-eksport", FormatConsumerSupport.Supported, FormatConsumerSupport.PreviewOnly, "For OpenSpec-prosjekter er overføring og avstemming mot Azure DevOps sperret under første verifisering; forhåndsvisning og fil er tilgjengelig."),
+        new("Manual Testing – Testoversikt", FormatConsumerSupport.Supported, FormatConsumerSupport.Supported, "Reads stored evidence from the routed catalog; OpenSpec in a root openspec/ is the project level («Prosjektnivå»: the same module rule as Finn og forstå, the test plans, Teknisk testoversikt and the explorers; M/openspec/ is module M); proposals are shown separately."),
+        new("Manual Testing – Finn og forstå / Planlegg og klargjør", FormatConsumerSupport.Supported, FormatConsumerSupport.Supported, "Discovery reads the imported, routed evidence. The browser's Spec Kit parsing (working drafts) is refused for OpenSpec. Finn og forstå groups OpenSpec by capability; requirement links are checked against the server catalog's os: keys."),
+        new("Manual Testing – Testplaner / Testgjennomføring / Versjoner", FormatConsumerSupport.Supported, FormatConsumerSupport.Supported, "Format-neutral: saved test cases, revisions and runs keep their source identity and source version."),
+        new("Manual Testing – Kildeendringer", FormatConsumerSupport.Supported, FormatConsumerSupport.Supported, "Spec Kit: the existing comparison. OpenSpec: its own baseline comparison and separate proposal impact."),
+        new("Requirements Traceability (server catalog)", FormatConsumerSupport.Supported, FormatConsumerSupport.Supported, "Requirement references are checked against the catalog; OpenSpec requirements have os: keys (generated by BirkNext, not the source's id)."),
+        new("Test Coverage (requirement coverage)", FormatConsumerSupport.Supported, FormatConsumerSupport.NotVerified, "Server coverage reads the catalog; the browser's coverage view parses documents with the Spec Kit parser and is not verified for OpenSpec."),
+        new("Specifications Explorer", FormatConsumerSupport.Supported, FormatConsumerSupport.NotSupported, "Parses documents in the browser with the Spec Kit parser. For OpenSpec, use Testoversikt and the OpenSpec status."),
+        new("System Understanding", FormatConsumerSupport.Supported, FormatConsumerSupport.NotVerified, "Guide generation reads the catalog's evidence (format-neutral) but is not verified with OpenSpec sources."),
+        new("Relationship Review / Test Data / Performance Review", FormatConsumerSupport.Supported, FormatConsumerSupport.NotVerified, "No direct parser dependency found; not verified with OpenSpec identities."),
+        new("Release Readiness / Delivery Overview / Delivery Reports", FormatConsumerSupport.Supported, FormatConsumerSupport.NotVerified, "Delivery reports parse specifications with the Spec Kit parser (DeliverySnapshotParser); OpenSpec is not verified."),
+        new("Manual Testing – Foreslått testplan", FormatConsumerSupport.Supported, FormatConsumerSupport.Supported, "Format-neutral over the routed discovery. OpenSpec: one preset per capability (openspec/specs/<capability>/spec.md)."),
+        new("Technical Testing – Teknisk testoversikt / Finn og analyser / stadier", FormatConsumerSupport.Supported, FormatConsumerSupport.Supported, "Reads the project's stored, complete (routed) discovery. The same module rule as Testoversikt. Without the OpenSpec catalog, the overview says so instead of showing 0."),
+        new("Project Import – implementation gaps", FormatConsumerSupport.Supported, FormatConsumerSupport.NotSupported, "Reads Spec Kit documents (tasks.md/spec.md). Documents below openspec/ are left out of the analysis and named in the result; the import shows the OpenSpec route's outcome."),
+        new("Implementation Review / Task-to-Spec Alignment / Task & Plan Explorer", FormatConsumerSupport.Supported, FormatConsumerSupport.NotSupported, "Parses tasks.md and plan.md with the Spec Kit parser in the browser. The tasks.md files of OpenSpec changes are not Spec Kit tasks."),
+        new("Artifact Traceability / Traceability / Documentation Drift", FormatConsumerSupport.Supported, FormatConsumerSupport.NotVerified, "Builds traceability from the browser's Spec Kit parsing (FR ids). OpenSpec requirements have no source ids; not verified."),
+        new("Specification Review / Quality Review / Dashboard", FormatConsumerSupport.Supported, FormatConsumerSupport.NotVerified, "The figures come from the browser's Spec Kit parsing of the documents; not verified for OpenSpec."),
+        new("Azure DevOps export", FormatConsumerSupport.Supported, FormatConsumerSupport.PreviewOnly, "For OpenSpec projects, transfer to and reconciliation with Azure DevOps are blocked during the first verification; the preview and the file are available."),
     ];
 }

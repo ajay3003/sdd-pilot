@@ -36,7 +36,7 @@ public static class OpenSpecModelBuilder
         var classified = OpenSpecSourceDiscovery.Classify(documents, ct, allPaths);
         if (classified.Roots.Count == 0)
             throw new RouteProblem("OPENSPEC_ROOT_MISSING",
-                "Applikasjonen er satt til OpenSpec, men importen har ingen openspec/-mappe. Ingen spesifikasjon er tolket, og Spec Kit-tolkning brukes ikke som reserve.");
+                "Importen leses som OpenSpec, men har ingen openspec/-mappe. Ingen spesifikasjon er tolket, og Spec Kit-tolkning brukes ikke som reserve.");
         if (classified.Roots.Count > 1)
             Add("MULTIPLE_OPENSPEC_ROOTS", OpenSpecDiagnosticSeverity.Warning,
                 $"Importen har {classified.Roots.Count} openspec/-mapper ({string.Join(", ", classified.Roots)}). Hver får egne identiteter; de slås aldri sammen.", null, null);

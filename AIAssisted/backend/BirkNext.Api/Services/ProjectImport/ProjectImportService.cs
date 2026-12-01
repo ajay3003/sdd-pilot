@@ -161,15 +161,27 @@ public sealed partial class ProjectImportService(IqrSourceStore store, ProjectIm
                     documents.Select(d => new BirkNext.Api.Services.Specifications.SpecificationCatalogService.Document(d.Path, d.Content)), ct);
                 return null;
             }
-            // The application's configured specification format decides the route (2026-11-27). Spec Kit receives exactly the arguments above.
+            // The import's format (2026-12-01: chosen at import, else the application's stored format, else detected) decides the route. Spec Kit
+            // receives exactly the arguments above.
+            var routingKey = applicationKey ?? RoutingApplicationKey(staged);
+            var (format, remember) = ResolvedFormat(staged, routingKey);
             var outcome = await specificationRouter.CaptureAsync(new BirkNext.Api.Services.Specifications.SpecificationRouteRequest(
-                applicationKey ?? RoutingApplicationKey(staged), staged.ImportId, staged.Workspace.Archive.Sha256, source.SnapshotId,
+                routingKey, staged.ImportId, staged.Workspace.Archive.Sha256, source.SnapshotId,
                 [.. documents.Select(d => new BirkNext.Api.Services.Specifications.SpecificationCatalogService.Document(d.Path, d.Content))],
                 [.. (staged.Workspace.ConfigurationFiles ?? []).Select(d => new BirkNext.Api.Services.Specifications.SpecificationCatalogService.Document(d.Path, d.Content))],
-                staged.Workspace.AllPaths), ct);
+                staged.Workspace.AllPaths, format), ct);
+            // The format the import was read as becomes the application's format (a detected one only when it was read without a problem).
+            string? recorded = null;
+            if (remember && format is { } f && routingKey is { Length: > 0 } key && (outcome.Problem is null || staged.Format is not null)
+                && specificationRouter.StoredFormat(key) != f)
+            {
+                RememberFormat(staged, key, f);
+                recorded = specificationRouter.StoredFormat(key) == f ? BirkNext.Specifications.SpecificationFormatMarker.Label(f) : null;
+            }
             if (outcome.Problem is not null)
                 logger.LogWarning("The specification route {Format} captured no catalog for a project import. Code {Code}", outcome.Format, outcome.ProblemCode);
-            return new(BirkNext.Specifications.SpecificationFormatMarker.Label(outcome.Format), outcome.Catalog?.Requirements.Count, outcome.ProblemCode, outcome.Problem);
+            return new(BirkNext.Specifications.SpecificationFormatMarker.Label(outcome.Format), outcome.Catalog?.Requirements.Count, outcome.ProblemCode, outcome.Problem)
+                { FormatRecorded = recorded };
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception ex)

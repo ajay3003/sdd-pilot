@@ -26,6 +26,13 @@ public interface IProjectImportApiService
     /// <summary>Records "Ny applikasjon" / "Ny versjon av …" on the staged upload before the import.</summary>
     Task<(ProjectImportApplicationChoice? Choice, string? Error)> ChooseApplicationAsync(Guid stagingId, ProjectImportApplicationChoice choice, CancellationToken ct = default) =>
         Task.FromResult<(ProjectImportApplicationChoice?, string?)>((null, "Valget er ikke tilgjengelig her."));
+
+    /// <summary>The detected and stored specification format of the staged upload (2026-12-01; null when unavailable).</summary>
+    Task<ProjectImportFormatOptions?> FormatOptionsAsync(Guid stagingId, CancellationToken ct = default) => Task.FromResult<ProjectImportFormatOptions?>(null);
+
+    /// <summary>Records the tester's format choice (override or confirmed change) on the staged upload.</summary>
+    Task<(ProjectImportFormatOptions? Options, string? Error)> ChooseFormatAsync(Guid stagingId, ProjectImportFormatChoice choice, CancellationToken ct = default) =>
+        Task.FromResult<(ProjectImportFormatOptions?, string?)>((null, "Valget er ikke tilgjengelig her."));
 }
 
 public sealed class ProjectImportApiService(HttpClient http) : IProjectImportApiService
@@ -48,6 +55,28 @@ public sealed class ProjectImportApiService(HttpClient http) : IProjectImportApi
         {
             using var response = await http.PostAsJsonAsync($"api/project-import/{stagingId}/application", choice, Json, ct);
             if (response.IsSuccessStatusCode) return (await response.Content.ReadFromJsonAsync<ProjectImportApplicationChoice>(Json, ct), null);
+            var failure = await IntegrationCatalogApiService.ReadSourceUploadFailure(response, ct);
+            return (null, failure.Message);
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException) { return (null, "BirkNext svarte ikke. Prøv igjen."); }
+    }
+
+    public async Task<ProjectImportFormatOptions?> FormatOptionsAsync(Guid stagingId, CancellationToken ct = default)
+    {
+        try
+        {
+            using var response = await http.GetAsync($"api/project-import/{stagingId}/specification-format", ct);
+            return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<ProjectImportFormatOptions>(Json, ct) : null;
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException) { return null; }
+    }
+
+    public async Task<(ProjectImportFormatOptions? Options, string? Error)> ChooseFormatAsync(Guid stagingId, ProjectImportFormatChoice choice, CancellationToken ct = default)
+    {
+        try
+        {
+            using var response = await http.PostAsJsonAsync($"api/project-import/{stagingId}/specification-format", choice, Json, ct);
+            if (response.IsSuccessStatusCode) return (await response.Content.ReadFromJsonAsync<ProjectImportFormatOptions>(Json, ct), null);
             var failure = await IntegrationCatalogApiService.ReadSourceUploadFailure(response, ct);
             return (null, failure.Message);
         }

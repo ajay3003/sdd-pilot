@@ -65,7 +65,12 @@ public sealed record SpecificationFormatApplication
     public DateTimeOffset? LatestImportedAt { get; init; }
     /// <summary>The project keys («import:…») of the application's imports, newest first (for the read-only OpenSpec views).</summary>
     public List<string> Projects { get; init; } = [];
+    /// <summary>Format changes of the application, newest first (System Settings or Project Import, 2026-12-01).</summary>
+    public List<SpecificationFormatHistoryItem> History { get; init; } = [];
 }
+
+/// <summary>One recorded format change: from, to, when and by whom (a tester in System Settings, or «Prosjektimport (…)»).</summary>
+public sealed record SpecificationFormatHistoryItem(SpecificationFormat From, SpecificationFormat To, DateTimeOffset At, string By);
 
 public sealed record SpecificationFormatSettingsView
 {
@@ -244,4 +249,72 @@ public sealed record OpenSpecReconciliationReport
     public ReconciliationStatus Overall { get; init; }
     public List<ReconciliationCheck> Checks { get; init; } = [];
     public List<string> Notes { get; init; } = [];
+}
+
+/// <summary>What an archive's paths show about its specification format (Project Import, 2026-12-01).</summary>
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum SpecificationFormatDetectionKind { None, SpecKit, OpenSpec, Both }
+
+/// <summary>The detection result with its basis. <see cref="Format"/> is null when nothing or both formats were found (then nothing is guessed).</summary>
+public sealed record SpecificationFormatDetection
+{
+    public SpecificationFormatDetectionKind Kind { get; init; }
+    /// <summary>OpenSpec roots (the folders named «openspec» that hold OpenSpec structure), e.g. «openspec», «M/openspec».</summary>
+    public List<string> OpenSpecRoots { get; init; } = [];
+    /// <summary>Distinct current OpenSpec capabilities (<c>openspec/specs/&lt;capability&gt;/spec.md</c>).</summary>
+    public int Capabilities { get; init; }
+    /// <summary>Spec Kit feature specifications (<c>specs/&lt;feature&gt;/spec.md</c> outside any OpenSpec tree).</summary>
+    public int SpecKitFeatures { get; init; }
+    public SpecificationFormat? Format => Kind switch { SpecificationFormatDetectionKind.OpenSpec => SpecificationFormat.OpenSpec, SpecificationFormatDetectionKind.SpecKit => SpecificationFormat.SpecKit, _ => null };
+    /// <summary>What was found, for the tester (Norwegian, shown on the import page).</summary>
+    public string Basis { get; init; } = "";
+}
+
+/// <summary>
+/// Detects the specification format from an archive's entry paths (Project Import, 2026-12-01). Pure: paths only, no content.
+/// OpenSpec = an «openspec» folder with OpenSpec structure (<see cref="BirkNext.TestPlanning.ModuleStructure.OpenSpecIndex"/>, rule D4);
+/// Spec Kit = <c>specs/&lt;feature&gt;/spec.md</c> outside any OpenSpec tree. Both or neither: <see cref="SpecificationFormatDetection.Format"/> is null.
+/// </summary>
+public static class SpecificationFormatDetector
+{
+    public static SpecificationFormatDetection Detect(IEnumerable<string> paths)
+    {
+        var roots = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        var capabilities = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var features = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var raw in paths)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) continue;
+            var segments = raw.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries);
+            var i = BirkNext.TestPlanning.ModuleStructure.OpenSpecIndex(segments);
+            if (i >= 0)
+            {
+                var root = string.Join('/', segments[..(i + 1)]);
+                roots.Add(root);
+                // openspec/specs/<capability>/…/spec.md (nested capability folders count as one capability path)
+                if (segments.Length >= i + 4 && segments[i + 1].Equals("specs", StringComparison.OrdinalIgnoreCase) && segments[^1].Equals("spec.md", StringComparison.OrdinalIgnoreCase))
+                    capabilities.Add(root + "|" + string.Join('/', segments[(i + 2)..^1]));
+                continue;
+            }
+            for (var k = 0; k + 2 < segments.Length; k++)
+                if (segments[k].Equals("specs", StringComparison.OrdinalIgnoreCase) && k + 2 == segments.Length - 1 && segments[^1].Equals("spec.md", StringComparison.OrdinalIgnoreCase))
+                    features.Add(string.Join('/', segments[..^1]));
+        }
+        var kind = (roots.Count > 0, features.Count > 0) switch
+        {
+            (true, true) => SpecificationFormatDetectionKind.Both,
+            (true, false) => SpecificationFormatDetectionKind.OpenSpec,
+            (false, true) => SpecificationFormatDetectionKind.SpecKit,
+            _ => SpecificationFormatDetectionKind.None,
+        };
+        string Roots() => string.Join(", ", roots.Take(3)) + (roots.Count > 3 ? $" (+{roots.Count - 3})" : "");
+        var basis = kind switch
+        {
+            SpecificationFormatDetectionKind.OpenSpec => $"OpenSpec oppdaget: {Roots()} ({capabilities.Count} capabilit{(capabilities.Count == 1 ? "y" : "ies")}).",
+            SpecificationFormatDetectionKind.SpecKit => $"Spec Kit oppdaget: {features.Count} spesifikasjon{(features.Count == 1 ? "" : "er")} i specs/<feature>/spec.md.",
+            SpecificationFormatDetectionKind.Both => $"Begge formatene finnes: OpenSpec i {Roots()} og {features.Count} Spec Kit-spesifikasjon{(features.Count == 1 ? "" : "er")}. Velg hvilket format importen skal leses som.",
+            _ => "Ingen spesifikasjon funnet (verken openspec/ eller specs/<feature>/spec.md).",
+        };
+        return new() { Kind = kind, OpenSpecRoots = [.. roots], Capabilities = capabilities.Count, SpecKitFeatures = features.Count, Basis = basis };
+    }
 }

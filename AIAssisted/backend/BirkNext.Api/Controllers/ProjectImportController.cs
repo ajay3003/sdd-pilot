@@ -45,11 +45,34 @@ public sealed class ProjectImportController(ProjectImportService imports, ILogge
         catch (BirkNext.Api.Services.ProjectImport.ProjectImportChoiceException e) { return Failure(StatusCodes.Status400BadRequest, new(e.Code, "application", e.Message)); }
     }
 
+    /// <summary>The detected specification format, the application's stored format and what the import will be read as (2026-12-01).</summary>
+    [HttpGet("{stagingId:guid}/specification-format")]
+    public async Task<IActionResult> FormatOptions(Guid stagingId, CancellationToken ct) =>
+        await imports.FormatOptionsAsync(stagingId, ct) is { } options ? Ok(options)
+            : Failure(StatusCodes.Status404NotFound, new("IMPORT_STAGING_EXPIRED", "upload", "Preview expired. Choose the ZIP again."));
+
+    /// <summary>Records the tester's format choice (override, or confirmation of a change from the stored format) on the staged upload.</summary>
+    [HttpPost("{stagingId:guid}/specification-format")]
+    public async Task<IActionResult> ChooseFormat(Guid stagingId, [FromBody] ProjectImportFormatChoice choice, CancellationToken ct)
+    {
+        try
+        {
+            var actor = User.Identity?.Name is { Length: > 0 } name ? name : "lokal tester";
+            return await imports.ChooseFormatAsync(stagingId, choice, actor, ct) is { } options ? Ok(options)
+                : Failure(StatusCodes.Status404NotFound, new("IMPORT_STAGING_EXPIRED", "upload", "Preview expired. Choose the ZIP again."));
+        }
+        catch (BirkNext.Api.Services.ProjectImport.ProjectImportChoiceException e) { return Failure(StatusCodes.Status400BadRequest, new(e.Code, "specification-format", e.Message)); }
+    }
+
     /// <summary>Creates (or reuses) the source snapshot of a staged archive. No Target Environment is needed: a target is runtime context and
     /// never owns source snapshots. An environmentId query value sent by an older client is ignored.</summary>
     [HttpPost("{stagingId:guid}/commit")]
     public async Task<IActionResult> Commit(Guid stagingId, CancellationToken ct)
     {
+        // 2026-12-01: never read an import in a guessed format — both formats in the archive, or another format than the application's stored one,
+        // need the tester's choice first. Checked before anything is written or streamed.
+        if (await imports.FormatBlockAsync(stagingId, ct) is { } block)
+            return Failure(StatusCodes.Status409Conflict, new(block.Code, "specification-format", block.Message));
         // Preserve the existing JSON response for older clients. The current frontend opts into the streamed event representation.
         if (!Request.Headers.Accept.ToString().Contains("application/x-ndjson", StringComparison.OrdinalIgnoreCase))
         {
