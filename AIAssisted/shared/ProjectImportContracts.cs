@@ -138,6 +138,18 @@ public sealed record ProjectImportCommitResult
     public Guid? ImplementationGapEvaluationId { get; init; }
     /// <summary>The application identity the source snapshot got, and how (null when no source snapshot was created).</summary>
     public ProjectImportApplicationOutcome? Application { get; init; }
+    /// <summary>How the import's specification documents were read (2026-12-01): the format route and what it captured, or why it captured
+    /// nothing. Null when the import has no documents or no catalog service.</summary>
+    public ProjectImportSpecificationOutcome? Specification { get; init; }
+}
+
+/// <summary>The specification route's outcome for one import, for the tester (OpenSpec route problems were only logged before).</summary>
+/// <param name="Format">«Spec Kit» or «OpenSpec».</param>
+/// <param name="Requirements">Requirements in the captured catalog; null when nothing was captured.</param>
+/// <param name="Problem">Why nothing was captured (e.g. no openspec/ root), in plain words; null when it was.</param>
+public sealed record ProjectImportSpecificationOutcome(string Format, int? Requirements, string? ProblemCode, string? Problem)
+{
+    public bool IsOpenSpec => Format == "OpenSpec";
 }
 
 // ── Application identity at import (2026-11-23) ─────────────────────────────────────────────────────────────────────

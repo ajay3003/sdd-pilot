@@ -1219,7 +1219,7 @@
                         var row = designedAll.GetValueOrDefault(r.RequirementId);
                         var linked = _items.Count(i => i.Candidate.RequirementIds.Contains(r.RequirementId, StringComparer.OrdinalIgnoreCase));
                         <li data-testid="mtd-requirement" data-requirement="@r.RequirementId">
-                            <button type="button" class="msb-req" @onclick="() => Set(new S.Filter(Requirement: r.RequirementId, All: true))" title="Vis scenarioer for kravet">@r.RequirementId</button>
+                            <button type="button" class="msb-req" @onclick="() => Set(new S.Filter(Requirement: r.RequirementId, All: true))" title="Vis scenarioer for kravet">@BirkNext.Specifications.SpecificationFormatMarker.DisplayRequirementId(r.RequirementId)</button>
                             <span class="msb-req-text">@r.Title</span>
                             @if (ManualTestingRelevance.RequirementReason(r.Title) is { } why) { <span class="msb-tag" title="@why" data-testid="mtd-req-technical">teknisk</span> }
                             <span class="mt-muted msb-small">@linked scenario@(linked == 1 ? "" : "er") · @(row is null ? "ingen testdesign" : row.ApprovedCases > 0 ? "godkjent testtilfelle" : "forberedt")</span>
@@ -1455,6 +1455,8 @@
             _items = _workView is { } view
                 ? S.Items(candidates, view.Items.ToDictionary(w => w.CandidateId, StringComparer.Ordinal))
                 : S.Items(candidates, new Dictionary<string, S.Prepared>());
+            // OpenSpec (2026-12-01): the default depends on the scenarios (no stories → by capability), so it is applied again once they are known.
+            if (_gLoaded) ApplyDefaultGrouping();
             if (_workView is null && _filter.Queue is not null) _filter = _filter with { Queue = null };
             (_queueCounts, _allCount) = S.QueueCounts(_items, _filter);
             _stories = [.. candidates.Select(c => c.Story).OfType<BirkNext.TestCoverage.CoverageUserStory>().DistinctBy(s => s.Key).OrderBy(s => s.Ordinal)];
@@ -2567,7 +2569,7 @@
     private void ApplyDefaultGrouping()
     {
         if (_gChosen) return;
-        (_gPrimary, _gSecondary) = ScenarioGrouping.Default(SelectedSpecificationPath is not null);
+        (_gPrimary, _gSecondary) = ScenarioGrouping.Default(_items, SelectedSpecificationPath is not null);
     }
 
     /// <summary>«Tilbakestill gruppering»: Brukerhistorie → Testnivå, the saved choice removed (so later default changes apply), groups collapsed.</summary>

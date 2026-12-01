@@ -31,6 +31,29 @@ public static class RequirementLinkPresentation
             .Select(r => new ProjectRequirementOption(r.Id.Trim(), Statement(r.Id.Trim(), r.Text) ?? r.Id.Trim(), path))];
     }
 
+    /// <summary>OpenSpec (2026-12-01, G4): the link options of an OpenSpec project are the requirements of its server catalog (BirkNext <c>os:</c>
+    /// keys), since the browser's Spec Kit reading of an OpenSpec file finds no requirement ids and every automatic link would read «removed or
+    /// renamed». Null when the catalog is absent or was not produced by the OpenSpec route (Spec Kit keeps <see cref="Options"/>).</summary>
+    public static List<ProjectRequirementOption>? OpenSpecOptions(BirkNext.Specifications.SpecificationCatalogView? catalog) =>
+        catalog is { } c && BirkNext.Specifications.SpecificationFormatMarker.IsOpenSpec(c.Fingerprint)
+            ? [.. c.Requirements.Where(r => !string.IsNullOrWhiteSpace(r.RequirementId)).DistinctBy(r => (r.RequirementId.Trim().ToUpperInvariant(), r.Path))
+                .Select(r => new ProjectRequirementOption(r.RequirementId.Trim(), string.IsNullOrWhiteSpace(r.Title) ? r.RequirementId.Trim() : r.Title, r.Path))]
+            : null;
+
+    /// <summary>Whether the browser's link options should be replaced by the server catalog's: none were found, or the chosen file is OpenSpec.</summary>
+    public static bool MayBeOpenSpec(CoverageWorkspaceEvidence? evidence, IReadOnlyCollection<ProjectRequirementOption>? options) =>
+        options is not { Count: > 0 } || ModuleStructure.IsOpenSpecPath(evidence?.SpecificationArtifacts.FirstOrDefault()?.Path);
+
+    /// <summary>The link options: the browser's reading, or for an OpenSpec project the server catalog's requirements.</summary>
+    public static async Task<List<ProjectRequirementOption>?> OptionsAsync(CoverageWorkspaceEvidence? evidence, string? projectKey,
+        ISpecificationCatalogApiService? catalogs, CancellationToken ct = default)
+    {
+        var options = Options(evidence);
+        if (projectKey is null || catalogs is null || !MayBeOpenSpec(evidence, options)) return options;
+        try { return OpenSpecOptions((await catalogs.CurrentAsync(projectKey, ct)).Catalog) ?? options; }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or InvalidOperationException) { return options; }
+    }
+
     /// <summary>
     /// A requirement's statement for display, without its own id label and Markdown emphasis ("- **FR-001**: The system MUST …" → "The system
     /// MUST …"), as discovery shows it. Shown next to the id, the label used to read "FR-001 **FR-001**: …" on Discover &amp; understand (M2LB,

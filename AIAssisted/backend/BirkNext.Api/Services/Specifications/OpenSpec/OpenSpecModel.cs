@@ -93,6 +93,10 @@ public sealed record OpenSpecChange
     public string? Title { get; init; }
     public List<string> Documents { get; init; } = [];
     public List<OpenSpecDelta> Deltas { get; init; } = [];
+    /// <summary>N2 (2026-12-01): the checklist items of the change's tasks.md («- [ ]» / «- [x]»); null when it has no tasks.md. Read only as
+    /// stated progress — never as implementation evidence, and never fed to the Spec Kit task parser.</summary>
+    public int? TasksTotal { get; init; }
+    public int? TasksDone { get; init; }
 }
 
 /// <summary>

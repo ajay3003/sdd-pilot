@@ -764,7 +764,7 @@
     private async Task LoadRequirementsAsync()
     {
         var evidence = await WorkspaceEvidenceAsync();
-        _requirements = L.Options(evidence);
+        _requirements = await L.OptionsAsync(evidence, _projectKey, ServiceProvider.GetService(typeof(ISpecificationCatalogApiService)) as ISpecificationCatalogApiService);
         _requirementsNote = _requirements is { Count: > 0 } ? null : L.SpecificationChoiceNeeded(_specificationState) ?? L.EmptyReason(evidence, _requirements, _specificationState);
     }
 
@@ -1597,7 +1597,7 @@
                     @foreach (var row in rows)
                     {
                         <li class="tps-link-row" data-testid="tps-link" data-requirement="@row.RequirementId" data-origin="@(row.Automatic && row.Manual ? "both" : row.Manual ? "manual" : "automatic")">
-                            <span class="tps-link-text"><strong>@row.RequirementId</strong> @row.Title@if (ShownLanguage(c) is { } linkLanguage && RequirementText(row.RequirementId, row.SpecificationPath, linkLanguage) is { } translatedRequirement) { <span class="tps-orig" data-testid="tps-link-translated" lang="@linkLanguage">@TranslationLanguages.Name(linkLanguage): @translatedRequirement</span> }</span>
+                            <span class="tps-link-text"><strong>@BirkNext.Specifications.SpecificationFormatMarker.DisplayRequirementId(row.RequirementId)</strong> @row.Title@if (ShownLanguage(c) is { } linkLanguage && RequirementText(row.RequirementId, row.SpecificationPath, linkLanguage) is { } translatedRequirement) { <span class="tps-orig" data-testid="tps-link-translated" lang="@linkLanguage">@TranslationLanguages.Name(linkLanguage): @translatedRequirement</span> }</span>
                             <span class="tps-chip @(row.Manual ? "tps-chip-ok" : null)" data-testid="tps-link-origin">@row.Origin</span>
                             <span class="tps-tone tps-tone-@row.Tone" data-testid="tps-link-validity">@row.Validity</span>
                             @if (row.Manual && !row.Saved) { <span class="tps-tone tps-tone-warn" data-testid="tps-link-unsaved">Not saved yet</span> }
@@ -1638,7 +1638,7 @@
                             {
                                 <li><button type="button" class="tps-btn tps-btn-quiet tps-btn-xs" disabled="@_busy" aria-label="@($"Link {o.RequirementId}: {o.Title}")"
                                         @onclick="() => Change(P.WithCase(d, sid, x => L.Link(x, o)))" data-testid="tps-link-add" data-requirement="@o.RequirementId">Link</button>
-                                    <span><strong>@o.RequirementId</strong> @o.Title</span></li>
+                                    <span><strong>@BirkNext.Specifications.SpecificationFormatMarker.DisplayRequirementId(o.RequirementId)</strong> @o.Title</span></li>
                             }
                         </ul>
                     }
@@ -2716,7 +2716,7 @@
                     {
                         var suggestion = s;
                         <li class="tps-suggest-row" data-testid="tps-suggestion" data-requirement="@s.RequirementId" data-level="@s.Level">
-                            <div><strong>@s.RequirementId</strong> <span class="tps-tone tps-tone-@C.LevelTone(s.Level)" data-testid="tps-suggestion-level">@C.LevelLabel(s.Level)</span></div>
+                            <div><strong>@BirkNext.Specifications.SpecificationFormatMarker.DisplayRequirementId(s.RequirementId)</strong> <span class="tps-tone tps-tone-@C.LevelTone(s.Level)" data-testid="tps-suggestion-level">@C.LevelLabel(s.Level)</span></div>
                             <div class="tps-small" data-testid="tps-suggestion-text">@(s.Title.Length > 240 ? s.Title[..239] + "…" : s.Title)@if (ShownLanguage(c) is { } suggestionLanguage && RequirementText(s.RequirementId, s.SpecificationPath, suggestionLanguage) is { } translatedSuggestion) { <span class="tps-orig" lang="@suggestionLanguage">@TranslationLanguages.Name(suggestionLanguage): @translatedSuggestion</span> }</div>
                             <div class="tps-muted tps-small" data-testid="tps-suggestion-why">Why: @s.Reason Source: @s.SpecificationPath</div>
                             <div class="tps-actionbar tps-actionbar-compact">
@@ -3050,7 +3050,7 @@
                         {
                             var link = l.Link;
                             <li class="tps-req" data-testid="tps-story-req-confirmed" data-requirement="@link.RequirementId">
-                                <span class="tps-req-id">@link.RequirementId</span><span class="tps-req-text">@C.RequirementWording(link.Title, link.RequirementId)</span>
+                                <span class="tps-req-id">@BirkNext.Specifications.SpecificationFormatMarker.DisplayRequirementId(link.RequirementId)</span><span class="tps-req-text">@C.RequirementWording(link.Title, link.RequirementId)</span>
                                 <span class="tps-req-meta">@(link.LinkedAt == default ? "Not saved yet" : $"{link.LinkedBy} · {link.LinkedAt.ToLocalTime():yyyy-MM-dd}")</span>
                                 @if (CanWrite) { <button type="button" class="tps-icon-btn tps-icon-btn-sm" aria-label="@($"Remove {link.RequirementId} from this story")" title="Remove" @onclick="() => UnlinkFromStory(story.Key, link)" data-testid="tps-story-req-remove">✕</button> }
                             </li>
@@ -3068,7 +3068,7 @@
                             var candidate = item;
                             <li class="tps-req" data-testid="tps-story-req" data-requirement="@item.RequirementId" data-level="@item.Level">
                                 <span class="tps-level tps-level-@item.Level" title="@C.LevelLabel(item.Level)" data-testid="tps-story-req-level">@C.LevelLabel(item.Level)[..1]</span>
-                                <span class="tps-req-id">@item.RequirementId</span>
+                                <span class="tps-req-id">@BirkNext.Specifications.SpecificationFormatMarker.DisplayRequirementId(item.RequirementId)</span>
                                 <span class="tps-req-text">@(C.RequirementWording(item.Title, item.RequirementId) switch { var w when w.Length > 200 => w[..199] + "…", var w => w })
                                     <span class="tps-req-why" data-testid="tps-story-req-why">@item.Reason</span></span>
                                 @if (CanWrite)

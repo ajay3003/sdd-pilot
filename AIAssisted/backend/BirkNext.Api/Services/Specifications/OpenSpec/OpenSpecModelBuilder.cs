@@ -200,6 +200,8 @@ public static class OpenSpecModelBuilder
             var title = proposal is null ? null : OpenSpecMarkdownParser.Parse(proposal.Content, delta: false, ct).Title;
             if (proposal is null && !archived)
                 add("CHANGE_WITHOUT_PROPOSAL", OpenSpecDiagnosticSeverity.Info, $"Endringen «{changeId}» har ingen proposal.md.", null, null, changeId);
+            var tasksDocument = group.FirstOrDefault(d => d.Document.Kind == docKind && System.IO.Path.GetFileName(d.Document.Path).Equals("tasks.md", StringComparison.OrdinalIgnoreCase));
+            var tasks = tasksDocument is null ? ((int Total, int Done)?)null : TaskProgress(tasksDocument.Content);
             var deltas = new List<OpenSpecDelta>();
             foreach (var d in group.Where(d => d.Document.Kind == deltaKind).OrderBy(d => d.Document.Path, StringComparer.Ordinal))
             {
@@ -231,6 +233,7 @@ public static class OpenSpecModelBuilder
                 Key = OpenSpecIdentity.ChangeKey(scope, changeId, archived), ChangeId = changeId,
                 State = archived ? OpenSpecLifecycleState.ArchivedChange : OpenSpecLifecycleState.ProposedChange, Title = title,
                 Documents = [.. group.Select(d => d.Document.Path).Order(StringComparer.Ordinal)], Deltas = deltas,
+                TasksTotal = tasks?.Total, TasksDone = tasks?.Done,
             });
         }
         return result;
@@ -338,5 +341,22 @@ public static class OpenSpecModelBuilder
     }
 
     /// <summary>The requirement's wording as the catalog and evidence carry it: «Name: statement» (or the name alone when the source states no text).</summary>
+    /// <summary>The checklist of an OpenSpec change's tasks.md: «- [ ] …» open, «- [x] …» done (any list marker, any indentation).</summary>
+    public static (int Total, int Done) TaskProgress(string? content)
+    {
+        int total = 0, done = 0;
+        foreach (var line in (content ?? "").Split('\n'))
+        {
+            var m = TaskItem.Match(line);
+            if (!m.Success) continue;
+            total++;
+            if (m.Groups[1].Value is "x" or "X") done++;
+        }
+        return (total, done);
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex TaskItem = new(@"^\s*(?:[-*+]|\d{1,3}[.)])\s+\[([ xX])\]",
+        System.Text.RegularExpressions.RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(200));
+
     public static string Text(OpenSpecRequirement r) => r.Statement.Length == 0 ? r.Name : $"{r.Name}: {r.Statement}";
 }

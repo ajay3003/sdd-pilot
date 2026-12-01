@@ -74,7 +74,7 @@ public sealed class OpenSpecStatusService(SpecificationCatalogService catalogs, 
 
     private static OpenSpecChangeView View(OpenSpecChange c) => new()
     {
-        ChangeKey = c.Key, ChangeId = c.ChangeId, State = c.State, Title = c.Title, Documents = c.Documents,
+        ChangeKey = c.Key, ChangeId = c.ChangeId, State = c.State, Title = c.Title, Documents = c.Documents, TasksTotal = c.TasksTotal, TasksDone = c.TasksDone,
         Deltas = [.. c.Deltas.Select(d => new OpenSpecDeltaView
         {
             Operation = d.Operation, Capability = d.Capability, RequirementName = d.RequirementName, RenamedTo = d.RenamedTo, BaselineRequirementKey = d.BaselineRequirementKey,

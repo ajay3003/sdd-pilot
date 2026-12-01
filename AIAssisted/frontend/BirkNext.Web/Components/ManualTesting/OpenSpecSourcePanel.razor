@@ -41,6 +41,7 @@
                         {
                             <li data-testid="osp-change" data-change="@c.ChangeId">
                                 <strong>@(c.Title ?? c.ChangeId)</strong> <span class="osp-muted">@c.ChangeId</span>
+                                @if (c.TasksTotal is > 0 and var total) { <span class="osp-muted" title="Avkrysningene i endringens tasks.md, slik forfatterne har ført dem: ikke kontrollert mot koden." data-testid="osp-change-tasks">· oppgaver @(c.TasksDone ?? 0)/@total avkrysset i tasks.md</span> }
                                 <ul class="osp-deltas">
                                     @foreach (var d in c.Deltas)
                                     {

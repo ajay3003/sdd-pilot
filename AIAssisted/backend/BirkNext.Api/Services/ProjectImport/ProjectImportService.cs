@@ -114,7 +114,7 @@ public sealed partial class ProjectImportService(IqrSourceStore store, ProjectIm
             if (provenance.Git is { } git && !source.CanRetry) gitImports?.Record(git, source.SnapshotId, provenance.ImportId);
             var settled = !source.CanRetry;
             var gapEvaluationId = settled ? await ImplementationGapsAsync(staged, source, ct) : null;
-            await SpecificationCatalogAsync(staged, source, ct, application?.ApplicationKey);
+            var specification = await SpecificationCatalogAsync(staged, source, ct, application?.ApplicationKey);
             if (settled && source.SnapshotId is { } sourceSnapshotId && guides is not null)
             {
                 // System Understanding generation is a durable job (2026-11-23): the snapshot and the captured specification are saved first; the job
@@ -133,7 +133,7 @@ public sealed partial class ProjectImportService(IqrSourceStore store, ProjectIm
             var result = new ProjectImportCommitResult
             {
                 StagingId = stagingId, Provenance = provenance, Source = source, StagedUntil = settled ? null : staged.ExpiresAt, ImplementationGapEvaluationId = gapEvaluationId,
-                Application = application,
+                Application = application, Specification = specification,
             };
             if (settled) staging.MarkCommitted(staged, result);
             return result;
@@ -150,16 +150,16 @@ public sealed partial class ProjectImportService(IqrSourceStore store, ProjectIm
 
     /// <summary>The server-held requirement catalog of this import's specification files, captured while the document text is in memory (the text
     /// itself is not kept: requirement id, file, wording and hashes are). Idempotent per content; never fails the import.</summary>
-    private async Task SpecificationCatalogAsync(StagedProjectImport staged, ProjectImportSourceResult source, CancellationToken ct, string? applicationKey = null)
+    private async Task<ProjectImportSpecificationOutcome?> SpecificationCatalogAsync(StagedProjectImport staged, ProjectImportSourceResult source, CancellationToken ct, string? applicationKey = null)
     {
-        if (catalogs is null || staged.Workspace.DocumentFiles is not { Count: > 0 } documents) return;
+        if (catalogs is null || staged.Workspace.DocumentFiles is not { Count: > 0 } documents) return null;
         try
         {
             if (specificationRouter is null)
             {
                 await catalogs.CaptureAsync(staged.ImportId, staged.Workspace.Archive.Sha256, source.SnapshotId,
                     documents.Select(d => new BirkNext.Api.Services.Specifications.SpecificationCatalogService.Document(d.Path, d.Content)), ct);
-                return;
+                return null;
             }
             // The application's configured specification format decides the route (2026-11-27). Spec Kit receives exactly the arguments above.
             var outcome = await specificationRouter.CaptureAsync(new BirkNext.Api.Services.Specifications.SpecificationRouteRequest(
@@ -168,11 +168,13 @@ public sealed partial class ProjectImportService(IqrSourceStore store, ProjectIm
                 [.. (staged.Workspace.ConfigurationFiles ?? []).Select(d => new BirkNext.Api.Services.Specifications.SpecificationCatalogService.Document(d.Path, d.Content))]), ct);
             if (outcome.Problem is not null)
                 logger.LogWarning("The specification route {Format} captured no catalog for a project import. Code {Code}", outcome.Format, outcome.ProblemCode);
+            return new(BirkNext.Specifications.SpecificationFormatMarker.Label(outcome.Format), outcome.Catalog?.Requirements.Count, outcome.ProblemCode, outcome.Problem);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception ex)
         {
             logger.LogError("The specification catalog could not be captured for a project import. Exception type {ExceptionType}", ex.GetType().Name);
+            return null;
         }
     }
 
@@ -188,13 +190,20 @@ public sealed partial class ProjectImportService(IqrSourceStore store, ProjectIm
     /// extracted inputs are stored). Runs only when the archive holds a tasks document; never fails the import.</summary>
     private async Task<Guid?> ImplementationGapsAsync(StagedProjectImport staged, ProjectImportSourceResult source, CancellationToken ct)
     {
-        var documents = staged.Workspace.DocumentFiles ?? [];
+        // OpenSpec (2026-12-01, G12): the extractor reads Spec Kit documents by file name, so an OpenSpec change's tasks.md and its delta or archived
+        // spec.md were read as Spec Kit features. Documents in an openspec/ tree are left out (and said); Spec Kit documents are evaluated as before.
+        var all = staged.Workspace.DocumentFiles ?? [];
+        var openSpec = all.Where(d => BirkNext.TestPlanning.ModuleStructure.IsOpenSpecPath(d.Path)).ToList();
+        var documents = all.Where(d => !BirkNext.TestPlanning.ModuleStructure.IsOpenSpecPath(d.Path)).ToList();
         if (gaps is null || !documents.Any(d => Path.GetFileName(d.Path).Equals("tasks.md", StringComparison.OrdinalIgnoreCase))) return null;
         try
         {
+            var skipped = (staged.Workspace.SkippedDocuments ?? []).Select(s => $"{s.Path} ({s.Reason})").ToList();
+            if (openSpec.Count > 0)
+                skipped.Add($"{openSpec.Count} OpenSpec-dokument(er) under openspec/ (OpenSpec: ikke vurdert av implementasjonsgap-analysen, som leser Spec Kit-dokumenter)");
             var evaluation = await gaps.EvaluateDocumentsAsync(BirkNext.Api.Services.ImplementationGaps.ImplementationGapService.ImportScope(staged.ImportId), staged.ImportId,
                 documents.Select(d => new BirkNext.Api.Services.ImplementationGaps.ImplementationGapExtractor.Document(d.Path, d.Content)),
-                [.. (staged.Workspace.SkippedDocuments ?? []).Select(s => $"{s.Path} ({s.Reason})")], source.SnapshotId, ct);
+                skipped, source.SnapshotId, ct);
             return evaluation.Id;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }

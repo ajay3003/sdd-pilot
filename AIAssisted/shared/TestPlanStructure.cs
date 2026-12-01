@@ -48,7 +48,10 @@ public static class TestLevelClassifier
 }
 
 /// <summary>What a plan structure needs to know about one case (from its scenario; never guessed).</summary>
-public sealed record PlanStructureFacts(string CaseId, ScenarioTestLevel Level, string? Area, string? Module, string? Story, ScenarioRequirementType? Type);
+/// <param name="Specification">The specification the case's scenario comes from, as a tester reads it («001-x», an OpenSpec capability «auth»);
+/// null for a scenario without one (2026-12-01: makes Spesifikasjon usable as a plan structure, G9).</param>
+public sealed record PlanStructureFacts(string CaseId, ScenarioTestLevel Level, string? Area, string? Module, string? Story, ScenarioRequirementType? Type,
+    string? Specification = null);
 
 public sealed record PlanStructureResult(List<TestSuiteDraft> Suites, Dictionary<string, string> Assignment);
 
@@ -56,6 +59,9 @@ public sealed record PlanStructureResult(List<TestSuiteDraft> Suites, Dictionary
 public static class PlanStructureTemplates
 {
     public const string LevelArea = "level-area", ModuleStory = "module-story", TypeLevel = "type-level", None = "none";
+    /// <summary>Spesifikasjon → Scenariotype (2026-12-01, G9): one suite per specification — for OpenSpec one per capability. An axis key, so it is
+    /// built by the same rule as a grouping chosen in Finn og forstå.</summary>
+    public const string SpecificationType = ScenarioGroupAxes.Prefix + nameof(ScenarioGroupAxis.Specification) + ">" + nameof(ScenarioGroupAxis.ScenarioType);
     public const string Default = LevelArea;
     public const string NoArea = "Uten angitt område", NoModule = "Uten modul", NoStory = "Uten brukerhistorie";
 
@@ -64,6 +70,7 @@ public static class PlanStructureTemplates
         (LevelArea, "Testnivå → Funksjonelt område", "Ende til ende, integrasjon og komponent øverst, med funksjonelle områder under. Anbefalt."),
         (ModuleStory, "Modul → Brukerhistorie", "Én gruppe per modul, med brukerhistoriene under."),
         (TypeLevel, "Scenariotype → Testnivå", "Funksjonelle og ikke-funksjonelle scenarioer hver for seg, med testnivå under."),
+        (SpecificationType, "Spesifikasjon → Scenariotype", "Én gruppe per spesifikasjon (OpenSpec: per capability), med scenariotypene under."),
         (None, "Ingen automatisk gruppering", "Testtilfellene legges i områdegrupper slik testplaner ble laget før."),
     ];
 
@@ -192,6 +199,21 @@ public static class PlanStructure
     /// scenario outside a user story, has no story but is still defined in «SkoleService/specs/…»). Null when no specification defines it — a
     /// guide scenario, a test-pack journey or a contract operation belongs to the application, and its area or journey name is never a module.
     /// </summary>
+    /// <summary>OpenSpec (2026-12-01): the capability file a story-less specification scenario's own evidence names
+    /// («openspec/specs/auth/spec.md#os:…» → «openspec/specs/auth/spec.md»), or null (Spec Kit, or no OpenSpec evidence).</summary>
+    public static string? OpenSpecSpecificationOf(DiscoveredScenario c) =>
+        c.Story is null && c.CapabilityId == "specification"
+            ? c.Evidence.Select(e => e.Reference.Split('#')[0].Replace('\\', '/').TrimStart('/'))
+                .FirstOrDefault(p => p.EndsWith(".md", StringComparison.OrdinalIgnoreCase) && ModuleStructure.IsOpenSpecPath(p))
+            : null;
+
+    /// <summary>The capability name of an OpenSpec specification path («openspec/specs/auth/spec.md» → «auth»).</summary>
+    public static string OpenSpecCapabilityName(string path)
+    {
+        var parts = path.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length >= 2 && parts[^1].Equals("spec.md", StringComparison.OrdinalIgnoreCase) ? parts[^2] : System.IO.Path.GetFileNameWithoutExtension(path);
+    }
+
     public static string? ModuleOf(DiscoveredScenario s)
     {
         if (s.Story?.SpecificationPath is { Length: > 0 } spec) return ModuleOf(spec);
@@ -221,7 +243,22 @@ public static class PlanStructure
         new(caseId, TestLevelClassifier.Of(s.Type).Level, string.IsNullOrWhiteSpace(s.Area) ? fallbackArea : s.Area,
             ModuleGroupOf(s),
             s.Story is { } story ? $"{story.StoryId} {story.Title}".Trim() : null,
-            ScenarioTypeClassifier.IsClassifiable(s) ? resolvedType ?? ScenarioTypeClassifier.Classify(s, decision).Type : null);
+            ScenarioTypeClassifier.IsClassifiable(s) ? resolvedType ?? ScenarioTypeClassifier.Classify(s, decision).Type : null,
+            SpecificationGroupOf(s));
+
+    /// <summary>The specification group of a scenario: its story's file, else (OpenSpec) the capability file its evidence names; null otherwise.</summary>
+    public static string? SpecificationGroupOf(DiscoveredScenario s) =>
+        (s.Story?.SpecificationPath is { Length: > 0 } spec ? spec : OpenSpecSpecificationOf(s)) is { } path ? SpecificationLabelOf(path) : null;
+
+    /// <summary>«001-skolenaervaer» for «specs/001-skolenaervaer/spec.md», «auth» for «openspec/specs/auth/spec.md», a module prefix when nested
+    /// («SkoleService · 001-x»); another file name is kept («001-x / annex.md»).</summary>
+    public static string SpecificationLabelOf(string path)
+    {
+        var parts = path.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length < 2) return path;
+        var name = parts[^1].Equals("spec.md", StringComparison.OrdinalIgnoreCase) ? parts[^2] : $"{parts[^2]} / {parts[^1]}";
+        return SpecificationModule(path) is { } module ? $"{module} · {name}" : name;
+    }
 
     // ── Tree helpers (Planlegg og klargjør, Testplaner, export) ──
 
@@ -338,8 +375,8 @@ public static class ScenarioGroupAxes
 
     /// <summary>Whether a plan can use this grouping as its suites: test method is a decision about a scenario, not a fact a case carries.</summary>
     public static bool UsableForPlan(ScenarioGroupAxis primary, ScenarioGroupAxis secondary) =>
-        primary is not (ScenarioGroupAxis.None or ScenarioGroupAxis.Method or ScenarioGroupAxis.Specification)
-        && secondary is not (ScenarioGroupAxis.Method or ScenarioGroupAxis.Specification) && secondary != primary;
+        primary is not (ScenarioGroupAxis.None or ScenarioGroupAxis.Method)
+        && secondary is not ScenarioGroupAxis.Method && secondary != primary;
 
     public static string? StructureKey(ScenarioGroupAxis primary, ScenarioGroupAxis secondary) =>
         UsableForPlan(primary, secondary) ? Prefix + primary + (secondary == ScenarioGroupAxis.None ? "" : ">" + secondary) : null;
@@ -365,6 +402,7 @@ public static class ScenarioGroupAxes
         ScenarioGroupAxis.Story => (f.Story ?? NoStory, f.Story is null ? 99 : 0, null),
         ScenarioGroupAxis.Area => (f.Area ?? NoArea, f.Area is null ? 99 : 0, null),
         ScenarioGroupAxis.Module => (f.Module ?? NoModule, f.Module is null ? 99 : 0, null),
+        ScenarioGroupAxis.Specification => (f.Specification ?? NoSpecification, f.Specification is null ? 99 : 0, null),
         _ => ("Alle", 0, null),
     };
 }

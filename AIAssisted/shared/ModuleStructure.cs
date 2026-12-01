@@ -20,6 +20,32 @@ public static class ModuleStructure
     /// <c>docs/analysis/…</c>): no module association in the source structure.</summary>
     public const string Unassigned = "Uten modultilknytning";
 
+    /// <summary>OpenSpec's own folder (<c>openspec/specs</c>, <c>openspec/changes</c>, <c>openspec/project.md</c> …).</summary>
+    public const string OpenSpecFolder = "openspec";
+
+    /// <summary>OpenSpec's own entries directly below <c>openspec/</c>: the structure that proves a folder named «openspec» is an OpenSpec tree.</summary>
+    private static readonly HashSet<string> OpenSpecFolders = new(StringComparer.OrdinalIgnoreCase) { "specs", "changes", "schemas" };
+    private static readonly HashSet<string> OpenSpecFiles = new(StringComparer.OrdinalIgnoreCase) { "project.md", "AGENTS.md", "config.yaml", "config.yml" };
+
+    /// <summary>
+    /// The index of the <c>openspec</c> folder of an OpenSpec tree in <paramref name="segments"/> (folders and file), or -1. Strong structure only
+    /// (2026-12-01): the folder must hold <c>specs/</c> or <c>changes/</c> on the path, or the path is one of OpenSpec's own files directly in it
+    /// (<c>project.md</c>, <c>AGENTS.md</c>, <c>config.yaml</c>). A folder that is merely named «openspec» (<c>docs/openspec/notes.md</c>) is not one.
+    /// </summary>
+    public static int OpenSpecIndex(string[] segments)
+    {
+        for (var i = 0; i < segments.Length - 1; i++)
+        {
+            if (!segments[i].Equals(OpenSpecFolder, StringComparison.OrdinalIgnoreCase)) continue;
+            var next = segments[i + 1];
+            if (i + 1 < segments.Length - 1 ? OpenSpecFolders.Contains(next) : OpenSpecFiles.Contains(next)) return i;
+        }
+        return -1;
+    }
+
+    /// <summary>True when <paramref name="path"/> lies in an OpenSpec tree (<see cref="OpenSpecIndex"/>).</summary>
+    public static bool IsOpenSpecPath(string? path) => !string.IsNullOrWhiteSpace(path) && OpenSpecIndex(Segments(path)) >= 0;
+
     private static readonly HashSet<string> SpecKitDocuments = new(StringComparer.OrdinalIgnoreCase)
     {
         "spec", "specification", "plan", "tasks", "data-model", "research", "quickstart",
@@ -36,6 +62,10 @@ public static class ModuleStructure
         var folders = segments[..^1];
         var specify = Array.FindIndex(folders, f => f.Equals(".specify", StringComparison.OrdinalIgnoreCase));
         if (specify >= 0) return string.Join('/', folders[..specify]);
+        // OpenSpec (2026-12-01): the folder holding «openspec/» is the root, like «.specify/». A capability (openspec/specs/<cap>/spec.md) and a change
+        // (openspec/changes/<id>/…, archive included) are never modules of their own: root «openspec/» is the project level, «M/openspec/…» is module M.
+        var openSpec = OpenSpecIndex(segments);
+        if (openSpec >= 0) return string.Join('/', folders[..openSpec]);
         var specs = Array.FindLastIndex(folders, f => f.Equals("specs", StringComparison.OrdinalIgnoreCase));
         if (specs >= 0 && specs == folders.Length - 2 && SpecKitDocuments.Contains(System.IO.Path.GetFileNameWithoutExtension(segments[^1])))
             return string.Join('/', folders[..specs]);
@@ -69,12 +99,14 @@ public static class ModuleStructure
         var module = ModuleOf(path, roots);
         if (module.Length > 0) return module;
         var segments = string.IsNullOrWhiteSpace(path) ? [] : Segments(path);
-        return segments.Length >= 2 && segments[0].Equals("specs", StringComparison.OrdinalIgnoreCase) ? ProjectWide : Unassigned;
+        return segments.Length >= 2 && (segments[0].Equals("specs", StringComparison.OrdinalIgnoreCase) || OpenSpecIndex(segments) == 0)
+            ? ProjectWide : Unassigned;
     }
 
     /// <summary>Why a document is in its Testoversikt module, in the tester's words.</summary>
     public static string WhyOverviewModule(string? path, IReadOnlySet<string> roots) => OverviewModule(path, roots) switch
     {
+        ProjectWide when IsOpenSpecPath(path) => "Prosjektets OpenSpec-spesifikasjoner i openspec/ på rotnivå: en capability gjelder hele prosjektet, ikke én modul.",
         ProjectWide => "Prosjektets egne spesifikasjoner i specs/ på rotnivå: gjelder hele prosjektet, ikke én modul.",
         Unassigned => "Dokumentet ligger utenfor alle modulmapper (ingen Spec-Kit-modul over det).",
         var m => StrongRoot(path) == m ? $"Spesifikasjon i modulen {m}." : $"Dokument under modulmappen {m}.",

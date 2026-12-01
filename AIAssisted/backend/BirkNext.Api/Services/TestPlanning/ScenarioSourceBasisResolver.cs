@@ -160,8 +160,12 @@ public sealed class ScenarioSourceBasisResolver(SourceBaselineService baselines,
                 && SpecificationEvidenceBuilder.SemanticFingerprint(browser) != SpecificationEvidenceBuilder.SemanticFingerprint(selected[0].Evidence))
                 limitations.Add("Spesifikasjonen i nettleseren er en annen versjon enn den importerte. Den importerte spesifikasjonen er brukt; velg \"Bruk arbeidsutkast\" for å lese nettleserens tekst som utkast.");
         }
-        else if (openSpecConfigured && browser is { } refused && (refused.SpecificationAvailable || refused.AcceptanceScenarios.Count > 0 || refused.Requirements.Count > 0))
-            limitations.Add("Applikasjonen bruker OpenSpec, men ingen OpenSpec-behandlet spesifikasjon er importert for denne kildeversjonen. Nettleserens Spec Kit-tolkning brukes ikke som reserve; importer kilden på nytt.");
+        else if (openSpecConfigured && !useWorkingSpecification)
+        {
+            // G11 (2026-12-01): said whether or not the browser sent a copy. A dashboard's complete discovery sends none (Workspace=null), and
+            // before, an OpenSpec route problem (no openspec/ root, no current specification) left Teknisk testoversikt at 0 with no reason.
+            limitations.Add(BirkNext.Specifications.SpecificationFormatMarker.OpenSpecCatalogMissing);
+        }
         else if (browser is { } unverified && (unverified.SpecificationAvailable || unverified.AcceptanceScenarios.Count > 0 || unverified.Requirements.Count > 0))
         {
             origin = SpecificationOrigin.BrowserUnverified;

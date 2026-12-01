@@ -141,8 +141,8 @@ public static class SpecificationFormatConsumers
 {
     public static readonly List<FormatConsumerStatus> All =
     [
-        new("Manual Testing – Testoversikt", FormatConsumerSupport.Supported, FormatConsumerSupport.Supported, "Leser lagret evidens fra den rutede katalogen; OpenSpec-capabilities grupperes som «Uten modultilknytning»; forslag vises separat."),
-        new("Manual Testing – Finn og forstå / Planlegg og klargjør", FormatConsumerSupport.Supported, FormatConsumerSupport.Supported, "Discovery leser den importerte, rutede evidensen. Nettleserens Spec Kit-tolkning (arbeidsutkast) avvises for OpenSpec."),
+        new("Manual Testing – Testoversikt", FormatConsumerSupport.Supported, FormatConsumerSupport.Supported, "Leser lagret evidens fra den rutede katalogen; OpenSpec i openspec/ på rotnivå er «Prosjektnivå» (samme modulregel som Finn og forstå, testplanene, Teknisk testoversikt og utforskerne; M/openspec/ er modul M); forslag vises separat."),
+        new("Manual Testing – Finn og forstå / Planlegg og klargjør", FormatConsumerSupport.Supported, FormatConsumerSupport.Supported, "Discovery leser den importerte, rutede evidensen. Nettleserens Spec Kit-tolkning (arbeidsutkast) avvises for OpenSpec. Finn og forstå grupperer OpenSpec etter capability (Spesifikasjon); kravkoblinger kontrolleres mot server-katalogens os:-nøkler."),
         new("Manual Testing – Testplaner / Testgjennomføring / Versjoner", FormatConsumerSupport.Supported, FormatConsumerSupport.Supported, "Formatnøytralt: lagrede testtilfeller, revisjoner og kjøringer beholder sin kildeidentitet og kildeversjon."),
         new("Manual Testing – Kildeendringer", FormatConsumerSupport.Supported, FormatConsumerSupport.Supported, "Spec Kit: eksisterende sammenligning. OpenSpec: egen baseline-sammenligning og separat forslagspåvirkning."),
         new("Requirements Traceability (server-katalog)", FormatConsumerSupport.Supported, FormatConsumerSupport.Supported, "Kravreferanser kontrolleres mot katalogen; OpenSpec-krav har os:-nøkler (BirkNext-genererte, ikke kildens ID)."),
@@ -151,6 +151,12 @@ public static class SpecificationFormatConsumers
         new("System Understanding", FormatConsumerSupport.Supported, FormatConsumerSupport.NotVerified, "Guidegenerering leser katalogens evidens (formatnøytral), men er ikke verifisert med OpenSpec-kilder."),
         new("Relationship Review / Test Data / Performance Review", FormatConsumerSupport.Supported, FormatConsumerSupport.NotVerified, "Ingen direkte parseravhengighet funnet; ikke verifisert med OpenSpec-identiteter."),
         new("Release Readiness / Delivery Overview / Delivery Reports", FormatConsumerSupport.Supported, FormatConsumerSupport.NotVerified, "Leveranserapporter tolker spesifikasjoner med Spec Kit-parseren (DeliverySnapshotParser); OpenSpec er ikke verifisert."),
+        new("Manual Testing – Foreslått testplan", FormatConsumerSupport.Supported, FormatConsumerSupport.Supported, "Formatnøytralt over den rutede oppdagelsen. OpenSpec: ett forslag per capability (openspec/specs/<capability>/spec.md)."),
+        new("Technical Testing – Teknisk testoversikt / Finn og analyser / stadier", FormatConsumerSupport.Supported, FormatConsumerSupport.Supported, "Leser prosjektets lagrede, komplette oppdagelse (rutet). Samme modulregel som Testoversikt. Mangler OpenSpec-katalogen, sier oversikten det i stedet for å vise 0."),
+        new("Prosjektimport – implementasjonsgap", FormatConsumerSupport.Supported, FormatConsumerSupport.NotSupported, "Leser Spec Kit-dokumenter (tasks.md/spec.md). Dokumenter under openspec/ er utelatt fra analysen og nevnt i resultatet; importen viser OpenSpec-rutens utfall."),
+        new("Implementation Review / Task-to-Spec Alignment / Task & Plan Explorer", FormatConsumerSupport.Supported, FormatConsumerSupport.NotSupported, "Tolker tasks.md og plan.md med Spec Kit-parseren i nettleseren. OpenSpec-endringers tasks.md er ikke Spec Kit-oppgaver."),
+        new("Artifact Traceability / Traceability / Documentation Drift", FormatConsumerSupport.Supported, FormatConsumerSupport.NotVerified, "Bygger sporbarhet fra nettleserens Spec Kit-tolkning (FR-id-er). OpenSpec-krav har ingen kilde-id-er; ikke verifisert."),
+        new("Specification Review / Quality Review / Dashboard", FormatConsumerSupport.Supported, FormatConsumerSupport.NotVerified, "Tallene kommer fra nettleserens Spec Kit-tolkning av dokumentene; ikke verifisert for OpenSpec."),
         new("Azure DevOps-eksport", FormatConsumerSupport.Supported, FormatConsumerSupport.PreviewOnly, "For OpenSpec-prosjekter er overføring og avstemming mot Azure DevOps sperret under første verifisering; forhåndsvisning og fil er tilgjengelig."),
     ];
 }

@@ -84,7 +84,8 @@
             (_links, _error) = ([.. links ?? []], error);
         }
         await CheckSourcesAsync();
-        _options = RequirementLinkPresentation.Options(await new ManualTestingWorkspace(Services).EvidenceAsync(ProjectName));
+        _options = await RequirementLinkPresentation.OptionsAsync(await new ManualTestingWorkspace(Services).EvidenceAsync(ProjectName), ProjectKey,
+            Services.GetService(typeof(ISpecificationCatalogApiService)) as ISpecificationCatalogApiService);
         _loading = false;
     }
 

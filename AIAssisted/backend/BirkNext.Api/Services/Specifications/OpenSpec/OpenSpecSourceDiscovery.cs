@@ -69,7 +69,11 @@ public static class OpenSpecSourceDiscovery
                 result.Add(new(new OpenSpecDocument(path, OpenSpecDocumentKind.NotOpenSpec, sha, bytes, null, null, null, "Ligger utenfor openspec/-mappen."), content, [], null));
                 continue;
             }
-            var scope = roots.Count <= 1 ? "" : OpenSpecIdentity.ScopeOf(ScopeFolders(root, common));
+            // G16 (2026-12-01, identity rule openspec/2): a root's scope depends on its OWN path only, never on how many roots the import has, so
+            // adding a second openspec/ root never changes the keys of the first. The project's root openspec/ (below a shared archive folder) is
+            // unscoped; «M/openspec» is «m.openspec~».
+            var folders = ScopeFolders(root, common).ToList();
+            var scope = folders.Count <= 1 ? "" : OpenSpecIdentity.ScopeOf(folders);
             var rel = path[(root.Length + 1)..].Split('/');
             var (kind, capability, change, reason) = Kind(rel);
             var capKey = capability.Count > 0 ? OpenSpecIdentity.CapabilityKey(capability) : null;

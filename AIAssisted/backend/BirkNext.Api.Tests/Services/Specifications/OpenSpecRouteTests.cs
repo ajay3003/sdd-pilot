@@ -452,4 +452,92 @@ public sealed class OpenSpecRouteTests
         OpenSpecIdentity.RequirementKey("", "auth", name).Should().StartWith("os:auth/");
         OpenSpecIdentity.RequirementKey("svc-a.openspec", "auth", name).Should().StartWith("os:svc-a.openspec~auth/");
     }
+
+    // ── Gap fixes (2026-12-01) ─────────────────────────────────────────────────────────────────────────────────────────────
+
+    [Theory]
+    [InlineData("openspec/specs/auth/spec.md", "")]
+    [InlineData("openspec/changes/add-2fa/tasks.md", "")]
+    [InlineData("openspec/changes/archive/2026-01-10-add-billing/specs/billing/spec.md", "")]
+    [InlineData("openspec/project.md", "")]
+    [InlineData("Lyra/openspec/specs/checkout/spec.md", "Lyra")]
+    [InlineData("Lyra/openspec/changes/x/specs/checkout/spec.md", "Lyra")]
+    public void G1_G8_the_folder_holding_openspec_is_the_module_root_and_capabilities_or_changes_never_are(string path, string root)
+    {
+        ModuleStructure.StrongRoot(path).Should().Be(root);
+        ModuleStructure.IsOpenSpecPath(path).Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("docs/openspec/notes.md")]
+    [InlineData("openspec/notes.md")]
+    [InlineData("tools/openspec/README.md")]
+    public void G1_a_folder_merely_named_openspec_is_not_OpenSpec_structure(string path)
+    {
+        ModuleStructure.IsOpenSpecPath(path).Should().BeFalse();
+        ModuleStructure.StrongRoot(path).Should().BeNull("no module evidence from a folder name alone");
+    }
+
+    [Fact]
+    public void G1_root_OpenSpec_is_the_project_level_everywhere()
+    {
+        const string path = "openspec/specs/auth/spec.md";
+        var roots = ModuleStructure.RootsOf([path]);
+        ModuleStructure.OverviewModule(path, roots).Should().Be(ModuleStructure.ProjectWide);
+        PlanStructure.ModuleOf(path).Should().Be(ModuleStructure.ProjectWide, "Testoversikt and the plans say the same");
+        ModuleStructure.OverviewModule("Lyra/openspec/specs/checkout/spec.md", ModuleStructure.RootsOf(["Lyra/openspec/specs/checkout/spec.md"])).Should().Be("Lyra");
+    }
+
+    [Fact]
+    public void G5_a_requirement_without_scenarios_is_titled_by_its_own_words_not_its_BirkNext_key()
+    {
+        var requirementOnly = Candidates(OpenSpecFixture.Build()).Where(c => c.CanonicalKey.StartsWith("requirement:", StringComparison.Ordinal)).ToList();
+        requirementOnly.Should().NotBeEmpty();
+        requirementOnly.Should().OnlyContain(c => !c.Title.StartsWith("os:", StringComparison.OrdinalIgnoreCase));
+        requirementOnly.Should().OnlyContain(c => c.RequirementIds.All(id => id.StartsWith("os:", StringComparison.Ordinal)), "the key stays the identity");
+        SpecificationFormatMarker.DisplayRequirementId("os:auth/session-timeout").Should().Be("auth › session-timeout");
+        SpecificationFormatMarker.DisplayRequirementId("FR-001").Should().Be("FR-001", "Spec Kit ids are unchanged");
+    }
+
+    [Fact]
+    public void G6_suggested_plans_offer_one_preset_per_OpenSpec_capability_and_the_counts_cover_every_scenario()
+    {
+        var candidates = Candidates(OpenSpecFixture.Build());
+        var catalog = SuggestedTestPlans.Catalog(candidates);
+        var capabilities = catalog.Where(p => p.Kind == SuggestedPlanPresetKind.Capability).ToList();
+        capabilities.Select(p => p.Label).Should().BeEquivalentTo(["Capability auth", "Capability billing"]);
+        capabilities.Sum(p => p.Scenarios).Should().Be(candidates.Count(c => c.CapabilityId == "specification"));
+        catalog.Should().NotContain(p => p.Kind == SuggestedPlanPresetKind.Module, "an OpenSpec scenario has its capability preset instead");
+        capabilities.Should().OnlyContain(p => p.Criterion.Contains("openspec/specs/"));
+    }
+
+    [Fact]
+    public void G9_a_plan_can_be_structured_by_OpenSpec_capability()
+    {
+        var candidates = Candidates(OpenSpecFixture.Build()).Where(c => c.CapabilityId == "specification").ToList();
+        var facts = candidates.Select(c => PlanStructure.FactsOf(c.CandidateId, c)).ToList();
+        facts.Select(f => f.Specification).Distinct().Should().BeEquivalentTo(["auth", "billing"]);
+        var suites = PlanStructure.Build(PlanStructureTemplates.SpecificationType, facts).Suites;
+        suites.Where(s => s.ParentId is null).Select(s => s.Name).Should().BeEquivalentTo(["auth", "billing"]);
+    }
+
+    [Fact]
+    public void G16_adding_a_second_openspec_root_never_changes_the_first_roots_keys()
+    {
+        var single = OpenSpecFixture.Build().Model.CurrentRequirements.Select(r => r.Key).ToList();
+        var two = OpenSpecFixture.Build([.. OpenSpecFixture.Documents(), new("svc-a/openspec/specs/billing/spec.md", OpenSpecFixture.Billing)]).Model.CurrentRequirements.Select(r => r.Key).ToList();
+        two.Should().Contain(single, "the project's root openspec/ stays unscoped");
+        two.Except(single).Should().NotBeEmpty().And.OnlyContain(k => k.StartsWith("os:svc-a.openspec~", StringComparison.Ordinal), "a nested root is scoped by its own path");
+        var nestedAlone = OpenSpecFixture.Build([new("README.md", "# x"), new("svc-a/openspec/specs/billing/spec.md", OpenSpecFixture.Billing)]).Model.CurrentRequirements;
+        nestedAlone.Should().OnlyContain(r => r.Key.StartsWith("os:svc-a.openspec~", StringComparison.Ordinal), "the scope does not depend on how many roots there are");
+    }
+
+    [Fact]
+    public void N2_an_active_changes_tasks_checklist_is_counted_as_stated_progress()
+    {
+        var change = OpenSpecFixture.Build().Model.ActiveChanges.Single(c => c.ChangeId == "add-2fa");
+        (change.TasksTotal, change.TasksDone).Should().Be((1, 0));
+        OpenSpecModelBuilder.TaskProgress("- [x] a\n  - [ ] b\n1. [X] c\nnot a task [x]").Should().Be((3, 2));
+        OpenSpecFixture.Build().Model.ActiveChanges.Single(c => c.ChangeId == "shorter-sessions").TasksTotal.Should().BeNull("no tasks.md");
+    }
 }

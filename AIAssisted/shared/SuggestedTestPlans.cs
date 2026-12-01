@@ -10,7 +10,9 @@ namespace BirkNext.TestPlanning;
 // suggestion never approves, executes or passes anything, and never turns a candidate into a confirmed E2E.
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
-public enum SuggestedPlanPresetKind { Module, TestPack, Guide, UiPages }
+/// <summary><see cref="Capability"/> (2026-12-01): one OpenSpec capability (openspec/specs/&lt;capability&gt;/spec.md); an OpenSpec scenario gets this
+/// preset instead of the module one, since an OpenSpec project at the root is one project-level module.</summary>
+public enum SuggestedPlanPresetKind { Module, TestPack, Guide, UiPages, Capability }
 
 /// <param name="Criterion">The rule in plain Norwegian, shown beside the preset (what it selects and from where).</param>
 /// <param name="Scenarios">How many discovered scenarios the preset reaches (before the options).</param>
@@ -85,7 +87,9 @@ public static class SuggestedTestPlans
     /// <summary>The presets a scenario belongs to (each by its own source identity; none for a contract operation or a declared test).</summary>
     public static IEnumerable<(string Id, SuggestedPlanPresetKind Kind, string Name)> PresetsOf(DiscoveredScenario c)
     {
-        if (c.CapabilityId == "specification" && PlanStructure.ModuleOf(c) is { } module) yield return ("module:" + module, SuggestedPlanPresetKind.Module, module);
+        if (PlanStructure.OpenSpecSpecificationOf(c) is { } capability)
+            yield return ("capability:" + capability.ToLowerInvariant(), SuggestedPlanPresetKind.Capability, capability);
+        else if (c.CapabilityId == "specification" && PlanStructure.ModuleOf(c) is { } module) yield return ("module:" + module, SuggestedPlanPresetKind.Module, module);
         if (c.CapabilityId == "integration-journeys" && c.CanonicalKey.StartsWith("journey:", StringComparison.Ordinal)
             && c.CanonicalKey["journey:".Length..].Split(':') is { Length: >= 2 } parts && parts[0].Length > 0)
             yield return ("pack:" + parts[0], SuggestedPlanPresetKind.TestPack,
@@ -102,12 +106,14 @@ public static class SuggestedTestPlans
             .GroupBy(x => x.p.Id, StringComparer.Ordinal)
             .Select(g => (First: g.First().p, Count: g.Select(x => x.CandidateId).Distinct(StringComparer.Ordinal).Count()))
             .Select(x => new SuggestedPlanPreset(x.First.Id, x.First.Kind, Label(x.First.Kind, x.First.Name), Criterion(x.First.Kind, x.First.Name, x.First.Id), x.Count))
-            .OrderBy(p => p.Kind switch { SuggestedPlanPresetKind.TestPack => 0, SuggestedPlanPresetKind.Guide => 1, SuggestedPlanPresetKind.Module => 2, _ => 3 })
+            .OrderBy(p => p.Kind switch { SuggestedPlanPresetKind.TestPack => 0, SuggestedPlanPresetKind.Guide => 1, SuggestedPlanPresetKind.Module or SuggestedPlanPresetKind.Capability => 2, _ => 3 })
             .ThenBy(p => p.Label, StringComparer.CurrentCultureIgnoreCase)];
 
     public static string Label(SuggestedPlanPresetKind kind, string name) => kind switch
     {
         SuggestedPlanPresetKind.Module => name == ModuleStructure.ProjectWide ? "Prosjektets felles spesifikasjoner" : $"Modul {name}",
+        SuggestedPlanPresetKind.Capability => PlanStructure.SpecificationModule(name) is { } owner
+            ? $"Capability {PlanStructure.OpenSpecCapabilityName(name)} ({owner})" : $"Capability {PlanStructure.OpenSpecCapabilityName(name)}",
         SuggestedPlanPresetKind.TestPack => $"Testpakke {name}",
         SuggestedPlanPresetKind.Guide => $"Systemguide «{name}»",
         _ => "Sider i brukergrensesnittet",
@@ -116,6 +122,7 @@ public static class SuggestedTestPlans
     public static string Criterion(SuggestedPlanPresetKind kind, string name, string id) => kind switch
     {
         SuggestedPlanPresetKind.Module => name == ModuleStructure.ProjectWide ? "specs/ på rotnivå (gjelder hele prosjektet)" : $"{name}/specs/",
+        SuggestedPlanPresetKind.Capability => $"Scenarioene og kravene i OpenSpec-spesifikasjonen {name} (gjeldende grunnlag; endringsforslag og arkiv er ikke med).",
         SuggestedPlanPresetKind.TestPack => $"Reisene og scenarioene i testpakken ({id[5..]}): tekniske kjeder på tvers av moduler.",
         SuggestedPlanPresetKind.Guide => $"Scenarioene og stegsjekkene i System Understanding-guiden «{name}»: forretningsflyten slik guiden beskriver den.",
         _ => "Sider med egen rute funnet i UI-kilden (Razor/HTML). Én side er ikke en ende-til-ende-flyt.",

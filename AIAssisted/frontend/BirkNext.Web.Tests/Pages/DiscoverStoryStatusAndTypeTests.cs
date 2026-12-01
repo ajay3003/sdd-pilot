@@ -336,7 +336,7 @@ public sealed class DiscoverStoryStatusAndTypeTests : BunitContext
         cut.Find("[data-testid=mtd-list-group2]").Change("None");
         Groups(cut).Should().Equal([("002-child-search-profile", "4", "0")], "every scenario here is documented in one specification");
         ScenarioGrouping.SpecificationLabel("specs/001-a/annex.md").Should().Be("001-a / annex.md");
-        ScenarioGroupAxes.UsableForPlan(ScenarioGroupAxis.Specification, ScenarioGroupAxis.None).Should().BeFalse("a case carries no specification fact, so a plan is never structured by it");
+        ScenarioGroupAxes.UsableForPlan(ScenarioGroupAxis.Specification, ScenarioGroupAxis.None).Should().BeTrue("a case carries its specification (G9, 2026-12-01: OpenSpec plans are structured by capability)");
     }
 
     [Fact]

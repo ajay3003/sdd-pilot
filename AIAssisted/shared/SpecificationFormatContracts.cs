@@ -22,6 +22,11 @@ public static class SpecificationFormatMarker
 
     public static bool IsOpenSpec(string? catalogFingerprint) => catalogFingerprint is not null && catalogFingerprint.StartsWith(OpenSpecPrefix, StringComparison.Ordinal);
 
+    /// <summary>The discovery limitation (and basis problem) when the application uses OpenSpec but no OpenSpec catalog is stored for the source
+    /// (G11, 2026-12-01). One text, so a dashboard can recognise it and say why its specification figures are empty.</summary>
+    public const string OpenSpecCatalogMissing = "Applikasjonen bruker OpenSpec, men ingen OpenSpec-behandlet spesifikasjon er importert for denne kildeversjonen "
+        + "(se OpenSpec-statusen på Testoversikt). Spesifikasjonsscenarioer er derfor ikke med, og nettleserens Spec Kit-tolkning brukes ikke som reserve; importer kilden på nytt.";
+
     public static SpecificationFormat FormatOf(string? catalogFingerprint) => IsOpenSpec(catalogFingerprint) ? SpecificationFormat.OpenSpec : SpecificationFormat.SpecKit;
 
     public static string Label(SpecificationFormat format) => format switch
@@ -32,6 +37,15 @@ public static class SpecificationFormatMarker
 
     /// <summary>Prefix of every identity the OpenSpec route generates. These are BirkNext keys, never identifiers written in the source.</summary>
     public const string OpenSpecKeyPrefix = "os:";
+
+    /// <summary>A requirement id as a tester reads it (G5, 2026-12-01): an OpenSpec key «os:auth/session-timeout» is shown as «auth › session-timeout»
+    /// (capability › requirement); every other id unchanged. Display only: links, search and storage keep the key.</summary>
+    public static string DisplayRequirementId(string? id) =>
+        id is null ? "" : IsGeneratedOpenSpecKey(id) ? id[OpenSpecKeyPrefix.Length..].Replace("/", " › ", StringComparison.Ordinal) : id;
+
+    /// <summary>The explanation shown with an OpenSpec key (tooltip); null for other ids.</summary>
+    public static string? RequirementKeyExplanation(string? id) =>
+        IsGeneratedOpenSpecKey(id) ? $"OpenSpec-krav har ingen ID i kilden. BirkNext-nøkkelen {id} er laget av capability og kravnavn; et nytt navn gir en ny nøkkel." : null;
 
     /// <summary>True for a requirement/scenario key the OpenSpec route generated (not an id authored in the specification).</summary>
     public static bool IsGeneratedOpenSpecKey(string? id) => id is not null && id.StartsWith(OpenSpecKeyPrefix, StringComparison.OrdinalIgnoreCase);
@@ -132,6 +146,9 @@ public sealed record OpenSpecChangeView
     public string? Title { get; init; }
     public List<string> Documents { get; init; } = [];
     public List<OpenSpecDeltaView> Deltas { get; init; } = [];
+    /// <summary>The change's tasks.md checklist as stated in the source (null without tasks.md): progress the authors report, not verified work.</summary>
+    public int? TasksTotal { get; init; }
+    public int? TasksDone { get; init; }
 }
 
 public sealed record OpenSpecCapabilityView(string Capability, string Path, int Requirements, int Scenarios, int RequirementsWithoutScenarios);

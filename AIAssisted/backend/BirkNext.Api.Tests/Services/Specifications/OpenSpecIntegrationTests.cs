@@ -199,11 +199,13 @@ public sealed class OpenSpecIntegrationTests : IAsyncLifetime, IDisposable
             requirementOnly.Generated.Steps.Should().BeEmpty("no step is invented for a requirement without scenarios");
             planId = plan.Id; validCaseId = validCase.Source.ScenarioId;
 
-            // M05/M07: Testoversikt counts the current baseline only; OpenSpec capabilities are not modules.
+            // M05/M07: Testoversikt counts the current baseline only; OpenSpec capabilities are not modules. Root openspec/ is the project level,
+            // the same label every page uses (G1, 2026-12-01: was «Uten modultilknytning» here and «Prosjektnivå» in the plans).
             var overview = await x.Plans.OverviewAsync("import:imp-os1", default);
             overview.Specifications.Sum(s => s.Scenarios.Count).Should().Be(6);
-            overview.Specifications.Should().OnlyContain(s => s.Module == ModuleStructure.Unassigned);
-            overview.Cases.Should().OnlyContain(c => c.Module == ModuleStructure.Unassigned);
+            overview.Specifications.Should().OnlyContain(s => s.Module == ModuleStructure.ProjectWide);
+            overview.Specifications.Should().OnlyContain(s => PlanStructure.ModuleOf(s.Path) == s.Module, "Testoversikt and the plan structure agree");
+            overview.Cases.Should().OnlyContain(c => c.Module == ModuleStructure.ProjectWide);
             overview.Specifications.SelectMany(s => s.Scenarios).Count(s => s.RequirementOnly).Should().Be(1);
 
             // M06/D08: the reconciliation over the stored catalog passes, and Testoversikt reads this catalog.
@@ -304,6 +306,18 @@ public sealed class OpenSpecIntegrationTests : IAsyncLifetime, IDisposable
         Spec(d).Should().BeEmpty("no Spec Kit fallback");
         d.Basis!.SpecificationOrigin.Should().Be(SpecificationOrigin.None);
         d.Limitations.Should().Contain(l => l.Contains("brukes ikke som reserve"));
+    }
+
+    [Fact]
+    public async Task C09_a_dashboards_complete_discovery_says_why_an_OpenSpec_application_has_no_specification_scenarios()
+    {
+        // G11 (2026-12-01): the dashboards' ensure-discovery sends no Workspace; the missing OpenSpec catalog is said, never a silent 0.
+        Settings.Save(OpenApp, SpecificationFormat.OpenSpec, "admin", DateTimeOffset.UtcNow);
+        var (s1, _) = await ImportAsync(OpenApp, "imp-none2", [new("README.md", "# nothing")], DateTimeOffset.UtcNow);
+        await using var db = Context();
+        var d = await Services(db).Discovery.DiscoverAsync(new ScenarioDiscoveryRequest { ProjectKey = "import:imp-none2", SnapshotId = s1, MemberSnapshotIds = [s1] }, default);
+        Spec(d).Should().BeEmpty();
+        d.Limitations.Should().Contain(SpecificationFormatMarker.OpenSpecCatalogMissing);
     }
 
     [Fact]

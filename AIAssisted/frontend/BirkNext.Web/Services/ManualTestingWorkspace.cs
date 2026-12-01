@@ -63,7 +63,8 @@ public sealed class ManualTestingWorkspace(IServiceProvider services)
             else if (discovery) { var (d, _) = await api.LastDiscoveryAsync(key, snapshotId, scope, ct); last = d?.ProjectKey == key ? d : null; }
         }
         else error = "Test Plan Suggestions is not available in this host.";
-        return new(key, name, environment, snapshotId, basis, plans, last, requirements ? evidence : null, requirements ? RequirementLinkPresentation.Options(evidence) : null, error)
+        var options = requirements ? await RequirementLinkPresentation.OptionsAsync(evidence, key, Get<ISpecificationCatalogApiService>(), ct) : null;
+        return new(key, name, environment, snapshotId, basis, plans, last, requirements ? evidence : null, options, error)
             { Specification = specification, DiscoveryScope = discovery ? scope : null };
     }
 

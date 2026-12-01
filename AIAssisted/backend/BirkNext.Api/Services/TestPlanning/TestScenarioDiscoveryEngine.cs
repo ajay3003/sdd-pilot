@@ -294,7 +294,11 @@ public static class TestScenarioDiscoveryEngine
             var statement = Text(RequirementStatement(r.Id, r.Text));
             list.Add(Finish(new DiscoveredScenario
             {
-                CapabilityId = Specification, SourceCategory = "Specification", Area = module, Title = $"{r.Id}: {Clip(statement, 90)}", Purpose = statement ?? r.Id,
+                // OpenSpec (2026-12-01, G5): an «os:» key is a BirkNext key, not an id written in the source, so the title is the requirement's own
+                // «Name: statement» (the key stays in RequirementIds and the evidence). Spec Kit keeps «FR-001: …».
+                CapabilityId = Specification, SourceCategory = "Specification", Area = module,
+                Title = BirkNext.Specifications.SpecificationFormatMarker.IsGeneratedOpenSpecKey(r.Id) && statement is { Length: > 0 } ? Clip(statement, 120)! : $"{r.Id}: {Clip(statement, 90)}",
+                Purpose = statement ?? r.Id,
                 Type = ScenarioCandidateType.BusinessFunctional, Confidence = statement is null ? CandidateConfidence.Insufficient : CandidateConfidence.ExplicitSpecification,
                 ExpectedBehaviour = statement, ExpectedBasis = statement is null ? null : $"Requirement {r.Id} statement",
                 RequirementIds = [r.Id], Evidence = [new("requirement", $"{file ?? "specification"}#{r.Id}", Clip(statement, 200))],

@@ -31,6 +31,10 @@
         {
             <p class="mt-alert" role="status" data-testid="ttd-no-discovery">Scenarioforslagene er ikke beregnet@(_discoverError is { } de ? $": {de}" : ".") Tallene for «Funnet i kilden» vises når de er beregnet. <a href="@TechnicalTestingPresentation.AssessRoute">Finn og analyser</a></p>
         }
+        @if (_openSpecMissing)
+        {
+            <p class="mt-alert" role="status" data-testid="ttd-openspec-missing">@BirkNext.Specifications.SpecificationFormatMarker.OpenSpecCatalogMissing</p>
+        }
         @if (_notSent > 0)
         {
             @* DEF-V3-01: never a silently smaller population — the figures say they are partial and by how much. *@
@@ -167,6 +171,7 @@
 
     private bool _loading = true, _discovered, _invalid, _computing;
     private string? _error, _loadedFor, _discoverError;
+    private bool _openSpecMissing;
     private int _pickerKey;
     private O.Scope _scope = O.Scope.Project;
     private D.Dashboard? _dashboard;
@@ -184,7 +189,7 @@
 
     private async Task LoadAsync()
     {
-        _loading = true; _error = null; _dashboard = null; _discovered = false; _invalid = false; _notSent = 0; _population = null; _discoverError = null;
+        _loading = true; _error = null; _dashboard = null; _discovered = false; _invalid = false; _notSent = 0; _population = null; _discoverError = null; _openSpecMissing = false;
         try
         {
             if (ProjectKey is not { Length: > 0 } project || ServiceProvider.GetService(typeof(ITestPlanSuggestionsApiService)) is not ITestPlanSuggestionsApiService api) return;
@@ -204,6 +209,8 @@
             _discovered = candidates.Count > 0 || last?.ProjectKey == project && last.Population is { Stored: > 0 };
             _notSent = last?.ProjectKey == project ? D.TechnicalNotSent(last) : 0;
             _population = last?.ProjectKey == project ? last.Population : null;
+            // G11 (2026-12-01): OpenSpec configured but no OpenSpec catalog stored — the specification figures are empty for a reason, said here.
+            _openSpecMissing = last?.ProjectKey == project && last.Limitations.Contains(BirkNext.Specifications.SpecificationFormatMarker.OpenSpecCatalogMissing);
             var (overview, overviewError) = await api.OverviewAsync(project);
             if (overview is null && overviewError is not null) { _error = "Testplanene kunne ikke leses: " + overviewError; return; }
             var ov = overview?.ProjectKey == project ? overview : new ManualTestingOverview { ProjectKey = project };

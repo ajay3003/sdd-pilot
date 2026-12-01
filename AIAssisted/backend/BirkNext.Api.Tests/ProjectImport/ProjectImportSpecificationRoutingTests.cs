@@ -64,6 +64,27 @@ public sealed class ProjectImportSpecificationRoutingTests : IDisposable
         model.ApplicationKey.Should().Be(options.ArchiveKey);
         model.SchemaName.Should().Be("spec-driven", "openspec/config.yaml is read from the import's configuration files, as text");
         model.ActiveChanges.Should().HaveCount(2);
+        // I1 (2026-12-01): the import result says how the specification was read.
+        commit.Specification.Should().NotBeNull();
+        commit.Specification!.IsOpenSpec.Should().BeTrue();
+        commit.Specification.Requirements.Should().Be(5);
+        commit.Specification.Problem.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task I1_an_OpenSpec_import_without_an_openspec_folder_says_why_nothing_was_read()
+    {
+        var service = Service();
+        var bytes = Zip([("demo/README.md", "# Demo\nNo OpenSpec here."), ("demo/specs/001-login/spec.md", "# Feature\n\n- **FR-001**: The system MUST log in."),
+            ("demo/src/Demo.Api/Program.cs", "var app = WebApplication.CreateBuilder(args).Build(); app.Run();")]);
+        var preview = service.Preview("demo.zip", bytes).Preview!;
+        var options = (await service.ApplicationOptionsAsync(preview.StagingId, default))!;
+        Settings.Save(options.ArchiveKey, SpecificationFormat.OpenSpec, "admin", DateTimeOffset.UtcNow);
+        var commit = (await service.CommitAsync(preview.StagingId))!;
+        commit.Specification.Should().NotBeNull();
+        commit.Specification!.IsOpenSpec.Should().BeTrue();
+        commit.Specification.ProblemCode.Should().Be("OPENSPEC_ROOT_MISSING");
+        commit.Specification.Problem.Should().NotBeNullOrWhiteSpace();
     }
 
     [Fact]

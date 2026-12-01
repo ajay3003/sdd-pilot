@@ -67,9 +67,14 @@ public static class ScenarioGrouping
     /// <summary>The scenario's module: its specification's module (the same rule as the plan structure); null when it has none.</summary>
     public static string? ModuleOf(S.Item i) => PlanStructure.ModuleOf(i.Candidate);
 
-    /// <summary>The specification a scenario's story is documented in (normalised path); null when it has none.</summary>
+    /// <summary>The specification a scenario's story is documented in (normalised path); null when it has none. OpenSpec (2026-12-01, G3): a
+    /// capability has no user stories, so an OpenSpec scenario's specification is the capability file its own evidence names
+    /// («openspec/specs/auth/spec.md#os:…»). Spec Kit is unchanged: only a path in an OpenSpec tree is read from evidence.</summary>
     public static string? SpecificationOf(S.Item i) =>
-        i.Candidate.Story?.SpecificationPath is { Length: > 0 } spec ? spec.Replace('\\', '/').TrimStart('/') : null;
+        i.Candidate.Story?.SpecificationPath is { Length: > 0 } spec ? spec.Replace('\\', '/').TrimStart('/') : OpenSpecSpecificationOf(i.Candidate);
+
+    /// <summary>The OpenSpec specification file a story-less specification scenario's evidence names, or null.</summary>
+    public static string? OpenSpecSpecificationOf(DiscoveredScenario c) => PlanStructure.OpenSpecSpecificationOf(c);
 
     /// <summary>«001-skolenaervaer» for «specs/001-skolenaervaer/spec.md»; another file name is kept («001-x / annex.md»).</summary>
     public static string SpecificationLabel(string path)
@@ -120,6 +125,13 @@ public static class ScenarioGrouping
     /// Scenariotype, unless the tester saved another choice. The type groups classify the ACs inside the story, never the story itself.
     /// (The argument is kept for callers; it does not change the default.)</summary>
     public static (ScenarioGroupAxis Primary, ScenarioGroupAxis Secondary) Default(bool specificationSelected = false) => (ScenarioGroupAxis.Story, ScenarioGroupAxis.ScenarioType);
+
+    /// <summary>The default for these scenarios: OpenSpec (2026-12-01, G3) has capabilities and requirements but no user stories, so when no shown
+    /// scenario has a story and some come from an OpenSpec capability, Spesifikasjon (capability) → Scenariotype; otherwise <see cref="Default"/>.</summary>
+    public static (ScenarioGroupAxis Primary, ScenarioGroupAxis Secondary) Default(IReadOnlyList<S.Item> items, bool specificationSelected = false) =>
+        items.Count > 0 && items.All(i => i.Candidate.Story is null) && items.Any(i => OpenSpecSpecificationOf(i.Candidate) is not null)
+            ? (ScenarioGroupAxis.Specification, ScenarioGroupAxis.ScenarioType)
+            : Default(specificationSelected);
 
     /// <summary>A story group's computed child summary: how many of its distinct acceptance scenarios have each type (only types present, in the
     /// canonical order). A summary of the ACs — NOT a type of the story; nothing is stored.</summary>

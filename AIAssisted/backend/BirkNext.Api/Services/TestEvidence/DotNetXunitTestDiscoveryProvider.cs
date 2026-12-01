@@ -30,6 +30,10 @@ public static class DotNetXunitTestDiscoveryProvider
     private const int MaxTrxConfiguration = 200;
 
     /// <summary>Trait names whose value is an explicit requirement / acceptance-criterion identifier (a convention, not a project rule).</summary>
+    /// <summary>A BirkNext OpenSpec requirement key («os:» + scope/capability/requirement slugs).</summary>
+    private static readonly System.Text.RegularExpressions.Regex OpenSpecKey = new(@"(?<![\w:])os:[a-z0-9][a-z0-9._~\-]*(?:/[a-z0-9][a-z0-9._~\-]*)+",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(200));
+
     private static readonly HashSet<string> RequirementTraitNames = new(StringComparer.OrdinalIgnoreCase) { "Requirement", "Requirements", "RequirementId", "Req", "Specification", "Spec", "UserStory", "Story" };
     private static readonly HashSet<string> AcceptanceTraitNames = new(StringComparer.OrdinalIgnoreCase) { "AcceptanceCriterion", "AcceptanceCriteria", "AC", "Scenario", "AcceptanceScenario" };
     private static readonly string[] TestPackagePrefixes = ["Microsoft.NET.Test.Sdk", "xunit", "NUnit", "MSTest", "Microsoft.Testing.", "coverlet.", "bunit", "Testcontainers",
@@ -182,6 +186,11 @@ public static class DotNetXunitTestDiscoveryProvider
             if (!isAcceptance && !RequirementTraitNames.Contains(trait.Name)) continue;
             foreach (var id in RequirementReferenceParser.Extract(trait.Value))
                 Add(id, isAcceptance ? TestReferenceKind.AcceptanceCriterion : KindOf(id), TestEvidenceConfidence.Confirmed, $"[Trait(\"{trait.Name}\")] on the test {trait.Scope.ToLowerInvariant()}", methodLine);
+            // G15 (2026-12-01): an OpenSpec requirement has no id in its source; a test names it by its BirkNext key, only in a requirement trait
+            // ([Trait("Requirement", "os:auth/session-timeout")]) — explicit, never guessed from comments or strings.
+            if (!isAcceptance)
+                foreach (System.Text.RegularExpressions.Match key in OpenSpecKey.Matches(trait.Value ?? ""))
+                    Add(key.Value, TestReferenceKind.Requirement, TestEvidenceConfidence.Confirmed, $"[Trait(\"{trait.Name}\")] on the test {trait.Scope.ToLowerInvariant()} (OpenSpec key)", methodLine);
         }
 
         var bodyStart = method.Body?.SpanStart ?? method.ExpressionBody?.SpanStart ?? method.Span.End;

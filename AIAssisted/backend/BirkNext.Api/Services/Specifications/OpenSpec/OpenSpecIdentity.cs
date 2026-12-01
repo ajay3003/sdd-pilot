@@ -11,8 +11,10 @@ namespace BirkNext.Api.Services.Specifications.OpenSpec;
 /// <item>Slug: comparison form; every letter or digit (any script, so æ/ø/å stay) is kept, every other run of characters becomes one «-», trimmed of «-».
 /// Longer than 60 characters → the first 60 + «-» + 8 hex of SHA-256(comparison form). Empty → «x-» + 8 hex.</item>
 /// <item>Capability key: the folder path below <c>specs/</c>, each segment slugged, joined with «.» («billing/Invoices» → «billing.invoices»).</item>
-/// <item>Scope: empty when the import has one openspec/ root; otherwise the root's folders (below a common archive folder) slugged and joined with «.»,
-/// followed by «~». Two roots never share identities.</item>
+/// <item>Scope (openspec/2, 2026-12-01): from the root's OWN path, never from the number of roots: empty for the project's root <c>openspec/</c>
+/// (below a common archive folder, so «repo-main/openspec» is unscoped too); otherwise the root's folders slugged and joined with «.», followed by
+/// «~» («svc-a/openspec» → «svc-a.openspec~»). Two roots never share identities, and adding a root never changes another root's keys.
+/// (openspec/1 scoped every root as soon as there were two, and left a single nested root unscoped.)</item>
 /// <item>Requirement key = «os:» + scope + capability + «/» + slug(requirement name). Scenario key = requirement key + «/» + slug(scenario name).
 /// Change key = «osc:» + scope + («archive/» for an archived change) + slug(change folder).</item>
 /// </list>
@@ -22,7 +24,7 @@ namespace BirkNext.Api.Services.Specifications.OpenSpec;
 /// </summary>
 public static class OpenSpecIdentity
 {
-    public const string Version = "openspec/1";
+    public const string Version = "openspec/2";
 
     public static string NormalizeName(string? name)
     {

@@ -30,6 +30,7 @@
             <legend class="mtp-field"><span>@(_options.OnlyE2E ? "Kilder (valgfritt)" : "Kilder")</span></legend>
             @{ var packs = _preview.Presets.Where(x => x.Kind is SuggestedPlanPresetKind.TestPack or SuggestedPlanPresetKind.Guide).ToList();
                var modules = _preview.Presets.Where(x => x.Kind == SuggestedPlanPresetKind.Module).ToList();
+               var capabilities = _preview.Presets.Where(x => x.Kind == SuggestedPlanPresetKind.Capability).ToList();
                var ui = _preview.Presets.Where(x => x.Kind == SuggestedPlanPresetKind.UiPages).ToList(); }
             @if (packs.Count > 0)
             {
@@ -40,6 +41,11 @@
             {
                 <h4 class="sgp-group-h">Moduler <span class="mt-muted msb-small">— akseptansescenarioer og krav fra modulens egne spesifikasjoner</span></h4>
                 <div class="sgp-module-grid" data-testid="sgp-modules">@foreach (var p in modules) { @Preset(p, compact: true) }</div>
+            }
+            @if (capabilities.Count > 0)
+            {
+                <h4 class="sgp-group-h">OpenSpec-capabilities <span class="mt-muted msb-small">— scenarioer og krav fra gjeldende openspec/specs (endringsforslag er ikke med)</span></h4>
+                <div class="sgp-module-grid" data-testid="sgp-capabilities">@foreach (var p in capabilities) { @Preset(p, compact: true) }</div>
             }
             @if (ui.Count > 0)
             {

@@ -250,7 +250,7 @@ public static class ManualTestingOverviewPresentation
     /// <summary>Why the scenarios of a group outside the modules are there, in the tester's words (null for a real module).</summary>
     public static string? OutsideModulesWhy(string? module) => module switch
     {
-        ModuleStructure.ProjectWide => "Spesifikasjoner på rotnivå som gjelder hele prosjektet.",
+        ModuleStructure.ProjectWide => "Spesifikasjoner på rotnivå som gjelder hele prosjektet (specs/ eller OpenSpec-capabilities i openspec/).",
         ModuleStructure.Unassigned => "Kilder uten registrert eller identifisert modultilknytning.",
         _ => null,
     };

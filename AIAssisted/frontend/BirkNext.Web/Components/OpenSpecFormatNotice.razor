@@ -1,0 +1,45 @@
+@using BirkNext.Specifications
+@using BirkNext.Web.Services
+@inject IServiceProvider Services
+
+@* G14 (2026-12-01): a page that reads the project's documents with the Spec Kit parser in the browser says so when the active project uses OpenSpec
+   (its catalog was processed as OpenSpec, or its application is configured as OpenSpec). A Spec Kit project renders nothing. The status is the same
+   one System Settings → Spesifikasjonsformat and Testoversikt read; nothing is computed here. *@
+@if (_show)
+{
+    <p class="mt-alert" role="status" data-testid="openspec-format-notice" data-area="@Area" data-support="@Support">
+        <strong>Spesifikasjonsformat OpenSpec.</strong> @Text(Area, Support)
+        Bruk <a href="manual-testing">Testoversikt</a> for OpenSpec-scenarioer, krav og status. Se også Systeminnstillinger → Spesifikasjonsformat.
+    </p>
+}
+
+@code {
+    /// <summary>The page, as named in the format consumer table («Specifications Explorer» …).</summary>
+    [Parameter] public string Area { get; set; } = "";
+    [Parameter] public FormatConsumerSupport Support { get; set; } = FormatConsumerSupport.NotSupported;
+
+    private bool _show;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            if (Services.GetService(typeof(ICurrentWorkspaceProjection)) is not ICurrentWorkspaceProjection projection
+                || Services.GetService(typeof(ISpecificationFormatApiService)) is not ISpecificationFormatApiService api) return;
+            var workspace = await projection.GetAsync();
+            if (string.IsNullOrWhiteSpace(workspace.ProjectSlug)) return;
+            var (status, _) = await api.OpenSpecStatusAsync(workspace.ProjectSlug);
+            _show = Relevant(status);
+        }
+        catch (Exception e) when (e is InvalidOperationException or HttpRequestException or TaskCanceledException) { _show = false; }
+    }
+
+    public static bool Relevant(OpenSpecSourceStatus? s) =>
+        s is not null && (s.CatalogFormat == SpecificationFormat.OpenSpec || s.ConfiguredFormat == SpecificationFormat.OpenSpec);
+
+    public static string Text(string area, FormatConsumerSupport support) => support switch
+    {
+        FormatConsumerSupport.NotSupported => $"{area} tolker dokumentene med Spec Kit-parseren og støtter ikke OpenSpec: tall, krav og koblinger her gjelder ikke OpenSpec-kilden.",
+        _ => $"{area} tolker dokumentene med Spec Kit-parseren og er ikke verifisert for OpenSpec: tall og koblinger kan mangle eller være feil.",
+    };
+}

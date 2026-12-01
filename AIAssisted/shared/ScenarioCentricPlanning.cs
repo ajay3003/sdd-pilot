@@ -247,7 +247,8 @@ public static partial class ScenarioPlanning
     // standalone «3» failed the numeric check and the whole user story kept its English text.
     // translated: requirement and scenario ids, URLs, app routes ("/admin/child-specific-roles"), file paths, code in backticks, HTTP status codes, identifiers in code style (camelCase,
     // PascalCase with an inner capital, snake_case, dotted.names), enum-like UPPER_CASE words and quoted machine values.
-    [GeneratedRegex(@"https?://\S+|(?<![\w/])/[\w.~{}%:\-]+(?:/[\w.~{}%:\-]*)*|`[^`]+`|""[A-Za-z0-9_.:/\-]+""|\b[A-Za-z]{1,10}-[A-Za-z]{0,3}\d+[A-Za-z]?\b|(?:[\w.\-]+[/\\])+[\w.\-]+\.\w{1,6}\b|[\w\-]+\.(?:md|json|xml|xsd|cs|yaml|yml|graphql|ts|js|csv|xlsx)\b|\b[a-z]+(?:[A-Z][a-z0-9]*)+\b|\b[A-Z][a-z0-9]+(?:[A-Z][a-z0-9]*)+\b|\b\w+_\w+\b|\b[a-zA-Z]\w*(?:\.[a-zA-Z]\w*){1,}\(?\)?|\b[1-5]\d\d\b|\b[A-Z][A-Z0-9]{2,}\b", RegexOptions.CultureInvariant)]
+    // 2026-12-01 (N1): OpenSpec's BirkNext keys («os:auth/session-timeout», «osc:add-2fa») are identifiers too.
+    [GeneratedRegex(@"\bosc?:[\w.~\-]+(?:/[\w.~\-]+)*|https?://\S+|(?<![\w/])/[\w.~{}%:\-]+(?:/[\w.~{}%:\-]*)*|`[^`]+`|""[A-Za-z0-9_.:/\-]+""|\b[A-Za-z]{1,10}-[A-Za-z]{0,3}\d+[A-Za-z]?\b|(?:[\w.\-]+[/\\])+[\w.\-]+\.\w{1,6}\b|[\w\-]+\.(?:md|json|xml|xsd|cs|yaml|yml|graphql|ts|js|csv|xlsx)\b|\b[a-z]+(?:[A-Z][a-z0-9]*)+\b|\b[A-Z][a-z0-9]+(?:[A-Z][a-z0-9]*)+\b|\b\w+_\w+\b|\b[a-zA-Z]\w*(?:\.[a-zA-Z]\w*){1,}\(?\)?|\b[1-5]\d\d\b|\b[A-Z][A-Z0-9]{2,}\b", RegexOptions.CultureInvariant)]
     private static partial Regex TechnicalToken();
 
     private static readonly HashSet<string> PlainUpper = new(StringComparer.Ordinal) { "MUST", "SHALL", "SHOULD", "NOT", "MAY", "AND", "THE", "WHEN", "THEN", "GIVEN", "NOTE" };

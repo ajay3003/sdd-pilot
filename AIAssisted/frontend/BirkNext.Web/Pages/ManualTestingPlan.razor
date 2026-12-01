@@ -1124,7 +1124,7 @@
                                                 var req = lr;
                                                 <li class="mtp-linked-req" data-relation="@req.Relation" data-testid="mtp-ctx-requirement">
                                                     <div class="mtp-linked-head">
-                                                        <a class="mtp-req-id" href="@($"artifact-traceability?q={Uri.EscapeDataString(req.RequirementId)}")" translate="no" data-testid="mtp-req-id">@req.RequirementId</a>
+                                                        <a class="mtp-req-id" href="@($"artifact-traceability?q={Uri.EscapeDataString(req.RequirementId)}")" translate="no" title="@BirkNext.Specifications.SpecificationFormatMarker.RequirementKeyExplanation(req.RequirementId)" data-testid="mtp-req-id">@BirkNext.Specifications.SpecificationFormatMarker.DisplayRequirementId(req.RequirementId)</a>
                                                         <span class="msb-status msb-tone-@req.Tone" data-testid="mtp-req-relation">@req.RelationText</span>
                                                         @if (req.Technical) { <span class="msb-tag" title="Gjelder kodebasen, ikke atferd en tester ser. Vises her fordi det er knyttet til testtilfellet." data-testid="mtp-ctx-requirement-technical">teknisk</span> }
                                                         @if (req.Missing) { <span class="msb-status msb-tone-warn" data-testid="mtp-req-missing">Finnes ikke i valgt spesifikasjon — teller ikke</span> }
