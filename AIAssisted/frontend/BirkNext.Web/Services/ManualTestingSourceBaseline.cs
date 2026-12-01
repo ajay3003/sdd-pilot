@@ -50,8 +50,11 @@ public static class ManualTestingSourceBaseline
         if (imports.FirstOrDefault(i => string.Equals(i.ImportId, id, StringComparison.Ordinal)) is not { } current) return null;
         var used = new HashSet<string>(StringComparer.Ordinal) { current.ImportId };
         var others = new List<SddProjectImportRecord>();
+        // Another version of the main import is never a separate component: when the Target Environment binds V2 and the tester shows V1, V2 is
+        // the NEWER version of what is shown (and must be warned about), not a component in use beside it (fc6 LARGE_5000, 2026-12-01).
+        var mainLine = ImportVersioning.VersionLine(lifecycle, current.ImportId);
         foreach (var other in inUse ?? [])
-            if (used.Add(other) && imports.FirstOrDefault(i => string.Equals(i.ImportId, other, StringComparison.Ordinal)) is { } record) others.Add(record);
+            if (!mainLine.Contains(other) && used.Add(other) && imports.FirstOrDefault(i => string.Equals(i.ImportId, other, StringComparison.Ordinal)) is { } record) others.Add(record);
         Component Of(SddProjectImportRecord r) => new(r, [.. ImportVersioning.VersionLine(lifecycle, r.ImportId)
             .Where(v => !used.Contains(v))
             .Select(v => imports.FirstOrDefault(i => string.Equals(i.ImportId, v, StringComparison.Ordinal)))

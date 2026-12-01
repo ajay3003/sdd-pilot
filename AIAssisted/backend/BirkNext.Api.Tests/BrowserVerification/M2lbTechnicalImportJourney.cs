@@ -182,7 +182,11 @@ public sealed partial class M2lbTechnicalImportJourney(IsolatedBrowserHost host)
                 foreach (var f in await s.Page.GetByTestId("mto-e2e-figure").AllAsync())
                     manualShown[(await f.GetAttributeAsync("data-key"))!] = int.Parse((await f.GetAttributeAsync("data-value"))!);
                 await File.WriteAllTextAsync(Path.Combine(host.EvidenceDirectory, "m2lb-manual-e2e.json"), JsonSerializer.Serialize(new { manualShown, manualExpected }, Indented));
-                foreach (var (k, v) in manualExpected) manualShown.Should().ContainKey(k).WhoseValue.Should().Be(v, $"Testoversikt figure {k} equals the complete manual E2E population");
+                // 2026-12-01 (approved «too many zero tiles»): the E2E card hides the test-case line while it is 0 — a figure may be absent only
+                // when its oracle is 0; every figure that is shown must equal the oracle exactly.
+                foreach (var (k, v) in manualExpected)
+                    if (manualShown.TryGetValue(k, out var shown)) shown.Should().Be(v, $"Testoversikt figure {k} equals the complete manual E2E population");
+                    else v.Should().Be(0, $"Testoversikt hides figure {k} only when it is 0");
             }
 
             // V4 round 3: every actionable KPI (technical S01–S04, Testoversikt manual E2E) → click → every destination identity vs the oracle.
