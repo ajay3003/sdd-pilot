@@ -104,7 +104,7 @@ public sealed class ScenarioSourceBasisResolver(SourceBaselineService baselines,
             try { configured = router.FormatFor(primaryKey ?? projectKey); }
             catch (InvalidOperationException e) { throw new TestPlanException(503, "specification-format-unreadable", e.Message); }
         }
-        var openSpecConfigured = configured == BirkNext.Specifications.SpecificationFormat.OpenSpec;
+        var openSpecConfigured = BirkNext.Specifications.SpecificationFormatMarker.ContainsOpenSpec(configured);
         if (openSpecConfigured && useWorkingSpecification && browser is not null)
             throw new TestPlanException(400, "openspec-working-draft-unsupported",
                 "Applikasjonen bruker OpenSpec. Arbeidsutkast i nettleseren tolkes med Spec Kit-parseren og kan ikke brukes; importer kilden på nytt for å lese endringer.");

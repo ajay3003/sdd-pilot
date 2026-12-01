@@ -35,7 +35,7 @@
     }
 
     public static bool Relevant(OpenSpecSourceStatus? s) =>
-        s is not null && (s.CatalogFormat == SpecificationFormat.OpenSpec || s.ConfiguredFormat == SpecificationFormat.OpenSpec);
+        s is not null && (SpecificationFormatMarker.ContainsOpenSpec(s.CatalogFormat) || SpecificationFormatMarker.ContainsOpenSpec(s.ConfiguredFormat));
 
     public static string Text(string area, FormatConsumerSupport support) => support switch
     {

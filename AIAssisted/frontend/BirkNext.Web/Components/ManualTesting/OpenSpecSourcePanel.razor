@@ -11,7 +11,7 @@
     <section class="mto-card osp" aria-labelledby="osp-title" data-testid="osp">
         <div class="osp-head">
             <h2 id="osp-title" class="osp-title">Kildegrunnlag</h2>
-            <span class="osp-pill @(s.CatalogFormat == SpecificationFormat.OpenSpec ? "is-openspec" : null)" data-testid="osp-format">Spesifikasjonsformat: @SpecificationFormatMarker.Label(s.CatalogFormat)</span>
+            <span class="osp-pill @(SpecificationFormatMarker.ContainsOpenSpec(s.CatalogFormat) ? "is-openspec" : null)" data-testid="osp-format">Spesifikasjonsformat: @SpecificationFormatMarker.Label(s.CatalogFormat)</span>
             @if (s.CatalogRevision is { } rev) { <span class="osp-muted" data-testid="osp-revision">gjeldende spesifikasjoner · katalogrevisjon @rev</span> }
         </div>
         @if (s.RouteProblem is { } problem) { <p class="osp-warn" role="alert" data-testid="osp-problem">@problem</p> }
@@ -103,7 +103,7 @@
         _status = (await api.OpenSpecStatusAsync(key)).Status;
     }
 
-    private static bool Relevant(OpenSpecSourceStatus s) => s.CatalogFormat == SpecificationFormat.OpenSpec || s.ConfiguredFormat == SpecificationFormat.OpenSpec || s.RouteProblem is not null;
+    private static bool Relevant(OpenSpecSourceStatus s) => SpecificationFormatMarker.ContainsOpenSpec(s.CatalogFormat) || SpecificationFormatMarker.ContainsOpenSpec(s.ConfiguredFormat) || s.RouteProblem is not null;
 
     private async Task LoadChangesAsync()
     {

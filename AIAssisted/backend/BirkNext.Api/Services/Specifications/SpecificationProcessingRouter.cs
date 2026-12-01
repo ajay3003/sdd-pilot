@@ -44,9 +44,11 @@ public sealed class SpecificationProcessingRouter(SpecificationFormatSettingsSto
     {
         // The import's own decision (chosen, stored or detected at import, 2026-12-01) wins; without one, the stored setting as before.
         var format = request.Format ?? FormatFor(request.ApplicationKey);
+        // 2026-12-01: an OpenSpec tree (rule D4) is never read as Spec Kit — before, its proposals (openspec/changes/…/spec.md) could become current
+        // Spec Kit specifications. Per module («Spec Kit + OpenSpec») each part goes to its own route, into one catalog.
         if (format == SpecificationFormat.SpecKit)
-            return new(format, await catalogs.CaptureAsync(request.ImportId, request.ArchiveSha256, request.SnapshotId, request.Documents, ct));
-        var outcome = await openSpec.CaptureAsync(request, ct);
+            return new(format, await catalogs.CaptureAsync(request.ImportId, request.ArchiveSha256, request.SnapshotId, OpenSpecProcessingRoute.SpecKitPart(request.Documents), ct));
+        var outcome = format == SpecificationFormat.Mixed ? await openSpec.CaptureMixedAsync(request, ct) : await openSpec.CaptureAsync(request, ct);
         if (outcome.Problem is not null)
             logger?.LogWarning("OpenSpec route produced no catalog for import {ImportId}: {Code}", request.ImportId, outcome.ProblemCode);
         return outcome;
@@ -62,13 +64,59 @@ public sealed class OpenSpecProcessingRoute(SpecificationCatalogService catalogs
 {
     private DateTimeOffset Now => (clock ?? TimeProvider.System).GetUtcNow();
 
+    /// <summary>The documents outside every OpenSpec tree (rule D4): what the Spec Kit route reads.</summary>
+    public static List<SpecificationCatalogService.Document> SpecKitPart(IEnumerable<SpecificationCatalogService.Document> documents) =>
+        [.. documents.Where(d => !BirkNext.TestPlanning.ModuleStructure.IsOpenSpecPath(d.Path))];
+
+    private static List<OpenSpecSourceDiscovery.Input> Inputs(SpecificationRouteRequest request) =>
+        [.. request.Documents.Where(d => d.Path.EndsWith(".md", StringComparison.OrdinalIgnoreCase))
+            .Concat((request.ConfigurationFiles ?? []).Where(c => OpenSpecSourceDiscovery.SafePath(c.Path) is { } p && OpenSpecSourceDiscovery.RootOf(p) is { } root
+                && p[(root.Length + 1)..] is var rel && (rel.Equals("config.yaml", StringComparison.OrdinalIgnoreCase) || rel.Equals("config.yml", StringComparison.OrdinalIgnoreCase))))
+            .Select(d => new OpenSpecSourceDiscovery.Input(d.Path, d.Content))];
+
+    /// <summary>
+    /// Per module (2026-12-01): the Spec Kit modules are read by the Spec Kit route (exactly as a Spec Kit import reads them) and the OpenSpec
+    /// folders by the OpenSpec route, and both go into ONE catalog revision of the import (marker «mx1-»; the OpenSpec model is stored under that
+    /// fingerprint). Identities are each route's own, so a module never changes another module's identities. An OpenSpec part that cannot be
+    /// read is reported and the Spec Kit part is still captured (never silently dropped).
+    /// </summary>
+    public async Task<SpecificationRouteOutcome> CaptureMixedAsync(SpecificationRouteRequest request, CancellationToken ct)
+    {
+        var projectKey = SpecificationCatalogService.ProjectKeyOf(request.ImportId);
+        var specKit = SpecKitPart(request.Documents);
+        var openSpecDocuments = request.Documents.Where(d => BirkNext.TestPlanning.ModuleStructure.IsOpenSpecPath(d.Path)).ToList();
+        OpenSpecModelBuilder.Built? built = null;
+        string? problemCode = null, problem = null;
+        if (openSpecDocuments.Count > 0)
+        {
+            try
+            {
+                built = OpenSpecModelBuilder.Build(projectKey, request.ApplicationKey, request.ImportId, request.ArchiveSha256, request.SnapshotId,
+                    Inputs(request with { Documents = openSpecDocuments }), Now, ct, request.AllPaths);
+            }
+            catch (OpenSpecModelBuilder.RouteProblem p)
+            {
+                (problemCode, problem) = (p.Code, p.Message);
+                models.SaveProblem(projectKey, new(p.Code, p.Message, Now, request.ImportId));
+            }
+        }
+        var (refs, entries) = SpecificationCatalogService.Read(specKit);
+        List<StoredSpecificationEvidence> evidence = refs.Count == 0 ? [] : SpecificationEvidenceBuilder.BuildAll(specKit);
+        var specKitPrint = string.Join("\n", refs.Select(r => $"{r.Path}\u001f{r.Sha256}")) + "\n#\n" + string.Join("\n", entries.Select(e => $"{e.Path}\u001f{e.RequirementId}\u001f{e.TextSha256}"));
+        var allRefs = refs.Concat(built?.Documents ?? []).ToList();
+        if (allRefs.Count == 0)
+            return new(SpecificationFormat.Mixed, null, problemCode ?? "NO_SPECIFICATION", problem ?? "Ingen spesifikasjon ble funnet i verken Spec Kit-modulene eller OpenSpec-mappene.");
+        var fingerprint = SpecificationFormatMarker.MixedPrefix + OpenSpecIdentity.Sha($"{built?.Fingerprint}\n{specKitPrint}")[..60];
+        if (built is not null) models.Save(projectKey, fingerprint, built.Model);
+        var catalog = await catalogs.CaptureRoutedAsync(request.ImportId, request.ArchiveSha256, request.SnapshotId, allRefs,
+            [.. entries, .. built?.Entries ?? []], [.. evidence, .. built?.Evidence ?? []], fingerprint, ct);
+        return new(SpecificationFormat.Mixed, catalog, problemCode, problem);
+    }
+
     public async Task<SpecificationRouteOutcome> CaptureAsync(SpecificationRouteRequest request, CancellationToken ct)
     {
         var projectKey = SpecificationCatalogService.ProjectKeyOf(request.ImportId);
-        var inputs = request.Documents.Where(d => d.Path.EndsWith(".md", StringComparison.OrdinalIgnoreCase))
-            .Concat((request.ConfigurationFiles ?? []).Where(c => OpenSpecSourceDiscovery.SafePath(c.Path) is { } p && OpenSpecSourceDiscovery.RootOf(p) is { } root
-                && p[(root.Length + 1)..] is var rel && (rel.Equals("config.yaml", StringComparison.OrdinalIgnoreCase) || rel.Equals("config.yml", StringComparison.OrdinalIgnoreCase))))
-            .Select(d => new OpenSpecSourceDiscovery.Input(d.Path, d.Content)).ToList();
+        var inputs = Inputs(request);
         OpenSpecModelBuilder.Built built;
         try
         {

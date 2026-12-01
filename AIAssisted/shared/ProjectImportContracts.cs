@@ -149,7 +149,8 @@ public sealed record ProjectImportCommitResult
 /// <param name="Problem">Why nothing was captured (e.g. no openspec/ root), in plain words; null when it was.</param>
 public sealed record ProjectImportSpecificationOutcome(string Format, int? Requirements, string? ProblemCode, string? Problem)
 {
-    public bool IsOpenSpec => Format == "OpenSpec";
+    /// <summary>The import read OpenSpec documents (OpenSpec, or per module «Spec Kit + OpenSpec»).</summary>
+    public bool IsOpenSpec => Format.Contains("OpenSpec", StringComparison.Ordinal);
     /// <summary>Set when this import stored its format as the application's format (2026-12-01): the format's label.</summary>
     public string? FormatRecorded { get; init; }
 }

@@ -123,7 +123,9 @@ public sealed class SpecificationFormatController(SpecificationFormatSettingsSto
         {
             consequences.Add($"The choice applies to future imports and source updates of {app.Name} (an import can still choose otherwise, with a confirmation). Nothing is reprocessed now.");
             consequences.Add($"Existing data is not changed: {app.Imports} source version(s), {catalogs.Count} specification catalog(s) ({catalogs.Count - openSpecCatalogs} Spec Kit, {openSpecCatalogs} OpenSpec), {plans.Count} test plan(s), {cases} test case(s), approvals and run history.");
-            consequences.Add(requested == SpecificationFormat.OpenSpec
+            if (requested == SpecificationFormat.Mixed)
+                consequences.Add("The next import is read per module: Spec Kit modules (specs/<feature>/spec.md) by the Spec Kit route and OpenSpec folders by the OpenSpec route, into one catalog. Each module keeps its own identities.");
+            else consequences.Add(requested == SpecificationFormat.OpenSpec
                 ? "The next import is read by the OpenSpec route: only openspec/specs/ becomes current requirements and scenarios; active proposals (openspec/changes/) and the archive are shown separately and do not count in coverage. Without an openspec/ folder no specification is stored; Spec Kit is not used as a fallback."
                 : "The next import is read by the Spec Kit route as before. OpenSpec catalogs already stored are kept as history.");
             consequences.Add("Saved test cases keep their source identities. Spec Kit and OpenSpec identities are never linked automatically; cases from the old baseline can show as «source not available» against a new baseline and need a manual review.");

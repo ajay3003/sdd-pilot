@@ -158,6 +158,8 @@
             "specs/<feature>/spec.md with user stories, acceptance scenarios and FR requirements. Unchanged processing; the default."),
         (SpecificationFormat.OpenSpec, "OpenSpec",
             "openspec/specs/<capability>/spec.md with «Requirement» and «Scenario». Only current specifications count; active changes (openspec/changes) and the archive are shown separately. Requirements get BirkNext keys (os:…), not FR ids."),
+        (SpecificationFormat.Mixed, "Spec Kit + OpenSpec (per module)",
+            "Each module in its own format: Spec Kit modules (specs/<feature>/spec.md) by the Spec Kit route and OpenSpec folders by the OpenSpec route, in one catalog. Each module keeps its own identities."),
     ];
 
     private ISpecificationFormatApiService? Api => Services.GetService<ISpecificationFormatApiService>();

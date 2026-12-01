@@ -24,7 +24,7 @@ public sealed class OpenSpecStatusService(SpecificationCatalogService catalogs, 
         var catalog = await catalogs.CurrentAsync(projectKey, ct);
         var problem = models.Problem(projectKey);
         var format = SpecificationFormatMarker.FormatOf(catalog?.Fingerprint);
-        var model = catalog is not null && format == SpecificationFormat.OpenSpec ? models.Find(projectKey, catalog.Fingerprint) : null;
+        var model = catalog is not null && SpecificationFormatMarker.ContainsOpenSpec(format) ? models.Find(projectKey, catalog.Fingerprint) : null;
         var application = model?.ApplicationKey ?? await ApplicationOfAsync(catalog?.SnapshotId, ct);
         SpecificationFormat? configured = null;
         var notes = new List<string>();
@@ -32,7 +32,7 @@ public sealed class OpenSpecStatusService(SpecificationCatalogService catalogs, 
         catch (InvalidOperationException e) { notes.Add(e.Message); }
         if (configured is { } c && catalog is not null && c != format)
             notes.Add($"Applikasjonen er nå satt til {SpecificationFormatMarker.Label(c)}, men gjeldende katalog (revisjon {catalog.Revision}) ble behandlet som {SpecificationFormatMarker.Label(format)}. Formatvalget gjelder fremtidige importer; importer kilden på nytt for å behandle den som {SpecificationFormatMarker.Label(c)}.");
-        if (catalog is not null && format == SpecificationFormat.OpenSpec && model is null)
+        if (catalog is not null && SpecificationFormatMarker.ContainsOpenSpec(format) && model is null)
             notes.Add("OpenSpec-kildemodellen for denne katalogen er ikke tilgjengelig (IKKE VERIFISERT): forslag, arkiv og diagnostikk kan ikke vises. Gjeldende krav og scenarioer i katalogen er uendret.");
         var status = new OpenSpecSourceStatus
         {
@@ -246,13 +246,20 @@ public sealed class OpenSpecStatusService(SpecificationCatalogService catalogs, 
         if (catalog is null)
             return new() { ProjectKey = projectKey, ComputedAt = Now, Overall = ReconciliationStatus.NotApplicable, Notes = ["Prosjektet har ingen spesifikasjonskatalog."] };
         var format = SpecificationFormatMarker.FormatOf(catalog.Fingerprint);
-        if (format != SpecificationFormat.OpenSpec)
+        if (!SpecificationFormatMarker.ContainsOpenSpec(format))
             return new() { ProjectKey = projectKey, CatalogFormat = format, CatalogRevision = catalog.Revision, ComputedAt = Now, Overall = ReconciliationStatus.NotApplicable,
                 Notes = ["Katalogen er behandlet som Spec Kit. OpenSpec-avstemmingen gjelder ikke; Spec Kit-datakvalitet er uendret."] };
         var model = models.Find(projectKey, catalog.Fingerprint);
         var evidence = await catalogs.EvidenceOfAsync(catalog.Id, ct) ?? [];
         var stored = await catalogs.EvidenceAsync(null, projectKey, ct);
-        var report = Reconcile(model, catalog, evidence);
+        // A catalog read per module (2026-12-01): the OpenSpec reconciliation is about its OpenSpec part; the Spec Kit modules are Spec Kit data quality.
+        var openSpecPart = format != SpecificationFormat.Mixed ? catalog : catalog with
+        {
+            Documents = [.. catalog.Documents.Where(d => BirkNext.TestPlanning.ModuleStructure.IsOpenSpecPath(d.Path))],
+            Requirements = [.. catalog.Requirements.Where(r => BirkNext.TestPlanning.ModuleStructure.IsOpenSpecPath(r.Path))],
+        };
+        if (format == SpecificationFormat.Mixed) evidence = [.. evidence.Where(e => BirkNext.TestPlanning.ModuleStructure.IsOpenSpecPath(e.Path))];
+        var report = Reconcile(model, openSpecPart, evidence);
         // Dashboard population: what Testoversikt reads (the project's newest catalog with evidence) must be this catalog's evidence.
         var dashboard = stored is { } s && s.Catalog.Id == catalog.Id
             ? new ReconciliationCheck("D08", "Testoversikt leser denne katalogens evidens", ReconciliationStatus.Pass, catalog.Revision.ToString(), s.Catalog.Revision.ToString(), "Samme katalogrevisjon.")

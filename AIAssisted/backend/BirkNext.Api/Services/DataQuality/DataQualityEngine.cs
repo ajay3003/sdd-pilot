@@ -52,7 +52,7 @@ public sealed class DataQualityEngine(Func<string, bool, CancellationToken, Task
                     DataQualityStatus.NotVerified, DataQualityCause.SourceUnavailable, $"Spesifikasjonsformatet kunne ikke leses ({ex.GetType().Name}); kontrollene under bruker Spec Kit-reglene."));
             }
         }
-        var openSpecCatalog = os is { CatalogFormat: BirkNext.Specifications.SpecificationFormat.OpenSpec };
+        var openSpecCatalog = os is { CatalogFormat: BirkNext.Specifications.SpecificationFormat.OpenSpec or BirkNext.Specifications.SpecificationFormat.Mixed };
         if (openSpecCatalog)
         {
             Phase("OpenSpec-avstemming");

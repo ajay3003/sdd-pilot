@@ -46,31 +46,59 @@ public sealed partial class ProjectImportService
         var stored = specificationRouter?.StoredFormat(key);
         var choice = staged.Format;
         string? reason = null;
+        var effective = Effective(stored, detection.Format);
         if (choice is not null)
         {
-            if (stored is { } s && choice.Format != s && !choice.ConfirmChange)
-                reason = $"{name} er lagret som {SpecificationFormatMarker.Label(s)}. Bekreft at denne importen skal leses som {SpecificationFormatMarker.Label(choice.Format)}. {FlipConsequence}";
+            if (stored is { } s && NeedsConfirmation(s, choice.Format) && !choice.ConfirmChange)
+                reason = $"{name} er lagret som {SpecificationFormatMarker.Label(s)}. Bekreft at denne importen skal leses som {SpecificationFormatMarker.Label(choice.Format)}. {Consequence(s, choice.Format)}";
         }
-        else if (detection.Kind == SpecificationFormatDetectionKind.Both)
-            reason = "Arkivet har både OpenSpec og Spec Kit. Velg hvilket format importen skal leses som; BirkNext gjetter ikke.";
-        else if (stored is { } s && detection.Format is { } d && d != s)
-            reason = $"{name} er lagret som {SpecificationFormatMarker.Label(s)}, men arkivet ser ut som {SpecificationFormatMarker.Label(d)}. Velg format. {FlipConsequence}";
+        else if (stored is { } s && detection.Format is { } d && effective is { } e && !Compatible(e, d))
+            reason = $"{name} er lagret som {SpecificationFormatMarker.Label(s)}, men arkivet ser ut som {SpecificationFormatMarker.Label(d)}. Velg format. {Consequence(s, d)}";
         return new ProjectImportFormatOptions
         {
             Detection = detection, ApplicationKey = key, ApplicationName = name, Stored = stored, Choice = choice,
-            Proposed = choice?.Format ?? stored ?? detection.Format, ChoiceRequired = reason is not null, Reason = reason,
+            Proposed = choice?.Format ?? effective, ChoiceRequired = reason is not null, Reason = reason,
         };
     }
+
+    /// <summary>
+    /// What the import reads without a choice (2026-12-01, per module): the stored format, except that an OpenSpec application whose archive now also
+    /// has Spec Kit modules is read per module (its OpenSpec part is read exactly as before, and the Spec Kit modules are no longer dropped).
+    /// Nothing stored → the detected format (both formats → per module).
+    /// </summary>
+    internal static SpecificationFormat? Effective(SpecificationFormat? stored, SpecificationFormat? detected) =>
+        stored is null ? detected
+        : stored == SpecificationFormat.OpenSpec && detected == SpecificationFormat.Mixed ? SpecificationFormat.Mixed
+        : stored;
+
+    /// <summary>Reading the archive as <paramref name="reading"/> keeps every document of format <paramref name="detected"/> on the route it belongs to.</summary>
+    internal static bool Compatible(SpecificationFormat reading, SpecificationFormat detected) => reading == detected || reading == SpecificationFormat.Mixed;
+
+    /// <summary>A change of how existing documents are read (or which are dropped) needs a confirmation. OpenSpec → per module only adds the Spec Kit
+    /// modules (the OpenSpec part is read exactly as before), so it does not.</summary>
+    internal static bool NeedsConfirmation(SpecificationFormat stored, SpecificationFormat chosen) =>
+        stored != chosen && !(stored == SpecificationFormat.OpenSpec && chosen == SpecificationFormat.Mixed);
+
+    private static string Consequence(SpecificationFormat from, SpecificationFormat to) => (from, to) switch
+    {
+        (SpecificationFormat.Mixed, _) => $"Leses importen som {SpecificationFormatMarker.Label(to)}, blir modulene i det andre formatet ikke lest, og scenarioene deres forsvinner fra den nye versjonen. Tidligere importer beholder formatet de ble lest med.",
+        (SpecificationFormat.SpecKit, SpecificationFormat.Mixed) => "OpenSpec-mappene ble lest som Spec Kit i tidligere versjoner; nå leses de som OpenSpec, så scenarioene derfra får nye identiteter. Spec Kit-modulene er uendret.",
+        _ => FlipConsequence,
+    };
 
     private const string FlipConsequence = "Leses importen i et annet format enn tidligere versjoner, får alle scenarioene nye identiteter: testplaner, metodevalg og "
         + "kjørehistorikk følger dem ikke automatisk. Tidligere importer beholder formatet de ble lest med.";
 
-    /// <summary>The format the import is read as (choice, stored, detected), or null = the route decides as before (Spec Kit when nothing is stored).</summary>
+    /// <summary>The format the import is read as (choice, stored/effective, detected), or null = the route decides as before (Spec Kit when nothing is stored).</summary>
     private (SpecificationFormat? Format, bool Remember) ResolvedFormat(StagedProjectImport staged, string? applicationKey)
     {
         if (staged.Format is { } choice) return (choice.Format, true);
-        if (specificationRouter?.StoredFormat(applicationKey) is { } stored) return (stored, false);
         var detected = SpecificationFormatDetector.Detect(FormatPathsOf(staged)).Format;
+        if (specificationRouter?.StoredFormat(applicationKey) is { } stored)
+        {
+            var effective = Effective(stored, detected)!.Value;
+            return (effective, effective != stored); // OpenSpec → per module is remembered (the application now has both formats)
+        }
         return (detected, detected is not null); // a detected format is remembered for an application that has none stored yet
     }
 

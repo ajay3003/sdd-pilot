@@ -12,6 +12,9 @@ public enum SpecificationFormat
 {
     SpecKit = 0,
     OpenSpec = 1,
+    /// <summary>Per module (2026-12-01): Spec Kit modules are read by the Spec Kit route and OpenSpec folders by the OpenSpec route, into ONE catalog
+    /// of the import. For an application whose modules use different formats.</summary>
+    Mixed = 2,
 }
 
 /// <summary>The route marker a captured specification catalog carries in its fingerprint. Immutable: set when the catalog is written.</summary>
@@ -20,18 +23,31 @@ public static class SpecificationFormatMarker
     /// <summary>Fingerprint prefix of a catalog produced by the OpenSpec route ("os1-" + 60 hex). Spec Kit fingerprints are plain 64-hex SHA-256.</summary>
     public const string OpenSpecPrefix = "os1-";
 
-    public static bool IsOpenSpec(string? catalogFingerprint) => catalogFingerprint is not null && catalogFingerprint.StartsWith(OpenSpecPrefix, StringComparison.Ordinal);
+    /// <summary>Fingerprint prefix of a catalog read per module (Spec Kit modules + OpenSpec folders, 2026-12-01).</summary>
+    public const string MixedPrefix = "mx1-";
+
+    /// <summary>True when the catalog CONTAINS OpenSpec content (an OpenSpec or a mixed catalog): the OpenSpec model, status and rules apply to its
+    /// OpenSpec part.</summary>
+    public static bool IsOpenSpec(string? catalogFingerprint) => catalogFingerprint is not null
+        && (catalogFingerprint.StartsWith(OpenSpecPrefix, StringComparison.Ordinal) || catalogFingerprint.StartsWith(MixedPrefix, StringComparison.Ordinal));
+
+    public static bool IsMixed(string? catalogFingerprint) => catalogFingerprint is not null && catalogFingerprint.StartsWith(MixedPrefix, StringComparison.Ordinal);
+
+    /// <summary>The format reads OpenSpec documents (OpenSpec or per module).</summary>
+    public static bool ContainsOpenSpec(SpecificationFormat? format) => format is SpecificationFormat.OpenSpec or SpecificationFormat.Mixed;
 
     /// <summary>The discovery limitation (and basis problem) when the application uses OpenSpec but no OpenSpec catalog is stored for the source
     /// (G11, 2026-12-01). One text, so a dashboard can recognise it and say why its specification figures are empty.</summary>
     public const string OpenSpecCatalogMissing = "Applikasjonen bruker OpenSpec, men ingen OpenSpec-behandlet spesifikasjon er importert for denne kildeversjonen "
         + "(se OpenSpec-statusen på Testoversikt). Spesifikasjonsscenarioer er derfor ikke med, og nettleserens Spec Kit-tolkning brukes ikke som reserve; importer kilden på nytt.";
 
-    public static SpecificationFormat FormatOf(string? catalogFingerprint) => IsOpenSpec(catalogFingerprint) ? SpecificationFormat.OpenSpec : SpecificationFormat.SpecKit;
+    public static SpecificationFormat FormatOf(string? catalogFingerprint) =>
+        IsMixed(catalogFingerprint) ? SpecificationFormat.Mixed : IsOpenSpec(catalogFingerprint) ? SpecificationFormat.OpenSpec : SpecificationFormat.SpecKit;
 
     public static string Label(SpecificationFormat format) => format switch
     {
         SpecificationFormat.OpenSpec => "OpenSpec",
+        SpecificationFormat.Mixed => "Spec Kit + OpenSpec",
         _ => "Spec Kit",
     };
 
@@ -265,7 +281,18 @@ public sealed record SpecificationFormatDetection
     public int Capabilities { get; init; }
     /// <summary>Spec Kit feature specifications (<c>specs/&lt;feature&gt;/spec.md</c> outside any OpenSpec tree).</summary>
     public int SpecKitFeatures { get; init; }
-    public SpecificationFormat? Format => Kind switch { SpecificationFormatDetectionKind.OpenSpec => SpecificationFormat.OpenSpec, SpecificationFormatDetectionKind.SpecKit => SpecificationFormat.SpecKit, _ => null };
+    /// <summary>Per module (2026-12-01): the folders holding Spec Kit <c>specs/</c> («Prosjektnivå» for a root <c>specs/</c>) and the folders holding an
+    /// OpenSpec root («Prosjektnivå» for a root <c>openspec/</c>); the archive's wrapper folder is left out.</summary>
+    public List<string> SpecKitModules { get; init; } = [];
+    public List<string> OpenSpecModules { get; init; } = [];
+    /// <summary>Both formats → <see cref="SpecificationFormat.Mixed"/> (each module in its own format; nothing is dropped or guessed).</summary>
+    public SpecificationFormat? Format => Kind switch
+    {
+        SpecificationFormatDetectionKind.OpenSpec => SpecificationFormat.OpenSpec,
+        SpecificationFormatDetectionKind.SpecKit => SpecificationFormat.SpecKit,
+        SpecificationFormatDetectionKind.Both => SpecificationFormat.Mixed,
+        _ => null,
+    };
     /// <summary>What was found, for the tester (Norwegian, shown on the import page).</summary>
     public string Basis { get; init; } = "";
 }
@@ -282,7 +309,18 @@ public static class SpecificationFormatDetector
         var roots = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
         var capabilities = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var features = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var raw in paths)
+        var all = paths.Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => p.Replace('\\', '/').Trim('/')).ToList();
+        // The archive's wrapper folder (every entry below one folder) is not a module.
+        var firsts = all.Select(p => p.Split('/')).ToList();
+        var wrapper = firsts.Count > 0 && firsts.All(x => x.Length > 1) && firsts.Select(x => x[0]).Distinct(StringComparer.OrdinalIgnoreCase).Count() == 1 ? firsts[0][0] : null;
+        string ModuleOf(string[] segments, int folderIndex)
+        {
+            var start = wrapper is not null && segments.Length > 0 && segments[0].Equals(wrapper, StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+            return folderIndex > start ? string.Join('/', segments[start..folderIndex]) : "Prosjektnivå";
+        }
+        var specKitModules = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        var openSpecModules = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var raw in all)
         {
             if (string.IsNullOrWhiteSpace(raw)) continue;
             var segments = raw.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries);
@@ -291,6 +329,7 @@ public static class SpecificationFormatDetector
             {
                 var root = string.Join('/', segments[..(i + 1)]);
                 roots.Add(root);
+                openSpecModules.Add(ModuleOf(segments, i));
                 // openspec/specs/<capability>/…/spec.md (nested capability folders count as one capability path)
                 if (segments.Length >= i + 4 && segments[i + 1].Equals("specs", StringComparison.OrdinalIgnoreCase) && segments[^1].Equals("spec.md", StringComparison.OrdinalIgnoreCase))
                     capabilities.Add(root + "|" + string.Join('/', segments[(i + 2)..^1]));
@@ -298,7 +337,10 @@ public static class SpecificationFormatDetector
             }
             for (var k = 0; k + 2 < segments.Length; k++)
                 if (segments[k].Equals("specs", StringComparison.OrdinalIgnoreCase) && k + 2 == segments.Length - 1 && segments[^1].Equals("spec.md", StringComparison.OrdinalIgnoreCase))
+                {
                     features.Add(string.Join('/', segments[..^1]));
+                    specKitModules.Add(ModuleOf(segments, k));
+                }
         }
         var kind = (roots.Count > 0, features.Count > 0) switch
         {
@@ -312,9 +354,13 @@ public static class SpecificationFormatDetector
         {
             SpecificationFormatDetectionKind.OpenSpec => $"OpenSpec oppdaget: {Roots()} ({capabilities.Count} capabilit{(capabilities.Count == 1 ? "y" : "ies")}).",
             SpecificationFormatDetectionKind.SpecKit => $"Spec Kit oppdaget: {features.Count} spesifikasjon{(features.Count == 1 ? "" : "er")} i specs/<feature>/spec.md.",
-            SpecificationFormatDetectionKind.Both => $"Begge formatene finnes: OpenSpec i {Roots()} og {features.Count} Spec Kit-spesifikasjon{(features.Count == 1 ? "" : "er")}. Velg hvilket format importen skal leses som.",
+            SpecificationFormatDetectionKind.Both => $"Begge formatene finnes. Hver modul leses i sitt format: Spec Kit i {string.Join(", ", specKitModules)} ({features.Count} spesifikasjon{(features.Count == 1 ? "" : "er")}) og OpenSpec i {string.Join(", ", openSpecModules)} ({capabilities.Count} capabilit{(capabilities.Count == 1 ? "y" : "ies")}).",
             _ => "Ingen spesifikasjon funnet (verken openspec/ eller specs/<feature>/spec.md).",
         };
-        return new() { Kind = kind, OpenSpecRoots = [.. roots], Capabilities = capabilities.Count, SpecKitFeatures = features.Count, Basis = basis };
+        return new()
+        {
+            Kind = kind, OpenSpecRoots = [.. roots], Capabilities = capabilities.Count, SpecKitFeatures = features.Count, Basis = basis,
+            SpecKitModules = [.. specKitModules], OpenSpecModules = [.. openSpecModules],
+        };
     }
 }
