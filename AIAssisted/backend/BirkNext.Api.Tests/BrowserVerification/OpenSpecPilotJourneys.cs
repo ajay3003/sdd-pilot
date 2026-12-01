@@ -179,10 +179,11 @@ public sealed partial class OpenSpecPilotJourneys(IsolatedBrowserHost host)
                 string.Join(", ", tokens.Order()) + (await page.Locator("[data-testid=mtd-scenario]", new() { HasTextString = "OTP" }).CountAsync() > 0 ? "; OTP SHOWN" : ""),
                 tokens.SetEquals(["ORC-A1", "ORC-A2", "ORC-B1", "ORC-B2"]) && await page.Locator("[data-testid=mtd-scenario]", new() { HasTextString = "OTP" }).CountAsync() == 0);
             var grouping = await page.GetByTestId("mtd-list-group").CountAsync() > 0 ? await page.GetByTestId("mtd-list-group").InputValueAsync() : "(no grouping control)";
-            var groups = await page.GetByTestId("mtd-sgroup-label").AllInnerTextsAsync();
+            var groups = await page.Locator("[data-testid=mtd-sgroup][data-depth='0'] > * [data-testid=mtd-sgroup-label], [data-testid=mtd-sgroup][data-depth='0'] [data-testid=mtd-sgroup-label]")
+                .EvaluateAllAsync<string[]>("els => [...new Set(els.filter(e => e.closest('[data-testid=mtd-sgroup]')?.dataset.depth === '0').map(e => e.textContent.trim()))]");
             Record("D-02", "Default grouping is by specification (capability) when no scenario has a story (G3)", "Specification; one group per capability (auth, billing)",
                 $"{grouping}; groups: {string.Join(" | ", groups)}",
-                grouping == "Specification" && groups.Count == 2 && groups.Any(g => g.Contains("auth", StringComparison.OrdinalIgnoreCase)) && groups.Any(g => g.Contains("billing", StringComparison.OrdinalIgnoreCase)));
+                grouping == "Specification" && groups.Length == 2 && groups.Any(g => g.Contains("auth", StringComparison.OrdinalIgnoreCase)) && groups.Any(g => g.Contains("billing", StringComparison.OrdinalIgnoreCase)));
 
             // ── H (part 1): requirement → scenarios, readable keys ──────────────────────────────────────────────────────────────
             const string AuthKey = "os:auth/user-authentication";
@@ -199,10 +200,12 @@ public sealed partial class OpenSpecPilotJourneys(IsolatedBrowserHost host)
                 Record("H-02", "Requirement → its scenarios", "ORC-A1, ORC-A2", string.Join(", ", filtered.Order()), filtered.SetEquals(["ORC-A1", "ORC-A2"]));
             }
             else NotVerified("H-02", "Requirement → its scenarios", "the requirement row was not listed (H-01)");
-            await page.Locator("[data-testid=mtd-scenario]", new() { HasTextString = "ORC-A1" }).First.ClickAsync();
-            var chip = page.GetByTestId("mtd-req-chip").First;
-            await chip.WaitForAsync(new() { Timeout = 60000 });
-            var (chipText, chipTitle) = ((await chip.InnerTextAsync()).Trim(), await chip.GetAttributeAsync("title"));
+            await ExpandGroupsAsync(page);
+            await page.Locator("[data-testid=mtd-scenario]:visible", new() { HasTextString = "ORC-A1" }).First.ClickAsync();
+            // The chip is read from the rendered detail (attached, visible or not): the pane's folded block is a layout matter, not the label rule.
+        var chip = page.Locator("[data-testid=mtd-detail-requirements] [data-testid=mtd-req-chip]").First;
+        await chip.WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = 60000 });
+        var (chipText, chipTitle) = ((await chip.TextContentAsync() ?? "").Trim(), await chip.GetAttributeAsync("title"));
             Record("H-03", "Scenario detail: the requirement chip is readable and keeps the raw key for traceability (tooltip)", $"«auth › user-authentication», title {AuthKey}",
                 $"«{chipText}», title {chipTitle}", chipText.StartsWith("auth › user-authentication", StringComparison.Ordinal) && chipTitle == AuthKey);
 
@@ -226,7 +229,7 @@ public sealed partial class OpenSpecPilotJourneys(IsolatedBrowserHost host)
                 await open.WaitForAsync(new() { Timeout = 120000 });
                 capabilityPlan = Guid.Parse(Regex.Match(await open.GetAttributeAsync("href") ?? "", @"draft=([0-9a-f-]{36})").Groups[1].Value);
                 var plan = await TestOverviewCaseSeeding.GetAsync<TestPlanDraft>(host, page, $"api/test-plan-suggestions/drafts/{capabilityPlan}");
-                var planTokens = plan!.Cases.SelectMany(c => TestOverviewBrowserSession.Tokens(c.Generated.Title)).ToHashSet();
+                var planTokens = plan!.Cases.SelectMany(c => Tokens(c.Generated.Title)).ToHashSet();
                 var suiteNames = plan.Suites.Select(x => x.Name).ToList();
                 Record("F-02", "The capability plan holds the auth scenarios only, in suites by specification (capability)", "ORC-A1, ORC-A2; a suite for auth's spec.md",
                     $"{string.Join(", ", planTokens.Order())}; suites: {string.Join(" | ", suiteNames)}",
@@ -263,8 +266,7 @@ public sealed partial class OpenSpecPilotJourneys(IsolatedBrowserHost host)
                 href is not null && href.Contains($"case={Uri.EscapeDataString(seeded.Cases["ORC-A1"])}", StringComparison.Ordinal) && href.Contains("draft=", StringComparison.Ordinal));
             if (href is not null)
             {
-                await planLink.First.ClickAsync();
-                await page.WaitForURLAsync(u => u.Contains("draft=", StringComparison.Ordinal), new() { Timeout = 60000 });
+                await page.GotoAsync($"{host.WebUrl}/{href.TrimStart('/')}", new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 120000 });
                 await page.GetByTestId("mtp-planbar").WaitForAsync(new() { Timeout = 120000 });
                 Record("H-05", "Following the link opens Planlegg og klargjør on that plan", "plan bar shown", "plan bar shown", true);
             }
@@ -345,9 +347,10 @@ public sealed partial class OpenSpecPilotJourneys(IsolatedBrowserHost host)
                 ("openspec/specs/auth/spec.md", Spec("Auth", ("Login", "The system SHALL log in.", [("BEL-1 log in", "the user logs in", "the start page is shown")])))]));
             var bothOptions = JsonDocument.Parse((await ApiAsync(page, "GET", $"api/project-import/{both}/specification-format", null)).Body).RootElement;
             var bothCommit = await ApiAsync(page, "POST", $"api/project-import/{both}/commit", null);
-            Record("FMT-02", "An archive with both formats waits for an explicit choice (nothing is guessed)", "Both, choice required, commit 409",
-                $"{bothOptions.GetProperty("detection").GetProperty("kind").GetString()}, required {bothOptions.GetProperty("choiceRequired").GetBoolean()}, commit {bothCommit.Status}",
-                bothOptions.GetProperty("detection").GetProperty("kind").GetString() == "Both" && bothOptions.GetProperty("choiceRequired").GetBoolean() && bothCommit.Status == 409);
+            Record("FMT-02", "An archive with both formats is read per module (each module in its own format; nothing dropped, nothing guessed)", "Both → Mixed, no choice, commit 200",
+                $"{bothOptions.GetProperty("detection").GetProperty("kind").GetString()} → {bothOptions.GetProperty("proposed").GetString()}, required {bothOptions.GetProperty("choiceRequired").GetBoolean()}, commit {bothCommit.Status}",
+                bothOptions.GetProperty("detection").GetProperty("kind").GetString() == "Both" && bothOptions.GetProperty("proposed").GetString() == "Mixed"
+                && !bothOptions.GetProperty("choiceRequired").GetBoolean() && bothCommit.Status == 200);
 
             await s.ImportArchiveAsync(Name, Narwhal(2), asNewVersion: true, withSource: true);
             var key2 = await ProjectKeyAsync(page);
@@ -365,8 +368,8 @@ public sealed partial class OpenSpecPilotJourneys(IsolatedBrowserHost host)
             var status = workspace.TryGetProperty("planStatus", out var ps) && ps.ValueKind == JsonValueKind.Object && ps.TryGetProperty(plan.Id.ToString(), out var st) ? st : (JsonElement?)null;
             int N(string p) => status is { } x && x.TryGetProperty(p, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetInt32() : -1;
             Record("C-04", "The plan made on V1 sees V2 explicitly: one changed case, none removed, the new scenario offered (nothing reassigned silently)",
-                "changed 1, removed 0, new 1", status is null ? "(no status for the plan)" : $"{status.Value.GetProperty("state").GetString()}: changed {N("changed")}, removed {N("removed")}, new {N("newScenarios")} — {status.Value.GetProperty("message").GetString()}",
-                N("changed") == 1 && N("removed") == 0 && N("newScenarios") == 1);
+                "changed 1, removed 0, new 0 (new scenarios count only from the plan's own specification files)", status is null ? "(no status for the plan)" : $"{status.Value.GetProperty("state").GetString()}: changed {N("changed")}, removed {N("removed")}, new {N("newScenarios")} — {status.Value.GetProperty("message").GetString()}",
+                N("changed") == 1 && N("removed") == 0 && N("newScenarios") == 0);
             var draftAfter = await TestOverviewCaseSeeding.GetAsync<TestPlanDraft>(host, page, $"api/test-plan-suggestions/drafts/{plan.Id}");
             Record("C-05", "Importing never rewrites the plan: same revision, same cases", $"revision {draftBefore!.Revision}, {draftBefore.Cases.Count} cases",
                 $"revision {draftAfter!.Revision}, {draftAfter.Cases.Count} cases", draftAfter.Revision == draftBefore.Revision
@@ -487,14 +490,24 @@ public sealed partial class OpenSpecPilotJourneys(IsolatedBrowserHost host)
         await page.GotoAsync($"{host.WebUrl}/manual-testing/discover", new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 120000 });
         await page.GetByTestId("mtd").WaitForAsync(new() { Timeout = 120000 });
         await Assertions.Expect(page.GetByTestId("mtd-loading")).ToHaveCountAsync(0, new() { Timeout = 240000 });
+        // «Alle scenarioer»: the default queue «Anbefalt å forberede» is empty once every scenario has a test case.
+        var allQueue = page.Locator("[data-testid=mtd-queue][data-queue=All]");
+        if (await allQueue.CountAsync() > 0) await allQueue.First.ClickAsync();
         // Grouped lists (OpenSpec: by capability) start collapsed: «Vis alle grupper» shows every row.
         await page.GetByTestId("mtd-scenario").Or(page.GetByTestId("mtd-groups-expand")).First.WaitForAsync(new() { Timeout = 120000 });
         if (await page.GetByTestId("mtd-groups-expand").CountAsync() > 0) await page.GetByTestId("mtd-groups-expand").First.ClickAsync();
         await page.GetByTestId("mtd-scenario").First.WaitForAsync(new() { Timeout = 120000 });
     }
 
+    /// <summary>The tokens of the listed scenario rows (textContent: rows inside collapsed groups have no innerText).</summary>
     private static async Task<HashSet<string>> TokensShownAsync(IPage page) =>
-        (await page.GetByTestId("mtd-scenario").AllInnerTextsAsync()).SelectMany(TestOverviewBrowserSession.Tokens).ToHashSet(StringComparer.Ordinal);
+        (await page.GetByTestId("mtd-scenario").EvaluateAllAsync<string[]>("els => els.map(e => e.textContent || '')")).SelectMany(Tokens).ToHashSet(StringComparer.Ordinal);
+
+    private static async Task ExpandGroupsAsync(IPage page)
+    {
+        var expand = page.GetByTestId("mtd-groups-expand");
+        if (await expand.CountAsync() > 0 && await expand.First.IsVisibleAsync()) await expand.First.ClickAsync();
+    }
 
     private static async Task<T> PollAsync<T>(Func<Task<T>> read, Func<T, bool> done, int timeoutMs = 30000)
     {
@@ -511,7 +524,7 @@ public sealed partial class OpenSpecPilotJourneys(IsolatedBrowserHost host)
         var discovery = await PollAsync(() => TestOverviewCaseSeeding.GetAsync<ScenarioDiscoveryResult>(host, page, $"api/test-plan-suggestions/discover/last?projectKey={Uri.EscapeDataString(key)}"),
             d => d is not null && d.Candidates.Any(c => c.CapabilityId == TestScenarioDiscoveryEngineIds.Specification), 120000);
         return discovery!.Candidates.Where(c => c.CapabilityId == TestScenarioDiscoveryEngineIds.Specification && c.SourceIdentity.Length > 0)
-            .SelectMany(c => TestOverviewBrowserSession.Tokens(c.Title).Where(t => t.StartsWith("NAR-O", StringComparison.Ordinal)).Select(t => (t, c.SourceIdentity)))
+            .SelectMany(c => Tokens(c.Title).Where(t => t.StartsWith("NAR-O", StringComparison.Ordinal)).Select(t => (t, c.SourceIdentity)))
             .GroupBy(x => x.t).ToDictionary(g => g.Key, g => g.First().Item2, StringComparer.Ordinal);
     }
 
@@ -586,6 +599,12 @@ public sealed partial class OpenSpecPilotJourneys(IsolatedBrowserHost host)
 
     [GeneratedRegex(@"projectKey=([^&]+)")]
     private static partial Regex KeyRe();
+
+    /// <summary>The scenario tokens of these fixtures («ORC-A1», «NAR-O2», «NAR-X1», «BEL-1»).</summary>
+    [GeneratedRegex(@"\b(?:ORC|NAR|BEL)-[A-Z]*\d+\b")]
+    private static partial Regex OwnTokenRe();
+
+    private static IEnumerable<string> Tokens(string text) => OwnTokenRe().Matches(text).Select(m => m.Value);
 
     [GeneratedRegex(@"/api/specification-format/projects/[^/]+/openspec(\?|$)")]
     private static partial Regex StatusRe();

@@ -84,7 +84,7 @@ public sealed partial class OpenSpecPilotJourneys
             // ── Testoversikt: application scope, module filter, back to the application (Problem C) ────────────────────────────────────
             await s.OpenOverviewAsync();
             var all = await s.KpiAsync("metric.scenarios");
-            var modules = (await s.OptionsAsync("ssp-module")).Where(o => o.Value.Length > 0).ToList();
+            var modules = (await s.OptionsAsync("ssp-module")).Where(o => o.Value.Length > 0 && !o.Text.StartsWith("Alle", StringComparison.Ordinal)).ToList();
             var letters = modules.Select(o => Regex.Match(o.Text, @"\b([A-E])\b").Groups[1].Value).Where(x => x.Length > 0).ToList();
             Record("MX-06", "The module filter offers A, B, C and D", "A, B, C, D", string.Join(" | ", modules.Select(o => o.Text)),
                 new[] { "A", "B", "C", "D" }.All(letters.Contains));

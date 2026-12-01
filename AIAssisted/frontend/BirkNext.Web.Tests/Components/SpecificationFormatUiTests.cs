@@ -74,7 +74,7 @@ public sealed class SpecificationFormatUiTests : BunitContext
     {
         var cut = RenderCard(View(canWrite: false));
         cut.Find("[data-testid=sfx-formats]").HasAttribute("disabled").Should().BeTrue();
-        cut.Find("[data-testid=sfx-readonly]").TextContent.Should().Contain("krever tilgang");
+        cut.Find("[data-testid=sfx-readonly]").TextContent.Should().Contain("permission is required");
     }
 
     [Fact]
@@ -89,7 +89,7 @@ public sealed class SpecificationFormatUiTests : BunitContext
         var cut = RenderCard(View());
         _api.Verify(x => x.OpenSpecReconciliationAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never, "nothing runs when the section opens");
         cut.Find("[data-testid=sfx-reconcile]").Click();
-        cut.WaitForAssertion(() => cut.Find("[data-testid=sfx-report-overall]").TextContent.Should().Contain("IKKE VERIFISERT"));
+        cut.WaitForAssertion(() => cut.Find("[data-testid=sfx-report-overall]").TextContent.Should().Contain("NOT VERIFIED"));
         cut.FindAll("[data-testid=sfx-report] tbody tr").Should().HaveCount(2);
         cut.Find("[data-testid=sfx-export]").GetAttribute("href").Should().StartWith("data:text/markdown");
     }
