@@ -24,7 +24,15 @@ namespace BirkNext.Api.Services.Specifications.OpenSpec;
 /// </summary>
 public static class OpenSpecIdentity
 {
+    /// <summary>The key-derivation rule set (scope rule): part of the catalog fingerprint, so a rule change refreshes the catalog.</summary>
     public const string Version = "openspec/2";
+
+    /// <summary>
+    /// The identity namespace of OpenSpec source identities («openspec/1|&lt;key&gt;»). Deliberately NOT <see cref="Version"/> (verification
+    /// 2026-12-01): when the rule version went to openspec/2, every OpenSpec scenario got a new source identity even where its key was unchanged,
+    /// so plan cases, method choices and drills keyed by source identity lost their scenarios. Only a changed KEY may change an identity.
+    /// </summary>
+    public const string IdentityNamespace = "openspec/1";
 
     public static string NormalizeName(string? name)
     {
@@ -71,7 +79,7 @@ public static class OpenSpecIdentity
     public static string ChangeKey(string? scope, string changeFolder, bool archived) => $"osc:{ScopePrefix(scope)}{(archived ? "archive/" : "")}{Slug(changeFolder)}";
 
     /// <summary>The key discovery turns into a source identity (see <c>QaTestCandidate.SourceIdentityKey</c>).</summary>
-    public static string SourceIdentityKey(string key) => $"{Version}|{key}";
+    public static string SourceIdentityKey(string key) => $"{IdentityNamespace}|{key}";
 
     public static string Sha(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text))).ToLowerInvariant();
 

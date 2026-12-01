@@ -8,8 +8,11 @@ public sealed record SpecificationRouteOutcome(SpecificationFormat Format, Speci
 
 /// <summary>One import's specification documents as the router receives them.</summary>
 /// <param name="ConfigurationFiles">YAML/JSON files of the import (only openspec/config.yaml|yml is read, as text, by the OpenSpec route).</param>
+/// <param name="AllPaths">Every entry path of the import (G16 fix, 2026-12-01): the OpenSpec route decides the shared archive folder from these, not from
+/// the Markdown documents alone. Null = only the documents are known (earlier behaviour).</param>
 public sealed record SpecificationRouteRequest(string? ApplicationKey, string ImportId, string? ArchiveSha256, Guid? SnapshotId,
-    IReadOnlyList<SpecificationCatalogService.Document> Documents, IReadOnlyList<SpecificationCatalogService.Document>? ConfigurationFiles = null);
+    IReadOnlyList<SpecificationCatalogService.Document> Documents, IReadOnlyList<SpecificationCatalogService.Document>? ConfigurationFiles = null,
+    IReadOnlyList<string>? AllPaths = null);
 
 /// <summary>
 /// The single routing boundary between specification formats (2026-11-27). Reads the application's explicitly configured format
@@ -62,7 +65,7 @@ public sealed class OpenSpecProcessingRoute(SpecificationCatalogService catalogs
         OpenSpecModelBuilder.Built built;
         try
         {
-            built = OpenSpecModelBuilder.Build(projectKey, request.ApplicationKey, request.ImportId, request.ArchiveSha256, request.SnapshotId, inputs, Now, ct);
+            built = OpenSpecModelBuilder.Build(projectKey, request.ApplicationKey, request.ImportId, request.ArchiveSha256, request.SnapshotId, inputs, Now, ct, request.AllPaths);
         }
         catch (OpenSpecModelBuilder.RouteProblem problem)
         {

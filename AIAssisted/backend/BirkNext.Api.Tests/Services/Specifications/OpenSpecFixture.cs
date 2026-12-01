@@ -132,7 +132,7 @@ internal static class OpenSpecFixture
     ];
 
     public static OpenSpecModelBuilder.Built Build(IEnumerable<SpecificationCatalogService.Document>? documents = null, string projectKey = "import:import-openspec",
-        CancellationToken ct = default) =>
+        CancellationToken ct = default, IReadOnlyList<string>? allPaths = null) =>
         OpenSpecModelBuilder.Build(projectKey, "repo:openspec-demo", "import-openspec", "archive-sha", null,
-            [.. (documents ?? Documents()).Select(d => new OpenSpecSourceDiscovery.Input(d.Path, d.Content))], DateTimeOffset.Parse("2026-11-27T10:00:00Z"), ct);
+            [.. (documents ?? Documents()).Select(d => new OpenSpecSourceDiscovery.Input(d.Path, d.Content))], DateTimeOffset.Parse("2026-11-27T10:00:00Z"), ct, allPaths);
 }

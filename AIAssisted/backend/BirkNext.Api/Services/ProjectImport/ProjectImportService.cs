@@ -165,7 +165,8 @@ public sealed partial class ProjectImportService(IqrSourceStore store, ProjectIm
             var outcome = await specificationRouter.CaptureAsync(new BirkNext.Api.Services.Specifications.SpecificationRouteRequest(
                 applicationKey ?? RoutingApplicationKey(staged), staged.ImportId, staged.Workspace.Archive.Sha256, source.SnapshotId,
                 [.. documents.Select(d => new BirkNext.Api.Services.Specifications.SpecificationCatalogService.Document(d.Path, d.Content))],
-                [.. (staged.Workspace.ConfigurationFiles ?? []).Select(d => new BirkNext.Api.Services.Specifications.SpecificationCatalogService.Document(d.Path, d.Content))]), ct);
+                [.. (staged.Workspace.ConfigurationFiles ?? []).Select(d => new BirkNext.Api.Services.Specifications.SpecificationCatalogService.Document(d.Path, d.Content))],
+                staged.Workspace.AllPaths), ct);
             if (outcome.Problem is not null)
                 logger.LogWarning("The specification route {Format} captured no catalog for a project import. Code {Code}", outcome.Format, outcome.ProblemCode);
             return new(BirkNext.Specifications.SpecificationFormatMarker.Label(outcome.Format), outcome.Catalog?.Requirements.Count, outcome.ProblemCode, outcome.Problem);

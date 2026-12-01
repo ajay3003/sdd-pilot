@@ -88,6 +88,23 @@ public sealed class OpenSpecRouteTests
         b.Model.Diagnostics.Should().Contain(d => d.Code == "REQUIREMENT_WITHOUT_SCENARIO");
     }
 
+    /// <summary>
+    /// Verification 2026-12-01: the rule version (openspec/2, part of the catalog fingerprint) must not be part of the source identity. Identities are
+    /// «tss-» + hash of «specification|openspec/1|&lt;key&gt;», as stored by every plan case, method choice and drill made before the rule change;
+    /// only a changed KEY may change an identity. Pinned with the literal namespace on purpose.
+    /// </summary>
+    [Fact]
+    public void O06b_a_rule_version_change_keeps_the_source_identity_of_every_unchanged_key()
+    {
+        var b = OpenSpecFixture.Build();
+        var keys = b.Model.Capabilities.SelectMany(c => c.Requirements).SelectMany(r => r.Scenarios).Select(x => x.Key).ToList();
+        keys.Should().NotBeEmpty();
+        var identities = Candidates(b).Select(c => c.SourceIdentity).ToHashSet(StringComparer.Ordinal);
+        foreach (var key in keys)
+            identities.Should().Contain(D.SourceIdentityOf(D.Specification, "openspec/1|" + key), $"scenario {key} keeps the identity it had under openspec/1");
+        OpenSpecIdentity.Version.Should().Be("openspec/2", "the rule version itself moved on");
+    }
+
     [Fact]
     public void O06_identical_requirement_titles_in_two_capabilities_are_never_merged()
     {
@@ -530,6 +547,35 @@ public sealed class OpenSpecRouteTests
         two.Except(single).Should().NotBeEmpty().And.OnlyContain(k => k.StartsWith("os:svc-a.openspec~", StringComparison.Ordinal), "a nested root is scoped by its own path");
         var nestedAlone = OpenSpecFixture.Build([new("README.md", "# x"), new("svc-a/openspec/specs/billing/spec.md", OpenSpecFixture.Billing)]).Model.CurrentRequirements;
         nestedAlone.Should().OnlyContain(r => r.Key.StartsWith("os:svc-a.openspec~", StringComparison.Ordinal), "the scope does not depend on how many roots there are");
+    }
+
+    /// <summary>
+    /// G16 fix (verification 2026-12-01): the shared archive folder is decided from EVERY entry of the import. Before, an import whose Markdown files
+    /// all lay below «svc-a/» (source elsewhere, no top-level README) took «svc-a» for the archive folder: «svc-a/openspec» was unscoped, and a later
+    /// import that added a top-level README or a root openspec/ changed every one of its keys.
+    /// </summary>
+    [Fact]
+    public void G16b_a_module_root_keeps_its_keys_when_a_readme_or_a_second_root_is_added_later()
+    {
+        var nested = new SpecificationCatalogService.Document("svc-a/openspec/specs/billing/spec.md", OpenSpecFixture.Billing);
+        string[] source = ["src/Api/Program.cs", "src/Api/Api.csproj", nested.Path];
+        var v1 = OpenSpecFixture.Build([nested], allPaths: source).Model.CurrentRequirements.Select(r => r.Key).ToList();
+        v1.Should().NotBeEmpty().And.OnlyContain(k => k.StartsWith("os:svc-a.openspec~", StringComparison.Ordinal), "the module root is scoped by its own path");
+
+        var withReadme = OpenSpecFixture.Build([new("README.md", "# x"), nested], allPaths: [.. source, "README.md"]).Model.CurrentRequirements.Select(r => r.Key);
+        withReadme.Should().Equal(v1, "a top-level README never changes the keys");
+        var withRoot = OpenSpecFixture.Build([.. OpenSpecFixture.Documents(), nested], allPaths: [.. source, .. OpenSpecFixture.Documents().Select(d => d.Path)])
+            .Model.CurrentRequirements.Select(r => r.Key).ToList();
+        withRoot.Should().Contain(v1, "a second root openspec/ never changes the first root's keys");
+
+        // A real wrapper folder (every entry below «repo-main/») is still left out of the scope; adding a root inside it keeps the keys too.
+        var wrapped = new SpecificationCatalogService.Document("repo-main/svc-a/openspec/specs/billing/spec.md", OpenSpecFixture.Billing);
+        var w1 = OpenSpecFixture.Build([wrapped], allPaths: ["repo-main/src/Api/Program.cs", wrapped.Path]).Model.CurrentRequirements.Select(r => r.Key).ToList();
+        w1.Should().Equal(v1, "the wrapper folder is not part of the identity");
+
+        // The remaining, documented ambiguity: an import that holds nothing but «svc-a/» cannot be told apart from a wrapped archive.
+        OpenSpecFixture.Build([nested], allPaths: [nested.Path]).Model.CurrentRequirements.Should().OnlyContain(r => !r.Key.Contains('~'),
+            "an archive whose every entry lies below one folder is read as wrapped (D3)");
     }
 
     [Fact]

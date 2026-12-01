@@ -34,7 +34,7 @@ public static class OpenSpecSourceDiscovery
         return string.Join('/', segments);
     }
 
-    public static Result Classify(IEnumerable<Input> inputs, CancellationToken ct = default)
+    public static Result Classify(IEnumerable<Input> inputs, CancellationToken ct = default, IEnumerable<string>? allPaths = null)
     {
         var all = inputs.ToList();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -48,7 +48,10 @@ public static class OpenSpecSourceDiscovery
         }
         var usable = safe.Where(s => s.Problem is null).Select(s => s.Path).ToList();
         // One archive folder above everything (a ZIP of "m2lb-main/…"): left out of the identity scope so a renamed archive folder keeps identities.
-        var firsts = usable.Select(p => p.Split('/')).ToList();
+        // G16 fix (2026-12-01): «everything» is every entry of the import when known, not only its Markdown documents. Before, an import whose .md files
+        // all lay below «M/» (source elsewhere) took «M» for the archive folder, so «M/openspec» was unscoped until a later import added a top-level
+        // .md file (a README) and all of its keys changed. Still ambiguous by nature: an archive that holds nothing but «M/» is read as wrapped.
+        var firsts = usable.Concat((allPaths ?? []).Select(SafePath).OfType<string>()).Select(p => p.Split('/')).ToList();
         var common = firsts.Count > 0 && firsts.All(s => s.Length > 1) && firsts.Select(s => s[0]).Distinct(StringComparer.OrdinalIgnoreCase).Count() == 1 ? firsts[0][0] : null;
         var roots = usable.Select(RootOf).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(r => r, StringComparer.Ordinal).ToList();
 

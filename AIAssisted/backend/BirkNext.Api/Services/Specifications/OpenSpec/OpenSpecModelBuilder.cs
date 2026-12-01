@@ -21,7 +21,7 @@ public static class OpenSpecModelBuilder
     }
 
     public static Built Build(string projectKey, string? applicationKey, string? importId, string? archiveSha256, Guid? snapshotId,
-        IReadOnlyList<OpenSpecSourceDiscovery.Input> documents, DateTimeOffset now, CancellationToken ct = default)
+        IReadOnlyList<OpenSpecSourceDiscovery.Input> documents, DateTimeOffset now, CancellationToken ct = default, IReadOnlyList<string>? allPaths = null)
     {
         var diagnostics = new List<OpenSpecDiagnosticView>();
         void Add(string code, OpenSpecDiagnosticSeverity severity, string message, string? path, int? line, string? change = null)
@@ -33,7 +33,7 @@ public static class OpenSpecModelBuilder
 
         if (documents.Count > OpenSpecLimits.MaxDocuments)
             throw new RouteProblem("OPENSPEC_TOO_MANY_DOCUMENTS", $"Importen har {documents.Count} dokumenter; OpenSpec-ruten leser høyst {OpenSpecLimits.MaxDocuments}. Ingenting er tolket.");
-        var classified = OpenSpecSourceDiscovery.Classify(documents, ct);
+        var classified = OpenSpecSourceDiscovery.Classify(documents, ct, allPaths);
         if (classified.Roots.Count == 0)
             throw new RouteProblem("OPENSPEC_ROOT_MISSING",
                 "Applikasjonen er satt til OpenSpec, men importen har ingen openspec/-mappe. Ingen spesifikasjon er tolket, og Spec Kit-tolkning brukes ikke som reserve.");
