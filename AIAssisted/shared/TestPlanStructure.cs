@@ -186,7 +186,14 @@ public static class PlanStructure
     /// </summary>
     public static string? SpecificationModule(string? specificationPath)
     {
-        var parts = (specificationPath ?? "").Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries);
+        // 2026-12-01 (mixed-format verification): the ONE module rule of Testoversikt and the explorers (ModuleStructure.StrongRoot) — the folders
+        // before «specs/» or «openspec/». Before, only a FIRST-level folder was a module, so in an archive with a wrapper folder («repo-main/A/specs/…»)
+        // every module was «Prosjektnivå» here while Testoversikt showed «repo-main/A»: Finn og forstå grouping, module presets and plan suites
+        // disagreed with the dashboard. Unwrapped paths («SkoleService/specs/…», «M/openspec/specs/…») give the same module as before.
+        var path = (specificationPath ?? "").Replace('\\', '/').Trim('/');
+        if (path.Length == 0) return null;
+        if (ModuleStructure.StrongRoot(path) is { Length: > 0 } root) return root;
+        var parts = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length >= 4 && parts[1].Equals("openspec", StringComparison.OrdinalIgnoreCase) && parts[2].Equals("specs", StringComparison.OrdinalIgnoreCase)) return parts[0];
         if (parts.Length >= 3 && parts[1].Equals("specs", StringComparison.OrdinalIgnoreCase) && !parts[0].Equals("openspec", StringComparison.OrdinalIgnoreCase)) return parts[0];
         return null;
