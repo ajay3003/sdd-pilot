@@ -1418,6 +1418,12 @@ td .mtp-preview-og { display: block; margin-top: .15rem; }
 .mtw-ac-row .msb-row-main { flex-direction: row; flex-wrap: wrap; align-items: baseline; column-gap: 0.5rem; row-gap: 0.1rem; }
 .mtw-ac-row .msb-row-main > .mtw-row-label, .mtw-ac-row .msb-row-main > .msb-row-title { flex: 1 1 100%; min-width: 0; }
 .mtw-ac-row .msb-row-main > .msb-row-meta { flex: 0 1 auto; max-width: 100%; }
+/* 2026-12-01: a long scenario title (or a long source path) wraps instead of staying on one line. On one line its width became the row's minimum
+   width, the row grew past the list and the status and «Vis detaljer» were pushed out of view (clipped by the shell). The row and its main part
+   may shrink; the status and the button never do. */
+.msb-row { min-width: 0; }
+.mtw-ac-row .msb-row-main > .msb-row-title, .mtw-ac-row .msb-row-main > .msb-row-meta { white-space: normal; overflow-wrap: anywhere; }
+.mtw-ac-row > .msb-status, .mtw-ac-row > .msb-count, .mtw-ac-row > .mtw-details-btn { flex: none; }
 
 /* UX-107–111 (2026-11-27): «Testplaner og mer innsikt» near the top as two balanced panels; readiness as cards; a compact follow-up workspace. */
 .mto-grid.mto-grid-insight { display: grid; grid-template-columns: minmax(0, 1fr); gap: .9rem; align-items: start; }
