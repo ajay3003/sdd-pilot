@@ -820,7 +820,9 @@
                         </div>
                         @* Scenario details redesign (2026-11-26): what to expect, where the scenario is planned and what to do next come first; classification,
                            developer tests, readiness criteria and the source follow, the technical parts on demand. *@
-                        @if (detailTitle.Note is { } titleNote) { <p class="mt-muted msb-small mtw-lang-note" data-testid="mtd-detail-lang-note">@titleNote</p> }
+                        @* 2026-12-01: no «Norsk oversettelse mangler – viser originalen» here. Finn og forstå does not translate; it only shows a Norwegian
+                           text stored from Planlegg og klargjør, so for most scenarios that note was noise. A stored translation is still shown (with the
+                           original in compare mode). *@
                         @if (detailTitle.Original is { } originalTitle) { <p class="msb-original" data-testid="mtd-detail-title-original"><span class="mtp-lang-tag">Original</span> @originalTitle</p> }
                         <section class="mtw-section mtw-expected" aria-label="Forventet resultat" data-testid="mtd-expected">
                             <span class="mtp-ctx-label">Forventet resultat</span>
