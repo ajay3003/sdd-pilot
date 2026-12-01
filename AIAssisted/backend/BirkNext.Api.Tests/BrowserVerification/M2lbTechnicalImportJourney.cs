@@ -185,7 +185,7 @@ public sealed partial class M2lbTechnicalImportJourney(IsolatedBrowserHost host)
                 // 2026-12-01 (approved «too many zero tiles»): the E2E card hides the test-case line while it is 0 — a figure may be absent only
                 // when its oracle is 0; every figure that is shown must equal the oracle exactly.
                 foreach (var (k, v) in manualExpected)
-                    if (manualShown.TryGetValue(k, out var shown)) shown.Should().Be(v, $"Testoversikt figure {k} equals the complete manual E2E population");
+                    if (manualShown.TryGetValue(k, out var figureValue)) figureValue.Should().Be(v, $"Testoversikt figure {k} equals the complete manual E2E population");
                     else v.Should().Be(0, $"Testoversikt hides figure {k} only when it is 0");
             }
 
