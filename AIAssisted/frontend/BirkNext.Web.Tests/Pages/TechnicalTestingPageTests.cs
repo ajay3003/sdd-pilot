@@ -158,7 +158,7 @@ public sealed class TechnicalTestingPageTests : BunitContext
         Setup(target: false);
         var cut = Open<TechnicalTestingStage>("technical-testing/configure?area=api");
         cut.Find("[data-testid=twh-project]").TextContent.Should().Contain("Ingen målapplikasjon");
-        cut.Find("[data-testid=tt-area]").TextContent.Should().Contain("Target: none active");
+        cut.Find("[data-testid=tt-area]").TextContent.Should().Contain("Testmål: ingen aktiv");
         cut.FindAll("[data-testid=tt-area-link]").Select(a => a.GetAttribute("href")).Should().Contain("api-quality-review");
     }
 
