@@ -51,7 +51,7 @@ public sealed class ScenarioOwnershipTests
         ]);
         var smoke = ScenarioOwnership.Of(ui.Single(c => c.Title == "Admin opens"));
         smoke.Should().Match<ScenarioOwnershipInfo>(o => o.Purpose == ScenarioPurpose.FrontendTechnical && o.Primary == TestingWorkspace.TechnicalTesting
-            && o.Secondary == TestingWorkspace.ManualTesting && o.Specialist == SpecialistArea.CriticalE2E);
+            && o.Secondary == TestingWorkspace.ManualTesting && o.Specialist == SpecialistArea.FrontendQualityReview); // page checks: Frontend & UI (4e3d1582)
         ScenarioOwnership.Of(ui.Single(c => c.Title == "Search finds a child")).Should().Match<ScenarioOwnershipInfo>(o =>
             o.Purpose == ScenarioPurpose.UiFunctional && o.Primary == TestingWorkspace.ManualTesting && o.Specialist == SpecialistArea.FrontendQualityReview);
 

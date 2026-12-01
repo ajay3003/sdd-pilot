@@ -85,7 +85,7 @@ public sealed class ManualTestingDashboardSettingsStoreTests : IDisposable
         store.Save(new SaveManualTestingDashboardSettingsRequest(null) { KpiOrder = ["metric.ready", "gone.widget", "metric.ready"] }, "lead", DateTimeOffset.UtcNow);
         var read = new ManualTestingDashboardSettingsStore(_dir).Read();
         read.KpiOrder.Should().Equal("metric.ready", "gone.widget");
-        ManualTestingDashboard.KpiSequence(read).Should().Equal("metric.ready", "metric.scenarios", "metric.testCases", "metric.approved", "tile.e2e");
+        ManualTestingDashboard.KpiSequence(read).Should().Equal("metric.ready", "metric.scenarios", "metric.testCases", "metric.approved", "metric.e2e"); // «Ende-til-ende» replaced the old tile (d3e8feca)
         FluentActions.Invoking(() => store.Save(new SaveManualTestingDashboardSettingsRequest(null) { KpiOrder = ["<script>"] }, "lead", DateTimeOffset.UtcNow)).Should().Throw<ArgumentException>();
 
         var reset = store.Save(new SaveManualTestingDashboardSettingsRequest(new() { ["chart.history"] = true }) { ResetLayout = true }, "lead", DateTimeOffset.UtcNow);

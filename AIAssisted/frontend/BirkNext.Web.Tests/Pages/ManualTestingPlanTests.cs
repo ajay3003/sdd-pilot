@@ -95,6 +95,7 @@ public sealed partial class ManualTestingPlanTests : BunitContext
     [Fact]
     public void Without_a_handover_the_page_starts_with_a_choice_and_opens_no_plan_by_itself()
     {
+        Setup();
         var cut = Open("manual-testing/plan");
 
         cut.Find("[data-testid=mtp-start]").TextContent.Should().Contain("Ingen scenarioer er valgt i Finn og forstå");
@@ -402,7 +403,7 @@ public sealed partial class ManualTestingPlanTests : BunitContext
         cut.InvokeAsync(() => nav.NavigateTo("manual-testing"));
 
         cut.WaitForAssertion(() => cut.Find("[data-testid=mtp-unsaved]"));
-        nav.Uri.Should().EndWith("manual-testing/plan");
+        nav.Uri.Should().EndWith($"manual-testing/plan?draft={PlanId}", "the navigation is held on the open plan");
         cut.Find("[data-testid=mtp-unsaved-discard]").Click();
         nav.Uri.Should().EndWith("/manual-testing");
     }
