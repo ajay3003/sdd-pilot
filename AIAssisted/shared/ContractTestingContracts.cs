@@ -133,7 +133,10 @@ public sealed record ApiContractSummary(Guid Id, string Key, string Name, ApiCon
 }
 
 /// <summary>A project as Contract Testing scopes contracts: one repository identity, or several a person declared to be the same repository.</summary>
-public sealed record ContractProject(string Key, string DisplayName, List<string> Keys, int Snapshots, int Contracts, Guid? LatestSnapshotId, DateTimeOffset? LatestAnalyzedAt);
+/// <param name="SnapshotIds">2026-12-01: every source snapshot of the group (all components and versions), newest first; a project's own snapshot
+/// belongs to the group even when a newer import or another component is the latest.</param>
+public sealed record ContractProject(string Key, string DisplayName, List<string> Keys, int Snapshots, int Contracts, Guid? LatestSnapshotId, DateTimeOffset? LatestAnalyzedAt,
+    List<Guid>? SnapshotIds = null);
 
 public sealed record ContractProjectAssignment(string ProjectKey);
 

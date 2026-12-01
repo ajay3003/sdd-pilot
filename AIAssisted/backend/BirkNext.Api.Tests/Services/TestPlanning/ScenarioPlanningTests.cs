@@ -110,6 +110,19 @@ public sealed class ScenarioPlanningTests
     }
 
     [Fact]
+    public void Ids_with_a_letter_after_the_hyphen_are_protected_so_their_digits_never_trip_the_numeric_check()
+    {
+        // 2026-12-01 (M2LB US1): «[US-B1, US-B2, US-B3]» was sent to the offline model unprotected; it wrote «US-B [3]», the new standalone «3»
+        // failed PreservesNumericValues and the whole user story kept its English text («Kunne ikke oversette» on Planlegg og klargjør).
+        var (masked, tokens) = ScenarioPlanning.Protect("a quality flag. [US-B1, US-B2, US-B3]");
+        tokens.Should().Equal("US-B1", "US-B2", "US-B3");
+        masked.Should().Be("a quality flag. [⟦0⟧, ⟦1⟧, ⟦2⟧]");
+        ScenarioPlanning.Protect("SC-A12 and FR-027 apply").Tokens.Should().Equal("SC-A12", "FR-027");
+        ScenarioPlanning.Protect("Use DUF-nummer and the e-mail address").Tokens.Should().BeEmpty("words with a hyphen are not ids");
+        ScenarioPlanning.PreservesNumericValues("a quality flag. [US-B1, US-B2, US-B3]", "et kvalitetsflagg. [US-B1, US-B2, US-B3]").Should().BeTrue();
+    }
+
+    [Fact]
     public void Norwegian_export_uses_one_language_per_case_and_says_when_the_original_is_used()
     {
         var c = Discovered("tsc-42", "Child past school age", "a child past compulsory school age", "the period locks", "the child is not expected");

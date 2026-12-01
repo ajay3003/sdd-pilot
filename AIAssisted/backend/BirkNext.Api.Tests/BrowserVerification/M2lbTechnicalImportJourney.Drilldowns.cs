@@ -31,9 +31,27 @@ public sealed partial class M2lbTechnicalImportJourney
         }
     }
 
-    /// <summary>The file paths a candidate's evidence names («file:line#op», «file#id»); non-file references (journey ids) are not paths.</summary>
-    private static IEnumerable<string> Paths(DiscoveredScenario c) =>
-        c.Evidence.Select(e => e.Reference.Split('#')[0]).Select(p => Regex.Replace(p, @":\d+$", "").Replace('\\', '/')).Where(p => p.Contains('/') && p.Contains('.'));
+    /// <summary>
+    /// The source files a candidate names, written out here from the product contract rather than taken from it: its user story's specification;
+    /// each file reference («file:line#op», «file#id»); and — DEF-DASH-04, 2026-11-30 — the file part of a System Understanding guide's
+    /// source evidence («label:file:lines …», e.g. «M2LB (7).zip:SkoleService/src/…/DeliveryExport.cs:lines 34-44»), which before was not read
+    /// as a path at all (the guide flows whose code lies in SkoleService were expected in no module). Journey ids and guide keys are not paths.
+    /// </summary>
+    private static IEnumerable<string> Paths(DiscoveredScenario c)
+    {
+        if (c.Story?.SpecificationPath is { Length: > 0 } spec) yield return spec.Replace('\\', '/');
+        foreach (var e in c.Evidence)
+        {
+            if (e.Kind == "source-evidence")
+            {
+                if (e.Reference.Split(':').FirstOrDefault(p => p.Contains('/') && p.Contains('.') && !p.Contains(".zip", StringComparison.OrdinalIgnoreCase)) is { } file)
+                    yield return file.Trim().Replace('\\', '/');
+                continue;
+            }
+            var p = Regex.Replace(e.Reference.Split('#')[0], @":\d+$", "").Replace('\\', '/');
+            if (p.Contains('/') && p.Contains('.')) yield return p;
+        }
+    }
 
     private static string? ContractKind(DiscoveredScenario c)
     {
@@ -143,6 +161,9 @@ public sealed partial class M2lbTechnicalImportJourney
                     var extra = actual.Except(set).Order(StringComparer.Ordinal).ToList();
                     var scopeAfter = scope.Module is null ? null : await s.SelectedTextAsync("ssp-module");
                     row["actual"] = actual.Count; row["pages"] = pages; row["missing"] = missing; row["extra"] = extra; row["url"] = page.Url; row["moduleAfter"] = scopeAfter;
+                    // Diagnostics: the files the oracle read for every identity in dispute (story specification included), so a difference is explained.
+                    row["disputedPaths"] = missing.Concat(extra).Distinct().ToDictionary(id => id,
+                        id => technical.Candidates.Where(c => c.SourceIdentity == id).SelectMany(Paths).Distinct().ToList(), StringComparer.Ordinal);
                     if (missing.Count > 0 || extra.Count > 0) failures.Add($"{scope.Name} {key}: {missing.Count} missing, {extra.Count} extra");
                     if (scope.Module is { } mod && scopeAfter is not null && !scopeAfter.Contains(mod, StringComparison.Ordinal)) failures.Add($"{scope.Name} {key}: the module was lost ({scopeAfter})");
                     // Back: the dashboard with the same figure, same baseline.

@@ -34,7 +34,8 @@ public sealed partial class DirectDashboardJourney(IsolatedBrowserHost host)
         try
         {
             var s = await TestOverviewBrowserSession.OpenAsync(host, context);
-            await s.ImportArchiveAsync("M2LB", bytes, timeoutMs: 900000);
+            // Its own project name: the journeys share one isolated host, and M2lbTechnicalImportJourney imports the same archive as «M2LB».
+            await s.ImportArchiveAsync("M2LB-direct", bytes, timeoutMs: 900000);
             Directory.CreateDirectory(host.EvidenceDirectory);
             async Task Shot(string name) => await s.Page.ScreenshotAsync(new() { Path = Path.Combine(host.EvidenceDirectory, $"direct-{name}.png"), FullPage = true });
 
@@ -162,6 +163,11 @@ public sealed partial class DirectDashboardJourney(IsolatedBrowserHost host)
                 var scopeNote = await s.Page.GetByTestId("ttd-application-level").CountAsync() > 0;
                 var unplaced = work.Count(x => !x.c.Evidence.Any(e => e.Reference.Contains('/')) && x.c.Story is null);
                 if (unplaced > 0 && !scopeNote) problems.Add($"In the SkoleService scope, {unplaced} technical suggestions without a module are left out without saying so.");
+                // Leaves the shared host as found: the module choice is stored per source import, and an import id is content-addressed, so
+                // M2lbTechnicalImportJourney's project from the same archive would otherwise open in SkoleService (res-final2: manual E2E 3, not 14).
+                await s.OpenOverviewAsync();
+                await s.SelectModuleAsync(null);
+                await s.WaitForScopeSavedAsync();
             }
 
             evidence["problems"] = problems;

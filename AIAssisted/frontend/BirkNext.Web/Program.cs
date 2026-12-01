@@ -331,6 +331,8 @@ builder.Services.AddHttpClient<ISourceRepositoryAssociationApiService, SourceRep
 builder.Services.AddHttpClient<IGeneratedDocumentationApiService, GeneratedDocumentationApiService>(client =>
     client.BaseAddress = backendBase);
 builder.Services.AddScoped<ProjectApplicabilityState>();
+// 2026-12-01: Prosjektutvidelser — which project extensions apply to the selected project (sidebar rows, area-card links).
+builder.Services.AddScoped<ProjectExtensionState>();
 // Application-level owner of long-running work (Activity Center) and the Project Import session it runs: independent of page lifetimes.
 builder.Services.AddScoped<BirkNext.Web.Services.Operations.BackgroundOperationService>(_ => new BirkNext.Web.Services.Operations.BackgroundOperationService());
 builder.Services.AddScoped<BirkNext.Web.Services.ProjectImport.ProjectImportSession>();

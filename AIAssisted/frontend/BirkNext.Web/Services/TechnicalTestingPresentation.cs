@@ -30,11 +30,17 @@ public sealed record StaticFact(string Text, string? Href = null);
 /// <param name="ConfigurationGaps">What the area's own configuration still lacks (in words, from the specialist module's state).</param>
 /// <param name="Runs">Recorded runtime results, newest first.</param>
 /// <param name="ReadError">Why part of this area could not be read; shown, never turned into "none".</param>
+/// <param name="Found">2026-12-01: what scenario discovery found in the project's source for this area (Teknisk testoversikt's figures, same
+/// classification and scope); null when discovery was not read.</param>
 public sealed record AreaFacts(TechnicalArea Area, ReviewApplicability? Applicability, IReadOnlyList<StaticFact> Static, IReadOnlyList<string> ConfigurationGaps,
-    IReadOnlyList<RuntimeResult> Runs, string? ReadError = null)
+    IReadOnlyList<RuntimeResult> Runs, string? ReadError = null, IReadOnlyList<FoundWork>? Found = null)
 {
     public RuntimeResult? Latest => Runs.Count == 0 ? null : Runs[0];
+    public int FoundTotal => Found?.Sum(f => f.Count) ?? 0;
 }
+
+/// <summary>One discovery figure of an area: its Teknisk testoversikt key (opens exactly those scenarios), label and count.</summary>
+public sealed record FoundWork(string Key, string Label, int Count);
 
 /// <summary>
 /// The Technical Testing workspace (home and its three stages) derived only from what the specialist modules already store: Technology
@@ -49,7 +55,10 @@ public static class TechnicalTestingPresentation
     public const string AssessRoute = "technical-testing/assess";
     public const string ConfigureRoute = "technical-testing/configure";
     public const string VerifyRoute = "technical-testing/verify";
-    public const string PlansRoute = "technical-testing/plans";
+    /// <summary>2026-12-01 (product decision): the shared test plans have ONE place, Manual Testing → Testplaner — Technical Testing links there.</summary>
+    public const string PlansRoute = ManualTestingPresentation.PlansRoute;
+    /// <summary>The former Technical Testing → Testplaner address: kept as a redirect so bookmarks and old links still arrive.</summary>
+    public const string LegacyPlansRoute = "technical-testing/plans";
     public const string IntegrationsRoute = "technical-testing/integrations";
     public const string TargetEnvironmentsRoute = "admin/system-settings?section=target-environments";
 
@@ -92,25 +101,49 @@ public static class TechnicalTestingPresentation
         _ => "Critical E2E",
     };
 
+    /// <summary>2026-12-01: the Teknisk testoversikt discovery figures (TechnicalTestingDashboard keys) each area card of «Finn og analyser» shows
+    /// under «Funnet i kilden». Page checks are Frontend &amp; UI work; E2E flows are integration journeys. Performance has no discovery figure.</summary>
+    public static IReadOnlyList<(string Key, string Label)> DiscoveredWork(TechnicalArea a) => a switch
+    {
+        TechnicalArea.Frontend => [(TechnicalTestingDashboard.Pages, "sidesjekker (åpner siden)")],
+        TechnicalArea.Api => [(TechnicalTestingDashboard.Api, "REST-operasjoner"), (TechnicalTestingDashboard.GraphQl, "GraphQL-operasjoner"),
+            (TechnicalTestingDashboard.AuthorizationChecks, "tilgangskontroller")],
+        TechnicalArea.Integration => [(TechnicalTestingDashboard.Integration, "integrasjonsscenarioer"), (TechnicalTestingDashboard.E2EFlowsKey, "logiske E2E-flyter")],
+        _ => [],
+    };
+
+    /// <summary>2026-12-01: the selected project's extensions beside the area they belong to — the Skolenærvær test pack with Integrations, M01
+    /// (Kode 6/7, access control) with APIs &amp; contracts. Only those that apply (<see cref="ProjectExtensionState"/>).</summary>
+    public static IReadOnlyList<(string Label, string Href)> ExtensionLinks(TechnicalArea a, IReadOnlySet<string>? applicable) => applicable is null ? [] : a switch
+    {
+        TechnicalArea.Integration when applicable.Contains(ProjectExtensionState.SkolenaervaerRoute) => [("Skolenærvær Testing", ProjectExtensionState.SkolenaervaerRoute)],
+        TechnicalArea.Api when applicable.Contains(ProjectExtensionState.M01Route) => [("M01 – Gradert tilgang (Kode 6/7)", ProjectExtensionState.M01Route)],
+        _ => [],
+    };
+
     public static string Purpose(TechnicalArea a) => a switch
     {
-        TechnicalArea.Frontend => "Pages, forms and browser behaviour of the target application.",
-        TechnicalArea.Api => "REST and GraphQL endpoints and the contracts they follow.",
-        TechnicalArea.Integration => "Connected systems, messages and integration journeys.",
-        TechnicalArea.Performance => "Response times and load behaviour against documented targets.",
-        _ => "The release-critical user flows and their results per build.",
+        TechnicalArea.Frontend => "Sider, skjemaer og nettleseratferd i målapplikasjonen.",
+        TechnicalArea.Api => "REST- og GraphQL-endepunkter og kontraktene de følger.",
+        TechnicalArea.Integration => "Tilknyttede systemer, meldinger og integrasjonsreiser.",
+        TechnicalArea.Performance => "Svartider og lastatferd mot dokumenterte mål.",
+        _ => "De forretningskritiske brukerflytene og resultatene per bygg.",
     };
 
     /// <summary>The specialist pages that own each stage of an area. Only existing routes.</summary>
     public static IReadOnlyList<(string Label, string Href)> Links(TechnicalArea a, string stage) => (a, stage) switch
     {
-        (TechnicalArea.Frontend, "assess") => [("Browser discovery", TargetEnvironmentsRoute + "&tab=browser"), ("Technology coverage", "technology-coverage")],
+        // 2026-12-01 audit: every stage links the module that tests the area (before, «Finn og analyser» showed what was found but not where it is tested).
+        (TechnicalArea.Frontend, "assess") => [("Frontend Quality Review", "frontend-quality-review"), ("Browser discovery", TargetEnvironmentsRoute + "&tab=browser"),
+            ("Technology coverage", "technology-coverage")],
         (TechnicalArea.Frontend, "configure") => [("Target application", TargetEnvironmentsRoute), ("Frontend Quality Review setup", "frontend-quality-review")],
         (TechnicalArea.Frontend, _) => [("Frontend Quality Review", "frontend-quality-review"), ("Previous runs", "frontend-quality-review?tab=History")],
-        (TechnicalArea.Api, "assess") => [("Contracts", "api-quality-review/contracts"), ("Endpoint discovery", TargetEnvironmentsRoute + "&tab=endpoint")],
-        (TechnicalArea.Api, "configure") => [("API Quality Review setup", "api-quality-review"), ("Contract tests", "api-quality-review/contracts?mode=configure")],
+        (TechnicalArea.Api, "assess") => [("API Quality Review", "api-quality-review"), ("Contract Testing", "api-quality-review/contracts"),
+            ("Endpoint discovery", TargetEnvironmentsRoute + "&tab=endpoint")],
+        (TechnicalArea.Api, "configure") => [("API Quality Review setup", "api-quality-review"), ("Contract Testing", "api-quality-review/contracts?mode=configure")],
         (TechnicalArea.Api, _) => [("API Quality Review findings", "api-quality-review?tab=Findings"), ("Contract coverage", "api-quality-review/contracts?mode=coverage")],
-        (TechnicalArea.Integration, "assess") => [("Integration Testing", "technical-testing/integrations?stage=discover"), ("Integration topology", "integration-topology")],
+        (TechnicalArea.Integration, "assess") => [("Integration Testing", "technical-testing/integrations?stage=discover"), ("Integration Quality Review", "integration-quality-review"),
+            ("Integration Journeys", "integration-journeys"), ("Integration topology", "integration-topology")],
         (TechnicalArea.Integration, "configure") => [("Integration Testing", "technical-testing/integrations?stage=prepare"), ("Integration setup", "integration-quality-review?view=setup-evidence")],
         (TechnicalArea.Integration, _) => [("Integration Testing", "technical-testing/integrations?stage=verify"), ("Integration review", "integration-quality-review?view=review")],
         (TechnicalArea.Performance, "assess") => [("Performance Test Review", "performance-test-review")],
@@ -131,8 +164,12 @@ public static class TechnicalTestingPresentation
     /// </summary>
     public static AreaEvidence Evidence(AreaFacts f)
     {
-        if (f.Applicability is not { } a) return AreaEvidence.NotRead;
-        var fromSource = a.Evidence.Count > 0;
+        // 2026-12-01: scenarios discovery found in the project's own source (contract operations, authorization checks, pages, integrations,
+        // flows) ARE source evidence — the badge never says «no source evidence» next to «Funnet i kilden: 388 REST-operasjoner».
+        var discovered = f.FoundTotal > 0;
+        if (f.Applicability is not { } a) return discovered ? AreaEvidence.Applies : AreaEvidence.NotRead;
+        if (discovered && a.Status is ApplicabilityStatus.NotApplicable or ApplicabilityStatus.NotEnoughEvidence) return AreaEvidence.Applies;
+        var fromSource = a.Evidence.Count > 0 || discovered;
         return a.Status switch
         {
             ApplicabilityStatus.Applicable => fromSource ? AreaEvidence.Applies : AreaEvidence.EnvironmentOnly,
@@ -163,27 +200,42 @@ public static class TechnicalTestingPresentation
 
     public static string EvidenceLabel(AreaEvidence e) => e switch
     {
-        AreaEvidence.Applies => "Evidence available",
-        AreaEvidence.PartlyApplies => "Partly supported",
-        AreaEvidence.EnvironmentOnly => "Environment configured · no source evidence",
-        AreaEvidence.NotApplicable => "Not applicable",
-        AreaEvidence.Unsupported => "Not supported by BirkNext",
-        AreaEvidence.NeedsRefresh => "Re-analysis needed",
-        AreaEvidence.NotEnoughEvidence => "No supported evidence yet",
-        _ => "Not read",
+        AreaEvidence.Applies => "Grunnlag funnet",
+        AreaEvidence.PartlyApplies => "Delvis støttet",
+        AreaEvidence.EnvironmentOnly => "Miljø satt opp · ikke funnet i kilden",
+        AreaEvidence.NotApplicable => "Gjelder ikke",
+        AreaEvidence.Unsupported => "Ikke støttet av BirkNext",
+        AreaEvidence.NeedsRefresh => "Må analyseres på nytt",
+        AreaEvidence.NotEnoughEvidence => "Ikke noe støttet grunnlag ennå",
+        _ => "Ikke lest",
+    };
+
+    /// <summary>2026-12-01: one Norwegian sentence per evidence state, in words a tester reads (the shared evaluator's reason is English and
+    /// technical; it stays available as the tooltip).</summary>
+    public static string EvidenceExplanation(AreaFacts f) => Evidence(f) switch
+    {
+        AreaEvidence.Applies when f.FoundTotal > 0 => $"BirkNext fant {f.FoundTotal} tekniske scenarioer i prosjektets kilde for dette området.",
+        AreaEvidence.Applies => "Prosjektets kilde viser teknologi for dette området.",
+        AreaEvidence.PartlyApplies => "Kilden viser området, men ikke alt BirkNext trenger for å vurdere det fullt ut.",
+        AreaEvidence.EnvironmentOnly => "Testmiljøet er satt opp for området, men prosjektets kilde viser det ikke.",
+        AreaEvidence.NotApplicable => "Området gjelder ikke prosjektets kilde.",
+        AreaEvidence.Unsupported => "BirkNext støtter ikke teknologien kilden bruker for dette området.",
+        AreaEvidence.NeedsRefresh => "Kilden må analyseres på nytt før området kan vurderes.",
+        AreaEvidence.NotEnoughEvidence => "Kilden viser ikke nok til å vurdere området ennå.",
+        _ => "Grunnlaget for området kunne ikke leses.",
     };
 
     public static string ConfigurationLabel(AreaConfiguration c) => c switch
     {
-        AreaConfiguration.Configured => "Configured",
-        AreaConfiguration.NeedsConfiguration => "Configuration needed",
+        AreaConfiguration.Configured => "Satt opp",
+        AreaConfiguration.NeedsConfiguration => "Må settes opp",
         AreaConfiguration.NotApplicable => "—",
-        _ => "Not read",
+        _ => "Ikke lest",
     };
 
     public static string RuntimeLabel(AreaFacts f) => f.Latest is { } r
-        ? r.Stale is null ? r.Verdict : $"{r.Verdict} · may be out of date"
-        : "Not run";
+        ? r.Stale is null ? r.Verdict : $"{r.Verdict} · kan være utdatert"
+        : "Ikke kjørt";
 
     /// <summary>Tone word for CSS (neutral states never use the failure colour).</summary>
     public static string Tone(AreaEvidence e) => e switch

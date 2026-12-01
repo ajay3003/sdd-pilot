@@ -5,6 +5,7 @@ using BirkNext.PerformanceTests;
 using BirkNext.Integrations;
 using BirkNext.TechnicalHistory;
 using BirkNext.Technology;
+using BirkNext.TestPlanning;
 using BirkNext.Web.Models;
 using Microsoft.JSInterop;
 using TT = BirkNext.Web.Services.TechnicalTestingPresentation;
@@ -49,9 +50,9 @@ public sealed class TechnicalTestingWorkspace(IServiceProvider services)
         ReviewApplicability? For(TechnicalArea a) => reviews?.GetValueOrDefault(TT.ReviewId(a));
 
         var targetGaps = new List<string>();
-        if (resolution.State == ProjectEnvironmentResolution.State.OtherProject) targetGaps.Add($"Target Environment {activeName} belongs to another project. Switch to an environment bound to this project in Target Environments.");
-        else if (profile is null) targetGaps.Add("No Target Environment is active.");
-        else if (string.IsNullOrWhiteSpace(profile.TargetUrl)) targetGaps.Add($"Target Environment {profile.Name} has no target URL.");
+        if (resolution.State == ProjectEnvironmentResolution.State.OtherProject) targetGaps.Add($"Testmiljøet {activeName} tilhører et annet prosjekt. Bytt til et testmiljø som er knyttet til dette prosjektet i Target Environments.");
+        else if (profile is null) targetGaps.Add("Ingen testmiljø er aktivt.");
+        else if (string.IsNullOrWhiteSpace(profile.TargetUrl)) targetGaps.Add($"Testmiljøet {profile.Name} har ingen mål-URL.");
 
         var areas = new List<AreaFacts>
         {
@@ -61,11 +62,33 @@ public sealed class TechnicalTestingWorkspace(IServiceProvider services)
             await PerformanceAsync(profile, For(TechnicalArea.Performance), targetGaps, snapshotId, ct),
             // Critical E2E is not a Technical Testing area (product decision 2026-11-30); its module is read on its own pages only.
         };
+        if (await FoundAsync(key, ct) is { } found)
+            areas = [.. areas.Select(a => a with { Found = [.. TT.DiscoveredWork(a.Area).Select(w => new FoundWork(w.Key, w.Label, found.GetValueOrDefault(w.Key)))] })];
         int? assets = null;
         if (Get<ITestDataApiService>() is { } testData)
             try { var (catalog, _) = await testData.CatalogAsync(ct); assets = catalog?.Assets.Count; } catch (Exception e) when (e is not OperationCanceledException) { }
         return new(new(key, name, profile?.Name, profile?.TargetUrl, basis, areas, applicabilityError, notice,
             resolution.State == ProjectEnvironmentResolution.State.OtherProject), snapshotId, profile?.Id, assets);
+    }
+
+    /// <summary>2026-12-01: Teknisk testoversikt's discovery figures for the project — the complete technical population, the same scope, decisions
+    /// and rules as the list each figure opens (TechnicalWorkList), so a card's number is that list's length. Null when not readable.</summary>
+    private async Task<IReadOnlyDictionary<string, int>?> FoundAsync(string project, CancellationToken ct)
+    {
+        if (Get<ITestPlanSuggestionsApiService>() is not { } api) return null;
+        try
+        {
+            var (snapshot, _) = ManualTestingWorkspace.ResolveSnapshot(services);
+            var (last, _) = await api.TechnicalDiscoveryAsync(project, snapshot, ct);
+            if (last is null && snapshot is not null) (last, _) = await api.TechnicalDiscoveryAsync(project, null, ct);
+            if (last?.ProjectKey != project) return null;
+            var (overview, _) = await api.OverviewAsync(project, ct);
+            var ov = overview?.ProjectKey == project ? overview : new ManualTestingOverview { ProjectKey = project };
+            var scope = (await TestScopeReader.ReadAsync(services)).Scope;
+            var board = TechnicalTestingDashboard.Build(last.Candidates, [], TechnicalTestingDashboard.Decisions(ov.MethodDecisions), scope, ov.Specifications.Select(x => x.Path));
+            return board.Discovered.ToDictionary(f => f.Key, f => f.Value, StringComparer.Ordinal);
+        }
+        catch (Exception e) when (e is not OperationCanceledException) { return null; }
     }
 
     private async Task<(string? Key, string? Name)> ProjectAsync()
@@ -86,10 +109,10 @@ public sealed class TechnicalTestingWorkspace(IServiceProvider services)
     /// </summary>
     private async Task<(IReadOnlyDictionary<string, ReviewApplicability>? Reviews, string? Error)> ApplicabilityAsync(FrontendAnalysisProfile? profile, Guid? snapshotId, CancellationToken ct)
     {
-        if (Get<ITechnologyCoverageApiService>() is not { } api) return (null, "Technology coverage is not available in this host.");
+        if (Get<ITechnologyCoverageApiService>() is not { } api) return (null, "Teknologidekning er ikke tilgjengelig her.");
         ProjectTechnologyCoverage? coverage = null;
         try { if (snapshotId is { } s) coverage = await api.GetAsync(profile?.Id ?? "", s, ct); }
-        catch (Exception e) when (e is not OperationCanceledException) { return (null, "Technology coverage could not be read, so which areas apply is not known."); }
+        catch (Exception e) when (e is not OperationCanceledException) { return (null, "Teknologidekningen kunne ikke leses, så det er ukjent hvilke områder som gjelder."); }
         IReadOnlySet<WorkspaceArtifactType> present = new HashSet<WorkspaceArtifactType>();
         if (Get<ICurrentWorkspaceProjection>() is { } projection)
             try { present = await projection.GetRolePresenceAsync(); } catch (InvalidOperationException) { }
@@ -116,27 +139,27 @@ public sealed class TechnicalTestingWorkspace(IServiceProvider services)
         {
             TechnicalReviewKinds.FrontendQuality => r.Outcome switch
             {
-                nameof(FrontendQualityReleaseDisposition.Blocked) => (AreaRuntime.Failed, "Blocking issues found"),
-                nameof(FrontendQualityReleaseDisposition.ReviewRequired) => (AreaRuntime.ReviewRequired, "Review required"),
-                nameof(FrontendQualityReleaseDisposition.NoAutomatedBlockDetected) => (AreaRuntime.Passed, "No blocking issue detected"),
-                _ => (AreaRuntime.Incomplete, "Incomplete"),
+                nameof(FrontendQualityReleaseDisposition.Blocked) => (AreaRuntime.Failed, "Blokkerende funn"),
+                nameof(FrontendQualityReleaseDisposition.ReviewRequired) => (AreaRuntime.ReviewRequired, "Må vurderes"),
+                nameof(FrontendQualityReleaseDisposition.NoAutomatedBlockDetected) => (AreaRuntime.Passed, "Ingen blokkerende funn"),
+                _ => (AreaRuntime.Incomplete, "Ufullstendig"),
             },
             TechnicalReviewKinds.SafeFuzzing => r.Outcome switch
             {
-                "Full" when r.Problems == 0 => (AreaRuntime.Passed, "No fuzzing finding"),
-                "Full" or "Partial" when r.Problems > 0 => (AreaRuntime.ReviewRequired, $"{r.Problems} fuzzing finding(s)"),
-                _ => (AreaRuntime.Incomplete, r.Outcome == "Partial" ? "Partially executed" : "Not completed"),
+                "Full" when r.Problems == 0 => (AreaRuntime.Passed, "Ingen funn fra fuzzing"),
+                "Full" or "Partial" when r.Problems > 0 => (AreaRuntime.ReviewRequired, $"{r.Problems} funn fra fuzzing"),
+                _ => (AreaRuntime.Incomplete, r.Outcome == "Partial" ? "Delvis kjørt" : "Ikke fullført"),
             },
             _ => r.Outcome switch
             {
-                "Not run" => (AreaRuntime.Incomplete, "Not run"),
-                _ when r.Problems > 0 => (AreaRuntime.Failed, $"{r.Problems} unexpected access result(s)"),
-                _ => (AreaRuntime.Passed, "Access as expected"),
+                "Not run" => (AreaRuntime.Incomplete, "Ikke kjørt"),
+                _ when r.Problems > 0 => (AreaRuntime.Failed, $"{r.Problems} uventede tilgangsresultater"),
+                _ => (AreaRuntime.Passed, "Tilgang som forventet"),
             },
         };
         var href = r.Kind == TechnicalReviewKinds.FrontendQuality ? $"frontend-quality-review?storedRun={r.Id:D}" : "api-quality-review";
         return new(state, verdict, r.GeneratedAt, environment ?? r.EnvironmentName, null, TechnicalReviewKinds.Label(r.Kind), href,
-            Detail: r.Kind == TechnicalReviewKinds.FrontendQuality ? $"{r.Summary} · stored on the server" : $"{r.Summary} · stored on the server; the report opens from the API review's security panel history");
+            Detail: r.Kind == TechnicalReviewKinds.FrontendQuality ? $"{r.Summary} · lagret på serveren" : $"{r.Summary} · lagret på serveren; rapporten åpnes fra sikkerhetshistorikken i API Quality Review");
     }
 
     // Frontend Quality Review: runs stored on the server for this project first (each opens its own report); the browser copy is the fallback.
@@ -155,14 +178,14 @@ public sealed class TechnicalTestingWorkspace(IServiceProvider services)
                     await history.LoadAsync(profile.Id);
                     runs.AddRange(history.For(profile.Id).Select(r => Frontend(r, profile)));
                 }
-                catch (Exception e) when (e is not OperationCanceledException) { error = "Previous Frontend Quality Review runs could not be read."; }
+                catch (Exception e) when (e is not OperationCanceledException) { error = "Tidligere kjøringer i Frontend Quality Review kunne ikke leses."; }
             if (Get<IEndpointDiscoveryService>() is { } discovery && Get<IJSRuntime>() is { } js)
                 try
                 {
                     await discovery.LoadAsync(js);
                     var snapshot = discovery.GetSnapshot(profile.Id);
                     if (snapshot.Pages.Count > 0)
-                        facts.Add(new($"{snapshot.Pages.Count} page{(snapshot.Pages.Count == 1 ? "" : "s")} discovered in the browser (last {snapshot.UpdatedAt.ToLocalTime():yyyy-MM-dd HH:mm})",
+                        facts.Add(new($"{snapshot.Pages.Count} side{(snapshot.Pages.Count == 1 ? "" : "r")} funnet i nettleseren (sist {snapshot.UpdatedAt.ToLocalTime():yyyy-MM-dd HH:mm})",
                             TT.TargetEnvironmentsRoute + "&tab=browser"));
                 }
                 catch (Exception e) when (e is not OperationCanceledException) { }
@@ -174,14 +197,14 @@ public sealed class TechnicalTestingWorkspace(IServiceProvider services)
     {
         var (state, verdict) = r.Disposition switch
         {
-            FrontendQualityReleaseDisposition.Blocked => (AreaRuntime.Failed, "Blocking issues found"),
-            FrontendQualityReleaseDisposition.ReviewRequired => (AreaRuntime.ReviewRequired, "Review required"),
+            FrontendQualityReleaseDisposition.Blocked => (AreaRuntime.Failed, "Blokkerende funn"),
+            FrontendQualityReleaseDisposition.ReviewRequired => (AreaRuntime.ReviewRequired, "Må vurderes"),
             FrontendQualityReleaseDisposition.NoAutomatedBlockDetected => r.RequiredAssessed < r.RequiredTotal
-                ? (AreaRuntime.Incomplete, "Incomplete") : (AreaRuntime.Passed, "No blocking issue detected"),
-            _ => (AreaRuntime.Incomplete, "Incomplete"),
+                ? (AreaRuntime.Incomplete, "Ufullstendig") : (AreaRuntime.Passed, "Ingen blokkerende funn"),
+            _ => (AreaRuntime.Incomplete, "Ufullstendig"),
         };
         return new(state, verdict, r.CompletedAt, profile.Name, null, "Frontend Quality Review", "frontend-quality-review?tab=History",
-            Detail: $"{r.RequiredAssessed} of {r.RequiredTotal} required checks assessed · {r.IssueCount} issue{(r.IssueCount == 1 ? "" : "s")}");
+            Detail: $"{r.RequiredAssessed} av {r.RequiredTotal} påkrevde kontroller vurdert · {r.IssueCount} funn");
     }
 
     // API Quality Review: runtime results per Target Environment in this browser; contracts (static) in the backend contract store.
@@ -201,9 +224,9 @@ public sealed class TechnicalTestingWorkspace(IServiceProvider services)
             {
                 await history.LoadAsync(js);
                 // API Quality Review keeps the full report of the latest run only: older runs are summaries and must not open the latest report as if it were theirs.
-                runs.AddRange(history.For(profile.Id).Runs.OrderByDescending(r => r.GeneratedAt).Select((r, i) => i == 0 ? Api(r) : Api(r) with { Href = "", Detail = Api(r).Detail + " · summary only; the full report is kept for the latest run" }));
+                runs.AddRange(history.For(profile.Id).Runs.OrderByDescending(r => r.GeneratedAt).Select((r, i) => i == 0 ? Api(r) : Api(r) with { Href = "", Detail = Api(r).Detail + " · bare et sammendrag; den fullstendige rapporten lagres bare for siste kjøring" }));
             }
-            catch (Exception e) when (e is not OperationCanceledException) { error = "Previous API Quality Review runs could not be read."; }
+            catch (Exception e) when (e is not OperationCanceledException) { error = "Tidligere kjøringer i API Quality Review kunne ikke leses."; }
         // Safe fuzzing and authorization checks stored on the server (previously browser-only).
         if (profile is not null)
             foreach (var kind in new[] { TechnicalReviewKinds.SafeFuzzing, TechnicalReviewKinds.Authorization })
@@ -215,12 +238,12 @@ public sealed class TechnicalTestingWorkspace(IServiceProvider services)
                 var (projects, contractError) = await contracts.ProjectsAsync(ct);
                 // Contracts belong to a repository identity; this project's is the one whose latest analysed snapshot is the project's snapshot.
                 // A project with no contracts in its source has no contract evidence to show ("0 contracts" is not evidence).
-                if (snapshotId is { } s && projects?.FirstOrDefault(p => p.LatestSnapshotId == s) is { Contracts: > 0 } project)
-                    facts.Add(new($"{project.Contracts} contract{(project.Contracts == 1 ? "" : "s")} from the analysed source (not runtime validation)",
+                if (snapshotId is { } s && projects?.FirstOrDefault(p => p.LatestSnapshotId == s || p.SnapshotIds?.Contains(s) == true) is { Contracts: > 0 } project)
+                    facts.Add(new($"{project.Contracts} kontrakt{(project.Contracts == 1 ? "" : "er")} fra den analyserte kilden (ikke kjøretidsvalidering)",
                         $"api-quality-review/contracts?project={Uri.EscapeDataString(project.Key)}"));
-                else if (contractError is not null) error ??= "Contracts could not be read.";
+                else if (contractError is not null) error ??= "Kontraktene kunne ikke leses.";
             }
-            catch (Exception e) when (e is not OperationCanceledException) { error ??= "Contracts could not be read."; }
+            catch (Exception e) when (e is not OperationCanceledException) { error ??= "Kontraktene kunne ikke leses."; }
         return new(TechnicalArea.Api, a, facts, targetGaps, runs, error);
     }
 
@@ -228,14 +251,14 @@ public sealed class TechnicalTestingWorkspace(IServiceProvider services)
     {
         var (state, verdict) = r switch
         {
-            { Targets: 0 } or { Completed: 0, Blocked: > 0 } => (AreaRuntime.Blocked, "Blocked"),
-            { High: > 0 } => (AreaRuntime.Failed, $"{r.High} high-severity finding{(r.High == 1 ? "" : "s")}"),
-            _ when r.Completed < r.Targets => (AreaRuntime.Incomplete, "Incomplete"),
-            { Medium: > 0 } => (AreaRuntime.ReviewRequired, $"{r.Medium} medium finding{(r.Medium == 1 ? "" : "s")}"),
-            _ => (AreaRuntime.Passed, "No high or medium finding"),
+            { Targets: 0 } or { Completed: 0, Blocked: > 0 } => (AreaRuntime.Blocked, "Blokkert"),
+            { High: > 0 } => (AreaRuntime.Failed, $"{r.High} funn med høy alvorlighet"),
+            _ when r.Completed < r.Targets => (AreaRuntime.Incomplete, "Ufullstendig"),
+            { Medium: > 0 } => (AreaRuntime.ReviewRequired, $"{r.Medium} funn med middels alvorlighet"),
+            _ => (AreaRuntime.Passed, "Ingen funn med høy eller middels alvorlighet"),
         };
         return new(state, verdict, r.GeneratedAt, r.EnvironmentName, null, "API Quality Review", "api-quality-review?tab=Findings",
-            Detail: $"{r.Completed} of {r.Targets} targets completed" + (r.Blocked > 0 ? $" · {r.Blocked} blocked" : ""));
+            Detail: $"{r.Completed} av {r.Targets} mål fullført" + (r.Blocked > 0 ? $" · {r.Blocked} blokkert" : ""));
     }
 
     // Integrations: declared journeys (static, per project) and Integration Quality Review runs (backend, per Target Environment).
@@ -248,28 +271,28 @@ public sealed class TechnicalTestingWorkspace(IServiceProvider services)
             try
             {
                 var (list, journeyError) = await journeys.ListAsync(projectKey, ct);
-                if (list is { Count: > 0 }) facts.Add(new($"{list.Count} declared integration journey{(list.Count == 1 ? "" : "s")}", "integration-journeys"));
-                else if (journeyError is not null) error = "Declared journeys could not be read.";
+                if (list is { Count: > 0 }) facts.Add(new($"{list.Count} deklarert{(list.Count == 1 ? "" : "e")} integrasjonsreise{(list.Count == 1 ? "" : "r")}", "integration-journeys"));
+                else if (journeyError is not null) error = "Deklarerte integrasjonsreiser kunne ikke leses.";
             }
-            catch (Exception e) when (e is not OperationCanceledException) { error = "Declared journeys could not be read."; }
+            catch (Exception e) when (e is not OperationCanceledException) { error = "Deklarerte integrasjonsreiser kunne ikke leses."; }
         if (profile is not null && Get<IIntegrationCatalogApiService>() is { } iqr)
             try { runs.AddRange((await iqr.HistoryAsync(profile.Id, ct)).OrderByDescending(r => r.CompletedAt).Select(r => Integration(r, profile.Name))); }
-            catch (Exception e) when (e is not OperationCanceledException) { error ??= "Integration Quality Review runs could not be read."; }
-        return new(TechnicalArea.Integration, a, facts, profile is null ? ["No Target Environment is active."] : [], runs, error);
+            catch (Exception e) when (e is not OperationCanceledException) { error ??= "Kjøringer i Integration Quality Review kunne ikke leses."; }
+        return new(TechnicalArea.Integration, a, facts, profile is null ? ["Ingen testmiljø er aktivt."] : [], runs, error);
     }
 
     public static RuntimeResult Integration(IntegrationReviewRunSummary r, string? environment)
     {
         var (state, verdict) = r.Outcome switch
         {
-            IntegrationReviewOutcome.Completed when r.Findings > 0 => (AreaRuntime.ReviewRequired, $"{r.Findings} finding{(r.Findings == 1 ? "" : "s")}"),
-            IntegrationReviewOutcome.Completed => (AreaRuntime.Passed, "Completed without findings"),
-            IntegrationReviewOutcome.CompletedWithLimitations => (AreaRuntime.Incomplete, "Completed with limitations"),
-            IntegrationReviewOutcome.ManualReviewRequired => (AreaRuntime.ReviewRequired, "Manual review required"),
-            _ => (AreaRuntime.Incomplete, "Nothing assessed"),
+            IntegrationReviewOutcome.Completed when r.Findings > 0 => (AreaRuntime.ReviewRequired, $"{r.Findings} funn"),
+            IntegrationReviewOutcome.Completed => (AreaRuntime.Passed, "Fullført uten funn"),
+            IntegrationReviewOutcome.CompletedWithLimitations => (AreaRuntime.Incomplete, "Fullført med begrensninger"),
+            IntegrationReviewOutcome.ManualReviewRequired => (AreaRuntime.ReviewRequired, "Manuell vurdering kreves"),
+            _ => (AreaRuntime.Incomplete, "Ingenting vurdert"),
         };
         return new(state, verdict, r.CompletedAt, environment, null, "Integration Quality Review", $"integration-quality-review?view=review",
-            Detail: $"{r.Topics} topic{(r.Topics == 1 ? "" : "s")} · {r.Findings} finding{(r.Findings == 1 ? "" : "s")}");
+            Detail: $"{r.Topics} tema · {r.Findings} funn");
     }
 
     // Performance: runs stored in the backend per Target Environment (no provider probe: the overview endpoint is not used here).
@@ -279,7 +302,7 @@ public sealed class TechnicalTestingWorkspace(IServiceProvider services)
         string? error = null;
         if (profile is not null && Get<IPerformanceTestApiService>() is { } api)
             try { runs.AddRange((await api.RunsAsync(profile.Id, null, ct)).OrderByDescending(r => r.FinishedAt ?? r.StartedAt ?? r.CreatedAt).Select(r => Performance(r, profile.Name, snapshotId))); }
-            catch (Exception e) when (e is not OperationCanceledException) { error = "Performance runs could not be read."; }
+            catch (Exception e) when (e is not OperationCanceledException) { error = "Ytelseskjøringene kunne ikke leses."; }
         return new(TechnicalArea.Performance, a, FromApplicability(a), targetGaps, runs, error);
     }
 
@@ -289,17 +312,17 @@ public sealed class TechnicalTestingWorkspace(IServiceProvider services)
         {
             PerformanceRunState.Completed => r.Verdict switch
             {
-                PerformanceQualityVerdict.Pass => (AreaRuntime.Passed, "Targets met"),
-                PerformanceQualityVerdict.Warning => (AreaRuntime.ReviewRequired, "Warning"),
-                PerformanceQualityVerdict.Fail => (AreaRuntime.Failed, "Targets not met"),
-                _ => (AreaRuntime.Incomplete, "Not assessed against targets"),
+                PerformanceQualityVerdict.Pass => (AreaRuntime.Passed, "Målene er nådd"),
+                PerformanceQualityVerdict.Warning => (AreaRuntime.ReviewRequired, "Advarsel"),
+                PerformanceQualityVerdict.Fail => (AreaRuntime.Failed, "Målene er ikke nådd"),
+                _ => (AreaRuntime.Incomplete, "Ikke vurdert mot mål"),
             },
-            PerformanceRunState.Blocked => (AreaRuntime.Blocked, "Blocked"),
-            PerformanceRunState.ExecutionFailed or PerformanceRunState.TimedOut => (AreaRuntime.Incomplete, "Did not complete"),
-            PerformanceRunState.Cancelled or PerformanceRunState.Cancelling => (AreaRuntime.Incomplete, "Cancelled"),
-            _ => (AreaRuntime.Running, "Running"),
+            PerformanceRunState.Blocked => (AreaRuntime.Blocked, "Blokkert"),
+            PerformanceRunState.ExecutionFailed or PerformanceRunState.TimedOut => (AreaRuntime.Incomplete, "Ble ikke fullført"),
+            PerformanceRunState.Cancelled or PerformanceRunState.Cancelling => (AreaRuntime.Incomplete, "Avbrutt"),
+            _ => (AreaRuntime.Running, "Kjører"),
         };
-        var stale = r.SourceSnapshotId is { } ran && currentSnapshot is { } now && ran != now ? "Ran against an earlier source snapshot than the project's current one." : null;
+        var stale = r.SourceSnapshotId is { } ran && currentSnapshot is { } now && ran != now ? "Kjørt mot en eldre kildeversjon enn prosjektets gjeldende." : null;
         return new(state, verdict, r.FinishedAt ?? r.StartedAt ?? r.CreatedAt, environment ?? r.EnvironmentType, r.VersionLabel, "Performance Test Review", "performance-test-review",
             stale, r.DefinitionSnapshot?.Name is { Length: > 0 } scenario ? $"Scenario: {scenario}" : null);
     }
@@ -311,7 +334,7 @@ public sealed class TechnicalTestingWorkspace(IServiceProvider services)
         var gaps = new List<string>();
         var runs = new List<RuntimeResult>();
         string? error = null;
-        if (profile is null) gaps.Add("No Target Environment is active.");
+        if (profile is null) gaps.Add("Ingen testmiljø er aktivt.");
         else if (Get<ICriticalE2EApiService>() is { } api)
             try
             {
@@ -335,8 +358,8 @@ public sealed class TechnicalTestingWorkspace(IServiceProvider services)
                 {
                     CriticalE2EStatus.Passed => (AreaRuntime.Passed, "Passed"),
                     CriticalE2EStatus.Failed => (AreaRuntime.Failed, "Failed"),
-                    CriticalE2EStatus.Blocked => (AreaRuntime.Blocked, "Blocked"),
-                    CriticalE2EStatus.Running => (AreaRuntime.Running, "Running"),
+                    CriticalE2EStatus.Blocked => (AreaRuntime.Blocked, "Blokkert"),
+                    CriticalE2EStatus.Running => (AreaRuntime.Running, "Kjører"),
                     _ => (AreaRuntime.Incomplete, f.LastResultLabel ?? "Not proven"),
                 };
                 return new RuntimeResult(state, verdict, f.LastRunAt!.Value, environment, null, "Critical E2E", "critical-e2e-regression",

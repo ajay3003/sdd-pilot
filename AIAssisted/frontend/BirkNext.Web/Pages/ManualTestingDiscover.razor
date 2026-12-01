@@ -111,7 +111,7 @@
             var (railStories, hiddenStories) = (view.Rail, view.HiddenStories);
             var allView = view.All;
             var scope = view.Scope;
-            <div class="mtw @(_threeColumns ? "is-three" : null)" data-testid="mtd-workspace" data-layout="@(_threeColumns ? "three" : "two")">
+            <div class="mtw @(_threeColumns ? "is-three" : null) @(_threeColumns && _drawerOpen ? "has-detail" : null)" data-testid="mtd-workspace" data-layout="@(_threeColumns ? "three" : "two")" data-detail="@(_drawerOpen ? "open" : "closed")">
                 @* 1. User stories: a grouping and business context, never a compulsory step («Alle scenarioer» is always one click away). *@
                 <nav class="mtw-stories" aria-label="Brukerhistorier" data-testid="mtd-stories">
                     <span class="mtw-h">Brukerhistorier</span>
@@ -142,7 +142,7 @@
                     <ul class="mtw-story-list">
                         <li><button type="button" class="mtw-story is-all @(_filter.Story is null ? "is-current" : null)" aria-pressed="@(_filter.Story is null ? "true" : "false")"
                                     @onclick="() => { _showAll = true; SelectAllScenarios(); }" data-testid="mtd-story" data-story="">
-                            <span class="mtw-story-title">Alle scenarioer</span><span class="mtw-story-meta" data-testid="mtd-story-all-count">@(showTechnical ? $"{Full(c => c.Population, _items.Count)} scenarioer" : $"{Full(c => c.AllShown, allView.Shown.Count)} for manuell testing")@(Full(c => c.AllHiddenTechnical, allView.HiddenTechnical) is var allHidden && allHidden > 0 ? $" · {allHidden} tekniske skjult" : "") · søk på tvers av alt</span></button></li>
+                            <span class="mtw-story-title">Alle scenarioer</span><span class="mtw-story-meta" data-testid="mtd-story-all-count">@AllCardCount(showTechnical, allView.Shown.Count)@(Full(c => c.AllHiddenTechnical, allView.HiddenTechnical) is var allHidden && allHidden > 0 ? $" · {allHidden} tekniske skjult" : "") · søk på tvers av alt</span></button></li>
                         @if (_groupMode is G.Mode.Functional or G.Mode.Business && _groupInputs.Count > 0 && _groupError is null)
                         {
                             var tree = G.Tree(_groupMode, _profiles, _groupDoc, _sections);
@@ -596,7 +596,8 @@
                                 <option value="">Alle statuser</option>
                                 @foreach (var (key, label) in S.Statuses) { <option value="@key" selected="@(_filter.Status == key)">@label</option> }
                             </select>
-                            @{ var advanced = S.AdvancedFilterCount(_filter with { Story = null }); }
+                            @* 2026-12-01: «Flere filtre» counts only the filters behind it — priority and status are the dropdowns on this row, never counted twice. *@
+                            @{ var advanced = S.AdvancedFilterCount(_filter with { Story = null, Priority = null, Status = null }) + (_filter.Area is not null ? 1 : 0); }
                             <button type="button" class="msb-more-filters @(advanced > 0 ? "is-active" : null)" aria-expanded="@(_moreFilters ? "true" : "false")" aria-controls="mtd-more-filters"
                                     @onclick="() => _moreFilters = !_moreFilters" data-testid="mtd-more-filters"><span>Flere filtre</span>@if (advanced > 0) { <span class="msb-queue-n" data-testid="mtd-active-filters">@advanced</span> }</button>
                             @KindViewSwitch()
@@ -703,7 +704,7 @@
                                             @foreach (var c in _beyondItems)
                                             {
                                                 var cand = c;
-                                                <li class="msb-row" data-testid="mtd-beyond-row" data-id="@cand.CandidateId" @onclick="() => OpenBeyond(cand)">
+                                                <li class="msb-row" data-testid="mtd-beyond-row" data-id="@cand.CandidateId" @onclick="() => OpenBeyond(cand, details: false)">
                                                     <span class="msb-row-main"><span class="msb-row-title">@cand.Title</span>
                                                         <span class="msb-row-meta">@cand.Area@(cand.Story is { } bs ? $" · {bs.StoryId}" : "") · @cand.SourceCategory</span></span>
                                                     <button type="button" class="btn btn-outline-secondary btn-sm" @onclick:stopPropagation="true" @onclick="() => OpenBeyond(cand)" data-testid="mtd-beyond-open">Vis detaljer</button>
@@ -719,9 +720,18 @@
                             }
                             @if (_ws?.Discovery?.NotKept is > 0 and var notKept)
                             {
-                                @* An incomplete population is said where the scenarios are listed (2026-11-26), with the way to the rest. *@
-                                <p class="mt-alert msb-small" role="status" data-testid="mtd-not-kept" data-counts="@(_full is null ? "partial" : "complete")">Ikke alle scenarioer er lastet inn: @notKept scenario@(notKept == 1 ? "" : "er") utover de første @(_ws.Discovery.Candidates.Count) vises ikke i listen (kildescenarioer først). Søk finner dem i hele utvalget.
-                                    @(_full is not null ? " Tallene gjelder hele utvalget." : _fullError is { } fe ? $" Tallene gjelder bare de innlastede scenarioene ({fe})." : " Tallene for hele utvalget hentes …")</p>
+                                @* An incomplete population is said where the scenarios are listed (2026-11-26), with the way to the rest.
+                                   2026-12-01: said quietly — the safety window is no error. When nothing outside the list matches the current filters the
+                                   tester misses nothing, so nothing is shown (the note stays for assistive technology); when something does, one muted line
+                                   says how many and where they are (the «Treff blant scenarioene som ikke er lastet inn» section). Only figures that could
+                                   not be computed for the whole selection are an alert. *@
+                                var loaded = _ws.Discovery.Candidates.Count;
+                                var countsText = _full is not null ? "" : _fullError is { } fe ? $" Tallene gjelder bare de innlastede scenarioene ({fe})." : " Tallene for hele utvalget hentes …";
+                                var nothingMissing = _beyond is { Total: 0 } && _full is not null;
+                                <p class="@(nothingMissing ? "visually-hidden" : _fullError is not null ? "mt-alert msb-small" : "mt-muted msb-small mtd-not-kept")" role="status" data-testid="mtd-not-kept"
+                                   data-counts="@(_full is null ? "partial" : "complete")" data-missing="@(nothingMissing ? "none" : "some")">@(nothingMissing
+                                    ? $"Alle scenarioer som passer filtrene, vises (listen holder de første {loaded} av {loaded + notKept})."
+                                    : $"Listen viser de første {loaded} av {loaded + notKept} scenarioer. De {notKept} andre finnes med søk og filtre.")@countsText</p>
                             }
                             @if (shown.Count == 0)
                             {
@@ -766,15 +776,12 @@
                    another scenario while it is open updates it; Escape or «Lukk» closes it and keeps the selection.
                    Three columns (2026-11-27, page at least ThreeColumnsMinPx wide): user stories | scenarios | the open scenario, always shown and
                    following the selection (a row click), no overlay and nothing to close. *@
-                <aside id="mtd-drawer" class="msb-detail mtw-detail mtw-drawer @(_drawerOpen ? "is-open" : null) @(_threeColumns ? "is-docked" : null)" hidden="@(!_drawerOpen && !_threeColumns)"
+                <aside id="mtd-drawer" class="msb-detail mtw-detail mtw-drawer @(_drawerOpen ? "is-open" : null) @(_threeColumns ? "is-docked" : null)" hidden="@(!_drawerOpen)"
                        role="@(_threeColumns ? "region" : "dialog")" aria-modal="@(_threeColumns ? null : "false")"
-                       aria-label="Scenariodetaljer" data-testid="mtd-detail" data-open="@(_drawerOpen || _threeColumns ? "true" : "false")" @onkeydown="DrawerKey" tabindex="-1" @ref="_drawer">
+                       aria-label="Scenariodetaljer" data-testid="mtd-detail" data-open="@(_drawerOpen ? "true" : "false")" @onkeydown="DrawerKey" tabindex="-1" @ref="_drawer">
                     <div class="mtw-drawer-head">
                         <span class="mtw-drawer-title">Scenariodetaljer</span>
-                        @if (!_threeColumns)
-                        {
-                            <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="CloseDetailsAsync" data-testid="mtd-drawer-close" aria-label="Lukk detaljer">Lukk</button>
-                        }
+                        <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="CloseDetailsAsync" data-testid="mtd-drawer-close" aria-label="Lukk detaljer">Lukk</button>
                     </div>
                     @if (active is null)
                     {
@@ -1593,6 +1600,19 @@
     private string RequestKey(object request) => System.Text.Json.JsonSerializer.Serialize(request) + "|" + WorkRevision;
 
     /// <summary>A figure over the complete population when the server gave one, otherwise the page's own.</summary>
+    /// <summary>
+    /// The «Alle scenarioer» card (2026-12-01): the scenarios the current filters and a Testoversikt selection leave — the same number as the
+    /// «Alle scenarioer» queue in the middle — and, when they narrow it, out of how many («25 av 2019 scenarioer»). Before, in the «Alle» kind view
+    /// it showed the whole population (2019) next to a filtered queue (25).
+    /// </summary>
+    private string AllCardCount(bool showTechnical, int localShown)
+    {
+        var shown = Full(c => c.AllShown, localShown);
+        var total = showTechnical ? Full(c => c.Population, _items.Count) : Full(c => c.ViewManual, _items.Count(i => i.Relevance != S.Relevance.Technical));
+        var of = shown < total ? $" av {total}" : "";
+        return showTechnical ? $"{shown}{of} scenarioer" : $"{shown}{of} for manuell testing";
+    }
+
     private int Full(Func<S.Counts, int> pick, int local) => _full is { } f ? pick(f.Counts) : local;
     private int StoryFull(string key, Func<S.StoryCount, int> pick, int local) => _full is { } f ? f.Counts.Stories.TryGetValue(key, out var s) ? pick(s) : 0 : local;
 
@@ -1809,15 +1829,16 @@
     /// scenario's own properties searched beyond the window and the other filters were named as «not applied».</summary>
     private static bool SearchesBeyond(S.Filter f) => true;
 
-    /// <summary>Opens a server match: it joins the page's scenarios (classified like the others) and its detail opens.</summary>
-    private void OpenBeyond(DiscoveredScenario candidate)
+    /// <summary>A server match joins the page's scenarios (classified like the others) and is selected; its details open from «Vis detaljer».</summary>
+    private void OpenBeyond(DiscoveredScenario candidate, bool details = true)
     {
         if (_items.All(i => i.Id != candidate.CandidateId))
         {
             _items = [.. _items, .. S.Items([candidate], new Dictionary<string, S.Prepared>())];
             Recompute();
         }
-        _ = OpenDetails(candidate.CandidateId);
+        if (details) _ = OpenDetails(candidate.CandidateId);
+        else Open(candidate.CandidateId);
     }
 
     private void Recompute()
@@ -2382,20 +2403,21 @@
         try { await Task.Yield(); await _drawer.FocusAsync(); } catch (Exception e) when (e is InvalidOperationException or JSException or TaskCanceledException) { }
     }
 
-    /// <summary>V12 (2026-11-27, MT-1): the whole row opens the scenario. With three columns the detail column already shows it; below that width
-    /// the detail panel opens (before, a click only highlighted the row and the details needed «Vis detaljer»).</summary>
-    /// Synchronous and without moving focus: the list keeps the keyboard focus (arrows, Enter, Space); «Vis detaljer» moves focus into the panel.
+    /// <summary>
+    /// A row click selects the scenario (2026-12-01, product decision: «Scenariodetaljer» opens ONLY from «Vis detaljer», at every width — before,
+    /// a row click opened it, and on a wide page it was a permanent column that crowded and covered the scenario list). While the details are
+    /// open they follow the selection. Synchronous and without moving focus: the list keeps the keyboard focus (arrows, Space).
+    /// </summary>
     private Task OpenRowAsync(string id)
     {
         Open(id);
-        if (!_threeColumns) _drawerOpen = true;
         return Task.CompletedTask;
     }
 
     /// <summary>Closing the detail panel returns focus to the scenario's row (V12, MT-13).</summary>
     private Task CloseDetailsAsync() { _drawerOpen = false; _returnFocusTo = _active; return Task.CompletedTask; }
 
-    private Task DrawerKey(KeyboardEventArgs e) { if (e.Key == "Escape" && !_threeColumns) { _drawerOpen = false; _returnFocusTo = _active; } return Task.CompletedTask; }
+    private Task DrawerKey(KeyboardEventArgs e) { if (e.Key == "Escape") { _drawerOpen = false; _returnFocusTo = _active; } return Task.CompletedTask; }
 
     private string? _returnFocusTo;
 
@@ -2477,12 +2499,12 @@
     private const string GroupingPreferenceKey = "birknext.manualTesting.scenarioGrouping";
     private const int GroupRows = 50;
 
-    /// <summary>V9 (2026-11-26): the active filters as removable chips (label, how to clear it) — the search text and the story have their own controls.</summary>
+    /// <summary>V9 (2026-11-26): the active filters as removable chips (label, how to clear it) — the search text and the story have their own controls.
+    /// 2026-12-01: only the filters set under «Flere filtre»; priority and status show in their own dropdowns on the main row (a «Prioritet P1» chip
+    /// next to the «P1» dropdown repeated it).</summary>
     private List<(string Label, Func<S.Filter, S.Filter> Clear)> ActiveChips()
     {
         var f = _filter; var chips = new List<(string, Func<S.Filter, S.Filter>)>();
-        if (f.Priority is { } pr) chips.Add((pr == S.NoPriority ? "Prioritet ikke oppgitt" : $"Prioritet {pr}", x => x with { Priority = null }));
-        if (f.Status is { } st) chips.Add((S.Statuses.FirstOrDefault(x => x.Item1 == st).Item2 ?? st, x => x with { Status = null }));
         if (f.Area is { } ar) chips.Add(($"Område: {ar}", x => x with { Area = null }));
         if (f.System is { } sy) chips.Add(($"Deltakende system: {sy}", x => x with { System = null }));
         if (f.Type is { } ty) chips.Add(($"Type: {ty}", x => x with { Type = null }));
@@ -2497,9 +2519,8 @@
     }
     private ScenarioGroupAxis _gPrimary = ScenarioGroupAxis.None, _gSecondary = ScenarioGroupAxis.None;
     /// <summary>The Manual Testing language (shared with Planlegg og klargjør; per browser). Norsk shows stored translations only.</summary>
-    private EditorLanguage _language = ManualTestingLanguage.Default;
+    private readonly EditorLanguage _language = EditorLanguage.Norwegian;
 
-    private async Task SetLanguageAsync(EditorLanguage language) { _language = language; await ManualTestingLanguage.WriteAsync(JS, language); }
 
     private IReadOnlyList<StoryTranslation> StoryTranslations => _workView?.StoryTranslations ?? [];
     private bool _gChosen, _gLoaded;
@@ -2517,13 +2538,15 @@
         {
             _focusPending = null;
             try { await JS.InvokeVoidAsync("birknextFocusElement", $"msb-row-{focus}"); } catch (Exception e) when (e is JSException or InvalidOperationException or TaskCanceledException) { }
-            if (_filter.Identities is { Length: 1 }) await OpenDetails(focus);
+            // 2026-12-01: the scenario chosen in Testoversikt is focused and selected; its details open only from «Vis detaljer».
+            if (_filter.Identities is { Length: 1 }) { Open(focus); StateHasChanged(); }
         }
         if (_ws?.ProjectKey is { } loadedKey && loadedKey != _gOpenProject) { await LoadOpenGroupsAsync(); StateHasChanged(); }
         if (firstRender) await WatchWidthAsync();
         if (_gLoaded) return;
         _gLoaded = true;
-        if (await ManualTestingLanguage.ReadAsync(JS) is { } language) _language = language;
+        // 2026-12-01: Finn og forstå has no Norsk/Original/Sammenlign switch — it shows the Norwegian text (the original when no translation exists,
+        // and says so); the choice remembered for Planlegg og klargjør is not applied here.
         try
         {
             if (ScenarioGrouping.Parse(await JS.InvokeAsync<string?>("localStorage.getItem", GroupingPreferenceKey)) is { } saved)
@@ -2668,14 +2691,6 @@
             {
                 <button type="button" class="msb-link" @onclick="ResetGroupingAsync" data-testid="mtd-groups-reset">Tilbakestill gruppering</button>
             }
-            <span class="mtp-seg mtg-lang" role="radiogroup" aria-label="Språk" data-testid="mtd-lang">
-                @foreach (var l in new[] { EditorLanguage.Norwegian, EditorLanguage.Original, EditorLanguage.Compare })
-                {
-                    var lang = l;
-                    <button type="button" role="radio" class="mtp-seg-btn @(_language == lang ? "is-on" : null)" aria-checked="@(_language == lang ? "true" : "false")"
-                            @onclick="() => SetLanguageAsync(lang)" data-lang="@lang" data-testid="mtd-lang-option">@BirkNext.Web.Services.PlanPreparePresentation.LanguageLabel(lang)</button>
-                }
-            </span>
             <span class="mtg-plan-summary mt-muted msb-small" data-testid="mtd-plan-summary">@shown.Count scenarioer · @shown.Count(S.InActivePlan) i aktive testplaner</span>
             <span class="mtg-summary mt-muted msb-small" data-testid="mtd-selection-summary">
                 @(_selected.Count) valgt totalt · @inView i gjeldende visning@(_selected.Count > inView ? $" · {_selected.Count - inView} utenfor gjeldende filter" : "")
@@ -2867,7 +2882,7 @@
                             @if (i.Prepared is { Cases: > 0 } prep) { <span class="msb-count" title="Testtilfeller i lagrede planer">@prep.Cases</span> }
                             <span class="msb-status msb-tone-@i.Status.Tone" data-testid="mtd-scenario-status">@i.Status.Text</span>
                             <button type="button" class="btn btn-outline-secondary btn-sm mtw-details-btn" @onclick:stopPropagation="true" @onclick="() => OpenDetails(i.Id)"
-                                    aria-controls="mtd-drawer" aria-expanded="@(_threeColumns ? null : _drawerOpen && i.Id == _active ? "true" : "false")" data-testid="mtd-show-details">Vis detaljer</button>
+                                    aria-controls="mtd-drawer" aria-expanded="@(_drawerOpen && i.Id == _active ? "true" : "false")" data-testid="mtd-show-details">Vis detaljer</button>
                         </li>
     };
 
@@ -2927,7 +2942,7 @@
             case "Home": _active = page[0].Id; break;
             case "End": _active = page[^1].Id; break;
             case " ": if (_active is { } a) await ToggleAsync(a); break;
-            case "Enter": if (_active is { } open) await OpenRowAsync(open); break;
+            case "Enter": if (_active is { } open) await OpenDetails(open); break; // the keyboard's «Vis detaljer»
         }
     }
 

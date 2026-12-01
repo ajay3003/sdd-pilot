@@ -138,13 +138,13 @@ public sealed class ExecutionBlockingJourney(IsolatedBrowserHost host)
         return state;
     }
 
-    /// <summary>Technical Testing → Testplaner: whether «Registrer resultat» is offered for the technical case, or the version block replaces it.</summary>
+    /// <summary>Testplaner (Manual Testing; the technical page moved there 2026-12-01): whether «Registrer resultat» is offered for the technical case, or the version block replaces it.</summary>
     private async Task<(bool RecordOffered, bool Blocked)> RecordStateAsync(IPage page)
     {
-        await page.GotoAsync($"{host.WebUrl}/technical-testing/plans", new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 120000 });
-        await page.GetByTestId("ttp-list").Or(page.GetByTestId("ttp-empty")).Or(page.GetByTestId("ttp-error")).First.WaitForAsync(new() { Timeout = 180000 });
+        await page.GotoAsync($"{host.WebUrl}/manual-testing/plans", new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 120000 });
+        await page.GetByTestId("mt-plans").WaitForAsync(new() { Timeout = 180000 });
         // «Resultat per teknisk testtilfelle» is a closed <details>; its rows are in the page already (read, not clicked: ttp-open is a link away).
-        await page.GetByTestId("ttp-case").First.WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = 60000 });
+        await page.GetByTestId("ttp-case").First.WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = 180000 }); // read after the list renders
         var state = (await page.GetByTestId("ttp-record").CountAsync() > 0, await page.GetByTestId("ttp-record-version-block").CountAsync() > 0);
         Step("technical plans", new { state.Item1, state.Item2 });
         return state;

@@ -59,8 +59,15 @@
                 @* SRC-001 (2026-11-27): which import the numbers come from, and a warning when a newer import of the same application exists. *@
                 @if (SourceBaseline is { } sb)
                 {
-                    <p class="mt-muted msb-small mto-source" data-testid="mto-source">Kildegrunnlag: <span data-testid="mto-source-text">@sb.Text</span></p>
+                    <p class="mt-muted msb-small mto-source" data-testid="mto-source">Kilde: <span data-testid="mto-source-text">@sb.Text</span></p>
                     @if (sb.Warning is { } stale) { <p class="mt-alert msb-small mto-source-stale" role="status" data-testid="mto-source-stale">@stale</p> }
+                    @* Per component (2026-12-01): every other component the figures read, with its own version and a warning only for a newer version
+                       of THAT component (adding a component never makes another one «older»). *@
+                    @foreach (var component in sb.Components)
+                    {
+                        <p class="mt-muted msb-small mto-source" data-testid="mto-source-component" data-import="@component.InUse.ImportId">Komponent: <span>@component.Text</span></p>
+                        @if (component.Warning is { } componentStale) { <p class="mt-alert msb-small mto-source-stale" role="status" data-testid="mto-source-component-stale" data-import="@component.InUse.ImportId">@componentStale</p> }
+                    }
                 }
             </div>
             @if (_scopeError is { } scopeError)
@@ -88,12 +95,19 @@
                 var blockers = O.Blockers(slice);
                 var changes = O.SourceChanges(slice);
                 @if (_draft is not null) { @CustomizePanel() }
-                var kpis = ManualTestingDashboard.KpiSequence(View).Where(KpiShown).ToList();
+                // 2026-12-01: the end-to-end figures (flows found in the source) are computed once and shown in ONE card («Ende-til-ende»).
+                var e2e = _manualE2E is { } e2eDiscovery
+                    ? TechnicalTestingDashboard.ManualE2E(e2eDiscovery.Candidates, slice.Cases, TechnicalTestingDashboard.Decisions(ov.MethodDecisions), CurrentScope, ov.Specifications.Select(x => x.Path))
+                    : null;
+                // 2026-12-01: while the scope has no test cases, «Godkjente» and «Klar til testing» are shown inside the «Testtilfeller» card (as its
+                // figures, same values) instead of as two more zero tiles. Customising the row still shows every card where it stands.
+                var foldCases = fig.Cases == 0 && _draft is null && KpiShown("metric.testCases");
+                var kpis = ManualTestingDashboard.KpiSequence(View).Where(KpiShown).Where(id => !(foldCases && id is "metric.approved" or "metric.ready")).ToList();
                 <section class="mto-kpis mto-kpis-core" aria-label="Nøkkeltall" data-count="@kpis.Count" data-testid="mto-kpis">
                     @foreach (var kpiId in kpis)
                     {
                         <div class="mto-kpi-slot" data-slot="@kpiId" @key="kpiId">
-                            @CoreKpi(kpiId, fig, slice, explain)
+                            @CoreKpi(kpiId, fig, slice, explain, e2e, foldCases)
                             @if (_draft is not null)
                             {
                                 var pos = kpis.IndexOf(kpiId);
@@ -107,6 +121,16 @@
                         </div>
                     }
                 </section>
+                @if (_draft is null)
+                {
+                    var nextStep = ManualTestingNextStep.Of(fig, attention.FirstOrDefault(a => a.Key == "p1-uncovered").Text);
+                    <section class="mto-next" aria-label="Neste steg" data-testid="mto-next" data-step="@nextStep.Kind">
+                        <span class="mto-next-k">Neste steg</span>
+                        @if (nextStep.Href is { } nextHref) { <a class="btn btn-primary btn-sm mto-next-go" href="@nextHref" data-testid="mto-next-go">@nextStep.Action</a> }
+                        else { <button type="button" class="btn btn-primary btn-sm mto-next-go" disabled="@_drillBusy" @onclick="@(() => OpenInDiscoverAsync(slice, "panel.p1Attention", "p1-uncovered"))" data-testid="mto-next-go">@nextStep.Action</button> }
+                        <span class="mto-next-text" data-testid="mto-next-text">@nextStep.Text</span>
+                    </section>
+                }
                 @if (_tileError is { } tileError) { <p class="msb-error" role="alert" data-testid="mto-tile-error">@tileError</p> }
                 @if (_tileNotice is { } tileNotice) { <p class="mt-muted msb-small" role="status" data-testid="mto-tile-notice">@tileNotice</p> }
                 @if (_tileEditing)
@@ -128,33 +152,6 @@
                     @Kpi("metric.functionalScenarios", "Funksjonelle scenarioer", O.ScenariosOfType(slice, ScenarioRequirementType.Functional), "Akseptansescenarioer om oppførsel eller resultat", explain)
                     @Kpi("metric.nonFunctionalScenarios", "Ikke-funksjonelle scenarioer", O.ScenariosOfType(slice, ScenarioRequirementType.NonFunctional), "Blandede scenarioer telles ikke her", explain)
                 </section>
-
-                @* Technical Testing V2 (2026-11-28): manual E2E — flows a person executes (manual or both), by certainty, and the manual population's cases
-                   of those flows. Compact; every figure opens exactly its records (flows → Finn og forstå by identity, cases → Planlegg og klargjør). *@
-                @* V4 (DEF-V4-01): from the complete manual E2E population (server filter), read with the overview — before, the figures used the
-                   specification-first window and, since Testoversikt reads the light workspace, were not shown at all on an ordinary visit. *@
-                @if (_manualE2E is { } e2eDiscovery && TechnicalTestingDashboard.ManualE2E(e2eDiscovery.Candidates, slice.Cases, TechnicalTestingDashboard.Decisions(ov.MethodDecisions), CurrentScope, ov.Specifications.Select(x => x.Path)) is { } e2e
-                    && e2e.Any(f => f.Value > 0))
-                {
-                    <section class="mto-e2e" aria-labelledby="mto-e2e-h" data-testid="mto-e2e">
-                        <h2 class="mto-band-h" id="mto-e2e-h">Manuell E2E</h2>
-                        <ul class="mto-e2e-list">
-                            @foreach (var f in e2e)
-                            {
-                                <li data-testid="mto-e2e-figure" data-key="@f.Key" data-value="@f.Value">
-                                    @if (f.Value > 0) { <button type="button" class="msb-link mto-e2e-v" data-testid="mto-e2e-open" data-destination="@(f.OpensCases ? "plan" : "discover")" @onclick="() => OpenManualE2EAsync(f)">@f.Value</button> }
-                                    else { <span class="mto-e2e-v">0</span> }
-                                    <span>@f.Label</span>
-                                </li>
-                            }
-                        </ul>
-                    </section>
-                }
-                else if (_manualE2E is null && _discoveryError is { } notComputed)
-                {
-                    @* DEF-DASH-02: without the project's scenario suggestions «Manuell E2E» is not computed — said, never shown as nothing or zero. *@
-                    <p class="mt-alert" role="status" data-testid="mto-e2e-not-computed">Manuell E2E er ikke beregnet: @notComputed</p>
-                }
 
                 @* UX-107–111 (2026-11-27): «Testplaner og mer innsikt» directly after the key figures — the plans and the scenarios' readiness are
                    visible without scrolling past follow-up lists. Order: key figures → this → «Viktig å følge opp» → modules and detailed analysis. *@
@@ -214,8 +211,9 @@
                 {
                     // Follow-up v4 (2026-11-26): a plan with scenarios not run, failed or blocked is follow-up too — the empty text used to ignore it.
                     var openPlans = On("panel.testPlans") ? ov.Plans.Where(pl => pl.Execution is { NotRun: > 0 } || pl.Execution is { Failed: > 0 } || pl.Execution is { Blocked: > 0 }).ToList() : [];
+                    var e2eMissing = On("metric.e2e") ? e2e?.FirstOrDefault(f => f.Key == TechnicalTestingDashboard.ManualE2EMissing && f.Value > 0) : null;
                     var anyAction = (On("panel.p1Attention") && attention.Count > 0) || (On("chart.blockers") && blockers.Any(b => b.Value > 0)) || (On("chart.sourceChanges") && changes.Any(b => b.Value > 0))
-                        || openPlans.Count > 0;
+                        || openPlans.Count > 0 || e2eMissing is not null;
                     <section class="mto-band mto-band-action" aria-labelledby="mto-band-action-h" data-testid="mto-band" data-band="action">
                         <h2 class="mto-band-h" id="mto-band-action-h">Viktig å følge opp</h2>
                         @if (!anyAction)
@@ -235,6 +233,14 @@
                                             data-destination="@(key == "p1-uncovered" ? "discover" : "plan")"><span>@text</span><span class="mto-action-go" aria-hidden="true">›</span></button></li> }</ul>
                                     @if (_drillError is { } navError && _drill is null) { <p class="mt-alert msb-small" role="alert" data-testid="mto-drill-error">@navError</p> }
                                     <p class="msb-small mto-card-links"><a href="@M.DiscoverRoute">Se scenarioer</a> · <a href="@M.PlanRoute">Se testtilfeller</a></p></section>
+                            }
+                            @if (e2eMissing is { } missing)
+                            {
+                                @* 2026-12-01: end-to-end scenarios (flows found in the source) without a test case — opens exactly those scenarios. *@
+                                <section class="mto-card mto-attention" data-testid="mto-widget" data-widget="followup.e2e" aria-label="Ende-til-ende-oppfølging">
+                                    <ul class="mto-action-list"><li data-key="e2e-missing"><button type="button" class="mto-action-item" data-testid="mto-e2e-followup"
+                                        @onclick="() => OpenManualE2EAsync(missing)"><span>@missing.Value E2E-scenario@(missing.Value == 1 ? "" : "er") mangler testtilfelle</span><span class="mto-action-go" aria-hidden="true">›</span></button></li></ul>
+                                </section>
                             }
                             @ActionList("chart.blockers", "Testbarhet og blokkeringer", "blocker", blockers, $"{O.NotReady(slice)} av {fig.Cases} testtilfeller er ikke klare. Ett testtilfelle kan ha flere årsaker.", slice)
                             @ActionList("chart.sourceChanges", "Kildeendringer", "source", changes, "Sammenlignet med testtilfellets egen spesifikasjon. «Kunne ikke sammenlignes» betyr ikke at noe er fjernet.", slice)
@@ -391,10 +397,16 @@
             <div class="mt-plan-actions" data-testid="mt-plan-actions">
                 <button type="button" class="btn btn-primary" disabled="@(!CanWrite || _creating)" title="@(CanWrite ? null : "Du har ikke tilgang til å opprette testplaner.")"
                         @onclick="StartNew" data-testid="mt-new-plan">+ Ny testplan</button>
+                @* 2026-12-01: the suggested plan is offered directly (before, only as the fourth start method inside «+ Ny testplan»). Same form, same review. *@
+                <button type="button" class="btn btn-outline-primary" disabled="@(!CanWrite || _creating)" title="@(CanWrite ? "Velg modul, testpakke, systemguide eller UI-sider og se hva som tas med før noe opprettes." : "Du har ikke tilgang til å opprette testplaner.")"
+                        @onclick="StartSuggested" data-testid="mt-suggest-plan">Foreslå testplan</button>
                 <button type="button" class="btn btn-outline-primary" disabled="@(Active.Count == 0)" title="@(Active.Count == 0 ? "Det finnes ingen aktiv testplan å overføre." : null)"
                         @onclick="() => OpenTransfer(Active[0].Id)" data-testid="mt-transfer">Overfør testplan</button>
                 @if (!CanWrite) { <span class="mt-muted msb-small" data-testid="mt-new-plan-why">Du har ikke tilgang til å opprette testplaner.</span> }
             </div>
+            @* 2026-12-01: one set of test plans for the project, shared with Technical Testing — said here too (before only on the technical page). *@
+            <p class="mt-muted msb-small mt-plans-shared" data-testid="mt-plans-shared">Testplanene er felles for manuell og teknisk testing, og de finnes bare her: én plan kan ha
+                både manuelle og tekniske testtilfeller (testtypen velges per testtilfelle). Resultater for tekniske testtilfeller registreres i Testgjennomføring, som for de manuelle.</p>
 
             @if (_new is { } draft)
             {
@@ -511,7 +523,7 @@
             @* 2. Saved test plans *@
             @if (_ws.Plans is { } workspace)
             {
-                <BirkNext.Web.Components.ManualTesting.SavedPlans Workspace="workspace" Api="Api" Discovery="_ws?.Discovery" LoadDiscovery="EnsureDiscoveryAsync" ShowArchived="@(PlansQuery == "archived")" Changed="LoadAsync" />
+                <BirkNext.Web.Components.ManualTesting.SavedPlans Workspace="workspace" Api="Api" EditStructure="StructureQuery" Discovery="_ws?.Discovery" LoadDiscovery="EnsureDiscoveryAsync" ShowArchived="@(PlansQuery == "archived")" Changed="LoadAsync" />
             }
 
         }
@@ -527,6 +539,8 @@
     [SupplyParameterFromQuery(Name = "plans")] public string? PlansQuery { get; set; }
     /// <summary>"1": open «Ny testplan» (from Planlegg og klargjør).</summary>
     [SupplyParameterFromQuery(Name = "create")] public string? CreateQuery { get; set; }
+    /// <summary>2026-12-01: «Rediger struktur» from Planlegg og klargjør — the plan whose structure editor opens on Testplaner.</summary>
+    [SupplyParameterFromQuery(Name = "structure")] public Guid? StructureQuery { get; set; }
     /// <summary>A test plan id: open «Overfør testplan» for it.</summary>
     [SupplyParameterFromQuery(Name = "transfer")] public string? TransferQuery { get; set; }
 
@@ -640,7 +654,7 @@
     /// <summary>Follow-up lists open right under «Viktig å følge opp»; a chart's own list opens next to its chart.</summary>
     private ManualTestingSourceBaseline.Baseline? SourceBaseline =>
         ServiceProvider.GetService(typeof(IWorkspaceSessionService)) is IWorkspaceSessionService session
-            ? ManualTestingSourceBaseline.Of(_ws?.ProjectKey, session.SddLifecycle.ProjectImports) : null;
+            ? ManualTestingSourceBaseline.Of(_ws?.ProjectKey, session.SddLifecycle, ManualTestingWorkspace.MemberImports(ServiceProvider)) : null;
 
     private static bool IsFollowUpDrill(string chart) => chart is "panel.p1Attention" or "chart.blockers" or "chart.sourceChanges" or "chart.scenarioReadiness" or "tile";
 
@@ -898,6 +912,7 @@
     private static readonly Dictionary<string, string> CoreNames = new(StringComparer.Ordinal)
     {
         ["metric.scenarios"] = "Scenarioforslag", ["metric.testCases"] = "Testtilfeller", ["metric.approved"] = "Godkjente", ["metric.ready"] = "Klar til testing",
+        ["metric.e2e"] = "Ende-til-ende",
     };
 
     private string KpiName(string id) => CoreNames.TryGetValue(id, out var n) ? n
@@ -1098,7 +1113,7 @@
     };
 
     /// <summary>One card of the main KPI row (the same markup and numbers as before; only its place in the row is configurable).</summary>
-    private RenderFragment CoreKpi(string id, O.Figures fig, O.Slice slice, bool explain) => __builder =>
+    private RenderFragment CoreKpi(string id, O.Figures fig, O.Slice slice, bool explain, IReadOnlyList<TechnicalTestingDashboard.Figure>? e2e = null, bool foldCases = false) => __builder =>
     {
         switch (id)
         {
@@ -1109,8 +1124,29 @@
                     @if (explain) { <span class="mto-kpi-e">@(fig.Scenarios is null ? "Ikke tilgjengelig: spesifikasjonen er ikke lagret for prosjektet" : fig.Covered is { } cov ? $"{cov} har testtilfeller" : "")</span> }</a>
                 break;
             case "metric.testCases":
-                <a class="mto-kpi is-core" href="@M.PlanRoute" data-testid="mto-kpi" data-widget="metric.testCases"><span class="mto-kpi-k"><span class="mto-kpi-icon is-cases" aria-hidden="true"></span>Testtilfeller</span><span class="mto-kpi-v">@fig.Cases.ToString("N0", Nb)</span>
-                    @if (explain) { <span class="mto-kpi-e">Lagret i aktive testplaner</span> }</a>
+                @if (foldCases)
+                {
+                    @* 2026-12-01: no test cases in the scope yet — one card says so, with «Godkjente» and «Klar til testing» as its figures (same values,
+                       their own widget ids), instead of three zero tiles side by side. *@
+                    <div class="mto-kpi is-core mto-kpi-empty" data-testid="mto-kpi" data-widget="metric.testCases">
+                        <a class="mto-kpi-k" href="@M.PlanRoute"><span class="mto-kpi-icon is-cases" aria-hidden="true"></span>Testtilfeller</a>
+                        <span class="mto-kpi-v">@fig.Cases.ToString("N0", Nb)</span>
+                        <span class="mto-kpi-e" data-testid="mto-kpi-empty-note">Ingen testtilfeller ennå. Lag dem fra scenarioene i Finn og forstå.</span>
+                        <span class="mto-kpi-sub msb-small">
+                            @if (On("metric.approved")) { <span class="mto-kpi mto-kpi-inline" data-testid="mto-kpi" data-widget="metric.approved"><span class="mto-kpi-v">@fig.Approved</span> godkjent</span> }
+                            @if (On("metric.approved") && On("metric.ready")) { <span aria-hidden="true"> · </span> }
+                            @if (On("metric.ready")) { <span class="mto-kpi mto-kpi-inline" data-testid="mto-kpi" data-widget="metric.ready"><span class="mto-kpi-v">@fig.Ready</span> klare til testing</span> }
+                        </span>
+                    </div>
+                }
+                else
+                {
+                    <a class="mto-kpi is-core" href="@M.PlanRoute" data-testid="mto-kpi" data-widget="metric.testCases"><span class="mto-kpi-k"><span class="mto-kpi-icon is-cases" aria-hidden="true"></span>Testtilfeller</span><span class="mto-kpi-v">@fig.Cases.ToString("N0", Nb)</span>
+                        @if (explain) { <span class="mto-kpi-e">Lagret i aktive testplaner</span> }</a>
+                }
+                break;
+            case "metric.e2e":
+                @E2ECard(e2e)
                 break;
             case "metric.approved":
                 <div class="mto-kpi is-core" data-testid="mto-kpi" data-widget="metric.approved"><span class="mto-kpi-k"><span class="mto-kpi-icon is-approved" aria-hidden="true"></span>Godkjente</span><span class="mto-kpi-v">@fig.Approved.ToString("N0", Nb)</span>
@@ -1126,6 +1162,56 @@
                 if (View.EffectiveTiles.FirstOrDefault(t => t.Id == id) is { } tile) { @Tile(tile, slice, explain) }
                 break;
         }
+    };
+
+    /// <summary>
+    /// «Ende-til-ende» (2026-12-01): the logical end-to-end flows FOUND in the source (several systems, a starting point and an observable outcome) —
+    /// confirmed by the source or candidates — and whether their scenarios have test cases. One card instead of the stated-test-level tile (0 on
+    /// M2LB) next to a seven-figure «Manuell E2E» row (3 flows): the same word for two different counts. Every figure opens exactly its records
+    /// (figure keys and test ids unchanged); the case figures appear once E2E test cases exist.
+    /// </summary>
+    private RenderFragment E2ECard(IReadOnlyList<TechnicalTestingDashboard.Figure>? e2e) => __builder =>
+    {
+        TechnicalTestingDashboard.Figure? F(string key) => e2e?.FirstOrDefault(f => f.Key == key);
+        var flows = F(TechnicalTestingDashboard.ManualE2EFlows);
+        var cases = F(TechnicalTestingDashboard.ManualE2ECases);
+        <div class="mto-kpi is-core mto-kpi-e2e" data-testid="mto-kpi" data-widget="metric.e2e">
+            <span class="mto-kpi-k"><span class="mto-kpi-icon is-scenarios" aria-hidden="true"></span>Ende-til-ende</span>
+            @if (e2e is null)
+            {
+                <span class="mto-kpi-v">—</span>
+                <span class="mto-kpi-e" data-testid="mto-e2e-not-computed">@(_discoveryError is { } why ? $"Ikke beregnet: {why}" : "Beregnes …")</span>
+            }
+            else
+            {
+                <div class="mto-e2e" data-testid="mto-e2e">
+                    @E2EFigure(flows, "logiske E2E-flyter", big: true)
+                    @if (flows is { Value: 0 })
+                    {
+                        <span class="mto-kpi-e">Ingen ende-til-ende-flyter funnet i kilden for utvalget.</span>
+                    }
+                    else
+                    {
+                        <span class="mto-e2e-line msb-small">@E2EFigure(F(TechnicalTestingDashboard.ManualE2EConfirmed), "kildebekreftede")<span aria-hidden="true"> · </span>@E2EFigure(F(TechnicalTestingDashboard.ManualE2ECandidate), "kandidater")</span>
+                        <span class="mto-e2e-line msb-small">@E2EFigure(F(TechnicalTestingDashboard.ManualE2EMissing), "scenarioer mangler testtilfelle")</span>
+                        @if (cases is { Value: > 0 })
+                        {
+                            <span class="mto-e2e-line msb-small">@E2EFigure(cases, "E2E-testtilfeller")<span aria-hidden="true"> · </span>@E2EFigure(F(TechnicalTestingDashboard.ManualE2EReady), "klare")<span aria-hidden="true"> · </span>@E2EFigure(F(TechnicalTestingDashboard.ManualE2ESource), "påvirket av kildeendring")</span>
+                        }
+                    }
+                </div>
+            }
+        </div>
+    };
+
+    private RenderFragment E2EFigure(TechnicalTestingDashboard.Figure? f, string label, bool big = false) => __builder =>
+    {
+        if (f is null) return;
+        <span class="mto-e2e-figure@(big ? " is-big" : "")" data-testid="mto-e2e-figure" data-key="@f.Key" data-value="@f.Value" title="@f.Label">
+            @if (f.Value > 0) { <button type="button" class="msb-link mto-e2e-v@(big ? " mto-kpi-v" : "")" data-testid="mto-e2e-open" data-destination="@(f.OpensCases ? "plan" : "discover")" @onclick="() => OpenManualE2EAsync(f)">@f.Value</button> }
+            else { <span class="mto-e2e-v@(big ? " mto-kpi-v" : "")">0</span> }
+            <span class="mto-e2e-label"> @label</span>
+        </span>
     };
 
     /// <summary>FUN-014 (2026-11-27): a tile opens exactly the scenarios it counts (the follow-up workspace), never a broader filter elsewhere.</summary>
@@ -1442,6 +1528,7 @@
         if (_projection is not null) _projection.Changed += OnProjectChanged;
         await LoadAsync();
         if (CreateQuery == "1" && CanWrite) StartNew();
+        else if (CreateQuery == "suggested" && CanWrite) StartSuggested();
         if (Guid.TryParse(TransferQuery, out var transferId)) await LoadTransferAsync(transferId);
     }
 
@@ -1539,6 +1626,13 @@
             if (settings is not null) { _dashboard = settings; if (_new is { } n) n.Structure = settings.EffectivePlanStructure; StateHasChanged(); }
         });
         (_createError, _created) = (null, null);
+    }
+
+    /// <summary>«Foreslå testplan» (2026-12-01): the new-plan form opened on «Foreslått testplan».</summary>
+    private void StartSuggested()
+    {
+        StartNew();
+        if (_new is { } draft) draft.Method = NewPlanMethod.Suggested;
     }
 
     private async Task CreateAsync()

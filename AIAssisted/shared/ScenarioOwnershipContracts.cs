@@ -66,8 +66,10 @@ public static class ScenarioOwnership
             case UiSource:
                 return c.Type switch
                 {
-                    ScenarioCandidateType.UiSmoke => new(ScenarioPurpose.FrontendTechnical, "Page check", T, M, SpecialistArea.CriticalE2E,
-                        "The UI analyzer found only that the page opens or navigates: a smoke check that belongs in automated Critical E2E regression."),
+                    // 2026-12-01: a page check is Frontend & UI work of Technical Testing (it opens there, filtered). Critical E2E Regression is a
+                    // separate specialist module (decision 2026-11-30) that does not read these candidates — the link led to an empty page.
+                    ScenarioCandidateType.UiSmoke => new(ScenarioPurpose.FrontendTechnical, "Page check", T, M, SpecialistArea.FrontendQualityReview,
+                        "The UI analyzer found only that the page opens or navigates: a smoke check of the frontend, verified in Technical Testing (Frontend & UI)."),
                     ScenarioCandidateType.BusinessE2E => new(ScenarioPurpose.BusinessEndToEnd, "UI journey", M, T, SpecialistArea.CriticalE2E,
                         "A user flow found in the UI source: human-observable, also suited to Critical E2E automation."),
                     _ => new(ScenarioPurpose.UiFunctional, "UI behaviour", M, T, SpecialistArea.FrontendQualityReview,

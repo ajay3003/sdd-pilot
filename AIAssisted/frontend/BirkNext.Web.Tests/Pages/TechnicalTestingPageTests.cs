@@ -96,7 +96,7 @@ public sealed class TechnicalTestingPageTests : BunitContext
         cut.Find("[data-testid=tt-areas-details]").QuerySelector("[data-testid=tt-area][data-area=api]").Should().NotBeNull();
         var api = cut.Find("[data-testid=tt-area][data-area=api]");
         api.GetAttribute("data-runtime").Should().Be("Failed");
-        api.QuerySelector("[data-testid=tt-runtime]")!.TextContent.Should().Be("2 high-severity findings");
+        api.QuerySelector("[data-testid=tt-runtime]")!.TextContent.Should().Be("2 funn med høy alvorlighet");
 
     }
 
@@ -113,8 +113,8 @@ public sealed class TechnicalTestingPageTests : BunitContext
         var r = cut.Find("[data-testid=tt-run]");
         r.TextContent.Should().Contain("Targets met").And.Contain("QA").And.Contain("1.4.2").And.Contain("Performance Test Review");
         r.GetAttribute("data-stale").Should().Be("true");
-        cut.Find("[data-testid=tt-run-stale]").TextContent.Should().Contain("earlier source snapshot");
-        cut.Find("[data-testid=tt-runtime]").TextContent.Should().Contain("may be out of date");
+        cut.Find("[data-testid=tt-run-stale]").TextContent.Should().Contain("eldre kildeversjon");
+        cut.Find("[data-testid=tt-runtime]").TextContent.Should().Contain("kan være utdatert");
         cut.Find("[data-testid=twh-stage][data-stage=verify]").GetAttribute("aria-current").Should().Be("page");
     }
 
@@ -128,7 +128,7 @@ public sealed class TechnicalTestingPageTests : BunitContext
         runs.Should().HaveCount(2);
         runs[0].QuerySelector("a")!.GetAttribute("href").Should().Be("api-quality-review?tab=Findings", "the newest run is the stored report");
         runs[1].QuerySelector("a").Should().BeNull("an older run must not open the latest report as if it were its own");
-        runs[1].QuerySelector("[data-testid=tt-run-summary]")!.TextContent.Should().Contain("summary only");
+        runs[1].QuerySelector("[data-testid=tt-run-summary]")!.TextContent.Should().Contain("bare et sammendrag");
     }
 
     [Fact]
@@ -136,7 +136,7 @@ public sealed class TechnicalTestingPageTests : BunitContext
     {
         Setup();
         var cut = Open<TechnicalTestingStage>("technical-testing/verify?area=api");
-        cut.Find("[data-testid=tt-runs-none]").TextContent.Should().Contain("Static evidence for this area is not a runtime result");
+        cut.Find("[data-testid=tt-runs-none]").TextContent.Should().Contain("Det som er funnet i kilden, er ikke et kjøreresultat");
         cut.Find("[data-testid=tt-area]").GetAttribute("data-runtime").Should().Be("NotRun");
         cut.FindAll("[data-testid=tt-run]").Should().BeEmpty();
     }
@@ -170,7 +170,7 @@ public sealed class TechnicalTestingPageTests : BunitContext
         var cut = Render<BirkNext.Web.Components.TechnicalAreaCard>(p => p.Add(c => c.Area, area).Add(c => c.Stage, "configure").Add(c => c.TargetName, "QA").Add(c => c.TestDataAssets, 3));
         cut.Find("[data-testid=tt-area]").GetAttribute("data-configuration").Should().Be("NeedsConfiguration");
         cut.Find("[data-testid=tt-gap]").TextContent.Should().Be("No critical flow is defined yet.");
-        cut.Find("[data-testid=tt-configuration]").TextContent.Should().Be("Configuration needed");
+        cut.Find("[data-testid=tt-configuration]").TextContent.Should().Be("Må settes opp");
         cut.FindAll("[data-testid=tt-runtime]").Should().BeEmpty("a stage shows the state it is about; the home shows all three");
         cut.Markup.Should().Contain("Target: QA · Test Data: 3 assets");
     }

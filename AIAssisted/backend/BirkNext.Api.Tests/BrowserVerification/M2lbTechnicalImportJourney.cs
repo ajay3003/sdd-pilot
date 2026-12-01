@@ -190,9 +190,20 @@ public sealed partial class M2lbTechnicalImportJourney(IsolatedBrowserHost host)
             drillFailures.Should().BeEmpty("every KPI opens exactly its own identities (see m2lb-drilldowns.json)");
 
             // SOURCE → IMPORT: the archive's specifications became scenarios.
-            // (The technical population holds no specification scenario here — they are manual by source and nothing is chosen in a fresh import.)
-            discovery.Capabilities.Single(c => c.Id == TestScenarioDiscoveryEngineIds.Specification).Candidates.Should().BeGreaterThan(0, "M2LB's spec.md files are imported");
-            discovery.Population!.ExcludedManual.Should().BeGreaterThanOrEqualTo(discovery.Capabilities.Single(c => c.Id == TestScenarioDiscoveryEngineIds.Specification).Candidates);
+            // Approved PD-3 (797d952e, «Teknisk for modules without UI»): a specification scenario of a module WITHOUT a user interface is proposed
+            // Teknisk and is in the technical population; every other specification scenario stays manual. (Before PD-3 this said «the technical
+            // population holds no specification scenario» — the journey failed earlier and never reached it until 2026-12-01.)
+            var specTotal = discovery.Capabilities.Single(c => c.Id == TestScenarioDiscoveryEngineIds.Specification).Candidates;
+            specTotal.Should().BeGreaterThan(0, "M2LB's spec.md files are imported");
+            var technicalSpecs = discovery.Candidates.Where(c => c.CapabilityId == TestScenarioDiscoveryEngineIds.Specification).ToList();
+            static string? ModuleOfPath(string reference) => reference.Replace('\\', '/').Split('/') is { Length: > 1 } p && p[0].Length > 0 && !p[0].Contains(':') ? p[0] : null;
+            var uiModules = discovery.Candidates.Where(c => c.CapabilityId == "ui-source").SelectMany(c => c.Evidence).Select(e => ModuleOfPath(e.Reference))
+                .OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+            technicalSpecs.Should().NotBeEmpty("PD-3: M2LB has modules without a UI, whose specification scenarios are proposed Teknisk");
+            technicalSpecs.Select(c => c.Story?.SpecificationPath is { } sp ? ModuleOfPath(sp) : null).OfType<string>()
+                .Should().NotIntersectWith(uiModules, "a module WITH a user interface keeps its specification scenarios manual");
+            discovery.Population!.ExcludedManual.Should().BeGreaterThanOrEqualTo(specTotal - technicalSpecs.Count,
+                "every specification scenario not proposed Teknisk is excluded from the technical population as manual");
             foreach (var (k, v) in expected) shown.Should().ContainKey(k).WhoseValue.Should().Be(v, $"figure {k} equals the stored classification");
             host.Violations.Should().BeEmpty("the browser may reach only the isolated host");
             s.FailedRequests.Should().BeEmpty("no request may fail with a server error");

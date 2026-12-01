@@ -1,0 +1,287 @@
+@using BirkNext.TestPlanning
+@using BirkNext.Web.Services
+@using P = BirkNext.Web.Services.PlanPreparePresentation
+@* «Rediger struktur» (2026-12-01): the ONE place a plan's structure is edited — on Testplaner, in «Vis struktur». Groups are renamed in place,
+   added at the top or under a group, removed (their scenarios go to a group the tester chooses; nothing is deleted), moved and ordered by drag and
+   drop or with ↑/↓ and «Flytt til …»; a scenario is moved to another group with all its test cases. Every change is saved at once as a new revision
+   of the plan (Versjoner shows it); test cases, steps, expected results, approvals and results are never changed. A plan changed by someone else
+   meanwhile is never overwritten: the change is refused, the plan is read again and the tester is told. *@
+
+<section class="pse" aria-label="Rediger struktur" data-testid="pse" aria-busy="@(_busy ? "true" : "false")">
+    @if (_plan is null)
+    {
+        <p class="mt-muted msb-small" role="status" data-testid="pse-loading">@(_error ?? "Henter strukturen …")</p>
+    }
+    else
+    {
+        var plan = _plan;
+        var occurrences = PlanOccurrences.Of(plan);
+        <p class="mt-muted msb-small" data-testid="pse-help">Dra en gruppe eller et scenario for å flytte det, eller bruk knappene. Hver endring lagres som en ny versjon av testplanen;
+            testtilfellene, stegene og godkjenningene endres ikke.</p>
+        <ul class="pse-tree" role="tree" aria-label="Testgrupper og scenarioer">
+            @Level(plan, occurrences, null, 0)
+        </ul>
+        @if (occurrences.Where(o => o.SuiteId is null || plan.Suites.All(s => s.Id != o.SuiteId)).ToList() is { Count: > 0 } loose)
+        {
+            <section class="pse-loose" data-testid="pse-loose"><h4 class="pse-loose-h">Uten testgruppe</h4>
+                <ul class="pse-scenarios">@foreach (var o in loose) { @Scenario(plan, o) }</ul></section>
+        }
+        <div class="pse-add" data-testid="pse-add-top">
+            <input class="mtp-lcell" placeholder="Ny testgruppe" value="@_newTop" @oninput="e => _newTop = e.Value?.ToString() ?? string.Empty"
+                   @onkeydown="OnNewTopKey" disabled="@_busy" aria-label="Navn på ny testgruppe" data-testid="pse-new-name" />
+            <button type="button" class="btn btn-outline-primary btn-sm" disabled="@(_busy || _newTop.Trim().Length == 0)" @onclick="() => AddAsync(null, _newTop)" data-testid="pse-new-add">+ Ny gruppe</button>
+        </div>
+        @if (plan.Suites.Count > 0)
+        {
+            @* «Lagre som mal» (2026-11-26, moved here 2026-12-01): only the group structure is saved — never cases, steps, results, test data or history. *@
+            <div class="pse-template" data-testid="mtp-save-template">
+                <input class="mtp-lcell" placeholder="Navn på malen" value="@_templateName" @oninput="e => _templateName = e.Value?.ToString() ?? string.Empty" data-testid="mtp-save-template-name" />
+                <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@(_busy || _templateName.Trim().Length == 0)" @onclick="SaveTemplateAsync" data-testid="mtp-save-template-button">Lagre som mal</button>
+                <span class="mt-muted msb-small">Bare testgruppene lagres i malen, ikke testtilfellene.</span>
+            </div>
+        }
+        @if (_error is { } error) { <p class="mt-alert msb-small" role="alert" data-testid="pse-error">@error</p> }
+        @if (_notice is { } notice) { <p class="mt-muted msb-small" role="status" data-testid="pse-notice">@notice</p> }
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public ITestPlanSuggestionsApiService Api { get; set; } = null!;
+    [Parameter, EditorRequired] public Guid PlanId { get; set; }
+    /// <summary>The plan after a saved change (the owner updates what it shows).</summary>
+    [Parameter] public EventCallback<TestPlanDraft> Changed { get; set; }
+
+    private TestPlanDraft? _plan;
+    private string? _error, _notice;
+    private bool _busy;
+    private string _newTop = "", _newChild = "", _renameText = "", _templateName = "";
+    private string? _renaming, _addingUnder, _removing, _removeTarget;
+    /// <summary>What is being dragged: a group (its id) or a scenario occurrence (its key).</summary>
+    private (string Kind, string Id)? _drag;
+    private const string SuiteDrag = "suite", ScenarioDrag = "scenario";
+    private void StartDrag(string kind, string id) => _drag = (kind, id);
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        var (plan, error) = await Api.DraftAsync(PlanId);
+        _plan = plan ?? _plan;
+        if (plan is null) _error = P.Friendly(error, "Strukturen kunne ikke hentes.");
+    }
+
+    // ── One level of the tree: a drop gap before every group (to order), the group (drop on it = put inside), its scenarios and its children. ──
+    private RenderFragment Level(TestPlanDraft plan, List<ScenarioOccurrence> occurrences, string? parent, int depth) => __builder =>
+    {
+        var children = PlanStructure.Children(plan.Suites, parent).ToList();
+        for (var i = 0; i < children.Count; i++)
+        {
+            var suite = children[i]; var id = suite.Id; var index = i; var last = i == children.Count - 1;
+            var mine = occurrences.Where(o => o.SuiteId == id).ToList();
+            var choices = PlanSuiteEditing.Choices(plan).Where(c => c.Id != id && !PlanSuiteEditing.IsDescendant(plan.Suites, c.Id, id)).ToList();
+            @Gap(parent, index)
+            <li class="pse-group" role="treeitem" aria-expanded="true" style="--pse-depth:@depth" data-testid="pse-group" data-suite="@id" data-depth="@depth">
+                <div class="pse-group-head @(_drag is { } d && d.Id != id ? "is-target" : null)" draggable="@(_busy ? "false" : "true")"
+                     @ondragstart="() => StartDrag(SuiteDrag, id)" @ondragend="() => _drag = null"
+                     @ondragover:preventDefault="true" @ondrop="() => DropOnGroupAsync(id)" data-testid="pse-group-head">
+                    <span class="pse-grip" aria-hidden="true" title="Dra for å flytte">⋮⋮</span>
+                    @if (_renaming == id)
+                    {
+                        <input class="mtp-lcell pse-rename-input" value="@_renameText" @oninput="e => _renameText = e.Value?.ToString() ?? string.Empty"
+                               @onkeydown="e => OnRenameKey(e, id)" aria-label="@($"Nytt navn på {suite.Name}")" data-testid="pse-rename-input" />
+                        <button type="button" class="btn btn-primary btn-sm" disabled="@(_busy || _renameText.Trim().Length == 0)" @onclick="() => RenameAsync(id)" data-testid="pse-rename-save">Lagre</button>
+                        <button type="button" class="msb-link msb-small" @onclick="Cancel">Avbryt</button>
+                    }
+                    else
+                    {
+                        <button type="button" class="pse-name" title="@($"{suite.Name} — klikk for å gi nytt navn")" disabled="@_busy" @onclick="() => StartRename(id, suite.Name)" data-testid="pse-rename">@PlanStructure.SuiteDisplayName(suite.Name)</button>
+                    }
+                    <span class="mt-muted msb-small" data-testid="pse-count">@mine.Count scenario@(mine.Count == 1 ? "" : "er")</span>
+                    <span class="pse-tools">
+                        <button type="button" class="pse-icon" disabled="@(_busy || index == 0)" title="Flytt opp" aria-label="@($"Flytt {suite.Name} opp")" @onclick="() => PlaceAsync(id, parent, index - 1)" data-testid="pse-up">↑</button>
+                        <button type="button" class="pse-icon" disabled="@(_busy || last)" title="Flytt ned" aria-label="@($"Flytt {suite.Name} ned")" @onclick="() => PlaceAsync(id, parent, index + 1)" data-testid="pse-down">↓</button>
+                        <select class="msb-select pse-move" disabled="@_busy" aria-label="@($"Flytt {suite.Name} til")" @onchange="e => MoveGroupAsync(id, e.Value?.ToString())" data-testid="pse-move-group">
+                            <option value="" selected>Flytt til …</option>
+                            @if (parent is not null) { <option value="(top)">Øverst</option> }
+                            @foreach (var (cid, cpath) in choices.Where(c => c.Id != parent)) { <option value="@cid">Under: @PathLabel(plan, cid, cpath)</option> }
+                        </select>
+                        <button type="button" class="msb-link msb-small" disabled="@_busy" @onclick="() => { _addingUnder = id; _newChild = string.Empty; }" data-testid="pse-add-child">+ Undergruppe</button>
+                        <button type="button" class="msb-link msb-small" disabled="@_busy" @onclick="() => { _removing = id; _removeTarget = null; }" data-testid="pse-remove">Fjern</button>
+                    </span>
+                </div>
+                @if (_addingUnder == id)
+                {
+                    <div class="pse-add is-child" data-testid="pse-add-child-form">
+                        <input class="mtp-lcell" placeholder="Ny undergruppe" value="@_newChild" @oninput="e => _newChild = e.Value?.ToString() ?? string.Empty"
+                               @onkeydown="e => OnNewChildKey(e, id)" aria-label="@($"Ny undergruppe under {suite.Name}")" data-testid="pse-new-child-name" />
+                        <button type="button" class="btn btn-outline-primary btn-sm" disabled="@(_busy || _newChild.Trim().Length == 0)" @onclick="() => AddAsync(id, _newChild)" data-testid="pse-new-child-add">Legg til</button>
+                        <button type="button" class="msb-link msb-small" @onclick="() => _addingUnder = null">Avbryt</button>
+                    </div>
+                }
+                @if (_removing == id)
+                {
+                    <div class="pse-remove" role="group" aria-label="@($"Fjern {suite.Name}")" data-testid="pse-remove-form">
+                        @if (mine.Count > 0 || plan.Cases.Any(c => c.SuiteId == id))
+                        {
+                            <label class="msb-small">Flytt scenarioene i «@PlanStructure.SuiteDisplayName(suite.Name)» til
+                                <select class="msb-select" @onchange="e => _removeTarget = e.Value?.ToString()" data-testid="pse-remove-target">
+                                    <option value="">Velg testgruppe …</option>
+                                    @foreach (var (cid, cpath) in PlanSuiteEditing.Choices(plan).Where(c => c.Id != id && !PlanSuiteEditing.IsDescendant(plan.Suites, c.Id, id))) { <option value="@cid">@PathLabel(plan, cid, cpath)</option> }
+                                </select></label>
+                        }
+                        <span class="mt-muted msb-small">Undergruppene flyttes ett nivå opp. Ingen testtilfeller slettes.</span>
+                        <button type="button" class="btn btn-outline-danger btn-sm" disabled="@(_busy || (mine.Count > 0 || plan.Cases.Any(c => c.SuiteId == id)) && string.IsNullOrEmpty(_removeTarget))"
+                                @onclick="() => RemoveAsync(id)" data-testid="pse-remove-confirm">Fjern gruppen</button>
+                        <button type="button" class="msb-link msb-small" @onclick="() => _removing = null">Avbryt</button>
+                    </div>
+                }
+                @if (mine.Count > 0) { <ul class="pse-scenarios" role="group">@foreach (var o in mine) { @Scenario(plan, o) }</ul> }
+                <ul class="pse-children" role="group">@Level(plan, occurrences, id, depth + 1)</ul>
+            </li>
+        }
+        @Gap(parent, children.Count)
+    };
+
+    /// <summary>A drop zone between groups: a group dropped here takes this place among the level's groups.</summary>
+    private RenderFragment Gap(string? parent, int index) => __builder =>
+    {
+        <li class="pse-gap @(_drag is { Kind: "suite" } ? "is-armed" : null)" aria-hidden="true" @ondragover:preventDefault="true" @ondrop="() => DropOnGapAsync(parent, index)" data-testid="pse-gap"></li>
+    };
+
+    private RenderFragment Scenario(TestPlanDraft plan, ScenarioOccurrence o) => __builder =>
+    {
+        var key = o.Key;
+        <li class="pse-scenario" role="treeitem" draggable="@(_busy ? "false" : "true")" @ondragstart="() => StartDrag(ScenarioDrag, key)" @ondragend="() => _drag = null"
+            data-testid="pse-scenario" data-key="@key">
+            <span class="pse-grip" aria-hidden="true">⋮⋮</span>
+            <span class="pse-scenario-title" title="@o.Title">@(o.StoryId is { } st && o.NumberInStory is { } n ? $"{st} · AC {n} — " : "")@(o.SuiteId is { } sid && plan.Suites.FirstOrDefault(x => x.Id == sid) is { } own ? SavedPlans.WithoutGroup(o.Title, PlanStructure.SuiteDisplayName(own.Name)) : o.Title)</span>
+            @if (o.CaseIds.Count != 1) { <span class="msb-tag@(o.CaseIds.Count == 0 ? " is-warn" : "")">@(o.CaseIds.Count == 0 ? "uten testtilfelle" : $"{o.CaseIds.Count} testtilfeller")</span> }
+            <select class="msb-select pse-move" disabled="@_busy" aria-label="@($"Flytt «{o.Title}» til")" @onchange="e => MoveScenarioAsync(key, e.Value?.ToString())" data-testid="pse-move-scenario">
+                <option value="" selected>Flytt til …</option>
+                @foreach (var (cid, cpath) in PlanSuiteEditing.Choices(plan).Where(c => c.Id != o.SuiteId)) { <option value="@cid">@PathLabel(plan, cid, cpath)</option> }
+            </select>
+        </li>
+    };
+
+    private static string PathLabel(TestPlanDraft plan, string id, string path) =>
+        string.Join(" / ", path.Split(" / ").Select(PlanStructure.SuiteDisplayName));
+
+    // ── Changes: each one saved at once (one revision). ──
+
+    private Task OnNewTopKey(Microsoft.AspNetCore.Components.Web.KeyboardEventArgs e) => e.Key == "Enter" ? AddAsync(null, _newTop) : Task.CompletedTask;
+    private Task OnNewChildKey(Microsoft.AspNetCore.Components.Web.KeyboardEventArgs e, string parent) => e.Key == "Enter" ? AddAsync(parent, _newChild) : Task.CompletedTask;
+    private Task OnRenameKey(Microsoft.AspNetCore.Components.Web.KeyboardEventArgs e, string id) => e.Key switch { "Enter" => RenameAsync(id), "Escape" => Cancel(), _ => Task.CompletedTask };
+
+    private void StartRename(string id, string name) { _renaming = id; _renameText = name; _removing = _addingUnder = null; }
+    private Task Cancel() { _renaming = null; return Task.CompletedTask; }
+
+    private async Task RenameAsync(string id)
+    {
+        if (_plan is null) return;
+        if (await SaveAsync(PlanSuiteEditing.Rename(_plan, id, _renameText), "Navnet er lagret.")) _renaming = null;
+    }
+
+    private async Task AddAsync(string? parent, string name)
+    {
+        if (_plan is null || name.Trim().Length == 0) return;
+        if (await SaveAsync(PlanSuiteEditing.Add(_plan, name, parent), parent is null ? "Testgruppen er lagt til." : "Undergruppen er lagt til."))
+        {
+            if (parent is null) _newTop = string.Empty; else { _newChild = string.Empty; _addingUnder = null; }
+        }
+    }
+
+    private Task PlaceAsync(string id, string? parent, int index) =>
+        _plan is null ? Task.CompletedTask : SaveAsync(PlanSuiteEditing.Place(_plan, id, parent, index), "Rekkefølgen er lagret.");
+
+    private Task MoveGroupAsync(string id, string? target) => _plan is null || string.IsNullOrEmpty(target) ? Task.CompletedTask
+        : SaveAsync(PlanSuiteEditing.Place(_plan, id, target == "(top)" ? null : target, int.MaxValue), "Testgruppen er flyttet.");
+
+    private async Task DropOnGroupAsync(string target)
+    {
+        if (_drag is not { } drag || _plan is null) return;
+        _drag = null;
+        if (drag.Kind == "suite") { if (drag.Id != target) await SaveAsync(PlanSuiteEditing.Place(_plan, drag.Id, target, int.MaxValue), "Testgruppen er flyttet."); }
+        else await MoveScenarioAsync(drag.Id, target);
+    }
+
+    private async Task DropOnGapAsync(string? parent, int index)
+    {
+        if (_drag is not { Kind: "suite" } drag || _plan is null) return;
+        _drag = null;
+        // Within the same level the group itself is not counted among the siblings it is placed between.
+        var siblings = PlanStructure.Children(_plan.Suites, parent).Select(s => s.Id).ToList();
+        var current = siblings.IndexOf(drag.Id);
+        await SaveAsync(PlanSuiteEditing.Place(_plan, drag.Id, parent, current >= 0 && current < index ? index - 1 : index), "Rekkefølgen er lagret.");
+    }
+
+    /// <summary>Moves a scenario with ALL its test cases (the server's own operation, at the plan's revision); a hand-written case without a
+    /// scenario is moved on its own through the plan save.</summary>
+    private async Task MoveScenarioAsync(string key, string? target)
+    {
+        if (_plan is null || string.IsNullOrEmpty(target)) return;
+        var o = PlanOccurrences.Of(_plan).FirstOrDefault(x => x.Key == key);
+        if (o is null || o.SuiteId == target) return;
+        if (o.ScenarioId is not { Length: > 0 } scenario)
+        {
+            var edit = o.CaseIds.Aggregate(new PlanSuiteEditing.Edit(_plan, null), (e, c) => e.Error is null ? PlanSuiteEditing.MoveCase(e.Plan, c, target) : e);
+            await SaveAsync(edit, "Testtilfellet er flyttet.");
+            return;
+        }
+        await RunAsync(() => Api.PlaceScenarioAsync(_plan.Id, new PlaceScenarioRequest(_plan.Revision, scenario, target)), "Scenarioet er flyttet med testtilfellene sine.");
+    }
+
+    private async Task RemoveAsync(string id)
+    {
+        if (_plan is null) return;
+        var target = string.IsNullOrEmpty(_removeTarget) ? null : _removeTarget;
+        // Scenarios first (each with all its cases), then the group itself; a hand-written case goes with the group's own move of its cases.
+        foreach (var o in PlanOccurrences.Of(_plan).Where(x => x.SuiteId == id && x.ScenarioId is { Length: > 0 }).ToList())
+            if (target is null || !await RunAsync(() => Api.PlaceScenarioAsync(_plan!.Id, new PlaceScenarioRequest(_plan.Revision, o.ScenarioId!, target)), null)) return;
+        if (await SaveAsync(PlanSuiteEditing.Remove(_plan, id, target), "Testgruppen er fjernet. Ingen testtilfeller er slettet.")) _removing = null;
+    }
+
+    private async Task SaveTemplateAsync()
+    {
+        if (_plan is null || _templateName.Trim().Length == 0) return;
+        _busy = true; _error = null;
+        try
+        {
+            var (template, error) = await Api.CreateTemplateAsync(new SaveTestPlanTemplateRequest(_templateName.Trim(), null, FromPlan: _plan.Id));
+            if (template is null) { _error = P.Friendly(error, "Malen kunne ikke lagres."); return; }
+            _templateName = string.Empty;
+            _notice = $"Malen «{template.Name}» er lagret. Du finner den under Systeminnstillinger → Manuell testing → Testplanmaler.";
+        }
+        finally { _busy = false; }
+    }
+
+    private Task<bool> SaveAsync(PlanSuiteEditing.Edit edit, string notice)
+    {
+        if (edit.Error is not null) { _error = edit.Error; _notice = null; return Task.FromResult(false); }
+        return RunAsync(() => Api.SaveAsync(edit.Plan.Id, TestPlanSuggestionsPresentation.ToSaveRequest(edit.Plan)), notice);
+    }
+
+    /// <summary>One saved change. A plan someone else changed meanwhile is never overwritten: it is read again and the tester is told.</summary>
+    private async Task<bool> RunAsync(Func<Task<(TestPlanDraft? Plan, string? Error)>> call, string? notice)
+    {
+        _busy = true; _error = null; _notice = null;
+        try
+        {
+            var (plan, error) = await call();
+            if (plan is null)
+            {
+                if (error is not null && P.IsStale(error))
+                {
+                    await LoadAsync();
+                    _error = "Testplanen ble endret av noen andre i mellomtiden. Strukturen er lest på nytt — gjør endringen en gang til.";
+                }
+                else _error = P.Friendly(error, "Endringen kunne ikke lagres.");
+                return false;
+            }
+            _plan = plan;
+            if (notice is not null) _notice = notice;
+            await Changed.InvokeAsync(plan);
+            return true;
+        }
+        finally { _busy = false; }
+    }
+}

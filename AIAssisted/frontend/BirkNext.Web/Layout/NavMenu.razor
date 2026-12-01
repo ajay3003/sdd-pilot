@@ -215,6 +215,8 @@
         // Feature Visibility is owned by System Settings; a save there changes which items exist here, immediately.
         FeatureViz.Changed += OnFeatureVisibilityChanged;
 
+        _extensions = ServiceProvider.GetService<ProjectExtensionState>();
+        if (_extensions is not null) _extensions.Changed += OnExtensionsChanged;
         _applicability = ServiceProvider.GetService<ProjectApplicabilityState>();
         if (_applicability is null) return;
         _applicability.Changed += OnApplicabilityChanged;
@@ -222,6 +224,7 @@
         _workspace = ServiceProvider.GetService<ICurrentWorkspaceProjection>();
         if (_workspace is not null) _workspace.Changed += OnWorkspaceChanged;
         try { await _applicability.EnsureLoadedAsync(); } catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException) { }
+        await RefreshExtensionsAsync();
     }
 
     /// <summary>
@@ -234,7 +237,19 @@
     private IReadOnlyList<NavModule> Rows(IReadOnlyList<NavModule> modules, NavSection group, string location) =>
         [.. group.Items.Select(i => modules.FirstOrDefault(m => ReferenceEquals(m.Item, i)) ?? NavigationModules.Resolve(group, i, FeatureViz, _sections))
             // A focused view (Manual Testing, V6) shows exactly its own rows: an open page outside it gets no row (WorkspaceScopeNotice explains).
-            .Where(m => m.Enabled && (Focused ? m.Reach == ModuleReach.InView : m.IsRow || m.Item.IsCurrentLocation(location)))];
+            .Where(m => m.Enabled && (Focused ? m.Reach == ModuleReach.InView : m.IsRow || m.Item.IsCurrentLocation(location)))
+            // 2026-12-01: a project extension is a row of a workspace only when it applies to the selected project (All Modules lists every one).
+            .Where(m => !ProjectExtensionState.IsExtension(m.Item.Route) || WorkspaceViews.Of(_sections.View).IsAllModules
+                || _extensions?.Applies(m.Item.Route) == true || !Focused && m.Item.IsCurrentLocation(location))];
+
+    private ProjectExtensionState? _extensions;
+    private void OnExtensionsChanged() => InvokeAsync(StateHasChanged);
+
+    private async Task RefreshExtensionsAsync()
+    {
+        if (_extensions is null) return;
+        try { await _extensions.RefreshAsync(); } catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException) { }
+    }
 
     private bool Focused => WorkspaceViews.Of(_sections.View).Focused;
 
@@ -296,7 +311,8 @@
         try { await _applicability.RefreshAsync(); } catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException) { }
     }
 
-    private void OnApplicabilityChanged() => InvokeAsync(StateHasChanged);
+    // The extensions follow the applicability (project, environment and template changes all refresh it first).
+    private void OnApplicabilityChanged() { _ = InvokeAsync(StateHasChanged); _ = RefreshExtensionsAsync(); }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -339,20 +355,28 @@
         _ = InvokeAsync(StateHasChanged);
     }
 
-    /// <summary>Switching the Workspace View changes the sidebar only — it never navigates. The page, the project, running work and page
-    /// state stay; a page outside the new view keeps its row and says so.</summary>
+    /// <summary>Switching the Workspace View (2026-12-01, product decision) opens the new workspace's designated start page
+    /// (<see cref="WorkspaceViews.StartRoute"/>), so the page shown and the sidebar always belong to the same workspace. The project stays
+    /// selected; choosing the view already in use changes nothing.</summary>
     private void OnViewChanged(ChangeEventArgs e)
     {
         if (!Enum.TryParse<WorkspaceView>(e.Value?.ToString(), out var view)) return;
-        _sections.SetView(view);
-        ExpandCurrentSection();
+        SwitchView(view);
     }
 
     private async Task SelectViewFromFlyout(WorkspaceView view)
     {
-        _sections.SetView(view);
-        ExpandCurrentSection();
+        SwitchView(view);
         await CloseFlyoutAndReturn();
+    }
+
+    private void SwitchView(WorkspaceView view)
+    {
+        if (view == _sections.View) return;
+        _sections.SetView(view);
+        var start = WorkspaceViews.StartRoute(view, FeatureViz);
+        if (!string.Equals(NavigationCatalog.RelativePath(Navigation).Trim('/'), start, StringComparison.OrdinalIgnoreCase)) Navigation.NavigateTo(start);
+        ExpandCurrentSection();
     }
 
     private void ToggleSidebar()
@@ -408,6 +432,7 @@
         if (_progress is not null) _progress.Changed -= OnNavigationProgressChanged;
         FeatureViz.Changed -= OnFeatureVisibilityChanged;
         if (_applicability is not null) _applicability.Changed -= OnApplicabilityChanged;
+        if (_extensions is not null) _extensions.Changed -= OnExtensionsChanged;
         if (_workspace is not null) _workspace.Changed -= OnWorkspaceChanged;
         if (_drawerOpen) _ = Js("birknextNav.closeDrawer", (object?)null);
     }

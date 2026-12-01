@@ -2,6 +2,9 @@
 @using BirkNext.Web.Services
 @using M = BirkNext.Web.Services.ManualTestingPresentation
 @using P = BirkNext.Web.Services.PlanPreparePresentation
+@inject IServiceProvider ServiceProvider
+@inject IJSRuntime JS
+@inject NavigationManager Nav
 @* Lagrede planer (2026-11-23): the project's plans as a compact list — name, application, last change, scenarios, test cases, review status and
    source freshness — with Åpne and Arkiver. "Arkiverte" shows archived plans (read-only, kept apart) with Gjenopprett and Slett. Slett is
    logical (the plan disappears everywhere; its revisions and frozen snapshots are kept for audit), only for an archived plan, after typing its
@@ -47,6 +50,55 @@
                             <details class="mt-plan-source-why" data-testid="mt-plan-source-why"><summary class="msb-link msb-small">Hva betyr det?</summary>
                                 <span class="msb-small">@status.Message Åpne testplanen for å se hvilke scenarioer og testtilfeller som er berørt; ingenting er endret automatisk.</span></details>
                         }
+                    }
+                    @if (!_archivedView && _technical is { } tech && tech.TryGetValue(p.Id, out var techCases) && techCases.Count > 0)
+                    {
+                        @* 2026-12-01: the plan's technical test cases (Technical Testing → Testplaner is gone — this is the one place for the plans). The same
+                           rule as before: a case's own test type, else its scenario's classification (method choices included). *@
+                        var planName = p.PlanName; var refs = techCases;
+                        <span class="mt-muted msb-small" data-testid="mt-plan-technical" data-count="@techCases.Count">@techCases.Count teknisk@(techCases.Count == 1 ? "" : "e") testtilfelle@(techCases.Count == 1 ? "" : "r")
+                            · <button type="button" class="msb-link msb-small" @onclick="() => OpenTechnicalAsync(planName, refs)" data-testid="mt-plan-technical-open">Åpne de tekniske testtilfellene</button></span>
+                        @if (_overview?.Plans.FirstOrDefault(x => x.Id == p.Id)?.Execution is { } x)
+                        {
+                            <span class="mt-muted msb-small" data-testid="ttp-execution">Planens kjøring (alle scenarioer): @x.Passed bestått · @x.Failed feilet · @x.Blocked blokkert · @x.NotRun ikke kjørt</span>
+                        }
+                        var planId2 = p.Id;
+                        <details class="ttp-cases" data-testid="ttp-cases">
+                            <summary>Resultat per teknisk testtilfelle</summary>
+                            <ul>
+                                @foreach (var c in techCases)
+                                {
+                                    var tc = c;
+                                    <li data-testid="ttp-case" data-case="@c.CaseId" data-execution="@(c.Execution?.ToString() ?? "NotRun")">
+                                        <span>@c.Title</span>
+                                        <span class="mt-chip">@ExecutionLabel(c.Execution)</span>
+                                        @if (c.ExecutedAt is { } executedAt) { <span class="mt-muted">@executedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</span> }
+                                        @if (_recording == (planId2, c.CaseId))
+                                        {
+                                            <div class="ttp-record" data-testid="ttp-record-form">
+                                                <label>Resultat <select @bind="_status" data-testid="ttp-record-status">
+                                                    <option value="@ScenarioExecutionStatus.Passed">Bestått</option>
+                                                    <option value="@ScenarioExecutionStatus.Failed">Feilet</option>
+                                                    <option value="@ScenarioExecutionStatus.Blocked">Blokkert</option>
+                                                </select></label>
+                                                <label>Miljø <input @bind="_environment" data-testid="ttp-record-environment" placeholder="for eksempel QA" /></label>
+                                                <label>Faktisk resultat <input @bind="_actual" data-testid="ttp-record-actual" /></label>
+                                                <label>Bevis (logg- eller korrelasjons-ID) <input @bind="_evidence" data-testid="ttp-record-evidence" /></label>
+                                                <label>Feilreferanse <input @bind="_defect" data-testid="ttp-record-defect" /></label>
+                                                <button type="button" class="btn btn-primary btn-sm" data-testid="ttp-record-save" @onclick="() => SaveResultAsync(planId2, tc)">Lagre resultat</button>
+                                                <button type="button" class="btn btn-secondary btn-sm" @onclick="() => _recording = null">Avbryt</button>
+                                                @if (_recordError is { } re) { <p class="mt-alert" role="alert" data-testid="ttp-record-error">@re</p> }
+                                            </div>
+                                        }
+                                        else if (CanWrite)
+                                        {
+                                            @if (VersionBlock is null) { <button type="button" class="msb-link" data-testid="ttp-record" @onclick="() => StartRecording(planId2, tc)">Registrer resultat</button> }
+                                            else { <span class="mt-muted" data-testid="ttp-record-version-block">Kan ikke registreres: testmiljøet @VersionBlock.EnvironmentName er knyttet til en annen versjon enn den du ser.</span> }
+                                        }
+                                    </li>
+                                }
+                            </ul>
+                        </details>
                     }
                     @if (_structureOpen.Contains(p.Id)) { @Structure(p.Id) }
                     @if (_archivedView) { <span class="msb-status msb-tone-muted">Arkivert</span> }
@@ -145,6 +197,15 @@
         _structures[planId] = (plan, plan is null ? error ?? "Strukturen kunne ikke hentes." : null);
     }
 
+    /// <summary>A scenario title without its group's name in front («Periodeavslutning · Close valid period» → «Close valid period» in that group).</summary>
+    public static string WithoutGroup(string title, string group)
+    {
+        foreach (var separator in new[] { " · ", " - ", " — ", ": " })
+            if (title.StartsWith(group + separator, StringComparison.OrdinalIgnoreCase) && title.Length > group.Length + separator.Length)
+                return title[(group.Length + separator.Length)..];
+        return title;
+    }
+
     private RenderFragment Structure(Guid planId) => __builder =>
     {
         if (!_structures.TryGetValue(planId, out var loaded))
@@ -157,25 +218,40 @@
             <p class="mt-alert msb-small" role="alert" data-testid="mt-plan-structure-error">@loaded.Error</p>
             return;
         }
+        var editing = _editingStructure.Contains(planId);
+        @if (CanWrite && !_archivedView && Api is { } editApi)
+        {
+            <div class="mt-plan-tree-tools">
+                <button type="button" class="btn btn-sm @(editing ? "btn-primary" : "btn-outline-primary")" aria-pressed="@(editing ? "true" : "false")"
+                        @onclick="() => { if (!_editingStructure.Add(planId)) _editingStructure.Remove(planId); }" data-testid="mt-plan-structure-edit">@(editing ? "Ferdig" : "Rediger struktur")</button>
+            </div>
+            @if (editing)
+            {
+                <PlanStructureEditor Api="editApi" PlanId="planId" Changed="d => _structures[planId] = (d, null)" />
+                return;
+            }
+        }
         var occurrences = PlanOccurrences.Of(plan);
         var known = plan.Suites.Select(x => x.Id).ToHashSet(StringComparer.Ordinal);
         <div class="mt-plan-tree" data-testid="mt-plan-structure">
-            <p class="mt-muted msb-small">@occurrences.Count scenarioforekomst@(occurrences.Count == 1 ? "" : "er") · @occurrences.Count(o => o.CaseIds.Count == 0) uten testtilfelle · @plan.Suites.Count testgruppe@(plan.Suites.Count == 1 ? "" : "r")</p>
+            <p class="mt-muted msb-small" data-testid="mt-plan-structure-summary">@occurrences.Count scenario@(occurrences.Count == 1 ? "" : "er") i planen · @occurrences.Count(o => o.CaseIds.Count == 0) uten testtilfelle · @plan.Suites.Count testgruppe@(plan.Suites.Count == 1 ? "" : "r")</p>
             <ul class="mt-plan-tree-groups">
                 @foreach (var (suite, depth) in PlanStructure.Flatten(plan.Suites))
                 {
                     var inSuite = occurrences.Where(o => o.SuiteId == suite.Id).ToList();
                     var below = occurrences.Count(o => o.SuiteId is { } sid && sid != suite.Id && PlanStructure.PathOf(plan.Suites, sid).StartsWith(PlanStructure.PathOf(plan.Suites, suite.Id) + " / ", StringComparison.Ordinal));
                     <li class="mt-plan-tree-group" style="--mt-tree-depth:@depth" data-testid="mt-plan-structure-group" data-depth="@depth">
-                        <span class="mt-plan-tree-name">@suite.Name</span>
+                        <span class="mt-plan-tree-name" title="@suite.Name">@PlanStructure.SuiteDisplayName(suite.Name)</span>
                         <span class="mt-muted msb-small" data-testid="mt-plan-structure-count">@inSuite.Count scenario@(inSuite.Count == 1 ? "" : "er")@(below > 0 ? $" (+{below} i undergrupper)" : "")</span>
                         @if (inSuite.Count > 0)
                         {
                             <ul class="mt-plan-tree-items">
                                 @foreach (var o in inSuite.Take(StructureRows))
                                 {
-                                    <li data-testid="mt-plan-structure-item">@(o.StoryId is { } st && o.NumberInStory is { } n ? $"{st} · AC {n} — " : "")@o.Title
-                                        <span class="msb-tag">@(o.CaseIds.Count switch { 0 => "uten testtilfelle", 1 => "1 testtilfelle", var c => $"{c} testtilfeller" })</span></li>
+                                    @* 2026-12-01: the group's own name is not repeated before each title («Periodeavslutning · Close valid period» under
+                                       «Periodeavslutning»), and only a count that needs attention is tagged — none, or several (one per scenario is the rule). *@
+                                    <li data-testid="mt-plan-structure-item">@(o.StoryId is { } st && o.NumberInStory is { } n ? $"{st} · AC {n} — " : "")@WithoutGroup(o.Title, PlanStructure.SuiteDisplayName(suite.Name))
+                                        @if (o.CaseIds.Count != 1) { @(" ")<span class="msb-tag@(o.CaseIds.Count == 0 ? " is-warn" : "")">@(o.CaseIds.Count == 0 ? "uten testtilfelle" : $"{o.CaseIds.Count} testtilfeller")</span> }</li>
                                 }
                                 @if (inSuite.Count > StructureRows) { <li class="mt-muted msb-small">… og @(inSuite.Count - StructureRows) til i testplanen</li> }
                             </ul>
@@ -239,6 +315,99 @@
         if (_initialised) return;
         _initialised = true;
         _archivedView = ShowArchived;
+    }
+
+    /// <summary>2026-12-01: a plan whose structure editor opens with the page (Planlegg og klargjør's «Rediger struktur» links here).</summary>
+    [Parameter] public Guid? EditStructure { get; set; }
+    private readonly HashSet<Guid> _editingStructure = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (EditStructure is { } id && CanWrite && Workspace.Drafts.Any(p => p.Id == id))
+        {
+            _editingStructure.Add(id);
+            await ToggleStructureAsync(id);
+        }
+    }
+
+    // ── 2026-12-01: each plan's technical test cases, read once after the list is shown (the list itself stays light). ──
+    private Dictionary<Guid, List<OverviewCase>>? _technical;
+    private string? _technicalFor;
+
+    private ManualTestingOverview? _overview;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (Workspace.ProjectKey is not { Length: > 0 } project || _technicalFor == project || Workspace.Drafts.Count == 0) return;
+        _technicalFor = project;
+        await LoadTechnicalAsync(project);
+    }
+
+    private async Task LoadTechnicalAsync(string project)
+    {
+        if (Api is not { } api) return;
+        try
+        {
+            var (overview, _) = await api.OverviewAsync(project);
+            if (overview is null) return;
+            _overview = overview;
+            var (snapshot, _) = ManualTestingWorkspace.ResolveSnapshot(ServiceProvider);
+            var (last, _) = await api.TechnicalDiscoveryAsync(project, snapshot);
+            if (last is null && snapshot is not null) (last, _) = await api.TechnicalDiscoveryAsync(project, null);
+            var work = TechnicalTestingDashboard.Classify(last?.ProjectKey == project ? last.Candidates : [], TechnicalTestingDashboard.Decisions(overview.MethodDecisions));
+            _technical = TechnicalTestingDashboard.TechnicalCases(overview.Cases, work).GroupBy(c => c.PlanId).ToDictionary(g => g.Key, g => g.ToList());
+            StateHasChanged();
+        }
+        catch (Exception e) when (e is not OperationCanceledException) { }
+    }
+
+    // ── Result per technical test case (moved 2026-12-01 from the former Technical Testing → Testplaner page; unchanged rules). ──
+    private (Guid, string)? _recording;
+    private ScenarioExecutionStatus _status = ScenarioExecutionStatus.Passed;
+    private string? _environment, _actual, _evidence, _defect, _recordError;
+
+    private static string ExecutionLabel(ScenarioExecutionStatus? s) => s switch
+    {
+        ScenarioExecutionStatus.Passed => "Bestått",
+        ScenarioExecutionStatus.Failed => "Feilet",
+        ScenarioExecutionStatus.Blocked => "Blokkert",
+        _ => "Ikke kjørt",
+    };
+
+    /// <summary>V4 round 8 (DEF-V4-R6-02): the shown source version differs from the active environment's; recording would test another version.</summary>
+    private BirkNext.Web.Services.Explorers.EnvironmentVersionConflict? VersionBlock =>
+        (ServiceProvider.GetService(typeof(BirkNext.Web.Services.Explorers.IArtifactExplorerContext)) as BirkNext.Web.Services.Explorers.IArtifactExplorerContext)?.EnvironmentVersionConflict is { BlocksExecution: true } conflict ? conflict : null;
+
+    private void StartRecording(Guid planId, OverviewCase c)
+    {
+        if (VersionBlock is not null) return;
+        _recording = (planId, c.CaseId); _status = ScenarioExecutionStatus.Passed; _environment = _actual = _evidence = _defect = _recordError = null;
+    }
+
+    /// <summary>Records a result for THIS case: the case's scenario occurrence in the plan, scoped to the case, against the occurrence's latest
+    /// result (a newer result recorded meanwhile is refused, never overwritten). Nothing is executed here.</summary>
+    private async Task SaveResultAsync(Guid planId, OverviewCase c)
+    {
+        _recordError = null;
+        if (VersionBlock is { } block) { _recordError = $"Kan ikke registreres: testmiljøet {block.EnvironmentName} er knyttet til en annen versjon enn den du ser."; return; }
+        if (Api is not { } api || Workspace.ProjectKey is not { Length: > 0 } project) return;
+        var (view, error) = await api.ExecutionAsync(planId);
+        var occurrence = view?.Occurrences.FirstOrDefault(o => o.CaseIds.Contains(c.CaseId));
+        if (occurrence is null) { _recordError = error ?? "Testtilfellet finnes ikke lenger i planen."; return; }
+        // V4 round 9: recorded only in an environment whose server-side binding is the plan's source version (the server refuses otherwise).
+        var environmentId = ExecutionEnvironment.ActiveId(ServiceProvider);
+        var (_, saveError) = await api.RecordResultAsync(planId, new RecordScenarioResultRequest(occurrence.Key, _status, null, _defect, occurrence.Latest?.Id,
+            CaseId: c.CaseId, Environment: _environment, Expected: null, Actual: _actual, Evidence: string.IsNullOrWhiteSpace(_evidence) ? null : [_evidence], EnvironmentId: environmentId));
+        if (saveError is not null) { _recordError = saveError; return; }
+        _recording = null;
+        await LoadTechnicalAsync(project);
+    }
+
+    private async Task OpenTechnicalAsync(string planName, List<OverviewCase> cases)
+    {
+        if (Workspace.ProjectKey is not { Length: > 0 } project) return;
+        await ManualTestingDrillNavigation.OpenCasesAsync(JS, Nav, project, $"Tekniske testtilfeller i «{planName}»",
+            [.. cases.Select(c => new P.CaseRef(c.PlanId, c.CaseId))]);
     }
 
     private void Show(bool archived) { _archivedView = archived; _limit = 8; _deleting = null; _error = null; }

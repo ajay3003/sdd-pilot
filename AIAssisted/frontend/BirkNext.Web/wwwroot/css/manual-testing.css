@@ -1501,3 +1501,80 @@ td .mtp-preview-og { display: block; margin-top: .15rem; }
 .mto-e2e-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; }
 .mto-e2e-list li { display: flex; gap: 0.35rem; align-items: baseline; }
 .mto-e2e-v { font-weight: 700; font-size: 1.1rem; }
+
+/* ── Testoversikt 2026-12-01: one next step, the «Ende-til-ende» card, and no test cases yet in ONE card ─────────────────────────── */
+.mto-next { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; margin: .75rem 0 1rem; padding: .7rem .9rem;
+    border: 1px solid var(--msb-border); border-left: 4px solid var(--clr-primary, #2563eb); border-radius: var(--msb-radius); background: var(--msb-surface); }
+.mto-next-k { font-weight: 600; }
+.mto-next-text { flex: 1 1 18rem; min-width: 0; color: var(--clr-text-muted, #57606a); }
+.mto-kpi-empty .mto-kpi-k { color: inherit; text-decoration: none; }
+.mto-kpi-sub { display: flex; flex-wrap: wrap; align-items: baseline; gap: .15rem; color: var(--clr-text-muted, #57606a); }
+.mto-kpi.mto-kpi-inline { display: inline; padding: 0; border: 0; background: none; height: auto; outline: 0; }
+.mto-kpi.is-core .mto-kpi-inline .mto-kpi-v { font-size: inherit; font-weight: 700; letter-spacing: 0; }
+.mto-kpi-e2e .mto-e2e { display: grid; gap: .2rem; min-width: 0; }
+.mto-e2e-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: .15rem; color: var(--clr-text-muted, #57606a); }
+.mto-e2e-figure { display: inline-flex; align-items: baseline; gap: .25rem; min-width: 0; }
+.mto-e2e-figure .mto-e2e-v { font-weight: 700; color: inherit; }
+.mto-e2e-figure button.mto-e2e-v { color: var(--clr-link, #0b5cad); }
+.mto-e2e-figure.is-big .mto-e2e-label { font-size: .85rem; color: var(--clr-text-muted, #57606a); }
+
+/* Finn og forstå 2026-12-01: active «Flere filtre» as removable pills (they rendered as a bare bulleted list). */
+.msb-chips-active { display: flex; flex-wrap: wrap; gap: .35rem; margin: .4rem 0; padding: 0; list-style: none; }
+.msb-chips-active > li { margin: 0; }
+.msb-chip-x { display: inline-flex; align-items: center; gap: .35rem; padding: .15rem .6rem; border: 1px solid var(--msb-border); border-radius: 999px;
+    background: var(--msb-subtle); color: inherit; font-size: .8rem; line-height: 1.4; cursor: pointer; }
+.msb-chip-x:hover, .msb-chip-x:focus-visible { border-color: var(--clr-primary, #2563eb); }
+
+/* Finn og forstå 2026-12-01: «Scenariodetaljer» opens only from «Vis detaljer». A wide page is two columns (user stories | scenarios); the detail
+   column exists only while the details are open (has-detail), beside the list — never over it. */
+.mtw.is-three { grid-template-columns: 15rem minmax(0, 1fr); }
+.mtw.is-three.has-detail { grid-template-columns: 15rem minmax(0, 1fr) minmax(22rem, 30rem); }
+.mtw.is-three .mtw-main { min-width: 0; overflow-x: clip; overflow-clip-margin: 4px; }
+.mtw-drawer.is-docked[hidden] { display: none; }
+
+/* Planlegg og klargjør 2026-12-01: why a text kept its original wording, on demand under the status line. */
+.mtp-auto-why { display: inline-block; margin-left: .4rem; }
+.mtp-auto-why > summary { cursor: pointer; color: var(--clr-link, #0b5cad); }
+.mtp-auto-why ul { margin: .3rem 0 .2rem 1.1rem; padding: 0; font-size: .85rem; }
+
+
+/* Foreslått testplan 2026-12-01: focus first, grouped sources (modules as a compact checklist), narrowing. */
+.sgp-focus, .sgp-presets, .sgp-narrow, .sgp-options { margin: .6rem 0; }
+.sgp-group-h { margin: .6rem 0 .25rem; font-size: .85rem; font-weight: 650; }
+.sgp-module-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: .15rem .9rem; }
+.sgp-preset.is-compact .sgp-criterion { display: block; font-size: .72rem; }
+.sgp-field { display: inline-flex; align-items: center; gap: .4rem; font-size: .85rem; font-weight: 600; margin: .2rem 0 .35rem; }
+
+
+/* Planlegg og klargjør 2026-12-01: plans with many scenarios — status bar + filter, previous/next, one-line scenario titles. */
+.mtp-status-bar { display: flex; flex-wrap: wrap; gap: .3rem; margin: 0 0 .5rem; }
+.mtp-status-chip { display: inline-flex; align-items: center; gap: .3rem; padding: .15rem .55rem; border: 1px solid var(--msb-border); border-radius: 999px;
+    background: var(--msb-surface); color: inherit; font-size: .8rem; cursor: pointer; }
+.mtp-status-chip.is-on { border-color: var(--msb-accent); box-shadow: inset 0 0 0 1px var(--msb-accent); background: var(--msb-subtle); }
+.mtp-stepper { display: flex; align-items: center; gap: .5rem; margin: 0 0 .4rem; }
+.mtp-scenario-head { min-width: 0; }
+.mtp-scenario-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* «Rediger struktur» on Testplaner (2026-12-01): groups with drag handles, a drop target on each group and gaps between them, inline tools. */
+.pse { margin: .4rem 0 .6rem; }
+.pse-tree, .pse-children, .pse-scenarios { list-style: none; margin: 0; padding: 0; }
+.pse-children { padding-left: 1.2rem; }
+.pse-group { margin: 0; }
+.pse-group-head { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .5rem; padding: .35rem .5rem; border: 1px solid var(--msb-border);
+    border-radius: 8px; background: var(--msb-surface); cursor: grab; }
+.pse-group-head.is-target:hover { border-color: var(--msb-accent); box-shadow: inset 0 0 0 1px var(--msb-accent); }
+.pse-grip { color: var(--clr-text-muted, #57606a); letter-spacing: -2px; cursor: grab; user-select: none; }
+.pse-name { border: 0; background: none; padding: 0; font: inherit; font-weight: 650; color: inherit; cursor: text; text-align: left; min-width: 0; overflow-wrap: anywhere; }
+.pse-name:hover, .pse-name:focus-visible { text-decoration: underline dotted; }
+.pse-tools { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .3rem .5rem; margin-left: auto; }
+.pse-icon { border: 1px solid var(--msb-border); border-radius: 6px; background: var(--msb-surface); padding: 0 .4rem; line-height: 1.6; cursor: pointer; }
+.pse-icon:disabled { opacity: .4; cursor: default; }
+.pse-move { max-width: 14rem; font-size: .8rem; }
+.pse-gap { height: .45rem; margin: 0; border-radius: 4px; }
+.pse-gap.is-armed { height: .9rem; border: 1px dashed var(--msb-border); }
+.pse-gap.is-armed:hover { border-color: var(--msb-accent); background: var(--msb-subtle); }
+.pse-scenario { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .5rem; padding: .2rem .5rem .2rem 1.4rem; cursor: grab; }
+.pse-scenario-title { flex: 1 1 14rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pse-add, .pse-remove, .pse-template { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem; margin: .4rem 0; }
+.pse-add.is-child, .pse-remove { padding-left: 1.4rem; }
+.mt-plan-tree-tools { margin: .3rem 0; }

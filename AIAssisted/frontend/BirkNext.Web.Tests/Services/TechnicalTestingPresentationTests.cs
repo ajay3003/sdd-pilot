@@ -80,7 +80,7 @@ public sealed class TechnicalTestingPresentationTests
         var f = Area(TechnicalArea.Api, ApplicabilityStatus.Applicable, facts: [new("3 contracts from the analysed source")]);
         T.Evidence(f).Should().Be(AreaEvidence.Applies);
         T.Runtime(f).Should().Be(AreaRuntime.NotRun);
-        T.RuntimeLabel(f).Should().Be("Not run");
+        T.RuntimeLabel(f).Should().Be("Ikke kjørt");
         T.Tone(T.Runtime(f)).Should().Be("neutral");
     }
 
@@ -174,11 +174,11 @@ public sealed class TechnicalTestingPresentationTests
         var profile = new FrontendAnalysisProfile { Id = "qa", Name = "QA" };
         var at = DateTimeOffset.UtcNow;
         TechnicalTestingWorkspace.Frontend(new() { CompletedAt = at, Disposition = FrontendQualityReleaseDisposition.Blocked, RequiredAssessed = 4, RequiredTotal = 4, IssueCount = 2 }, profile)
-            .Should().Match<RuntimeResult>(r => r.State == AreaRuntime.Failed && r.At == at && r.Environment == "QA" && r.Detail == "4 of 4 required checks assessed · 2 issues");
+            .Should().Match<RuntimeResult>(r => r.State == AreaRuntime.Failed && r.At == at && r.Environment == "QA" && r.Detail == "4 av 4 påkrevde kontroller vurdert · 2 funn");
         TechnicalTestingWorkspace.Frontend(new() { Disposition = FrontendQualityReleaseDisposition.NoAutomatedBlockDetected, RequiredAssessed = 2, RequiredTotal = 4 }, profile)
             .State.Should().Be(AreaRuntime.Incomplete, "not every required check was assessed");
         TechnicalTestingWorkspace.Frontend(new() { Disposition = FrontendQualityReleaseDisposition.NoAutomatedBlockDetected, RequiredAssessed = 4, RequiredTotal = 4 }, profile)
-            .Verdict.Should().Be("No blocking issue detected");
+            .Verdict.Should().Be("Ingen blokkerende funn");
         TechnicalTestingWorkspace.Frontend(new() { Disposition = null }, profile).State.Should().Be(AreaRuntime.Incomplete);
     }
 
@@ -203,7 +203,7 @@ public sealed class TechnicalTestingPresentationTests
         I(IntegrationReviewOutcome.Completed, 2).State.Should().Be(AreaRuntime.ReviewRequired);
         I(IntegrationReviewOutcome.CompletedWithLimitations, 0).State.Should().Be(AreaRuntime.Incomplete);
         I(IntegrationReviewOutcome.ManualReviewRequired, 0).State.Should().Be(AreaRuntime.ReviewRequired);
-        I(IntegrationReviewOutcome.NothingAssessed, 0).Verdict.Should().Be("Nothing assessed");
+        I(IntegrationReviewOutcome.NothingAssessed, 0).Verdict.Should().Be("Ingenting vurdert");
     }
 
     [Fact]

@@ -348,7 +348,14 @@ public sealed class TestPlanSuggestionsController(TestPlanSuggestionService serv
         var population = await discovery.ProjectPopulationAsync(key, null, ct)
             ?? throw new BirkNext.Api.Services.TestPlanning.TestPlanException(409, "discovery-missing", "Scenarioene for dette prosjektet er ikke lest ennå. Åpne Finn og forstå først.");
         var decisions = TestScenarioDiscoveryEngine.DecisionsByIdentity(await service.MethodDecisionsAsync(key, ct));
-        return Ok(BirkNext.Api.Services.TestPlanning.SuggestedPlanBuilder.Preview(population, request, decisions, BirkNext.Api.Services.TestPlanning.TestPlanSuggestionService.MaxCases));
+        // 2026-12-01: the scenarios already in an active plan of the project (by source identity, with the plan names), so a suggestion can leave
+        // them out — read only when the tester keeps that option on.
+        Dictionary<string, string>? planned = null;
+        if (request.Options?.SkipPlanned ?? true)
+            planned = (await service.OverviewAsync(request.ProjectKey, ct)).Cases.Where(c => c.ScenarioIdentity is { Length: > 0 })
+                .GroupBy(c => c.ScenarioIdentity!, StringComparer.Ordinal)
+                .ToDictionary(g => g.Key, g => string.Join(", ", g.Select(c => c.PlanName).Distinct(StringComparer.Ordinal).Take(3)), StringComparer.Ordinal);
+        return Ok(BirkNext.Api.Services.TestPlanning.SuggestedPlanBuilder.Preview(population, request, decisions, BirkNext.Api.Services.TestPlanning.TestPlanSuggestionService.MaxCases, planned));
     });
 
     /// <summary>Phase 2 / D3: the project's cases prepared from specialist-review findings (origin key → plan and case), read-only.</summary>

@@ -4,44 +4,102 @@ using FluentAssertions;
 
 namespace BirkNext.Web.Tests.Services;
 
-/// <summary>SRC-001 (M2LB (9) source analysis, 2026-11-27): Testoversikt names the import behind its numbers and warns about a newer import of the
-/// same application; it never compares unrelated applications or imports without a recorded application, and never switches by itself.</summary>
+/// <summary>
+/// SRC-001 (2026-11-27) and per-component versions (2026-12-01): Testoversikt names the import behind its numbers and warns only about a newer
+/// VERSION of the same component (an explicit «new version» of that source line). A project of several components (M2LB + Tiltak 2 + …) never
+/// calls one component «older» because another one was imported later; each component — Tiltak 2 as well as M2LB — is warned about its own newer
+/// versions. Imports without an explicit relation are never read as a newer version. Nothing switches by itself.
+/// </summary>
 public sealed class ManualTestingSourceBaselineTests
 {
-    private static SddProjectImportRecord Import(string id, string file, string at, string? app) =>
-        new() { ImportId = id, ArchiveFileName = file, ArchiveSha256 = "bbc3ec2b1fe08251dd7377f2", ImportedAt = DateTimeOffset.Parse(at), ApplicationId = app };
+    private const string Project = "app-m2lb"; // the project (SddApplicationContext) every component below belongs to
 
-    private static readonly SddProjectImportRecord[] Imports =
-    [
-        Import("import-old", "M2LB.zip", "2026-11-18T13:30:00Z", "m2lb"),
-        Import("import-new", "M2LB (9).zip", "2026-11-27T13:20:00Z", "m2lb"),
-        Import("import-tf", "Terraform.zip", "2026-11-28T09:00:00Z", "terraform"),
-        Import("import-loose", "Loose.zip", "2026-11-29T09:00:00Z", null),
-    ];
+    private static SddProjectImportRecord Import(string id, string file, string at, string line, ImportRelation? relation = null, string? supersedes = null) =>
+        new()
+        {
+            ImportId = id, ArchiveFileName = file, ArchiveSha256 = "bbc3ec2b1fe08251dd7377f2", ImportedAt = DateTimeOffset.Parse(at), ApplicationId = Project,
+            SourceLineKey = line, Relation = relation, SupersedesImportId = supersedes,
+        };
+
+    private static SddLifecycleState Lifecycle(params SddProjectImportRecord[] imports)
+    {
+        var lifecycle = new SddLifecycleState();
+        lifecycle.ProjectImports.AddRange(imports);
+        return lifecycle;
+    }
+
+    private static readonly SddProjectImportRecord M2lb = Import("import-m2lb", "M2LB.zip", "2026-12-01T07:30:00Z", "m2lb");
+    private static readonly SddProjectImportRecord Tiltak2 = Import("import-t2", "Tiltak 2 - Sikkert digitalt økosystem.zip", "2026-12-01T07:34:00Z", "tiltak2", ImportRelation.Supplementary);
 
     [Fact]
     public void SRC001_the_current_import_is_named_with_its_archive_time_and_hash()
     {
-        var b = ManualTestingSourceBaseline.Of("import:import-new", Imports)!;
-        b.Current.ArchiveFileName.Should().Be("M2LB (9).zip");
-        b.Text.Should().StartWith("M2LB (9).zip · importert ").And.EndWith("SHA-256 bbc3ec2b1fe0");
-        b.Warning.Should().BeNull("no newer import of the same application exists");
+        var b = ManualTestingSourceBaseline.Of("import:import-m2lb", Lifecycle(M2lb))!;
+        b.Current.ArchiveFileName.Should().Be("M2LB.zip");
+        b.Text.Should().StartWith("M2LB.zip · importert ").And.EndWith("SHA-256 bbc3ec2b1fe0");
+        b.Warning.Should().BeNull("no newer version exists");
     }
 
     [Fact]
-    public void SRC001_an_older_import_of_the_same_application_warns_and_names_the_newer_one()
+    public void Another_component_imported_later_into_the_same_project_never_makes_M2LB_older()
     {
-        var b = ManualTestingSourceBaseline.Of("import:import-old", Imports)!;
-        b.Newer.Select(i => i.ImportId).Should().Equal("import-new");
-        b.Warning.Should().Contain("M2LB (9).zip").And.Contain("bygger på den eldre importen").And.Contain("Velg den nyere importen");
+        // The reported case: Tiltak 2 added to the M2LB project after M2LB.zip. Same project, another component.
+        var b = ManualTestingSourceBaseline.Of("import:import-m2lb", Lifecycle(M2lb, Tiltak2), ["import-t2"])!;
+
+        b.Warning.Should().BeNull("Tiltak 2 is another component, not a newer version of M2LB");
+        b.Components.Should().ContainSingle().Which.InUse.ImportId.Should().Be("import-t2", "the component is named with its own version");
+        b.Components[0].Warning.Should().BeNull();
     }
 
     [Fact]
-    public void SRC001_other_applications_and_imports_without_an_application_are_never_compared()
+    public void A_newer_version_of_M2LB_warns_and_names_it()
     {
-        ManualTestingSourceBaseline.Of("import:import-tf", Imports)!.Newer.Should().BeEmpty();
-        ManualTestingSourceBaseline.Of("import:import-loose", Imports)!.Newer.Should().BeEmpty();
-        ManualTestingSourceBaseline.Of("library", Imports).Should().BeNull("a project that is not an import has no source version to show");
-        ManualTestingSourceBaseline.Of("import:unknown", Imports).Should().BeNull();
+        var m2lbV2 = Import("import-m2lb-2", "M2LB (10).zip", "2026-12-01T09:00:00Z", "m2lb", ImportRelation.NewVersion, "import-m2lb");
+
+        var b = ManualTestingSourceBaseline.Of("import:import-m2lb", Lifecycle(M2lb, Tiltak2, m2lbV2), ["import-t2"])!;
+
+        b.Newer.Select(i => i.ImportId).Should().Equal("import-m2lb-2");
+        b.Warning.Should().Contain("En nyere versjon av M2LB.zip").And.Contain("M2LB (10).zip").And.Contain("bygger på den eldre versjonen");
+        b.Components.Single().Warning.Should().BeNull("Tiltak 2 has no newer version");
+    }
+
+    [Fact]
+    public void A_newer_version_of_Tiltak_2_warns_on_Tiltak_2_only_just_like_M2LB()
+    {
+        var tiltak2V2 = Import("import-t2-2", "Tiltak 2 v2.zip", "2026-12-01T10:00:00Z", "tiltak2", ImportRelation.NewVersion, "import-t2");
+        var tiltak2V3 = Import("import-t2-3", "Tiltak 2 v3.zip", "2026-12-01T11:00:00Z", "tiltak2", ImportRelation.NewVersion, "import-t2-2");
+
+        var b = ManualTestingSourceBaseline.Of("import:import-m2lb", Lifecycle(M2lb, Tiltak2, tiltak2V2, tiltak2V3), ["import-t2"])!;
+
+        b.Warning.Should().BeNull("M2LB has no newer version");
+        var t2 = b.Components.Single();
+        t2.Newer.Select(i => i.ImportId).Should().Equal(["import-t2-3", "import-t2-2"], "newest first, through the whole version line");
+        t2.Warning.Should().Contain("En nyere versjon av Tiltak 2 - Sikkert digitalt økosystem.zip").And.Contain("Tiltak 2 v3.zip").And.Contain("og 1 til");
+    }
+
+    [Fact]
+    public void A_newer_version_already_in_use_is_not_reported_as_newer()
+    {
+        var tiltak2V2 = Import("import-t2-2", "Tiltak 2 v2.zip", "2026-12-01T10:00:00Z", "tiltak2", ImportRelation.NewVersion, "import-t2");
+
+        var b = ManualTestingSourceBaseline.Of("import:import-m2lb", Lifecycle(M2lb, Tiltak2, tiltak2V2), ["import-t2-2"])!;
+
+        b.Components.Single().InUse.ImportId.Should().Be("import-t2-2");
+        b.Components.Single().Warning.Should().BeNull("the newest version is the one in use");
+    }
+
+    [Fact]
+    public void A_later_import_without_an_explicit_relation_is_never_read_as_a_newer_version()
+    {
+        var unknown = Import("import-loose", "M2LB-copy.zip", "2026-12-01T12:00:00Z", "m2lb");
+
+        ManualTestingSourceBaseline.Of("import:import-m2lb", Lifecycle(M2lb, unknown))!.Warning.Should().BeNull("an unknown relation is not «new version»");
+    }
+
+    [Fact]
+    public void Not_an_import_or_unknown_import_shows_nothing()
+    {
+        ManualTestingSourceBaseline.Of("library", Lifecycle(M2lb)).Should().BeNull("a project that is not an import has no source version to show");
+        ManualTestingSourceBaseline.Of("import:unknown", Lifecycle(M2lb)).Should().BeNull();
     }
 }

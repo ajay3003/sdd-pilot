@@ -25,4 +25,20 @@ public static class TechnicalDashboardDetails
         if (await more.First.GetAttributeAsync("open") is null) await more.First.Locator("summary").ClickAsync();
         await page.Locator("[data-testid=ttd-more][open]").First.WaitForAsync(new() { Timeout = 30000 });
     }
+
+    /// <summary>
+    /// Waits until the detailed figures are visible. Straight after a reload or a scope change the section may not be rendered yet (OpenAsync then
+    /// has nothing to open) or the dashboard re-renders and the section is closed again; both are retried until the timeout. The figures read are unchanged.
+    /// </summary>
+    public static async Task KpisVisibleAsync(IPage page, float timeout = 180000)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (true)
+        {
+            await WaitAsync(page, Math.Max(1000, timeout - clock.ElapsedMilliseconds));
+            if (await page.Locator("[data-testid=ttd-kpi]:visible").CountAsync() > 0) return;
+            if (clock.ElapsedMilliseconds > timeout) throw new TimeoutException($"Teknisk testoversikt: no detailed figure became visible within {timeout} ms.");
+            await page.WaitForTimeoutAsync(500);
+        }
+    }
 }

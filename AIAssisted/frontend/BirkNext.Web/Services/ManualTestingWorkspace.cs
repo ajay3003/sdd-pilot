@@ -131,6 +131,20 @@ public sealed class ManualTestingWorkspace(IServiceProvider services)
 
     /// <summary>Every source snapshot bound to the project (all roles; the server resolves each to its logical source and analysis baseline, so a
     /// discovery reads one consistent source basis), plus the resolved project snapshot. Empty when no project evidence is known.</summary>
+    /// <summary>The imports of the components the project's figures read besides the shown import: the sources bound to the Target Environment
+    /// project's roles, under the same rule as <see cref="MemberSnapshots"/> (never another application's). Empty when none are known.</summary>
+    public static IReadOnlyList<string> MemberImports(IServiceProvider services)
+    {
+        try
+        {
+            if (services.GetService(typeof(ProjectEvidence.IProjectEvidenceService)) is not ProjectEvidence.IProjectEvidenceService evidence) return [];
+            var view = evidence.Peek();
+            if (!EnvironmentProjectIsShown(services, view) || view.Project is not { } project) return [];
+            return [.. project.Evidence.SelectMany(r => r.Sources).Select(s => s.ImportId).OfType<string>().Where(i => i.Length > 0).Distinct(StringComparer.Ordinal)];
+        }
+        catch (InvalidOperationException) { return []; }
+    }
+
     public static IReadOnlyList<Guid> MemberSnapshots(IServiceProvider services)
     {
         try
@@ -175,8 +189,8 @@ public sealed class ManualTestingWorkspace(IServiceProvider services)
             var view = evidence.Peek();
             var scope = (services.GetService(typeof(IArtifactExplorerContext)) as IArtifactExplorerContext)?.CurrentScope;
             if (scope is { } s && s.StartsWith("import:", StringComparison.Ordinal) && view.Packages.FirstOrDefault(p => p.ImportId == s["import:".Length..]) is { SnapshotId: { } imported } package)
-                return (imported, $"Imported package {package.DisplayName}");
-            if (view.Main?.SnapshotId is { } main && EnvironmentProjectIsShown(services, view)) return (main, $"Project evidence: {view.Main.DisplayName}");
+                return (imported, $"Importert pakke {package.DisplayName}");
+            if (view.Main?.SnapshotId is { } main && EnvironmentProjectIsShown(services, view)) return (main, $"Prosjektkilde: {view.Main.DisplayName}");
         }
         catch (InvalidOperationException) { }
         return (null, null);

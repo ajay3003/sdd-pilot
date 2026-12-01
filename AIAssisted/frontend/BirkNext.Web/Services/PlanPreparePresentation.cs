@@ -145,7 +145,9 @@ public static partial class PlanPreparePresentation
             [.. Cases.Where(c => c.PlanId != planId).GroupBy(c => c.PlanId).Select(g => (g.Key, g.Count()))];
     }
 
-    public static (List<ScenarioRow> Rows, int HiddenTechnical) Rows(TestPlanDraft plan, bool showTechnical, string? query = null, IReadOnlySet<string>? onlyCases = null)
+    /// <param name="states">2026-12-01: only cases in these review states (the status bar's filter); null = every state.</param>
+    public static (List<ScenarioRow> Rows, int HiddenTechnical) Rows(TestPlanDraft plan, bool showTechnical, string? query = null, IReadOnlySet<string>? onlyCases = null,
+        IReadOnlySet<TestCaseReviewState>? states = null)
     {
         var q = query?.Trim() ?? "";
         var rows = new List<ScenarioRow>();
@@ -155,6 +157,7 @@ public static partial class PlanPreparePresentation
             var cases = group.Cases.Where(c => c.Review != TestCaseReviewState.Superseded).ToList();
             // A handed-over selection narrows to exactly its cases; a counted technical case is shown (never hidden from its own selection).
             if (onlyCases is not null) cases = [.. cases.Where(c => onlyCases.Contains(IdOf(c)))];
+            if (states is not null) cases = [.. cases.Where(c => states.Contains(c.Review))];
             var technical = onlyCases is null ? cases.Where(c => TechnicalReason(c) is not null).ToList() : [];
             var visible = showTechnical ? cases : cases.Except(technical).ToList();
             hidden += cases.Count - visible.Count;
@@ -169,6 +172,22 @@ public static partial class PlanPreparePresentation
     }
 
     private static string Compact(string s) => s.Replace(" ", "", StringComparison.Ordinal);
+
+    /// <summary>2026-12-01: the plan's active cases per review state, in working order (for the status bar). Superseded cases are not counted.</summary>
+    public static List<(TestCaseReviewState State, int Count)> StateCounts(TestPlanDraft plan) =>
+        [.. plan.Cases.Where(c => c.Review != TestCaseReviewState.Superseded).GroupBy(c => c.Review).OrderBy(g => g.Key switch
+        {
+            TestCaseReviewState.NeedsClarification => 0, TestCaseReviewState.Generated => 1, TestCaseReviewState.UnderReview => 2,
+            TestCaseReviewState.Accepted => 3, _ => 4,
+        }).Select(g => (g.Key, g.Count()))];
+
+    /// <summary>2026-12-01: more than half of the plan's active cases are technical (a test-pack plan) — then the list shows technical content from
+    /// the start unless the tester chose otherwise.</summary>
+    public static bool MostlyTechnical(TestPlanDraft plan)
+    {
+        var active = plan.Cases.Where(c => c.Review is not (TestCaseReviewState.Superseded or TestCaseReviewState.Excluded)).ToList();
+        return active.Count > 0 && active.Count(c => TechnicalReason(c) is not null) * 2 > active.Count;
+    }
 
     private static bool Matches(string q, string title, string? storyId, string? storyTitle, IEnumerable<TestCaseDraft> cases) =>
         title.Contains(q, StringComparison.OrdinalIgnoreCase) || (storyId ?? "").Contains(q, StringComparison.OrdinalIgnoreCase)

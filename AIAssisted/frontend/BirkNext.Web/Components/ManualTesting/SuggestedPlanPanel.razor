@@ -16,17 +16,47 @@
     }
     else
     {
-        <p class="mt-muted msb-small" data-testid="sgp-basis">Leser alle scenarioene BirkNext har funnet for prosjektet@(_preview.SnapshotLabel is { } s ? $" ({s})" : "") — ikke bare siden du ser i Finn og forstå. Velg ett eller flere forhåndsvalg.</p>
+        <p class="mt-muted msb-small" data-testid="sgp-basis">Leser alle scenarioene BirkNext har funnet for prosjektet@(_preview.SnapshotLabel is { } s ? $" ({s})" : "") — ikke bare siden du ser i Finn og forstå. Velg hva planen skal dekke og hvor scenarioene skal komme frag.</p>
+        @* 2026-12-01: what the plan is FOR first (all scenarios or only end-to-end flows), then where from — test packs and guides, the modules as one
+           compact checklist with one explanation, the UI pages — then the narrowing (priority, already planned) and what to take in as well. *@
+        <fieldset class="sgp-focus" disabled="@Disabled" data-testid="sgp-focus">
+            <legend class="mtp-field"><span>Hva skal planen dekke?</span></legend>
+            <label class="adx-check"><input type="radio" name="sgp-focus" checked="@(!_options.OnlyE2E)" @onchange="() => OptionAsync(o => o with { OnlyE2E = false })" data-testid="sgp-focus-all" />
+                <span>Alle scenarioer fra kildene du velger</span></label>
+            <label class="adx-check"><input type="radio" name="sgp-focus" checked="@_options.OnlyE2E" @onchange="() => OptionAsync(o => o with { OnlyE2E = true })" data-testid="sgp-focus-e2e" />
+                <span><strong>Bare ende-til-ende-flyter</strong> <span class="mt-muted msb-small">kildebekreftede (og kandidater, se under). Uten valgt kilde: hele prosjektet — de samme flytene som «Ende-til-ende» på Testoversikt.</span></span></label>
+        </fieldset>
         <fieldset class="sgp-presets" disabled="@Disabled" data-testid="sgp-presets">
-            <legend class="mtp-field"><span>Forhåndsvalg</span></legend>
-            @foreach (var p in _preview.Presets)
+            <legend class="mtp-field"><span>@(_options.OnlyE2E ? "Kilder (valgfritt)" : "Kilder")</span></legend>
+            @{ var packs = _preview.Presets.Where(x => x.Kind is SuggestedPlanPresetKind.TestPack or SuggestedPlanPresetKind.Guide).ToList();
+               var modules = _preview.Presets.Where(x => x.Kind == SuggestedPlanPresetKind.Module).ToList();
+               var ui = _preview.Presets.Where(x => x.Kind == SuggestedPlanPresetKind.UiPages).ToList(); }
+            @if (packs.Count > 0)
             {
-                <label class="adx-check sgp-preset" data-testid="sgp-preset" data-preset="@p.Id">
-                    <input type="checkbox" checked="@_chosen.Contains(p.Id)" @onchange="e => ToggleAsync(p.Id, e.Value is true)" data-testid="sgp-preset-check" />
-                    <span><strong>@p.Label</strong> <span class="mt-muted msb-small">· @p.Scenarios scenario@(p.Scenarios == 1 ? "" : "er")</span>
-                        <span class="mt-muted msb-small sgp-criterion" data-testid="sgp-preset-criterion">@p.Criterion</span></span>
-                </label>
+                <h4 class="sgp-group-h">Testpakker og systemguider</h4>
+                @foreach (var p in packs) { @Preset(p, compact: false) }
             }
+            @if (modules.Count > 0)
+            {
+                <h4 class="sgp-group-h">Moduler <span class="mt-muted msb-small">— akseptansescenarioer og krav fra modulens egne spesifikasjoner</span></h4>
+                <div class="sgp-module-grid" data-testid="sgp-modules">@foreach (var p in modules) { @Preset(p, compact: true) }</div>
+            }
+            @if (ui.Count > 0)
+            {
+                <h4 class="sgp-group-h">Brukergrensesnitt</h4>
+                @foreach (var p in ui) { @Preset(p, compact: false) }
+            }
+        </fieldset>
+        <fieldset class="sgp-narrow" disabled="@Disabled" data-testid="sgp-narrow">
+            <legend class="mtp-field"><span>Avgrens</span></legend>
+            <label class="sgp-field">Prioritet
+                <select class="msb-select" @onchange="e => OptionAsync(o => o with { MaxPriority = int.TryParse(e.Value?.ToString(), out var m) ? m : null })" data-testid="sgp-priority">
+                    <option value="" selected="@(_options.MaxPriority is null)">Alle prioriteter</option>
+                    <option value="1" selected="@(_options.MaxPriority == 1)">Bare P1</option>
+                    <option value="2" selected="@(_options.MaxPriority == 2)">P1 og P2</option>
+                </select></label>
+            <label class="adx-check"><input type="checkbox" checked="@_options.SkipPlanned" @onchange="e => OptionAsync(o => o with { SkipPlanned = e.Value is true })" data-testid="sgp-opt-skip-planned" />
+                <span>Utelat scenarioer som allerede er i en aktiv testplan <span class="mt-muted msb-small">(så to planer ikke overlapper)</span></span></label>
         </fieldset>
         <fieldset class="sgp-options" disabled="@Disabled" data-testid="sgp-options">
             <legend class="mtp-field"><span>Ta også med</span></legend>
@@ -40,7 +70,7 @@
                 <span>Scenarioer med testmetode Teknisk <span class="mt-muted msb-small">(verifiseres normalt i Teknisk testing)</span></span></label>
         </fieldset>
         @foreach (var note in _preview.Notes) { <p class="msb-callout is-warn" data-testid="sgp-note">@note</p> }
-        @if (_preview.Chosen.Count > 0)
+        @if (Active(_preview))
         {
             <div class="mt-new-plan-preview" role="status" aria-live="polite" data-testid="sgp-summary">
                 <p><strong data-testid="sgp-included-count">@_preview.Included.Count</strong> scenario@(_preview.Included.Count == 1 ? "" : "er") tas med ·
@@ -60,7 +90,7 @@
                         {
                             <p class="msb-small" data-testid="sgp-excluded-reason" data-reason="@g.Key"><strong>@SuggestedTestPlans.ExclusionLabel(g.Key)</strong> · @g.Count()</p>
                             <ul class="mt-plain msb-small">
-                                @foreach (var i in g.Take(ListLimit)) { <li>@i.Title <span class="mt-muted">· @i.Group</span></li> }
+                                @foreach (var i in g.Take(ListLimit)) { <li>@i.Title <span class="mt-muted">· @i.Group@(i.PlannedIn is { } inPlan ? $" · i «{inPlan}»" : "")</span></li> }
                                 @if (g.Count() > ListLimit) { <li class="mt-muted">… og @(g.Count() - ListLimit) til</li> }
                             </ul>
                         }
@@ -127,8 +157,20 @@
         if (load != _load) return;
         _error = preview is null ? PlanPreparePresentation.Friendly(error, "Forslaget kunne ikke leses.") : null;
         _preview = preview ?? _preview;
-        await OnChanged.InvokeAsync(preview is { Chosen.Count: > 0 } ? preview : null);
+        await OnChanged.InvokeAsync(preview is not null && Active(preview) ? preview : null);
     }
+
+    /// <summary>A suggestion exists once a source is chosen, or «Bare ende-til-ende-flyter» is chosen (then the whole project is read).</summary>
+    private static bool Active(SuggestedPlanPreview p) => p.Chosen.Count > 0 || p.Options.OnlyE2E;
+
+    private RenderFragment Preset(SuggestedPlanPreset p, bool compact) => __builder =>
+    {
+        <label class="adx-check sgp-preset@(compact ? " is-compact" : "")" data-testid="sgp-preset" data-preset="@p.Id" title="@p.Criterion">
+            <input type="checkbox" checked="@_chosen.Contains(p.Id)" @onchange="e => ToggleAsync(p.Id, e.Value is true)" data-testid="sgp-preset-check" />
+            <span><strong>@(compact && p.Label.StartsWith("Modul ", StringComparison.Ordinal) ? p.Label["Modul ".Length..] : p.Label)</strong> <span class="mt-muted msb-small">· @p.Scenarios</span>
+                <span class="mt-muted msb-small sgp-criterion" data-testid="sgp-preset-criterion">@p.Criterion</span></span>
+        </label>
+    };
 
     private static List<(SuggestedPlanFlag Flag, int Count)> FlagCounts(IEnumerable<SuggestedPlanItem> items) =>
         [.. items.SelectMany(i => i.Flags).GroupBy(f => f).OrderBy(g => g.Key).Select(g => (g.Key, g.Count()))];

@@ -328,7 +328,7 @@ public sealed class TechnicalTestingSeparationTests : BunitContext
     {
         Api();
         var cut = Render<TechnicalDashboard>(p => p.Add(x => x.ProjectKey, "m2lb"));
-        cut.WaitForAssertion(() => cut.FindAll("[data-testid=ttd-kpi]").Should().HaveCount(17)); // V4: + logical E2E flows
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=ttd-kpi]").Should().HaveCount(19)); // V4: + logical E2E flows; 2026-12-01: + Sidesjekker, Tilgangskontroller
         cut.FindAll("[data-testid=ttd-group]").Select(g => g.GetAttribute("data-group")).Should().Equal("found", "prepared", "execution");
         var kpis = cut.FindAll("[data-testid=ttd-kpi]").ToDictionary(k => k.GetAttribute("data-key")!, k => k);
         kpis[D.E2EConfirmed].GetAttribute("data-value").Should().Be("2");
@@ -341,6 +341,26 @@ public sealed class TechnicalTestingSeparationTests : BunitContext
         var selection = System.Text.Json.JsonSerializer.Deserialize<PlanPreparePresentation.CaseSelection>((string)written.Arguments[1]!)!;
         selection.Cases.Select(c => c.CaseId).Should().Equal("c-ac-tech");
         Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>().Uri.Should().Contain($"manual-testing/plan?draft={Plan}");
+    }
+
+    [Theory]
+    [InlineData("assess", D.Api)]
+    [InlineData("configure", D.Prepared)]
+    [InlineData("verify", D.Failed)]
+    public void Each_stage_shows_its_own_group_of_the_overview_figures_with_the_same_values(string stage, string key)
+    {
+        Api();
+        var overview = Render<TechnicalDashboard>(p => p.Add(x => x.ProjectKey, "m2lb"));
+        overview.WaitForAssertion(() => overview.FindAll("[data-testid=ttd-kpi]").Should().HaveCount(19));
+        var group = stage switch { "assess" => "found", "configure" => "prepared", _ => "execution" };
+        var expected = overview.FindAll("[data-testid=ttd-kpis]").Single(g => g.GetAttribute("data-group") == group)
+            .QuerySelectorAll("[data-testid=ttd-kpi]").Select(k => (k.GetAttribute("data-key"), k.GetAttribute("data-value"))).ToList();
+
+        var cut = Render<TechnicalDashboard>(p => p.Add(x => x.ProjectKey, "m2lb").Add(x => x.Stage, stage));
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=ttd-kpi]").Should().NotBeEmpty());
+        cut.FindAll("[data-testid=ttd-kpi]").Select(k => (k.GetAttribute("data-key"), k.GetAttribute("data-value"))).Should().Equal(expected, "the stage shows exactly the overview's group");
+        cut.FindAll("[data-testid=ttd-kpi]").Should().Contain(k => k.GetAttribute("data-key") == key);
+        cut.FindAll("[data-testid=ttd-primary-row], [data-testid=ttd-next]").Should().BeEmpty("the stage shows its figures, not the overview's next step");
     }
 
     [Fact]
@@ -360,7 +380,7 @@ public sealed class TechnicalTestingSeparationTests : BunitContext
     {
         Api(population: new("technical-population-v1", 2261, 569, 1692, 0));
         var cut = Render<TechnicalDashboard>(p => p.Add(x => x.ProjectKey, "m2lb"));
-        cut.WaitForAssertion(() => cut.FindAll("[data-testid=ttd-kpi]").Should().HaveCount(17)); // V4: + logical E2E flows
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=ttd-kpi]").Should().HaveCount(19)); // V4: + logical E2E flows; 2026-12-01: + Sidesjekker, Tilgangskontroller
         cut.FindAll("[data-testid=ttd-partial]").Should().BeEmpty();
         var pop = cut.Find("[data-testid=ttd-population]");
         (pop.GetAttribute("data-stored"), pop.GetAttribute("data-included"), pop.GetAttribute("data-excluded")).Should().Be(("2261", "569", "1692"));
@@ -406,7 +426,7 @@ public sealed class TechnicalTestingSeparationTests : BunitContext
     {
         var group = WorkspaceViews.Of(WorkspaceView.TechnicalTester).Groups!.Single(g => g.Id == "tt-workspace");
         // Final sidebar 2026-11-30 (approved): six primary pages, «Verifiser og undersøk» included.
-        group.Links!.Select(l => l.Label).Should().Equal("Teknisk testoversikt", "Finn og analyser", "Planlegg og klargjør", "Testplaner", "Verifiser og undersøk", "Integrasjonstesting");
+        group.Links!.Select(l => l.Label).Should().Equal("Teknisk testoversikt", "Finn og analyser", "Planlegg og klargjør", "Verifiser og undersøk", "Integrasjonstesting"); // 2026-12-01: the shared plans live in Manual Testing → Testplaner
         group.Links!.Select(l => l.Route).Should().OnlyHaveUniqueItems();
         group.Routes.Should().Contain(TechnicalTestingPresentation.VerifyRoute, "Verify & investigate stays reachable as a sub-workflow");
         var manual = WorkspaceViews.Of(WorkspaceView.ManualTesting).Groups!.Single(g => g.Id == "manual-workspace");

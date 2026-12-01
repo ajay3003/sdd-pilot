@@ -20,10 +20,10 @@
         <div class="twh-context" data-testid="twh-project">
             @* The shared project selector (one selection mechanism for every workspace); the plain text is the fallback where no selection
                service exists (isolated component hosts). *@
-            @if (HasSelector) { <BirkNext.Web.Components.ProjectSelector /> }
-            else if (ProjectName is { Length: > 0 } project) { <span>Project: <strong>@project</strong></span> }
-            else if (Restoring) { <span role="status" data-testid="twh-project-restoring">Loading the selected project…</span> }
-            else { <span>No project selected — <a href="project-import">import or choose a project</a>.</span> }
+            @if (HasSelector) { <BirkNext.Web.Components.ProjectSelector Norwegian="true" /> }
+            else if (ProjectName is { Length: > 0 } project) { <span>Prosjekt: <strong>@project</strong></span> }
+            else if (Restoring) { <span role="status" data-testid="twh-project-restoring">Henter valgt prosjekt …</span> }
+            else { <span>Ingen prosjekt valgt — <a href="project-import">importer eller velg et prosjekt</a>.</span> }
             @if (Context is { Length: > 0 } context) { <span class="twh-sep" aria-hidden="true">·</span><span data-testid="twh-context">@context</span> }
         </div>
         @if (BoundElsewhere is { } other)
