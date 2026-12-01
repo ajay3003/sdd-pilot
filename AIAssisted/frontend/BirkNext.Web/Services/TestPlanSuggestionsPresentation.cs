@@ -522,6 +522,9 @@ public static partial class TestPlanSuggestionsPresentation
                     $"{project} Contract Testing lists this snapshot's source contracts; look for {ScenarioOwnership.ContractFile(c) ?? "the contract"}.");
             case SpecialistArea.ApiQualityReview:
                 return new("Open API Quality Review", "api-quality-review", $"{project} Authorization checks run there against the active Target Environment.");
+            case SpecialistArea.FrontendQualityReview when c.Type == ScenarioCandidateType.UiSmoke:
+                return new("Åpne i Teknisk testing", $"{TechnicalTestingPresentation.AssessRoute}?work={TechnicalTestingDashboard.Pages}",
+                    $"{project} Sidesjekken verifiseres i Teknisk testing → Finn og analyser (Frontend og UI), sammen med prosjektets andre sidesjekker.");
             case SpecialistArea.FrontendQualityReview:
                 return new("Open Frontend Quality Review", "frontend-quality-review", $"{project} Reviews the page's technical quality, not the behaviour itself.");
             case SpecialistArea.CriticalE2E:

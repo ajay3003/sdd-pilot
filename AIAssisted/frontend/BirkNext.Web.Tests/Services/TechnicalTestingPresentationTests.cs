@@ -80,7 +80,7 @@ public sealed class TechnicalTestingPresentationTests
         var f = Area(TechnicalArea.Api, ApplicabilityStatus.Applicable, facts: [new("3 contracts from the analysed source")]);
         T.Evidence(f).Should().Be(AreaEvidence.Applies);
         T.Runtime(f).Should().Be(AreaRuntime.NotRun);
-        T.RuntimeLabel(f).Should().Be("Not run");
+        T.RuntimeLabel(f).Should().Be("Ikke kjørt");
         T.Tone(T.Runtime(f)).Should().Be("neutral");
     }
 

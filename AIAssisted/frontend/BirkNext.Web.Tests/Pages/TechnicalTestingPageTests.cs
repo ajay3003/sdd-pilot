@@ -136,7 +136,7 @@ public sealed class TechnicalTestingPageTests : BunitContext
     {
         Setup();
         var cut = Open<TechnicalTestingStage>("technical-testing/verify?area=api");
-        cut.Find("[data-testid=tt-runs-none]").TextContent.Should().Contain("Static evidence for this area is not a runtime result");
+        cut.Find("[data-testid=tt-runs-none]").TextContent.Should().Contain("Det som er funnet i kilden, er ikke et kjøreresultat");
         cut.Find("[data-testid=tt-area]").GetAttribute("data-runtime").Should().Be("NotRun");
         cut.FindAll("[data-testid=tt-run]").Should().BeEmpty();
     }
@@ -170,7 +170,7 @@ public sealed class TechnicalTestingPageTests : BunitContext
         var cut = Render<BirkNext.Web.Components.TechnicalAreaCard>(p => p.Add(c => c.Area, area).Add(c => c.Stage, "configure").Add(c => c.TargetName, "QA").Add(c => c.TestDataAssets, 3));
         cut.Find("[data-testid=tt-area]").GetAttribute("data-configuration").Should().Be("NeedsConfiguration");
         cut.Find("[data-testid=tt-gap]").TextContent.Should().Be("No critical flow is defined yet.");
-        cut.Find("[data-testid=tt-configuration]").TextContent.Should().Be("Configuration needed");
+        cut.Find("[data-testid=tt-configuration]").TextContent.Should().Be("Må settes opp");
         cut.FindAll("[data-testid=tt-runtime]").Should().BeEmpty("a stage shows the state it is about; the home shows all three");
         cut.Markup.Should().Contain("Target: QA · Test Data: 3 assets");
     }

@@ -15,17 +15,17 @@
 
 <div class="mt tt" data-testid="tts" data-stage="@_stage.Id" aria-busy="@(_loading ? "true" : "false")">
     <BirkNext.Web.Components.TestingWorkspaceHeader Workspace="Technical Testing" HomeRoute="@T.HomeRoute" Stages="T.Stages" Current="@_stage.Id" Title="@_stage.Title"
-        ProjectName="@_ws?.Facts.ProjectName" Context="@(_ws?.Facts.TargetName is { } t ? $"Target: {t}" : _ws is null ? null : "No target application")" Lead="@Lead">
-        <Help><BirkNext.Web.Components.HelpLink Topic="technical-testing" Text="How this works" /></Help>
+        ProjectName="@_ws?.Facts.ProjectName" Context="@(_ws?.Facts.TargetName is { } t ? $"Testmål: {t}" : _ws is null ? null : "Ingen målapplikasjon")" Lead="@Lead">
+        <Help><BirkNext.Web.Components.HelpLink Topic="technical-testing" Text="Slik fungerer det" /></Help>
     </BirkNext.Web.Components.TestingWorkspaceHeader>
 
     @if (_loading)
     {
-        <p class="mt-muted" role="status" data-testid="tt-loading">Loading the project's technical evidence…</p>
+        <p class="mt-muted" role="status" data-testid="tt-loading">Henter prosjektets tekniske grunnlag …</p>
     }
     else if (_ws is null)
     {
-        <p class="mt-alert" role="alert" data-testid="tt-error">Technical Testing could not be loaded. <button type="button" class="btn btn-secondary btn-sm" @onclick="LoadAsync" data-testid="tt-retry">Try again</button></p>
+        <p class="mt-alert" role="alert" data-testid="tt-error">Teknisk testing kunne ikke hentes. <button type="button" class="btn btn-secondary btn-sm" @onclick="LoadAsync" data-testid="tt-retry">Prøv igjen</button></p>
     }
     else if (_unknown)
     {
@@ -34,7 +34,7 @@
     }
     else if (_ws.Facts.ProjectKey is null)
     {
-        <p class="mt-muted" data-testid="tt-no-project">No project selected. <a href="project-import">Import or choose a project</a> first.</p>
+        <p class="mt-muted" data-testid="tt-no-project">Ingen prosjekt valgt. <a href="project-import">Importer eller velg et prosjekt</a> først.</p>
     }
     else
     {
@@ -43,14 +43,15 @@
         {
             <p class="mt-alert" role="alert" data-testid="tt-error">@error <button type="button" class="btn btn-secondary btn-sm" @onclick="LoadAsync" data-testid="tt-retry">Try again</button></p>
         }
-        @if (facts.EnvironmentNotice is { } envNotice) { <p class="@(facts.EnvironmentNoticeIsWarning ? "mt-note mt-note-warn" : "mt-note")" role="status" data-testid="tt-environment-notice">@envNotice <a href="admin/system-settings?section=target-environments">Target Environments</a></p> }
+        @* 2026-12-01: an informational environment notice is one short line; only a warning keeps the box. *@
+        @if (facts.EnvironmentNotice is { } envNotice) { <p class="@(facts.EnvironmentNoticeIsWarning ? "mt-note mt-note-warn" : "mt-muted msb-small tt-env-line")" role="status" data-testid="tt-environment-notice" data-warning="@(facts.EnvironmentNoticeIsWarning ? "true" : "false")">@envNotice <a href="admin/system-settings?section=target-environments">Target Environments</a></p> }
         @if (string.Equals(Area, "e2e", StringComparison.OrdinalIgnoreCase))
         {
             @* An older deep link (?area=e2e): Critical E2E Regression is a module of its own since 2026-11-30 — said, and linked, never a dead end. *@
             <p class="mt-note" role="status" data-testid="tt-critical-e2e-moved">Critical E2E Regression er en egen spesialistmodul for automatisert nettleserregresjon, ikke et steg i teknisk testing. <a href="critical-e2e-regression" data-testid="tt-critical-e2e-link">Åpne Critical E2E Regression</a></p>
         }
-        <nav class="tt-filter" aria-label="Technical area" data-testid="tt-filter">
-            <a href="@_stage.Route" class="@(_area is null ? "is-current" : null)" aria-current="@(_area is null ? "page" : null)" data-testid="tt-filter-all">All areas</a>
+        <nav class="tt-filter" aria-label="Teknisk område" data-testid="tt-filter">
+            <a href="@_stage.Route" class="@(_area is null ? "is-current" : null)" aria-current="@(_area is null ? "page" : null)" data-testid="tt-filter-all">Alle områder</a>
             @foreach (var a in T.Areas)
             {
                 <a href="@($"{_stage.Route}?area={T.Slug(a)}")" class="@(_area == a ? "is-current" : null)" aria-current="@(_area == a ? "page" : null)"
@@ -60,7 +61,7 @@
         IReadOnlyList<AreaFacts> shown = _area is { } only ? new[] { facts.For(only) } : _stage.Id == "assess" ? facts.Areas : T.InScope(facts);
         @if (shown.Count == 0)
         {
-            <p class="mt-muted" data-testid="tt-none">No technical area applies to this project's evidence. <a href="@($"{T.AssessRoute}")">Discover &amp; assess</a> shows what was found and what is missing.</p>
+            <p class="mt-muted" data-testid="tt-none">Ingen tekniske områder gjelder prosjektets grunnlag. <a href="@($"{T.AssessRoute}")">Finn og analyser</a> viser hva som ble funnet og hva som mangler.</p>
         }
         @if (_stage.Id == "assess" && WorkFilter is { } work)
         {
@@ -70,17 +71,14 @@
         <div class="mt-grid" data-testid="tt-areas">
             @foreach (var area in shown)
             {
-                <BirkNext.Web.Components.TechnicalAreaCard Area="area" Stage="@_stage.Id" TargetName="@facts.TargetName" TestDataAssets="_ws.TestDataAssets" />
+                <BirkNext.Web.Components.TechnicalAreaCard Area="area" Stage="@_stage.Id" TargetName="@facts.TargetName" TestDataAssets="_ws.TestDataAssets" Discovered="_discovered" />
             }
         </div>
-        @if (_stage.Id == "assess" && _area is null)
-        {
-            @* The technical share of the project's one scenario inventory, routed to the modules that own it (no second list). *@
-            <BirkNext.Web.Components.TechnicalCandidateSummary ProjectKey="@facts.ProjectKey" />
-        }
+        @* 2026-12-01: the separate «Technical candidates from scenario discovery» list is gone — its figures are on the area cards («Funnet i
+           kilden»), each opening exactly its scenarios here (before, each line opened a specialist module's home that does not list them). *@
         @if (_stage.Id == "configure")
         {
-            <p class="mt-muted mt-boundary">Settings stay in their modules: <a href="@T.TargetEnvironmentsRoute">Target Environments</a> (target, authentication) and <a href="test-data">Test Data</a>. Nothing is configured from this page.</p>
+            <p class="mt-muted mt-boundary">Innstillingene ligger i modulene sine: <a href="@T.TargetEnvironmentsRoute">Target Environments</a> (testmål, autentisering) og <a href="test-data">Test Data</a>. Ingenting settes opp fra denne siden.</p>
         }
         else if (_stage.Id == "verify")
         {
@@ -108,9 +106,9 @@
 
     private string Lead => _stage.Id switch
     {
-        "assess" => "Which technical areas apply to this project, and what static evidence BirkNext found for each: analysed source, contracts, declared journeys and defined flows.",
-        "configure" => "What each area's checks still need — target application, authentication, integrations, scenarios, flows and Test Data — and where to set it.",
-        _ => "The recorded runtime results of each area with their environment, time and identity, and what needs investigating.",
+        "assess" => "Hvilke tekniske områder gjelder prosjektet, og hva BirkNext fant i kilden for hvert område: kontraktoperasjoner, tilgangskontroller, sider, integrasjoner og ende-til-ende-flyter.",
+        "configure" => "Hva hvert områdes kontroller fortsatt trenger — målapplikasjon, autentisering, integrasjoner, scenarioer, flyter og testdata — og hvor det settes opp.",
+        _ => "Registrerte kjøringer per område med miljø, tid og identitet, og hva som må undersøkes.",
     };
 
     protected override async Task OnInitializedAsync()
@@ -134,6 +132,29 @@
         try { _ws = await new TechnicalTestingWorkspace(ServiceProvider).LoadAsync(); }
         catch (Exception e) when (e is not OperationCanceledException) { _ws = null; }
         finally { _loading = false; }
+        if (_ws?.Facts.ProjectKey is { } project && _stage.Id == "assess") await LoadDiscoveredAsync(project);
+    }
+
+    /// <summary>2026-12-01: what discovery found per figure (the technical population, the same classification as Teknisk testoversikt), shown
+    /// on the area cards. Read once per load; nothing is computed differently from the dashboard.</summary>
+    private IReadOnlyDictionary<string, int>? _discovered;
+
+    private async Task LoadDiscoveredAsync(string project)
+    {
+        if (ServiceProvider.GetService(typeof(ITestPlanSuggestionsApiService)) is not ITestPlanSuggestionsApiService api) return;
+        try
+        {
+            var (snapshot, _) = ManualTestingWorkspace.ResolveSnapshot(ServiceProvider);
+            var (last, _) = await api.TechnicalDiscoveryAsync(project, snapshot);
+            if (last is null && snapshot is not null) (last, _) = await api.TechnicalDiscoveryAsync(project, null);
+            var (overview, _) = await api.OverviewAsync(project);
+            if (last?.ProjectKey != project || overview is null) return;
+            var board = TechnicalTestingDashboard.Build(last.Candidates, overview.Cases, TechnicalTestingDashboard.Decisions(overview.MethodDecisions), null,
+                overview.Specifications.Select(x => x.Path));
+            _discovered = board.Discovered.ToDictionary(f => f.Key, f => f.Value, StringComparer.Ordinal);
+            StateHasChanged();
+        }
+        catch (Exception e) when (e is not OperationCanceledException) { }
     }
 
     private void OnProjectChanged() => _ = InvokeAsync(async () => { _ws = null; await LoadAsync(); StateHasChanged(); });

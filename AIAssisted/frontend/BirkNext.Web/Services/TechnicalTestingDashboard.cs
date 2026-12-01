@@ -13,7 +13,9 @@ namespace BirkNext.Web.Services;
 public static class TechnicalTestingDashboard
 {
     public const string E2E = "e2e", E2EFlowsKey = "e2e-flows", E2EConfirmed = "e2e-confirmed", E2ECandidate = "e2e-candidate", Api = "api", GraphQl = "graphql", Integration = "integration",
-        Clarify = "clarify", Automated = "automated", Deviation = "deviation";
+        Clarify = "clarify", Automated = "automated", Deviation = "deviation",
+        // 2026-12-01: the area cards of Finn og analyser open these too (page checks → Frontend & UI; authorization checks → APIs & contracts).
+        Pages = "pages", AuthorizationChecks = "auth";
     public const string Prepared = "prepared", Ready = "ready", Approved = "approved", SourceAffected = "source";
     public const string Executed = "executed", Passed = "passed", Failed = "failed", Blocked = "blocked";
     public const string ManualE2EFlows = "m-e2e-flows", ManualE2EConfirmed = "m-e2e-confirmed", ManualE2ECandidate = "m-e2e-candidate", ManualE2ECases = "m-e2e-cases", ManualE2EReady = "m-e2e-ready",
@@ -163,6 +165,8 @@ public static class TechnicalTestingDashboard
             C(Api, "REST/API", "operasjoner i API-kontrakter", w => w.Classification.Category == TestWorkCategory.TechnicalApi),
             C(GraphQl, "GraphQL", "operasjoner i GraphQL-skjema", w => w.Classification.Category == TestWorkCategory.TechnicalGraphQl),
             C(Integration, "Integrasjon", "meldings- og systemintegrasjoner", w => w.Classification.Category == TestWorkCategory.TechnicalIntegration),
+            C(Pages, "Sidesjekker", "sider med egen rute i UI-kilden: åpner siden", w => w.Candidate.CapabilityId == "ui-source" && w.Candidate.Type == ScenarioCandidateType.UiSmoke),
+            C(AuthorizationChecks, "Tilgangskontroller", "operasjoner der kontrakten krever tilgang", w => w.Candidate.Type == ScenarioCandidateType.SecurityAuthorization),
             // Only a test that names THIS scenario (a shared requirement is supporting evidence, never a link to the scenario).
             C(Automated, "Automatisert test finnes", "i kilden – ikke kjørt", w => w.Candidate.ExistingTests.Any(t => t.Origin == TestScenarioLinkOrigin.Scenario)),
             C(Clarify, "Må klassifiseres", "kilden avgjør ikke hvem som tester", w => w.Classification.Category == TestWorkCategory.NeedsClassification

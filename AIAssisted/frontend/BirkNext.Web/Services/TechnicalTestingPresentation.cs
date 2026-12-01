@@ -95,13 +95,24 @@ public static class TechnicalTestingPresentation
         _ => "Critical E2E",
     };
 
+    /// <summary>2026-12-01: the Teknisk testoversikt discovery figures (TechnicalTestingDashboard keys) each area card of «Finn og analyser» shows
+    /// under «Funnet i kilden». Page checks are Frontend &amp; UI work; E2E flows are integration journeys. Performance has no discovery figure.</summary>
+    public static IReadOnlyList<(string Key, string Label)> DiscoveredWork(TechnicalArea a) => a switch
+    {
+        TechnicalArea.Frontend => [(TechnicalTestingDashboard.Pages, "sidesjekker (åpner siden)")],
+        TechnicalArea.Api => [(TechnicalTestingDashboard.Api, "REST-operasjoner"), (TechnicalTestingDashboard.GraphQl, "GraphQL-operasjoner"),
+            (TechnicalTestingDashboard.AuthorizationChecks, "tilgangskontroller")],
+        TechnicalArea.Integration => [(TechnicalTestingDashboard.Integration, "integrasjonsscenarioer"), (TechnicalTestingDashboard.E2EFlowsKey, "logiske E2E-flyter")],
+        _ => [],
+    };
+
     public static string Purpose(TechnicalArea a) => a switch
     {
-        TechnicalArea.Frontend => "Pages, forms and browser behaviour of the target application.",
-        TechnicalArea.Api => "REST and GraphQL endpoints and the contracts they follow.",
-        TechnicalArea.Integration => "Connected systems, messages and integration journeys.",
-        TechnicalArea.Performance => "Response times and load behaviour against documented targets.",
-        _ => "The release-critical user flows and their results per build.",
+        TechnicalArea.Frontend => "Sider, skjemaer og nettleseratferd i målapplikasjonen.",
+        TechnicalArea.Api => "REST- og GraphQL-endepunkter og kontraktene de følger.",
+        TechnicalArea.Integration => "Tilknyttede systemer, meldinger og integrasjonsreiser.",
+        TechnicalArea.Performance => "Svartider og lastatferd mot dokumenterte mål.",
+        _ => "De forretningskritiske brukerflytene og resultatene per bygg.",
     };
 
     /// <summary>The specialist pages that own each stage of an area. Only existing routes.</summary>
@@ -166,27 +177,27 @@ public static class TechnicalTestingPresentation
 
     public static string EvidenceLabel(AreaEvidence e) => e switch
     {
-        AreaEvidence.Applies => "Evidence available",
-        AreaEvidence.PartlyApplies => "Partly supported",
-        AreaEvidence.EnvironmentOnly => "Environment configured · no source evidence",
-        AreaEvidence.NotApplicable => "Not applicable",
-        AreaEvidence.Unsupported => "Not supported by BirkNext",
-        AreaEvidence.NeedsRefresh => "Re-analysis needed",
-        AreaEvidence.NotEnoughEvidence => "No supported evidence yet",
-        _ => "Not read",
+        AreaEvidence.Applies => "Grunnlag funnet",
+        AreaEvidence.PartlyApplies => "Delvis støttet",
+        AreaEvidence.EnvironmentOnly => "Miljø satt opp · ikke funnet i kilden",
+        AreaEvidence.NotApplicable => "Gjelder ikke",
+        AreaEvidence.Unsupported => "Ikke støttet av BirkNext",
+        AreaEvidence.NeedsRefresh => "Må analyseres på nytt",
+        AreaEvidence.NotEnoughEvidence => "Ikke noe støttet grunnlag ennå",
+        _ => "Ikke lest",
     };
 
     public static string ConfigurationLabel(AreaConfiguration c) => c switch
     {
-        AreaConfiguration.Configured => "Configured",
-        AreaConfiguration.NeedsConfiguration => "Configuration needed",
+        AreaConfiguration.Configured => "Satt opp",
+        AreaConfiguration.NeedsConfiguration => "Må settes opp",
         AreaConfiguration.NotApplicable => "—",
-        _ => "Not read",
+        _ => "Ikke lest",
     };
 
     public static string RuntimeLabel(AreaFacts f) => f.Latest is { } r
-        ? r.Stale is null ? r.Verdict : $"{r.Verdict} · may be out of date"
-        : "Not run";
+        ? r.Stale is null ? r.Verdict : $"{r.Verdict} · kan være utdatert"
+        : "Ikke kjørt";
 
     /// <summary>Tone word for CSS (neutral states never use the failure colour).</summary>
     public static string Tone(AreaEvidence e) => e switch
