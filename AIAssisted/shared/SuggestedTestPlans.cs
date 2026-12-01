@@ -45,7 +45,7 @@ public sealed record SuggestedPlanOptions
 public enum SuggestedPlanExclusion { RequirementWithoutScenario, WithoutExpectedResult, E2ECandidate, TechnicalMethod, OverLimit, NotE2E, PriorityOutside, AlreadyPlanned }
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
-public enum SuggestedPlanFlag { SourceConfirmedE2E, E2ECandidate, NoSteps, NotAssessedDownstream, PossibleOverlap, TechnicalMethod, WithoutExpectedResult, RequirementOnly, PrerequisiteMissing }
+public enum SuggestedPlanFlag { SourceConfirmedE2E, E2ECandidate, NoSteps, NotAssessedDownstream, PossibleOverlap, TechnicalMethod, WithoutExpectedResult, RequirementOnly, PrerequisiteMissing, ParticipatingModule }
 
 /// <param name="Group">Where the scenario belongs: its module, else its area (journey, guide stage) or source.</param>
 /// <param name="Presets">The chosen presets that reach it (a scenario reached by two presets is listed once).</param>
@@ -137,6 +137,9 @@ public static class SuggestedTestPlans
         SuggestedPlanOptions options, IReadOnlyDictionary<string, ScenarioTestKind> decisions, int limit, IReadOnlyDictionary<string, string>? planned = null)
     {
         var chosen = presetIds.ToHashSet(StringComparer.Ordinal);
+        // PD-1 (2026-12-01, read-only projection): with «Bare ende-til-ende-flyter», an application-level flow is reached by a chosen module when one of
+        // its participating systems IS that module (same name, case and separators ignored). It stays application-level and is counted once.
+        var chosenModules = chosen.Where(id => id.StartsWith("module:", StringComparison.Ordinal)).ToDictionary(id => id, id => ModuleName(id["module:".Length..]), StringComparer.Ordinal);
         // E2E-only without a chosen source reads the whole project (every scenario is «reached»).
         var wholeProject = chosen.Count == 0 && options.OnlyE2E;
         var included = new List<SuggestedPlanItem>();
@@ -145,6 +148,13 @@ public static class SuggestedTestPlans
         foreach (var c in population)
         {
             var presets = PresetsOf(c).Select(p => p.Id).Where(chosen.Contains).ToList();
+            var participating = false;
+            if (presets.Count == 0 && options.OnlyE2E && chosenModules.Count > 0 && PlanStructure.IsApplicationFlow(c) && c.ParticipatingSystems is { Count: > 0 } systems)
+            {
+                var names = systems.Select(ModuleName).ToHashSet(StringComparer.Ordinal);
+                presets = [.. chosenModules.Where(m => names.Contains(m.Value)).Select(m => m.Key)];
+                participating = presets.Count > 0;
+            }
             if (presets.Count == 0 && !wholeProject || !seen.Add(c.CandidateId)) continue;
             var work = TestWorkClassifier.Classify(c, c.SourceIdentity is { Length: > 0 } id && decisions.TryGetValue(id, out var kind) ? kind : null);
             var flags = new List<SuggestedPlanFlag>();
@@ -158,6 +168,7 @@ public static class SuggestedTestPlans
             if (c.Gaps.Any(g => g.Kind is EvidenceGapKind.VerificationMechanismMissing or EvidenceGapKind.EvidenceNotEvaluated)) flags.Add(SuggestedPlanFlag.NotAssessedDownstream);
             if (c.Gaps.Any(g => g.Kind == EvidenceGapKind.TestPrerequisiteMissing)) flags.Add(SuggestedPlanFlag.PrerequisiteMissing);
             if (c.Relations.Count > 0) flags.Add(SuggestedPlanFlag.PossibleOverlap);
+            if (participating) flags.Add(SuggestedPlanFlag.ParticipatingModule);
             var technical = work.E2E.Execution == TestExecutionStyle.Technical;
             if (technical) flags.Add(SuggestedPlanFlag.TechnicalMethod);
             var plannedIn = options.SkipPlanned && planned is not null && c.SourceIdentity is { Length: > 0 } sid && planned.TryGetValue(sid, out var inPlan) ? inPlan : null;
@@ -179,6 +190,10 @@ public static class SuggestedTestPlans
     }
 
     /// <summary>The scenario's stated priority (1 for «P1», …) from its user story; null when none is stated.</summary>
+    /// <summary>A module or system name for the PD-1 comparison: the last folder of a module path, lower-case, letters and digits only.</summary>
+    public static string ModuleName(string name) =>
+        new string([.. name.Replace('\\', '/').TrimEnd('/').Split('/')[^1].ToLowerInvariant().Where(char.IsLetterOrDigit)]);
+
     public static int? PriorityOf(DiscoveredScenario c) =>
         c.Story?.Priority is { } p && System.Text.RegularExpressions.Regex.Match(p, @"P\s*(\d)", System.Text.RegularExpressions.RegexOptions.IgnoreCase) is { Success: true } m
             ? int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) : null;
@@ -202,6 +217,7 @@ public static class SuggestedTestPlans
         SuggestedPlanFlag.NoSteps => "Ingen steg i kilden",
         SuggestedPlanFlag.NotAssessedDownstream => "Resultat som ikke kan observeres ennå (forblir Ikke vurdert)",
         SuggestedPlanFlag.PossibleOverlap => "Mulig overlapp",
+        SuggestedPlanFlag.ParticipatingModule => "Ende-til-ende-flyt som går gjennom valgt modul (applikasjonsnivå)",
         SuggestedPlanFlag.TechnicalMethod => "Teknisk metode",
         SuggestedPlanFlag.WithoutExpectedResult => "Uten forventet resultat",
         SuggestedPlanFlag.PrerequisiteMissing => "Mangler testforutsetning (testdata, tilgang eller miljø)",

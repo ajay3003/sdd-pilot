@@ -31,8 +31,8 @@ public static class SuggestedPlanBuilder
         // ende-til-ende-flyter» med bare moduler (eller capabilities/UI-sider) valgt gir derfor alltid 0; si hvorfor og hva som virker.
         if (options.OnlyE2E && chosen.Count > 0 && included.Count == 0
             && chosen.All(id => catalog.FirstOrDefault(p => p.Id == id)?.Kind is SuggestedPlanPresetKind.Module or SuggestedPlanPresetKind.Capability or SuggestedPlanPresetKind.UiPages))
-            notes.Add("Ende-til-ende-flyter går på tvers av moduler og ligger i testpakker og systemguider, ikke i én modul. Velg en testpakke eller systemguide, "
-                + "eller ingen kilde for å ta med alle ende-til-ende-flytene i prosjektet (de samme som «Ende-til-ende» på Testoversikt).");
+            notes.Add("Ingen ende-til-ende-flyt går gjennom de valgte modulene (flytene ligger i testpakker og systemguider på applikasjonsnivå, og tas med for en modul bare "
+                + "når modulen er et av systemene flyten går gjennom). Velg en testpakke eller systemguide, eller ingen kilde for å ta med alle ende-til-ende-flytene i prosjektet.");
         return new SuggestedPlanPreview
         {
             DiscoveryId = population.DiscoveryId, SnapshotLabel = population.SnapshotLabel, DiscoveredAt = population.DiscoveredAt,

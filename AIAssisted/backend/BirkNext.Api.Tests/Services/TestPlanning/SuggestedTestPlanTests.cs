@@ -199,9 +199,40 @@ public sealed class SuggestedTestPlanTests
         }, NoChoices, 300);
         preview.Chosen.Should().Equal("module:PersonService");
         preview.Included.Should().BeEmpty();
-        preview.Notes.Should().ContainSingle(n => n.Contains("ikke i én modul") && n.Contains("testpakke eller systemguide"));
+        preview.Notes.Should().ContainSingle(n => n.Contains("går gjennom de valgte modulene") && n.Contains("testpakke eller systemguide"));
 
         var plain = SuggestedPlanBuilder.Preview(population, new SuggestPlanRequest { ProjectKey = "p", PresetIds = ["module:PersonService"] }, NoChoices, 300);
-        plain.Notes.Should().NotContain(n => n.Contains("ikke i én modul"), "only the E2E-only combination gets the note");
+        plain.Notes.Should().NotContain(n => n.Contains("går gjennom de valgte modulene"), "only the E2E-only combination gets the note");
+    }
+
+    /// <summary>PD-1 (2026-12-01): with «Bare ende-til-ende-flyter» and a module chosen, an application-level flow that runs through that module (one of
+    /// its participating systems IS the module) is included once and marked; a flow through other systems is not; the module's own preset count is
+    /// unchanged (the flow stays application-level).</summary>
+    [Fact]
+    public void E2E_only_with_a_module_includes_the_flows_that_run_through_that_module()
+    {
+        static DiscoveredScenario Flow(string id, params string[] systems) => new()
+        {
+            CandidateId = id, ProjectKey = "p", Title = $"Flyt {id}", CapabilityId = "integration-journeys", CanonicalKey = $"journey:pack1:{id}",
+            Type = ScenarioCandidateType.BusinessE2E, ExpectedBehaviour = "Meldingen er levert", ParticipatingSystems = [.. systems],
+            Evidence = [new("journey", $"pack1/{id}", $"Flyt {id}")],
+        };
+        var module = new DiscoveredScenario
+        {
+            CandidateId = "s1", ProjectKey = "p", Title = "Registrer en person", CapabilityId = "specification", CanonicalKey = "scenario:PersonService/specs/001-person/spec.md#S1",
+            Evidence = [new("specification", "PersonService/specs/001-person/spec.md#S1", "Registrer en person")],
+        };
+        var through = Flow("f1", "Person Service", "SkoleService");
+        var elsewhere = Flow("f2", "Altinn", "Bufdata");
+        var population = new ScenarioDiscoveryResult { DiscoveryId = "d1", ProjectKey = "p", Candidates = [module, through, elsewhere] };
+        var preview = SuggestedPlanBuilder.Preview(population, new SuggestPlanRequest
+        {
+            ProjectKey = "p", PresetIds = ["module:PersonService"], Options = new SuggestedPlanOptions { OnlyE2E = true, IncludeTechnical = true, IncludeWithoutExpectedResult = true },
+        }, NoChoices, 300);
+        preview.Included.Select(i => i.CandidateId).Should().Equal(["f1"], "the flow through PersonService (name compared without case and separators)");
+        preview.Included[0].Flags.Should().Contain(SuggestedPlanFlag.ParticipatingModule);
+        preview.Included[0].Presets.Should().Equal("module:PersonService");
+        preview.Presets.Single(x => x.Id == "module:PersonService").Scenarios.Should().Be(1, "the module's own count is unchanged: the flow stays application-level");
+        SuggestedTestPlans.ModuleName("MyProject/Person-Service").Should().Be("personservice");
     }
 }
