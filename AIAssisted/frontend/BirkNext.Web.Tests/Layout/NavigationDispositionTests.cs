@@ -17,8 +17,7 @@ public sealed class NavigationDispositionTests
         ["parquet-viewer"] = "a file viewer opened from delivery evidence (Bufdata Parquet) and from All modules, not a workspace task",
         ["integration-journeys"] = "declared journeys, reached from Integrasjonstesting and from All modules (final sidebar 2026-11-30)",
         ["workspace-transfer"] = "administration (backup, restore, transfer), not a testing or delivery task",
-        ["security-classification-review"] = "M2LB Kode 6/7 domain extension, not a general workflow",
-        ["extensions/skolenaervaer"] = "Skolenærvær project extension, not a general workflow",
+        // 2026-12-01: the project extensions are placed (Prosjektutvidelser in Technical Testing and Test Management, shown only when they apply).
         ["traceability"] = "legacy Traceability & Coverage, off by default (replaced by Requirements Traceability and Test Coverage)",
         ["traceability/suggestions"] = "legacy traceability suggestions, off by default",
         ["code-traceability"] = "legacy code traceability, off by default",

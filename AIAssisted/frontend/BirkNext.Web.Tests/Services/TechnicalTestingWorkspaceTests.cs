@@ -88,7 +88,7 @@ public sealed class TechnicalTestingWorkspaceTests
     {
         var (loader, _) = Create(project: true, snapshot: ProjectSnapshot, contracts: contracts);
         var api = (await loader.LoadAsync()).Facts.For(TechnicalArea.Api);
-        api.Static.Any(s => s.Text.Contains("contract")).Should().Be(shown, "another project's 9 contracts never count, and 0 contracts is not evidence");
+        api.Static.Any(s => s.Text.Contains("kontrakt")).Should().Be(shown, "another project's 9 contracts never count, and 0 contracts is not evidence");
         if (shown) api.Static.Should().Contain(s => s.Text.StartsWith("3 contracts") && s.Href == "api-quality-review/contracts?project=repo%3Aroomly");
     }
 
@@ -100,7 +100,7 @@ public sealed class TechnicalTestingWorkspaceTests
 
         ws.Facts.EnvironmentNotice.Should().Contain("bound to Lendo").And.Contain("Roomly QA", "the environments bound to this project are named");
         ws.Facts.Areas.Should().OnlyContain(a => a.Runs.Count == 0, "another project's runtime results are never shown as this project's");
-        ws.Facts.For(TechnicalArea.Frontend).ConfigurationGaps.Should().Contain(g => g.Contains("belongs to another project"));
+        ws.Facts.For(TechnicalArea.Frontend).ConfigurationGaps.Should().Contain(g => g.Contains("tilhører et annet prosjekt"));
         coverage.Verify(c => c.GetAsync("dev", It.IsAny<Guid?>(), It.IsAny<CancellationToken>()), Times.Never());
     }
 

@@ -52,6 +52,19 @@ public sealed class ManualTestingSourceBaselineTests
     }
 
     [Fact]
+    public void The_environment_s_newer_version_bound_as_a_source_is_still_the_newer_version_of_the_shown_import_not_a_component()
+    {
+        // fc6 LARGE_5000: the Target Environment binds V2; the tester shows V1. V2 comes in as a bound source, but it is V1's newer version.
+        var m2lbV2 = Import("import-m2lb-2", "M2LB (10).zip", "2026-12-01T09:00:00Z", "m2lb", ImportRelation.NewVersion, "import-m2lb");
+
+        var b = ManualTestingSourceBaseline.Of("import:import-m2lb", Lifecycle(M2lb, Tiltak2, m2lbV2), ["import-m2lb-2", "import-t2"])!;
+
+        b.Newer.Select(i => i.ImportId).Should().Equal("import-m2lb-2");
+        b.Warning.Should().Contain("En nyere versjon av M2LB.zip");
+        b.Components.Select(c => c.InUse.ImportId).Should().Equal(["import-t2"], "another version of the main import is never a separate component");
+    }
+
+    [Fact]
     public void A_newer_version_of_M2LB_warns_and_names_it()
     {
         var m2lbV2 = Import("import-m2lb-2", "M2LB (10).zip", "2026-12-01T09:00:00Z", "m2lb", ImportRelation.NewVersion, "import-m2lb");

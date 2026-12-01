@@ -111,7 +111,7 @@ public sealed class TechnicalTestingPageTests : BunitContext
         cut.Find("[data-testid=tts]").GetAttribute("data-stage").Should().Be("verify");
         cut.FindAll("[data-testid=tt-area]").Select(a => a.GetAttribute("data-area")).Should().Equal("performance");
         var r = cut.Find("[data-testid=tt-run]");
-        r.TextContent.Should().Contain("Targets met").And.Contain("QA").And.Contain("1.4.2").And.Contain("Performance Test Review");
+        r.TextContent.Should().Contain("Målene er nådd").And.Contain("QA").And.Contain("1.4.2").And.Contain("Performance Test Review");
         r.GetAttribute("data-stale").Should().Be("true");
         cut.Find("[data-testid=tt-run-stale]").TextContent.Should().Contain("eldre kildeversjon");
         cut.Find("[data-testid=tt-runtime]").TextContent.Should().Contain("kan være utdatert");
@@ -157,7 +157,7 @@ public sealed class TechnicalTestingPageTests : BunitContext
     {
         Setup(target: false);
         var cut = Open<TechnicalTestingStage>("technical-testing/configure?area=api");
-        cut.Find("[data-testid=twh-project]").TextContent.Should().Contain("No target application");
+        cut.Find("[data-testid=twh-project]").TextContent.Should().Contain("Ingen målapplikasjon");
         cut.Find("[data-testid=tt-area]").TextContent.Should().Contain("Target: none active");
         cut.FindAll("[data-testid=tt-area-link]").Select(a => a.GetAttribute("href")).Should().Contain("api-quality-review");
     }
@@ -172,7 +172,7 @@ public sealed class TechnicalTestingPageTests : BunitContext
         cut.Find("[data-testid=tt-gap]").TextContent.Should().Be("No critical flow is defined yet.");
         cut.Find("[data-testid=tt-configuration]").TextContent.Should().Be("Må settes opp");
         cut.FindAll("[data-testid=tt-runtime]").Should().BeEmpty("a stage shows the state it is about; the home shows all three");
-        cut.Markup.Should().Contain("Target: QA · Test Data: 3 assets");
+        cut.Markup.Should().Contain("Testmål: QA · Testdata: 3 elementer");
     }
     [Fact]
     public void A_failed_read_is_shown_on_its_area_and_the_page_still_renders()
@@ -180,7 +180,7 @@ public sealed class TechnicalTestingPageTests : BunitContext
         Setup(contractsFail: true);
         Services.AddSingleton(Evidence(CurrentSnapshot));
         var cut = Open<TechnicalTestingStage>("technical-testing/assess?area=api");
-        cut.Find("[data-testid=tt-area-error]").TextContent.Should().Be("Contracts could not be read.");
+        cut.Find("[data-testid=tt-area-error]").TextContent.Should().Be("Kontraktene kunne ikke leses.");
         cut.FindAll("[data-testid=tt-area]").Should().ContainSingle();
     }
 

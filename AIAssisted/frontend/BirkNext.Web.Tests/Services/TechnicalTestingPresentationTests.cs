@@ -60,7 +60,7 @@ public sealed class TechnicalTestingPresentationTests
         var f = new AreaFacts(TechnicalArea.Frontend, new ReviewApplicability { Status = status, Reason = "A browser target is configured." }, [], [], []);
         T.Evidence(f).Should().Be(expected);
         T.SourceBacked(f).Should().BeFalse();
-        T.EvidenceLabel(AreaEvidence.EnvironmentOnly).Should().Be("Environment configured · no source evidence");
+        T.EvidenceLabel(AreaEvidence.EnvironmentOnly).Should().Be("Miljø satt opp · ikke funnet i kilden");
         T.InScope(f).Should().Be(expected == AreaEvidence.EnvironmentOnly, "an environment-only area is listed (honestly labelled); one with no evidence is not");
         T.Next(Facts(f)).Href.Should().NotBe("technical-testing/verify?area=frontend", "only a source-backed area is suggested as the next thing to verify");
     }
@@ -71,7 +71,7 @@ public sealed class TechnicalTestingPresentationTests
         var f = Area(TechnicalArea.Api, null);
         T.Evidence(f).Should().Be(AreaEvidence.NotRead);
         T.Configuration(f).Should().Be(AreaConfiguration.NotRead);
-        T.EvidenceLabel(AreaEvidence.NotRead).Should().Be("Not read");
+        T.EvidenceLabel(AreaEvidence.NotRead).Should().Be("Ikke lest");
     }
 
     [Fact]
@@ -215,7 +215,7 @@ public sealed class TechnicalTestingPresentationTests
         var r = TechnicalTestingWorkspace.Performance(run, "QA", now);
         r.State.Should().Be(AreaRuntime.Failed);
         r.Identity.Should().Be("1.4.2");
-        r.Stale.Should().Contain("earlier source snapshot");
+        r.Stale.Should().Contain("eldre kildeversjon");
         TechnicalTestingWorkspace.Performance(run with { SourceSnapshotId = now }, "QA", now).Stale.Should().BeNull();
         TechnicalTestingWorkspace.Performance(run with { SourceSnapshotId = null }, "QA", now).Stale.Should().BeNull("an unrecorded snapshot is not evidence of staleness");
         TechnicalTestingWorkspace.Performance(run with { State = PerformanceRunState.ExecutionFailed }, "QA", now).State.Should().Be(AreaRuntime.Incomplete,

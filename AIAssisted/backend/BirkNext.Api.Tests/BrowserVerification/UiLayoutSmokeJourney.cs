@@ -125,6 +125,14 @@ public sealed class UiLayoutSmokeJourney(IsolatedBrowserHost host)
     private static async Task<List<string>> DetailPanelAsync(IPage page, string where, int width)
     {
         var problems = new List<string>();
+        // 2026-12-01 (user screenshots): a long title kept on one line pushed the status and «Vis detaljer» past the list's right edge, where
+        // the shell clipped them. Every row's button must lie inside its row and the main column.
+        var clipped = await page.EvaluateAsync<string[]>(@"() => [...document.querySelectorAll('[data-testid=mtd-scenario]')].slice(0, 300).flatMap(row => {
+            const btn = row.querySelector('[data-testid=mtd-show-details]'); if (!btn) return [];
+            const main = row.closest('.mtw-main') || row.parentElement; const b = btn.getBoundingClientRect(), r = row.getBoundingClientRect(), m = main.getBoundingClientRect();
+            return b.right > r.right + 1 || b.right > m.right + 1 || r.right > m.right + 1 ? [row.getAttribute('data-id') + ' button ' + Math.round(b.right) + ' row ' + Math.round(r.right) + ' column ' + Math.round(m.right)] : [];
+        })");
+        if (clipped.Length > 0) problems.Add($"{where}: {clipped.Length} scenario row(s) reach past the list, «Vis detaljer» cut off: {string.Join("; ", clipped.Take(5))}.");
         var panel = page.GetByTestId("mtd-detail");
         // 2026-12-01: the details open only from «Vis detaljer» — opened here as a person would, so the open layout is what gets measured.
         var show = page.GetByTestId("mtd-show-details").First;

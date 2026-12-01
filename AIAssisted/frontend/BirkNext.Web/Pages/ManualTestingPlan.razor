@@ -106,6 +106,31 @@
                 @if (_archived.Count > 0) { <p class="mt-muted msb-small"><a href="@($"{M.PlansRoute}?plans=archived")">@_archived.Count arkivert@(_archived.Count == 1 ? "" : "e") testplan@(_archived.Count == 1 ? "" : "er")</a></p> }
             </section>
         }
+        else if (_plan is null && !_loading && _plans.Count > 0)
+        {
+            @* 2026-12-01: nothing handed over (no ?draft=, nothing chosen in Finn og forstå, no figure opened): the page starts with a choice instead
+               of opening the most recently changed plan as if the tester had asked for it. *@
+            <section class="msb-empty mtp-start" data-testid="mtp-start">
+                <h2 class="mt-h">Hva vil du klargjøre?</h2>
+                <p class="mt-muted">Ingen scenarioer er valgt i Finn og forstå, og ingen testplan er åpnet.</p>
+                <p class="mtp-start-actions">
+                    <a class="btn btn-primary btn-sm" href="@M.DiscoverRoute" data-testid="mtp-start-discover">Velg scenarioer i Finn og forstå</a>
+                    @if (CanWrite) { <a class="btn btn-outline-primary btn-sm" href="@($"{M.PlansRoute}?create=suggested")" data-testid="mtp-start-suggest">Foreslå testplan</a> }
+                </p>
+                <h3 class="mtp-start-sub">Eller fortsett i en testplan</h3>
+                <ul class="mtp-start-plans" data-testid="mtp-start-plans">
+                    @foreach (var p in _plans.Take(8))
+                    {
+                        var pid = p.Id;
+                        <li data-testid="mtp-start-plan" data-plan="@p.Id">
+                            <button type="button" class="msb-link" @onclick="() => StartWithPlanAsync(pid)">@p.PlanName</button>
+                            <span class="mt-muted msb-small">endret @p.UpdatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</span>
+                        </li>
+                    }
+                </ul>
+                @if (_plans.Count > 8) { <p class="mt-muted msb-small"><a href="@M.PlansRoute">Alle @_plans.Count testplaner</a></p> }
+            </section>
+        }
         else if (_plan is { } plan)
         {
             var status = _ws.Plans?.PlanStatus is { } st && st.TryGetValue(plan.Id, out var s) ? s : null;
@@ -1333,7 +1358,11 @@
             }
             await LoadTraceAsync();
             _intent = ScenarioParameter is { Length: > 0 } wantedScenario ? wantedScenario : null;
-            var id = DraftParameter is { } wanted && (_plans.Any(p => p.Id == wanted) || _archived.Any(p => p.Id == wanted)) ? wanted : _plans.FirstOrDefault()?.Id;
+            // 2026-12-01: the most recently changed plan opens only when something was handed over (scenarios chosen in Finn og forstå, a scenario
+            // or case link, cases opened from a figure); otherwise the page starts with a choice (mtp-start).
+            var handedOver = _selection.Count > 0 || _intent is not null || _caseSelection is not null || CaseParameter is { Length: > 0 };
+            var id = DraftParameter is { } wanted && (_plans.Any(p => p.Id == wanted) || _archived.Any(p => p.Id == wanted)) ? wanted
+                : handedOver ? _plans.FirstOrDefault()?.Id : null;
             if (id is { } draftId) await OpenPlanAsync(draftId);
             // A scenario beyond the loaded window (2026-11-27): the handed-over scenario and the plan's own scenarios are fetched by id.
             _ws = await new ManualTestingWorkspace(ServiceProvider).WithScenariosAsync(_ws, [_intent, .. _plan?.Cases.Select(c => c.ParentScenario) ?? []]);
@@ -1535,6 +1564,13 @@
 
     /// <summary>Another plan of the same hand-over (the selection stays; unsaved edits are guarded as for the plan dropdown).</summary>
     private Task OpenSelectionPlanAsync(Guid id) => ChoosePlanAsync(new ChangeEventArgs { Value = id.ToString() });
+
+    /// <summary>A plan chosen on the start state: opened, and kept in the address so a reload stays in it.</summary>
+    private async Task StartWithPlanAsync(Guid id)
+    {
+        await OpenPlanAsync(id);
+        Nav.NavigateTo($"{M.PlanRoute}?draft={id}", new NavigationOptions { ReplaceHistoryEntry = true });
+    }
 
     private async Task ClearCaseSelectionAsync()
     {
