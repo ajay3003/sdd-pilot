@@ -71,7 +71,7 @@
         <div class="mt-grid" data-testid="tt-areas">
             @foreach (var area in shown)
             {
-                <BirkNext.Web.Components.TechnicalAreaCard Area="area" Stage="@_stage.Id" TargetName="@facts.TargetName" TestDataAssets="_ws.TestDataAssets" Discovered="_discovered" />
+                <BirkNext.Web.Components.TechnicalAreaCard Area="area" Stage="@_stage.Id" TargetName="@facts.TargetName" TestDataAssets="_ws.TestDataAssets" />
             }
         </div>
         @* 2026-12-01: the separate «Technical candidates from scenario discovery» list is gone — its figures are on the area cards («Funnet i
@@ -132,32 +132,8 @@
         try { _ws = await new TechnicalTestingWorkspace(ServiceProvider).LoadAsync(); }
         catch (Exception e) when (e is not OperationCanceledException) { _ws = null; }
         finally { _loading = false; }
-        if (_ws?.Facts.ProjectKey is { } project && _stage.Id == "assess") await LoadDiscoveredAsync(project);
     }
 
-    /// <summary>2026-12-01: what discovery found per figure (the technical population, the same classification as Teknisk testoversikt), shown
-    /// on the area cards. Read once per load; nothing is computed differently from the dashboard.</summary>
-    private IReadOnlyDictionary<string, int>? _discovered;
-
-    private async Task LoadDiscoveredAsync(string project)
-    {
-        if (ServiceProvider.GetService(typeof(ITestPlanSuggestionsApiService)) is not ITestPlanSuggestionsApiService api) return;
-        try
-        {
-            var (snapshot, _) = ManualTestingWorkspace.ResolveSnapshot(ServiceProvider);
-            var (last, _) = await api.TechnicalDiscoveryAsync(project, snapshot);
-            if (last is null && snapshot is not null) (last, _) = await api.TechnicalDiscoveryAsync(project, null);
-            var (overview, _) = await api.OverviewAsync(project);
-            if (last?.ProjectKey != project || overview is null) return;
-            // The same scope and population as the list each figure opens (TechnicalWorkList), so a card's number is the list's length.
-            var scope = (await TestScopeReader.ReadAsync(ServiceProvider)).Scope;
-            var board = TechnicalTestingDashboard.Build(last.Candidates, [], TechnicalTestingDashboard.Decisions(overview.MethodDecisions), scope,
-                overview.Specifications.Select(x => x.Path));
-            _discovered = board.Discovered.ToDictionary(f => f.Key, f => f.Value, StringComparer.Ordinal);
-            StateHasChanged();
-        }
-        catch (Exception e) when (e is not OperationCanceledException) { }
-    }
 
     private void OnProjectChanged() => _ = InvokeAsync(async () => { _ws = null; await LoadAsync(); StateHasChanged(); });
 

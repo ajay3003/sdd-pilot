@@ -1,3 +1,4 @@
+using BirkNext.Applicability;
 using BirkNext.TestCoverage;
 using BirkNext.TestPlanning;
 using BirkNext.Web.Components;
@@ -54,13 +55,14 @@ public sealed class TechnicalDiscoveryOwnershipTests : BunitContext
         board.Find(TechnicalTestingDashboard.E2EConfirmed)?.Value.Should().Be(0, "a page that opens is not an end-to-end flow");
     }
 
-    private static AreaFacts Area(TechnicalArea a) => new(a, null, [], [], []);
+    private static AreaFacts Area(TechnicalArea a, Dictionary<string, int>? found = null, ApplicabilityStatus? status = null) =>
+        new(a, status is { } st ? new ReviewApplicability { Status = st, Reason = "An API target is configured." } : null, [], [], [],
+            Found: found is null ? null : [.. TechnicalTestingPresentation.DiscoveredWork(a).Select(w => new FoundWork(w.Key, w.Label, found.GetValueOrDefault(w.Key)))]);
 
     [Fact]
     public void The_Frontend_card_shows_the_discovered_page_checks_with_a_link_to_exactly_them()
     {
-        var cut = Render<TechnicalAreaCard>(p => p.Add(x => x.Area, Area(TechnicalArea.Frontend)).Add(x => x.Stage, "assess")
-            .Add(x => x.Discovered, new Dictionary<string, int> { ["pages"] = 10, ["api"] = 388 }));
+        var cut = Render<TechnicalAreaCard>(p => p.Add(x => x.Area, Area(TechnicalArea.Frontend, new() { ["pages"] = 10, ["api"] = 388 })).Add(x => x.Stage, "assess"));
 
         var item = cut.Find("[data-testid=tt-found-item]");
         item.GetAttribute("data-work").Should().Be("pages");
@@ -72,18 +74,37 @@ public sealed class TechnicalDiscoveryOwnershipTests : BunitContext
     [Fact]
     public void The_API_card_shows_contract_operations_and_authorization_checks_and_zero_figures_are_left_out()
     {
-        var cut = Render<TechnicalAreaCard>(p => p.Add(x => x.Area, Area(TechnicalArea.Api)).Add(x => x.Stage, "assess")
-            .Add(x => x.Discovered, new Dictionary<string, int> { ["api"] = 388, ["graphql"] = 0, ["auth"] = 51 }));
+        var cut = Render<TechnicalAreaCard>(p => p.Add(x => x.Area, Area(TechnicalArea.Api, new() { ["api"] = 388, ["graphql"] = 0, ["auth"] = 51 })).Add(x => x.Stage, "assess"));
 
         cut.FindAll("[data-testid=tt-found-item]").Select(i => i.GetAttribute("data-work")).Should().Equal("api", "auth");
     }
 
     [Fact]
+    public void Discovered_scenarios_are_source_evidence_so_the_badge_never_says_no_source_evidence_next_to_them()
+    {
+        var found = Area(TechnicalArea.Api, new() { ["api"] = 388 }, ApplicabilityStatus.Applicable);
+        TechnicalTestingPresentation.Evidence(found).Should().Be(AreaEvidence.Applies);
+        TechnicalTestingPresentation.Evidence(Area(TechnicalArea.Api, new() { ["api"] = 0 }, ApplicabilityStatus.Applicable)).Should().Be(AreaEvidence.EnvironmentOnly,
+            "nothing found and nothing in Technology Coverage: only the environment");
+        TechnicalTestingPresentation.Evidence(Area(TechnicalArea.Integration, new() { ["integration"] = 19 }, ApplicabilityStatus.NotEnoughEvidence)).Should().Be(AreaEvidence.Applies);
+        TechnicalTestingPresentation.Evidence(Area(TechnicalArea.Api, new() { ["api"] = 5 }, ApplicabilityStatus.Unsupported)).Should().Be(AreaEvidence.Unsupported);
+    }
+
+    [Fact]
+    public void Every_stage_links_the_module_that_tests_the_area()
+    {
+        TechnicalTestingPresentation.Links(TechnicalArea.Frontend, "assess").Should().Contain(("Frontend Quality Review", "frontend-quality-review"));
+        TechnicalTestingPresentation.Links(TechnicalArea.Api, "assess").Should().Contain(("API Quality Review", "api-quality-review")).And.Contain(("Contract Testing", "api-quality-review/contracts"));
+        TechnicalTestingPresentation.Links(TechnicalArea.Integration, "assess").Should().Contain(("Integration Quality Review", "integration-quality-review"))
+            .And.Contain(("Integration Journeys", "integration-journeys"));
+        TechnicalTestingPresentation.Links(TechnicalArea.Performance, "assess").Should().Contain(("Performance Test Review", "performance-test-review"));
+    }
+
+    [Fact]
     public void Without_discovery_or_outside_Finn_og_analyser_no_found_section_is_shown()
     {
-        Render<TechnicalAreaCard>(p => p.Add(x => x.Area, Area(TechnicalArea.Performance)).Add(x => x.Stage, "assess")
-            .Add(x => x.Discovered, new Dictionary<string, int> { ["pages"] = 10 })).FindAll("[data-testid=tt-found]").Should().BeEmpty();
-        Render<TechnicalAreaCard>(p => p.Add(x => x.Area, Area(TechnicalArea.Frontend)).Add(x => x.Stage, "verify")
-            .Add(x => x.Discovered, new Dictionary<string, int> { ["pages"] = 10 })).FindAll("[data-testid=tt-found]").Should().BeEmpty();
+        Render<TechnicalAreaCard>(p => p.Add(x => x.Area, Area(TechnicalArea.Performance, [])).Add(x => x.Stage, "assess")).FindAll("[data-testid=tt-found]").Should().BeEmpty();
+        Render<TechnicalAreaCard>(p => p.Add(x => x.Area, Area(TechnicalArea.Frontend, new() { ["pages"] = 10 })).Add(x => x.Stage, "verify"))
+            .FindAll("[data-testid=tt-found]").Should().BeEmpty();
     }
 }

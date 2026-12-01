@@ -61,7 +61,7 @@ public sealed partial class ContractRegistryService
             seen.UnionWith(group);
             var groupSnapshots = snapshots.Where(s => group.Contains(ProjectKeyOf(s))).ToList();
             result.Add(new(keys[0], string.Join(" + ", keys.Select(k => names[k])), keys, groupSnapshots.Count, contracts.Count(group.Contains),
-                groupSnapshots.FirstOrDefault()?.Id, groupSnapshots.FirstOrDefault()?.AnalyzedAt));
+                groupSnapshots.FirstOrDefault()?.Id, groupSnapshots.FirstOrDefault()?.AnalyzedAt, [.. groupSnapshots.Select(s => s.Id)]));
         }
         return result;
     }

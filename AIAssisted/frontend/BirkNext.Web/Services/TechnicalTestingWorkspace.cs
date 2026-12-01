@@ -61,11 +61,33 @@ public sealed class TechnicalTestingWorkspace(IServiceProvider services)
             await PerformanceAsync(profile, For(TechnicalArea.Performance), targetGaps, snapshotId, ct),
             // Critical E2E is not a Technical Testing area (product decision 2026-11-30); its module is read on its own pages only.
         };
+        if (await FoundAsync(key, ct) is { } found)
+            areas = [.. areas.Select(a => a with { Found = [.. TT.DiscoveredWork(a.Area).Select(w => new FoundWork(w.Key, w.Label, found.GetValueOrDefault(w.Key)))] })];
         int? assets = null;
         if (Get<ITestDataApiService>() is { } testData)
             try { var (catalog, _) = await testData.CatalogAsync(ct); assets = catalog?.Assets.Count; } catch (Exception e) when (e is not OperationCanceledException) { }
         return new(new(key, name, profile?.Name, profile?.TargetUrl, basis, areas, applicabilityError, notice,
             resolution.State == ProjectEnvironmentResolution.State.OtherProject), snapshotId, profile?.Id, assets);
+    }
+
+    /// <summary>2026-12-01: Teknisk testoversikt's discovery figures for the project — the complete technical population, the same scope, decisions
+    /// and rules as the list each figure opens (TechnicalWorkList), so a card's number is that list's length. Null when not readable.</summary>
+    private async Task<IReadOnlyDictionary<string, int>?> FoundAsync(string project, CancellationToken ct)
+    {
+        if (Get<ITestPlanSuggestionsApiService>() is not { } api) return null;
+        try
+        {
+            var (snapshot, _) = ManualTestingWorkspace.ResolveSnapshot(services);
+            var (last, _) = await api.TechnicalDiscoveryAsync(project, snapshot, ct);
+            if (last is null && snapshot is not null) (last, _) = await api.TechnicalDiscoveryAsync(project, null, ct);
+            if (last?.ProjectKey != project) return null;
+            var (overview, _) = await api.OverviewAsync(project, ct);
+            var ov = overview?.ProjectKey == project ? overview : new ManualTestingOverview { ProjectKey = project };
+            var scope = (await TestScopeReader.ReadAsync(services)).Scope;
+            var board = TechnicalTestingDashboard.Build(last.Candidates, [], TechnicalTestingDashboard.Decisions(ov.MethodDecisions), scope, ov.Specifications.Select(x => x.Path));
+            return board.Discovered.ToDictionary(f => f.Key, f => f.Value, StringComparer.Ordinal);
+        }
+        catch (Exception e) when (e is not OperationCanceledException) { return null; }
     }
 
     private async Task<(string? Key, string? Name)> ProjectAsync()
@@ -215,7 +237,7 @@ public sealed class TechnicalTestingWorkspace(IServiceProvider services)
                 var (projects, contractError) = await contracts.ProjectsAsync(ct);
                 // Contracts belong to a repository identity; this project's is the one whose latest analysed snapshot is the project's snapshot.
                 // A project with no contracts in its source has no contract evidence to show ("0 contracts" is not evidence).
-                if (snapshotId is { } s && projects?.FirstOrDefault(p => p.LatestSnapshotId == s) is { Contracts: > 0 } project)
+                if (snapshotId is { } s && projects?.FirstOrDefault(p => p.LatestSnapshotId == s || p.SnapshotIds?.Contains(s) == true) is { Contracts: > 0 } project)
                     facts.Add(new($"{project.Contracts} contract{(project.Contracts == 1 ? "" : "s")} from the analysed source (not runtime validation)",
                         $"api-quality-review/contracts?project={Uri.EscapeDataString(project.Key)}"));
                 else if (contractError is not null) error ??= "Contracts could not be read.";

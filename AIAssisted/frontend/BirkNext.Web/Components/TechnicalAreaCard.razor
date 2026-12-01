@@ -35,7 +35,7 @@
             }
             @* 2026-12-01: what scenario discovery found for this area, each figure opening exactly those scenarios (the same classification as
                Teknisk testoversikt). Page checks belong to Frontend & UI; they are never Manual Testing work. *@
-            var found = DiscoveredFor(Area.Area).Where(f => f.Count > 0).ToList();
+            var found = (Area.Found ?? []).Where(f => f.Count > 0).ToList();
             @if (found.Count > 0)
             {
                 <h3 class="tta-sub">Funnet i kilden</h3>
@@ -125,15 +125,6 @@
     [Parameter] public string Stage { get; set; } = "home";
     [Parameter] public string? TargetName { get; set; }
     [Parameter] public int? TestDataAssets { get; set; }
-    /// <summary>2026-12-01: discovery figures by key (TechnicalTestingDashboard.Discovered), shown on «Finn og analyser».</summary>
-    [Parameter] public IReadOnlyDictionary<string, int>? Discovered { get; set; }
-
-    private IEnumerable<(string Key, string Label, int Count)> DiscoveredFor(TechnicalArea area)
-    {
-        if (Discovered is null) yield break;
-        foreach (var (key, label) in T.DiscoveredWork(area))
-            if (Discovered.TryGetValue(key, out var n)) yield return (key, label, n);
-    }
 
     private AreaEvidence _evidence;
     private AreaConfiguration _configuration;

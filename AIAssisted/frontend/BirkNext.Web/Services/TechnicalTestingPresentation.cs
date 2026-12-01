@@ -30,11 +30,17 @@ public sealed record StaticFact(string Text, string? Href = null);
 /// <param name="ConfigurationGaps">What the area's own configuration still lacks (in words, from the specialist module's state).</param>
 /// <param name="Runs">Recorded runtime results, newest first.</param>
 /// <param name="ReadError">Why part of this area could not be read; shown, never turned into "none".</param>
+/// <param name="Found">2026-12-01: what scenario discovery found in the project's source for this area (Teknisk testoversikt's figures, same
+/// classification and scope); null when discovery was not read.</param>
 public sealed record AreaFacts(TechnicalArea Area, ReviewApplicability? Applicability, IReadOnlyList<StaticFact> Static, IReadOnlyList<string> ConfigurationGaps,
-    IReadOnlyList<RuntimeResult> Runs, string? ReadError = null)
+    IReadOnlyList<RuntimeResult> Runs, string? ReadError = null, IReadOnlyList<FoundWork>? Found = null)
 {
     public RuntimeResult? Latest => Runs.Count == 0 ? null : Runs[0];
+    public int FoundTotal => Found?.Sum(f => f.Count) ?? 0;
 }
+
+/// <summary>One discovery figure of an area: its Teknisk testoversikt key (opens exactly those scenarios), label and count.</summary>
+public sealed record FoundWork(string Key, string Label, int Count);
 
 /// <summary>
 /// The Technical Testing workspace (home and its three stages) derived only from what the specialist modules already store: Technology
@@ -118,13 +124,17 @@ public static class TechnicalTestingPresentation
     /// <summary>The specialist pages that own each stage of an area. Only existing routes.</summary>
     public static IReadOnlyList<(string Label, string Href)> Links(TechnicalArea a, string stage) => (a, stage) switch
     {
-        (TechnicalArea.Frontend, "assess") => [("Browser discovery", TargetEnvironmentsRoute + "&tab=browser"), ("Technology coverage", "technology-coverage")],
+        // 2026-12-01 audit: every stage links the module that tests the area (before, «Finn og analyser» showed what was found but not where it is tested).
+        (TechnicalArea.Frontend, "assess") => [("Frontend Quality Review", "frontend-quality-review"), ("Browser discovery", TargetEnvironmentsRoute + "&tab=browser"),
+            ("Technology coverage", "technology-coverage")],
         (TechnicalArea.Frontend, "configure") => [("Target application", TargetEnvironmentsRoute), ("Frontend Quality Review setup", "frontend-quality-review")],
         (TechnicalArea.Frontend, _) => [("Frontend Quality Review", "frontend-quality-review"), ("Previous runs", "frontend-quality-review?tab=History")],
-        (TechnicalArea.Api, "assess") => [("Contracts", "api-quality-review/contracts"), ("Endpoint discovery", TargetEnvironmentsRoute + "&tab=endpoint")],
-        (TechnicalArea.Api, "configure") => [("API Quality Review setup", "api-quality-review"), ("Contract tests", "api-quality-review/contracts?mode=configure")],
+        (TechnicalArea.Api, "assess") => [("API Quality Review", "api-quality-review"), ("Contract Testing", "api-quality-review/contracts"),
+            ("Endpoint discovery", TargetEnvironmentsRoute + "&tab=endpoint")],
+        (TechnicalArea.Api, "configure") => [("API Quality Review setup", "api-quality-review"), ("Contract Testing", "api-quality-review/contracts?mode=configure")],
         (TechnicalArea.Api, _) => [("API Quality Review findings", "api-quality-review?tab=Findings"), ("Contract coverage", "api-quality-review/contracts?mode=coverage")],
-        (TechnicalArea.Integration, "assess") => [("Integration Testing", "technical-testing/integrations?stage=discover"), ("Integration topology", "integration-topology")],
+        (TechnicalArea.Integration, "assess") => [("Integration Testing", "technical-testing/integrations?stage=discover"), ("Integration Quality Review", "integration-quality-review"),
+            ("Integration Journeys", "integration-journeys"), ("Integration topology", "integration-topology")],
         (TechnicalArea.Integration, "configure") => [("Integration Testing", "technical-testing/integrations?stage=prepare"), ("Integration setup", "integration-quality-review?view=setup-evidence")],
         (TechnicalArea.Integration, _) => [("Integration Testing", "technical-testing/integrations?stage=verify"), ("Integration review", "integration-quality-review?view=review")],
         (TechnicalArea.Performance, "assess") => [("Performance Test Review", "performance-test-review")],
@@ -145,8 +155,12 @@ public static class TechnicalTestingPresentation
     /// </summary>
     public static AreaEvidence Evidence(AreaFacts f)
     {
-        if (f.Applicability is not { } a) return AreaEvidence.NotRead;
-        var fromSource = a.Evidence.Count > 0;
+        // 2026-12-01: scenarios discovery found in the project's own source (contract operations, authorization checks, pages, integrations,
+        // flows) ARE source evidence — the badge never says «no source evidence» next to «Funnet i kilden: 388 REST-operasjoner».
+        var discovered = f.FoundTotal > 0;
+        if (f.Applicability is not { } a) return discovered ? AreaEvidence.Applies : AreaEvidence.NotRead;
+        if (discovered && a.Status is ApplicabilityStatus.NotApplicable or ApplicabilityStatus.NotEnoughEvidence) return AreaEvidence.Applies;
+        var fromSource = a.Evidence.Count > 0 || discovered;
         return a.Status switch
         {
             ApplicabilityStatus.Applicable => fromSource ? AreaEvidence.Applies : AreaEvidence.EnvironmentOnly,
