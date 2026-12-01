@@ -6,7 +6,6 @@ on:
       - main
       - "feature/**"
       - "bugfix/**"
-      - "008-traceability-first"
   pull_request:
     branches:
       - main
