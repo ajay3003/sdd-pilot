@@ -1037,7 +1037,8 @@ public sealed class ManualTestingWorkspaceTests : BunitContext
         cut.Find("[data-testid=mto-customize]").Click();
         cut.Find("[data-testid=mto-custom-reset]").Click();
         cut.Find("[data-testid=mto-custom-reset-yes]").Click();
-        Row(cut).Should().Equal("metric.scenarios", "metric.testCases", "metric.approved", "metric.e2e", "tile.e2e", "metric.ready", "the restored layout shows every core card again (the saved tiles stay)");
+        // 2026-12-01: the default layout has no default tiles (the E2E tile became the core «Ende-til-ende» card), so restoring gives the core cards.
+        Row(cut).Should().Equal(new[] { "metric.scenarios", "metric.testCases", "metric.approved", "metric.e2e", "metric.ready" }, "the restored layout is the default: every core card again");
         Services.GetRequiredService<NavigationManager>().NavigateTo("manual-testing/plans");
         cut.WaitForAssertion(() => cut.Find("[data-testid=mto-custom-leave]"));
         cut.Find("[data-testid=mto-custom-save]").Click();

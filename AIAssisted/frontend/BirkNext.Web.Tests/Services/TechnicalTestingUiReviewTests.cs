@@ -49,11 +49,15 @@ public sealed class TechnicalTestingUiReviewTests
     {
         var definition = WorkspaceViews.Of(view);
         definition.Focused.Should().BeTrue("only the workspace's own pages are listed");
-        definition.Groups!.Should().HaveCount(2);
-        definition.Groups![0].Routes.Should().Equal(primary);
-        definition.Groups![0].Links!.Select(l => l.Route).Should().Equal(primary, "every primary page has its own row");
-        definition.Groups![1].Routes.Should().Equal(NavigationCatalog.AllModulesRoute, "admin/system-settings");
-        definition.Modules.Should().NotContain(["extensions/skolenaervaer", "critical-e2e-regression", "api-quality-review"], "specialist modules and Project Extensions are reached through All Modules");
+        // 2026-12-01: Technical Testing has a third group, Prosjektutvidelser, between them (rows only when an extension applies to the project).
+        var groups = definition.Groups!.Where(g => g.Id != "tt-extensions").ToList();
+        groups.Should().HaveCount(2);
+        groups[0].Routes.Should().Equal(primary);
+        groups[0].Links!.Select(l => l.Route).Should().Equal(primary, "every primary page has its own row");
+        groups[1].Routes.Should().Equal(NavigationCatalog.AllModulesRoute, "admin/system-settings");
+        definition.Groups!.Last().Should().BeSameAs(groups[1], "Felles stays last");
+        definition.Modules.Should().NotContain(["critical-e2e-regression", "api-quality-review"], "specialist modules are reached through All Modules");
+        if (view == WorkspaceView.ManualTesting) definition.Modules.Should().NotContain(ProjectExtensionState.Routes, "M01 is technical only");
     }
 
     [Fact]

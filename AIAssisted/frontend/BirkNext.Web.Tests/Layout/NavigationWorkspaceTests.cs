@@ -118,7 +118,10 @@ public sealed class NavigationWorkspaceTests : BunitContext
         foreach (var section in NavigationCatalog.Sections)
         foreach (var item in section.Items.Where(i => i.Visible(features)))
         {
-            if (definition.Contains(item))
+            // 2026-12-01: a project extension is a row only when it applies to the selected project (none here): never shown, never doubled.
+            if (ProjectExtensionState.IsExtension(item.Route) && definition.Contains(item) && !definition.IsAllModules)
+                rendered.Should().NotContain(item.Route, $"{item.Label} does not apply to this project");
+            else if (definition.Contains(item))
                 rendered.Should().ContainSingle(r => r == item.Route, $"{item.Label} is part of {view}");
             else
             {
