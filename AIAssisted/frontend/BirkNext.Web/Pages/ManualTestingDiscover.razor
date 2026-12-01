@@ -491,7 +491,7 @@
                                         {
                                             var rid = row.Id;
                                             <tr data-testid="mtd-coverage-row" data-requirement="@row.Id" class="@(_focusRequirement == row.Id ? "is-focus" : null)">
-                                                <td><button type="button" class="msb-req" @onclick="() => FilterRequirement(rid)" title="Vis scenarioene som nevner kravet">@row.Id</button> <span class="msb-small">@row.Title</span></td>
+                                                <td><button type="button" class="msb-req" @onclick="() => FilterRequirement(rid)" title="Vis scenarioene som nevner kravet (@row.Id)">@BirkNext.Specifications.SpecificationFormatMarker.DisplayRequirementId(row.Id)</button> <span class="msb-small">@row.Title</span></td>
                                                 <td class="mt-muted msb-small">@row.Basis</td>
                                                 <td>@row.Scenarios</td>
                                                 <td>@(row.Known ? row.PreparedCases == 0 ? "ingen" : $"{row.PreparedCases} ({row.ApprovedCases} godkjent)" : "ukjent")</td>
@@ -513,7 +513,7 @@
                                         <ul class="mtw-links mtw-suggestions">
                                             @foreach (var s in _showWeak ? suggested : strong)
                                             {
-                                                <li data-testid="mtd-coverage-suggestion" data-requirement="@s.Id" data-weak="@(s.Weak ? "true" : "false")"><span class="msb-req @(s.Weak ? "mtw-req-muted" : "mtw-req-info")">@s.Id</span>
+                                                <li data-testid="mtd-coverage-suggestion" data-requirement="@s.Id" data-weak="@(s.Weak ? "true" : "false")"><span class="msb-req @(s.Weak ? "mtw-req-muted" : "mtw-req-info")" title="@s.Id">@BirkNext.Specifications.SpecificationFormatMarker.DisplayRequirementId(s.Id)</span>
                                                     <span class="msb-small mtw-clamp" title="@s.Title">@s.Title</span>
                                                     <span class="mt-muted msb-small">@s.Level · @string.Join(", ", s.Scenarios)</span></li>
                                             }
@@ -1025,7 +1025,7 @@
                                         var link = l;
                                         <li data-relation="@link.Relation" data-testid="mtd-req-link">
                                             <button type="button" class="msb-req mtw-req-@W.RelationTone(link) @(_openRequirement == link.Id ? "is-open" : null)" aria-expanded="@(_openRequirement == link.Id ? "true" : "false")"
-                                                    @onclick="() => ToggleRequirement(link.Id)" data-testid="mtd-req-chip">@link.Id@(IsTechnicalRequirement(link.Id) ? " · teknisk" : "")</button>
+                                                    @onclick="() => ToggleRequirement(link.Id)" title="@link.Id" data-testid="mtd-req-chip">@BirkNext.Specifications.SpecificationFormatMarker.DisplayRequirementId(link.Id)@(IsTechnicalRequirement(link.Id) ? " · teknisk" : "")</button>
                                             <span class="msb-small mtw-relation">@W.RelationLabel(link)</span>
                                         </li>
                                     }
