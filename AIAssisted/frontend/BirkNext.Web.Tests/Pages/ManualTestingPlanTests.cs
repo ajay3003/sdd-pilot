@@ -447,6 +447,49 @@ public sealed partial class ManualTestingPlanTests : BunitContext
         cut.FindAll("[data-testid=mtp-add-case]").Should().BeEmpty();
     }
 
+    /// <summary>
+    /// 2026-12-01 BLOCKER: the Testplaner tab (any navigation) did not respond after scenarios came into the open plan from Finn og forstå /
+    /// Testoversikt, until the open case was approved. The plan was replaced by the server's newer version without reopening the form, so the
+    /// untouched case differed from «the case in the current plan» and counted as unsaved; the hidden prompt held every navigation. Unsaved now
+    /// means «differs from the version the form was opened with».
+    /// </summary>
+    [Fact]
+    public void E2_a_newer_server_version_of_the_open_case_is_not_an_unsaved_edit_and_never_holds_navigation()
+    {
+        Setup(selection: ["c1", "c7"]);
+        _api.Setup(x => x.CreateProjectAsync(It.IsAny<CreateProjectTestPlanRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Plan([Case("c1", "Submit a valid report (oppdatert i kilden)", story: Story6), .. Standard().Cases.Skip(1), Case("c7", "Scenario 7")]) with { Revision = 4 }, (string?)null));
+        var cut = Open();
+        cut.Find("[data-testid=mtp-case][data-case=c1]").Click();
+        cut.Find("[data-testid=mtp-selection-add]").Click();
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=mtp-selection]").Should().BeEmpty());
+
+        var nav = Services.GetRequiredService<NavigationManager>();
+        cut.InvokeAsync(() => nav.NavigateTo("manual-testing/plans"));
+
+        cut.FindAll("[data-testid=mtp-unsaved]").Should().BeEmpty("nothing was edited");
+        nav.Uri.Should().EndWith("/manual-testing/plans", "the Testplaner tab responds");
+    }
+
+    [Fact]
+    public void E3_a_real_edit_is_still_held_after_the_plan_was_replaced_and_the_prompt_is_brought_into_view()
+    {
+        Setup(selection: ["c1", "c7"]);
+        _api.Setup(x => x.CreateProjectAsync(It.IsAny<CreateProjectTestPlanRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Plan([.. Standard().Cases, Case("c7", "Scenario 7")]) with { Revision = 4 }, (string?)null));
+        var cut = Open();
+        cut.Find("[data-testid=mtp-case][data-case=c1]").Click();
+        cut.Find("[data-testid=mtp-title]").Input("Endret tittel");
+        cut.Find("[data-testid=mtp-selection-add]").Click();
+
+        var nav = Services.GetRequiredService<NavigationManager>();
+        cut.InvokeAsync(() => nav.NavigateTo("manual-testing/plans"));
+
+        cut.WaitForAssertion(() => cut.Find("[data-testid=mtp-unsaved]"));
+        nav.Uri.Should().EndWith($"manual-testing/plan?draft={PlanId}", "a real edit still holds the navigation");
+        JSInterop.Invocations.Should().Contain(i => i.Identifier == "eval" && i.Arguments[0]!.ToString()!.Contains("mtp-unsaved"), "the prompt is scrolled into view");
+    }
+
     // ── G: Discover → plan; translate; export ────────────────────────────────────────────────────────────────
 
     [Fact]

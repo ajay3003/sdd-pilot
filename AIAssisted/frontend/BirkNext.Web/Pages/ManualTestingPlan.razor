@@ -1305,7 +1305,18 @@
         _showTechnical = on; _technicalChosen = true;
         if (_ws?.ProjectKey is { } key) await TabDraftStore.WriteAsync(JS, TabDraftStore.PlanTechnicalKey(key), on);
     }
-    private bool Dirty => _form is not null && Selected is { } s && _form.IsDirty(s);
+    /// <summary>
+    /// Unsaved edits = the form differs from the case version it was OPENED with (2026-12-01 blocker). Before, the form was compared with the case in
+    /// the CURRENT plan: when the plan was replaced by a newer server version without reopening the form (scenarios added from Finn og forstå or
+    /// Testoversikt, an automatic translation saved, …), an untouched case counted as edited, and every navigation — the Testplaner tab too — was
+    /// silently held until something reopened the form (e.g. «Godkjent»).
+    /// </summary>
+    private bool Dirty => _form is not null && _formBase is { } b && P.IdOf(b) == _selectedId && _form.IsDirty(b);
+
+    /// <summary>The case version <see cref="_form"/> was built from (set with it in <see cref="Open"/> and <see cref="Discard"/>).</summary>
+    private TestCaseDraft? _formBase;
+    /// <summary>A held navigation scrolls the «ulagrede endringer» prompt into view and focuses «Lagre og fortsett» after the next render.</summary>
+    private bool _revealUnsaved;
 
     /// <summary>2026-12-01: the status bar's filter (null = every state).</summary>
     private HashSet<TestCaseReviewState>? _states;
@@ -1523,6 +1534,7 @@
         // created («Skriv teststegene og lagre») was not shown. ApplyIntent sets the preparation view AFTER Open(null), so that path is unchanged.
         if (caseId is not null) _prepItem = null;
         _form = Selected is { } c ? P.CaseForm.From(c) : null;
+        _formBase = _form is null ? null : Selected;
         // 2026-11-26: the tester's language choice is kept across cases, tabs and reloads (it was reset per case before).
         _lang = _form is null ? EditorLanguage.Original : _langPref ?? P.DefaultLanguage(_form);
         _excludeAsk = false;
@@ -1591,7 +1603,10 @@
         if (!Dirty) return;
         var target = context.TargetLocation;
         context.PreventNavigation();
-        _pending = () => { _form = null; _selectedId = null; Nav.NavigateTo(target); return Task.CompletedTask; };
+        _pending = () => { _form = null; _formBase = null; _selectedId = null; Nav.NavigateTo(target); return Task.CompletedTask; };
+        // The prompt lives beside the case list: a click on a tab far above it must never look like a dead link.
+        _revealUnsaved = true;
+        StateHasChanged();
     }
 
     private async Task SaveAndContinueAsync()
@@ -1605,7 +1620,7 @@
         if (_pending is { } next) { _pending = null; await next(); }
     }
 
-    private void Discard() { if (Selected is { } c) _form = P.CaseForm.From(c); _notice = null; }
+    private void Discard() { if (Selected is { } c) { _form = P.CaseForm.From(c); _formBase = c; } _notice = null; }
     // ── One scenario row of the left list (shared by the flat list and the suite tree, 2026-11-26) ──
     private RenderFragment RowItem(P.ScenarioRow row) => __builder =>
     {
@@ -1696,7 +1711,7 @@
         if (_preview is not { } target || _plan is not { } plan) return;
         var c = target.CaseId is { } cid ? plan.Cases.FirstOrDefault(x => P.IdOf(x) == cid) : null;
         var form = c is not null && _form is { } f && f.CaseId == P.IdOf(c) ? f : null;
-        var unsaved = form is not null && c is not null && form.IsDirty(c);
+        var unsaved = form is not null && c is not null && _formBase is { } fb && P.IdOf(fb) == P.IdOf(c) && form.IsDirty(fb);
         var suiteId = c?.SuiteId ?? target.Item?.SuiteId;
         var wantNb = _lang != EditorLanguage.Original;
         var hasNb = form?.HasTranslation == true || (form is null && c?.Translation(ScenarioPlanning.Norwegian) is not null);
@@ -1799,6 +1814,11 @@
         try
         {
             if (_focusPreviewButton) { _focusPreviewButton = false; await JS.InvokeVoidAsync("eval", "document.querySelector('[data-testid=mtp-preview-open]')?.focus()"); }
+            if (_revealUnsaved)
+            {
+                _revealUnsaved = false;
+                await JS.InvokeVoidAsync("eval", "(() => { const d = document.querySelector('[data-testid=mtp-unsaved]'); if (d) { d.scrollIntoView({ block: 'center' }); d.querySelector('[data-testid=mtp-unsaved-save]')?.focus(); } })()");
+            }
         }
         catch (Exception e) when (e is JSException or InvalidOperationException or TaskCanceledException) { }
     }
@@ -2275,7 +2295,7 @@
         finally { _busy = false; }
     }
 
-    private void OnProjectChanged() => _ = InvokeAsync(async () => { _ws = null; _plan = null; _form = null; _selectedId = null; _pending = null; await LoadAsync(); StateHasChanged(); });
+    private void OnProjectChanged() => _ = InvokeAsync(async () => { _ws = null; _plan = null; _form = null; _formBase = null; _selectedId = null; _pending = null; await LoadAsync(); StateHasChanged(); });
 
     public void Dispose() { _disposed = true; if (_projection is not null) _projection.Changed -= OnProjectChanged; }
 }
