@@ -81,12 +81,30 @@ public sealed partial class ManualTestingPlanTests : BunitContext
             JSInterop.Setup<string?>("sessionStorage.getItem", TabDraftStore.SelectionKey("library")).SetResult(System.Text.Json.JsonSerializer.Serialize(selection));
     }
 
-    private IRenderedComponent<ManualTestingPlan> Open(string url = "manual-testing/plan")
+    /// <summary>Opens the page on the test plan (?draft=): since 2026-12-01 a plain address without a handover starts with a choice (mtp-start).</summary>
+    private IRenderedComponent<ManualTestingPlan> Open(string? url = null)
     {
-        Services.GetRequiredService<NavigationManager>().NavigateTo(url);
+        Services.GetRequiredService<NavigationManager>().NavigateTo(url ?? $"manual-testing/plan?draft={PlanId}");
         var cut = Render<ManualTestingPlan>();
         cut.WaitForAssertion(() => cut.Find("[aria-busy=false]"));
         return cut;
+    }
+
+    // ── 2026-12-01: nothing handed over → a choice, not the most recently changed plan ──────────────────────────────────────────────────────
+
+    [Fact]
+    public void Without_a_handover_the_page_starts_with_a_choice_and_opens_no_plan_by_itself()
+    {
+        var cut = Open("manual-testing/plan");
+
+        cut.Find("[data-testid=mtp-start]").TextContent.Should().Contain("Ingen scenarioer er valgt i Finn og forstå");
+        cut.FindAll("[data-testid=mtp-planbar]").Should().BeEmpty("no plan is opened by guessing");
+        cut.Find("[data-testid=mtp-start-discover]").GetAttribute("href").Should().Be("manual-testing/discover");
+        cut.FindAll("[data-testid=mtp-start-plan]").Select(p => p.GetAttribute("data-plan")).Should().Contain(PlanId.ToString());
+
+        cut.Find($"[data-testid=mtp-start-plan][data-plan='{PlanId}'] button").Click();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=mtp-planbar]"));
+        Services.GetRequiredService<NavigationManager>().Uri.Should().EndWith($"manual-testing/plan?draft={PlanId}", "a reload stays in the chosen plan");
     }
 
     // ── 2026-12-01: plans with many scenarios — status bar and filter, previous/next, a mostly technical plan ────────────────────────────────

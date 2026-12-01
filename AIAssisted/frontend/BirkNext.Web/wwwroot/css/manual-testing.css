@@ -1584,3 +1584,10 @@ td .mtp-preview-og { display: block; margin-top: .15rem; }
 .pse-add, .pse-remove, .pse-template { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem; margin: .4rem 0; }
 .pse-add.is-child, .pse-remove { padding-left: 1.4rem; }
 .mt-plan-tree-tools { margin: .3rem 0; }
+
+/* 2026-12-01: Planlegg og klargjør without a handover starts with a choice. */
+.mtp-start { display: grid; gap: 0.5rem; text-align: left; }
+.mtp-start-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0; }
+.mtp-start-sub { font-size: 0.95rem; margin: 0.6rem 0 0; }
+.mtp-start-plans { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.25rem; }
+.mtp-start-plans li { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: baseline; }
