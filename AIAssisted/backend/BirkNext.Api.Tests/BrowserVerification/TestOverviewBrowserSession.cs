@@ -114,7 +114,8 @@ public sealed partial class TestOverviewBrowserSession(IsolatedBrowserHost host,
     }
 
     /// <summary>Imports any archive through Project Import (Technical Testing V3: also the real M2LB source archive) and makes it current.</summary>
-    public async Task ImportArchiveAsync(string name, byte[] archive, bool asNewVersion = false, bool withSource = false, int timeoutMs = 300000)
+    public async Task ImportArchiveAsync(string name, byte[] archive, bool asNewVersion = false, bool withSource = false, int timeoutMs = 300000,
+        Func<ILocator, Task>? onResult = null, Func<Task>? beforeImport = null)
     {
         await page.GotoAsync($"{host.WebUrl}/project-import?import=source", new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 120000 });
         var form = page.GetByTestId("pi-choose");
@@ -186,11 +187,13 @@ public sealed partial class TestOverviewBrowserSession(IsolatedBrowserHost host,
             var text = await page.Locator("main").First.InnerTextAsync();
             throw new InvalidOperationException($"Import of {name} cannot start (button disabled). Page: {text[..Math.Min(text.Length, 4000)]}");
         }
+        if (beforeImport is not null) await beforeImport(); // 2026-12-01: e.g. read or answer the specification format card
         await page.GetByTestId("pi-import").ClickAsync();
         var result = page.GetByTestId("pi-result");
         await result.WaitForAsync(new() { Timeout = timeoutMs });
         if (await result.GetAttributeAsync("data-outcome") is "failed" or "rejected")
             throw new InvalidOperationException($"Archive {name} was not imported: {await result.InnerTextAsync()}");
+        if (onResult is not null) await onResult(result); // OpenSpec verification 2026-12-01: the import result is read before the page is left
         await UseAsync(name);
     }
 
