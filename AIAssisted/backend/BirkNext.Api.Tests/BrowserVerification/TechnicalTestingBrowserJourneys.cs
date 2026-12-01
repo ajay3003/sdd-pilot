@@ -239,7 +239,7 @@ public sealed partial class TechnicalTestingBrowserJourneys(IsolatedBrowserHost 
     private static async Task<Dictionary<string, int>> KpisAsync(IPage page, bool allowNone = false)
     {
         await Assertions.Expect(page.GetByTestId("ttd-loading")).ToHaveCountAsync(0, new() { Timeout = 180000 });
-        if (!allowNone) { await TechnicalDashboardDetails.OpenAsync(page); await page.GetByTestId("ttd-kpi").First.WaitForAsync(new() { Timeout = 180000 }); }
+        if (!allowNone) await TechnicalDashboardDetails.KpisVisibleAsync(page);
         var shown = new Dictionary<string, int>();
         foreach (var k in await page.GetByTestId("ttd-kpi").AllAsync())
             shown[(await k.GetAttributeAsync("data-key"))!] = int.Parse((await k.GetAttributeAsync("data-value"))!);

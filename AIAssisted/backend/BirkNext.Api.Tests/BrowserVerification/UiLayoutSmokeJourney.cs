@@ -46,7 +46,10 @@ public sealed class UiLayoutSmokeJourney(IsolatedBrowserHost host)
         try
         {
             var s = await TestOverviewBrowserSession.OpenAsync(host, context);
-            await s.ImportAsync(F.Aurora);
+            // The journeys share one isolated host: TestOverviewBrowserJourneys has usually imported «Aurora» already, and a second project of that
+            // name cannot be created (the import says so and stays disabled). The layout is checked on Aurora either way.
+            try { await s.ImportAsync(F.Aurora); }
+            catch (InvalidOperationException e) when (e.Message.Contains("already exists", StringComparison.Ordinal)) { await s.UseAsync(F.Aurora); }
             Directory.CreateDirectory(host.EvidenceDirectory);
             var commit = Commit();
             foreach (var (vp, width, height) in Viewports)

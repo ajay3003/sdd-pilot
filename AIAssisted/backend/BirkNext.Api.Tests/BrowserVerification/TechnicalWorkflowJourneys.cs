@@ -854,7 +854,7 @@ public sealed partial class TechnicalWorkflowJourneys(IsolatedBrowserHost host)
     private static async Task<Dictionary<string, int>> KpisAsync(IPage page)
     {
         await Assertions.Expect(page.GetByTestId("ttd-loading")).ToHaveCountAsync(0, new() { Timeout = 180000 });
-        await TechnicalDashboardDetails.OpenAsync(page); await page.GetByTestId("ttd-kpi").First.WaitForAsync(new() { Timeout = 180000 });
+        await TechnicalDashboardDetails.KpisVisibleAsync(page);
         var shown = new Dictionary<string, int>();
         foreach (var k in await page.GetByTestId("ttd-kpi").AllAsync())
             shown[(await k.GetAttributeAsync("data-key"))!] = int.Parse((await k.GetAttributeAsync("data-value"))!);

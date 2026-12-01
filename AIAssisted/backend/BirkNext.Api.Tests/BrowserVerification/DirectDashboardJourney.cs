@@ -34,7 +34,8 @@ public sealed partial class DirectDashboardJourney(IsolatedBrowserHost host)
         try
         {
             var s = await TestOverviewBrowserSession.OpenAsync(host, context);
-            await s.ImportArchiveAsync("M2LB", bytes, timeoutMs: 900000);
+            // Its own project name: the journeys share one isolated host, and M2lbTechnicalImportJourney imports the same archive as «M2LB».
+            await s.ImportArchiveAsync("M2LB-direct", bytes, timeoutMs: 900000);
             Directory.CreateDirectory(host.EvidenceDirectory);
             async Task Shot(string name) => await s.Page.ScreenshotAsync(new() { Path = Path.Combine(host.EvidenceDirectory, $"direct-{name}.png"), FullPage = true });
 
