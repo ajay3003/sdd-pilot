@@ -149,7 +149,9 @@
             if (last is null && snapshot is not null) (last, _) = await api.TechnicalDiscoveryAsync(project, null);
             var (overview, _) = await api.OverviewAsync(project);
             if (last?.ProjectKey != project || overview is null) return;
-            var board = TechnicalTestingDashboard.Build(last.Candidates, overview.Cases, TechnicalTestingDashboard.Decisions(overview.MethodDecisions), null,
+            // The same scope and population as the list each figure opens (TechnicalWorkList), so a card's number is the list's length.
+            var scope = (await TestScopeReader.ReadAsync(ServiceProvider)).Scope;
+            var board = TechnicalTestingDashboard.Build(last.Candidates, [], TechnicalTestingDashboard.Decisions(overview.MethodDecisions), scope,
                 overview.Specifications.Select(x => x.Path));
             _discovered = board.Discovered.ToDictionary(f => f.Key, f => f.Value, StringComparer.Ordinal);
             StateHasChanged();
