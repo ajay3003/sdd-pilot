@@ -27,6 +27,12 @@ public static class SuggestedPlanBuilder
             notes.AddRange(basis.Problems.Select(p => "Kildegrunnlaget: " + p));
         if (chosen.Count < request.PresetIds.Count)
             notes.Add("Et forhåndsvalg finnes ikke lenger i prosjektets scenarioer og er ikke brukt.");
+        // 2026-12-01 (blocker): ende-til-ende-flyter er reiser i testpakker og systemguider på applikasjonsnivå — aldri i én modul. «Bare
+        // ende-til-ende-flyter» med bare moduler (eller capabilities/UI-sider) valgt gir derfor alltid 0; si hvorfor og hva som virker.
+        if (options.OnlyE2E && chosen.Count > 0 && included.Count == 0
+            && chosen.All(id => catalog.FirstOrDefault(p => p.Id == id)?.Kind is SuggestedPlanPresetKind.Module or SuggestedPlanPresetKind.Capability or SuggestedPlanPresetKind.UiPages))
+            notes.Add("Ende-til-ende-flyter går på tvers av moduler og ligger i testpakker og systemguider, ikke i én modul. Velg en testpakke eller systemguide, "
+                + "eller ingen kilde for å ta med alle ende-til-ende-flytene i prosjektet (de samme som «Ende-til-ende» på Testoversikt).");
         return new SuggestedPlanPreview
         {
             DiscoveryId = population.DiscoveryId, SnapshotLabel = population.SnapshotLabel, DiscoveredAt = population.DiscoveredAt,

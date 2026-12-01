@@ -339,8 +339,7 @@ public sealed class ManualTestingTestplanerTabTests : BunitContext
         // Nothing included: nothing is created.
         cut.Find("[data-testid=sgp-preset-check]").Change(true);
         cut.WaitForAssertion(() => cut.Find("[data-testid=sgp-included-count]").TextContent.Should().Be("0"));
-        cut.Find("[data-testid=mt-new-plan-create]").Click();
-        cut.WaitForAssertion(() => cut.Find("[data-testid=mt-new-plan-error]").TextContent.Should().Contain("tar ikke med noen scenarioer"));
+        cut.Find("[data-testid=mt-new-plan-create]").HasAttribute("disabled").Should().BeTrue("2026-12-01: an empty suggestion cannot even be submitted");
         _requests.Should().BeEmpty();
 
         included = true;
@@ -353,5 +352,61 @@ public sealed class ManualTestingTestplanerTabTests : BunitContext
         (sent.DiscoveryId, sent.AllowEmpty, sent.TemplateId).Should().Be(("disc-7", false, (string?)null));
         sent.CandidateIds.Should().Equal("c1", "c2");
         sent.Structure.Should().NotBeNullOrWhiteSpace();
+    }
+
+    /// <summary>«Lag E2E-testplan» (2026-12-01): one click — the whole project's end-to-end flows (the suggestion with «Bare ende-til-ende-flyter»
+    /// and no source), created from exactly the suggestion's included flows; the result says how many and of which kind.</summary>
+    [Fact]
+    public void Lag_E2E_testplan_creates_the_plan_of_every_end_to_end_flow_in_one_click()
+    {
+        Setup();
+        SuggestPlanRequest? asked = null;
+        _plans.Setup(x => x.SuggestPlanAsync(It.IsAny<SuggestPlanRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((SuggestPlanRequest r, CancellationToken _) =>
+            {
+                asked = r;
+                return (new SuggestedPlanPreview
+                {
+                    DiscoveryId = "disc-9", Limit = 300, ProposedName = "Forslag – Ende-til-ende – hele prosjektet",
+                    Included = [new SuggestedPlanItem("f1", "Melding til Altinn", "Applikasjonsnivå", "Guide", [], [SuggestedPlanFlag.SourceConfirmedE2E]),
+                        new SuggestedPlanItem("f2", "Fravær til skole", "Applikasjonsnivå", "Guide", [], [SuggestedPlanFlag.E2ECandidate])],
+                    Excluded = [new SuggestedPlanItem("x1", "Ikke E2E", "SkoleService", "Specification", [], [], SuggestedPlanExclusion.NotE2E),
+                        new SuggestedPlanItem("f3", "Allerede planlagt", "Applikasjonsnivå", "Guide", [], [], SuggestedPlanExclusion.AlreadyPlanned, "Plan A")],
+                }, (string?)null);
+            });
+        var cut = Open();
+
+        cut.Find("[data-testid=mt-e2e-plan]").Click();
+
+        cut.WaitForAssertion(() => _requests.Should().ContainSingle());
+        (asked!.PresetIds.Count, asked.Options!.OnlyE2E, asked.Options.IncludeE2ECandidates, asked.Options.SkipPlanned).Should().Be((0, true, true, true));
+        var sent = _requests[0];
+        (sent.DiscoveryId, sent.AllowEmpty).Should().Be(("disc-9", false));
+        sent.CandidateIds.Should().Equal("f1", "f2");
+        sent.PlanName.Should().StartWith("Forslag – Ende-til-ende – hele prosjektet (");
+        cut.FindAll("[data-testid=mt-new-plan-form]").Should().BeEmpty("no form to fill in");
+        var result = cut.Find("[data-testid=mt-e2e-result]");
+        result.GetAttribute("data-ok").Should().Be("true");
+        result.TextContent.Should().Contain("2 ende-til-ende-flyter").And.Contain("1 kildebekreftede, 1 kandidater").And.Contain("1 holdt utenfor");
+        cut.Find("[data-testid=mt-new-plan-open]").GetAttribute("href").Should().Contain(NewId.ToString());
+    }
+
+    [Fact]
+    public void Lag_E2E_testplan_creates_nothing_when_every_flow_is_already_planned_and_says_so()
+    {
+        Setup();
+        _plans.Setup(x => x.SuggestPlanAsync(It.IsAny<SuggestPlanRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((new SuggestedPlanPreview
+            {
+                DiscoveryId = "disc-9", Limit = 300, ProposedName = "Forslag – Ende-til-ende – hele prosjektet",
+                Excluded = [new SuggestedPlanItem("f3", "Allerede planlagt", "Applikasjonsnivå", "Guide", [], [], SuggestedPlanExclusion.AlreadyPlanned, "Plan A")],
+            }, (string?)null));
+        var cut = Open();
+
+        cut.Find("[data-testid=mt-e2e-plan]").Click();
+
+        cut.WaitForAssertion(() => cut.Find("[data-testid=mt-e2e-result]").TextContent.Should().Contain("allerede i en aktiv testplan"));
+        cut.Find("[data-testid=mt-e2e-result]").GetAttribute("data-ok").Should().Be("false");
+        _requests.Should().BeEmpty();
     }
 }

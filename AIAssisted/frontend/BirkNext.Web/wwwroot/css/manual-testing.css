@@ -1591,3 +1591,37 @@ td .mtp-preview-og { display: block; margin-top: .15rem; }
 .mtp-start-sub { font-size: 0.95rem; margin: 0.6rem 0 0; }
 .mtp-start-plans { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.25rem; }
 .mtp-start-plans li { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: baseline; }
+
+/* 2026-12-01 (UX): «Ende-til-ende» follows the other tiles — the big figure looks like theirs (not a link-blue inline number), one bar, one caption
+   whose figures are quiet links. */
+.mto-kpi-e2e .mto-e2e { display: grid; gap: .3rem; margin: 0; }
+.mto-kpi-e2e .mto-e2e-figure.is-big { display: block; }
+.mto-kpi-e2e .mto-e2e-figure.is-big button.mto-e2e-v { color: inherit; text-decoration: none; padding: 0; background: none; border: 0; font: inherit; cursor: pointer; }
+.mto-kpi-e2e .mto-e2e-figure.is-big button.mto-e2e-v:hover, .mto-kpi-e2e .mto-e2e-figure.is-big button.mto-e2e-v:focus-visible { color: var(--msb-accent, #0b5cad); }
+.mto-kpi-e2e .mto-e2e-line { display: block; }
+.mto-kpi-e2e .mto-e2e-line .mto-e2e-figure { display: inline; }
+.mto-kpi-e2e .mto-e2e-line button.mto-e2e-v { font-weight: 700; text-decoration: none; padding: 0; }
+.mto-kpi-e2e .mto-e2e-line button.mto-e2e-v:hover, .mto-kpi-e2e .mto-e2e-line button.mto-e2e-v:focus-visible { text-decoration: underline; }
+
+/* 2026-12-01: «Ende-til-ende» stands out — the flows a tester must not miss. Its own accent (violet → blue), tinted surface, accent bar on the
+   left edge and an accent meter; light and dark values, text contrast kept (figures use the normal text colour). */
+.mto-kpi.mto-kpi-e2e {
+    --e2e-a: #6d28d9; --e2e-b: #1d4ed8; --e2e-bg: #f5f3ff; --e2e-border: #c4b5fd;
+    position: relative; overflow: hidden; border: 1px solid var(--e2e-border);
+    background: linear-gradient(135deg, var(--e2e-bg), var(--clr-surface-white, #fff) 75%);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, .06), 0 8px 22px -14px var(--e2e-a);
+}
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .mto-kpi.mto-kpi-e2e { --e2e-a: #a78bfa; --e2e-b: #60a5fa; --e2e-bg: #221a3d; --e2e-border: #5b4a9a; }
+}
+:root[data-theme="dark"] .mto-kpi.mto-kpi-e2e { --e2e-a: #a78bfa; --e2e-b: #60a5fa; --e2e-bg: #221a3d; --e2e-border: #5b4a9a; }
+.mto-kpi.mto-kpi-e2e::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 4px; background: linear-gradient(180deg, var(--e2e-a), var(--e2e-b)); }
+.mto-kpi.mto-kpi-e2e .mto-kpi-k { color: var(--e2e-a); }
+.mto-kpi.mto-kpi-e2e .mto-kpi-icon { background: color-mix(in srgb, var(--e2e-a) 16%, transparent); color: var(--e2e-a); }
+.mto-kpi.mto-kpi-e2e .mto-kpi-icon::before { content: "⇢"; }
+.mto-kpi.mto-kpi-e2e .mto-meter-fill { background: linear-gradient(90deg, var(--e2e-a), var(--e2e-b)); }
+.mto-kpi.mto-kpi-e2e .mto-e2e-line button.mto-e2e-v { color: var(--e2e-a); }
+.mto-e2e-cta { justify-self: start; margin-top: .25rem; padding: .3rem .75rem; border: 0; border-radius: 999px; font-size: .8rem; font-weight: 600; color: #fff;
+    background: linear-gradient(90deg, var(--e2e-a), var(--e2e-b)); cursor: pointer; }
+.mto-e2e-cta:hover, .mto-e2e-cta:focus-visible { filter: brightness(1.08); outline: 2px solid var(--e2e-border); outline-offset: 2px; }
+.mto-e2e-cta[disabled] { opacity: .6; cursor: default; }

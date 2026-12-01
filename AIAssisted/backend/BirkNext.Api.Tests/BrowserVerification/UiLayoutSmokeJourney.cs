@@ -33,6 +33,8 @@ public sealed class UiLayoutSmokeJourney(IsolatedBrowserHost host)
         ("finn-og-forsta", "manual-testing/discover", "[data-testid=mtd]", ["[data-testid=mtd-scenario]"]),
         ("planlegg", "manual-testing/plan", "h1", []),
         ("testplaner", "manual-testing/plans", "[data-testid=mt-new-plan], [data-testid=mt-no-project]", ["[data-testid=mt-new-plan]"]),
+        // 2026-12-01 (blocker screenshot: the page shifted left with «Foreslått testplan» open): the suggested-plan form, open, with its presets.
+        ("testplaner-forslag", "manual-testing/plans?create=suggested", "[data-testid=sgp-presets], [data-testid=sgp-no-presets], [data-testid=sgp-error], [data-testid=mt-no-project]", ["[data-testid=mt-e2e-plan]"]),
         ("teknisk", "technical-testing", "[data-testid=ttd-primary-row], [data-testid=ttd-error], [data-testid=ttd-no-discovery], [data-testid=ttd-scope-invalid]", []), // 2026-12-01: the dashboard itself, not only its frame (res-fc4-full measured «Leser scenarioforslagene …»)
     ];
 

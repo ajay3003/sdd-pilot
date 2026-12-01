@@ -55,6 +55,13 @@
             @* Testoversikt redesign (2026-11-26): one toolbar for the scope, the four core figures first, then what needs follow-up, test readiness,
                modules and the rest. Widget ids, settings and figures are unchanged; only the presentation and order changed. *@
             <div class="mto-toolbar" data-testid="mto-toolbar">
+                @if (_overviewReadAt is { } readAt && _draft is null)
+                {
+                    @* 2026-12-01: every figure on this page is read once from the server; say when, and let the tester read them again (another tab or
+                       another tester may have changed plans, cases or results meanwhile). *@
+                    <span class="mt-muted msb-small" data-testid="mto-read-at">Tall lest @readAt.ToLocalTime().ToString("HH:mm")</span>
+                    <button type="button" class="msb-link msb-small" disabled="@_overviewLoading" @onclick="RefreshOverviewAsync" data-testid="mto-refresh">@(_overviewLoading ? "Oppdaterer …" : "Oppdater")</button>
+                }
                 @if (CanWrite && _draft is null) { <button type="button" class="msb-link msb-small mto-customize" @onclick="EnterCustomize" data-testid="mto-customize">Tilpass oversikten</button> }
                 @* SRC-001 (2026-11-27): which import the numbers come from, and a warning when a newer import of the same application exists. *@
                 @if (SourceBaseline is { } sb)
@@ -400,6 +407,10 @@
                 @* 2026-12-01: the suggested plan is offered directly (before, only as the fourth start method inside «+ Ny testplan»). Same form, same review. *@
                 <button type="button" class="btn btn-outline-primary" disabled="@(!CanWrite || _creating)" title="@(CanWrite ? "Velg modul, testpakke, systemguide eller UI-sider og se hva som tas med før noe opprettes." : "Du har ikke tilgang til å opprette testplaner.")"
                         @onclick="StartSuggested" data-testid="mt-suggest-plan">Foreslå testplan</button>
+                @* 2026-12-01: «Bare ende-til-ende-flyter» in one click — every end-to-end flow of the project (the same as «Ende-til-ende» on Testoversikt),
+                   source-confirmed and candidates, those already in an active plan left out. Created as a draft; nothing is approved or run. *@
+                <button type="button" class="btn btn-outline-primary" disabled="@(!CanWrite || _creating)" title="@(CanWrite ? "Lager en testplan med alle ende-til-ende-flytene i prosjektet (kildebekreftede og kandidater) som ikke allerede er i en aktiv testplan." : "Du har ikke tilgang til å opprette testplaner.")"
+                        @onclick="CreateE2EPlanAsync" data-testid="mt-e2e-plan">@(_e2eRunning ? "Lager E2E-testplan …" : "Lag E2E-testplan")</button>
                 <button type="button" class="btn btn-outline-primary" disabled="@(Active.Count == 0)" title="@(Active.Count == 0 ? "Det finnes ingen aktiv testplan å overføre." : null)"
                         @onclick="() => OpenTransfer(Active[0].Id)" data-testid="mt-transfer">Overfør testplan</button>
                 @if (!CanWrite) { <span class="mt-muted msb-small" data-testid="mt-new-plan-why">Du har ikke tilgang til å opprette testplaner.</span> }
@@ -494,10 +505,14 @@
                     }
                     @if (_createError is { } ce) { <p class="mt-alert" role="alert" data-testid="mt-new-plan-error">@ce</p> }
                     <div class="mt-new-plan-actions">
-                        <button type="button" class="btn btn-primary btn-sm" disabled="@(_creating || string.IsNullOrWhiteSpace(draft.Name))" @onclick="CreateAsync" data-testid="mt-new-plan-create">@(_creating ? "Oppretter …" : draft.Method == NewPlanMethod.Suggested && draft.Suggestion is { } sug ? $"Opprett utkast med {sug.Included.Count} scenario{(sug.Included.Count == 1 ? "" : "er")}" : "Opprett testplan")</button>
+                        <button type="button" class="btn btn-primary btn-sm" disabled="@(_creating || string.IsNullOrWhiteSpace(draft.Name) || draft.Method == NewPlanMethod.Suggested && draft.Suggestion is { Included.Count: 0 })" @onclick="CreateAsync" data-testid="mt-new-plan-create">@(_creating ? "Oppretter …" : draft.Method == NewPlanMethod.Suggested && draft.Suggestion is { } sug ? $"Opprett utkast med {sug.Included.Count} scenario{(sug.Included.Count == 1 ? "" : "er")}" : "Opprett testplan")</button>
                         <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@_creating" @onclick="() => _new = null" data-testid="mt-new-plan-cancel">Avbryt</button>
                     </div>
                 </section>
+            }
+            @if (_e2eResult is { } e2e)
+            {
+                <p class="@(e2e.Ok ? "mtp-notice" : "mt-alert")" role="status" data-testid="mt-e2e-result" data-ok="@(e2e.Ok ? "true" : "false")">@e2e.Text</p>
             }
             @if (_created is { } created)
             {
@@ -1185,18 +1200,34 @@
             else
             {
                 <div class="mto-e2e" data-testid="mto-e2e">
-                    @E2EFigure(flows, "logiske E2E-flyter", big: true)
+                    @* 2026-12-01 (UX): the same pattern as the other tiles — one big figure (logical flows), one bar, one caption. The bar and the
+                       caption count SCENARIOS of those flows (said so); before, the big flow count sat inline with three small underlined links. *@
+                    @E2EFigure(flows, "", "", big: true)
                     @if (flows is { Value: 0 })
                     {
                         <span class="mto-kpi-e">Ingen ende-til-ende-flyter funnet i kilden for utvalget.</span>
                     }
                     else
                     {
-                        <span class="mto-e2e-line msb-small">@E2EFigure(F(TechnicalTestingDashboard.ManualE2EConfirmed), "kildebekreftede")<span aria-hidden="true"> · </span>@E2EFigure(F(TechnicalTestingDashboard.ManualE2ECandidate), "kandidater")</span>
-                        <span class="mto-e2e-line msb-small">@E2EFigure(F(TechnicalTestingDashboard.ManualE2EMissing), "scenarioer mangler testtilfelle")</span>
+                        var confirmed = F(TechnicalTestingDashboard.ManualE2EConfirmed)?.Value ?? 0;
+                        var candidates = F(TechnicalTestingDashboard.ManualE2ECandidate)?.Value ?? 0;
+                        var missing = F(TechnicalTestingDashboard.ManualE2EMissing)?.Value ?? 0;
+                        var scenarios = confirmed + candidates;
+                        @if (scenarios > 0) { @Meter(Math.Max(0, scenarios - missing), scenarios, "av scenarioene har testtilfelle") }
+                        <span class="mto-kpi-e mto-e2e-line">logiske flyter · @scenarios scenario@(scenarios == 1 ? "" : "er"):
+                            @E2EFigure(F(TechnicalTestingDashboard.ManualE2EConfirmed), "kildebekreftet", "kildebekreftede")<span aria-hidden="true">, </span>@E2EFigure(F(TechnicalTestingDashboard.ManualE2ECandidate), "kandidat", "kandidater")</span>
+                        @if (missing > 0)
+                        {
+                            <span class="mto-kpi-e mto-e2e-line">@E2EFigure(F(TechnicalTestingDashboard.ManualE2EMissing), "scenario mangler testtilfelle", "scenarioer mangler testtilfelle")</span>
+                            @if (CanWrite)
+                            {
+                                <button type="button" class="mto-e2e-cta" disabled="@_creating" @onclick="CreateE2EFromOverviewAsync" data-testid="mto-e2e-cta"
+                                        title="Lager en testplan med alle ende-til-ende-flytene som ikke allerede er i en aktiv testplan (Testplaner).">Lag E2E-testplan</button>
+                            }
+                        }
                         @if (cases is { Value: > 0 })
                         {
-                            <span class="mto-e2e-line msb-small">@E2EFigure(cases, "E2E-testtilfeller")<span aria-hidden="true"> · </span>@E2EFigure(F(TechnicalTestingDashboard.ManualE2EReady), "klare")<span aria-hidden="true"> · </span>@E2EFigure(F(TechnicalTestingDashboard.ManualE2ESource), "påvirket av kildeendring")</span>
+                            <span class="mto-kpi-e mto-e2e-line">@E2EFigure(cases, "E2E-testtilfelle", "E2E-testtilfeller")<span aria-hidden="true"> · </span>@E2EFigure(F(TechnicalTestingDashboard.ManualE2EReady), "klart", "klare")<span aria-hidden="true"> · </span>@E2EFigure(F(TechnicalTestingDashboard.ManualE2ESource), "påvirket av kildeendring", "påvirket av kildeendring")</span>
                         }
                     }
                 </div>
@@ -1204,13 +1235,14 @@
         </div>
     };
 
-    private RenderFragment E2EFigure(TechnicalTestingDashboard.Figure? f, string label, bool big = false) => __builder =>
+    private RenderFragment E2EFigure(TechnicalTestingDashboard.Figure? f, string one, string many, bool big = false) => __builder =>
     {
         if (f is null) return;
+        var label = f.Value == 1 ? one : many;
         <span class="mto-e2e-figure@(big ? " is-big" : "")" data-testid="mto-e2e-figure" data-key="@f.Key" data-value="@f.Value" title="@f.Label">
-            @if (f.Value > 0) { <button type="button" class="msb-link mto-e2e-v@(big ? " mto-kpi-v" : "")" data-testid="mto-e2e-open" data-destination="@(f.OpensCases ? "plan" : "discover")" @onclick="() => OpenManualE2EAsync(f)">@f.Value</button> }
+            @if (f.Value > 0) { <button type="button" class="msb-link mto-e2e-v@(big ? " mto-kpi-v" : "")" data-testid="mto-e2e-open" data-destination="@(f.OpensCases ? "plan" : "discover")" @onclick="() => OpenManualE2EAsync(f)" aria-label="@($"{f.Value} {f.Label}")">@f.Value</button> }
             else { <span class="mto-e2e-v@(big ? " mto-kpi-v" : "")">0</span> }
-            <span class="mto-e2e-label"> @label</span>
+            @if (label.Length > 0) { <span class="mto-e2e-label">@label</span> }
         </span>
     };
 
@@ -1362,6 +1394,11 @@
     };
 
     /// <summary>The figures for the project, read once (one request); a newer request makes an older answer irrelevant.</summary>
+    private DateTimeOffset? _overviewReadAt;
+
+    /// <summary>«Oppdater» (2026-12-01): reads every figure again (the scope, layout and open follow-ups stay).</summary>
+    private Task RefreshOverviewAsync() => _overviewLoading ? Task.CompletedTask : LoadOverviewAsync();
+
     private async Task LoadOverviewAsync()
     {
         if (_ws?.ProjectKey is not { } key || Api is not { } api) return;
@@ -1385,6 +1422,7 @@
             _manualE2E = manualE2E;
             // Technical Testing V2 (2026-11-28): the manual population — technical-only work is in Teknisk testoversikt (see O.ForManual).
             _overview = overview is null ? null : O.ForManual(overview); _overviewError = overview is null ? error ?? "Ukjent feil." : null;
+            if (overview is not null) _overviewReadAt = DateTimeOffset.Now;
             _dashboard = settings ?? new();
             // UX-107: coming back from Finn og forstå restores the open follow-up list, its filters and open groups.
             if (overview is not null) await RestoreFollowAsync();
@@ -1498,6 +1536,8 @@
     }
 
     private NewPlanDraft? _new;
+    /// <summary>The previous render was «3. Testplaner» (the same component): Testoversikt reads its figures again when it is shown next.</summary>
+    private bool _wasPlans;
     private bool _creating;
     private string? _createError;
     private TestPlanDraft? _created;
@@ -1510,6 +1550,11 @@
     /// <summary>Back on Testoversikt from Testplaner (the same page component): read the figures when they are not there yet.</summary>
     protected override async Task OnParametersSetAsync()
     {
+        // 2026-12-01: plans may have changed on Testplaner (a new plan, «Lag E2E-testplan», archived or transferred plans): coming back to Testoversikt
+        // in the same component reads the figures again instead of showing the ones read before (they stayed until a full reload).
+        var cameHome = IsHome && _wasPlans;
+        _wasPlans = !IsHome;
+        if (cameHome && !_overviewLoading) { _overview = null; _overviewError = null; }
         if (_loading || _ws is null) return;
         // Testoversikt read the light workspace (no discovery): «3. Testplaner» needs the discovery (create with the scenarios chosen in Finn og forstå).
         if (!IsHome && !_wsFull && _ws is null) { await LoadAsync(); return; }
@@ -1633,6 +1678,58 @@
     {
         StartNew();
         if (_new is { } draft) draft.Method = NewPlanMethod.Suggested;
+    }
+
+    private bool _e2eRunning;
+    private (bool Ok, string Text)? _e2eResult;
+
+    /// <summary>
+    /// «Lag E2E-testplan» (2026-12-01): one click. The same suggestion and creation as «Foreslått testplan» with «Bare ende-til-ende-flyter» and no
+    /// source chosen (the whole project), so the server validates the ids against the same discovery: confirmed flows and candidates, technical ones
+    /// and those still without an expected result included (marked), flows already in an active plan left out. Nothing is created when none is left.
+    /// </summary>
+    /// <summary>The tile's «Lag E2E-testplan»: the same one-click creation, shown on «3. Testplaner» where its result and the plan list are.</summary>
+    private async Task CreateE2EFromOverviewAsync()
+    {
+        Nav.NavigateTo(M.PlansRoute);
+        await CreateE2EPlanAsync();
+    }
+
+    private async Task CreateE2EPlanAsync()
+    {
+        if (_creating || _ws?.ProjectKey is not { } key || Api is not { } api) return;
+        _creating = _e2eRunning = true; _e2eResult = null; _created = null;
+        try
+        {
+            var (preview, error) = await api.SuggestPlanAsync(new SuggestPlanRequest
+            {
+                ProjectKey = key, PresetIds = [],
+                Options = new SuggestedPlanOptions { OnlyE2E = true, IncludeE2ECandidates = true, IncludeTechnical = true, IncludeWithoutExpectedResult = true, SkipPlanned = true },
+            });
+            if (preview is null) { _e2eResult = (false, P.Friendly(error, "Ende-til-ende-flytene kunne ikke leses.")); return; }
+            if (preview.Included.Count == 0)
+            {
+                var planned = preview.Excluded.Count(e => e.Excluded == SuggestedPlanExclusion.AlreadyPlanned);
+                _e2eResult = (false, planned > 0
+                    ? $"Ingen ny E2E-testplan: alle {planned} ende-til-ende-flytene er allerede i en aktiv testplan."
+                    : "Prosjektet har ingen ende-til-ende-flyter ennå (verken kildebekreftede eller kandidater). Se «Ende-til-ende» på Testoversikt.");
+                return;
+            }
+            var (plan, createError) = await api.CreateProjectAsync(new CreateProjectTestPlanRequest
+            {
+                ProjectKey = key, ProjectName = _ws.ProjectName, PlanName = $"{preview.ProposedName} ({DateTime.Now:yyyy-MM-dd HH:mm})",
+                CreationRequestId = "e2e-" + Guid.NewGuid().ToString("N"), DiscoveryId = preview.DiscoveryId,
+                CandidateIds = [.. preview.Included.Select(i => i.CandidateId)], Structure = _dashboard.EffectivePlanStructure,
+            });
+            if (plan is null) { _e2eResult = (false, P.Friendly(createError, "E2E-testplanen kunne ikke opprettes.")); return; }
+            var confirmed = preview.Included.Count(i => i.Flags.Contains(SuggestedPlanFlag.SourceConfirmedE2E));
+            var outside = preview.Excluded.Count(e => e.Excluded is SuggestedPlanExclusion.AlreadyPlanned or SuggestedPlanExclusion.OverLimit);
+            _e2eResult = (true, $"E2E-testplan opprettet med {preview.Included.Count} ende-til-ende-flyt{(preview.Included.Count == 1 ? "" : "er")} "
+                + $"({confirmed} kildebekreftede, {preview.Included.Count - confirmed} kandidater){(outside > 0 ? $"; {outside} holdt utenfor (allerede planlagt eller over grensen)" : "")}. Utkast: ingenting er godkjent eller kjørt.");
+            _created = plan;
+            await LoadAsync();
+        }
+        finally { _creating = _e2eRunning = false; }
     }
 
     private async Task CreateAsync()

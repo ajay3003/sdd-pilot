@@ -181,4 +181,27 @@ public sealed class SuggestedTestPlanTests
             .Should().Be("Forslag – Ende-til-ende · P1 – Modul SkoleService");
         SuggestedTestPlans.ProposedName(catalog, ["module:SkoleService"], new SuggestedPlanOptions()).Should().Be("Forslag – Modul SkoleService", "unchanged without a focus");
     }
+
+    /// <summary>2026-12-01 (blocker): end-to-end flows are application-level journeys, never in one module, so «Bare ende-til-ende-flyter» with only
+    /// module presets chosen includes nothing. The preview says why and what works instead (the create button is disabled at 0).</summary>
+    [Fact]
+    public void E2E_only_with_only_module_presets_includes_nothing_and_says_why()
+    {
+        var scenario = new DiscoveredScenario
+        {
+            CandidateId = "s1", ProjectKey = "p", Title = "Registrer en person", CapabilityId = "specification", CanonicalKey = "scenario:PersonService/specs/001-person/spec.md#S1",
+            Evidence = [new("specification", "PersonService/specs/001-person/spec.md#S1", "Registrer en person")],
+        };
+        var population = new ScenarioDiscoveryResult { DiscoveryId = "d1", ProjectKey = "p", Candidates = [scenario] };
+        var preview = SuggestedPlanBuilder.Preview(population, new SuggestPlanRequest
+        {
+            ProjectKey = "p", PresetIds = ["module:PersonService"], Options = new SuggestedPlanOptions { OnlyE2E = true },
+        }, NoChoices, 300);
+        preview.Chosen.Should().Equal("module:PersonService");
+        preview.Included.Should().BeEmpty();
+        preview.Notes.Should().ContainSingle(n => n.Contains("ikke i én modul") && n.Contains("testpakke eller systemguide"));
+
+        var plain = SuggestedPlanBuilder.Preview(population, new SuggestPlanRequest { ProjectKey = "p", PresetIds = ["module:PersonService"] }, NoChoices, 300);
+        plain.Notes.Should().NotContain(n => n.Contains("ikke i én modul"), "only the E2E-only combination gets the note");
+    }
 }
