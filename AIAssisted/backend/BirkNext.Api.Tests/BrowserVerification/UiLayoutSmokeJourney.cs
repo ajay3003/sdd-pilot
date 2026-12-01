@@ -233,6 +233,11 @@ public sealed class UiLayoutSmokeJourney(IsolatedBrowserHost host)
                     await page.WaitForTimeoutAsync(800);
                     var shown = (await page.EvaluateAsync<string[]>("() => [...document.querySelectorAll('#nav-groups .nav-item:not([data-outside]) a.nav-link')].map(a => a.getAttribute('href') || '')"))
                         .Select(h => h.TrimStart('/')).ToArray();
+                    // 2026-12-01 (approved): Prosjektutvidelser — Technical Testing adds the selected project's extensions only when they apply
+                    // (Skolenærvær, M01); Manual Testing never lists them.
+                    var extensions = shown.Where(h => h is "extensions/skolenaervaer" or "security-classification-review").ToArray();
+                    if (view == "ManualTesting" && extensions.Length > 0) problems.Add($"{where}: Manual Testing lists project extensions [{string.Join(", ", extensions)}].");
+                    if (view == "TechnicalTester") shown = [.. shown.Except(extensions)];
                     if (shown.Length != routes.Length || !shown.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(routes))
                         problems.Add($"{where}: workspace {view} lists [{string.Join(", ", shown)}]; expected exactly [{string.Join(", ", routes)}].");
                 }

@@ -116,6 +116,10 @@
         {
             <a href="@href" data-testid="tt-area-link">@label</a>
         }
+        @foreach (var (label, href) in T.ExtensionLinks(Area.Area, _extensions?.Applicable))
+        {
+            <a href="@href" data-testid="tt-area-extension" data-route="@href">@label</a>
+        }
     </p>
 </section>
 
@@ -130,6 +134,16 @@
     private AreaConfiguration _configuration;
     private AreaRuntime _runtime;
     private string Slug => T.Slug(Area.Area);
+
+    [Inject] private IServiceProvider Services { get; set; } = default!;
+    private ProjectExtensionState? _extensions;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _extensions = Services.GetService(typeof(ProjectExtensionState)) as ProjectExtensionState;
+        if (_extensions is not null)
+            try { await _extensions.EnsureLoadedAsync(); } catch (Exception e) when (e is not OperationCanceledException) { }
+    }
 
     protected override void OnParametersSet()
     {

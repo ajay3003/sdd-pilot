@@ -271,7 +271,7 @@ public sealed class NavMenuLayoutTests : BunitContext
         cut.FindAll("button.nav-section").Select(b => b.GetAttribute("data-testid")!["nav-section-".Length..]).Should().Equal(
             "getting-started", "delivery-reporting", "document-review", "traceability", "source-review", "manual-testing-workspace", "technical-testing-workspace", "quality-testing", "extensions", "admin");
         cut.FindAll("button.nav-section").Select(b => b.TextContent.Trim()).Should().Equal(
-            "Workspace", "Delivery Management", "Specifications & Planning", "Traceability & Impact", "Source & Architecture", "Manual Testing", "Technical Testing", "Quality & Testing", "Project Extensions", "Help & Settings");
+            "Workspace", "Delivery Management", "Specifications & Planning", "Traceability & Impact", "Source & Architecture", "Manual Testing", "Technical Testing", "Quality & Testing", "Prosjektutvidelser", "Help & Settings");
     }
 
     [Theory]

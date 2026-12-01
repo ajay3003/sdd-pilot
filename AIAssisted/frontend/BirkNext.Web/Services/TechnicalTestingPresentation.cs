@@ -112,6 +112,15 @@ public static class TechnicalTestingPresentation
         _ => [],
     };
 
+    /// <summary>2026-12-01: the selected project's extensions beside the area they belong to — the Skolenærvær test pack with Integrations, M01
+    /// (Kode 6/7, access control) with APIs &amp; contracts. Only those that apply (<see cref="ProjectExtensionState"/>).</summary>
+    public static IReadOnlyList<(string Label, string Href)> ExtensionLinks(TechnicalArea a, IReadOnlySet<string>? applicable) => applicable is null ? [] : a switch
+    {
+        TechnicalArea.Integration when applicable.Contains(ProjectExtensionState.SkolenaervaerRoute) => [("Skolenærvær Testing", ProjectExtensionState.SkolenaervaerRoute)],
+        TechnicalArea.Api when applicable.Contains(ProjectExtensionState.M01Route) => [("M01 – Gradert tilgang (Kode 6/7)", ProjectExtensionState.M01Route)],
+        _ => [],
+    };
+
     public static string Purpose(TechnicalArea a) => a switch
     {
         TechnicalArea.Frontend => "Sider, skjemaer og nettleseratferd i målapplikasjonen.",

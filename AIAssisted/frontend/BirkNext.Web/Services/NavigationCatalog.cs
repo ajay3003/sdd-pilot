@@ -245,7 +245,7 @@ public static class NavigationCatalog
             new("critical-e2e-regression", "Critical E2E Regression", "nav-icon-constitution-compliance", f => f.CriticalE2ERegression, ReviewId: "critical-e2e-regression", Aliases: ["E2E", "Regression"]),
         ], "nav-icon-constitution-compliance"),
         // PROJECT EXTENSIONS: project-specific domain extensions, shown with their applicability (N/A unless the extension is enabled).
-        new("extensions", "Project Extensions",
+        new("extensions", "Prosjektutvidelser",
         [
             new("security-classification-review", "M01 – Gradert tilgang (Kode 6/7)", "nav-icon-constitution-compliance", Always, ReviewId: "security-classification-review",
                 Hint: "M01 graded access and Kode 6 / Kode 7 classification in M2LB (formerly Security Classification); its shared evidence is also used by Skolenærvær. Not a generic security review", WrapLabel: true,
@@ -488,7 +488,9 @@ public static class WorkspaceViews
             new("tl-coverage", "Coverage & traceability", "nav-icon-artifact-traceability", ["artifact-traceability", "test-coverage-review", "correlation-review"]),
             new("tl-execution", "Execution & regression", "nav-icon-task-alignment", ["critical-e2e-regression", "execution-results", "integration-suites"]),
             new("tl-technical", "Technical quality", "nav-icon-constitution-compliance",
-                ["technical-testing", "api-quality-review/contracts", "api-quality-review", "integration-quality-review", "performance-test-review", "frontend-quality-review"]),
+                ["technical-testing", "api-quality-review/contracts", "api-quality-review", "integration-quality-review", "performance-test-review", "frontend-quality-review",
+                 // 2026-12-01: project extensions, shown only when they apply to the selected project (ProjectExtensionState).
+                 ProjectExtensionState.SkolenaervaerRoute, ProjectExtensionState.M01Route]),
             new("tl-environment", "Environments & setup", "nav-icon-target", [NavigationCatalog.TargetEnvironmentsRoute]),
         ]),
         CreateManualTesting(),
@@ -507,6 +509,9 @@ public static class WorkspaceViews
                     new(TechnicalTestingPresentation.VerifyRoute, TechnicalTestingPresentation.VerifyRoute, "Verifiser og undersøk", "recorded results and evidence of the technical checks"),
                     new(TechnicalTestingPresentation.IntegrationsRoute, TechnicalTestingPresentation.IntegrationsRoute, "Integrasjonstesting", "topology, journeys, suites and integration quality review"),
                 ]),
+            // 2026-12-01: Prosjektutvidelser — the selected project's own extensions (Skolenærvær test pack, M01 Kode 6/7), only when they apply to
+            // it (ProjectExtensionState); the group is not shown for other projects. M01 is technical only.
+            new("tt-extensions", "Prosjektutvidelser", "nav-icon-import", [ProjectExtensionState.SkolenaervaerRoute, ProjectExtensionState.M01Route]),
             new("tt-common", "Felles", "nav-icon-settings", [NavigationCatalog.AllModulesRoute, "admin/system-settings"]),
         ], focused: true),
         Groups(WorkspaceView.Developer, "Developer", "Review implementation, source changes and code quality.", "source-analysis",
