@@ -289,6 +289,31 @@ public sealed class ManualTestingTestplanerTabTests : BunitContext
         sent.CreationRequestId.Should().NotBeNullOrWhiteSpace("a retry reuses the request id");
     }
 
+    /// <summary>«Foreslå testplan» (2026-12-01): offered directly beside «+ Ny testplan»; it opens the same new-plan form on «Foreslått testplan»,
+    /// with the suggestion panel — nothing is created until the tester reviews and confirms.</summary>
+    [Fact]
+    public void Foresla_testplan_opens_the_new_plan_form_on_the_suggested_method()
+    {
+        Setup();
+        _plans.Setup(x => x.SuggestPlanAsync(It.IsAny<SuggestPlanRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((SuggestPlanRequest r, CancellationToken _) => (new SuggestedPlanPreview
+            {
+                DiscoveryId = "disc-7", Chosen = r.PresetIds, Limit = 300, ProposedName = "Forslag – Modul SkoleService",
+                Presets = [new("module:SkoleService", SuggestedPlanPresetKind.Module, "Modul SkoleService", "Fra SkoleService/specs/.", 3)],
+            }, (string?)null));
+        var cut = Open();
+        cut.FindAll("[data-testid=mt-new-plan-form]").Should().BeEmpty("nothing is open before a choice");
+        cut.Find("[data-testid=mt-plans-shared]").TextContent.Should().Contain("felles for manuell og teknisk testing", "the page says the plans are shared");
+        cut.Find("[data-testid=mt-plans-shared]").TextContent.Should().Contain("finnes bare her", "2026-12-01: Technical Testing has no plans page of its own");
+
+        cut.Find("[data-testid=mt-suggest-plan]").Click();
+
+        cut.Find("[data-testid=mt-new-plan-form]").Should().NotBeNull();
+        cut.Find("[data-testid=mt-new-plan-suggested]").HasAttribute("checked").Should().BeTrue("the form opens on «Foreslått testplan»");
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=sgp-preset-check]").Should().ContainSingle("the suggestion panel is shown at once"));
+        _plans.Verify(x => x.CreateProjectAsync(It.IsAny<CreateProjectTestPlanRequest>(), It.IsAny<CancellationToken>()), Times.Never(), "nothing is created by opening it");
+    }
+
     /// <summary>«Foreslått testplan» (2026-11-30): the plan is created from exactly the reviewed suggestion — its discovery and its included scenarios —
     /// named after the presets until the tester writes a name; with nothing included, nothing is created and the tester is told why.</summary>
     [Fact]

@@ -27,18 +27,29 @@ public sealed record SuggestedPlanOptions
     public bool IncludeRequirementsWithoutScenario { get; init; }
     /// <summary>E2E candidates (declared or suggested, not confirmed by the source). Default: included, and marked.</summary>
     public bool IncludeE2ECandidates { get; init; } = true;
+
+    // ── Narrowing (2026-12-01): what the suggestion is FOR, applied to whatever the sources reach. ──
+    /// <summary>«Bare ende-til-ende-flyter»: only scenarios of end-to-end flows (source-confirmed; candidates when <see cref="IncludeE2ECandidates"/>).
+    /// Without a chosen source the whole project is read — the flows Testoversikt's «Ende-til-ende» card counts.</summary>
+    public bool OnlyE2E { get; init; }
+    /// <summary>Highest priority to include (1 = P1 only, 2 = P1 and P2); null = every priority. A scenario without a stated priority is left out
+    /// when a limit is set (said, with the reason).</summary>
+    public int? MaxPriority { get; init; }
+    /// <summary>Leave out scenarios already in an active test plan of the project, so two suggested plans do not overlap. Default: on.</summary>
+    public bool SkipPlanned { get; init; } = true;
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
-public enum SuggestedPlanExclusion { RequirementWithoutScenario, WithoutExpectedResult, E2ECandidate, TechnicalMethod, OverLimit }
+public enum SuggestedPlanExclusion { RequirementWithoutScenario, WithoutExpectedResult, E2ECandidate, TechnicalMethod, OverLimit, NotE2E, PriorityOutside, AlreadyPlanned }
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
 public enum SuggestedPlanFlag { SourceConfirmedE2E, E2ECandidate, NoSteps, NotAssessedDownstream, PossibleOverlap, TechnicalMethod, WithoutExpectedResult, RequirementOnly, PrerequisiteMissing }
 
 /// <param name="Group">Where the scenario belongs: its module, else its area (journey, guide stage) or source.</param>
 /// <param name="Presets">The chosen presets that reach it (a scenario reached by two presets is listed once).</param>
+/// <param name="PlannedIn">For <see cref="SuggestedPlanExclusion.AlreadyPlanned"/>: the active plan(s) the scenario is already in.</param>
 public sealed record SuggestedPlanItem(string CandidateId, string Title, string Group, string SourceCategory, List<string> Presets, List<SuggestedPlanFlag> Flags,
-    SuggestedPlanExclusion? Excluded = null);
+    SuggestedPlanExclusion? Excluded = null, string? PlannedIn = null);
 
 public sealed record SuggestPlanRequest
 {
@@ -96,7 +107,7 @@ public static class SuggestedTestPlans
 
     public static string Label(SuggestedPlanPresetKind kind, string name) => kind switch
     {
-        SuggestedPlanPresetKind.Module => $"Modul {name}",
+        SuggestedPlanPresetKind.Module => name == ModuleStructure.ProjectWide ? "Prosjektets felles spesifikasjoner" : $"Modul {name}",
         SuggestedPlanPresetKind.TestPack => $"Testpakke {name}",
         SuggestedPlanPresetKind.Guide => $"Systemguide «{name}»",
         _ => "Sider i brukergrensesnittet",
@@ -104,7 +115,7 @@ public static class SuggestedTestPlans
 
     public static string Criterion(SuggestedPlanPresetKind kind, string name, string id) => kind switch
     {
-        SuggestedPlanPresetKind.Module => $"Akseptansescenarioer og krav fra spesifikasjonene i {name}/specs/ (modulen spesifikasjonen ligger i).",
+        SuggestedPlanPresetKind.Module => name == ModuleStructure.ProjectWide ? "specs/ på rotnivå (gjelder hele prosjektet)" : $"{name}/specs/",
         SuggestedPlanPresetKind.TestPack => $"Reisene og scenarioene i testpakken ({id[5..]}): tekniske kjeder på tvers av moduler.",
         SuggestedPlanPresetKind.Guide => $"Scenarioene og stegsjekkene i System Understanding-guiden «{name}»: forretningsflyten slik guiden beskriver den.",
         _ => "Sider med egen rute funnet i UI-kilden (Razor/HTML). Én side er ikke en ende-til-ende-flyt.",
@@ -114,17 +125,20 @@ public static class SuggestedTestPlans
     /// The suggestion: every scenario the chosen presets reach (once, in the population's order), included or excluded with the first reason that
     /// applies. <paramref name="decisions"/> are the project's explicit Manuell/Teknisk/Begge choices by source identity (they decide the method).
     /// </summary>
+    /// <param name="planned">2026-12-01: source identity → the active plan(s) it is already in (for <see cref="SuggestedPlanOptions.SkipPlanned"/>).</param>
     public static (List<SuggestedPlanItem> Included, List<SuggestedPlanItem> Excluded) Evaluate(IEnumerable<DiscoveredScenario> population, IReadOnlyCollection<string> presetIds,
-        SuggestedPlanOptions options, IReadOnlyDictionary<string, ScenarioTestKind> decisions, int limit)
+        SuggestedPlanOptions options, IReadOnlyDictionary<string, ScenarioTestKind> decisions, int limit, IReadOnlyDictionary<string, string>? planned = null)
     {
         var chosen = presetIds.ToHashSet(StringComparer.Ordinal);
+        // E2E-only without a chosen source reads the whole project (every scenario is «reached»).
+        var wholeProject = chosen.Count == 0 && options.OnlyE2E;
         var included = new List<SuggestedPlanItem>();
         var excluded = new List<SuggestedPlanItem>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var c in population)
         {
             var presets = PresetsOf(c).Select(p => p.Id).Where(chosen.Contains).ToList();
-            if (presets.Count == 0 || !seen.Add(c.CandidateId)) continue;
+            if (presets.Count == 0 && !wholeProject || !seen.Add(c.CandidateId)) continue;
             var work = TestWorkClassifier.Classify(c, c.SourceIdentity is { Length: > 0 } id && decisions.TryGetValue(id, out var kind) ? kind : null);
             var flags = new List<SuggestedPlanFlag>();
             if (work.E2E.Status == E2EStatus.Confirmed) flags.Add(SuggestedPlanFlag.SourceConfirmedE2E);
@@ -139,19 +153,28 @@ public static class SuggestedTestPlans
             if (c.Relations.Count > 0) flags.Add(SuggestedPlanFlag.PossibleOverlap);
             var technical = work.E2E.Execution == TestExecutionStyle.Technical;
             if (technical) flags.Add(SuggestedPlanFlag.TechnicalMethod);
+            var plannedIn = options.SkipPlanned && planned is not null && c.SourceIdentity is { Length: > 0 } sid && planned.TryGetValue(sid, out var inPlan) ? inPlan : null;
             SuggestedPlanExclusion? reason =
-                requirementOnly && !options.IncludeRequirementsWithoutScenario ? SuggestedPlanExclusion.RequirementWithoutScenario
+                options.OnlyE2E && work.E2E.Status is not (E2EStatus.Confirmed or E2EStatus.Candidate) ? SuggestedPlanExclusion.NotE2E
+                : options.MaxPriority is { } max && (PriorityOf(c) is not { } prio || prio > max) ? SuggestedPlanExclusion.PriorityOutside
+                : plannedIn is not null ? SuggestedPlanExclusion.AlreadyPlanned
+                : requirementOnly && !options.IncludeRequirementsWithoutScenario ? SuggestedPlanExclusion.RequirementWithoutScenario
                 : c.NeedsClarification && !options.IncludeWithoutExpectedResult ? SuggestedPlanExclusion.WithoutExpectedResult
                 : work.E2E.Status == E2EStatus.Candidate && !options.IncludeE2ECandidates ? SuggestedPlanExclusion.E2ECandidate
                 : technical && !options.IncludeTechnical ? SuggestedPlanExclusion.TechnicalMethod
                 : included.Count >= limit ? SuggestedPlanExclusion.OverLimit
                 : null;
             var item = new SuggestedPlanItem(c.CandidateId, c.Title, PlanStructure.ModuleOf(c) ?? (string.IsNullOrWhiteSpace(c.Area) ? c.SourceCategory : c.Area!),
-                c.SourceCategory, presets, flags, reason);
+                c.SourceCategory, presets, flags, reason, reason == SuggestedPlanExclusion.AlreadyPlanned ? plannedIn : null);
             (reason is null ? included : excluded).Add(item);
         }
         return (included, excluded);
     }
+
+    /// <summary>The scenario's stated priority (1 for «P1», …) from its user story; null when none is stated.</summary>
+    public static int? PriorityOf(DiscoveredScenario c) =>
+        c.Story?.Priority is { } p && System.Text.RegularExpressions.Regex.Match(p, @"P\s*(\d)", System.Text.RegularExpressions.RegexOptions.IgnoreCase) is { Success: true } m
+            ? int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) : null;
 
     public static string ExclusionLabel(SuggestedPlanExclusion reason) => reason switch
     {
@@ -159,6 +182,9 @@ public static class SuggestedTestPlans
         SuggestedPlanExclusion.WithoutExpectedResult => "Mangler forventet resultat i kilden",
         SuggestedPlanExclusion.E2ECandidate => "E2E-kandidat (ikke kildebekreftet)",
         SuggestedPlanExclusion.TechnicalMethod => "Testmetode Teknisk (verifiseres i Teknisk testing)",
+        SuggestedPlanExclusion.NotE2E => "Ikke en ende-til-ende-flyt",
+        SuggestedPlanExclusion.PriorityOutside => "Utenfor valgt prioritet (eller prioritet ikke oppgitt)",
+        SuggestedPlanExclusion.AlreadyPlanned => "Allerede i en aktiv testplan",
         _ => "Over grensen for antall testtilfeller i én testplan",
     };
 
@@ -181,5 +207,15 @@ public static class SuggestedTestPlans
         var labels = catalog.Where(p => chosen.Contains(p.Id)).Select(p => p.Label).ToList();
         return labels.Count == 0 ? "Foreslått testplan"
             : "Forslag – " + string.Join(" + ", labels.Take(3)) + (labels.Count > 3 ? $" + {labels.Count - 3} til" : "");
+    }
+
+    /// <summary>2026-12-01: the name with the narrowing said («Forslag – Ende-til-ende · P1 – Modul SkoleService»).</summary>
+    public static string ProposedName(IReadOnlyList<SuggestedPlanPreset> catalog, IReadOnlyCollection<string> chosen, SuggestedPlanOptions options)
+    {
+        var focus = string.Join(" · ", new[] { options.OnlyE2E ? "Ende-til-ende" : null, options.MaxPriority is { } m ? (m == 1 ? "P1" : $"P1–P{m}") : null }.OfType<string>());
+        if (focus.Length == 0) return ProposedName(catalog, chosen);
+        var labels = catalog.Where(p => chosen.Contains(p.Id)).Select(p => p.Label).ToList();
+        return labels.Count == 0 ? $"Forslag – {focus} – hele prosjektet"
+            : $"Forslag – {focus} – " + string.Join(" + ", labels.Take(3)) + (labels.Count > 3 ? $" + {labels.Count - 3} til" : "");
     }
 }

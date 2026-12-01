@@ -5,9 +5,9 @@
    application's scenarios compared with its previous version and which plans need review. Only computed counts are shown. *@
 <div class="pi-app-summary" data-testid="pi-app-summary">
     <dl class="pi-facts">
-        <div><dt>Applikasjon</dt><dd data-testid="pi-app-result">@Outcome.ApplicationName@(Outcome.Mode == ProjectImportApplicationMode.NewVersion ? " (ny versjon)" : " (ny applikasjon)")</dd></div>
+        <div><dt>Komponent</dt><dd data-testid="pi-app-result">@Outcome.ApplicationName@(Outcome.Mode == ProjectImportApplicationMode.NewVersion ? " (ny versjon)" : " (ny komponent)")</dd></div>
         @if (Outcome.ArchiveKey != Outcome.ApplicationKey) { <div><dt>Arkivets navn</dt><dd data-testid="pi-app-archive">@Outcome.ArchiveName</dd></div> }
-        @if (Outcome.BaselineSelected) { <div><dt>Kildegrunnlag</dt><dd data-testid="pi-app-baseline">Denne versjonen er gjeldende for applikasjonen</dd></div> }
+        @if (Outcome.BaselineSelected) { <div><dt>Kildegrunnlag</dt><dd data-testid="pi-app-baseline">Denne versjonen er gjeldende for komponenten</dd></div> }
     </dl>
     @if (Planning is not null)
     {

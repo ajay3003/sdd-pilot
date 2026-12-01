@@ -68,6 +68,28 @@ public static class PlanSuiteEditing
         return Ok(plan with { Suites = [.. plan.Suites.Select(s => s.Id == suiteId ? s with { ParentId = newParentId, Order = order } : s)] });
     }
 
+    /// <summary>
+    /// 2026-12-01 (structure editor on Testplaner): puts a suite under <paramref name="newParentId"/> (null = top level) at <paramref name="index"/>
+    /// among its new siblings — drag and drop, and ↑/↓. The siblings are renumbered in their new order; nothing else changes (cases keep their
+    /// suite, so they move with it). A suite can never be placed inside itself, and two siblings never share a name.
+    /// </summary>
+    public static Edit Place(TestPlanDraft plan, string suiteId, string? newParentId, int index)
+    {
+        var moving = plan.Suites.FirstOrDefault(s => s.Id == suiteId);
+        if (moving is null) return Refuse(plan, "Testgruppen finnes ikke.");
+        if (newParentId == suiteId || newParentId is not null && IsDescendant(plan.Suites, newParentId, suiteId)) return Refuse(plan, "En testgruppe kan ikke flyttes inn i seg selv.");
+        if (newParentId is not null && plan.Suites.All(s => s.Id != newParentId)) return Refuse(plan, "Testgruppen du flytter til finnes ikke.");
+        var siblings = PlanStructure.Children(plan.Suites, newParentId).Where(s => s.Id != suiteId).ToList();
+        if (siblings.Any(s => string.Equals(s.Name.Trim(), moving.Name.Trim(), StringComparison.OrdinalIgnoreCase)))
+            return Refuse(plan, $"Det finnes allerede en testgruppe «{moving.Name.Trim()}» der.");
+        siblings.Insert(Math.Clamp(index, 0, siblings.Count), moving);
+        var order = siblings.Select((s, i) => (s.Id, i)).ToDictionary(x => x.Id, x => x.i, StringComparer.Ordinal);
+        return Ok(plan with
+        {
+            Suites = [.. plan.Suites.Select(s => order.TryGetValue(s.Id, out var o) ? s with { ParentId = s.Id == suiteId ? newParentId : s.ParentId, Order = o } : s)],
+        });
+    }
+
     public static Edit MoveCase(TestPlanDraft plan, string caseId, string suiteId)
     {
         if (plan.Suites.All(s => s.Id != suiteId)) return Refuse(plan, "Testgruppen finnes ikke.");

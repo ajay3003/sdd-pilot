@@ -16,11 +16,11 @@
     <label class="psel-label" for="@_id">Prosjekt</label>
     @if (Restoring)
     {
-        <span class="psel-note" role="status" data-testid="project-selector-restoring">Loading the selected project…</span>
+        <span class="psel-note" role="status" data-testid="project-selector-restoring">@(Norwegian ? "Henter valgt prosjekt …" : "Loading the selected project…")</span>
     }
     else if (Selection is not { HasProjects: true } selection)
     {
-        <span class="psel-note" data-testid="project-selector-empty">@if (OfferImport) { <text>No imported project yet — <a href="project-import">import a project</a>.</text> } else { <text>No imported project yet.</text> }</span>
+        <span class="psel-note" data-testid="project-selector-empty">@if (Norwegian) { @if (OfferImport) { <text>Ingen importerte prosjekter ennå — <a href="project-import">importer et prosjekt</a>.</text> } else { <text>Ingen importerte prosjekter ennå.</text> } } else if (OfferImport) { <text>No imported project yet — <a href="project-import">import a project</a>.</text> } else { <text>No imported project yet.</text> }</span>
     }
     else
     {
@@ -34,9 +34,9 @@
                 <option value="@choice.Value" selected="@(choice.Value == current)" title="@Title(choice)">@choice.Label</option>
             }
         </select>
-        <a href="project-import" class="psel-manage" data-testid="project-selector-manage">Import or manage projects</a>
+        <a href="project-import" class="psel-manage" data-testid="project-selector-manage">@(Norwegian ? "Importer eller administrer prosjekter" : "Import or manage projects")</a>
     }
-    @if (_busy) { <span class="psel-note" role="status" data-testid="project-selector-switching">Loading the selected project…</span> }
+    @if (_busy) { <span class="psel-note" role="status" data-testid="project-selector-switching">@(Norwegian ? "Henter valgt prosjekt …" : "Loading the selected project…")</span> }
     @if (_status is { } status) { <span id="@(_id + "-status")" class="psel-status" role="status" data-testid="project-selector-status">@status</span> }
 </div>
 }
@@ -44,6 +44,9 @@
 @code {
     /// <summary>False where the page already offers Import Project itself (the Dashboard's empty state): the empty selector then only says so.</summary>
     [Parameter] public bool OfferImport { get; set; } = true;
+
+    /// <summary>Norwegian texts (2026-12-01): the testing workspaces (Manual and Technical Testing) are Norwegian; elsewhere the selector stays English.</summary>
+    [Parameter] public bool Norwegian { get; set; }
 
     private readonly string _id = "psel-" + Guid.NewGuid().ToString("N")[..8];
     private int _version;

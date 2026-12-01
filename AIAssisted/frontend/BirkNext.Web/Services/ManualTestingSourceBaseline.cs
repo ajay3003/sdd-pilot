@@ -1,35 +1,63 @@
 using BirkNext.Web.Models;
+using BirkNext.Web.Services.ProjectImport;
 
 namespace BirkNext.Web.Services;
 
 /// <summary>
 /// SRC-001 (M2LB (9) source analysis, 2026-11-27): Testoversikt says which import its numbers come from — the archive, when it was imported and its
-/// SHA-256 — and warns when a NEWER import of the same application exists. Before, a dashboard built from an older import (for example one
-/// without the project's own specs/) looked current; nothing showed which source version was behind «Prosjektnivå 8 / 92».
-/// Never switches the project by itself: the tester chooses the newer import.
+/// SHA-256 — and warns when a NEWER VERSION of it exists. Never switches the project by itself: the tester chooses the newer import.
+/// <para>
+/// Per component (2026-12-01): a project is made of components (source lines — M2LB, Tiltak 2, …), each with its own versions. A newer version is
+/// a later import of the SAME source line by the tester's explicit «new version» choice (<see cref="ImportVersioning.VersionLine"/>). Before, every
+/// later import of the same PROJECT counted (<see cref="SddProjectImportRecord.ApplicationId"/> is the project): adding Tiltak 2 to the M2LB project
+/// reported «a newer import of the same application» and called M2LB's figures old. Now each component in use — the project's main import and the
+/// components bound to its roles — is named with its own version and warned about only for a newer version of itself. An import whose relation is
+/// unknown (imported without an explicit choice) is never read as a newer version.
+/// </para>
 /// </summary>
 public static class ManualTestingSourceBaseline
 {
-    public sealed record Baseline(SddProjectImportRecord Current, IReadOnlyList<SddProjectImportRecord> Newer)
+    /// <summary>One component in use and the newer versions of it (newest first).</summary>
+    public sealed record Component(SddProjectImportRecord InUse, IReadOnlyList<SddProjectImportRecord> Newer)
     {
-        public string Text => $"{Current.ArchiveFileName} · importert {Current.ImportedAt.ToLocalTime():dd.MM.yyyy HH:mm}" +
-            (Current.ArchiveSha256.Length >= 12 ? $" · SHA-256 {Current.ArchiveSha256[..12]}" : "");
+        public string Text => $"{InUse.ArchiveFileName} · importert {InUse.ImportedAt.ToLocalTime():dd.MM.yyyy HH:mm}" +
+            (InUse.ArchiveSha256.Length >= 12 ? $" · SHA-256 {InUse.ArchiveSha256[..12]}" : "");
+
         public string? Warning => Newer.Count == 0 ? null
-            : $"En nyere import av samme applikasjon finnes: {Newer[0].ArchiveFileName} (importert {Newer[0].ImportedAt.ToLocalTime():dd.MM.yyyy HH:mm})" +
-              (Newer.Count > 1 ? $" og {Newer.Count - 1} til" : "") + ". Tallene her bygger på den eldre importen. Velg den nyere importen som prosjekt for å se gjeldende kilde.";
+            : $"En nyere versjon av {InUse.ArchiveFileName} finnes: {Newer[0].ArchiveFileName} (importert {Newer[0].ImportedAt.ToLocalTime():dd.MM.yyyy HH:mm})" +
+              (Newer.Count > 1 ? $" og {Newer.Count - 1} til" : "") + ". Tallene her bygger på den eldre versjonen. Velg den nyere importen for å se gjeldende kilde.";
     }
 
-    /// <summary>The import behind <paramref name="projectKey"/> («import:{id}») and the newer imports of the same application (newest first).
-    /// Null when the project is not an import (no source version is known to show). An import without a recorded application is never compared.</summary>
-    public static Baseline? Of(string? projectKey, IReadOnlyCollection<SddProjectImportRecord> imports)
+    /// <summary>The project's main import (<see cref="Current"/>) and its other components in use (<see cref="Components"/>).</summary>
+    public sealed record Baseline(Component Main, IReadOnlyList<Component> Components)
+    {
+        public SddProjectImportRecord Current => Main.InUse;
+        public IReadOnlyList<SddProjectImportRecord> Newer => Main.Newer;
+        public string Text => Main.Text;
+        public string? Warning => Main.Warning;
+    }
+
+    /// <summary>
+    /// The import behind <paramref name="projectKey"/> («import:{id}») and the other components in use (<paramref name="inUse"/>: import ids of the
+    /// project's bound sources), each with the newer versions of its own source line. Null when the project is not an import (no source version
+    /// is known to show).
+    /// </summary>
+    public static Baseline? Of(string? projectKey, SddLifecycleState lifecycle, IEnumerable<string>? inUse = null)
     {
         if (projectKey is not { } key || !key.StartsWith("import:", StringComparison.Ordinal)) return null;
         var id = key["import:".Length..];
+        var imports = lifecycle.ProjectImports;
         if (imports.FirstOrDefault(i => string.Equals(i.ImportId, id, StringComparison.Ordinal)) is not { } current) return null;
-        var newer = current.ApplicationId is { Length: > 0 } app
-            ? imports.Where(i => i.ImportId != current.ImportId && string.Equals(i.ApplicationId, app, StringComparison.Ordinal) && i.ImportedAt > current.ImportedAt)
-                .OrderByDescending(i => i.ImportedAt).ToList()
-            : [];
-        return new Baseline(current, newer);
+        var used = new HashSet<string>(StringComparer.Ordinal) { current.ImportId };
+        var others = new List<SddProjectImportRecord>();
+        foreach (var other in inUse ?? [])
+            if (used.Add(other) && imports.FirstOrDefault(i => string.Equals(i.ImportId, other, StringComparison.Ordinal)) is { } record) others.Add(record);
+        Component Of(SddProjectImportRecord r) => new(r, [.. ImportVersioning.VersionLine(lifecycle, r.ImportId)
+            .Where(v => !used.Contains(v))
+            .Select(v => imports.FirstOrDefault(i => string.Equals(i.ImportId, v, StringComparison.Ordinal)))
+            .OfType<SddProjectImportRecord>()
+            .Where(v => v.ImportedAt > r.ImportedAt)
+            .OrderByDescending(v => v.ImportedAt)]);
+        return new Baseline(Of(current), [.. others.Select(Of)]);
     }
 }

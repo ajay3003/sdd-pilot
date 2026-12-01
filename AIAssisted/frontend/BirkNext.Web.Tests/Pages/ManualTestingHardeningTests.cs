@@ -65,6 +65,28 @@ public sealed class ManualTestingHardeningTests : BunitContext
     }
 
     [Fact]
+    public void A_test_group_named_after_a_specification_file_is_shown_as_module_and_specification()
+    {
+        // 2026-12-01 (ordinary plan): «SkoleService/specs/001-skoleservice/spec.md» as the group heading.
+        PlanStructure.SuiteDisplayName("SkoleService/specs/001-skoleservice/spec.md").Should().Be("SkoleService · 001-skoleservice");
+        PlanStructure.SuiteDisplayName(@"Kepler\Alpha\specs\002-review\spec.md").Should().Be("Alpha · 002-review", "the module folder holds specs/");
+        PlanStructure.SuiteDisplayName("Lyra/openspec/specs/checkout/spec.md").Should().Be("Lyra · checkout", "OpenSpec: the module is above openspec/");
+        PlanStructure.SuiteDisplayName("specs/001-shared/spec.md").Should().Be("Prosjektet · 001-shared", "root specs/ is the project level");
+        PlanStructure.SuiteDisplayName("Periodeavslutning").Should().Be("Periodeavslutning", "an ordinary name is unchanged");
+        PlanStructure.SuiteDisplayName("docs/readme.md").Should().Be("docs/readme.md", "a document outside specs/ is unchanged");
+    }
+
+    [Fact]
+    public void The_structure_never_repeats_the_group_name_before_a_title()
+    {
+        // 2026-12-01 (suggested Skolenærvær plan): «Periodeavslutning · Close valid period» under the group «Periodeavslutning».
+        SavedPlans.WithoutGroup("Periodeavslutning · Close valid period", "Periodeavslutning").Should().Be("Close valid period");
+        SavedPlans.WithoutGroup("Rapportmottak · E2E-07 · Correction", "Rapportmottak").Should().Be("E2E-07 · Correction");
+        SavedPlans.WithoutGroup("Close valid period", "Periodeavslutning").Should().Be("Close valid period", "another group's title stays whole");
+        SavedPlans.WithoutGroup("Periodeavslutning", "Periodeavslutning").Should().Be("Periodeavslutning", "a title that IS the group name stays");
+    }
+
+    [Fact]
     public void Saved_plans_show_what_a_tester_needs_and_archived_plans_are_apart()
     {
         var cut = Render<SavedPlans>(p => p.Add(x => x.Workspace, Workspace()).Add(x => x.Api, new Mock<ITestPlanSuggestionsApiService>().Object));
@@ -172,7 +194,7 @@ public sealed class ManualTestingHardeningTests : BunitContext
         required.Last().Should().BeFalse();
         cut.Find("[data-testid=pi-app-chosen]").TextContent.Should().Contain("ny versjon av M2LB").And.Contain("gjeldende kildegrunnlag");
         cut.Find("[data-testid=pi-app-warning]").TextContent.Should().Contain("ingen prosjekter felles", "a warning, never a refusal");
-        cut.Markup.Should().Contain("Ny applikasjon").And.Contain("Ny versjon av eksisterende applikasjon");
+        cut.Markup.Should().Contain("Ny komponent").And.Contain("Ny versjon av en importert komponent"); // 2026-12-01: a project has several components, each with its own versions
     }
 
     /// <summary>V4 round 6 (C11, found in the isolated browser run): while the imported applications are still loading, the import must wait.

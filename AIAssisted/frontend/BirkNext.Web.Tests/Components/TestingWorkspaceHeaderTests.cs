@@ -27,7 +27,7 @@ public sealed class TestingWorkspaceHeaderTests : BunitContext
 
         var cut = Header(null);
 
-        cut.Find("[data-testid=twh-project-restoring]").TextContent.Should().Be("Loading the selected project…");
+        cut.Find("[data-testid=twh-project-restoring]").TextContent.Should().Be("Henter valgt prosjekt …"); // 2026-12-01: the testing workspaces are Norwegian
         cut.Find("[data-testid=twh-project]").TextContent.Should().NotContain("No project selected");
     }
 

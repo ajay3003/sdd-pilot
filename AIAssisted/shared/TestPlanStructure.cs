@@ -156,6 +156,23 @@ public static class PlanStructure
     public static string ModuleOf(string specificationPath) => SpecificationModule(specificationPath) ?? "Prosjektnivå";
 
     /// <summary>
+    /// A test group's name as a tester reads it (2026-12-01): a group named after a specification FILE («SkoleService/specs/001-skoleservice/spec.md»)
+    /// is shown as its module and specification («SkoleService · 001-skoleservice»; «Prosjektet · 001-x» at the root). Every other name is unchanged.
+    /// Only the display: the stored name and the group's identity stay as they are.
+    /// </summary>
+    public static string SuiteDisplayName(string name)
+    {
+        var path = name.Replace('\\', '/').Trim().Trim('/');
+        if (!path.EndsWith(".md", StringComparison.OrdinalIgnoreCase)) return name;
+        var parts = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        var specs = Array.FindLastIndex(parts, p => p.Equals("specs", StringComparison.OrdinalIgnoreCase));
+        if (specs < 0 || specs + 1 >= parts.Length) return name;
+        var pack = specs + 2 < parts.Length ? parts[specs + 1] : System.IO.Path.GetFileNameWithoutExtension(parts[specs + 1]);
+        var owner = specs > 0 && parts[specs - 1].Equals("openspec", StringComparison.OrdinalIgnoreCase) ? specs - 2 : specs - 1;
+        return $"{(owner >= 0 ? parts[owner] : "Prosjektet")} · {pack}";
+    }
+
+    /// <summary>
     /// The module folder a specification lies in, or null at the project level: Spec Kit «&lt;module&gt;/specs/…», OpenSpec «&lt;module&gt;/openspec/specs/…».
     /// OpenSpec's own root «openspec/specs/&lt;capability&gt;/spec.md» is the PROJECT level, never a module named «openspec» (2026-11-30: before, the
     /// OpenSpec scenarios of a project were grouped under «openspec», and PD-3 proposed Teknisk for all of them because no UI page lies in «openspec/»).

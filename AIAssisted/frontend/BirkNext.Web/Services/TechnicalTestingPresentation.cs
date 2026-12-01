@@ -49,7 +49,10 @@ public static class TechnicalTestingPresentation
     public const string AssessRoute = "technical-testing/assess";
     public const string ConfigureRoute = "technical-testing/configure";
     public const string VerifyRoute = "technical-testing/verify";
-    public const string PlansRoute = "technical-testing/plans";
+    /// <summary>2026-12-01 (product decision): the shared test plans have ONE place, Manual Testing → Testplaner — Technical Testing links there.</summary>
+    public const string PlansRoute = ManualTestingPresentation.PlansRoute;
+    /// <summary>The former Technical Testing → Testplaner address: kept as a redirect so bookmarks and old links still arrive.</summary>
+    public const string LegacyPlansRoute = "technical-testing/plans";
     public const string IntegrationsRoute = "technical-testing/integrations";
     public const string TargetEnvironmentsRoute = "admin/system-settings?section=target-environments";
 

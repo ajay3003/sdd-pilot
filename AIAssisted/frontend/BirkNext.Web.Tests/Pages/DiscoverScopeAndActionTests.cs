@@ -230,7 +230,9 @@ public sealed class DiscoverScopeAndActionTests : BunitContext
         // 2026-11-26: the safety limit never silently hides scenarios — the page says how many are not kept and how to reach them.
         _notKept = 15;
         var cut = Open(MainPath, Spec1, Spec2);
-        cut.WaitForAssertion(() => cut.Find("[data-testid=mtd-not-kept]").TextContent.Should().Contain("15 scenarioer").And.Contain("Søk finner dem i hele utvalget"));
+        // 2026-12-01: a quiet note (not an alert) with the numbers and the way to the rest; nothing visible when no unloaded scenario matches the filters.
+        cut.WaitForAssertion(() => cut.Find("[data-testid=mtd-not-kept]").TextContent.Should().Contain("De 15 andre finnes med søk og filtre"));
+        cut.Find("[data-testid=mtd-not-kept]").ClassList.Should().NotContain("mt-alert", "the safety window is no error");
     }
 
     [Fact]
@@ -467,14 +469,20 @@ public sealed class DiscoverScopeAndActionTests : BunitContext
         cut.Find("[data-testid=mtd-more-filters]").GetAttribute("aria-expanded").Should().Be("true");
         cut.Find("[data-testid=mtd-filters-panel] [data-testid=mtd-filter-area]").Should().NotBeNull();
         cut.Find("[data-testid=mtd-filter-priority]").Change("P1");
-        cut.Find("[data-testid=mtd-active-filters]").TextContent.Should().Be("1");
-        cut.FindAll("[data-testid=mtd-filter-chip]").Select(c => c.TextContent.Replace("×", "").Trim()).Should().Equal(["Prioritet P1"], "each active filter is a removable chip");
+        // 2026-12-01: a filter on the main row is shown by its own dropdown only — no «Prioritet P1» chip next to «P1», no «Flere filtre 1».
+        cut.FindAll("[data-testid=mtd-filter-chip]").Should().BeEmpty("priority is visible in its own dropdown");
+        cut.FindAll("[data-testid=mtd-active-filters]").Should().BeEmpty("«Flere filtre» counts only the filters behind it");
         Rows(cut).Should().Equal(["c-1"], "the recommended queue, narrowed to declared P1");
         Queue(cut, "NeedsClarification");
         Rows(cut).Should().Equal(["c-2"], "the filter stays when the queue changes");
+        // A filter set under «Flere filtre» is counted there and shown as a removable chip.
+        var area = cut.Find("[data-testid=mtd-filters-panel] [data-testid=mtd-filter-area]");
+        var areaValue = area.QuerySelectorAll("option").Select(o => o.GetAttribute("value")).First(v => !string.IsNullOrEmpty(v))!;
+        area.Change(areaValue);
+        cut.Find("[data-testid=mtd-active-filters]").TextContent.Should().Be("1");
+        cut.FindAll("[data-testid=mtd-filter-chip]").Select(c => c.TextContent.Replace("×", "").Trim()).Should().Equal([$"Område: {areaValue}"], "a filter behind «Flere filtre» is a removable chip");
         cut.Find("[data-testid=mtd-filter-chip]").Click();
         cut.FindAll("[data-testid=mtd-filter-chip]").Should().BeEmpty("removing the chip removes that filter");
-        cut.Find("[data-testid=mtd-filter-priority]").Change("P1");
 
         cut.Find("[data-testid=mtd-reset-filters]").Click();
         cut.FindAll("[data-testid=mtd-active-filters]").Should().BeEmpty();
@@ -567,9 +575,10 @@ public sealed class DiscoverScopeAndActionTests : BunitContext
     }
 
     [Fact]
-    public void A_wide_page_shows_stories_scenarios_and_the_open_scenario_as_three_columns_that_follow_the_selection()
+    public void A_wide_page_shows_stories_and_scenarios_and_opens_the_details_as_a_third_column_only_from_Vis_detaljer()
     {
         // 2026-11-27: at 84rem or more the page reports «wide» (js birknextWatchWidth) and the detail is a column, not a drawer.
+        // 2026-12-01 (product decision): that column exists only while the details are open, and only «Vis detaljer» opens them.
         var cut = Open(MainPath, Spec1, Spec2);
         cut.WaitForAssertion(() => cut.Find("[data-testid=mtd-workspace]"));
         cut.Find("[data-testid=mtd-workspace]").GetAttribute("data-layout").Should().Be("two");
@@ -579,18 +588,28 @@ public sealed class DiscoverScopeAndActionTests : BunitContext
         cut.InvokeAsync(() => cut.Instance.OnLayoutWidth(true));
         cut.WaitForAssertion(() => cut.Find("[data-testid=mtd-workspace]").GetAttribute("data-layout").Should().Be("three"));
         var detail = cut.Find("[data-testid=mtd-detail]");
-        detail.HasAttribute("hidden").Should().BeFalse("the open scenario is always shown in its column");
-        detail.GetAttribute("role").Should().Be("region");
-        detail.ClassList.Should().Contain("is-docked");
-        cut.FindAll("[data-testid=mtd-drawer-close]").Should().BeEmpty("a column has nothing to close");
+        detail.HasAttribute("hidden").Should().BeTrue("no detail column until «Vis detaljer»");
+        cut.Find("[data-testid=mtd-workspace]").ClassList.Should().NotContain("has-detail", "two columns: user stories and scenarios");
 
-        // A row click is enough: the column follows the selection.
         cut.Find("[data-testid=mtd-queue][data-queue=All]").Click(); // c-2 is in «Må avklares», not the default queue
         cut.WaitForAssertion(() => cut.FindAll("[data-testid=mtd-scenario]").Count.Should().BeGreaterThan(1));
+        var first = cut.FindAll("[data-testid=mtd-scenario]").First();
+        first.Click();
+        cut.Find("[data-testid=mtd-detail]").HasAttribute("hidden").Should().BeTrue("a row click only selects");
+        cut.FindAll("[data-testid=mtd-scenario]").First().QuerySelector("[data-testid=mtd-show-details]")!.Click();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=mtd-detail]").HasAttribute("hidden").Should().BeFalse("«Vis detaljer» opens the column"));
+        detail = cut.Find("[data-testid=mtd-detail]");
+        detail.GetAttribute("role").Should().Be("region");
+        detail.ClassList.Should().Contain("is-docked", "beside the list, not over it");
+        cut.Find("[data-testid=mtd-workspace]").ClassList.Should().Contain("has-detail");
+
+        // While open, the column follows the selection; «Lukk» closes it.
         var second = cut.FindAll("[data-testid=mtd-scenario]").First(r => !r.ClassList.Contains("is-active"));
         var title = second.QuerySelector("[data-testid=mtd-scenario-title]")!.TextContent.Trim();
         second.Click();
         cut.WaitForAssertion(() => cut.Find("[data-testid=mtd-detail-title]").TextContent.Should().Contain(title));
+        cut.Find("[data-testid=mtd-drawer-close]").Click();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=mtd-detail]").HasAttribute("hidden").Should().BeTrue("closed: back to two columns"));
 
         cut.InvokeAsync(() => cut.Instance.OnLayoutWidth(false));
         cut.WaitForAssertion(() => cut.Find("[data-testid=mtd-detail]").HasAttribute("hidden").Should().BeTrue("back to a closed drawer when narrow"));

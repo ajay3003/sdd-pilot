@@ -494,17 +494,16 @@ public static class WorkspaceViews
         CreateManualTesting(),
         Groups(WorkspaceView.TechnicalTester, "Technical Testing", "Assess and verify frontends, APIs, contracts, integrations, E2E flows and performance.", "technical-testing",
         [
-            // Final sidebar (2026-11-30, approved): a FOCUSED view like Manual Testing — exactly the six technical testing pages, then All Modules and
-            // System Settings. The specialist modules (FQR, AQR, IQR, Critical E2E, Performance, Schema Studio, Test Data …) and Project Extensions
+            // Final sidebar (2026-11-30, approved; 2026-12-01: «Testplaner» removed — one place for the shared test plans, Manual Testing → Testplaner):
+            // a FOCUSED view like Manual Testing — exactly the five technical testing pages, then All Modules and System Settings. The specialist modules (FQR, AQR, IQR, Critical E2E, Performance, Schema Studio, Test Data …) and Project Extensions
             // stay registered, enabled and reachable: through All Modules, the contextual links on the pages, search in the other workspaces and URL.
             new("tt-workspace", "Technical Testing", "nav-icon-workflow",
-                [TechnicalTestingPresentation.HomeRoute, TechnicalTestingPresentation.AssessRoute, TechnicalTestingPresentation.ConfigureRoute, TechnicalTestingPresentation.PlansRoute,
+                [TechnicalTestingPresentation.HomeRoute, TechnicalTestingPresentation.AssessRoute, TechnicalTestingPresentation.ConfigureRoute,
                  TechnicalTestingPresentation.VerifyRoute, TechnicalTestingPresentation.IntegrationsRoute],
                 [
                     new(TechnicalTestingPresentation.HomeRoute, TechnicalTestingPresentation.HomeRoute, "Teknisk testoversikt", "technical scenarios, API operations, prepared and executed tests"),
                     new(TechnicalTestingPresentation.AssessRoute, TechnicalTestingPresentation.AssessRoute, "Finn og analyser", "which flows, operations and integrations exist, from source evidence"),
                     new(TechnicalTestingPresentation.ConfigureRoute, TechnicalTestingPresentation.ConfigureRoute, "Planlegg og klargjør", "environment, authentication, data and dependencies the technical tests need"),
-                    new(TechnicalTestingPresentation.PlansRoute, TechnicalTestingPresentation.HomeRoute, "Testplaner", "the shared test plans, seen from their technical cases"),
                     new(TechnicalTestingPresentation.VerifyRoute, TechnicalTestingPresentation.VerifyRoute, "Verifiser og undersøk", "recorded results and evidence of the technical checks"),
                     new(TechnicalTestingPresentation.IntegrationsRoute, TechnicalTestingPresentation.IntegrationsRoute, "Integrasjonstesting", "topology, journeys, suites and integration quality review"),
                 ]),
@@ -607,6 +606,22 @@ public static class WorkspaceViews
     /// <summary>The section of the view that holds the current location (deep link first), so that group is expanded.</summary>
     public static NavSection? SectionForLocation(WorkspaceView view, string relativeLocation) =>
         Ordered(view).FirstOrDefault(s => s.Items.Any(i => i.IsCurrentLocation(relativeLocation)));
+
+    /// <summary>
+    /// Workspace switch (2026-12-01, product decision): switching the workspace in the sidebar opens that workspace's designated start page
+    /// (<see cref="WorkspaceViewDefinition.LandingRoute"/>: Manual Testing → Testoversikt, Technical Testing → Teknisk testoversikt, Scrum Master →
+    /// Delivery Reports, Developer → Source Analysis, Architect → System Understanding, Project Manager and Test Management → Project Dashboard,
+    /// All Modules → All modules), so the page and the sidebar never belong to different workspaces. A start page turned off in Feature Visibility
+    /// is never opened: then the Project Dashboard, else All modules (which lists every module and is never turned off).
+    /// </summary>
+    public static string StartRoute(WorkspaceView view, FeatureVisibilityService features)
+    {
+        var items = NavigationCatalog.Sections.SelectMany(s => s.Items).ToList();
+        bool Open(string route) => items.FirstOrDefault(i => string.Equals(i.Route, route, StringComparison.OrdinalIgnoreCase)) is not { } item || item.Visible(features);
+        foreach (var route in new[] { Of(view).LandingRoute, "dashboard" })
+            if (Open(route)) return route;
+        return NavigationCatalog.AllModulesRoute;
+    }
 
     /// <summary>The focused views (not All Modules) whose preset holds the module, for the "Outside current view" search results.</summary>
     public static IReadOnlyList<WorkspaceViewDefinition> Holding(NavItem item) =>

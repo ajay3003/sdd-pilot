@@ -914,28 +914,30 @@ public sealed class TestOverviewBrowserJourneys(IsolatedBrowserHost host) : IAsy
         await Assertions.Expect(_s.Page.GetByTestId("mto-source-stale")).ToHaveCountAsync(0, new() { Timeout = 60000 });
         if (await _s.Page.GetByTestId("ssp-module").CountAsync() > 0) await _s.SelectModuleAsync(null);
 
-        // A/B/M: the plan and exactly its three cases, before anyone compared them with V2 — shown as «Ikke sammenlignet ennå», never as in line.
+        // A/B/M — since DEF-DASH-01/02 (2026-11-30) Testoversikt computes the project's complete discovery over the CURRENT source version itself
+        // (the same read-only discovery Finn og forstå runs; no plan, case or decision is written), so the plan is compared with V2 as soon as the
+        // overview opens: there is no «Ikke sammenlignet ennå» step left to observe. Before, the figures depended on whether Finn og forstå had been
+        // opened. What must hold instead, asserted exactly below: the comparison is with V2 (S1 is changed and S3 removed in V2 only — compared with
+        // V1, or with nothing, neither would be flagged), no case is shown as in line with a version it was not compared with, and the cases follow.
         (await _s.KpiAsync("metric.testCases")).Should().Be(3, "DEF-V12-01-A/B: the plan and its cases follow the application to V2");
-        await Assertions.Expect(Row("chart.sourceChanges", "notCompared")).ToBeVisibleAsync(new() { Timeout = 60000 });
-        (await Row("chart.sourceChanges", "notCompared").InnerTextAsync()).Should().Contain("3");
-        await Row("chart.sourceChanges", "notCompared").ClickAsync();
-        var uncompared = await _s.ReadPlanSelectionAsync();
-        uncompared.Cases.Should().BeEquivalentTo(all, "DEF-V12-01-N: the follow-up opens exactly the three cases in Planlegg og klargjør");
-        uncompared.Missing.Should().BeFalse();
+        async Task ExpectComparedWithV2Async(string when)
+        {
+            await _s.OpenOverviewAsync();
+            await Assertions.Expect(Row("chart.sourceChanges", "changed")).ToBeVisibleAsync(new() { Timeout = 120000 });
+            (await Row("chart.sourceChanges", "notCompared").CountAsync()).Should().Be(0, $"{when}: V2 is compared — no case is left «not compared»");
+            (await _s.KpiAsync("metric.testCases")).Should().Be(3, $"{when}: DEF-V12-01-E: the removed scenario's case is still there");
+            // C/D/E/O: changed and removed are flagged, each opening exactly its case (so the unchanged S2 is in neither).
+            await ExpectSourceRowAsync("changed", Of("DOR-A-US1-S1"));
+            await _s.OpenOverviewAsync();
+            await ExpectSourceRowAsync("removed", Of("DOR-A-US1-S3"));
+        }
+        await ExpectComparedWithV2Async("Testoversikt opened on V2");
 
-        // The tester compares: Finn og forstå at project scope over V2.
+        // Opening Finn og forstå at project scope over V2 changes nothing (DEF-DASH-02: a figure never changes only because another page was opened).
         await _s.Page.GotoAsync($"{host.WebUrl}/manual-testing/discover", new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 120000 });
         await _s.Page.GetByTestId("mtd").WaitForAsync(new() { Timeout = 120000 });
         await Assertions.Expect(_s.Page.GetByTestId("mtd-loading")).ToHaveCountAsync(0, new() { Timeout = 240000 });
-
-        // C/D/E/O: unchanged stays covered; changed and removed are flagged, each opening exactly its case; nothing is left «not compared».
-        await _s.OpenOverviewAsync();
-        await Assertions.Expect(Row("chart.sourceChanges", "changed")).ToBeVisibleAsync(new() { Timeout = 120000 });
-        (await Row("chart.sourceChanges", "notCompared").CountAsync()).Should().Be(0, "V2 is compared now");
-        (await _s.KpiAsync("metric.testCases")).Should().Be(3, "DEF-V12-01-E: the removed scenario's case is still there");
-        await ExpectSourceRowAsync("changed", Of("DOR-A-US1-S1"));
-        await _s.OpenOverviewAsync();
-        await ExpectSourceRowAsync("removed", Of("DOR-A-US1-S3"));
+        await ExpectComparedWithV2Async("after Finn og forstå");
         // The P1 follow-up «må gjennomgås etter kildeendring» (p1-source, S01/S14): exactly the changed and the removed P1 case.
         await _s.OpenOverviewAsync();
         await Assertions.Expect(Line("p1-source")).ToBeVisibleAsync(new() { Timeout = 60000 });

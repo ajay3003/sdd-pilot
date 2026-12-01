@@ -9,7 +9,9 @@ namespace BirkNext.Api.Services.TestPlanning;
 /// </summary>
 public static class SuggestedPlanBuilder
 {
-    public static SuggestedPlanPreview Preview(ScenarioDiscoveryResult population, SuggestPlanRequest request, IReadOnlyDictionary<string, ScenarioTestKind> decisions, int limit)
+    /// <param name="planned">2026-12-01: source identity → the active plan(s) it is already in (for «Utelat scenarioer som allerede er i en aktiv testplan»).</param>
+    public static SuggestedPlanPreview Preview(ScenarioDiscoveryResult population, SuggestPlanRequest request, IReadOnlyDictionary<string, ScenarioTestKind> decisions, int limit,
+        IReadOnlyDictionary<string, string>? planned = null)
     {
         if (!population.IsCurrent)
             throw new TestPlanException(409, "historical-discovery", "Forslaget lages bare fra gjeldende kildegrunnlag, ikke fra et historisk innsyn.");
@@ -17,7 +19,7 @@ public static class SuggestedPlanBuilder
         var known = catalog.Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
         var chosen = request.PresetIds.Where(known.Contains).Distinct(StringComparer.Ordinal).ToList();
         var options = request.Options ?? new SuggestedPlanOptions();
-        var (included, excluded) = SuggestedTestPlans.Evaluate(population.Candidates, chosen, options, decisions, limit);
+        var (included, excluded) = SuggestedTestPlans.Evaluate(population.Candidates, chosen, options, decisions, limit, planned);
         var notes = new List<string>();
         if (!DiscoveryScope.IsComplete(population.SelectionScope))
             notes.Add("Forslaget bygger på scenarioene fra én valgt spesifikasjon, ikke hele prosjektet. Åpne Finn og forstå uten valgt dokument for å lese alt.");
@@ -29,7 +31,7 @@ public static class SuggestedPlanBuilder
         {
             DiscoveryId = population.DiscoveryId, SnapshotLabel = population.SnapshotLabel, DiscoveredAt = population.DiscoveredAt,
             Presets = catalog, Chosen = chosen, Options = options, Included = included, Excluded = excluded, Limit = limit, Notes = notes,
-            ProposedName = SuggestedTestPlans.ProposedName(catalog, chosen),
+            ProposedName = SuggestedTestPlans.ProposedName(catalog, chosen, options),
         };
     }
 }

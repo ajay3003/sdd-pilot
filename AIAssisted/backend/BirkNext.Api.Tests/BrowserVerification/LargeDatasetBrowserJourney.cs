@@ -23,6 +23,7 @@ public sealed partial class LargeDatasetBrowserJourney(IsolatedBrowserHost host)
 {
     private const string Name = "Kepler";
     private readonly List<object> _evidence = [];
+    private readonly List<string> _saves = [];
     private readonly Dictionary<string, long> _bytes = new(StringComparer.Ordinal);
 
     // ── The generator (the oracle) ─────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -131,6 +132,19 @@ public sealed partial class LargeDatasetBrowserJourney(IsolatedBrowserHost host)
             var s = await TestOverviewBrowserSession.OpenAsync(host, context);
             var page = s.Page;
             page.Response += (_, r) => Count(r);
+            // Diagnostics only (res-final: a scope choice made after a full page load never reached the backend before the next full load): every
+            // workspace save request and every save-related browser log line, timed, go into the evidence. No assertion depends on them.
+            var clock0 = Stopwatch.StartNew();
+            page.Request += (_, r) =>
+            {
+                if (r.Url.Contains("/workspace-persistence/", StringComparison.Ordinal) && r.Method != "GET")
+                    lock (_saves) _saves.Add($"{clock0.ElapsedMilliseconds} {r.Method} {r.Url[r.Url.IndexOf("/api/", StringComparison.Ordinal)..]}");
+            };
+            page.Console += (_, m) =>
+            {
+                if (m.Text.Contains("AutoSave", StringComparison.Ordinal) || m.Text.Contains("save", StringComparison.OrdinalIgnoreCase) && m.Type is "warning" or "error")
+                    lock (_saves) _saves.Add($"{clock0.ElapsedMilliseconds} console {m.Type}: {m.Text[..Math.Min(300, m.Text.Length)]}");
+            };
             var (v1App, all) = Build("1");
             var v1 = F.Archive(v1App);
             var v2 = F.Archive(Build("2").App);
@@ -185,6 +199,12 @@ public sealed partial class LargeDatasetBrowserJourney(IsolatedBrowserHost host)
             await s.WaitForFiguresAsync();
             await s.SelectModuleAsync(v1App.ModuleKey("Alpha"), wait: false); await s.WaitForScopeSavedAsync();
             await s.SelectPackAsync("002-review", wait: false); await s.WaitForScopeSavedAsync();
+            List<string> savesNow; lock (_saves) savesNow = [.. _saves];
+            Step("D scope choice saved? (diagnostic)", new
+            {
+                saves = savesNow, saving = await page.GetByTestId("ssp").First.GetAttributeAsync("data-saving"),
+                notes = await page.Locator("[data-testid=ssp] .ssp-note").AllInnerTextsAsync(),
+            });
             await TimedAsync("N Finn og forstå on one specification (partial discovery)", () => OpenDiscoverAsync(page));
             await ChooseAsync(page, "[data-testid=mtd-queue][data-queue=All]");
             await ChooseAsync(page, "[data-testid=mtd-kind-view-option][data-view=All]");
@@ -441,7 +461,7 @@ public sealed partial class LargeDatasetBrowserJourney(IsolatedBrowserHost host)
         // The previous scenario's detail drawer lies over the list (the isolated host's viewport): the list control is pressed directly, as the
         // other journeys do (TestOverviewBrowserSession.ReadDiscoverAsync), not through the drawer.
         if (beyond) await page.GetByTestId("mtd-beyond-row").Filter(new() { HasTextString = token }).GetByTestId("mtd-beyond-open").DispatchEventAsync("click");
-        else await page.GetByTestId("mtd-scenario").Filter(new() { HasTextString = token }).First.DispatchEventAsync("click");
+        else await page.GetByTestId("mtd-scenario").Filter(new() { HasTextString = token }).First.GetByTestId("mtd-show-details").DispatchEventAsync("click"); // details open only from «Vis detaljer» (2026-12-01)
         await Assertions.Expect(page.GetByTestId("mtd-detail-title")).ToContainTextAsync(token, new() { Timeout = 60000 });
         var secondary = page.GetByTestId("mtd-detail-secondary");
         await secondary.WaitForAsync(new() { Timeout = 60000 });

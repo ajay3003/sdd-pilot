@@ -32,8 +32,8 @@ public sealed partial class ManualTestingPlanTests
 
         cut.Find("[data-testid=mtp-plan-empty]").TextContent.Should().Contain("Testplanen er tom.");
         cut.FindAll("[data-testid=mtp-rows-none]").Should().BeEmpty("an empty plan is not «Ingen treff»");
-        cut.Find("[data-testid=mtp-plan-empty-suite]").Click();
-        cut.Find("[data-testid=mtp-suite-panel]").Should().NotBeNull("«Opprett testgruppe» opens the suite panel");
+        // 2026-12-01: the structure is edited in ONE place, Testplaner — «Opprett testgruppe» opens this plan's structure editor there.
+        cut.Find("[data-testid=mtp-plan-empty-suite]").GetAttribute("href").Should().Be($"manual-testing/plans?structure={PlanId}");
         cut.Find("[data-testid=mtp-plan-empty-case]").Click();
         cut.Find("[data-testid=mtp-new]").Should().NotBeNull();
     }
@@ -80,19 +80,12 @@ public sealed partial class ManualTestingPlanTests
     }
 
     [Fact]
-    public void T04_lagre_som_mal_saves_the_stored_structure_from_the_plan()
+    public void T04_the_structure_is_edited_on_Testplaner_and_Planlegg_links_there()
     {
+        // 2026-12-01: the group editor (and «Lagre som mal») moved to Testplaner → «Vis struktur» → «Rediger struktur» (PlanStructureEditorTests).
         Setup(TemplatePlan());
-        _api.Setup(x => x.CreateTemplateAsync(It.IsAny<SaveTestPlanTemplateRequest>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((new TestPlanTemplate { Id = "custom:1", Name = "Regresjon" }, (string?)null));
         var cut = Open();
-
-        cut.Find("[data-testid=mtp-suites-manage]").Click();
-        cut.Find("[data-testid=mtp-save-template-button]").HasAttribute("disabled").Should().BeTrue("a name is needed");
-        cut.Find("[data-testid=mtp-save-template-name]").Input("Regresjon");
-        cut.Find("[data-testid=mtp-save-template-button]").Click();
-
-        _api.Verify(x => x.CreateTemplateAsync(It.Is<SaveTestPlanTemplateRequest>(r => r.Name == "Regresjon" && r.FromPlan == PlanId && r.Suites == null), It.IsAny<CancellationToken>()), Times.Once);
-        cut.Find("[data-testid=mtp-notice]").TextContent.Should().Contain("Malen «Regresjon» er lagret");
+        cut.FindAll("[data-testid=mtp-suite-panel]").Should().BeEmpty("no second structure editor in Planlegg og klargjør");
+        cut.Find("[data-testid=mtp-edit-structure]").GetAttribute("href").Should().Be($"manual-testing/plans?structure={PlanId}");
     }
 }

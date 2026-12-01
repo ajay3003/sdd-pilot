@@ -339,20 +339,28 @@
         _ = InvokeAsync(StateHasChanged);
     }
 
-    /// <summary>Switching the Workspace View changes the sidebar only — it never navigates. The page, the project, running work and page
-    /// state stay; a page outside the new view keeps its row and says so.</summary>
+    /// <summary>Switching the Workspace View (2026-12-01, product decision) opens the new workspace's designated start page
+    /// (<see cref="WorkspaceViews.StartRoute"/>), so the page shown and the sidebar always belong to the same workspace. The project stays
+    /// selected; choosing the view already in use changes nothing.</summary>
     private void OnViewChanged(ChangeEventArgs e)
     {
         if (!Enum.TryParse<WorkspaceView>(e.Value?.ToString(), out var view)) return;
-        _sections.SetView(view);
-        ExpandCurrentSection();
+        SwitchView(view);
     }
 
     private async Task SelectViewFromFlyout(WorkspaceView view)
     {
-        _sections.SetView(view);
-        ExpandCurrentSection();
+        SwitchView(view);
         await CloseFlyoutAndReturn();
+    }
+
+    private void SwitchView(WorkspaceView view)
+    {
+        if (view == _sections.View) return;
+        _sections.SetView(view);
+        var start = WorkspaceViews.StartRoute(view, FeatureViz);
+        if (!string.Equals(NavigationCatalog.RelativePath(Navigation).Trim('/'), start, StringComparison.OrdinalIgnoreCase)) Navigation.NavigateTo(start);
+        ExpandCurrentSection();
     }
 
     private void ToggleSidebar()

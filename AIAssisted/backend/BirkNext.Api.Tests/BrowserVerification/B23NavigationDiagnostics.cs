@@ -39,10 +39,10 @@ public sealed class B23NavigationDiagnostics(IsolatedBrowserHost host)
             async Task<string> TakeLogAsync() => await page.EvaluateAsync<string>("() => { const v = sessionStorage.getItem('b23') || '[]'; sessionStorage.setItem('b23', '[]'); return v; }");
             async Task<int> HistoryLengthAsync() => await page.EvaluateAsync<int>("() => history.length");
 
-            await page.GotoAsync($"{host.WebUrl}/technical-testing/plans", new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 120000 });
+            await page.GotoAsync($"{host.WebUrl}/technical-testing/verify", new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 120000 });
             await page.Locator("a[href='technical-testing']").First.WaitForAsync(new() { Timeout = 120000 });
             await page.WaitForTimeoutAsync(2000); // the app has started (handlers registered)
-            observations.Add(new { step = "start /technical-testing/plans", log = await TakeLogAsync(), historyLength = await HistoryLengthAsync(), url = page.Url });
+            observations.Add(new { step = "start /technical-testing/verify", log = await TakeLogAsync(), historyLength = await HistoryLengthAsync(), url = page.Url });
 
             // One in-app link click (the Blazor router should keep the same document).
             await page.Locator("a[href='technical-testing']").First.ClickAsync();
@@ -57,7 +57,7 @@ public sealed class B23NavigationDiagnostics(IsolatedBrowserHost host)
                 var log = await TakeLogAsync();
                 observations.Add(new { step = $"history.go({delta})", log, historyLength = await HistoryLengthAsync(), url = page.Url });
                 // What a user sees: one step lands on the previous/next page, in the same document, and the history is not extended.
-                page.Url.Should().EndWith(delta < 0 ? "/technical-testing/plans" : "/technical-testing");
+                page.Url.Should().EndWith(delta < 0 ? "/technical-testing/verify" : "/technical-testing");
                 log.Should().NotContain("\"document\"", "a back/forward inside the app never reloads the page");
                 (await HistoryLengthAsync()).Should().Be(3, "a back/forward never adds history entries");
             }
@@ -81,7 +81,7 @@ public sealed class B23NavigationDiagnostics(IsolatedBrowserHost host)
                     var log = await TakeLogAsync();
                     observations.Add(new { step = $"{name} #{i + 1}", outcome, ms, log, historyLength = await HistoryLengthAsync(), url = page.Url });
                     outcome.Should().Be("completed", "B23: Playwright's own back/forward completes (bounded at 15 s)");
-                    page.Url.Should().EndWith(name == "GoBack" ? "/technical-testing/plans" : "/technical-testing");
+                    page.Url.Should().EndWith(name == "GoBack" ? "/technical-testing/verify" : "/technical-testing");
                     log.Should().NotContain("\"document\"");
                 }
             }

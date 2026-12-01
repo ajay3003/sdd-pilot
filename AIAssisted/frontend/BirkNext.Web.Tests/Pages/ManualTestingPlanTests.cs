@@ -89,6 +89,69 @@ public sealed partial class ManualTestingPlanTests : BunitContext
         return cut;
     }
 
+    // ── 2026-12-01: plans with many scenarios — status bar and filter, previous/next, a mostly technical plan ────────────────────────────────
+
+    private static TestPlanDraft Three() => Plan(
+        Case("c1", "Submit a valid report", review: TestCaseReviewState.Generated),
+        Case("c2", "Reject an empty report", review: TestCaseReviewState.NeedsClarification),
+        Case("c3", "Correct a stored report", review: TestCaseReviewState.Accepted));
+
+    [Fact]
+    public void The_status_bar_counts_the_cases_by_state_and_filters_the_list_to_one_state()
+    {
+        Setup(Three());
+        var cut = Open();
+        cut.FindAll("[data-testid=mtp-status-filter]").Select(b => b.GetAttribute("data-state"))
+            .Should().Equal(["NeedsClarification", "Generated", "Accepted"], "what needs work first");
+        cut.Find("[data-testid=mtp-status-all]").TextContent.Should().Contain("3");
+        cut.FindAll("[data-testid=mtp-case]").Should().HaveCount(3);
+
+        cut.Find("[data-testid=mtp-status-filter][data-state=NeedsClarification]").Click();
+        cut.FindAll("[data-testid=mtp-case]").Select(c => c.GetAttribute("data-case")).Should().Equal(["c2"], "only the state chosen");
+        cut.Find("[data-testid=mtp-status-filter][data-state=NeedsClarification]").GetAttribute("aria-pressed").Should().Be("true");
+
+        cut.Find("[data-testid=mtp-status-filter][data-state=NeedsClarification]").Click();
+        cut.FindAll("[data-testid=mtp-case]").Should().HaveCount(3, "choosing it again shows every state");
+    }
+
+    [Fact]
+    public void Forrige_and_Neste_move_through_the_cases_in_the_list_order()
+    {
+        Setup(Three());
+        var cut = Open();
+        var order = cut.FindAll("[data-testid=mtp-case]").Select(c => c.GetAttribute("data-case")).ToList();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=mtp-position]").TextContent.Should().Be("1 av 3"));
+        cut.Find("[data-testid=mtp-prev]").HasAttribute("disabled").Should().BeTrue("nothing before the first");
+
+        cut.Find("[data-testid=mtp-next]").Click();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=mtp-position]").TextContent.Should().Be("2 av 3"));
+        cut.Find("[data-testid=mtp-case][aria-current=true]").GetAttribute("data-case").Should().Be(order[1]);
+        cut.Find("[data-testid=mtp-next]").Click();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=mtp-next]").HasAttribute("disabled").Should().BeTrue("nothing after the last"));
+        cut.Find("[data-testid=mtp-prev]").Click();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=mtp-case][aria-current=true]").GetAttribute("data-case").Should().Be(order[1]));
+    }
+
+    [Fact]
+    public void A_mostly_technical_plan_shows_its_technical_cases_from_the_start_and_a_mixed_plan_does_not()
+    {
+        Setup(Plan(
+            Case("c1", "Submit a valid report"),
+            Case("api1", "GET /reports", capability: ScenarioOwnership.ApiContract, type: ScenarioCandidateType.ApiContract),
+            Case("api2", "POST /reports", capability: ScenarioOwnership.ApiContract, type: ScenarioCandidateType.ApiContract)));
+        var cut = Open();
+        cut.Find("[data-testid=mtp-technical]").HasAttribute("checked").Should().BeTrue("two of three cases are technical: a test-pack-like plan is not shown almost empty");
+        cut.FindAll("[data-testid=mtp-case]").Select(c => c.GetAttribute("data-case")).Should().Contain(["api1", "api2"]);
+    }
+
+    [Fact]
+    public void A_mixed_plan_keeps_technical_content_hidden_by_default()
+    {
+        Setup();
+        var cut = Open();
+        cut.Find("[data-testid=mtp-technical]").HasAttribute("checked").Should().BeFalse("half or fewer of the cases are technical");
+    }
+
     // ── V12 (2026-11-27): a Testoversikt case population handed over to Planlegg og klargjør ───────────────────────────────
 
     [Fact]

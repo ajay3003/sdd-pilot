@@ -139,8 +139,21 @@
                 }
                 else if (_auto == AutoTranslation.Failed)
                 {
-                    <span class="mtp-auto is-failed" role="status" data-testid="mtp-auto-failed" title="@_autoError">Kunne ikke oversette — originalteksten vises.
-                        <button type="button" class="msb-link" @onclick="() => StartAutoTranslation(retry: true)" data-testid="mtp-auto-retry">Prøv igjen</button></span>
+                    @* 2026-12-01: says what happened — everything failed, or most was translated and some texts kept their original wording — and why,
+                       on the page (before: «Kunne ikke oversette» for a plan whose case WAS translated, the reason only in a tooltip). *@
+                    var reasons = (_autoError ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                    <span class="mtp-auto is-failed" role="status" data-testid="mtp-auto-failed" data-partial="@(_autoPartial ? "true" : "false")">@(_autoPartial
+                        ? $"Delvis oversatt: {reasons.Length} tekst{(reasons.Length == 1 ? "" : "er")} beholdt originalspråket."
+                        : "Kunne ikke oversette — originalteksten vises.")
+                        <button type="button" class="msb-link" @onclick="() => StartAutoTranslation(retry: true)" data-testid="mtp-auto-retry">Prøv igjen</button>
+                        @if (reasons.Length > 0)
+                        {
+                            <details class="mtp-auto-why" data-testid="mtp-auto-why"><summary>Hvorfor?</summary>
+                                <ul>@foreach (var r in reasons) { <li>@r</li> }</ul>
+                                <p class="mt-muted msb-small">En tekst brukes bare når tall, tekniske navn og «ikke/hvis»-formuleringer er beholdt i oversettelsen. Du kan skrive den norske teksten selv.</p>
+                            </details>
+                        }
+                    </span>
                 }
                 else if (_auto == AutoTranslation.Unavailable)
                 {
@@ -200,7 +213,7 @@
             }
             else
             {
-                var (rows, hidden) = P.Rows(plan, _showTechnical, _query, _caseSelection?.In(plan.Id));
+                var (rows, hidden) = P.Rows(plan, _showTechnical, _query, _caseSelection?.In(plan.Id), _states);
                 @if (_caseSelection is { } handed)
                 {
                     @* V12 (2026-11-27): a Testoversikt figure's exact case population; the other plans holding some of it are named, never merged in. *@
@@ -255,6 +268,20 @@
                                 </ul>
                             </section>
                         }
+                        @* 2026-12-01: where the plan stands, and a filter to what still needs work — for plans with many scenarios. *@
+                        @if (P.StateCounts(plan) is { Count: > 0 } stateCounts)
+                        {
+                            <div class="mtp-status-bar" role="group" aria-label="Filtrer etter status" data-testid="mtp-status-bar">
+                                <button type="button" class="mtp-status-chip @(_states is null ? "is-on" : null)" aria-pressed="@(_states is null ? "true" : "false")"
+                                        @onclick="() => _states = null" data-testid="mtp-status-all">Alle <b>@stateCounts.Sum(x => x.Count)</b></button>
+                                @foreach (var (state, n) in stateCounts)
+                                {
+                                    var chipState = state; var on = _states is { Count: 1 } one && one.Contains(chipState);
+                                    <button type="button" class="mtp-status-chip msb-tone-@P.ReviewTone(chipState) @(on ? "is-on" : null)" aria-pressed="@(on ? "true" : "false")"
+                                            @onclick="() => _states = on ? null : new HashSet<TestCaseReviewState> { chipState }" data-testid="mtp-status-filter" data-state="@chipState">@P.ReviewLabel(chipState) <b>@n</b></button>
+                                }
+                            </div>
+                        }
                         <div class="mtp-master-tools">
                             <input type="search" class="mtp-search" placeholder="Søk i scenarioer, krav …" aria-label="Søk" value="@_query" @oninput="e => _query = e.Value?.ToString() ?? string.Empty" data-testid="mtp-search" />
                             <label class="mtp-toggle"><input type="checkbox" checked="@_showTechnical" @onchange="e => SetTechnicalAsync(e.Value is true)" data-testid="mtp-technical" /> Vis teknisk innhold</label>
@@ -280,15 +307,14 @@
                                 <button type="button" class="msb-link" @onclick="() => _collapsedSuites = [.. plan.Suites.Select(x => x.Id)]" data-testid="mtp-suites-collapse">Skjul alle</button>
                                 @if (CanWrite && !ReadOnlyPlan)
                                 {
-                                    <button type="button" class="msb-link" aria-expanded="@(_manageSuites ? "true" : "false")" @onclick="() => { _manageSuites = !_manageSuites; _suiteError = null; }" data-testid="mtp-suites-manage">Testgrupper</button>
+                                    <a class="msb-link" href="@($"{M.PlansRoute}?structure={plan.Id}")" data-testid="mtp-edit-structure" title="Testgrupper og rekkefølge redigeres i Testplaner">Rediger struktur</a>
                                 }
                             </div>
                         }
                         else if (CanWrite && !ReadOnlyPlan && (plan.Suites.Count > 0 || PlanSuiteEditing.IsEmpty(plan)))
                         {
-                            <div class="mtp-suite-tools"><button type="button" class="msb-link" aria-expanded="@(_manageSuites ? "true" : "false")" @onclick="() => { _manageSuites = !_manageSuites; _suiteError = null; }" data-testid="mtp-suites-manage">Testgrupper</button></div>
+                            <div class="mtp-suite-tools"><a class="msb-link" href="@($"{M.PlansRoute}?structure={plan.Id}")" data-testid="mtp-edit-structure" title="Testgrupper og rekkefølge redigeres i Testplaner">Rediger struktur</a></div>
                         }
-                        @if (_manageSuites) { @SuitePanel(plan) }
                         @if (PlanSuiteEditing.IsEmpty(plan) && plan.Suites.Count == 0)
                         {
                             @* A plan with nothing in it is a valid plan (2026-11-26), not an error. *@
@@ -298,7 +324,7 @@
                                 @if (CanWrite && !ReadOnlyPlan)
                                 {
                                     <div class="mtp-plan-empty-actions">
-                                        <button type="button" class="btn btn-outline-primary btn-sm" disabled="@_busy" @onclick="() => { _manageSuites = true; _suiteError = null; }" data-testid="mtp-plan-empty-suite">Opprett testgruppe</button>
+                                        <a class="btn btn-outline-primary btn-sm" href="@($"{M.PlansRoute}?structure={plan.Id}")" data-testid="mtp-plan-empty-suite">Opprett testgruppe</a>
                                         <button type="button" class="btn btn-outline-primary btn-sm" disabled="@_busy" @onclick="() => OpenNewCaseAsync(null, null)" data-testid="mtp-plan-empty-case">Legg til testtilfelle</button>
                                     </div>
                                 }
@@ -431,6 +457,17 @@
                                             @onchange="e => MoveCaseAsync(current.Source.ScenarioId, e.Value?.ToString())" data-testid="mtp-case-suite">
                                         @foreach (var (sid, spath) in PlanSuiteEditing.Choices(plan)) { <option value="@sid" selected="@(current.SuiteId == sid)">@spath</option> }
                                     </select></label>
+                                @if (_suiteError is { } suiteError) { <p class="mt-alert msb-small" role="alert" data-testid="mtp-suite-error">@suiteError</p> }
+                            }
+                            var order = CaseOrder(plan); var atIndex = order.IndexOf(P.IdOf(current));
+                            @if (order.Count > 1 && atIndex >= 0)
+                            {
+                                @* 2026-12-01: work through the plan case by case, in the list's order (unsaved changes ask first, like any switch). *@
+                                <div class="mtp-stepper" role="group" aria-label="Bla mellom testtilfeller" data-testid="mtp-stepper">
+                                    <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@(atIndex == 0)" @onclick="() => SelectAsync(order[atIndex - 1])" data-testid="mtp-prev">‹ Forrige</button>
+                                    <span class="mt-muted msb-small" data-testid="mtp-position">@(atIndex + 1) av @order.Count</span>
+                                    <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@(atIndex == order.Count - 1)" @onclick="() => SelectAsync(order[atIndex + 1])" data-testid="mtp-next">Neste ›</button>
+                                </div>
                             }
                             <nav class="mtw-crumbs" aria-label="Plassering" data-testid="mtp-breadcrumb">
                                 @if (current.Generated.Story is { } crumbStory) { <span data-testid="mtp-breadcrumb-story">@ScenarioWorkspacePresentation.StoryLabel(crumbStory)</span><span aria-hidden="true"> › </span> }
@@ -1208,6 +1245,7 @@
     private enum AutoTranslation { Idle, Running, Failed, Unavailable }
     private AutoTranslation _auto;
     private string? _autoError, _translationReason;
+    private bool _autoPartial;
     private Task? _autoTask;
     private int _autoGeneration;
     private AutoTranslationRegistry? _ownRegistry;
@@ -1239,10 +1277,26 @@
     /// <summary>«Vis teknisk innhold»: an explicit choice, kept for this tab and project (BUG-003).</summary>
     private async Task SetTechnicalAsync(bool on)
     {
-        _showTechnical = on;
+        _showTechnical = on; _technicalChosen = true;
         if (_ws?.ProjectKey is { } key) await TabDraftStore.WriteAsync(JS, TabDraftStore.PlanTechnicalKey(key), on);
     }
     private bool Dirty => _form is not null && Selected is { } s && _form.IsDirty(s);
+
+    /// <summary>2026-12-01: the status bar's filter (null = every state).</summary>
+    private HashSet<TestCaseReviewState>? _states;
+    /// <summary>The tester chose «Vis teknisk innhold» (this tab) — then a mostly technical plan does not switch it on by itself.</summary>
+    private bool _technicalChosen;
+
+    /// <summary>The case ids in the order the list shows them (test groups in tree order, then the cases outside a group) — for «Forrige/Neste».</summary>
+    private List<string> CaseOrder(TestPlanDraft plan)
+    {
+        var rows = P.Rows(plan, _showTechnical, _query, _caseSelection?.In(plan.Id), _states).Rows;
+        if (!PlanSuiteEditing.ShowTree(plan)) return [.. rows.SelectMany(r => r.Cases).Select(P.IdOf)];
+        var ordered = new List<P.ScenarioRow>();
+        foreach (var (suite, _) in PlanStructure.Flatten(plan.Suites)) ordered.AddRange(rows.Where(r => r.Cases.FirstOrDefault()?.SuiteId == suite.Id));
+        ordered.AddRange(rows.Where(r => plan.Suites.All(x => x.Id != r.Cases.FirstOrDefault()?.SuiteId)));
+        return [.. ordered.SelectMany(r => r.Cases).Select(P.IdOf)];
+    }
     private static int ActiveCases(TestPlanDraft p) => p.Cases.Count(c => c.Review is not (TestCaseReviewState.Excluded or TestCaseReviewState.Superseded));
 
     protected override async Task OnInitializedAsync()
@@ -1274,7 +1328,7 @@
             {
                 _selection = [.. await TabDraftStore.ReadAsync<string[]>(JS, TabDraftStore.SelectionKey(key)) ?? []];
                 // BUG-003: the tester's explicit «Vis teknisk innhold» for this tab survives F5.
-                if (await TabDraftStore.ReadAsync<bool?>(JS, TabDraftStore.PlanTechnicalKey(key)) is { } technical) _showTechnical = technical;
+                if (await TabDraftStore.ReadAsync<bool?>(JS, TabDraftStore.PlanTechnicalKey(key)) is { } technical) { _showTechnical = technical; _technicalChosen = true; }
                 _caseSelection = await TabDraftStore.ReadAsync<P.CaseSelection>(JS, TabDraftStore.PlanCaseSelectionKey(key)) is { Cases.Count: > 0 } handed ? handed : null;
             }
             await LoadTraceAsync();
@@ -1303,6 +1357,8 @@
         if (draft is null) { _error = P.Friendly(error, "Testplanen kunne ikke lastes."); return; }
         _plan = draft;
         _archiveAsk = _excludeAsk = false;
+        _states = null;
+        if (!_technicalChosen && !_showTechnical && P.MostlyTechnical(draft)) _showTechnical = true;
         await LoadScenarioKindsAsync();
         await LoadPlanRunsAsync();
         if (_intent is not null) { ApplyIntent(draft); StartAutoTranslation(); return; }
@@ -1330,7 +1386,7 @@
             (_auto, _autoError) = error is null ? (AutoTranslation.Idle, null) : (AutoTranslation.Failed, error);
             return;
         }
-        _auto = AutoTranslation.Running; _autoError = null;
+        _auto = AutoTranslation.Running; _autoError = null; _autoPartial = false;
         _autoTask = FinishAutoTranslationAsync(plan.Id, plan.Revision, call, ++_autoGeneration);
     }
 
@@ -1339,7 +1395,9 @@
         TranslateScenarioResult? result = null; string? error = null;
         try { (result, error) = await call; }
         catch (Exception e) when (e is not OperationCanceledException) { error = e.Message; }
-        var failure = result is null ? error : result.Failed.Count > 0 ? $"{result.Failed.Count} tekst(er) kunne ikke oversettes." : null;
+        // 2026-12-01: every text that kept its original wording, with the server's reason (one per line); partial when something was saved.
+        var failure = result is null ? error : result.Failed.Count > 0 ? string.Join("\n", result.Failed) : null;
+        _autoPartial = result is { Draft: not null } && failure is not null;
         Registry.End(planId, revision, call, failure);
         // Another plan, a newer request or a closed page: this answer is not shown (what the server saved is read with the plan next time).
         if (_disposed || generation != _autoGeneration || _plan?.Id != planId) return;
@@ -1524,7 +1582,7 @@
                                    Static text: «Vis scenarioet i Finn og forstå» in the detail opens the scenario. *@
                                 @if (row.Ac is { } ac) { <span class="mtp-ac" title="@($"Akseptansescenario {ac}{(row.StoryId is { } acStory ? $" i {acStory}" : "")}")" data-testid="mtp-row-ac">@ac</span> }
                                 else if (row.AcAmbiguous) { <span class="mtp-ac is-unclear" title="Testtilfellene her viser til flere akseptansescenarioer, så ingen er valgt. Åpne et testtilfelle for å se hvilket det gjelder." data-testid="mtp-row-ac" data-state="ambiguous">Flere AC</span> }
-                                <span class="mtp-scenario-title">@row.Title</span>
+                                <span class="mtp-scenario-title" title="@row.Title">@row.Title</span>
                             </div>
                             @* Scenario-first (2026-11-25): the scenario title once; a case whose title is the scenario's is shown by its type and status only.
                                Distinct case titles are always kept; three or more cases fold under a count and open when one of them is selected. *@
@@ -1719,11 +1777,7 @@
     // ── Suite tree and suite management (2026-11-26) ───────────────────────────────────────────────────────────────────────────
     // Expanding and collapsing are view state only (never saved). A suite change is one saved revision through the normal plan save.
     private HashSet<string> _collapsedSuites = new(StringComparer.Ordinal);
-    private bool _manageSuites;
     private string? _suiteError;
-    private string _newSuiteName = "";
-    private string? _newSuiteParent;
-    private readonly Dictionary<string, string> _suiteMoveTarget = new(StringComparer.Ordinal);
 
     private RenderFragment SuiteTree(TestPlanDraft plan, List<P.ScenarioRow> rows, string? parent, int depth) => __builder =>
     {
@@ -1737,7 +1791,7 @@
             if (_query.Length > 0 && mine.Count == 0 && !rows.Any(r => PlanSuiteEditing.IsDescendant(plan.Suites, r.Cases.FirstOrDefault()?.SuiteId, id))) continue;
             <li class="mtp-suite @(depth > 0 ? "is-child" : null)" data-testid="mtp-suite" data-suite="@id" data-depth="@depth">
                 <button type="button" class="mtp-suite-head" aria-expanded="@(open ? "true" : "false")" @onclick="() => ToggleSuite(id)" data-testid="mtp-suite-toggle">
-                    <span class="mtp-suite-caret" aria-hidden="true">@(open ? "▾" : "▸")</span><span class="mtp-suite-name">@suite.Name</span>
+                    <span class="mtp-suite-caret" aria-hidden="true">@(open ? "▾" : "▸")</span><span class="mtp-suite-name" title="@suite.Name">@BirkNext.TestPlanning.PlanStructure.SuiteDisplayName(suite.Name)</span>
                     <span class="mtp-suite-count" data-testid="mtp-suite-count">@count</span>
                     @if (suite.TestLevel is { } level && depth == 0 && suite.Name != TestLevelClassifier.Label(level)) { <span class="mtp-suite-level">@TestLevelClassifier.Label(level)</span> }
                 </button>
@@ -1755,80 +1809,6 @@
     };
 
     private void ToggleSuite(string id) { if (!_collapsedSuites.Remove(id)) _collapsedSuites.Add(id); }
-
-    private RenderFragment SuitePanel(TestPlanDraft plan) => __builder =>
-    {
-        var choices = PlanSuiteEditing.Choices(plan);
-        <section class="mtp-suite-panel" aria-label="Testgrupper" data-testid="mtp-suite-panel">
-            <p class="mt-muted msb-small">Endringer i testgruppene lagres som en ny versjon av testplanen. Testtilfellene, stegene og godkjenningene endres ikke.</p>
-            <ul class="mtp-suite-edit-list">
-                @foreach (var (suite, depth) in PlanStructure.Flatten(plan.Suites))
-                {
-                    var s = suite;
-                    var cases = plan.Cases.Count(c => c.SuiteId == s.Id);
-                    <li style="padding-left:@(depth * 1.1)rem" data-testid="mtp-suite-edit" data-suite="@s.Id">
-                        <input class="mtp-lcell mtp-suite-rename" value="@s.Name" aria-label="@($"Navn på testgruppen {s.Name}")" disabled="@_busy"
-                               @onchange="e => ApplySuiteAsync(PlanSuiteEditing.Rename(plan, s.Id, e.Value?.ToString() ?? string.Empty))" data-testid="mtp-suite-rename" />
-                        <select class="msb-select" aria-label="@($"Flytt testgruppen {s.Name}")" disabled="@_busy" @onchange="e => ApplySuiteAsync(PlanSuiteEditing.Move(plan, s.Id, NullIfEmpty(e.Value?.ToString())))" data-testid="mtp-suite-move">
-                            <option value="" selected="@(s.ParentId is null)">Øverst</option>
-                            @foreach (var (cid, cpath) in choices.Where(c => c.Id != s.Id && !PlanSuiteEditing.IsDescendant(plan.Suites, c.Id, s.Id))) { <option value="@cid" selected="@(s.ParentId == cid)">Under: @cpath</option> }
-                        </select>
-                        @if (cases > 0)
-                        {
-                            <select class="msb-select" aria-label="Flytt testtilfellene til" @onchange="e => _suiteMoveTarget[s.Id] = e.Value?.ToString() ?? string.Empty" data-testid="mtp-suite-remove-target">
-                                <option value="">Flytt @cases testtilfelle@(cases == 1 ? "" : "r") til …</option>
-                                @foreach (var (cid, cpath) in choices.Where(c => c.Id != s.Id)) { <option value="@cid">@cpath</option> }
-                            </select>
-                        }
-                        <button type="button" class="msb-link" disabled="@_busy" @onclick="() => ApplySuiteAsync(PlanSuiteEditing.Remove(plan, s.Id, NullIfEmpty(_suiteMoveTarget.GetValueOrDefault(s.Id))))" data-testid="mtp-suite-remove">Fjern gruppe</button>
-                    </li>
-                }
-            </ul>
-            <div class="mtp-suite-new" data-testid="mtp-suite-new">
-                <input class="mtp-lcell" placeholder="Ny testgruppe" value="@_newSuiteName" @oninput="e => _newSuiteName = e.Value?.ToString() ?? string.Empty" data-testid="mtp-suite-new-name" />
-                <select class="msb-select" aria-label="Plassering" @onchange="e => _newSuiteParent = NullIfEmpty(e.Value?.ToString())" data-testid="mtp-suite-new-parent">
-                    <option value="">Øverst</option>
-                    @foreach (var (cid, cpath) in choices) { <option value="@cid" selected="@(_newSuiteParent == cid)">Under: @cpath</option> }
-                </select>
-                <button type="button" class="btn btn-outline-primary btn-sm" disabled="@(_busy || _newSuiteName.Trim().Length == 0)" @onclick="AddSuiteAsync" data-testid="mtp-suite-add">Ny gruppe</button>
-            </div>
-            @if (plan.Suites.Count > 0)
-            {
-                @* «Lagre som mal» (2026-11-26): only the suite structure is saved — never cases, steps, results, test data, ADO ids or history. *@
-                <div class="mtp-suite-template" data-testid="mtp-save-template">
-                    <input class="mtp-lcell" placeholder="Navn på malen" value="@_templateName" @oninput="e => _templateName = e.Value?.ToString() ?? string.Empty" data-testid="mtp-save-template-name" />
-                    <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@(_busy || _templateName.Trim().Length == 0)" @onclick="SaveAsTemplateAsync" data-testid="mtp-save-template-button">Lagre som mal</button>
-                    <span class="mt-muted msb-small">Bare testgruppene lagres i malen, ikke testtilfellene.</span>
-                </div>
-            }
-            @if (_suiteError is { } se) { <p class="mt-alert msb-small" role="alert" data-testid="mtp-suite-error">@se</p> }
-        </section>
-    };
-
-    private static string? NullIfEmpty(string? v) => string.IsNullOrWhiteSpace(v) ? null : v;
-
-    private string _templateName = "";
-
-    /// <summary>Saves the plan's stored suite structure as a custom template (the server reads the plan; unsaved case edits play no part).</summary>
-    private async Task SaveAsTemplateAsync()
-    {
-        if (_plan is null || Api is not { } api || _templateName.Trim().Length == 0) return;
-        _busy = true; _suiteError = null;
-        try
-        {
-            var (template, error) = await api.CreateTemplateAsync(new SaveTestPlanTemplateRequest(_templateName.Trim(), null, FromPlan: _plan.Id));
-            if (template is null) { _suiteError = P.Friendly(error, "Malen kunne ikke lagres."); return; }
-            _templateName = "";
-            _notice = $"Malen «{template.Name}» er lagret. Du finner den under Systeminnstillinger → Manuell testing → Testplanmaler.";
-        }
-        finally { _busy = false; }
-    }
-
-    private async Task AddSuiteAsync()
-    {
-        if (_plan is null) return;
-        if (await ApplySuiteAsync(PlanSuiteEditing.Add(_plan, _newSuiteName, _newSuiteParent))) { _newSuiteName = ""; }
-    }
 
     private Task MoveCaseAsync(string caseId, string? suiteId) =>
         _plan is null || suiteId is null ? Task.CompletedTask : ApplySuiteAsync(PlanSuiteEditing.MoveCase(_plan, caseId, suiteId), "Testtilfellet er flyttet.");

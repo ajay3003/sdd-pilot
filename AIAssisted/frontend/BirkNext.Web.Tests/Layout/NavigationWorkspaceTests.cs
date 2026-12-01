@@ -27,30 +27,58 @@ public sealed class NavigationWorkspaceTests : BunitContext
     private NavigationSectionState State => Services.GetRequiredService<NavigationSectionState>();
     private string Location => Services.GetRequiredService<NavigationManager>().ToBaseRelativePath(Services.GetRequiredService<NavigationManager>().Uri);
 
+    /// <summary>Workspace switch (2026-12-01, product decision): each workspace has a designated start page and switching opens it. The expected
+    /// pages are written from the decision, not read back from the catalog.</summary>
     [Theory]
-    [InlineData(WorkspaceView.ProjectLeader)]
-    [InlineData(WorkspaceView.ScrumMaster)]
-    [InlineData(WorkspaceView.TestLead)]
-    [InlineData(WorkspaceView.Developer)]
-    [InlineData(WorkspaceView.Architect)]
-    [InlineData(WorkspaceView.ManualTesting)]
-    [InlineData(WorkspaceView.AllModules)]
-    public void SwitchingTheView_StaysOnTheCurrentPage_AndNeverChangesTheSelectedProject(WorkspaceView view)
+    [InlineData(WorkspaceView.ManualTesting, "manual-testing")]
+    [InlineData(WorkspaceView.TechnicalTester, "technical-testing")]
+    [InlineData(WorkspaceView.TestLead, "dashboard")]
+    [InlineData(WorkspaceView.ProjectLeader, "dashboard")]
+    [InlineData(WorkspaceView.ScrumMaster, "delivery-reporting")]
+    [InlineData(WorkspaceView.Developer, "source-analysis")]
+    [InlineData(WorkspaceView.Architect, "system-understanding")]
+    [InlineData(WorkspaceView.AllModules, "all-modules")]
+    public void SwitchingTheView_OpensItsStartPage_AndNeverChangesTheSelectedProject(WorkspaceView view, string startPage)
     {
         _repository.ProjectName = "M2LB";
-        Services.GetRequiredService<NavigationManager>().NavigateTo("delivery-reporting?week=2026-W44");
+        State.SetView(view == WorkspaceView.ManualTesting ? WorkspaceView.AllModules : WorkspaceView.ManualTesting);
+        Services.GetRequiredService<NavigationManager>().NavigateTo("admin/system-settings?section=general");
         var cut = Render<NavMenu>();
 
         cut.Find("[data-testid=nav-workspace-view]").Change(view.ToString());
 
         State.View.Should().Be(view);
-        Location.Should().Be("delivery-reporting?week=2026-W44", "switching the view never navigates");
-        if (WorkspaceViews.Of(view).Focused)
-            cut.FindAll("a[href='delivery-reporting']").Should().BeEmpty("a focused view (Manual Testing, V6) gives an open page outside it no row");
-        else
-            cut.Find("a[href='delivery-reporting']").GetAttribute("aria-current").Should().Be("page", "the open page keeps its row, in or outside the view");
+        Location.Should().Be(startPage, "switching the workspace opens its start page");
+        cut.Find($"a.nav-link[href='{startPage}']").GetAttribute("aria-current").Should().Be("page", "the start page is a row of its own workspace, marked current");
         _repository.ProjectName.Should().Be("M2LB", "a Workspace View is a navigation preference only");
         _repository.SddLifecycle.CurrentProjectImportId.Should().BeNull();
+    }
+
+    [Fact]
+    public void ChoosingTheViewAlreadyInUse_DoesNotNavigate()
+    {
+        State.SetView(WorkspaceView.ManualTesting);
+        Services.GetRequiredService<NavigationManager>().NavigateTo("manual-testing/plan");
+        var cut = Render<NavMenu>();
+
+        cut.Find("[data-testid=nav-workspace-view]").Change(WorkspaceView.ManualTesting.ToString());
+
+        Location.Should().Be("manual-testing/plan", "the same workspace is no switch: the page stays");
+    }
+
+    [Fact]
+    public void AStartPageTurnedOffInFeatureVisibility_IsNeverOpened_TheDashboardIsInstead()
+    {
+        var features = Services.GetRequiredService<FeatureVisibilityService>();
+        features.ApplyLocalFlags(new FeatureVisibilityDto { SourceAnalysis = false });
+        State.SetView(WorkspaceView.ManualTesting);
+        Services.GetRequiredService<NavigationManager>().NavigateTo("manual-testing");
+        var cut = Render<NavMenu>();
+
+        cut.Find("[data-testid=nav-workspace-view]").Change(WorkspaceView.Developer.ToString());
+
+        State.View.Should().Be(WorkspaceView.Developer);
+        Location.Should().Be("dashboard", "Source Analysis (Developer's start page) is turned off");
     }
 
     [Fact]
@@ -359,7 +387,7 @@ public sealed class NavigationWorkspaceTests : BunitContext
         cut.Find("[data-testid=nav-rail-workspace]").Click();
         cut.Find("[data-testid=nav-flyout-view][data-view=TestLead]").Click();
         State.View.Should().Be(WorkspaceView.TestLead);
-        Location.Should().Be("api-quality-review");
+        Location.Should().Be("dashboard", "the rail's workspace switch opens the start page like the full selector (2026-12-01)");
 
         var restored = new NavigationSectionState();
         restored.Restore(State.Serialize());

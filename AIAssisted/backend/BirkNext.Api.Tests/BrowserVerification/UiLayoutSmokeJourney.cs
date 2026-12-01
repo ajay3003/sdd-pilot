@@ -33,7 +33,7 @@ public sealed class UiLayoutSmokeJourney(IsolatedBrowserHost host)
         ("finn-og-forsta", "manual-testing/discover", "[data-testid=mtd]", ["[data-testid=mtd-scenario]"]),
         ("planlegg", "manual-testing/plan", "h1", []),
         ("testplaner", "manual-testing/plans", "[data-testid=mt-new-plan], [data-testid=mt-no-project]", ["[data-testid=mt-new-plan]"]),
-        ("teknisk", "technical-testing", "[data-testid=ttd], h1", []),
+        ("teknisk", "technical-testing", "[data-testid=ttd-primary-row], [data-testid=ttd-error], [data-testid=ttd-no-discovery], [data-testid=ttd-scope-invalid]", []), // 2026-12-01: the dashboard itself, not only its frame (res-fc4-full measured «Leser scenarioforslagene …»)
     ];
 
     [IsolatedBrowserFact]
@@ -90,7 +90,17 @@ public sealed class UiLayoutSmokeJourney(IsolatedBrowserHost host)
                     var shot = $"layout-{page}-{vp}.png";
                     await s.Page.ScreenshotAsync(new() { Path = Path.Combine(host.EvidenceDirectory, shot), FullPage = true });
                     rows.Add(new { page, route, viewport = vp, width, height, overflowPx = Math.Max(0, overflow), covered, screenshot = shot });
+                    if (page == "teknisk")
+                    {
+                        // The redesigned Teknisk testoversikt folds its detailed figures under «Vis flere detaljer»: opened, the page must still fit.
+                        var (expandedOverflow, expandedProblems) = await ExpandedDetailsAsync(s.Page, where, width);
+                        problems.AddRange(expandedProblems);
+                        var expandedShot = $"layout-teknisk-expanded-{vp}.png";
+                        await s.Page.ScreenshotAsync(new() { Path = Path.Combine(host.EvidenceDirectory, expandedShot), FullPage = true });
+                        rows.Add(new { page = "teknisk-expanded", route, viewport = vp, width, height, overflowPx = expandedOverflow, covered = new List<string>(), screenshot = expandedShot });
+                    }
                 }
+                problems.AddRange(await SidebarAsync(s.Page, $"sidebar @ {vp} {width}px", width, height, full: vp == "desktop"));
             }
             await File.WriteAllTextAsync(Path.Combine(host.EvidenceDirectory, "layout-manifest.json"), JsonSerializer.Serialize(new
             {
@@ -116,7 +126,23 @@ public sealed class UiLayoutSmokeJourney(IsolatedBrowserHost host)
     {
         var problems = new List<string>();
         var panel = page.GetByTestId("mtd-detail");
+        // 2026-12-01: the details open only from «Vis detaljer» — opened here as a person would, so the open layout is what gets measured.
+        var show = page.GetByTestId("mtd-show-details").First;
+        if (await panel.CountAsync() > 0 && !await panel.IsVisibleAsync() && await show.CountAsync() > 0 && await show.IsVisibleAsync())
+        {
+            await show.ClickAsync();
+            await panel.WaitForAsync(new() { State = WaitForSelectorState.Visible, Timeout = 30000 });
+            await page.WaitForTimeoutAsync(500);
+        }
         if (await panel.CountAsync() == 0 || !await panel.IsVisibleAsync()) return problems;
+        // Nothing of the scenario list may lie under a docked panel: every visible row ends before the panel begins (res 2026-12-01 screenshot:
+        // rows' «Foreslått / Vis detaljer» and «Velg alle» were painted under and beside «Scenariodetaljer»).
+        if (await panel.GetAttributeAsync("class") is { } docked && docked.Contains("is-docked", StringComparison.Ordinal) && await panel.BoundingBoxAsync() is { } pb)
+        {
+            var reaching = await page.EvaluateAsync<int>(@"left => [...document.querySelectorAll('[data-testid=mtd-scenario], [data-testid=mtd-sgroup]')]
+                .filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.right > left + 1; }).length", pb.X);
+            if (reaching > 0) problems.Add($"{where}: {reaching} scenario rows or groups reach under the docked details panel (panel starts at {pb.X:0}px).");
+        }
         var box = await panel.BoundingBoxAsync();
         if (box is null) return problems;
         if (box.X < -1 || box.X + box.Width > width + 1) problems.Add($"{where}: the details panel extends outside the window ({box.X:0}…{box.X + box.Width:0} of {width}px).");
@@ -126,6 +152,92 @@ public sealed class UiLayoutSmokeJourney(IsolatedBrowserHost host)
             if (await list.CountAsync() > 0 && await list.BoundingBoxAsync() is { } row && row.X + row.Width > box.X + 1 && row.X < box.X + box.Width)
                 problems.Add($"{where}: the docked details panel overlaps the scenario list (row {row.X:0}…{row.X + row.Width:0}, panel {box.X:0}…{box.X + box.Width:0}).");
         }
+        return problems;
+    }
+
+    /// <summary>
+    /// Opens «Vis flere detaljer» on Teknisk testoversikt and measures again: no horizontal overflow, every detailed figure («ttd-kpi») lies inside
+    /// the window with a real size (not clipped), and no two figures overlap. Returns the overflow and the problems found.
+    /// </summary>
+    private static async Task<(int Overflow, List<string> Problems)> ExpandedDetailsAsync(IPage page, string where, int width)
+    {
+        var problems = new List<string>();
+        if (await page.GetByTestId("ttd-more").CountAsync() == 0)
+        {
+            problems.Add($"{where}: «Vis flere detaljer» is not on Teknisk testoversikt, so the expanded layout could not be checked.");
+            return (0, problems);
+        }
+        await TechnicalDashboardDetails.KpisVisibleAsync(page, 120000);
+        await page.WaitForTimeoutAsync(800);
+        var overflow = await page.EvaluateAsync<int>("() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - window.innerWidth");
+        if (overflow > 1) problems.Add($"{where} (details open): the page is {overflow}px wider than the window.");
+        var boxes = new List<(string Key, LocatorBoundingBoxResult Box)>();
+        foreach (var kpi in await page.Locator("[data-testid=ttd-kpi]:visible").AllAsync())
+        {
+            var key = await kpi.GetAttributeAsync("data-key") ?? "?";
+            if (await kpi.BoundingBoxAsync() is not { } box || box.Width < 40 || box.Height < 20) { problems.Add($"{where} (details open): figure {key} has no usable size."); continue; }
+            if (box.X < -1 || box.X + box.Width > width + 1) problems.Add($"{where} (details open): figure {key} is clipped by the window ({box.X:0}…{box.X + box.Width:0} of {width}px).");
+            // Content wider than its card is clipped too (an ellipsis-free overflow inside the card).
+            if (await kpi.EvaluateAsync<bool>("el => el.scrollWidth > el.clientWidth + 1")) problems.Add($"{where} (details open): figure {key}'s content is wider than its card.");
+            boxes.Add((key, box));
+        }
+        for (var i = 0; i < boxes.Count; i++)
+            for (var j = i + 1; j < boxes.Count; j++)
+            {
+                var (a, b) = (boxes[i].Box, boxes[j].Box);
+                var overlapX = Math.Min(a.X + a.Width, b.X + b.Width) - Math.Max(a.X, b.X);
+                var overlapY = Math.Min(a.Y + a.Height, b.Y + b.Height) - Math.Max(a.Y, b.Y);
+                if (overlapX > 1 && overlapY > 1) problems.Add($"{where} (details open): figures {boxes[i].Key} and {boxes[j].Key} overlap.");
+            }
+        if (boxes.Count == 0) problems.Add($"{where} (details open): no detailed figure is visible.");
+        return (Math.Max(0, overflow), problems);
+    }
+
+    /// <summary>The sidebar rows each focused workspace must list: its own pages, then All Modules and System Settings (final sidebar 2026-11-30).</summary>
+    private static readonly (string View, string[] Routes)[] Sidebars =
+    [
+        ("TechnicalTester", ["technical-testing", "technical-testing/assess", "technical-testing/configure", "technical-testing/verify",
+            "technical-testing/integrations", "all-modules", "admin/system-settings"]),
+        ("ManualTesting", ["manual-testing", "manual-testing/discover", "manual-testing/plan", "manual-testing/plans", "all-modules", "admin/system-settings"]),
+    ];
+
+    /// <summary>
+    /// The sidebar is usable at this width: it (or its drawer, opened by its toggle) lies inside the window and its first control is not covered.
+    /// At desktop width also: each focused workspace lists exactly its rows (Technical Testing five pages since 2026-12-01, Manual Testing four, each plus All Modules
+    /// and System Settings). Ends in Manual Testing, the default, so later journeys see what they expect.
+    /// </summary>
+    private static async Task<List<string>> SidebarAsync(IPage page, string where, int width, int height, bool full)
+    {
+        var problems = new List<string>();
+        await page.GotoAsync(page.Url, new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 120000 });
+        await page.GetByTestId("nav-panel").WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = 60000 });
+        var toggle = page.GetByTestId("nav-drawer-toggle");
+        var drawer = await toggle.CountAsync() > 0 && await toggle.IsVisibleAsync();
+        if (drawer) { await toggle.ClickAsync(); await page.WaitForTimeoutAsync(500); }
+        var control = page.Locator("#nav-panel select[data-testid=nav-workspace-view]:visible, #nav-panel a.nav-link:visible, #nav-panel .nav-rail-btn:visible").First;
+        if (await control.CountAsync() == 0) problems.Add($"{where}: no sidebar control is visible{(drawer ? " after opening the drawer" : "")}.");
+        else
+        {
+            if (await control.BoundingBoxAsync() is { } box && (box.X < -1 || box.X + box.Width > width + 1 || box.Y + box.Height > height + 1 && !drawer))
+                problems.Add($"{where}: the sidebar's first control lies outside the window ({box.X:0},{box.Y:0}).");
+            if (!await HitAsync(control)) problems.Add($"{where}: the sidebar's first control is covered by another element.");
+        }
+        if (full)
+        {
+            var select = page.GetByTestId("nav-workspace-view");
+            if (await select.CountAsync() == 0 || !await select.IsVisibleAsync()) problems.Add($"{where}: the workspace selector is not visible.");
+            else
+                foreach (var (view, routes) in Sidebars)
+                {
+                    await select.SelectOptionAsync(view);
+                    await page.WaitForTimeoutAsync(800);
+                    var shown = (await page.EvaluateAsync<string[]>("() => [...document.querySelectorAll('#nav-groups .nav-item:not([data-outside]) a.nav-link')].map(a => a.getAttribute('href') || '')"))
+                        .Select(h => h.TrimStart('/')).ToArray();
+                    if (shown.Length != routes.Length || !shown.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(routes))
+                        problems.Add($"{where}: workspace {view} lists [{string.Join(", ", shown)}]; expected exactly [{string.Join(", ", routes)}].");
+                }
+        }
+        if (drawer && await page.GetByTestId("nav-drawer-close").IsVisibleAsync()) await page.GetByTestId("nav-drawer-close").ClickAsync();
         return problems;
     }
 

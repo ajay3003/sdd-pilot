@@ -119,4 +119,64 @@ public sealed class SuggestedTestPlanTests
         FluentActions.Invoking(() => SuggestedPlanBuilder.Preview(historical, new SuggestPlanRequest { ProjectKey = "m2lb" }, NoChoices, 300))
             .Should().Throw<TestPlanException>().Which.Code.Should().Be("historical-discovery");
     }
+
+    // ── 2026-12-01: what the plan is FOR — end-to-end only, priority, and leaving out what is already planned ─────────────────────────────────
+
+    [M2lbArchiveFact]
+    public void End_to_end_only_without_a_source_reads_the_whole_project_and_keeps_only_end_to_end_flows()
+    {
+        var (_, population) = M2lb.Value;
+        var (included, excluded) = SuggestedTestPlans.Evaluate(population, [], new SuggestedPlanOptions { OnlyE2E = true, IncludeTechnical = true }, NoChoices, 300);
+
+        included.Should().NotBeEmpty("M2LB has end-to-end flows (the guide's and the pack's)");
+        included.Should().OnlyContain(i => i.Flags.Contains(SuggestedPlanFlag.SourceConfirmedE2E) || i.Flags.Contains(SuggestedPlanFlag.E2ECandidate),
+            "only scenarios of end-to-end flows are taken in");
+        excluded.Where(i => i.Excluded == SuggestedPlanExclusion.NotE2E)
+            .Should().OnlyContain(i => !i.Flags.Contains(SuggestedPlanFlag.SourceConfirmedE2E) && !i.Flags.Contains(SuggestedPlanFlag.E2ECandidate));
+        (included.Count + excluded.Count).Should().Be(population.Select(c => c.CandidateId).Distinct().Count(), "without a source every scenario is read once");
+
+        var confirmedOnly = SuggestedTestPlans.Evaluate(population, [], new SuggestedPlanOptions { OnlyE2E = true, IncludeTechnical = true, IncludeE2ECandidates = false }, NoChoices, 300);
+        confirmedOnly.Included.Should().OnlyContain(i => i.Flags.Contains(SuggestedPlanFlag.SourceConfirmedE2E), "candidates stay out when not asked for");
+        SuggestedTestPlans.Evaluate(population, [], new SuggestedPlanOptions(), NoChoices, 300).Included.Should().BeEmpty("without a source and without E2E-only nothing is suggested");
+    }
+
+    [M2lbArchiveFact]
+    public void A_priority_limit_keeps_only_that_priority_and_says_why_the_rest_is_left_out()
+    {
+        var (_, population) = M2lb.Value;
+        var (included, excluded) = SuggestedTestPlans.Evaluate(population, ["module:SkoleService"], new SuggestedPlanOptions { MaxPriority = 1 }, NoChoices, 300);
+        var byId = population.ToDictionary(c => c.CandidateId);
+
+        included.Should().NotBeEmpty().And.OnlyContain(i => (byId[i.CandidateId].Story!.Priority ?? "").Contains("P1"), "the user story states P1");
+        excluded.Where(i => i.Excluded == SuggestedPlanExclusion.PriorityOutside)
+            .Should().NotBeEmpty().And.OnlyContain(i => !(byId[i.CandidateId].Story?.Priority ?? "").Contains("P1"));
+    }
+
+    [M2lbArchiveFact]
+    public void Scenarios_already_in_an_active_plan_are_left_out_with_the_plan_named_unless_the_tester_keeps_them()
+    {
+        var (_, population) = M2lb.Value;
+        var first = SuggestedTestPlans.Evaluate(population, ["module:SkoleService"], new SuggestedPlanOptions(), NoChoices, 300).Included;
+        var byId = population.ToDictionary(c => c.CandidateId);
+        var taken = first.Take(3).Select(i => byId[i.CandidateId].SourceIdentity!).ToList();
+        var planned = taken.ToDictionary(id => id, _ => "Sprint 12", StringComparer.Ordinal);
+
+        var (included, excluded) = SuggestedTestPlans.Evaluate(population, ["module:SkoleService"], new SuggestedPlanOptions(), NoChoices, 300, planned);
+        excluded.Where(i => i.Excluded == SuggestedPlanExclusion.AlreadyPlanned).Select(i => byId[i.CandidateId].SourceIdentity).Should().BeEquivalentTo(taken);
+        excluded.Where(i => i.Excluded == SuggestedPlanExclusion.AlreadyPlanned).Should().OnlyContain(i => i.PlannedIn == "Sprint 12", "the plan it is in is named");
+        included.Should().HaveCount(first.Count - 3, "two suggested plans never overlap");
+
+        SuggestedTestPlans.Evaluate(population, ["module:SkoleService"], new SuggestedPlanOptions { SkipPlanned = false }, NoChoices, 300, planned).Included
+            .Should().HaveCount(first.Count, "the tester can keep them");
+    }
+
+    [Fact]
+    public void The_proposed_name_says_the_focus()
+    {
+        List<SuggestedPlanPreset> catalog = [new("module:SkoleService", SuggestedPlanPresetKind.Module, "Modul SkoleService", "SkoleService/specs/", 3)];
+        SuggestedTestPlans.ProposedName(catalog, [], new SuggestedPlanOptions { OnlyE2E = true }).Should().Be("Forslag – Ende-til-ende – hele prosjektet");
+        SuggestedTestPlans.ProposedName(catalog, ["module:SkoleService"], new SuggestedPlanOptions { OnlyE2E = true, MaxPriority = 1 })
+            .Should().Be("Forslag – Ende-til-ende · P1 – Modul SkoleService");
+        SuggestedTestPlans.ProposedName(catalog, ["module:SkoleService"], new SuggestedPlanOptions()).Should().Be("Forslag – Modul SkoleService", "unchanged without a focus");
+    }
 }

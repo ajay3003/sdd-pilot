@@ -240,7 +240,7 @@ public sealed partial class TechnicalWorkflowJourneys(IsolatedBrowserHost host)
             var techCases = planKeys.Take(4).Select(k => caseIds[k]).ToList();
             var shown = await TechnicalPlanCasesAsync(page, draft.Id);
             var (missP, extraP) = Diff(techCases, shown.Keys);
-            Record("TECH-B43", "Teknisk testoversikt → Testplaner shows the plan with exactly its technical cases", "plan",
+            Record("TECH-B43", "Testplaner shows the plan with exactly its technical cases", "plan",
                 $"4 technical cases {Set(techCases)}", $"missing {Set(missP)}; extra {Set(extraP)}", missP.Count == 0 && extraP.Count == 0);
 
             var before = overview.Plans.Count;
@@ -269,8 +269,8 @@ public sealed partial class TechnicalWorkflowJourneys(IsolatedBrowserHost host)
             Record("TECH-B45", "Plan membership survives reload; the plan spans several specifications and both modules", "plan",
                 "5 technical cases; 4 documents", $"missing {Set(missP)}; extra {Set(extraP)}; documents {specs}", missP.Count == 0 && extraP.Count == 0 && specs == 4);
             Record("TECH-B46", "Shared plan is not duplicated between Manual and Technical Testing", "plan", "one stored plan",
-                $"overview plans {overview.Plans.Count}, technical page plans {await page.GetByTestId("ttp-plan").CountAsync()}",
-                overview.Plans.Count == 1 && await page.GetByTestId("ttp-plan").CountAsync() == 1);
+                $"overview plans {overview.Plans.Count}, Testplaner cards {await page.GetByTestId("mt-plan").CountAsync()}",
+                overview.Plans.Count == 1 && await page.GetByTestId("mt-plan").CountAsync() == 1);
 
             // ── Execute ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
             // V4 round 9: results are recorded only in an environment whose SERVER-SIDE binding is the plan's source version. The tester binds the
@@ -318,7 +318,7 @@ public sealed partial class TechnicalWorkflowJourneys(IsolatedBrowserHost host)
 
             await page.ReloadAsync(new() { WaitUntil = WaitUntilState.DOMContentLoaded });
             shown = await TechnicalPlanCasesAsync(page, draft.Id);
-            var summary = await page.Locator($"[data-testid=ttp-plan][data-plan=\"{draft.Id}\"] [data-testid=ttp-execution]").InnerTextAsync();
+            var summary = await page.Locator($"[data-testid=mt-plan][data-plan=\"{draft.Id}\"] [data-testid=ttp-execution]").InnerTextAsync();
             var notRun = techCases.Where(c => !runs.Any(r => caseIds[r.Key] == c)).Where(c => shown.GetValueOrDefault(c) != "NotRun").ToList();
             Record("TECH-B50", "After reload: results kept; other cases stay «ikke kjørt» (never inferred)", "plan",
                 "3 results; others NotRun", $"differing not-run {Set(notRun)}; plan summary «{summary}»",
@@ -663,16 +663,20 @@ public sealed partial class TechnicalWorkflowJourneys(IsolatedBrowserHost host)
         return json.ValueKind == JsonValueKind.Array ? json.GetArrayLength() : json.TryGetProperty("revisions", out var r) ? r.GetArrayLength() : -1;
     }
 
-    // ── Technical plans page ────────────────────────────────────────────────────────────────────────────────────────────────────────────
+    // ── The plan's technical cases (2026-12-01: on Manual Testing → Testplaner, the one place for the shared plans — the former Technical
+    //    Testing → Testplaner page redirects there; the per-case result form and its test ids moved with it) ───────────────────────────────
 
     private async Task<Dictionary<string, string>> TechnicalPlanCasesAsync(IPage page, Guid draftId)
     {
-        if (!page.Url.Contains("/technical-testing/plans", StringComparison.Ordinal))
-            await page.GotoAsync($"{host.WebUrl}/technical-testing/plans", new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 120000 });
-        await page.GetByTestId("ttp-list").Or(page.GetByTestId("ttp-empty")).Or(page.GetByTestId("ttp-error")).First.WaitForAsync(new() { Timeout = 180000 });
-        var plan = page.Locator($"[data-testid=ttp-plan][data-plan=\"{draftId}\"]");
+        if (!page.Url.Contains("/manual-testing/plans", StringComparison.Ordinal))
+            await page.GotoAsync($"{host.WebUrl}/manual-testing/plans", new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 120000 });
+        await page.GetByTestId("mt-plans").WaitForAsync(new() { Timeout = 180000 });
+        var plan = page.Locator($"[data-testid=mt-plan][data-plan=\"{draftId}\"]");
         var result = new Dictionary<string, string>(StringComparer.Ordinal);
         if (await plan.CountAsync() == 0) return result;
+        // The technical cases are read after the list is shown (one overview and the technical population): waited for, not assumed.
+        try { await plan.GetByTestId("ttp-cases").WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = 120000 }); }
+        catch (TimeoutException) { return result; }
         await plan.GetByTestId("ttp-cases").EvaluateAsync("d => d.open = true");
         foreach (var c in await plan.GetByTestId("ttp-case").AllAsync()) result[(await c.GetAttributeAsync("data-case"))!] = (await c.GetAttributeAsync("data-execution"))!;
         return result;
@@ -683,7 +687,7 @@ public sealed partial class TechnicalWorkflowJourneys(IsolatedBrowserHost host)
         try
         {
             await TechnicalPlanCasesAsync(page, draftId);
-            var item = page.Locator($"[data-testid=ttp-plan][data-plan=\"{draftId}\"] [data-testid=ttp-case][data-case=\"{caseId}\"]");
+            var item = page.Locator($"[data-testid=mt-plan][data-plan=\"{draftId}\"] [data-testid=ttp-case][data-case=\"{caseId}\"]");
             await item.GetByTestId("ttp-record").ClickAsync();
             await item.GetByTestId("ttp-record-status").SelectOptionAsync(status.ToString());
             await item.GetByTestId("ttp-record-environment").FillAsync(env);
@@ -725,7 +729,7 @@ public sealed partial class TechnicalWorkflowJourneys(IsolatedBrowserHost host)
             if (await expand.CountAsync() > 0) await expand.First.ClickAsync();
             var row = page.GetByTestId("mtd-scenario").Filter(new() { HasTextString = "LYR-CHK-D1-S2" }).First;
             await row.WaitForAsync(new() { Timeout = 120000 });
-            await row.ClickAsync();
+            await row.GetByTestId("mtd-show-details").ClickAsync(); // details open only from «Vis detaljer» (2026-12-01)
             // The method choice sits in «Klassifisering, kilde og sporbarhet», a section that starts collapsed: opened as a person would.
             var secondary = page.GetByTestId("mtd-detail-secondary");
             await secondary.WaitForAsync(new() { Timeout = 60000 });

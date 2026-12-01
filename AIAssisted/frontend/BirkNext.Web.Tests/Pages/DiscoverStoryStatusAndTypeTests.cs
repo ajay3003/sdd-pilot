@@ -379,7 +379,8 @@ public sealed class DiscoverStoryStatusAndTypeTests : BunitContext
         cut.FindAll("[data-testid=mtd-sgroup-toggle]").Should().OnlyContain(t => t.GetAttribute("aria-expanded") == "true", "every group holding the selection is opened");
         cut.Find("[data-testid=mtd-scenario][data-id='us1-1']").ClassList.Should().Contain("is-active");
         cut.WaitForAssertion(() => JSInterop.Invocations.Should().Contain(i => i.Identifier == "birknextFocusElement" && (string)i.Arguments[0]! == "msb-row-us1-1"));
-        cut.WaitForAssertion(() => cut.Find("[data-testid=mtd-detail]").GetAttribute("data-open").Should().Be("true", "one selected scenario opens its details"));
+        // 2026-12-01: the chosen scenario is focused and selected; its details open only from «Vis detaljer».
+        cut.Find("[data-testid=mtd-detail]").GetAttribute("data-open").Should().Be("false", "details open only from «Vis detaljer»");
         cut.Find("[data-testid=mtd-overview-selection]").TextContent.Should().Contain("1 av 1 scenario");
     }
 

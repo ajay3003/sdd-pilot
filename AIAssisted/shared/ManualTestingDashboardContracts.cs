@@ -19,6 +19,10 @@ public static class ManualTestingDashboard
         new("metric.testCases", Metrics, "Testtilfeller", "Lagrede testtilfeller i aktive testplaner (utelatte og utgåtte telles ikke).", true),
         new("metric.approved", Metrics, "Godkjente", "Testtilfeller med status Godkjent.", true),
         new("metric.ready", Metrics, "Klar til testing", "Testtilfeller som er klare til kjøring etter testbarhetskontrollen.", true),
+        // 2026-12-01: ONE end-to-end card — the logical flows found in the source (confirmed and candidates) and whether they have test cases.
+        // Replaces the default «Ende-til-ende-tester» tile (stated test level) and the separate «Manuell E2E» row: two different «E2E» counts
+        // side by side (0 and 3 on M2LB) read as a contradiction. A stated-level tile can still be added under «Tilpass oversikten».
+        new("metric.e2e", Metrics, "Ende-til-ende", "Logiske ende-til-ende-flyter funnet i kilden (kildebekreftede og kandidater) og om scenarioene deres har testtilfeller.", true),
         new("metric.testPlans", Metrics, "Testplaner", "Aktive testplaner med testtilfeller i utvalget.", false),
         // 2026-11-26: user story implementation status (tasks.md) and acceptance scenario type — optional, off by default.
         new("metric.usInProgress", Metrics, "US under utvikling", "Brukerhistorier der noen, men ikke alle, oppgavene i tasks.md er fullført.", false),
@@ -56,13 +60,13 @@ public static class ManualTestingDashboard
     public static bool IsKnown(string id) => Widgets.Any(w => w.Id == id);
 
     /// <summary>The main KPI row's fixed cards (customisable KPI tiles sit among them, see <see cref="KpiSequence"/>).</summary>
-    public static readonly IReadOnlyList<string> CoreKpis = ["metric.scenarios", "metric.testCases", "metric.approved", "metric.ready"];
+    public static readonly IReadOnlyList<string> CoreKpis = ["metric.scenarios", "metric.testCases", "metric.approved", "metric.ready", "metric.e2e"];
 
     /// <summary>The display order of the main KPI row (2026-11-26, customisation v5): the saved order of the ids that still exist, then every other
-    /// card in the default order (scenarios, cases, approved, the custom tiles, ready). Unknown or repeated saved ids are ignored, never an error.</summary>
+    /// card in the default order (scenarios, cases, approved, end-to-end, the custom tiles, ready). Unknown or repeated saved ids are ignored, never an error.</summary>
     public static IReadOnlyList<string> KpiSequence(ManualTestingDashboardSettings s)
     {
-        var defaults = new List<string> { "metric.scenarios", "metric.testCases", "metric.approved" };
+        var defaults = new List<string> { "metric.scenarios", "metric.testCases", "metric.approved", "metric.e2e" };
         defaults.AddRange(s.EffectiveTiles.OrderBy(t => t.Order).Select(t => t.Id));
         defaults.Add("metric.ready");
         var known = defaults.ToHashSet(StringComparer.Ordinal);
@@ -88,8 +92,9 @@ public static class DashboardKpiTiles
     public const string DefaultId = "tile.e2e";
     public const int MaxTiles = 12, MaxTitle = 60;
 
-    /// <summary>The application's default: «Ende-til-ende-tester», Testnivå = Ende til ende.</summary>
-    public static readonly IReadOnlyList<DashboardKpiTile> Defaults = [new(DefaultId, "Ende-til-ende-tester", KpiTileDimension.TestLevel, nameof(ScenarioTestLevel.EndToEnd))];
+    /// <summary>The application's default: no custom tile (2026-12-01). The former default «Ende-til-ende-tester» (Testnivå = Ende til ende: the level a
+    /// document STATES) is replaced by the core «Ende-til-ende» card (flows FOUND in the source); it stays available as a tile to add (<see cref="DefaultId"/>).</summary>
+    public static readonly IReadOnlyList<DashboardKpiTile> Defaults = [];
 
     /// <summary>Grouped metric choices (canonical value, Norwegian label) per dimension.</summary>
     public static readonly IReadOnlyList<(KpiTileDimension Dimension, string Group, IReadOnlyList<(string Value, string Label)> Options)> Choices =

@@ -289,6 +289,11 @@ public sealed partial class TestOverviewBrowserSession(IsolatedBrowserHost host,
     /// </summary>
     public async Task WaitForScopeSavedAsync()
     {
+        // 2026-12-01 (res-fc4-full LARGE_5000): checked straight after a selection, the page may not have registered the choice yet — nothing is
+        // pending, the check passes, and the next full page load cuts the save off (the first save after a load hashes every document body and takes
+        // seconds on a large workspace). So the save is first given a moment to start, then waited for until it is done.
+        try { await page.Locator("[data-testid=ssp-busy], [data-testid=ssp][data-saving=true]").First.WaitForAsync(new() { Timeout = 3000 }); }
+        catch (TimeoutException) { } // nothing started within 3 s (an unchanged choice, or a save already finished)
         await Assertions.Expect(page.GetByTestId("ssp-busy")).ToHaveCountAsync(0, new() { Timeout = 120000 });
         await Assertions.Expect(page.Locator("[data-testid=ssp][data-saving=true]")).ToHaveCountAsync(0, new() { Timeout = 120000 });
     }
