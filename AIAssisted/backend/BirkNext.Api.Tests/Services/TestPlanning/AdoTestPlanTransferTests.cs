@@ -326,6 +326,42 @@ public sealed class AdoTestPlanTransferTests : IAsyncLifetime, IDisposable
         _ado.SuiteCases[Remote("Integrasjon / Mottak")].Should().ContainSingle("no duplicate membership");
     }
 
+    /// <summary>
+    /// G10 (verification 2026-12-01): suites named after a specification file are created with the readable name («SkoleService · 001-a»). A suite
+    /// an EARLIER transfer created with the raw file name must still be reused by the transfer itself, not only shown as existing in the preview;
+    /// otherwise a second suite is created and the case is placed in it, beside its old membership.
+    /// </summary>
+    [Fact]
+    public async Task G10_a_suite_created_earlier_with_the_raw_file_name_is_reused_by_the_transfer_and_a_new_suite_gets_the_readable_name()
+    {
+        await using var db = Context();
+        var plan = await PlanAsync(db);
+        var suites = new List<TestSuiteDraft>
+        {
+            new("s-a", "SkoleService/specs/001-a/spec.md", "structure", null), new("s-b", "Lyra/openspec/specs/checkout/spec.md", "structure", null) { Order = 1 },
+        };
+        var target = new[] { "s-a", "s-b" };
+        plan = await Plans(db).SaveAsync(plan.Id, new SaveTestPlanDraftRequest
+        {
+            BaseRevision = plan.Revision, PlanName = plan.PlanName, ScenarioIds = [.. plan.Cases.Select(c => c.Source.ScenarioId)], Suites = suites,
+            Cases = [.. plan.Cases.Select((c, i) => new TestCaseHumanPart { ScenarioId = c.Source.ScenarioId, SuiteId = target[i], Edits = c.Edits, Risk = c.Risk, RequirementLinks = [.. c.RequirementLinks] })],
+        }, "tester", default);
+        _ado.Suites.Add((70100, "SkoleService/specs/001-a/spec.md", 70002, 70001)); // what a transfer before G10 created
+        var sut = Build(db);
+
+        var preview = await sut.Transfer.PreviewAsync(Request(plan) with { PreserveSuites = true }, default);
+        preview.SuitePlan.Select(i => (i.LocalSuiteId, i.Exists)).Should().Equal(("s-a", true), ("s-b", false));
+
+        var suitesBefore = _ado.Suites.Count;
+        var result = await sut.Transfer.TransferAsync(Request(plan) with { PreserveSuites = true }, "tester", default);
+        result.Suites.Single(x => x.LocalSuiteId == "s-a").RemoteSuiteId.Should().Be(70100, "the raw-named suite from the earlier transfer is reused");
+        result.Suites.Single(x => x.LocalSuiteId == "s-a").Outcome.Should().Be(AdoCreateOutcome.AlreadyExists);
+        _ado.Suites.Count.Should().Be(suitesBefore + 1, "only the missing suite is created");
+        _ado.Suites.Should().ContainSingle(x => x.Name == "Lyra · checkout" && x.Parent == 70002, "a new suite gets the readable name");
+        _ado.Suites.Should().NotContain(x => x.Name == "SkoleService · 001-a", "no second suite beside the reused one");
+        _ado.SuiteCases[70100].Should().ContainSingle("the case is placed in the reused suite");
+    }
+
     [Fact]
     public async Task A_refused_suite_leaves_its_cases_not_in_a_suite_and_is_reported_as_partial()
     {

@@ -351,6 +351,14 @@ public sealed class AdoTestPlanTransferService(AppDbContext db, AdoTestPlanExpor
                 var local = built.Plan.Suites.First(x => x.Id == item.LocalSuiteId);
                 int? parent = local.ParentId is null || built.Plan.Suites.All(x => x.Id != local.ParentId) ? d.SuiteId : remoteSuite.TryGetValue(local.ParentId, out var p) ? p : null;
                 if (parent is null) { suiteResults.Add(new(item.LocalSuiteId, item.Path, AdoCreateOutcome.Failed, null, "Den overordnede testgruppen ble ikke opprettet.")); continue; }
+                // G10 (verification 2026-12-01): the suite the plan matched (by the readable OR the earlier raw file name) is used as it is. Creating by
+                // the readable name would not find a raw-named suite, and a second suite would be created beside it.
+                if (item.Exists && item.RemoteSuiteId is { } existingId)
+                {
+                    remoteSuite[item.LocalSuiteId] = existingId;
+                    suiteResults.Add(new(item.LocalSuiteId, item.Path, AdoCreateOutcome.AlreadyExists, existingId, "Testgruppen finnes allerede i Azure DevOps og brukes. Ingenting ble opprettet."));
+                    continue;
+                }
                 var created = await settings.CreateSuiteAsync(new AdoCreateSuiteRequest(d.ConnectionId, d.Project, d.PlanId, parent.Value, PlanStructure.SuiteDisplayName(local.Name), Confirmed: true), actor, ct);
                 if (created.Suite is { } suite) remoteSuite[item.LocalSuiteId] = suite.Id;
                 suiteResults.Add(new(item.LocalSuiteId, item.Path, created.Outcome, created.Suite?.Id, created.Message));
