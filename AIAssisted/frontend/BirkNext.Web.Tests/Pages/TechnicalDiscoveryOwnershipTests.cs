@@ -6,6 +6,7 @@ using BirkNext.Web.Services;
 using Bunit;
 using FluentAssertions;
 using P = BirkNext.Web.Services.TestPlanSuggestionsPresentation;
+using AreaEvidence = BirkNext.Web.Services.AreaEvidence;
 
 namespace BirkNext.Web.Tests.Pages;
 
