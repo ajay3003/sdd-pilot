@@ -31,7 +31,7 @@
         case "assess":
             @if (Area.Applicability is { } a)
             {
-                <p data-testid="tt-applicability">@a.Reason</p>
+                <p data-testid="tt-applicability" title="@a.Reason">@T.EvidenceExplanation(Area)</p>
             }
             @* 2026-12-01: what scenario discovery found for this area, each figure opening exactly those scenarios (the same classification as
                Teknisk testoversikt). Page checks belong to Frontend & UI; they are never Manual Testing work. *@

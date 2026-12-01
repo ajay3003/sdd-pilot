@@ -29,8 +29,8 @@
     }
     else if (_unknown)
     {
-        <p class="mt-muted" data-testid="tts-unknown">There is no stage "@StageSlug" in Technical Testing. Open <a href="@T.AssessRoute">Discover &amp; assess</a>,
-            <a href="@T.ConfigureRoute">Configure &amp; prepare</a> or <a href="@T.VerifyRoute">Verify &amp; investigate</a>.</p>
+        <p class="mt-muted" data-testid="tts-unknown">Teknisk testing har ikke steget «@StageSlug». Åpne <a href="@T.AssessRoute">Finn og analyser</a>,
+            <a href="@T.ConfigureRoute">Planlegg og klargjør</a> eller <a href="@T.VerifyRoute">Verifiser og undersøk</a>.</p>
     }
     else if (_ws.Facts.ProjectKey is null)
     {
@@ -41,7 +41,7 @@
         var facts = _ws.Facts;
         @if (facts.Error is { } error)
         {
-            <p class="mt-alert" role="alert" data-testid="tt-error">@error <button type="button" class="btn btn-secondary btn-sm" @onclick="LoadAsync" data-testid="tt-retry">Try again</button></p>
+            <p class="mt-alert" role="alert" data-testid="tt-error">@error <button type="button" class="btn btn-secondary btn-sm" @onclick="LoadAsync" data-testid="tt-retry">Prøv igjen</button></p>
         }
         @* 2026-12-01: an informational environment notice is one short line; only a warning keeps the box. *@
         @if (facts.EnvironmentNotice is { } envNotice) { <p class="@(facts.EnvironmentNoticeIsWarning ? "mt-note mt-note-warn" : "mt-muted msb-small tt-env-line")" role="status" data-testid="tt-environment-notice" data-warning="@(facts.EnvironmentNoticeIsWarning ? "true" : "false")">@envNotice <a href="admin/system-settings?section=target-environments">Target Environments</a></p> }
@@ -63,6 +63,8 @@
         {
             <p class="mt-muted" data-testid="tt-none">Ingen tekniske områder gjelder prosjektets grunnlag. <a href="@($"{T.AssessRoute}")">Finn og analyser</a> viser hva som ble funnet og hva som mangler.</p>
         }
+        @* 2026-12-01: the stage's own figures (Teknisk testoversikt's group for this stage, same scope picker and numbers). *@
+        @if (_area is null) { <BirkNext.Web.Components.TechnicalDashboard ProjectKey="@facts.ProjectKey" Stage="@_stage.Id" /> }
         @if (_stage.Id == "assess" && WorkFilter is { } work)
         {
             @* A Teknisk testoversikt figure opened here (?work=…): exactly its candidates first, the areas below. *@
@@ -74,6 +76,11 @@
                 <BirkNext.Web.Components.TechnicalAreaCard Area="area" Stage="@_stage.Id" TargetName="@facts.TargetName" TestDataAssets="_ws.TestDataAssets" />
             }
         </div>
+        @if (_area is null && _stage.Id != "assess" && facts.Areas.Where(a => !shown.Contains(a)).ToList() is { Count: > 0 } hidden)
+        {
+            <p class="mt-muted msb-small" data-testid="tt-hidden-areas">Ikke vist fordi de ikke gjelder prosjektets grunnlag: @string.Join(", ", hidden.Select(a => $"{T.Title(a.Area)} ({T.EvidenceLabel(T.Evidence(a)).ToLowerInvariant()})")).
+                <a href="@T.AssessRoute">Se hvorfor i Finn og analyser</a>.</p>
+        }
         @* 2026-12-01: the separate «Technical candidates from scenario discovery» list is gone — its figures are on the area cards («Funnet i
            kilden»), each opening exactly its scenarios here (before, each line opened a specialist module's home that does not list them). *@
         @if (_stage.Id == "configure")
@@ -82,7 +89,7 @@
         }
         else if (_stage.Id == "verify")
         {
-            <p class="mt-muted mt-boundary">Runs are started in each module, which checks its own authorization and target first. Results keep the environment, time and identity they were recorded with; a result recorded for another environment or an older source is never shown as current.</p>
+            <p class="mt-muted mt-boundary">Kjøringer startes i hver modul, som først kontrollerer egen tilgang og eget testmål. Resultatene beholder miljøet, tiden og identiteten de ble registrert med; et resultat fra et annet miljø eller en eldre kilde vises aldri som gjeldende.</p>
         }
     }
 </div>

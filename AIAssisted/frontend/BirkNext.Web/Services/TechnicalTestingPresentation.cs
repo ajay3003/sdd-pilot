@@ -201,6 +201,21 @@ public static class TechnicalTestingPresentation
         _ => "Ikke lest",
     };
 
+    /// <summary>2026-12-01: one Norwegian sentence per evidence state, in words a tester reads (the shared evaluator's reason is English and
+    /// technical; it stays available as the tooltip).</summary>
+    public static string EvidenceExplanation(AreaFacts f) => Evidence(f) switch
+    {
+        AreaEvidence.Applies when f.FoundTotal > 0 => $"BirkNext fant {f.FoundTotal} tekniske scenarioer i prosjektets kilde for dette området.",
+        AreaEvidence.Applies => "Prosjektets kilde viser teknologi for dette området.",
+        AreaEvidence.PartlyApplies => "Kilden viser området, men ikke alt BirkNext trenger for å vurdere det fullt ut.",
+        AreaEvidence.EnvironmentOnly => "Testmiljøet er satt opp for området, men prosjektets kilde viser det ikke.",
+        AreaEvidence.NotApplicable => "Området gjelder ikke prosjektets kilde.",
+        AreaEvidence.Unsupported => "BirkNext støtter ikke teknologien kilden bruker for dette området.",
+        AreaEvidence.NeedsRefresh => "Kilden må analyseres på nytt før området kan vurderes.",
+        AreaEvidence.NotEnoughEvidence => "Kilden viser ikke nok til å vurdere området ennå.",
+        _ => "Grunnlaget for området kunne ikke leses.",
+    };
+
     public static string ConfigurationLabel(AreaConfiguration c) => c switch
     {
         AreaConfiguration.Configured => "Satt opp",
