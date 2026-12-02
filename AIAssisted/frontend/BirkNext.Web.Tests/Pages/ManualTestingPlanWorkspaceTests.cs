@@ -41,7 +41,9 @@ public sealed partial class ManualTestingPlanTests
         Setup(Plan(Case("m9", "Exploratory check", kind: ScenarioSourceKind.Manual)));
         var cut = Open();
 
-        cut.Find("[data-testid=mtp-breadcrumb]").TextContent.Should().Contain("Uten brukerhistorie");
+        // 2026-12-02 (scenario-first): no «Uten brukerhistorie» label — a case written by hand has no scenario, so no area either.
+        cut.Find("[data-testid=mtp-breadcrumb]").TextContent.Should().NotContain("Uten brukerhistorie");
+        cut.FindAll("[data-testid=mtp-breadcrumb-story]").Should().BeEmpty();
         cut.FindAll("[data-testid=mtp-show-in-discover]").Should().BeEmpty();
     }
 

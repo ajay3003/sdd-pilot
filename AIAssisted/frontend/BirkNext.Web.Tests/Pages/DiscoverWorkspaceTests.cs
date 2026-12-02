@@ -87,10 +87,10 @@ public sealed class DiscoverWorkspaceTests : BunitContext
         var cut = Open();
 
         var stories = cut.FindAll("[data-testid=mtd-story]");
-        stories.Select(s => s.GetAttribute("data-story")).Should().Equal("", Us1.Key, Us2.Key, W.NoStory);
+        stories.Select(s => s.GetAttribute("data-story")).Should().Equal("", Us1.Key, Us2.Key, W.AreaGroupKey("Rapporter"));
         stories[0].TextContent.Should().Contain("Alle scenarioer");
         stories[1].TextContent.Should().Contain("US1").And.Contain("P1").And.Contain("11 scenarioer").And.Contain("1 med testtilfeller");
-        stories[3].TextContent.Should().Contain("Uten brukerhistorie");
+        stories[3].TextContent.Should().Contain("Rapporter", "the journey without a user story is in its functional area (2026-12-02)").And.NotContain("Uten brukerhistorie");
         Ids(cut).Should().HaveCount(4, "all scenarios are listed until a story is chosen");
 
         stories[1].Click();

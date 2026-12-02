@@ -238,7 +238,16 @@ public static partial class ScenarioBrowserPresentation
     public sealed record Filter(string Query = "", string? Area = null, string? Type = null, string? Status = null, string? Story = null, string? Requirement = null, bool Technical = false, bool All = false,
         ScenarioWorkQueue? Queue = null, string? Priority = null, ExecutionApproach? Approach = null, bool OnlyTechnical = false, string? Tech = null,
         string[]? Identities = null, string? Selection = null, string? ScenarioType = null, string? ImplementationStatus = null, string? TestLevel = null,
-        string? PlanStatus = null, Guid? Plan = null, string? System = null);
+        string? PlanStatus = null, Guid? Plan = null, string? System = null, bool ScreenSuggestions = false);
+
+    /// <summary>
+    /// 2026-12-02 (user report: «Barnespesifikke roller: «Aktiver»», «Bekreft», «Opprett», «Deaktiver» in the default scenario list): a suggestion read
+    /// from the UI source that states NO expected result — in practice a button with a click handler («page: "label"», what it does unknown, the
+    /// suggestion engine's own confidence «Low») — is an unconfirmed candidate, not a scenario. Hidden from the default view (said with its count),
+    /// shown with «Vis forslag fra skjermbilder». A UI scenario WITH an expected result (a search, a validation, a required field) is a scenario.
+    /// </summary>
+    public static bool IsScreenSuggestion(DiscoveredScenario c) =>
+        c.CapabilityId == ScenarioOwnership.UiSource && string.IsNullOrWhiteSpace(c.ExpectedBehaviour);
 
     // ── Saved test plan membership (2026-11-26) ──
     // From the server's stored plans (ScenarioCaseCoverage.Memberships), never from a selection, a prepared-case count or a developer test.
@@ -335,7 +344,11 @@ public static partial class ScenarioBrowserPresentation
     public static bool HasFilters(Filter f) => f.Query.Length > 0 || f.Area is not null || AdvancedFilterCount(f) > 0 || f.Identities is not null;
 
     /// <summary>«Nullstill filtre»: search and filters cleared; the work queue and the technical-content preference stay as chosen.</summary>
-    public static Filter ResetFilters(Filter f) => new(Technical: f.Technical, All: f.All, Queue: f.Queue, OnlyTechnical: f.OnlyTechnical);
+    public static Filter ResetFilters(Filter f) => new(Technical: f.Technical, All: f.All, Queue: f.Queue, OnlyTechnical: f.OnlyTechnical, ScreenSuggestions: f.ScreenSuggestions);
+
+    /// <summary>How many screen suggestions the current filter would show if «Vis forslag fra skjermbilder» were on (0 when it is on).</summary>
+    public static int HiddenScreenSuggestions(IReadOnlyList<Item> items, Filter f) =>
+        f.ScreenSuggestions || f.Identities is not null ? 0 : Apply(items, f with { ScreenSuggestions = true }).Shown.Count(i => IsScreenSuggestion(i.Candidate));
 
     /// <summary>One short sentence per work queue (the rules are under «Hva betyr dette?»).</summary>
     public static string QueueHint(ScenarioWorkQueue? queue) => queue switch
@@ -357,12 +370,16 @@ public static partial class ScenarioBrowserPresentation
         bool Match(Item i) =>
             (f.All || f.Technical || i.Relevance != Relevance.Technical)
             && (!f.OnlyTechnical || i.Relevance != Relevance.Manual)
+            // A hand-over of exact identities (a drill-down) shows them whatever they are; otherwise screen suggestions only when asked for.
+            && (f.ScreenSuggestions || f.Identities is not null || !IsScreenSuggestion(i.Candidate))
             && (f.Area is null || i.Area == f.Area)
             // PD-1: a flow the chosen system takes part in (as its guide or test pack names it); a scenario of no flow never matches.
             && (f.System is null || i.Candidate.ParticipatingSystems?.Contains(f.System, StringComparer.Ordinal) == true)
             && (f.Type is null || i.TypeLabel == f.Type)
             && (f.Status is null || i.Status.Key == f.Status)
-            && (f.Story is null || (f.Story == ScenarioWorkspacePresentation.NoStory ? i.Candidate.Story is null : i.Candidate.Story?.Key == f.Story))
+            && (f.Story is null || (f.Story == ScenarioWorkspacePresentation.NoStory ? i.Candidate.Story is null
+                : ScenarioWorkspacePresentation.AreaOfGroupKey(f.Story) is { } area ? i.Candidate.Story is null && ScenarioWorkspacePresentation.FunctionalAreaOf(i.Candidate) == area
+                : i.Candidate.Story?.Key == f.Story))
             && (f.Identities is null || f.Identities.Contains(i.Candidate.SourceIdentity, StringComparer.Ordinal))
             && (f.ScenarioType is null || i.TypeKey == f.ScenarioType)
             && (f.TestLevel is null || i.Level.Level.ToString() == f.TestLevel)
@@ -441,6 +458,8 @@ public static partial class ScenarioBrowserPresentation
         public int QueueAll { get; init; }
         public int AllShown { get; init; }
         public int AllHiddenTechnical { get; init; }
+        /// <summary>Screen suggestions the filter hides (<see cref="IsScreenSuggestion"/>); 0 when «Vis forslag fra skjermbilder» is on.</summary>
+        public int HiddenScreenSuggestions { get; init; }
         public int ViewManual { get; init; }
         public int ViewTechnical { get; init; }
         public int ViewAll { get; init; }
@@ -452,7 +471,7 @@ public static partial class ScenarioBrowserPresentation
         var (shown, hidden) = Apply(items, f);
         var (queues, queueAll) = QueueCounts(items, f);
         var all = Apply(items, f with { Story = null, Queue = null });
-        var kinds = items.GroupBy(i => i.Candidate.Story?.Key ?? ScenarioWorkspacePresentation.NoStory, StringComparer.Ordinal)
+        var kinds = items.GroupBy(i => i.Candidate.Story?.Key ?? ScenarioWorkspacePresentation.AreaGroupKey(ScenarioWorkspacePresentation.FunctionalAreaOf(i.Candidate)), StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => (Manual: g.Count(i => i.Relevance == Relevance.Manual), Technical: g.Count(i => i.Relevance == Relevance.Technical), Both: g.Count(i => i.Relevance == Relevance.Both)), StringComparer.Ordinal);
         var stories = ScenarioWorkspacePresentation.Stories(items, f).ToDictionary(e => e.Key, e =>
         {
@@ -462,7 +481,7 @@ public static partial class ScenarioBrowserPresentation
         return new Counts
         {
             Population = items.Count, Shown = shown.Count, HiddenTechnical = hidden, Queues = queues, QueueAll = queueAll,
-            AllShown = all.Shown.Count, AllHiddenTechnical = all.HiddenTechnical,
+            AllShown = all.Shown.Count, AllHiddenTechnical = all.HiddenTechnical, HiddenScreenSuggestions = HiddenScreenSuggestions(items, f),
             ViewManual = items.Count(i => i.Relevance != Relevance.Technical), ViewTechnical = items.Count(i => i.Relevance != Relevance.Manual), ViewAll = items.Count,
             Stories = stories,
         };

@@ -44,7 +44,10 @@ public sealed class ScenarioWorkspacePresentationTests
     {
         var stories = W.Stories(Items(Graded, Valid, Above, Contract), new S.Filter(All: true));
 
-        stories.Select(s => s.Label).Should().Equal("US1", "US2", "Uten brukerhistorie");
+        // 2026-12-02 (scenario-first): a scenario without a user story is in its functional area's group, not in «Uten brukerhistorie».
+        stories.Select(s => s.Label).Should().Equal("US1", "US2", "Rapporter");
+        stories[2].Key.Should().Be(W.AreaGroupKey("Rapporter"));
+        stories[2].Title.Should().Be("Funksjonsområde");
         var us1 = stories[0];
         (us1.Declared, us1.Discovered, us1.WithCases, us1.Priority).Should().Be((11, 2, 1, "P1"));
         W.ScenarioCountText(us1).Should().Be("11 akseptansescenarioer i spesifikasjonen · 2 funnet ved oppdagelsen");
@@ -67,7 +70,7 @@ public sealed class ScenarioWorkspacePresentationTests
 
         var (shown, hidden) = W.RailStories(stories, showTechnical: false, current: null);
         shown.Should().NotContain(s => s.Technical);
-        shown.Should().NotContain(s => s.Key == W.NoStory, "the API contract scenario is technical, so the no-story group is empty for manual testing");
+        shown.Should().NotContain(s => s.Story == null, "the API contract scenario is technical, so its area group is not shown for manual testing");
         hidden.Should().Be(1);
         W.RailStories(stories, showTechnical: true, current: null).Shown.Should().HaveCount(stories.Count);
         W.RailStories(stories, showTechnical: false, current: tech.Key).Shown.Should().Contain(s => s.Story == tech, "an open story never disappears from under the tester");

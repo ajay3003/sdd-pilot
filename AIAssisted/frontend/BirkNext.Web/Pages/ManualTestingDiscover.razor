@@ -370,9 +370,13 @@
                             }
                         </section>
                     }
+                    else if (W.AreaOfGroupKey(_filter.Story) is { } storyArea)
+                    {
+                        <p class="mtw-story-card" data-testid="mtd-story-head" data-area="@storyArea"><strong>@storyArea</strong> <span class="mt-muted">· funksjonsområde. Scenarioene her har ingen brukerhistorie i kilden; de forberedes og testes på samme måte, og kan kobles til krav.</span></p>
+                    }
                     else if (_filter.Story == W.NoStory)
                     {
-                        <p class="mtw-story-card mt-muted" data-testid="mtd-story-head">Scenarioer uten brukerhistorie: funnet i kontrakter, kildekode, krav og integrasjonsflyter. De kan fortsatt kobles til krav og få testtilfeller.</p>
+                        <p class="mtw-story-card mt-muted" data-testid="mtd-story-head">Scenarioer uten brukerhistorie, fra alle funksjonsområder. De forberedes og testes på samme måte, og kan kobles til krav.</p>
                     }
 
                     @* 3a. Drill-down (2026-11-25): groups → user stories → acceptance criteria. Cards, few words; search and «Alle scenarioer» always one click away. *@
@@ -612,6 +616,13 @@
                                 <button type="button" class="msb-link" @onclick="() => Set(S.ResetFilters(_filter) with { Story = _filter.Story })" data-testid="mtd-reset-filters">Nullstill filtre</button>
                             }
                             <span class="msb-visible mt-muted" data-testid="mtd-visible" aria-live="polite">Viser @Full(c => c.Shown, shown.Count) av @Full(c => c.Population, _items.Count) forslag@(Full(c => c.HiddenTechnical, hidden) is var hiddenAll && hiddenAll > 0 ? $" · {hiddenAll} tekniske skjult" : "")</span>
+                            @* 2026-12-02: suggestions from screens (a button with an unknown effect) are not scenarios until someone says what should happen. *@
+                            @if (Full(c => c.HiddenScreenSuggestions, S.HiddenScreenSuggestions(_items, _filter)) is var hiddenScreens && (hiddenScreens > 0 || _filter.ScreenSuggestions))
+                            {
+                                <button type="button" class="msb-link msb-small" aria-pressed="@(_filter.ScreenSuggestions ? "true" : "false")" data-testid="mtd-screen-toggle" data-hidden="@hiddenScreens"
+                                        title="Knapper og handlinger funnet i skjermbildene der kilden ikke sier hva som skal skje. De blir scenarioer når noen beskriver forventet resultat."
+                                        @onclick="() => Set(_filter with { ScreenSuggestions = !_filter.ScreenSuggestions })">@(_filter.ScreenSuggestions ? "Skjul forslag fra skjermbilder" : $"Vis forslag fra skjermbilder ({hiddenScreens})")</button>
+                            }
                             @if (hidden > 0)
                             {
                                 <button type="button" class="msb-link" @onclick="() => Set(new S.Filter(All: true))" data-testid="mtd-show-all">Vis alle</button>
@@ -1904,7 +1915,7 @@
     {
         if (!Enum.TryParse<G.Mode>(value, out var mode)) return;
         _groupMode = mode; _groupModeChosen = true; _drillGroup = null;
-        if (mode == G.Mode.None && _filter.Story is not null && _filter.Story != W.NoStory) SelectStory(null);
+        if (mode == G.Mode.None && _filter.Story is not null && _filter.Story != W.NoStory && W.AreaOfGroupKey(_filter.Story) is null) SelectStory(null);
         // V12 one grouping state: «Ingen gruppering» in the rail is «Ingen gruppering» in the list, and grouping the stories again groups the
         // list by user story.
         var list = (mode, _gPrimary) switch

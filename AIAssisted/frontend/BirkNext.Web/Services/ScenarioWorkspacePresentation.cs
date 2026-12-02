@@ -18,8 +18,19 @@ namespace BirkNext.Web.Services;
 /// </summary>
 public static partial class ScenarioWorkspacePresentation
 {
-    /// <summary>The <see cref="S.Filter.Story"/> value of the group «Uten brukerhistorie».</summary>
+    /// <summary>The <see cref="S.Filter.Story"/> value of EVERY scenario without a user story (a saved filter of before 2026-12-02 still works).</summary>
     public const string NoStory = "(none)";
+
+    /// <summary>2026-12-02 (scenario-first): the story-filter value of the scenarios without a user story in ONE functional area.</summary>
+    public static string AreaGroupKey(string area) => $"{NoStory}|{area}";
+
+    /// <summary>The area of an area group key («(none)|Barnespesifikke roller» → «Barnespesifikke roller»); null for any other key.</summary>
+    public static string? AreaOfGroupKey(string? key) => key is not null && key.StartsWith(NoStory + "|", StringComparison.Ordinal) ? key[(NoStory.Length + 1)..] : null;
+
+    /// <summary>The functional area of a scenario without a user story: the module its source lies in, else the area its source names, else
+    /// its source category. Read from the source — never invented.</summary>
+    public static string FunctionalAreaOf(DiscoveredScenario c) =>
+        ScenarioSearchFilter.ModuleOf(c) is { Length: > 0 } module ? module : string.IsNullOrWhiteSpace(c.Area) ? c.SourceCategory : c.Area!;
 
     // ── User stories ─────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -74,10 +85,12 @@ public static partial class ScenarioWorkspacePresentation
                     ManualTestingRelevance.StoryReason(s) is not null || g.All(i => i.Relevance == S.Relevance.Technical));
             })
             .OrderBy(e => e.Story!.SpecificationPath ?? "", StringComparer.OrdinalIgnoreCase).ThenBy(e => e.Story!.Ordinal).ToList();
-        var loose = items.Where(i => i.Candidate.Story is null).ToList();
-        if (loose.Count > 0)
-            result.Add(new StoryEntry(NoStory, null, "Uten brukerhistorie", "Fra kontrakter, kildekode, krav og flyter", null, null, loose.Count,
-                loose.Count(i => visible.Contains(i.Id)), loose.Count(i => i.Prepared is { Cases: > 0 }), null));
+        // 2026-12-02 (scenario-first): a scenario without a user story is a scenario of its functional area — one group per area (module, else the
+        // area its source names), after the stories, instead of one «Uten brukerhistorie» group holding every one of them.
+        foreach (var area in items.Where(i => i.Candidate.Story is null).GroupBy(i => FunctionalAreaOf(i.Candidate), StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.CurrentCulture))
+            result.Add(new StoryEntry(AreaGroupKey(area.Key), null, area.Key, "Funksjonsområde", null, null, area.Count(),
+                area.Count(i => visible.Contains(i.Id)), area.Count(i => i.Prepared is { Cases: > 0 }), null,
+                area.All(i => i.Relevance == S.Relevance.Technical)));
         return result;
     }
 

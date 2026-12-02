@@ -540,7 +540,7 @@
                             }
                             <nav class="mtw-crumbs" aria-label="Plassering" data-testid="mtp-breadcrumb">
                                 @if (current.Generated.Story is { } crumbStory) { <span data-testid="mtp-breadcrumb-story">@ScenarioWorkspacePresentation.StoryLabel(crumbStory)</span><span aria-hidden="true"> › </span> }
-                                else { <span class="mt-muted">Uten brukerhistorie</span><span aria-hidden="true"> › </span> }
+                                else if (AreaOf(current) is { } crumbArea) { <span data-testid="mtp-breadcrumb-area" title="Funksjonsområde">@crumbArea</span><span aria-hidden="true"> › </span> }
                                 @if (crumbScenario is not null && !ReferenceEquals(crumbScenario, current)) { <span data-testid="mtp-breadcrumb-scenario">Scenario «@crumbScenario.EffectiveTitle»</span><span aria-hidden="true"> › </span> }
                                 <span>Testtilfelle</span>
                                 @if (DiscoverScenarioId(current) is { } discoverId)
@@ -1710,6 +1710,7 @@
                         <li class="mtp-scenario @(holdsSelected ? "has-selected" : null)" data-testid="mtp-scenario" data-key="@row.Key" data-cases="@row.Cases.Count">
                             <div class="mtp-scenario-head">
                                 @if (row.StoryId is { } sid) { <span class="mtp-story" title="@row.StoryTitle" data-testid="mtp-row-story">@sid</span> }
+                                else if (row.Cases.FirstOrDefault() is { } areaCase && AreaOf(areaCase) is { } rowArea) { <span class="mtp-area" title="Funksjonsområde" data-testid="mtp-row-area">@rowArea</span> }
                                 @* The acceptance scenario next to the story (2026-11-25): the saved source identity the detail heading uses, never a list position.
                                    Static text: «Vis scenarioet i Finn og forstå» in the detail opens the scenario. *@
                                 @if (row.Ac is { } ac) { <span class="mtp-ac" title="@($"Akseptansescenario {ac}{(row.StoryId is { } acStory ? $" i {acStory}" : "")}")" data-testid="mtp-row-ac">@ac</span> }
@@ -2550,6 +2551,11 @@
         var story = c.Story is { } st ? $"{st.StoryId} {st.Title}".Trim() : null;
         return string.Join(" · ", new[] { area, story }.Where(x => !string.IsNullOrWhiteSpace(x)));
     }
+
+    /// <summary>2026-12-02 (scenario-first): the functional area of the case's scenario — the module its source lies in, else the area its source
+    /// names — from the scenario itself (a case stores no area). Null when the scenario is not in the current scenarios.</summary>
+    private string? AreaOf(TestCaseDraft c) =>
+        DiscoverScenarioId(c) is { } id && _ws?.Discovery?.Candidates.FirstOrDefault(x => x.CandidateId == id) is { } s ? ScenarioWorkspacePresentation.FunctionalAreaOf(s) : null;
 
     private static bool InPlan(TestPlanDraft plan, string candidateId) =>
         plan.Cases.Any(c => c.Source.ScenarioId == candidateId) || (plan.PlannedScenarios ?? []).Any(p => p.ScenarioId == candidateId);

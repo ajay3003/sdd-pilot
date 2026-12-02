@@ -1693,3 +1693,9 @@ td .mtp-preview-og { display: block; margin-top: .15rem; }
 .mt-plan-tree-caret { width: .8rem; display: inline-block; }
 .mt-plan-tree-group > .msb-tag { margin-left: .4rem; }
 @media (max-width: 760px) { .mt-plan-tree { padding: .4rem .5rem; } .mt-plan-tree-group { margin-left: calc(var(--mt-tree-depth, 0) * .6rem); } }
+
+/* ── Scenario-first (2026-12-02): the functional area of a scenario without a user story ── */
+.mtp-area { display: inline-block; margin-right: .35rem; padding: 0 .35rem; border-radius: 4px; font-size: .78rem; background: var(--msb-surface-2, #eef2f6); color: var(--msb-muted, #57606a); }
+.mtp-handover-list { list-style: none; margin: .4rem 0; padding: 0; display: grid; gap: .35rem; }
+.mtp-handover-list li { display: flex; flex-wrap: wrap; gap: .25rem .6rem; align-items: baseline; }
+.mtp-handover-actions { display: flex; flex-wrap: wrap; gap: .5rem .75rem; align-items: center; margin: .5rem 0; }
