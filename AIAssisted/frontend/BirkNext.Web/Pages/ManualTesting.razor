@@ -1132,7 +1132,7 @@
                     @* 2026-12-02: «Testtilfeller» says what the prepared cases are ready for, from the stored cases of the active plans only. *@
                     var executed = slice.Cases.Count(c => c.Execution is ScenarioExecutionStatus.Passed or ScenarioExecutionStatus.Failed or ScenarioExecutionStatus.Blocked);
                     <a class="mto-kpi is-core" href="@M.PlanRoute" data-testid="mto-kpi" data-widget="metric.testCases"><span class="mto-kpi-k"><span class="mto-kpi-icon is-cases" aria-hidden="true"></span>Testtilfeller</span><span class="mto-kpi-v">@fig.Cases.ToString("N0", Nb)</span>
-                        <span class="mto-kpi-e" data-testid="mto-cases-parts"><span data-testid="mto-cases-ready" data-value="@fig.Ready">@fig.Ready.ToString("N0", Nb) klare til kjøring</span><span aria-hidden="true"> · </span><span data-testid="mto-cases-clarify" data-value="@fig.NeedsClarification">@fig.NeedsClarification.ToString("N0", Nb) trenger avklaring</span><span aria-hidden="true"> · </span><span data-testid="mto-cases-executed" data-value="@executed">@executed.ToString("N0", Nb) kjørt</span></span>
+                        <span class="mto-kpi-e" data-testid="mto-cases-parts"><span data-testid="mto-cases-ready" data-value="@fig.Ready">@fig.Ready.ToString("N0", Nb) klare til kjøring</span><span aria-hidden="true"> · </span><span data-testid="mto-cases-clarify" data-value="@fig.NeedsClarification">@fig.NeedsClarification.ToString("N0", Nb) venter på svar</span><span aria-hidden="true"> · </span><span data-testid="mto-cases-executed" data-value="@executed">@executed.ToString("N0", Nb) kjørt</span></span>
                         @if (explain) { <span class="mto-kpi-e">Forberedte testtilfeller i aktive testplaner. «Kjørt» er siste registrerte resultat.</span> }</a>
                 }
                 break;
@@ -1678,7 +1678,7 @@
 
     private string DiscoverStatus(ManualTestingPresentation.Facts facts) =>
         facts.SpecificationChoice is not null ? "Velg modul og spesifikasjon"
-        : _ws?.Discovery is { } d ? $"{d.TotalCandidates} forslag · {d.TotalNeedsClarification} trenger avklaring"
+        : _ws?.Discovery is { } d ? $"{d.TotalCandidates} forslag · {d.TotalNeedsClarification} mangler grunnlag"
         : "Ingen scenarioer funnet ennå";
 
     private static string StatusSummary(int cases, int approved, int notReady) =>

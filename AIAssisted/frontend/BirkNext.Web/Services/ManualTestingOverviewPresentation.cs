@@ -259,7 +259,7 @@ public static class ManualTestingOverviewPresentation
         return [.. new[]
         {
             ("hindrance", "Hindring registrert", c.Count(x => x.Hindrance), DeliveryDashboardTone.Blocker),
-            ("clarify", "Trenger avklaring", c.Count(x => x.Review == TestCaseReviewState.NeedsClarification), DeliveryDashboardTone.Review),
+            ("clarify", "Venter på svar", c.Count(x => x.Review == TestCaseReviewState.NeedsClarification), DeliveryDashboardTone.Review),
             ("expected", "Forventet resultat må avklares", c.Count(x => x.MissingExpected), DeliveryDashboardTone.Review),
             ("steps", "Mangler teststeg", c.Count(x => x.MissingSteps), DeliveryDashboardTone.Review),
             ("data", "Uten koblet testdata", c.Count(x => x.NoTestData), DeliveryDashboardTone.Neutral),
@@ -480,7 +480,7 @@ public static class ManualTestingOverviewPresentation
             ("basis", "requirements") => Scenarios("Krav uten akseptansescenario", d => d.Scenario.RequirementOnly),
             ("basis", "uncovered") => EligibleDrill("Akseptansescenarioer og dokumenterte tester uten testtilfelle", d => !d.Covered),
             ("chart.blockers", "hindrance") => Cases("Testtilfeller med registrert hindring", x => x.Hindrance),
-            ("chart.blockers", "clarify") => Cases("Testtilfeller som trenger avklaring", x => x.Review == TestCaseReviewState.NeedsClarification),
+            ("chart.blockers", "clarify") => Cases("Testtilfeller som venter på svar", x => x.Review == TestCaseReviewState.NeedsClarification),
             ("chart.blockers", "expected") => Cases("Testtilfeller der forventet resultat må avklares", x => x.MissingExpected),
             ("chart.blockers", "steps") => Cases("Testtilfeller uten teststeg", x => x.MissingSteps),
             ("chart.blockers", "data") => Cases("Testtilfeller uten koblet testdata", x => x.NoTestData),

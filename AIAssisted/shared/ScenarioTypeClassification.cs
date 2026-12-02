@@ -87,7 +87,7 @@ public static partial class ScenarioTypeClassifier
     public static string BasisLabel(ScenarioTypeBasis b) => b switch
     {
         ScenarioTypeBasis.Reviewed => "Bekreftet av gjennomgang",
-        ScenarioTypeBasis.Unresolved => "Trenger avklaring",
+        ScenarioTypeBasis.Unresolved => "Type ikke avklart",
         _ => "Foreslått fra kildegrunnlag",
     };
 

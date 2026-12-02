@@ -820,7 +820,7 @@ public sealed class TestPlanSuggestionsPageTests : BunitContext
         panel.QuerySelectorAll("[data-testid=tps-impact-case]").Select(e => e.GetAttribute("data-kinds")).Should().Equal("ExpectedResultChanged", "ScenarioRemoved");
 
         cut.WaitForAssertion(() => cut.Find("[data-testid=tps-case-tsc-borrow]").ClassList.Should().Contain("is-open"));
-        cut.Find("[data-testid=tps-case-tsc-borrow] [data-testid=tps-case-conflict]").TextContent.Should().Contain("Trenger avklaring");
+        cut.Find("[data-testid=tps-case-tsc-borrow] [data-testid=tps-case-conflict]").TextContent.Should().Contain("Venter på svar");
         cut.Find("[data-testid=tps-conflict-tsc-borrow]").TextContent.Should().Contain("Refused (503)").And.Contain("The loan is registered (200)").And.Contain("guide:g/x");
         cut.Find("[data-testid=tps-conflict-resolve-tsc-borrow]").Click();
         cut.Find("[data-testid=tps-conflict-save]").HasAttribute("disabled").Should().BeTrue("a rationale is required");

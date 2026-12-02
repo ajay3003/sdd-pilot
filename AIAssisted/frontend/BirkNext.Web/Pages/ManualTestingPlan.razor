@@ -1055,7 +1055,7 @@
                                     }
                                     @if (current.Review != TestCaseReviewState.NeedsClarification)
                                     {
-                                        <button type="button" class="btn btn-outline-secondary" disabled="@(Dirty || _busy)" @onclick="() => ReviewAsync(TestCaseReviewState.NeedsClarification)" data-testid="mtp-clarify">Trenger avklaring</button>
+                                        <button type="button" class="btn btn-outline-secondary" disabled="@(Dirty || _busy)" @onclick="() => ReviewAsync(TestCaseReviewState.NeedsClarification)" data-testid="mtp-clarify">Venter på svar</button>
                                     }
                                     @if (current.Review != TestCaseReviewState.Accepted)
                                     {

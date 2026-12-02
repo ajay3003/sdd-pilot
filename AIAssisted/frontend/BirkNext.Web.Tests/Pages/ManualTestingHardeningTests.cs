@@ -112,7 +112,7 @@ public sealed class ManualTestingHardeningTests : BunitContext
 
         var row = cut.Find("[data-testid=mt-plan]");
         row.TextContent.Should().Contain("Regresjon M2LB");
-        cut.Find("[data-testid=mt-plan-facts]").TextContent.Should().Contain("M2LB").And.Contain("3 scenarioer").And.Contain("5 testtilfeller").And.Contain("2 godkjent").And.Contain("1 trenger avklaring");
+        cut.Find("[data-testid=mt-plan-facts]").TextContent.Should().Contain("M2LB").And.Contain("3 scenarioer").And.Contain("5 testtilfeller").And.Contain("2 godkjent").And.Contain("1 venter på svar");
         cut.Find("[data-testid=mt-plan-source]").TextContent.Should().Be("Må gjennomgås");
         cut.Find("[data-testid=mt-plan-open]").GetAttribute("href").Should().Be($"manual-testing/plan?draft={A}");
         cut.Markup.Should().NotContain("Verifisering m2lb-language", "archived plans are not in the active list");

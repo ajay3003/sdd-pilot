@@ -62,7 +62,7 @@ public sealed class ScenarioWorkQueuePageTests : BunitContext
             W(First, [Q.Recommended], 1, ["Mangler testtilfelle", "Forventet resultat dokumentert i spesifikasjonen", "Høy prioritet (P1)"], exec: ["Trenger testdata: Elev"]),
             W(Auth, [Q.Recommended], 3, ["Mangler testtilfelle"]),
             W(Smoke, [Q.Recommended], 4, ["Mangler testtilfelle"]),
-            W(Unclear, [Q.NeedsClarification], reasons: ["Trenger avklaring før klargjøring"], clarify: ["Forventet resultat mangler i kilden", "1 åpent spørsmål"]),
+            W(Unclear, [Q.NeedsClarification], reasons: ["Mangler grunnlag for et testtilfelle"], clarify: ["Forventet resultat mangler i kilden", "1 åpent spørsmål"]),
             W(Done, [Q.Prepared], reasons: ["Har 2 testtilfeller"], coverage: new ScenarioCaseCoverage { Draft = 1, Approved = 1, Archived = 1, Plans = [Guid.NewGuid()] }),
             W(Changed, [Q.SourceChanged, Q.Prepared], reasons: ["Kildegrunnlaget er endret for 1 testtilfelle", "Har 1 testtilfelle"],
                 coverage: new ScenarioCaseCoverage { InProgress = 1, SourceChanged = 1, Plans = [Guid.NewGuid()] }),

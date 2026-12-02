@@ -31,7 +31,7 @@ public static partial class ScenarioWorkQueues
         var list = new List<string>();
         var expectedMissing = c.ExpectedBehaviour is not { Length: > 0 };
         if (expectedMissing) list.Add("Forventet resultat mangler i kilden");
-        // 2026-12-02 (noise on M2LB: 46 items «Trenger avklaring», 31 of them only because of their SOURCE): an expected result stated by a source
+        // 2026-12-02 (noise on M2LB: 46 items needing clarification («Mangler grunnlag» since 2026-12-02), 31 of them only because of their SOURCE): an expected result stated by a source
         // nobody has reviewed yet (a Draft guide, a test pack linked by recognised roles) is a note about that source (SourceNotes), not a question
         // about the scenario — the test case's own approval is where its expected result is confirmed.
         else if (!ExpectedSupported(c) && c.Confidence != CandidateConfidence.CandidateAssociation)
@@ -63,7 +63,11 @@ public static partial class ScenarioWorkQueues
             // execution need (prerequisite, observation) or run evidence in the details — and is not counted again. A guide's follow-up on a
             // scenario with a stated expected result is a note on how to run it, not a question; the step-check note is a source review (SourceNotes).
             if (RestatesGap(c, question) || NotAQuestion(c, question, expectedMissing)) continue;
+            // 2026-12-02: the author's own marker is shown word for word (never translated into BirkNext's label): «NEEDS CLARIFICATION» in a
+            // specification, or an open item of its «Clarifications» section.
             var text = question.StartsWith("Older snapshot: only parameter names are known", StringComparison.Ordinal) ? "Eldre kildeanalyse: bare parameternavn er kjent — analyser kilden på nytt"
+                : question.StartsWith(MarkerQuestion, StringComparison.Ordinal) ? "Spesifikasjonen er merket NEEDS CLARIFICATION" + question[MarkerQuestion.Length..].TrimEnd('.')
+                : question.StartsWith(OpenClarificationQuestion, StringComparison.Ordinal) ? "Åpen avklaring i spesifikasjonen: " + question[OpenClarificationQuestion.Length..]
                 : null;
             if (text is null) other++;
             else if (!list.Contains(text)) list.Add(text);
@@ -72,6 +76,10 @@ public static partial class ScenarioWorkQueues
         if (coverage is { Conflicts: > 0 } k) list.Add(k.Conflicts == 1 ? "Et testtilfelle har en uløst kildekonflikt" : $"{k.Conflicts} testtilfeller har en uløst kildekonflikt");
         return list;
     }
+
+    /// <summary>The discovery's wording for an inline marker and for an open «Clarifications» item (TestScenarioDiscoveryEngine.WithClarifications).</summary>
+    private const string MarkerQuestion = "The specification marks this as NEEDS CLARIFICATION";
+    private const string OpenClarificationQuestion = "Open clarification in the specification: ";
 
     private static bool RestatesGap(DiscoveredScenario c, string question) =>
         c.Gaps.Any(g => question.StartsWith(EvidenceGaps.Label(g.Kind) + ":", StringComparison.Ordinal));
@@ -161,7 +169,7 @@ public static partial class ScenarioWorkQueues
                     ? (s.SourceChanged == 1 ? "Kildegrunnlaget er endret for 1 testtilfelle" : $"Kildegrunnlaget er endret for {s.SourceChanged} testtilfeller")
                     : "Funnet i en eldre kildeversjon enn den gjeldende");
             }
-            if (clarify.Count > 0) { queues.Add(ScenarioWorkQueue.NeedsClarification); reasons.Add("Trenger avklaring før klargjøring"); }
+            if (clarify.Count > 0) { queues.Add(ScenarioWorkQueue.NeedsClarification); reasons.Add("Mangler grunnlag for et testtilfelle"); }
             if (current > 0)
             {
                 queues.Add(ScenarioWorkQueue.Prepared);

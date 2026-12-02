@@ -546,7 +546,7 @@
                                 <span data-testid="mtd-queue-short">@S.QueueHint(_filter.Queue)</span>
                                 @if (_workView.UnmatchedCases > 0) { <span class="mt-muted"> @_workView.UnmatchedCases testtilfelle(r) hører til scenarioer som ikke lenger finnes i kilden — se planene.</span> }
                                 @* 2026-12-02: what is true of a whole SOURCE (a guide nobody has published, a test pack linked only by recognised roles) is said once
-                                   here with how many scenarios it concerns — not as «Trenger avklaring» on every one of them. *@
+                                   here with how many scenarios it concerns — not as «Mangler grunnlag» on every one of them. *@
                                 @foreach (var (note, n) in _workView.Items.SelectMany(i => i.SourceNotes).GroupBy(x => x).Select(g => (g.Key, g.Count())))
                                 {
                                     <p class="mt-muted msb-small" data-testid="mtd-source-note" data-count="@n">@n scenario@(n == 1 ? "" : "er"): @note.</p>
@@ -556,7 +556,7 @@
                                     <ul>
                                         <li><b>Anbefalt å forberede:</b> forventet resultat står i spesifikasjonen eller en kontrakt, ingenting må avklares, kilden er oppdatert og scenarioet har ikke testtilfelle ennå. Sortert etter prioritet i kilden; mangler stegene, skrives de under klargjøring.</li>
                                         <li>Klar for klargjøring betyr ikke klar for kjøring — se «Klar til kjøring?» per scenario.</li>
-                                        <li><b>Trenger avklaring:</b> manglende eller ubekreftet forventet resultat, motstridende kilder eller åpne spørsmål om scenarioet. Det som gjelder hele kilden (en guide som ikke er publisert, en testpakke som ikke er bekreftet for prosjektet) står én gang under køene, ikke på hvert scenario.</li>
+                                        <li><b>Mangler grunnlag:</b> kilden gir ikke nok til å lage et testtilfelle ennå — forventet resultat mangler eller er bare utledet fra koden, kildene er motstridende, eller kilden har åpne spørsmål om scenarioet (også en forfatters [NEEDS CLARIFICATION]-merking, som vises ordrett). Det som gjelder hele kilden (en guide som ikke er publisert, en testpakke som ikke er bekreftet for prosjektet) står én gang under køene, ikke på hvert scenario.</li>
                                         <li>Tallene i fanene gjelder gjeldende utvalg (brukerhistorie, søk, filtre og «Vis teknisk innhold»). Et scenario kan være i flere køer, så tallene summeres ikke. «Forslag totalt» er hele oppdagelsen.</li>
                                     </ul>
                                 </details>
@@ -999,7 +999,7 @@
                         @if (c.Conflicts.Count > 0)
                         {
                             <div class="msb-callout is-bad" data-testid="mtd-detail-conflict">
-                                <strong>Trenger avklaring:</strong> @c.Conflicts[0].Explanation
+                                <strong>Mangler grunnlag:</strong> @c.Conflicts[0].Explanation
                                 <ul>@foreach (var claim in c.Conflicts.SelectMany(k => k.Claims).DistinctBy(x => x.CandidateId)) { <li>@claim.SourceCategory: «@claim.Expected»</li> }</ul>
                             </div>
                         }
@@ -1406,7 +1406,7 @@
         ScenarioWorkQueue.Recommended when _workView is { DiscoveryCurrent: false } => "Ingen anbefalinger: oppdagelsen er gjort på en eldre kildeversjon enn den gjeldende.",
         ScenarioWorkQueue.Recommended when _workView is { CoverageComplete: false } => "Ingen anbefalinger: en lagret plan kunne ikke leses, så det er ukjent hvilke scenarioer som allerede har testtilfeller.",
         ScenarioWorkQueue.Recommended => "Ingen scenarioer er klare for klargjøring med disse filtrene.",
-        ScenarioWorkQueue.NeedsClarification => "Ingen scenarioer trenger avklaring med disse filtrene.",
+        ScenarioWorkQueue.NeedsClarification => "Ingen scenarioer mangler grunnlag med disse filtrene.",
         ScenarioWorkQueue.Prepared => "Ingen scenarioer har testtilfeller ennå med disse filtrene.",
         ScenarioWorkQueue.SourceChanged => "Ingen testtilfeller er laget fra en kilde som har endret seg.",
         _ => "Ingen scenarioer passer filteret.",
@@ -2808,7 +2808,7 @@
     {
         TestCaseReviewState.Accepted => "godkjent",
         TestCaseReviewState.Generated => "utkast",
-        TestCaseReviewState.NeedsClarification => "trenger avklaring",
+        TestCaseReviewState.NeedsClarification => "venter på svar",
         _ => "under arbeid",
     };
 

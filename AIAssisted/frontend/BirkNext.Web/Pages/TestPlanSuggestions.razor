@@ -1350,7 +1350,7 @@
                 <span class="tps-tone tps-tone-@expected.Tone">Expected: @expected.Text</span>
                 @if (PlanSourcePresentation.CaseState(c) is { } srcState) { <span class="tps-tone tps-tone-@srcState.Tone" data-testid="tps-case-source-state" title="@c.SourceStateReason">@srcState.Text</span> }
                 else if (c.SourceChanged) { <span class="tps-tone tps-tone-warn">Changed in the evidence</span> }
-                @if (c.HasUnresolvedConflict) { <span class="tps-tone tps-tone-bad" data-testid="tps-case-conflict">Trenger avklaring: kildekonflikt</span> }
+                @if (c.HasUnresolvedConflict) { <span class="tps-tone tps-tone-bad" data-testid="tps-case-conflict">Venter på svar: kildekonflikt</span> }
             </button>
             @if (open)
             {

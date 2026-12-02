@@ -170,7 +170,7 @@ public sealed partial class ManualTestingPlanTests
         S.Apply(items, new S.Filter(All: true)).Shown.Should().HaveCount(2, "no approach filter hides nothing");
         S.AdvancedFilterCount(new S.Filter(Approach: ExecutionApproach.Manual)).Should().Be(1);
         S.ResetFilters(new S.Filter(Queue: ScenarioWorkQueue.Recommended, Approach: ExecutionApproach.Manual)).Should().Be(new S.Filter(Queue: ScenarioWorkQueue.Recommended), "the queue stays");
-        S.Queues.Select(q => q.Label).Should().Equal("Anbefalt å forberede", "Trenger avklaring", "Allerede forberedt", "Kildegrunnlag endret", "Alle scenarioer");
+        S.Queues.Select(q => q.Label).Should().Equal("Anbefalt å forberede", "Mangler grunnlag", "Allerede forberedt", "Kildegrunnlag endret", "Alle scenarioer");
     }
 
     [Fact]

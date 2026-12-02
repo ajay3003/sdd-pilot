@@ -111,7 +111,7 @@ public sealed class ScenarioTypeClassifierTests
         var none = ScenarioTypeClassifier.Classify(new DiscoveredScenario { CapabilityId = "specification", CanonicalKey = "scenario:m|s", Title = "t" });
         none.Type.Should().Be(ScenarioRequirementType.Unclassified);
         none.Basis.Should().Be(ScenarioTypeBasis.Unresolved);
-        ScenarioTypeClassifier.BasisLabel(none.Basis).Should().Be("Trenger avklaring");
+        ScenarioTypeClassifier.BasisLabel(none.Basis).Should().Be("Type ikke avklart");
     }
 
     [Fact]

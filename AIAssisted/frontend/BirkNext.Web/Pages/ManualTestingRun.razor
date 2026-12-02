@@ -322,7 +322,7 @@
 
     private static string P(TestCaseReviewState state) => state switch
     {
-        TestCaseReviewState.Accepted => "Godkjent", TestCaseReviewState.NeedsClarification => "Trenger avklaring", TestCaseReviewState.Excluded => "Utelatt",
+        TestCaseReviewState.Accepted => "Godkjent", TestCaseReviewState.NeedsClarification => "Venter på svar", TestCaseReviewState.Excluded => "Utelatt",
         TestCaseReviewState.Superseded => "Erstattet", TestCaseReviewState.UnderReview => "Klar for gjennomgang", _ => "Klargjort",
     };
 

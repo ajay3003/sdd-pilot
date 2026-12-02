@@ -104,9 +104,9 @@ public sealed class ScenarioBrowserTests : BunitContext
         S.StatusOf(Spec, prepared["c-spec"]).Text.Should().Be("Under arbeid", "one of two cases is approved");
         S.StatusOf(Spec, new S.Prepared(1, 1, false, false, false)).Text.Should().Be("Godkjent");
         S.StatusOf(Spec, null).Text.Should().Be("Foreslått", "a discovered scenario is a suggestion, not a test case");
-        S.StatusOf(Unclear, null).Text.Should().Be("Trenger avklaring");
+        S.StatusOf(Unclear, null).Text.Should().Be("Mangler grunnlag");
         S.StatusOf(Spec, new S.Prepared(1, 1, true, false, false)).Text.Should().Be("Kildegrunnlag endret");
-        S.ExpectedBasis(Unclear).Should().Contain("trenger avklaring");
+        S.ExpectedBasis(Unclear).Should().Be("Ikke oppgitt i kilden — mangler grunnlag for et testtilfelle.");
         S.ExpectedBasis(Spec with { Confidence = CandidateConfidence.SourceDerived }).Should().Contain("ikke en fasit");
     }
 
@@ -179,7 +179,7 @@ public sealed class ScenarioBrowserTests : BunitContext
         detail.QuerySelector("[data-testid=mtd-detail-story]")!.TextContent.Should().Contain("US-014").And.Contain("Rapportering av fravær");
         detail.QuerySelector("[data-testid=mtd-detail-requirements]")!.TextContent.Should().Contain("FR-002").And.Contain("Nevnt i kilden");
         detail.QuerySelector("[data-testid=mtd-req-link]")!.GetAttribute("data-relation").Should().Be("Explicit", "a requirement the source names is shown as named, never as a suggestion");
-        detail.QuerySelector("[data-testid=mtd-detail-expected]")!.TextContent.Should().Contain("Ikke oppgitt").And.Contain("trenger avklaring");
+        detail.QuerySelector("[data-testid=mtd-detail-expected]")!.TextContent.Should().Contain("Ikke oppgitt").And.Contain("mangler grunnlag");
         var evidence = detail.QuerySelector("[data-testid=mtd-detail-evidence]")!;
         evidence.HasAttribute("open").Should().BeFalse("technical evidence is collapsed by default");
         evidence.TextContent.Should().Contain("spec.md#c-unclear");

@@ -101,14 +101,14 @@ public static partial class ScenarioBrowserPresentation
 
     public static readonly IReadOnlyList<(string Key, string Label)> Statuses =
     [
-        ("suggested", "Foreslått"), ("prepared", "Under arbeid"), ("approved", "Godkjent"), ("clarify", "Trenger avklaring"), ("changed", "Kildegrunnlag endret"),
+        ("suggested", "Foreslått"), ("prepared", "Under arbeid"), ("approved", "Godkjent"), ("clarify", "Mangler grunnlag"), ("changed", "Kildegrunnlag endret"),
     ];
 
     public static Status StatusOf(DiscoveredScenario c, Prepared? prepared)
     {
-        if (c.Conflicts.Count > 0 || prepared?.Conflict == true) return new("clarify", "Trenger avklaring", "bad");
+        if (c.Conflicts.Count > 0 || prepared?.Conflict == true) return new("clarify", "Mangler grunnlag", "bad");
         if (prepared?.SourceChanged == true) return new("changed", "Kildegrunnlag endret", "warn");
-        if (c.NeedsClarification || c.Gaps.Any(g => g.Kind == EvidenceGapKind.BusinessExpectationUnclear)) return new("clarify", "Trenger avklaring", "warn");
+        if (c.NeedsClarification || c.Gaps.Any(g => g.Kind == EvidenceGapKind.BusinessExpectationUnclear)) return new("clarify", "Mangler grunnlag", "warn");
         if (prepared is { Approved: > 0 } p && p.Approved >= p.Cases) return new("approved", "Godkjent", "ok");
         if (prepared is { Cases: > 0 }) return new("prepared", "Under arbeid", "info");
         return new("suggested", "Foreslått", "muted");
@@ -207,7 +207,7 @@ public static partial class ScenarioBrowserPresentation
 
     public static readonly IReadOnlyList<(ScenarioWorkQueue? Queue, string Label)> Queues =
     [
-        (ScenarioWorkQueue.Recommended, "Anbefalt å forberede"), (ScenarioWorkQueue.NeedsClarification, "Trenger avklaring"),
+        (ScenarioWorkQueue.Recommended, "Anbefalt å forberede"), (ScenarioWorkQueue.NeedsClarification, "Mangler grunnlag"),
         (ScenarioWorkQueue.Prepared, "Allerede forberedt"), (ScenarioWorkQueue.SourceChanged, "Kildegrunnlag endret"), (null, "Alle scenarioer"),
     ];
 
@@ -384,14 +384,14 @@ public static partial class ScenarioBrowserPresentation
     }
 
     /// <summary>How the expected result is supported, in plain Norwegian (never "verified" unless a reviewer confirmed it).</summary>
-    public static string ExpectedBasis(DiscoveredScenario c) => c.ExpectedBehaviour is null ? "Ikke oppgitt i kilden — trenger avklaring."
+    public static string ExpectedBasis(DiscoveredScenario c) => c.ExpectedBehaviour is null ? "Ikke oppgitt i kilden — mangler grunnlag for et testtilfelle."
         : c.Confidence switch
         {
             CandidateConfidence.ExplicitSpecification => $"Står i kilden ({c.ExpectedBasis ?? c.SourceCategory}). Bekreftes når testtilfellet godkjennes.",
             CandidateConfidence.ContractDerived => $"Dokumentert i API-kontrakten ({c.ExpectedBasis}).",
             CandidateConfidence.SourceDerived => "Foreslått fra kildekoden — implementasjonen er ikke en fasit; bekreft eller avklar.",
             CandidateConfidence.CandidateAssociation => "Fra en kilde som ikke er gjennomgått — må bekreftes.",
-            _ => "Utilstrekkelig grunnlag — trenger avklaring.",
+            _ => "Utilstrekkelig grunnlag for et testtilfelle.",
         };
 
     /// <summary>Why the scenario is suggested, in one sentence.</summary>

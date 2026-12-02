@@ -82,7 +82,7 @@ public sealed class ScenarioWorkQueueTests : IAsyncLifetime, IDisposable
         item.Queues.Should().Equal(Q.NeedsClarification);
         item.Rank.Should().BeNull();
         item.Clarifications.Should().Contain("Kildene beskriver ulike forventede resultater");
-        item.Reasons.Should().Contain("Trenger avklaring før klargjøring");
+        item.Reasons.Should().Contain("Mangler grunnlag for et testtilfelle");
     }
 
     [Theory]
@@ -154,6 +154,16 @@ public sealed class ScenarioWorkQueueTests : IAsyncLifetime, IDisposable
 
         // A real question on a specification scenario is still counted.
         One(Scenario("q") with { OpenQuestions = ["Who locks the period?"] }).Clarifications.Should().Equal("1 åpent spørsmål (se spørsmålene)");
+        // The author's own markers are shown word for word, never as BirkNext's label (2026-12-02): an inline [NEEDS CLARIFICATION: …] and an open
+        // item of the specification's «Clarifications» section.
+        One(Scenario("n") with { OpenQuestions = ["The specification marks this as NEEDS CLARIFICATION: deadline not specified"] }).Clarifications
+            .Should().Equal("Spesifikasjonen er merket NEEDS CLARIFICATION: deadline not specified");
+        One(Scenario("n0") with { OpenQuestions = ["The specification marks this as NEEDS CLARIFICATION."] }).Clarifications
+            .Should().Equal("Spesifikasjonen er merket NEEDS CLARIFICATION");
+        One(Scenario("c") with { OpenQuestions = ["Open clarification in the specification: Which period applies?"] }).Clarifications
+            .Should().Equal("Åpen avklaring i spesifikasjonen: Which period applies?");
+        One(Scenario("n") with { OpenQuestions = ["The specification marks this as NEEDS CLARIFICATION: deadline not specified"] }).Reasons
+            .Should().Contain("Mangler grunnlag for et testtilfelle");
     }
 
     /// <summary>Writing the steps is test-case preparation (2026-11-24): a clear, supported expected result without acceptance-scenario steps is

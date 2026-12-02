@@ -23,7 +23,7 @@ public static partial class PlanPreparePresentation
     {
         TestCaseReviewState.Generated => "Utkast",
         TestCaseReviewState.UnderReview => "Klar for gjennomgang",
-        TestCaseReviewState.NeedsClarification => "Trenger avklaring",
+        TestCaseReviewState.NeedsClarification => "Venter på svar",
         TestCaseReviewState.Accepted => "Godkjent",
         TestCaseReviewState.Excluded => "Utelatt",
         TestCaseReviewState.Superseded => "Erstattet",
@@ -614,7 +614,7 @@ public static partial class PlanPreparePresentation
             ExpectedResultBasis.UnreviewedGuide => "Fra en systembeskrivelse som ikke er gjennomgått — må bekreftes.",
             ExpectedResultBasis.ReviewerClarified => "Avklart av en gjennomganger.",
             ExpectedResultBasis.SourceDerived => "Foreslått fra kildekoden. Implementasjonen er ingen fasit — bekreft eller avklar.",
-            ExpectedResultBasis.NeedsClarification => "Kilden er uklar — trenger avklaring.",
+            ExpectedResultBasis.NeedsClarification => "Kilden er uklar om forventet resultat.",
             _ => "Ikke oppgitt i kilden — skriv forventet resultat selv eller avklar.",
         };
     }

@@ -441,7 +441,7 @@ public sealed class DiscoverScopeAndActionTests : BunitContext
         cut.FindAll("[data-testid=mtd-queue]").Should().HaveCount(5, "all five views stay available");
         var facts = cut.Find("[data-testid=mtd-kpis]").TextContent;
         facts.Should().Contain("3 forslag totalt").And.Contain("2 fra spesifikasjonen").And.Contain("0 valgt").And.Contain("kildeendringer");
-        cut.FindAll("[data-testid=mtd-count-clarify]").Should().BeEmpty("«Trenger avklaring» has one number: its queue");
+        cut.FindAll("[data-testid=mtd-count-clarify]").Should().BeEmpty("«Mangler grunnlag» has one number: its queue");
         cut.Find("[data-testid=mtd-queue-short]").TextContent.Should().Be("Scenarioer med tydelig forventet resultat og uten forberedte testtilfeller.");
         cut.Find("[data-testid=mtd-queue-help]").TextContent.Should().Contain("Klar for klargjøring betyr ikke klar for kjøring").And.Contain("summeres ikke");
     }
