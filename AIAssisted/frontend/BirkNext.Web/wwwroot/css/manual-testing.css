@@ -965,6 +965,7 @@ a.mto-kpi:hover, a.mto-kpi:focus-visible { border-color: var(--msb-accent); }
 .mto-page .twh-lead { max-width: 80ch; }
 .mto-toolbar { display: grid; gap: .5rem; padding: .6rem .8rem; margin: .4rem 0 1rem; border: 1px solid var(--msb-border); border-radius: 12px; background: var(--msb-subtle); }
 .mto-toolbar .mto-head { margin: 0; }
+.mto-toolbar-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .75rem; }
 .mto-scope-chip { display: inline-block; max-width: min(40ch, 100%); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: .15rem .65rem; border-radius: 999px;
     background: var(--msb-surface); border: 1px solid var(--msb-border); font-size: .82rem; font-weight: 600; }
 

@@ -526,6 +526,11 @@ public sealed class OpenSpecRouteTests
         capabilities.Sum(p => p.Scenarios).Should().Be(candidates.Count(c => c.CapabilityId == "specification"));
         catalog.Should().NotContain(p => p.Kind == SuggestedPlanPresetKind.Module, "an OpenSpec scenario has its capability preset instead");
         capabilities.Should().OnlyContain(p => p.Criterion.Contains("openspec/specs/"));
+
+        // Verification 2026-12-01 (browser journey F-02 found 0 included): choosing a capability preset with the default options includes its scenarios.
+        var auth = capabilities.Single(p => p.Label.EndsWith("auth", StringComparison.Ordinal));
+        var (included, excluded) = SuggestedTestPlans.Evaluate(candidates, [auth.Id], new SuggestedPlanOptions(), new Dictionary<string, ScenarioTestKind>(), 300);
+        included.Should().NotBeEmpty($"the auth capability's scenarios are included; excluded: {string.Join("; ", excluded.Select(e => $"{e.Title} → {e.Excluded}"))}");
     }
 
     [Fact]

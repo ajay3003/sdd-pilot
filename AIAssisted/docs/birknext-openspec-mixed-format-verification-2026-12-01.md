@@ -13,7 +13,9 @@ application (two Spec Kit modules + two OpenSpec modules), and the open items fr
 | Spec Kit browser regression: import lifecycle, version switching, manual run lifecycle, scope persistence, layout smoke | `e8582f0e` | **5 / 5** |
 | Mixed-format browser regression (A, B Spec Kit; C, D OpenSpec; V2 adds E) | `e8582f0e` + harness fixes | **21 / 21 checks** |
 | OpenSpec «Narwhal» journey (M/openspec, plan, execution, V2 with a second root, format gates) | same | **15 passed, 1 not verified** |
-| OpenSpec «Orca» journey (fresh import, Finn og forstå, capability plan, execution, navigation, notices) | same | **12 checks passed** (A-01..A-04, E-01..E-04, D-01, D-02, H-01, H-02); the remaining steps (H-03 chip, F capability plan, G execution, H-04/05, J notices) were stopped by harness interaction with the hidden detail pane; rerun in progress at push time, result in a follow-up commit |
+| OpenSpec «Orca» journey (fresh import, Finn og forstå, capability plan, execution, navigation, notices) | same + harness fixes | **32 passed, 10 failed, 1 observation, 1 not verified**: import, Finn og forstå, capability plan, execution and navigation pass; all 10 failures are J-OS «at most one status request» (1 notice shown, but 2 status GETs per page, section 8); I-01 not verified |
+| Real data: archive-gated backend tests with `M2LB.zip` (10 classes) | `f9e6120f` | **232 passed, 0 failed, 7 skipped** |
+| Real data: M2LB browser journeys (M2LB technical import, large dataset, Testoversikt journeys, cross-workspace, direct dashboard) | `f9e6120f` | **47 / 49**; STALE-01 and LARGE-5000 fail, also when run alone (section 8) |
 
 Baseline before this work (`64529592`): backend 7,841 / 7,865 (4 failures: 3 stale tests, fixed in `4bfa96b5`, and
 `CI_DEF_3`, which fails only under load); Web 10,145 / 10,147 (2 stale tests, fixed).
@@ -59,7 +61,7 @@ shows «Spec Kit + OpenSpec» with history.
 | Item | Status |
 |---|---|
 | 1. Tests on the last commits | Done (section 1). Pipelines not checked from here. |
-| 2. OpenSpec browser journeys | Mixed 21/21, Narwhal 15 + 1 not verified, Orca 12 passed (rest rerunning) |
+| 2. OpenSpec browser journeys | Mixed 21/21, Narwhal 15 + 1 not verified, Orca 32 passed + 10 failed (duplicate status GET, section 8) |
 | 3. Proposal item in Finn og forstå | Explained and fixed (defect 7) |
 | 4. Left-shifted suggested-plan page | **Not reproduced**: layout smoke on the open form, 0 px overflow at 1440, 1024 and 390 px. Likely data-specific (M2LB) or scroll position; needs the exact page state. |
 | 5. E2E flows per module | Done (PD-1 projection, `92292f93`) |
@@ -76,13 +78,31 @@ shows «Spec Kit + OpenSpec» with history.
 7. **No bUnit coverage yet** for `mto-e2e-cta`, `mto-read-at`, `mto-refresh` (registered in the Testoversikt inventory).
 8. The **import may write the application format** under the import's own permission (actor «Prosjektimport (…)»), not the
    System Settings permission.
-9. Synthetic fixtures only; no real OpenSpec project was imported.
+9. Synthetic OpenSpec fixtures only; no real OpenSpec project was imported (the real-data run is M2LB, Spec Kit).
+10. **Observation F-00:** for API-only sources, OpenSpec scenarios are proposed «Teknisk» (PD-3) and are therefore left out of a suggested
+    manual plan unless «Ta med tekniske» is ticked.
 
 ## 7. Recommendation
 
 **Conditional GO for an internal OpenSpec pilot**, including applications with Spec Kit and OpenSpec modules, on these
 conditions:
-- the Orca journey's remaining steps pass (capability plan, execution, notices on the ten pages);
+- STALE-01 and LARGE-5000 (section 8) are classified against the baseline and fixed if they are regressions;
+- the two untested changes (section 8) are verified;
 - the pipelines are green on the pushed commit;
 - Azure DevOps transfer is excluded for OpenSpec and mixed projects (preview only);
 - the first real OpenSpec project is imported and reviewed with the tester before wider use (only synthetic fixtures so far).
+
+## 8. Open findings and untested changes (2026-12-02)
+
+**Open findings (real-data browser run, both reproduce when run alone):**
+
+| Test | Failure | Assessment |
+|---|---|---|
+| `STALE_01_a_newer_import_is_announced_and_a_stale_selection_never_widens` | `mto-source-stale` never shown after Cirrus V2 is imported into the Cirrus project | Most likely **pre-existing**: since `d3e8feca` (2026-12-01, before this work) a newer version is announced only for imports linked by an explicit «Ny versjon» choice (`ImportVersioning`), and a documents-only archive (Cirrus has no source) is never offered that choice. No file on that path changed in this work. Not confirmed: the baseline run was stopped (low memory). |
+| `LARGE_5000_scenario_browser_journey_with_exact_identities` | The Technical Testing population (`discover/last?focus=technical`) contains the scenario decided «Manuell» (`KEP-R1-2123`) | **Not classified.** Cause not found; the baseline comparison (`64529592`) was stopped by the memory guard before it built. |
+| Orca J-OS (10 pages) | Every page shows exactly one notice but sends 2 status GETs (`api/specification-format/projects/…/openspec`); the Spec Kit pages (no notice) also send 2. CORS preflights are already excluded. | **Product, minor** (efficiency, not correctness): `OpenSpecFormatNotice` reads the status in `OnInitializedAsync`, which apparently runs twice per page load (the component is created twice). Cause not yet found. |
+
+**Changes committed without a test run:**
+1. Testoversikt toolbar: «Tall lest», «Oppdater» and «Tilpass oversikten» on one row (`mto-toolbar-row`); they each took a grid line and «Oppdater» sat centred. Compiled (the Orca rerun used this build); Web unit tests not run.
+2. `OpenSpecRouteTests` G6 extension (the auth preset evaluated).
+3. Orca harness edits (chip read when attached, plan link followed by address, F-00 observation, GET-only count) — these did run (r29 above).

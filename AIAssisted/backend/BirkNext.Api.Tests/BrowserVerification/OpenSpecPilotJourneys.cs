@@ -221,6 +221,13 @@ public sealed partial class OpenSpecPilotJourneys(IsolatedBrowserHost host)
             if (authPreset is not null)
             {
                 await page.Locator($"[data-testid=sgp-preset][data-preset='{authPreset}'] [data-testid=sgp-preset-check]").CheckAsync();
+                // Observation (2026-12-01): in an API-only source the auth scenarios are proposed «Teknisk» (PD-3: no UI page), and the suggestion leaves
+                // technical scenarios out by default. Recorded, then included explicitly.
+                await PollAsync(() => page.GetByTestId("sgp-excluded-reason").CountAsync(), n => n > 0, 30000);
+                var reasons = await page.GetByTestId("sgp-excluded-reason").EvaluateAllAsync<string[]>("els => els.map(e => e.dataset.reason + ': ' + (e.textContent || '').trim())");
+                _rows.Add(new("F-00", "Capability preset with default options: what is held out and why (observation)", "-", string.Join(" | ", reasons), "OBSERVATION"));
+                if (await page.GetByTestId("sgp-opt-technical").CountAsync() > 0 && !await page.GetByTestId("sgp-opt-technical").IsCheckedAsync())
+                    await page.GetByTestId("sgp-opt-technical").CheckAsync();
                 await Assertions.Expect(page.GetByTestId("sgp-included-count")).Not.ToHaveTextAsync(new Regex(@"^\s*0\s*$"), new() { Timeout = 60000 });
                 await page.GetByTestId("mt-new-plan-structure").SelectOptionAsync(PlanStructureTemplates.SpecificationType);
                 await page.GetByTestId("mt-new-plan-name").FillAsync("Orca – auth");
@@ -583,8 +590,10 @@ public sealed partial class OpenSpecPilotJourneys(IsolatedBrowserHost host)
     /// <summary>Opens a page, waits until its OpenSpec status request (if any) has answered, and counts the notices and those requests.</summary>
     private async Task<(int Notices, int StatusRequests)> NoticeAsync(IPage page, string route)
     {
+        // GETs only: across the isolated host's two origins every GET with the client header is preceded by a CORS preflight (OPTIONS), which is
+        // the browser's, not a second request of the page (verification 2026-12-01: 2 «requests» per page, also for Spec Kit projects).
         var calls = 0;
-        void Count(object? _, IRequest r) { if (StatusRe().IsMatch(r.Url)) Interlocked.Increment(ref calls); }
+        void Count(object? _, IRequest r) { if (r.Method == "GET" && StatusRe().IsMatch(r.Url)) Interlocked.Increment(ref calls); }
         page.Request += Count;
         try
         {

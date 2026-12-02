@@ -55,14 +55,20 @@
             @* Testoversikt redesign (2026-11-26): one toolbar for the scope, the four core figures first, then what needs follow-up, test readiness,
                modules and the rest. Widget ids, settings and figures are unchanged; only the presentation and order changed. *@
             <div class="mto-toolbar" data-testid="mto-toolbar">
-                @if (_overviewReadAt is { } readAt && _draft is null)
+                @if (_draft is null && (_overviewReadAt is not null || CanWrite))
                 {
-                    @* 2026-12-01: every figure on this page is read once from the server; say when, and let the tester read them again (another tab or
-                       another tester may have changed plans, cases or results meanwhile). *@
-                    <span class="mt-muted msb-small" data-testid="mto-read-at">Tall lest @readAt.ToLocalTime().ToString("HH:mm")</span>
-                    <button type="button" class="msb-link msb-small" disabled="@_overviewLoading" @onclick="RefreshOverviewAsync" data-testid="mto-refresh">@(_overviewLoading ? "Oppdaterer …" : "Oppdater")</button>
+                    @* One row (the toolbar is a grid: each item alone on its own line looked scattered). *@
+                    <div class="mto-toolbar-row">
+                        @if (_overviewReadAt is { } readAt)
+                        {
+                            @* 2026-12-01: every figure on this page is read once from the server; say when, and let the tester read them again (another tab or
+                               another tester may have changed plans, cases or results meanwhile). *@
+                            <span class="mt-muted msb-small" data-testid="mto-read-at">Tall lest @readAt.ToLocalTime().ToString("HH:mm")</span>
+                            <button type="button" class="msb-link msb-small" disabled="@_overviewLoading" @onclick="RefreshOverviewAsync" data-testid="mto-refresh">@(_overviewLoading ? "Oppdaterer …" : "Oppdater")</button>
+                        }
+                        @if (CanWrite) { <button type="button" class="msb-link msb-small mto-customize" @onclick="EnterCustomize" data-testid="mto-customize">Tilpass oversikten</button> }
+                    </div>
                 }
-                @if (CanWrite && _draft is null) { <button type="button" class="msb-link msb-small mto-customize" @onclick="EnterCustomize" data-testid="mto-customize">Tilpass oversikten</button> }
                 @* SRC-001 (2026-11-27): which import the numbers come from, and a warning when a newer import of the same application exists. *@
                 @if (SourceBaseline is { } sb)
                 {
