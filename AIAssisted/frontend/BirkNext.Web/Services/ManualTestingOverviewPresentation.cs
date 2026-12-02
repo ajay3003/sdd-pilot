@@ -48,6 +48,14 @@ public static class ManualTestingOverviewPresentation
         _ => "Hele prosjektet",
     };
 
+    /// <summary>The scope in a few words for a figure's «Valgt utvalg» line: «Alle moduler», «SkoleService», «SkoleService · 001-skoleservice».</summary>
+    public static string ScopeName(Scope s) => s.Level switch
+    {
+        Level.Module => string.IsNullOrWhiteSpace(s.Module) ? ModuleStructure.ProjectWide : s.Module!,
+        Level.Specification => $"{(string.IsNullOrWhiteSpace(s.Module) ? "" : s.Module + " · ")}{(s.SpecificationPath is { } p ? SpecName(p) : s.SpecificationPack ?? "valgte spesifikasjoner")}",
+        _ => "Alle moduler",
+    };
+
     public static string SpecName(string? path)
     {
         var parts = (path ?? "").Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries);
@@ -175,29 +183,73 @@ public static class ManualTestingOverviewPresentation
 
     private static readonly string[] Priorities = ["P1", "P2", "P3"];
 
+    /// <summary>The key of the group of scenarios whose source states no priority (shown as «Ikke prioritert»; never treated as P3).</summary>
+    public const string Unprioritized = "Ikke prioritert";
+
     /// <summary>Every priority the source states, in order (P1, P2, P3 always first, then any other the specifications use, e.g. P4–P7), so the
     /// priority buckets plus «Ikke prioritert» always add up to the scenario count (2026-11-26: P4–P7 stories were dropped from the chart).</summary>
     public static IReadOnlyList<string> PriorityKeys(IEnumerable<OverviewScenario> scenarios) =>
         [.. Priorities.Concat(scenarios.Select(sc => sc.Priority).OfType<string>()).Distinct(StringComparer.Ordinal)
             .OrderBy(p => int.TryParse(p.AsSpan(1), out var n) ? n : 99).ThenBy(p => p, StringComparer.Ordinal)];
 
-    /// <summary>Scenarios per stated priority; «Ikke prioritert» when the source states none.</summary>
-    public static IReadOnlyList<DeliveryBar> Priority(Slice s)
+    /// <summary>«P1 — Høy», «P2 — Middels», «P3 — Lav», «Ikke prioritert»; any other stated priority (P4–P7 in M2LB) as the source writes it.</summary>
+    public static string PriorityLabel(string key) => key switch
     {
-        if (!s.ScenariosAvailable) return [];
-        var all = s.Specifications.SelectMany(x => x.Scenarios).Where(sc => !sc.RequirementOnly).ToList();
-        return [.. PriorityKeys(all).Select(p => (p, all.Count(sc => sc.Priority == p))).Append(("Ikke prioritert", all.Count(sc => sc.Priority is null)))
-            .Where(x => x.Item2 > 0).Select(x => Bar(x.Item1, x.Item1, x.Item2, x.Item1 == "P1" ? DeliveryDashboardTone.Change : DeliveryDashboardTone.Neutral, $"{x.Item2} scenarioer"))];
-    }
+        "P1" => "P1 — Høy", "P2" => "P2 — Middels", "P3" => "P3 — Lav", Unprioritized => "Ikke prioritert", _ => $"{key} — annen prioritet",
+    };
 
-    /// <summary>Manglende testdekning: scenarios without a saved case, by priority (outstanding work, unlike the coverage level above).</summary>
-    public static IReadOnlyList<DeliveryBar> Gaps(Slice s)
+    /// <summary>
+    /// Testoversikt complete fix (2026-12-02): the scenarios the priority and coverage figures are about — acceptance scenarios and standalone
+    /// documented tests, one per identity in its specification. Requirements without an acceptance scenario are NOT in it: they have no priority of
+    /// their own and are never shown as «Ikke prioritert» scenarios.
+    /// </summary>
+    public static IReadOnlyList<DrillScenario> Eligible(Slice s)
     {
         if (!s.ScenariosAvailable) return [];
         var covered = CoveredKeys(s.Cases);
-        var open = s.Specifications.SelectMany(x => x.Scenarios.Where(sc => !sc.RequirementOnly && !IsCovered(x, sc, covered))).ToList();
-        return [.. PriorityKeys(open).Select(p => (p, open.Count(sc => sc.Priority == p))).Append(("Ikke prioritert", open.Count(sc => sc.Priority is null)))
-            .Where(x => x.Item2 > 0).Select(x => Bar(x.Item1, $"{x.Item1} uten testtilfeller", x.Item2, x.Item1 == "P1" ? DeliveryDashboardTone.Blocker : DeliveryDashboardTone.Review, $"{x.Item2} scenarioer uten lagret testtilfelle"))];
+        return [.. AllScenarios(s, covered).Where(d => !d.Scenario.RequirementOnly).DistinctBy(d => Key(d.Specification.Path, d.Scenario.Identity), StringComparer.Ordinal)];
+    }
+
+    /// <summary>
+    /// «Testgrunnlag» (2026-12-02): the discovery suggestions of the scope split into units that are never added up as if they were the same thing.
+    /// <see cref="Total"/> = <see cref="Acceptance"/> + <see cref="Documented"/> + <see cref="RequirementOnly"/> (every suggestion is exactly one of
+    /// them); <see cref="Eligible"/> = acceptance scenarios + documented tests (the priority denominator); <see cref="EligibleCovered"/> those with at
+    /// least one saved case in an active plan. Null figures when no specification is stored.
+    /// </summary>
+    public sealed record Basis(int? Total, int? Acceptance, int? Documented, int? RequirementOnly, int? Eligible, int? EligibleCovered);
+
+    public static Basis BasisOf(Slice s)
+    {
+        if (!s.ScenariosAvailable) return new(null, null, null, null, null, null);
+        var all = s.Specifications.SelectMany(x => x.Scenarios.Select(sc => (Spec: x, Sc: sc))).DistinctBy(t => Key(t.Spec.Path, t.Sc.Identity), StringComparer.Ordinal).ToList();
+        var eligible = Eligible(s);
+        return new(all.Count, all.Count(t => !t.Sc.RequirementOnly && !t.Sc.Standalone), all.Count(t => !t.Sc.RequirementOnly && t.Sc.Standalone),
+            all.Count(t => t.Sc.RequirementOnly), eligible.Count, eligible.Count(d => d.Covered));
+    }
+
+    /// <summary>
+    /// Scenarios per stated priority — mutually exclusive groups over <see cref="Eligible"/>, so they add up to it exactly. P1, P2, P3 and «Ikke
+    /// prioritert» are always shown (a 0 is information: «no P3 scenarios», «every scenario has a priority»); any other stated priority when present.
+    /// </summary>
+    public static IReadOnlyList<DeliveryBar> Priority(Slice s)
+    {
+        if (!s.ScenariosAvailable) return [];
+        var all = Eligible(s).Select(d => d.Scenario).ToList();
+        return PriorityBars(all, (key, n) => Bar(key, PriorityLabel(key), n, key == "P1" ? DeliveryDashboardTone.Change : DeliveryDashboardTone.Neutral,
+            $"{n} av {all.Count} akseptansescenarioer og dokumenterte tester"));
+    }
+
+    private static IReadOnlyList<DeliveryBar> PriorityBars(IReadOnlyList<OverviewScenario> scenarios, Func<string, int, DeliveryBar> bar) =>
+        [.. PriorityKeys(scenarios).Select(p => (p, scenarios.Count(sc => sc.Priority == p))).Append((Unprioritized, scenarios.Count(sc => sc.Priority is null)))
+            .Where(x => x.Item2 > 0 || Priorities.Contains(x.Item1) || x.Item1 == Unprioritized).Select(x => bar(x.Item1, x.Item2))];
+
+    /// <summary>Manglende testdekning: eligible scenarios without a saved case in an active plan, by priority (the same groups as the priority chart).</summary>
+    public static IReadOnlyList<DeliveryBar> Gaps(Slice s)
+    {
+        if (!s.ScenariosAvailable) return [];
+        var open = Eligible(s).Where(d => !d.Covered).Select(d => d.Scenario).ToList();
+        return PriorityBars(open, (key, n) => Bar(key, $"{PriorityLabel(key)}: uten testtilfelle", n, key == "P1" ? DeliveryDashboardTone.Blocker : DeliveryDashboardTone.Review,
+            $"{n} scenarioer uten lagret testtilfelle i en aktiv testplan"));
     }
 
     /// <summary>What stands in the way: one case can have several reasons (the bars overlap); <see cref="NotReady"/> is the distinct count.</summary>
@@ -300,8 +352,8 @@ public static class ManualTestingOverviewPresentation
         var list = new List<(string, string)>();
         if (s.ScenariosAvailable)
         {
-            var open = s.Specifications.Sum(x => x.Scenarios.Count(sc => !sc.RequirementOnly && sc.Priority == "P1" && !IsCovered(x, sc, covered)));
-            if (open > 0) list.Add(("p1-uncovered", $"{open} P1-scenario{(open == 1 ? "" : "er")} mangler testtilfeller"));
+            var open = Eligible(s).Count(d => d.Scenario.Priority == "P1" && !d.Covered);
+            if (open > 0) list.Add(("p1-uncovered", $"{open} P1-scenario{(open == 1 ? "" : "er")} uten testtilfelle"));
         }
         var p1 = s.Cases.Where(c => c.Priority == "P1").ToList();
         var waiting = p1.Count(c => c.Review != TestCaseReviewState.Accepted);
@@ -361,6 +413,13 @@ public static class ManualTestingOverviewPresentation
         _ => "Klargjøringspunktene er ikke vurdert ennå, eller må vurderes på nytt etter en endring. Det betyr ikke at noe mangler.",
     };
 
+    /// <summary>The state's name on Testoversikt (2026-12-02): «Må vurderes» read as «something is wrong»; it means «not reviewed yet».</summary>
+    public static string ReadinessLabel(PreparationStatus status) => status switch
+    {
+        PreparationStatus.NeedsAssessment => "Scenarioer som trenger gjennomgang",
+        _ => ScenarioPreparationEngine.Label(status),
+    };
+
     public static string ReadinessAction(PreparationStatus status) => status switch
     {
         PreparationStatus.NeedsPreparation => "Åpne scenarioer",
@@ -396,7 +455,8 @@ public static class ManualTestingOverviewPresentation
         var c = s.Cases;
         Drill Cases(string title, Func<OverviewCase, bool> match) => new(chart, key, title, [], [.. c.Where(match)]);
         Drill Scenarios(string title, Func<DrillScenario, bool> match, Scope? narrow = null) =>
-            new(chart, key, title, s.ScenariosAvailable ? [.. AllScenarios(s, covered).Where(match)] : [], [], narrow);
+            new(chart, key, title, s.ScenariosAvailable ? [.. AllScenarios(s, covered).Where(match).DistinctBy(d => Key(d.Specification.Path, d.Scenario.Identity), StringComparer.Ordinal)] : [], [], narrow);
+        Drill EligibleDrill(string title, Func<DrillScenario, bool> match) => new(chart, key, title, [.. Eligible(s).Where(match)], []);
         return (chart, key) switch
         {
             ("chart.preparation", "created") => Cases("Lagrede testtilfeller", _ => true),
@@ -410,8 +470,15 @@ public static class ManualTestingOverviewPresentation
                     ? Scenarios($"{spec.Title}: scenarioer uten testtilfeller", d => d.Specification.Path == key && d.Scenario.IsAcceptanceScenario && !d.Covered, new Scope(Level.Specification, spec.Module, spec.Path)) : null,
                 _ => Scenarios($"{key}: scenarioer uten testtilfeller", d => (d.Scenario.StoryId ?? "Uten brukerhistorie") == key && d.Scenario.IsAcceptanceScenario && !d.Covered),
             },
-            ("chart.priority", _) => Scenarios($"Scenarioer {PriorityTitle(key)}", d => !d.Scenario.RequirementOnly && HasPriority(d.Scenario, key)),
-            ("chart.coverageGaps", _) => Scenarios(key == "Ikke prioritert" ? "Scenarioer uten oppgitt prioritet og uten testtilfeller" : $"{key} uten testtilfeller", d => !d.Scenario.RequirementOnly && HasPriority(d.Scenario, key) && !d.Covered),
+            // 2026-12-02: the same population as the bars (Eligible: one per identity, requirements without a scenario left out).
+            ("chart.priority", _) => EligibleDrill($"Scenarioer {PriorityTitle(key)}", d => HasPriority(d.Scenario, key)),
+            ("chart.coverageGaps", _) => EligibleDrill(key == Unprioritized ? "Scenarioer uten oppgitt prioritet og uten testtilfeller" : $"{key} uten testtilfeller", d => HasPriority(d.Scenario, key) && !d.Covered),
+            // «Testgrunnlag» (2026-12-02): every unit of the card opens exactly the suggestions it counts.
+            ("basis", "all") => Scenarios("Alle scenarioforslag i utvalget", _ => true),
+            ("basis", "acceptance") => Scenarios("Akseptansescenarioer", d => !d.Scenario.RequirementOnly && !d.Scenario.Standalone),
+            ("basis", "documented") => Scenarios("Dokumenterte tester", d => !d.Scenario.RequirementOnly && d.Scenario.Standalone),
+            ("basis", "requirements") => Scenarios("Krav uten akseptansescenario", d => d.Scenario.RequirementOnly),
+            ("basis", "uncovered") => EligibleDrill("Akseptansescenarioer og dokumenterte tester uten testtilfelle", d => !d.Covered),
             ("chart.blockers", "hindrance") => Cases("Testtilfeller med registrert hindring", x => x.Hindrance),
             ("chart.blockers", "clarify") => Cases("Testtilfeller som trenger avklaring", x => x.Review == TestCaseReviewState.NeedsClarification),
             ("chart.blockers", "expected") => Cases("Testtilfeller der forventet resultat må avklares", x => x.MissingExpected),
@@ -429,7 +496,7 @@ public static class ManualTestingOverviewPresentation
             ("panel.translationReview", "machine") => Cases("Maskinoversatte testtilfeller som ikke er gjennomgått", x => x.Translation == TranslationState.Current && x.TranslationOrigin == TranslationOrigin.Machine),
             ("panel.translationReview", "stale") => Cases("Oversettelser som må gjennomgås", x => x.Translation == TranslationState.SourceChanged),
             ("panel.translationReview", "reviewed") => Cases("Oversettelser redigert eller skrevet av en person", x => x.Translation == TranslationState.Current && x.TranslationOrigin is TranslationOrigin.MachineEdited or TranslationOrigin.Manual),
-            ("chart.scenarioReadiness", _) => Scenarios($"{(Enum.TryParse<PreparationStatus>(key, out var ps) ? ScenarioPreparationEngine.Label(ps) : key)}: scenarioer",
+            ("chart.scenarioReadiness", _) => Scenarios(Enum.TryParse<PreparationStatus>(key, out var ps) ? ReadinessLabel(ps) : key,
                 d => d.Scenario.IsAcceptanceScenario && d.Scenario.Preparation?.ToString() == key),
             ("chart.scenarioTypes", _) => Scenarios($"{TypeTitle(key)} akseptansescenarioer", d => d.Scenario.IsAcceptanceScenario && d.Scenario.Type.ToString() == key),
             ("chart.nfrCategories", _) => Enum.TryParse<QualityAttribute>(key, out var quality)
@@ -437,7 +504,8 @@ public static class ManualTestingOverviewPresentation
             ("chart.gapsByType", _) => Scenarios($"{TypeTitle(key)} akseptansescenarioer uten testtilfeller", d => d.Scenario.IsAcceptanceScenario && d.Scenario.Type.ToString() == key && !d.Covered),
             ("chart.usImplementation", _) => Enum.TryParse<UserStoryTaskStatus>(key, out var status)
                 ? new(chart, key, $"Brukerhistorier: {UserStoryStatusText.Label(status)}", [], []) { Stories = [.. s.Stories.Where(x => x.Status == status)], StoryStatus = status } : null,
-            ("panel.p1Attention", "p1-uncovered") => Scenarios("P1-scenarioer uten testtilfeller", d => d.Scenario.Priority == "P1" && !d.Covered),
+            // 2026-12-02: the count leaves requirements without a scenario out; the list did not (a P1 requirement-only row would have been listed).
+            ("panel.p1Attention", "p1-uncovered") => EligibleDrill("P1-scenarioer uten testtilfeller", d => d.Scenario.Priority == "P1" && !d.Covered),
             ("panel.p1Attention", "p1-approval") => Cases("P1-testtilfeller som venter på godkjenning", x => x.Priority == "P1" && x.Review != TestCaseReviewState.Accepted),
             ("panel.p1Attention", "p1-ready") => Cases("P1-testtilfeller som ikke er klare til testing", x => x.Priority == "P1" && !x.Ready),
             ("panel.p1Attention", "p1-source") => Cases("P1-testtilfeller som må gjennomgås etter kildeendring", x => x.Priority == "P1" && x.SourceState is CaseSourceState.Changed or CaseSourceState.Removed),
@@ -464,7 +532,7 @@ public static class ManualTestingOverviewPresentation
     public static IReadOnlyList<DeliveryBar> ScenarioReadiness(Slice s) =>
         [.. new[] { PreparationStatus.Ready, PreparationStatus.NeedsPreparation, PreparationStatus.NeedsAssessment }
             .Select(st => (st, TileScenarios(s).Count(sc => sc.Preparation == st))).Where(x => x.Item2 > 0)
-            .Select(x => Bar(x.st.ToString(), ScenarioPreparationEngine.Label(x.st), x.Item2,
+            .Select(x => Bar(x.st.ToString(), ReadinessLabel(x.st), x.Item2,
                 x.st switch { PreparationStatus.Ready => DeliveryDashboardTone.Ready, PreparationStatus.NeedsPreparation => DeliveryDashboardTone.Blocker, _ => DeliveryDashboardTone.Review },
                 $"{x.Item2} scenarioer"))];
 

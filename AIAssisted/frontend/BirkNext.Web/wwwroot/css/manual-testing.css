@@ -1648,3 +1648,16 @@ td .mtp-preview-og { display: block; margin-top: .15rem; }
 .mtp-scenario-text dt { font-weight: 600; }
 .mtp-scenario-text dd { margin: 0; overflow-wrap: anywhere; }
 .mtp-remove-scenario { margin: .35rem 0; display: grid; gap: .4rem; }
+
+/* Testoversikt complete fix (2026-12-02): «Testgrunnlag» parts, the case card's parts, the E2E card's meaning/scope, the table summary. */
+.mto-basis { display: grid; gap: .3rem; align-content: start; }
+.mto-basis-total { display: flex; align-items: baseline; gap: .35rem; flex-wrap: wrap; }
+.mto-basis-unit { font-size: .85rem; color: var(--clr-text-muted, #57606a); }
+.mto-basis-parts { list-style: none; margin: 0; padding: 0; display: grid; gap: .15rem; font-size: .85rem; }
+.mto-basis-part { display: flex; align-items: baseline; gap: .35rem; min-width: 0; overflow-wrap: anywhere; }
+.mto-basis-open { font-weight: 700; padding: 0; min-width: 2ch; text-align: right; }
+.mto-basis-zero { font-weight: 700; min-width: 2ch; text-align: right; color: var(--clr-text-muted, #57606a); }
+.mto-kpi-e2e .mto-e2e-what, .mto-kpi-e2e .mto-e2e-scope { display: block; line-height: 1.35; }
+.mto-kpi-e2e .mto-e2e-scope { font-weight: 600; }
+.mto-table-summary { margin: .2rem 0 .4rem; color: var(--clr-text-muted, #57606a); }
+.mto-table-details > summary { cursor: pointer; font-size: .85rem; margin-bottom: .35rem; }

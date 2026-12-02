@@ -91,7 +91,12 @@ public sealed partial class TestPlanSuggestionService
             var requirementTexts = spec.Evidence.Requirements.GroupBy(r => r.Id, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First().Text, StringComparer.OrdinalIgnoreCase);
             // Twins (same Given/When, different Then) are separated by the same rule as discovery before de-duplication (Data Quality finding
             // 2026-11-27: one scenario of each twin pair was missing here, and a case for a twin carries the separated identity).
-            var scenarios = D.SeparateTwins(D.FromSpecification(key, spec.Evidence).Candidates
+            // Testoversikt complete fix (2026-12-02): the module key of a requirement's identity («requirement:{key}|{id}») is the one the project's
+            // discovery uses (ScenarioSourceBasisResolver, no selection): the document path when the catalog holds several documents, none for one.
+            // Before, the stored evidence's module name was used, so every «krav uten scenario» here had another identity than in Finn og forstå —
+            // a drill-down from Testoversikt found none of them (M2LB SkoleService: 0 of 66). Acceptance scenario identities do not use the key.
+            var asDiscovered = spec.Evidence with { ArtifactScope = (stored?.Evidence.Count ?? 0) > 1 ? spec.Path : null };
+            var scenarios = D.SeparateTwins(D.FromSpecification(key, asDiscovered).Candidates
                     .Where(c => c.CapabilityId == D.Specification && c.SourceIdentity.Length > 0))
                 .DistinctBy(c => c.SourceIdentity, StringComparer.Ordinal)
                 .Select(c =>

@@ -15,14 +15,14 @@ public static class ManualTestingDashboard
     /// <summary>Every widget with its Norwegian title, a one-line explanation and its default. Defaults apply only when nothing is saved for an id.</summary>
     public static readonly IReadOnlyList<DashboardWidget> Widgets =
     [
-        new("metric.scenarios", Metrics, "Scenarioforslag", "Unike akseptansescenarioer og kravscenarioer fra spesifikasjonene i utvalget.", true),
+        new("metric.scenarios", Metrics, "Testgrunnlag", "Scenarioforslagene i utvalget fordelt på akseptansescenarioer, dokumenterte tester og krav uten scenario.", true),
         new("metric.testCases", Metrics, "Testtilfeller", "Lagrede testtilfeller i aktive testplaner (utelatte og utgåtte telles ikke).", true),
         new("metric.approved", Metrics, "Godkjente", "Testtilfeller med status Godkjent.", true),
         new("metric.ready", Metrics, "Klar til testing", "Testtilfeller som er klare til kjøring etter testbarhetskontrollen.", true),
         // 2026-12-01: ONE end-to-end card — the logical flows found in the source (confirmed and candidates) and whether they have test cases.
         // Replaces the default «Ende-til-ende-tester» tile (stated test level) and the separate «Manuell E2E» row: two different «E2E» counts
         // side by side (0 and 3 on M2LB) read as a contradiction. A stated-level tile can still be added under «Tilpass oversikten».
-        new("metric.e2e", Metrics, "Ende-til-ende", "Logiske ende-til-ende-flyter funnet i kilden (kildebekreftede og kandidater) og om scenarioene deres har testtilfeller.", true),
+        new("metric.e2e", Metrics, "Manuell ende-til-ende-testing (E2E)", "Logiske ende-til-ende-flyter funnet i kilden (kildebekreftede og kandidater) og om scenarioene deres har testtilfeller.", true),
         new("metric.testPlans", Metrics, "Testplaner", "Aktive testplaner med testtilfeller i utvalget.", false),
         // 2026-11-26: user story implementation status (tasks.md) and acceptance scenario type — optional, off by default.
         new("metric.usInProgress", Metrics, "US under utvikling", "Brukerhistorier der noen, men ikke alle, oppgavene i tasks.md er fullført.", false),
@@ -42,7 +42,7 @@ public static class ManualTestingDashboard
         new("chart.history", Charts, "Utvikling i testforberedelse", "Utvikling over tid — bare når historikken finnes.", false),
         new("chart.moduleApproval", Charts, "Godkjenning per modul", "Lagrede og godkjente testtilfeller per modul.", false),
         new("chart.usImplementation", Charts, "Implementeringsframdrift for brukerhistorier", "Brukerhistorier etter oppgavestatus i tasks.md (hver historie telles én gang).", false),
-        new("chart.scenarioReadiness", Charts, "Klargjøring av scenarioer", "Akseptansescenarioer og dokumenterte tester: klar, trenger klargjøring eller må vurderes (ikke testresultater).", true),
+        new("chart.scenarioReadiness", Charts, "Klargjøring av scenarioer", "Akseptansescenarioer og dokumenterte tester: klar, trenger klargjøring eller trenger gjennomgang (ikke testresultater).", true),
         new("chart.scenarioTypes", Charts, "Scenarioer etter type", "Funksjonelle, ikke-funksjonelle, blandede og uavklarte akseptansescenarioer.", false),
         new("chart.nfrCategories", Charts, "Ikke-funksjonelle scenarioer per kategori", "Kvalitetsegenskaper (ytelse, universell utforming …); et scenario kan ha flere.", false),
         new("chart.gapsByType", Charts, "Manglende dekning etter type", "Akseptansescenarioer uten lagret testtilfelle, etter scenariotype.", false),

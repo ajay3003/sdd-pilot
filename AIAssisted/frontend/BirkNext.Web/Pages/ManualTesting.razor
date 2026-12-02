@@ -109,8 +109,11 @@
                 var changes = O.SourceChanges(slice);
                 @if (_draft is not null) { @CustomizePanel() }
                 // 2026-12-01: the end-to-end figures (flows found in the source) are computed once and shown in ONE card («Ende-til-ende»).
+                // 2026-12-02: the flows are limited to the scope by their own sources; their cases are matched by identity over ALL manual cases. An E2E
+                // case is attributed to the flow's source (often outside any module), so the module's cases alone never held it: SkoleService kept
+                // «3 scenarioer uten testtilfelle» after an E2E plan had prepared all three (M2LB, browser journey 2026-12-02).
                 var e2e = _manualE2E is { } e2eDiscovery
-                    ? TechnicalTestingDashboard.ManualE2E(e2eDiscovery.Candidates, slice.Cases, TechnicalTestingDashboard.Decisions(ov.MethodDecisions), CurrentScope, ov.Specifications.Select(x => x.Path))
+                    ? TechnicalTestingDashboard.ManualE2E(e2eDiscovery.Candidates, ov.Cases, TechnicalTestingDashboard.Decisions(ov.MethodDecisions), CurrentScope, ov.Specifications.Select(x => x.Path))
                     : null;
                 // 2026-12-01: while the scope has no test cases, «Godkjente» and «Klar til testing» are shown inside the «Testtilfeller» card (as its
                 // figures, same values) instead of as two more zero tiles. Customising the row still shows every card where it stands.
@@ -252,7 +255,7 @@
                                 @* 2026-12-01: end-to-end scenarios (flows found in the source) without a test case — opens exactly those scenarios. *@
                                 <section class="mto-card mto-attention" data-testid="mto-widget" data-widget="followup.e2e" aria-label="Ende-til-ende-oppfølging">
                                     <ul class="mto-action-list"><li data-key="e2e-missing"><button type="button" class="mto-action-item" data-testid="mto-e2e-followup"
-                                        @onclick="() => OpenManualE2EAsync(missing)"><span>@missing.Value E2E-scenario@(missing.Value == 1 ? "" : "er") mangler testtilfelle</span><span class="mto-action-go" aria-hidden="true">›</span></button></li></ul>
+                                        @onclick="() => OpenManualE2EAsync(missing)"><span>@missing.Value manuell@(missing.Value == 1 ? "" : "e") E2E-scenario@(missing.Value == 1 ? "" : "er") uten testtilfelle</span><span class="mto-action-go" aria-hidden="true">›</span></button></li></ul>
                                 </section>
                             }
                             @ActionList("chart.blockers", "Testbarhet og blokkeringer", "blocker", blockers, $"{O.NotReady(slice)} av {fig.Cases} testtilfeller er ikke klare. Ett testtilfelle kan ha flere årsaker.", slice)
@@ -291,8 +294,12 @@
                     <h2 class="mto-band-h" id="mto-band-ready-h">Testberedskap</h2>
                     <div class="mto-grid mto-grid-3">
                         @Chart("chart.preparation", "Testforberedelse", O.Preparation(slice), "Trinnene overlapper og summeres ikke.", false)
-                        @Chart("chart.priority", "Scenarioer etter prioritet", O.Priority(slice), "Prioritet slik spesifikasjonen oppgir den.", false)
-                        @Chart("chart.coverageGaps", "Manglende testdekning", O.Gaps(slice), "Scenarioer uten tilknyttede manuelle testtilfeller (ikke utviklertester).", false)
+                        @* 2026-12-02: both charts count the same population (akseptansescenarioer + dokumenterte tester, one per identity) and say how many. *@
+                        @{ var eligibleCount = O.BasisOf(slice).Eligible; }
+                        @Chart("chart.priority", "Scenarioer etter prioritet", O.Priority(slice),
+                            eligibleCount is { } en ? $"{en} akseptansescenarioer og dokumenterte tester, hvert i én gruppe. Prioritet slik spesifikasjonen oppgir den. Krav uten scenario er ikke med." : "Prioritet slik spesifikasjonen oppgir den.", false)
+                        @Chart("chart.coverageGaps", "Manglende testdekning", O.Gaps(slice),
+                            eligibleCount is { } eg ? $"Av de {eg} scenarioene: de som ikke har noe lagret testtilfelle i en aktiv testplan (ikke utviklertester)." : "Scenarioer uten tilknyttede manuelle testtilfeller (ikke utviklertester).", false)
                     </div>
                 </section>
 
@@ -317,10 +324,16 @@
                                     }
                                 </div>
                             </details>
+                            @* 2026-12-02: a compact summary first; the rows are collapsed when there are many (critical gaps stay in «Viktig å følge opp»). *@
+                            <p class="msb-small mto-table-summary" data-testid="mto-table-summary">@rows.Count rad@(rows.Count == 1 ? "" : "er") ·
+                                @(rows.Sum(x => x.Scenarios ?? 0).ToString("N0", Nb)) scenarioer · @(rows.Sum(x => x.Requirements ?? 0).ToString("N0", Nb)) krav uten scenario ·
+                                @(rows.Sum(x => x.Covered ?? 0).ToString("N0", Nb)) scenarioer med testtilfelle</p>
+                            <details class="mto-table-details" open="@(rows.Count <= 12)" data-testid="mto-table-details">
+                            <summary>Vis flere detaljer</summary>
                             <div class="mto-table-scroll" tabindex="0" role="region" aria-label="Tabell med tall per rad">
                             <table class="mto-table">
                                 <thead><tr>
-                                    @foreach (var (col, head) in new[] { ("name", _level switch { O.Level.Project => "Modul", O.Level.Module => "Spesifikasjon", _ => "Brukerhistorie" }), ("scenarios", "Scenarioer"), ("requirements", "Krav uten scenario"), ("share", "Dekning"), ("followup", "Trenger oppfølging") })
+                                    @foreach (var (col, head) in new[] { ("name", _level switch { O.Level.Project => "Modul", O.Level.Module => "Spesifikasjon", _ => "Brukerhistorie" }), ("scenarios", "Scenarioer"), ("requirements", "Krav uten scenario"), ("share", "Med testtilfelle"), ("followup", "Testtilfeller til oppfølging") })
                                     {
                                         var c = col;
                                         <th scope="col" aria-sort="@(_sortCol == c ? (_sortDesc ? "descending" : "ascending") : "none")">
@@ -365,6 +378,7 @@
                                 </tbody>
                             </table>
                             </div>
+                            </details>
                         </section>
                     }
                     else if (On("display.moduleOverview"))
@@ -604,7 +618,7 @@
     /// </summary>
     private static bool OpensScenarios(string chart, string key) => chart switch
     {
-        "panel.p1Attention" or "chart.scenarioReadiness" or "tile" or "chart.blockers" or "chart.sourceChanges" => true,
+        "panel.p1Attention" or "chart.scenarioReadiness" or "tile" or "chart.blockers" or "chart.sourceChanges" or "basis" => true,
         _ => false,
     };
 
@@ -679,7 +693,7 @@
         ServiceProvider.GetService(typeof(IWorkspaceSessionService)) is IWorkspaceSessionService session
             ? ManualTestingSourceBaseline.Of(_ws?.ProjectKey, session.SddLifecycle, ManualTestingWorkspace.MemberImports(ServiceProvider)) : null;
 
-    private static bool IsFollowUpDrill(string chart) => chart is "panel.p1Attention" or "chart.blockers" or "chart.sourceChanges" or "chart.scenarioReadiness" or "tile";
+    private static bool IsFollowUpDrill(string chart) => chart is "panel.p1Attention" or "chart.blockers" or "chart.sourceChanges" or "chart.scenarioReadiness" or "tile" or "basis";
 
     private static string? Blank(object? v) => v?.ToString() is { Length: > 0 } t ? t : null;
 
@@ -934,8 +948,8 @@
 
     private static readonly Dictionary<string, string> CoreNames = new(StringComparer.Ordinal)
     {
-        ["metric.scenarios"] = "Scenarioforslag", ["metric.testCases"] = "Testtilfeller", ["metric.approved"] = "Godkjente", ["metric.ready"] = "Klar til testing",
-        ["metric.e2e"] = "Manuelle E2E-tester",
+        ["metric.scenarios"] = "Testgrunnlag", ["metric.testCases"] = "Testtilfeller", ["metric.approved"] = "Godkjente", ["metric.ready"] = "Klar til testing",
+        ["metric.e2e"] = "Manuell ende-til-ende-testing (E2E)",
     };
 
     private string KpiName(string id) => CoreNames.TryGetValue(id, out var n) ? n
@@ -1141,10 +1155,33 @@
         switch (id)
         {
             case "metric.scenarios":
-                <a class="mto-kpi is-core" href="@M.DiscoverRoute" data-testid="mto-kpi" data-widget="metric.scenarios"><span class="mto-kpi-k"><span class="mto-kpi-icon is-scenarios" aria-hidden="true"></span>Scenarioforslag</span>
-                    <span class="mto-kpi-v">@(fig.Scenarios?.ToString("N0", Nb) ?? "—")</span>
-                    @if (fig.Scenarios is { } sc && sc > 0 && fig.Covered is { } cv) { @Meter(cv, sc, "med testtilfeller") }
-                    @if (explain) { <span class="mto-kpi-e">@(fig.Scenarios is null ? "Ikke tilgjengelig: spesifikasjonen er ikke lagret for prosjektet" : fig.Covered is { } cov ? $"{cov} har testtilfeller" : "")</span> }</a>
+                @* «Testgrunnlag» (2026-12-02). Before: «Scenarioforslag 131» with a bar «med testtilfeller» over all 131 — 65 acceptance scenarios and 66
+                   requirements without one added up as if they were the same unit. Now the total is said to be suggestions, and its parts (each one a
+                   different unit) are listed and open exactly their records; the bar is over the scenarios only. Widget id and big figure unchanged. *@
+                var basis = O.BasisOf(slice);
+                <div class="mto-kpi is-core mto-basis" data-testid="mto-kpi" data-widget="metric.scenarios">
+                    @* The card holds buttons (one per unit), so it cannot itself be a link; its title keeps the old card link to Finn og forstå. *@
+                    <a class="mto-kpi-k" href="@M.DiscoverRoute" data-testid="mto-basis-link"><span class="mto-kpi-icon is-scenarios" aria-hidden="true"></span>Testgrunnlag</a>
+                    @if (basis.Total is not { } total)
+                    {
+                        <span class="mto-kpi-v">—</span>
+                        <span class="mto-kpi-e">Ikke tilgjengelig: spesifikasjonen er ikke lagret for prosjektet.</span>
+                    }
+                    else
+                    {
+                        <span class="mto-basis-total"><span class="mto-kpi-v" data-testid="mto-basis-total">@total.ToString("N0", Nb)</span> <span class="mto-basis-unit">scenarioforslag</span></span>
+                        <ul class="mto-basis-parts" aria-label="Scenarioforslagene fordelt på type">
+                            @BasisPart(slice, "acceptance", basis.Acceptance ?? 0, "akseptansescenario", "akseptansescenarioer", always: true)
+                            @BasisPart(slice, "documented", basis.Documented ?? 0, "dokumentert test", "dokumenterte tester", always: false)
+                            @BasisPart(slice, "requirements", basis.RequirementOnly ?? 0, "krav uten scenario", "krav uten scenario", always: true)
+                        </ul>
+                        @if (basis.Eligible is > 0 and var eligible && basis.EligibleCovered is { } eligibleCovered)
+                        {
+                            @Meter(eligibleCovered, eligible, "av scenarioene har testtilfelle")
+                        }
+                        @if (explain) { <span class="mto-kpi-e" data-testid="mto-basis-explain">Krav uten scenario er med i sporbarheten, men er ikke kjørbare scenarioer og har ingen prioritet.</span> }
+                    }
+                </div>
                 break;
             case "metric.testCases":
                 @if (foldCases)
@@ -1164,8 +1201,11 @@
                 }
                 else
                 {
+                    @* 2026-12-02: «Testtilfeller» says what the prepared cases are ready for, from the stored cases of the active plans only. *@
+                    var executed = slice.Cases.Count(c => c.Execution is ScenarioExecutionStatus.Passed or ScenarioExecutionStatus.Failed or ScenarioExecutionStatus.Blocked);
                     <a class="mto-kpi is-core" href="@M.PlanRoute" data-testid="mto-kpi" data-widget="metric.testCases"><span class="mto-kpi-k"><span class="mto-kpi-icon is-cases" aria-hidden="true"></span>Testtilfeller</span><span class="mto-kpi-v">@fig.Cases.ToString("N0", Nb)</span>
-                        @if (explain) { <span class="mto-kpi-e">Lagret i aktive testplaner</span> }</a>
+                        <span class="mto-kpi-e" data-testid="mto-cases-parts"><span data-testid="mto-cases-ready" data-value="@fig.Ready">@fig.Ready.ToString("N0", Nb) klare til kjøring</span><span aria-hidden="true"> · </span><span data-testid="mto-cases-clarify" data-value="@fig.NeedsClarification">@fig.NeedsClarification.ToString("N0", Nb) trenger avklaring</span><span aria-hidden="true"> · </span><span data-testid="mto-cases-executed" data-value="@executed">@executed.ToString("N0", Nb) kjørt</span></span>
+                        @if (explain) { <span class="mto-kpi-e">Forberedte testtilfeller i aktive testplaner. «Kjørt» er siste registrerte resultat.</span> }</a>
                 }
                 break;
             case "metric.e2e":
@@ -1230,7 +1270,10 @@
         var flows = F(TechnicalTestingDashboard.ManualE2EFlows);
         var cases = F(TechnicalTestingDashboard.ManualE2ECases);
         <div class="mto-kpi is-core mto-kpi-e2e" data-testid="mto-kpi" data-widget="metric.e2e">
-            <span class="mto-kpi-k"><span class="mto-kpi-icon is-scenarios" aria-hidden="true"></span>Manuelle E2E-tester</span>
+            <span class="mto-kpi-k"><span class="mto-kpi-icon is-scenarios" aria-hidden="true"></span>Manuell ende-til-ende-testing (E2E)</span>
+            @* 2026-12-02: what E2E means here, and that the figures follow the selected scope (the plan button below is for the whole project). *@
+            <span class="mto-kpi-e mto-e2e-what" data-testid="mto-e2e-what">Tester en sammenhengende forretningsprosess fra start til forventet resultat.</span>
+            <span class="mto-kpi-e mto-e2e-scope" data-testid="mto-e2e-scope">Valgt utvalg: @O.ScopeName(CurrentScope)</span>
             @if (e2e is null)
             {
                 <span class="mto-kpi-v">—</span>
@@ -1253,11 +1296,15 @@
                         var missing = F(TechnicalTestingDashboard.ManualE2EMissing)?.Value ?? 0;
                         var scenarios = confirmed + candidates;
                         @if (scenarios > 0) { @Meter(Math.Max(0, scenarios - missing), scenarios, "av scenarioene har testtilfelle") }
-                        <span class="mto-kpi-e mto-e2e-line">logiske flyter · @scenarios scenario@(scenarios == 1 ? "" : "er"):
-                            @E2EFigure(F(TechnicalTestingDashboard.ManualE2EConfirmed), "kildebekreftet", "kildebekreftede")<span aria-hidden="true">, </span>@E2EFigure(F(TechnicalTestingDashboard.ManualE2ECandidate), "kandidat", "kandidater")</span>
+                        <span class="mto-kpi-e mto-e2e-line">@(flows?.Value == 1 ? "logisk E2E-flyt" : "logiske E2E-flyter") med @scenarios manuelle E2E-scenario@(scenarios == 1 ? "" : "er"):</span>
+                        <span class="mto-kpi-e mto-e2e-line">@E2EFigure(F(TechnicalTestingDashboard.ManualE2EConfirmed), "kildebekreftet", "kildebekreftede")<span aria-hidden="true"> · </span>@E2EFigure(F(TechnicalTestingDashboard.ManualE2ECandidate), "E2E-kandidat", "E2E-kandidater")</span>
                         @if (missing > 0)
                         {
-                            <span class="mto-kpi-e mto-e2e-line">@E2EFigure(F(TechnicalTestingDashboard.ManualE2EMissing), "scenario mangler testtilfelle", "scenarioer mangler testtilfelle")</span>
+                            <span class="mto-kpi-e mto-e2e-line">@E2EFigure(F(TechnicalTestingDashboard.ManualE2EMissing), "scenario uten testtilfelle", "scenarioer uten testtilfelle")</span>
+                        }
+                        @* 2026-12-02: the plan action whenever the scope has manual E2E scenarios (before only while some lacked a case). *@
+                        @if (scenarios > 0)
+                        {
                             @if (CanWrite)
                             {
                                 <button type="button" class="mto-e2e-cta" disabled="@_creating" @onclick="CreateE2EFromOverviewAsync" data-testid="mto-e2e-cta"
@@ -1273,6 +1320,21 @@
                 </div>
             }
         </div>
+    };
+
+    /// <summary>One unit of «Testgrunnlag»: its count, and a button opening exactly those suggestions in Finn og forstå (a 0 is shown, not opened).</summary>
+    private RenderFragment BasisPart(O.Slice slice, string key, int value, string one, string many, bool always) => __builder =>
+    {
+        if (value == 0 && !always) return;
+        <li class="mto-basis-part" data-testid="mto-basis-part" data-key="@key" data-value="@value">
+            @if (value > 0)
+            {
+                <button type="button" class="msb-link mto-basis-open" disabled="@(_drillBusy || _draft is not null)" @onclick="@(() => OpenInDiscoverAsync(slice, "basis", key))"
+                        aria-label="@($"{value} {(value == 1 ? one : many)}. Åpne i Finn og forstå")" data-testid="mto-basis-open">@value.ToString("N0", Nb)</button>
+            }
+            else { <span class="mto-basis-zero">0</span> }
+            <span>@(value == 1 ? one : many)</span>
+        </li>
     };
 
     private RenderFragment E2EFigure(TechnicalTestingDashboard.Figure? f, string one, string many, bool big = false) => __builder =>
@@ -1777,7 +1839,7 @@
 
     /// <summary>On the Testoversikt tile: the manual count only (the tile is the manual view).</summary>
     private string? E2ETileReachText => E2ECount(SuggestedE2EMethod.Manual) is not { } c ? null
-        : $"Alle moduler: {c.Included} manuell{(c.Included == 1 ? "" : "e")} E2E-scenario{(c.Included == 1 ? "" : "er")} kan tas med.";
+        : $"Hele prosjektet (alle moduler): {c.Included} manuell{(c.Included == 1 ? "" : "e")} E2E-scenario{(c.Included == 1 ? "" : "er")} kan tas med i planen.";
 
     /// <summary>With the page: the counts for the line under the button (not awaited by the page load; re-renders itself; never an error).</summary>
     private async Task ReadE2ECountsAsync()
