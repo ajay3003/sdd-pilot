@@ -63,6 +63,68 @@ public sealed class E2EPlanFidelityAuditTests
         classified.Count(x => x.w.TechnicalDefault).Should().Be(30, "every E2E item is technical work by default (the guide's as «Begge»)");
     }
 
+    // ── Independent oracle (follow-up 2026-12-02): the expected identities read from the RAW sources with this test's own parsing — the guide
+    //    JSON (a business journey = a guide scenario whose own steps run through two or more components) and the archive's test specification
+    //    documents («**TEST-E-nn** — title» lines) — never from the discovery engine or the classifier. ──
+
+    private static string GuideJsonPath([System.Runtime.CompilerServices.CallerFilePath] string here = "")
+    {
+        for (var dir = new DirectoryInfo(Path.GetDirectoryName(here)!); dir is not null; dir = dir.Parent)
+        {
+            var candidate = Path.Combine(dir.FullName, "BirkNext.Api", "Services", "SystemUnderstanding", "Guides", "skolenaervaer.guide.json");
+            if (File.Exists(candidate)) return candidate;
+        }
+        throw new FileNotFoundException("skolenaervaer.guide.json");
+    }
+
+    internal static (HashSet<string> GuideJourneys, Dictionary<string, string> GuideStates, HashSet<string> DocumentedE2E) Oracle(string? archive = null)
+    {
+        using var guide = System.Text.Json.JsonDocument.Parse(File.ReadAllText(GuideJsonPath()));
+        var component = guide.RootElement.GetProperty("steps").EnumerateArray().ToDictionary(s => s.GetProperty("id").GetString()!, s => s.TryGetProperty("componentId", out var c) ? c.GetString() : null);
+        var journeys = new HashSet<string>(StringComparer.Ordinal);
+        var states = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var s in guide.RootElement.GetProperty("scenarios").EnumerateArray())
+        {
+            var id = s.GetProperty("id").GetString()!;
+            states[id] = s.TryGetProperty("state", out var st) ? st.GetString() ?? "" : "";
+            var systems = s.GetProperty("stepIds").EnumerateArray().Select(x => component.GetValueOrDefault(x.GetString()!)).Where(c => !string.IsNullOrWhiteSpace(c)).Distinct().Count();
+            if (systems >= 2) journeys.Add($"guide:skolenaervaer/{id}");
+        }
+        using var zip = ZipFile.OpenRead(archive ?? M2lbArchive.Path()!);
+        var documented = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var e in zip.Entries.Where(e => e.FullName.EndsWith(".md", StringComparison.OrdinalIgnoreCase)
+                     && (e.Name.Contains("Testspesifikasjon", StringComparison.OrdinalIgnoreCase) || e.Name.Contains("Test-Specification", StringComparison.OrdinalIgnoreCase))))
+        {
+            using var r = new StreamReader(e.Open(), Encoding.UTF8);
+            foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(r.ReadToEnd(), @"^\*\*(TEST-E-\d+)\*\*", System.Text.RegularExpressions.RegexOptions.Multiline))
+                documented.Add($"testspec:{e.FullName}#{m.Groups[1].Value}");
+        }
+        return (journeys, states, documented);
+    }
+
+    [M2lbArchiveFact]
+    public void The_manual_and_technical_E2E_populations_equal_an_independent_oracle_read_from_the_raw_sources()
+    {
+        var (guideJourneys, states, documented) = Oracle();
+        guideJourneys.Should().BeEquivalentTo(["guide:skolenaervaer/gyldig-rapport", "guide:skolenaervaer/utdanningsendring", "guide:skolenaervaer/bufdata-fil"],
+            "oracle premise: three guide scenarios run through two or more components");
+        documented.Should().HaveCount(8, "oracle premise: HendelseService TEST-E-01..03 and RevisjonService TEST-E-01..05");
+        var pack = E2EOwnershipMeasurementTests.Pack();
+        var packIds = pack.Journeys.SelectMany(j => j.Scenarios.Select(s => $"journey:{pack.PackId}:{j.JourneyId}:{s.ScenarioId}")).ToHashSet(StringComparer.Ordinal);
+        packIds.Should().HaveCount(19, "the Skolenærvær pack definition: Utdanningsdata 1, Rapportmottak 12, Periodeavslutning 6");
+
+        var classified = Population().Select(c => (c, w: TestWorkClassifier.Classify(c))).Where(x => x.w.E2E.IsE2E).ToList();
+        classified.Where(x => x.w.ManualDefault).Select(x => x.c.CanonicalKey).Should().BeEquivalentTo(guideJourneys, "Manuell E2E = the business journeys, nothing else");
+        classified.Where(x => x.w.TechnicalDefault).Select(x => x.c.CanonicalKey).Should().BeEquivalentTo(guideJourneys.Concat(documented).Concat(packIds),
+            "Teknisk E2E = every E2E item (the guide journeys as «Begge»)");
+        // Fidelity of the guide's own state: a scenario the guide marks «NeedsClarification» keeps no expected outcome (starts «Må avklares»).
+        foreach (var (c, _) in classified.Where(x => guideJourneys.Contains(x.c.CanonicalKey)))
+        {
+            var id = c.CanonicalKey.Split('/').Last();
+            (c.ExpectedBehaviour is null).Should().Be(states[id] == "NeedsClarification", $"{id}: the guide state is {states[id]}");
+        }
+    }
+
     [M2lbArchiveFact]
     public void Measures_the_manual_E2E_population_and_writes_one_row_per_item()
     {

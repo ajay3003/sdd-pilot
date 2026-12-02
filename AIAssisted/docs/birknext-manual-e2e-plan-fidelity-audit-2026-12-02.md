@@ -41,7 +41,12 @@ result: it starts as «Må avklares»).
 ## 4. What did not change
 
 - No stored data was changed or migrated. Existing plans, revisions, cases and execution history are as they were.
-- Saved method choices still win over the proposal. A tester can still choose «Manuell» or «Begge» for any technical chain.
+- Saved method choices still win over the proposal.
+- **Correction (follow-up, same day):** an earlier version of this line said a tester can choose «Manuell» or «Begge» for any technical chain.
+  That is wrong for the UI. Finn og forstå offers the method choice only for a scenario in the selected specification's user stories
+  (`CanSetKind`); pack, guide and TEST-E items have no story, so no page offers the choice for them. A stored choice is honoured (verified in
+  the follow-up report), and these items can still be planned explicitly («Teknisk»/«Begge» in Lag E2E-testplan, or «Scenarioer med testmetode
+  Teknisk» in Foreslå testplan). See `birknext-manual-e2e-fidelity-followup-2026-12-02.md`.
 - E2E status (Confirmed / Candidate / Not E2E), flow counting, scopes and the plan engine are unchanged. The classification is read-time, so
   Testoversikt, Teknisk testoversikt and «Lag E2E-testplan» follow the new proposal at once.
 
