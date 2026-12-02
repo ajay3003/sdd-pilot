@@ -106,3 +106,37 @@ conditions:
 1. Testoversikt toolbar: «Tall lest», «Oppdater» and «Tilpass oversikten» on one row (`mto-toolbar-row`); they each took a grid line and «Oppdater» sat centred. Compiled (the Orca rerun used this build); Web unit tests not run.
 2. `OpenSpecRouteTests` G6 extension (the auth preset evaluated).
 3. Orca harness edits (chip read when attached, plan link followed by address, F-00 observation, GET-only count) — these did run (r29 above).
+
+## 9. Follow-up round (2026-12-02): findings fixed, E2E plan by method, plan editing, translation
+
+**Section 8 findings, resolved:**
+
+| Finding | Cause | Fix | Evidence |
+|---|---|---|---|
+| Orca J-OS: 2 status requests per page | `WorkspaceDocumentsGate` showed the page as soon as the deferred documents loaded, hid it while the review context was built and showed it again: **every page was created twice** on a full load (every page-load request ran twice) | One continuous wait (documents, then context); the page renders once | bUnit `J_OS_after_deferred_documents…created_once`; Orca 10/10 notice pages |
+| STALE-01: no «newer version» notice | Since `d3e8feca` (before this work) only an explicit «Ny versjon» links versions, and a documents-only import is never offered that choice | A later documents-only import of the same project with no recorded relation is its newer version again (the rule before per-component versioning); a source component is never matched | unit tests (2 new); browser STALE-01 passes |
+| LARGE-5000: a «Manuell» scenario in the technical population | **Not a product defect.** Since PD-3 the fixture's specification scenarios are technical by source (API-only source); the server's population is complete by contract and the page applies the choice | The journey checks the contract (Manuell excluded only when the source leaves manual scenarios out); the page's Teknisk view is still checked | browser LARGE-5000 passes |
+| Orca H-CONSOLE «Failed to fetch» | An aborted request (page left while it ran) was logged as an error | Logged as a warning | Orca passes |
+
+**New behaviour:**
+- **«Lag E2E-testplan for hele prosjektet»:** Manuell E2E / Teknisk E2E / Begge with exact counts before creation (Manuell from Testoversikt and Testplaner, Teknisk from Technical Testing). The counts, the preview and the plan come from one server evaluation (`SuggestedPlanOptions.E2EPlan`) using the figures' own rules; without a method the existing generator is unchanged. The tile is titled «Manuelle E2E-tester».
+- **Scenarios in another active plan** are included and marked by default; leaving them out is an explicit option (also in «Foreslå testplan»). A plan never holds a scenario twice; archived plans never restrict.
+- **Counts** verified in every case: explicit choices, hybrid flows, a duplicated source identity (now counted once, as the tiles count), flows without an expected result, planned flows kept or left out, the plan limit — against the tile code (5 tests) and on real M2LB data. Fixed on the way: with «Utelat …», a technical flow was counted as «left out as planned» under Manuell.
+- **Plan editing** (Planlegg og klargjør, generated and manual plans): ↑/↓ for scenarios within a test group and cases within a scenario; remove a scenario from this plan, or exclude it with a reason when its cases were reviewed, run or transferred to Azure DevOps; plan-local scenario wording («Endret i denne planen», the source's text beside it, «Tilbakestill til kilden», a later source change shown). Decision: scenario edits are **plan-local**; the specification, Finn og forstå, Testoversikt and other plans keep the source text.
+- **Translation** (the existing feature, reused): generated open questions are translated with the case; cases added with «Legg til scenarioer» or from a design proposal are translated at once.
+
+**Results (round 2026-12-02):**
+
+| Run | Result |
+|---|---|
+| Browser: Orca, STALE-01, mixed format, layout smoke, import lifecycle, manual run lifecycle | **6 / 6** (Orca 44 checks, 0 failed) |
+| Backend, full suite in 6 shards (memory guard, real M2LB archive; g6 rerun on `b2621854` after a guard stop) | **7,871 passed, 0 failed, 15 skipped** (externally gated) |
+| Backend plan, translation and scenario-edit tests on `b2621854` | **84 / 84** |
+| Web, full suite on `b2621854` | **10,172 / 10,172** |
+
+**Limitations:**
+1. A plan-local scenario edit is not used by Azure DevOps transfer or export (they take the source text) and is not machine-translated.
+2. Editing a scenario does not regenerate its cases' steps (cases are edited separately).
+3. A brand-new hand-written case is translated when the plan is next opened, not at once (it has only a title then).
+4. The plan-editing controls have bUnit coverage but no browser journey yet.
+5. Database sharing: Backup & Transfer restores only into an isolated database (no cutover), and project packages do not include test plans, cases or results. Sharing work between users currently means one shared PostgreSQL server.
