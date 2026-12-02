@@ -18,7 +18,7 @@ namespace BirkNext.Web.Tests.Pages;
 /// stages; Plan &amp; prepare ends with the export to Azure DevOps Test Plans, which executes manual tests (2026-11-19: Execute &amp; document was
 /// retired). Nothing says a case was executed, and an old Execute &amp; document link lands on the saved case in Plan &amp; prepare.
 /// </summary>
-public sealed class ManualTestingWorkspaceTests : BunitContext
+public sealed partial class ManualTestingWorkspaceTests : BunitContext
 {
     private static readonly Guid PlanId = Guid.Parse("44444444-4444-4444-4444-444444444444");
     private readonly Mock<ITestPlanSuggestionsApiService> _plans = new();
@@ -299,7 +299,7 @@ public sealed class ManualTestingWorkspaceTests : BunitContext
 
         O.Coverage(project, O.Level.Project).Select(b => (b.Label, b.Value)).Should().Equal(("Frontend (1/1)", 100), ("SkoleService (1/3)", 33));
         O.Coverage(module, O.Level.Module).Should().ContainSingle().Which.Label.Should().Be("001-skoleservice (1/3)", "one module: per specification, never a one-bar module chart");
-        O.Gaps(project).Select(b => (b.Key, b.Value)).Should().Equal(("P1", 1), ("P2", 1));
+        O.Gaps(project).Select(b => (b.Key, b.Value)).Should().Equal(("P1", 1), ("P2", 1), ("P3", 0), ("Ikke prioritert", 0)); // 2026-12-02: P1–P3 and «Ikke prioritert» are always shown
         O.Preparation(project).Select(b => b.Value).Should().Equal(7, 7, 2, 1);
         O.Blockers(project).Single(b => b.Key == "hindrance").Value.Should().Be(1);
         O.NotReady(project).Should().Be(6);
@@ -648,7 +648,7 @@ public sealed class ManualTestingWorkspaceTests : BunitContext
 
         cut.Find("[data-testid=mto-kpi][data-widget='metric.approved'] [data-testid=mto-meter]").GetAttribute("aria-label").Should().Be("2 av 7 godkjent (29 %)");
         cut.Find("[data-testid=mto-kpi][data-widget='metric.ready'] [data-testid=mto-meter]").GetAttribute("aria-label").Should().Be("1 av 7 klar (14 %)");
-        cut.Find("[data-testid=mto-kpi][data-widget='metric.scenarios'] [data-testid=mto-meter]").GetAttribute("aria-label").Should().StartWith("2 av 4 med testtilfeller");
+        cut.Find("[data-testid=mto-kpi][data-widget='metric.scenarios'] [data-testid=mto-meter]").GetAttribute("aria-label").Should().StartWith("2 av 4 av scenarioene har testtilfelle");
         cut.Markup.Should().NotContain("denne uken", "no invented trend");
     }
 
@@ -1098,7 +1098,7 @@ public sealed class ManualTestingWorkspaceTests : BunitContext
         };
         var slice = O.Of(o, O.Scope.Project);
         var bars = O.Priority(slice);
-        bars.Select(b => b.Key).Should().Equal("P1", "P2", "P4", "P7", "Ikke prioritert");
+        bars.Select(b => b.Key).Should().Equal("P1", "P2", "P3", "P4", "P7", "Ikke prioritert"); // P3 shown as 0 (2026-12-02)
         bars.Sum(b => b.Value).Should().Be(O.Compute(slice, o.Plans).Scenarios, "mutually exclusive buckets add up to the same population as the KPI");
         O.Gaps(slice).Sum(b => b.Value).Should().Be(5 - O.Compute(slice, o.Plans).Covered!.Value);
         O.DrillDown(slice, O.Level.Project, "chart.priority", "P4")!.Scenarios.Select(d => d.Scenario.Identity).Should().Equal("b");
@@ -1188,7 +1188,7 @@ public sealed class ManualTestingWorkspaceTests : BunitContext
     {
         var cut = OpenLarge();
         var line = cut.FindAll("[data-testid=mto-attention-open]").Single(b => b.TextContent.Contains("P1-scenario"));
-        line.TextContent.Should().Contain("259 P1-scenarioer mangler testtilfeller", "260 P1 scenarios, one has a case");
+        line.TextContent.Should().Contain("259 P1-scenarioer uten testtilfelle", "260 P1 scenarios, one has a case");
         line.GetAttribute("data-destination").Should().Be("discover");
         line.Click();
         cut.WaitForAssertion(() => Services.GetRequiredService<NavigationManager>().Uri.Should().EndWith("manual-testing/discover"));

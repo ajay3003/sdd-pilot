@@ -71,6 +71,24 @@ public sealed class ManualTestingManualE2ETests : BunitContext
     }
 
     [Fact]
+    public void In_a_module_scope_an_E2E_scenario_whose_case_is_attributed_outside_the_module_is_not_counted_as_without_a_case()
+    {
+        // 2026-12-02 (M2LB browser journey): an E2E case is attributed to the flow's own source, often outside every module. Testoversikt now hands
+        // ALL manual cases to the figures (the flows are scoped by their sources; cases match by identity). Expected values from the fixture: flow a
+        // has a case («Uten modultilknytning»), flow b has none.
+        var scope = new ManualTestingOverviewPresentation.Scope(ManualTestingOverviewPresentation.Level.Module, "Library", null);
+        var allCases = new[] { new OverviewCase { PlanId = Guid.NewGuid(), CaseId = "e2e-a", Title = "Flow a", Module = "Uten modultilknytning", ScenarioIdentity = "tss-a" } };
+        var figures = TechnicalTestingDashboard.ManualE2E([Flow("a"), Flow("b")], allCases, null, scope, ["Library/specs/001-loans/spec.md"]).ToDictionary(f => f.Key);
+
+        (figures[TechnicalTestingDashboard.ManualE2EConfirmed].Value + figures[TechnicalTestingDashboard.ManualE2ECandidate].Value).Should().Be(2, "both flows run through Library");
+        figures[TechnicalTestingDashboard.ManualE2EMissing].Candidates.Select(w => w.Candidate.SourceIdentity).Should().Equal("tss-b");
+        figures[TechnicalTestingDashboard.ManualE2ECases].Value.Should().Be(1);
+        // The module's own cases alone (what the page passed before) lose the case: the figure would say both lack one.
+        TechnicalTestingDashboard.ManualE2E([Flow("a"), Flow("b")], [], null, scope, ["Library/specs/001-loans/spec.md"])
+            .Single(f => f.Key == TechnicalTestingDashboard.ManualE2EMissing).Value.Should().Be(2);
+    }
+
+    [Fact]
     public void A_cut_result_never_produces_manual_E2E_figures()
     {
         Setup(new ScenarioDiscoveryResult { DiscoveryId = "d", ProjectKey = "library", Candidates = [Flow("a")], NotKept = 260 });

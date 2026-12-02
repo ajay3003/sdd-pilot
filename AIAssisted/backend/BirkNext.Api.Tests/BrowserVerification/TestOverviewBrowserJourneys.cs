@@ -11,7 +11,7 @@ namespace BirkNext.Api.Tests.BrowserVerification;
 /// </summary>
 [Collection(IsolatedBrowserCollection.Name)]
 [Trait("Category", "IsolatedBrowser")]
-public sealed class TestOverviewBrowserJourneys(IsolatedBrowserHost host) : IAsyncLifetime
+public sealed partial class TestOverviewBrowserJourneys(IsolatedBrowserHost host) : IAsyncLifetime
 {
     private static readonly SemaphoreSlim ImportGate = new(1, 1);
     private static bool _imported;
@@ -439,9 +439,9 @@ public sealed class TestOverviewBrowserJourneys(IsolatedBrowserHost host) : IAsy
                 await BackToOverviewAsync();
             }
         }
-        // «Scenarioforslag» opens Finn og forstå in the same scope.
+        // The «Testgrunnlag» card title (formerly the whole «Scenarioforslag» card) opens Finn og forstå in the same scope.
         await _s.SelectModuleAsync(A.ModuleKey("Billing"));
-        await ClickAwayAsync(_s.Page.Locator("[data-testid=mto-kpi][data-widget='metric.scenarios']"), _s.Page.Url);
+        await ClickAwayAsync(_s.Page.Locator("[data-testid=mto-kpi][data-widget='metric.scenarios'] [data-testid=mto-basis-link]"), _s.Page.Url);
         await Assertions.Expect(_s.Page.GetByTestId("ssp-module")).ToHaveValueAsync(A.ModuleKey("Billing"), new() { Timeout = 60000 });
         Clean();
     }
@@ -540,7 +540,7 @@ public sealed class TestOverviewBrowserJourneys(IsolatedBrowserHost host) : IAsy
         _name = "B23";
         await _s.SelectModuleAsync(A.ModuleKey("Billing"));
         var overview = _s.Page.Url;
-        await ClickAwayAsync(_s.Page.Locator("[data-testid=mto-kpi][data-widget='metric.scenarios']"), overview);
+        await ClickAwayAsync(_s.Page.Locator("[data-testid=mto-kpi][data-widget='metric.scenarios'] [data-testid=mto-basis-link]"), overview);
         var destination = _s.Page.Url;
         await HistoryAsync(-1);
         await AddressAsync(u => u == overview);
