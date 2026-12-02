@@ -29,12 +29,15 @@ public static partial class ScenarioWorkQueues
     public static List<string> Clarifications(DiscoveredScenario c, ScenarioCaseCoverage? coverage)
     {
         var list = new List<string>();
-        if (c.ExpectedBehaviour is not { Length: > 0 }) list.Add("Forventet resultat mangler i kilden");
-        else if (!ExpectedSupported(c))
+        var expectedMissing = c.ExpectedBehaviour is not { Length: > 0 };
+        if (expectedMissing) list.Add("Forventet resultat mangler i kilden");
+        // 2026-12-02 (noise on M2LB: 46 items «Trenger avklaring», 31 of them only because of their SOURCE): an expected result stated by a source
+        // nobody has reviewed yet (a Draft guide, a test pack linked by recognised roles) is a note about that source (SourceNotes), not a question
+        // about the scenario — the test case's own approval is where its expected result is confirmed.
+        else if (!ExpectedSupported(c) && c.Confidence != CandidateConfidence.CandidateAssociation)
             list.Add(c.Confidence switch
             {
                 CandidateConfidence.SourceDerived => "Forventet resultat er bare utledet fra koden — må bekreftes",
-                CandidateConfidence.CandidateAssociation => "Kilden er ikke gjennomgått — forventet resultat må bekreftes",
                 _ => "Utilstrekkelig grunnlag for forventet resultat",
             });
         if (c.Conflicts.Count > 0) list.Add("Kildene beskriver ulike forventede resultater");
@@ -42,9 +45,10 @@ public static partial class ScenarioWorkQueues
         {
             var text = gap switch
             {
-                EvidenceGapKind.BusinessExpectationUnclear => "Forretningsforventningen er uklar",
+                // A pack adds «unclear expectation» whenever it states no outcome: the same fact as «Forventet resultat mangler» — said once.
+                EvidenceGapKind.BusinessExpectationUnclear when !expectedMissing => "Forretningsforventningen er uklar",
                 EvidenceGapKind.ContradictoryEvidence => "Kildene er motstridende",
-                EvidenceGapKind.AssociationNeedsReview => "Koblingen til kilden må bekreftes",
+                // The pack's link to the project is one decision for the whole pack (SourceNotes), not one per scenario.
                 _ => null,
             };
             if (text is not null && !list.Contains(text)) list.Add(text);
@@ -55,6 +59,10 @@ public static partial class ScenarioWorkQueues
         foreach (var question in c.OpenQuestions)
         {
             if (StepsMissing(question)) continue;
+            // 2026-12-02: a question that restates one of the scenario's own evidence gaps is already said — as a clarification above, or as an
+            // execution need (prerequisite, observation) or run evidence in the details — and is not counted again. A guide's follow-up on a
+            // scenario with a stated expected result is a note on how to run it, not a question; the step-check note is a source review (SourceNotes).
+            if (RestatesGap(c, question) || NotAQuestion(c, question, expectedMissing)) continue;
             var text = question.StartsWith("Older snapshot: only parameter names are known", StringComparison.Ordinal) ? "Eldre kildeanalyse: bare parameternavn er kjent — analyser kilden på nytt"
                 : null;
             if (text is null) other++;
@@ -62,6 +70,29 @@ public static partial class ScenarioWorkQueues
         }
         if (other > 0) list.Add(other == 1 ? "1 åpent spørsmål (se spørsmålene)" : $"{other} åpne spørsmål (se spørsmålene)");
         if (coverage is { Conflicts: > 0 } k) list.Add(k.Conflicts == 1 ? "Et testtilfelle har en uløst kildekonflikt" : $"{k.Conflicts} testtilfeller har en uløst kildekonflikt");
+        return list;
+    }
+
+    private static bool RestatesGap(DiscoveredScenario c, string question) =>
+        c.Gaps.Any(g => question.StartsWith(EvidenceGaps.Label(g.Kind) + ":", StringComparison.Ordinal));
+
+    private static bool NotAQuestion(DiscoveredScenario c, string question, bool expectedMissing) =>
+        c.CapabilityId == TestScenarioDiscoveryEngine.SystemGuide && !expectedMissing
+        && question != "The guide marks this scenario as needing clarification.";
+
+    /// <summary>
+    /// 2026-12-02: what a tester should know about the SOURCE of the scenario — said once per scenario (and once per source on the page), never as a
+    /// clarification: the source is not reviewed (a Draft guide, a declared or pack journey), or a test pack is linked to the project only by recognised
+    /// source roles. Does not block preparation; the test case's approval confirms its expected result.
+    /// </summary>
+    public static List<string> SourceNotes(DiscoveredScenario c)
+    {
+        var list = new List<string>();
+        if (c.ExpectedBehaviour is { Length: > 0 } && c.Confidence == CandidateConfidence.CandidateAssociation)
+            list.Add(c.CapabilityId == TestScenarioDiscoveryEngine.SystemGuide ? "Fra en guide som ikke er publisert — forventet resultat bekreftes når testtilfellet godkjennes"
+                : "Fra en kilde som ikke er gjennomgått — forventet resultat bekreftes når testtilfellet godkjennes");
+        if (c.Gaps.Any(g => g.Kind == EvidenceGapKind.AssociationNeedsReview))
+            list.Add("Testpakken er koblet til prosjektet via gjenkjente kilderoller — koblingen er ikke bekreftet");
         return list;
     }
 
@@ -98,6 +129,7 @@ public static partial class ScenarioWorkQueues
         CandidateConfidence.ExplicitSpecification => "Forventet resultat dokumentert i spesifikasjonen",
         CandidateConfidence.ContractDerived => "Forventet resultat dokumentert i API-kontrakten",
         CandidateConfidence.ExistingTest => "Forventet resultat dokumentert i en eksisterende test",
+        CandidateConfidence.CandidateAssociation => "Forventet resultat fra en kilde som ikke er gjennomgått",
         _ => "Forventet resultat bekreftet av en person",
     };
 
@@ -146,6 +178,7 @@ public static partial class ScenarioWorkQueues
                 reasons.Add(priority == 1 ? "Høy prioritet (P1)" : priority is { } p ? $"Prioritet P{p}" : "Prioritet ikke oppgitt i kilden");
                 reasons.Add(c.Preconditions.Count > 0 ? "Forutsetninger beskrevet" : "Ingen forutsetninger beskrevet");
                 reasons.AddRange(PreparationNotes(c));
+                reasons.AddRange(SourceNotes(c));
                 reasons.Add("Kildegrunnlaget er oppdatert");
                 if (cov is { Archived: > 0 }) reasons.Add("Finnes også i en arkivert plan");
             }
@@ -159,7 +192,7 @@ public static partial class ScenarioWorkQueues
             items.Add((c, new ScenarioWorkItem
             {
                 CandidateId = c.CandidateId, Queues = queues, Priority = c.Story?.Priority, Coverage = cov, Reasons = reasons, Clarifications = clarify,
-                ExecutionNeeds = ExecutionNeeds(c),
+                ExecutionNeeds = ExecutionNeeds(c), SourceNotes = SourceNotes(c),
             }));
         }
         // Ranking among the recommended only: declared priority, then how the expected result is supported, then described preconditions, then the

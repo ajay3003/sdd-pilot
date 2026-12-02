@@ -579,6 +579,9 @@ public sealed record ScenarioWorkItem
     public List<string> Clarifications { get; init; } = [];
     /// <summary>Ready to prepare is not ready to execute: test data, access or a way to observe the result that the execution still needs.</summary>
     public List<string> ExecutionNeeds { get; init; } = [];
+    /// <summary>2026-12-02: about the scenario's SOURCE, not the scenario (a source nobody has reviewed yet, a test pack linked only by recognised
+    /// roles). Never a clarification; does not block preparation. Empty when nothing.</summary>
+    public List<string> SourceNotes { get; init; } = [];
 }
 
 /// <summary>The work queues of one discovery result.</summary>

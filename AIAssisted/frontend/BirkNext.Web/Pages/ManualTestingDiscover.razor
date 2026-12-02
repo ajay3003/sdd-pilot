@@ -545,12 +545,18 @@
                             <div class="msb-queue-hint" data-testid="mtd-queue-hint">
                                 <span data-testid="mtd-queue-short">@S.QueueHint(_filter.Queue)</span>
                                 @if (_workView.UnmatchedCases > 0) { <span class="mt-muted"> @_workView.UnmatchedCases testtilfelle(r) hører til scenarioer som ikke lenger finnes i kilden — se planene.</span> }
+                                @* 2026-12-02: what is true of a whole SOURCE (a guide nobody has published, a test pack linked only by recognised roles) is said once
+                                   here with how many scenarios it concerns — not as «Trenger avklaring» on every one of them. *@
+                                @foreach (var (note, n) in _workView.Items.SelectMany(i => i.SourceNotes).GroupBy(x => x).Select(g => (g.Key, g.Count())))
+                                {
+                                    <p class="mt-muted msb-small" data-testid="mtd-source-note" data-count="@n">@n scenario@(n == 1 ? "" : "er"): @note.</p>
+                                }
                                 <details class="msb-help" data-testid="mtd-queue-help">
                                     <summary>Hva betyr dette?</summary>
                                     <ul>
                                         <li><b>Anbefalt å forberede:</b> forventet resultat står i spesifikasjonen eller en kontrakt, ingenting må avklares, kilden er oppdatert og scenarioet har ikke testtilfelle ennå. Sortert etter prioritet i kilden; mangler stegene, skrives de under klargjøring.</li>
                                         <li>Klar for klargjøring betyr ikke klar for kjøring — se «Klar til kjøring?» per scenario.</li>
-                                        <li><b>Trenger avklaring:</b> manglende eller ubekreftet forventet resultat, motstridende kilder eller åpne spørsmål.</li>
+                                        <li><b>Trenger avklaring:</b> manglende eller ubekreftet forventet resultat, motstridende kilder eller åpne spørsmål om scenarioet. Det som gjelder hele kilden (en guide som ikke er publisert, en testpakke som ikke er bekreftet for prosjektet) står én gang under køene, ikke på hvert scenario.</li>
                                         <li>Tallene i fanene gjelder gjeldende utvalg (brukerhistorie, søk, filtre og «Vis teknisk innhold»). Et scenario kan være i flere køer, så tallene summeres ikke. «Forslag totalt» er hele oppdagelsen.</li>
                                     </ul>
                                 </details>
@@ -1076,6 +1082,7 @@
                             <span class="mt-muted msb-small">Fra det kilden og lagrede data viser for scenarioet. Ukjent teller aldri som oppfylt. Hvert testtilfelle har sin egen status i Planlegg og klargjør.</span>
                             </details>
                             @if (active.Work is { ExecutionNeeds.Count: > 0 } needs) { <p class="msb-exec" data-testid="mtd-detail-exec"><strong>Før kjøring trengs:</strong> @string.Join("; ", needs.ExecutionNeeds)</p> }
+                            @if (active.Work is { SourceNotes.Count: > 0 } sourced) { <p class="mt-muted msb-small" data-testid="mtd-detail-source-note"><strong>Om kilden:</strong> @string.Join("; ", sourced.SourceNotes)</p> }
                         </section>
 
                         </details>

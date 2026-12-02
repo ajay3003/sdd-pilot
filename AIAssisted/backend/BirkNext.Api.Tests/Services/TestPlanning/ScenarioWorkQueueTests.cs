@@ -88,7 +88,6 @@ public sealed class ScenarioWorkQueueTests : IAsyncLifetime, IDisposable
     [Theory]
     [InlineData(null, CandidateConfidence.ExplicitSpecification, "Forventet resultat mangler i kilden")]
     [InlineData("It works", CandidateConfidence.SourceDerived, "Forventet resultat er bare utledet fra koden — må bekreftes")]
-    [InlineData("It works", CandidateConfidence.CandidateAssociation, "Kilden er ikke gjennomgått — forventet resultat må bekreftes")]
     [InlineData("It works", CandidateConfidence.Insufficient, "Utilstrekkelig grunnlag for forventet resultat")]
     public void A_clear_and_supported_expected_result_is_required_for_a_recommendation(string? expected, CandidateConfidence confidence, string clarification)
     {
@@ -104,8 +103,57 @@ public sealed class ScenarioWorkQueueTests : IAsyncLifetime, IDisposable
         One(Scenario("a") with { OpenQuestions = ["Who locks the period?"] }).Clarifications.Should().Equal("1 åpent spørsmål (se spørsmålene)");
         One(Scenario("a") with { OpenQuestions = ["The scenario states no action (When): add the steps.", "Who decides?", "And when?"] }).Clarifications
             .Should().Equal(["2 åpne spørsmål (se spørsmålene)"], "missing steps are preparation work, not a question to clarify");
-        One(Scenario("a") with { Gaps = [new EvidenceGap(EvidenceGapKind.AssociationNeedsReview, "?")] }).Clarifications.Should().Equal("Koblingen til kilden må bekreftes");
         One(Scenario("a") with { Gaps = [new EvidenceGap(EvidenceGapKind.BusinessExpectationUnclear, "?")] }).Queues.Should().Equal(Q.NeedsClarification);
+        One(Scenario("a") with { Gaps = [new EvidenceGap(EvidenceGapKind.ContradictoryEvidence, "?")] }).Clarifications.Should().Equal("Kildene er motstridende");
+    }
+
+    /// <summary>
+    /// 2026-12-02 (M2LB: 46 items «Trenger avklaring», 31 only because of their source): what is true of a whole SOURCE — not reviewed (a Draft
+    /// guide, a test pack), or a pack linked only by recognised roles — is a source note, never a clarification; a gap is said once; a question
+    /// that restates a gap, or a guide's run note on a scenario with a stated result, is not counted. A real missing result still is.
+    /// </summary>
+    [Fact]
+    public void A_source_nobody_has_reviewed_is_a_source_note_and_a_restated_gap_is_not_counted_twice()
+    {
+        var association = new EvidenceGap(EvidenceGapKind.AssociationNeedsReview, "The test pack is associated with this project because it recognises the project's source roles; nobody has confirmed the association.");
+        var pack = One(Scenario("p", expected: "The delivered dataset contains no fødselsnummer or DUF.", confidence: CandidateConfidence.CandidateAssociation) with
+        {
+            CapabilityId = TestScenarioDiscoveryEngine.IntegrationJourneys,
+            Gaps = [new EvidenceGap(EvidenceGapKind.RuntimeEvidenceMissing, "No dataset evidence is available."), association],
+            OpenQuestions = ["Runtime evidence missing: No dataset evidence is available."],
+        });
+        pack.Clarifications.Should().BeEmpty("the pack states the expected result; what is open is its source and its run");
+        pack.Queues.Should().Contain(Q.Recommended);
+        pack.SourceNotes.Should().Equal("Fra en kilde som ikke er gjennomgått — forventet resultat bekreftes når testtilfellet godkjennes",
+            "Testpakken er koblet til prosjektet via gjenkjente kilderoller — koblingen er ikke bekreftet");
+        pack.Reasons.Should().Contain("Forventet resultat fra en kilde som ikke er gjennomgått");
+
+        // No stated outcome: one reason, not «mangler» + «uklar» + the restated gap question.
+        var missing = One(Scenario("m", expected: null, confidence: CandidateConfidence.CandidateAssociation) with
+        {
+            CapabilityId = TestScenarioDiscoveryEngine.IntegrationJourneys,
+            Gaps = [new EvidenceGap(EvidenceGapKind.BusinessExpectationUnclear, "The test pack describes the scenario but states no expected outcome."), association],
+            OpenQuestions = ["Business expectation unclear: The test pack describes the scenario but states no expected outcome."],
+        });
+        missing.Clarifications.Should().Equal("Forventet resultat mangler i kilden");
+        missing.Queues.Should().Equal(Q.NeedsClarification);
+
+        // A Draft guide: its run note on a scenario with a stated result is not a question; the guide's own «needs clarification» is.
+        var guide = One(Scenario("g", expected: "Rapporten er lagret.", confidence: CandidateConfidence.CandidateAssociation) with
+        {
+            CapabilityId = TestScenarioDiscoveryEngine.SystemGuide, OpenQuestions = ["Kjør MMs og Skoletjenestens egne suiter isolert, og importer TRX."],
+        });
+        guide.Clarifications.Should().BeEmpty();
+        guide.SourceNotes.Should().Equal("Fra en guide som ikke er publisert — forventet resultat bekreftes når testtilfellet godkjennes");
+        var unclear = One(Scenario("u", expected: null, confidence: CandidateConfidence.CandidateAssociation) with
+        {
+            CapabilityId = TestScenarioDiscoveryEngine.SystemGuide,
+            OpenQuestions = ["The guide marks this scenario as needing clarification.", "Avklar om miljøet har en leveransekonto."],
+        });
+        unclear.Clarifications.Should().Equal("Forventet resultat mangler i kilden", "2 åpne spørsmål (se spørsmålene)");
+
+        // A real question on a specification scenario is still counted.
+        One(Scenario("q") with { OpenQuestions = ["Who locks the period?"] }).Clarifications.Should().Equal("1 åpent spørsmål (se spørsmålene)");
     }
 
     /// <summary>Writing the steps is test-case preparation (2026-11-24): a clear, supported expected result without acceptance-scenario steps is
