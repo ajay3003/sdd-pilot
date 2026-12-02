@@ -226,6 +226,9 @@ public sealed partial class OpenSpecPilotJourneys(IsolatedBrowserHost host)
                 await PollAsync(() => page.GetByTestId("sgp-excluded-reason").CountAsync(), n => n > 0, 30000);
                 var reasons = await page.GetByTestId("sgp-excluded-reason").EvaluateAllAsync<string[]>("els => els.map(e => e.dataset.reason + ': ' + (e.textContent || '').trim())");
                 _rows.Add(new("F-00", "Capability preset with default options: what is held out and why (observation)", "-", string.Join(" | ", reasons), "OBSERVATION"));
+                // 2026-12-02 (Testplaner restructure): the «ta også med» choices are folded under «Flere valg» — opened as a person would.
+                if (await page.GetByTestId("sgp-opt-technical").CountAsync() > 0 && !await page.GetByTestId("sgp-opt-technical").IsVisibleAsync())
+                    await page.GetByTestId("sgp-advanced").Locator("summary").ClickAsync();
                 if (await page.GetByTestId("sgp-opt-technical").CountAsync() > 0 && !await page.GetByTestId("sgp-opt-technical").IsCheckedAsync())
                     await page.GetByTestId("sgp-opt-technical").CheckAsync();
                 await Assertions.Expect(page.GetByTestId("sgp-included-count")).Not.ToHaveTextAsync(new Regex(@"^\s*0\s*$"), new() { Timeout = 60000 });

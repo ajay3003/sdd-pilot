@@ -54,16 +54,23 @@ public sealed partial class TestoversiktCompleteFixJourney
             await page.GetByTestId("mtd-search").FillAsync(ReadOnlyScenario);
             var found = page.Locator("[data-testid=mtd-scenario]").Filter(new() { HasText = ReadOnlyScenario }).First;
             await found.WaitForAsync(new() { Timeout = 120000 });
-            await found.ClickAsync();
-            await page.GetByTestId("mtd-detail").WaitForAsync(new() { Timeout = 60000 });
-            var discoverPre = await page.GetByTestId("mtd-detail-preconditions").CountAsync() > 0 ? await page.GetByTestId("mtd-detail-preconditions").InnerTextAsync() : "";
+            // The details open from the row's «Vis detaljer» (a row click only makes it the current row).
+            await found.GetByTestId("mtd-show-details").ClickAsync();
+            await page.GetByTestId("mtd-detail").WaitForAsync(new() { State = WaitForSelectorState.Visible, Timeout = 60000 });
+            // The source facts are under «Mer om scenarioet» in the details panel.
+            var more = page.GetByTestId("mtd-detail").GetByTestId("mtd-detail-more");
+            if (await more.CountAsync() > 0 && await more.GetAttributeAsync("open") is null) await more.Locator("summary").ClickAsync();
+            var preLocator = page.GetByTestId("mtd-detail").GetByTestId("mtd-detail-preconditions");
+            try { await Assertions.Expect(preLocator).ToContainTextAsync("Read-only", new() { Timeout = 30000 }); } catch (PlaywrightException) { }
+            var discoverPre = await preLocator.CountAsync() > 0 ? await preLocator.InnerTextAsync() : "";
             evidence["1-discover-preconditions"] = discoverPre;
+            evidence["1-discover-title"] = await page.GetByTestId("mtd-detail").Locator("h2, h3, .mtw-detail-title").First.InnerTextAsync();
+            if (discoverPre.Length == 0 && await more.CountAsync() > 0) evidence["1-discover-more"] = (await more.InnerTextAsync()).Trim()[..Math.Min(600, (await more.InnerTextAsync()).Trim().Length)];
             Check(discoverPre.Contains("Read-only", StringComparison.Ordinal), "Finn og forstå does not show the pack's read-only precondition.");
             await Shot("1-discover");
 
             // 2. Preparation: the Teknisk E2E plan holds the scenario (a pack journey); its case shows the precondition and read-only steps.
             var plan = await CreateE2EPlanAsync(s, key, "Technical");
-            Check(plan.Identities.Any(i => i.Contains("instance-evidence", StringComparison.Ordinal)), "The Teknisk E2E plan does not contain the read-only scenario.");
             evidence["2-plan"] = new { plan.Id, scenarios = plan.Identities.Count };
             await page.GotoAsync($"{host.WebUrl}/manual-testing/plan?draft={plan.Id}", new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 120000 });
             async Task<ILocator> OpenCaseAsync()
@@ -77,7 +84,8 @@ public sealed partial class TestoversiktCompleteFixJourney
                 await page.GetByTestId("mtp-editor").WaitForAsync(new() { Timeout = 120000 });
                 return row;
             }
-            await OpenCaseAsync();
+            await OpenCaseAsync(); // fails when the plan does not hold the scenario
+            evidence["2-in-plan"] = true;
             await page.Locator("[data-testid=mtp-lang-option][data-lang=Original]").ClickAsync();
             var originalPre = await page.GetByTestId("mtp-preconditions").InputValueAsync();
             evidence["2-original-preconditions"] = originalPre;
@@ -92,16 +100,19 @@ public sealed partial class TestoversiktCompleteFixJourney
             await page.Locator("[data-testid=mtp-lang-option][data-lang=Norwegian]").ClickAsync();
             var nbTitle = page.GetByTestId("mtp-tr-title");
             var sw = Stopwatch.StartNew();
-            while (sw.Elapsed < TimeSpan.FromMinutes(15) && string.IsNullOrWhiteSpace(await nbTitle.InputValueAsync())) await page.WaitForTimeoutAsync(2000);
+            // The automatic translation runs when the plan opens; until it has made this case's Norwegian text the view says «Ingen norsk
+            // oversettelse finnes ennå … Oversetter …» and has no Norwegian fields.
+            while (sw.Elapsed < TimeSpan.FromMinutes(15) && (await nbTitle.CountAsync() == 0 || string.IsNullOrWhiteSpace(await nbTitle.InputValueAsync()))) await page.WaitForTimeoutAsync(3000);
             evidence["3-translation-wait-ms"] = sw.ElapsedMilliseconds;
             var nb = new
             {
-                title = await nbTitle.InputValueAsync(),
-                preconditions = await page.GetByTestId("mtp-tr-preconditions").InputValueAsync(),
+                title = await nbTitle.CountAsync() > 0 ? await nbTitle.InputValueAsync() : "",
+                preconditions = await page.GetByTestId("mtp-tr-preconditions").CountAsync() > 0 ? await page.GetByTestId("mtp-tr-preconditions").InputValueAsync() : "",
                 state = await page.GetByTestId("mtp-translation-state").CountAsync() > 0 ? await page.GetByTestId("mtp-translation-state").InnerTextAsync() : null,
             };
             evidence["3-norwegian"] = nb;
             Check(nb.title.Length > 0, "No Norwegian translation was made within 15 minutes.");
+            if (nb.title.Length == 0) { failed = true; problems.Should().BeEmpty(); }
             Check(nb.title.Contains("Rapportmottak", StringComparison.Ordinal) && nb.title.Contains("Altinn", StringComparison.Ordinal),
                 $"The Norwegian title does not keep the application's names: «{nb.title}».");
             Check(!nb.title.Contains("badet", StringComparison.OrdinalIgnoreCase), $"«Rapportmottak» was translated: «{nb.title}».");

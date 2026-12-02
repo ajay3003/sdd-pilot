@@ -25,6 +25,10 @@ public interface IReviewSourceEvidenceProvider
     Task<IReadOnlyList<IqrSourceSnapshot>> ListAsync(string environmentId, CancellationToken ct = default);
     /// <summary>Exactly this snapshot, or null — never the latest one instead. The target does not scope it either.</summary>
     Task<IqrSourceSnapshot?> ResolveAsync(string environmentId, Guid snapshotId, CancellationToken ct = default);
+    /// <summary>The identity (id, analysis time) of each snapshot <see cref="ListAsync"/> returns, in the same order, read without the evidence;
+    /// null = not known (a provider without a store), so nothing computed from the snapshots may be reused.</summary>
+    Task<IReadOnlyList<(Guid Id, DateTimeOffset AnalyzedAt)>?> ListHeadsAsync(CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<(Guid Id, DateTimeOffset AnalyzedAt)>?>(null);
 }
 
 public sealed class ReviewSourceEvidenceProvider(IqrSourceStore store, bool sourceAnalysisEnabled = true) : IReviewSourceEvidenceProvider
@@ -39,6 +43,7 @@ public sealed class ReviewSourceEvidenceProvider(IqrSourceStore store, bool sour
     public Task<IReadOnlyList<IqrSourceSnapshot>> ListAsync(string environmentId, CancellationToken ct = default) => store.ListSourceAnalysisAsync(ct: ct);
 
     public Task<IqrSourceSnapshot?> ResolveAsync(string environmentId, Guid snapshotId, CancellationToken ct = default) => store.FindSourceAnalysisAsync(snapshotId, ct);
+    public async Task<IReadOnlyList<(Guid Id, DateTimeOffset AnalyzedAt)>?> ListHeadsAsync(CancellationToken ct = default) => await store.ListSourceAnalysisHeadsAsync(ct: ct);
 
     // ── Metadata and provenance ────────────────────────────────────────────────────────────────────────────────────────────
 

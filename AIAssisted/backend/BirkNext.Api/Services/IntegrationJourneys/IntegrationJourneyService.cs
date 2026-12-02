@@ -261,11 +261,23 @@ public sealed class IntegrationJourneyService(
         var environment = environmentId?.Trim() ?? "";
         if (!sources.SourceAnalysisEnabled)
             return new SourceSetupView { EnvironmentId = environment, Limitations = [ReviewSourceEvidenceProvider.Disabled] };
-        JourneyPackContext context;
-        if (environment.Length == 0)
-            context = new JourneyPackContext("", null, "No target environment is selected.", new IntegrationCatalog(), await sources.ListAsync("", ct));
-        else
-            context = await ContextAsync(environment, ct);
+        // 2026-12-02 (performance): every page load asked for this, and each answer read EVERY stored snapshot in full (4–10 s on a workspace with
+        // a few real imports). The view is a function of the snapshots (immutable once stored, identified by id + analysis time), the target, its
+        // catalog and its evidence bindings, and the registered packs: it is reused while all of those are the same, and computed again otherwise.
+        TrustedExecutionEnvironment? trusted = null;
+        var trustDetail = "No target environment is selected.";
+        var configured = new IntegrationCatalog();
+        IReadOnlyList<IntegrationEvidenceBinding>? bound = null;
+        if (environment.Length > 0)
+        {
+            trusted = environments.Resolve(environment, out trustDetail);
+            configured = await catalog.GetAsync(environment, trusted?.EnvironmentType, trusted?.TargetUrl, ct);
+            bound = await BindingsAsync(environment, ct);
+        }
+        var heads = await sources.ListHeadsAsync(ct);
+        var key = heads is null ? null : SourceSetupKey(environment, heads, trusted, trustDetail, configured, bound);
+        if (key is not null && SourceSetupCache.TryGetValue(key, out var reused)) return reused;
+        var context = new JourneyPackContext(environment, trusted, trustDetail, configured, await sources.ListAsync(environment, ct), bound);
         var names = context.Catalog.Integrations.ToDictionary(item => item.Id, item => item.DisplayName, StringComparer.Ordinal);
         var snapshots = context.SourceSnapshots.Select(snapshot => new SourceSetupSnapshot(snapshot.Id, snapshot.Archive.FileName, snapshot.Archive.Sha256, snapshot.AnalyzedAt,
             snapshot.Status.ToString())
@@ -283,7 +295,7 @@ public sealed class IntegrationJourneyService(
             SharedProjectCount = snapshot.Projects.Count(project => !project.IsTest) - SourceSetupAreas.ServiceProjects(snapshot),
             TestProjectCount = snapshot.Projects.Count(project => project.IsTest),
         }).ToArray();
-        return new SourceSetupView
+        var view = new SourceSetupView
         {
             EnvironmentId = environment, BindingsRead = environment.Length > 0, Snapshots = snapshots,
             Packs = [.. packs.Packs.Where(pack => pack.SourceRoles.Count > 0).Select(pack => new TestPackSourceSetup(pack.PackId, pack.DisplayName, TestPackSources.Statuses(pack, context))
@@ -293,6 +305,27 @@ public sealed class IntegrationJourneyService(
             Limitations = environment.Length > 0 ? ["Bound means the canonical Integration Quality Review evidence binding of this target environment; a newer snapshot never replaces it."]
                 : ["No target environment is selected: IQR evidence bindings belong to a target environment, so no source reads as bound."],
         };
+        if (key is not null)
+        {
+            if (SourceSetupCache.Count >= 32) SourceSetupCache.Clear(); // bounded: a few targets × the current snapshot set
+            SourceSetupCache[key] = view;
+        }
+        return view;
+    }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SourceSetupView> SourceSetupCache = new(StringComparer.Ordinal);
+
+    /// <summary>Everything the source-setup view is computed from, hashed: the snapshots' identities, the target and its trust detail, its
+    /// integration catalog and evidence bindings, and the registered packs (id, version, source roles). A change to any of them is a new key.</summary>
+    private string SourceSetupKey(string environment, IReadOnlyList<(Guid Id, DateTimeOffset AnalyzedAt)> heads, TrustedExecutionEnvironment? trusted, string trustDetail,
+        IntegrationCatalog configured, IReadOnlyList<IntegrationEvidenceBinding>? bound)
+    {
+        var facts = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            environment, heads = heads.Select(h => $"{h.Id:N}@{h.AnalyzedAt.UtcTicks}"), trusted, trustDetail, configured, bound,
+            packs = packs.Packs.Select(p => new { p.PackId, p.PackVersion, roles = p.SourceRoles }),
+        });
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(facts));
     }
 
     /// <summary>Add-integration templates of every pack, resolved for the environment. The environment type comes from the trusted environment

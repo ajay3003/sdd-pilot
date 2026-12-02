@@ -353,6 +353,44 @@ public sealed class TestPackSourceRoleTests
         setup.Limitations.Should().ContainSingle(item => item.Contains("No target environment is selected"));
     }
 
+    // 2026-12-02 (Manual Testing performance closure): each page load read every stored snapshot in full for this view (4–10 s).
+    [Fact]
+    public async Task SourceSetup_IsReusedWhileSnapshotsTargetAndBindingsAreTheSame_AndComputedAgainWhenOneChanges()
+    {
+        await using var harness = new IntegrationJourneyHarness();
+        harness.Active.Catalog.Extra.Add(Intake);
+        harness.Sources.ReportHeads = true;
+        var (mu, m2lb) = (Mu(), M2lb());
+        harness.Sources.Snapshots.Add(mu);
+        var service = harness.Service(Pack(harness));
+        var first = await service.SourceSetupAsync(ActiveEventTestHarness.Env, default);
+        var again = await service.SourceSetupAsync(ActiveEventTestHarness.Env, default);
+        again.Should().BeSameAs(first, "nothing it is computed from changed");
+        harness.Sources.FullReads.Should().Be(1);
+
+        harness.Bindings.Bind(Intake.Id, mu);
+        var bound = await service.SourceSetupAsync(ActiveEventTestHarness.Env, default);
+        bound.Snapshots.Single().BoundIntegrations.Should().Equal("Skolenærvær – Altinn report intake");
+        harness.Sources.FullReads.Should().Be(2, "a new binding is a new key");
+
+        harness.Sources.Snapshots.Add(m2lb);
+        (await service.SourceSetupAsync(ActiveEventTestHarness.Env, default)).Snapshots.Should().HaveCount(2, "a new snapshot (an import) is seen at once");
+        harness.Sources.FullReads.Should().Be(3);
+        (await service.SourceSetupAsync("", default)).BindingsRead.Should().BeFalse("another target is another key");
+        harness.Sources.FullReads.Should().Be(4);
+    }
+
+    [Fact]
+    public async Task SourceSetup_IsNeverReusedWhenTheProviderCannotIdentifyItsSnapshots()
+    {
+        await using var harness = new IntegrationJourneyHarness();
+        harness.Sources.Snapshots.Add(Mu());
+        var service = harness.Service(Pack(harness));
+        await service.SourceSetupAsync("", default);
+        await service.SourceSetupAsync("", default);
+        harness.Sources.FullReads.Should().Be(2, "without the snapshots' identities nothing may be reused");
+    }
+
     [Fact]
     public async Task SourceSetup_ForATarget_ReadsTheCanonicalBinding_PerSnapshot()
     {

@@ -66,8 +66,14 @@ internal sealed class IntegrationJourneyHarness : IAsyncDisposable
     {
         public List<IqrSourceSnapshot> Snapshots { get; } = [];
         public bool SourceAnalysisEnabled { get; set; } = true;
-        public Task<IReadOnlyList<IqrSourceSnapshot>> ListAsync(string environmentId, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<IqrSourceSnapshot>>(Snapshots.ToArray());
+        /// <summary>How many times every snapshot was read in full.</summary>
+        public int FullReads { get; private set; }
+        /// <summary>Off by default (heads unknown → nothing is reused, as before); on, the provider reports the snapshots' identities like the real store.</summary>
+        public bool ReportHeads { get; set; }
+        public Task<IReadOnlyList<IqrSourceSnapshot>> ListAsync(string environmentId, CancellationToken ct = default) { FullReads++; return Task.FromResult<IReadOnlyList<IqrSourceSnapshot>>(Snapshots.ToArray()); }
         public Task<IqrSourceSnapshot?> ResolveAsync(string environmentId, Guid snapshotId, CancellationToken ct = default) => Task.FromResult(Snapshots.FirstOrDefault(item => item.Id == snapshotId));
+        public Task<IReadOnlyList<(Guid Id, DateTimeOffset AnalyzedAt)>?> ListHeadsAsync(CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<(Guid Id, DateTimeOffset AnalyzedAt)>?>(ReportHeads ? Snapshots.Select(s => (s.Id, s.AnalyzedAt)).ToArray() : null);
     }
 
     /// <summary>The canonical IQR evidence bindings, in memory (the real store validates against the catalog and Source Analysis).</summary>

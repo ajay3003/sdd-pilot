@@ -77,6 +77,13 @@ public sealed class IqrSourceStore(AppDbContext db, ILogger<IqrSourceStore>? log
         return records.Select(r => JsonSerializer.Deserialize<IqrSourceSnapshot>(r.EvidenceJson, Json)!).ToList();
     }
 
+    /// <summary>The identity of each snapshot <see cref="ListSourceAnalysisAsync"/> lists (same filter, order and limit), without reading any
+    /// evidence: what a result computed from the snapshots is keyed on (stored snapshots are immutable — see <see cref="SourceIdentityCache"/>).</summary>
+    public async Task<IReadOnlyList<(Guid Id, DateTimeOffset AnalyzedAt)>> ListSourceAnalysisHeadsAsync(int take = 100, CancellationToken ct = default) =>
+        (await db.IqrSourceSnapshots.AsNoTracking().Where(r => r.IntegrationId == SourceAnalysisOwner)
+            .OrderByDescending(r => r.AnalyzedAt).ThenByDescending(r => r.Id).Take(take).Select(r => new { r.Id, r.AnalyzedAt }).ToListAsync(ct))
+        .Select(r => (r.Id, r.AnalyzedAt)).ToList();
+
     /// <summary>The members <see cref="ListSourceAnalysisIdentitiesAsync"/> materializes: identity, provenance and what recognises a snapshot as a
     /// logical source (projects, architecture components, evidence domains). Everything else stays unread.</summary>
     public static readonly IReadOnlySet<string> IdentityMembers = new HashSet<string>(StringComparer.Ordinal)
