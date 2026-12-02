@@ -665,6 +665,8 @@ public static class TestScenarioDiscoveryEngine
             Purpose = Text(s.Description) ?? j.Description, Type = ScenarioCandidateType.Integration, Confidence = CandidateConfidence.CandidateAssociation,
             ExpectedBehaviour = Text(s.ExpectedOutcome), ExpectedBasis = s.ExpectedOutcome is null ? null : $"Stated by the test pack {packName}",
             Steps = [.. j.Steps.Select(x => new DiscoveredStep(x.Label, Text(x.ExpectedEvidence)))],
+            Preconditions = PackPreconditions(s),
+            TestDataNeeds = PackTestDataNeeds(s),
             Template =
             [
                 new("trigger", "Trigger", first?.Label), new("producer", "Producer", first?.FromComponent ?? first?.Owner), new("consumer", "Consumer", last?.ToComponent ?? last?.Owner),
@@ -680,6 +682,32 @@ public static class TestScenarioDiscoveryEngine
                 : "Scenario and steps; the pack states no separate outcome")],
         }, projectKey);
     }))];
+
+    /// <summary>
+    /// 2026-12-02 (source-supported preconditions): what the pack itself DECLARES a scenario needs before it is run — read-only or not, the access
+    /// and configuration of its capability profile, and whether an operator must act in the target system. Only declared facts, in the pack's
+    /// words; an empty profile field adds nothing (never invented).
+    /// </summary>
+    internal static List<string> PackPreconditions(JourneyScenarioDescriptor s)
+    {
+        var list = new List<string>();
+        if (!s.StateChanging) list.Add("Read-only: the scenario does not change data in the target system.");
+        if (s.Capability is { } c)
+        {
+            if (Text(c.RequiredAccess) is { } access) list.Add($"Access: {access}");
+            if (Text(c.RequiredConfiguration) is { } config) list.Add($"Configuration: {config}");
+            if (c.OperatorRequired) list.Add("An operator must act in the target system; BirkNext does not do it.");
+        }
+        return list;
+    }
+
+    /// <summary>The test data the pack declares: each REQUIRED typed input by its label (values are never stored), and the profile's test data.</summary>
+    internal static List<string> PackTestDataNeeds(JourneyScenarioDescriptor s)
+    {
+        var list = (s.Inputs ?? []).Where(i => i.Required).Select(i => $"{i.Label} (required input)").ToList();
+        if (s.Capability is { } c && Text(c.RequiredTestData) is { } data) list.Add(data);
+        return list;
+    }
 
     /// <summary>PD-1: the systems a pack journey's steps name, in step order (from, to, else the step owner), each once.</summary>
     internal static List<string>? JourneySystems(IntegrationJourneyDefinition j)

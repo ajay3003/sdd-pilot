@@ -345,6 +345,16 @@
                         <div class="mtp-master-tools">
                             <input type="search" class="mtp-search" placeholder="Søk i scenarioer, krav …" aria-label="Søk" value="@_query" @oninput="e => _query = e.Value?.ToString() ?? string.Empty" data-testid="mtp-search" />
                             <label class="mtp-toggle"><input type="checkbox" checked="@_showTechnical" @onchange="e => SetTechnicalAsync(e.Value is true)" data-testid="mtp-technical" /> Vis teknisk innhold</label>
+                            @* 2026-12-02 (redesign): the same scenarios grouped by test group (the plan's structure), functional area, module or end-to-end
+                               flow — names read from the scenarios' sources, never invented. Only a view: the plan is unchanged. *@
+                            <label class="mtp-grouping msb-small"><span>Gruppér etter</span>
+                                <select class="msb-select" value="@_grouping" @onchange="e => SetGrouping(e.Value?.ToString())" data-testid="mtp-grouping">
+                                    @if (PlanSuiteEditing.ShowTree(plan)) { <option value="@TreeGrouping.Suite">Testgruppe</option> }
+                                    <option value="@TreeGrouping.Area">Funksjonsområde</option>
+                                    <option value="@TreeGrouping.Module">Modul</option>
+                                    <option value="@TreeGrouping.Flow">Ende-til-ende-flyt</option>
+                                    @if (!PlanSuiteEditing.ShowTree(plan)) { <option value="@TreeGrouping.Suite">Ingen gruppering</option> }
+                                </select></label>
                             @if (CanWrite && !ReadOnlyPlan)
                             {
                                 <button type="button" class="msb-link" disabled="@_busy" @onclick="() => OpenNewCaseAsync(null, null)" data-testid="mtp-new-case">+ Nytt testtilfelle</button>
@@ -360,7 +370,15 @@
                                 <span class="mt-muted msb-small" data-testid="mtp-hidden">@hidden teknisk@(hidden == 1 ? "" : "e") testtilfelle@(hidden == 1 ? "" : "r") skjult</span>
                             }
                         </div>
-                        @if (PlanSuiteEditing.ShowTree(plan))
+                        @if (_grouping != TreeGrouping.Suite)
+                        {
+                            <div class="mtp-suite-tools" data-testid="mtp-suite-tools">
+                                <button type="button" class="msb-link" @onclick="() => { _collapseAllGroups = false; _openGroups.Clear(); _collapsedGroups.Clear(); }" data-testid="mtp-suites-expand">Vis alle grupper</button>
+                                <button type="button" class="msb-link" @onclick="() => { _collapseAllGroups = true; _openGroups.Clear(); _collapsedGroups.Clear(); }" data-testid="mtp-suites-collapse">Skjul alle</button>
+                                @StructureToggle()
+                            </div>
+                        }
+                        else if (PlanSuiteEditing.ShowTree(plan))
                         {
                             <div class="mtp-suite-tools" data-testid="mtp-suite-tools">
                                 <button type="button" class="msb-link" @onclick="() => _collapsedSuites.Clear()" data-testid="mtp-suites-expand">Vis alle grupper</button>
@@ -400,7 +418,11 @@
                             <p class="msb-empty" data-testid="mtp-rows-none">@(hidden > 0 && !_showTechnical ? "Alle testtilfellene i testplanen er tekniske. Slå på «Vis teknisk innhold» for å se dem." : "Ingen treff.")</p>
                         }
                         <ul class="mtp-scenarios">
-                            @if (PlanSuiteEditing.ShowTree(plan))
+                            @if (_grouping != TreeGrouping.Suite)
+                            {
+                                @GroupedRows(rows)
+                            }
+                            else if (PlanSuiteEditing.ShowTree(plan))
                             {
                                 @SuiteTree(plan, rows, null, 0)
                                 var looseRows = rows.Where(r => plan.Suites.All(x => x.Id != r.Cases.FirstOrDefault()?.SuiteId)).ToList();
@@ -519,7 +541,9 @@
                             var crumbScenario = current.ParentScenario is { } crumbKey ? _plan!.Cases.FirstOrDefault(x => x.Source.Kind != ScenarioSourceKind.Manual && x.Source.ScenarioId == crumbKey) : null;
                             @if (plan.Suites.Count > 1 || PlanSuiteEditing.Hierarchical(plan))
                             {
-                                <label class="mtp-case-suite msb-small" data-testid="mtp-case-suite-label">Testgruppe
+                                @* 2026-12-02: moving a case is a structure action — the group is read as text; the move control shows in «Endre struktur». *@
+                                @if (!_structureMode) { <span class="mtp-case-suite-path mt-muted msb-small" data-testid="mtp-case-suite-path">Testgruppe: @PlanStructure.PathOf(plan.Suites, current.SuiteId)</span> }
+                                <label class="mtp-case-suite msb-small" hidden="@(!_structureMode)" data-testid="mtp-case-suite-label">Testgruppe
                                     <select class="msb-select" disabled="@(_busy || !CanWrite || ReadOnlyPlan || Dirty)" title="@(Dirty ? "Lagre endringene i testtilfellet før du flytter det." : null)"
                                             @onchange="e => MoveCaseAsync(current.Source.ScenarioId, e.Value?.ToString())" data-testid="mtp-case-suite">
                                         @foreach (var (sid, spath) in PlanSuiteEditing.Choices(plan)) { <option value="@sid" selected="@(current.SuiteId == sid)">@spath</option> }
@@ -2003,6 +2027,64 @@
     };
 
     private void ToggleSuite(string id) { if (!_collapsedSuites.Remove(id)) _collapsedSuites.Add(id); }
+
+    // ── «Gruppér etter» (2026-12-02) ──────────────────────────────────────────────────────────────────────────────────────────────────────
+    private enum TreeGrouping { Suite, Area, Module, Flow }
+    private TreeGrouping _grouping = TreeGrouping.Suite;
+    private bool _collapseAllGroups;
+    private readonly HashSet<string> _openGroups = new(StringComparer.Ordinal), _collapsedGroups = new(StringComparer.Ordinal);
+
+    private void SetGrouping(string? value)
+    {
+        _grouping = Enum.TryParse<TreeGrouping>(value, out var g) ? g : TreeGrouping.Suite;
+        _collapseAllGroups = false; _openGroups.Clear(); _collapsedGroups.Clear();
+    }
+
+    private void ToggleGroup(string key, bool open)
+    {
+        if (_collapseAllGroups) { if (!_openGroups.Remove(key)) _openGroups.Add(key); }
+        else if (open) _collapsedGroups.Add(key); else _collapsedGroups.Remove(key);
+    }
+
+    /// <summary>The group of a scenario row by the chosen grouping, from its scenario in the current discovery (null = the source names none).</summary>
+    private static string? GroupOf(TreeGrouping grouping, DiscoveredScenario? s) => s is null ? null : grouping switch
+    {
+        TreeGrouping.Area => ScenarioWorkspacePresentation.FunctionalAreaOf(s),
+        TreeGrouping.Module => ScenarioSearchFilter.ModuleOf(s) is { Length: > 0 } m ? m : null,
+        TreeGrouping.Flow => TestWorkClassifier.Classify(s).E2E.IsE2E ? (s.CapabilityId == ScenarioOwnership.IntegrationJourneys && s.Area is { Length: > 0 } journey ? journey : s.Title) : null,
+        _ => null,
+    };
+
+    private RenderFragment GroupedRows(List<P.ScenarioRow> rows) => __builder =>
+    {
+        // One index per render (not a search per row): scenario id → scenario.
+        var byId = new Dictionary<string, DiscoveredScenario>(StringComparer.Ordinal);
+        foreach (var c in _ws?.Discovery?.Candidates ?? []) byId.TryAdd(c.CandidateId, c);
+        var none = _grouping switch { TreeGrouping.Module => "Uten modul", TreeGrouping.Flow => "Ikke ende-til-ende", _ => "Uten funksjonsområde" };
+        var groups = rows.GroupBy(r => r.Cases.FirstOrDefault() is { } first && (first.ParentScenario ?? first.Source.ScenarioId) is { } sid && byId.TryGetValue(sid, out var sc)
+                ? GroupOf(_grouping, sc) ?? none : none, StringComparer.Ordinal)
+            .OrderBy(g => g.Key == none ? 1 : 0).ThenBy(g => g.Key, StringComparer.CurrentCulture).ToList();
+        foreach (var g in groups)
+        {
+            var key = $"{_grouping}:{g.Key}";
+            var mine = g.ToList();
+            var holdsSelected = mine.Any(r => r.Cases.Any(x => P.IdOf(x) == _selectedId));
+            var open = holdsSelected || (_collapseAllGroups ? _openGroups.Contains(key) : !_collapsedGroups.Contains(key));
+            var cases = mine.Sum(r => r.Cases.Count);
+            <li class="mtp-suite" data-testid="mtp-group" data-group="@g.Key">
+                <button type="button" class="mtp-suite-head" aria-expanded="@(open ? "true" : "false")" @onclick="() => ToggleGroup(key, open)" data-testid="mtp-group-toggle">
+                    <span class="mtp-suite-caret" aria-hidden="true">@(open ? "▾" : "▸")</span><span class="mtp-suite-name" title="@g.Key">@g.Key</span>
+                    <span class="mtp-suite-count" title="@($"{mine.Count} scenarioer · {cases} testtilfeller")" data-testid="mtp-group-count">@mine.Count</span>
+                </button>
+                @if (open)
+                {
+                    <ul class="mtp-scenarios is-nested">
+                        @foreach (var row in mine) { @RowItem(row, mine) }
+                    </ul>
+                }
+            </li>
+        }
+    };
 
     /// <summary>«Endre struktur» (2026-12-02): shows the order and remove tools of the list (hidden otherwise, so rows stay scannable).</summary>
     private bool _structureMode;

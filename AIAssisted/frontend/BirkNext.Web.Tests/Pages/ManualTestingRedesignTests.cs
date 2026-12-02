@@ -122,4 +122,27 @@ public sealed partial class ManualTestingPlanTests
         bar.QuerySelectorAll(".btn-primary").Should().BeEmpty("the header has no plan-name buttons and no competing primary");
         cut.Find("[data-testid=mtp-source-details] [data-testid=mtp-plan-revision]").TextContent.Should().StartWith("Revisjon 3");
     }
+
+    [Fact]
+    public void R6_the_list_groups_by_functional_area_or_end_to_end_flow_from_the_sources_without_changing_the_plan()
+    {
+        var packCase = Case("e1", "E2E-01 · Event metadata correct", capability: ScenarioOwnership.IntegrationJourneys, type: ScenarioCandidateType.Integration);
+        var formCase = Case("f1", "Submit the form", capability: ScenarioOwnership.UiSource, type: ScenarioCandidateType.UiFunctional);
+        Setup(Plan(packCase, formCase));
+        var journey = PackJourney("e1") with { Area = "Rapportmottak" };
+        var form = new DiscoveredScenario { CandidateId = "f1", ProjectKey = "library", CapabilityId = ScenarioOwnership.UiSource, Type = ScenarioCandidateType.UiFunctional,
+            Title = "Submit the form", Area = "Skjema", ExpectedBehaviour = "Stored" };
+        _api.Setup(x => x.LastDiscoveryAsync("library", It.IsAny<Guid?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((new ScenarioDiscoveryResult { DiscoveryId = "d1", ProjectKey = "library", Candidates = [journey, form] }, (string?)null));
+        var cut = Open($"manual-testing/plan?draft={PlanId}&case=e1");
+        cut.WaitForAssertion(() => cut.Find("[data-testid=mtp-grouping]"));
+
+        cut.Find("[data-testid=mtp-grouping]").Change("Area");
+        cut.FindAll("[data-testid=mtp-group]").Select(g => g.GetAttribute("data-group")).Should().Equal(["Rapportmottak", "Skjema"], "the areas the sources name");
+        cut.Find("[data-testid=mtp-grouping]").Change("Flow");
+        cut.FindAll("[data-testid=mtp-group]").Select(g => g.GetAttribute("data-group")).Should().Equal(["Rapportmottak", "Ikke ende-til-ende"],
+            "the pack journey is an E2E flow; a single page is not");
+        cut.FindAll("[data-testid=mtp-case]").Should().HaveCount(2, "a view: every case is still listed");
+        _api.Verify(x => x.SaveAsync(It.IsAny<Guid>(), It.IsAny<SaveTestPlanDraftRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
 }

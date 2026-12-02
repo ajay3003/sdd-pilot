@@ -98,7 +98,9 @@ public sealed class ProjectTerminologyTests
         var s = TerminologyReader.Read([(entry.FullName, reader.ReadToEnd())]);
         s.Entries.Should().Contain(e => e.Kind == TerminologyKind.DomainNoun && e.Term == "skolenærvær");
         s.Entries.Should().Contain(e => e.Kind == TerminologyKind.CodeForm && e.Term == "Skolenaervaer" && e.Display == "skolenærvær");
-        s.Entries.Should().Contain(e => e.Kind == TerminologyKind.PinnedName && e.Term == "korrelasjonId");
+        // The pinned names differ between versions of the glossary (a later version renamed the GL-20 envelope fields): read, never listed here.
+        s.Entries.Where(e => e.Kind == TerminologyKind.PinnedName).Should().NotBeEmpty("§3 «Pinned names» is read from the glossary");
+        s.Entries.Should().Contain(e => e.Kind == TerminologyKind.PinnedName && e.Term == "Skolenaervaer.Submit" || e.Kind == TerminologyKind.PinnedName && e.Term == "korrelasjonId");
         var terms = new ProjectTerminology(s.Entries);
         RoundTrip("Submit the Skolenaervaer report", terms).Should().Be("Submit the Skolenærvær report");
     }

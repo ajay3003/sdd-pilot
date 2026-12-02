@@ -60,6 +60,13 @@
                                             <span class="msb-small">@status.Message Åpne testplanen for å se hvilke scenarioer og testtilfeller som er berørt; ingenting er endret automatisk.</span></details>
                                     }
                                 }
+                                @if (_overview?.Plans.FirstOrDefault(x => x.Id == p.Id)?.Execution is { } run && run.Passed + run.Failed + run.Blocked + run.NotRun > 0)
+                                {
+                                    @* 2026-12-02: execution progress on every row (the overview already loaded; no extra request). *@
+                                    var ran = run.Passed + run.Failed + run.Blocked;
+                                    <span class="msb-status msb-tone-@(run.Failed > 0 ? "bad" : run.Blocked > 0 ? "warn" : ran > 0 ? "ok" : "muted")" title="@($"{run.Passed} bestått · {run.Failed} feilet · {run.Blocked} blokkert · {run.NotRun} ikke kjørt")"
+                                          data-testid="mt-plan-run" data-ran="@ran" data-total="@(ran + run.NotRun)">Kjørt @ran av @(ran + run.NotRun)@(run.Failed > 0 ? $" · {run.Failed} feilet" : "")</span>
+                                }
                                 @if (_archivedView) { <span class="msb-status msb-tone-muted">Arkivert</span> }
                                 @if (!_archivedView && p.Scenarios == 0 && p.Cases == 0) { <span class="mt-muted msb-small" data-testid="mt-plan-empty">Ingen scenarioer i testplanen ennå.</span> }
                             </span>

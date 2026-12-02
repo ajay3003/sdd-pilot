@@ -174,4 +174,29 @@ public sealed class ScenarioEvidenceGapTests
         all.Single(c => c.Title.EndsWith("Duplicate report")).NeedsClarification.Should().BeTrue("the pack states no outcome for an exact repeat");
         all.SelectMany(c => c.OpenQuestions).Should().NotContain(q => q.Contains("Not assessed in the pack: Not assessed"));
     }
+
+    // 2026-12-02 (source-supported preconditions): what the pack DECLARES becomes the scenario's preconditions and test data — nothing inferred.
+    [Fact]
+    public void Pack_declared_read_only_access_configuration_operator_and_required_inputs_become_preconditions_and_test_data()
+    {
+        var declared = One(new JourneyScenarioDescriptor("s1", "Status lookup", "Looks up the report status", JourneyScenarioSupport.Supported,
+            StateChanging: false,
+            Inputs: [new JourneyScenarioInput("ref", "Report reference", JourneyScenarioInputKind.Reference, Required: true),
+                     new JourneyScenarioInput("note", "Note", JourneyScenarioInputKind.Choice, Required: false)],
+            Capability: new JourneyScenarioCapabilityProfile("Altinn", "API", "TT02 app configured", "An approved reporter", "Reader role in TT02",
+                JourneyResultVerification.Verifiable, "", "", "QA", "", OperatorRequired: true),
+            ExpectedOutcome: "The status is shown"));
+        declared.Preconditions.Should().Equal(
+            "Read-only: the scenario does not change data in the target system.",
+            "Access: Reader role in TT02",
+            "Configuration: TT02 app configured",
+            "An operator must act in the target system; BirkNext does not do it.");
+        declared.TestDataNeeds.Should().Equal(["Report reference (required input)", "An approved reporter"], "only REQUIRED inputs, by label (never values)");
+        D.Content(declared).Preconditions.Should().Contain("Read-only").And.Contain("Reader role in TT02");
+        D.Content(declared).RequiredTestData.Should().Contain("Report reference");
+
+        var silent = One(new JourneyScenarioDescriptor("s2", "Submit", "Submits a report", JourneyScenarioSupport.Supported));
+        silent.Preconditions.Should().BeEmpty("a state-changing scenario without a profile declares nothing: nothing is invented");
+        silent.TestDataNeeds.Should().BeEmpty();
+    }
 }

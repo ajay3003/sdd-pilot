@@ -31,10 +31,15 @@ public sealed class ClarificationNoiseMeasurementTests
         rows.Where(r => r.reasons.Count > 0 && !Genuine(r.c)).Select(r => r.c.CanonicalKey).Should().BeEmpty("a source-level fact is a source note, not a clarification");
         rows.Where(r => string.IsNullOrWhiteSpace(r.c.ExpectedBehaviour) && r.kind != "requirement-only" && r.reasons.Count == 0).Select(r => r.c.CanonicalKey)
             .Should().BeEmpty("a missing expected result is always said");
-        rows.Count(r => r.reasons.Count > 0).Should().Be(15, "measured on M2LB: specification 1, test specification 2, guide 3, test pack 9");
         rows.Where(r => r.kind == "integration-journeys" && ScenarioWorkQueues.SourceNotes(r.c).Count == 0).Should().BeEmpty("the pack's link is said as a source note");
+        // The rows are written BEFORE the count is asserted, so a changed count can be inspected.
         var outDir = Environment.GetEnvironmentVariable("BIRKNEXT_E2E_AUDIT_OUT");
-        if (string.IsNullOrWhiteSpace(outDir)) return;
+        if (!string.IsNullOrWhiteSpace(outDir)) Write(outDir, rows);
+        rows.Count(r => r.reasons.Count > 0).Should().Be(15, "measured on M2LB: specification 1, test specification 2, guide 3, test pack 9");
+    }
+
+    private static void Write(string outDir, List<(DiscoveredScenario c, string kind, List<string> reasons)> rows)
+    {
         Directory.CreateDirectory(outDir);
         string Clean(string? s) => (s ?? "").Replace('\t', ' ').Replace('\n', ' ').Replace('\r', ' ');
         var sb = new StringBuilder("kind\tcanonicalKey\tconfidence\thasExpected\tgaps\treasons\ttitle\n");
