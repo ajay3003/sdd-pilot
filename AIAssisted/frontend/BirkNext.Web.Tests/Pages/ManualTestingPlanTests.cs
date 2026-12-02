@@ -356,7 +356,7 @@ public sealed partial class ManualTestingPlanTests : BunitContext
 
         cut.Find("[data-testid=mtp-notice]").TextContent.Should().Be("Lagret.");
         cut.Find("[data-testid=mtp-save]").HasAttribute("disabled").Should().BeTrue("the form equals the saved case");
-        cut.Find("[data-testid=mtp-plan-counts]").TextContent.Should().Contain("revisjon 4");
+        cut.Find("[data-testid=mtp-plan-revision]").TextContent.Should().Contain("Revisjon 4");
     }
 
     [Fact]
@@ -628,7 +628,7 @@ public sealed partial class ManualTestingPlanTests : BunitContext
         _api.Setup(x => x.RefreshAsync(PlanId, 3, It.IsAny<CancellationToken>())).ReturnsAsync((Standard() with { Revision = 4 }, (string?)null));
         var cut = Open();
 
-        cut.Find("[data-testid=mtp-source-changed] button").Click();
+        cut.Find("[data-testid=mtp-source-changed]").Click();
         cut.Find("[data-testid=mtp-changes-summary]").TextContent.Should().Contain("endret i kilden");
         cut.Find("[data-testid=mtp-change]").TextContent.Should().Contain("forventet resultat endret").And.Contain("var godkjent");
         cut.Find("[data-testid=mtp-refresh]").Click();

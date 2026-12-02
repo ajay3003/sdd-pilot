@@ -127,17 +127,24 @@
             var notInPlan = _selection.Where(id => !InPlan(_plan, id)).ToList();
             @if (notInPlan.Count > 0)
             {
+                @* 2026-12-02 (redesign): one compact line — WHICH scenarios (names, not only a number), a short action and the destination said apart
+                   (before: «Legg til i «<the whole plan name>»» as the button). *@
+                var pendingNames = notInPlan.Select(id => _ws.Discovery?.Candidates.FirstOrDefault(c => c.CandidateId == id)?.Title).OfType<string>().ToList();
                 <section class="mtp-selection" aria-label="Valgte scenarioer" data-testid="mtp-selection">
-                    <span><strong>@notInPlan.Count</strong> scenario@(notInPlan.Count == 1 ? "" : "er") valgt i Finn og forstå.</span>
-                    @if (_plan is not null && CanWrite && !ReadOnlyPlan)
-                    {
-                        <button type="button" class="btn btn-primary btn-sm" disabled="@_busy" @onclick="() => FromSelectionAsync(notInPlan, _plan.Id)" data-testid="mtp-selection-add">Legg til i «@_plan.PlanName»</button>
-                    }
-                    @if (CanWrite)
-                    {
-                        <button type="button" class="btn btn-outline-primary btn-sm" disabled="@_busy" @onclick="() => FromSelectionAsync(notInPlan, null)" data-testid="mtp-selection-new">Ny testplan med disse</button>
-                    }
-                    <a class="msb-link" href="@M.DiscoverRoute">Endre utvalget</a>
+                    <span><strong>@notInPlan.Count</strong> scenario@(notInPlan.Count == 1 ? "" : "er") valgt i Finn og forstå, ikke i testplanen:</span>
+                    <span class="mtp-selection-names" title="@string.Join("\n", pendingNames)" data-testid="mtp-selection-names">@string.Join(" · ", pendingNames.Take(3))@(pendingNames.Count > 3 ? $" + {pendingNames.Count - 3} til" : "")</span>
+                    <span class="mtp-selection-actions">
+                        @if (_plan is not null && CanWrite && !ReadOnlyPlan)
+                        {
+                            <button type="button" class="btn btn-primary btn-sm" disabled="@_busy" title="@($"Legger scenarioene til i «{_plan.PlanName}»")" @onclick="() => FromSelectionAsync(notInPlan, _plan.Id)" data-testid="mtp-selection-add">Legg til i testplan</button>
+                        }
+                        @if (CanWrite)
+                        {
+                            <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@_busy" @onclick="() => FromSelectionAsync(notInPlan, null)" data-testid="mtp-selection-new">Ny testplan</button>
+                        }
+                        <a class="msb-link msb-small" href="@M.DiscoverRoute">Endre</a>
+                        <button type="button" class="msb-link msb-small" @onclick="ClearSelectionAsync" data-testid="mtp-selection-clear">Fjern</button>
+                    </span>
                 </section>
             }
         }
@@ -195,42 +202,31 @@
                 {
                     <h2 class="msb-h mtp-plan-name" data-testid="mtp-plan-name">@plan.PlanName</h2>
                 }
-                <span class="mt-muted msb-small" data-testid="mtp-plan-counts">@P.ScenarioCount(plan) scenario@(P.ScenarioCount(plan) == 1 ? "" : "er") · @ActiveCases(plan) testtilfelle@(ActiveCases(plan) == 1 ? "" : "r") · @plan.Cases.Count(c => c.Review == TestCaseReviewState.Accepted) godkjent · revisjon @plan.Revision</span>
+                @{ var activeCases = ActiveCases(plan); var approved = plan.Cases.Count(c => c.Review == TestCaseReviewState.Accepted); }
+                <span class="mt-muted msb-small" data-testid="mtp-plan-counts">@P.ScenarioCount(plan) scenario@(P.ScenarioCount(plan) == 1 ? "" : "er") · @activeCases testtilfelle@(activeCases == 1 ? "" : "r")</span>
+                @if (activeCases > 0)
+                {
+                    var pct = (int)Math.Round(100.0 * Math.Min(approved, activeCases) / activeCases);
+                    <span class="mtp-approval msb-small" data-testid="mtp-plan-progress" data-approved="@approved" data-total="@activeCases"><span class="msb-progress" aria-hidden="true"><span class="msb-progress-bar" style="width:@(pct)%"></span></span> @approved av @activeCases godkjent</span>
+                }
+                @if (!ReadOnlyPlan && status is not null && status.State is not ("Klar" or "Ikke sammenlignet"))
+                {
+                    <button type="button" class="msb-status msb-tone-warn mtp-source-chip" title="@status.Message" @onclick='() => SetTool("changes")' data-testid="mtp-source-changed"><strong>Kildegrunnlaget er endret</strong> — se hva</button>
+                }
                 <span class="mtp-spacer"></span>
-                @* «Overfør testplan» (2026-11-25) lives on the Testplaner tab: the button opens it for this testplan. *@
-                <button type="button" class="btn btn-primary btn-sm" disabled="@_busy" @onclick="() => GoTransfer(plan.Id)" data-testid="mtp-transfer">Overfør testplan</button>
-                <a class="msb-link" href="@M.PlansRoute" data-testid="mtp-manage-plans">Administrer testplaner</a>
-                @* Automatic translation (2026-11-25): missing Norwegian text is translated in the background when the test plan opens. *@
-                @if (_auto == AutoTranslation.Running)
-                {
-                    <InlineLoading Text="Oversetter …" Class="mt-muted msb-small" TestId="mtp-auto-translating" />
-                }
-                else if (_auto == AutoTranslation.Failed)
-                {
-                    @* 2026-12-01: says what happened — everything failed, or most was translated and some texts kept their original wording — and why,
-                       on the page (before: «Kunne ikke oversette» for a plan whose case WAS translated, the reason only in a tooltip). *@
-                    var reasons = (_autoError ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-                    <span class="mtp-auto is-failed" role="status" data-testid="mtp-auto-failed" data-partial="@(_autoPartial ? "true" : "false")">@(_autoPartial
-                        ? $"Delvis oversatt: {reasons.Length} tekst{(reasons.Length == 1 ? "" : "er")} beholdt originalspråket."
-                        : "Kunne ikke oversette — originalteksten vises.")
-                        <button type="button" class="msb-link" @onclick="() => StartAutoTranslation(retry: true)" data-testid="mtp-auto-retry">Prøv igjen</button>
-                        @if (reasons.Length > 0)
-                        {
-                            <details class="mtp-auto-why" data-testid="mtp-auto-why"><summary>Hvorfor?</summary>
-                                <ul>@foreach (var r in reasons) { <li>@r</li> }</ul>
-                                <p class="mt-muted msb-small">En tekst brukes bare når tall, tekniske navn og «ikke/hvis»-formuleringer er beholdt i oversettelsen. Du kan skrive den norske teksten selv.</p>
-                            </details>
-                        }
-                    </span>
-                }
-                else if (_auto == AutoTranslation.Unavailable)
-                {
-                    <span class="mtp-auto mt-muted msb-small" role="status" data-testid="mtp-auto-unavailable" title="@_translationReason">Automatisk oversettelse er ikke tilgjengelig her — originalteksten vises.</span>
-                }
-                @if (CanWrite && !ReadOnlyPlan)
-                {
-                    <button type="button" class="msb-link" disabled="@(_busy || Dirty)" @onclick="() => _archiveAsk = true" data-testid="mtp-archive">Arkiver testplan</button>
-                }
+                <a class="btn btn-outline-secondary btn-sm" href="@($"manual-testing/plan-execution?plan={plan.Id}")" data-testid="mtp-execute">Testgjennomføring</a>
+                @* 2026-12-02 (redesign): every other plan action in ONE menu (before: a primary «Overfør testplan», a link and «Arkiver testplan» spread
+                   over the header, «Avanserte verktøy» in the tool row). *@
+                <BirkNext.Web.Components.ManualTesting.OverflowMenu TestId="mtp-plan-menu">
+                    <button type="button" class="msb-menu-item" role="menuitem" disabled="@_busy" @onclick="() => GoTransfer(plan.Id)" data-testid="mtp-transfer" data-icon="⇪">Overfør testplan</button>
+                    <a class="msb-menu-item" role="menuitem" href="@M.PlansRoute" data-testid="mtp-manage-plans" data-icon="☰">Alle testplaner</a>
+                    <a class="msb-menu-item" role="menuitem" href="@($"{M.LegacyPlanRoute}?draft={plan.Id}&advanced=1")" data-testid="mtp-advanced" data-icon="⚙">Avanserte verktøy</a>
+                    @if (CanWrite && !ReadOnlyPlan)
+                    {
+                        <span class="msb-menu-sep" role="separator"></span>
+                        <button type="button" class="msb-menu-item" role="menuitem" disabled="@(_busy || Dirty)" title="@(Dirty ? "Lagre eller forkast endringene først." : null)" @onclick="() => _archiveAsk = true" data-testid="mtp-archive" data-icon="🗄">Arkiver testplan …</button>
+                    }
+                </BirkNext.Web.Components.ManualTesting.OverflowMenu>
             </div>
 
             @if (_archiveAsk)
@@ -250,24 +246,18 @@
             }
             @* A saved plan is independent of the specification selected in Finn og forstå (2026-11-25): one neutral line about where its cases come
                from — never a warning. Each case's source status is resolved from its own specification. *@
-            @if (P.PlanSourceLine(plan) is { } sourceLine)
-            {
-                <p class="mt-muted msb-small mtp-plan-source" data-testid="mtp-plan-source">@sourceLine</p>
-            }
-            @if (!ReadOnlyPlan && status is not null && status.State is not ("Klar" or "Ikke sammenlignet"))
-            {
-                <p class="mtp-source-banner" role="status" data-testid="mtp-source-changed">
-                    <strong>Kildegrunnlaget er endret.</strong> @status.Message
-                    <button type="button" class="msb-link" @onclick='() => SetTool("changes")'>Se hva som er endret</button>
-                </p>
-            }
+            <details class="mtp-source-details" data-testid="mtp-source-details">
+                <summary class="msb-small">Kildegrunnlag</summary>
+                @if (P.PlanSourceLine(plan) is { } sourceLine) { <p class="mt-muted msb-small mtp-plan-source" data-testid="mtp-plan-source">@sourceLine</p> }
+                @if (status is not null && !string.IsNullOrWhiteSpace(status.Message)) { <p class="mt-muted msb-small" data-testid="mtp-source-status">@status.Message</p> }
+                <p class="mt-muted msb-small" data-testid="mtp-plan-revision">Revisjon @plan.Revision · endret @plan.UpdatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</p>
+            </details>
 
             <nav class="mtp-tools" aria-label="Testplan" data-testid="mtp-tools">
                 @foreach (var (key, label) in Tools)
                 {
                     <button type="button" class="mtp-tool" aria-pressed="@(_tool == key ? "true" : "false")" @onclick="() => SetTool(key)" data-testid="mtp-tool" data-tool="@key">@label</button>
                 }
-                <a class="msb-link mtp-tools-advanced" href="@($"{M.LegacyPlanRoute}?draft={plan.Id}&advanced=1")" data-testid="mtp-advanced">Avanserte verktøy</a>
             </nav>
 
             @PreviewDialog()
@@ -299,7 +289,9 @@
                     </p>
                 }
                 <div class="mtp-layout">
-                    <nav class="mtp-master" aria-label="Scenarioer og testtilfeller" data-testid="mtp-master">
+                    @* 2026-12-02 (redesign): ↑/↓/✕ and «+ Testtilfelle» are no longer repeated on every row — they show in «Endre struktur» mode only
+                       (the buttons stay in the page, hidden, so their handlers and ids are unchanged). *@
+                    <nav class="mtp-master @(_structureMode ? "is-structure" : null)" aria-label="Scenarioer og testtilfeller" data-testid="mtp-master" data-structure="@(_structureMode ? "true" : "false")">
                         @if (plan.PlannedScenarios is { Count: > 0 } plannedItems && PlannedOnly(plan) is { Count: > 0 } notPrepared)
                         {
                             @* Scenario-only plan items (2026-11-26): planned, not prepared. Preparing one creates its case through the normal flow (no duplicate item). *@
@@ -373,6 +365,7 @@
                             <div class="mtp-suite-tools" data-testid="mtp-suite-tools">
                                 <button type="button" class="msb-link" @onclick="() => _collapsedSuites.Clear()" data-testid="mtp-suites-expand">Vis alle grupper</button>
                                 <button type="button" class="msb-link" @onclick="() => _collapsedSuites = [.. plan.Suites.Select(x => x.Id)]" data-testid="mtp-suites-collapse">Skjul alle</button>
+                                @StructureToggle()
                                 @if (CanWrite && !ReadOnlyPlan)
                                 {
                                     <a class="msb-link" href="@($"{M.PlansRoute}?structure={plan.Id}")" data-testid="mtp-edit-structure" title="Testgrupper og rekkefølge redigeres i Testplaner">Rediger struktur</a>
@@ -381,7 +374,11 @@
                         }
                         else if (CanWrite && !ReadOnlyPlan && (plan.Suites.Count > 0 || PlanSuiteEditing.IsEmpty(plan)))
                         {
-                            <div class="mtp-suite-tools"><a class="msb-link" href="@($"{M.PlansRoute}?structure={plan.Id}")" data-testid="mtp-edit-structure" title="Testgrupper og rekkefølge redigeres i Testplaner">Rediger struktur</a></div>
+                            <div class="mtp-suite-tools">@StructureToggle()<a class="msb-link" href="@($"{M.PlansRoute}?structure={plan.Id}")" data-testid="mtp-edit-structure" title="Testgrupper og rekkefølge redigeres i Testplaner">Rediger struktur</a></div>
+                        }
+                        else if (CanWrite && !ReadOnlyPlan && rows.Count > 1)
+                        {
+                            <div class="mtp-suite-tools">@StructureToggle()</div>
                         }
                         @if (PlanSuiteEditing.IsEmpty(plan) && plan.Suites.Count == 0)
                         {
@@ -512,6 +509,7 @@
                             }
                             else
                             {
+                                @AutoTranslationStatus()
                                 <p class="msb-empty" data-testid="mtp-detail-none">Velg et testtilfelle eller et planlagt scenario i listen.</p>
                             }
                         }
@@ -696,10 +694,13 @@
                             @if (ScenarioCandidateOf(current) is { } scenarioCandidate)
                             {
                                 var planTech = TC.Of(scenarioCandidate, PlanTechDecisions(scenarioCandidate), _ws?.Discovery?.TestsReadForScenarios ?? false);
+                                // 2026-12-02: manual work = the case's own Manuell/Begge, else the scenario's classification (never «no automated test»).
+                                var manualWork = current.Edits.TestKind is { } ownKind ? ownKind != ScenarioTestKind.Technical
+                                    : TestWorkClassifier.Classify(scenarioCandidate, ScenarioDecision(ScenarioCaseOf(current))?.Kind).ManualDefault;
                                 <details class="mtw-tech mtp-tech" data-testid="mtp-tech" data-state="@planTech.State">
                                     <summary><span class="mtp-ctx-label">Hva er allerede kontrollert?</span> <span class="msb-status msb-tone-@planTech.Tone" data-testid="mtp-tech-state">@planTech.Label</span>
-                                        @if (BirkNext.Web.Services.DeveloperTestCoveragePresentation.PrioritiseManual(planTech.State)) { <span class="msb-status msb-tone-warn" data-testid="mtp-tech-priority">Prioriter manuell test</span> }</summary>
-                                    <p class="msb-small" data-testid="mtp-tech-meaning">@BirkNext.Web.Services.DeveloperTestCoveragePresentation.Meaning(planTech.State)</p>
+                                        @if (BirkNext.Web.Services.DeveloperTestCoveragePresentation.PrioritiseManual(planTech.State, manualWork)) { <span class="msb-status msb-tone-warn" data-testid="mtp-tech-priority">Prioriter manuell test</span> }</summary>
+                                    <p class="msb-small" data-testid="mtp-tech-meaning">@BirkNext.Web.Services.DeveloperTestCoveragePresentation.Meaning(planTech.State, manualWork)</p>
                                     @if (planTech.Tests.Count == 0)
                                     {
                                         <p class="mt-muted msb-small">@(planTech.State == TC.State.NotAssessed ? "Testene i kilden er ikke lest for scenariohenvisninger ennå." : "Ingen automatisk test i kilden nevner scenarioet.")</p>
@@ -766,6 +767,7 @@
                                     {
                                         <span class="msb-status msb-tone-warn" title="@string.Join(", ", gaps)" data-testid="mtp-translation-gaps">Delvis oversatt: @gaps.Count @(gaps.Count == 1 ? "felt" : "felter") mangler</span>
                                     }
+                                    @AutoTranslationStatus()
                                 </div>
 
                                 @if (stale && _lang != EditorLanguage.Original)
@@ -793,7 +795,10 @@
                                     </div>
                                 }
 
-                                @{ var caseSuggestion = P.SuggestKind(ScenarioCaseOf(current), ScenarioDecision(ScenarioCaseOf(current))); }
+                                @{ var caseSuggestion = P.SuggestKind(ScenarioCaseOf(current), ScenarioDecision(ScenarioCaseOf(current)));
+                                   var classSuggestion = P.SuggestClassification(ScenarioCandidateOf(current), current, ScenarioDecision(ScenarioCaseOf(current)));
+                                   var openSuggestions = (_form.TestKind is null && classSuggestion.Kind is not null) || (_form.TestLevel is null && classSuggestion.Level is not null)
+                                       || (_form.ScenarioType is null && classSuggestion.Type is not null); }
                                 <div class="mtw-kind mtp-case-kind" data-testid="mtp-kind" data-kind="@(_form.TestKind?.ToString() ?? "")">
                                     <span class="mtp-ctx-label">Testtype</span>
                                     <div class="mtw-seg" role="radiogroup" aria-label="Testtype for testtilfellet">
@@ -804,8 +809,12 @@
                                                     @onclick="() => _form.TestKind = kind" data-testid="mtp-kind-option" data-kind="@kind">@label</button>
                                         }
                                     </div>
-                                    @if (_form.TestKind is null) { <span class="msb-status msb-tone-warn" data-testid="mtp-kind-unset">Ikke angitt</span> }
-                                    <span class="mt-muted msb-small" data-testid="mtp-kind-hint">@P.SuggestionText(caseSuggestion)</span>
+                                    @if (_form.TestKind is null && classSuggestion.Kind is { } sk)
+                                    {
+                                        <span class="msb-status msb-tone-info" title="@classSuggestion.KindBasis" data-testid="mtp-kind-suggested" data-kind="@sk">Forslag: @P.CaseKindLabel(sk)</span>
+                                    }
+                                    else if (_form.TestKind is null) { <span class="msb-status msb-tone-warn" data-testid="mtp-kind-unset">Ikke angitt</span> }
+                                    <span class="mt-muted msb-small" data-testid="mtp-kind-hint">@(_form.TestKind is null && classSuggestion.Kind is not null ? $"Forslag fordi {classSuggestion.KindBasis}." : _form.TestKind is null && caseSuggestion?.Reviewed is null ? $"{P.SuggestionText(caseSuggestion)} ({classSuggestion.KindBasis})" : P.SuggestionText(caseSuggestion))</span>
                                 </div>
                                 <div class="mtp-case-classes" data-testid="mtp-case-classes">
                                     <label class="msb-small"><span class="mtp-ctx-label">Testnivå</span>
@@ -818,7 +827,13 @@
                                             <option value="" selected="@(_form.ScenarioType is null)">Ikke angitt</option>
                                             @foreach (var ty in ScenarioTypeClassifier.Order) { <option value="@ty" selected="@(_form.ScenarioType == ty)">@ScenarioTypeClassifier.Label(ty)</option> }
                                         </select></label>
-                                    <span class="mt-muted msb-small">Testmetode: @(_form.TestKind switch { ScenarioTestKind.Manual => "Manuell", ScenarioTestKind.Technical => "Teknisk", _ => "ikke angitt" })</span>
+                                    @if (_form.TestLevel is null && classSuggestion.Level is { } sl) { <span class="msb-status msb-tone-info msb-small" title="@classSuggestion.LevelBasis" data-testid="mtp-level-suggested" data-level="@sl">Forslag: @TestLevelClassifier.Label(sl)</span> }
+                                    @if (_form.ScenarioType is null && classSuggestion.Type is { } st2) { <span class="msb-status msb-tone-info msb-small" title="@classSuggestion.TypeBasis" data-testid="mtp-type-suggested" data-type="@st2">Forslag: @ScenarioTypeClassifier.Label(st2)</span> }
+                                    @if (openSuggestions && !readonlyCase)
+                                    {
+                                        @* Applies only the suggestions for EMPTY fields into the form (saved with «Lagre»); a value the tester chose is kept. *@
+                                        <button type="button" class="msb-link msb-small" @onclick="() => ApplySuggestions(classSuggestion)" data-testid="mtp-apply-suggestions">Bruk forslagene</button>
+                                    }
                                 </div>
                                 @if (_form.TestKind == ScenarioTestKind.Technical)
                                 {
@@ -1106,8 +1121,14 @@
                                         <button type="button" class="btn @(Dirty ? "btn-secondary" : "btn-primary")" disabled="@(Dirty || _busy || problems.Count > 0)" title="@(Dirty ? "Lagre først." : string.Join(" ", problems))"
                                                 @onclick="ApproveAsync" data-testid="mtp-approve">Godkjenn</button>
                                     }
+                                    <button type="button" class="msb-link" disabled="@(Dirty || _busy)" title="@(Dirty ? "Lagre først." : null)" @onclick="() => _excludeAsk = true" data-testid="mtp-exclude">Utelat</button>
                                     </span>
-                                    <button type="button" class="msb-link" disabled="@(Dirty || _busy)" @onclick="() => _excludeAsk = true" data-testid="mtp-exclude">Utelat</button>
+                                    @* 2026-12-02: why the review step is not available, on the bar (before only in a tooltip). Approval rules are unchanged. *@
+                                    @if (Dirty) { <span class="mtp-action-why msb-small" data-testid="mtp-action-why">Lagre eller forkast endringene før gjennomgang.</span> }
+                                    else if (problems.Count > 0 && current.Review != TestCaseReviewState.Accepted)
+                                    {
+                                        <span class="mtp-action-why msb-small" title="@string.Join(" ", problems)" data-testid="mtp-action-why">Kan ikke godkjennes ennå: @string.Join(" ", problems.Take(2))@(problems.Count > 2 ? $" (+{problems.Count - 2})" : "")</span>
+                                    }
                                 </div>
                                 @if (_approveAsk && ApprovalWarnings() is { Count: > 0 } approvalWarnings)
                                 {
@@ -1756,7 +1777,7 @@
                                     <li class="@(editable && row.Cases.Count > 1 ? "mtp-case-movable" : null)">
                                         <button type="button" class="mtp-case @(id == _selectedId ? "is-selected" : null) @(sameTitle ? "is-same-title" : null)" aria-current="@(id == _selectedId ? "true" : null)"
                                                 aria-label="@(sameTitle ? c.EffectiveTitle : null)" @onclick="() => SelectAsync(id)" data-testid="mtp-case" data-case="@id">
-                                            @if (sameTitle) { <span class="mtp-case-title is-same" data-testid="mtp-case-same">@(Dirty && id == _selectedId ? "● " : "")Testtilfellet</span> }
+                                            @if (sameTitle) { <span class="mtp-case-title is-same" data-testid="mtp-case-same">@(Dirty && id == _selectedId ? "● " : "")@P.SameTitleCaseLabel(c, row.Cases)</span> }
                                             else { <span class="mtp-case-title">@(Dirty && id == _selectedId ? "● " : "")@c.EffectiveTitle</span> }
                                             @if (c.Edits.TestKind is { } savedKind) { <span class="mtw-kind-tag is-@savedKind.ToString().ToLowerInvariant()" data-testid="mtp-case-kind" data-kind="@savedKind">@P.CaseKindLabel(savedKind)</span> }
                                             <span class="msb-status msb-tone-@P.ReviewTone(c.Review)" data-testid="mtp-case-state">@P.ReviewLabel(c.Review)</span>
@@ -1982,6 +2003,18 @@
     };
 
     private void ToggleSuite(string id) { if (!_collapsedSuites.Remove(id)) _collapsedSuites.Add(id); }
+
+    /// <summary>«Endre struktur» (2026-12-02): shows the order and remove tools of the list (hidden otherwise, so rows stay scannable).</summary>
+    private bool _structureMode;
+
+    private RenderFragment StructureToggle() => __builder =>
+    {
+        if (CanWrite && !ReadOnlyPlan)
+        {
+            <button type="button" class="msb-link mtp-structure-toggle" aria-pressed="@(_structureMode ? "true" : "false")" @onclick="() => _structureMode = !_structureMode"
+                    data-testid="mtp-structure-mode">@(_structureMode ? "Ferdig" : "Endre struktur")</button>
+        }
+    };
 
     private Task MoveCaseAsync(string caseId, string? suiteId) =>
         _plan is null || suiteId is null ? Task.CompletedTask : ApplySuiteAsync(PlanSuiteEditing.MoveCase(_plan, caseId, suiteId), "Testtilfellet er flyttet.");
@@ -2499,6 +2532,45 @@
     }
 
     /// <summary>The plan's cases with a machine translation nobody has reviewed or edited (the ones a re-translation may replace).</summary>
+    /// <summary>The plan's automatic translation (2026-11-25: missing Norwegian text is translated when the plan opens) — shown by the translated
+    /// content (2026-12-02; before in the plan header, away from the text it is about). Partial and total failures say why; preparation goes on.</summary>
+    private RenderFragment AutoTranslationStatus() => __builder =>
+    {
+        if (_auto == AutoTranslation.Running)
+        {
+            <InlineLoading Text="Oversetter …" Class="mt-muted msb-small" TestId="mtp-auto-translating" />
+        }
+        else if (_auto == AutoTranslation.Failed)
+        {
+            var reasons = (_autoError ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            <span class="mtp-auto is-failed" role="status" data-testid="mtp-auto-failed" data-partial="@(_autoPartial ? "true" : "false")">@(_autoPartial
+                ? $"Delvis oversatt: {reasons.Length} tekst{(reasons.Length == 1 ? "" : "er")} beholdt originalspråket."
+                : "Kunne ikke oversette — originalteksten vises.")
+                <button type="button" class="msb-link" @onclick="() => StartAutoTranslation(retry: true)" data-testid="mtp-auto-retry">Prøv igjen</button>
+                @if (reasons.Length > 0)
+                {
+                    <details class="mtp-auto-why" data-testid="mtp-auto-why"><summary>Hvorfor?</summary>
+                        <ul>@foreach (var r in reasons) { <li>@r</li> }</ul>
+                        <p class="mt-muted msb-small">En tekst brukes bare når tall, tekniske navn og «ikke/hvis»-formuleringer er beholdt i oversettelsen. Du kan skrive den norske teksten selv. Klargjøringen kan fortsette.</p>
+                    </details>
+                }
+            </span>
+        }
+        else if (_auto == AutoTranslation.Unavailable)
+        {
+            <span class="mtp-auto mt-muted msb-small" role="status" data-testid="mtp-auto-unavailable" title="@_translationReason">Automatisk oversettelse er ikke tilgjengelig her — originalteksten vises.</span>
+        }
+    };
+
+    /// <summary>«Bruk forslagene»: the source-supported classification into the EMPTY fields of the form only; saved by «Lagre» like any edit.</summary>
+    private void ApplySuggestions(P.ClassificationSuggestion s)
+    {
+        if (_form is null) return;
+        if (_form.TestKind is null && s.Kind is { } k) _form.TestKind = k;
+        if (_form.TestLevel is null && s.Level is { } l) _form.TestLevel = l;
+        if (_form.ScenarioType is null && s.Type is { } t) _form.ScenarioType = t;
+    }
+
     private static int MachineTranslations(TestPlanDraft plan) =>
         plan.Cases.Count(c => c.Review != TestCaseReviewState.Superseded && c.Translation(ScenarioPlanning.Norwegian) is { Origin: TranslationOrigin.Machine });
 

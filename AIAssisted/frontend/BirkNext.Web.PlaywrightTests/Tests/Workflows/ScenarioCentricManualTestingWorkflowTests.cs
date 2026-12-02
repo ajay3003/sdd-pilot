@@ -251,6 +251,7 @@ public sealed class ScenarioCentricManualTestingWorkflowTests : IAsyncLifetime
             draftId.Should().NotBeNullOrEmpty();
             await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/manual-testing/plans", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
             await ReadyAsync(page, "mt");
+            await page.Locator($"[data-testid=mt-plan][data-plan='{draftId}'] [data-testid=mt-plan-more-toggle]").ClickAsync(); // «Flere handlinger» (2026-12-02)
             await page.Locator($"[data-testid=mt-plan-export][href*=\"{draftId}\"]").ClickAsync();
             var wizard = page.Locator("[data-testid=adx][aria-busy=false]");
             await wizard.WaitForAsync(new() { Timeout = 120000 });

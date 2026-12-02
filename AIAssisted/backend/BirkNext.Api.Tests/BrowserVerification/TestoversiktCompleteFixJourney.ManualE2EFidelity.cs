@@ -142,6 +142,7 @@ public sealed partial class TestoversiktCompleteFixJourney
                 evidence["4-manual-plan-line"] = await line.InnerTextAsync();
             }
             var planRow = s.Page.Locator($"[data-testid=mt-plan][data-plan='{technicalPlan.Id}']");
+            await planRow.GetByTestId("mt-plan-more-toggle").ClickAsync(); // «Flere handlinger» (2026-12-02)
             await planRow.GetByTestId("mt-plan-structure-toggle").ClickAsync();
             await planRow.GetByTestId("mt-plan-structure").WaitForAsync(new() { Timeout = 120000 });
             Check(await planRow.GetByTestId("mt-plan-structure-item").CountAsync() == 0, "The plan tree does not open collapsed.");

@@ -527,6 +527,23 @@ public static partial class PlanPreparePresentation
         _ => field,
     };
 
+    /// <summary>2026-12-02: the list label of a case whose title IS its scenario's (the scenario title is not repeated): its test type in Norwegian,
+    /// numbered when the scenario has more than one («Ende-til-ende-test», «Funksjonell test 2») — never the same «Testtilfellet» on every row.</summary>
+    public static string SameTitleCaseLabel(TestCaseDraft c, IReadOnlyList<TestCaseDraft> siblings)
+    {
+        var label = c.EffectiveType switch
+        {
+            TestCaseType.Functional => "Funksjonell test",
+            TestCaseType.Integration => "Integrasjonstest",
+            TestCaseType.EndToEnd => "Ende-til-ende-test",
+            TestCaseType.Performance => "Ytelsestest",
+            TestCaseType.Security => "Sikkerhetstest",
+            TestCaseType.ApiContract => "API-/kontraktstest",
+            _ => "Testtilfelle",
+        };
+        return siblings.Count > 1 ? $"{label} {siblings.ToList().IndexOf(c) + 1}" : label;
+    }
+
     public static string CaseKindLabel(ScenarioTestKind? kind) => kind switch
     {
         ScenarioTestKind.Manual => "Manuell",
@@ -548,6 +565,53 @@ public static partial class PlanPreparePresentation
         var approaches = scenarioCase is null ? [] : TestDesignAdvisor.Suitability(TestDesignAdvisor.FactsOf(scenarioCase)).Approaches
             .Select(a => TestDesignAdvisor.ApproachLabel(a.Approach)).Distinct().Take(3).ToList();
         return new KindSuggestion(decision?.Kind, decision?.By, approaches);
+    }
+
+    /// <summary>
+    /// 2026-12-02 (classification prefill): what the SOURCE supports for a case's Testtype, Testnivå and Scenariotype — each with where it comes
+    /// from, or null with the reason it is left open. Shown as «Forslag» next to an unset field and applied only when the tester chooses it
+    /// («Bruk forslagene»); a value the tester set is never replaced. Never guessed:
+    /// <list type="bullet">
+    /// <item>Testtype: a reviewer's Manuell/Teknisk decision, else the shared test-work classification (<see cref="TestWorkClassifier"/>, the same
+    /// rule as the E2E figures). «Begge»/hybrid and «needs classification» propose nothing: a case is one or the other, the tester decides.
+    /// Integration or E2E alone never implies Teknisk, and a missing automated test never implies Manuell.</item>
+    /// <item>Testnivå: the candidate type the discovery states (<see cref="TestLevelClassifier.Of"/>); «Uavklart» proposes nothing.</item>
+    /// <item>Scenariotype: <see cref="ScenarioTypeClassifier.Classify"/> when its basis is not Unresolved.</item>
+    /// </list>
+    /// </summary>
+    public sealed record ClassificationSuggestion(ScenarioTestKind? Kind, string KindBasis, ScenarioTestLevel? Level, string LevelBasis,
+        ScenarioRequirementType? Type, string TypeBasis)
+    {
+        public bool Any => Kind is not null || Level is not null || Type is not null;
+    }
+
+    public static ClassificationSuggestion SuggestClassification(DiscoveredScenario? scenario, TestCaseDraft c, ScenarioTestKindDecision? decision)
+    {
+        ScenarioTestKind? kind = null; string kindBasis;
+        if (decision?.Kind is ScenarioTestKind.Manual or ScenarioTestKind.Technical)
+        { kind = decision.Kind; kindBasis = $"vurdert i Finn og forstå{(decision.By is { Length: > 0 } by ? $" ({by})" : "")}"; }
+        else if (scenario is null) kindBasis = "scenarioet er ikke i gjeldende scenarioer";
+        else
+        {
+            var work = TestWorkClassifier.Classify(scenario, decision?.Kind);
+            kind = work.Category switch
+            {
+                TestWorkCategory.ManualBusiness or TestWorkCategory.ManualE2E => ScenarioTestKind.Manual,
+                TestWorkCategory.Hybrid or TestWorkCategory.NeedsClassification => null,
+                _ => ScenarioTestKind.Technical,
+            };
+            kindBasis = work.Category switch
+            {
+                TestWorkCategory.Hybrid => "scenarioet passer både for manuell og teknisk test — velg for testtilfellet",
+                TestWorkCategory.NeedsClassification => "kilden sier ikke nok til å foreslå testtype",
+                _ => $"kilden klassifiserer scenarioet som «{TestWorkClassifier.Label(work.Category)}»",
+            };
+        }
+        var level = TestLevelClassifier.Of(c.Generated.CandidateType ?? scenario?.Type);
+        var type = scenario is null ? null : ScenarioTypeClassifier.Classify(scenario);
+        return new(kind, kindBasis,
+            level.Level == ScenarioTestLevel.Unclassified ? null : level.Level, level.Explanation,
+            type is null || type.Basis == ScenarioTypeBasis.Unresolved ? null : type.Type, type?.Explanation ?? "scenarioet er ikke i gjeldende scenarioer");
     }
 
     public static string SuggestionText(KindSuggestion? s) => s switch

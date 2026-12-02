@@ -98,7 +98,7 @@ public sealed class DiscoverWorkspaceTests : BunitContext
         cut.Find("[data-testid=mtd-story-head]").TextContent.Should().Contain("Accept a valid report").And.Contain("11 akseptansescenarioer i spesifikasjonen");
         cut.FindAll("[data-testid=mtd-scenario-label]").Select(e => e.TextContent).Should().Equal("AC 1", "AC 2");
 
-        cut.Find($"[data-testid=mtd-story][data-story='{W.NoStory}']").Click();
+        cut.Find($"[data-testid=mtd-story][data-story='{W.AreaGroupKey("Rapporter")}']").Click();
         Ids(cut).Should().Equal("journey-1");
         cut.Find("[data-testid=mtd-story][data-story='']").Click();
         Ids(cut).Should().HaveCount(4);

@@ -117,6 +117,7 @@ public sealed class AzureDevOpsTransferWorkflowTests : IAsyncLifetime
     private static async Task OpenTransferAsync(IPage page, string draftId)
     {
         await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/manual-testing/plan?draft={draftId}", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+        await page.GetByTestId("mtp-plan-menu-toggle").ClickAsync(new() { Timeout = 120000 }); // «Flere handlinger» (2026-12-02)
         await page.GetByTestId("mtp-transfer").ClickAsync(new() { Timeout = 120000 });
         await page.WaitForURLAsync(new Regex($@"/manual-testing/plans\?transfer={draftId}"), new() { Timeout = 60000 });
         await Assertions.Expect(page.Locator("[data-testid=twh-stage][data-stage=plans]")).ToHaveAttributeAsync("aria-current", "page");
@@ -245,6 +246,7 @@ public sealed class AzureDevOpsTransferWorkflowTests : IAsyncLifetime
             // Reopening (closed and opened again from the saved test plans) starts on file again.
             await page.GetByTestId("mt-transfer-close").ClickAsync();
             await Assertions.Expect(page.GetByTestId("atp")).ToHaveCountAsync(0);
+            await page.Locator($"[data-testid=mt-plan][data-plan='{draftId}'] [data-testid=mt-plan-more-toggle]").ClickAsync(); // «Flere handlinger» (2026-12-02)
             await page.Locator($"[data-testid=mt-plan-export][href*=\"{draftId}\"]").ClickAsync();
             await Assertions.Expect(page.GetByTestId("atp-panel")).ToHaveAttributeAsync("data-method", "file", new() { Timeout = 60000 });
 

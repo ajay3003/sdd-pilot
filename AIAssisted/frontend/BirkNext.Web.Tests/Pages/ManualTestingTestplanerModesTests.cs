@@ -149,7 +149,7 @@ public sealed class ManualTestingTestplanerModesTests : BunitContext
         cut.FindAll("[data-testid=sgp]").Should().BeEmpty();
         cut.FindAll("[data-testid=mt-e2e-method]").Should().BeEmpty();
         cut.FindAll("[data-testid=mt-new-plan-from-template], [data-testid=mt-new-plan-empty]").Should().HaveCount(2);
-        cut.FindAll(".btn-primary").Select(b => b.GetAttribute("data-testid")).Should().Equal("mt-new-plan-create");
+        cut.FindAll(".btn-primary").Select(b => b.GetAttribute("data-testid")).Where(id => id != "mt-plan-open").Should().Equal(["mt-new-plan-create"], "one primary action in the form (each saved plan row has its own «Åpne testplan»)");
     }
 
     // ── Form state isolation, Cancel, Back, reload ───────────────────────────────────────────────────────────────

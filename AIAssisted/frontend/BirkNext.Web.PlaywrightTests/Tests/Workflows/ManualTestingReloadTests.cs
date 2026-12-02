@@ -83,6 +83,7 @@ public sealed class ManualTestingReloadTests : IAsyncLifetime
             // 3. An export field changed for this export only survives a reload, and says so (the project's defaults live in System Settings).
             await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/manual-testing/plans", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
             await ReadyAsync(page, "mt");
+            await page.Locator($"[data-testid=mt-plan][data-plan='{draftId}'] [data-testid=mt-plan-more-toggle]").ClickAsync(); // «Flere handlinger» (2026-12-02)
             await page.Locator($"[data-testid=mt-plan-export][href*=\"{draftId}\"]").ClickAsync();
             await ReadyAsync(page, "adx");
             var area = $@"{project}\Reload";

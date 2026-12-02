@@ -38,37 +38,86 @@
             {
                 var status = Workspace.PlanStatus is { } st && st.TryGetValue(p.Id, out var s) ? s : null;
                 <li class="msb-plan @(_archivedView ? "is-archived" : null)" data-testid="mt-plan" data-plan="@p.Id">
-                    <div class="msb-plan-main">
-                        <a href="@($"{M.PlanRoute}?draft={p.Id}")" class="msb-plan-name"><strong>@p.PlanName</strong></a>
-                        <span class="mt-muted msb-small" data-testid="mt-plan-facts">@(Application(p) is { } app ? $"{app} · " : "")@p.Scenarios scenario@(p.Scenarios == 1 ? "" : "er") · @p.Cases testtilfelle@(p.Cases == 1 ? "" : "r") · @p.Accepted godkjent@(p.NeedsClarification > 0 ? $" · {p.NeedsClarification} venter på svar" : "") · @(_archivedView && p.LifecycleChangedAt is { } at ? $"arkivert {at.ToLocalTime():yyyy-MM-dd HH:mm}{(p.LifecycleChangedBy is { } by ? $" av {by}" : "")}" : $"endret {p.UpdatedAt.ToLocalTime():yyyy-MM-dd HH:mm}")</span>
+                    @* 2026-12-02 (Testplaner redesign): one row per plan — what it is on the left, what to do on the right: «Åpne testplan» (primary;
+                       before a faint btn-secondary that read as disabled), «Testgjennomføring», and every other action in ONE «Flere handlinger» menu.
+                       Execution details fold under the row instead of filling it. *@
+                    <div class="msb-plan-row">
+                        <div class="msb-plan-main">
+                            <a href="@($"{M.PlanRoute}?draft={p.Id}")" class="msb-plan-name" title="@p.PlanName"><strong>@p.PlanName</strong></a>
+                            <span class="mt-muted msb-small" data-testid="mt-plan-facts">@(Application(p) is { } app ? $"{app} · " : "")@p.Scenarios scenario@(p.Scenarios == 1 ? "" : "er") · @p.Cases testtilfelle@(p.Cases == 1 ? "" : "r") · @p.Accepted godkjent@(p.NeedsClarification > 0 ? $" · {p.NeedsClarification} venter på svar" : "") · @(_archivedView && p.LifecycleChangedAt is { } at ? $"arkivert {at.ToLocalTime():yyyy-MM-dd HH:mm}{(p.LifecycleChangedBy is { } by ? $" av {by}" : "")}" : $"endret {p.UpdatedAt.ToLocalTime():yyyy-MM-dd HH:mm}")</span>
+                            <span class="msb-plan-chips">
+                                @if (p.Cases > 0)
+                                {
+                                    var pct = (int)Math.Round(100.0 * p.Accepted / p.Cases);
+                                    <span class="msb-progress" title="@($"{p.Accepted} av {p.Cases} testtilfeller godkjent")" data-testid="mt-plan-progress" data-percent="@pct"><span class="msb-progress-bar" style="width:@(pct)%"></span></span>
+                                }
+                                @if (!_archivedView && status is not null)
+                                {
+                                    <span class="msb-status msb-tone-@(status.State switch { "Klar" => "ok", "Må gjennomgås" or "Kilde mangler" => "warn", "Ny kildeversjon" => "info", _ => "muted" })" title="@status.Message" data-testid="mt-plan-source" data-state="@status.State">@(status.State == "Klar" ? "Kilde uendret" : status.State)</span>
+                                    @if (status.State != "Klar" && !string.IsNullOrWhiteSpace(status.Message))
+                                    {
+                                        <details class="mt-plan-source-why" data-testid="mt-plan-source-why"><summary class="msb-link msb-small">Hva betyr det?</summary>
+                                            <span class="msb-small">@status.Message Åpne testplanen for å se hvilke scenarioer og testtilfeller som er berørt; ingenting er endret automatisk.</span></details>
+                                    }
+                                }
+                                @if (_archivedView) { <span class="msb-status msb-tone-muted">Arkivert</span> }
+                                @if (!_archivedView && p.Scenarios == 0 && p.Cases == 0) { <span class="mt-muted msb-small" data-testid="mt-plan-empty">Ingen scenarioer i testplanen ennå.</span> }
+                            </span>
+                        </div>
+                        <div class="msb-plan-actions">
+                            <a class="btn @(_archivedView ? "btn-outline-secondary" : "btn-primary") btn-sm" href="@($"{M.PlanRoute}?draft={p.Id}")" data-testid="mt-plan-open">@(_archivedView ? "Vis" : "Åpne testplan")</a>
+                            @if (!_archivedView)
+                            {
+                                <a class="btn btn-outline-secondary btn-sm" href="@($"manual-testing/plan-execution?plan={p.Id}")" data-testid="mt-plan-execute">Testgjennomføring</a>
+                                @if (CanWrite && Api is not null && p.Scenarios == 0 && p.Cases == 0)
+                                {
+                                    <button type="button" class="btn btn-outline-primary btn-sm" disabled="@_busy" id="@($"mt-plan-add-{p.Id}")" @onclick="() => _adding = p.Id" data-testid="mt-plan-add-scenarios">Legg til scenarioer</button>
+                                }
+                            }
+                            @{ var planId = p.Id; var shown = _structureOpen.Contains(planId); var hasContent = p.Scenarios > 0 || p.Cases > 0; }
+                            <OverflowMenu TestId="mt-plan-more">
+                                @if (Api is not null && hasContent)
+                                {
+                                    <button type="button" class="msb-menu-item" role="menuitem" aria-expanded="@(shown ? "true" : "false")" @onclick="() => ToggleStructureAsync(planId)" data-testid="mt-plan-structure-toggle" data-icon="☰">@(shown ? "Skjul struktur" : "Vis struktur")</button>
+                                }
+                                @if (!_archivedView)
+                                {
+                                    @if (CanWrite && Api is not null && hasContent)
+                                    {
+                                        <button type="button" class="msb-menu-item" role="menuitem" disabled="@_busy" id="@($"mt-plan-add-{p.Id}")" @onclick="() => _adding = p.Id" data-testid="mt-plan-add-scenarios" data-icon="＋">Legg til scenarioer</button>
+                                    }
+                                    @if (CanWrite) { <button type="button" class="msb-menu-item" role="menuitem" disabled="@_busy" @onclick="() => StartCopyAsync(p)" data-testid="mt-plan-copy" data-icon="⧉">Kopier testplan</button> }
+                                    <a class="msb-menu-item" role="menuitem" href="@M.TransferRoute(p.Id)" data-testid="mt-plan-export" data-icon="⇪">Overfør testplan</a>
+                                    @if (CanWrite)
+                                    {
+                                        <span class="msb-menu-sep" role="separator"></span>
+                                        <button type="button" class="msb-menu-item" role="menuitem" disabled="@_busy" @onclick="() => ArchiveAsync(p)" data-testid="mt-plan-archive" data-icon="🗄">Arkiver</button>
+                                    }
+                                }
+                                else if (CanWrite)
+                                {
+                                    <button type="button" class="msb-menu-item" role="menuitem" disabled="@_busy" @onclick="() => UnarchiveAsync(p)" data-testid="mt-plan-unarchive" data-icon="↺">Gjenopprett</button>
+                                    <span class="msb-menu-sep" role="separator"></span>
+                                    <button type="button" class="msb-menu-item is-danger" role="menuitem" disabled="@_busy" @onclick="() => { _deleting = p.Id; _confirmName = string.Empty; }" data-testid="mt-plan-delete" data-icon="✕">Slett …</button>
+                                }
+                            </OverflowMenu>
+                        </div>
                     </div>
-                    @if (!_archivedView && status is not null)
-                    {
-                        <span class="msb-status msb-tone-@(status.State switch { "Klar" => "ok", "Må gjennomgås" or "Kilde mangler" => "warn", "Ny kildeversjon" => "info", _ => "muted" })" title="@status.Message" data-testid="mt-plan-source" data-state="@status.State">@(status.State == "Klar" ? "Kilde uendret" : status.State)</span>
-                        @if (status.State != "Klar" && !string.IsNullOrWhiteSpace(status.Message))
-                        {
-                            <details class="mt-plan-source-why" data-testid="mt-plan-source-why"><summary class="msb-link msb-small">Hva betyr det?</summary>
-                                <span class="msb-small">@status.Message Åpne testplanen for å se hvilke scenarioer og testtilfeller som er berørt; ingenting er endret automatisk.</span></details>
-                        }
-                    }
                     @if (!_archivedView && _technical is { } tech && tech.TryGetValue(p.Id, out var techCases) && techCases.Count > 0)
                     {
-                        @* 2026-12-01: the plan's technical test cases (Technical Testing → Testplaner is gone — this is the one place for the plans). The same
-                           rule as before: a case's own test type, else its scenario's classification (method choices included). *@
-                        // 2026-12-02 (fidelity audit): a «Begge» case is manual AND technical work. Before, a «Manuell E2E» plan of «Begge» flows read
-                        // «30 tekniske testtilfeller»; the two kinds are now named apart.
+                        @* 2026-12-01: the plan's technical test cases (one place for the plans). A case's own test type, else its scenario's classification.
+                           2026-12-02 (fidelity audit): a «Begge» case is manual AND technical work; the two kinds are named apart. *@
                         var planName = p.PlanName; var refs = techCases;
                         var alsoManual = techCases.Count(c => _alsoManual?.Contains((c.PlanId, c.CaseId)) == true);
                         var technicalOnly = techCases.Count - alsoManual;
-                        <span class="mt-muted msb-small" data-testid="mt-plan-technical" data-count="@techCases.Count" data-technical="@technicalOnly" data-both="@alsoManual">@TechnicalText(technicalOnly, alsoManual)
-                            · <button type="button" class="msb-link msb-small" @onclick="() => OpenTechnicalAsync(planName, refs)" data-testid="mt-plan-technical-open">Åpne de tekniske testtilfellene</button></span>
-                        @if (_overview?.Plans.FirstOrDefault(x => x.Id == p.Id)?.Execution is { } x)
-                        {
-                            <span class="mt-muted msb-small" data-testid="ttp-execution">Planens kjøring (alle scenarioer): @x.Passed bestått · @x.Failed feilet · @x.Blocked blokkert · @x.NotRun ikke kjørt</span>
-                        }
                         var planId2 = p.Id;
-                        <details class="ttp-cases" data-testid="ttp-cases">
-                            <summary>Resultat per teknisk testtilfelle</summary>
+                        <details class="ttp-cases msb-plan-detail" data-testid="ttp-cases">
+                            <summary><span class="msb-small" data-testid="mt-plan-technical" data-count="@techCases.Count" data-technical="@technicalOnly" data-both="@alsoManual">@TechnicalText(technicalOnly, alsoManual)</span></summary>
+                            <p class="msb-small"><button type="button" class="msb-link msb-small" @onclick="() => OpenTechnicalAsync(planName, refs)" data-testid="mt-plan-technical-open">Åpne de tekniske testtilfellene</button>
+                                @if (_overview?.Plans.FirstOrDefault(x => x.Id == p.Id)?.Execution is { } x)
+                                {
+                                    <span class="mt-muted" data-testid="ttp-execution"> · Planens kjøring (alle scenarioer): @x.Passed bestått · @x.Failed feilet · @x.Blocked blokkert · @x.NotRun ikke kjørt</span>
+                                }</p>
                             <ul>
                                 @foreach (var c in techCases)
                                 {
@@ -105,39 +154,6 @@
                         </details>
                     }
                     @if (_structureOpen.Contains(p.Id)) { @Structure(p.Id) }
-                    @if (_archivedView) { <span class="msb-status msb-tone-muted">Arkivert</span> }
-                    @if (!_archivedView && p.Scenarios == 0 && p.Cases == 0)
-                    {
-                        <span class="mt-muted msb-small" data-testid="mt-plan-empty">Ingen scenarioer i testplanen ennå.</span>
-                    }
-                    <a class="btn btn-secondary btn-sm" href="@($"{M.PlanRoute}?draft={p.Id}")" data-testid="mt-plan-open">@(_archivedView ? "Vis" : "Åpne testplan")</a>
-                    @if (Api is not null && (p.Scenarios > 0 || p.Cases > 0))
-                    {
-                        var planId = p.Id; var shown = _structureOpen.Contains(planId);
-                        <button type="button" class="msb-link msb-small" aria-expanded="@(shown ? "true" : "false")" @onclick="() => ToggleStructureAsync(planId)" data-testid="mt-plan-structure-toggle">@(shown ? "Skjul struktur" : "Vis struktur")</button>
-                    }
-                    @if (!_archivedView && CanWrite && Api is not null)
-                    {
-                        <button type="button" class="btn @(p.Scenarios == 0 && p.Cases == 0 ? "btn-primary" : "btn-outline-secondary") btn-sm" disabled="@_busy"
-                                id="@($"mt-plan-add-{p.Id}")" @onclick="() => _adding = p.Id" data-testid="mt-plan-add-scenarios">Legg til scenarioer</button>
-                    }
-                    @if (!_archivedView)
-                    {
-                        @* Testplaner v4: execution has its own workspace; secondary actions sit in one menu instead of a row of links. *@
-                        <a class="msb-link" href="@($"manual-testing/plan-execution?plan={p.Id}")" data-testid="mt-plan-execute">Testgjennomføring</a>
-                        <details class="mt-plan-more" data-testid="mt-plan-more"><summary class="msb-link">Flere handlinger</summary>
-                            <span class="mt-plan-more-list">
-                                @if (CanWrite) { <button type="button" class="msb-link" disabled="@_busy" @onclick="() => StartCopyAsync(p)" data-testid="mt-plan-copy">Kopier testplan</button> }
-                                <a class="msb-link" href="@M.TransferRoute(p.Id)" data-testid="mt-plan-export">Overfør</a>
-                                @if (CanWrite) { <button type="button" class="msb-link" disabled="@_busy" @onclick="() => ArchiveAsync(p)" data-testid="mt-plan-archive">Arkiver</button> }
-                            </span>
-                        </details>
-                    }
-                    else if (CanWrite)
-                    {
-                        <button type="button" class="msb-link" disabled="@_busy" @onclick="() => UnarchiveAsync(p)" data-testid="mt-plan-unarchive">Gjenopprett</button>
-                        <button type="button" class="msb-link msb-danger" disabled="@_busy" @onclick="() => { _deleting = p.Id; _confirmName = string.Empty; }" data-testid="mt-plan-delete">Slett</button>
-                    }
                     @if (_copying == p.Id)
                     {
                         @* «Kopier testplan» (2026-11-26): a NEW plan with the same suites and scenarios; results, approvals and remote mappings are not copied. *@

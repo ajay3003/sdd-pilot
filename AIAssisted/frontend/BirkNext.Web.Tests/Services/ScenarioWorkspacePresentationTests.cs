@@ -53,7 +53,7 @@ public sealed class ScenarioWorkspacePresentationTests
         W.ScenarioCountText(us1).Should().Be("11 akseptansescenarioer i spesifikasjonen · 2 funnet ved oppdagelsen");
         stories[1].Declared.Should().BeNull("a story without a declared count is not given one");
         W.ScenarioCountText(stories[1]).Should().Be("1 scenario");
-        stories[2].Key.Should().Be(W.NoStory);
+        W.AreaOfGroupKey(stories[2].Key).Should().Be("Rapporter", "its functional area (2026-12-02)");
         stories.Should().OnlyContain(s => s.Feature == null, "the feature is named only when scenarios come from more than one specification");
     }
 

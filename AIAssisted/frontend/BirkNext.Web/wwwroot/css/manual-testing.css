@@ -1352,10 +1352,6 @@ td .mtp-preview-og { display: block; margin-top: .15rem; }
 .asp-suite { display: inline-flex; gap: 0.4rem; align-items: center; font-weight: 600; margin-right: auto; }
 .mtp-empty-plan { display: grid; gap: 0.5rem; }
 .mtp-empty-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
-.mt-plan-more { position: relative; display: inline-block; }
-.mt-plan-more > summary { list-style: none; cursor: pointer; }
-.mt-plan-more > summary::-webkit-details-marker { display: none; }
-.mt-plan-more-list { position: absolute; right: 0; z-index: 20; display: grid; gap: 0.2rem; min-width: 11rem; padding: 0.4rem 0.6rem; border: 1px solid var(--msb-border); border-radius: 8px; background: var(--msb-surface); box-shadow: 0 8px 20px rgba(0,0,0,.15); }
 .mtx-page { max-width: min(100%, 100rem); }
 .mtx-crumbs { margin-bottom: 0.3rem; }
 .mtx-h { font-size: 1.4rem; margin: 0 0 0.3rem; }
@@ -1699,3 +1695,56 @@ td .mtp-preview-og { display: block; margin-top: .15rem; }
 .mtp-handover-list { list-style: none; margin: .4rem 0; padding: 0; display: grid; gap: .35rem; }
 .mtp-handover-list li { display: flex; flex-wrap: wrap; gap: .25rem .6rem; align-items: baseline; }
 .mtp-handover-actions { display: flex; flex-wrap: wrap; gap: .5rem .75rem; align-items: center; margin: .5rem 0; }
+
+/* ── Manual Testing UI standard (2026-12-02): one overflow menu, one plan row, one progress meter ── */
+.msb-menu { position: relative; display: inline-flex; }
+.msb-menu-btn { display: inline-flex; align-items: center; gap: .3rem; min-height: 1.9rem; min-width: 2rem; justify-content: center; padding: 0 .45rem;
+    border: 1px solid var(--msb-border, var(--clr-border, #d0d7de)); border-radius: 6px; background: var(--msb-surface, var(--clr-surface-raised, #fff));
+    color: inherit; font-size: .85rem; line-height: 1; cursor: pointer; }
+.msb-menu-btn > span[aria-hidden] { font-size: 1.1rem; letter-spacing: .05em; }
+.msb-menu-btn:hover { background: var(--msb-subtle, var(--clr-surface, #f6f8fa)); }
+.msb-menu-btn:focus-visible, .msb-menu-item:focus-visible { outline: 2px solid var(--msb-accent, var(--clr-primary, #0969da)); outline-offset: 1px; }
+.msb-menu-backdrop { position: fixed; inset: 0; z-index: 29; background: transparent; border: 0; padding: 0; cursor: default; }
+.msb-menu-list { position: absolute; top: calc(100% + 4px); right: 0; z-index: 30; display: flex; flex-direction: column; min-width: 13rem; max-width: min(22rem, 90vw);
+    padding: .3rem; border: 1px solid var(--msb-border, var(--clr-border, #d0d7de)); border-radius: 8px; background: var(--msb-surface, var(--clr-surface-raised, #fff));
+    box-shadow: 0 8px 24px rgba(0,0,0,.16); }
+.msb-menu-list[hidden] { display: none; }
+.msb-menu-item { display: flex; align-items: center; gap: .55rem; width: 100%; padding: .4rem .6rem; border: 0; border-radius: 5px; background: none;
+    color: inherit; font: inherit; font-size: .88rem; text-align: left; text-decoration: none; white-space: nowrap; cursor: pointer; }
+.msb-menu-item:hover:not(:disabled) { background: var(--msb-subtle, var(--clr-surface, #f6f8fa)); text-decoration: none; color: inherit; }
+.msb-menu-item:disabled { opacity: .5; cursor: not-allowed; }
+.msb-menu-item.is-danger { color: var(--clr-danger, #cf222e); }
+.msb-menu-item::before { content: ""; display: inline-flex; justify-content: center; flex: 0 0 1.1rem; opacity: .75; }
+.msb-menu-item[data-icon]::before { content: attr(data-icon); }
+.msb-menu-sep { height: 1px; margin: .25rem .2rem; background: var(--msb-border, var(--clr-border, #d0d7de)); }
+
+.msb-plan { display: block; padding: .55rem .8rem; }
+.msb-plan-row { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1rem; }
+.msb-plan-row .msb-plan-main { flex: 1 1 22rem; gap: .1rem; }
+.msb-plan-name strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.msb-plan-chips { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .5rem; margin-top: .15rem; }
+.msb-plan-actions { display: flex; flex-wrap: nowrap; align-items: center; gap: .4rem; margin-left: auto; }
+.msb-plan-detail { margin-top: .35rem; padding-top: .3rem; border-top: 1px dashed var(--msb-border, var(--clr-border, #d0d7de)); }
+.msb-plan-detail > summary { cursor: pointer; }
+.msb-progress { display: inline-block; width: 5rem; height: .4rem; border-radius: 99px; background: var(--msb-subtle, var(--clr-surface, #eef2f6)); overflow: hidden; vertical-align: middle; }
+.msb-progress-bar { display: block; height: 100%; background: var(--clr-success, #1a7f37); }
+@media (max-width: 640px) { .msb-plan-actions { margin-left: 0; flex-wrap: wrap; } }
+
+/* ── Planlegg og klargjør redesign (2026-12-02): compact header, structure mode, translation status by the text ── */
+.mtp-master:not(.is-structure) .mtp-row-tools, .mtp-master:not(.is-structure) .mtp-case-tools,
+.mtp-master:not(.is-structure) .mtp-add-case, .mtp-master:not(.is-structure) .mtp-suite-add { display: none; }
+.mtp-structure-toggle[aria-pressed=true] { font-weight: 600; }
+.mtp-planbar { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .8rem; }
+.mtp-planbar .mtp-field select { max-width: min(34rem, 60vw); text-overflow: ellipsis; }
+.mtp-approval { display: inline-flex; align-items: center; gap: .35rem; color: var(--clr-text-muted, #57606a); }
+.mtp-source-chip { border: 0; cursor: pointer; }
+.mtp-source-details { margin: .2rem 0 .4rem; }
+.mtp-source-details > summary { cursor: pointer; color: var(--clr-text-muted, #57606a); width: fit-content; }
+.mtp-source-details > p { margin: .15rem 0 0 1rem; }
+.mtp-selection { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .7rem; padding: .35rem .7rem; }
+.mtp-selection-names { min-width: 0; max-width: 40rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.mtp-selection-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem; margin-left: auto; }
+.mtp-langbar .mtp-auto { margin-left: auto; }
+
+.mtp-action-why { flex-basis: 100%; color: var(--clr-text-muted, #57606a); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mtp-editor { scroll-padding-bottom: 6rem; padding-bottom: .5rem; }

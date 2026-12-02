@@ -1,0 +1,30 @@
+@* «Flere handlinger» (2026-12-02): the ONE overflow menu of Manual Testing (Testplaner rows, the Planlegg og klargjør header). A button with
+   aria-haspopup/aria-expanded and a right-aligned list of left-aligned items (.msb-menu-item: buttons and links look the same, no underline).
+   It closes on a choice, on Escape and on a click outside (a transparent backdrop). The items stay in the page while closed (hidden), so a
+   choice's own state and test ids are the same open or closed. *@
+<div class="msb-menu @(_open ? "is-open" : null) @Class" data-testid="@TestId" @onkeydown="KeyAsync">
+    <button type="button" class="msb-menu-btn" aria-haspopup="true" aria-expanded="@(_open ? "true" : "false")" aria-controls="@_id" aria-label="@Label"
+            title="@Label" disabled="@Disabled" @onclick="Toggle" data-testid="@($"{TestId}-toggle")">
+        <span aria-hidden="true">⋯</span>@if (ShowLabel) { <span class="msb-menu-label">@Label</span> }
+    </button>
+    @if (_open) { <button type="button" class="msb-menu-backdrop" tabindex="-1" aria-hidden="true" @onclick="Close"></button> }
+    <div id="@_id" class="msb-menu-list" role="menu" aria-label="@Label" hidden="@(!_open)" @onclick="Close">
+        @ChildContent
+    </div>
+</div>
+
+@code {
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public string Label { get; set; } = "Flere handlinger";
+    [Parameter] public bool ShowLabel { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public string TestId { get; set; } = "msb-menu";
+
+    private readonly string _id = "msb-menu-" + Guid.NewGuid().ToString("N")[..8];
+    private bool _open;
+
+    private void Toggle() => _open = !_open;
+    private void Close() => _open = false;
+    private void KeyAsync(KeyboardEventArgs e) { if (e.Key == "Escape") _open = false; }
+}

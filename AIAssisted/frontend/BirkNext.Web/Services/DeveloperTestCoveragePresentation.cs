@@ -83,4 +83,14 @@ public static class DeveloperTestCoveragePresentation
 
     /// <summary>Priority hint for planning: scenarios without a tied developer test first. Never a reason to drop a case.</summary>
     public static bool PrioritiseManual(TC.State state) => state is TC.State.NoKnownTest or TC.State.SameRequirementOnly or TC.State.Candidate;
+
+    /// <summary>2026-12-02: «Prioriter manuell test» only for a scenario that IS manual work (its classification, or the case's own Manuell/Begge).
+    /// A missing automated test alone says nothing about manual suitability: a technical scenario without one reads «Ingen kjent automatisk test».</summary>
+    public static bool PrioritiseManual(TC.State state, bool manualWork) => manualWork && PrioritiseManual(state);
+
+    /// <summary>The meaning line for a scenario that is not manual work: the missing developer test is said, no manual priority.</summary>
+    public static string Meaning(TC.State state, bool manualWork) =>
+        !manualWork && state is TC.State.NoKnownTest or TC.State.SameRequirementOnly
+            ? "Ingen kjent utviklertest kontrollerer dette scenarioet. Scenarioet er klassifisert som teknisk arbeid; det betyr ikke at det skal testes manuelt."
+            : Meaning(state);
 }

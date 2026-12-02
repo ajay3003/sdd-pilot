@@ -526,7 +526,7 @@ public sealed class DiscoverStoryStatusAndTypeTests : BunitContext
             new DiscoveredScenario { CandidateId = "e2e-2", ProjectKey = "m2lb", Title = "Not in the subset", SourceIdentity = "tss-e2e-2", CanonicalKey = "flow:2" },
         ], new Dictionary<string, ScenarioBrowserPresentation.Prepared>());
         var stories = ScenarioWorkspacePresentation.Stories(items, ScenarioBrowserPresentation.FromOverview([Search.SourceIdentity, "tss-e2e-1"], "Utvalg"));
-        stories.Select(st => (st.Key, st.Discovered)).Should().Equal((Us1.Key, 1), (ScenarioWorkspacePresentation.NoStory, 1));
+        stories.Select(st => (ScenarioWorkspacePresentation.AreaOfGroupKey(st.Key) is null ? st.Key : ScenarioWorkspacePresentation.NoStory, st.Discovered)).Should().Equal([(Us1.Key, 1), (ScenarioWorkspacePresentation.NoStory, 1)], "the story-less scenario is in its functional area group (2026-12-02)");
     }
 
     [Fact]

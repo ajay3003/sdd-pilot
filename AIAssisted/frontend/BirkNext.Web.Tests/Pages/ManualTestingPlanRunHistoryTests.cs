@@ -46,7 +46,7 @@ public sealed partial class ManualTestingPlanTests
         var cut = Open();
 
         var single = cut.Find("[data-testid=mtp-scenario][data-key=c1]");
-        single.QuerySelector("[data-testid=mtp-case-same]")!.TextContent.Should().Be("Testtilfellet", "the scenario title is not repeated");
+        single.QuerySelector("[data-testid=mtp-case-same]")!.TextContent.Should().Be("Funksjonell test", "the scenario title is not repeated: the case is named by its type");
         single.QuerySelector("[data-testid=mtp-case]")!.GetAttribute("aria-label").Should().Be("Submit a valid report", "the full title stays for screen readers");
         single.QuerySelector("[data-testid=mtp-case-count]")!.TextContent.Should().Be("1 testtilfelle");
 
