@@ -59,8 +59,27 @@ public sealed class ManualTestingHardeningTests : BunitContext
         cut.WaitForAssertion(() => cut.Find("[data-testid=mt-plan-structure]"));
         cut.FindAll("[data-testid=mt-plan-structure-group]").Select(g => g.GetAttribute("data-depth")).Should().Equal("0", "1");
         cut.FindAll("[data-testid=mt-plan-structure-count]").Select(c => c.TextContent).Should().Equal("1 scenario (+1 i undergrupper)", "1 scenario");
+        // 2026-12-02: the tree opens as a compact summary — groups with counts and status, scenarios collapsed.
+        cut.Find("[data-testid=mt-plan-structure-summary]").TextContent.Should().StartWith("2 scenarioer i planen · 2 uten testtilfelle · 2 testgrupper");
+        cut.FindAll("[data-testid=mt-plan-structure-item]").Should().BeEmpty("groups start collapsed");
+        cut.FindAll("[data-testid=mt-plan-structure-without]").Select(t => t.TextContent).Should().Equal("1 uten testtilfelle", "1 uten testtilfelle");
+        var toggles = cut.FindAll("[data-testid=mt-plan-structure-group-toggle]");
+        toggles.Should().HaveCount(2).And.OnlyContain(t => t.TagName == "BUTTON" && t.GetAttribute("aria-expanded") == "false" && t.GetAttribute("type") == "button",
+            "a native button: reachable with Tab, opened with Enter or Space");
+        // One group opens on its own; the other stays closed.
+        cut.FindAll("[data-testid=mt-plan-structure-group-toggle]")[1].Click();
+        cut.FindAll("[data-testid=mt-plan-structure-group]").Select(g => g.GetAttribute("data-expanded")).Should().Equal("false", "true");
+        cut.FindAll("[data-testid=mt-plan-structure-group-toggle]")[1].GetAttribute("aria-expanded").Should().Be("true");
+        cut.Find($"#{cut.FindAll("[data-testid=mt-plan-structure-group-toggle]")[1].GetAttribute("aria-controls")}").Should().NotBeNull("aria-controls names the opened list");
+        cut.FindAll("[data-testid=mt-plan-structure-item]").Should().ContainSingle();
+        // «Vis alle»: every scenario, in the plan's own order.
+        cut.Find("[data-testid=mt-plan-structure-expand-all]").Click();
         cut.FindAll("[data-testid=mt-plan-structure-item]").Select(i => System.Text.RegularExpressions.Regex.Replace(i.TextContent, @"\s+", " ").Trim())
             .Should().Equal("Periodelås uten testtilfelle", "US1 · AC 2 — Rapport leveres uten testtilfelle");
+        cut.Find("[data-testid=mt-plan-structure-expand-all]").HasAttribute("disabled").Should().BeTrue();
+        cut.Find("[data-testid=mt-plan-structure-collapse-all]").Click();
+        cut.FindAll("[data-testid=mt-plan-structure-item]").Should().BeEmpty();
+        api.Verify(x => x.DraftAsync(A, It.IsAny<CancellationToken>()), Times.Once(), "opening and closing groups reads nothing again (display only)");
         cut.Find("[data-testid=mt-plan-structure-toggle]").TextContent.Should().Be("Skjul struktur");
     }
 

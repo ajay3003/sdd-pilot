@@ -237,19 +237,45 @@
         }
         var occurrences = PlanOccurrences.Of(plan);
         var known = plan.Suites.Select(x => x.Id).ToHashSet(StringComparer.Ordinal);
+        var open = OpenGroups(planId);
+        var withItems = plan.Suites.Where(x => occurrences.Any(o => o.SuiteId == x.Id)).Select(x => x.Id).ToList();
+        @* 2026-12-02 (manual E2E fidelity follow-up): the tree opens as a compact summary — every group with its counts and status, its scenarios
+           collapsed. A group opens on its own (a button: Enter/Space, aria-expanded); «Vis alle»/«Skjul alle» open or close every group. Display
+           only: the plan's suites, their order and every identity are unchanged. *@
         <div class="mt-plan-tree" data-testid="mt-plan-structure">
-            <p class="mt-muted msb-small" data-testid="mt-plan-structure-summary">@occurrences.Count scenario@(occurrences.Count == 1 ? "" : "er") i planen · @occurrences.Count(o => o.CaseIds.Count == 0) uten testtilfelle · @plan.Suites.Count testgruppe@(plan.Suites.Count == 1 ? "" : "r")</p>
+            <p class="mt-muted msb-small mt-plan-tree-summary" data-testid="mt-plan-structure-summary">@occurrences.Count scenario@(occurrences.Count == 1 ? "" : "er") i planen · @occurrences.Count(o => o.CaseIds.Count == 0) uten testtilfelle · @plan.Suites.Count testgruppe@(plan.Suites.Count == 1 ? "" : "r")
+                @if (withItems.Count > 0)
+                {
+                    <span class="mt-plan-tree-all">
+                        <button type="button" class="msb-link msb-small" disabled="@(withItems.All(open.Contains))" @onclick="() => open.UnionWith(withItems)" data-testid="mt-plan-structure-expand-all">Vis alle</button>
+                        <button type="button" class="msb-link msb-small" disabled="@(open.Count == 0)" @onclick="() => open.Clear()" data-testid="mt-plan-structure-collapse-all">Skjul alle</button>
+                    </span>
+                }
+            </p>
             <ul class="mt-plan-tree-groups">
                 @foreach (var (suite, depth) in PlanStructure.Flatten(plan.Suites))
                 {
                     var inSuite = occurrences.Where(o => o.SuiteId == suite.Id).ToList();
                     var below = occurrences.Count(o => o.SuiteId is { } sid && sid != suite.Id && PlanStructure.PathOf(plan.Suites, sid).StartsWith(PlanStructure.PathOf(plan.Suites, suite.Id) + " / ", StringComparison.Ordinal));
-                    <li class="mt-plan-tree-group" style="--mt-tree-depth:@depth" data-testid="mt-plan-structure-group" data-depth="@depth">
-                        <span class="mt-plan-tree-name" title="@suite.Name">@PlanStructure.SuiteDisplayName(suite.Name)</span>
-                        <span class="mt-muted msb-small" data-testid="mt-plan-structure-count">@inSuite.Count scenario@(inSuite.Count == 1 ? "" : "er")@(below > 0 ? $" (+{below} i undergrupper)" : "")</span>
+                    var without = inSuite.Count(o => o.CaseIds.Count == 0);
+                    var expanded = open.Contains(suite.Id);
+                    var itemsId = $"mt-tree-{planId:N}-{suite.Id}";
+                    var suiteId = suite.Id;
+                    <li class="mt-plan-tree-group" style="--mt-tree-depth:@depth" data-testid="mt-plan-structure-group" data-depth="@depth" data-expanded="@(expanded ? "true" : "false")">
                         @if (inSuite.Count > 0)
                         {
-                            <ul class="mt-plan-tree-items">
+                            <button type="button" class="mt-plan-tree-toggle" aria-expanded="@(expanded ? "true" : "false")" aria-controls="@itemsId"
+                                    @onclick="() => { if (!open.Add(suiteId)) open.Remove(suiteId); }" data-testid="mt-plan-structure-group-toggle"><span class="mt-plan-tree-caret" aria-hidden="true">@(expanded ? "▾" : "▸")</span><span class="mt-plan-tree-name" title="@suite.Name">@PlanStructure.SuiteDisplayName(suite.Name)</span></button>
+                        }
+                        else
+                        {
+                            <span class="mt-plan-tree-name" title="@suite.Name">@PlanStructure.SuiteDisplayName(suite.Name)</span>
+                        }
+                        <span class="mt-muted msb-small" data-testid="mt-plan-structure-count">@inSuite.Count scenario@(inSuite.Count == 1 ? "" : "er")@(below > 0 ? $" (+{below} i undergrupper)" : "")</span>
+                        @if (without > 0) { <span class="msb-tag is-warn" data-testid="mt-plan-structure-without">@without uten testtilfelle</span> }
+                        @if (expanded && inSuite.Count > 0)
+                        {
+                            <ul class="mt-plan-tree-items" id="@itemsId">
                                 @foreach (var o in inSuite.Take(StructureRows))
                                 {
                                     @* 2026-12-01: the group's own name is not repeated before each title («Periodeavslutning · Close valid period» under
@@ -257,7 +283,7 @@
                                     <li data-testid="mt-plan-structure-item">@(o.StoryId is { } st && o.NumberInStory is { } n ? $"{st} · AC {n} — " : "")@WithoutGroup(o.Title, PlanStructure.SuiteDisplayName(suite.Name))
                                         @if (o.CaseIds.Count != 1) { @(" ")<span class="msb-tag@(o.CaseIds.Count == 0 ? " is-warn" : "")">@(o.CaseIds.Count == 0 ? "uten testtilfelle" : $"{o.CaseIds.Count} testtilfeller")</span> }</li>
                                 }
-                                @if (inSuite.Count > StructureRows) { <li class="mt-muted msb-small">… og @(inSuite.Count - StructureRows) til i testplanen</li> }
+                                @if (inSuite.Count > StructureRows) { <li class="mt-muted msb-small">… og @(inSuite.Count - StructureRows) til — <a href="@($"{M.PlanRoute}?draft={planId}")" data-testid="mt-plan-structure-open">åpne testplanen</a></li> }
                             </ul>
                         }
                     </li>
@@ -270,6 +296,10 @@
             </ul>
         </div>
     };
+
+    /// <summary>The groups a tester opened in a plan's tree (display state only; every tree starts collapsed).</summary>
+    private readonly Dictionary<Guid, HashSet<string>> _openGroups = [];
+    private HashSet<string> OpenGroups(Guid planId) => _openGroups.TryGetValue(planId, out var set) ? set : _openGroups[planId] = new(StringComparer.Ordinal);
 
     private bool _archivedView, _busy;
     /// <summary>The plan whose «Legg til scenarioer» dialog is open (Testplaner v4).</summary>

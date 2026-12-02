@@ -1683,3 +1683,13 @@ td .mtp-preview-og { display: block; margin-top: .15rem; }
     .mt-create-action > .btn { justify-self: stretch; }
     .mt-create-form { padding: .75rem; }
 }
+
+/* ── Saved plan tree (2026-12-02): compact summary, groups collapsed, each group opens on its own ── */
+.mt-plan-tree-summary { display: flex; flex-wrap: wrap; gap: .25rem .75rem; align-items: baseline; }
+.mt-plan-tree-all { display: inline-flex; gap: .6rem; }
+.mt-plan-tree-toggle { display: inline-flex; align-items: baseline; gap: .3rem; padding: .1rem .2rem; margin-right: .35rem; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; border-radius: 4px; text-align: left; }
+.mt-plan-tree-toggle:hover .mt-plan-tree-name { text-decoration: underline; }
+.mt-plan-tree-toggle:focus-visible { outline: 2px solid var(--msb-focus, #1b6ec2); outline-offset: 1px; }
+.mt-plan-tree-caret { width: .8rem; display: inline-block; }
+.mt-plan-tree-group > .msb-tag { margin-left: .4rem; }
+@media (max-width: 760px) { .mt-plan-tree { padding: .4rem .5rem; } .mt-plan-tree-group { margin-left: calc(var(--mt-tree-depth, 0) * .6rem); } }
