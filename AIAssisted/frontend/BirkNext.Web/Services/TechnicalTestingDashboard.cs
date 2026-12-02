@@ -136,6 +136,15 @@ public static class TechnicalTestingDashboard
             .DistinctBy(c => (c.PlanId, c.CaseId))];
     }
 
+    /// <summary>Of <paramref name="technicalCases"/>: those that are also manual work — the case's own type «Begge», else (no own type) its
+    /// scenario's method «Begge» (manual and technical by default). A plan of such cases is not «technical» alone (fidelity audit 2026-12-02).</summary>
+    public static IReadOnlyList<OverviewCase> AlsoManual(IEnumerable<OverviewCase> technicalCases, IReadOnlyList<Work> work)
+    {
+        var both = work.Where(w => w.Classification.ManualDefault && w.Classification.TechnicalDefault && w.Candidate.SourceIdentity is { Length: > 0 })
+            .Select(w => w.Candidate.SourceIdentity).ToHashSet(StringComparer.Ordinal);
+        return [.. technicalCases.Where(c => c.TestKind == ScenarioTestKind.Both || c.TestKind is null && c.ScenarioIdentity is { } id && both.Contains(id))];
+    }
+
     private static bool Affected(OverviewCase c) => c.SourceState is CaseSourceState.Changed or CaseSourceState.Removed or CaseSourceState.NotCompared or CaseSourceState.SourceUnavailable;
 
     /// <param name="cases">The cases of the scope (the same slice Testoversikt uses: <see cref="O.Of"/>).</param>

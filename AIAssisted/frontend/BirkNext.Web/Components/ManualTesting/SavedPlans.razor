@@ -55,8 +55,12 @@
                     {
                         @* 2026-12-01: the plan's technical test cases (Technical Testing → Testplaner is gone — this is the one place for the plans). The same
                            rule as before: a case's own test type, else its scenario's classification (method choices included). *@
+                        // 2026-12-02 (fidelity audit): a «Begge» case is manual AND technical work. Before, a «Manuell E2E» plan of «Begge» flows read
+                        // «30 tekniske testtilfeller»; the two kinds are now named apart.
                         var planName = p.PlanName; var refs = techCases;
-                        <span class="mt-muted msb-small" data-testid="mt-plan-technical" data-count="@techCases.Count">@techCases.Count teknisk@(techCases.Count == 1 ? "" : "e") testtilfelle@(techCases.Count == 1 ? "" : "r")
+                        var alsoManual = techCases.Count(c => _alsoManual?.Contains((c.PlanId, c.CaseId)) == true);
+                        var technicalOnly = techCases.Count - alsoManual;
+                        <span class="mt-muted msb-small" data-testid="mt-plan-technical" data-count="@techCases.Count" data-technical="@technicalOnly" data-both="@alsoManual">@TechnicalText(technicalOnly, alsoManual)
                             · <button type="button" class="msb-link msb-small" @onclick="() => OpenTechnicalAsync(planName, refs)" data-testid="mt-plan-technical-open">Åpne de tekniske testtilfellene</button></span>
                         @if (_overview?.Plans.FirstOrDefault(x => x.Id == p.Id)?.Execution is { } x)
                         {
@@ -332,6 +336,15 @@
 
     // ── 2026-12-01: each plan's technical test cases, read once after the list is shown (the list itself stays light). ──
     private Dictionary<Guid, List<OverviewCase>>? _technical;
+    /// <summary>Of the technical cases: those that are manual work too (method «Begge»).</summary>
+    private HashSet<(Guid, string)>? _alsoManual;
+
+    private static string TechnicalText(int technicalOnly, int both) => (technicalOnly, both) switch
+    {
+        (_, 0) => $"{technicalOnly} teknisk{(technicalOnly == 1 ? "" : "e")} testtilfelle{(technicalOnly == 1 ? "" : "r")}",
+        (0, _) => $"{both} testtilfelle{(both == 1 ? "" : "r")} som testes både manuelt og teknisk (Begge)",
+        _ => $"{technicalOnly} teknisk{(technicalOnly == 1 ? "" : "e")} og {both} både manuelle og tekniske (Begge) testtilfeller",
+    };
     private string? _technicalFor;
 
     private ManualTestingOverview? _overview;
@@ -355,7 +368,9 @@
             var (last, _) = await api.TechnicalDiscoveryAsync(project, snapshot);
             if (last is null && snapshot is not null) (last, _) = await api.TechnicalDiscoveryAsync(project, null);
             var work = TechnicalTestingDashboard.Classify(last?.ProjectKey == project ? last.Candidates : [], TechnicalTestingDashboard.Decisions(overview.MethodDecisions));
-            _technical = TechnicalTestingDashboard.TechnicalCases(overview.Cases, work).GroupBy(c => c.PlanId).ToDictionary(g => g.Key, g => g.ToList());
+            var technical = TechnicalTestingDashboard.TechnicalCases(overview.Cases, work);
+            _technical = technical.GroupBy(c => c.PlanId).ToDictionary(g => g.Key, g => g.ToList());
+            _alsoManual = [.. TechnicalTestingDashboard.AlsoManual(technical, work).Select(c => (c.PlanId, c.CaseId))];
             StateHasChanged();
         }
         catch (Exception e) when (e is not OperationCanceledException) { }

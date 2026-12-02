@@ -93,7 +93,8 @@ public sealed record TestWorkClassification(TestWorkCategory Category, E2EAssess
 public static class E2ERules
 {
     /// <summary>3 (2026-11-30, PD-3): a specification scenario of a module without UI pages is proposed Teknisk.</summary>
-    public const string RuleVersion = "e2e-rules/3";
+    /// <summary>4 (2026-12-02): an end-to-end technical chain is proposed Teknisk (see <see cref="Propose"/>).</summary>
+    public const string RuleVersion = "e2e-rules/4";
     public const string TestSpecification = "test-specification";
 
     private static bool HasTrigger(DiscoveredScenario c) =>
@@ -170,12 +171,19 @@ public static class E2ERules
         return new(status, execution, reasons, RuleVersion) { Proposed = proposed, Decided = reviewed, Evidence = evidence };
     }
 
-    /// <summary>The proposed method: an end-to-end flow with a manual and a technical workspace is both; otherwise the primary workspace. A module's
-    /// test specification is technical (both when it declares end-to-end).</summary>
+    /// <summary>
+    /// The proposed method: an end-to-end BUSINESS flow (a guide scenario or a UI user flow) with a manual and a technical workspace is both;
+    /// otherwise the primary workspace. A module's test specification is technical.
+    /// <para>4 (2026-12-02, source-to-plan fidelity audit on M2LB): an end-to-end TECHNICAL chain — a test-pack journey scenario, a test
+    /// specification's declared end-to-end test, an existing or developer test — is proposed Teknisk. Before, it was proposed «Begge» whenever its
+    /// owners differed, which made it manual work: «Manuell E2E» on M2LB took 30 items of which 27 were classified by these same rules as subject
+    /// «Teknisk E2E» (pack checkpoints such as «PII absent», health checks, a 100-event volume test). A person's choice still decides.</para>
+    /// </summary>
     private static TestExecutionStyle Propose(DiscoveredScenario c, E2EStatus status)
     {
         var endToEnd = status is E2EStatus.Confirmed or E2EStatus.Candidate;
-        if (c.CapabilityId == TestSpecification) return endToEnd ? TestExecutionStyle.Hybrid : TestExecutionStyle.Technical;
+        if (c.CapabilityId == TestSpecification) return TestExecutionStyle.Technical;
+        if (endToEnd && !IsBusinessFlow(c)) return TestExecutionStyle.Technical;
         // PD-3: a module with no page in the UI source is verified through its APIs, messages and data — proposed Teknisk (never decided).
         if (c.CapabilityId == ScenarioOwnership.Specification && c.ModuleWithoutUi == true) return TestExecutionStyle.Technical;
         var ownership = ScenarioOwnership.Of(c);
@@ -183,6 +191,10 @@ public static class E2ERules
         return both && endToEnd ? TestExecutionStyle.Hybrid
             : ownership.Primary == TestingWorkspace.TechnicalTesting ? TestExecutionStyle.Technical : TestExecutionStyle.Manual;
     }
+
+    /// <summary>An end-to-end flow a person goes through as a business process (a System Understanding guide scenario or a UI user flow) — the same
+    /// line <see cref="TestWorkClassifier.SubjectOf"/> draws between «Forretnings-E2E» and «Teknisk E2E».</summary>
+    public static bool IsBusinessFlow(DiscoveredScenario c) => c.CapabilityId is ScenarioOwnership.SystemGuide or ScenarioOwnership.UiSource;
 
     public static string Label(TestExecutionStyle style) => style switch
     {
@@ -246,7 +258,7 @@ public static class TestWorkClassifier
         if (status == E2EStatus.NeedsClarification) return TestSubject.Unknown;
         if (status is E2EStatus.Confirmed or E2EStatus.Candidate)
             // A guide or UI user flow is a business process; a journey, a module test specification or a messaging test is a technical chain.
-            return c.CapabilityId is ScenarioOwnership.SystemGuide or ScenarioOwnership.UiSource ? TestSubject.BusinessE2E : TestSubject.TechnicalE2E;
+            return E2ERules.IsBusinessFlow(c) ? TestSubject.BusinessE2E : TestSubject.TechnicalE2E;
         return surface switch
         {
             TechnicalSurface.GraphQl => TestSubject.GraphQl,
