@@ -1,0 +1,190 @@
+using BirkNext.TestEvidence;
+using BirkNext.TestPlanning;
+using BirkNext.Web.Pages;
+using BirkNext.Web.Services;
+using BirkNext.Web.Services.Explorers;
+using BirkNext.Web.Services.ProjectEvidence;
+using BirkNext.Web.Models;
+using Bunit;
+using FluentAssertions;
+using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
+using Moq;
+using Xunit;
+
+namespace BirkNext.Web.Tests.Pages;
+
+/// <summary>
+/// Utviklertestgjennomgang (2026-12-02): a REVIEW page, not a test plan. Compact groups; an opened group says what the developer tests check, what is
+/// unknown, at most two questions, and records the reviewer's decision with a rationale; clarifications with an owner; a finding becomes a draft case
+/// in an ordinary plan only after a decision.
+/// </summary>
+public sealed class ManualTestingDeveloperReviewTests : BunitContext
+{
+    private static readonly Guid Snapshot = Guid.Parse("11111111-2222-4333-8444-555555555555");
+    private static readonly Guid ReviewId = Guid.Parse("77777777-7777-7777-7777-777777777777");
+    private static readonly Guid OrdinaryPlan = Guid.Parse("66666666-6666-6666-6666-666666666666");
+    private readonly Mock<IDeveloperTestReviewApiService> _api = new();
+    private readonly Mock<ITestPlanSuggestionsApiService> _plans = new();
+
+    private static DevReviewGroup Group(string id, string name, string module, DevReviewPriority priority, params DevReviewQuestion[] questions) => new()
+    {
+        GroupId = id, Module = module, Project = $"M2LB.{module}.Tests", ClassName = name.Replace(" ", ""), DisplayName = name, Tests = 12, Analyzed = 12, Priority = priority,
+        Questions = [.. questions], Facts = ["12 utviklertester i testklassen X.", "Simulerte avhengigheter: MockPersonService."],
+        Unknowns = ["Om testene har kjørt og bestått, vises ikke her: dette er kildebevis, ikke kjøringer."], EvidenceFingerprint = "fp-" + id, GroupingBasis = "Testklassen X",
+    };
+
+    private static DevReviewQuestion Q(string rule, string text) => new(rule, 1, text, "Fordi …", ["evidence"], "Begrensning");
+
+    private static readonly DevReviewGroup Reports = Group("g1", "Skole › Received reports page", "Frontend", DevReviewPriority.Medium,
+        Q("DEV-005", "Er den sammenhengende arbeidsflyten verifisert i et integrert testmiljø?"), Q("DEV-004", "Er integrasjonen mot den faktiske avhengigheten verifisert andre steder?"),
+        Q("DEV-013", "Er relevant tilgangskontroll tilstrekkelig verifisert?"));
+    private static readonly DevReviewGroup Hendelse = Group("g2", "End to end", "HendelseService", DevReviewPriority.High, Q("DEV-015", "Testen er merket ende-til-ende …"));
+
+    private static DevReviewPlanView View(params DevReviewPlanGroupState[] groups) =>
+        new(ReviewId, "Utviklertestgjennomgang – M2LB", 4, "library", new DevReviewPlanContent { SnapshotId = Snapshot }, new DevReviewModel { Groups = [Reports, Hendelse] },
+            [.. groups], DateTimeOffset.UtcNow, "anna");
+
+    private static DevReviewPlanGroupState State(DevReviewGroup g, DevReviewDecision? decision = null, bool reassess = false, List<DevReviewClarification>? clarifications = null) =>
+        new(new DevReviewPlanGroup(g.GroupId, g.Module, g.DisplayName, g.Tests, g.EvidenceFingerprint), g, decision, reassess, reassess ? "Testene er endret siden vurderingen." : null, [], clarifications ?? [],
+            decision is null ? [] : [decision]);
+
+    private void Setup(DevReviewPlanView? view = null)
+    {
+        JSInterop.Mode = JSRuntimeMode.Loose;
+        Services.AddSingleton(BirkNext.Web.Tests.Services.WorkspaceSnapshots.Projection(BirkNext.Web.Tests.Services.WorkspaceSnapshots.Loaded("Imported", "library", "Library")).Object);
+        var package = new ProjectEvidencePackage("import-lib", "Library", "lib.zip", "sha", DateTimeOffset.UnixEpoch, Snapshot, [], new Dictionary<WorkspaceArtifactType, int>(), 0, [], [], [], null);
+        var evidence = new Mock<IProjectEvidenceService>();
+        evidence.Setup(e => e.Peek(It.IsAny<string?>())).Returns(new ProjectEvidenceView(null, null, null, null, [], [], [package], []));
+        Services.AddSingleton(evidence.Object);
+        var explorer = new Mock<IArtifactExplorerContext>();
+        explorer.SetupGet(e => e.CurrentScope).Returns("import:import-lib");
+        Services.AddSingleton(explorer.Object);
+        var summary = new TestPlanDraftSummary(OrdinaryPlan, "project:library", "Ordinær testplan", null, 2, 3, 0, 0, 0, 0, 0, "anna", DateTimeOffset.UtcNow);
+        _plans.Setup(x => x.ProjectAsync("library", It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((new TestPlanWorkspace { ProjectKey = "library", GuideKey = "project:library", CanWrite = true, Drafts = [summary] }, (string?)null));
+        _plans.Setup(x => x.DraftAsync(OrdinaryPlan, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((new TestPlanDraft { Id = OrdinaryPlan, ProjectKey = "library", GuideKey = "project:library", PlanName = "Ordinær testplan", Revision = 2 }, (string?)null));
+        Services.AddSingleton(_plans.Object);
+        _api.Setup(x => x.PreviewAsync("library", Snapshot, null, It.IsAny<CancellationToken>())).ReturnsAsync((new DevReviewModel
+        {
+            SnapshotId = Snapshot, Declarations = 24, Analyzed = 24, Groups = [Reports, Hendelse],
+            Modules = [new("Frontend", 1, 12, 0, 1), new("HendelseService", 1, 12, 1, 0)],
+        }, (string?)null));
+        _api.Setup(x => x.PlansAsync("library", It.IsAny<CancellationToken>())).ReturnsAsync(([], (string?)null));
+        if (view is not null) _api.Setup(x => x.PlanAsync(ReviewId, Snapshot, It.IsAny<CancellationToken>())).ReturnsAsync((view, (string?)null));
+        Services.AddSingleton(_api.Object);
+    }
+
+    private IRenderedComponent<ManualTestingDeveloperReview> Open(string url)
+    {
+        Services.GetRequiredService<NavigationManager>().NavigateTo(url);
+        var cut = Render<ManualTestingDeveloperReview>();
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=dtr-loading]").Should().BeEmpty());
+        return cut;
+    }
+
+    [Fact]
+    public void The_create_view_previews_the_groups_by_module_and_creates_a_review_not_a_test_plan()
+    {
+        Setup();
+        _api.Setup(x => x.CreateAsync(It.IsAny<CreateDevReviewPlanRequest>(), It.IsAny<CancellationToken>())).ReturnsAsync((View(State(Reports)), (string?)null));
+        var cut = Open("manual-testing/developer-review");
+        cut.Find("[data-testid=dtr-preview-summary]").TextContent.Should().Contain("24").And.Contain("2").And.Contain("grupper");
+        cut.Find("[data-testid=dtr-page]").TextContent.Should().Contain("ikke en testplan som kjøres");
+        cut.FindAll("[data-testid=dtr-module]").Select(m => m.GetAttribute("data-module")).Should().Equal("Frontend", "HendelseService");
+        cut.Find("[data-testid=dtr-module][data-module=Frontend]").Change(true);
+        cut.Find("[data-testid=dtr-preview-count]").TextContent.Should().Contain("1").And.Contain("grupper");
+        cut.Find("[data-testid=dtr-create-submit]").Click();
+        _api.Verify(x => x.CreateAsync(It.Is<CreateDevReviewPlanRequest>(r => r.ProjectKey == "library" && r.SnapshotId == Snapshot && r.Modules!.SequenceEqual(new[] { "Frontend" })), It.IsAny<CancellationToken>()));
+        Services.GetRequiredService<NavigationManager>().Uri.Should().EndWith($"developer-review?plan={ReviewId}");
+    }
+
+    [Fact]
+    public void Groups_are_compact_and_an_opened_group_shows_facts_unknowns_and_at_most_two_questions()
+    {
+        Setup(View(State(Reports), State(Hendelse)));
+        var cut = Open($"manual-testing/developer-review?plan={ReviewId}");
+        cut.FindAll("[data-testid=dtr-group]").Should().HaveCount(2);
+        cut.FindAll("[data-testid=dtr-detail]").Should().BeEmpty("collapsed by default");
+        cut.Find("[data-testid=dtr-sum-open]").TextContent.Should().Contain("2 ikke vurdert");
+
+        cut.Find("[data-testid=dtr-group][data-group=g1] [data-testid=dtr-group-toggle]").Click();
+        cut.Find("[data-testid=dtr-facts]").TextContent.Should().Contain("Hva er testet av utviklerne?").And.Contain("MockPersonService");
+        cut.Find("[data-testid=dtr-unknowns]").TextContent.Should().Contain("kildebevis, ikke kjøringer");
+        cut.FindAll("[data-testid=dtr-questions] > [data-testid=dtr-question]").Select(q => q.GetAttribute("data-rule")).Should().Equal(["DEV-005", "DEV-004"], "at most two shown");
+        cut.Find("[data-testid=dtr-more-questions]").TextContent.Should().Contain("Flere spørsmål (1)");
+        cut.Find("[data-testid=dtr-evidence]").HasAttribute("open").Should().BeFalse("the source references are shown only when asked for");
+    }
+
+    [Fact]
+    public void A_decision_needs_a_rationale_and_is_recorded_with_its_status_never_passed_or_failed()
+    {
+        var decided = new DevReviewDecision { GroupId = "g1", Status = DevReviewStatus.PossibleGap, Rationale = "Tilgang er ikke testet mot ekte tjeneste", Reviewer = "anna", At = DateTimeOffset.UtcNow };
+        Setup(View(State(Reports), State(Hendelse)));
+        _api.Setup(x => x.DecideAsync(ReviewId, It.IsAny<DevReviewDecisionRequest>(), Snapshot, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((View(State(Reports, decided), State(Hendelse)), (string?)null));
+        var cut = Open($"manual-testing/developer-review?plan={ReviewId}");
+        cut.Find("[data-testid=dtr-group][data-group=g1] [data-testid=dtr-group-toggle]").Click();
+        cut.FindAll("[data-testid=dtr-status]").Select(s => s.GetAttribute("data-status")).Should().Equal(
+            "NoFurtherTest", "PossibleGap", "NeedsClarification", "ManualTestProposed", "TechnicalTestProposed", "NotRelevant");
+        cut.Find("[data-testid=dtr-page]").TextContent.Should().NotContain("Bestått").And.NotContain("Feilet");
+        cut.Find("[data-testid=dtr-status][data-status=PossibleGap]").Change(true);
+        cut.Find("[data-testid=dtr-save]").HasAttribute("disabled").Should().BeTrue("a rationale is required");
+        cut.Find("[data-testid=dtr-save-why]").TextContent.Should().Contain("begrunnelse");
+        cut.Find("[data-testid=dtr-rationale]").Input("Tilgang er ikke testet mot ekte tjeneste");
+        cut.Find("[data-testid=dtr-save]").Click();
+        _api.Verify(x => x.DecideAsync(ReviewId, It.Is<DevReviewDecisionRequest>(r => r.GroupId == "g1" && r.Status == DevReviewStatus.PossibleGap && r.BaseRevision == 4), Snapshot, It.IsAny<CancellationToken>()));
+        cut.Find("[data-testid=dtr-group][data-group=g1]").GetAttribute("data-status").Should().Be("PossibleGap");
+        cut.Find("[data-testid=dtr-sum-gaps]").TextContent.Should().Contain("1 mulige dekningshull");
+    }
+
+    [Fact]
+    public void A_clarification_names_who_answers_and_a_follow_up_needs_a_finding_first()
+    {
+        Setup(View(State(Reports), State(Hendelse)));
+        _api.Setup(x => x.AddClarificationAsync(ReviewId, It.IsAny<DevReviewClarificationRequest>(), Snapshot, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((View(State(Reports, clarifications: [new DevReviewClarification { Id = "c1", GroupId = "g1", Question = "Brukes ekte PersonService i QA?", Owner = "utvikler" }]), State(Hendelse)), (string?)null));
+        var cut = Open($"manual-testing/developer-review?plan={ReviewId}");
+        cut.Find("[data-testid=dtr-group][data-group=g1] [data-testid=dtr-group-toggle]").Click();
+        cut.Find("[data-testid=dtr-followup-why]").TextContent.Should().Contain("Registrer først");
+        cut.FindAll("[data-testid=dtr-followup-form]").Should().BeEmpty("no draft case before a finding");
+        cut.Find("[data-testid=dtr-clarification-question]").Change("Brukes ekte PersonService i QA?");
+        cut.Find("[data-testid=dtr-clarification-owner]").Change("utvikler");
+        cut.Find("[data-testid=dtr-clarification-add]").Click();
+        _api.Verify(x => x.AddClarificationAsync(ReviewId, It.Is<DevReviewClarificationRequest>(r => r.Owner == "utvikler" && r.GroupId == "g1"), Snapshot, It.IsAny<CancellationToken>()));
+        cut.Find("[data-testid=dtr-clarification]").TextContent.Should().Contain("svarer: utvikler");
+    }
+
+    [Fact]
+    public void A_finding_becomes_a_draft_case_in_an_ordinary_plan_and_a_changed_group_asks_for_a_new_review()
+    {
+        var gap = new DevReviewDecision { GroupId = "g1", Status = DevReviewStatus.PossibleGap, Rationale = "Mangler", Reviewer = "anna", At = DateTimeOffset.UtcNow };
+        Setup(View(State(Reports, gap, reassess: true), State(Hendelse)));
+        _api.Setup(x => x.FollowUpAsync(ReviewId, It.IsAny<DevReviewFollowUpRequest>(), Snapshot, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((View(State(Reports, gap) with { FollowUps = [new("g1", OrdinaryPlan, "manual-1", "Manual", "Rapportliste med ekte tjenester", "anna", DateTimeOffset.UtcNow)] }, State(Hendelse)), (string?)null));
+        var cut = Open($"manual-testing/developer-review?plan={ReviewId}");
+        cut.Find("[data-testid=dtr-group][data-group=g1] [data-testid=dtr-group-reassess]").TextContent.Should().Contain("Trenger ny vurdering");
+        cut.Find("[data-testid=dtr-group][data-group=g1] [data-testid=dtr-group-toggle]").Click();
+        cut.Find("[data-testid=dtr-reassess-why]").TextContent.Should().Contain("er beholdt", "the earlier decision is kept");
+        cut.Find("[data-testid=dtr-followup-plan]").Change(OrdinaryPlan.ToString());
+        cut.Find("[data-testid=dtr-followup-title]").Change("Rapportliste med ekte tjenester");
+        cut.Find("[data-testid=dtr-followup-create]").Click();
+        _api.Verify(x => x.FollowUpAsync(ReviewId, It.Is<DevReviewFollowUpRequest>(r => r.TargetPlanId == OrdinaryPlan && r.TargetPlanRevision == 2 && r.Kind == "Manual" && r.Title == "Rapportliste med ekte tjenester"), Snapshot, It.IsAny<CancellationToken>()));
+        cut.Find("[data-testid=dtr-followup]").TextContent.Should().Contain("manuelt testtilfelle, utkast");
+    }
+
+    [Fact]
+    public void Testplaner_offers_the_review_apart_from_creating_a_test_plan()
+    {
+        var markup = File.ReadAllText(Path.Combine(Repo(), "frontend", "BirkNext.Web", "Pages", "ManualTesting.razor"));
+        markup.Should().Contain("data-testid=\"mt-devreview-open\"").And.Contain("En gjennomgang, ikke en testplan som kjøres");
+    }
+
+    private static string Repo([System.Runtime.CompilerServices.CallerFilePath] string here = "")
+    {
+        for (var dir = new DirectoryInfo(Path.GetDirectoryName(here)!); dir is not null; dir = dir.Parent)
+            if (Directory.Exists(Path.Combine(dir.FullName, "frontend", "BirkNext.Web"))) return dir.FullName;
+        throw new DirectoryNotFoundException();
+    }
+}

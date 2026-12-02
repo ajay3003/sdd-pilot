@@ -451,6 +451,12 @@
                 </div>
                 @if (_mode == CreateMode.None && CanWrite && E2EReachText is { } planReach) { <p class="mt-muted msb-small mt-e2e-reach" data-testid="mt-e2e-reach">@planReach</p> }
             </section>
+            @if (_mode == CreateMode.None)
+            {
+                @* 2026-12-02 (Developer Test Coverage Review): a REVIEW of the developer tests — not a test plan, so not under «Opprett testplan»; its own page. *@
+                <p class="mt-devreview msb-small" data-testid="mt-devreview"><a class="btn btn-outline-secondary btn-sm" href="manual-testing/developer-review" data-testid="mt-devreview-open">Gjennomgå utviklertester</a>
+                    <span class="mt-muted">Se hva utviklertestene kontrollerer, og avgjør om det trengs flere manuelle eller tekniske tester. En gjennomgang, ikke en testplan som kjøres.</span></p>
+            }
 
             @if (_e2eResult is { } e2e)
             {

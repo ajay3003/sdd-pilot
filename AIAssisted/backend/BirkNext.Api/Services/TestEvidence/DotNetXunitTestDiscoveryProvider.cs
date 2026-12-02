@@ -22,7 +22,8 @@ namespace BirkNext.Api.Services.TestEvidence;
 /// </summary>
 public static class DotNetXunitTestDiscoveryProvider
 {
-    public const int Version = 1;
+    /// <summary>2: each definition carries <see cref="SourceTestDefinition.Verification"/> (Developer Test Coverage Review, 2026-12-02).</summary>
+    public const int Version = 2;
     /// <summary>Scenario-reference rules (2026-11-25), recorded on the inventory so an older discovery is told apart from "no test names a scenario".</summary>
     public const int ScenarioRules = 1;
     private const int MaxDefinitions = 20_000;
@@ -37,7 +38,8 @@ public static class DotNetXunitTestDiscoveryProvider
     private static readonly HashSet<string> RequirementTraitNames = new(StringComparer.OrdinalIgnoreCase) { "Requirement", "Requirements", "RequirementId", "Req", "Specification", "Spec", "UserStory", "Story" };
     private static readonly HashSet<string> AcceptanceTraitNames = new(StringComparer.OrdinalIgnoreCase) { "AcceptanceCriterion", "AcceptanceCriteria", "AC", "Scenario", "AcceptanceScenario" };
     private static readonly string[] TestPackagePrefixes = ["Microsoft.NET.Test.Sdk", "xunit", "NUnit", "MSTest", "Microsoft.Testing.", "coverlet.", "bunit", "Testcontainers",
-        "Microsoft.AspNetCore.Mvc.Testing", "Shouldly", "NSubstitute", "Moq", "FluentAssertions", "AwesomeAssertions", "WireMock.Net", "Microsoft.Playwright", "Verify."];
+        "Microsoft.AspNetCore.Mvc.Testing", "Shouldly", "NSubstitute", "Moq", "FluentAssertions", "AwesomeAssertions", "WireMock.Net", "Microsoft.Playwright", "Verify.",
+        "FakeItEasy", "RichardSzalay.MockHttp"];
 
     private sealed record ProjectInfo(string Name, string Path, string Directory, SourceTestProject Project);
 
@@ -69,7 +71,9 @@ public static class DotNetXunitTestDiscoveryProvider
             projects.Add(new ProjectInfo(name, file.Path, directory, new SourceTestProject
             {
                 Name = Safe(name), Path = Safe(file.Path), Framework = framework.Name, FrameworkPackage = framework.Package,
-                Packages = packages.Where(p => TestPackagePrefixes.Any(prefix => p.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))).Select(Safe).OrderBy(p => p, StringComparer.Ordinal).ToList(),
+                // 2026-12-02: also packages that LOOK like assertion or mocking libraries, so one the evidence catalog does not know is reported as unsupported.
+                Packages = packages.Where(p => TestPackagePrefixes.Any(prefix => p.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                    || DeveloperTestEvidenceRules.LookAlikes.Any(l => p.Contains(l, StringComparison.OrdinalIgnoreCase))).Select(Safe).OrderBy(p => p, StringComparer.Ordinal).ToList(),
                 TrxReportConfigured = packages.Contains("Microsoft.Testing.Extensions.TrxReport", StringComparer.OrdinalIgnoreCase),
                 Kind = kind, KindConfidence = confidence, KindBasis = basis, DiscoverySupported = framework.Name == "xUnit",
             }));
@@ -99,6 +103,7 @@ public static class DotNetXunitTestDiscoveryProvider
                 var rewritten = Parse(NeutralizeCollectionExpressions(WolverineSourceAnalyzer.BlankPrimaryConstructors(file.Content)), ct);
                 if (rewritten.GetDiagnostics().Count() < root.GetDiagnostics().Count()) root = rewritten;
             }
+            var fileComplete = !root.ContainsDiagnostics;
             if (root.ContainsDiagnostics) { partial = true; limitations.Add($"Partial syntax analysis: {Safe(file.Path)}; tests in it may be incomplete."); }
             foreach (var method in root.DescendantNodes().OfType<MethodDeclarationSyntax>())
             {
@@ -108,7 +113,8 @@ public static class DotNetXunitTestDiscoveryProvider
                 if (testAttribute is null) continue;
                 var types = method.Ancestors().OfType<TypeDeclarationSyntax>().Reverse().ToList();
                 if (types.Count == 0) continue;
-                var definition = Define(file.Path, owner, repositoryName, method, testAttribute, attributes, types, counts);
+                var definition = Define(file.Path, owner, repositoryName, method, testAttribute, attributes, types, counts)
+                    with { Verification = DeveloperTestEvidenceExtractor.Extract(method, types[^1], owner.Project.Packages, fileComplete, file.Content) };
                 definitions.Add(definition);
                 perProject[owner.Path] = perProject.GetValueOrDefault(owner.Path) + 1;
             }

@@ -1,0 +1,426 @@
+@page "/manual-testing/developer-review"
+@attribute [BirkNext.Web.Services.ReviewContextNotRead]
+@using BirkNext.TestEvidence
+@using BirkNext.TestPlanning
+@using BirkNext.Web.Services
+@using M = BirkNext.Web.Services.ManualTestingPresentation
+@using R = BirkNext.TestEvidence.DeveloperTestReviewEngine
+@inject IServiceProvider ServiceProvider
+@inject IDeveloperTestReviewApiService Api
+@inject NavigationManager Navigation
+@implements IDisposable
+
+@* Utviklertestgjennomgang (Developer Test Coverage Review, 2026-12-02). A REVIEW plan, not a test plan: review groups generated from the developer
+   tests of the imported source, each with what was recognised, what is unknown, at most two questions, and the reviewer's decision. Nothing here runs
+   a test, changes an execution result or appears in Testgjennomføring; a finding becomes a test case only in an ordinary plan, as an unapproved draft. *@
+
+<PageTitle>Utviklertestgjennomgang</PageTitle>
+<div class="mt msb-page dtr-page" data-testid="dtr-page">
+    <nav class="mtx-crumbs msb-small" aria-label="Brødsmuler"><a href="@M.PlansRoute" data-testid="dtr-back">← Testplaner</a></nav>
+    <h1 class="mtx-h">Utviklertestgjennomgang</h1>
+    <p class="mt-muted dtr-lede">Se hva utviklertestene kontrollerer, og avgjør om det trengs flere tester. Dette er en <strong>gjennomgang</strong>, ikke en testplan som kjøres:
+        ingen resultater, ingen godkjente testtilfeller, ingen endring i Testgjennomføring.</p>
+
+    @if (_loading)
+    {
+        <p class="mt-muted" role="status" data-testid="dtr-loading">Henter utviklertestene …</p>
+    }
+    else if (_ws?.ProjectKey is not { } projectKey || _ws.SnapshotId is not { } snapshotId)
+    {
+        <p class="msb-empty" data-testid="dtr-no-project">Velg et importert prosjekt med kildekode først. Utviklertestene leses fra kilden ved importen.</p>
+    }
+    else if (PlanId is null)
+    {
+        @CreateView(projectKey, snapshotId)
+    }
+    else if (_view is null)
+    {
+        <p class="msb-empty" role="alert" data-testid="dtr-plan-missing">@(_error ?? "Gjennomgangen finnes ikke.")</p>
+    }
+    else
+    {
+        @ReviewView(_view)
+    }
+    @if (_error is { } error && (PlanId is null || _view is not null)) { <p class="mt-alert" role="alert" data-testid="dtr-error">@error</p> }
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "plan")] public Guid? PlanId { get; set; }
+
+    private ManualTestingWorkspace.Snapshot? _ws;
+    private bool _loading = true, _busy;
+    private string? _error, _message;
+    private DevReviewModel? _preview;
+    private readonly HashSet<string> _modules = new(StringComparer.OrdinalIgnoreCase);
+    private string _name = "";
+    private List<DevReviewPlanSummary> _plans = [];
+    private DevReviewPlanView? _view;
+    private string? _openGroup, _moduleFilter, _statusFilter;
+    private DevReviewGroupPage? _evidence;
+    private bool _evidenceOpen;
+    private DevReviewStatus _status = DevReviewStatus.NotReviewed;
+    private string _rationale = "", _cqQuestion = "", _cqOwner = "", _fuTitle = "", _fuPurpose = "", _fuKind = "Manual", _fuLinkCase = "", _comment = "", _resolution = "";
+    private Guid? _fuPlan;
+    private TestPlanDraft? _fuPlanDraft;
+
+    protected override async Task OnParametersSetAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true; _error = null;
+        try { _ws = await new ManualTestingWorkspace(ServiceProvider).LoadAsync(discovery: false, requirements: false); }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { _error = "Prosjektet kunne ikke leses. Prøv igjen."; }
+        if (_ws?.ProjectKey is { } key && _ws.SnapshotId is { } snapshot)
+        {
+            if (PlanId is { } id)
+            {
+                (_view, var error) = await Api.PlanAsync(id, snapshot);
+                if (_view is not null && _view.ProjectKey != key) { _view = null; error = "Gjennomgangen tilhører et annet prosjekt enn det valgte."; }
+                _error = error;
+            }
+            else
+            {
+                (_preview, _error) = await Api.PreviewAsync(key, snapshot, null);
+                (_plans, var listError) = await Api.PlansAsync(key);
+                _plans ??= [];
+                _error ??= listError;
+            }
+        }
+        _loading = false;
+    }
+
+    private void OnProjectChanged() => _ = InvokeAsync(async () => { await LoadAsync(); StateHasChanged(); });
+    private ICurrentWorkspaceProjection? _projection;
+    protected override void OnInitialized()
+    {
+        // Another project selected → read again (a review of another project is never shown here).
+        _projection = ServiceProvider.GetService(typeof(ICurrentWorkspaceProjection)) as ICurrentWorkspaceProjection;
+        if (_projection is not null) _projection.Changed += OnProjectChanged;
+    }
+    public void Dispose() { if (_projection is not null) _projection.Changed -= OnProjectChanged; }
+
+    // ── Create ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+    private RenderFragment CreateView(string projectKey, Guid snapshotId) => __builder =>
+    {
+        if (_preview is not { } p) { <p class="msb-empty" data-testid="dtr-no-tests">@(_error ?? "Ingen utviklertester ble funnet i kilden.")</p>; return; }
+        var chosen = _modules.Count == 0 ? p.Groups : p.Groups.Where(g => _modules.Contains(g.Module)).ToList();
+        <section class="msb-card dtr-create" aria-labelledby="dtr-create-h" data-testid="dtr-create">
+            <h2 id="dtr-create-h" class="msb-h3">Ny gjennomgang</h2>
+            <p class="msb-small" data-testid="dtr-preview-summary"><strong>@p.Declarations</strong> utviklertester i kilden · <strong>@p.Groups.Count</strong> grupper (én per testklasse)
+                · @p.Analyzed analysert · @p.Modules.Count moduler</p>
+            @if (p.EvidenceMissing) { <p class="msb-callout is-warn" data-testid="dtr-evidence-missing">@p.Limitations[0]</p> }
+            @if (p.UnsupportedLibraries.Count > 0) { <p class="msb-small mt-muted" data-testid="dtr-unsupported">Ikke støttet (kontrollene deres leses ikke): @string.Join(", ", p.UnsupportedLibraries)</p> }
+            <fieldset class="dtr-modules" data-testid="dtr-modules"><legend class="msb-small">Moduler (ingen valgt = alle)</legend>
+                @foreach (var m in p.Modules)
+                {
+                    var module = m.Module;
+                    <label class="dtr-module"><input type="checkbox" checked="@_modules.Contains(module)" @onchange="e => { if (e.Value is true) _modules.Add(module); else _modules.Remove(module); }" data-testid="dtr-module" data-module="@module" />
+                        @module <span class="mt-muted msb-small">@m.Groups grupper · @m.Tests tester@(m.High > 0 ? $" · {m.High} høy" : "")</span></label>
+                }
+            </fieldset>
+            <p class="msb-small" data-testid="dtr-preview-count">Gjennomgangen får <strong>@chosen.Count</strong> grupper:
+                @chosen.Count(g => g.Priority == DevReviewPriority.High) høy, @chosen.Count(g => g.Priority == DevReviewPriority.Medium) middels prioritet,
+                @chosen.Sum(g => g.Questions.Count(q => q.IsQuestion)) spørsmål til vurdering.</p>
+            <label class="mtp-field"><span>Navn (valgfritt)</span><input class="msb-input" @bind="_name" maxlength="300" data-testid="dtr-name" /></label>
+            <button type="button" class="btn btn-primary" disabled="@(_busy || chosen.Count == 0)" @onclick="() => CreateAsync(projectKey, snapshotId)" data-testid="dtr-create-submit">Opprett gjennomgang</button>
+        </section>
+        @if (_plans.Count > 0)
+        {
+            <section class="dtr-plans" aria-labelledby="dtr-plans-h" data-testid="dtr-plans">
+                <h2 id="dtr-plans-h" class="msb-h3">Gjennomganger</h2>
+                <ul class="msb-plans">
+                    @foreach (var r in _plans)
+                    {
+                        <li class="msb-plan" data-testid="dtr-plan" data-plan="@r.PlanId"><div class="msb-plan-row"><div class="msb-plan-main">
+                            <a class="msb-plan-name" href="@($"manual-testing/developer-review?plan={r.PlanId}")"><strong>@r.PlanName</strong></a>
+                            <span class="mt-muted msb-small">@r.Groups grupper · @r.Reviewed vurdert · @r.PossibleGaps mulige dekningshull · @r.OpenClarifications åpne avklaringer</span></div>
+                            <div class="msb-plan-actions"><a class="btn btn-primary btn-sm" href="@($"manual-testing/developer-review?plan={r.PlanId}")" data-testid="dtr-plan-open">Åpne gjennomgang</a></div></div></li>
+                    }
+                </ul>
+            </section>
+        }
+    };
+
+    private async Task CreateAsync(string projectKey, Guid snapshotId)
+    {
+        _busy = true; _error = null;
+        var (view, error) = await Api.CreateAsync(new CreateDevReviewPlanRequest(projectKey, snapshotId, [.. _modules], string.IsNullOrWhiteSpace(_name) ? null : _name));
+        _busy = false;
+        if (view is null) { _error = error; return; }
+        Navigation.NavigateTo($"manual-testing/developer-review?plan={view.PlanId}");
+    }
+
+    // ── Review ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+    private static string StatusTone(DevReviewStatus s) => s switch
+    {
+        DevReviewStatus.PossibleGap => "warn", DevReviewStatus.NeedsClarification => "info", DevReviewStatus.NotReviewed => "muted", _ => "ok",
+    };
+
+    private RenderFragment ReviewView(DevReviewPlanView v) => __builder =>
+    {
+        var states = v.Groups;
+        var status = (DevReviewPlanGroupState g) => g.Decision?.Status ?? DevReviewStatus.NotReviewed;
+        var shown = states.Where(g => _moduleFilter is null || g.Planned.Module == _moduleFilter)
+            .Where(g => _statusFilter is null || (_statusFilter == "Reassess" ? g.NeedsReassessment : status(g).ToString() == _statusFilter)).ToList();
+        <h2 class="msb-h3 dtr-plan-name" data-testid="dtr-plan-name">@v.PlanName</h2>
+        <div class="dtr-summary" role="group" aria-label="Status for gjennomgangen" data-testid="dtr-summary">
+            <span class="msb-status" data-testid="dtr-sum-groups">@states.Count grupper</span>
+            <span class="msb-status msb-tone-muted" data-testid="dtr-sum-open">@states.Count(g => status(g) == DevReviewStatus.NotReviewed) ikke vurdert</span>
+            <span class="msb-status msb-tone-info" data-testid="dtr-sum-clarify">@states.Count(g => status(g) == DevReviewStatus.NeedsClarification) trenger avklaring</span>
+            <span class="msb-status msb-tone-warn" data-testid="dtr-sum-gaps">@states.Count(g => status(g) == DevReviewStatus.PossibleGap) mulige dekningshull</span>
+            <span class="msb-status msb-tone-ok" data-testid="dtr-sum-done">@states.Count(g => status(g) is not (DevReviewStatus.NotReviewed or DevReviewStatus.NeedsClarification or DevReviewStatus.PossibleGap)) vurdert</span>
+            @if (states.Count(g => g.NeedsReassessment) is > 0 and var reassess) { <span class="msb-status msb-tone-warn" data-testid="dtr-sum-reassess">@reassess trenger ny vurdering</span> }
+        </div>
+        @if (v.Current is { EvidenceMissing: true }) { <p class="msb-callout is-warn" data-testid="dtr-evidence-missing">@v.Current.Limitations[0]</p> }
+        <div class="dtr-filters">
+            <label class="msb-small">Modul <select class="msb-select" @onchange="e => _moduleFilter = string.IsNullOrEmpty(e.Value?.ToString()) ? null : e.Value!.ToString()" data-testid="dtr-filter-module">
+                <option value="">Alle</option>@foreach (var m in states.Select(g => g.Planned.Module).Distinct().Order()) { <option value="@m">@m</option> }</select></label>
+            <label class="msb-small">Status <select class="msb-select" @onchange="e => _statusFilter = string.IsNullOrEmpty(e.Value?.ToString()) ? null : e.Value!.ToString()" data-testid="dtr-filter-status">
+                <option value="">Alle</option>
+                @foreach (var s in Enum.GetValues<DevReviewStatus>()) { <option value="@s">@R.StatusLabel(s)</option> }
+                <option value="Reassess">Trenger ny vurdering</option></select></label>
+            <span class="mt-muted msb-small" data-testid="dtr-shown">Viser @shown.Count av @states.Count</span>
+        </div>
+        <ul class="dtr-groups" data-testid="dtr-groups">
+            @foreach (var g in shown)
+            {
+                var id = g.Planned.GroupId;
+                var open = _openGroup == id;
+                var current = g.Current;
+                <li class="dtr-group @(open ? "is-open" : null)" data-testid="dtr-group" data-group="@id" data-status="@status(g)">
+                    <button type="button" class="dtr-group-head" aria-expanded="@(open ? "true" : "false")" @onclick="() => ToggleGroup(g)" data-testid="dtr-group-toggle">
+                        <span class="dtr-group-name">@g.Planned.DisplayName</span>
+                        <span class="mt-muted msb-small">@g.Planned.Module · @g.Planned.Tests test@(g.Planned.Tests == 1 ? "" : "er")</span>
+                        @if (current is not null && current.Priority is DevReviewPriority.High or DevReviewPriority.Medium) { <span class="msb-status msb-tone-@(current.Priority == DevReviewPriority.High ? "warn" : "info")" data-testid="dtr-group-priority">@R.PriorityLabel(current.Priority)</span> }
+                        <span class="msb-status msb-tone-@StatusTone(status(g))" data-testid="dtr-group-status">@R.StatusLabel(status(g))</span>
+                        @if (g.NeedsReassessment) { <span class="msb-status msb-tone-warn" title="@g.ReassessmentReason" data-testid="dtr-group-reassess">Trenger ny vurdering</span> }
+                        @if (g.Clarifications.Count(c => !c.Resolved) is > 0 and var oc) { <span class="msb-status msb-tone-info" data-testid="dtr-group-open-clarifications">@oc åpen avklaring</span> }
+                    </button>
+                    @if (open) { @GroupDetail(v, g) }
+                </li>
+            }
+        </ul>
+    };
+
+    private RenderFragment GroupDetail(DevReviewPlanView v, DevReviewPlanGroupState g) => __builder =>
+    {
+        var current = g.Current;
+        var questions = current?.Questions.Where(q => q.IsQuestion).ToList() ?? [];
+        var notes = current?.Questions.Where(q => !q.IsQuestion).ToList() ?? [];
+        <div class="dtr-detail" data-testid="dtr-detail">
+            @if (g.ReassessmentReason is { } why) { <p class="msb-callout is-warn" data-testid="dtr-reassess-why">@why @(g.Decision is { } d ? $"Forrige vurdering ({R.StatusLabel(d.Status)}, {d.At.ToLocalTime():yyyy-MM-dd}) er beholdt." : "")</p> }
+            @if (current is null)
+            {
+                <p class="msb-empty" data-testid="dtr-group-gone">Gruppen finnes ikke i den gjeldende kildeversjonen.</p>
+            }
+            else
+            {
+                <section class="dtr-section" data-testid="dtr-facts"><h3 class="dtr-h">Hva er testet av utviklerne?</h3>
+                    <ul>@foreach (var f in current.Facts) { <li>@f</li> }</ul></section>
+                <section class="dtr-section" data-testid="dtr-unknowns"><h3 class="dtr-h">Hva er ukjent?</h3>
+                    <ul class="mt-muted">@foreach (var u in current.Unknowns) { <li>@u</li> }</ul></section>
+                <section class="dtr-section" data-testid="dtr-questions"><h3 class="dtr-h">Hva bør du vurdere?</h3>
+                    @if (questions.Count == 0) { <p class="mt-muted" data-testid="dtr-no-questions">Ingen regel ga et spørsmål for denne gruppen. Vurder om testene dekker det som er viktig for brukerne.</p> }
+                    @foreach (var q in questions.Take(2)) { @Question(q) }
+                    @if (questions.Count > 2)
+                    {
+                        <details class="dtr-more" data-testid="dtr-more-questions"><summary class="msb-link msb-small">Flere spørsmål (@(questions.Count - 2))</summary>
+                            @foreach (var q in questions.Skip(2)) { @Question(q) }</details>
+                    }
+                </section>
+            }
+            <section class="dtr-section dtr-decide" data-testid="dtr-decide"><h3 class="dtr-h">Hva vil du gjøre?</h3>
+                <div class="dtr-choices" role="radiogroup" aria-label="Vurdering">
+                    @foreach (var s in new[] { DevReviewStatus.NoFurtherTest, DevReviewStatus.PossibleGap, DevReviewStatus.NeedsClarification, DevReviewStatus.ManualTestProposed, DevReviewStatus.TechnicalTestProposed, DevReviewStatus.NotRelevant })
+                    {
+                        var choice = s;
+                        <label class="dtr-choice"><input type="radio" name="dtr-status" checked="@(_status == choice)" @onchange="() => _status = choice" data-testid="dtr-status" data-status="@choice" /> @R.StatusLabel(choice)</label>
+                    }
+                </div>
+                <label class="mtp-field"><span>Begrunnelse</span><textarea class="msb-input" rows="3" @bind="_rationale" @bind:event="oninput" maxlength="2000"
+                    placeholder="Hva du så, og hvorfor du konkluderer slik" data-testid="dtr-rationale"></textarea></label>
+                <button type="button" class="btn btn-primary btn-sm" disabled="@(_busy || _status == DevReviewStatus.NotReviewed || _rationale.Trim().Length < 3)" @onclick="() => DecideAsync(v, g)" data-testid="dtr-save">Lagre vurdering</button>
+                @if (_status != DevReviewStatus.NotReviewed && _rationale.Trim().Length < 3) { <span class="mt-muted msb-small" data-testid="dtr-save-why">Skriv en begrunnelse for å lagre.</span> }
+                @if (_message is { } m) { <span class="msb-small" role="status" data-testid="dtr-message">@m</span> }
+            </section>
+
+            @Clarifications(v, g)
+            @FollowUps(v, g)
+
+            <details class="dtr-section dtr-evidence" @ontoggle="() => ToggleEvidenceAsync(v, g)" data-testid="dtr-evidence"><summary class="msb-link">Kildebevis og testene (@g.Planned.Tests)</summary>
+                @if (current is not null) { <p class="msb-small mt-muted" data-testid="dtr-basis">@current.GroupingBasis Kategori: @current.Category.</p> }
+                @foreach (var n in notes) { <p class="msb-small" data-testid="dtr-note"><strong>@n.Rule</strong> @n.Text <span class="mt-muted">@n.Limitation</span></p> }
+                @if (_evidenceOpen && _evidence is { } evidencePage && evidencePage.Group.GroupId == g.Planned.GroupId)
+                {
+                    <ul class="dtr-tests" data-testid="dtr-tests">
+                        @foreach (var t in evidencePage.Tests)
+                        {
+                            <li data-testid="dtr-test"><code>@t.Method</code> <span class="mt-muted msb-small" data-testid="dtr-test-ref">@t.FilePath:@t.Line</span>
+                                @if (t.Checks.Count > 0) { <span class="msb-small"> · kontroller: @string.Join(", ", t.Checks.Select(c => R.Label(c.Kind)).Distinct())</span> }
+                                @if (t.Doubles.Count > 0) { <span class="msb-small"> · testdobler: @string.Join(", ", t.Doubles.Select(d => d.Target ?? d.Library).Distinct())</span> }
+                                @if (!t.Analyzed) { <span class="msb-status msb-tone-warn">Ikke analysert – ikke støttet testmønster</span> }</li>
+                        }
+                    </ul>
+                    @if (evidencePage.Total > evidencePage.Tests.Count) { <p class="mt-muted msb-small" data-testid="dtr-tests-more">Viser @evidencePage.Tests.Count av @evidencePage.Total tester.</p> }
+                }
+            </details>
+
+            @if (g.History.Count > 0)
+            {
+                <details class="dtr-section" data-testid="dtr-history"><summary class="msb-link msb-small">Historikk (@g.History.Count)</summary>
+                    <ul class="msb-small">@foreach (var h in g.History) { <li data-testid="dtr-history-item">@h.At.ToLocalTime().ToString("yyyy-MM-dd HH:mm") · @h.Reviewer · <strong>@R.StatusLabel(h.Status)</strong> — @h.Rationale</li> }</ul></details>
+            }
+        </div>
+    };
+
+    private RenderFragment Question(DevReviewQuestion q) => __builder =>
+    {
+        <div class="dtr-question" data-testid="dtr-question" data-rule="@q.Rule">
+            <p class="dtr-q"><strong>@q.Text</strong></p>
+            <p class="msb-small">@q.Reason</p>
+            <details class="msb-small"><summary class="msb-link">Hvorfor spør vi? (@q.Rule)</summary>
+                <ul>@foreach (var e in q.Evidence) { <li><code>@e</code></li> }</ul><p class="mt-muted">@q.Limitation</p></details>
+        </div>
+    };
+
+    private RenderFragment Clarifications(DevReviewPlanView v, DevReviewPlanGroupState g) => __builder =>
+    {
+        <section class="dtr-section" data-testid="dtr-clarifications"><h3 class="dtr-h">Avklaringer</h3>
+            @foreach (var c in g.Clarifications)
+            {
+                var cid = c.Id;
+                <div class="dtr-clarification @(c.Resolved ? "is-resolved" : null)" data-testid="dtr-clarification" data-resolved="@(c.Resolved ? "true" : "false")">
+                    <p><strong>@c.Question</strong> <span class="mt-muted msb-small">— svarer: @c.Owner · @c.CreatedBy, @c.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd")</span></p>
+                    @foreach (var cm in c.Comments) { <p class="msb-small" data-testid="dtr-clarification-comment">@cm.By: @cm.Text</p> }
+                    @if (c.Resolved) { <p class="msb-small" data-testid="dtr-clarification-resolution"><strong>Løst:</strong> @c.Resolution (@c.ResolvedBy)</p> }
+                    else
+                    {
+                        <div class="dtr-inline">
+                            <input class="msb-input" placeholder="Kommentar" @bind="_comment" data-testid="dtr-clarification-comment-input" />
+                            <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@(_busy || string.IsNullOrWhiteSpace(_comment))" @onclick="() => UpdateClarificationAsync(v, cid, false)" data-testid="dtr-clarification-comment-save">Kommenter</button>
+                            <input class="msb-input" placeholder="Svaret" @bind="_resolution" data-testid="dtr-clarification-resolution-input" />
+                            <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@(_busy || string.IsNullOrWhiteSpace(_resolution))" @onclick="() => UpdateClarificationAsync(v, cid, true)" data-testid="dtr-clarification-resolve">Marker som løst</button>
+                        </div>
+                    }
+                </div>
+            }
+            <div class="dtr-inline" data-testid="dtr-clarification-new">
+                <input class="msb-input" placeholder="Hva må avklares?" @bind="_cqQuestion" data-testid="dtr-clarification-question" />
+                <input class="msb-input" placeholder="Hvem skal svare? (f.eks. utvikler, teknisk tester)" @bind="_cqOwner" data-testid="dtr-clarification-owner" />
+                <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@(_busy || string.IsNullOrWhiteSpace(_cqQuestion) || string.IsNullOrWhiteSpace(_cqOwner))" @onclick="() => AddClarificationAsync(v, g)" data-testid="dtr-clarification-add">Registrer avklaring</button>
+            </div>
+        </section>
+    };
+
+    private RenderFragment FollowUps(DevReviewPlanView v, DevReviewPlanGroupState g) => __builder =>
+    {
+        var canFollowUp = g.Decision?.Status is DevReviewStatus.PossibleGap or DevReviewStatus.ManualTestProposed or DevReviewStatus.TechnicalTestProposed;
+        var plans = _ws?.Plans?.Drafts ?? [];
+        <section class="dtr-section" data-testid="dtr-followups"><h3 class="dtr-h">Oppfølging</h3>
+            @foreach (var f in g.FollowUps)
+            {
+                <p class="msb-small" data-testid="dtr-followup"><a href="@($"{M.PlanRoute}?draft={f.PlanId}&case={Uri.EscapeDataString(f.CaseId)}")">@f.Title</a>
+                    <span class="mt-muted">(@(f.Kind == "Linked" ? "koblet testtilfelle" : f.Kind == "Technical" ? "teknisk testtilfelle, utkast" : "manuelt testtilfelle, utkast") · @f.By)</span></p>
+            }
+            @if (!canFollowUp)
+            {
+                <p class="mt-muted msb-small" data-testid="dtr-followup-why">Registrer først «Mulig dekningshull», «Foreslå manuell test» eller «Send til teknisk vurdering» med begrunnelse.</p>
+            }
+            else if (plans.Count == 0)
+            {
+                <p class="mt-muted msb-small" data-testid="dtr-followup-no-plan">Prosjektet har ingen vanlig testplan å legge testtilfellet i. Lag en under <a href="@M.PlansRoute">Testplaner</a>.</p>
+            }
+            else
+            {
+                <div class="dtr-followup-form" data-testid="dtr-followup-form">
+                    <label class="mtp-field"><span>Testplan</span><select class="msb-select" @onchange="e => ChooseFollowUpPlanAsync(e.Value?.ToString())" data-testid="dtr-followup-plan">
+                        <option value="">Velg testplan …</option>@foreach (var p in plans) { <option value="@p.Id" selected="@(_fuPlan == p.Id)">@p.PlanName</option> }</select></label>
+                    <fieldset class="dtr-inline"><legend class="msb-small">Hva vil du gjøre?</legend>
+                        <label><input type="radio" name="dtr-fu-kind" checked="@(_fuKind == "Manual")" @onchange="@(() => _fuKind = "Manual")" data-testid="dtr-followup-kind" data-kind="Manual" /> Nytt manuelt testtilfelle (utkast)</label>
+                        <label><input type="radio" name="dtr-fu-kind" checked="@(_fuKind == "Technical")" @onchange="@(() => _fuKind = "Technical")" data-testid="dtr-followup-kind" data-kind="Technical" /> Nytt teknisk testtilfelle (utkast)</label>
+                        <label><input type="radio" name="dtr-fu-kind" checked="@(_fuKind == "Linked")" @onchange="@(() => _fuKind = "Linked")" data-testid="dtr-followup-kind" data-kind="Linked" /> Koble et eksisterende testtilfelle</label></fieldset>
+                    @if (_fuKind == "Linked")
+                    {
+                        <label class="mtp-field"><span>Testtilfelle</span><select class="msb-select" @bind="_fuLinkCase" data-testid="dtr-followup-case">
+                            <option value="">Velg …</option>@foreach (var c in _fuPlanDraft?.Cases ?? []) { <option value="@c.Source.ScenarioId">@c.EffectiveTitle</option> }</select></label>
+                    }
+                    else
+                    {
+                        <label class="mtp-field"><span>Hva skal testes? (tittel)</span><input class="msb-input" @bind="_fuTitle" maxlength="300" data-testid="dtr-followup-title" /></label>
+                        <label class="mtp-field"><span>Formål</span><textarea class="msb-input" rows="2" @bind="_fuPurpose" data-testid="dtr-followup-purpose"></textarea></label>
+                        <p class="mt-muted msb-small">Testtilfellet opprettes som utkast. Steg, testdata, forventet resultat og hvordan resultatet observeres skrives og godkjennes i Planlegg og klargjør — ingenting hentes fra utviklertestenes navn.</p>
+                    }
+                    <button type="button" class="btn btn-outline-primary btn-sm" disabled="@(_busy || _fuPlan is null || (_fuKind == "Linked" ? string.IsNullOrEmpty(_fuLinkCase) : string.IsNullOrWhiteSpace(_fuTitle)))"
+                            @onclick="() => FollowUpAsync(v, g)" data-testid="dtr-followup-create">@(_fuKind == "Linked" ? "Koble testtilfellet" : "Opprett utkast")</button>
+                </div>
+            }
+        </section>
+    };
+
+    private void ToggleGroup(DevReviewPlanGroupState g)
+    {
+        _openGroup = _openGroup == g.Planned.GroupId ? null : g.Planned.GroupId;
+        _status = g.Decision?.Status ?? DevReviewStatus.NotReviewed;
+        _rationale = ""; _message = null; _evidenceOpen = false; _evidence = null;
+        _cqQuestion = _cqOwner = _comment = _resolution = _fuTitle = _fuPurpose = _fuLinkCase = ""; _fuKind = "Manual";
+    }
+
+    private async Task ToggleEvidenceAsync(DevReviewPlanView v, DevReviewPlanGroupState g)
+    {
+        _evidenceOpen = !_evidenceOpen;
+        if (!_evidenceOpen || _ws?.SnapshotId is not { } snapshot) return;
+        (_evidence, var error) = await Api.GroupAsync(v.ProjectKey, snapshot, g.Planned.GroupId, 0, 50);
+        _error = error;
+    }
+
+    private void Apply((DevReviewPlanView? View, string? Error) result, string message)
+    {
+        if (result.View is { } view) { _view = view; _message = message; _error = null; }
+        else _error = result.Error;
+    }
+
+    private async Task DecideAsync(DevReviewPlanView v, DevReviewPlanGroupState g)
+    {
+        _busy = true;
+        Apply(await Api.DecideAsync(v.PlanId, new DevReviewDecisionRequest(v.Revision, g.Planned.GroupId, _status, _rationale), _ws?.SnapshotId), "Vurderingen er lagret.");
+        if (_error is null) _rationale = "";
+        _busy = false;
+    }
+
+    private async Task AddClarificationAsync(DevReviewPlanView v, DevReviewPlanGroupState g)
+    {
+        _busy = true;
+        Apply(await Api.AddClarificationAsync(v.PlanId, new DevReviewClarificationRequest(v.Revision, g.Planned.GroupId, _cqQuestion, _cqOwner, null), _ws?.SnapshotId), "Avklaringen er registrert.");
+        if (_error is null) _cqQuestion = _cqOwner = "";
+        _busy = false;
+    }
+
+    private async Task UpdateClarificationAsync(DevReviewPlanView v, string id, bool resolve)
+    {
+        _busy = true;
+        Apply(await Api.UpdateClarificationAsync(v.PlanId, id, new DevReviewClarificationUpdate(v.Revision, resolve ? null : _comment, resolve ? _resolution : null), _ws?.SnapshotId),
+            resolve ? "Avklaringen er løst." : "Kommentaren er lagret.");
+        if (_error is null) { _comment = ""; _resolution = ""; }
+        _busy = false;
+    }
+
+    private async Task ChooseFollowUpPlanAsync(string? value)
+    {
+        _fuPlan = Guid.TryParse(value, out var id) ? id : null;
+        _fuPlanDraft = null; _fuLinkCase = "";
+        if (_fuPlan is { } plan && ServiceProvider.GetService(typeof(ITestPlanSuggestionsApiService)) is ITestPlanSuggestionsApiService plans)
+            (_fuPlanDraft, _) = await plans.DraftAsync(plan);
+    }
+
+    private async Task FollowUpAsync(DevReviewPlanView v, DevReviewPlanGroupState g)
+    {
+        if (_fuPlan is not { } planId) return;
+        _busy = true;
+        if (_fuPlanDraft is null && ServiceProvider.GetService(typeof(ITestPlanSuggestionsApiService)) is ITestPlanSuggestionsApiService plans) (_fuPlanDraft, _) = await plans.DraftAsync(planId);
+        var revision = _fuPlanDraft?.Revision ?? 0;
+        Apply(await Api.FollowUpAsync(v.PlanId, new DevReviewFollowUpRequest(v.Revision, g.Planned.GroupId, planId, revision, _fuTitle, _fuPurpose, _fuKind, _fuKind == "Linked" ? _fuLinkCase : null), _ws?.SnapshotId),
+            _fuKind == "Linked" ? "Testtilfellet er koblet." : "Utkastet er opprettet i testplanen.");
+        if (_error is null) { _fuTitle = _fuPurpose = _fuLinkCase = ""; _fuPlanDraft = null; }
+        _busy = false;
+    }
+}

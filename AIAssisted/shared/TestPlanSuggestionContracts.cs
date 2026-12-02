@@ -447,6 +447,11 @@ public sealed record TestPlanDraft
     public string? ApplicationKey { get; init; }
     /// <summary>The source basis of the discovery the plan was last prepared or updated from (null for older plans).</summary>
     public DiscoverySourceBasis? DiscoveryBasis { get; init; }
+    /// <summary>2026-12-02: what the plan is for — null for an ordinary test plan; <see cref="DeveloperTestReviewPurpose"/> for a developer-test review
+    /// plan, which holds review groups and decisions, never test cases, and is stored under its own owner key so no execution list sees it.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public string? Purpose { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public BirkNext.TestEvidence.DevReviewPlanContent? DeveloperReview { get; init; }
+    public const string DeveloperTestReviewPurpose = "developer-test-review";
 }
 
 /// <summary>Source status of a project plan against the application's current basis, in the manual tester's words.</summary>
@@ -1065,7 +1070,9 @@ public sealed record TestCaseOrigin
     public const string ApiQualityReview = "api-quality-review";
     public const string FrontendQualityReview = "frontend-quality-review";
     public const string IntegrationReview = "integration-review";
-    public static readonly IReadOnlyList<string> Reviews = [ApiQualityReview, FrontendQualityReview, IntegrationReview];
+    /// <summary>2026-12-02: a reviewed group of a developer-test review plan (RunId = the review plan, FindingKey = the group id).</summary>
+    public const string DeveloperTestReview = "developer-test-review";
+    public static readonly IReadOnlyList<string> Reviews = [ApiQualityReview, FrontendQualityReview, IntegrationReview, DeveloperTestReview];
 
     public string Review { get; init; } = "";
     /// <summary>The stored run the finding was read from (AQR / FQR stored run id, IQR run id).</summary>

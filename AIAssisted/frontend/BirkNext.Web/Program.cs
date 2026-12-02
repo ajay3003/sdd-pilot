@@ -61,6 +61,7 @@ builder.Services.AddHttpClient<ISystemUnderstandingApiService, SystemUnderstandi
 // One parsed last discovery per project and snapshot for the session, revalidated by ETag (LastDiscoveryCache).
 builder.Services.AddSingleton<LastDiscoveryCache>();
 builder.Services.AddHttpClient<ITestPlanSuggestionsApiService, TestPlanSuggestionsApiService>(client => client.BaseAddress = backendBase);
+builder.Services.AddHttpClient<IDeveloperTestReviewApiService, DeveloperTestReviewApiService>(client => client.BaseAddress = backendBase);
 // Phase 2 / D3: «Prepare test from finding» (one read of the application's plans and prepared links per page, shared by every finding row).
 builder.Services.AddScoped<FindingTestPreparation>();
 // Automatic translation in Planlegg og klargjør: one request per plan revision for the browser session (shared across reopening and tab changes).

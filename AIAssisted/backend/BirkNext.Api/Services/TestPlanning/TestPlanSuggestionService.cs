@@ -32,7 +32,8 @@ public sealed partial class TestPlanSuggestionService(AppDbContext db, SystemGui
     ScenarioDiscoveryStore? discoveryStore = null, BirkNext.Api.Services.IntegrationJourneys.JourneyRequirementLinkStore? requirementLinks = null,
     BirkNext.Api.Services.IntegrationJourneys.DeclaredIntegrationJourneyStore? declaredJourneys = null,
     BirkNext.Api.Services.IntegrationSuites.IntegrationSuiteService? integrationSuites = null,
-    BirkNext.Api.Services.Specifications.SpecificationCatalogService? specificationCatalogs = null, ScenarioSourceBasisResolver? basisResolver = null) : IScenarioReviewSource
+    BirkNext.Api.Services.Specifications.SpecificationCatalogService? specificationCatalogs = null, ScenarioSourceBasisResolver? basisResolver = null,
+    BirkNext.Api.Services.Integrations.SourceEvidence.IqrSourceStore? sourceStore = null) : IScenarioReviewSource
 {
     public const int MaxCases = 300;
     public const int MaxContentCharacters = 4_000_000;
@@ -895,7 +896,7 @@ public sealed partial class TestPlanSuggestionService(AppDbContext db, SystemGui
     {
         static string? Cut(string? value, int max) => string.IsNullOrWhiteSpace(value) ? null : value.Trim()[..Math.Min(value.Trim().Length, max)];
         if (!TestCaseOrigin.Reviews.Contains(origin.Review))
-            throw new TestPlanException(400, "origin-review-unknown", "A test case can be prepared from an API Quality Review, Frontend Quality Review or Integration Review finding.");
+            throw new TestPlanException(400, "origin-review-unknown", "A test case can be prepared from an API Quality Review, Frontend Quality Review, Integration Review or developer-test review finding.");
         if (Cut(origin.RunId, 100) is not { } run || Cut(origin.FindingKey, 600) is not { } finding)
             throw new TestPlanException(400, "origin-incomplete", "The finding's review run and key are required to prepare a test from it.");
         return new TestCaseOrigin

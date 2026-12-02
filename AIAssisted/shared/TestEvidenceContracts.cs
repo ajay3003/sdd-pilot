@@ -115,6 +115,9 @@ public sealed record SourceTestDefinition
     public List<SourceTestScenarioReference> Scenarios { get; init; } = [];
     /// <summary>SHA-256 of the method's source text: a changed fingerprint for the same identity means the test itself changed.</summary>
     public string SourceFingerprint { get; init; } = "";
+    /// <summary>2026-12-02 (Developer Test Coverage Review): how the test verifies, as far as the library catalog recognises it. Null = discovered
+    /// before the evidence rules existed (the source must be analysed again to read it).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public SourceTestVerification? Verification { get; init; }
 }
 
 public sealed record TrxConfigurationEvidence(string File, int Line, string Kind, string Detail);

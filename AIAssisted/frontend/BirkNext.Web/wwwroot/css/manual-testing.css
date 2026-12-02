@@ -1750,3 +1750,31 @@ td .mtp-preview-og { display: block; margin-top: .15rem; }
 
 .mtp-action-why { flex-basis: 100%; color: var(--clr-text-muted, #57606a); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mtp-editor { scroll-padding-bottom: 6rem; padding-bottom: .5rem; }
+
+/* ── Utviklertestgjennomgang (Developer Test Coverage Review, 2026-12-02): compact groups, one open at a time ── */
+.mt-devreview { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .8rem; margin: .4rem 0 0; }
+.dtr-lede { max-width: 60rem; }
+.dtr-create, .dtr-plans { margin-top: .8rem; }
+.dtr-modules { display: flex; flex-wrap: wrap; gap: .3rem 1rem; border: 0; padding: 0; margin: .4rem 0; }
+.dtr-module { display: inline-flex; align-items: center; gap: .3rem; }
+.dtr-summary, .dtr-filters { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .6rem; margin: .5rem 0; }
+.dtr-groups { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: .35rem; }
+.dtr-group { border: 1px solid var(--msb-border, #d0d7de); border-radius: 8px; background: var(--msb-surface, #fff); min-width: 0; }
+.dtr-group.is-open { border-color: var(--clr-primary, #0969da); }
+.dtr-group-head { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .7rem; width: 100%; padding: .5rem .7rem; border: 0; background: none; text-align: left; cursor: pointer; }
+.dtr-group-name { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.dtr-detail { padding: 0 .8rem .8rem; display: grid; gap: .6rem; min-width: 0; }
+.dtr-section { min-width: 0; }
+.dtr-section ul { margin: .2rem 0 0; padding-left: 1.2rem; }
+.dtr-h { font-size: .95rem; margin: 0 0 .2rem; }
+.dtr-question { border-left: 3px solid var(--clr-primary, #0969da); padding: .1rem 0 .1rem .6rem; margin: .3rem 0; }
+.dtr-q { margin: 0; }
+.dtr-question code, .dtr-tests code { overflow-wrap: anywhere; white-space: normal; }
+.dtr-choices { display: flex; flex-wrap: wrap; gap: .3rem .9rem; margin-bottom: .3rem; }
+.dtr-choice { display: inline-flex; align-items: center; gap: .3rem; }
+.dtr-inline { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .5rem; border: 0; padding: 0; margin: .3rem 0; }
+.dtr-inline .msb-input { flex: 1 1 14rem; min-width: 0; }
+.dtr-clarification { border: 1px dashed var(--msb-border, #d0d7de); border-radius: 6px; padding: .4rem .6rem; margin: .3rem 0; }
+.dtr-clarification.is-resolved { opacity: .85; }
+.dtr-tests { list-style: none; padding-left: 0; display: grid; gap: .25rem; }
+.dtr-tests li { overflow-wrap: anywhere; }

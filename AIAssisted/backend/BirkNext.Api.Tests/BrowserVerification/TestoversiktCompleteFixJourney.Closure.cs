@@ -131,7 +131,11 @@ public sealed partial class TestoversiktCompleteFixJourney
             // 5. Save a person's correction of the Norwegian title; reload; it is kept, protected, and the precondition is unchanged.
             var edited = nb.title + " – kontrollert";
             await nbTitle.FillAsync(edited);
-            await page.GetByTestId("mtp-save").ClickAsync();
+            // «Lagre» is disabled while the save is in flight too: wait for the server's answer before reloading (r77 reloaded mid-request).
+            var saved = await page.RunAndWaitForResponseAsync(() => page.GetByTestId("mtp-save").ClickAsync(),
+                r => r.Request.Method == "PUT" && r.Url.Contains($"/drafts/{plan.Id}", StringComparison.Ordinal), new() { Timeout = 300000 });
+            evidence["5-save-status"] = saved.Status;
+            Check(saved.Ok, $"Saving the Norwegian correction answered {saved.Status}.");
             await Assertions.Expect(page.GetByTestId("mtp-save")).ToBeDisabledAsync(new() { Timeout = 60000 });
             await page.ReloadAsync(new() { WaitUntil = WaitUntilState.DOMContentLoaded });
             await OpenCaseAsync();
@@ -146,6 +150,8 @@ public sealed partial class TestoversiktCompleteFixJourney
             if (await retranslate.CountAsync() > 0)
             {
                 evidence["6-machine-before"] = await retranslate.GetAttributeAsync("data-count");
+                // The button lives in the case's context panel, which starts folded.
+                if (!await retranslate.IsVisibleAsync() && await page.GetByTestId("mtp-context-toggle").CountAsync() > 0) await page.GetByTestId("mtp-context-toggle").First.ClickAsync();
                 await retranslate.ClickAsync();
                 sw.Restart();
                 while (sw.Elapsed < TimeSpan.FromMinutes(15) && await retranslate.CountAsync() > 0 && await retranslate.IsDisabledAsync()) await page.WaitForTimeoutAsync(2000);
