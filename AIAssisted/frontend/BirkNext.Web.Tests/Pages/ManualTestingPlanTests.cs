@@ -650,7 +650,7 @@ public sealed partial class ManualTestingPlanTests : BunitContext
             .Callback<Guid, SaveTestPlanDraftRequest, CancellationToken>((_, r, _) => sent = r).ReturnsAsync((Plan(translated) with { Revision = 4 }, (string?)null));
         var cut = Open();
 
-        cut.Find("[data-testid=mtp-translation-state]").TextContent.Should().Be("Maskinoversatt — ikke gjennomgått");
+        cut.Find("[data-testid=mtp-translation-state]").TextContent.Should().Be("Norsk versjon: Maskinoversatt — ikke gjennomgått");
         cut.Find("[data-testid=mtp-tr-title]").GetAttribute("value").Should().Be("Send inn en gyldig rapport");
         cut.FindAll("[data-testid=mtp-tr-step-action]")[1].GetAttribute("value").Should().Be("Send inn rapporten");
         cut.Find("[data-testid=mtp-save]").HasAttribute("disabled").Should().BeTrue();
@@ -670,7 +670,7 @@ public sealed partial class ManualTestingPlanTests : BunitContext
         var stale = original.WithTranslation(ScenarioPlanning.Norwegian, new TestCaseTranslation { Title = "Gammel tittel", SourceFingerprint = "older", Origin = TranslationOrigin.MachineEdited });
         Setup(Plan(stale));
         var cut = Open();
-        cut.Find("[data-testid=mtp-translation-state]").TextContent.Should().StartWith("Må gjennomgås");
+        cut.Find("[data-testid=mtp-translation-state]").TextContent.Should().StartWith("Norsk versjon: Må gjennomgås");
     }
 
     [Fact]

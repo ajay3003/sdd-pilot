@@ -49,7 +49,7 @@ public sealed partial class ManualTestingPlanTests
 
         pending.SetResult((new TranslateScenarioResult(AutoTranslated(plan.Cases[0]) is var t ? plan with { Revision = 4, Cases = [t] } : null, ["Submit a valid report"], [], [], "ok"), null));
         cut.WaitForAssertion(() => cut.FindAll("[data-testid=mtp-auto-translating]").Should().BeEmpty());
-        cut.Find("[data-testid=mtp-translation-state]").TextContent.Should().Be("Maskinoversatt — ikke gjennomgått");
+        cut.Find("[data-testid=mtp-translation-state]").TextContent.Should().Be("Norsk versjon: Maskinoversatt — ikke gjennomgått");
         cut.Find("[data-testid=mtp-lang-option][data-lang=Norwegian]").GetAttribute("aria-checked").Should().Be("true", "the new Norwegian text is shown");
     }
 
@@ -186,7 +186,7 @@ public sealed partial class ManualTestingPlanTests
         var cut = Open();
 
         ScenarioPlanning.StateOf(changed).Should().Be(TranslationState.SourceChanged);
-        cut.Find("[data-testid=mtp-translation-state]").TextContent.Should().StartWith("Må gjennomgås");
+        cut.Find("[data-testid=mtp-translation-state]").TextContent.Should().StartWith("Norsk versjon: Må gjennomgås");
         _api.Verify(x => x.TranslateAllAsync(It.IsAny<Guid>(), It.IsAny<TranslatePlanRequest>(), It.IsAny<CancellationToken>()), Times.Never,
             "an existing translation is never replaced automatically");
         P.MissingTranslation(Plan(changed)).Should().BeFalse();

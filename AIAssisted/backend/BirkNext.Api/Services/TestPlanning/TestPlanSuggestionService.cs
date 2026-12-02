@@ -949,6 +949,39 @@ public sealed partial class TestPlanSuggestionService(AppDbContext db, SystemGui
         return await TranslateAsync(row, current, scenarios, request.Target, request.Overwrite && !request.OnlyMissing, translator, settings, actor, ct, request.OnlyMissing);
     }
 
+    /// <summary>
+    /// 2026-12-02 (user report: «Rapportmottak · Altinn instance evidence (read-only)» became «badet · Altinn forekomst bevis …»): the terminology
+    /// a translation of this plan keeps — the glossary read from the plan's source snapshot(s) (TerminologyReader at Source Analysis; the version
+    /// the plan's discovery was made from) and the names its sources define: the discovery's functional areas, modules, journeys and systems, the
+    /// plan's test groups and the project's name. Per application and source version; nothing is shared between applications.
+    /// </summary>
+    internal async Task<ProjectTerminology> TerminologyForAsync(TestPlanDraft plan, CancellationToken ct)
+    {
+        var entries = new List<TerminologyEntry>();
+        ScenarioDiscoveryResult? discovery = null;
+        if (discoveryStore is not null && plan.ProjectKey is { } key && plan.DiscoveryId is { Length: > 0 } did)
+        {
+            try { discovery = await discoveryStore.FindAsync(key, did, ct); }
+            catch (Exception e) when (e is not OperationCanceledException) { discovery = null; }
+        }
+        if (basisResolver is not null && plan.ProjectKey is { } project)
+        {
+            try
+            {
+                var members = discovery?.Basis?.Members.Select(m => m.SnapshotId).OfType<Guid>().ToList() ?? [];
+                var resolved = await basisResolver.ResolveAsync(project, members.FirstOrDefault() is var first && first != Guid.Empty ? first : null, members, false, null, false, ct);
+                foreach (var snapshot in resolved.Snapshots) entries.AddRange(snapshot.Terminology?.Entries ?? []);
+            }
+            catch (Exception e) when (e is not OperationCanceledException) { }
+        }
+        if (discovery is not null)
+            entries.AddRange(ProjectTerminology.SourceNames(discovery.Candidates.SelectMany(c => new[] { c.Area, ScenarioSearchFilter.ModuleOf(c) }
+                .Concat(c.ParticipatingSystems ?? [])), "Discovery: areas, modules, journeys and systems"));
+        entries.AddRange(ProjectTerminology.SourceNames(plan.Suites.Select(x => PlanStructure.SuiteDisplayName(x.Name)), "Test plan: test groups"));
+        entries.AddRange(ProjectTerminology.SourceNames([plan.ProjectName], "Project name"));
+        return new ProjectTerminology(entries);
+    }
+
     private async Task<TranslateScenarioResult> TranslateAsync(TestPlanDraftRecord row, TestPlanDraft current, List<string> scenarioKeys, string? requestedTarget, bool overwrite,
         ITestCaseTranslator translator, TranslationSettings settings, string actor, CancellationToken ct, bool onlyMissing)
     {
@@ -972,6 +1005,9 @@ public sealed partial class TestPlanSuggestionService(AppDbContext db, SystemGui
         string? provider = null;
         string? serviceDown = null;
 
+        // 2026-12-02: the application's terminology — its glossary and the names its sources define — kept intact in every text of this request.
+        var terminology = await TerminologyForAsync(current, ct);
+
         // One request per text group; identifiers are replaced by placeholders and must all come back.
         async Task<(List<string?>? Texts, string? Problem)> Translate(IReadOnlyList<string?> fields)
         {
@@ -980,7 +1016,7 @@ public sealed partial class TestPlanSuggestionService(AppDbContext db, SystemGui
             foreach (var f in fields)
             {
                 if (f is null) { masked.Add(null); tokens.Add([]); continue; }
-                var (m, t) = ScenarioPlanning.Protect(f);
+                var (m, t) = ScenarioPlanning.Protect(f, terminology);
                 masked.Add(m); tokens.Add(t);
             }
             TranslatedTexts answer;

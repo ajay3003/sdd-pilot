@@ -312,6 +312,10 @@ public sealed class IqrSourceStore(AppDbContext db, ILogger<IqrSourceStore>? log
         await ReportProgressAsync("Analyzing project glossary", "Detecting the project's own glossary and terminology proposals.");
         snapshot = snapshot with { Glossary = AnalyzeGlossary(snapshot, workspace) };
         // Documented tests (2026-11-26): the tests of the archive's test specification documents, typed (the documents are never stored).
+        // 2026-12-02: the application's glossary documents (docs/glossary.md in M2LB), read with the same documents — stored with the snapshot.
+        try { snapshot = snapshot with { Terminology = BirkNext.TestPlanning.TerminologyReader.Read([.. (workspace.DocumentationCandidates ?? []).Select(d => (d.Path, d.Content))]) }; }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        { snapshot = snapshot with { Terminology = new BirkNext.TestPlanning.TerminologySnapshot { Limitations = [$"The glossary could not be read ({ex.GetType().Name})."] } }; }
         try { snapshot = snapshot with { DocumentedTests = BirkNext.TestPlanning.DocumentedTestReader.Read([.. (workspace.DocumentationCandidates ?? []).Select(d => (d.Path, d.Content))]) }; }
         catch (Exception ex) when (ex is not (OutOfMemoryException or OperationCanceledException))
         { snapshot = snapshot with { DocumentedTests = new BirkNext.TestPlanning.DocumentedTestSnapshot { Limitations = [$"Documented tests could not be read ({ex.GetType().Name})."] } }; }

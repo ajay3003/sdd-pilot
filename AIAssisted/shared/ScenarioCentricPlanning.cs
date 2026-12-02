@@ -257,6 +257,15 @@ public static partial class ScenarioPlanning
     private static readonly HashSet<string> PlainUpper = new(StringComparer.Ordinal) { "MUST", "SHALL", "SHOULD", "NOT", "MAY", "AND", "THE", "WHEN", "THEN", "GIVEN", "NOTE" };
 
     /// <summary>Replaces technical identifiers with ⟦n⟧ placeholders; <see cref="Restore"/> puts them back.</summary>
+    /// <summary>2026-12-02: identifiers first (unchanged), then the application's terminology — glossary terms and the names its sources define
+    /// (<see cref="ProjectTerminology"/>): a protected span is never sent to a translator as ordinary text and comes back exactly as the source
+    /// spells it (or, for a glossary code form in readable text, as the Norwegian term). Provider-independent: every translator gets the masked text.</summary>
+    public static (string Masked, List<string> Tokens) Protect(string text, ProjectTerminology? terminology)
+    {
+        var (masked, tokens) = Protect(text);
+        return terminology is null ? (masked, tokens) : (terminology.Mask(masked, tokens), tokens);
+    }
+
     public static (string Masked, List<string> Tokens) Protect(string text)
     {
         var tokens = new List<string>();

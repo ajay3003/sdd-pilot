@@ -56,7 +56,8 @@ public sealed partial class TestOverviewBrowserJourneys
         (await ChooseOpenAsync()).Should().BeTrue("Finn og forstå: expanded after a reload");
 
         // A choice made in Finn og forstå is the one Testoversikt shows.
-        await _s.SelectModuleAsync(null);
+        // Finn og forstå shows no Testoversikt figures: wait for the choice to be saved, not for figures.
+        await _s.SelectModuleAsync(null, wait: false);
         await _s.WaitForScopeSavedAsync();
         await _s.OpenOverviewAsync();
         (await ChooseOpenAsync()).Should().BeTrue();

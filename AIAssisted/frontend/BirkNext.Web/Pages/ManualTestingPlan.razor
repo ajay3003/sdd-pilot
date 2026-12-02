@@ -756,7 +756,8 @@
                                                     @onclick="() => SetLangAsync(l)" data-lang="@l" data-testid="mtp-lang-option">@P.LanguageLabel(l)</button>
                                         }
                                     </div>
-                                    @if (tstatus is { } ts) { <span class="msb-status msb-tone-@ts.Tone" data-testid="mtp-translation-state">@ts.Text</span> }
+                                    @* 2026-12-02: the status is the NORWEGIAN version's — said so, also in «Original» (it never describes the original text). *@
+                                    @if (tstatus is { } ts) { <span class="msb-status msb-tone-@ts.Tone" data-testid="mtp-translation-state">Norsk versjon: @ts.Text</span> }
                                     @if (hasNb && P.IsProtectedTranslation(current))
                                     {
                                         <span class="mt-muted msb-small" data-testid="mtp-translation-protected">Beholdes ved ny maskinoversettelse.</span>
@@ -1271,6 +1272,14 @@
                                     else
                                     {
                                         <span class="mt-muted">Ingen norsk oversettelse ennå.</span>
+                                    }
+                                    @if (CanWrite && !ReadOnlyPlan && MachineTranslations(plan) is var machine && machine > 0)
+                                    {
+                                        @* 2026-12-02: repairs machine translations made before the application's terminology was protected («Rapportmottak» →
+                                           «badet»). Only machine translations nobody has reviewed or edited are replaced; the originals are unchanged. *@
+                                        <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@(Dirty || _busy || !_translationAvailable)"
+                                                title="@(Dirty ? "Lagre først." : $"Oversetter de {machine} maskinoversettelsene i planen på nytt med applikasjonens ordliste og navn. Tekst en person har skrevet eller rettet beholdes.")"
+                                                @onclick="RetranslateMachineAsync" data-testid="mtp-retranslate-machine" data-count="@machine">Oversett maskinoversettelser på nytt (@machine)</button>
                                     }
                                     @if (CanWrite && !ReadOnlyPlan && current.ParentScenario is { } scenarioKey)
                                     {
@@ -2485,6 +2494,26 @@
             Open(draft.Cases.Select(P.IdOf).FirstOrDefault(id => !before.Contains(id)) ?? _selectedId);
             _newCase = null;
             _notice = $"Nytt testtilfelle lagt til ({P.CaseKindLabel(kind).ToLowerInvariant()}). Skriv teststegene og lagre.";
+        }
+        finally { _busy = false; }
+    }
+
+    /// <summary>The plan's cases with a machine translation nobody has reviewed or edited (the ones a re-translation may replace).</summary>
+    private static int MachineTranslations(TestPlanDraft plan) =>
+        plan.Cases.Count(c => c.Review != TestCaseReviewState.Superseded && c.Translation(ScenarioPlanning.Norwegian) is { Origin: TranslationOrigin.Machine });
+
+    /// <summary>«Oversett maskinoversettelser på nytt»: the server's plan translation, not only missing texts, never overwriting (person-written and
+    /// edited translations are kept) — with the application's terminology protected.</summary>
+    private async Task RetranslateMachineAsync()
+    {
+        if (_plan is null || Api is not { } api || Dirty) return;
+        _busy = true; _error = null;
+        try
+        {
+            var (result, error) = await api.TranslateAllAsync(_plan.Id, new TranslatePlanRequest(_plan.Revision, Overwrite: false, Target: ScenarioPlanning.Norwegian, OnlyMissing: false));
+            if (result is null) { _error = P.Friendly(error, "Oversettelsen feilet."); return; }
+            if (result.Draft is { } draft) { _plan = draft; Open(_selectedId); }
+            _notice = result.Message;
         }
         finally { _busy = false; }
     }

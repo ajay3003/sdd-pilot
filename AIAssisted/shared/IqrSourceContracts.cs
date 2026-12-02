@@ -77,6 +77,9 @@ public sealed record IqrSourceSnapshot
     /// <summary>Tests written in the archive's test specification documents (TEST-E-01 …), as typed facts (2026-11-26). Null in snapshots analyzed
     /// before it existed (then «re-analyze to read them»), never an empty guess.</summary>
     public BirkNext.TestPlanning.DocumentedTestSnapshot? DocumentedTests { get; init; }
+    /// <summary>2026-12-02: the application's glossary (TerminologyReader), read once at Source Analysis — per application and source version.
+    /// Null for a snapshot analysed before it was read (re-analyse the source to read it).</summary>
+    public BirkNext.TestPlanning.TerminologySnapshot? Terminology { get; init; }
     /// <summary>Code-risk observations (placeholders, error handling, authorization metadata, duplicates, test assertions) captured once at upload
     /// for the Code Risk Review profile. Facts only; the review decides what they mean. Null in snapshots analyzed before it existed.</summary>
     public BirkNext.AiCodeReview.CodeRiskSourceEvidence? CodeRiskEvidence { get; init; }

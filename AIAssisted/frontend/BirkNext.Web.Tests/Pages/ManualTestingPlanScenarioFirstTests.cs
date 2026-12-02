@@ -30,6 +30,6 @@ public sealed partial class ManualTestingPlanTests
         cut.Find("[data-testid=mtp-breadcrumb-area]").TextContent.Should().Be("Barnespesifikke roller");
         cut.Find("[data-testid=mtp-breadcrumb]").TextContent.Should().NotContain("Uten brukerhistorie");
         cut.Find("[data-testid=mtp-scenario][data-key] [data-testid=mtp-row-area]").TextContent.Should().Be("Barnespesifikke roller");
-        cut.FindAll("[data-testid=mtp-row-story]").Select(s => s.TextContent).Should().Equal("US6", "the story only where there is one");
+        cut.FindAll("[data-testid=mtp-row-story]").Select(s => s.TextContent).Should().Equal(["US6"], "the story only where there is one");
     }
 }
