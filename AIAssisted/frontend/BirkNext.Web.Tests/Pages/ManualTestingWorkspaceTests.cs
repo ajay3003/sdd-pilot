@@ -604,7 +604,11 @@ public sealed partial class ManualTestingWorkspaceTests : BunitContext
         _plans.Setup(x => x.CreateProjectAsync(It.IsAny<CreateProjectTestPlanRequest>(), It.IsAny<CancellationToken>())).ReturnsAsync((new TestPlanDraft { Id = PlanId, PlanName = "Ny" }, (string?)null));
         JSInterop.Setup<string?>("sessionStorage.getItem", TabDraftStore.SelectionKey("library")).SetResult(System.Text.Json.JsonSerializer.Serialize(new List<string> { "c1", "c2" }));
         var cut = Open<ManualTesting>("manual-testing/plans");
-        cut.Find("[data-testid=mt-new-plan]").Click();
+        // Testplaner restructure (2026-12-02): the scenarios chosen in Finn og forstå are a source of «Foreslå testplan» (no longer «Ny testplan»),
+        // chosen by default when there are any.
+        cut.Find("[data-testid=mt-suggest-plan]").Click();
+        cut.FindAll("[data-testid=mt-new-plan-form]").Should().BeEmpty("only the chosen action's form is shown");
+        cut.Find("[data-testid=mt-new-plan-selection]").HasAttribute("checked").Should().BeTrue("the chosen scenarios are the default source");
         cut.Find("[data-testid=mt-new-plan-selection]").Change(true);
         cut.FindAll("[data-testid=mt-new-plan-suite]").Select(e => (e.TextContent.Split('·')[0].Trim(), e.GetAttribute("data-depth"))).Should().Equal(
             ("Ende til ende", "0"), ("Rapportering", "1"), ("Integrasjon", "0"), ("Meldingsmottak", "1"));

@@ -289,10 +289,10 @@ public sealed class ManualTestingTestplanerTabTests : BunitContext
         sent.CreationRequestId.Should().NotBeNullOrWhiteSpace("a retry reuses the request id");
     }
 
-    /// <summary>«Foreslå testplan» (2026-12-01): offered directly beside «+ Ny testplan»; it opens the same new-plan form on «Foreslått testplan»,
-    /// with the suggestion panel — nothing is created until the tester reviews and confirms.</summary>
+    /// <summary>«Foreslå testplan» (2026-12-01; own form since the Testplaner restructure 2026-12-02): its own form with the suggestion panel —
+    /// not «Ny testplan»'s form, no E2E-only choice (that is «Lag E2E-testplan») — and nothing is created until the tester reviews and confirms.</summary>
     [Fact]
-    public void Foresla_testplan_opens_the_new_plan_form_on_the_suggested_method()
+    public void Foresla_testplan_opens_its_own_form_with_the_suggestion_panel()
     {
         Setup();
         _plans.Setup(x => x.SuggestPlanAsync(It.IsAny<SuggestPlanRequest>(), It.IsAny<CancellationToken>()))
@@ -308,9 +308,13 @@ public sealed class ManualTestingTestplanerTabTests : BunitContext
 
         cut.Find("[data-testid=mt-suggest-plan]").Click();
 
-        cut.Find("[data-testid=mt-new-plan-form]").Should().NotBeNull();
-        cut.Find("[data-testid=mt-new-plan-suggested]").HasAttribute("checked").Should().BeTrue("the form opens on «Foreslått testplan»");
+        cut.Find("[data-testid=mt-suggest-form]").Should().NotBeNull();
+        cut.FindAll("[data-testid=mt-new-plan-form]").Should().BeEmpty("«Ny testplan»'s form is not shown with it");
+        cut.FindAll("[data-testid=mt-e2e-panel]").Should().BeEmpty();
+        cut.FindAll("[data-testid=mt-new-plan-methods]").Should().BeEmpty("without scenarios chosen in Finn og forstå the presets are the only source: no choice to make");
         cut.WaitForAssertion(() => cut.FindAll("[data-testid=sgp-preset-check]").Should().ContainSingle("the suggestion panel is shown at once"));
+        cut.FindAll("[data-testid=sgp-focus]").Should().BeEmpty("end-to-end-only plans are «Lag E2E-testplan», not offered twice");
+        cut.Find("[data-testid=sgp-advanced]").HasAttribute("open").Should().BeFalse("«Ta også med» is folded while nothing is changed");
         _plans.Verify(x => x.CreateProjectAsync(It.IsAny<CreateProjectTestPlanRequest>(), It.IsAny<CancellationToken>()), Times.Never(), "nothing is created by opening it");
     }
 
@@ -332,8 +336,7 @@ public sealed class ManualTestingTestplanerTabTests : BunitContext
                     SuggestedPlanExclusion.RequirementWithoutScenario)],
             }, (string?)null));
         var cut = Open();
-        cut.Find("[data-testid=mt-new-plan]").Click();
-        cut.Find("[data-testid=mt-new-plan-suggested]").Change(true);
+        cut.Find("[data-testid=mt-suggest-plan]").Click();
         cut.WaitForAssertion(() => cut.FindAll("[data-testid=sgp-preset-check]").Should().ContainSingle());
 
         // Nothing included: nothing is created.
@@ -393,13 +396,16 @@ public sealed class ManualTestingTestplanerTabTests : BunitContext
         var cut = Open();
 
         var button = cut.Find("[data-testid=mt-e2e-plan]");
-        button.TextContent.Trim().Should().Be("Lag E2E-testplan for hele prosjektet", "the button says it covers the whole project");
+        button.TextContent.Trim().Should().Be("Lag E2E-testplan");
         cut.WaitForAssertion(() => cut.Find("[data-testid=mt-e2e-reach]").TextContent.Should().Be("Alle moduler – E2E-scenarioer: Manuell E2E 2 · Teknisk E2E 1 · Begge 3."));
         _asked.Should().BeEmpty("the line reads only the counts");
 
         button.Click();
 
         cut.WaitForAssertion(() => cut.Find("[data-testid=mt-e2e-panel]").GetAttribute("data-method").Should().Be("Manual", "Manuell E2E is chosen from Testplaner"));
+        cut.Find("[data-testid=mt-e2e-panel]").GetAttribute("data-scope").Should().Be("project", "the whole project unless the tester narrows it");
+        cut.Find("[data-testid=mt-e2e-scope] option[selected]").TextContent.Should().Be("Hele prosjektet (alle moduler)");
+        cut.Find("[data-testid=mt-e2e-limit]").TextContent.Should().Be("Grense: høyst 300 scenarioer per testplan.", "the plan limit is said, never a silent cut");
         _asked.Should().ContainSingle().Which.Options.Should().Be(SuggestedPlanOptions.E2EPlan(SuggestedE2EMethod.Manual), "the same options as the counts");
         _asked[0].Options.SkipPlanned.Should().BeFalse("a scenario in another active plan is included and marked, never silently left out");
         cut.FindAll("[data-testid=mt-e2e-count]").Select(c => c.TextContent).Should().Equal(
