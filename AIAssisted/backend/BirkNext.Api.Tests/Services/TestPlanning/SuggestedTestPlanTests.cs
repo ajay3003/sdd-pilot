@@ -63,8 +63,15 @@ public sealed class SuggestedTestPlanTests
     {
         var (_, population) = M2lb.Value;
         var presets = SuggestedTestPlans.Catalog(population).Where(p => p.Kind is SuggestedPlanPresetKind.TestPack or SuggestedPlanPresetKind.Guide).Select(p => p.Id).ToList();
-        var (included, excluded) = SuggestedTestPlans.Evaluate(population, presets, new SuggestedPlanOptions(), NoChoices, 300);
         var byId = population.ToDictionary(c => c.CandidateId);
+        // e2e-rules/4 (2026-12-02, fidelity audit): a test-pack journey scenario is a technical chain, proposed Teknisk. A default suggestion (a manual
+        // plan) leaves it out WITH that reason — never silently.
+        var byDefault = SuggestedTestPlans.Evaluate(population, presets, new SuggestedPlanOptions(), NoChoices, 300);
+        byDefault.Included.Should().NotContain(i => byId[i.CandidateId].CapabilityId == TestScenarioDiscoveryEngine.IntegrationJourneys);
+        byDefault.Excluded.Where(i => byId[i.CandidateId].CapabilityId == TestScenarioDiscoveryEngine.IntegrationJourneys).Should().NotBeEmpty()
+            .And.OnlyContain(i => i.Excluded == SuggestedPlanExclusion.TechnicalMethod || i.Excluded == SuggestedPlanExclusion.WithoutExpectedResult);
+        // The pack's scenarios with technical work taken in explicitly: how candidates, open points and gaps are carried.
+        var (included, excluded) = SuggestedTestPlans.Evaluate(population, presets, new SuggestedPlanOptions { IncludeTechnical = true }, NoChoices, 300);
 
         included.Concat(excluded).Select(i => i.CandidateId).Should().OnlyHaveUniqueItems();
         // Pack scenarios that state no expected outcome are left out by default — never shown as if their result were known.
@@ -81,7 +88,7 @@ public sealed class SuggestedTestPlanTests
         // On M2LB every E2E candidate also lacks an expected result (the first reason that applies is the one shown): include those, then leave
         // the candidates out.
         included.Should().NotContain(i => i.Flags.Contains(SuggestedPlanFlag.E2ECandidate) && byId[i.CandidateId].ExpectedBehaviour == null);
-        var withoutCandidates = SuggestedTestPlans.Evaluate(population, presets, new SuggestedPlanOptions { IncludeE2ECandidates = false, IncludeWithoutExpectedResult = true }, NoChoices, 300);
+        var withoutCandidates = SuggestedTestPlans.Evaluate(population, presets, new SuggestedPlanOptions { IncludeE2ECandidates = false, IncludeWithoutExpectedResult = true, IncludeTechnical = true }, NoChoices, 300);
         withoutCandidates.Included.Should().NotContain(i => i.Flags.Contains(SuggestedPlanFlag.E2ECandidate));
         withoutCandidates.Excluded.Should().Contain(i => i.Excluded == SuggestedPlanExclusion.E2ECandidate);
     }

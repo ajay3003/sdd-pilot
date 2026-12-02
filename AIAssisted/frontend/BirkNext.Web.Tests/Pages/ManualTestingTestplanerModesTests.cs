@@ -280,6 +280,40 @@ public sealed class ManualTestingTestplanerModesTests : BunitContext
             "the line under the action stays the whole project's, never the scope's"));
     }
 
+    // ── Fidelity audit (2026-12-02): a plan of «Begge» cases is not «technical» alone ────────────────────────────────────────────────────────
+
+    private static DiscoveredScenario Flow(string id, string capability, ScenarioCandidateType type) => new()
+    {
+        CandidateId = id, ProjectKey = "library", CapabilityId = capability, Type = type, Title = $"Flow {id}", SourceIdentity = "tss-" + id,
+        CanonicalKey = capability == ScenarioOwnership.IntegrationJourneys ? $"journey:pack:j:{id}" : $"guide:{id}",
+        Steps = [new DiscoveredStep($"Start {id}", null)], ExpectedBehaviour = $"Outcome {id}",
+        Evidence = [new CandidateEvidenceRef("source", $"Library/{id}")],
+    };
+
+    [Fact]
+    public void A_plans_technical_line_names_technical_only_cases_apart_from_cases_tested_both_ways()
+    {
+        Setup();
+        var guide = Flow("guide", ScenarioOwnership.SystemGuide, ScenarioCandidateType.BusinessE2E);
+        var journey = Flow("jr", ScenarioOwnership.IntegrationJourneys, ScenarioCandidateType.Integration);
+        var (g, j) = (TestWorkClassifier.Classify(guide), TestWorkClassifier.Classify(journey));
+        (g.ManualDefault, g.TechnicalDefault, j.ManualDefault, j.TechnicalDefault).Should().Be((true, true, false, true), "fixture premise: the guide flow is «Begge», the journey Teknisk");
+        _api.Setup(x => x.OverviewAsync("library", It.IsAny<CancellationToken>())).ReturnsAsync((new ManualTestingOverview
+        {
+            ProjectKey = "library",
+            Cases = [new OverviewCase { PlanId = PlanId, CaseId = "c-guide", Title = "Guide", ScenarioIdentity = "tss-guide" },
+                     new OverviewCase { PlanId = PlanId, CaseId = "c-jr", Title = "Journey", ScenarioIdentity = "tss-jr" }],
+        }, (string?)null));
+        _api.Setup(x => x.TechnicalDiscoveryAsync("library", It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((new ScenarioDiscoveryResult { DiscoveryId = "d", ProjectKey = "library", Candidates = [guide, journey] }, (string?)null));
+        var cut = Open();
+
+        cut.WaitForAssertion(() => cut.Find($"[data-testid=mt-plan][data-plan='{PlanId}'] [data-testid=mt-plan-technical]"));
+        var line = cut.Find($"[data-testid=mt-plan][data-plan='{PlanId}'] [data-testid=mt-plan-technical]");
+        (line.GetAttribute("data-technical"), line.GetAttribute("data-both")).Should().Be(("1", "1"));
+        line.TextContent.Should().StartWith("1 teknisk og 1 både manuelle og tekniske (Begge) testtilfeller", "a «Begge» case is not called technical alone");
+    }
+
     [Fact]
     public void Scenarios_over_the_plan_limit_are_said_with_their_count_before_anything_is_created()
     {

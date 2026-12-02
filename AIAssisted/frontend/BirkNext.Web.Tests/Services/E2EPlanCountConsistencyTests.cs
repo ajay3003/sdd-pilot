@@ -87,7 +87,10 @@ public sealed class E2EPlanCountConsistencyTests
         var hybrid = population.GroupBy(c => c.SourceIdentity).Select(g => g.First())
             .Select(c => TestWorkClassifier.Classify(c, decisions.TryGetValue(c.SourceIdentity, out var k) ? k : null))
             .Count(w => w.E2E.IsE2E && w.ManualDefault && w.TechnicalDefault);
-        hybrid.Should().BeGreaterThan(2, "fixture premise: the decided Begge flows and the proposed hybrid ones");
+        // e2e-rules/4 (2026-12-02): a journey is proposed Teknisk, so in this all-journey fixture only the flows a person decided «Begge» are in both
+        // groups — still a real overlap for the union below.
+        hybrid.Should().Be(decisions.Count(d => d.Value == ScenarioTestKind.Both), "fixture premise: exactly the decided Begge flows are in both groups");
+        hybrid.Should().BeGreaterThan(0);
         both.Included.Should().Be(manual.Included + technical.Included - hybrid, "Begge = the union: a flow in both groups is counted once");
         both.Included.Should().Be(population.Where(c => c.CapabilityId == "integration-journeys").Select(c => c.SourceIdentity).Distinct().Count(),
             "every E2E flow once — the duplicated identity counts once, the flow without an expected result is included");

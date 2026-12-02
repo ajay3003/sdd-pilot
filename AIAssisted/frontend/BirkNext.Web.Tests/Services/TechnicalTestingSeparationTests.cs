@@ -75,16 +75,22 @@ public sealed class TechnicalTestingSeparationTests : BunitContext
     }
 
     [Fact]
-    public void T07_T08_T09_a_proven_chain_with_trigger_outcome_and_source_is_confirmed_and_hybrid()
+    public void T07_T08_T09_a_proven_chain_is_confirmed_a_business_flow_is_hybrid_and_a_technical_chain_technical()
     {
         foreach (var flow in new[] { Journey, GuideE2E })
         {
             var c = TestWorkClassifier.Classify(flow);
             c.E2E.Status.Should().Be(E2EStatus.Confirmed, flow.CapabilityId);
             c.E2E.Evidence!.Missing().Should().BeEmpty();
-            c.Category.Should().Be(TestWorkCategory.Hybrid);
-            (c.ManualDefault, c.TechnicalDefault).Should().Be((true, true), "hybrid flows stay accessible in both workspaces");
         }
+        TestWorkClassifier.Classify(GuideE2E).Category.Should().Be(TestWorkCategory.Hybrid);
+        (TestWorkClassifier.Classify(GuideE2E).ManualDefault, TestWorkClassifier.Classify(GuideE2E).TechnicalDefault).Should().Be((true, true), "a business flow stays accessible in both workspaces");
+        // e2e-rules/4 (2026-12-02, fidelity audit on M2LB): a test-pack journey is a technical chain, proposed Teknisk — not manual work by default.
+        TestWorkClassifier.Classify(Journey).Category.Should().Be(TestWorkCategory.TechnicalE2E);
+        (TestWorkClassifier.Classify(Journey).ManualDefault, TestWorkClassifier.Classify(Journey).TechnicalDefault).Should().Be((false, true));
+        TestWorkClassifier.Classify(Journey).E2E.Proposed.Should().Be(TestExecutionStyle.Technical);
+        foreach (var chain in new[] { TestE, DevMessaging, IncompleteJourney })
+            TestWorkClassifier.Classify(chain).E2E.Proposed.Should().Be(TestExecutionStyle.Technical, $"{chain.CapabilityId}: an end-to-end technical chain");
         TestWorkClassifier.Classify(Journey).Subject.Should().Be(TestSubject.TechnicalE2E);
         TestWorkClassifier.Classify(GuideE2E).Subject.Should().Be(TestSubject.BusinessE2E);
         TestWorkClassifier.Classify(GuideE2E, ScenarioTestKind.Manual).Category.Should().Be(TestWorkCategory.ManualE2E, "T08 a confirmed flow chosen «Manuell»");
@@ -127,9 +133,12 @@ public sealed class TechnicalTestingSeparationTests : BunitContext
         TestWorkClassifier.Classify(Acceptance, ScenarioTestKind.Both).E2E.Status.Should().Be(E2EStatus.NotE2E, "a method choice never makes a flow E2E");
         TestWorkClassifier.Classify(TestE, ScenarioTestKind.Technical).E2E.Status.Should().Be(E2EStatus.Candidate, "never promoted to Confirmed");
         TestWorkClassifier.Classify(Journey, ScenarioTestKind.Technical).Category.Should().Be(TestWorkCategory.TechnicalE2E);
-        TestWorkClassifier.Classify(Journey, ScenarioTestKind.Both).E2E.Deviates.Should().BeFalse("same as the proposal");
+        TestWorkClassifier.Classify(Journey, ScenarioTestKind.Technical).E2E.Deviates.Should().BeFalse("same as the proposal (e2e-rules/4: a technical chain is Teknisk)");
+        TestWorkClassifier.Classify(Journey, ScenarioTestKind.Both).E2E.Deviates.Should().BeTrue("«Begge» is now a person's choice for a journey");
+        TestWorkClassifier.Classify(Journey, ScenarioTestKind.Both).Category.Should().Be(TestWorkCategory.Hybrid, "the choice decides");
+        TestWorkClassifier.Classify(GuideE2E, ScenarioTestKind.Both).E2E.Deviates.Should().BeFalse("a business flow is still proposed «Begge»");
         TestWorkClassifier.RuleVersion.Should().Be("test-work/3", "PD-3 (2026-11-30): modules without UI pages are proposed Teknisk");
-        E2ERules.RuleVersion.Should().Be("e2e-rules/3");
+        E2ERules.RuleVersion.Should().Be("e2e-rules/4");
     }
 
     [Fact]
@@ -265,7 +274,12 @@ public sealed class TechnicalTestingSeparationTests : BunitContext
     public void Manual_E2E_figures_count_only_manual_or_both_flows_and_their_manual_cases()
     {
         var manualCases = O.ForManual(new ManualTestingOverview { Cases = [.. Cases] }).Cases;
-        var f = D.ManualE2E(Inventory, manualCases).ToDictionary(x => x.Key);
+        // e2e-rules/4: without a person's choice only the business flow (the guide's) is manual E2E work; the technical chains are Teknisk.
+        Ids(D.ManualE2E(Inventory, manualCases).Single(x => x.Key == D.ManualE2EConfirmed)).Should().Equal(["guide"]);
+        Ids(D.ManualE2E(Inventory, manualCases).Single(x => x.Key == D.ManualE2ECandidate)).Should().BeEmpty();
+        // A person who chooses «Begge» (or «Manuell») for a technical chain makes it manual work: the figures then count it, with its manual cases.
+        var chosen = new Dictionary<string, ScenarioTestKind> { ["tss-jr"] = ScenarioTestKind.Both, ["tss-jr-x"] = ScenarioTestKind.Manual, ["tss-dev"] = ScenarioTestKind.Both, ["tss-teste"] = ScenarioTestKind.Both };
+        var f = D.ManualE2E(Inventory, manualCases, chosen).ToDictionary(x => x.Key);
         Ids(f[D.ManualE2EConfirmed]).Should().Equal(["guide", "jr"], "confirmed never includes unreviewed candidates");
         Ids(f[D.ManualE2ECandidate]).Should().Equal(["dev", "jr-x", "teste"]);
         f[D.ManualE2ECases].Cases.Select(c => c.CaseId).Should().BeEquivalentTo(["c-jr-manual", "c-jr"]);
