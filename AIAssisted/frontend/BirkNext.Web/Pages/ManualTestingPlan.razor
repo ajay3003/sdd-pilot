@@ -386,13 +386,13 @@
                                 @StructureToggle()
                                 @if (CanWrite && !ReadOnlyPlan)
                                 {
-                                    <a class="msb-link" href="@($"{M.PlansRoute}?structure={plan.Id}")" data-testid="mtp-edit-structure" title="Testgrupper og rekkefølge redigeres i Testplaner">Rediger struktur</a>
+                                    <a class="msb-link" href="@($"{M.PlansRoute}?structure={plan.Id}")" data-testid="mtp-edit-structure" title="Testgrupper (navn, rekkefølge, maler) redigeres i Testplaner">Testgrupper i Testplaner</a>
                                 }
                             </div>
                         }
                         else if (CanWrite && !ReadOnlyPlan && (plan.Suites.Count > 0 || PlanSuiteEditing.IsEmpty(plan)))
                         {
-                            <div class="mtp-suite-tools">@StructureToggle()<a class="msb-link" href="@($"{M.PlansRoute}?structure={plan.Id}")" data-testid="mtp-edit-structure" title="Testgrupper og rekkefølge redigeres i Testplaner">Rediger struktur</a></div>
+                            <div class="mtp-suite-tools">@StructureToggle()<a class="msb-link" href="@($"{M.PlansRoute}?structure={plan.Id}")" data-testid="mtp-edit-structure" title="Testgrupper (navn, rekkefølge, maler) redigeres i Testplaner">Testgrupper i Testplaner</a></div>
                         }
                         else if (CanWrite && !ReadOnlyPlan && rows.Count > 1)
                         {

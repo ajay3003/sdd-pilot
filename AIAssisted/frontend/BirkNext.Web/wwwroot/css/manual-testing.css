@@ -1718,7 +1718,9 @@ td .mtp-preview-og { display: block; margin-top: .15rem; }
 .msb-menu-item[data-icon]::before { content: attr(data-icon); }
 .msb-menu-sep { height: 1px; margin: .25rem .2rem; background: var(--msb-border, var(--clr-border, #d0d7de)); }
 
-.msb-plan { display: block; padding: .55rem .8rem; }
+.msb-plan { display: block; padding: .55rem .8rem; min-width: 0; }
+/* The list is a grid: its implicit «auto» column grew to the longest plan name (nowrap + ellipsis) and scrolled a 390 px page by 271 px. */
+.msb-plans { grid-template-columns: minmax(0, 1fr); }
 .msb-plan-row { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1rem; }
 .msb-plan-row .msb-plan-main { flex: 1 1 22rem; gap: .1rem; }
 .msb-plan-name strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
