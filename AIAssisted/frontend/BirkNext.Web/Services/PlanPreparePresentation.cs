@@ -373,9 +373,14 @@ public static partial class PlanPreparePresentation
 
         private static string? Blank(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 
+        /// <summary>2026-12-02 («Forkast endringer» did nothing): compared trimmed, like the steps and every other field of the form. The editor trims
+        /// what it holds, so a saved translation with surrounding whitespace (translator output often ends with a newline) differed from the form
+        /// the moment the case opened — the case was «unsaved» for ever: discard restored it and it was still unsaved, and «Lagre» stayed enabled.</summary>
         private static bool SameText(TestCaseTranslation a, TestCaseTranslation b) =>
-            (a.Title ?? "") == (b.Title ?? "") && (a.Purpose ?? "") == (b.Purpose ?? "") && (a.Preconditions ?? "") == (b.Preconditions ?? "") && (a.ExpectedResult ?? "") == (b.ExpectedResult ?? "")
+            Same(a.Title, b.Title) && Same(a.Purpose, b.Purpose) && Same(a.Preconditions, b.Preconditions) && Same(a.ExpectedResult, b.ExpectedResult)
             && SameList(a.Steps, b.Steps) && SameList(a.StepExpected, b.StepExpected);
+
+        private static bool Same(string? a, string? b) => (a ?? "").Trim() == (b ?? "").Trim();
 
         /// <summary>Step texts compared with a missing entry equal to an empty one (2026-11-26): a stored translation without step texts ([]) and the
         /// editor's empty translated steps ("", "") are the same text. Before, such a case counted as changed the moment it opened.</summary>
