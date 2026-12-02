@@ -1016,6 +1016,14 @@ public sealed partial class TestPlanSuggestionService(AppDbContext db, SystemGui
             var (texts, problem) = await Translate(ScenarioPlanning.TranslatableFields(c));
             var translation = texts is null ? null : ScenarioPlanning.FromFields(c, texts, TranslationOrigin.Machine, provider, actor, Now, target);
             if (translation is null) { failed.Add($"{c.EffectiveTitle}: {problem ?? "the translation did not match the case's fields."}"); continue; }
+            // 2026-12-02: the open questions BirkNext generated («Åpne spørsmål») go through the same translation; a failure there keeps the case's
+            // translation and says so (the questions then show in the original language).
+            if (c.Generated.OpenQuestions.Count > 0)
+            {
+                var (questions, questionProblem) = await Translate([.. c.Generated.OpenQuestions.Select(q => (string?)q)]);
+                if (questions is not null && questions.All(q => q is not null)) translation = translation with { OpenQuestions = [.. questions!] };
+                else failed.Add($"{c.EffectiveTitle} (open questions): {questionProblem ?? "not translated."}");
+            }
             updated[c.Source.ScenarioId] = c.WithTranslation(target, translation) with
             {
                 EditHistory = [.. c.EditHistory.TakeLast(99), new TestCaseEditEvent(actor, Now, [$"{name} text (machine translation, {provider})"])],
@@ -1227,6 +1235,7 @@ public sealed partial class TestPlanSuggestionService(AppDbContext db, SystemGui
             StoryTranslations = request.StoryTranslations is { } storyTexts ? StoryTexts(current, storyTexts, actor) : current.StoryTranslations,
             DesignDecisions = request.DesignDecisions is { } decisions ? DesignDecisions(current, decisions, actor) : current.DesignDecisions,
         };
+        plan = plan with { ScenarioEdits = ScenarioEdits(current, plan, request.ScenarioEdits, actor) };
         return await WriteAsync(row, FlagProject(plan), ct);
     }
 
@@ -1268,6 +1277,26 @@ public sealed partial class TestPlanSuggestionService(AppDbContext db, SystemGui
             result.AddRange(RequirementLinks(held, [.. story.Select(w => w.Link)], catalog, serverCatalog, actor).Select(l => new StoryRequirementLink(story.Key, l with { Scope = null })));
         }
         return result.Count == 0 ? null : result;
+    }
+
+    /// <summary>
+    /// 2026-12-02: the plan's scenario edits after a save (<paramref name="wanted"/> null = unchanged). Only scenarios the saved plan still holds a
+    /// generated case of are kept; each edit is normalised against the source (a field equal to the source is not an edit; nothing left = no edit);
+    /// an unchanged edit keeps who, when and the source text it was made from (so a later source change stays visible); a new one is recorded.
+    /// </summary>
+    private List<PlanScenarioEdit>? ScenarioEdits(TestPlanDraft current, TestPlanDraft next, List<PlanScenarioEdit>? wanted, string actor)
+    {
+        static bool Same(PlanScenarioEdit a, PlanScenarioEdit b) => a.Title == b.Title && a.Given == b.Given && a.When == b.When && a.Then == b.Then && a.ExpectedResult == b.ExpectedResult;
+        var list = new List<PlanScenarioEdit>();
+        foreach (var w in (wanted ?? current.ScenarioEdits ?? []).Where(e => !string.IsNullOrWhiteSpace(e.ScenarioKey)).DistinctBy(e => e.ScenarioKey).Take(ScenarioPlanning.MaxScenarioEdits))
+        {
+            if (ScenarioPlanning.SourceScenario(next, w.ScenarioKey) is not { } source) continue; // the scenario left the plan
+            var held = current.ScenarioEdits?.FirstOrDefault(e => e.ScenarioKey == w.ScenarioKey);
+            if (wanted is null || held is not null && Same(held, w)) { list.Add(held ?? w); continue; }
+            var text = new ScenarioText(w.Title ?? source.Title, w.Given ?? source.Given, w.When ?? source.When, w.Then ?? source.Then, w.ExpectedResult ?? source.ExpectedResult);
+            if (ScenarioPlanning.ScenarioEdit(source, text, w.ScenarioKey) is { } edit) list.Add(edit with { By = actor, At = Now });
+        }
+        return list.Count == 0 && current.ScenarioEdits is null ? null : list;
     }
 
     public const int MaxDesignDecisions = 2000;

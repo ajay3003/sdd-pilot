@@ -363,11 +363,12 @@
                             @if (PlanSuiteEditing.ShowTree(plan))
                             {
                                 @SuiteTree(plan, rows, null, 0)
-                                @foreach (var loose in rows.Where(r => plan.Suites.All(x => x.Id != r.Cases.FirstOrDefault()?.SuiteId))) { @RowItem(loose) }
+                                var looseRows = rows.Where(r => plan.Suites.All(x => x.Id != r.Cases.FirstOrDefault()?.SuiteId)).ToList();
+                                @foreach (var loose in looseRows) { @RowItem(loose, looseRows) }
                             }
                             else
                             {
-                                @foreach (var row in rows) { @RowItem(row) }
+                                @foreach (var row in rows) { @RowItem(row, rows) }
                             }
                         </ul>
                     </nav>
@@ -646,7 +647,8 @@
                                 </section>
                             }
                             @* The scenario the selected case comes from: its acceptance criterion number, never "US1 — …" (the card above names the story). *@
-                            <h3 class="mtp-scenario-heading" data-testid="mtp-scenario-heading">@P.ScenarioHeading(current, _lang)</h3>
+                            <h3 class="mtp-scenario-heading" data-testid="mtp-scenario-heading">@ScenarioHeadingInPlan(current)</h3>
+                            @ScenarioInPlan(current)
                             @* «Hva er allerede kontrollert?» (2026-11-25): the scenario's source tests as Finn og forstå reviews them; read-only here, never a result. *@
                             @if (ScenarioCandidateOf(current) is { } scenarioCandidate)
                             {
@@ -1199,7 +1201,16 @@
                                 }
                                 @if (current.Generated.OpenQuestions.Count > 0)
                                 {
-                                    <div class="mtp-ctx" data-testid="mtp-ctx-questions"><span class="mtp-ctx-label">Åpne spørsmål</span><ul>@foreach (var q in current.Generated.OpenQuestions) { <li>@q</li> }</ul></div>
+                                    @* 2026-12-02: the open questions are translated with the case (the same translation); the Norwegian view shows them translated,
+                                       «Sammenlign» both, «Original» the generated wording. Without a translation of them, the original is shown. *@
+                                    var nbQuestions = _lang != EditorLanguage.Original && current.Translation(ScenarioPlanning.Norwegian)?.OpenQuestions is { Count: > 0 } tq
+                                        && tq.Count == current.Generated.OpenQuestions.Count ? tq : null;
+                                    <div class="mtp-ctx" data-testid="mtp-ctx-questions" data-lang="@(nbQuestions is null ? "original" : "nb")"><span class="mtp-ctx-label">Åpne spørsmål</span><ul>@foreach (var q in nbQuestions ?? current.Generated.OpenQuestions) { <li>@q</li> }</ul>
+                                        @if (nbQuestions is not null && _lang == EditorLanguage.Compare)
+                                        {
+                                            <span class="mtp-ctx-label mt-muted">Original</span><ul class="mt-muted" data-testid="mtp-ctx-questions-original">@foreach (var q in current.Generated.OpenQuestions) { <li>@q</li> }</ul>
+                                        }
+                                    </div>
                                 }
                                 @if (current.Generated.Evidence.Count > 0)
                                 {
@@ -1622,10 +1633,14 @@
 
     private void Discard() { if (Selected is { } c) { _form = P.CaseForm.From(c); _formBase = c; } _notice = null; }
     // ── One scenario row of the left list (shared by the flat list and the suite tree, 2026-11-26) ──
-    private RenderFragment RowItem(P.ScenarioRow row) => __builder =>
+    private RenderFragment RowItem(P.ScenarioRow row, IReadOnlyList<P.ScenarioRow> siblings) => __builder =>
     {
                         var holdsSelected = row.Cases.Any(x => P.IdOf(x) == _selectedId);
                         var collapsible = row.Cases.Count >= 3;
+                        // 2026-12-02: ↑/↓ and «Fjern» in the plan (this plan only); the title the plan shows (its own scenario edit, else the source's).
+                        var editable = CanWrite && !ReadOnlyPlan && row.Key.Length > 0;
+                        var position = siblings.ToList().FindIndex(x => x.Key == row.Key);
+                        var localTitle = _plan is { } shownPlan && row.Key.Length > 0 ? ScenarioPlanning.ScenarioEditOf(shownPlan, row.Key)?.Title : null;
                         <li class="mtp-scenario @(holdsSelected ? "has-selected" : null)" data-testid="mtp-scenario" data-key="@row.Key" data-cases="@row.Cases.Count">
                             <div class="mtp-scenario-head">
                                 @if (row.StoryId is { } sid) { <span class="mtp-story" title="@row.StoryTitle" data-testid="mtp-row-story">@sid</span> }
@@ -1633,8 +1648,24 @@
                                    Static text: «Vis scenarioet i Finn og forstå» in the detail opens the scenario. *@
                                 @if (row.Ac is { } ac) { <span class="mtp-ac" title="@($"Akseptansescenario {ac}{(row.StoryId is { } acStory ? $" i {acStory}" : "")}")" data-testid="mtp-row-ac">@ac</span> }
                                 else if (row.AcAmbiguous) { <span class="mtp-ac is-unclear" title="Testtilfellene her viser til flere akseptansescenarioer, så ingen er valgt. Åpne et testtilfelle for å se hvilket det gjelder." data-testid="mtp-row-ac" data-state="ambiguous">Flere AC</span> }
-                                <span class="mtp-scenario-title" title="@row.Title">@row.Title</span>
+                                <span class="mtp-scenario-title" title="@(localTitle ?? row.Title)" data-testid="mtp-scenario-title">@(localTitle ?? row.Title)</span>
+                                @if (localTitle is not null || (_plan is { } ep && row.Key.Length > 0 && ScenarioPlanning.ScenarioEditOf(ep, row.Key) is not null))
+                                {
+                                    <span class="msb-status msb-tone-info" title="Scenarioteksten er endret i denne testplanen (kilden og andre planer er uendret)." data-testid="mtp-row-edited">Endret i planen</span>
+                                }
+                                @if (editable)
+                                {
+                                    <span class="mtp-row-tools" data-testid="mtp-row-tools">
+                                        <button type="button" class="mtp-icon" disabled="@(_busy || Dirty || position <= 0)" @onclick="() => MoveScenarioAsync(row.Key, siblings, position - 1)"
+                                                aria-label="@($"Flytt scenarioet {row.Title} opp")" title="Flytt opp" data-testid="mtp-scenario-up">↑</button>
+                                        <button type="button" class="mtp-icon" disabled="@(_busy || Dirty || position < 0 || position >= siblings.Count - 1)" @onclick="() => MoveScenarioAsync(row.Key, siblings, position + 1)"
+                                                aria-label="@($"Flytt scenarioet {row.Title} ned")" title="Flytt ned" data-testid="mtp-scenario-down">↓</button>
+                                        <button type="button" class="mtp-icon" disabled="@(_busy || Dirty)" @onclick="() => AskRemoveScenario(row.Key)"
+                                                aria-label="@($"Fjern scenarioet {row.Title} fra denne testplanen")" title="Fjern fra denne testplanen" data-testid="mtp-scenario-remove">✕</button>
+                                    </span>
+                                }
                             </div>
+                            @if (_removeKey == row.Key && _plan is { } rp) { @RemoveScenarioPanel(rp, row) }
                             @* Scenario-first (2026-11-25): the scenario title once; a case whose title is the scenario's is shown by its type and status only.
                                Distinct case titles are always kept; three or more cases fold under a count and open when one of them is selected. *@
                             <details class="mtp-case-group" open="@(!collapsible || holdsSelected)" data-testid="mtp-case-group">
@@ -1645,7 +1676,8 @@
                                     var id = P.IdOf(c);
                                     var source = P.SourceLabel(c);
                                     var sameTitle = P.SameAsScenario(c.EffectiveTitle, row.Title);
-                                    <li>
+                                    var casePosition = row.Cases.IndexOf(c);
+                                    <li class="@(editable && row.Cases.Count > 1 ? "mtp-case-movable" : null)">
                                         <button type="button" class="mtp-case @(id == _selectedId ? "is-selected" : null) @(sameTitle ? "is-same-title" : null)" aria-current="@(id == _selectedId ? "true" : null)"
                                                 aria-label="@(sameTitle ? c.EffectiveTitle : null)" @onclick="() => SelectAsync(id)" data-testid="mtp-case" data-case="@id">
                                             @if (sameTitle) { <span class="mtp-case-title is-same" data-testid="mtp-case-same">@(Dirty && id == _selectedId ? "● " : "")Testtilfellet</span> }
@@ -1655,6 +1687,15 @@
                                             @if (c.HasUnresolvedConflict) { <span class="msb-status msb-tone-bad" data-testid="mtp-case-conflict">Kildekonflikt</span> }
                                             else if (source is not null) { <span class="msb-status msb-tone-warn" data-testid="mtp-case-source">@source</span> }
                                         </button>
+                                        @if (editable && row.Cases.Count > 1)
+                                        {
+                                            <span class="mtp-case-tools">
+                                                <button type="button" class="mtp-icon" disabled="@(_busy || Dirty || casePosition <= 0)" @onclick="() => MoveCaseInScenarioAsync(row.Cases, casePosition, -1)"
+                                                        aria-label="@($"Flytt testtilfellet {c.EffectiveTitle} opp")" title="Flytt opp" data-testid="mtp-case-up">↑</button>
+                                                <button type="button" class="mtp-icon" disabled="@(_busy || Dirty || casePosition >= row.Cases.Count - 1)" @onclick="() => MoveCaseInScenarioAsync(row.Cases, casePosition, 1)"
+                                                        aria-label="@($"Flytt testtilfellet {c.EffectiveTitle} ned")" title="Flytt ned" data-testid="mtp-case-down">↓</button>
+                                            </span>
+                                        }
                                     </li>
                                 }
                             </ul>
@@ -1854,7 +1895,7 @@
                 @if (open)
                 {
                     <ul class="mtp-scenarios is-nested">
-                        @foreach (var row in mine) { @RowItem(row) }
+                        @foreach (var row in mine) { @RowItem(row, mine) }
                         @SuiteTree(plan, rows, id, depth + 1)
                         @if (count == 0 && mine.Count == 0) { <li class="mt-muted msb-small mtp-suite-empty" data-testid="mtp-suite-empty">0 testtilfeller</li> }
                         @if (CanWrite && !ReadOnlyPlan) { <li class="mtp-suite-add"><button type="button" class="msb-link" disabled="@_busy" @onclick="() => OpenNewCaseInSuiteAsync(suite)" data-testid="mtp-suite-new-case">+ Nytt testtilfelle</button></li> }
@@ -1985,6 +2026,8 @@
     private async Task ScenariosAddedAsync(TestPlanDraft plan)
     {
         _plan = plan;
+        // 2026-12-02: the added scenarios' cases get the same automatic Norwegian translation as a plan that is opened (only what is missing).
+        StartAutoTranslation();
         await InvokeAsync(StateHasChanged);
     }
 
@@ -2002,6 +2045,7 @@
             _plan = draft;
             Open(draft.Cases.Select(P.IdOf).FirstOrDefault(id => !before.Contains(id)) ?? _selectedId);
             _notice = $"«{v.Title}» er lagt til som nytt testtilfelle (utkast). Gå gjennom og lagre.";
+            StartAutoTranslation(); // 2026-12-02: generated from the source like the plan's other cases — translated the same way
         }
         finally { _busy = false; }
     }
@@ -2038,6 +2082,219 @@
     private NewCaseForm? _newCase;
     /// <summary>Execution in BirkNext switched on (System settings; off by default) and the plan's recorded runs (read once per plan).</summary>
     private bool _executionEnabled;
+    // ── Editing the plan's scenarios (2026-12-02): plan-local wording, ↑/↓, remove or exclude — this plan only ───────────────────────────────
+    // The scenario's text in THIS plan may be reworded (ScenarioPlanning.ScenarioEdit); the specification, Finn og forstå, Testoversikt and other
+    // plans keep the source's text. Order and membership are saved through the ordinary plan save (the server keeps the order it is sent and
+    // removes what is left out); a scenario with reviewed, run or Azure DevOps-transferred cases is excluded with a reason instead (history kept).
+
+    private sealed class ScenarioForm
+    {
+        public string Key { get; init; } = "";
+        public string Title { get; set; } = "";
+        public string? Given { get; set; }
+        public string? When { get; set; }
+        public string? Then { get; set; }
+        public string? Expected { get; set; }
+    }
+
+    private ScenarioForm? _scenarioForm;
+    private string? _scenarioError;
+    private string? _removeKey;
+    private string _removeWhy = "";
+
+    /// <summary>The scenario heading as this plan shows it: its own reworded title when it has one.</summary>
+    private string ScenarioHeadingInPlan(TestCaseDraft c)
+    {
+        if (_plan is not { } plan || c.ParentScenario is not { Length: > 0 } key || ScenarioPlanning.ScenarioEditOf(plan, key)?.Title is not { } title)
+            return P.ScenarioHeading(c, _lang);
+        return c.Generated.Story is not null && c.Generated.NumberInStory is { } n ? $"{ScenarioWorkspacePresentation.AcLabel(n)} — {title}" : title;
+    }
+
+    private RenderFragment ScenarioInPlan(TestCaseDraft current) => __builder =>
+    {
+        if (_plan is not { } plan || current.ParentScenario is not { Length: > 0 } key || ScenarioPlanning.SourceScenario(plan, key) is not { } source) return;
+        var edit = ScenarioPlanning.ScenarioEditOf(plan, key);
+        var shown = ScenarioPlanning.EffectiveScenario(plan, key)!;
+        var canEdit = CanWrite && !ReadOnlyPlan;
+        <section class="mtp-scenario-local" data-testid="mtp-scenario-local" data-edited="@(edit is null ? "false" : "true")">
+            @if (_scenarioForm is { } f && f.Key == key)
+            {
+                <div class="mtp-scenario-form" data-testid="mtp-scenario-form">
+                    <p class="mt-muted msb-small">Endringen gjelder bare denne testplanen. Spesifikasjonen, Finn og forstå og andre testplaner beholder kildens tekst. Testtilfellene redigeres hver for seg.</p>
+                    <label class="mtp-field"><span>Scenario</span><input class="mtp-lcell" value="@f.Title" @oninput="e => f.Title = e.Value?.ToString() ?? string.Empty" maxlength="@ScenarioPlanning.MaxScenarioTitle" data-testid="mtp-scenario-form-title" /></label>
+                    <label class="mtp-field"><span>Gitt</span><textarea class="mtp-lcell" rows="2" @oninput="e => f.Given = e.Value?.ToString()" data-testid="mtp-scenario-form-given">@f.Given</textarea></label>
+                    <label class="mtp-field"><span>Når</span><textarea class="mtp-lcell" rows="2" @oninput="e => f.When = e.Value?.ToString()" data-testid="mtp-scenario-form-when">@f.When</textarea></label>
+                    <label class="mtp-field"><span>Så</span><textarea class="mtp-lcell" rows="2" @oninput="e => f.Then = e.Value?.ToString()" data-testid="mtp-scenario-form-then">@f.Then</textarea></label>
+                    <label class="mtp-field"><span>Forventet resultat</span><textarea class="mtp-lcell" rows="2" @oninput="e => f.Expected = e.Value?.ToString()" data-testid="mtp-scenario-form-expected">@f.Expected</textarea></label>
+                    @if (_scenarioError is { } why) { <p class="mt-alert" role="alert" data-testid="mtp-scenario-error">@why</p> }
+                    <div class="mtp-actions">
+                        <button type="button" class="btn btn-primary btn-sm" disabled="@(_busy || string.IsNullOrWhiteSpace(f.Title))" @onclick="SaveScenarioAsync" data-testid="mtp-scenario-save">Lagre i denne planen</button>
+                        <button type="button" class="btn btn-link btn-sm" disabled="@_busy" @onclick="() => { _scenarioForm = null; _scenarioError = null; }" data-testid="mtp-scenario-cancel">Avbryt</button>
+                    </div>
+                </div>
+            }
+            else
+            {
+                @if (edit is not null)
+                {
+                    <p class="msb-small"><span class="msb-status msb-tone-info" data-testid="mtp-scenario-edited">Endret i denne planen</span>
+                        <span class="mt-muted">av @edit.By · @edit.At.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</span></p>
+                    @if (ScenarioPlanning.ScenarioSourceChangedSinceEdit(plan, key))
+                    {
+                        <p class="mt-alert msb-small" role="status" data-testid="mtp-scenario-source-changed">Kilden er endret etter den lokale endringen. Sammenlign med kildens tekst og velg: behold planens tekst (rediger og lagre) eller «Tilbakestill til kilden».</p>
+                    }
+                    <dl class="mtp-scenario-text" data-testid="mtp-scenario-text">
+                        @if (shown.Given is { } g) { <dt>Gitt</dt><dd>@g</dd> }
+                        @if (shown.When is { } w) { <dt>Når</dt><dd>@w</dd> }
+                        @if (shown.Then is { } t) { <dt>Så</dt><dd>@t</dd> }
+                        @if (shown.ExpectedResult is { } x) { <dt>Forventet resultat</dt><dd>@x</dd> }
+                    </dl>
+                    <details class="mtp-ctx-more" data-testid="mtp-scenario-compare"><summary>Kilden sier</summary>
+                        <dl class="mtp-scenario-text">
+                            <dt>Scenario</dt><dd>@source.Title</dd>
+                            @if (source.Given is { } sg) { <dt>Gitt</dt><dd>@sg</dd> }
+                            @if (source.When is { } sw) { <dt>Når</dt><dd>@sw</dd> }
+                            @if (source.Then is { } st) { <dt>Så</dt><dd>@st</dd> }
+                            @if (source.ExpectedResult is { } sx) { <dt>Forventet resultat</dt><dd>@sx</dd> }
+                        </dl>
+                    </details>
+                }
+                @if (canEdit)
+                {
+                    <div class="mtp-actions">
+                        <button type="button" class="msb-link msb-small" disabled="@(_busy || Dirty)" title="@(Dirty ? "Lagre eller forkast endringene i testtilfellet først." : null)"
+                                @onclick="() => OpenScenarioForm(key, shown)" data-testid="mtp-scenario-edit">Rediger scenario i denne planen</button>
+                        @if (edit is not null)
+                        {
+                            <button type="button" class="msb-link msb-small" disabled="@(_busy || Dirty)" @onclick="() => ResetScenarioAsync(key)" data-testid="mtp-scenario-reset">Tilbakestill til kilden</button>
+                        }
+                    </div>
+                }
+            }
+        </section>
+    };
+
+    private void OpenScenarioForm(string key, ScenarioText shown)
+    {
+        _scenarioError = null;
+        _scenarioForm = new ScenarioForm { Key = key, Title = shown.Title, Given = shown.Given, When = shown.When, Then = shown.Then, Expected = shown.ExpectedResult };
+    }
+
+    private async Task SaveScenarioAsync()
+    {
+        if (_scenarioForm is not { } f || _plan is not { } plan || ScenarioPlanning.SourceScenario(plan, f.Key) is not { } source) return;
+        var edit = ScenarioPlanning.ScenarioEdit(source, new ScenarioText(f.Title, f.Given, f.When, f.Then, f.Expected), f.Key);
+        if (await SaveScenarioEditsAsync(ScenarioPlanning.WithScenarioEdit(plan, f.Key, edit),
+                edit is null ? "Ingen endring mot kilden: scenarioet viser kildens tekst." : "Scenarioet er endret i denne testplanen (kilden og andre planer er uendret)."))
+            _scenarioForm = null;
+    }
+
+    private Task ResetScenarioAsync(string key) =>
+        _plan is { } plan ? SaveScenarioEditsAsync(ScenarioPlanning.WithScenarioEdit(plan, key, null), "Scenarioet viser kildens tekst igjen.") : Task.CompletedTask;
+
+    /// <summary>Saves the plan's scenario edits as one revision (the cases as stored). Refused while the case form has unsaved edits.</summary>
+    private async Task<bool> SaveScenarioEditsAsync(List<PlanScenarioEdit> edits, string notice)
+    {
+        if (_plan is null || Api is not { } api) return false;
+        if (Dirty) { _scenarioError = "Lagre eller forkast endringene i testtilfellet først."; return false; }
+        _busy = true; _scenarioError = null;
+        try
+        {
+            var (draft, error) = await api.SaveAsync(_plan.Id, TestPlanSuggestionsPresentation.ToSaveRequest(_plan) with { ScenarioEdits = edits });
+            if (draft is null) { _scenarioError = P.Friendly(error, "Scenarioet kunne ikke lagres."); return false; }
+            _plan = draft;
+            if (_selectedId is { } keep) Open(keep);
+            _notice = notice;
+            return true;
+        }
+        finally { _busy = false; }
+    }
+
+    private Task MoveScenarioAsync(string key, IReadOnlyList<P.ScenarioRow> siblings, int toIndex) =>
+        _plan is null ? Task.CompletedTask
+            : ApplySuiteAsync(new PlanSuiteEditing.Edit(PlanOrdering.MoveScenario(_plan, key, [.. siblings.Select(x => x.Key)], toIndex), null), "Scenarioet er flyttet.");
+
+    /// <summary>Moves a case one place among the cases the row shows (past a hidden technical case, never only onto it).</summary>
+    private Task MoveCaseInScenarioAsync(IReadOnlyList<TestCaseDraft> shown, int position, int direction)
+    {
+        if (_plan is not { } plan || position + direction < 0 || position + direction >= shown.Count) return Task.CompletedTask;
+        var moving = shown[position];
+        var scenario = moving.ParentScenario ?? "";
+        var all = plan.Cases.Where(c => (c.ParentScenario ?? "") == scenario).ToList();
+        var target = all.FindIndex(c => c.Source.ScenarioId == shown[position + direction].Source.ScenarioId);
+        return target < 0 ? Task.CompletedTask
+            : ApplySuiteAsync(new PlanSuiteEditing.Edit(PlanOrdering.MoveCase(plan, moving.Source.ScenarioId, target), null), "Testtilfellet er flyttet.");
+    }
+
+    private void AskRemoveScenario(string key) { _removeKey = _removeKey == key ? null : key; _removeWhy = ""; _scenarioError = null; }
+
+    /// <summary>Whether the scenario can simply be removed from this plan; otherwise why not and whether it can be excluded with a reason instead.</summary>
+    private (bool Remove, bool Exclude, string Why) RemovalOf(TestPlanDraft plan, string key)
+    {
+        var cases = plan.Cases.Where(c => (c.ParentScenario ?? "") == key && c.Review != TestCaseReviewState.Superseded).ToList();
+        if (cases.Count == 0) return (false, false, "Scenarioet har ingen testtilfeller i denne planen.");
+        if (cases.Count == plan.Cases.Count(c => c.Review != TestCaseReviewState.Superseded))
+            return (false, false, "En testplan beholder minst ett testtilfelle. Legg til et annet scenario først, eller arkiver testplanen.");
+        var ids = cases.Select(c => c.Source.ScenarioId).ToHashSet(StringComparer.Ordinal);
+        if (_planRuns.Any(r => ids.Contains(r.CaseId)))
+            return (false, true, "Et testtilfelle i scenarioet er kjørt. Utelat scenarioet med en begrunnelse i stedet; kjøringene og historikken beholdes.");
+        if (cases.Any(c => !string.IsNullOrWhiteSpace(c.VerifiedAzureDevOpsTestCaseId)))
+            return (false, true, "Et testtilfelle i scenarioet er overført til Azure DevOps. Utelat scenarioet med en begrunnelse i stedet.");
+        if (cases.Any(c => c.ReviewHistory.Count > 0 || c.Review is TestCaseReviewState.Accepted or TestCaseReviewState.NeedsClarification or TestCaseReviewState.Excluded))
+            return (false, true, "Et testtilfelle i scenarioet er gjennomgått. Utelat scenarioet med en begrunnelse i stedet; historikken beholdes.");
+        return (true, false, $"Fjern scenarioet og {cases.Count} testtilfelle{(cases.Count == 1 ? "" : "r")} fra denne testplanen? Scenarioet blir værende i prosjektet og i andre planer, og kan legges til igjen.");
+    }
+
+    private RenderFragment RemoveScenarioPanel(TestPlanDraft plan, P.ScenarioRow row) => __builder =>
+    {
+        var (remove, exclude, why) = RemovalOf(plan, row.Key);
+        <div class="msb-callout @(remove ? "is-warn" : null) mtp-remove-scenario" role="alertdialog" aria-label="@($"Fjern {row.Title}")" data-testid="mtp-remove-scenario"
+             data-mode="@(remove ? "remove" : exclude ? "exclude" : "blocked")">
+            <p class="msb-small" data-testid="mtp-remove-scenario-why">@why</p>
+            @if (exclude)
+            {
+                <label class="mtp-field"><span>Begrunnelse</span><input class="mtp-lcell" value="@_removeWhy" @oninput="e => _removeWhy = e.Value?.ToString() ?? string.Empty" data-testid="mtp-remove-scenario-reason" /></label>
+            }
+            @if (_scenarioError is { } error) { <p class="mt-alert" role="alert" data-testid="mtp-remove-scenario-error">@error</p> }
+            <div class="mtp-actions">
+                @if (remove) { <button type="button" class="btn btn-outline-danger btn-sm" disabled="@_busy" @onclick="() => RemoveScenarioAsync(row.Key)" data-testid="mtp-remove-scenario-yes">Fjern fra planen</button> }
+                @if (exclude) { <button type="button" class="btn btn-secondary btn-sm" disabled="@(_busy || string.IsNullOrWhiteSpace(_removeWhy))" @onclick="() => ExcludeScenarioAsync(row.Key)" data-testid="mtp-remove-scenario-exclude">Utelat scenarioet</button> }
+                <button type="button" class="btn btn-link btn-sm" disabled="@_busy" @onclick="() => _removeKey = null" data-testid="mtp-remove-scenario-cancel">Avbryt</button>
+            </div>
+        </div>
+    };
+
+    private async Task RemoveScenarioAsync(string key)
+    {
+        if (_plan is not { } plan || !RemovalOf(plan, key).Remove) return;
+        var leaving = plan.Cases.Where(c => (c.ParentScenario ?? "") == key).Select(P.IdOf).ToHashSet(StringComparer.Ordinal);
+        var next = plan with { Cases = [.. plan.Cases.Where(c => (c.ParentScenario ?? "") != key)] };
+        if (_selectedId is { } selected && leaving.Contains(selected)) { _selectedId = null; _form = null; _formBase = null; }
+        if (await ApplySuiteAsync(new PlanSuiteEditing.Edit(next, null), "Scenarioet er fjernet fra denne testplanen (det finnes fortsatt i prosjektet).")) _removeKey = null;
+        else _scenarioError = _suiteError;
+    }
+
+    /// <summary>Excludes every case of the scenario with the same reason (each a review action with history), one after another.</summary>
+    private async Task ExcludeScenarioAsync(string key)
+    {
+        if (_plan is null || Api is not { } api || string.IsNullOrWhiteSpace(_removeWhy)) return;
+        _busy = true; _scenarioError = null;
+        try
+        {
+            var why = _removeWhy.Trim();
+            foreach (var id in _plan.Cases.Where(c => (c.ParentScenario ?? "") == key && c.Review is not (TestCaseReviewState.Excluded or TestCaseReviewState.Superseded)).Select(P.IdOf).ToList())
+            {
+                var (draft, error) = await api.ReviewAsync(_plan.Id, new ReviewTestCaseRequest(_plan.Revision, id, TestCaseReviewState.Excluded, why));
+                if (draft is null) { _scenarioError = P.Friendly(error, "Scenarioet kunne ikke utelates."); return; }
+                _plan = draft;
+            }
+            _removeKey = null;
+            if (_selectedId is { } keep) Open(keep);
+            _notice = "Scenarioet er utelatt fra denne testplanen med begrunnelse (historikken er beholdt).";
+        }
+        finally { _busy = false; }
+    }
+
     private List<ManualRunSummary> _planRuns = [];
     /// <summary>The case whose «Kildegrunnlag» is open (null = collapsed); any other case shows it collapsed.</summary>
     private string? _contextOpenFor;

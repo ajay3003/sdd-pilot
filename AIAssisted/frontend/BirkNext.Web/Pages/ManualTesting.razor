@@ -416,11 +416,13 @@
                 @* 2026-12-01: «Bare ende-til-ende-flyter» in one click — every end-to-end flow of the project (the same as «Ende-til-ende» on Testoversikt),
                    source-confirmed and candidates, those already in an active plan left out. Created as a draft; nothing is approved or run. *@
                 <button type="button" class="btn btn-outline-primary" disabled="@(!CanWrite || _creating)" title="@(CanWrite ? "Lager en testplan med alle ende-til-ende-flytene i prosjektet (kildebekreftede og kandidater) som ikke allerede er i en aktiv testplan." : "Du har ikke tilgang til å opprette testplaner.")"
-                        @onclick="CreateE2EPlanAsync" data-testid="mt-e2e-plan">@(_e2eRunning ? "Lager E2E-testplan …" : "Lag E2E-testplan")</button>
+                        @onclick="() => OpenE2EAsync(SuggestedE2EMethod.Manual)" aria-expanded="@(_e2ePanel ? "true" : "false")" data-testid="mt-e2e-plan">@E2EPlanLabel</button>
                 <button type="button" class="btn btn-outline-primary" disabled="@(Active.Count == 0)" title="@(Active.Count == 0 ? "Det finnes ingen aktiv testplan å overføre." : null)"
                         @onclick="() => OpenTransfer(Active[0].Id)" data-testid="mt-transfer">Overfør testplan</button>
                 @if (!CanWrite) { <span class="mt-muted msb-small" data-testid="mt-new-plan-why">Du har ikke tilgang til å opprette testplaner.</span> }
             </div>
+            @if (CanWrite && E2EReachText is { } planReach) { <p class="mt-muted msb-small mt-e2e-reach" data-testid="mt-e2e-reach">@planReach</p> }
+            @if (_e2ePanel) { @E2EPanel() }
             @* 2026-12-01: one set of test plans for the project, shared with Technical Testing — said here too (before only on the technical page). *@
             <p class="mt-muted msb-small mt-plans-shared" data-testid="mt-plans-shared">Testplanene er felles for manuell og teknisk testing, og de finnes bare her: én plan kan ha
                 både manuelle og tekniske testtilfeller (testtypen velges per testtilfelle). Resultater for tekniske testtilfeller registreres i Testgjennomføring, som for de manuelle.</p>
@@ -933,7 +935,7 @@
     private static readonly Dictionary<string, string> CoreNames = new(StringComparer.Ordinal)
     {
         ["metric.scenarios"] = "Scenarioforslag", ["metric.testCases"] = "Testtilfeller", ["metric.approved"] = "Godkjente", ["metric.ready"] = "Klar til testing",
-        ["metric.e2e"] = "Ende-til-ende",
+        ["metric.e2e"] = "Manuelle E2E-tester",
     };
 
     private string KpiName(string id) => CoreNames.TryGetValue(id, out var n) ? n
@@ -1185,6 +1187,37 @@
         }
     };
 
+    /// <summary>«Lag E2E-testplan for hele prosjektet» (2026-12-02): the method choice with each choice's exact count, before anything is created.</summary>
+    private RenderFragment E2EPanel() => __builder =>
+    {
+        <section class="mt-card mt-e2e-panel" data-testid="mt-e2e-panel" data-method="@_e2eMethod" aria-labelledby="mt-e2e-h">
+            <h3 id="mt-e2e-h" class="mt-h">E2E-testplan for hele prosjektet</h3>
+            <p class="mt-muted msb-small">Alle moduler. Kildebekreftede flyter og kandidater. Planen lages som utkast: ingenting godkjennes eller kjøres.</p>
+            <fieldset class="mt-e2e-methods" data-testid="mt-e2e-methods" disabled="@_creating">
+                <legend class="mtp-field"><span>Testmetode</span></legend>
+                @foreach (var m in E2EMethodOrder)
+                {
+                    var count = E2ECount(m);
+                    <label class="mt-e2e-method@(_e2eMethod == m ? " is-chosen" : "")" data-testid="mt-e2e-method" data-method="@m">
+                        <input type="radio" name="mt-e2e-method" checked="@(_e2eMethod == m)" @onchange="() => ChooseE2EMethodAsync(m)" data-testid="mt-e2e-method-input" />
+                        <span class="mt-e2e-method-text"><strong>@E2EMethodLabel(m)</strong> <span class="mt-muted msb-small">@E2EMethodExplain(m)</span></span>
+                        <span class="mt-e2e-count" data-testid="mt-e2e-count" data-method="@m" data-included="@count?.Included">@E2ECountText(count)</span>
+                    </label>
+                }
+            </fieldset>
+            <label class="adx-check"><input type="checkbox" checked="@_e2eSkipPlanned" disabled="@_creating" @onchange="e => SkipPlannedE2EAsync(e.Value is true)" data-testid="mt-e2e-skip-planned" />
+                <span>Utelat scenarioer som allerede er i en annen aktiv testplan <span class="mt-muted msb-small">(ellers tas de med og merkes; et scenario kan være i flere planer)</span></span></label>
+            @if (_e2ePreviewError is { } previewError) { <p class="mt-alert" role="alert" data-testid="mt-e2e-preview-error">@previewError</p> }
+            <div class="mt-e2e-panel-actions">
+                @{ var chosen = _e2ePreview?.Included.Count ?? 0; }
+                <button type="button" class="btn btn-primary" disabled="@(!E2ECanCreate)" @onclick="CreateE2EPlanAsync" data-testid="mt-e2e-create">
+                    @(_e2eRunning ? "Lager E2E-testplan …" : _e2eLoading ? "Teller …" : $"Opprett E2E-testplan ({E2EMethodLabel(_e2eMethod)}, {chosen} scenario{(chosen == 1 ? "" : "er")})")</button>
+                <button type="button" class="btn btn-link" disabled="@_creating" @onclick="CloseE2E" data-testid="mt-e2e-cancel">Avbryt</button>
+                @if (!_e2eLoading && _e2ePreview is { Included.Count: 0 }) { <span class="mt-muted msb-small" data-testid="mt-e2e-none">Valget tar ingen scenarioer: ingenting å opprette.</span> }
+            </div>
+        </section>
+    };
+
     /// <summary>
     /// «Ende-til-ende» (2026-12-01): the logical end-to-end flows FOUND in the source (several systems, a starting point and an observable outcome) —
     /// confirmed by the source or candidates — and whether their scenarios have test cases. One card instead of the stated-test-level tile (0 on
@@ -1197,7 +1230,7 @@
         var flows = F(TechnicalTestingDashboard.ManualE2EFlows);
         var cases = F(TechnicalTestingDashboard.ManualE2ECases);
         <div class="mto-kpi is-core mto-kpi-e2e" data-testid="mto-kpi" data-widget="metric.e2e">
-            <span class="mto-kpi-k"><span class="mto-kpi-icon is-scenarios" aria-hidden="true"></span>Ende-til-ende</span>
+            <span class="mto-kpi-k"><span class="mto-kpi-icon is-scenarios" aria-hidden="true"></span>Manuelle E2E-tester</span>
             @if (e2e is null)
             {
                 <span class="mto-kpi-v">—</span>
@@ -1228,7 +1261,8 @@
                             @if (CanWrite)
                             {
                                 <button type="button" class="mto-e2e-cta" disabled="@_creating" @onclick="CreateE2EFromOverviewAsync" data-testid="mto-e2e-cta"
-                                        title="Lager en testplan med alle ende-til-ende-flytene som ikke allerede er i en aktiv testplan (Testplaner).">Lag E2E-testplan</button>
+                                        title="Lager en testplan med alle ende-til-ende-flytene i prosjektet, uansett valgt modul, som ikke allerede er i en aktiv testplan (Testplaner).">@E2EPlanLabel</button>
+                                @if (E2ETileReachText is { } tileReach) { <span class="mto-kpi-e mto-e2e-reach" data-testid="mto-e2e-reach">@tileReach</span> }
                             }
                         }
                         @if (cases is { Value: > 0 })
@@ -1580,6 +1614,9 @@
         await LoadAsync();
         if (CreateQuery == "1" && CanWrite) StartNew();
         else if (CreateQuery == "suggested" && CanWrite) StartSuggested();
+        // 2026-12-02: «Lag E2E-testplan» from Technical Testing opens the same choice with Teknisk E2E chosen (?create=e2e-technical).
+        else if (CreateQuery == "e2e-technical" && CanWrite) await OpenE2EAsync(SuggestedE2EMethod.Technical);
+        else if (CreateQuery == "e2e" && CanWrite) await OpenE2EAsync(SuggestedE2EMethod.Manual);
         if (Guid.TryParse(TransferQuery, out var transferId)) await LoadTransferAsync(transferId);
     }
 
@@ -1611,6 +1648,8 @@
                 _ws = await new ManualTestingWorkspace(ServiceProvider).LoadAsync();
                 _wsFull = true;
             }
+            // Not awaited: the line under «Lag E2E-testplan for hele prosjektet» appears when read and never holds the page (it re-renders itself).
+            _ = ReadE2ECountsAsync();
             _executionEnabled = await execution;
             await overview;
         }
@@ -1689,38 +1728,131 @@
     private bool _e2eRunning;
     private (bool Ok, string Text)? _e2eResult;
 
-    /// <summary>
-    /// «Lag E2E-testplan» (2026-12-01): one click. The same suggestion and creation as «Foreslått testplan» with «Bare ende-til-ende-flyter» and no
-    /// source chosen (the whole project), so the server validates the ids against the same discovery: confirmed flows and candidates, technical ones
-    /// and those still without an expected result included (marked), flows already in an active plan left out. Nothing is created when none is left.
-    /// </summary>
-    /// <summary>The tile's «Lag E2E-testplan»: the same one-click creation, shown on «3. Testplaner» where its result and the plan list are.</summary>
+    // ── «Lag E2E-testplan for hele prosjektet» (2026-12-02): Manuell E2E, Teknisk E2E or Begge, exact counts before anything is created ──
+    // The counts, the preview and the plan all come from the same server evaluation with the same options (SuggestedPlanOptions.E2EPlan): a count
+    // shown here is what the plan takes. Nothing is left out silently: a scenario also in another active plan is included and marked unless the
+    // tester ticks «Utelat …».
+
+    /// <summary>The button says what it covers — always the whole project, whatever module Testoversikt shows.</summary>
+    private const string E2EPlanLabel = "Lag E2E-testplan for hele prosjektet";
+
+    private static readonly SuggestedE2EMethod[] E2EMethodOrder = [SuggestedE2EMethod.Manual, SuggestedE2EMethod.Technical, SuggestedE2EMethod.Both];
+
+    private static string E2EMethodLabel(SuggestedE2EMethod m) => m switch
+    {
+        SuggestedE2EMethod.Manual => "Manuell E2E", SuggestedE2EMethod.Technical => "Teknisk E2E", _ => "Begge",
+    };
+
+    private static string E2EMethodExplain(SuggestedE2EMethod m) => m switch
+    {
+        SuggestedE2EMethod.Manual => "Flytene en person tester: metode Manuell eller Begge (det «Ende-til-ende» på Testoversikt teller).",
+        SuggestedE2EMethod.Technical => "Flytene som testes teknisk: metode Teknisk eller Begge (det Teknisk testoversikt teller).",
+        _ => "Alle ende-til-ende-flytene, manuelle og tekniske.",
+    };
+
+    /// <summary>The panel is open with <see cref="_e2eMethod"/> chosen; <see cref="_e2ePreview"/> is the preview of exactly that choice.</summary>
+    private bool _e2ePanel;
+    private SuggestedE2EMethod _e2eMethod = SuggestedE2EMethod.Manual;
+    private bool _e2eSkipPlanned;
+    private SuggestedPlanPreview? _e2ePreview;
+    private bool _e2eLoading;
+    private string? _e2ePreviewError;
+    /// <summary>Every method's exact outcome: from the page's counts read, then from each preview the panel reads.</summary>
+    private List<SuggestedE2EMethodCount> _e2eCounts = [];
+    /// <summary>Why no counts can be given (no current discovery); shown under the button instead of figures.</summary>
+    private string? _e2eCountsReason;
+
+    private SuggestedE2EMethodCount? E2ECount(SuggestedE2EMethod m) => _e2eCounts.FirstOrDefault(c => c.Method == m);
+
+    private string E2ECountText(SuggestedE2EMethodCount? c) => c is null ? (_e2eLoading ? "Teller …" : "–")
+        : $"{c.Included} E2E-scenario{(c.Included == 1 ? "" : "er")} tas med"
+          + (c.InOtherActivePlan > 0 ? $" ({c.InOtherActivePlan} også i en annen aktiv testplan)" : "")
+          + (c.AlreadyPlanned > 0 ? $" · {c.AlreadyPlanned} utelatt (i en annen aktiv testplan)" : "")
+          + (c.OverLimit > 0 ? $" · {c.OverLimit} over grensen" : "");
+
+    /// <summary>Under the button: every method's count. Null until read.</summary>
+    private string? E2EReachText => _e2eCountsReason is { } why ? $"Alle moduler: {why}"
+        : _e2eCounts.Count == 0 ? null
+        : "Alle moduler – E2E-scenarioer: " + string.Join(" · ", E2EMethodOrder.Select(m => $"{E2EMethodLabel(m)} {E2ECount(m)?.Included ?? 0}")) + ".";
+
+    /// <summary>On the Testoversikt tile: the manual count only (the tile is the manual view).</summary>
+    private string? E2ETileReachText => E2ECount(SuggestedE2EMethod.Manual) is not { } c ? null
+        : $"Alle moduler: {c.Included} manuell{(c.Included == 1 ? "" : "e")} E2E-scenario{(c.Included == 1 ? "" : "er")} kan tas med.";
+
+    /// <summary>With the page: the counts for the line under the button (not awaited by the page load; re-renders itself; never an error).</summary>
+    private async Task ReadE2ECountsAsync()
+    {
+        if (_ws?.ProjectKey is not { } key || Api is not { } api) return;
+        try
+        {
+            var (counts, _) = await api.E2EPlanCountsAsync(key);
+            if (counts is not null && !_e2ePanel) // an open panel holds its own, newer counts
+            {
+                _e2eCounts = counts.Methods;
+                _e2eCountsReason = counts.Available ? null : counts.Reason;
+            }
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or InvalidOperationException or NotSupportedException) { }
+        await InvokeAsync(StateHasChanged);
+    }
+
+    /// <summary>Opens the choice with <paramref name="method"/> chosen: Manuell from Testoversikt and Testplaner, Teknisk from Technical Testing.</summary>
+    private async Task OpenE2EAsync(SuggestedE2EMethod method)
+    {
+        if (!CanWrite) return;
+        _e2ePanel = true; _e2eResult = null; _created = null; _e2eSkipPlanned = false;
+        await ChooseE2EMethodAsync(method);
+    }
+
+    /// <summary>Reads the preview of exactly this choice: its included ids (what «Opprett» sends) and the counts of all three methods.</summary>
+    private async Task ChooseE2EMethodAsync(SuggestedE2EMethod method)
+    {
+        if (_ws?.ProjectKey is not { } key || Api is not { } api) return;
+        _e2eMethod = method; _e2eLoading = true; _e2ePreview = null; _e2ePreviewError = null;
+        StateHasChanged();
+        var skip = _e2eSkipPlanned;
+        try
+        {
+            var (preview, error) = await api.SuggestPlanAsync(new SuggestPlanRequest { ProjectKey = key, PresetIds = [], Options = SuggestedPlanOptions.E2EPlan(method, skip) });
+            if (_e2eMethod != method || _e2eSkipPlanned != skip) return; // a later choice wins
+            _e2ePreview = preview;
+            if (preview is not null) { _e2eCounts = preview.E2EMethods; _e2eCountsReason = null; }
+            _e2ePreviewError = preview is null ? P.Friendly(error, "Ende-til-ende-flytene kunne ikke leses.") : null;
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or InvalidOperationException or NotSupportedException)
+        {
+            _e2ePreviewError = "Ende-til-ende-flytene kunne ikke leses.";
+        }
+        finally { if (_e2eMethod == method) _e2eLoading = false; }
+    }
+
+    private async Task SkipPlannedE2EAsync(bool skip)
+    {
+        _e2eSkipPlanned = skip;
+        await ChooseE2EMethodAsync(_e2eMethod);
+    }
+
+    private void CloseE2E() { _e2ePanel = false; _e2ePreview = null; _e2ePreviewError = null; }
+
+    /// <summary>The tile's button: the same choice on «3. Testplaner» (where the result and the plan list are), Manuell E2E chosen.</summary>
     private async Task CreateE2EFromOverviewAsync()
     {
         Nav.NavigateTo(M.PlansRoute);
-        await CreateE2EPlanAsync();
+        await OpenE2EAsync(SuggestedE2EMethod.Manual);
     }
 
+    /// <summary>The preview shown is the one «Opprett» sends: for the chosen method and option, with at least one scenario.</summary>
+    private bool E2ECanCreate => !_creating && !_e2eLoading && _e2ePreview is { } p && p.Options.E2EMethod == _e2eMethod && p.Options.SkipPlanned == _e2eSkipPlanned && p.Included.Count > 0;
+
+    /// <summary>
+    /// Creates the plan from exactly the shown preview (its discovery and included ids; the server validates them against that same discovery).
+    /// </summary>
     private async Task CreateE2EPlanAsync()
     {
-        if (_creating || _ws?.ProjectKey is not { } key || Api is not { } api) return;
+        if (!E2ECanCreate || _ws?.ProjectKey is not { } key || Api is not { } api || _e2ePreview is not { } preview) return;
         _creating = _e2eRunning = true; _e2eResult = null; _created = null;
         try
         {
-            var (preview, error) = await api.SuggestPlanAsync(new SuggestPlanRequest
-            {
-                ProjectKey = key, PresetIds = [],
-                Options = new SuggestedPlanOptions { OnlyE2E = true, IncludeE2ECandidates = true, IncludeTechnical = true, IncludeWithoutExpectedResult = true, SkipPlanned = true },
-            });
-            if (preview is null) { _e2eResult = (false, P.Friendly(error, "Ende-til-ende-flytene kunne ikke leses.")); return; }
-            if (preview.Included.Count == 0)
-            {
-                var planned = preview.Excluded.Count(e => e.Excluded == SuggestedPlanExclusion.AlreadyPlanned);
-                _e2eResult = (false, planned > 0
-                    ? $"Ingen ny E2E-testplan: alle {planned} ende-til-ende-flytene er allerede i en aktiv testplan."
-                    : "Prosjektet har ingen ende-til-ende-flyter ennå (verken kildebekreftede eller kandidater). Se «Ende-til-ende» på Testoversikt.");
-                return;
-            }
             var (plan, createError) = await api.CreateProjectAsync(new CreateProjectTestPlanRequest
             {
                 ProjectKey = key, ProjectName = _ws.ProjectName, PlanName = $"{preview.ProposedName} ({DateTime.Now:yyyy-MM-dd HH:mm})",
@@ -1729,10 +1861,14 @@
             });
             if (plan is null) { _e2eResult = (false, P.Friendly(createError, "E2E-testplanen kunne ikke opprettes.")); return; }
             var confirmed = preview.Included.Count(i => i.Flags.Contains(SuggestedPlanFlag.SourceConfirmedE2E));
+            var shared = preview.Included.Count(i => i.Flags.Contains(SuggestedPlanFlag.InOtherActivePlan));
             var outside = preview.Excluded.Count(e => e.Excluded is SuggestedPlanExclusion.AlreadyPlanned or SuggestedPlanExclusion.OverLimit);
-            _e2eResult = (true, $"E2E-testplan opprettet med {preview.Included.Count} ende-til-ende-flyt{(preview.Included.Count == 1 ? "" : "er")} "
-                + $"({confirmed} kildebekreftede, {preview.Included.Count - confirmed} kandidater){(outside > 0 ? $"; {outside} holdt utenfor (allerede planlagt eller over grensen)" : "")}. Utkast: ingenting er godkjent eller kjørt.");
+            _e2eResult = (true, $"E2E-testplan ({E2EMethodLabel(_e2eMethod)}) opprettet med {preview.Included.Count} E2E-scenario{(preview.Included.Count == 1 ? "" : "er")} "
+                + $"({confirmed} kildebekreftede, {preview.Included.Count - confirmed} kandidater)"
+                + (shared > 0 ? $"; {shared} er også i en annen aktiv testplan" : "")
+                + (outside > 0 ? $"; {outside} holdt utenfor (i en annen aktiv testplan eller over grensen)" : "") + ". Utkast: ingenting er godkjent eller kjørt.");
             _created = plan;
+            CloseE2E();
             await LoadAsync();
         }
         finally { _creating = _e2eRunning = false; }

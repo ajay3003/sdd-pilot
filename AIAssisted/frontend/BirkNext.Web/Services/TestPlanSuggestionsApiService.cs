@@ -43,6 +43,9 @@ public interface ITestPlanSuggestionsApiService
     /// <summary>«Foreslått testplan» (2026-11-30): presets and the included/excluded scenarios of the project's complete discovery (read-only).</summary>
     Task<(SuggestedPlanPreview? Preview, string? Error)> SuggestPlanAsync(SuggestPlanRequest request, CancellationToken ct = default) =>
         Task.FromResult<(SuggestedPlanPreview?, string?)>((null, NotAvailable));
+    /// <summary>2026-12-02: the exact Manuell/Teknisk/Begge counts of «Lag E2E-testplan for hele prosjektet» (200 with a reason when none can be given).</summary>
+    Task<(E2EPlanCounts? Counts, string? Error)> E2EPlanCountsAsync(string projectKey, CancellationToken ct = default) =>
+        Task.FromResult<(E2EPlanCounts?, string?)>((null, NotAvailable));
     /// <summary>Phase 2 / D3: the project's cases prepared from specialist-review findings (origin key → plan and case).</summary>
     Task<(List<FindingOriginLink>? Links, string? Error)> FindingOriginsAsync(string projectKey, CancellationToken ct = default) =>
         Task.FromResult<(List<FindingOriginLink>?, string?)>((null, NotAvailable));
@@ -352,6 +355,9 @@ public sealed class TestPlanSuggestionsApiService(HttpClient http, LastDiscovery
 
     public Task<(SuggestedPlanPreview?, string?)> SuggestPlanAsync(SuggestPlanRequest request, CancellationToken ct = default) =>
         Send<SuggestedPlanPreview>(() => http.PostAsJsonAsync($"{Base}/project/suggest-plan", request, Json, ct), ct);
+
+    public Task<(E2EPlanCounts?, string?)> E2EPlanCountsAsync(string projectKey, CancellationToken ct = default) =>
+        Send<E2EPlanCounts>(() => http.GetAsync($"{Base}/project/e2e-plan-counts?projectKey={Uri.EscapeDataString(projectKey)}", ct), ct);
 
     public Task<(List<FindingOriginLink>?, string?)> FindingOriginsAsync(string projectKey, CancellationToken ct = default) =>
         Send<List<FindingOriginLink>>(() => http.GetAsync($"{Base}/project/finding-origins?projectKey={Uri.EscapeDataString(projectKey)}", ct), ct);

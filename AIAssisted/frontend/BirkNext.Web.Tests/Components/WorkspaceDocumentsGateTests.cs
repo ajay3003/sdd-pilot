@@ -109,6 +109,36 @@ public sealed class WorkspaceDocumentsGateTests : BunitContext
         reader.WaitForAssertion(() => reader.Find("#page"));
     }
 
+    /// <summary>Counts how often it is created (each creation is one page load: its own requests run again).</summary>
+    private sealed class Mounted : ComponentBase
+    {
+        [Parameter] public Action? Created { get; set; }
+        protected override void OnInitialized() => Created?.Invoke();
+        protected override void BuildRenderTree(Microsoft.AspNetCore.Components.Rendering.RenderTreeBuilder b) => b.AddMarkupContent(0, "<p id='page'>page</p>");
+    }
+
+    [Fact]
+    public void J_OS_after_deferred_documents_a_page_that_reads_the_context_is_created_once_not_shown_hidden_and_created_again()
+    {
+        // 2026-12-02: the page rendered as soon as the documents loaded, was hidden while the review context was built and was created again —
+        // every request of the page ran twice (two OpenSpec status reads per page in the OpenSpec journey).
+        var context = new SlowContext();
+        Services.AddSingleton<IReviewContextProvider>(context);
+        var documents = new TaskCompletionSource<WorkspaceDocumentsDto?>();
+        _persistence.Setup(p => p.LoadDocumentsAsync(Workspace, It.IsAny<CancellationToken>())).Returns(documents.Task);
+        var created = 0;
+
+        var cut = Render<WorkspaceDocumentsGate>(p => p.Add(c => c.PageType, typeof(BirkNext.Web.Pages.ImplementationReview))
+            .Add(c => c.ChildContent, (RenderFragment)(b => { b.OpenComponent<Mounted>(0); b.AddAttribute(1, nameof(Mounted.Created), (Action)(() => created++)); b.CloseComponent(); })));
+
+        documents.SetResult(new WorkspaceDocumentsDto { Revisions = { [Revision] = "# Spec 1" } });
+        cut.WaitForAssertion(() => context.Rebuilds.Should().BeGreaterThan(0));
+        cut.FindAll("#page").Should().BeEmpty("the context is still being built");
+        context.Build.SetResult();
+        cut.WaitForAssertion(() => cut.Find("#page"));
+        created.Should().Be(1, "the page is created once, after the documents and the context");
+    }
+
     [Fact]
     public void A_body_added_in_this_session_is_never_replaced_by_the_stored_one()
     {

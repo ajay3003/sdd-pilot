@@ -86,7 +86,7 @@ public sealed class SuggestedPlanPanelTests : BunitContext
         var cut = Render<SuggestedPlanPanel>(p => p.Add(c => c.ProjectKey, "m2lb").Add(c => c.OnChanged, EventCallback.Factory.Create<SuggestedPlanPreview?>(this, s => changed = s)));
         cut.WaitForAssertion(() => cut.FindAll("[data-testid=sgp-preset]").Should().HaveCount(2));
         cut.Find("[data-testid=sgp-modules]").QuerySelectorAll("[data-testid=sgp-preset]").Should().ContainSingle("modules are one compact group");
-        cut.Find("[data-testid=sgp-opt-skip-planned]").HasAttribute("checked").Should().BeTrue("already planned scenarios are left out by default");
+        cut.Find("[data-testid=sgp-opt-skip-planned]").HasAttribute("checked").Should().BeFalse("2026-12-02: a scenario in another active plan is included and marked by default");
 
         cut.Find("[data-testid=sgp-focus-e2e]").Change(true);
         cut.WaitForAssertion(() => cut.Find("[data-testid=sgp-included-count]").TextContent.Should().Be("1"));
@@ -96,8 +96,8 @@ public sealed class SuggestedPlanPanelTests : BunitContext
 
         cut.Find("[data-testid=sgp-priority]").Change("1");
         cut.WaitForAssertion(() => _sent[^1].Options.MaxPriority.Should().Be(1));
-        cut.Find("[data-testid=sgp-opt-skip-planned]").Change(false);
-        cut.WaitForAssertion(() => _sent[^1].Options.SkipPlanned.Should().BeFalse());
+        cut.Find("[data-testid=sgp-opt-skip-planned]").Change(true);
+        cut.WaitForAssertion(() => _sent[^1].Options.SkipPlanned.Should().BeTrue("leaving them out is the tester's explicit choice"));
         _sent[^1].Options.OnlyE2E.Should().BeTrue("every option keeps the others");
     }
 }

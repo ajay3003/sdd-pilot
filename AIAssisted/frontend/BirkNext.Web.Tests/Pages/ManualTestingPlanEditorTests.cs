@@ -56,6 +56,29 @@ public sealed partial class ManualTestingPlanTests
         cut.FindAll("[data-testid=mtp-lang-empty]").Should().BeEmpty();
     }
 
+    /// <summary>2026-12-02: «Åpne spørsmål» (BirkNext's generated wording) follows the view — translated with the case, the original in Original.</summary>
+    [Fact]
+    public void L01b_the_open_questions_follow_the_language_view()
+    {
+        var original = Case("c1", "Submit a valid report");
+        original = original with { Generated = original.Generated with { OpenQuestions = ["Who submits the report is not stated in the source — clarify the role."] } };
+        var translated = Translated(original);
+        translated = translated.WithTranslation(ScenarioPlanning.Norwegian, translated.Translation(ScenarioPlanning.Norwegian)! with
+        {
+            OpenQuestions = ["Hvem som sender inn rapporten, står ikke i kilden — avklar rollen."],
+        });
+        Setup(Plan(translated));
+        var cut = Open();
+
+        cut.Find("[data-testid=mtp-ctx-questions]").GetAttribute("data-lang").Should().Be("nb");
+        cut.Find("[data-testid=mtp-ctx-questions]").TextContent.Should().Contain("Hvem som sender inn rapporten").And.NotContain("Who submits");
+        Choose(cut, EditorLanguage.Compare);
+        cut.Find("[data-testid=mtp-ctx-questions-original]").TextContent.Should().Contain("Who submits the report");
+        Choose(cut, EditorLanguage.Original);
+        cut.Find("[data-testid=mtp-ctx-questions]").GetAttribute("data-lang").Should().Be("original");
+        cut.Find("[data-testid=mtp-ctx-questions]").TextContent.Should().Contain("Who submits the report");
+    }
+
     [Fact]
     public void L02_a_case_without_a_translation_opens_in_the_original_and_nothing_is_translated_on_open()
     {

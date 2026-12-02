@@ -420,6 +420,52 @@ public sealed class ScenarioCentricPlanningServiceTests : IAsyncLifetime, IDispo
         (await Service(Context()).RevisionsAsync(plan.Id, default)).First().Reason.Should().Be("Translated to Norwegian (bokmål)");
     }
 
+    /// <summary>2026-12-02: a scenario reworded in one plan — stored on that plan's own record (who, when, the source text it was made from), normalised
+    /// against the source, kept by later saves that do not touch it, dropped when the scenario leaves the plan, and never seen by another plan.</summary>
+    [Fact]
+    public async Task A_scenario_edit_belongs_to_its_plan_only_and_follows_the_scenarios_membership()
+    {
+        await using var db = Context();
+        var (service, plan, s42, s7) = await PlanAsync(db);
+        var source = ScenarioPlanning.SourceScenario(plan, s42)!;
+        var wanted = new PlanScenarioEdit { ScenarioKey = s42, Title = "Barn over skolepliktig alder", Given = source.Given, ExpectedResult = "  Barnet forventes ikke  " };
+
+        plan = await service.SaveAsync(plan.Id, Human(plan) with { ScenarioEdits = [wanted, new PlanScenarioEdit { ScenarioKey = "not-in-plan", Title = "x" }] }, "anna", default);
+
+        var edit = plan.ScenarioEdits.Should().ContainSingle().Subject;
+        (edit.ScenarioKey, edit.Title, edit.Given, edit.ExpectedResult, edit.By).Should().Be((s42, "Barn over skolepliktig alder", null, "Barnet forventes ikke", "anna"),
+            "a field equal to the source is not an edit, text is trimmed, an unknown scenario is ignored, the person is recorded");
+        edit.SourceFingerprint.Should().Be(ScenarioPlanning.ScenarioFingerprint(source));
+        ScenarioPlanning.EffectiveScenario(plan, s42)!.Title.Should().Be("Barn over skolepliktig alder");
+        ScenarioPlanning.ScenarioSourceChangedSinceEdit(plan, s42).Should().BeFalse();
+        plan.Cases.Single(c => c.Source.ScenarioId == s42).Generated.Title.Should().Be(source.Title, "the generated case content is never rewritten");
+
+        var at = edit.At;
+        plan = await service.SaveAsync(plan.Id, Human(plan), "bjorn", default);
+        plan.ScenarioEdits.Should().ContainSingle().Which.Should().Match<PlanScenarioEdit>(e => e.By == "anna" && e.At == at, "a save that does not send edits keeps them as they were");
+
+        plan = await service.SaveAsync(plan.Id, Human(plan) with { ScenarioIds = [s7] }, "anna", default);
+        (plan.ScenarioEdits ?? []).Should().BeEmpty("the scenario left the plan, so its edit goes with it");
+    }
+
+    /// <summary>2026-12-02: BirkNext's generated open questions («Åpne spørsmål») are translated with the case — the same translation, the same
+    /// identifier/number/negation checks — and the original questions are kept.</summary>
+    [Fact]
+    public async Task The_generated_open_questions_are_translated_with_the_case_and_the_original_is_kept()
+    {
+        await using var db = Context();
+        var (service, plan, s42, _) = await PlanAsync(db);
+        var original = plan.Cases.Single(c => c.Source.ScenarioId == s42).Generated.OpenQuestions;
+        original.Should().NotBeEmpty("fixture premise: the interpreter left questions for this scenario");
+
+        var result = await service.TranslateScenarioAsync(plan.Id, new TranslateScenarioRequest(plan.Revision, s42), new FakeTranslator(), Settings, "anna", default);
+
+        var c = result.Draft!.Cases.Single(x => x.Source.ScenarioId == s42);
+        c.Translation("nb")!.OpenQuestions.Should().HaveCount(original.Count).And.OnlyContain(q => q.StartsWith("NB: ", StringComparison.Ordinal));
+        c.Generated.OpenQuestions.Should().Equal(original, "the original questions are never replaced");
+        result.Failed.Should().BeEmpty();
+    }
+
     [Fact]
     public async Task A_persons_Norwegian_text_is_kept_unless_overwriting_is_asked_and_goes_stale_when_the_original_changes()
     {
@@ -464,7 +510,8 @@ public sealed class ScenarioCentricPlanningServiceTests : IAsyncLifetime, IDispo
         plan = norwegian.Draft!;
         var sv = await service.TranslateScenarioAsync(plan.Id, new TranslateScenarioRequest(plan.Revision, s42, Target: "sv"), translator, settings, "anna", default);
 
-        translator.Pairs.Should().Equal(("en", "nb"), ("en", "sv"));
+        // 2026-12-02: a case with open questions sends them as a second request in the same direction; the directions are what matters here.
+        translator.Pairs.Distinct().Should().Equal(("en", "nb"), ("en", "sv"));
         var c = sv.Draft!.Cases.Single(x => x.Source.ScenarioId == s42);
         c.TranslatedLanguages.Should().BeEquivalentTo(["nb", "sv"]);
         c.Translation("sv")!.Title.Should().StartWith("SV: ");

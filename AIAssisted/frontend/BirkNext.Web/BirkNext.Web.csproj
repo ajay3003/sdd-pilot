@@ -137,6 +137,7 @@
     <Compile Include="../../shared/SystemUnderstandingContracts.cs" Link="Models/SystemUnderstandingContracts.cs" />
     <Compile Include="../../shared/TestPlanSuggestionContracts.cs" Link="Models/TestPlanSuggestionContracts.cs" />
     <Compile Include="../../shared/ScenarioCentricPlanning.cs" Link="Models/ScenarioCentricPlanning.cs" />
+    <Compile Include="../../shared/PlanScenarioEdits.cs" Link="Models/PlanScenarioEdits.cs" />
     <Compile Include="../../shared/ManualTestingDashboardContracts.cs" Link="Models/ManualTestingDashboardContracts.cs" />
     <Compile Include="../../shared/SpecificationFolderEvidence.cs" Link="Models/SpecificationFolderEvidence.cs" />
     <Compile Include="../../shared/UserStoryImplementationContracts.cs" Link="Models/UserStoryImplementationContracts.cs" />

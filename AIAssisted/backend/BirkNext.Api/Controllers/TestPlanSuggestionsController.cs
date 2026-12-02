@@ -347,15 +347,35 @@ public sealed class TestPlanSuggestionsController(TestPlanSuggestionService serv
         var key = TestScenarioDiscoveryService.Key(request.ProjectKey);
         var population = await discovery.ProjectPopulationAsync(key, null, ct)
             ?? throw new BirkNext.Api.Services.TestPlanning.TestPlanException(409, "discovery-missing", "Scenarioene for dette prosjektet er ikke lest ennå. Åpne Finn og forstå først.");
+        return Ok(await SuggestionAsync(population, request, key, ct));
+    });
+
+    /// <summary>The preview over <paramref name="population"/>: the method choices and the active plans each scenario is already in.</summary>
+    private async Task<SuggestedPlanPreview> SuggestionAsync(ScenarioDiscoveryResult population, SuggestPlanRequest request, string key, CancellationToken ct)
+    {
         var decisions = TestScenarioDiscoveryEngine.DecisionsByIdentity(await service.MethodDecisionsAsync(key, ct));
-        // 2026-12-01: the scenarios already in an active plan of the project (by source identity, with the plan names), so a suggestion can leave
-        // them out — read only when the tester keeps that option on.
-        Dictionary<string, string>? planned = null;
-        if (request.Options?.SkipPlanned ?? true)
-            planned = (await service.OverviewAsync(request.ProjectKey, ct)).Cases.Where(c => c.ScenarioIdentity is { Length: > 0 })
-                .GroupBy(c => c.ScenarioIdentity!, StringComparer.Ordinal)
-                .ToDictionary(g => g.Key, g => string.Join(", ", g.Select(c => c.PlanName).Distinct(StringComparer.Ordinal).Take(3)), StringComparer.Ordinal);
-        return Ok(BirkNext.Api.Services.TestPlanning.SuggestedPlanBuilder.Preview(population, request, decisions, BirkNext.Api.Services.TestPlanning.TestPlanSuggestionService.MaxCases, planned));
+        // The scenarios already in an ACTIVE plan of the project (by source identity, with the plan names; archived plans are not read). 2026-12-02:
+        // always read — included and marked by default, left out only with «Utelat …» (SkipPlanned).
+        var planned = (await service.OverviewAsync(request.ProjectKey, ct)).Cases.Where(c => c.ScenarioIdentity is { Length: > 0 })
+            .GroupBy(c => c.ScenarioIdentity!, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => string.Join(", ", g.Select(c => c.PlanName).Distinct(StringComparer.Ordinal).Take(3)), StringComparer.Ordinal);
+        return BirkNext.Api.Services.TestPlanning.SuggestedPlanBuilder.Preview(population, request, decisions, BirkNext.Api.Services.TestPlanning.TestPlanSuggestionService.MaxCases, planned);
+    }
+
+    /// <summary>
+    /// 2026-12-02: «Lag E2E-testplan for hele prosjektet» — the exact counts of Manuell E2E, Teknisk E2E and Begge for the line under the button,
+    /// by the same preview the plan is created from. Read with every Testoversikt/Testplaner load, so a project without a current discovery
+    /// (straight after an import, an older version shown) answers 200 with the reason instead of an error.
+    /// </summary>
+    [HttpGet("project/e2e-plan-counts")]
+    public Task<ActionResult> E2EPlanCounts([FromQuery] string projectKey, [FromServices] TestScenarioDiscoveryService discovery, CancellationToken ct) => Run(async () =>
+    {
+        var key = TestScenarioDiscoveryService.Key(projectKey);
+        var population = await discovery.ProjectPopulationAsync(key, null, ct);
+        if (population is null) return Ok(new E2EPlanCounts(false, "Scenarioene er ikke lest ennå.", []));
+        if (!population.IsCurrent) return Ok(new E2EPlanCounts(false, "Et eldre kildegrunnlag vises.", []));
+        var request = new SuggestPlanRequest { ProjectKey = projectKey, Options = SuggestedPlanOptions.E2EPlan(SuggestedE2EMethod.Manual) };
+        return Ok(new E2EPlanCounts(true, null, (await SuggestionAsync(population, request, key, ct)).E2EMethods));
     });
 
     /// <summary>Phase 2 / D3: the project's cases prepared from specialist-review findings (origin key → plan and case), read-only.</summary>

@@ -438,6 +438,8 @@ public sealed record TestPlanDraft
     public List<StoryTranslation>? StoryTranslations { get; init; }
     /// <summary>Rejected and deferred test-design proposals (omitted when empty).</summary>
     public List<TestDesignDecision>? DesignDecisions { get; init; }
+    /// <summary>2026-12-02: plan-local scenario wording (<see cref="PlanScenarioEdit"/>): this plan only; the source and other plans are unchanged.</summary>
+    public List<PlanScenarioEdit>? ScenarioEdits { get; init; }
     /// <summary>Requirement wording translated for display (omitted when empty).</summary>
     public List<RequirementTextTranslation>? RequirementTranslations { get; init; }
     /// <summary>The application the plan belongs to (logical identity of its application source), shared by later imports of the same application:
@@ -628,6 +630,8 @@ public sealed record SaveTestPlanDraftRequest
     public List<StoryTranslation>? StoryTranslations { get; init; }
     /// <summary>Test-design decisions after this save (null = unchanged); the server records who and when for new ones.</summary>
     public List<TestDesignDecision>? DesignDecisions { get; init; }
+    /// <summary>2026-12-02: the plan's scenario edits after this save (null = unchanged); the server keeps only scenarios the plan holds and records who and when.</summary>
+    public List<PlanScenarioEdit>? ScenarioEdits { get; init; }
 }
 
 public sealed record TestCaseHumanPart

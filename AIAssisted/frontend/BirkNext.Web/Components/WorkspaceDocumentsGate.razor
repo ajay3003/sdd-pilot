@@ -32,7 +32,13 @@ else
     private IWorkspaceDocumentHydration? _hydration;
 
     private bool Reads => PageType is not null && !Attribute.IsDefined(PageType, typeof(WorkspaceDocumentsNotReadAttribute));
-    private bool Pending => (_hydration is { IsDeferred: true } && Reads) || _awaitingContext;
+    private bool Pending => (_hydration is { IsDeferred: true } && Reads) || _awaitingContext || _settling;
+    /// <summary>
+    /// 2026-12-02: true from the start of a document load until the review context is current. Before, the page rendered as soon as the
+    /// documents were loaded (the hydration's Changed event), was hidden again while the context was built, and rendered once more: every page
+    /// was created twice on a full load (two OpenSpec status reads per page in the OpenSpec journey, J-OS).
+    /// </summary>
+    private bool _settling;
     /// <summary>The review context is built in the background after the documents load; a page that reads it synchronously waits for it.</summary>
     private bool _awaitingContext;
     private bool ReadsContext => Reads && !Attribute.IsDefined(PageType!, typeof(ReviewContextNotReadAttribute));
@@ -45,15 +51,20 @@ else
 
     protected override async Task OnParametersSetAsync()
     {
-        if (Pending && _hydration!.State == WorkspaceDocumentsState.Deferred) await LoadAsync();
+        if (Pending && _hydration!.State == WorkspaceDocumentsState.Deferred)
+        {
+            // One continuous wait (documents, then the context): the page renders once, after both.
+            _settling = true;
+            try
+            {
+                await _hydration.EnsureAsync();
+                await AwaitContextAsync();
+            }
+            finally { _settling = false; }
+            StateHasChanged();
+            return;
+        }
         await AwaitContextAsync();
-    }
-
-    private async Task LoadAsync()
-    {
-        if (_hydration is null) return;
-        await _hydration.EnsureAsync();
-        StateHasChanged();
     }
 
     private async Task AwaitContextAsync()

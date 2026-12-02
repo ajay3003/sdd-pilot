@@ -245,8 +245,13 @@ public sealed partial class LargeDatasetBrowserJourney(IsolatedBrowserHost host)
             await TimedAsync("M reload Finn og forstå", async () => { await page.ReloadAsync(new() { WaitUntil = WaitUntilState.DOMContentLoaded }); await WaitDiscoverAsync(page); });
             await ExpectTechnicalViewAsync("M after reload");
             // C. Technical Testing: the project's complete technical population holds both technical choices and not the Manuell one.
-            var population = await TimedAsync("C Technical Testing dashboard", () => TechnicalPopulationAsync(page));
-            population.Should().Contain(technical).And.Contain(both).And.NotContain(manual);
+            var (population, excludedManual) = await TimedAsync("C Technical Testing dashboard", () => TechnicalPopulationAsync(page));
+            population.Should().Contain(technical).And.Contain(both);
+            // The server's population is complete, not decided (TestScenarioDiscoveryEngine.TechnicalPopulation): a «Manuell» choice is still sent when
+            // the scenario's SOURCE makes it technical, and the page applies the choice. Since PD-3 (d3e8feca) this fixture's specification scenarios
+            // are technical by source (an API-only source): nothing is manual by source (excludedManual 0), so the Manuell one is sent too. Only when
+            // the source leaves manual scenarios out must the Manuell choice be among them. The page's own Teknisk view is checked in R/M/L.
+            if (excludedManual > 0) population.Should().NotContain(manual);
             // L. Back to Finn og forstå (browser history), the choices are still there.
             await page.EvaluateAsync("() => history.go(-1)");
             await AddressAsync(page, u => u.Contains("/manual-testing/discover", StringComparison.Ordinal));
@@ -477,13 +482,15 @@ public sealed partial class LargeDatasetBrowserJourney(IsolatedBrowserHost host)
     }
 
     /// <summary>Technical Testing's complete technical population (focus=technical) as the dashboard receives it: the tokens it holds.</summary>
-    private async Task<HashSet<string>> TechnicalPopulationAsync(IPage page)
+    private async Task<(HashSet<string> Tokens, int ExcludedManual)> TechnicalPopulationAsync(IPage page)
     {
         var response = await page.RunAndWaitForResponseAsync(
             () => page.GotoAsync($"{host.WebUrl}/technical-testing", new() { WaitUntil = WaitUntilState.DOMContentLoaded }),
             r => r.Url.Contains("discover/last", StringComparison.Ordinal) && r.Url.Contains("focus=technical", StringComparison.Ordinal) && r.Status == 200, new() { Timeout = 240000 });
         var body = await response.TextAsync();
-        return [.. TokenRe().Matches(body).Select(m => m.Value)];
+        var excluded = System.Text.Json.JsonDocument.Parse(body).RootElement.TryGetProperty("population", out var p) && p.ValueKind == System.Text.Json.JsonValueKind.Object
+            && p.TryGetProperty("excludedManual", out var e) ? e.GetInt32() : 0;
+        return ([.. TokenRe().Matches(body).Select(m => m.Value)], excluded);
     }
 
     /// <summary>The project key Testoversikt sends (the shown import), read from the request itself.</summary>

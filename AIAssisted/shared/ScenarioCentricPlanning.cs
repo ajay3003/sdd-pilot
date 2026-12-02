@@ -36,6 +36,9 @@ public sealed record TestCaseTranslation
     public string? Environment { get; init; }
     public string? Roles { get; init; }
     public string? Dependencies { get; init; }
+    /// <summary>2026-12-02: the case's open questions (BirkNext's generated wording, «Åpne spørsmål») in this language, same order as the
+    /// original's; null when they were not translated (no questions, an older translation, or the service failed on them).</summary>
+    public List<string>? OpenQuestions { get; init; }
     /// <summary>SHA-256 of the original text (title, purpose, preconditions, steps, step results, expected result) this translation was made from.</summary>
     public string SourceFingerprint { get; init; } = "";
     public TranslationOrigin Origin { get; init; }

@@ -20,6 +20,17 @@ public static class SuggestedPlanBuilder
         var chosen = request.PresetIds.Where(known.Contains).Distinct(StringComparer.Ordinal).ToList();
         var options = request.Options ?? new SuggestedPlanOptions();
         var (included, excluded) = SuggestedTestPlans.Evaluate(population.Candidates, chosen, options, decisions, limit, planned);
+        // 2026-12-02: «Lag E2E-testplan» shows the exact outcome of each method choice before anything is created — the same Evaluate, the same
+        // population, presets and options, only the method differs (the chosen method's count equals Included above).
+        List<SuggestedE2EMethodCount> methods = options.OnlyE2E
+            ? [.. Enum.GetValues<SuggestedE2EMethod>().Select(m =>
+                {
+                    var (i, x) = m == options.E2EMethod ? (included, excluded)
+                        : SuggestedTestPlans.Evaluate(population.Candidates, chosen, options with { E2EMethod = m }, decisions, limit, planned);
+                    return new SuggestedE2EMethodCount(m, i.Count, x.Count(e => e.Excluded == SuggestedPlanExclusion.AlreadyPlanned), x.Count(e => e.Excluded == SuggestedPlanExclusion.OverLimit),
+                        i.Count(e => e.Flags.Contains(SuggestedPlanFlag.InOtherActivePlan)));
+                })]
+            : [];
         var notes = new List<string>();
         if (!DiscoveryScope.IsComplete(population.SelectionScope))
             notes.Add("Forslaget bygger på scenarioene fra én valgt spesifikasjon, ikke hele prosjektet. Åpne Finn og forstå uten valgt dokument for å lese alt.");
@@ -37,7 +48,7 @@ public static class SuggestedPlanBuilder
         {
             DiscoveryId = population.DiscoveryId, SnapshotLabel = population.SnapshotLabel, DiscoveredAt = population.DiscoveredAt,
             Presets = catalog, Chosen = chosen, Options = options, Included = included, Excluded = excluded, Limit = limit, Notes = notes,
-            ProposedName = SuggestedTestPlans.ProposedName(catalog, chosen, options),
+            ProposedName = SuggestedTestPlans.ProposedName(catalog, chosen, options), E2EMethods = methods,
         };
     }
 }

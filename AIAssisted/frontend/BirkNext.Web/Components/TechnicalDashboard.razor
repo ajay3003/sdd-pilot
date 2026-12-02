@@ -90,6 +90,12 @@
             <a class="btn btn-primary" href="@next.Href" data-testid="ttd-next-action">@next.Label</a>
             <p class="mt-muted" data-testid="ttd-next-why">@next.Why</p>
         </section>
+        @* 2026-12-02: test plans live in Manuell testing → Testplaner; «Lag E2E-testplan» opens there with Teknisk E2E chosen (exact counts first). *@
+        @if (_discovered && d.Discovered.FirstOrDefault(f => f.Key == D.E2EFlowsKey) is { Value: > 0 } flows)
+        {
+            <p class="mt-muted msb-small ttd-e2e-plan" data-testid="ttd-e2e-plan">@flows.Value tekniske E2E-flyt@(flows.Value == 1 ? "" : "er") i prosjektet.
+                <a href="@($"{ManualTestingPresentation.PlansRoute}?create=e2e-technical")" data-testid="ttd-e2e-plan-link">Lag E2E-testplan for hele prosjektet</a> (Testplaner, Teknisk E2E valgt)</p>
+        }
         <details class="ttd-more" data-testid="ttd-more">
             <summary>Vis flere detaljer</summary>
         @foreach (var (title, group, id) in new[] { ("Funnet i kilden", d.Discovered, "found"), ("Forberedt", d.Prepared, "prepared"), ("Kjøring", d.Execution, "execution") })

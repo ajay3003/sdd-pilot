@@ -37,19 +37,52 @@ public sealed record SuggestedPlanOptions
     /// <summary>Highest priority to include (1 = P1 only, 2 = P1 and P2); null = every priority. A scenario without a stated priority is left out
     /// when a limit is set (said, with the reason).</summary>
     public int? MaxPriority { get; init; }
-    /// <summary>Leave out scenarios already in an active test plan of the project, so two suggested plans do not overlap. Default: on.</summary>
-    public bool SkipPlanned { get; init; } = true;
+    /// <summary>
+    /// Leave out scenarios already in ANOTHER active test plan of the project. Default: off (2026-12-02) — a scenario may legitimately be in
+    /// several plans (a manual and a technical plan, a new regression cycle); it is then included and marked
+    /// (<see cref="SuggestedPlanFlag.InOtherActivePlan"/>, with the plan named). A plan never holds a scenario twice (the plan itself refuses a
+    /// duplicate); scenarios only in archived plans are never restricted.
+    /// </summary>
+    public bool SkipPlanned { get; init; }
+    /// <summary>
+    /// 2026-12-02 («Lag E2E-testplan»): which E2E work the plan is for, by the SAME rules as the figures — <see cref="SuggestedE2EMethod.Manual"/>
+    /// takes what Testoversikt's «Ende-til-ende» counts (manual and Begge work, <see cref="TestWorkClassification.ManualDefault"/>),
+    /// <see cref="SuggestedE2EMethod.Technical"/> what Technical Testing counts (technical and Begge work, <see cref="TestWorkClassification.TechnicalDefault"/>),
+    /// <see cref="SuggestedE2EMethod.Both"/> every E2E scenario. Null: the method is decided by <see cref="IncludeTechnical"/> as before.
+    /// </summary>
+    public SuggestedE2EMethod? E2EMethod { get; init; }
+
+    /// <summary>«Lag E2E-testplan for hele prosjektet» (2026-12-02): the ONE set of options its counts, its preview and its plan are made with —
+    /// end-to-end flows only, no source (the whole project), confirmed and candidates, those without an expected result included (marked), the
+    /// chosen method; scenarios in another active plan included and marked unless <paramref name="skipPlanned"/>.</summary>
+    public static SuggestedPlanOptions E2EPlan(SuggestedE2EMethod method, bool skipPlanned = false) =>
+        new() { OnlyE2E = true, IncludeE2ECandidates = true, IncludeTechnical = true, IncludeWithoutExpectedResult = true, E2EMethod = method, SkipPlanned = skipPlanned };
 }
 
+/// <summary>2026-12-02: the counts under «Lag E2E-testplan for hele prosjektet»; <paramref name="Reason"/> says why none can be given.</summary>
+public sealed record E2EPlanCounts(bool Available, string? Reason, List<SuggestedE2EMethodCount> Methods);
+
+/// <summary>Manuell E2E, Teknisk E2E or Begge (2026-12-02).</summary>
 [JsonConverter(typeof(JsonStringEnumConverter))]
-public enum SuggestedPlanExclusion { RequirementWithoutScenario, WithoutExpectedResult, E2ECandidate, TechnicalMethod, OverLimit, NotE2E, PriorityOutside, AlreadyPlanned }
+public enum SuggestedE2EMethod { Manual, Technical, Both }
+
+/// <summary>2026-12-02: the exact outcome of one E2E method choice over the same population — what a plan with that choice takes.</summary>
+/// <param name="Included">Scenarios the plan would take.</param>
+/// <param name="AlreadyPlanned">Left out: already in an active test plan.</param>
+/// <param name="OverLimit">Left out: over the plan limit.</param>
+/// <param name="InOtherActivePlan">Of <paramref name="Included"/>: also in another active test plan (included, marked).</param>
+public sealed record SuggestedE2EMethodCount(SuggestedE2EMethod Method, int Included, int AlreadyPlanned, int OverLimit, int InOtherActivePlan = 0);
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
-public enum SuggestedPlanFlag { SourceConfirmedE2E, E2ECandidate, NoSteps, NotAssessedDownstream, PossibleOverlap, TechnicalMethod, WithoutExpectedResult, RequirementOnly, PrerequisiteMissing, ParticipatingModule }
+public enum SuggestedPlanExclusion { RequirementWithoutScenario, WithoutExpectedResult, E2ECandidate, TechnicalMethod, OverLimit, NotE2E, PriorityOutside, AlreadyPlanned, ManualMethod }
+
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum SuggestedPlanFlag { SourceConfirmedE2E, E2ECandidate, NoSteps, NotAssessedDownstream, PossibleOverlap, TechnicalMethod, WithoutExpectedResult, RequirementOnly, PrerequisiteMissing, ParticipatingModule, InOtherActivePlan }
 
 /// <param name="Group">Where the scenario belongs: its module, else its area (journey, guide stage) or source.</param>
 /// <param name="Presets">The chosen presets that reach it (a scenario reached by two presets is listed once).</param>
-/// <param name="PlannedIn">For <see cref="SuggestedPlanExclusion.AlreadyPlanned"/>: the active plan(s) the scenario is already in.</param>
+/// <param name="PlannedIn">The other active plan(s) the scenario is already in (excluded with <see cref="SuggestedPlanExclusion.AlreadyPlanned"/>, or
+/// included and marked <see cref="SuggestedPlanFlag.InOtherActivePlan"/>).</param>
 public sealed record SuggestedPlanItem(string CandidateId, string Title, string Group, string SourceCategory, List<string> Presets, List<SuggestedPlanFlag> Flags,
     SuggestedPlanExclusion? Excluded = null, string? PlannedIn = null);
 
@@ -77,6 +110,9 @@ public sealed record SuggestedPlanPreview
     public List<string> Notes { get; init; } = [];
     /// <summary>A plan name proposed from the chosen presets.</summary>
     public string ProposedName { get; init; } = "";
+    /// <summary>2026-12-02: with «Bare ende-til-ende-flyter», the exact outcome of each E2E method choice (Manuell, Teknisk, Begge) over this same
+    /// population and options — computed by the same evaluation as <see cref="Included"/>, so a count shown before creation is what a plan takes.</summary>
+    public List<SuggestedE2EMethodCount> E2EMethods { get; init; } = [];
 }
 
 public static class SuggestedTestPlans
@@ -155,7 +191,9 @@ public static class SuggestedTestPlans
                 presets = [.. chosenModules.Where(m => names.Contains(m.Value)).Select(m => m.Key)];
                 participating = presets.Count > 0;
             }
-            if (presets.Count == 0 && !wholeProject || !seen.Add(c.CandidateId)) continue;
+            // 2026-12-02: one scenario once — by its source identity, as the figures count it (TechnicalTestingDashboard.Classify) and as a plan holds
+            // it (never twice); a candidate without an identity by its id.
+            if (presets.Count == 0 && !wholeProject || !seen.Add(c.SourceIdentity is { Length: > 0 } once ? "id:" + once : "c:" + c.CandidateId)) continue;
             var work = TestWorkClassifier.Classify(c, c.SourceIdentity is { Length: > 0 } id && decisions.TryGetValue(id, out var kind) ? kind : null);
             var flags = new List<SuggestedPlanFlag>();
             if (work.E2E.Status == E2EStatus.Confirmed) flags.Add(SuggestedPlanFlag.SourceConfirmedE2E);
@@ -171,19 +209,31 @@ public static class SuggestedTestPlans
             if (participating) flags.Add(SuggestedPlanFlag.ParticipatingModule);
             var technical = work.E2E.Execution == TestExecutionStyle.Technical;
             if (technical) flags.Add(SuggestedPlanFlag.TechnicalMethod);
-            var plannedIn = options.SkipPlanned && planned is not null && c.SourceIdentity is { Length: > 0 } sid && planned.TryGetValue(sid, out var inPlan) ? inPlan : null;
+            // 2026-12-02: an explicit E2E method choice uses the figures' own rules (ManualDefault / TechnicalDefault), never a second definition.
+            SuggestedPlanExclusion? methodOut = options.E2EMethod switch
+            {
+                SuggestedE2EMethod.Manual when !work.ManualDefault => SuggestedPlanExclusion.TechnicalMethod,
+                SuggestedE2EMethod.Technical when !work.TechnicalDefault => SuggestedPlanExclusion.ManualMethod,
+                null when technical && !options.IncludeTechnical => SuggestedPlanExclusion.TechnicalMethod,
+                _ => null,
+            };
+            // 2026-12-02: being in another active plan is shown, and only leaves the scenario out when the tester asks for that (SkipPlanned).
+            var plannedIn = planned is not null && c.SourceIdentity is { Length: > 0 } sid && planned.TryGetValue(sid, out var inPlan) ? inPlan : null;
+            if (plannedIn is not null && !options.SkipPlanned) flags.Add(SuggestedPlanFlag.InOtherActivePlan);
             SuggestedPlanExclusion? reason =
                 options.OnlyE2E && work.E2E.Status is not (E2EStatus.Confirmed or E2EStatus.Candidate) ? SuggestedPlanExclusion.NotE2E
+                // 2026-12-02: the method before «already planned» — a flow the chosen method never takes is not counted as left out for being planned.
+                : options.E2EMethod is not null && methodOut is { } byMethod ? byMethod
                 : options.MaxPriority is { } max && (PriorityOf(c) is not { } prio || prio > max) ? SuggestedPlanExclusion.PriorityOutside
-                : plannedIn is not null ? SuggestedPlanExclusion.AlreadyPlanned
+                : plannedIn is not null && options.SkipPlanned ? SuggestedPlanExclusion.AlreadyPlanned
                 : requirementOnly && !options.IncludeRequirementsWithoutScenario ? SuggestedPlanExclusion.RequirementWithoutScenario
                 : c.NeedsClarification && !options.IncludeWithoutExpectedResult ? SuggestedPlanExclusion.WithoutExpectedResult
                 : work.E2E.Status == E2EStatus.Candidate && !options.IncludeE2ECandidates ? SuggestedPlanExclusion.E2ECandidate
-                : technical && !options.IncludeTechnical ? SuggestedPlanExclusion.TechnicalMethod
+                : methodOut is { } m ? m
                 : included.Count >= limit ? SuggestedPlanExclusion.OverLimit
                 : null;
             var item = new SuggestedPlanItem(c.CandidateId, c.Title, PlanStructure.ModuleOf(c) ?? (string.IsNullOrWhiteSpace(c.Area) ? c.SourceCategory : c.Area!),
-                c.SourceCategory, presets, flags, reason, reason == SuggestedPlanExclusion.AlreadyPlanned ? plannedIn : null);
+                c.SourceCategory, presets, flags, reason, plannedIn);
             (reason is null ? included : excluded).Add(item);
         }
         return (included, excluded);
@@ -204,6 +254,7 @@ public static class SuggestedTestPlans
         SuggestedPlanExclusion.WithoutExpectedResult => "Mangler forventet resultat i kilden",
         SuggestedPlanExclusion.E2ECandidate => "E2E-kandidat (ikke kildebekreftet)",
         SuggestedPlanExclusion.TechnicalMethod => "Testmetode Teknisk (verifiseres i Teknisk testing)",
+        SuggestedPlanExclusion.ManualMethod => "Testmetode Manuell (ikke med i en teknisk E2E-testplan)",
         SuggestedPlanExclusion.NotE2E => "Ikke en ende-til-ende-flyt",
         SuggestedPlanExclusion.PriorityOutside => "Utenfor valgt prioritet (eller prioritet ikke oppgitt)",
         SuggestedPlanExclusion.AlreadyPlanned => "Allerede i en aktiv testplan",
@@ -217,6 +268,7 @@ public static class SuggestedTestPlans
         SuggestedPlanFlag.NoSteps => "Ingen steg i kilden",
         SuggestedPlanFlag.NotAssessedDownstream => "Resultat som ikke kan observeres ennå (forblir Ikke vurdert)",
         SuggestedPlanFlag.PossibleOverlap => "Mulig overlapp",
+        SuggestedPlanFlag.InOtherActivePlan => "Også i en annen aktiv testplan",
         SuggestedPlanFlag.ParticipatingModule => "Ende-til-ende-flyt som går gjennom valgt modul (applikasjonsnivå)",
         SuggestedPlanFlag.TechnicalMethod => "Teknisk metode",
         SuggestedPlanFlag.WithoutExpectedResult => "Uten forventet resultat",
@@ -235,7 +287,10 @@ public static class SuggestedTestPlans
     /// <summary>2026-12-01: the name with the narrowing said («Forslag – Ende-til-ende · P1 – Modul SkoleService»).</summary>
     public static string ProposedName(IReadOnlyList<SuggestedPlanPreset> catalog, IReadOnlyCollection<string> chosen, SuggestedPlanOptions options)
     {
-        var focus = string.Join(" · ", new[] { options.OnlyE2E ? "Ende-til-ende" : null, options.MaxPriority is { } m ? (m == 1 ? "P1" : $"P1–P{m}") : null }.OfType<string>());
+        var focus = string.Join(" · ", new[] { options.OnlyE2E ? options.E2EMethod switch
+            {
+                SuggestedE2EMethod.Manual => "Manuell ende-til-ende", SuggestedE2EMethod.Technical => "Teknisk ende-til-ende", SuggestedE2EMethod.Both => "Ende-til-ende (manuell og teknisk)", _ => "Ende-til-ende",
+            } : null, options.MaxPriority is { } m ? (m == 1 ? "P1" : $"P1–P{m}") : null }.OfType<string>());
         if (focus.Length == 0) return ProposedName(catalog, chosen);
         var labels = catalog.Where(p => chosen.Contains(p.Id)).Select(p => p.Label).ToList();
         return labels.Count == 0 ? $"Forslag – {focus} – hele prosjektet"

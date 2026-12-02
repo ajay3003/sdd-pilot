@@ -104,6 +104,13 @@ public class RecommendedWorkflowApiService : IRecommendedWorkflowApiService
 
             return await response.Content.ReadFromJsonAsync<List<WorkflowStepViewModel>>();
         }
+        catch (HttpRequestException ex)
+        {
+            // 2026-12-02: the request did not complete — most often the page was left while it ran (the browser aborts the fetch: «Failed to fetch»).
+            // Not an application error: the steps are simply not shown; logged as a warning, not as a console error.
+            _logger.LogWarning("Build workflow steps did not complete: {Message}", ex.Message);
+            return null;
+        }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error building workflow steps");

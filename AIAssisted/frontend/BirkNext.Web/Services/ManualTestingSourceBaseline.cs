@@ -61,6 +61,17 @@ public static class ManualTestingSourceBaseline
             .OfType<SddProjectImportRecord>()
             .Where(v => v.ImportedAt > r.ImportedAt)
             .OrderByDescending(v => v.ImportedAt)]);
-        return new Baseline(Of(current), [.. others.Select(Of)]);
+        // Documents only (2026-12-02, STALE-01): an import without a source line can never be given an explicit «Ny versjon» (the choice is offered
+        // only for archives with source), so its later imports into the same project keep the rule from before per-component versioning (ee2d908d:
+        // «unknown relations keep today's behaviour»): a later import of the same application without a source line and without a recorded
+        // relation is a newer version. A source component (Tiltak 2 beside M2LB) has a source line and is never matched here.
+        var main = Of(current);
+        if (current.SourceLineKey is null && current.ApplicationId is { Length: > 0 } app)
+        {
+            var documentsOnly = imports.Where(i => i.ImportId != current.ImportId && !used.Contains(i.ImportId) && i.SourceLineKey is null && i.Relation is null
+                && string.Equals(i.ApplicationId, app, StringComparison.Ordinal) && i.ImportedAt > current.ImportedAt);
+            main = main with { Newer = [.. main.Newer.Concat(documentsOnly).DistinctBy(i => i.ImportId).OrderByDescending(i => i.ImportedAt)] };
+        }
+        return new Baseline(main, [.. others.Select(Of)]);
     }
 }

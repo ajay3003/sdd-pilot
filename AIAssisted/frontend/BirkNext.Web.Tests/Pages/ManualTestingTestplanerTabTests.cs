@@ -354,59 +354,151 @@ public sealed class ManualTestingTestplanerTabTests : BunitContext
         sent.Structure.Should().NotBeNullOrWhiteSpace();
     }
 
-    /// <summary>«Lag E2E-testplan» (2026-12-01): one click — the whole project's end-to-end flows (the suggestion with «Bare ende-til-ende-flyter»
-    /// and no source), created from exactly the suggestion's included flows; the result says how many and of which kind.</summary>
-    [Fact]
-    public void Lag_E2E_testplan_creates_the_plan_of_every_end_to_end_flow_in_one_click()
+    // ── «Lag E2E-testplan for hele prosjektet» (2026-12-02): Manuell E2E / Teknisk E2E / Begge, exact counts first, the shown preview is created ──
+
+    private static readonly List<SuggestedE2EMethodCount> Counts =
+    [
+        new(SuggestedE2EMethod.Manual, 2, 0, 0, InOtherActivePlan: 1),
+        new(SuggestedE2EMethod.Technical, 1, 0, 0),
+        new(SuggestedE2EMethod.Both, 3, 0, 0, InOtherActivePlan: 1),
+    ];
+
+    private readonly List<SuggestPlanRequest> _asked = [];
+
+    /// <summary>The server's preview for the asked method: Manuell takes f1+f2 (f2 also in «Plan A»), Teknisk f3, Begge all three.</summary>
+    private void E2EPreviews()
     {
-        Setup();
-        SuggestPlanRequest? asked = null;
+        _plans.Setup(x => x.E2EPlanCountsAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync((new E2EPlanCounts(true, null, Counts), (string?)null));
         _plans.Setup(x => x.SuggestPlanAsync(It.IsAny<SuggestPlanRequest>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((SuggestPlanRequest r, CancellationToken _) =>
             {
-                asked = r;
+                _asked.Add(r);
+                var f1 = new SuggestedPlanItem("f1", "Melding til Altinn", "Applikasjonsnivå", "Guide", [], [SuggestedPlanFlag.SourceConfirmedE2E]);
+                var f2 = new SuggestedPlanItem("f2", "Fravær til skole", "Applikasjonsnivå", "Guide", [], [SuggestedPlanFlag.E2ECandidate, SuggestedPlanFlag.InOtherActivePlan], PlannedIn: "Plan A");
+                var f3 = new SuggestedPlanItem("f3", "Kø til Service Bus", "Applikasjonsnivå", "TestPack", [], [SuggestedPlanFlag.SourceConfirmedE2E, SuggestedPlanFlag.TechnicalMethod]);
+                List<SuggestedPlanItem> included = r.Options.E2EMethod switch { SuggestedE2EMethod.Technical => [f3], SuggestedE2EMethod.Both => [f1, f2, f3], _ => [f1, f2] };
                 return (new SuggestedPlanPreview
                 {
-                    DiscoveryId = "disc-9", Limit = 300, ProposedName = "Forslag – Ende-til-ende – hele prosjektet",
-                    Included = [new SuggestedPlanItem("f1", "Melding til Altinn", "Applikasjonsnivå", "Guide", [], [SuggestedPlanFlag.SourceConfirmedE2E]),
-                        new SuggestedPlanItem("f2", "Fravær til skole", "Applikasjonsnivå", "Guide", [], [SuggestedPlanFlag.E2ECandidate])],
-                    Excluded = [new SuggestedPlanItem("x1", "Ikke E2E", "SkoleService", "Specification", [], [], SuggestedPlanExclusion.NotE2E),
-                        new SuggestedPlanItem("f3", "Allerede planlagt", "Applikasjonsnivå", "Guide", [], [], SuggestedPlanExclusion.AlreadyPlanned, "Plan A")],
+                    DiscoveryId = "disc-9", Limit = 300, Options = r.Options, Included = included, E2EMethods = Counts,
+                    ProposedName = SuggestedTestPlans.ProposedName([], [], r.Options),
                 }, (string?)null);
             });
-        var cut = Open();
-
-        cut.Find("[data-testid=mt-e2e-plan]").Click();
-
-        cut.WaitForAssertion(() => _requests.Should().ContainSingle());
-        (asked!.PresetIds.Count, asked.Options!.OnlyE2E, asked.Options.IncludeE2ECandidates, asked.Options.SkipPlanned).Should().Be((0, true, true, true));
-        var sent = _requests[0];
-        (sent.DiscoveryId, sent.AllowEmpty).Should().Be(("disc-9", false));
-        sent.CandidateIds.Should().Equal("f1", "f2");
-        sent.PlanName.Should().StartWith("Forslag – Ende-til-ende – hele prosjektet (");
-        cut.FindAll("[data-testid=mt-new-plan-form]").Should().BeEmpty("no form to fill in");
-        var result = cut.Find("[data-testid=mt-e2e-result]");
-        result.GetAttribute("data-ok").Should().Be("true");
-        result.TextContent.Should().Contain("2 ende-til-ende-flyter").And.Contain("1 kildebekreftede, 1 kandidater").And.Contain("1 holdt utenfor");
-        cut.Find("[data-testid=mt-new-plan-open]").GetAttribute("href").Should().Contain(NewId.ToString());
     }
 
     [Fact]
-    public void Lag_E2E_testplan_creates_nothing_when_every_flow_is_already_planned_and_says_so()
+    public void Lag_E2E_testplan_shows_the_three_method_counts_and_creates_exactly_the_shown_manual_preview()
+    {
+        Setup();
+        E2EPreviews();
+        var cut = Open();
+
+        var button = cut.Find("[data-testid=mt-e2e-plan]");
+        button.TextContent.Trim().Should().Be("Lag E2E-testplan for hele prosjektet", "the button says it covers the whole project");
+        cut.WaitForAssertion(() => cut.Find("[data-testid=mt-e2e-reach]").TextContent.Should().Be("Alle moduler – E2E-scenarioer: Manuell E2E 2 · Teknisk E2E 1 · Begge 3."));
+        _asked.Should().BeEmpty("the line reads only the counts");
+
+        button.Click();
+
+        cut.WaitForAssertion(() => cut.Find("[data-testid=mt-e2e-panel]").GetAttribute("data-method").Should().Be("Manual", "Manuell E2E is chosen from Testplaner"));
+        _asked.Should().ContainSingle().Which.Options.Should().Be(SuggestedPlanOptions.E2EPlan(SuggestedE2EMethod.Manual), "the same options as the counts");
+        _asked[0].Options.SkipPlanned.Should().BeFalse("a scenario in another active plan is included and marked, never silently left out");
+        cut.FindAll("[data-testid=mt-e2e-count]").Select(c => c.TextContent).Should().Equal(
+            "2 E2E-scenarioer tas med (1 også i en annen aktiv testplan)", "1 E2E-scenario tas med", "3 E2E-scenarioer tas med (1 også i en annen aktiv testplan)");
+        _requests.Should().BeEmpty("nothing is created before «Opprett»");
+        cut.Find("[data-testid=mt-e2e-create]").TextContent.Trim().Should().Be("Opprett E2E-testplan (Manuell E2E, 2 scenarioer)");
+
+        cut.Find("[data-testid=mt-e2e-create]").Click();
+
+        cut.WaitForAssertion(() => _requests.Should().ContainSingle());
+        (_requests[0].DiscoveryId, _requests[0].AllowEmpty).Should().Be(("disc-9", false));
+        _requests[0].CandidateIds.Should().Equal(["f1", "f2"], "exactly the shown preview's scenarios");
+        _requests[0].PlanName.Should().StartWith("Forslag – Manuell ende-til-ende – hele prosjektet (");
+        var result = cut.Find("[data-testid=mt-e2e-result]");
+        result.GetAttribute("data-ok").Should().Be("true");
+        result.TextContent.Should().Contain("(Manuell E2E) opprettet med 2 E2E-scenarioer").And.Contain("1 kildebekreftede, 1 kandidater").And.Contain("1 er også i en annen aktiv testplan");
+        cut.FindAll("[data-testid=mt-e2e-panel]").Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Lag_E2E_testplan_Teknisk_and_Begge_are_explicit_choices_and_create_their_own_preview()
+    {
+        Setup();
+        E2EPreviews();
+        var cut = Open();
+        cut.Find("[data-testid=mt-e2e-plan]").Click();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=mt-e2e-create]").HasAttribute("disabled").Should().BeFalse());
+
+        cut.Find("[data-testid=mt-e2e-method][data-method=Technical] input").Change(true);
+        cut.WaitForAssertion(() => cut.Find("[data-testid=mt-e2e-create]").TextContent.Trim().Should().Be("Opprett E2E-testplan (Teknisk E2E, 1 scenario)"));
+        _asked[^1].Options.E2EMethod.Should().Be(SuggestedE2EMethod.Technical);
+
+        cut.Find("[data-testid=mt-e2e-method][data-method=Both] input").Change(true);
+        cut.WaitForAssertion(() => cut.Find("[data-testid=mt-e2e-create]").TextContent.Trim().Should().Be("Opprett E2E-testplan (Begge, 3 scenarioer)"));
+        cut.Find("[data-testid=mt-e2e-create]").Click();
+
+        cut.WaitForAssertion(() => _requests.Should().ContainSingle());
+        _requests[0].CandidateIds.Should().Equal(["f1", "f2", "f3"], "Begge takes manual and technical flows");
+    }
+
+    [Fact]
+    public void Lag_E2E_testplan_leaves_out_scenarios_in_another_active_plan_only_when_asked()
+    {
+        Setup();
+        E2EPreviews();
+        var cut = Open();
+        cut.Find("[data-testid=mt-e2e-plan]").Click();
+        cut.WaitForAssertion(() => _asked.Should().ContainSingle());
+
+        cut.Find("[data-testid=mt-e2e-skip-planned]").Change(true);
+
+        cut.WaitForAssertion(() => _asked.Should().HaveCount(2));
+        _asked[^1].Options.Should().Be(SuggestedPlanOptions.E2EPlan(SuggestedE2EMethod.Manual, skipPlanned: true));
+    }
+
+    [Fact]
+    public void Lag_E2E_testplan_from_Technical_Testing_opens_with_Teknisk_E2E_chosen()
+    {
+        Setup();
+        E2EPreviews();
+
+        var cut = Open("manual-testing/plans?create=e2e-technical");
+
+        cut.WaitForAssertion(() => cut.Find("[data-testid=mt-e2e-panel]").GetAttribute("data-method").Should().Be("Technical"));
+        _asked.Should().ContainSingle().Which.Options.E2EMethod.Should().Be(SuggestedE2EMethod.Technical);
+        _requests.Should().BeEmpty("opening shows the counts; nothing is created");
+    }
+
+    [Fact]
+    public void Lag_E2E_testplan_creates_nothing_when_the_choice_takes_no_scenario_and_says_so()
     {
         Setup();
         _plans.Setup(x => x.SuggestPlanAsync(It.IsAny<SuggestPlanRequest>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((new SuggestedPlanPreview
+            .ReturnsAsync((SuggestPlanRequest r, CancellationToken _) => (new SuggestedPlanPreview
             {
-                DiscoveryId = "disc-9", Limit = 300, ProposedName = "Forslag – Ende-til-ende – hele prosjektet",
-                Excluded = [new SuggestedPlanItem("f3", "Allerede planlagt", "Applikasjonsnivå", "Guide", [], [], SuggestedPlanExclusion.AlreadyPlanned, "Plan A")],
+                DiscoveryId = "disc-9", Limit = 300, Options = r.Options, ProposedName = "Forslag – Manuell ende-til-ende – hele prosjektet",
+                Excluded = [new SuggestedPlanItem("f3", "Teknisk flyt", "Applikasjonsnivå", "TestPack", [], [], SuggestedPlanExclusion.TechnicalMethod)],
+                E2EMethods = [new(SuggestedE2EMethod.Manual, 0, 0, 0), new(SuggestedE2EMethod.Technical, 1, 0, 0), new(SuggestedE2EMethod.Both, 1, 0, 0)],
             }, (string?)null));
         var cut = Open();
 
         cut.Find("[data-testid=mt-e2e-plan]").Click();
 
-        cut.WaitForAssertion(() => cut.Find("[data-testid=mt-e2e-result]").TextContent.Should().Contain("allerede i en aktiv testplan"));
-        cut.Find("[data-testid=mt-e2e-result]").GetAttribute("data-ok").Should().Be("false");
+        cut.WaitForAssertion(() => cut.Find("[data-testid=mt-e2e-none]").TextContent.Should().Contain("ingenting å opprette"));
+        cut.Find("[data-testid=mt-e2e-create]").HasAttribute("disabled").Should().BeTrue();
+        cut.Find("[data-testid=mt-e2e-count][data-method=Technical]").TextContent.Should().Be("1 E2E-scenario tas med", "the other choices are counted too");
         _requests.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Without_a_current_discovery_the_line_says_why_and_no_error_is_raised()
+    {
+        Setup();
+        _plans.Setup(x => x.E2EPlanCountsAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((new E2EPlanCounts(false, "Scenarioene er ikke lest ennå.", []), (string?)null));
+
+        var cut = Open();
+
+        cut.WaitForAssertion(() => cut.Find("[data-testid=mt-e2e-reach]").TextContent.Should().Be("Alle moduler: Scenarioene er ikke lest ennå."));
+        _plans.Verify(x => x.SuggestPlanAsync(It.IsAny<SuggestPlanRequest>(), It.IsAny<CancellationToken>()), Times.Never, "the page load never asks for a preview");
     }
 }

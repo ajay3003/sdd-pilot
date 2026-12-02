@@ -1626,3 +1626,25 @@ td .mtp-preview-og { display: block; margin-top: .15rem; }
     background: linear-gradient(90deg, var(--e2e-a), var(--e2e-b)); cursor: pointer; }
 .mto-e2e-cta:hover, .mto-e2e-cta:focus-visible { filter: brightness(1.08); outline: 2px solid var(--e2e-border); outline-offset: 2px; }
 .mto-e2e-cta[disabled] { opacity: .6; cursor: default; }
+
+/* «Lag E2E-testplan for hele prosjektet» (2026-12-02): method choice with exact counts */
+.mt-e2e-panel { margin: .5rem 0 1rem; display: grid; gap: .6rem; }
+.mt-e2e-methods { border: 0; padding: 0; margin: 0; display: grid; gap: .4rem; }
+.mt-e2e-method { display: grid; grid-template-columns: auto 1fr; gap: .15rem .6rem; align-items: baseline; padding: .55rem .7rem;
+    border: 1px solid var(--msb-border); border-radius: 10px; cursor: pointer; }
+.mt-e2e-method.is-chosen { border-color: var(--msb-accent, #2563eb); background: var(--msb-subtle); }
+.mt-e2e-method-text { display: flex; flex-wrap: wrap; gap: .25rem .5rem; align-items: baseline; }
+.mt-e2e-count { grid-column: 2; font-variant-numeric: tabular-nums; font-weight: 600; }
+.mt-e2e-panel-actions { display: flex; flex-wrap: wrap; gap: .5rem .75rem; align-items: center; }
+
+/* Plan editing (2026-12-02): row tools, plan-local scenario text, remove panel */
+.mtp-row-tools, .mtp-case-tools { display: inline-flex; gap: .15rem; margin-left: auto; }
+.mtp-scenario-head { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; }
+.mtp-case-movable { display: flex; align-items: center; gap: .25rem; }
+.mtp-case-movable > .mtp-case { flex: 1 1 auto; min-width: 0; }
+.mtp-scenario-local { margin: .25rem 0 .75rem; display: grid; gap: .35rem; }
+.mtp-scenario-form { display: grid; gap: .4rem; padding: .6rem .7rem; border: 1px solid var(--msb-border); border-radius: 10px; background: var(--msb-subtle); }
+.mtp-scenario-text { display: grid; grid-template-columns: max-content 1fr; gap: .15rem .6rem; margin: 0; font-size: .9rem; }
+.mtp-scenario-text dt { font-weight: 600; }
+.mtp-scenario-text dd { margin: 0; overflow-wrap: anywhere; }
+.mtp-remove-scenario { margin: .35rem 0; display: grid; gap: .4rem; }

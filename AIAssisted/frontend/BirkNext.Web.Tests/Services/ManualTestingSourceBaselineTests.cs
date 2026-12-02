@@ -14,7 +14,7 @@ public sealed class ManualTestingSourceBaselineTests
 {
     private const string Project = "app-m2lb"; // the project (SddApplicationContext) every component below belongs to
 
-    private static SddProjectImportRecord Import(string id, string file, string at, string line, ImportRelation? relation = null, string? supersedes = null) =>
+    private static SddProjectImportRecord Import(string id, string file, string at, string? line, ImportRelation? relation = null, string? supersedes = null) =>
         new()
         {
             ImportId = id, ArchiveFileName = file, ArchiveSha256 = "bbc3ec2b1fe08251dd7377f2", ImportedAt = DateTimeOffset.Parse(at), ApplicationId = Project,
@@ -107,6 +107,29 @@ public sealed class ManualTestingSourceBaselineTests
         var unknown = Import("import-loose", "M2LB-copy.zip", "2026-12-01T12:00:00Z", "m2lb");
 
         ManualTestingSourceBaseline.Of("import:import-m2lb", Lifecycle(M2lb, unknown))!.Warning.Should().BeNull("an unknown relation is not «new version»");
+    }
+
+    [Fact]
+    public void STALE_01_a_later_documents_only_import_of_the_same_project_is_its_newer_version()
+    {
+        // Documents only (no source): «Ny versjon» is never offered, so no relation can be recorded; the project-level rule from before applies.
+        var v1 = Import("import-c1", "Cirrus.zip", "2026-12-02T00:12:00Z", line: null);
+        var v2 = Import("import-c2", "Cirrus.zip", "2026-12-02T00:15:00Z", line: null);
+
+        var b = ManualTestingSourceBaseline.Of("import:import-c1", Lifecycle(v1, v2))!;
+
+        b.Newer.Select(i => i.ImportId).Should().Equal("import-c2");
+        b.Warning.Should().Contain("En nyere versjon av Cirrus.zip");
+        ManualTestingSourceBaseline.Of("import:import-c2", Lifecycle(v1, v2))!.Warning.Should().BeNull("the newest import has nothing newer");
+    }
+
+    [Fact]
+    public void A_source_component_added_to_a_documents_only_project_is_never_its_newer_version()
+    {
+        var docs = Import("import-docs", "Docs.zip", "2026-12-02T00:12:00Z", line: null);
+        var source = Import("import-src", "Source.zip", "2026-12-02T00:20:00Z", "src");
+
+        ManualTestingSourceBaseline.Of("import:import-docs", Lifecycle(docs, source))!.Warning.Should().BeNull("an import with a source line is a component, not a version of the documents");
     }
 
     [Fact]

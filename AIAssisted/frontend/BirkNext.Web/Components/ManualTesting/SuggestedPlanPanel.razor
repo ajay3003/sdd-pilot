@@ -62,7 +62,7 @@
                     <option value="2" selected="@(_options.MaxPriority == 2)">P1 og P2</option>
                 </select></label>
             <label class="adx-check"><input type="checkbox" checked="@_options.SkipPlanned" @onchange="e => OptionAsync(o => o with { SkipPlanned = e.Value is true })" data-testid="sgp-opt-skip-planned" />
-                <span>Utelat scenarioer som allerede er i en aktiv testplan <span class="mt-muted msb-small">(så to planer ikke overlapper)</span></span></label>
+                <span>Utelat scenarioer som allerede er i en annen aktiv testplan <span class="mt-muted msb-small">(ellers tas de med og merkes; et scenario kan være i flere planer)</span></span></label>
         </fieldset>
         <fieldset class="sgp-options" disabled="@Disabled" data-testid="sgp-options">
             <legend class="mtp-field"><span>Ta også med</span></legend>
@@ -112,7 +112,7 @@
                             <ul class="mt-plain msb-small">
                                 @foreach (var i in g.Take(ListLimit))
                                 {
-                                    <li data-testid="sgp-included-item">@i.Title@if (i.Flags.Count > 0) { <span class="mt-muted"> · @string.Join(", ", i.Flags.Select(SuggestedTestPlans.FlagLabel))</span> }</li>
+                                    <li data-testid="sgp-included-item">@i.Title@if (i.Flags.Count > 0) { <span class="mt-muted"> · @string.Join(", ", i.Flags.Select(SuggestedTestPlans.FlagLabel))@(i.PlannedIn is { } alsoIn ? $" («{alsoIn}»)" : "")</span> }</li>
                                 }
                                 @if (g.Count() > ListLimit) { <li class="mt-muted">… og @(g.Count() - ListLimit) til</li> }
                             </ul>
