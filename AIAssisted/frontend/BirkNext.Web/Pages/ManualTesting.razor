@@ -1650,8 +1650,28 @@
     private string? _transferError;
 
     /// <summary>Back on Testoversikt from Testplaner (the same page component): read the figures when they are not there yet.</summary>
-    protected override async Task OnParametersSetAsync()
+    protected override Task OnParametersSetAsync() => RouteChangedAsync();
+
+    /// <summary>Which of the component's two routes the last render was for (null before the first).</summary>
+    private bool? _renderedHome;
+
+    /// <summary>
+    /// 2026-12-02 (user report «Testoversikt becomes non-clickable after a figure link and the next stage»; reproduced by browser journey B25):
+    /// Testoversikt (/manual-testing) and Testplaner (/manual-testing/plans) are one component, which the router REUSES between the two routes.
+    /// Blazor sets its parameters again only when one changed — here only the query values, usually unchanged — so going from Testplaner to
+    /// Testoversikt (or back) changed the address but not the page: the tester saw Testplaner under a Testoversikt address (and the reverse), and
+    /// clicking Testoversikt again did nothing, until an unrelated render (a late count) happened to redraw it. A route change now re-renders.
+    /// </summary>
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => _ = InvokeAsync(async () =>
     {
+        if (_renderedHome == IsHome) return; // the same route (a query change arrives as parameters)
+        await RouteChangedAsync();
+        StateHasChanged();
+    });
+
+    private async Task RouteChangedAsync()
+    {
+        _renderedHome = IsHome;
         // 2026-12-01: plans may have changed on Testplaner (a new plan, «Lag E2E-testplan», archived or transferred plans): coming back to Testoversikt
         // in the same component reads the figures again instead of showing the ones read before (they stayed until a full reload).
         var cameHome = IsHome && _wasPlans;
@@ -1673,6 +1693,7 @@
         }
         _projection = ServiceProvider.GetService(typeof(ICurrentWorkspaceProjection)) as ICurrentWorkspaceProjection;
         if (_projection is not null) _projection.Changed += OnProjectChanged;
+        Nav.LocationChanged += OnLocationChanged;
         await LoadAsync();
         if (CreateQuery == "1" && CanWrite) StartNew();
         else if (CreateQuery == "suggested" && CanWrite) StartSuggested();
@@ -2000,5 +2021,9 @@
         await LoadAsync(); StateHasChanged();
     });
 
-    public void Dispose() { if (_projection is not null) _projection.Changed -= OnProjectChanged; }
+    public void Dispose()
+    {
+        if (_projection is not null) _projection.Changed -= OnProjectChanged;
+        Nav.LocationChanged -= OnLocationChanged;
+    }
 }
