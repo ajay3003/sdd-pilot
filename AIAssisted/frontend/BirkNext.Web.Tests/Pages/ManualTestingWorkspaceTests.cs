@@ -199,7 +199,7 @@ public sealed partial class ManualTestingWorkspaceTests : BunitContext
         var line = cut.Find("li[data-key=p1-approval] [data-testid=mto-attention-open]");
         line.GetAttribute("data-destination").Should().Be("plan");
         line.Click();
-        cut.WaitForAssertion(() => Services.GetRequiredService<NavigationManager>().Uri.Should().EndWith($"manual-testing/plan?draft={PlanId}"));
+        cut.WaitForAssertion(() => Services.GetRequiredService<NavigationManager>().Uri.Should().EndWith($"manual-testing/plan?draft={PlanId}&cases=1", "cases=1: this visit carries the case list"));
         // Independent expectation from Overview()'s construction: the P1 cases s1-2..s1-5 are not accepted (s1-1 is).
         CasesHandedOver().Cases.Should().BeEquivalentTo(new[] { "s1-2", "s1-3", "s1-4", "s1-5" }.Select(id => new P.CaseRef(PlanId, id)));
         cut.FindAll("[data-testid=mto-drill]").Should().BeEmpty("no inline case list");
@@ -509,7 +509,7 @@ public sealed partial class ManualTestingWorkspaceTests : BunitContext
         var cut = Open<ManualTesting>("manual-testing");
         cut.WaitForAssertion(() => cut.Find("[data-testid=mto-kpis]"));
         cut.Find("[data-widget='chart.blockers'] [data-testid=mto-bar][data-key=hindrance] [data-testid=mto-bar-open]").Click();
-        cut.WaitForAssertion(() => Services.GetRequiredService<NavigationManager>().Uri.Should().EndWith($"{M.PlanRoute}?draft={PlanId}"));
+        cut.WaitForAssertion(() => Services.GetRequiredService<NavigationManager>().Uri.Should().EndWith($"{M.PlanRoute}?draft={PlanId}&cases=1"));
         CasesHandedOver().Cases.Should().Equal(new P.CaseRef(PlanId, "s1-2"));
         cut.FindAll("[data-testid=mto-drill]").Should().BeEmpty();
     }

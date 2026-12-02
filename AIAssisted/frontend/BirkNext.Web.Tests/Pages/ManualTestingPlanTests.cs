@@ -181,7 +181,7 @@ public sealed partial class ManualTestingPlanTests : BunitContext
         // Expected population from the fixture's own construction: c1 and t1 (technical — counted, so shown), plus one case in another plan.
         var selection = new P.CaseSelection("P1-testtilfeller som venter på godkjenning", [new(PlanId, "c1"), new(PlanId, "t1"), new(other, "x9")]);
         JSInterop.Setup<string?>("sessionStorage.getItem", TabDraftStore.PlanCaseSelectionKey("library")).SetResult(System.Text.Json.JsonSerializer.Serialize(selection));
-        var cut = Open($"manual-testing/plan?draft={PlanId}");
+        var cut = Open($"manual-testing/plan?draft={PlanId}&cases=1"); // the address a figure hands over with (2026-12-02)
         cut.WaitForAssertion(() => cut.Find("[data-testid=mtp-overview-selection]"));
         cut.FindAll("[data-testid=mtp-case]").Select(c => c.GetAttribute("data-case")).Should().BeEquivalentTo(["c1", "t1"],
             "exactly the handed-over cases of this plan — m1 and api1 are not in the selection, t1 is shown although technical");
@@ -199,7 +199,7 @@ public sealed partial class ManualTestingPlanTests : BunitContext
         Setup();
         var selection = new P.CaseSelection("Testtilfeller der kilden er endret", [new(PlanId, "c1"), new(PlanId, "gone")]);
         JSInterop.Setup<string?>("sessionStorage.getItem", TabDraftStore.PlanCaseSelectionKey("library")).SetResult(System.Text.Json.JsonSerializer.Serialize(selection));
-        var cut = Open($"manual-testing/plan?draft={PlanId}");
+        var cut = Open($"manual-testing/plan?draft={PlanId}&cases=1"); // the address a figure hands over with (2026-12-02)
         cut.WaitForAssertion(() => cut.Find("[data-testid=mtp-overview-selection-missing]"));
         cut.Find("[data-testid=mtp-overview-selection-count]").TextContent.Should().Be("1 av 2");
         cut.FindAll("[data-testid=mtp-case]").Select(c => c.GetAttribute("data-case")).Should().Equal("c1");
