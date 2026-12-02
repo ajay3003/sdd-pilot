@@ -100,9 +100,10 @@
     private bool _loading = true;
     private TechnicalTestingWorkspace.Snapshot? _ws;
     private ICurrentWorkspaceProjection? _projection;
-    /// <summary>The Teknisk testoversikt figure to list (?work=…), or null.</summary>
-    private string? WorkFilter => new Uri(Navigation.Uri).Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries)
-        .Select(p => p.Split('=', 2)).Where(p => p.Length == 2 && p[0] == "work").Select(p => Uri.UnescapeDataString(p[1])).FirstOrDefault(v => v.Length > 0);
+    /// <summary>The Teknisk testoversikt figure to list (?work=…), or null. 2026-12-02 (cross-page audit): a query parameter, so a figure link on this
+    /// same page (only ?work= changes) re-renders it — read from the address before, nothing re-rendered and the list did not follow the click.</summary>
+    [SupplyParameterFromQuery(Name = "work")] public string? WorkParameter { get; set; }
+    private string? WorkFilter => WorkParameter is { Length: > 0 } w ? w : null;
 
     /// <summary>"assess", "configure" or "verify" (the last segment of the stage's route).</summary>
     [Parameter] public string? StageSlug { get; set; }

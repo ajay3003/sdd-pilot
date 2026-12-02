@@ -1212,14 +1212,14 @@
             <h2 id="mt-suggest-title" class="msb-h">Foreslå testplan</h2>
             <p class="mt-muted msb-small">Velg hva planen skal dekke. Du ser nøyaktig hvilke scenarioer som tas med og hvilke som holdes utenfor, og hvorfor, før noe opprettes.</p>
             @PlanName(draft)
-            @if (_selection.Count > 0 && _ws?.Discovery is not null)
+            @if (SelectedScenarios().Count > 0)
             {
                 <fieldset class="mt-new-plan-methods" data-testid="mt-new-plan-methods">
                     <legend class="mtp-field"><span>Scenarioer fra</span></legend>
                     <label class="adx-check"><input type="radio" name="mt-suggest-source" checked="@(draft.Method == NewPlanMethod.Suggested)" disabled="@_creating" @onchange="() => draft.Method = NewPlanMethod.Suggested" data-testid="mt-new-plan-suggested" />
                         <span><strong>Kilder du velger her</strong> <span class="mt-muted msb-small">Moduler, testpakker, systemguider eller UI-sider.</span></span></label>
                     <label class="adx-check"><input type="radio" name="mt-suggest-source" checked="@draft.WithSelection" disabled="@_creating" @onchange="() => draft.Method = NewPlanMethod.FromSelection" data-testid="mt-new-plan-selection" />
-                        <span><strong>Scenarioene du valgte i Finn og forstå</strong> <span class="mt-muted msb-small">@_selection.Count scenario@(_selection.Count == 1 ? "" : "er").</span></span></label>
+                        <span><strong>Scenarioene du valgte i Finn og forstå</strong> <span class="mt-muted msb-small">@SelectedScenarios().Count scenario@(SelectedScenarios().Count == 1 ? "" : "er").</span></span></label>
                 </fieldset>
             }
             @if (draft.Method == NewPlanMethod.Suggested && _ws?.ProjectKey is { } suggestKey)
@@ -1265,7 +1265,7 @@
 
     private string SuggestedCreateLabel(NewPlanDraft draft) =>
         draft.Method == NewPlanMethod.Suggested && draft.Suggestion is { } sug ? $"Opprett utkast med {sug.Included.Count} scenario{(sug.Included.Count == 1 ? "" : "er")}"
-        : draft.WithSelection ? $"Opprett utkast med {_selection.Count} scenario{(_selection.Count == 1 ? "" : "er")}"
+        : draft.WithSelection ? $"Opprett utkast med {SelectedScenarios().Count} scenario{(SelectedScenarios().Count == 1 ? "" : "er")}"
         : "Opprett utkast";
 
     private RenderFragment PlanName(NewPlanDraft draft) => __builder =>
@@ -1759,6 +1759,7 @@
         if (cameHome && !_overviewLoading) { _overview = null; _overviewError = null; }
         if (_loading || _ws is null) return;
         await ApplyCreateQueryAsync();
+        await ApplyTransferQueryAsync();
         // Testoversikt read the light workspace (no discovery): «3. Testplaner» needs the discovery (create with the scenarios chosen in Finn og forstå).
         if (!IsHome && !_wsFull && _ws is null) { await LoadAsync(); return; }
         if (IsHome && _overview is null && !_overviewLoading && _overviewError is null) await LoadOverviewAsync();
@@ -1777,7 +1778,7 @@
         Nav.LocationChanged += OnLocationChanged;
         await LoadAsync();
         await ApplyCreateQueryAsync();
-        if (Guid.TryParse(TransferQuery, out var transferId)) await LoadTransferAsync(transferId);
+        await ApplyTransferQueryAsync();
     }
 
     /// <summary>Whether <see cref="_ws"/> holds the discovery and requirements (read for «3. Testplaner»; Testoversikt does not use them).</summary>
@@ -1930,7 +1931,9 @@
     {
         _ = InvokeAsync(async () => { await ReadGroupingStructureAsync(); StateHasChanged(); });
         // Coming from Finn og forstå with chosen scenarios, those are the plan's scenarios by default; the presets are the other source.
-        _suggest = StartDraft(_selection.Count > 0 && _ws?.Discovery is not null ? NewPlanMethod.FromSelection : NewPlanMethod.Suggested);
+        // 2026-12-02 (cross-page audit): the stored selection may be from much earlier in the tab (no address marker says it was just made): it is
+        // offered as a source, never chosen by default. A fresh «Forbered testtilfeller» goes to Planlegg og klargjør, where it is the content.
+        _suggest = StartDraft(NewPlanMethod.Suggested);
     }
 
     private bool _e2eRunning;
@@ -2128,7 +2131,8 @@
         _creating = true; _createError = null;
         try
         {
-            var withSelection = draft.WithSelection && _selection.Count > 0 && _ws.Discovery is not null;
+            var known = SelectedScenarios().Select(c => c.CandidateId).ToList();
+            var withSelection = draft.WithSelection && known.Count > 0;
             // «Foreslått testplan»: exactly the reviewed suggestion's included scenarios, from the discovery it was read from (the server checks them).
             var suggested = draft.Method == NewPlanMethod.Suggested ? draft.Suggestion : null;
             if (draft.Method == NewPlanMethod.Suggested && suggested is not { Included.Count: > 0 })
@@ -2140,7 +2144,7 @@
             {
                 ProjectKey = key, ProjectName = _ws.ProjectName, PlanName = draft.Name.Trim(), CreationRequestId = draft.RequestId,
                 DiscoveryId = suggested?.DiscoveryId ?? (withSelection ? _ws.Discovery!.DiscoveryId : ""),
-                CandidateIds = suggested is not null ? [.. suggested.Included.Select(i => i.CandidateId)] : withSelection ? [.. _selection] : [],
+                CandidateIds = suggested is not null ? [.. suggested.Included.Select(i => i.CandidateId)] : withSelection ? known : [],
                 AllowEmpty = !withSelection && suggested is null,
                 Structure = withSelection || suggested is not null ? draft.Structure : null,
                 ScenarioOnly = (withSelection || suggested is not null) && draft.ScenarioOnly,
@@ -2156,11 +2160,23 @@
         finally { _creating = false; }
     }
 
-    private void OpenTransfer(Guid id)
+    /// <summary>The ?transfer= value last applied (a sentinel before the first).</summary>
+    private string? _appliedTransfer = "(not applied)";
+
+    /// <summary>
+    /// 2026-12-02 (cross-page audit): «Overfør» follows the address — a plan's «Overfør» link on Testplaner only changes the query (the same
+    /// component is reused), «Overfør testplan» from Testoversikt switches route inside it, and Back from ?transfer= must close the panel. Before,
+    /// ?transfer= was read only on the first load: the link did nothing and Back left the panel open.
+    /// </summary>
+    private async Task ApplyTransferQueryAsync()
     {
-        Nav.NavigateTo(M.TransferRoute(id), replace: true);
-        _ = InvokeAsync(async () => { await LoadTransferAsync(id); StateHasChanged(); });
+        if (IsHome || TransferQuery == _appliedTransfer) return;
+        _appliedTransfer = TransferQuery;
+        if (Guid.TryParse(TransferQuery, out var id)) { await LoadTransferAsync(id); StateHasChanged(); }
+        else { _transfer = null; _transferError = null; }
     }
+
+    private void OpenTransfer(Guid id) => Nav.NavigateTo(M.TransferRoute(id), replace: true);
 
     private async Task LoadTransferAsync(Guid id)
     {

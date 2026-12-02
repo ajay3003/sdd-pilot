@@ -1294,6 +1294,8 @@
 }
 @code {
     [SupplyParameterFromQuery(Name = "draft")] public Guid? DraftParameter { get; set; }
+    /// <summary>"1": this visit carries a case list from a Testoversikt / Teknisk testoversikt figure (ManualTestingDrillNavigation.OpenCasesAsync).</summary>
+    [SupplyParameterFromQuery(Name = "cases")] public string? CasesParameter { get; set; }
     [SupplyParameterFromQuery(Name = "panel")] public string? PanelParameter { get; set; }
     /// <summary>A case to open (drill-down from Test Coverage / Requirements Traceability); shown even when it is technical.</summary>
     [SupplyParameterFromQuery(Name = "case")] public string? CaseParameter { get; set; }
@@ -1311,7 +1313,7 @@
         if (_ws?.ProjectKey is { } key)
         {
             var filter = await TabDraftStore.ReadAsync<ScenarioBrowserPresentation.Filter>(JS, TabDraftStore.DiscoverFilterKey(key)) ?? new ScenarioBrowserPresentation.Filter();
-            await TabDraftStore.WriteAsync(JS, TabDraftStore.DiscoverFilterKey(key), filter with { Story = c.Generated.Story?.Key, Queue = null, Query = "" });
+            await TabDraftStore.WriteAsync(JS, TabDraftStore.DiscoverFilterKey(key), filter with { Story = c.Generated.Story?.Key, Queue = null, Query = "", Identities = null, Selection = null });
             await TabDraftStore.WriteAsync(JS, TabDraftStore.DiscoverContextKey(key),
                 new ScenarioWorkspacePresentation.WorkContext(c.Generated.Story?.Key, scenarioId, ScenarioWorkspacePresentation.Tabs.Scenarios, c.EffectiveTitle));
         }
@@ -1419,7 +1421,9 @@
                 _selection = [.. await TabDraftStore.ReadAsync<string[]>(JS, TabDraftStore.SelectionKey(key)) ?? []];
                 // BUG-003: the tester's explicit «Vis teknisk innhold» for this tab survives F5.
                 if (await TabDraftStore.ReadAsync<bool?>(JS, TabDraftStore.PlanTechnicalKey(key)) is { } technical) { _showTechnical = technical; _technicalChosen = true; }
-                _caseSelection = await TabDraftStore.ReadAsync<P.CaseSelection>(JS, TabDraftStore.PlanCaseSelectionKey(key)) is { Cases.Count: > 0 } handed ? handed : null;
+                // 2026-12-02 (cross-page audit): the case list a figure hands over is honoured only on the visit whose address says so (?cases=1).
+                // Before, it stayed active for every later plan in the tab: plan B opened from Testplaner was filtered down to nothing.
+                _caseSelection = CasesParameter == "1" && await TabDraftStore.ReadAsync<P.CaseSelection>(JS, TabDraftStore.PlanCaseSelectionKey(key)) is { Cases.Count: > 0 } handed ? handed : null;
             }
             await LoadTraceAsync();
             _intent = ScenarioParameter is { Length: > 0 } wantedScenario ? wantedScenario : null;
@@ -1431,10 +1435,12 @@
             // or case link, cases opened from a figure); otherwise the page starts with a choice (mtp-start).
             // 2026-12-02: a selection from Finn og forstå is NOT a reason to open a plan — it is shown as the page's content (mtp-handover) until the
             // tester picks a new or an existing plan. Before, it opened the most recently changed plan and that plan's first case.
-            var handedOver = _intent is not null || _caseSelection is not null || CaseParameter is { Length: > 0 };
-            var id = DraftParameter is { } wanted && (_plans.Any(p => p.Id == wanted) || _archived.Any(p => p.Id == wanted)) ? wanted
-                : handedOver ? _plans.FirstOrDefault()?.Id : null;
+            // 2026-12-02 (cross-page audit): only the plan the address names is opened. Before, a link with a case or a stored case list but a
+            // missing or deleted plan opened the most recently changed plan and showed it as the target.
+            var id = DraftParameter is { } wanted && (_plans.Any(p => p.Id == wanted) || _archived.Any(p => p.Id == wanted)) ? wanted : (Guid?)null;
             if (id is { } draftId) await OpenPlanAsync(draftId);
+            else if (DraftParameter is not null) _error = "Testplanen i lenken finnes ikke (lenger) i dette prosjektet. Velg en testplan.";
+            else if (CaseParameter is { Length: > 0 }) _error = "Lenken til testtilfellet sier ikke hvilken testplan det hører til. Velg en testplan.";
             // A scenario beyond the loaded window (2026-11-27): the handed-over scenario and the plan's own scenarios are fetched by id.
             _ws = await new ManualTestingWorkspace(ServiceProvider).WithScenariosAsync(_ws, [_intent, .. _selection, .. _plan?.Cases.Select(c => c.ParentScenario) ?? []]);
             _intentUnknown = _intent is { } si && _ws.Discovery is { } disc && disc.Candidates.All(c => c.CandidateId != si);
@@ -1442,6 +1448,12 @@
             {
                 if (P.TechnicalReason(linked) is not null) _showTechnical = true;
                 Open(P.IdOf(linked));
+            }
+            else if (CaseParameter is { Length: > 0 } && _plan is { } opened)
+            {
+                // 2026-12-02 (cross-page audit): before, the plan's first case stayed open as if it were the linked one.
+                Open(null);
+                _notice = $"Testtilfellet i lenken finnes ikke (lenger) i testplanen «{opened.PlanName}». Velg et testtilfelle i listen.";
             }
         }
         finally { _loading = false; }
@@ -1653,7 +1665,12 @@
     private Task ChoosePlanAsync(ChangeEventArgs e)
     {
         if (!Guid.TryParse(e.Value?.ToString(), out var id) || id == _plan?.Id) return Task.CompletedTask;
-        Task Go() { _selectedId = null; return OpenPlanAsync(id); }
+        async Task Go()
+        {
+            _selectedId = null;
+            await OpenPlanAsync(id);
+            Nav.NavigateTo($"{M.PlanRoute}?draft={id}", new NavigationOptions { ReplaceHistoryEntry = true });
+        }
         if (Dirty) { _pending = Go; return Task.CompletedTask; }
         return Go();
     }

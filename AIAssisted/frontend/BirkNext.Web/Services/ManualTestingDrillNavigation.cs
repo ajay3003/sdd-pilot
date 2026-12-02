@@ -76,7 +76,8 @@ public static class ManualTestingDrillNavigation
     {
         if (cases.Count == 0) return "Ingen testtilfeller i utvalget.";
         await TabDraftStore.WriteAsync(js, TabDraftStore.PlanCaseSelectionKey(projectKey), new PlanPreparePresentation.CaseSelection(label, [.. cases]));
-        nav.NavigateTo($"{ManualTestingPresentation.PlanRoute}?draft={cases[0].PlanId}");
+        // 2026-12-02: «cases=1» says THIS visit carries the case list (Planlegg ignores a stored list without it).
+        nav.NavigateTo($"{ManualTestingPresentation.PlanRoute}?draft={cases[0].PlanId}&cases=1");
         return null;
     }
 

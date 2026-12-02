@@ -4,6 +4,7 @@
 @using BirkNext.Web.Services
 @using M = BirkNext.Web.Services.ManualTestingPresentation
 @inject IServiceProvider ServiceProvider
+@implements IDisposable
 
 @* Testgjennomføring as its own workspace (Testplaner v4, 2026-11-26): one plan's scenario occurrences, their current result and history, without
    expanding inside the plan list. The same component and the same persisted events as before — results belong to the scenario occurrence in THIS
@@ -22,10 +23,15 @@
     {
         <p class="mt-muted" role="status" data-testid="mtx-page-loading">Henter testplanen …</p>
     }
+    else if (!PlanInProject(planId))
+    {
+        @* 2026-12-02 (cross-page audit): a bookmarked link, or a plan of the project selected before — never shown, and no result recorded, here. *@
+        <p class="msb-empty" role="alert" data-testid="mtx-other-project">Testplanen finnes ikke i det valgte prosjektet. Velg en plan under <a href="@M.PlansRoute">Testplaner</a>.</p>
+    }
     else
     {
         <p class="mt-muted msb-small mtx-note">Resultater registreres per scenario i denne testplanen (Ikke kjørt, Bestått, Feilet, Blokkert). Testtilfeller er valgfrie instruksjoner; klargjøring er veiledende og stopper ikke gjennomføring.</p>
-        <BirkNext.Web.Components.ManualTesting.PlanExecution PlanId="planId" Api="Api" CanWrite="CanWrite" />
+        <BirkNext.Web.Components.ManualTesting.PlanExecution @key="planId" PlanId="planId" Api="Api" CanWrite="CanWrite" />
     }
 </div>
 
@@ -38,11 +44,29 @@
     private bool _loading = true;
     private bool CanWrite => _ws?.Plans?.CanWrite == true && Api is not null;
 
+    private ICurrentWorkspaceProjection? _projection;
+
+    /// <summary>The plan is one of the selected project's plans (active or archived). Unknown while the project is read.</summary>
+    private bool PlanInProject(Guid id) => _ws?.Plans is { } plans && (plans.Drafts.Any(p => p.Id == id) || plans.ArchivedDrafts.Any(p => p.Id == id));
+
     protected override async Task OnInitializedAsync()
     {
+        // 2026-12-02 (cross-page audit): another project selected → read again (the plan check above then applies to it).
+        _projection = ServiceProvider.GetService(typeof(ICurrentWorkspaceProjection)) as ICurrentWorkspaceProjection;
+        if (_projection is not null) _projection.Changed += OnProjectChanged;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
         // Only the project and its plans are needed here (not the 9 MB discovery).
         try { _ws = await new ManualTestingWorkspace(ServiceProvider).LoadAsync(discovery: false, requirements: false); }
         catch (Exception e) when (e is not OperationCanceledException) { _ws = null; }
         finally { _loading = false; }
     }
+
+    private void OnProjectChanged() => _ = InvokeAsync(async () => { await LoadAsync(); StateHasChanged(); });
+
+    public void Dispose() { if (_projection is not null) _projection.Changed -= OnProjectChanged; }
 }

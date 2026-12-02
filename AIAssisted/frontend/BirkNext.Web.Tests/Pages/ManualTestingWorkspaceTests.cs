@@ -608,7 +608,9 @@ public sealed partial class ManualTestingWorkspaceTests : BunitContext
         // chosen by default when there are any.
         cut.Find("[data-testid=mt-suggest-plan]").Click();
         cut.FindAll("[data-testid=mt-new-plan-form]").Should().BeEmpty("only the chosen action's form is shown");
-        cut.Find("[data-testid=mt-new-plan-selection]").HasAttribute("checked").Should().BeTrue("the chosen scenarios are the default source");
+        // 2026-12-02 (cross-page audit): a stored selection may be from much earlier in the tab — offered as a source, never chosen by default.
+        cut.Find("[data-testid=mt-new-plan-selection]").HasAttribute("checked").Should().BeFalse("the presets are the default source");
+        cut.Find("[data-testid=mt-new-plan-suggested]").HasAttribute("checked").Should().BeTrue();
         cut.Find("[data-testid=mt-new-plan-selection]").Change(true);
         cut.FindAll("[data-testid=mt-new-plan-suite]").Select(e => (e.TextContent.Split('·')[0].Trim(), e.GetAttribute("data-depth"))).Should().Equal(
             ("Ende til ende", "0"), ("Rapportering", "1"), ("Integrasjon", "0"), ("Meldingsmottak", "1"));
