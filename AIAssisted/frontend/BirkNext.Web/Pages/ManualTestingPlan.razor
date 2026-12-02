@@ -79,34 +79,77 @@
                 }
             </section>
         }
-        @if (_selection.Count > 0 && _ws.Discovery is not null)
+        @if (_selection.Count > 0 && _ws.Discovery is not null && _plan is null && !_loading)
         {
-            var notInPlan = _plan is null ? _selection : _selection.Where(id => _plan.Cases.All(c => c.Source.ScenarioId != id)).ToList();
+            @* 2026-12-02 (user report: «Forbered testtilfeller» for «Barnespesifikke roller: «Aktiver»» opened the newest plan's US2 case instead):
+               scenarios chosen in Finn og forstå are the page's content until the tester picks where they go — never an unrelated plan or case. *@
+            var known = SelectedScenarios();
+            var unknown = _selection.Count - known.Count;
+            <section class="mtp-handover" aria-labelledby="mtp-handover-h" data-testid="mtp-handover">
+                <h2 id="mtp-handover-h" class="mt-h">Valgte scenarioer (@known.Count)</h2>
+                <ul class="mtp-handover-list">
+                    @foreach (var c in known)
+                    {
+                        var status = BirkNext.Web.Services.ScenarioBrowserPresentation.StatusOf(c, null);
+                        <li data-testid="mtp-handover-item" data-candidate="@c.CandidateId">
+                            <strong class="mtp-handover-title">@c.Title</strong>
+                            <span class="mt-muted msb-small" data-testid="mtp-handover-context">@HandoverContext(c)</span>
+                            <span class="msb-tag msb-tone-@(status.Tone)" data-testid="mtp-handover-status">@status.Text</span>
+                        </li>
+                    }
+                </ul>
+                @if (unknown > 0)
+                {
+                    <p class="mt-alert msb-small" role="status" data-testid="mtp-handover-unknown">@unknown valgt@(unknown == 1 ? "" : "e") scenario@(unknown == 1 ? "" : "er") finnes ikke i gjeldende scenarioer (endret kilde eller prosjekt) og tas ikke med.</p>
+                }
+                @if (CanWrite && known.Count > 0)
+                {
+                    <div class="mtp-handover-actions">
+                        <button type="button" class="btn btn-primary btn-sm" disabled="@_busy" @onclick="() => FromSelectionAsync([.. known.Select(c => c.CandidateId)], null)" data-testid="mtp-handover-new">Ny testplan med disse</button>
+                        @if (_plans.Count > 0)
+                        {
+                            <label class="mtp-field mtp-inline"><span>eller legg til i</span>
+                                <select class="form-select form-select-sm" @bind="_handoverPlan" data-testid="mtp-handover-plan">
+                                    <option value="">Velg testplan …</option>
+                                    @foreach (var p in _plans) { <option value="@p.Id">@p.PlanName</option> }
+                                </select></label>
+                            <button type="button" class="btn btn-outline-primary btn-sm" disabled="@(_busy || !Guid.TryParse(_handoverPlan, out _))"
+                                    @onclick="() => FromSelectionAsync([.. known.Select(c => c.CandidateId)], Guid.Parse(_handoverPlan!))" data-testid="mtp-handover-add">Legg til i testplanen</button>
+                        }
+                    </div>
+                }
+                <p class="msb-small"><a class="msb-link" href="@M.DiscoverRoute" data-testid="mtp-handover-change">Endre utvalget</a> ·
+                    <button type="button" class="msb-link msb-small" @onclick="ClearSelectionAsync" data-testid="mtp-handover-clear">Fjern utvalget</button></p>
+            </section>
+        }
+        else if (_selection.Count > 0 && _ws.Discovery is not null && _plan is not null)
+        {
+            var notInPlan = _selection.Where(id => !InPlan(_plan, id)).ToList();
             @if (notInPlan.Count > 0)
             {
                 <section class="mtp-selection" aria-label="Valgte scenarioer" data-testid="mtp-selection">
                     <span><strong>@notInPlan.Count</strong> scenario@(notInPlan.Count == 1 ? "" : "er") valgt i Finn og forstå.</span>
                     @if (_plan is not null && CanWrite && !ReadOnlyPlan)
                     {
-                        <button type="button" class="btn btn-primary btn-sm" disabled="@_busy" @onclick="() => FromSelectionAsync(notInPlan, true)" data-testid="mtp-selection-add">Legg til i «@_plan.PlanName»</button>
+                        <button type="button" class="btn btn-primary btn-sm" disabled="@_busy" @onclick="() => FromSelectionAsync(notInPlan, _plan.Id)" data-testid="mtp-selection-add">Legg til i «@_plan.PlanName»</button>
                     }
                     @if (CanWrite)
                     {
-                        <button type="button" class="btn btn-outline-primary btn-sm" disabled="@_busy" @onclick="() => FromSelectionAsync(notInPlan, false)" data-testid="mtp-selection-new">Ny testplan med disse</button>
+                        <button type="button" class="btn btn-outline-primary btn-sm" disabled="@_busy" @onclick="() => FromSelectionAsync(notInPlan, null)" data-testid="mtp-selection-new">Ny testplan med disse</button>
                     }
                     <a class="msb-link" href="@M.DiscoverRoute">Endre utvalget</a>
                 </section>
             }
         }
 
-        @if (_plans.Count == 0 && _plan is null)
+        @if (_plans.Count == 0 && _plan is null && _selection.Count == 0)
         {
             <section class="msb-empty mtp-empty" data-testid="mtp-no-plan">
                 <p>Ingen testplan ennå. Velg scenarioer i <a href="@M.DiscoverRoute">Finn og forstå</a>, eller <a href="@($"{M.PlansRoute}?create=1")" data-testid="mtp-create-plan">opprett testplan</a>.</p>
                 @if (_archived.Count > 0) { <p class="mt-muted msb-small"><a href="@($"{M.PlansRoute}?plans=archived")">@_archived.Count arkivert@(_archived.Count == 1 ? "" : "e") testplan@(_archived.Count == 1 ? "" : "er")</a></p> }
             </section>
         }
-        else if (_plan is null && !_loading && _plans.Count > 0)
+        else if (_plan is null && !_loading && _plans.Count > 0 && _selection.Count == 0)
         {
             @* 2026-12-01: nothing handed over (no ?draft=, nothing chosen in Finn og forstå, no figure opened): the page starts with a choice instead
                of opening the most recently changed plan as if the tester had asked for it. *@
@@ -1380,14 +1423,20 @@
             }
             await LoadTraceAsync();
             _intent = ScenarioParameter is { Length: > 0 } wantedScenario ? wantedScenario : null;
+            // 2026-12-02: «Forbered testtilfelle» for ONE scenario in no plan (no ?draft=) is shown like a selection — the scenario first, then the
+            // tester picks a new or an existing plan — instead of opening the most recently changed plan around it. Held in memory only: the
+            // multi-selection of Finn og forstå is not touched.
+            if (_intent is { } single && DraftParameter is null) { _selection = [single]; _selectionFromIntent = true; _intent = null; }
             // 2026-12-01: the most recently changed plan opens only when something was handed over (scenarios chosen in Finn og forstå, a scenario
             // or case link, cases opened from a figure); otherwise the page starts with a choice (mtp-start).
-            var handedOver = _selection.Count > 0 || _intent is not null || _caseSelection is not null || CaseParameter is { Length: > 0 };
+            // 2026-12-02: a selection from Finn og forstå is NOT a reason to open a plan — it is shown as the page's content (mtp-handover) until the
+            // tester picks a new or an existing plan. Before, it opened the most recently changed plan and that plan's first case.
+            var handedOver = _intent is not null || _caseSelection is not null || CaseParameter is { Length: > 0 };
             var id = DraftParameter is { } wanted && (_plans.Any(p => p.Id == wanted) || _archived.Any(p => p.Id == wanted)) ? wanted
                 : handedOver ? _plans.FirstOrDefault()?.Id : null;
             if (id is { } draftId) await OpenPlanAsync(draftId);
             // A scenario beyond the loaded window (2026-11-27): the handed-over scenario and the plan's own scenarios are fetched by id.
-            _ws = await new ManualTestingWorkspace(ServiceProvider).WithScenariosAsync(_ws, [_intent, .. _plan?.Cases.Select(c => c.ParentScenario) ?? []]);
+            _ws = await new ManualTestingWorkspace(ServiceProvider).WithScenariosAsync(_ws, [_intent, .. _selection, .. _plan?.Cases.Select(c => c.ParentScenario) ?? []]);
             _intentUnknown = _intent is { } si && _ws.Discovery is { } disc && disc.Candidates.All(c => c.CandidateId != si);
             if (CaseParameter is { Length: > 0 } wantedCase && _plan?.Cases.FirstOrDefault(c => P.IdOf(c) == wantedCase) is { } linked)
             {
@@ -2470,30 +2519,80 @@
     }
 
     /// <summary>The scenarios chosen in Finn og forstå become test cases: in this plan, or in a new one. The selection is then cleared.</summary>
-    private async Task FromSelectionAsync(List<string> candidateIds, bool intoCurrent)
+    /// <summary>The plan chosen in the «Valgte scenarioer» panel (as text: the select's value).</summary>
+    private string? _handoverPlan;
+
+    /// <summary>The selected scenarios the current discovery holds, in the order they were chosen (identity = candidate id, never a title or position).</summary>
+    private List<DiscoveredScenario> SelectedScenarios() =>
+        _ws?.Discovery is { } d ? [.. _selection.Select(id => d.Candidates.FirstOrDefault(c => c.CandidateId == id)).OfType<DiscoveredScenario>()] : [];
+
+    /// <summary>Where the scenario belongs: its functional area (module or area), and its user story only when it has one — nothing is invented.</summary>
+    private static string HandoverContext(DiscoveredScenario c)
+    {
+        var area = ScenarioSearchFilter.ModuleOf(c) ?? c.Area;
+        var story = c.Story is { } st ? $"{st.StoryId} {st.Title}".Trim() : null;
+        return string.Join(" · ", new[] { area, story }.Where(x => !string.IsNullOrWhiteSpace(x)));
+    }
+
+    private static bool InPlan(TestPlanDraft plan, string candidateId) =>
+        plan.Cases.Any(c => c.Source.ScenarioId == candidateId) || (plan.PlannedScenarios ?? []).Any(p => p.ScenarioId == candidateId);
+
+    /// <summary>The panel shows ONE scenario from «Forbered testtilfelle» (not the stored multi-selection, which is then left as it is).</summary>
+    private bool _selectionFromIntent;
+
+    private async Task ClearSelectionAsync()
+    {
+        if (!_selectionFromIntent && _ws?.ProjectKey is { } key) await TabDraftStore.RemoveAsync(JS, TabDraftStore.SelectionKey(key));
+        _selection = [];
+        _selectionFromIntent = false;
+    }
+
+    /// <summary>
+    /// The scenarios chosen in Finn og forstå go into a NEW plan (<paramref name="intoPlan"/> null) or into the chosen plan. 2026-12-02: a scenario
+    /// already in that plan is not added again (said in the notice); the plan's other content is unchanged (the server adds, never replaces); the
+    /// first NEWLY added scenario's case is opened — before, the plan's first case was, whatever had been added.
+    /// </summary>
+    private async Task FromSelectionAsync(List<string> candidateIds, Guid? intoPlan)
     {
         if (_ws?.ProjectKey is not { } key || _ws.Discovery is not { } discovery || Api is not { } api) return;
-        if (Dirty) { _pending = () => FromSelectionAsync(candidateIds, intoCurrent); return; }
-        _busy = true; _error = null;
+        if (Dirty) { _pending = () => FromSelectionAsync(candidateIds, intoPlan); return; }
+        _busy = true; _error = null; _notice = null;
         try
         {
+            if (intoPlan is { } target && _plan?.Id != target) await OpenPlanAsync(target);
+            if (intoPlan is not null && _plan is null) { _error ??= "Testplanen kunne ikke åpnes."; return; }
+            var already = intoPlan is not null ? candidateIds.Where(id => InPlan(_plan!, id)).ToList() : [];
+            var add = candidateIds.Except(already).ToList();
+            if (add.Count == 0)
+            {
+                await ClearSelectionAsync();
+                var existing = _plan!.Cases.FirstOrDefault(c => candidateIds.Contains(c.Source.ScenarioId));
+                if (existing is not null) Open(P.IdOf(existing));
+                _notice = $"{(already.Count == 1 ? "Scenarioet" : "Scenarioene")} finnes allerede i «{_plan.PlanName}». Ingenting ble lagt til.";
+                Nav.NavigateTo($"{M.PlanRoute}?draft={_plan.Id}", new NavigationOptions { ReplaceHistoryEntry = true });
+                return;
+            }
             var (draft, error) = await api.CreateProjectAsync(new CreateProjectTestPlanRequest
             {
-                ProjectKey = key, ProjectName = _ws.ProjectName, DiscoveryId = discovery.DiscoveryId, CandidateIds = candidateIds,
-                PlanName = intoCurrent ? null : M.SuggestedPlanName(DateTime.Now),
-                DraftId = intoCurrent ? _plan?.Id : null, BaseRevision = intoCurrent ? _plan?.Revision : null,
+                ProjectKey = key, ProjectName = _ws.ProjectName, DiscoveryId = discovery.DiscoveryId, CandidateIds = add,
+                PlanName = intoPlan is null ? M.SuggestedPlanName(DateTime.Now) : null,
+                DraftId = intoPlan, BaseRevision = intoPlan is null ? null : _plan?.Revision,
             });
-            if (draft is null) { _error = P.Friendly(error, "Kunne ikke opprette testplan."); return; }
-            await TabDraftStore.RemoveAsync(JS, TabDraftStore.SelectionKey(key));
-            _selection = [];
+            if (draft is null) { _error = P.Friendly(error, intoPlan is null ? "Kunne ikke opprette testplan." : "Kunne ikke legge scenarioene til i testplanen."); return; }
+            await ClearSelectionAsync();
             _plan = draft;
             _tool = "cases";
             if (_plans.All(p => p.Id != draft.Id))
                 _plans.Insert(0, new TestPlanDraftSummary(draft.Id, draft.GuideKey, draft.PlanName, draft.DeliveryLabel, draft.Revision, draft.Cases.Count, 0, 0, 0, 0, 0, draft.UpdatedBy, draft.UpdatedAt));
             _selectedId = null;
-            var first = P.Rows(draft, _showTechnical).Rows.SelectMany(r => r.Cases).FirstOrDefault();
-            Open(first is null ? null : P.IdOf(first));
-            _notice = $"{candidateIds.Count} scenario{(candidateIds.Count == 1 ? "" : "er")} lagt til i «{draft.PlanName}».";
+            var added = draft.Cases.FirstOrDefault(c => add.Contains(c.Source.ScenarioId));
+            if (added is not null && P.TechnicalReason(added) is not null) _showTechnical = true;
+            var focus = added ?? P.Rows(draft, _showTechnical).Rows.SelectMany(r => r.Cases).FirstOrDefault();
+            Open(focus is null ? null : P.IdOf(focus));
+            _notice = $"{add.Count} scenario{(add.Count == 1 ? "" : "er")} lagt til i «{draft.PlanName}»."
+                + (already.Count > 0 ? $" {already.Count} fantes allerede i planen og ble ikke lagt til igjen." : "");
+            // A reload stays in the plan the scenarios went into.
+            Nav.NavigateTo($"{M.PlanRoute}?draft={draft.Id}", new NavigationOptions { ReplaceHistoryEntry = true });
         }
         finally { _busy = false; }
     }

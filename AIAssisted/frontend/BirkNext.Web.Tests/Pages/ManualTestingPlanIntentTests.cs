@@ -1,4 +1,5 @@
 using BirkNext.TestCoverage;
+using BirkNext.Web.Services;
 using BirkNext.TestPlanning;
 using Bunit;
 using FluentAssertions;
@@ -34,7 +35,7 @@ public sealed partial class ManualTestingPlanTests
     public void X01_scenario_B_opens_as_B_never_with_scenario_As_case_and_nothing_is_added_or_saved_by_itself()
     {
         SetupTwoScenarios();
-        var cut = Open("manual-testing/plan?scenario=cB");
+        var cut = Open($"manual-testing/plan?scenario=cB&draft={PlanId}");
         cut.WaitForAssertion(() => cut.Find("[data-testid=mtp-intent]"));
         var intent = cut.Find("[data-testid=mtp-intent]");
         (intent.GetAttribute("data-scenario"), intent.GetAttribute("data-in-plan")).Should().Be(("cB", "false"));
@@ -55,7 +56,7 @@ public sealed partial class ManualTestingPlanTests
         _api.Setup(x => x.CreateProjectAsync(It.IsAny<CreateProjectTestPlanRequest>(), It.IsAny<CancellationToken>()))
             .Callback<CreateProjectTestPlanRequest, CancellationToken>((r, _) => sent = r)
             .ReturnsAsync((Plan(Case("c1", "Submit a valid report", story: StoryA)) with { Revision = 4, PlannedScenarios = [new PlannedScenario { ScenarioId = "cB", Title = "Register an absence", SuiteId = "suite-1" }] }, (string?)null));
-        var cut = Open("manual-testing/plan?scenario=cB");
+        var cut = Open($"manual-testing/plan?scenario=cB&draft={PlanId}");
         cut.WaitForAssertion(() => cut.Find("[data-testid=mtp-intent-add]"));
         cut.Find("[data-testid=mtp-intent-add]").Click();
         cut.WaitForAssertion(() => cut.Find("[data-testid=mtp-intent]").GetAttribute("data-in-plan").Should().Be("true"));
@@ -74,7 +75,7 @@ public sealed partial class ManualTestingPlanTests
         var created = Case("m1", "Fravær registreres", story: StoryB) with { ScenarioKey = "cB" };
         _api.Setup(x => x.AddManualCaseAsync(PlanId, It.IsAny<AddManualTestCaseRequest>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((planned with { Revision = 4, Cases = [.. planned.Cases, created] }, (string?)null));
-        var cut = Open("manual-testing/plan?scenario=cB");
+        var cut = Open($"manual-testing/plan?scenario=cB&draft={PlanId}");
         cut.WaitForAssertion(() => cut.Find("[data-testid=mtp-prep-item]"));
 
         cut.Find("[data-testid=mtp-new-case]").Click();
@@ -90,7 +91,7 @@ public sealed partial class ManualTestingPlanTests
     public void X03_scenario_A_opens_its_own_case_and_an_unknown_scenario_opens_nothing()
     {
         SetupTwoScenarios();
-        var cut = Open("manual-testing/plan?scenario=c1");
+        var cut = Open($"manual-testing/plan?scenario=c1&draft={PlanId}");
         cut.WaitForAssertion(() => cut.Find("[data-testid=mtp-editor]"));
         cut.Find("[data-testid=mtp-title]").GetAttribute("value").Should().Be("Submit a valid report");
         cut.Find("[data-testid=mtp-intent]").GetAttribute("data-in-plan").Should().Be("true");
@@ -100,8 +101,30 @@ public sealed partial class ManualTestingPlanTests
     public void X04_a_scenario_id_that_is_not_in_the_project_opens_no_case_and_says_so()
     {
         SetupTwoScenarios();
-        var cut = Open("manual-testing/plan?scenario=gone-1");
+        var cut = Open($"manual-testing/plan?scenario=gone-1&draft={PlanId}");
         cut.WaitForAssertion(() => cut.Find("[data-testid=mtp-intent-unknown]"));
         cut.FindAll("[data-testid=mtp-editor]").Should().BeEmpty("never falls back to a remembered or first case");
+        // Without a plan: the hand-over panel says the scenario is not in the current scenarios, and opens nothing.
+        var without = Open("manual-testing/plan?scenario=gone-2");
+        without.WaitForAssertion(() => without.Find("[data-testid=mtp-handover-unknown]"));
+        without.FindAll("[data-testid=mtp-editor]").Should().BeEmpty();
+        without.FindAll("[data-testid=mtp-planbar]").Should().BeEmpty("no plan is opened around an unknown scenario");
+    }
+
+    /// <summary>2026-12-02: «Forbered testtilfelle» for a scenario in NO plan (no &amp;draft=) shows that scenario first — never the most recently
+    /// changed plan around it — and leaves the stored multi-selection of Finn og forstå as it is.</summary>
+    [Fact]
+    public void X06_one_scenario_in_no_plan_is_shown_first_and_the_stored_multi_selection_is_not_touched()
+    {
+        SetupTwoScenarios();
+        var cut = Open("manual-testing/plan?scenario=cB");
+        cut.WaitForAssertion(() => cut.Find("[data-testid=mtp-handover]"));
+        cut.FindAll("[data-testid=mtp-handover-item]").Select(i => i.GetAttribute("data-candidate")).Should().Equal("cB");
+        cut.FindAll("[data-testid=mtp-planbar]").Should().BeEmpty("no plan is opened around the scenario");
+        cut.FindAll("[data-testid=mtp-editor]").Should().BeEmpty();
+        _api.Verify(x => x.DraftAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+        cut.Find("[data-testid=mtp-handover-clear]").Click();
+        JSInterop.Invocations.Should().NotContain(i => i.Identifier == "sessionStorage.removeItem" && i.Arguments[0]!.ToString() == TabDraftStore.SelectionKey("library"),
+            "the multi-selection made in Finn og forstå is not this hand-over's to clear");
     }
 }
