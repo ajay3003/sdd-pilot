@@ -664,7 +664,7 @@ public static class TestScenarioDiscoveryEngine
             CapabilityId = IntegrationJourneys, SourceCategory = "Integration journey", Area = j.DisplayName, Title = $"{j.DisplayName} · {s.DisplayName}",
             Purpose = Text(s.Description) ?? j.Description, Type = ScenarioCandidateType.Integration, Confidence = CandidateConfidence.CandidateAssociation,
             ExpectedBehaviour = Text(s.ExpectedOutcome), ExpectedBasis = s.ExpectedOutcome is null ? null : $"Stated by the test pack {packName}",
-            Steps = [.. j.Steps.Select(x => new DiscoveredStep(x.Label, Text(x.ExpectedEvidence)))],
+            Steps = PackSteps(j, s),
             Preconditions = PackPreconditions(s),
             TestDataNeeds = PackTestDataNeeds(s),
             Template =
@@ -700,6 +700,18 @@ public static class TestScenarioDiscoveryEngine
         }
         return list;
     }
+
+    /// <summary>
+    /// 2026-12-02 (closure): a pack declares ONE step list per journey, and every scenario of the journey shares it. A scenario the pack declares
+    /// read-only (<see cref="JourneyScenarioDescriptor.StateChanging"/> false) performs none of those steps — it looks at what an earlier message
+    /// left behind — so its steps say so; before, «Altinn instance evidence (read-only)» told the tester to create and submit an instance. Only
+    /// the declared flag decides; the step labels and expected evidence stay the pack's own words.
+    /// </summary>
+    internal static List<DiscoveredStep> PackSteps(IntegrationJourneyDefinition j, JourneyScenarioDescriptor s) =>
+        [.. j.Steps.Select(x => new DiscoveredStep(s.StateChanging ? x.Label : $"{ReadOnlyStepPrefix}{x.Label}", Text(x.ExpectedEvidence)))];
+
+    /// <summary>The prefix of a read-only scenario's steps (the pack's language: English source text, translated like any other).</summary>
+    internal const string ReadOnlyStepPrefix = "Check only, do not perform (read-only): ";
 
     /// <summary>The test data the pack declares: each REQUIRED typed input by its label (values are never stored), and the profile's test data.</summary>
     internal static List<string> PackTestDataNeeds(JourneyScenarioDescriptor s)

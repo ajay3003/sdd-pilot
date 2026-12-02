@@ -1,3 +1,4 @@
+using BirkNext.Api.Tests.TestInfrastructure;
 using System.IO.Compression;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -24,7 +25,7 @@ public sealed class RealM2lbRequirementSuggestionTests(ITestOutputHelper output)
 
     private static string? Archive => Environment.GetEnvironmentVariable(Variable) is { Length: > 0 } a && File.Exists(a) ? a : null;
 
-    [Fact]
+    [EnvironmentFact(Variable, EnvironmentFactTarget.File, "an M2LB archive")]
     public void Scenario_42_child_past_compulsory_school_age_gets_the_requirements_that_state_it()
     {
         if (Archive is not { } archive) { output.WriteLine($"Skipped: {Variable} is not set to an M2LB archive."); return; }

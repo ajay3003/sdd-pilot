@@ -103,6 +103,9 @@ public sealed class ProjectEvidenceService : IProjectEvidenceService
     private readonly IJSRuntime _js;
     private readonly TimeProvider _time;
     private readonly Dictionary<string, SourceSetupView?> _setup = new(StringComparer.Ordinal);
+    /// <summary>The source-setup read in progress per profile: callers that ask while it runs share it (2026-12-02 performance: on every page
+    /// load the project evidence and the extension menu asked at the same moment, two 4–10 s reads of every stored snapshot).</summary>
+    private readonly Dictionary<string, Task<SourceSetupView?>> _setupInFlight = new(StringComparer.Ordinal);
     private readonly SourceContextApiService? _sourceContextApi;
     /// <summary>The shared source context (versions and analysis baselines), read with the setup; null without the client or when unreachable.</summary>
     private BirkNext.SourceBaselines.SourceContextView? _sourceContext;
@@ -130,11 +133,8 @@ public sealed class ProjectEvidenceService : IProjectEvidenceService
         var key = profile?.Id ?? "";
         if (refresh || !_setup.TryGetValue(key, out var setup) || Stale(key, setup))
         {
-            try { setup = (await _journeys.SourceSetupAsync(profile?.Id, cancellationToken)).Value; }
-            catch (Exception ex) when (ex is not OperationCanceledException) { setup = null; }
+            setup = await SourceSetupAsync(profile?.Id, refresh: true, cancellationToken);
             if (_sourceContextApi is not null) _sourceContext = (await _sourceContextApi.GetAsync(cancellationToken)).Context;
-            _setup[key] = setup;
-            _missingAfterRead[key] = Missing(setup);
         }
         // One guided workflow: (1) the Target Application is inferred from imported primary sources + target detection and applied when the
         // match is unique and strong (an existing same-named application is confirmed, never duplicated; an explicit different choice wins);
@@ -313,6 +313,37 @@ public sealed class ProjectEvidenceService : IProjectEvidenceService
     /// contracts, infrastructure or shared-library classification — and was not offered for those roles.
     /// </summary>
     /// <para>A snapshot the backend itself no longer has (deleted) is not re-read on every call: only a change of the missing set triggers a read.</para>
+    /// <summary>
+    /// The source setup of a profile (null id = no Target Environment): the one read this service keeps, reused until it is stale (an import's
+    /// snapshot is not in it yet) or <paramref name="refresh"/> is asked; a read already in progress is shared, never started twice. Nothing is
+    /// kept longer than before — only simultaneous requests are merged.
+    /// </summary>
+    public async Task<SourceSetupView?> SourceSetupAsync(string? profileId, bool refresh = false, CancellationToken cancellationToken = default)
+    {
+        var key = profileId ?? "";
+        if (!refresh && _setup.TryGetValue(key, out var known) && !Stale(key, known)) return known;
+        if (!_setupInFlight.TryGetValue(key, out var reading))
+        {
+            reading = ReadSetupAsync(key);
+            if (!reading.IsCompleted) _setupInFlight[key] = reading; // a read that already finished is never left behind as «in progress»
+        }
+        return await reading.WaitAsync(cancellationToken);
+    }
+
+    private async Task<SourceSetupView?> ReadSetupAsync(string key)
+    {
+        try
+        {
+            SourceSetupView? setup;
+            try { setup = (await _journeys.SourceSetupAsync(key.Length == 0 ? null : key, CancellationToken.None)).Value; }
+            catch (Exception ex) when (ex is not OperationCanceledException) { setup = null; }
+            _setup[key] = setup;
+            _missingAfterRead[key] = Missing(setup);
+            return setup;
+        }
+        finally { _setupInFlight.Remove(key); }
+    }
+
     private bool Stale(string key, SourceSetupView? setup) =>
         !Missing(setup).SetEquals(_missingAfterRead.GetValueOrDefault(key) ?? []);
 

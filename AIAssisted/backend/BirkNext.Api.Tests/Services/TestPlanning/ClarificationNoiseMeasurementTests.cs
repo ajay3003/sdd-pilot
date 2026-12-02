@@ -35,8 +35,22 @@ public sealed class ClarificationNoiseMeasurementTests
         // The rows are written BEFORE the count is asserted, so a changed count can be inspected.
         var outDir = Environment.GetEnvironmentVariable("BIRKNEXT_E2E_AUDIT_OUT");
         if (!string.IsNullOrWhiteSpace(outDir)) Write(outDir, rows);
-        rows.Count(r => r.reasons.Count > 0).Should().Be(15, "measured on M2LB: specification 1, test specification 2, guide 3, test pack 9");
+        // The absolute count is a property of ONE version of the sources: it is asserted for the archive it was measured on (identified by its
+        // checksum), never for another version — the rules above hold for every archive.
+        var sha = M2lbArchive.Sha256();
+        if (MeasuredCounts.TryGetValue(sha, out var expected))
+            rows.Count(r => r.reasons.Count > 0).Should().Be(expected.Count, $"measured on M2LB {sha[..8]}: {expected.Breakdown}");
     }
+
+    /// <summary>The «Trenger avklaring» count per archive version it was measured on (sha256 → count). See the closure report, section «Archives».</summary>
+    internal static readonly IReadOnlyDictionary<string, (int Count, string Breakdown)> MeasuredCounts = new Dictionary<string, (int, string)>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["bbc3ec2b1fe08251dd7377f24b9d0933c0052d3cbff8d4b9122a367c1f581eea"] = (15, "specification 1, test specification 2, guide 3, test pack 9 (archive of 2026-11-27)"),
+        // The archive of 2026-10-28 (the earlier testdata/M2LB.zip): one item fewer — it has no HendelseAdapter 004-translate-adr-029
+        // specification (whose scenario 8 states no expected result); the RevisjonService test specification's two items are there under
+        // their earlier path «Revisjon/docs/M2LB.Revisjon-—-Testspesifikasjon.md». A source difference, not a rule difference.
+        ["22339207cd2ef2f75ea418f66037c2ccacd8df7aad3cd89ddf73bd2a439c28f0"] = (14, "specification 0, test specification 2, guide 3, test pack 9 (archive of 2026-10-28)"),
+    };
 
     private static void Write(string outDir, List<(DiscoveredScenario c, string kind, List<string> reasons)> rows)
     {

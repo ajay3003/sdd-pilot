@@ -1,3 +1,4 @@
+using BirkNext.Api.Tests.TestInfrastructure;
 using BirkNext.Api.Services.TestPlanning;
 using BirkNext.TestPlanning;
 using FluentAssertions;
@@ -21,7 +22,7 @@ public sealed class RealLibreTranslateTests(ITestOutputHelper output)
         public HttpClient CreateClient(string name) => new();
     }
 
-    [Fact]
+    [EnvironmentFact(Variable, needs: "a running LibreTranslate server")]
     public async Task A_real_local_LibreTranslate_translates_a_case_into_Norwegian_and_keeps_identifiers()
     {
         if (Environment.GetEnvironmentVariable(Variable) is not { Length: > 0 } url)

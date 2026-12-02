@@ -1,3 +1,4 @@
+using BirkNext.Api.Tests.TestInfrastructure;
 using System.Security.Cryptography;
 using System.Text.Json;
 using BirkNext.Api.Services.TestPlanning;
@@ -206,7 +207,7 @@ public sealed class RealModelTests(Xunit.Abstractions.ITestOutputHelper output)
         ("A withdrawal removes the report from the statistics.", "tilbaketrekking", "En tilbaketrekking fjerner rapporten fra statistikken."),
     ];
 
-    [Fact]
+    [EnvironmentFact("BIRKNEXT_OFFLINE_TRANSLATION_DIR", EnvironmentFactTarget.Directory, "the offline translation bundle")]
     public async Task M2LB_terminology_uses_the_reviewed_Norwegian_terms()
     {
         if (Dir is not { } dir) return;
@@ -233,7 +234,7 @@ public sealed class RealModelTests(Xunit.Abstractions.ITestOutputHelper output)
     /// left the helper's late answer in the pipe, and every later translation read the previous answer: «returned a different number of texts»
     /// until the helper stopped. A cancelled request now stops the helper, so the next translation gets its own answer.
     /// </summary>
-    [Fact]
+    [EnvironmentFact("BIRKNEXT_OFFLINE_TRANSLATION_DIR", EnvironmentFactTarget.Directory, "the offline translation bundle")]
     public async Task A_cancelled_translation_never_hands_its_late_answer_to_the_next_one()
     {
         if (Dir is not { } dir) return;
@@ -255,7 +256,7 @@ public sealed class RealModelTests(Xunit.Abstractions.ITestOutputHelper output)
     /// stayed registered with its «ready» line unread, and the next translation read that line as its answer: «returned a different number of
     /// texts» → HTTP 503 «No translation service is available». A cancelled start now stops the helper; the next translation gets its own answer.
     /// </summary>
-    [Fact]
+    [EnvironmentFact("BIRKNEXT_OFFLINE_TRANSLATION_DIR", EnvironmentFactTarget.Directory, "the offline translation bundle")]
     public async Task A_translation_cancelled_while_the_helper_starts_never_hands_the_ready_line_to_the_next_one()
     {
         if (Dir is not { } dir) return;
@@ -272,7 +273,7 @@ public sealed class RealModelTests(Xunit.Abstractions.ITestOutputHelper output)
         next[1].Should().ContainEquivalentOf("fosterhjem");
     }
 
-    [Fact]
+    [EnvironmentFact("BIRKNEXT_OFFLINE_TRANSLATION_DIR", EnvironmentFactTarget.Directory, "the offline translation bundle")]
     public async Task The_packaged_model_translates_test_text_keeping_identifiers_and_terms()
     {
         if (Dir is not { } dir) return;

@@ -11,6 +11,13 @@ public static class M2lbArchive
 {
     public const string FileName = "M2LB.zip";
 
+    /// <summary>The archive's SHA-256 (lower-case hex): the identity of the source version a measured count belongs to.</summary>
+    public static string Sha256()
+    {
+        using var stream = File.OpenRead(Path() ?? throw new InvalidOperationException($"{FileName} is not available."));
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(stream)).ToLowerInvariant();
+    }
+
     /// <summary>The archive's path, or null when it is not available here.</summary>
     public static string? Path(string here = "") =>
         RealArchiveTestGate.Path(FileName) ?? Repository(here);

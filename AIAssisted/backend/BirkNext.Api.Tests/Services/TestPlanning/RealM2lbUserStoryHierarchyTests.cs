@@ -1,3 +1,4 @@
+using BirkNext.Api.Tests.TestInfrastructure;
 using System.IO.Compression;
 using System.Text;
 using BirkNext.Web.Services;
@@ -32,7 +33,7 @@ public sealed class RealM2lbUserStoryHierarchyTests(ITestOutputHelper output)
         return result;
     }
 
-    [Fact]
+    [EnvironmentFact(Variable, EnvironmentFactTarget.File, "an M2LB archive")]
     public void The_real_specifications_read_as_feature_story_scenario()
     {
         if (Specs() is not { } specs) { output.WriteLine($"Skipped: {Variable} is not set."); return; }

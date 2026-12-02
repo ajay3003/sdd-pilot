@@ -1,3 +1,4 @@
+using BirkNext.Web.Tests.TestInfrastructure;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using BirkNext.TestCoverage;
@@ -57,7 +58,7 @@ public sealed class ScenarioDiscoveryWireTests(ITestOutputHelper output)
         ScenarioDiscoveryWire.Expand(result).Should().BeSameAs(result);
     }
 
-    [Fact]
+    [EnvironmentFact("BIRKNEXT_DISCOVERY_JSON", EnvironmentFactTarget.File, "a /discover/last response")]
     public void On_a_real_discovery_it_is_lossless_and_reports_the_size_when_one_is_provided()
     {
         var path = Environment.GetEnvironmentVariable("BIRKNEXT_DISCOVERY_JSON");

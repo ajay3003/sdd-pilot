@@ -198,5 +198,11 @@ public sealed class ScenarioEvidenceGapTests
         var silent = One(new JourneyScenarioDescriptor("s2", "Submit", "Submits a report", JourneyScenarioSupport.Supported));
         silent.Preconditions.Should().BeEmpty("a state-changing scenario without a profile declares nothing: nothing is invented");
         silent.TestDataNeeds.Should().BeEmpty();
+
+        // 2026-12-02 (closure): the journey's ONE step list is shared by its scenarios; a read-only scenario performs none of the steps.
+        declared.Steps.Select(x => x.Action).Should().Equal(
+            "Check only, do not perform (read-only): Submit an order", "Check only, do not perform (read-only): Store the order");
+        declared.Steps.Select(x => x.Expected).Should().Equal(["Order accepted (202)", "Order stored"], "the pack's expected evidence is kept as it is");
+        silent.Steps.Select(x => x.Action).Should().Equal(["Submit an order", "Store the order"], "a state-changing scenario performs the journey's steps");
     }
 }

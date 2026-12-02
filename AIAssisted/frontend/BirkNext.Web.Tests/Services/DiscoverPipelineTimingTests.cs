@@ -1,3 +1,4 @@
+using BirkNext.Web.Tests.TestInfrastructure;
 using System.Diagnostics;
 using System.Text.Json;
 using BirkNext.TestPlanning;
@@ -12,7 +13,7 @@ namespace BirkNext.Web.Tests.Services;
 /// (set BIRKNEXT_DISCOVERY_JSON to a /discover/last response). Without the file the test does nothing, so normal runs are unaffected.</summary>
 public sealed class DiscoverPipelineTimingTests(ITestOutputHelper output)
 {
-    [Fact]
+    [EnvironmentFact("BIRKNEXT_DISCOVERY_JSON", EnvironmentFactTarget.File, "a /discover/last response")]
     public void Times_the_load_pipeline_on_a_real_discovery_when_one_is_provided()
     {
         var path = Environment.GetEnvironmentVariable("BIRKNEXT_DISCOVERY_JSON");

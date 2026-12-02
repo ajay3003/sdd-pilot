@@ -56,7 +56,10 @@ public sealed class ProjectExtensionState(IServiceProvider services)
         if (services.GetService(typeof(IIntegrationJourneysApiService)) is not IIntegrationJourneysApiService api) return false;
         try
         {
-            var setup = (await api.SourceSetupAsync(environmentId, ct)).Value;
+            // 2026-12-02 (performance): the project evidence service reads the same setup on the same page load — share its read.
+            var setup = services.GetService(typeof(BirkNext.Web.Services.ProjectEvidence.IProjectEvidenceService)) is BirkNext.Web.Services.ProjectEvidence.ProjectEvidenceService evidence
+                ? await evidence.SourceSetupAsync(environmentId, refresh: true, ct) // as fresh as before; a read in progress is shared
+                : (await api.SourceSetupAsync(environmentId, ct)).Value;
             var project = ManualTestingWorkspace.MemberSnapshots(services);
             return PackApplies(setup, MessageVerificationPresentation.PackId, project);
         }

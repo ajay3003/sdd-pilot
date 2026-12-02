@@ -142,4 +142,43 @@ public sealed class E2EPlanFidelityAuditTests
                 Clean(c.Title))).Append('\n');
         File.WriteAllText(Path.Combine(outDir, "m2lb-e2e-population.tsv"), sb.ToString(), new UTF8Encoding(false));
     }
+
+    /// <summary>
+    /// Per-scenario evidence for the E2E classification audit (2026-12-02 closure): for each E2E item its source, area, the systems and steps the
+    /// source states, preconditions, test data, expected outcome and the classifier's reasons. Only facts already in the discovery are written —
+    /// the audit's judgement is made by a person from this file. Set BIRKNEXT_E2E_AUDIT_OUT to write m2lb-e2e-audit.md.
+    /// </summary>
+    [M2lbArchiveFact]
+    public void Writes_the_per_scenario_E2E_evidence_for_the_classification_audit()
+    {
+        var rows = Population().Select(c => (c, w: TestWorkClassifier.Classify(c))).Where(x => x.w.E2E.IsE2E)
+            .OrderBy(x => x.c.CapabilityId, StringComparer.Ordinal).ThenBy(x => x.c.CanonicalKey, StringComparer.Ordinal).ToList();
+        rows.Should().NotBeEmpty();
+        rows.Should().OnlyContain(x => x.w.E2E.Reasons.Count > 0, "every E2E classification states its reasons");
+        // The pack's read-only scenarios (instance evidence, message verification) say so as a precondition AND in every step: none tells the
+        // tester to create, store or submit anything.
+        var readOnly = rows.Where(x => x.c.Preconditions.Any(p => p.StartsWith("Read-only:", StringComparison.Ordinal))).ToList();
+        readOnly.Select(x => x.c.CanonicalKey).Should().BeEquivalentTo(["journey:skolenaervaer:rapportmottak:instance-evidence", "journey:skolenaervaer:rapportmottak:message-verification"]);
+        readOnly.SelectMany(x => x.c.Steps).Should().OnlyContain(st => st.Action.StartsWith(D.ReadOnlyStepPrefix, StringComparison.Ordinal));
+        var outDir = Environment.GetEnvironmentVariable("BIRKNEXT_E2E_AUDIT_OUT");
+        if (string.IsNullOrWhiteSpace(outDir)) return;
+        Directory.CreateDirectory(outDir);
+        var sb = new StringBuilder($"# M2LB E2E population — per-scenario evidence\n\nArchive: `{M2lbArchive.Path()}`; {rows.Count} E2E items.\n");
+        var i = 0;
+        foreach (var (c, w) in rows)
+        {
+            sb.Append($"\n## {++i}. {c.Title}\n\n");
+            sb.Append($"- key `{c.CanonicalKey}` · capability `{c.CapabilityId}` · area `{c.Area}` · type {c.Type} · source category {c.SourceCategory}\n");
+            sb.Append($"- classification: category **{w.Category}**, subject {w.Subject}, E2E {w.E2E.Status}, proposed {w.E2E.Proposed}, surface {w.Surface}, manual {w.ManualDefault}, technical {w.TechnicalDefault}\n");
+            sb.Append($"- reasons: {string.Join(" | ", w.E2E.Reasons)}\n");
+            if (w.E2E.Evidence is { } ev) sb.Append($"- E2E evidence: trigger {ev.Trigger}, cross-boundary {ev.CrossBoundary} (proven {ev.CrossBoundaryProven}), outcome {ev.Outcome}, source {ev.Source}\n");
+            sb.Append($"- systems: {string.Join(", ", c.ParticipatingSystems ?? [])}\n");
+            sb.Append($"- sources: {string.Join("; ", c.Evidence.Select(e => $"{e.Kind}:{e.Reference}"))}\n");
+            sb.Append($"- purpose: {c.Purpose}\n- expected: {c.ExpectedBehaviour ?? "(none — needs clarification)"}\n");
+            sb.Append($"- preconditions: {string.Join(" | ", c.Preconditions)}\n- prerequisites: {string.Join(" | ", c.Prerequisites)}\n- test data: {string.Join(" | ", c.TestDataNeeds)}\n");
+            sb.Append($"- existing tests: {string.Join(", ", c.ExistingTests.Select(t => t.Name))}\n- steps:\n");
+            foreach (var st in c.Steps) sb.Append($"  1. {st.Action}{(st.Expected is { Length: > 0 } x ? $" → {x}" : "")}\n");
+        }
+        File.WriteAllText(Path.Combine(outDir, "m2lb-e2e-audit.md"), sb.ToString(), new UTF8Encoding(false));
+    }
 }
