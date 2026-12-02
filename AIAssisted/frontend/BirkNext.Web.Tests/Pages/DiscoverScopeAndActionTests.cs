@@ -99,6 +99,22 @@ public sealed class DiscoverScopeAndActionTests : BunitContext
         return cut;
     }
 
+    /// <summary>2026-12-02: Finn og forstå opens «Velg modul og spesifikasjon» expanded, with a specification already in use, and reads the
+    /// selection once (no extra loading for the open section).</summary>
+    [Fact]
+    public void Velg_modul_og_spesifikasjon_is_expanded_on_entry_with_a_specification_in_use()
+    {
+        var cut = Open(MainPath, Spec1, Spec2, Ui);
+
+        cut.FindComponent<BirkNext.Web.Components.SpecificationScopePicker>().Instance.ExpandedByDefault.Should().BeTrue();
+        var choose = cut.Find("[data-testid=ssp-choose]");
+        choose.HasAttribute("open").Should().BeTrue("expanded on entry although SkoleService's specification is in use");
+        // One module in this fixture, so no module list (shown from two modules on); the specification list is visible at once with the shared choice.
+        choose.QuerySelector("[data-testid=ssp-specification]").Should().NotBeNull("the selection controls are shown on entry");
+        choose.QuerySelector("[data-testid=ssp-specification]")!.GetAttribute("value").Should().Be("s1", "the shared specification choice is shown");
+        _api.Verify(x => x.DiscoverAsync(It.IsAny<ScenarioDiscoveryRequest>(), It.IsAny<CancellationToken>()), Times.Never, "no extra loading");
+    }
+
     [Fact]
     public void No_discovery_button_is_needed_and_a_known_selection_is_shown_without_fetching()
     {

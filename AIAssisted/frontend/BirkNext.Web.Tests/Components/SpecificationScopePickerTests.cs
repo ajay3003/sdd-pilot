@@ -377,6 +377,33 @@ public sealed class SpecificationScopePickerTests : BunitContext
         cut.Find("[data-testid=ssp-actions] [data-testid=page-action]").TextContent.Should().Be("Oppdag på nytt");
     }
 
+    /// <summary>2026-12-02: on Testoversikt and Finn og forstå (ExpandedByDefault) «Velg modul og spesifikasjon» is open on entry even with a
+    /// specification in use, and stays open through a change (a constant value: a tester's own fold is never undone by a re-render).</summary>
+    [Fact]
+    public void Expanded_by_default_the_dropdowns_are_shown_at_once_even_with_a_specification_in_use()
+    {
+        _state = Skole(Main);
+        _explorer.Setup(x => x.GetStateAsync(WorkspaceArtifactType.Specification, It.IsAny<CancellationToken>())).ReturnsAsync(() => _state);
+        _explorer.Setup(x => x.ClearSelectionAsync(It.IsAny<WorkspaceArtifactType>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        _save.Setup(x => x.FlushAsync()).ReturnsAsync(true);
+        Services.AddSingleton(_explorer.Object);
+        Services.AddSingleton(_save.Object);
+        var cut = Render<SpecificationScopePicker>(p => p.Add(x => x.ExpandedByDefault, true));
+
+        var choose = cut.Find("[data-testid=ssp-choose]");
+        choose.HasAttribute("open").Should().BeTrue("expanded on entry although a specification is in use");
+        choose.GetAttribute("data-expanded-default").Should().Be("true");
+        cut.Find("[data-testid=ssp-module]").Should().NotBeNull("the module and specification lists are visible at once");
+        cut.Find("[data-testid=ssp-specification]").Should().NotBeNull();
+        choose.QuerySelector("summary")!.TextContent.Should().Be("Endre modul eller spesifikasjon", "the existing Norwegian label is kept");
+
+        // A module change (busy, then done) never changes the value: the section is open throughout.
+        cut.Find("[data-testid=ssp-module]").Change("(all-modules)");
+        cut.WaitForAssertion(() => cut.Find("[data-testid=ssp]").GetAttribute("aria-busy").Should().Be("false"));
+        cut.Find("[data-testid=ssp-choose]").HasAttribute("open").Should().BeTrue();
+        _explorer.Verify(x => x.SelectModuleAsync(null, It.IsAny<CancellationToken>()), Times.Once(), "the selection still works");
+    }
+
     [Fact]
     public void With_nothing_to_choose_the_pages_actions_keep_their_place()
     {

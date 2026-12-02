@@ -49,7 +49,7 @@
             @* Testoversikt (2026-11-25): the shared selection (module → specification, the same one Finn og forstå reads), the scope the figures use,
                and the parts System Settings → Manuell testing → Testoversikt switches on. Preparation, coverage, readiness, approval and source status
                only — never execution results. *@
-            <BirkNext.Web.Components.SpecificationScopePicker @key="_pickerKey" Changed="OnScopeChangedAsync" ShowDiscoverLink="false" />
+            <BirkNext.Web.Components.SpecificationScopePicker @key="_pickerKey" Changed="OnScopeChangedAsync" ShowDiscoverLink="false" ExpandedByDefault="true" />
             @* OpenSpec (2026-11-27): current / proposed / archived source status; renders nothing for a Spec Kit project. *@
             <BirkNext.Web.Components.ManualTesting.OpenSpecSourcePanel ProjectKey="@facts.ProjectKey" />
             @* Testoversikt redesign (2026-11-26): one toolbar for the scope, the four core figures first, then what needs follow-up, test readiness,

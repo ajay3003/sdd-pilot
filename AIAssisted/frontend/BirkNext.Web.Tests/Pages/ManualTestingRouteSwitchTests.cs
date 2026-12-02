@@ -53,6 +53,14 @@ public sealed class ManualTestingRouteSwitchTests : BunitContext
         cut.FindAll("[data-testid=mto-kpis]").Should().BeEmpty("no Testoversikt figures under the Testplaner address");
     }
 
+    /// <summary>2026-12-02: Testoversikt opens «Velg modul og spesifikasjon» expanded (the shared picker, configured on this page).</summary>
+    [Fact]
+    public void Testoversikt_opens_the_module_and_specification_choice_expanded()
+    {
+        var cut = Open("manual-testing");
+        cut.FindComponent<BirkNext.Web.Components.SpecificationScopePicker>().Instance.ExpandedByDefault.Should().BeTrue();
+    }
+
     [Fact]
     public void A_query_change_on_the_same_route_is_not_treated_as_a_route_change()
     {

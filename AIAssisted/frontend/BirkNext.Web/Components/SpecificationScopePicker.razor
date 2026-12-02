@@ -14,7 +14,9 @@
        save (it took seconds on M2LB); a reload in that window silently brought back the previous module. Now the window is visible and testable. *@
     <section class="ssp" data-testid="ssp" aria-label="Spesifikasjonen manuell testing bruker" aria-busy="@(_busy || _saving ? "true" : "false")" data-saving="@(_saving ? "true" : "false")">
         @* UX pass (2026-11-25): once a specification is in use the picker is one line; the dropdowns open under «Endre». *@
-        <details class="ssp-choose" open="@(!chosen || _busy)" data-testid="ssp-choose">
+        @* 2026-12-02: Testoversikt and Finn og forstå show the dropdowns at once (ExpandedByDefault); the tester can still fold them. The value is
+           then constant, so a re-render never reopens a section the tester folded (Blazor writes an attribute only when its value changes). *@
+        <details class="ssp-choose" open="@(ExpandedByDefault || !chosen || _busy)" data-testid="ssp-choose" data-expanded-default="@(ExpandedByDefault ? "true" : "false")">
         <summary class="ssp-summary">@(chosen ? "Endre modul eller spesifikasjon" : "Velg modul og spesifikasjon")</summary>
         <div class="ssp-row">
             @if (s.HasModules)
@@ -120,6 +122,12 @@ else if (Actions is not null)
 
     /// <summary>The page's actions for the chosen scope (Finn og forstå: «Oppdag på nytt»), shown in the same row as the dropdowns.</summary>
     [Parameter] public RenderFragment? Actions { get; set; }
+
+    /// <summary>
+    /// 2026-12-02: «Velg modul og spesifikasjon» starts expanded on every entry (and after a reload) even when a specification is already chosen —
+    /// Testoversikt and Finn og forstå. Off by default: the other pages keep the one-line summary once a specification is in use.
+    /// </summary>
+    [Parameter] public bool ExpandedByDefault { get; set; }
 
     /// <summary>Runs discovery on this page (Plan &amp; prepare); without it, Discover now opens Plan &amp; prepare and runs it there.</summary>
     [Parameter] public EventCallback Discover { get; set; }
