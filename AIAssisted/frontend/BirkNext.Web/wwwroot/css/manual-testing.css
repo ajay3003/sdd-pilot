@@ -1661,3 +1661,25 @@ td .mtp-preview-og { display: block; margin-top: .15rem; }
 .mto-kpi-e2e .mto-e2e-scope { font-weight: 600; }
 .mto-table-summary { margin: .2rem 0 .4rem; color: var(--clr-text-muted, #57606a); }
 .mto-table-details > summary { cursor: pointer; font-size: .85rem; margin-bottom: .35rem; }
+
+/* ── Testplaner restructure (2026-12-02): project + counts, three creation actions, one open form, the plan list ── */
+.mt-plans-summary { display: flex; flex-wrap: wrap; gap: .25rem 1rem; align-items: baseline; margin: .25rem 0 .75rem; }
+.mt-create { margin: 0 0 1rem; }
+.mt-create > .msb-h { margin: 0 0 .5rem; }
+.mt-create-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; }
+.mt-create-action { display: grid; gap: .35rem; align-content: start; padding: .75rem; border: 1px solid var(--msb-border); border-radius: 8px; background: var(--msb-surface); }
+.mt-create-action > .btn { justify-self: start; }
+.mt-create.is-open .mt-create-actions { grid-template-columns: repeat(3, auto); justify-content: start; }
+.mt-create.is-open .mt-create-action { padding: 0; border: 0; background: none; }
+.mt-create-action.is-open > .btn { box-shadow: inset 0 -3px 0 currentColor; }
+.mt-create-form { margin: 0 0 1.25rem; padding: 1rem 1.1rem; border: 1px solid var(--msb-border); border-radius: 8px; background: var(--msb-surface); display: grid; gap: .5rem; max-width: 56rem; }
+.mt-create-form > .msb-h { margin: 0; }
+.mt-create-form .mt-new-plan-actions, .mt-create-form .mt-e2e-panel-actions { margin-top: .25rem; }
+.mt-e2e-policy { border: 0; padding: 0; margin: 0; display: grid; gap: .3rem; }
+.sgp-advanced { margin: .25rem 0; }
+.sgp-advanced > summary { cursor: pointer; }
+@media (max-width: 760px) {
+    .mt-create-actions, .mt-create.is-open .mt-create-actions { grid-template-columns: 1fr; }
+    .mt-create-action > .btn { justify-self: stretch; }
+    .mt-create-form { padding: .75rem; }
+}

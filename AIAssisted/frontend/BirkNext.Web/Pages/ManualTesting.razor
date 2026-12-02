@@ -420,127 +420,55 @@
         }
         else if (facts.ProjectKey is not null)
         {
-            @* 1. Testplan actions *@
-            <div class="mt-plan-actions" data-testid="mt-plan-actions">
-                <button type="button" class="btn btn-primary" disabled="@(!CanWrite || _creating)" title="@(CanWrite ? null : "Du har ikke tilgang til å opprette testplaner.")"
-                        @onclick="StartNew" data-testid="mt-new-plan">+ Ny testplan</button>
-                @* 2026-12-01: the suggested plan is offered directly (before, only as the fourth start method inside «+ Ny testplan»). Same form, same review. *@
-                <button type="button" class="btn btn-outline-primary" disabled="@(!CanWrite || _creating)" title="@(CanWrite ? "Velg modul, testpakke, systemguide eller UI-sider og se hva som tas med før noe opprettes." : "Du har ikke tilgang til å opprette testplaner.")"
-                        @onclick="StartSuggested" data-testid="mt-suggest-plan">Foreslå testplan</button>
-                @* 2026-12-01: «Bare ende-til-ende-flyter» in one click — every end-to-end flow of the project (the same as «Ende-til-ende» on Testoversikt),
-                   source-confirmed and candidates, those already in an active plan left out. Created as a draft; nothing is approved or run. *@
-                <button type="button" class="btn btn-outline-primary" disabled="@(!CanWrite || _creating)" title="@(CanWrite ? "Lager en testplan med alle ende-til-ende-flytene i prosjektet (kildebekreftede og kandidater) som ikke allerede er i en aktiv testplan." : "Du har ikke tilgang til å opprette testplaner.")"
-                        @onclick="() => OpenE2EAsync(SuggestedE2EMethod.Manual)" aria-expanded="@(_e2ePanel ? "true" : "false")" data-testid="mt-e2e-plan">@E2EPlanLabel</button>
-                <button type="button" class="btn btn-outline-primary" disabled="@(Active.Count == 0)" title="@(Active.Count == 0 ? "Det finnes ingen aktiv testplan å overføre." : null)"
-                        @onclick="() => OpenTransfer(Active[0].Id)" data-testid="mt-transfer">Overfør testplan</button>
-                @if (!CanWrite) { <span class="mt-muted msb-small" data-testid="mt-new-plan-why">Du har ikke tilgang til å opprette testplaner.</span> }
+            @* Testplaner restructure (2026-12-02): one action → one form → one preview → one result. Before, «+ Ny testplan», «Foreslå testplan»
+               and «Lag E2E-testplan» opened overlapping forms on one long page (the suggestion was a fourth start method inside Ny testplan, the
+               E2E panel sat above it, and both could be open at once). Now the page shows the project, the plan counts, three creation actions
+               and the saved plans; an action opens ONLY its own form (?create=new|suggested|e2e, so Back, Avbryt and reload behave the same). *@
+            <div class="mt-plans-summary" data-testid="mt-plans-summary">
+                <span>Prosjekt: <strong data-testid="mt-plans-project">@(_ws.ProjectName ?? facts.ProjectKey)</strong> <a class="msb-link msb-small" href="project-import" data-testid="mt-plans-switch">Bytt prosjekt</a></span>
+                <span class="mt-muted msb-small" data-testid="mt-plans-counts" data-active="@(_ws.Plans?.Drafts.Count ?? 0)" data-archived="@(_ws.Plans?.ArchivedDrafts.Count ?? 0)">@(_ws.Plans?.Drafts.Count ?? 0) aktive · @(_ws.Plans?.ArchivedDrafts.Count ?? 0) arkiverte testplaner</span>
             </div>
-            @if (CanWrite && E2EReachText is { } planReach) { <p class="mt-muted msb-small mt-e2e-reach" data-testid="mt-e2e-reach">@planReach</p> }
-            @if (_e2ePanel) { @E2EPanel() }
-            @* 2026-12-01: one set of test plans for the project, shared with Technical Testing — said here too (before only on the technical page). *@
-            <p class="mt-muted msb-small mt-plans-shared" data-testid="mt-plans-shared">Testplanene er felles for manuell og teknisk testing, og de finnes bare her: én plan kan ha
-                både manuelle og tekniske testtilfeller (testtypen velges per testtilfelle). Resultater for tekniske testtilfeller registreres i Testgjennomføring, som for de manuelle.</p>
 
-            @if (_new is { } draft)
-            {
-                <section class="mt-new-plan" aria-labelledby="mt-new-plan-title" data-testid="mt-new-plan-form">
-                    <h2 id="mt-new-plan-title" class="msb-h">Ny testplan</h2>
-                    <label class="mtp-field" for="mt-new-plan-name"><span>Navn</span></label>
-                    <input id="mt-new-plan-name" class="form-control mt-new-plan-name" maxlength="200" value="@draft.Name" @oninput="e => { draft.Name = e.Value?.ToString() ?? string.Empty; draft.NameEdited = true; }"
-                           disabled="@_creating" aria-describedby="mt-new-plan-help" data-testid="mt-new-plan-name" />
-                    <span id="mt-new-plan-help" class="mt-muted msb-small">Foreslått navn med dato og klokkeslett. Du kan skrive et eget navn.</span>
-                    @* Three ways to start (2026-11-26): from a template (structure only), completely empty, or from the scenarios chosen in Finn og forstå. *@
-                    <fieldset class="mt-new-plan-methods" data-testid="mt-new-plan-methods">
-                        <legend class="mtp-field"><span>Hvordan vil du starte?</span></legend>
-                        <label class="adx-check"><input type="radio" name="mt-new-plan-method" checked="@(draft.Method == NewPlanMethod.FromTemplate)" disabled="@_creating" @onchange="() => draft.Method = NewPlanMethod.FromTemplate" data-testid="mt-new-plan-from-template" />
-                            <span><strong>Fra mal</strong> <span class="mt-muted msb-small">Opprett en testplan med ferdige testgrupper. Legg til testtilfeller selv.</span></span></label>
-                        <label class="adx-check"><input type="radio" name="mt-new-plan-method" checked="@(draft.Method == NewPlanMethod.Empty)" disabled="@_creating" @onchange="() => draft.Method = NewPlanMethod.Empty" data-testid="mt-new-plan-empty" />
-                            <span><strong>Helt tom testplan</strong> <span class="mt-muted msb-small">Start uten testgrupper eller testtilfeller.</span></span></label>
-                        @if (_selection.Count > 0 && _ws.Discovery is not null)
-                        {
-                            <label class="adx-check"><input type="radio" name="mt-new-plan-method" checked="@draft.WithSelection" disabled="@_creating" @onchange="e => draft.WithSelection = e.Value is not false" data-testid="mt-new-plan-selection" />
-                                <span><strong>Fra valgte scenarioer</strong> <span class="mt-muted msb-small">Ta med @_selection.Count scenario@(_selection.Count == 1 ? "" : "er") valgt i Finn og forstå.</span></span></label>
-                        }
-                        <label class="adx-check"><input type="radio" name="mt-new-plan-method" checked="@(draft.Method == NewPlanMethod.Suggested)" disabled="@_creating" @onchange="() => draft.Method = NewPlanMethod.Suggested" data-testid="mt-new-plan-suggested" />
-                            <span><strong>Foreslått testplan</strong> <span class="mt-muted msb-small">Velg modul, testpakke, systemguide eller UI-sider. Du ser hva som tas med, hva som holdes utenfor og hvorfor, før noe opprettes.</span></span></label>
-                    </fieldset>
-                    @if (draft.Method == NewPlanMethod.Suggested && _ws?.ProjectKey is { } suggestKey)
-                    {
-                        <BirkNext.Web.Components.ManualTesting.SuggestedPlanPanel ProjectKey="@suggestKey" Disabled="_creating" OnChanged="s => OnSuggestion(draft, s)" />
-                    }
-                    @if (draft.Method == NewPlanMethod.FromTemplate)
-                    {
-                        var template = Templates.FirstOrDefault(t => t.Id == draft.TemplateId) ?? Templates.FirstOrDefault();
-                        <label class="mtp-field" for="mt-new-plan-template"><span>Mal</span></label>
-                        <select id="mt-new-plan-template" class="form-select form-select-sm" disabled="@_creating" @onchange="e => draft.TemplateId = e.Value?.ToString() ?? TestPlanTemplateRules.StandardId" data-testid="mt-new-plan-template">
-                            @foreach (var t in Templates) { <option value="@t.Id" selected="@(t.Id == template?.Id)">@t.Name@(t.BuiltIn ? "" : " (egen mal)")</option> }
-                        </select>
-                        @if (template is not null)
-                        {
-                            <div class="mt-new-plan-preview" data-testid="mt-new-plan-template-preview">
-                                <span class="mt-muted msb-small">@(template.Description ?? "Testgruppene i malen")</span>
-                                <span class="mt-muted msb-small" data-testid="mt-new-plan-template-note">Oppretter testgrupper uten scenarioer. Legg til scenarioer etter opprettelse med «Legg til scenarioer» (testtilfeller er valgfrie).</span>
-                                <ul class="mt-structure-tree">
-                                    @foreach (var (suite, depth) in PlanStructure.Flatten(TestPlanTemplateRules.Instantiate(template)))
-                                    {
-                                        <li style="padding-left:@(depth * 1.1)rem" data-testid="mt-new-plan-template-suite" data-depth="@depth">@suite.Name</li>
-                                    }
-                                </ul>
-                            </div>
-                        }
-                    }
-                    @if (draft.WithSelection || draft.Method == NewPlanMethod.Suggested)
-                    {
-                            <label class="mtp-field" for="mt-new-plan-structure"><span>Testplanstruktur</span></label>
-                            <select id="mt-new-plan-structure" class="form-select form-select-sm mt-new-plan-structure" disabled="@_creating" @onchange="e => draft.Structure = e.Value?.ToString() ?? PlanStructureTemplates.Default" data-testid="mt-new-plan-structure">
-                                @if (_groupingStructure is { } gk)
-                                {
-                                    @* «Bruk gruppering som testplanstruktur» (2026-11-26): the grouping the tester chose in Finn og forstå, as real suites of the NEW plan. *@
-                                    <option value="@gk" selected="@(draft.Structure == gk)" data-testid="mt-new-plan-structure-grouping">Bruk grupperingen fra Finn og forstå: @PlanStructureTemplates.Label(gk)</option>
-                                }
-                                @foreach (var (key, label, _) in PlanStructureTemplates.All) { <option value="@key" selected="@(draft.Structure == key)">@label</option> }
-                            </select>
-                            var proposed = ProposedStructure(draft.Structure);
-                            <label class="adx-check" data-testid="mt-new-plan-scenario-only-label"><input type="checkbox" checked="@draft.ScenarioOnly" disabled="@_creating" @onchange="e => draft.ScenarioOnly = e.Value is true" data-testid="mt-new-plan-scenario-only" />
-                                <span><strong>Legg til scenarioene uten testtilfeller</strong> <span class="mt-muted msb-small">Scenarioene planlegges nå; testtilfeller kan forberedes senere i Planlegg og klargjør. Ingenting markeres som klart til kjøring.</span></span></label>
-                            @if (!draft.WithSelection)
-                            {
-                                <p class="mt-muted msb-small" data-testid="mt-new-plan-suggested-structure">Testgruppene lages etter strukturen du velger, med de samme reglene som for valgte scenarioer.</p>
-                            }
-                            else
-                            {
-                            <div class="mt-new-plan-preview" data-testid="mt-new-plan-preview">
-                                <span class="mt-muted msb-small">Testgruppene i den nye testplanen (@proposed.Suites.Count testgrupper, @proposed.Assignment.Count testtilfeller):</span>
-                                <ul class="mt-structure-tree">
-                                    @foreach (var (suite, depth) in PlanStructure.Flatten(proposed.Suites))
-                                    {
-                                        var count = proposed.Assignment.Values.Count(v => v == suite.Id);
-                                        <li style="padding-left:@(depth * 1.1)rem" data-testid="mt-new-plan-suite" data-depth="@depth">@suite.Name@if (count > 0) { <span class="mt-muted msb-small"> · @count testtilfelle@(count == 1 ? "" : "r")</span> }</li>
-                                    }
-                                </ul>
-                                @if (proposed.Suites.Any(x => x.TestLevel == ScenarioTestLevel.EndToEnd) && SelectedScenarios().Any(c => TestLevelClassifier.Of(c.Type).Candidate))
-                                {
-                                    <p class="mt-muted msb-small" data-testid="mt-new-plan-e2e-candidates">E2E-scenarioene er scenarioforslag fra dokumenterte forretningsflyter. Testtilfellene lages som utkast og må gjennomgås.</p>
-                                }
-                            </div>
-                            }
-                    }
-                    @if (_createError is { } ce) { <p class="mt-alert" role="alert" data-testid="mt-new-plan-error">@ce</p> }
-                    <div class="mt-new-plan-actions">
-                        <button type="button" class="btn btn-primary btn-sm" disabled="@(_creating || string.IsNullOrWhiteSpace(draft.Name) || draft.Method == NewPlanMethod.Suggested && draft.Suggestion is { Included.Count: 0 })" @onclick="CreateAsync" data-testid="mt-new-plan-create">@(_creating ? "Oppretter …" : draft.Method == NewPlanMethod.Suggested && draft.Suggestion is { } sug ? $"Opprett utkast med {sug.Included.Count} scenario{(sug.Included.Count == 1 ? "" : "er")}" : "Opprett testplan")</button>
-                        <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@_creating" @onclick="() => _new = null" data-testid="mt-new-plan-cancel">Avbryt</button>
+            <section class="mt-create @(_mode != CreateMode.None ? "is-open" : null)" aria-labelledby="mt-create-h" data-testid="mt-plan-actions" data-mode="@_mode">
+                <h2 id="mt-create-h" class="msb-h">Opprett testplan</h2>
+                @if (!CanWrite) { <p class="mt-muted msb-small" data-testid="mt-new-plan-why">Du har ikke tilgang til å opprette testplaner.</p> }
+                <div class="mt-create-actions" role="group" aria-label="Velg hvordan testplanen lages">
+                    <div class="mt-create-action @(_mode == CreateMode.New ? "is-open" : null)" data-testid="mt-create-action" data-mode="New">
+                        <button type="button" class="btn @(_mode == CreateMode.None ? "btn-primary" : "btn-outline-primary")" disabled="@(!CanWrite || _creating)" aria-pressed="@(_mode == CreateMode.New ? "true" : "false")"
+                                title="@ActionTitle(NewExplain)" @onclick="() => OpenMode(CreateMode.New)" data-testid="mt-new-plan">+ Ny testplan</button>
+                        @if (_mode == CreateMode.None) { <span class="mt-muted msb-small mt-create-explain">@NewExplain</span> }
                     </div>
-                </section>
-            }
+                    <div class="mt-create-action @(_mode == CreateMode.Suggested ? "is-open" : null)" data-testid="mt-create-action" data-mode="Suggested">
+                        <button type="button" class="btn btn-outline-primary" disabled="@(!CanWrite || _creating)" aria-pressed="@(_mode == CreateMode.Suggested ? "true" : "false")"
+                                title="@ActionTitle(SuggestExplain)" @onclick="() => OpenMode(CreateMode.Suggested)" data-testid="mt-suggest-plan">Foreslå testplan</button>
+                        @if (_mode == CreateMode.None) { <span class="mt-muted msb-small mt-create-explain">@SuggestExplain</span> }
+                    </div>
+                    <div class="mt-create-action @(_mode == CreateMode.E2E ? "is-open" : null)" data-testid="mt-create-action" data-mode="E2E">
+                        <button type="button" class="btn btn-outline-primary" disabled="@(!CanWrite || _creating)" aria-pressed="@(_mode == CreateMode.E2E ? "true" : "false")"
+                                title="@ActionTitle(E2EExplain)" @onclick="() => OpenMode(CreateMode.E2E)" data-testid="mt-e2e-plan">Lag E2E-testplan</button>
+                        @if (_mode == CreateMode.None) { <span class="mt-muted msb-small mt-create-explain">@E2EExplain</span> }
+                    </div>
+                </div>
+                @if (_mode == CreateMode.None && CanWrite && E2EReachText is { } planReach) { <p class="mt-muted msb-small mt-e2e-reach" data-testid="mt-e2e-reach">@planReach</p> }
+            </section>
+
             @if (_e2eResult is { } e2e)
             {
-                <p class="@(e2e.Ok ? "mtp-notice" : "mt-alert")" role="status" data-testid="mt-e2e-result" data-ok="@(e2e.Ok ? "true" : "false")">@e2e.Text</p>
+                <p class="@(e2e.Ok ? "mtp-notice" : "mt-alert")" role="status" data-testid="mt-e2e-result" data-ok="@(e2e.Ok ? "true" : "false")">@e2e.Text
+                    @if (e2e.Ok && _created is { } e2ePlan) { <a href="@($"{M.PlanRoute}?draft={e2ePlan.Id}")" data-testid="mt-new-plan-open">Åpne i Planlegg og klargjør</a> }</p>
             }
-            @if (_created is { } created)
+            else if (_created is { } created)
             {
                 <p class="mtp-notice" role="status" data-testid="mt-new-plan-done">Testplan opprettet: «@created.PlanName».
                     <a href="@($"{M.PlanRoute}?draft={created.Id}")" data-testid="mt-new-plan-open">Åpne i Planlegg og klargjør</a></p>
             }
+
+            @if (_mode == CreateMode.New && _new is { } draft) { @NewPlanForm(draft) }
+            else if (_mode == CreateMode.Suggested && _suggest is { } suggestDraft) { @SuggestedPlanForm(suggestDraft) }
+            else if (_mode == CreateMode.E2E) { @E2EPanel() }
+
+            <p class="mt-muted msb-small mt-plans-shared" data-testid="mt-plans-shared">Testplanene er felles for manuell og teknisk testing, og de finnes bare her: én plan kan ha
+                både manuelle og tekniske testtilfeller (testtypen velges per testtilfelle). Resultater for tekniske testtilfeller registreres i Testgjennomføring, som for de manuelle.</p>
 
             @if (_transfer is { } transferPlan)
             {
@@ -1227,17 +1155,159 @@
         }
     };
 
-    /// <summary>«Lag E2E-testplan for hele prosjektet» (2026-12-02): the method choice with each choice's exact count, before anything is created.</summary>
+    // The three creation actions (Testplaner restructure, 2026-12-02): one line each on what it makes. While a form is open they stay visible as
+    // a compact row (switching is one click), the open one marked; only the open form's own button is primary.
+    private const string NewExplain = "Tom testplan eller fra en mal med ferdige testgrupper. Scenarioer legges til etterpå.";
+    private const string SuggestExplain = "Velg kilder og prioritet. Du ser nøyaktig hvilke scenarioer som tas med før noe opprettes.";
+    private const string E2EExplain = "Sammenhengende forretningsprosesser fra start til forventet resultat: manuell, teknisk eller begge.";
+    private string ActionTitle(string explain) => CanWrite ? explain : "Du har ikke tilgang til å opprette testplaner.";
+
+    /// <summary>MODE A — «Ny testplan»: name, how to start (template or empty) and the template's structure. No scenario sources, no E2E choices.</summary>
+    private RenderFragment NewPlanForm(NewPlanDraft draft) => __builder =>
+    {
+        <section class="mt-new-plan mt-create-form" aria-labelledby="mt-new-plan-title" data-testid="mt-new-plan-form">
+            <h2 id="mt-new-plan-title" class="msb-h">Ny testplan</h2>
+            <p class="mt-muted msb-small">En tom testplan, eller en med testgruppene fra en mal. Scenarioer og testtilfeller legges til etterpå.</p>
+            @PlanName(draft)
+            <fieldset class="mt-new-plan-methods" data-testid="mt-new-plan-methods">
+                <legend class="mtp-field"><span>Hvordan vil du starte?</span></legend>
+                <label class="adx-check"><input type="radio" name="mt-new-plan-method" checked="@(draft.Method == NewPlanMethod.FromTemplate)" disabled="@_creating" @onchange="() => draft.Method = NewPlanMethod.FromTemplate" data-testid="mt-new-plan-from-template" />
+                    <span><strong>Fra mal</strong> <span class="mt-muted msb-small">Opprett en testplan med ferdige testgrupper. Legg til testtilfeller selv.</span></span></label>
+                <label class="adx-check"><input type="radio" name="mt-new-plan-method" checked="@(draft.Method == NewPlanMethod.Empty)" disabled="@_creating" @onchange="() => draft.Method = NewPlanMethod.Empty" data-testid="mt-new-plan-empty" />
+                    <span><strong>Helt tom testplan</strong> <span class="mt-muted msb-small">Start uten testgrupper eller testtilfeller.</span></span></label>
+            </fieldset>
+            @if (draft.Method == NewPlanMethod.FromTemplate)
+            {
+                var template = Templates.FirstOrDefault(t => t.Id == draft.TemplateId) ?? Templates.FirstOrDefault();
+                <label class="mtp-field" for="mt-new-plan-template"><span>Mal</span></label>
+                <select id="mt-new-plan-template" class="form-select form-select-sm" disabled="@_creating" @onchange="e => draft.TemplateId = e.Value?.ToString() ?? TestPlanTemplateRules.StandardId" data-testid="mt-new-plan-template">
+                    @foreach (var t in Templates) { <option value="@t.Id" selected="@(t.Id == template?.Id)">@t.Name@(t.BuiltIn ? "" : " (egen mal)")</option> }
+                </select>
+                @if (template is not null)
+                {
+                    <div class="mt-new-plan-preview" data-testid="mt-new-plan-template-preview">
+                        <span class="mt-muted msb-small">@(template.Description ?? "Testgruppene i malen")</span>
+                        <span class="mt-muted msb-small" data-testid="mt-new-plan-template-note">Oppretter testgrupper uten scenarioer. Legg til scenarioer etter opprettelse med «Legg til scenarioer» (testtilfeller er valgfrie).</span>
+                        <ul class="mt-structure-tree">
+                            @foreach (var (suite, depth) in PlanStructure.Flatten(TestPlanTemplateRules.Instantiate(template)))
+                            {
+                                <li style="padding-left:@(depth * 1.1)rem" data-testid="mt-new-plan-template-suite" data-depth="@depth">@suite.Name</li>
+                            }
+                        </ul>
+                    </div>
+                }
+            }
+            @CreateButtons(draft, "Opprett testplan")
+        </section>
+    };
+
+    /// <summary>
+    /// MODE B — «Foreslå testplan»: where the scenarios come from (the presets — modules, test packs, guides, capabilities, UI pages — or the
+    /// scenarios chosen in Finn og forstå), priority, the plan structure and the exact preview; «Ta også med» is folded. End-to-end-only plans
+    /// are «Lag E2E-testplan» (not offered here twice).
+    /// </summary>
+    private RenderFragment SuggestedPlanForm(NewPlanDraft draft) => __builder =>
+    {
+        <section class="mt-new-plan mt-create-form" aria-labelledby="mt-suggest-title" data-testid="mt-suggest-form">
+            <h2 id="mt-suggest-title" class="msb-h">Foreslå testplan</h2>
+            <p class="mt-muted msb-small">Velg hva planen skal dekke. Du ser nøyaktig hvilke scenarioer som tas med og hvilke som holdes utenfor, og hvorfor, før noe opprettes.</p>
+            @PlanName(draft)
+            @if (_selection.Count > 0 && _ws?.Discovery is not null)
+            {
+                <fieldset class="mt-new-plan-methods" data-testid="mt-new-plan-methods">
+                    <legend class="mtp-field"><span>Scenarioer fra</span></legend>
+                    <label class="adx-check"><input type="radio" name="mt-suggest-source" checked="@(draft.Method == NewPlanMethod.Suggested)" disabled="@_creating" @onchange="() => draft.Method = NewPlanMethod.Suggested" data-testid="mt-new-plan-suggested" />
+                        <span><strong>Kilder du velger her</strong> <span class="mt-muted msb-small">Moduler, testpakker, systemguider eller UI-sider.</span></span></label>
+                    <label class="adx-check"><input type="radio" name="mt-suggest-source" checked="@draft.WithSelection" disabled="@_creating" @onchange="() => draft.Method = NewPlanMethod.FromSelection" data-testid="mt-new-plan-selection" />
+                        <span><strong>Scenarioene du valgte i Finn og forstå</strong> <span class="mt-muted msb-small">@_selection.Count scenario@(_selection.Count == 1 ? "" : "er").</span></span></label>
+                </fieldset>
+            }
+            @if (draft.Method == NewPlanMethod.Suggested && _ws?.ProjectKey is { } suggestKey)
+            {
+                <BirkNext.Web.Components.ManualTesting.SuggestedPlanPanel ProjectKey="@suggestKey" Disabled="_creating" OfferE2EFocus="false" OnChanged="s => OnSuggestion(draft, s)" />
+            }
+            <label class="mtp-field" for="mt-new-plan-structure"><span>Testplanstruktur</span></label>
+            <select id="mt-new-plan-structure" class="form-select form-select-sm mt-new-plan-structure" disabled="@_creating" @onchange="e => draft.Structure = e.Value?.ToString() ?? PlanStructureTemplates.Default" data-testid="mt-new-plan-structure">
+                @if (_groupingStructure is { } gk)
+                {
+                    @* «Bruk gruppering som testplanstruktur» (2026-11-26): the grouping the tester chose in Finn og forstå, as real suites of the NEW plan. *@
+                    <option value="@gk" selected="@(draft.Structure == gk)" data-testid="mt-new-plan-structure-grouping">Bruk grupperingen fra Finn og forstå: @PlanStructureTemplates.Label(gk)</option>
+                }
+                @foreach (var (key, label, _) in PlanStructureTemplates.All) { <option value="@key" selected="@(draft.Structure == key)">@label</option> }
+            </select>
+            <label class="adx-check" data-testid="mt-new-plan-scenario-only-label"><input type="checkbox" checked="@draft.ScenarioOnly" disabled="@_creating" @onchange="e => draft.ScenarioOnly = e.Value is true" data-testid="mt-new-plan-scenario-only" />
+                <span><strong>Legg til scenarioene uten testtilfeller</strong> <span class="mt-muted msb-small">Scenarioene planlegges nå; testtilfeller kan forberedes senere i Planlegg og klargjør. Ingenting markeres som klart til kjøring.</span></span></label>
+            @if (!draft.WithSelection)
+            {
+                <p class="mt-muted msb-small" data-testid="mt-new-plan-suggested-structure">Testgruppene lages etter strukturen du velger, med de samme reglene som for valgte scenarioer.</p>
+            }
+            else
+            {
+                var proposed = ProposedStructure(draft.Structure);
+                <div class="mt-new-plan-preview" data-testid="mt-new-plan-preview">
+                    <span class="mt-muted msb-small">Testgruppene i den nye testplanen (@proposed.Suites.Count testgrupper, @proposed.Assignment.Count testtilfeller):</span>
+                    <ul class="mt-structure-tree">
+                        @foreach (var (suite, depth) in PlanStructure.Flatten(proposed.Suites))
+                        {
+                            var count = proposed.Assignment.Values.Count(v => v == suite.Id);
+                            <li style="padding-left:@(depth * 1.1)rem" data-testid="mt-new-plan-suite" data-depth="@depth">@suite.Name@if (count > 0) { <span class="mt-muted msb-small"> · @count testtilfelle@(count == 1 ? "" : "r")</span> }</li>
+                        }
+                    </ul>
+                    @if (proposed.Suites.Any(x => x.TestLevel == ScenarioTestLevel.EndToEnd) && SelectedScenarios().Any(c => TestLevelClassifier.Of(c.Type).Candidate))
+                    {
+                        <p class="mt-muted msb-small" data-testid="mt-new-plan-e2e-candidates">E2E-scenarioene er scenarioforslag fra dokumenterte forretningsflyter. Testtilfellene lages som utkast og må gjennomgås.</p>
+                    }
+                </div>
+            }
+            @CreateButtons(draft, SuggestedCreateLabel(draft))
+        </section>
+    };
+
+    private string SuggestedCreateLabel(NewPlanDraft draft) =>
+        draft.Method == NewPlanMethod.Suggested && draft.Suggestion is { } sug ? $"Opprett utkast med {sug.Included.Count} scenario{(sug.Included.Count == 1 ? "" : "er")}"
+        : draft.WithSelection ? $"Opprett utkast med {_selection.Count} scenario{(_selection.Count == 1 ? "" : "er")}"
+        : "Opprett utkast";
+
+    private RenderFragment PlanName(NewPlanDraft draft) => __builder =>
+    {
+        <label class="mtp-field" for="mt-new-plan-name"><span>Navn</span></label>
+        <input id="mt-new-plan-name" class="form-control mt-new-plan-name" maxlength="200" value="@draft.Name" @oninput="e => { draft.Name = e.Value?.ToString() ?? string.Empty; draft.NameEdited = true; }"
+               disabled="@_creating" aria-describedby="mt-new-plan-help" data-testid="mt-new-plan-name" />
+        <span id="mt-new-plan-help" class="mt-muted msb-small">Foreslått navn med dato og klokkeslett. Du kan skrive et eget navn.</span>
+    };
+
+    /// <summary>The form's one primary action and «Avbryt»; the error of a failed create stays with the form (same name, same request id).</summary>
+    private RenderFragment CreateButtons(NewPlanDraft draft, string label) => __builder =>
+    {
+        var blocked = _creating || string.IsNullOrWhiteSpace(draft.Name) || draft.Method == NewPlanMethod.Suggested && draft.Suggestion is { Included.Count: 0 };
+        @if (_createError is { } ce) { <p class="mt-alert" role="alert" data-testid="mt-new-plan-error">@ce</p> }
+        <div class="mt-new-plan-actions">
+            <button type="button" class="btn btn-primary btn-sm" disabled="@blocked" @onclick="() => CreateAsync(draft)" data-testid="mt-new-plan-create">@(_creating ? "Oppretter …" : label)</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@_creating" @onclick="CloseMode" data-testid="mt-new-plan-cancel">Avbryt</button>
+        </div>
+    };
+
+    /// <summary>
+    /// MODE C — «Lag E2E-testplan» (2026-12-02): the method (Manuell E2E / Teknisk E2E / Begge) with each choice's exact count, the scope (the
+    /// whole project, or one test pack, guide or module the flows run through), the candidate and other-active-plan policies, and the plan limit —
+    /// all from the SAME server evaluation the plan is created from.
+    /// </summary>
     private RenderFragment E2EPanel() => __builder =>
     {
-        <section class="mt-card mt-e2e-panel" data-testid="mt-e2e-panel" data-method="@_e2eMethod" aria-labelledby="mt-e2e-h">
-            <h3 id="mt-e2e-h" class="mt-h">E2E-testplan for hele prosjektet</h3>
-            <p class="mt-muted msb-small">Alle moduler. Kildebekreftede flyter og kandidater. Planen lages som utkast: ingenting godkjennes eller kjøres.</p>
+        <section class="mt-card mt-e2e-panel mt-create-form" data-testid="mt-e2e-panel" data-method="@_e2eMethod" data-scope="@(_e2eScope ?? "project")" aria-labelledby="mt-e2e-h">
+            <h2 id="mt-e2e-h" class="msb-h">Lag E2E-testplan</h2>
+            <p class="mt-muted msb-small">Tester en sammenhengende forretningsprosess fra start til forventet resultat. Planen lages som utkast: ingenting godkjennes eller kjøres.</p>
+            <label class="mtp-field" for="mt-e2e-scope"><span>Omfang</span></label>
+            <select id="mt-e2e-scope" class="form-select form-select-sm" disabled="@(_creating || _e2eLoading)" @onchange="e => ChooseE2EScopeAsync(e.Value?.ToString())" data-testid="mt-e2e-scope">
+                <option value="" selected="@(_e2eScope is null)">Hele prosjektet (alle moduler)</option>
+                @foreach (var p in E2EScopes) { <option value="@p.Id" selected="@(_e2eScope == p.Id)">@p.Label</option> }
+            </select>
+            @if (_e2eScope is not null) { <span class="mt-muted msb-small" data-testid="mt-e2e-scope-note">Flytene som går gjennom det valgte omfanget.</span> }
             <fieldset class="mt-e2e-methods" data-testid="mt-e2e-methods" disabled="@_creating">
                 <legend class="mtp-field"><span>Testmetode</span></legend>
                 @foreach (var m in E2EMethodOrder)
                 {
-                    var count = E2ECount(m);
+                    var count = E2EPanelCount(m);
                     <label class="mt-e2e-method@(_e2eMethod == m ? " is-chosen" : "")" data-testid="mt-e2e-method" data-method="@m">
                         <input type="radio" name="mt-e2e-method" checked="@(_e2eMethod == m)" @onchange="() => ChooseE2EMethodAsync(m)" data-testid="mt-e2e-method-input" />
                         <span class="mt-e2e-method-text"><strong>@E2EMethodLabel(m)</strong> <span class="mt-muted msb-small">@E2EMethodExplain(m)</span></span>
@@ -1245,14 +1315,24 @@
                     </label>
                 }
             </fieldset>
-            <label class="adx-check"><input type="checkbox" checked="@_e2eSkipPlanned" disabled="@_creating" @onchange="e => SkipPlannedE2EAsync(e.Value is true)" data-testid="mt-e2e-skip-planned" />
-                <span>Utelat scenarioer som allerede er i en annen aktiv testplan <span class="mt-muted msb-small">(ellers tas de med og merkes; et scenario kan være i flere planer)</span></span></label>
+            <fieldset class="mt-e2e-policy" disabled="@_creating" data-testid="mt-e2e-policy">
+                <legend class="mtp-field"><span>Hva tas med</span></legend>
+                <label class="adx-check"><input type="checkbox" checked="@_e2eCandidates" @onchange="e => E2ECandidatesAsync(e.Value is true)" data-testid="mt-e2e-candidates" />
+                    <span>E2E-kandidater <span class="mt-muted msb-small">(erklært eller antydet, ikke kildebekreftet; de forblir kandidater)</span></span></label>
+                <label class="adx-check"><input type="checkbox" checked="@_e2eSkipPlanned" @onchange="e => SkipPlannedE2EAsync(e.Value is true)" data-testid="mt-e2e-skip-planned" />
+                    <span>Utelat scenarioer som allerede er i en annen aktiv testplan <span class="mt-muted msb-small">(ellers tas de med og merkes; et scenario kan være i flere planer, men aldri to ganger i samme plan)</span></span></label>
+            </fieldset>
+            @if (_e2ePreview is { Limit: > 0 } lp)
+            {
+                var over = E2EPanelCount(_e2eMethod)?.OverLimit ?? 0;
+                <p class="@(over > 0 ? "msb-callout is-warn" : "mt-muted msb-small")" data-testid="mt-e2e-limit" data-limit="@lp.Limit" data-over="@over">Grense: høyst @lp.Limit scenarioer per testplan.@(over > 0 ? $" {over} scenario{(over == 1 ? "" : "er")} over grensen tas ikke med; lag en plan til for dem, eller avgrens omfanget." : "")</p>
+            }
             @if (_e2ePreviewError is { } previewError) { <p class="mt-alert" role="alert" data-testid="mt-e2e-preview-error">@previewError</p> }
             <div class="mt-e2e-panel-actions">
                 @{ var chosen = _e2ePreview?.Included.Count ?? 0; }
                 <button type="button" class="btn btn-primary" disabled="@(!E2ECanCreate)" @onclick="CreateE2EPlanAsync" data-testid="mt-e2e-create">
                     @(_e2eRunning ? "Lager E2E-testplan …" : _e2eLoading ? "Teller …" : $"Opprett E2E-testplan ({E2EMethodLabel(_e2eMethod)}, {chosen} scenario{(chosen == 1 ? "" : "er")})")</button>
-                <button type="button" class="btn btn-link" disabled="@_creating" @onclick="CloseE2E" data-testid="mt-e2e-cancel">Avbryt</button>
+                <button type="button" class="btn btn-link" disabled="@_creating" @onclick="CloseMode" data-testid="mt-e2e-cancel">Avbryt</button>
                 @if (!_e2eLoading && _e2ePreview is { Included.Count: 0 }) { <span class="mt-muted msb-small" data-testid="mt-e2e-none">Valget tar ingen scenarioer: ingenting å opprette.</span> }
             </div>
         </section>
@@ -1678,6 +1758,7 @@
         _wasPlans = !IsHome;
         if (cameHome && !_overviewLoading) { _overview = null; _overviewError = null; }
         if (_loading || _ws is null) return;
+        await ApplyCreateQueryAsync();
         // Testoversikt read the light workspace (no discovery): «3. Testplaner» needs the discovery (create with the scenarios chosen in Finn og forstå).
         if (!IsHome && !_wsFull && _ws is null) { await LoadAsync(); return; }
         if (IsHome && _overview is null && !_overviewLoading && _overviewError is null) await LoadOverviewAsync();
@@ -1695,11 +1776,7 @@
         if (_projection is not null) _projection.Changed += OnProjectChanged;
         Nav.LocationChanged += OnLocationChanged;
         await LoadAsync();
-        if (CreateQuery == "1" && CanWrite) StartNew();
-        else if (CreateQuery == "suggested" && CanWrite) StartSuggested();
-        // 2026-12-02: «Lag E2E-testplan» from Technical Testing opens the same choice with Teknisk E2E chosen (?create=e2e-technical).
-        else if (CreateQuery == "e2e-technical" && CanWrite) await OpenE2EAsync(SuggestedE2EMethod.Technical);
-        else if (CreateQuery == "e2e" && CanWrite) await OpenE2EAsync(SuggestedE2EMethod.Manual);
+        await ApplyCreateQueryAsync();
         if (Guid.TryParse(TransferQuery, out var transferId)) await LoadTransferAsync(transferId);
     }
 
@@ -1786,26 +1863,74 @@
         catch (Exception e) when (e is JSException or InvalidOperationException or TaskCanceledException) { _groupingStructure = null; }
     }
 
-    private void StartNew()
+    // ── Creation modes (Testplaner restructure, 2026-12-02): ONE open form at a time, named in the address (?create=new|suggested|e2e; «1» and
+    //    «e2e-technical» are the older/Technical Testing links). Opening a form starts it clean — a new draft with a new request id, nothing taken
+    //    over from another form; the project, its source version and the saved method decisions are not form state and are never touched. ──
+    private enum CreateMode { None, New, Suggested, E2E }
+
+    private CreateMode _mode;
+    /// <summary>The ?create= value last applied (a sentinel before the first: the first visit always applies its address).</summary>
+    private string? _appliedCreate = "(not applied)";
+    /// <summary>MODE B's own draft (never the same object or values as «Ny testplan»'s <see cref="_new"/>).</summary>
+    private NewPlanDraft? _suggest;
+
+    private static string? CreateValue(CreateMode m) => m switch
     {
-        _ = InvokeAsync(async () => { await ReadGroupingStructureAsync(); StateHasChanged(); });
+        CreateMode.New => "new", CreateMode.Suggested => "suggested", CreateMode.E2E => "e2e", _ => null,
+    };
+
+    /// <summary>An action opens its form by address: a history entry, so the browser's Back closes the form again.</summary>
+    private void OpenMode(CreateMode m) => Nav.NavigateTo(CreateValue(m) is { } v ? $"{M.PlansRoute}?create={v}" : M.PlansRoute);
+
+    /// <summary>«Avbryt»: the form closes and nothing is created (the form's address is replaced, so Back does not reopen it).</summary>
+    private void CloseMode() => Nav.NavigateTo(M.PlansRoute, replace: true);
+
+    /// <summary>Opens the form the address names (or none). Without write access no form opens.</summary>
+    private async Task ApplyCreateQueryAsync()
+    {
+        if (IsHome || CreateQuery == _appliedCreate) return;
+        _appliedCreate = CreateQuery;
+        var wanted = CreateQuery switch
+        {
+            "1" or "new" => CreateMode.New, "suggested" => CreateMode.Suggested, "e2e" or "e2e-technical" => CreateMode.E2E, _ => CreateMode.None,
+        };
+        if (!CanWrite) wanted = CreateMode.None;
+        // Every form starts clean: the other forms' drafts and choices are dropped (never carried into this one).
+        _new = null; _suggest = null; CloseE2E(); _createError = null;
+        _mode = wanted;
+        if (wanted != CreateMode.None) { _created = null; _e2eResult = null; }
+        switch (wanted)
+        {
+            case CreateMode.New: StartNew(); break;
+            case CreateMode.Suggested: StartSuggested(); break;
+            // «Lag E2E-testplan» from Technical Testing opens with Teknisk E2E chosen (?create=e2e-technical).
+            case CreateMode.E2E: await OpenE2EAsync(CreateQuery == "e2e-technical" ? SuggestedE2EMethod.Technical : SuggestedE2EMethod.Manual); break;
+        }
+    }
+
+    private NewPlanDraft StartDraft(NewPlanMethod method)
+    {
         // Every start is a new draft: a new suggested name (local time now) and a new request id; the previous draft is never reused.
-        _new = new NewPlanDraft(M.SuggestedPlanName(DateTime.Now)) { Structure = _dashboard.EffectivePlanStructure };
+        var draft = new NewPlanDraft(M.SuggestedPlanName(DateTime.Now)) { Structure = _dashboard.EffectivePlanStructure, Method = method };
         if (Api is { } api) _ = InvokeAsync(async () =>
         {
             var (templates, _) = await api.TemplatesAsync();
             if (templates is { Count: > 0 }) _templates = templates;
             var (settings, _) = await api.DashboardSettingsAsync();
-            if (settings is not null) { _dashboard = settings; if (_new is { } n) n.Structure = settings.EffectivePlanStructure; StateHasChanged(); }
+            if (settings is not null) { _dashboard = settings; draft.Structure = settings.EffectivePlanStructure; StateHasChanged(); }
         });
-        (_createError, _created) = (null, null);
+        return draft;
     }
 
-    /// <summary>«Foreslå testplan» (2026-12-01): the new-plan form opened on «Foreslått testplan».</summary>
+    /// <summary>MODE A: «Ny testplan» — from a template (default) or empty.</summary>
+    private void StartNew() => _new = StartDraft(NewPlanMethod.FromTemplate);
+
+    /// <summary>MODE B: «Foreslå testplan» — the presets by default; the scenarios chosen in Finn og forstå are the other source when there are any.</summary>
     private void StartSuggested()
     {
-        StartNew();
-        if (_new is { } draft) draft.Method = NewPlanMethod.Suggested;
+        _ = InvokeAsync(async () => { await ReadGroupingStructureAsync(); StateHasChanged(); });
+        // Coming from Finn og forstå with chosen scenarios, those are the plan's scenarios by default; the presets are the other source.
+        _suggest = StartDraft(_selection.Count > 0 && _ws?.Discovery is not null ? NewPlanMethod.FromSelection : NewPlanMethod.Suggested);
     }
 
     private bool _e2eRunning;
@@ -1840,8 +1965,26 @@
     private SuggestedPlanPreview? _e2ePreview;
     private bool _e2eLoading;
     private string? _e2ePreviewError;
-    /// <summary>Every method's exact outcome: from the page's counts read, then from each preview the panel reads.</summary>
+    /// <summary>The whole project's count per method with the default policies (the line under the action, the Testoversikt tile).</summary>
     private List<SuggestedE2EMethodCount> _e2eCounts = [];
+    /// <summary>The open form's count per method — for ITS scope and policies (never shown as the whole project's).</summary>
+    private List<SuggestedE2EMethodCount> _e2ePanelCounts = [];
+    /// <summary>MODE C scope: a test pack, guide or module preset id; null = the whole project.</summary>
+    private string? _e2eScope;
+    /// <summary>MODE C candidate policy: E2E candidates (not source-confirmed) are taken in — the default, as before.</summary>
+    private bool _e2eCandidates = true;
+    /// <summary>The scopes the project's discovery offers (from the preview's preset catalogue).</summary>
+    private List<SuggestedPlanPreset> _e2ePresets = [];
+
+    private IEnumerable<SuggestedPlanPreset> E2EScopes => _e2ePresets
+        .Where(p => p.Kind is SuggestedPlanPresetKind.TestPack or SuggestedPlanPresetKind.Guide or SuggestedPlanPresetKind.Module)
+        .OrderBy(p => p.Kind == SuggestedPlanPresetKind.Module ? 1 : 0).ThenBy(p => p.Label, StringComparer.CurrentCulture);
+
+    private SuggestedE2EMethodCount? E2EPanelCount(SuggestedE2EMethod m) => _e2ePanelCounts.FirstOrDefault(c => c.Method == m);
+
+    /// <summary>The options of the open form: the one E2E evaluation (<see cref="SuggestedPlanOptions.E2EPlan"/>) with the form's policies.</summary>
+    private SuggestedPlanOptions E2EOptions(SuggestedE2EMethod method) =>
+        SuggestedPlanOptions.E2EPlan(method, _e2eSkipPlanned) with { IncludeE2ECandidates = _e2eCandidates };
     /// <summary>Why no counts can be given (no current discovery); shown under the button instead of figures.</summary>
     private string? _e2eCountsReason;
 
@@ -1883,7 +2026,7 @@
     private async Task OpenE2EAsync(SuggestedE2EMethod method)
     {
         if (!CanWrite) return;
-        _e2ePanel = true; _e2eResult = null; _created = null; _e2eSkipPlanned = false;
+        _e2ePanel = true; _e2eResult = null; _created = null; _e2eSkipPlanned = false; _e2eCandidates = true; _e2eScope = null; _e2ePanelCounts = [];
         await ChooseE2EMethodAsync(method);
     }
 
@@ -1893,13 +2036,19 @@
         if (_ws?.ProjectKey is not { } key || Api is not { } api) return;
         _e2eMethod = method; _e2eLoading = true; _e2ePreview = null; _e2ePreviewError = null;
         StateHasChanged();
-        var skip = _e2eSkipPlanned;
+        var (skip, scope, candidates) = (_e2eSkipPlanned, _e2eScope, _e2eCandidates);
         try
         {
-            var (preview, error) = await api.SuggestPlanAsync(new SuggestPlanRequest { ProjectKey = key, PresetIds = [], Options = SuggestedPlanOptions.E2EPlan(method, skip) });
-            if (_e2eMethod != method || _e2eSkipPlanned != skip) return; // a later choice wins
+            var (preview, error) = await api.SuggestPlanAsync(new SuggestPlanRequest { ProjectKey = key, PresetIds = scope is null ? [] : [scope], Options = E2EOptions(method) });
+            if (_e2eMethod != method || _e2eSkipPlanned != skip || _e2eScope != scope || _e2eCandidates != candidates) return; // a later choice wins
             _e2ePreview = preview;
-            if (preview is not null) { _e2eCounts = preview.E2EMethods; _e2eCountsReason = null; }
+            if (preview is not null)
+            {
+                _e2ePanelCounts = preview.E2EMethods;
+                if (preview.Presets.Count > 0) _e2ePresets = preview.Presets;
+                // The whole project with the default policies: the same figures as the line under the action — kept current.
+                if (scope is null && candidates && !skip) { _e2eCounts = preview.E2EMethods; _e2eCountsReason = null; }
+            }
             _e2ePreviewError = preview is null ? P.Friendly(error, "Ende-til-ende-flytene kunne ikke leses.") : null;
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException or InvalidOperationException or NotSupportedException)
@@ -1915,17 +2064,30 @@
         await ChooseE2EMethodAsync(_e2eMethod);
     }
 
-    private void CloseE2E() { _e2ePanel = false; _e2ePreview = null; _e2ePreviewError = null; }
-
-    /// <summary>The tile's button: the same choice on «3. Testplaner» (where the result and the plan list are), Manuell E2E chosen.</summary>
-    private async Task CreateE2EFromOverviewAsync()
+    private async Task E2ECandidatesAsync(bool include)
     {
-        Nav.NavigateTo(M.PlansRoute);
-        await OpenE2EAsync(SuggestedE2EMethod.Manual);
+        _e2eCandidates = include;
+        await ChooseE2EMethodAsync(_e2eMethod);
     }
 
-    /// <summary>The preview shown is the one «Opprett» sends: for the chosen method and option, with at least one scenario.</summary>
-    private bool E2ECanCreate => !_creating && !_e2eLoading && _e2ePreview is { } p && p.Options.E2EMethod == _e2eMethod && p.Options.SkipPlanned == _e2eSkipPlanned && p.Included.Count > 0;
+    private async Task ChooseE2EScopeAsync(string? scope)
+    {
+        _e2eScope = string.IsNullOrEmpty(scope) ? null : scope;
+        await ChooseE2EMethodAsync(_e2eMethod);
+    }
+
+    private void CloseE2E() { _e2ePanel = false; _e2ePreview = null; _e2ePreviewError = null; _e2ePanelCounts = []; }
+
+    /// <summary>The tile's button: the same form on «3. Testplaner» (where the result and the plan list are), Manuell E2E chosen.</summary>
+    private Task CreateE2EFromOverviewAsync()
+    {
+        Nav.NavigateTo($"{M.PlansRoute}?create=e2e");
+        return Task.CompletedTask;
+    }
+
+    /// <summary>The preview shown is the one «Opprett» sends: for the chosen method, scope and policies, with at least one scenario.</summary>
+    private bool E2ECanCreate => !_creating && !_e2eLoading && _e2ePreview is { } p && p.Options.E2EMethod == _e2eMethod && p.Options.SkipPlanned == _e2eSkipPlanned
+        && p.Options.IncludeE2ECandidates == _e2eCandidates && p.Chosen.SequenceEqual(_e2eScope is null ? [] : [_e2eScope]) && p.Included.Count > 0;
 
     /// <summary>
     /// Creates the plan from exactly the shown preview (its discovery and included ids; the server validates them against that same discovery).
@@ -1952,14 +2114,16 @@
                 + (outside > 0 ? $"; {outside} holdt utenfor (i en annen aktiv testplan eller over grensen)" : "") + ". Utkast: ingenting er godkjent eller kjørt.");
             _created = plan;
             CloseE2E();
+            _mode = CreateMode.None;
             await LoadAsync();
+            Nav.NavigateTo(M.PlansRoute, replace: true); // the form is done: Back does not reopen it
         }
         finally { _creating = _e2eRunning = false; }
     }
 
-    private async Task CreateAsync()
+    private async Task CreateAsync(NewPlanDraft draft)
     {
-        if (_new is not { } draft || _creating || _ws?.ProjectKey is not { } key || Api is not { } api) return;
+        if (_creating || _ws?.ProjectKey is not { } key || Api is not { } api) return;
         if (string.IsNullOrWhiteSpace(draft.Name)) { _createError = "Gi testplanen et navn."; return; }
         _creating = true; _createError = null;
         try
@@ -1985,8 +2149,9 @@
             // A failed save keeps the draft (same name, same request id: a retry never creates a second test plan).
             if (plan is null) { _createError = P.Friendly(error, "Kunne ikke opprette testplan."); return; }
             if (withSelection) { await TabDraftStore.RemoveAsync(JS, TabDraftStore.SelectionKey(key)); _selection = []; }
-            (_new, _created) = (null, plan);
+            (_new, _suggest, _created, _mode) = (null, null, plan, CreateMode.None);
             await LoadAsync();
+            Nav.NavigateTo(M.PlansRoute, replace: true); // the form is done: Back does not reopen it
         }
         finally { _creating = false; }
     }
@@ -2017,8 +2182,11 @@
     {
         _ws = null; _overview = null; _overviewError = null; _module = null; _specPath = null; _pack = null; _level = O.Level.Project;
         _follow = new(); _followToggled.Clear(); _followLimit.Clear(); _followGroupPage = 0; _followRestored = false;
-        _new = null; _created = null; _transfer = null; _selection = [];
-        await LoadAsync(); StateHasChanged();
+        _new = null; _suggest = null; _mode = CreateMode.None; CloseE2E(); _created = null; _e2eResult = null; _transfer = null; _selection = [];
+        await LoadAsync();
+        // An open form starts again for the newly selected project (nothing of the previous project's form is kept).
+        _appliedCreate = "(not applied)"; await ApplyCreateQueryAsync();
+        StateHasChanged();
     });
 
     public void Dispose()

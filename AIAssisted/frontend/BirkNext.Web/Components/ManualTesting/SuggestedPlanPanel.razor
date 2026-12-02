@@ -19,6 +19,8 @@
         <p class="mt-muted msb-small" data-testid="sgp-basis">Leser alle scenarioene BirkNext har funnet for prosjektet@(_preview.SnapshotLabel is { } s ? $" ({s})" : "") — ikke bare siden du ser i Finn og forstå. Velg hva planen skal dekke og hvor scenarioene skal komme frag.</p>
         @* 2026-12-01: what the plan is FOR first (all scenarios or only end-to-end flows), then where from — test packs and guides, the modules as one
            compact checklist with one explanation, the UI pages — then the narrowing (priority, already planned) and what to take in as well. *@
+        @if (OfferE2EFocus)
+        {
         <fieldset class="sgp-focus" disabled="@Disabled" data-testid="sgp-focus">
             <legend class="mtp-field"><span>Hva skal planen dekke?</span></legend>
             <label class="adx-check"><input type="radio" name="sgp-focus" checked="@(!_options.OnlyE2E)" @onchange="() => OptionAsync(o => o with { OnlyE2E = false })" data-testid="sgp-focus-all" />
@@ -26,6 +28,7 @@
             <label class="adx-check"><input type="radio" name="sgp-focus" checked="@_options.OnlyE2E" @onchange="() => OptionAsync(o => o with { OnlyE2E = true })" data-testid="sgp-focus-e2e" />
                 <span><strong>Bare ende-til-ende-flyter</strong> <span class="mt-muted msb-small">kildebekreftede (og kandidater, se under). Uten valgt kilde: hele prosjektet — de samme flytene som «Ende-til-ende» på Testoversikt.</span></span></label>
         </fieldset>
+        }
         <fieldset class="sgp-presets" disabled="@Disabled" data-testid="sgp-presets">
             <legend class="mtp-field"><span>@(_options.OnlyE2E ? "Kilder (valgfritt)" : "Kilder")</span></legend>
             @{ var packs = _preview.Presets.Where(x => x.Kind is SuggestedPlanPresetKind.TestPack or SuggestedPlanPresetKind.Guide).ToList();
@@ -64,6 +67,9 @@
             <label class="adx-check"><input type="checkbox" checked="@_options.SkipPlanned" @onchange="e => OptionAsync(o => o with { SkipPlanned = e.Value is true })" data-testid="sgp-opt-skip-planned" />
                 <span>Utelat scenarioer som allerede er i en annen aktiv testplan <span class="mt-muted msb-small">(ellers tas de med og merkes; et scenario kan være i flere planer)</span></span></label>
         </fieldset>
+        @* Testplaner restructure (2026-12-02): what a preset leaves out by default is an advanced choice — folded, with how many are chosen. *@
+        <details class="sgp-advanced" data-testid="sgp-advanced" open="@AdvancedChanged">
+        <summary class="msb-link msb-small">Flere valg: ta også med@(AdvancedChanged ? " (endret)" : "")</summary>
         <fieldset class="sgp-options" disabled="@Disabled" data-testid="sgp-options">
             <legend class="mtp-field"><span>Ta også med</span></legend>
             <label class="adx-check"><input type="checkbox" checked="@_options.IncludeE2ECandidates" @onchange="e => OptionAsync(o => o with { IncludeE2ECandidates = e.Value is true })" data-testid="sgp-opt-candidates" />
@@ -75,12 +81,19 @@
             <label class="adx-check"><input type="checkbox" checked="@_options.IncludeTechnical" @onchange="e => OptionAsync(o => o with { IncludeTechnical = e.Value is true })" data-testid="sgp-opt-technical" />
                 <span>Scenarioer med testmetode Teknisk <span class="mt-muted msb-small">(verifiseres normalt i Teknisk testing)</span></span></label>
         </fieldset>
+        </details>
         @foreach (var note in _preview.Notes) { <p class="msb-callout is-warn" data-testid="sgp-note">@note</p> }
         @if (Active(_preview))
         {
             <div class="mt-new-plan-preview" role="status" aria-live="polite" data-testid="sgp-summary">
                 <p><strong data-testid="sgp-included-count">@_preview.Included.Count</strong> scenario@(_preview.Included.Count == 1 ? "" : "er") tas med ·
                     <strong data-testid="sgp-excluded-count">@_preview.Excluded.Count</strong> holdes utenfor</p>
+                @* 2026-12-02: the plan limit is said, and what it leaves out counted — never a silent cut. *@
+                @{ var overLimit = _preview.Excluded.Count(i => i.Excluded == SuggestedPlanExclusion.OverLimit); }
+                @if (_preview.Limit > 0)
+                {
+                    <p class="@(overLimit > 0 ? "msb-callout is-warn" : "mt-muted msb-small")" data-testid="sgp-limit" data-limit="@_preview.Limit" data-over="@overLimit">Grense: høyst @_preview.Limit scenarioer per testplan.@(overLimit > 0 ? $" {overLimit} scenario{(overLimit == 1 ? "" : "er")} over grensen tas ikke med; avgrens kildene eller prioriteten, eller lag en plan til." : "")</p>
+                }
                 @{ var flags = FlagCounts(_preview.Included); }
                 @if (flags.Count > 0)
                 {
@@ -130,6 +143,8 @@
 
     [Parameter, EditorRequired] public string ProjectKey { get; set; } = "";
     [Parameter] public bool Disabled { get; set; }
+    /// <summary>«Bare ende-til-ende-flyter» (default shown). Testplaner hides it: end-to-end plans have their own form, «Lag E2E-testplan».</summary>
+    [Parameter] public bool OfferE2EFocus { get; set; } = true;
     /// <summary>The current suggestion (null while nothing is chosen or it could not be read).</summary>
     [Parameter] public EventCallback<SuggestedPlanPreview?> OnChanged { get; set; }
     [Inject] private IServiceProvider ServiceProvider { get; set; } = default!;
@@ -167,6 +182,9 @@
     }
 
     /// <summary>A suggestion exists once a source is chosen, or «Bare ende-til-ende-flyter» is chosen (then the whole project is read).</summary>
+    /// <summary>A «Ta også med» choice differs from the default: the folded section is shown open (a changed choice is never hidden).</summary>
+    private bool AdvancedChanged => _options.IncludeTechnical || _options.IncludeWithoutExpectedResult || _options.IncludeRequirementsWithoutScenario || !_options.IncludeE2ECandidates;
+
     private static bool Active(SuggestedPlanPreview p) => p.Chosen.Count > 0 || p.Options.OnlyE2E;
 
     private RenderFragment Preset(SuggestedPlanPreset p, bool compact) => __builder =>
