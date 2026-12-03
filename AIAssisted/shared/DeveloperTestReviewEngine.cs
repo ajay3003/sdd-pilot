@@ -48,13 +48,14 @@ public static class DeveloperTestReviewEngine
             var module = ModuleOf(first.FilePath, first.Project);
             var outer = GroupKeyOf(first).OuterClass;
             var review = members.Select(t => ToReviewTest(t, module, requirements)).ToList();
-            var group = Group(g.Key, module, first.Project, outer, review, members);
+            var group = Group(g.Key, module, first.Project, outer, review, members, requirements);
             foreach (var q in group.Questions) ruleHits[q.Rule] = ruleHits.GetValueOrDefault(q.Rule) + 1;
             groups.Add(group);
         }
         groups = [.. groups.OrderBy(x => x.Module, StringComparer.OrdinalIgnoreCase).ThenBy(x => x.Priority).ThenBy(x => x.DisplayName, StringComparer.OrdinalIgnoreCase).ThenBy(x => x.GroupId, StringComparer.Ordinal)];
         var modules = groups.GroupBy(x => x.Module, StringComparer.OrdinalIgnoreCase)
-            .Select(m => new DevReviewModule(m.Key, m.Count(), m.Sum(x => x.Tests), m.Count(x => x.Priority == DevReviewPriority.High), m.Count(x => x.Priority == DevReviewPriority.Medium))).ToList();
+            .Select(m => new DevReviewModule(m.Key, m.Count(), m.Sum(x => x.Tests), m.Count(x => x.Priority == DevReviewPriority.High), m.Count(x => x.Priority == DevReviewPriority.Medium))
+            { Tracks = m.GroupBy(x => x.Track).ToDictionary(t => t.Key.ToString(), t => t.Count()) }).ToList();
         var limitations = new List<string>
         {
             "Bevis er lest fra kildekoden (syntaks), ikke fra kjøringer: at en test finnes, betyr ikke at den har kjørt eller bestått.",
@@ -99,7 +100,8 @@ public static class DeveloperTestReviewEngine
         };
     }
 
-    private static DevReviewGroup Group(string key, string module, string project, string outerClass, List<DevReviewTest> tests, List<SourceTestDefinition> source)
+    private static DevReviewGroup Group(string key, string module, string project, string outerClass, List<DevReviewTest> tests, List<SourceTestDefinition> source,
+        IReadOnlyList<(string RequirementId, string Path, string Title)>? requirements = null)
     {
         var shortName = outerClass.Contains('.') ? outerClass[(outerClass.LastIndexOf('.') + 1)..] : outerClass;
         var display = DisplayNameOf(tests[0].FilePath, project, shortName);
@@ -210,13 +212,16 @@ public static class DeveloperTestReviewEngine
         var (facts, unknowns) = Explain(shortName, project, tests, analyzed, doubles, replaced, simulated, boundary, confirmed, unknown.Count, classScoped,
             source.Count(s => s.Verification is { Complete: false }));
         var kinds = Categories(tests, source);
+        var plain = DeveloperTestReviewPlainLanguage.Explain(module, shortName, display, tests, source, questions.Select(q => q.Rule).ToHashSet(StringComparer.Ordinal), requirements);
         var fingerprint = Hash(string.Join("\n", tests.Select(t => $"{t.TestDefinitionId}:{t.SourceFingerprint}").Order(StringComparer.Ordinal))
-            + $"\nrules:{RuleVersion}:{DeveloperTestEvidenceRules.Version}\n" + string.Join(",", tests.SelectMany(t => t.Requirements.Select(r => $"{r.RequirementId}:{r.State}")).Order(StringComparer.Ordinal)));
+            + $"\nrules:{RuleVersion}:{DeveloperTestEvidenceRules.Version}:{DeveloperTestReviewPlainLanguage.Version}\n" + string.Join(",", tests.SelectMany(t => t.Requirements.Select(r => $"{r.RequirementId}:{r.State}")).Order(StringComparer.Ordinal)));
         return new DevReviewGroup
         {
             GroupId = GroupIdOf(key), Module = module, Project = project, ClassName = outerClass, DisplayName = display,
             GroupingBasis = $"Testklassen {shortName} i testprosjektet {project} (modul {module}): kildens eget eierskap. {tests.Count} test(er) samlet i én gruppe (DEV-002, DEV-011).",
             Category = kinds, Tests = tests.Count, Analyzed = analyzed.Count, Priority = priority, PriorityReasons = reasons, Questions = questions, Facts = facts, Unknowns = unknowns,
+            Track = plain.Track, TrackReason = plain.TrackReason, Title = plain.Title, About = plain.About, AboutBasis = plain.AboutBasis, Known = plain.Known,
+            Meaning = plain.Meaning, NextStep = plain.NextStep, SuggestedStatus = plain.Suggested, PlainQuestions = plain.Questions, TestNames = plain.TestNames,
             CheckCounts = analyzed.SelectMany(t => t.Checks).GroupBy(c => c.Kind.ToString()).OrderBy(c => c.Key, StringComparer.Ordinal).ToDictionary(c => c.Key, c => c.Count()),
             DoubleCounts = doubles.GroupBy(x => x.d.Kind.ToString()).OrderBy(c => c.Key, StringComparer.Ordinal).ToDictionary(c => c.Key, c => c.Count()),
             ConfirmedRequirementLinks = confirmed.Count, EvidenceFingerprint = fingerprint, PrimaryFile = tests[0].FilePath,

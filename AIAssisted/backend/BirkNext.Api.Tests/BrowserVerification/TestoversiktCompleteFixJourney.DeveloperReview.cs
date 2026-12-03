@@ -39,10 +39,14 @@ public sealed partial class TestoversiktCompleteFixJourney
             await s.WaitForFiguresAsync();
             var ordinary = await CreateE2EPlanAsync(s, key, "Technical"); // an ordinary plan to receive the follow-up
 
-            // 1. Testplaner offers the review apart from «Opprett testplan»; the preview counts the developer tests and groups by module.
+            // 1. Testplaner's second tab «Utviklertestgjennomgang» (2026-12-03) starts the review; the tab is in the address; the preview counts the
+            //    developer tests and groups by module.
             await page.GotoAsync($"{host.WebUrl}/manual-testing/plans", new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 120000 });
-            await page.GetByTestId("mt-devreview-open").ClickAsync();
+            Check(await page.GetByText("Gjennomgå utviklertester").CountAsync() == 0, "The separate review button is still shown.");
+            await page.Locator("[data-testid=mt-plans-tab][data-tab=utviklertester]").ClickAsync();
+            await page.WaitForURLAsync(u => u.EndsWith("/manual-testing/plans?tab=utviklertester", StringComparison.Ordinal), new() { Timeout = 30000 });
             await page.GetByTestId("dtr-create").WaitForAsync(new() { Timeout = 300000 });
+            evidence["1-tab-lede"] = await page.GetByTestId("mt-devreview-lede").InnerTextAsync();
             evidence["1-preview"] = await page.GetByTestId("dtr-preview-summary").InnerTextAsync();
             var modules = await page.GetByTestId("dtr-module").EvaluateAllAsync<string[]>("els => els.map(e => e.dataset.module)");
             evidence["1-modules"] = modules;

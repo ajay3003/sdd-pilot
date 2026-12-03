@@ -429,6 +429,20 @@
                 <span class="mt-muted msb-small" data-testid="mt-plans-counts" data-active="@(_ws.Plans?.Drafts.Count ?? 0)" data-archived="@(_ws.Plans?.ArchivedDrafts.Count ?? 0)">@(_ws.Plans?.Drafts.Count ?? 0) aktive · @(_ws.Plans?.ArchivedDrafts.Count ?? 0) arkiverte testplaner</span>
             </div>
 
+            @* 2026-12-03: two tabs in the Finn og forstå style — the test plans, and the review of the developer tests (a review, not a test plan; it
+               was a separate button under «Opprett testplan»). The tab is in the address (?tab=utviklertester), so a link and Back open it; a tab
+               stays rendered once opened (hidden when not shown), so each keeps its own choices when the tester switches. *@
+            <div class="mtw-tabs mt-plans-tabs" role="tablist" aria-label="Testplaner" data-testid="mt-plans-tabs">
+                @foreach (var (key, label) in PlansTabs)
+                {
+                    var current = PlansTab == key;
+                    <button type="button" role="tab" id="@($"mt-tab-{key}")" aria-controls="@($"mt-tabpanel-{key}")" class="mtw-tab @(current ? "is-current" : null)"
+                            aria-selected="@(current ? "true" : "false")" @onclick="() => SetPlansTab(key)" data-testid="mt-plans-tab" data-tab="@key">@label</button>
+                }
+            </div>
+
+            <div role="tabpanel" id="mt-tabpanel-testplaner" aria-labelledby="mt-tab-testplaner" hidden="@(PlansTab != PlansTabPlans)" data-testid="mt-tabpanel" data-tab="@PlansTabPlans">
+
             <section class="mt-create @(_mode != CreateMode.None ? "is-open" : null)" aria-labelledby="mt-create-h" data-testid="mt-plan-actions" data-mode="@_mode">
                 <h2 id="mt-create-h" class="msb-h">Opprett testplan</h2>
                 @if (!CanWrite) { <p class="mt-muted msb-small" data-testid="mt-new-plan-why">Du har ikke tilgang til å opprette testplaner.</p> }
@@ -451,12 +465,6 @@
                 </div>
                 @if (_mode == CreateMode.None && CanWrite && E2EReachText is { } planReach) { <p class="mt-muted msb-small mt-e2e-reach" data-testid="mt-e2e-reach">@planReach</p> }
             </section>
-            @if (_mode == CreateMode.None)
-            {
-                @* 2026-12-02 (Developer Test Coverage Review): a REVIEW of the developer tests — not a test plan, so not under «Opprett testplan»; its own page. *@
-                <p class="mt-devreview msb-small" data-testid="mt-devreview"><a class="btn btn-outline-secondary btn-sm" href="manual-testing/developer-review" data-testid="mt-devreview-open">Gjennomgå utviklertester</a>
-                    <span class="mt-muted">Se hva utviklertestene kontrollerer, og avgjør om det trengs flere manuelle eller tekniske tester. En gjennomgang, ikke en testplan som kjøres.</span></p>
-            }
 
             @if (_e2eResult is { } e2e)
             {
@@ -496,6 +504,15 @@
             {
                 <BirkNext.Web.Components.ManualTesting.SavedPlans Workspace="workspace" Api="Api" EditStructure="StructureQuery" Discovery="_ws?.Discovery" LoadDiscovery="EnsureDiscoveryAsync" ShowArchived="@(PlansQuery == "archived")" Changed="LoadAsync" />
             }
+            </div>
+
+            @if (_devReviewTabOpened)
+            {
+                <div role="tabpanel" id="mt-tabpanel-utviklertester" aria-labelledby="mt-tab-utviklertester" hidden="@(PlansTab != PlansTabDeveloperReview)" data-testid="mt-tabpanel" data-tab="@PlansTabDeveloperReview">
+                    <p class="mt-muted" data-testid="mt-devreview-lede">Se hva utviklerne har testet, vurder mulige mangler og registrer behov for ytterligere testing.</p>
+                    <ManualTestingDeveloperReview Embedded="true" />
+                </div>
+            }
 
         }
         else
@@ -514,6 +531,21 @@
     [SupplyParameterFromQuery(Name = "structure")] public Guid? StructureQuery { get; set; }
     /// <summary>A test plan id: open «Overfør testplan» for it.</summary>
     [SupplyParameterFromQuery(Name = "transfer")] public string? TransferQuery { get; set; }
+    /// <summary>2026-12-03: the Testplaner tab — absent (Testplaner) or "utviklertester" (Utviklertestgjennomgang).</summary>
+    [SupplyParameterFromQuery(Name = "tab")] public string? TabQuery { get; set; }
+
+    private const string PlansTabPlans = "testplaner", PlansTabDeveloperReview = M.DeveloperReviewTab;
+    private static readonly (string Key, string Label)[] PlansTabs = [(PlansTabPlans, "Testplaner"), (PlansTabDeveloperReview, "Utviklertestgjennomgang")];
+    private string PlansTab => string.Equals(TabQuery, PlansTabDeveloperReview, StringComparison.OrdinalIgnoreCase) ? PlansTabDeveloperReview : PlansTabPlans;
+    /// <summary>The review tab is rendered from the first time it is shown (it reads the developer tests), then kept, hidden, so its choices stay.</summary>
+    private bool _devReviewTabOpened;
+
+    /// <summary>A new history entry: Back returns to the previous tab. The other query values (archived plans, an open form) are kept.</summary>
+    private void SetPlansTab(string key)
+    {
+        if (key == PlansTab) return;
+        Nav.NavigateTo(Nav.GetUriWithQueryParameter("tab", key == PlansTabPlans ? null : key));
+    }
 
     /// <summary>Execution in BirkNext is switched on (System settings; off by default): results are then recorded in BirkNext too.</summary>
     private bool _executionEnabled;
@@ -1758,6 +1790,7 @@
     private async Task RouteChangedAsync()
     {
         _renderedHome = IsHome;
+        if (!IsHome && PlansTab == PlansTabDeveloperReview) _devReviewTabOpened = true;
         // 2026-12-01: plans may have changed on Testplaner (a new plan, «Lag E2E-testplan», archived or transferred plans): coming back to Testoversikt
         // in the same component reads the figures again instead of showing the ones read before (they stayed until a full reload).
         var cameHome = IsHome && _wasPlans;

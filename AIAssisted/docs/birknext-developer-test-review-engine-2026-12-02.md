@@ -137,8 +137,8 @@ with nothing to ask is shown as such (no invented question).
 
 ## 13. Workflow and UI
 
-Testplaner: «Gjennomgå utviklertester» below (not inside) «Opprett testplan». Planlegg og klargjør: «Flere handlinger» → «Foreslå
-utviklertestgjennomgang». The page: create with a preview (declarations, groups, modules with counts, unsupported libraries, «Opprett
+Testplaner: «Gjennomgå utviklertester» below (not inside) «Opprett testplan» — **superseded 2026-12-03, see §26**: the start is now Testplaner's
+second tab. Planlegg og klargjør: «Flere handlinger» → «Foreslå utviklertestgjennomgang». The page: create with a preview (declarations, groups, modules with counts, unsupported libraries, «Opprett
 gjennomgang»), the list of reviews; a review: status chips (grupper / ikke vurdert / trenger avklaring / mulige dekningshull / vurdert / trenger ny
 vurdering), filters (module, status), compact groups — one open at a time: «Hva er testet av utviklerne?», «Hva er ukjent?», «Hva bør du
 vurdere?» (≤ 2, «Flere spørsmål»), «Hva vil du gjøre?» (Ingen ytterligere test foreslått · Mulig dekningshull · Trenger avklaring · Foreslå manuell
@@ -198,3 +198,55 @@ offered for adding to an existing review.
 `backend/…/TestEvidence/DeveloperTestEvidenceExtractor.cs`, `…/DotNetXunitTestDiscoveryProvider.cs`, `…/TestPlanning/TestPlanSuggestionService.DeveloperReview.cs`,
 `…/TestPlanSuggestionService.cs`, `…/Controllers/DeveloperTestReviewController.cs`, `frontend/…/Pages/ManualTestingDeveloperReview.razor`,
 `…/Services/DeveloperTestReviewApiService.cs`, `…/Pages/ManualTesting.razor`, `…/Pages/ManualTestingPlan.razor`, `…/Program.cs`, `…/css/manual-testing.css`, tests.
+
+## 25. Plain-language review for manual testers (2026-12-03, `DeveloperTestReviewPlainLanguage.Version = 1`, catalog v2)
+
+Problem: groups were explained in developer terms (class names, NSubstitute, handlers), so a manual tester could not tell what the functionality
+was, what the tests check or what to do. The engine now routes every group to a **track** and explains it in plain Norwegian from verified sources
+only — the class/folder words, the developers' own XML `<summary>` (quoted, marked as English), requirement titles from the specification catalog
+**in the same module**, and the recognised checks/doubles. Nothing is invented: with too little source the text says «Kilden sier lite …».
+
+Track rules (first match wins; the reason is shown): test-support words (helper, fixture, builder …) → **Kun støttebevis** · a component host (bUnit)
+→ **Til manuell vurdering** (a screen) · a technical part (handler + auth, client, serializer, options, contract tests …) → **Teknisk vurdering** ·
+declared end-to-end through technical interfaces → **Teknisk vurdering** · a requirement id (FR/NFR/US/SC) named by the tests or the description,
+with business words or a catalog title → **Til manuell vurdering** · access/privacy/authorization → manual with an id, else **Trenger
+klassifisering** · business words without an id → **Trenger klassifisering** · otherwise **Trenger klassifisering**. Every group is kept; the
+review opens on the manual queue.
+
+An opened group answers «Hva handler dette om?» (with its source), «Hva vet vi fra utviklertestene?» (plain check words; simulated services,
+emulators and trivial assertions said in words; test names folded and marked «et navn er ikke et bevis»), «Hva betyr dette for deg som manuell
+tester?» (≤ 2 plain questions mapped from DEV-015/005/013/006/014/004/008), «Hva bør skje videre?», and «Din vurdering» preselects a suggested
+status (screen/business rule → Foreslå manuell test unless real storage/messaging is checked without doubles; technical → Send til teknisk
+vurdering; support → Ikke relevant; otherwise Trenger avklaring). Class names, recognised facts, unknowns and the rule questions are behind «Vis
+kildebevis». The title is «{kind in Norwegian}: {source words} — {module}»; the kind comes from the class name's head noun (its last business word,
+e.g. «Report intake idempotency» → Duplikatbehandling), else the folder. The plain-language version is part of the evidence fingerprint.
+
+Oracle (real M2LB): PersonService `ApiKeyAuthHandlerTests` → Teknisk vurdering «Autentisering: Api key auth handler — PersonService»;
+Frontend `ReceivedReportsPage` → manual (screen); SkoleService `ReportIntakeIdempotency` → manual «Duplikatbehandling: …» with the developers'
+description quoted; HendelseService `EndToEndTests` → technical with «stopper før slutten». No group text names NSubstitute, IOptionsMonitor,
+Shouldly or a DEV- rule id. Track counts per module: §25.1.
+
+### 25.1 Tracks on real M2LB (archive `bbc3ec2b…`, run r91, `m2lb-developer-review-tracks.md`)
+
+| Module | Groups | Til manuell vurdering | Teknisk vurdering | Trenger klassifisering | Kun støttebevis |
+|---|---|---|---|---|---|
+| Frontend | 83 | 55 | 5 | 22 | 1 |
+| HendelseService | 46 | 2 | 33 | 10 | 1 |
+| PersonService | 48 | 8 | 31 | 9 | 0 |
+| SkoleService | 73 | 23 | 18 | 31 | 1 |
+
+A manual tester of PersonService now starts from 8 groups instead of 48; the 31 technical groups (auth handlers, clients, options) go to
+technical review, and the 9 the source does not explain are left for classification rather than guessed. Sample (verbatim): «Skjermbilde: General
+roles page — Frontend» — 13 tests check content, values, presence and lists; the screen is tested alone with simulated services; questions: «Er
+skjermbildet prøvd sammen med de ekte tjenestene og med riktige brukertilganger?»; suggested «Foreslå manuell test».
+
+## 26. Testplaner two tabs (2026-12-03)
+
+Testplaner has two tabs in the Finn og forstå style (`mtw-tabs`/`mtw-tab`): **Testplaner** (default; the project line, «Opprett testplan», the
+saved plans, «Testplanene er felles …») and **Utviklertestgjennomgang** («Se hva utviklerne har testet, vurder mulige mangler og registrer behov for
+ytterligere testing.»; the new-review preview and the saved reviews). The tab is in the address (`manual-testing/plans?tab=utviklertester`); a
+switch is a history entry (Back returns), other query values are kept; the review tab is rendered when first opened (the developer tests are read
+then, not on every Testplaner visit) and then kept hidden, so each tab keeps its own choices. The separate «Gjennomgå utviklertester» button is
+removed; Planlegg og klargjør's «Foreslå utviklertestgjennomgang» opens the tab; `manual-testing/developer-review` opens one review (`?plan=`), its
+back link returns to the tab, and the address without a review is replaced by the tab. No sidebar item, no migration, no engine or plan-rule change.
+

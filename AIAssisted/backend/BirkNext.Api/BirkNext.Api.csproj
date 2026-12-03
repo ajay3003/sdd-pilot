@@ -201,6 +201,7 @@
     <Compile Include="../../shared/TestEvidenceContracts.cs" Link="Models/TestEvidenceContracts.cs" />
     <Compile Include="../../shared/DeveloperTestReviewContracts.cs" Link="Models/DeveloperTestReviewContracts.cs" />
     <Compile Include="../../shared/DeveloperTestReviewEngine.cs" Link="Models/DeveloperTestReviewEngine.cs" />
+    <Compile Include="../../shared/DeveloperTestReviewPlainLanguage.cs" Link="Models/DeveloperTestReviewPlainLanguage.cs" />
     <Compile Include="../../shared/RequirementReferenceParser.cs" Link="Models/RequirementReferenceParser.cs" />
     <Compile Include="../../shared/PipelineReviewContracts.cs" Link="Models/PipelineReviewContracts.cs" />
     <Compile Include="../../shared/AiCodeReviewContracts.cs" Link="Models/AiCodeReviewContracts.cs" />

@@ -14,12 +14,20 @@
    tests of the imported source, each with what was recognised, what is unknown, at most two questions, and the reviewer's decision. Nothing here runs
    a test, changes an execution result or appears in Testgjennomføring; a finding becomes a test case only in an ordinary plan, as an unapproved draft. *@
 
-<PageTitle>Utviklertestgjennomgang</PageTitle>
-<div class="mt msb-page dtr-page" data-testid="dtr-page">
-    <nav class="mtx-crumbs msb-small" aria-label="Brødsmuler"><a href="@M.PlansRoute" data-testid="dtr-back">← Testplaner</a></nav>
-    <h1 class="mtx-h">Utviklertestgjennomgang</h1>
-    <p class="mt-muted dtr-lede">Se hva utviklertestene kontrollerer, og avgjør om det trengs flere tester. Dette er en <strong>gjennomgang</strong>, ikke en testplan som kjøres:
-        ingen resultater, ingen godkjente testtilfeller, ingen endring i Testgjennomføring.</p>
+@* 2026-12-03: the start (a new review and the saved reviews) is Testplaner's «Utviklertestgjennomgang» tab, which embeds this component
+   (Embedded); this page itself opens one review (?plan=) and sends an address without one to the tab. *@
+@if (!Embedded)
+{
+    <PageTitle>Utviklertestgjennomgang</PageTitle>
+}
+<div class="@(Embedded ? "dtr-embedded" : "mt msb-page dtr-page")" data-testid="@(Embedded ? "dtr-embedded" : "dtr-page")">
+    @if (!Embedded)
+    {
+        <nav class="mtx-crumbs msb-small" aria-label="Brødsmuler"><a href="@M.DeveloperReviewTabRoute" data-testid="dtr-back">← Testplaner · Utviklertestgjennomgang</a></nav>
+        <h1 class="mtx-h">Utviklertestgjennomgang</h1>
+        <p class="mt-muted dtr-lede">Se hva utviklertestene kontrollerer, og avgjør om det trengs flere tester. Dette er en <strong>gjennomgang</strong>, ikke en testplan som kjøres:
+            ingen resultater, ingen godkjente testtilfeller, ingen endring i Testgjennomføring.</p>
+    }
 
     @if (_loading)
     {
@@ -29,7 +37,7 @@
     {
         <p class="msb-empty" data-testid="dtr-no-project">Velg et importert prosjekt med kildekode først. Utviklertestene leses fra kilden ved importen.</p>
     }
-    else if (PlanId is null)
+    else if (Plan is null)
     {
         @CreateView(projectKey, snapshotId)
     }
@@ -41,11 +49,16 @@
     {
         @ReviewView(_view)
     }
-    @if (_error is { } error && (PlanId is null || _view is not null)) { <p class="mt-alert" role="alert" data-testid="dtr-error">@error</p> }
+    @if (_error is { } error && (Plan is null || _view is not null)) { <p class="mt-alert" role="alert" data-testid="dtr-error">@error</p> }
 </div>
 
 @code {
     [SupplyParameterFromQuery(Name = "plan")] public Guid? PlanId { get; set; }
+    /// <summary>Shown inside Testplaner's tab: only the start (new review, saved reviews), never a review, and without the page's own heading.</summary>
+    [Parameter] public bool Embedded { get; set; }
+    /// <summary>The review to open; none when embedded (the tab's address has no review).</summary>
+    private Guid? Plan => Embedded ? null : PlanId;
+    private bool _loadedOnce, _redirected;
 
     private ManualTestingWorkspace.Snapshot? _ws;
     private bool _loading = true, _busy;
@@ -56,6 +69,7 @@
     private List<DevReviewPlanSummary> _plans = [];
     private DevReviewPlanView? _view;
     private string? _openGroup, _moduleFilter, _statusFilter;
+    private string _trackFilter = nameof(DevReviewTrack.Manual);
     private DevReviewGroupPage? _evidence;
     private bool _evidenceOpen;
     private DevReviewStatus _status = DevReviewStatus.NotReviewed;
@@ -63,7 +77,20 @@
     private Guid? _fuPlan;
     private TestPlanDraft? _fuPlanDraft;
 
-    protected override async Task OnParametersSetAsync() => await LoadAsync();
+    protected override async Task OnParametersSetAsync()
+    {
+        // The page without a review: the start is on Testplaner's tab (one place to start from; Replace keeps Back working).
+        // Once: the navigation can reach this component again before the router replaces it (a second redirect would recurse).
+        if (!Embedded && PlanId is null)
+        {
+            if (!_redirected) { _redirected = true; Navigation.NavigateTo(M.DeveloperReviewTabRoute, replace: true); }
+            return;
+        }
+        // Embedded: the tab's query changes (switching tabs) do not read the developer tests again; another project does (OnProjectChanged).
+        if (Embedded && _loadedOnce) return;
+        _loadedOnce = true;
+        await LoadAsync();
+    }
 
     private async Task LoadAsync()
     {
@@ -72,7 +99,7 @@
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { _error = "Prosjektet kunne ikke leses. Prøv igjen."; }
         if (_ws?.ProjectKey is { } key && _ws.SnapshotId is { } snapshot)
         {
-            if (PlanId is { } id)
+            if (Plan is { } id)
             {
                 (_view, var error) = await Api.PlanAsync(id, snapshot);
                 if (_view is not null && _view.ProjectKey != key) { _view = null; error = "Gjennomgangen tilhører et annet prosjekt enn det valgte."; }
@@ -118,6 +145,9 @@
                         @module <span class="mt-muted msb-small">@m.Groups grupper · @m.Tests tester@(m.High > 0 ? $" · {m.High} høy" : "")</span></label>
                 }
             </fieldset>
+            <p class="msb-small" data-testid="dtr-preview-tracks"><strong>@chosen.Count(g => g.Track == DevReviewTrack.Manual)</strong> til manuell vurdering ·
+                @chosen.Count(g => g.Track == DevReviewTrack.Technical) teknisk vurdering · @chosen.Count(g => g.Track == DevReviewTrack.NeedsClassification) trenger klassifisering ·
+                @chosen.Count(g => g.Track == DevReviewTrack.SupportingEvidence) kun støttebevis. Alle beholdes; en manuell tester ser bare de første som standard.</p>
             <p class="msb-small" data-testid="dtr-preview-count">Gjennomgangen får <strong>@chosen.Count</strong> grupper:
                 @chosen.Count(g => g.Priority == DevReviewPriority.High) høy, @chosen.Count(g => g.Priority == DevReviewPriority.Medium) middels prioritet,
                 @chosen.Sum(g => g.Questions.Count(q => q.IsQuestion)) spørsmål til vurdering.</p>
@@ -160,9 +190,22 @@
     {
         var states = v.Groups;
         var status = (DevReviewPlanGroupState g) => g.Decision?.Status ?? DevReviewStatus.NotReviewed;
+        var track = (DevReviewPlanGroupState g) => g.Current?.Track ?? DevReviewTrack.NeedsClassification;
         var shown = states.Where(g => _moduleFilter is null || g.Planned.Module == _moduleFilter)
+            .Where(g => _trackFilter == "All" || track(g).ToString() == _trackFilter)
             .Where(g => _statusFilter is null || (_statusFilter == "Reassess" ? g.NeedsReassessment : status(g).ToString() == _statusFilter)).ToList();
         <h2 class="msb-h3 dtr-plan-name" data-testid="dtr-plan-name">@v.PlanName</h2>
+        @* 2026-12-03: who the work is for first — a manual tester sees only what the source shows is relevant to business testing; technical parts go
+           to technical review; what the source does not explain stays evidence. Every group is kept; the counts come from the rules. *@
+        <div class="dtr-tracks" role="tablist" aria-label="Hvem gruppene er for" data-testid="dtr-tracks">
+            @foreach (var t in new[] { DevReviewTrack.Manual, DevReviewTrack.Technical, DevReviewTrack.NeedsClassification, DevReviewTrack.SupportingEvidence })
+            {
+                var key = t.ToString();
+                <button type="button" role="tab" aria-selected="@(_trackFilter == key ? "true" : "false")" class="dtr-track @(_trackFilter == key ? "is-on" : null)"
+                        @onclick="() => _trackFilter = key" data-testid="dtr-track" data-track="@key">@BirkNext.TestEvidence.DeveloperTestReviewPlainLanguage.TrackLabel(t) <span class="msb-queue-n">@states.Count(g => track(g) == t)</span></button>
+            }
+            <button type="button" role="tab" aria-selected="@(_trackFilter == "All" ? "true" : "false")" class="dtr-track @(_trackFilter == "All" ? "is-on" : null)" @onclick="@(() => _trackFilter = "All")" data-testid="dtr-track" data-track="All">Alle <span class="msb-queue-n">@states.Count</span></button>
+        </div>
         <div class="dtr-summary" role="group" aria-label="Status for gjennomgangen" data-testid="dtr-summary">
             <span class="msb-status" data-testid="dtr-sum-groups">@states.Count grupper</span>
             <span class="msb-status msb-tone-muted" data-testid="dtr-sum-open">@states.Count(g => status(g) == DevReviewStatus.NotReviewed) ikke vurdert</span>
@@ -189,8 +232,9 @@
                 var current = g.Current;
                 <li class="dtr-group @(open ? "is-open" : null)" data-testid="dtr-group" data-group="@id" data-status="@status(g)">
                     <button type="button" class="dtr-group-head" aria-expanded="@(open ? "true" : "false")" @onclick="() => ToggleGroup(g)" data-testid="dtr-group-toggle">
-                        <span class="dtr-group-name">@g.Planned.DisplayName</span>
-                        <span class="mt-muted msb-small">@g.Planned.Module · @g.Planned.Tests test@(g.Planned.Tests == 1 ? "" : "er")</span>
+                        <span class="dtr-group-name">@(current?.Title is { Length: > 0 } title ? title : g.Planned.DisplayName)</span>
+                        <span class="mt-muted msb-small">@g.Planned.Tests utviklertest@(g.Planned.Tests == 1 ? "" : "er")</span>
+                        @if (_trackFilter == "All") { <span class="msb-status msb-tone-muted" data-testid="dtr-group-track">@BirkNext.TestEvidence.DeveloperTestReviewPlainLanguage.TrackLabel(track(g))</span> }
                         @if (current is not null && current.Priority is DevReviewPriority.High or DevReviewPriority.Medium) { <span class="msb-status msb-tone-@(current.Priority == DevReviewPriority.High ? "warn" : "info")" data-testid="dtr-group-priority">@R.PriorityLabel(current.Priority)</span> }
                         <span class="msb-status msb-tone-@StatusTone(status(g))" data-testid="dtr-group-status">@R.StatusLabel(status(g))</span>
                         @if (g.NeedsReassessment) { <span class="msb-status msb-tone-warn" title="@g.ReassessmentReason" data-testid="dtr-group-reassess">Trenger ny vurdering</span> }
@@ -215,21 +259,26 @@
             }
             else
             {
-                <section class="dtr-section" data-testid="dtr-facts"><h3 class="dtr-h">Hva er testet av utviklerne?</h3>
-                    <ul>@foreach (var f in current.Facts) { <li>@f</li> }</ul></section>
-                <section class="dtr-section" data-testid="dtr-unknowns"><h3 class="dtr-h">Hva er ukjent?</h3>
-                    <ul class="mt-muted">@foreach (var u in current.Unknowns) { <li>@u</li> }</ul></section>
-                <section class="dtr-section" data-testid="dtr-questions"><h3 class="dtr-h">Hva bør du vurdere?</h3>
-                    @if (questions.Count == 0) { <p class="mt-muted" data-testid="dtr-no-questions">Ingen regel ga et spørsmål for denne gruppen. Vurder om testene dekker det som er viktig for brukerne.</p> }
-                    @foreach (var q in questions.Take(2)) { @Question(q) }
-                    @if (questions.Count > 2)
+                <p class="msb-small mt-muted dtr-track-reason" data-testid="dtr-track-reason"><strong>@BirkNext.TestEvidence.DeveloperTestReviewPlainLanguage.TrackLabel(current.Track):</strong> @current.TrackReason</p>
+                <section class="dtr-section" data-testid="dtr-about"><h3 class="dtr-h">Hva handler dette om?</h3>
+                    @foreach (var a in current.About) { <p>@a</p> }
+                    <p class="mt-muted msb-small" data-testid="dtr-about-basis">Kilde: @current.AboutBasis.</p></section>
+                <section class="dtr-section" data-testid="dtr-known"><h3 class="dtr-h">Hva vet vi fra utviklertestene?</h3>
+                    <ul>@foreach (var k in current.Known) { <li>@k</li> }</ul>
+                    @if (current.TestNames.Count > 0)
                     {
-                        <details class="dtr-more" data-testid="dtr-more-questions"><summary class="msb-link msb-small">Flere spørsmål (@(questions.Count - 2))</summary>
-                            @foreach (var q in questions.Skip(2)) { @Question(q) }</details>
+                        <details class="msb-small" data-testid="dtr-test-names"><summary class="msb-link">Hva utviklerne kaller testene (et navn er ikke et bevis)</summary>
+                            <ul>@foreach (var n in current.TestNames) { <li>@n</li> }</ul></details>
                     }
                 </section>
+                <section class="dtr-section" data-testid="dtr-meaning"><h3 class="dtr-h">Hva betyr dette for deg som manuell tester?</h3>
+                    <p>@current.Meaning</p>
+                    @foreach (var pq in current.PlainQuestions) { <p class="dtr-question" data-testid="dtr-plain-question"><strong>@pq</strong></p> }</section>
+                <section class="dtr-section" data-testid="dtr-next"><h3 class="dtr-h">Hva bør skje videre?</h3>
+                    <p>@current.NextStep</p></section>
             }
-            <section class="dtr-section dtr-decide" data-testid="dtr-decide"><h3 class="dtr-h">Hva vil du gjøre?</h3>
+            <section class="dtr-section dtr-decide" data-testid="dtr-decide"><h3 class="dtr-h">Din vurdering</h3>
+                @if (current is not null && g.Decision is null) { <p class="mt-muted msb-small" data-testid="dtr-suggested">Foreslått: <strong>@R.StatusLabel(current.SuggestedStatus)</strong> — du kan velge noe annet.</p> }
                 <div class="dtr-choices" role="radiogroup" aria-label="Vurdering">
                     @foreach (var s in new[] { DevReviewStatus.NoFurtherTest, DevReviewStatus.PossibleGap, DevReviewStatus.NeedsClarification, DevReviewStatus.ManualTestProposed, DevReviewStatus.TechnicalTestProposed, DevReviewStatus.NotRelevant })
                     {
@@ -247,8 +296,14 @@
             @Clarifications(v, g)
             @FollowUps(v, g)
 
-            <details class="dtr-section dtr-evidence" @ontoggle="() => ToggleEvidenceAsync(v, g)" data-testid="dtr-evidence"><summary class="msb-link">Kildebevis og testene (@g.Planned.Tests)</summary>
-                @if (current is not null) { <p class="msb-small mt-muted" data-testid="dtr-basis">@current.GroupingBasis Kategori: @current.Category.</p> }
+            <details class="dtr-section dtr-evidence" @ontoggle="() => ToggleEvidenceAsync(v, g)" data-testid="dtr-evidence"><summary class="msb-link">Vis kildebevis (tekniske detaljer og de @g.Planned.Tests testene)</summary>
+                @if (current is not null)
+                {
+                    <p class="msb-small mt-muted" data-testid="dtr-basis">@current.GroupingBasis Kategori: @current.Category. Klasse: <code>@current.ClassName</code>.</p>
+                    <section class="dtr-section" data-testid="dtr-facts"><h4 class="dtr-h">Teknisk: hva er gjenkjent</h4><ul class="msb-small">@foreach (var f in current.Facts) { <li>@f</li> }</ul></section>
+                    <section class="dtr-section" data-testid="dtr-unknowns"><h4 class="dtr-h">Teknisk: hva er ukjent</h4><ul class="msb-small mt-muted">@foreach (var u in current.Unknowns) { <li>@u</li> }</ul></section>
+                    <section class="dtr-section" data-testid="dtr-questions"><h4 class="dtr-h">Regelspørsmål (for teknisk vurdering)</h4>@foreach (var q in questions) { @Question(q) }</section>
+                }
                 @foreach (var n in notes) { <p class="msb-small" data-testid="dtr-note"><strong>@n.Rule</strong> @n.Text <span class="mt-muted">@n.Limitation</span></p> }
                 @if (_evidenceOpen && _evidence is { } evidencePage && evidencePage.Group.GroupId == g.Planned.GroupId)
                 {
@@ -360,7 +415,7 @@
     private void ToggleGroup(DevReviewPlanGroupState g)
     {
         _openGroup = _openGroup == g.Planned.GroupId ? null : g.Planned.GroupId;
-        _status = g.Decision?.Status ?? DevReviewStatus.NotReviewed;
+        _status = g.Decision?.Status ?? g.Current?.SuggestedStatus ?? DevReviewStatus.NotReviewed;
         _rationale = ""; _message = null; _evidenceOpen = false; _evidence = null;
         _cqQuestion = _cqOwner = _comment = _resolution = _fuTitle = _fuPurpose = _fuLinkCase = ""; _fuKind = "Manual";
     }

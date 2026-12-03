@@ -220,7 +220,7 @@
                 <BirkNext.Web.Components.ManualTesting.OverflowMenu TestId="mtp-plan-menu">
                     <button type="button" class="msb-menu-item" role="menuitem" disabled="@_busy" @onclick="() => GoTransfer(plan.Id)" data-testid="mtp-transfer" data-icon="⇪">Overfør testplan</button>
                     <a class="msb-menu-item" role="menuitem" href="@M.PlansRoute" data-testid="mtp-manage-plans" data-icon="☰">Alle testplaner</a>
-                    <a class="msb-menu-item" role="menuitem" href="manual-testing/developer-review" data-testid="mtp-devreview" data-icon="🔍">Foreslå utviklertestgjennomgang</a>
+                    <a class="msb-menu-item" role="menuitem" href="@M.DeveloperReviewTabRoute" data-testid="mtp-devreview" data-icon="🔍">Foreslå utviklertestgjennomgang</a>
                     <a class="msb-menu-item" role="menuitem" href="@($"{M.LegacyPlanRoute}?draft={plan.Id}&advanced=1")" data-testid="mtp-advanced" data-icon="⚙">Avanserte verktøy</a>
                     @if (CanWrite && !ReadOnlyPlan)
                     {

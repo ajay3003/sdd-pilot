@@ -194,6 +194,67 @@ public sealed class DeveloperTestEvidenceTests
         model.Groups.Single().Questions.Should().Contain(q => q.Rule == "DEV-009", "no recognised check: analysis incomplete, not a finding");
     }
 
+    private const string Mixed = """
+        using Microsoft.Extensions.Options;
+        using NSubstitute;
+        using Shouldly;
+        using Xunit;
+        namespace Shop.Tests;
+        public class ApiKeyAuthHandlerTests
+        {
+            [Fact] public void Rejects_a_missing_key() { var o = Substitute.For<IOptionsMonitor<AuthenticationSchemeOptions>>(); true.ShouldBeFalse(); }
+        }
+        /// <summary>FR-018: a replayed order id answers the stored outcome and changes nothing.</summary>
+        public class OrderIdempotencyTests
+        {
+            [Fact] public void A_replay_adds_no_rows() { var rows = 1; rows.ShouldBe(1); }
+        }
+        public class OrderBuilderHelper { [Fact] public void Builds() { 1.ShouldBe(1); } }
+        public class WidgetTests { [Fact] public void Works() { 1.ShouldBe(1); } }
+        """;
+
+    /// <summary>2026-12-03 (manual-tester review): who a group is for, and plain words from verified sources only — no type or library names.</summary>
+    [Fact]
+    public void Groups_are_routed_by_manual_relevance_and_explained_in_plain_words_from_verified_sources()
+    {
+        var inventory = Discover(Project("Shouldly", "NSubstitute", "bunit"), ("Shop/tests/Shop.Tests/Auth/Mixed.cs", Mixed), ("Shop/tests/Shop.Tests/Modules/Cart/CartPageTests.cs", Component));
+        var model = DeveloperTestReviewEngine.Build(inventory, [("FR-018", "Shop/specs/001-orders/spec.md", "Duplicate orders are answered with the stored outcome")]);
+        DevReviewGroup G(string cls) => model.Groups.Single(g => g.ClassName.EndsWith(cls));
+
+        var auth = G("ApiKeyAuthHandlerTests");
+        auth.Track.Should().Be(DevReviewTrack.Technical, "an authentication handler is a technical part");
+        auth.Title.Should().StartWith("Autentisering:");
+        auth.About.Should().Contain(a => a.Contains("identifiserer seg"));
+        auth.SuggestedStatus.Should().Be(DevReviewStatus.TechnicalTestProposed);
+        auth.NextStep.Should().Contain("teknisk tester");
+        auth.PlainQuestions.Should().NotContain(q => q.Contains("samspillet"), "a technical double is the technical tester's question");
+
+        var cart = G("CartPageTests");
+        cart.Track.Should().Be(DevReviewTrack.Manual, "a screen users see");
+        cart.Title.Should().StartWith("Skjermbilde:");
+        cart.Meaning.Should().Contain("simulerte tjenester");
+        cart.SuggestedStatus.Should().Be(DevReviewStatus.ManualTestProposed);
+        cart.PlainQuestions.Should().Contain(q => q.Contains("ekte tjenestene"));
+
+        var replay = G("OrderIdempotencyTests");
+        replay.Track.Should().Be(DevReviewTrack.Manual, "a business rule the developers' description ties to a requirement");
+        replay.About.Should().Contain(a => a.Contains("FR-018") && a.Contains("Duplicate orders are answered with the stored outcome") && a.Contains("001-orders"),
+            "the requirement's own title from the catalog");
+        replay.About.Should().Contain(a => a.StartsWith("Utviklernes beskrivelse (engelsk): «FR-018: a replayed order id"), "the developers' description, quoted");
+        replay.Title.Should().StartWith("Duplikatbehandling:");
+
+        G("OrderBuilderHelper").Track.Should().Be(DevReviewTrack.SupportingEvidence);
+        var widget = G("WidgetTests");
+        widget.Track.Should().Be(DevReviewTrack.NeedsClassification, "the source says too little");
+        widget.About.Should().ContainSingle(a => a.Contains("Kilden sier lite"), "nothing is invented");
+        widget.SuggestedStatus.Should().Be(DevReviewStatus.NeedsClarification);
+
+        // The tester's texts never carry type, library or rule names (those stay in the evidence).
+        foreach (var g in model.Groups)
+            string.Join(" ", g.Known.Concat([g.Meaning, g.NextStep]).Concat(g.PlainQuestions)).Should().NotContainAny("NSubstitute", "IOptionsMonitor", "Substitute", "DEV-0", "bUnit", "Shouldly");
+        model.Modules.Single().Tracks.Should().ContainKeys("Manual", "Technical", "SupportingEvidence", "NeedsClassification");
+    }
+
     [Fact]
     public void Evidence_read_before_the_rules_existed_is_said_and_never_guessed()
     {

@@ -32,6 +32,11 @@ public sealed class ManualTestingDeveloperReviewTests : BunitContext
         GroupId = id, Module = module, Project = $"M2LB.{module}.Tests", ClassName = name.Replace(" ", ""), DisplayName = name, Tests = 12, Analyzed = 12, Priority = priority,
         Questions = [.. questions], Facts = ["12 utviklertester i testklassen X.", "Simulerte avhengigheter: MockPersonService."],
         Unknowns = ["Om testene har kjørt og bestått, vises ikke her: dette er kildebevis, ikke kjøringer."], EvidenceFingerprint = "fp-" + id, GroupingBasis = "Testklassen X",
+        Track = DevReviewTrack.Manual, TrackReason = "Gjelder et skjermbilde brukerne ser (komponenttest).", Title = "Skjermbilde: " + name + " — " + module,
+        About = ["Dette gjelder et skjermbilde i " + module + "."], AboutBasis = "begrepslisten",
+        Known = ["Det finnes 12 utviklertester for dette.", "Testene bruker simulerte versjoner av andre deler av systemet, ikke de ekte."],
+        Meaning = "Dette er noe brukerne ser.", NextStep = "Vurder om skjermbildet er prøvd med ekte data og riktige tilganger.", SuggestedStatus = DevReviewStatus.ManualTestProposed,
+        PlainQuestions = ["Er skjermbildet prøvd sammen med de ekte tjenestene og med riktige brukertilganger?"],
     };
 
     private static DevReviewQuestion Q(string rule, string text) => new(rule, 1, text, "Fordi …", ["evidence"], "Begrensning");
@@ -39,7 +44,10 @@ public sealed class ManualTestingDeveloperReviewTests : BunitContext
     private static readonly DevReviewGroup Reports = Group("g1", "Skole › Received reports page", "Frontend", DevReviewPriority.Medium,
         Q("DEV-005", "Er den sammenhengende arbeidsflyten verifisert i et integrert testmiljø?"), Q("DEV-004", "Er integrasjonen mot den faktiske avhengigheten verifisert andre steder?"),
         Q("DEV-013", "Er relevant tilgangskontroll tilstrekkelig verifisert?"));
-    private static readonly DevReviewGroup Hendelse = Group("g2", "End to end", "HendelseService", DevReviewPriority.High, Q("DEV-015", "Testen er merket ende-til-ende …"));
+    private static readonly DevReviewGroup Hendelse = Group("g2", "End to end", "HendelseService", DevReviewPriority.High, Q("DEV-015", "Testen er merket ende-til-ende …")) with
+    {
+        Track = DevReviewTrack.Technical, Title = "Ende-til-ende (teknisk): End to end — HendelseService", SuggestedStatus = DevReviewStatus.TechnicalTestProposed,
+    };
 
     private static DevReviewPlanView View(params DevReviewPlanGroupState[] groups) =>
         new(ReviewId, "Utviklertestgjennomgang – M2LB", 4, "library", new DevReviewPlanContent { SnapshotId = Snapshot }, new DevReviewModel { Groups = [Reports, Hendelse] },
@@ -89,9 +97,12 @@ public sealed class ManualTestingDeveloperReviewTests : BunitContext
     {
         Setup();
         _api.Setup(x => x.CreateAsync(It.IsAny<CreateDevReviewPlanRequest>(), It.IsAny<CancellationToken>())).ReturnsAsync((View(State(Reports)), (string?)null));
-        var cut = Open("manual-testing/developer-review");
+        Services.GetRequiredService<NavigationManager>().NavigateTo("manual-testing/plans?tab=utviklertester");
+        var cut = Render<ManualTestingDeveloperReview>(p => p.Add(x => x.Embedded, true)); // the start is Testplaner's second tab
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=dtr-loading]").Should().BeEmpty());
         cut.Find("[data-testid=dtr-preview-summary]").TextContent.Should().Contain("24").And.Contain("2").And.Contain("grupper");
-        cut.Find("[data-testid=dtr-page]").TextContent.Should().Contain("ikke en testplan som kjøres");
+        cut.FindAll("[data-testid=dtr-page]").Should().BeEmpty("embedded: no page heading of its own");
+        cut.FindAll("h1").Should().BeEmpty();
         cut.FindAll("[data-testid=dtr-module]").Select(m => m.GetAttribute("data-module")).Should().Equal("Frontend", "HendelseService");
         cut.Find("[data-testid=dtr-module][data-module=Frontend]").Change(true);
         cut.Find("[data-testid=dtr-preview-count]").TextContent.Should().Contain("1").And.Contain("grupper");
@@ -101,20 +112,31 @@ public sealed class ManualTestingDeveloperReviewTests : BunitContext
     }
 
     [Fact]
-    public void Groups_are_compact_and_an_opened_group_shows_facts_unknowns_and_at_most_two_questions()
+    public void Groups_are_compact_and_an_opened_group_speaks_plainly_with_the_technical_evidence_folded()
     {
         Setup(View(State(Reports), State(Hendelse)));
         var cut = Open($"manual-testing/developer-review?plan={ReviewId}");
-        cut.FindAll("[data-testid=dtr-group]").Should().HaveCount(2);
+        cut.FindAll("[data-testid=dtr-group]").Should().HaveCount(1, "the manual queue by default: the technical group is on its own track");
         cut.FindAll("[data-testid=dtr-detail]").Should().BeEmpty("collapsed by default");
-        cut.Find("[data-testid=dtr-sum-open]").TextContent.Should().Contain("2 ikke vurdert");
+        cut.Find("[data-testid=dtr-track][data-track=Manual]").TextContent.Should().Contain("Til manuell vurdering").And.Contain("1");
+        cut.Find("[data-testid=dtr-track][data-track=Technical]").TextContent.Should().Contain("Teknisk vurdering").And.Contain("1");
+        cut.Find("[data-testid=dtr-group] .dtr-group-name").TextContent.Should().Be("Skjermbilde: Skole › Received reports page — Frontend");
 
         cut.Find("[data-testid=dtr-group][data-group=g1] [data-testid=dtr-group-toggle]").Click();
-        cut.Find("[data-testid=dtr-facts]").TextContent.Should().Contain("Hva er testet av utviklerne?").And.Contain("MockPersonService");
-        cut.Find("[data-testid=dtr-unknowns]").TextContent.Should().Contain("kildebevis, ikke kjøringer");
-        cut.FindAll("[data-testid=dtr-questions] > [data-testid=dtr-question]").Select(q => q.GetAttribute("data-rule")).Should().Equal(["DEV-005", "DEV-004"], "at most two shown");
-        cut.Find("[data-testid=dtr-more-questions]").TextContent.Should().Contain("Flere spørsmål (1)");
-        cut.Find("[data-testid=dtr-evidence]").HasAttribute("open").Should().BeFalse("the source references are shown only when asked for");
+        cut.Find("[data-testid=dtr-about]").TextContent.Should().Contain("Hva handler dette om?").And.Contain("skjermbilde");
+        cut.Find("[data-testid=dtr-known]").TextContent.Should().Contain("simulerte versjoner").And.NotContain("MockPersonService", "type names stay in the evidence");
+        cut.Find("[data-testid=dtr-meaning]").TextContent.Should().Contain("Hva betyr dette for deg som manuell tester?");
+        cut.FindAll("[data-testid=dtr-plain-question]").Should().HaveCount(1);
+        cut.Find("[data-testid=dtr-next]").TextContent.Should().Contain("ekte data");
+        cut.Find("[data-testid=dtr-suggested]").TextContent.Should().Contain("Foreslå manuell test");
+        cut.Find("[data-testid=dtr-status][data-status=ManualTestProposed]").HasAttribute("checked").Should().BeTrue("the suggestion is preselected");
+        var evidence = cut.Find("[data-testid=dtr-evidence]");
+        evidence.HasAttribute("open").Should().BeFalse("the technical details only when asked for");
+        evidence.QuerySelector("[data-testid=dtr-facts]")!.TextContent.Should().Contain("MockPersonService", "the technical facts are in the evidence");
+        evidence.QuerySelectorAll("[data-testid=dtr-question]").Select(q => q.GetAttribute("data-rule")).Should().Equal("DEV-005", "DEV-004", "DEV-013");
+
+        cut.Find("[data-testid=dtr-track][data-track=Technical]").Click();
+        cut.FindAll("[data-testid=dtr-group]").Select(g => g.GetAttribute("data-group")).Should().Equal(["g2"]);
     }
 
     [Fact]
@@ -174,11 +196,62 @@ public sealed class ManualTestingDeveloperReviewTests : BunitContext
         cut.Find("[data-testid=dtr-followup]").TextContent.Should().Contain("manuelt testtilfelle, utkast");
     }
 
+    /// <summary>
+    /// 2026-12-03: Testplaner has two tabs in the Finn og forstå style — «Testplaner» (default) and «Utviklertestgjennomgang». The review starts in
+    /// the second tab (no separate button); the tab is in the address, a switch is a history entry, and each tab keeps its own choices.
+    /// </summary>
     [Fact]
-    public void Testplaner_offers_the_review_apart_from_creating_a_test_plan()
+    public void Testplaner_has_two_tabs_and_the_review_starts_in_the_second()
     {
-        var markup = File.ReadAllText(Path.Combine(Repo(), "frontend", "BirkNext.Web", "Pages", "ManualTesting.razor"));
-        markup.Should().Contain("data-testid=\"mt-devreview-open\"").And.Contain("En gjennomgang, ikke en testplan som kjøres");
+        Setup();
+        var nav = Services.GetRequiredService<NavigationManager>();
+        nav.NavigateTo("manual-testing/plans");
+        var cut = Render<ManualTesting>();
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=mt-plans-tab]").Should().HaveCount(2));
+        cut.Find("[data-testid=mt-plans-tabs]").ClassList.Should().Contain("mtw-tabs", "the Finn og forstå tab style");
+        cut.FindAll("[data-testid=mt-plans-tab]").Select(t => (t.GetAttribute("data-tab"), t.TextContent.Trim(), t.GetAttribute("aria-selected")))
+            .Should().Equal(("testplaner", "Testplaner", "true"), ("utviklertester", "Utviklertestgjennomgang", "false"));
+        cut.Markup.Should().NotContain("Gjennomgå utviklertester", "no second way into the review");
+        cut.Find("[data-testid=mt-tabpanel][data-tab=testplaner]").TextContent.Should().Contain("Testplanene er felles");
+        cut.FindAll("[data-testid=mt-tabpanel][data-tab=utviklertester]").Should().BeEmpty("the developer tests are read only when the tab is opened");
+        _api.Verify(x => x.PreviewAsync(It.IsAny<string>(), It.IsAny<Guid>(), It.IsAny<IReadOnlyCollection<string>?>(), It.IsAny<CancellationToken>()), Times.Never);
+
+        cut.Find("[data-testid=mt-plans-tab][data-tab=utviklertester]").Click();
+        nav.Uri.Should().EndWith("manual-testing/plans?tab=utviklertester");
+        cut.WaitForAssertion(() => cut.Find("[data-testid=dtr-create]"));
+        var review = cut.Find("[data-testid=mt-tabpanel][data-tab=utviklertester]");
+        review.HasAttribute("hidden").Should().BeFalse();
+        review.TextContent.Should().Contain("Se hva utviklerne har testet, vurder mulige mangler og registrer behov for ytterligere testing.").And.NotContain("Testplanene er felles");
+        review.QuerySelector("h1").Should().BeNull("the page has one heading");
+        cut.Find("[data-testid=mt-tabpanel][data-tab=testplaner]").HasAttribute("hidden").Should().BeTrue();
+        cut.Find("[data-testid=mt-plans-tab][data-tab=utviklertester]").GetAttribute("aria-selected").Should().Be("true");
+        cut.Find("[data-testid=dtr-module][data-module=Frontend]").Change(true);
+
+        cut.Find("[data-testid=mt-plans-tab][data-tab=testplaner]").Click();
+        nav.Uri.Should().EndWith("manual-testing/plans");
+        cut.WaitForAssertion(() => cut.Find("[data-testid=mt-tabpanel][data-tab=utviklertester]").HasAttribute("hidden").Should().BeTrue());
+        cut.Find("[data-testid=mt-tabpanel][data-tab=testplaner]").HasAttribute("hidden").Should().BeFalse();
+
+        nav.NavigateTo("manual-testing/plans?tab=utviklertester"); // Back
+        cut.WaitForAssertion(() => cut.Find("[data-testid=mt-tabpanel][data-tab=utviklertester]").HasAttribute("hidden").Should().BeFalse());
+        cut.Find("[data-testid=dtr-module][data-module=Frontend]").HasAttribute("checked").Should().BeTrue("the tab keeps its own choices");
+        _api.Verify(x => x.PreviewAsync("library", Snapshot, null, It.IsAny<CancellationToken>()), Times.Once());
+    }
+
+    [Fact]
+    public void The_review_page_without_a_review_sends_to_the_tab_and_a_review_links_back_to_it()
+    {
+        Setup(View(State(Reports)));
+        var nav = Services.GetRequiredService<NavigationManager>();
+        nav.NavigateTo("manual-testing/developer-review");
+        Render<ManualTestingDeveloperReview>();
+        nav.Uri.Should().EndWith("manual-testing/plans?tab=utviklertester");
+
+        var cut = Open($"manual-testing/developer-review?plan={ReviewId}");
+        cut.Find("[data-testid=dtr-back]").GetAttribute("href").Should().Be("manual-testing/plans?tab=utviklertester");
+        var planMenu = File.ReadAllText(Path.Combine(Repo(), "frontend", "BirkNext.Web", "Pages", "ManualTestingPlan.razor"));
+        planMenu.Should().Contain("href=\"@M.DeveloperReviewTabRoute\" data-testid=\"mtp-devreview\"", "Planlegg og klargjør's menu opens the same tab");
+        ManualTestingPresentation.DeveloperReviewTabRoute.Should().Be("manual-testing/plans?tab=utviklertester");
     }
 
     private static string Repo([System.Runtime.CompilerServices.CallerFilePath] string here = "")

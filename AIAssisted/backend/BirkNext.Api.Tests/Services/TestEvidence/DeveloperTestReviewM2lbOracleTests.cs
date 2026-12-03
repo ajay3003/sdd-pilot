@@ -112,6 +112,54 @@ public sealed class DeveloperTestReviewM2lbOracleTests
         group.Questions.Should().NotContain(q => q.Rule == "DEV-006", "the tests check more than the HTTP status");
     }
 
+    /// <summary>
+    /// 2026-12-03 (manual-tester review): who each group is for, on the real source. Expectations from the files: PersonService
+    /// Auth/ApiKeyAuthHandlerTests is an authentication handler (no class description); Frontend ReceivedReportsPageTests renders a page; SkoleService
+    /// ReportIntakeIdempotencyTests' summary reads «FR-018, SC-007: a replay of a message id answers the stored outcome and changes nothing»;
+    /// HendelseService EndToEndTests is declared TEST-E-01 and stops at an always-true assertion. The track split is written, never asserted as counts.
+    /// </summary>
+    [M2lbArchiveFact]
+    public void Groups_are_routed_to_the_right_reviewer_and_explained_without_technical_names()
+    {
+        var inventory = Inventory("Frontend", "SkoleService", "HendelseService", "PersonService");
+        var model = DeveloperTestReviewEngine.Build(inventory);
+        DevReviewGroup G(string cls, string module) => model.Groups.Single(g => g.ClassName.EndsWith("." + cls) && g.Module == module);
+
+        var auth = G("ApiKeyAuthHandlerTests", "PersonService");
+        auth.Track.Should().Be(DevReviewTrack.Technical);
+        auth.Title.Should().Be("Autentisering: Api key auth handler — PersonService");
+        auth.About.Should().Contain(a => a.Contains("hvordan brukere eller systemer identifiserer seg"));
+        auth.SuggestedStatus.Should().Be(DevReviewStatus.TechnicalTestProposed);
+
+        var page = G("ReceivedReportsPageTests", "Frontend");
+        page.Track.Should().Be(DevReviewTrack.Manual);
+        page.Title.Should().StartWith("Skjermbilde: Received reports page");
+        page.Known.Should().Contain(k => k.Contains("simulerte versjoner"));
+
+        var replay = G("ReportIntakeIdempotencyTests", "SkoleService");
+        replay.Track.Should().Be(DevReviewTrack.Manual);
+        replay.About.Should().Contain(a => a.Contains("a replay of a message id answers the stored outcome"), "the developers' own description, quoted");
+        replay.Title.Should().StartWith("Duplikatbehandling:");
+
+        var e2e = G("EndToEndTests", "HendelseService");
+        e2e.Track.Should().Be(DevReviewTrack.Technical);
+        e2e.PlainQuestions.Should().ContainSingle(q => q.Contains("stopper før slutten"));
+        e2e.Meaning.Should().Contain("gjør det ikke");
+
+        foreach (var g in model.Groups)
+            string.Join(" ", g.Known.Concat([g.Meaning, g.NextStep, g.Title]).Concat(g.PlainQuestions)).Should().NotContainAny(["NSubstitute", "IOptionsMonitor", "DEV-0", "Shouldly"], g.ClassName);
+
+        var outDir = Environment.GetEnvironmentVariable("BIRKNEXT_E2E_AUDIT_OUT");
+        if (string.IsNullOrWhiteSpace(outDir)) return;
+        Directory.CreateDirectory(outDir);
+        var sb = new StringBuilder("# Review tracks per module (M2LB)\n\n| Module | Groups | Til manuell vurdering | Teknisk vurdering | Trenger klassifisering | Kun støttebevis |\n|---|---|---|---|---|---|\n");
+        foreach (var m in model.Modules)
+            sb.Append($"| {m.Module} | {m.Groups} | {m.Tracks.GetValueOrDefault("Manual")} | {m.Tracks.GetValueOrDefault("Technical")} | {m.Tracks.GetValueOrDefault("NeedsClassification")} | {m.Tracks.GetValueOrDefault("SupportingEvidence")} |\n");
+        foreach (var g in model.Groups.Where(g => g.Track == DevReviewTrack.Manual).Take(12).Concat(model.Groups.Where(g => g.Track != DevReviewTrack.Manual).Take(6)))
+            sb.Append($"\n## {g.Title}\n\n_{DeveloperTestReviewPlainLanguage.TrackLabel(g.Track)}: {g.TrackReason}_\n\n**Hva handler dette om?** {string.Join(" ", g.About)} _(Kilde: {g.AboutBasis})_\n\n**Hva vet vi fra utviklertestene?** {string.Join(" ", g.Known)}\n\n**Hva betyr dette for deg?** {g.Meaning} {string.Join(" ", g.PlainQuestions)}\n\n**Hva bør skje videre?** {g.NextStep} _(Foreslått: {DeveloperTestReviewEngine.StatusLabel(g.SuggestedStatus)})_\n");
+        File.WriteAllText(Path.Combine(outDir, "m2lb-developer-review-tracks.md"), sb.ToString(), new UTF8Encoding(false));
+    }
+
     /// <summary>Round-2 acceptance material: every generated group of the four modules as a reviewer sees it (set BIRKNEXT_E2E_AUDIT_OUT to write it).</summary>
     [M2lbArchiveFact]
     public void Writes_the_generated_review_groups_of_the_four_modules_for_the_acceptance_review()

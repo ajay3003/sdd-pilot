@@ -61,7 +61,31 @@ public static class DeveloperTestEvidenceExtractor
             Checks = [.. checks.DistinctBy(c => (c.Kind, c.Line, c.Detail)).Take(MaxPerTest)],
             Doubles = [.. doubles.DistinctBy(d => (d.Kind, d.Target, d.Scope, d.Line)).OrderBy(d => d.Scope).ThenBy(d => d.Line).Take(MaxPerTest)],
             DeclaredEndToEnd = DeclaredEndToEnd(method, type),
+            ClassDescription = ClassDescription(type),
         };
+    }
+
+    /// <summary>The developers' description of the (outermost) test class: its XML <c>&lt;summary&gt;</c> as plain text — <c>&lt;see cref="X"/&gt;</c>
+    /// becomes X, other tags are dropped — bounded. Quoted as written; null when there is none.</summary>
+    internal static string? ClassDescription(TypeDeclarationSyntax type)
+    {
+        var outer = type.AncestorsAndSelf().OfType<TypeDeclarationSyntax>().Last();
+        var doc = outer.GetLeadingTrivia().Select(t => t.GetStructure()).OfType<DocumentationCommentTriviaSyntax>().FirstOrDefault();
+        var summary = doc?.Content.OfType<XmlElementSyntax>().FirstOrDefault(e => e.StartTag.Name.ToString() == "summary");
+        if (summary is null) return null;
+        var text = new System.Text.StringBuilder();
+        foreach (var node in summary.Content)
+        {
+            switch (node)
+            {
+                case XmlTextSyntax t: foreach (var token in t.TextTokens) text.Append(token.ValueText); break;
+                case XmlEmptyElementSyntax e: text.Append(' ').Append(e.Attributes.OfType<XmlCrefAttributeSyntax>().FirstOrDefault()?.Cref.ToString().Split('.')[^1]
+                    ?? e.Attributes.OfType<XmlNameAttributeSyntax>().FirstOrDefault()?.Identifier.ToString() ?? "").Append(' '); break;
+                case XmlElementSyntax inner: text.Append(' ').Append(string.Concat(inner.Content.OfType<XmlTextSyntax>().SelectMany(x => x.TextTokens).Select(x => x.ValueText))).Append(' '); break;
+            }
+        }
+        var clean = System.Text.RegularExpressions.Regex.Replace(text.ToString(), @"\s+", " ").Trim();
+        return clean.Length == 0 ? null : Bound(clean, 400);
     }
 
     private sealed record Libs(bool Shouldly, bool Fluent, bool MsTest, bool NUnit, bool Bunit, bool NSubstitute, bool Moq, bool FakeItEasy, bool WireMock, bool MockHttp, bool Testcontainers);

@@ -41,13 +41,16 @@ public sealed record SourceTestVerification
     public string? DeclaredEndToEnd { get; init; }
     /// <summary>False when the file had syntax the parser could not read completely: the evidence may be incomplete.</summary>
     public bool Complete { get; init; } = true;
+    /// <summary>The developers' own description of the test class (its XML <c>&lt;summary&gt;</c>, tags removed, bounded) — quoted as written, never
+    /// paraphrased; null when the class has none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? ClassDescription { get; init; }
 }
 
 /// <summary>The catalog of recognised libraries (deterministic, offline). A library a test project references but the catalog does not know is
 /// reported as unsupported — its checks are never guessed.</summary>
 public static class DeveloperTestEvidenceRules
 {
-    public const int Version = 1;
+    public const int Version = 2; // 2: the class description is read (2026-12-03)
 
     /// <summary>(library, package prefix, what it is). The catalog the extraction applies; documented in the review plan and the report.</summary>
     public static readonly IReadOnlyList<(string Library, string Package, string Role)> Libraries =
@@ -79,6 +82,11 @@ public static class DeveloperTestEvidenceRules
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
 public enum DevReviewPriority { High, Medium, Normal, NeedsClassification }
+
+/// <summary>Who a group is for (2026-12-03): a manual tester's queue holds only groups whose relevance to business testing the source establishes;
+/// technical parts go to technical review; what the source does not explain stays unclassified evidence — never mandatory manual work.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum DevReviewTrack { Manual, Technical, NeedsClassification, SupportingEvidence }
 
 /// <summary>Review outcomes — never execution outcomes (no Passed / Failed / Blocked).</summary>
 [JsonConverter(typeof(JsonStringEnumConverter))]
@@ -120,6 +128,29 @@ public sealed record DevReviewGroup
     public List<string> Facts { get; init; } = [];
     /// <summary>«Hva er ukjent?» — what the analysis cannot establish for this group.</summary>
     public List<string> Unknowns { get; init; } = [];
+
+    // ── For the manual tester (2026-12-03): plain Norwegian from verified sources only; the technical facts above stay in «Vis kildebevis». ──
+    public DevReviewTrack Track { get; init; }
+    /// <summary>Why the group is on its track (the rule, in words).</summary>
+    public string TrackReason { get; init; } = "";
+    /// <summary>A readable title: the kind of part in Norwegian (from the term list) and the source's own name.</summary>
+    public string Title { get; init; } = "";
+    /// <summary>«Hva handler dette om?» — sentences from the requirement titles, the developers' class description (quoted) or the term list.</summary>
+    public List<string> About { get; init; } = [];
+    /// <summary>Where «Hva handler dette om?» comes from (requirement, developers' description, term list, or «kilden sier lite»).</summary>
+    public string AboutBasis { get; init; } = "";
+    /// <summary>«Hva vet vi fra utviklertestene?» in plain words, no type or library names.</summary>
+    public List<string> Known { get; init; } = [];
+    /// <summary>«Hva betyr dette for deg som manuell tester?»</summary>
+    public string Meaning { get; init; } = "";
+    /// <summary>«Hva bør skje videre?»</summary>
+    public string NextStep { get; init; } = "";
+    /// <summary>The one decision the page preselects (the reviewer can choose another).</summary>
+    public DevReviewStatus SuggestedStatus { get; init; }
+    /// <summary>At most two questions in plain language for the manual tester (the rule questions stay in the evidence).</summary>
+    public List<string> PlainQuestions { get; init; } = [];
+    /// <summary>The test names, in words — what the developers SAY the tests check (a name is not proof).</summary>
+    public List<string> TestNames { get; init; } = [];
     public Dictionary<string, int> CheckCounts { get; init; } = [];
     public Dictionary<string, int> DoubleCounts { get; init; } = [];
     public int ConfirmedRequirementLinks { get; init; }
@@ -127,7 +158,11 @@ public sealed record DevReviewGroup
     public string PrimaryFile { get; init; } = "";
 }
 
-public sealed record DevReviewModule(string Module, int Groups, int Tests, int High, int Medium);
+public sealed record DevReviewModule(string Module, int Groups, int Tests, int High, int Medium)
+{
+    /// <summary>Groups per review track in this module.</summary>
+    public Dictionary<string, int> Tracks { get; init; } = [];
+}
 
 /// <summary>The engine's result for one source snapshot (deterministic: the same inventory and catalog give the same groups, in the same order).</summary>
 public sealed record DevReviewModel
