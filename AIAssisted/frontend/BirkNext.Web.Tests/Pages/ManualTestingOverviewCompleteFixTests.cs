@@ -69,7 +69,7 @@ public sealed partial class ManualTestingWorkspaceTests
         Part(cut, "requirements").Should().Be(62 + 4);
         cut.FindAll("[data-testid=mto-basis-part][data-key=documented]").Should().BeEmpty("no documented tests in the scope: the unit is not shown as a 0");
         cut.Find("[data-testid=mto-kpi][data-widget='metric.scenarios'] [data-testid=mto-meter]").GetAttribute("aria-label")
-            .Should().StartWith("0 av 65 av scenarioene har testtilfelle", "the bar is over the scenarios, never over the 131 suggestions");
+            .Should().StartWith("0 av 65 scenarioer har testtilfelle", "the bar is over the scenarios, never over the 131 suggestions");
     }
 
     [Fact]
@@ -196,7 +196,7 @@ public sealed partial class ManualTestingWorkspaceTests
         // Module level (SkoleService): one row per specification document — «docs» is its own document with requirements and no scenario.
         var module = O.Rows(O.Of(SkoleShape(), new O.Scope(O.Level.Module, "SkoleService", null)), O.Level.Module).ToDictionary(r => r.Key);
         (module[SkoleSpec].Label, module[SkoleSpec].Scenarios, module[SkoleSpec].Requirements).Should().Be(("001-skoleservice", 65, 62));
-        (module[SkoleDocs].Label, module[SkoleDocs].Scenarios, module[SkoleDocs].Requirements).Should().Be(("docs", 0, 4));
+        (module[SkoleDocs].Label, module[SkoleDocs].Scenarios, module[SkoleDocs].Requirements).Should().Be(("docs/requirements.md", 0, 4), "a documentation source by its path (2026-12-03, TF14)");
 
         var cut = OpenWith(SkoleShape());
         var row = cut.Find("[data-testid=mto-row][data-key=SkoleService]");
@@ -215,6 +215,60 @@ public sealed partial class ManualTestingWorkspaceTests
         card.QuerySelector(".mto-kpi-v")!.TextContent.Should().Be("—");
         card.QuerySelectorAll("[data-testid=mto-meter]").Should().BeEmpty();
         card.QuerySelectorAll("[data-testid=mto-basis-part]").Should().BeEmpty();
+    }
+
+    // ── 2026-12-03: Testoversikt correction (M2LB → SkoleService screenshot; values re-measured by TestoversiktSkoleServiceOracleTests) ──
+
+    [Fact]
+    public void TF13_the_next_step_names_acceptance_scenarios_and_says_requirements_without_a_scenario_apart()
+    {
+        var cut = OpenWith(SkoleShape());
+
+        var text = cut.Find("[data-testid=mto-next-text]").TextContent;
+        text.Should().StartWith("65 akseptansescenarioer er funnet. Ingen har testtilfeller i det valgte utvalget. I tillegg finnes 66 krav uten scenario.");
+        text.Should().NotContain("131", "the 66 requirements without a scenario are not scenarios without test cases");
+        cut.Find("[data-testid=mto-next]").GetAttribute("data-step").Should().Be("Discover");
+    }
+
+    [Fact]
+    public void TF14_a_documentation_source_is_its_own_group_keeps_its_requirements_and_has_no_coverage_share()
+    {
+        var slice = O.Of(SkoleShape(), new O.Scope(O.Level.Module, "SkoleService", null));
+        var rows = O.Rows(slice, O.Level.Module).ToDictionary(r => r.Key);
+        (rows[SkoleSpec].Documentation, rows[SkoleSpec].Label).Should().Be((false, "001-skoleservice"), "a Spec Kit feature specification");
+        (rows[SkoleDocs].Documentation, rows[SkoleDocs].Label, rows[SkoleDocs].Requirements).Should().Be((true, "docs/requirements.md", 4), "path, not a bare «docs»");
+        rows.Values.Sum(r => r.Requirements).Should().Be(66, "regrouping never changes the count");
+        O.IsDocumentationSource(SkoleSpec, 0).Should().BeFalse("a feature specification is a specification even before it has scenarios");
+        O.IsDocumentationSource(SkoleDocs, 1).Should().BeFalse("a document with scenarios is never moved aside");
+        O.IsDocumentationSource("Library/openspec/specs/loans/spec.md", 0).Should().BeFalse();
+
+        var cut = OpenWith(SkoleShape());
+        cut.Find("[data-testid=mto-row][data-key=SkoleService] [data-testid=mto-row-share]").TextContent.Should().Be("0 av 65");
+    }
+
+    [Fact]
+    public void TF15_without_any_case_the_gaps_chart_says_so_once_instead_of_repeating_the_priority_bars()
+    {
+        var cut = OpenWith(SkoleShape());
+
+        var gaps = cut.Find("[data-testid=mto-widget][data-widget='chart.coverageGaps']");
+        gaps.QuerySelectorAll("[data-testid=mto-bar]").Should().BeEmpty();
+        gaps.TextContent.Should().Contain("Ingen av de 65 scenarioene har testtilfelle ennå");
+        O.Priority(O.Of(SkoleShape(), O.Scope.Project)).Single(b => b.Key == "P1").Info.Should().EndWith("0 av 25 har testtilfelle");
+
+        // With one covered scenario the gaps chart shows what is still missing (its own population).
+        OverviewCase one = new() { PlanId = PlanId, CaseId = "c1", Title = "c1", SpecificationPath = SkoleSpec, Module = "SkoleService", ScenarioIdentity = "ac-1-1", Priority = "P1" };
+        var slice = O.Of(SkoleShape([one]), O.Scope.Project);
+        O.Gaps(slice).Single(b => b.Key == "P1").Value.Should().Be(24);
+        O.Priority(slice).Single(b => b.Key == "P1").Info.Should().EndWith("1 av 25 har testtilfelle");
+    }
+
+    [Fact]
+    public void TF16_the_page_says_which_population_its_figures_are_for()
+    {
+        var cut = OpenWith(SkoleShape());
+
+        cut.Find("[data-testid=mto-scope-line]").TextContent.Should().Contain("Tallene gjelder valgt utvalg: Alle moduler").And.Contain("hele prosjektet");
     }
 
     [Fact]

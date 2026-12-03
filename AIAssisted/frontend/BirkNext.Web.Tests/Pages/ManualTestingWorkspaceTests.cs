@@ -251,7 +251,7 @@ public sealed partial class ManualTestingWorkspaceTests : BunitContext
         skole.QuerySelectorAll("td").Should().HaveCount(5, "secondary case metrics are disclosed in the first cell, not repeated in cramped columns");
         skole.QuerySelector("[data-testid=mto-row-scenarios]")!.TextContent.Should().Be("3");
         skole.QuerySelector("[data-testid=mto-row-requirements]")!.TextContent.Should().Be("0");
-        skole.QuerySelector("[data-testid=mto-row-share]")!.TextContent.Should().Be("33 %");
+        skole.QuerySelector("[data-testid=mto-row-share]")!.TextContent.Should().Be("1 av 3", "an explicit fraction (2026-12-03)");
         skole.QuerySelector("[data-testid=mto-row-followup]")!.TextContent.Should().Be("4");
         skole.QuerySelector("[data-testid=mto-row-cases]")!.TextContent.Should().Be("5");
         skole.QuerySelector("[data-testid=mto-row-approved]")!.TextContent.Should().Be("1");
@@ -653,8 +653,8 @@ public sealed partial class ManualTestingWorkspaceTests : BunitContext
         cut.WaitForAssertion(() => cut.Find("[data-testid=mto-kpis]"));
 
         cut.Find("[data-testid=mto-kpi][data-widget='metric.approved'] [data-testid=mto-meter]").GetAttribute("aria-label").Should().Be("2 av 7 godkjent (29 %)");
-        cut.Find("[data-testid=mto-kpi][data-widget='metric.ready'] [data-testid=mto-meter]").GetAttribute("aria-label").Should().Be("1 av 7 klar (14 %)");
-        cut.Find("[data-testid=mto-kpi][data-widget='metric.scenarios'] [data-testid=mto-meter]").GetAttribute("aria-label").Should().StartWith("2 av 4 av scenarioene har testtilfelle");
+        cut.Find("[data-testid=mto-kpi][data-widget='metric.ready'] [data-testid=mto-meter]").GetAttribute("aria-label").Should().Be("1 av 7 klare til kjøring (14 %)");
+        cut.Find("[data-testid=mto-kpi][data-widget='metric.scenarios'] [data-testid=mto-meter]").GetAttribute("aria-label").Should().StartWith("2 av 4 scenarioer har testtilfelle");
         cut.Markup.Should().NotContain("denne uken", "no invented trend");
     }
 
@@ -1116,7 +1116,7 @@ public sealed partial class ManualTestingWorkspaceTests : BunitContext
         O.Share(6, 1218).Should().Be("0,5 %");
         O.Share(1, 5000).Should().Be("0,1 %");
         O.Share(0, 1218).Should().Be("0 %");
-        O.Share(0, 0).Should().Be("0 %");
+        O.Share(0, 0).Should().Be("—", "no share of nothing: a population without scenarios has no coverage (2026-12-03)");
         O.Share(1217, 1218).Should().Be("99,9 %");
         O.Share(1218, 1218).Should().Be("100 %");
         O.Share(50, 200).Should().Be("25 %");

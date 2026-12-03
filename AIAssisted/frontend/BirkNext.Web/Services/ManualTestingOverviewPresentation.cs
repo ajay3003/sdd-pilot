@@ -30,6 +30,25 @@ public static class ManualTestingOverviewPresentation
     {
         /// <summary>Requirements without an acceptance scenario in the row's documents (null when not available).</summary>
         public int? Requirements { get; init; }
+
+        /// <summary>
+        /// 2026-12-03: a documentation source, not a specification — a document the catalog reads requirements from that is neither a Spec Kit
+        /// feature specification, an OpenSpec document nor a test specification, and that states no scenario (M2LB SkoleService/docs/
+        /// avhengigheter-bestilling.md: DEP-01, DEP-07, DEP-09, ADR-028). Its records are kept and counted; only its place in the table differs.
+        /// </summary>
+        public bool Documentation { get; init; }
+    }
+
+    /// <summary>Whether a catalog document is a documentation source (<see cref="Row.Documentation"/>): structure only, never a guess from its words.</summary>
+    public static bool IsDocumentationSource(string path, int scenarios) => scenarios == 0
+        && !Explorers.ArtifactPacks.IsPackFile(path, WorkspaceArtifactType.Specification) && !ModuleStructure.IsOpenSpecPath(path)
+        && !DocumentedTestReader.IsTestSpecification(path);
+
+    /// <summary>A documentation source's label: its path inside the module («docs/avhengigheter-bestilling.md»), never a bare folder name.</summary>
+    public static string SourceLabel(string path, string? module)
+    {
+        var p = path.Replace('\\', '/');
+        return module is { Length: > 0 } m && p.StartsWith(m + "/", StringComparison.OrdinalIgnoreCase) ? p[(m.Length + 1)..] : p;
     }
 
     public sealed record Slice(IReadOnlyList<OverviewSpecification> Specifications, IReadOnlyList<OverviewCase> Cases, bool ScenariosAvailable)
@@ -140,7 +159,9 @@ public static class ManualTestingOverviewPresentation
     /// («0,5 %» for 6 av 1 218); never «100 %» while something is missing («99,9 %»); otherwise whole percent.</summary>
     public static string Share(int part, int whole)
     {
-        if (whole <= 0 || part <= 0) return "0 %";
+        // 2026-12-03: no share of nothing — a population without scenarios has no coverage («—», «Ikke relevant» where it is explained).
+        if (whole <= 0) return "—";
+        if (part <= 0) return "0 %";
         if (part >= whole) return "100 %";
         var pct = 100.0 * part / whole;
         return pct < 1 ? $"{Math.Max(0.1, Math.Round(pct, 1)).ToString("0.0", Nb)} %"
@@ -234,9 +255,12 @@ public static class ManualTestingOverviewPresentation
     public static IReadOnlyList<DeliveryBar> Priority(Slice s)
     {
         if (!s.ScenariosAvailable) return [];
-        var all = Eligible(s).Select(d => d.Scenario).ToList();
+        var eligible = Eligible(s);
+        var all = eligible.Select(d => d.Scenario).ToList();
+        // 2026-12-03: each group also says how many of its scenarios have a test case (with / without in one place).
+        int Covered(string key) => eligible.Count(d => d.Covered && (key == Unprioritized ? d.Scenario.Priority is null : d.Scenario.Priority == key));
         return PriorityBars(all, (key, n) => Bar(key, PriorityLabel(key), n, key == "P1" ? DeliveryDashboardTone.Change : DeliveryDashboardTone.Neutral,
-            $"{n} av {all.Count} akseptansescenarioer og dokumenterte tester"));
+            $"{n} av {all.Count} akseptansescenarioer og dokumenterte tester · {Covered(key)} av {n} har testtilfelle"));
     }
 
     private static IReadOnlyList<DeliveryBar> PriorityBars(IReadOnlyList<OverviewScenario> scenarios, Func<string, int, DeliveryBar> bar) =>
@@ -330,8 +354,10 @@ public static class ManualTestingOverviewPresentation
                 return [.. s.Specifications.OrderBy(x => x.Title, StringComparer.CurrentCultureIgnoreCase).Select(x =>
                 {
                     var cs = s.Cases.Where(c => SamePath(c.SpecificationPath, x.Path)).ToList();
-                    return new Row(x.Path, x.Title, x.Scenarios.Count(sc => sc.IsAcceptanceScenario), x.Scenarios.Count(sc => sc.IsAcceptanceScenario && IsCovered(x, sc, covered)), cs.Count,
-                        cs.Count(c => c.Review == TestCaseReviewState.Accepted), FollowUp(cs), x.Module, x.Path) { Requirements = x.Scenarios.Count(sc => sc.RequirementOnly) };
+                    var scenarioCount = x.Scenarios.Count(sc => sc.IsAcceptanceScenario);
+                    var documentation = IsDocumentationSource(x.Path, scenarioCount);
+                    return new Row(x.Path, documentation ? SourceLabel(x.Path, x.Module) : x.Title, scenarioCount, x.Scenarios.Count(sc => sc.IsAcceptanceScenario && IsCovered(x, sc, covered)), cs.Count,
+                        cs.Count(c => c.Review == TestCaseReviewState.Accepted), FollowUp(cs), x.Module, x.Path) { Requirements = x.Scenarios.Count(sc => sc.RequirementOnly), Documentation = documentation };
                 })];
             default:
                 var scenarios = s.Specifications.SelectMany(x => x.Scenarios.Select(sc => (Spec: x, Sc: sc))).ToList();

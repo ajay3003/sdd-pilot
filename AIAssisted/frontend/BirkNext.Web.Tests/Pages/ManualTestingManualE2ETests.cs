@@ -88,6 +88,39 @@ public sealed class ManualTestingManualE2ETests : BunitContext
             .Single(f => f.Key == TechnicalTestingDashboard.ManualE2EMissing).Value.Should().Be(2);
     }
 
+    /// <summary>
+    /// 2026-12-03 (M2LB screenshot: «2kildebekreftede», «1E2E-kandidat», «3E2E-testtilfeller», «0klare», «0påvirket av kildeendring», and «100 %»
+    /// beside «0 klare»): every number is separated from its word, preparation and readiness are labelled fractions with their own unit, and the
+    /// wording is singular/plural correct. Expected values from the fixture: three flows, a case for each, none ready, one with a changed source.
+    /// </summary>
+    [Fact]
+    public void The_E2E_card_separates_numbers_from_words_and_says_preparation_and_readiness_as_labelled_fractions()
+    {
+        var plan = Guid.NewGuid();
+        OverviewCase Case(string flow, CaseSourceState source = CaseSourceState.Current) =>
+            new() { PlanId = plan, CaseId = "e2e-" + flow, Title = "Flow " + flow, Module = "Library", ScenarioIdentity = "tss-" + flow, Ready = false, SourceState = source };
+        Setup(new ScenarioDiscoveryResult
+        {
+            DiscoveryId = "d", ProjectKey = "library", Candidates = [Flow("a"), Flow("b"), Flow("c")],
+            Population = new(TestPlanningRules.ManualE2EPopulationRule, 3, 3, 0, 0),
+        });
+        _api.Setup(x => x.OverviewAsync("library", It.IsAny<CancellationToken>()))
+            .ReturnsAsync((new ManualTestingOverview { ProjectKey = "library", Cases = [Case("a"), Case("b"), Case("c", CaseSourceState.Changed)] }, (string?)null));
+        var cut = Open();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=mto-e2e-readiness]"));
+        var card = cut.Find("[data-testid=mto-kpi][data-widget='metric.e2e']");
+        var text = System.Text.RegularExpressions.Regex.Replace(card.TextContent, @"\s+", " ");
+
+        System.Text.RegularExpressions.Regex.Matches(text, @"(?<![\p{L}\d])\d+\p{L}").Select(m => m.Value).Should().BeEmpty("a number is never glued to its word");
+        text.Should().Contain("3 logiske E2E-flyter").And.Contain("3 manuelle E2E-scenarioer:");
+        cut.Find("[data-testid=mto-e2e-prep-value]").TextContent.Should().Be("3 av 3");
+        var meter = cut.Find("[data-testid=mto-e2e-prep] [data-testid=mto-meter]");
+        meter.GetAttribute("aria-label").Should().Be("3 av 3 scenarioer har testtilfelle (100 %)", "the bar's own metric, named");
+        meter.TextContent.Trim().Should().BeEmpty("the labelled fraction stands right above the bar: not said twice");
+        cut.Find("[data-testid=mto-e2e-ready-value]").TextContent.Should().Be("Klare til kjøring: 0 av 3 E2E-testtilfeller");
+        text.Should().Contain("3 E2E-testtilfeller opprettet").And.Contain("1 påvirket av kildeendringer").And.NotContain("100 %");
+    }
+
     [Fact]
     public void A_cut_result_never_produces_manual_E2E_figures()
     {

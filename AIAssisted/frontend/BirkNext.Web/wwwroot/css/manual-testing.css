@@ -1596,7 +1596,15 @@ td .mtp-preview-og { display: block; margin-top: .15rem; }
 .mto-kpi-e2e .mto-e2e-figure.is-big button.mto-e2e-v { color: inherit; text-decoration: none; padding: 0; background: none; border: 0; font: inherit; cursor: pointer; }
 .mto-kpi-e2e .mto-e2e-figure.is-big button.mto-e2e-v:hover, .mto-kpi-e2e .mto-e2e-figure.is-big button.mto-e2e-v:focus-visible { color: var(--msb-accent, #0b5cad); }
 .mto-kpi-e2e .mto-e2e-line { display: block; }
-.mto-kpi-e2e .mto-e2e-line .mto-e2e-figure { display: inline; }
+.mto-kpi-e2e .mto-e2e-line .mto-e2e-figure { display: inline; } /* the label carries its own leading space (2026-12-03) */
+/* 2026-12-03: the E2E card in groups — scenarios, case preparation, readiness — with room between them; labelled fractions wrap on a phone. */
+.mto-kpi-e2e .mto-e2e-group { display: grid; gap: .2rem; padding-top: .45rem; margin-top: .15rem; border-top: 1px solid var(--clr-border, #d0d7de); min-width: 0; }
+.mto-kpi-e2e .mto-e2e-stat { font-size: .85rem; overflow-wrap: anywhere; }
+.mto-kpi-e2e .mto-e2e-stat strong { font-variant-numeric: tabular-nums; }
+.mto-kpi-e2e .mto-e2e-stat .mto-e2e-v { font-size: inherit; padding: 0; }
+.mto-kpi-e2e .mto-e2e-scope-rule { font-size: .78rem; }
+.mto-scope-line { margin: .25rem 0 .5rem; overflow-wrap: anywhere; }
+.mto-group-row .mto-group-why { display: block; font-weight: 400; }
 .mto-kpi-e2e .mto-e2e-line button.mto-e2e-v { font-weight: 700; text-decoration: none; padding: 0; }
 .mto-kpi-e2e .mto-e2e-line button.mto-e2e-v:hover, .mto-kpi-e2e .mto-e2e-line button.mto-e2e-v:focus-visible { text-decoration: underline; }
 
