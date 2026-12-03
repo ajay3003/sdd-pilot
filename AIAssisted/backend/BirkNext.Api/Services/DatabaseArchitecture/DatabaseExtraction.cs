@@ -21,7 +21,29 @@ internal static class Extraction
 {
     internal static string Safe(string value) => IqrSourceArchiveReader.SafeLabel(value);
     internal static string Id(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value))).ToLowerInvariant()[..24];
-    internal static string Project(DatabaseExtractionInput input, string path) => input.Workspace.Files.Where(f => f.Path.EndsWith(".csproj") && path.StartsWith(f.Path[..(f.Path.LastIndexOf('/') + 1)], StringComparison.Ordinal)).OrderByDescending(f => f.Path.Length).Select(f => f.Path).FirstOrDefault() ?? path[..Math.Max(0, path.LastIndexOf('/'))];
+    // The owning project of a path: the deepest .csproj whose folder contains it (else the path's folder). It is asked for every
+    // evidence item and inside per-context/per-entity loops, so the answer is computed once per path and archive: scanning every
+    // archive file on each call made a large archive's database analysis take minutes (M2LB 98c4c23c: 329 s, 2026-12-03).
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IqrSourceArchiveReader.Workspace, ProjectIndex> Projects = new();
+    private sealed class ProjectIndex(IqrSourceArchiveReader.Workspace workspace)
+    {
+        public readonly int FileCount = workspace.Files.Count;
+        private readonly (string Path, string Folder)[] _projects = workspace.Files.Where(f => f.Path.EndsWith(".csproj"))
+            .Select(f => (f.Path, Folder: f.Path[..(f.Path.LastIndexOf('/') + 1)])).OrderByDescending(p => p.Path.Length).ToArray();
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _owners = new(StringComparer.Ordinal);
+        public string Owner(string path) => _owners.GetOrAdd(path, p =>
+        {
+            foreach (var project in _projects) if (p.StartsWith(project.Folder, StringComparison.Ordinal)) return project.Path;
+            return p[..Math.Max(0, p.LastIndexOf('/'))];
+        });
+    }
+    internal static string Project(DatabaseExtractionInput input, string path)
+    {
+        var workspace = input.Workspace;
+        if (!Projects.TryGetValue(workspace, out var index) || index.FileCount != workspace.Files.Count)
+            Projects.AddOrUpdate(workspace, index = new ProjectIndex(workspace)); // a workspace whose file list changed is indexed again
+        return index.Owner(path);
+    }
     internal static DatabaseEvidence Evidence(DatabaseExtractionInput input, string path, SyntaxNode node, string extractor, string type, DatabaseEvidenceState state) =>
         new(input.SourceSnapshotId, input.Workspace.Archive.Sha256, Safe(Project(input, path)), Safe(path), Safe(node.AncestorsAndSelf().OfType<ClassDeclarationSyntax>().FirstOrDefault()?.Identifier.ValueText ?? ""), node.GetLocation().GetLineSpan().StartLinePosition.Line + 1, node.GetLocation().GetLineSpan().EndLinePosition.Line + 1, extractor, type, type + " source assertion; runtime not assessed", state);
     internal static void Add(DatabaseFact fact, DatabaseEvidence evidence)

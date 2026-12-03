@@ -32,9 +32,15 @@ public sealed class TargetGatedFeature(
         if (context.RuntimeProfileConfigured)
             result.Note("A runtime profile is configured, but runtime execution is outside the bounded acceptance run; nothing was executed.");
         if (state is null) result.Warn("no-target-state-unrecognised", "The page did not show a recognised no-target state.");
+        // Since 2026-11-23 a fresh installation's active QA environment has a real target (the product's seed), so a runnable review is
+        // correct when the page names that target. Runnable with no target shown on the page is still a defect. Run is never clicked.
+        var shownTarget = System.Text.RegularExpressions.Regex.Match(body, @"https?://(?!localhost|127\.0\.0\.1)[\w.-]+\.\w{2,}").Value;
         foreach (var run in forbiddenRunSelectors)
             if (await session.CountAsync(run) > 0 && await session.Page.Locator(run).First.IsEnabledAsync())
-                result.Defect("runtime-action-runnable-without-target", $"{run} is enabled although no Target Environment is configured.");
+            {
+                if (shownTarget.Length > 0) result.Observe("runnable for target", shownTarget).Note($"{run} is offered for the active Target Environment ({shownTarget}); acceptance never runs it.");
+                else result.Defect("runtime-action-runnable-without-target", $"{run} is enabled although no Target Environment is configured.");
+            }
         if (System.Text.RegularExpressions.Regex.IsMatch(body, @"\b(Overall|Score)\s*:?\s*\d{1,3}\s*%"))
             result.Warn("score-without-run", "A percentage score is shown although nothing was run for this project.");
 
