@@ -122,6 +122,12 @@ public sealed class AdoExportWizardTests : BunitContext
         _previews.Last().CaseIds.Should().Equal("c2");
         cut.Find("[data-testid=adx-select-none]").Click();
         _previews.Last().CaseIds.Should().ContainSingle().Which.Should().NotBe("c1").And.NotBe("c2");
+        // 2026-12-03 (CLS browser journey): the boxes show what the file will hold — after «Velg ingen» nothing is ticked, and ticking one sends it.
+        cut.FindAll("[data-testid=adx-case-select]").Should().OnlyContain(b => !b.HasAttribute("checked"), "«Velg ingen» leaves nothing ticked");
+        cut.Find("[data-case=c1] [data-testid=adx-case-select]").Change(true);
+        _previews.Last().CaseIds.Should().Equal(["c1"]);
+        cut.Find("[data-case=c1] [data-testid=adx-case-select]").HasAttribute("checked").Should().BeTrue();
+        cut.Find("[data-case=c2] [data-testid=adx-case-select]").HasAttribute("checked").Should().BeFalse("an eligible case outside the explicit selection is not ticked");
     }
 
     [Fact]

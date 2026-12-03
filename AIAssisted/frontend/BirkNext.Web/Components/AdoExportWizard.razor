@@ -328,7 +328,10 @@
         Profile = format is { } f ? _profile with { Format = f } : _profile,
     };
 
-    private bool IsChecked(AdoExportCase c) => c.ExcludedReason is null || (_selected.Count > 0 && _selected.Contains(c.CaseId));
+    /// <summary>What the checkbox shows is exactly what the file will hold (2026-12-03, found by the CLS browser journey: after «Velg ingen» the
+    /// eligible cases still showed as ticked while the request said «none», so nothing was exported and ticking a «ticked» case did nothing):
+    /// «none» → nothing ticked; an explicit selection → exactly it; no choice yet → the default, every eligible case.</summary>
+    private bool IsChecked(AdoExportCase c) => _noneSelected ? false : _selected.Count > 0 ? _selected.Contains(c.CaseId) : c.ExcludedReason is null;
 
     private bool Unsaved => (_profile with { KnownTestCaseIds = _saved.KnownTestCaseIds }) != _saved;
 
