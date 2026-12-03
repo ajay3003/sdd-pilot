@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Text.Json;
+using BirkNext.Api.Services.SourceAnalysis;
 using BirkNext.TestPlanning;
 using Microsoft.EntityFrameworkCore;
 
@@ -22,6 +23,21 @@ public sealed record PermanentTestPlanDefinition
     /// <summary>What still stops every case until the environment, test data and teams are confirmed (the case's «Hindring»).</summary>
     public string? BlockedBy { get; init; }
     public List<PermanentTestCase> Cases { get; init; } = [];
+    /// <summary>
+    /// Folders that together identify the application in any import of it (2026-12-03): every one must be a folder of the import's source projects
+    /// or specification documents, at any depth (an archive may wrap everything in one folder). The import's own application key matching
+    /// <see cref="ApplicationKey"/> is enough on its own; the markers make the plan independent of what the archive file is called.
+    /// </summary>
+    public List<string> SourceMarkers { get; init; } = [];
+
+    /// <summary>Whether an import with this application key and these source paths is this definition's application.</summary>
+    public bool Matches(string? application, IEnumerable<string> paths)
+    {
+        if (string.Equals(application, ApplicationKey, StringComparison.OrdinalIgnoreCase)) return true;
+        if (SourceMarkers.Count == 0) return false;
+        var folders = paths.SelectMany(p => p.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries).SkipLast(1)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return SourceMarkers.All(folders.Contains);
+    }
 
     /// <summary>The cases in plan order: group by group, in each group's stated order.</summary>
     public IEnumerable<(PermanentTestGroup Group, PermanentTestCase Case)> Ordered() =>
@@ -128,42 +144,63 @@ public sealed partial class TestPlanSuggestionService
     public static string PermanentCreationId(string key) => "permanent:" + key;
 
     /// <summary>Creates the permanent plans of the project's application that do not exist yet. Never throws for the reader.</summary>
-    internal async Task EnsurePermanentPlansAsync(string projectKey, CancellationToken ct)
+    /// <summary>
+    /// Creates the permanent plans the project's import matches and that do not exist yet; returns every permanent plan the import matches (to be
+    /// listed with the project's plans, whichever import created them). Never throws for the reader.
+    /// </summary>
+    internal async Task<IReadOnlyList<TestPlanDraft>> EnsurePermanentPlansAsync(string projectKey, CancellationToken ct)
     {
-        if (PermanentTestPlans.All.Count == 0) return;
+        if (PermanentTestPlans.All.Count == 0) return [];
         var key = TestScenarioDiscoveryService.Key(projectKey);
-        string? application;
-        try { application = await ImportedApplicationAsync(key, ct); }
-        catch (Exception e) when (e is not OperationCanceledException) { return; }
-        if (application is null) return;
-        var wanted = PermanentTestPlans.All.Where(d => string.Equals(d.ApplicationKey, application, StringComparison.Ordinal)).ToList();
-        if (wanted.Count == 0) return;
+        (string? Application, IReadOnlyCollection<string> Paths) facts;
+        try { facts = await ImportFactsAsync(key, ct); }
+        catch (Exception e) when (e is not OperationCanceledException) { return []; }
+        var wanted = PermanentTestPlans.All.Where(d => d.Matches(facts.Application, facts.Paths)).ToList();
+        if (wanted.Count == 0) return [];
+        var plans = new List<TestPlanDraft>();
         await PermanentGate.WaitAsync(ct);
         try
         {
             foreach (var definition in wanted)
             {
-                try { await EnsurePermanentPlanAsync(definition, key, application, ct); }
+                try { plans.Add(await EnsurePermanentPlanAsync(definition, key, facts.Application ?? definition.ApplicationKey, ct)); }
                 catch (Exception e) when (e is TestPlanException or DbUpdateException or InvalidOperationException) { PermanentPlanErrors[definition.Key] = e.Message; }
             }
         }
         finally { PermanentGate.Release(); }
+        return plans;
+    }
+
+    /// <summary>What an import says about its application: the application it recorded, and the paths of its source projects and specification
+    /// documents (what <see cref="PermanentTestPlanDefinition.Matches"/> recognises the application by, whatever the archive was called).</summary>
+    private async Task<(string? Application, IReadOnlyCollection<string> Paths)> ImportFactsAsync(string projectKey, CancellationToken ct)
+    {
+        if (specificationCatalogs is null || await specificationCatalogs.CurrentAsync(projectKey, ct) is not { } catalog) return (null, []);
+        var paths = catalog.Documents.Select(d => d.Path).ToList();
+        string? application = null;
+        if (catalog.SnapshotId is { } snapshotId && (await baselines.SnapshotsAsync(ct)).FirstOrDefault(s => s.Id == snapshotId) is { } snapshot)
+        {
+            application = SourceBaselineService.KeyOf(snapshot);
+            paths.AddRange(snapshot.Projects.Select(p => p.Path));
+        }
+        return (application, paths);
     }
 
     /// <summary>The last reason a permanent plan could not be created (for diagnostics; empty when every plan exists).</summary>
     public static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> PermanentPlanErrors = new(StringComparer.Ordinal);
 
     /// <summary>The application's permanent plan of <paramref name="definitionKey"/>, in any import of it and any lifecycle (null = none).</summary>
-    public async Task<TestPlanDraft?> PermanentPlanAsync(string definitionKey, string application, CancellationToken ct)
+    public async Task<TestPlanDraft?> PermanentPlanAsync(string definitionKey, CancellationToken ct)
     {
         var marker = $"\"{definitionKey}\"";
         var rows = await db.TestPlanDrafts.IgnoreQueryFilters().AsNoTracking().Where(r => r.ContentJson.Contains(marker)).ToListAsync(ct);
-        return rows.Select(Read).Where(p => p.PermanentKey == definitionKey && p.ApplicationKey == application).OrderBy(p => p.CreatedAt).FirstOrDefault();
+        // One plan per definition in the installation: every import of the application shows the same plan (never a second one).
+        return rows.Select(Read).Where(p => p.PermanentKey == definitionKey).OrderBy(p => p.CreatedAt).FirstOrDefault();
     }
 
     internal async Task<TestPlanDraft> EnsurePermanentPlanAsync(PermanentTestPlanDefinition d, string projectKey, string application, CancellationToken ct)
     {
-        var plan = await PermanentPlanAsync(d.Key, application, ct);
+        var plan = await PermanentPlanAsync(d.Key, ct);
         if (plan is null)
         {
             // 1. «Ny testplan → Helt tom testplan»: the same create call (idempotent per creation id).

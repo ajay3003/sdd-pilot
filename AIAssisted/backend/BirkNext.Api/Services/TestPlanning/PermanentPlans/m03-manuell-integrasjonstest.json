@@ -2,6 +2,7 @@
   "key": "m03-manuell-integrasjonstest",
   "applicationKey": "m2lb",
   "applicationName": "M2LB",
+  "sourceMarkers": ["SkoleService", "AutorisasjonService", "MeldingsutvekslerReceiver", "PersonService", "HendelseService", "TjenesteService"],
   "planName": "M03 – Manuell integrasjonstest",
   "deliveryLabel": "Altinn → MU → MM → SkoleService → Skolenærvær",
   "description": [

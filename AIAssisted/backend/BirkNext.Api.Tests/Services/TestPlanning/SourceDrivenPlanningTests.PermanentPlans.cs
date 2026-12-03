@@ -31,7 +31,7 @@ public sealed partial class SourceDrivenPlanningTests
     }
 
     /// <summary>An import of an application with the given repository identity (as Project Import records it).</summary>
-    private async Task<string> ImportApplicationAsync(string importId, string repositoryKey, string archive)
+    private async Task<string> ImportApplicationAsync(string importId, string repositoryKey, string archive, IReadOnlyList<string>? projectPaths = null)
     {
         var id = Guid.NewGuid();
         await using var db = Context();
@@ -42,6 +42,7 @@ public sealed partial class SourceDrivenPlanningTests
             {
                 Id = id, Archive = new SourceArchive(archive, Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N"), 10, archive), AnalyzedAt = DateTimeOffset.UtcNow,
                 Repository = new SourceRepositoryIdentity(repositoryKey, repositoryKey.ToUpperInvariant(), "Archive file name"),
+                Projects = [.. (projectPaths ?? []).Select(path => new SourceProject(path.Split('/')[^1], path, false, "Api", SourceConfidence.Confirmed))],
             }, new JsonSerializerOptions(JsonSerializerDefaults.Web)),
         });
         await db.SaveChangesAsync();
@@ -245,6 +246,34 @@ public sealed partial class SourceDrivenPlanningTests
         plan.Suites.Select(s => s.Name).Should().Equal("1. Gruppe", "2. Ny gruppe");
         var again = await x.Plans.EnsurePermanentPlanAsync(v2, project, "topup-app", default);
         again.Revision.Should().Be(plan.Revision, "nothing left to add: the plan is not written again");
+    }
+
+    /// <summary>The M2LB services as source project paths, optionally wrapped in one archive folder.</summary>
+    private static List<string> M2lbProjects(string root = "") =>
+        [.. new[] { "SkoleService", "AutorisasjonService", "MeldingsutvekslerReceiver", "PersonService", "HendelseService", "TjenesteService" }
+            .Select(service => $"{root}{service}/src/M2LB.{service}.Api")];
+
+    [Fact]
+    public async Task M2LB_is_recognised_by_its_content_whatever_the_archive_is_called_and_keeps_one_plan_per_definition()
+    {
+        // First import under an unrelated name: the plans are created from the content (no «m2lb» anywhere in the name).
+        var renamed = await ImportApplicationAsync("import-kildekode", "kildekode", "Kildekode.zip", M2lbProjects());
+        await using var db = Context();
+        var x = Services(db);
+        var first = await x.Plans.ProjectWorkspaceAsync(renamed, null, true, default);
+        first.Drafts.Where(d => d.Permanent).Select(d => d.PlanName).Should().BeEquivalentTo(["M03 – Manuell integrasjonstest", "M2LB – Admin – Manuell funksjons- og tilgangstest"]);
+
+        // A later import named «M2LB.zip», and one wrapped in a folder under yet another name: the SAME plans are listed, none is created again.
+        var named = await ImportApplicationAsync("import-m2lb-named", M2lb, "M2LB.zip");
+        var wrapped = await ImportApplicationAsync("import-wrapped", "m2lb-main-2026", "m2lb-main-2026.zip", M2lbProjects("m2lb-main/"));
+        var ids = first.Drafts.Where(d => d.Permanent).Select(d => d.Id).ToList();
+        foreach (var project in new[] { named, wrapped })
+            (await x.Plans.ProjectWorkspaceAsync(project, null, true, default)).Drafts.Where(d => d.Permanent).Select(d => d.Id).Should().BeEquivalentTo(ids);
+        (await db.TestPlanDrafts.IgnoreQueryFilters().CountAsync(r => r.ContentJson.Contains("permanentKey"))).Should().Be(2, "one plan per definition");
+
+        // Content that lacks one of the services is not M2LB.
+        var partial = await ImportApplicationAsync("import-partial", "annet", "Annet.zip", M2lbProjects().Skip(1).ToList());
+        (await x.Plans.ProjectWorkspaceAsync(partial, null, true, default)).Drafts.Should().NotContain(d => d.Permanent);
     }
 
     [Fact]

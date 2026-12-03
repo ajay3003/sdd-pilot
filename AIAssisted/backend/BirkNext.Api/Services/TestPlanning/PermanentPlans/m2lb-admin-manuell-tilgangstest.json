@@ -2,6 +2,7 @@
   "key": "m2lb-admin-manuell-tilgangstest",
   "applicationKey": "m2lb",
   "applicationName": "M2LB",
+  "sourceMarkers": ["SkoleService", "AutorisasjonService", "MeldingsutvekslerReceiver", "PersonService", "HendelseService", "TjenesteService"],
   "planName": "M2LB – Admin – Manuell funksjons- og tilgangstest",
   "deliveryLabel": "Admin (Frontend) · AutorisasjonService",
   "description": [

@@ -618,7 +618,7 @@ public sealed partial class TestPlanSuggestionService(AppDbContext db, SystemGui
     {
         var key = TestScenarioDiscoveryService.Key(projectKey);
         // 2026-12-03: the application's permanent plans (M03 for M2LB) exist before its plans are listed — after a fresh database or a first import.
-        await EnsurePermanentPlansAsync(key, ct);
+        var permanent = await EnsurePermanentPlansAsync(key, ct);
         var owner = ProjectOwner(key);
         var rows = (await db.TestPlanDrafts.AsNoTracking().Where(d => d.GuideKey == owner).OrderByDescending(d => d.UpdatedAt).ToListAsync(ct))
             .Select(r => (Plan: Read(r), Row: r)).Where(x => x.Plan.ProjectKey == key).ToList();
@@ -635,6 +635,14 @@ public sealed partial class TestPlanSuggestionService(AppDbContext db, SystemGui
             drafts = [.. drafts, .. others.Where(x => IsActive(x.Row)).Select(x => x.Plan)];
             drafts = [.. drafts.OrderByDescending(d => d.UpdatedAt)];
         }
+        // 2026-12-03: a permanent plan the import matches is listed here even when another import of the application (another archive name,
+        // another recorded application) created it — one plan, every matching import.
+        foreach (var p in permanent.Where(p => rows.All(x => x.Plan.Id != p.Id)))
+            if (await db.TestPlanDrafts.AsNoTracking().FirstOrDefaultAsync(r => r.Id == p.Id, ct) is { } permanentRow)
+            {
+                rows.Add((Read(permanentRow), permanentRow));
+                if (IsActive(permanentRow)) drafts = [.. drafts.Append(Read(permanentRow)).OrderByDescending(d => d.UpdatedAt)];
+            }
         var status = new Dictionary<Guid, PlanSourceStatus>();
         foreach (var d in drafts.Take(20)) status[d.Id] = await StatusAsync(d, ct);
         var currentBasis = (application is null ? null : discoveries?.CurrentForApplication(application))?.Basis ?? current?.Basis;
