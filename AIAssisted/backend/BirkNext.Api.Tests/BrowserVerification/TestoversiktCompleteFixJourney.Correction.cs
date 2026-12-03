@@ -80,6 +80,28 @@ public sealed partial class TestoversiktCompleteFixJourney
             evidence["1-glued"] = glued;
             Check(glued.Count == 0, $"Numbers glued to words on Testoversikt: {string.Join(", ", glued)}.");
 
+            // §18: a table count opens exactly its records in Finn og forstå (the documentation source's requirements, the specification's scenarios);
+            // Back returns to Testoversikt with the same selection.
+            var rows = await s.RowsAsync();
+            evidence["1-rows"] = rows.ToDictionary(r => r.Key, r => $"{r.Value.Scenarios}/{r.Value.Requirements}");
+            foreach (var (row, cell) in new[] { ("[data-testid=mto-row][data-documentation=true]", "mto-row-requirements"), ("[data-testid=mto-row][data-documentation=false]", "mto-row-scenarios") })
+            {
+                await s.RowsAsync();
+                var target = page.Locator(row).First;
+                if (await target.CountAsync() == 0) { Check(false, $"No row {row}."); continue; }
+                var shown = int.Parse((await target.GetByTestId(cell).InnerTextAsync()).Trim());
+                await target.GetByTestId(cell).GetByTestId("mto-row-count-open").ClickAsync();
+                var found = await s.ReadDiscoverIdsAsync();
+                evidence[$"1-drill-{cell}-{shown}"] = new { found.Found, found.Wanted, found.Missing, ids = found.Ids.Count };
+                Check(found.Wanted == shown && found.Found == shown && !found.Missing && found.Ids.Count == shown,
+                    $"The table count {shown} ({cell}) opened {found.Found} of {found.Wanted} in Finn og forstå ({found.Ids.Count} rows, missing {found.Missing}).");
+                await page.GoBackAsync(new() { WaitUntil = WaitUntilState.Commit });
+                await page.WaitForURLAsync(u => u.EndsWith("/manual-testing", StringComparison.Ordinal) || u.Contains("/manual-testing?", StringComparison.Ordinal), new() { Timeout = 60000 });
+                await s.WaitForFiguresAsync();
+                var back = await Text("mto-scope-line");
+                Check(back.Contains("SkoleService", StringComparison.Ordinal), $"Back from Finn og forstå lost the selection: «{back}».");
+            }
+
             // 2. A manual E2E plan for the whole project (the screenshot's later state: cases exist, none ready).
             var manual = await CreateE2EPlanAsync(s, key, "Manual");
             evidence["2-manual-e2e-plan"] = new { manual.Id, scenarios = manual.Identities.Count };

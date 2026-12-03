@@ -271,6 +271,32 @@ public sealed partial class ManualTestingWorkspaceTests
         cut.Find("[data-testid=mto-scope-line]").TextContent.Should().Contain("Tallene gjelder valgt utvalg: Alle moduler").And.Contain("hele prosjektet");
     }
 
+    /// <summary>
+    /// 2026-12-03 (§17/§18): a table count opens exactly the records it counts — the row's acceptance scenarios, its requirements without a scenario,
+    /// and a documentation source's four records — and the table toggle says what it shows. Expected identities are built from the fixture.
+    /// </summary>
+    [Fact]
+    public void TF17_a_table_count_opens_exactly_its_records_and_the_toggle_says_what_it_shows()
+    {
+        var acceptance = SkoleStories.SelectMany(s => Enumerable.Range(1, s.Scenarios).Select(n => $"ac-{s.Story}-{n}")).ToList();
+        var cut = OpenWith(SkoleShape());
+        cut.Find("[data-testid=mto-table-toggle]").TextContent.Trim().Should().Be("Vis tabellen (1 rad)");
+
+        cut.Find("[data-testid=mto-row][data-key=SkoleService] [data-testid=mto-row-requirements] [data-testid=mto-row-count-open]").Click();
+        cut.WaitForAssertion(() => Services.GetRequiredService<NavigationManager>().Uri.Should().EndWith("manual-testing/discover"));
+        HandedOver().Identities.Should().BeEquivalentTo([.. Enumerable.Range(1, 62).Select(n => $"req-{n}"), .. Enumerable.Range(1, 4).Select(n => $"doc-{n}")]);
+
+        var module = O.Of(SkoleShape(), new O.Scope(O.Level.Module, "SkoleService", null));
+        O.DrillDown(module, O.Level.Module, "row.scenarios", SkoleSpec)!.Scenarios.Select(d => d.Scenario.Identity).Should().BeEquivalentTo(acceptance);
+        O.DrillDown(module, O.Level.Module, "row.requirements", SkoleSpec)!.Scenarios.Select(d => d.Scenario.Identity).Should().BeEquivalentTo(Enumerable.Range(1, 62).Select(n => $"req-{n}"));
+        var docs = O.DrillDown(module, O.Level.Module, "row.requirements", SkoleDocs)!;
+        docs.Scenarios.Select(d => d.Scenario.Identity).Should().BeEquivalentTo(Enumerable.Range(1, 4).Select(n => $"doc-{n}"), "the documentation source's records stay reachable");
+        docs.Title.Should().Be("docs/requirements.md: krav uten scenario");
+        O.DrillDown(module, O.Level.Module, "row.scenarios", SkoleDocs)!.Scenarios.Should().BeEmpty();
+        var project = O.Of(SkoleShape(), O.Scope.Project);
+        O.DrillDown(project, O.Level.Project, "row.scenarios", "SkoleService")!.Scenarios.Count.Should().Be(O.Rows(project, O.Level.Project).Single().Scenarios, "the list has as many records as the cell");
+    }
+
     [Fact]
     public void TF12_a_large_population_keeps_full_counts_beyond_2000_and_collapses_the_table()
     {

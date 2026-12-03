@@ -322,9 +322,16 @@
                         <section class="mto-card mto-table-card" data-testid="mto-widget" data-widget="display.moduleOverview">
                             @* 2026-12-03: «per kilde» when the rows include documentation sources (a document that is not a specification). *@
                             <h3 class="mto-card-h" data-testid="mto-table-title">@(_level switch { O.Level.Project => "Oversikt per modul", O.Level.Module => rows.Any(x => x.Documentation) ? "Testgrunnlag per kilde" : "Oversikt per spesifikasjon", _ => "Oversikt per brukerhistorie" })</h3>
+                            @* 2026-12-02: a compact summary first; the rows are collapsed when there are many (critical gaps stay in «Viktig å følge opp»). *@
+                            <p class="msb-small mto-table-summary" data-testid="mto-table-summary">@rows.Count rad@(rows.Count == 1 ? "" : "er") ·
+                                @(rows.Sum(x => x.Scenarios ?? 0).ToString("N0", Nb)) scenarioer · @(rows.Sum(x => x.Requirements ?? 0).ToString("N0", Nb)) krav uten scenario ·
+                                @(rows.Sum(x => x.Covered ?? 0).ToString("N0", Nb)) scenarioer med testtilfelle</p>
+                            <details class="mto-table-details" open="@(rows.Count <= 12)" data-testid="mto-table-details">
+                            @* 2026-12-03 (§17): the toggle says what it shows; the sort by case figures (not columns) sits with the table it sorts. *@
+                            <summary data-testid="mto-table-toggle">Vis tabellen (@rows.Count rad@(rows.Count == 1 ? "" : "er"))</summary>
                             <details class="mto-sort-secondary">
-                                <summary>Sorter etter flere måltall</summary>
-                                <div class="mto-sort-secondary-options" aria-label="Sortering etter flere måltall">
+                                <summary>Sorter etter testtilfeller</summary>
+                                <div class="mto-sort-secondary-options" aria-label="Sortering etter testtilfeller">
                                     @foreach (var (col, label) in new[] { ("covered", "Med testtilfeller"), ("cases", "Testtilfeller"), ("approved", "Godkjent") })
                                     {
                                         var c = col;
@@ -332,16 +339,10 @@
                                     }
                                 </div>
                             </details>
-                            @* 2026-12-02: a compact summary first; the rows are collapsed when there are many (critical gaps stay in «Viktig å følge opp»). *@
-                            <p class="msb-small mto-table-summary" data-testid="mto-table-summary">@rows.Count rad@(rows.Count == 1 ? "" : "er") ·
-                                @(rows.Sum(x => x.Scenarios ?? 0).ToString("N0", Nb)) scenarioer · @(rows.Sum(x => x.Requirements ?? 0).ToString("N0", Nb)) krav uten scenario ·
-                                @(rows.Sum(x => x.Covered ?? 0).ToString("N0", Nb)) scenarioer med testtilfelle</p>
-                            <details class="mto-table-details" open="@(rows.Count <= 12)" data-testid="mto-table-details">
-                            <summary>Vis flere detaljer</summary>
                             <div class="mto-table-scroll" tabindex="0" role="region" aria-label="Tabell med tall per rad">
                             <table class="mto-table">
                                 <thead><tr>
-                                    @foreach (var (col, head) in new[] { ("name", _level switch { O.Level.Project => "Modul", O.Level.Module => "Spesifikasjon", _ => "Brukerhistorie" }), ("scenarios", "Scenarioer"), ("requirements", "Krav uten scenario"), ("share", "Med testtilfelle"), ("followup", "Testtilfeller til oppfølging") })
+                                    @foreach (var (col, head) in new[] { ("name", _level switch { O.Level.Project => "Modul", O.Level.Module => rows.Any(x => x.Documentation) ? "Kilde" : "Spesifikasjon", _ => "Brukerhistorie" }), ("scenarios", "Scenarioer"), ("requirements", "Krav uten scenario"), ("share", "Med testtilfelle"), ("followup", "Testtilfeller til oppfølging") })
                                     {
                                         var c = col;
                                         <th scope="col" aria-sort="@(_sortCol == c ? (_sortDesc ? "descending" : "ascending") : "none")">
@@ -386,8 +387,9 @@
                                                     </dl>
                                                 </details>
                                             </td>
-                                            <td class="mto-num" data-testid="mto-row-scenarios">@(row.Scenarios?.ToString() ?? "—")</td>
-                                            <td class="mto-num" data-testid="mto-row-requirements" title="Krav som ikke har noe akseptansescenario ennå. De er med i sporbarheten, men telles ikke som scenarioer.">@(row.Requirements?.ToString() ?? "—")</td>
+                                            @* 2026-12-03 (§18): a count opens exactly the records it counts in Finn og forstå (same row definition as the cell). *@
+                                            <td class="mto-num" data-testid="mto-row-scenarios">@RowCount(slice, "row.scenarios", r, r.Scenarios, "scenarioer")</td>
+                                            <td class="mto-num" data-testid="mto-row-requirements" title="Krav som ikke har noe akseptansescenario ennå. De er med i sporbarheten, men telles ikke som scenarioer.">@RowCount(slice, "row.requirements", r, r.Requirements, "krav uten scenario")</td>
                                             @* 2026-12-03: an explicit fraction; a row without scenarios has no coverage («Ikke relevant», never «0 %»). *@
                                             <td class="mto-num" data-testid="mto-row-share" data-applicable="@(row.Scenarios is > 0 ? "true" : "false")"
                                                 title="@(row.Scenarios is > 0 and var rs && row.Covered is { } rc ? $"{rc} av {rs} scenarioer har manuelle testtilfeller ({O.Share(rc, rs)})" : row.Scenarios == 0 ? "Ikke relevant: raden har ingen scenarioer." : null)">@(row.Scenarios is > 0 and var ts && row.Covered is { } tc ? $"{tc} av {ts}" : row.Scenarios == 0 ? "Ikke relevant" : "—")</td>
@@ -1482,6 +1484,17 @@
             else { <span class="mto-basis-zero">0</span> }
             <span>@(" " + (value == 1 ? one : many))</span>
         </li>
+    };
+
+    /// <summary>A table count: a button opening exactly its records in Finn og forstå; a 0 or an unknown count is plain text.</summary>
+    private RenderFragment RowCount(O.Slice slice, string chart, O.Row row, int? value, string what) => __builder =>
+    {
+        if (value is > 0)
+        {
+            <button type="button" class="msb-link mto-row-count-open" disabled="@(_drillBusy || _draft is not null)" @onclick="@(() => OpenInDiscoverAsync(slice, chart, row.Key))"
+                    aria-label="@($"{value} {what} i {row.Label}. Åpne i Finn og forstå")" data-testid="mto-row-count-open" data-chart="@chart">@value.Value</button>
+        }
+        else { @(value?.ToString() ?? "—") }
     };
 
     private RenderFragment E2EFigure(TechnicalTestingDashboard.Figure? f, string one, string many, bool big = false) => __builder =>

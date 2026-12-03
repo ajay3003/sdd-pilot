@@ -372,7 +372,7 @@ public sealed partial class TestOverviewBrowserSession(IsolatedBrowserHost host,
     {
         // 2026-12-02: the table is collapsed behind its summary when it has many rows; open it (hidden rows have no inner text).
         var details = page.GetByTestId("mto-table-details");
-        if (await details.CountAsync() > 0 && await details.First.GetAttributeAsync("open") is null) await details.First.Locator("summary").ClickAsync();
+        if (await details.CountAsync() > 0 && await details.First.GetAttributeAsync("open") is null) await details.First.Locator("summary").First.ClickAsync();
         var rows = page.GetByTestId("mto-row");
         var result = new Dictionary<string, (int?, int?, string)>(StringComparer.Ordinal);
         for (var i = 0; i < await rows.CountAsync(); i++)

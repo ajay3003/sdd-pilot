@@ -474,6 +474,22 @@ public static class ManualTestingOverviewPresentation
     private static IEnumerable<DrillScenario> AllScenarios(Slice s, HashSet<string> covered) =>
         s.Specifications.SelectMany(x => x.Scenarios.Select(sc => new DrillScenario(x, sc, IsCovered(x, sc, covered))));
 
+    /// <summary>Whether a scenario belongs to the table row <paramref name="key"/> (the same keys as <see cref="Rows"/>).</summary>
+    private static bool InRow(DrillScenario d, Level level, string key) => level switch
+    {
+        Level.Project => d.Specification.Module == key,
+        Level.Module => d.Specification.Path == key,
+        _ => $"{d.Specification.Path}|{d.Scenario.StoryKey ?? ""}" == key,
+    };
+
+    private static string RowTitle(Slice s, Level level, string key, string what) => level switch
+    {
+        Level.Project => $"{key}: {what}",
+        Level.Module => s.Specifications.FirstOrDefault(x => x.Path == key) is { } spec
+            ? $"{(IsDocumentationSource(spec.Path, spec.Scenarios.Count(sc => sc.IsAcceptanceScenario)) ? SourceLabel(spec.Path, spec.Module) : spec.Title)}: {what}" : $"{key}: {what}",
+        _ => $"Brukerhistorie: {what}",
+    };
+
     /// <summary>The records behind <paramref name="key"/> of <paramref name="chart"/> in the scope; null when the chart or bar is unknown.</summary>
     public static Drill? DrillDown(Slice s, Level level, string chart, string key)
     {
@@ -500,7 +516,11 @@ public static class ManualTestingOverviewPresentation
             ("chart.priority", _) => EligibleDrill($"Scenarioer {PriorityTitle(key)}", d => HasPriority(d.Scenario, key)),
             ("chart.coverageGaps", _) => EligibleDrill(key == Unprioritized ? "Scenarioer uten oppgitt prioritet og uten testtilfeller" : $"{key} uten testtilfeller", d => HasPriority(d.Scenario, key) && !d.Covered),
             // «Testgrunnlag» (2026-12-02): every unit of the card opens exactly the suggestions it counts.
-            ("basis", "all") => Scenarios("Alle scenarioforslag i utvalget", _ => true),
+            // 2026-12-03 (§18): a table row's counts open exactly the records the cell counts — the row's acceptance scenarios, or its requirements
+            // without a scenario (a documentation source's records included) — with the same row definition as Rows (module / document / story).
+            ("row.scenarios", _) => Scenarios(RowTitle(s, level, key, "scenarioer"), d => InRow(d, level, key) && (level == Level.Specification || d.Scenario.IsAcceptanceScenario)),
+            ("row.requirements", _) when level != Level.Specification => Scenarios(RowTitle(s, level, key, "krav uten scenario"), d => InRow(d, level, key) && d.Scenario.RequirementOnly),
+            ("basis", "all") =>Scenarios("Alle scenarioforslag i utvalget", _ => true),
             ("basis", "acceptance") => Scenarios("Akseptansescenarioer", d => !d.Scenario.RequirementOnly && !d.Scenario.Standalone),
             ("basis", "documented") => Scenarios("Dokumenterte tester", d => !d.Scenario.RequirementOnly && d.Scenario.Standalone),
             ("basis", "requirements") => Scenarios("Krav uten akseptansescenario", d => d.Scenario.RequirementOnly),
