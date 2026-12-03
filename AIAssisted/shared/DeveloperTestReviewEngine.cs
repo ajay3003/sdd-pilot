@@ -66,7 +66,7 @@ public static class DeveloperTestReviewEngine
         return new DevReviewModel
         {
             SnapshotId = inventory.SnapshotId, SnapshotFingerprint = inventory.SnapshotFingerprint, RuleVersion = RuleVersion, Declarations = tests.Count,
-            Analyzed = tests.Count(t => t.Verification is { Complete: true }), EvidenceMissing = evidenceMissing, Modules = modules, Groups = groups,
+            Analyzed = tests.Count(t => t.Verification is not null), EvidenceMissing = evidenceMissing, Modules = modules, Groups = groups,
             RuleHits = new Dictionary<string, int>(ruleHits, StringComparer.Ordinal), UnsupportedLibraries = UnsupportedLibraries(inventory), Limitations = limitations,
         };
     }
@@ -77,7 +77,7 @@ public static class DeveloperTestReviewEngine
         var links = t.References.Where(r => r.Kind == TestReferenceKind.Requirement).GroupBy(r => r.Id, StringComparer.OrdinalIgnoreCase)
             .Select(r => Resolve(r.OrderBy(x => x.Confidence).First(), module, requirements)).OrderBy(l => l.RequirementId, StringComparer.Ordinal).ToList();
         return new DevReviewTest(t.TestDefinitionId, t.MethodName, t.ClassName, t.FilePath, t.Line, t.Kind.ToString(), t.InlineDataRows, t.HasDynamicData,
-            v?.Checks ?? [], v?.Doubles ?? [], v?.DeclaredEndToEnd, links, v is { Complete: true }, t.SourceFingerprint);
+            v?.Checks ?? [], v?.Doubles ?? [], v?.DeclaredEndToEnd, links, v is not null, t.SourceFingerprint);
     }
 
     /// <summary>A requirement id is resolved only within the test's own module: one specification there = confirmed; several = ambiguous (all
@@ -207,7 +207,8 @@ public static class DeveloperTestReviewEngine
         // Most important question first (the review shows at most two; the rest stay one click away). Notes after questions.
         string[] order = ["DEV-015", "DEV-008", "DEV-014", "DEV-005", "DEV-004", "DEV-013", "DEV-006"];
         questions = [.. questions.OrderBy(q => q.IsQuestion ? 0 : 1).ThenBy(q => Array.IndexOf(order, q.Rule) is var i and >= 0 ? i : order.Length).ThenBy(q => q.Rule, StringComparer.Ordinal)];
-        var (facts, unknowns) = Explain(shortName, project, tests, analyzed, doubles, replaced, simulated, boundary, confirmed, unknown.Count, classScoped);
+        var (facts, unknowns) = Explain(shortName, project, tests, analyzed, doubles, replaced, simulated, boundary, confirmed, unknown.Count, classScoped,
+            source.Count(s => s.Verification is { Complete: false }));
         var kinds = Categories(tests, source);
         var fingerprint = Hash(string.Join("\n", tests.Select(t => $"{t.TestDefinitionId}:{t.SourceFingerprint}").Order(StringComparer.Ordinal))
             + $"\nrules:{RuleVersion}:{DeveloperTestEvidenceRules.Version}\n" + string.Join(",", tests.SelectMany(t => t.Requirements.Select(r => $"{r.RequirementId}:{r.State}")).Order(StringComparer.Ordinal)));
@@ -228,7 +229,7 @@ public static class DeveloperTestReviewEngine
     /// </summary>
     private static (List<string> Facts, List<string> Unknowns) Explain(string shortName, string project, List<DevReviewTest> tests, List<DevReviewTest> analyzed,
         List<(DevReviewTest t, DevRecognizedDouble d)> doubles, List<(DevReviewTest t, DevRecognizedDouble d)> replaced, List<(DevReviewTest t, DevRecognizedDouble d)> simulated,
-        List<(DevReviewTest t, DevRecognizedCheck c)> boundary, List<(DevReviewTest t, DevRequirementLink r)> confirmed, int withoutRecognisedCheck, bool classScoped)
+        List<(DevReviewTest t, DevRecognizedCheck c)> boundary, List<(DevReviewTest t, DevRequirementLink r)> confirmed, int withoutRecognisedCheck, bool classScoped, int partialSyntax)
     {
         var facts = new List<string>();
         var theories = tests.Count(t => t.InlineDataRows > 0 || t.DynamicData);
@@ -237,7 +238,7 @@ public static class DeveloperTestReviewEngine
             .GroupBy(x => x.k).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).Select(g => $"{Label(g.Key)} ({g.Count()} test{(g.Count() == 1 ? "" : "er")})").ToList();
         if (perKind.Count > 0) facts.Add($"Gjenkjente kontroller: {string.Join(", ", perKind)}.");
         if (doubles.Any(x => x.d.Kind == DevDoubleKind.ComponentHost)) facts.Add("Skjermbildet testes som komponent i bUnit, ikke i en kjørende applikasjon.");
-        if (doubles.FirstOrDefault(x => x.d.Kind == DevDoubleKind.TestHost) is { d: var host }) facts.Add($"Tjenesten startes i testen ({host.Target ?? "WebApplicationFactory"}), med testens egen konfigurasjon.");
+        if (doubles.FirstOrDefault(x => x.d.Kind == DevDoubleKind.TestHost) is { d: { } host }) facts.Add($"Tjenesten startes i testen ({host.Target ?? "WebApplicationFactory"}), med testens egen konfigurasjon.");
         if (replaced.Count > 0) facts.Add($"Simulerte avhengigheter: {Names(replaced.Select(x => x.d.Target ?? x.d.Library))}.");
         if (simulated.Count > 0) facts.Add($"Kjører mot {Names(simulated.Select(x => x.d.Target ?? x.d.Library))} i stedet for de virkelige tjenestene.");
         if (boundary.Count > 0) facts.Add($"Testene bruker direkte: {Names(boundary.Select(x => Label(x.c.Kind)))}.");
@@ -249,7 +250,8 @@ public static class DeveloperTestReviewEngine
         if (classScoped && (replaced.Count > 0 || simulated.Count > 0)) unknowns.Add("Om hver enkelt test bruker de simulerte tjenestene, er ikke bekreftet (de er satt opp i klassen).");
         if (confirmed.Count == 0) unknowns.Add("Hvilket krav testene gjelder, er ikke bekreftet.");
         if (tests.Any(t => t.DeclaredEndToEnd is not null)) unknowns.Add("En ende-til-ende-merkelapp er ikke bevis på at hele flyten kjøres.");
-        if (tests.Count > analyzed.Count) unknowns.Add($"{tests.Count - analyzed.Count} test{(tests.Count - analyzed.Count == 1 ? "" : "er")} kunne ikke analyseres fullstendig.");
+        if (tests.Count > analyzed.Count) unknowns.Add($"{tests.Count - analyzed.Count} test{(tests.Count - analyzed.Count == 1 ? "" : "er")} ble lest før utviklertestgjennomgangen fantes (analyser kilden på nytt).");
+        if (partialSyntax > 0) unknowns.Add($"{partialSyntax} test{(partialSyntax == 1 ? "" : "er")} ligger i filer BirkNext ikke kunne lese helt (nyere C#-syntaks): noen kontroller kan mangle.");
         return (facts, unknowns);
     }
 
@@ -311,6 +313,7 @@ public static class DeveloperTestReviewEngine
         [.. inventory.Projects.SelectMany(p => p.Packages)
             .Where(p => DeveloperTestEvidenceRules.LookAlikes.Any(l => p.Contains(l, StringComparison.OrdinalIgnoreCase)))
             .Where(p => !DeveloperTestEvidenceRules.Libraries.Any(l => p.StartsWith(l.Package, StringComparison.OrdinalIgnoreCase)))
+            .Where(p => !DeveloperTestEvidenceRules.NotLookAlikes.Any(n => p.StartsWith(n, StringComparison.OrdinalIgnoreCase)))
             .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)];
 
     public static string Label(DevCheckKind kind) => kind switch

@@ -121,7 +121,7 @@
             <p class="msb-small" data-testid="dtr-preview-count">Gjennomgangen får <strong>@chosen.Count</strong> grupper:
                 @chosen.Count(g => g.Priority == DevReviewPriority.High) høy, @chosen.Count(g => g.Priority == DevReviewPriority.Medium) middels prioritet,
                 @chosen.Sum(g => g.Questions.Count(q => q.IsQuestion)) spørsmål til vurdering.</p>
-            <label class="mtp-field"><span>Navn (valgfritt)</span><input class="msb-input" @bind="_name" maxlength="300" data-testid="dtr-name" /></label>
+            <label class="mtp-field"><span>Navn (valgfritt)</span><input class="msb-input" @bind="_name" @bind:event="oninput" maxlength="300" data-testid="dtr-name" /></label>
             <button type="button" class="btn btn-primary" disabled="@(_busy || chosen.Count == 0)" @onclick="() => CreateAsync(projectKey, snapshotId)" data-testid="dtr-create-submit">Opprett gjennomgang</button>
         </section>
         @if (_plans.Count > 0)
@@ -296,17 +296,17 @@
                     else
                     {
                         <div class="dtr-inline">
-                            <input class="msb-input" placeholder="Kommentar" @bind="_comment" data-testid="dtr-clarification-comment-input" />
+                            <input class="msb-input" placeholder="Kommentar" @bind="_comment" @bind:event="oninput" data-testid="dtr-clarification-comment-input" />
                             <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@(_busy || string.IsNullOrWhiteSpace(_comment))" @onclick="() => UpdateClarificationAsync(v, cid, false)" data-testid="dtr-clarification-comment-save">Kommenter</button>
-                            <input class="msb-input" placeholder="Svaret" @bind="_resolution" data-testid="dtr-clarification-resolution-input" />
+                            <input class="msb-input" placeholder="Svaret" @bind="_resolution" @bind:event="oninput" data-testid="dtr-clarification-resolution-input" />
                             <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@(_busy || string.IsNullOrWhiteSpace(_resolution))" @onclick="() => UpdateClarificationAsync(v, cid, true)" data-testid="dtr-clarification-resolve">Marker som løst</button>
                         </div>
                     }
                 </div>
             }
             <div class="dtr-inline" data-testid="dtr-clarification-new">
-                <input class="msb-input" placeholder="Hva må avklares?" @bind="_cqQuestion" data-testid="dtr-clarification-question" />
-                <input class="msb-input" placeholder="Hvem skal svare? (f.eks. utvikler, teknisk tester)" @bind="_cqOwner" data-testid="dtr-clarification-owner" />
+                <input class="msb-input" placeholder="Hva må avklares?" @bind="_cqQuestion" @bind:event="oninput" data-testid="dtr-clarification-question" />
+                <input class="msb-input" placeholder="Hvem skal svare? (f.eks. utvikler, teknisk tester)" @bind="_cqOwner" @bind:event="oninput" data-testid="dtr-clarification-owner" />
                 <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@(_busy || string.IsNullOrWhiteSpace(_cqQuestion) || string.IsNullOrWhiteSpace(_cqOwner))" @onclick="() => AddClarificationAsync(v, g)" data-testid="dtr-clarification-add">Registrer avklaring</button>
             </div>
         </section>
@@ -346,8 +346,8 @@
                     }
                     else
                     {
-                        <label class="mtp-field"><span>Hva skal testes? (tittel)</span><input class="msb-input" @bind="_fuTitle" maxlength="300" data-testid="dtr-followup-title" /></label>
-                        <label class="mtp-field"><span>Formål</span><textarea class="msb-input" rows="2" @bind="_fuPurpose" data-testid="dtr-followup-purpose"></textarea></label>
+                        <label class="mtp-field"><span>Hva skal testes? (tittel)</span><input class="msb-input" @bind="_fuTitle" @bind:event="oninput" maxlength="300" data-testid="dtr-followup-title" /></label>
+                        <label class="mtp-field"><span>Formål</span><textarea class="msb-input" rows="2" @bind="_fuPurpose" @bind:event="oninput" data-testid="dtr-followup-purpose"></textarea></label>
                         <p class="mt-muted msb-small">Testtilfellet opprettes som utkast. Steg, testdata, forventet resultat og hvordan resultatet observeres skrives og godkjennes i Planlegg og klargjør — ingenting hentes fra utviklertestenes navn.</p>
                     }
                     <button type="button" class="btn btn-outline-primary btn-sm" disabled="@(_busy || _fuPlan is null || (_fuKind == "Linked" ? string.IsNullOrEmpty(_fuLinkCase) : string.IsNullOrWhiteSpace(_fuTitle)))"

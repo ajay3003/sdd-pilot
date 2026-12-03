@@ -112,6 +112,30 @@ public sealed class DeveloperTestReviewM2lbOracleTests
         group.Questions.Should().NotContain(q => q.Rule == "DEV-006", "the tests check more than the HTTP status");
     }
 
+    /// <summary>Round-2 acceptance material: every generated group of the four modules as a reviewer sees it (set BIRKNEXT_E2E_AUDIT_OUT to write it).</summary>
+    [M2lbArchiveFact]
+    public void Writes_the_generated_review_groups_of_the_four_modules_for_the_acceptance_review()
+    {
+        var inventory = Inventory("Frontend", "SkoleService", "HendelseService", "RevisjonService");
+        var model = DeveloperTestReviewEngine.Build(inventory);
+        model.Groups.Should().NotBeEmpty();
+        var outDir = Environment.GetEnvironmentVariable("BIRKNEXT_E2E_AUDIT_OUT");
+        if (string.IsNullOrWhiteSpace(outDir)) return;
+        Directory.CreateDirectory(outDir);
+        var sb = new StringBuilder($"# Generated developer-test review groups — M2LB (Frontend, SkoleService, HendelseService, RevisjonService)\n\n{model.Declarations} tests · {model.Groups.Count} groups · rule hits: {string.Join(", ", model.RuleHits.Select(r => $"{r.Key} {r.Value}"))}\n");
+        foreach (var m in model.Modules) sb.Append($"\n- {m.Module}: {m.Groups} groups, {m.Tests} tests, {m.High} high, {m.Medium} medium");
+        foreach (var g in model.Groups)
+        {
+            sb.Append($"\n\n## {g.Module} · {g.DisplayName}  [{DeveloperTestReviewEngine.PriorityLabel(g.Priority)}]\n\n`{g.ClassName}` · {g.Tests} tests · {g.Category}\n\n**Hva er testet av utviklerne?**\n");
+            foreach (var f in g.Facts) sb.Append($"- {f}\n");
+            sb.Append("\n**Hva er ukjent?**\n");
+            foreach (var u in g.Unknowns) sb.Append($"- {u}\n");
+            sb.Append("\n**Hva bør du vurdere?**\n");
+            foreach (var q in g.Questions) sb.Append($"- {(q.IsQuestion ? "" : "(merknad) ")}**{q.Rule}** {q.Text} — {q.Reason} _Bevis:_ {string.Join("; ", q.Evidence.Take(3))} _Begrensning:_ {q.Limitation}\n");
+        }
+        File.WriteAllText(Path.Combine(outDir, "m2lb-developer-review-groups.md"), sb.ToString(), new UTF8Encoding(false));
+    }
+
     [M2lbArchiveFact]
     public void The_whole_archive_is_grouped_by_class_with_stable_ids_and_no_test_in_two_groups()
     {

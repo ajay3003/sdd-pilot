@@ -71,7 +71,7 @@ public sealed partial class TestPlanSuggestionService
             var links = t.References.Where(r => r.Kind == TestReferenceKind.Requirement).GroupBy(r => r.Id, StringComparer.OrdinalIgnoreCase)
                 .Select(r => DeveloperTestReviewEngine.Resolve(r.OrderBy(x => x.Confidence).First(), group.Module, requirements)).ToList();
             return new DevReviewTest(t.TestDefinitionId, t.MethodName, t.ClassName, t.FilePath, t.Line, t.Kind.ToString(), t.InlineDataRows, t.HasDynamicData,
-                v?.Checks ?? [], v?.Doubles ?? [], v?.DeclaredEndToEnd, links, v is { Complete: true }, t.SourceFingerprint);
+                v?.Checks ?? [], v?.Doubles ?? [], v?.DeclaredEndToEnd, links, v is not null, t.SourceFingerprint);
         }).ToList();
         return (group, page, tests.Count);
     }

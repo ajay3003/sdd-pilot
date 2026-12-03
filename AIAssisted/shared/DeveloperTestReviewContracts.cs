@@ -69,7 +69,10 @@ public static class DeveloperTestEvidenceRules
     ];
 
     /// <summary>Package names that look like assertion or mocking libraries (used to say «not supported» for one the catalog does not know).</summary>
-    public static readonly IReadOnlyList<string> LookAlikes = ["Assert", "Should", "Mock", "Fake", "Stub", "Verify", "Expect"];
+    public static readonly IReadOnlyList<string> LookAlikes = ["Assert", "Should", "Mock", "Fake", "Stub", "Verify", "Expect", "Fluent", "Substitute"];
+
+    /// <summary>Packages whose names look alike but are not assertion or mocking libraries (never reported as unsupported).</summary>
+    public static readonly IReadOnlyList<string> NotLookAlikes = ["FluentValidation", "FluentMigrator", "FluentEmail", "FluentResults", "Microsoft.Extensions.Diagnostics.HealthChecks", "AspNetCore.HealthChecks", "Polly"];
 }
 
 // ── Review model ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────

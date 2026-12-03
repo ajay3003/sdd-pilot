@@ -175,18 +175,23 @@ public sealed partial class TestoversiktCompleteFixJourney
             await page.GetByTestId("mtp-preview-preconditions").WaitForAsync(new() { Timeout = 30000 });
             var previewPre = await page.GetByTestId("mtp-preview-preconditions").InnerTextAsync();
             evidence["8-preview-preconditions"] = previewPre;
-            Check(previewPre.Trim().Length > 0 && (previewPre == nb.preconditions || previewPre.Contains("Read-only", StringComparison.Ordinal)), $"The preview does not show the precondition: «{previewPre}».");
+            static string Flat(string v) => Regex.Replace(v, @"\s+", " ").Trim();
+            Check(previewPre.Trim().Length > 0 && (Flat(previewPre) == Flat(nb.preconditions) || previewPre.Contains("Read-only", StringComparison.Ordinal)), $"The preview does not show the precondition: «{previewPre}».");
             await Shot("8-preview");
             await page.GetByTestId("mtp-preview-close").ClickAsync();
 
             // 9. Export: the Azure DevOps CSV of this case keeps the names and the precondition.
             await page.GotoAsync($"{host.WebUrl}/manual-testing/plans?transfer={plan.Id}", new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 120000 });
             await page.GetByTestId("adx").WaitForAsync(new() { Timeout = 180000 });
-            await page.GetByTestId("adx-fields-edit").Locator("summary").ClickAsync();
+            await page.GetByTestId("adx-fields-edit").Locator("summary").First.ClickAsync(); // the form's own summary (a nested «Avansert» has one too)
             await page.GetByTestId("adx-area").FillAsync("M2LB\\Lukking");
             await page.GetByTestId("adx-area").PressAsync("Tab");
+            // A changed field re-validates the export and resets the selection: wait for it, then select only this case and see that it held.
+            await Assertions.Expect(page.GetByTestId("adx-fields-summary")).ToContainTextAsync(@"M2LB\Lukking", new() { Timeout = 60000 });
+            await page.WaitForTimeoutAsync(1500);
             await page.GetByTestId("adx-select-none").ClickAsync();
-            await page.Locator("[data-testid=adx-case]").Filter(new() { HasText = ReadOnlyScenario }).First.GetByTestId("adx-case-select").CheckAsync();
+            var choose = page.Locator("[data-testid=adx-case]").Filter(new() { HasText = ReadOnlyScenario }).First.GetByTestId("adx-case-select");
+            for (var attempt = 0; attempt < 5 && !await choose.IsCheckedAsync(); attempt++) { await choose.CheckAsync(); await page.WaitForTimeoutAsync(1000); }
             await Assertions.Expect(page.GetByTestId("adx-can-download")).ToContainTextAsync("Klar for eksport", new() { Timeout = 120000 });
             var download = await page.RunAndWaitForDownloadAsync(() => page.GetByTestId("adx-download-csv").ClickAsync());
             var csvPath = Path.Combine(host.EvidenceDirectory, "cls-export.csv");

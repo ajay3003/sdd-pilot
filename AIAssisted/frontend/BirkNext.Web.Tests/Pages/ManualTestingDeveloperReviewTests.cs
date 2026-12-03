@@ -149,8 +149,8 @@ public sealed class ManualTestingDeveloperReviewTests : BunitContext
         cut.Find("[data-testid=dtr-group][data-group=g1] [data-testid=dtr-group-toggle]").Click();
         cut.Find("[data-testid=dtr-followup-why]").TextContent.Should().Contain("Registrer først");
         cut.FindAll("[data-testid=dtr-followup-form]").Should().BeEmpty("no draft case before a finding");
-        cut.Find("[data-testid=dtr-clarification-question]").Change("Brukes ekte PersonService i QA?");
-        cut.Find("[data-testid=dtr-clarification-owner]").Change("utvikler");
+        cut.Find("[data-testid=dtr-clarification-question]").Input("Brukes ekte PersonService i QA?");
+        cut.Find("[data-testid=dtr-clarification-owner]").Input("utvikler");
         cut.Find("[data-testid=dtr-clarification-add]").Click();
         _api.Verify(x => x.AddClarificationAsync(ReviewId, It.Is<DevReviewClarificationRequest>(r => r.Owner == "utvikler" && r.GroupId == "g1"), Snapshot, It.IsAny<CancellationToken>()));
         cut.Find("[data-testid=dtr-clarification]").TextContent.Should().Contain("svarer: utvikler");
@@ -168,7 +168,7 @@ public sealed class ManualTestingDeveloperReviewTests : BunitContext
         cut.Find("[data-testid=dtr-group][data-group=g1] [data-testid=dtr-group-toggle]").Click();
         cut.Find("[data-testid=dtr-reassess-why]").TextContent.Should().Contain("er beholdt", "the earlier decision is kept");
         cut.Find("[data-testid=dtr-followup-plan]").Change(OrdinaryPlan.ToString());
-        cut.Find("[data-testid=dtr-followup-title]").Change("Rapportliste med ekte tjenester");
+        cut.Find("[data-testid=dtr-followup-title]").Input("Rapportliste med ekte tjenester");
         cut.Find("[data-testid=dtr-followup-create]").Click();
         _api.Verify(x => x.FollowUpAsync(ReviewId, It.Is<DevReviewFollowUpRequest>(r => r.TargetPlanId == OrdinaryPlan && r.TargetPlanRevision == 2 && r.Kind == "Manual" && r.Title == "Rapportliste med ekte tjenester"), Snapshot, It.IsAny<CancellationToken>()));
         cut.Find("[data-testid=dtr-followup]").TextContent.Should().Contain("manuelt testtilfelle, utkast");

@@ -76,6 +76,13 @@ public static class DeveloperTestEvidenceExtractor
 
     private static IEnumerable<DevRecognizedCheck> Checks(InvocationExpressionSyntax invocation, Libs libs)
     {
+        // An unqualified helper (AssertReportIsValid(…), a static import): a call that looks like an assertion, recorded as such — never as proof.
+        if (invocation.Expression is IdentifierNameSyntax { Identifier.ValueText: var helper }
+            && (helper.StartsWith("Assert", StringComparison.Ordinal) || helper.StartsWith("Verify", StringComparison.Ordinal) || helper.StartsWith("Expect", StringComparison.Ordinal)))
+        {
+            yield return new(DevCheckKind.Custom, "A-CUSTOM", "ukjent", LineOf(invocation), Detail(invocation));
+            yield break;
+        }
         if (invocation.Expression is not MemberAccessExpressionSyntax access) yield break;
         var name = access.Name.Identifier.ValueText;
         var receiver = access.Expression.ToString();

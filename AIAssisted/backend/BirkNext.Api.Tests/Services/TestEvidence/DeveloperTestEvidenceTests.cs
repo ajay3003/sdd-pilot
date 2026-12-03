@@ -37,9 +37,9 @@ public sealed class DeveloperTestEvidenceTests
         using Shouldly;
         using Xunit;
         namespace Shop.Tests;
-        // TEST-E-01: order placed → visible in the order list
         public class OrderEndToEndTests(ShopWebFactory factory)
         {
+            // TEST-E-01: order placed → visible in the order list
             [Fact]
             public async Task Order_IsShownInTheList()
             {
@@ -172,7 +172,7 @@ public sealed class DeveloperTestEvidenceTests
         ];
         var confirmed = DeveloperTestReviewEngine.Resolve(mention, "Shop", catalog);
         confirmed.State.Should().Be(DevLinkState.Confirmed);
-        confirmed.Specifications.Should().Equal("Shop/specs/001-orders/spec.md", "FR-001 of Billing is another requirement");
+        confirmed.Specifications.Should().Equal(["Shop/specs/001-orders/spec.md"], "FR-001 of Billing is another requirement");
         DeveloperTestReviewEngine.Resolve(mention with { Id = "FR-002" }, "Shop", catalog).State.Should().Be(DevLinkState.Ambiguous);
         DeveloperTestReviewEngine.Resolve(mention with { Id = "FR-009" }, "Shop", catalog).State.Should().Be(DevLinkState.NotInModule);
         DeveloperTestReviewEngine.Resolve(mention with { Confidence = TestEvidenceConfidence.Inferred }, "Shop", catalog).State.Should().Be(DevLinkState.Mentioned, "a comment is a mention, not a link");
