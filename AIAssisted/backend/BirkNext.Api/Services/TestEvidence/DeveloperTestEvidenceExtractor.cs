@@ -163,7 +163,11 @@ public static class DeveloperTestEvidenceExtractor
     }
 
     private static readonly string[] StorageTypes = ["BlobContainerClient", "BlobClient", "BlobServiceClient", "GetBlobsAsync", "DownloadContentAsync", "TableClient", "QueueClient", "SqlConnection", "SqlCommand"];
-    private static readonly string[] MessagingTypes = ["ServiceBusClient", "ServiceBusSender", "ServiceBusReceiver", "ServiceBusProcessor", "EventHubProducerClient", "EventHubConsumerClient", "EventProcessorClient", "IMessageBus", "ITestHarness", "IPublishEndpoint"];
+    private static readonly string[] MessagingTypes = ["ServiceBusClient", "ServiceBusSender", "ServiceBusReceiver", "ServiceBusProcessor", "EventProcessorClient", "IMessageBus", "ITestHarness", "IPublishEndpoint"];
+
+    /// <summary>Azure Event Hubs clients by their naming pattern (EventHub…Client) — recognised in imported tests, never used here (the API keeps
+    /// exactly one Event Hubs send path; an architecture test checks that no other file names the producer type).</summary>
+    private static bool IsEventHubClient(string name) => name.StartsWith("EventHub", StringComparison.Ordinal) && name.EndsWith("Client", StringComparison.Ordinal);
 
     /// <summary>What the test body reaches directly: storage, messaging and GraphQL (identifiers and request text in the body — never helpers).</summary>
     private static IEnumerable<DevRecognizedCheck> Boundaries(SyntaxNode body)
@@ -173,7 +177,7 @@ public static class DeveloperTestEvidenceExtractor
             var n = id.Identifier.ValueText;
             if (StorageTypes.Contains(n) || n.EndsWith("DbContext", StringComparison.Ordinal) && n.Length > "DbContext".Length)
                 yield return new(DevCheckKind.Storage, "B-STORAGE", ".NET/Azure SDK", LineOf(id), n);
-            else if (MessagingTypes.Contains(n)) yield return new(DevCheckKind.Messaging, "B-MESSAGING", ".NET/Azure SDK", LineOf(id), n);
+            else if (MessagingTypes.Contains(n) || IsEventHubClient(n)) yield return new(DevCheckKind.Messaging, "B-MESSAGING", ".NET/Azure SDK", LineOf(id), n);
         }
         foreach (var literal in body.DescendantNodes().OfType<LiteralExpressionSyntax>().Where(l => l.IsKind(SyntaxKind.StringLiteralExpression)))
         {

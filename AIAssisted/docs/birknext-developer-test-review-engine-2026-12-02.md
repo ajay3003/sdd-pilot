@@ -62,7 +62,7 @@ packages are reported as **unsupported** (never guessed).
 | A-NUNIT-THAT | NUnit | `Assert.That` | equality (NUnit discovery itself stays unsupported) |
 | A-BUNIT-UI | bUnit | `MarkupMatches`, `WaitForAssertion`, checks on `Find/FindAll/Markup/TextContent` | UI |
 | A-HTTP-STATUS / A-HTTP-ACCESS / A-HTTP-ENSURE | any | a check mentioning `StatusCode`/`HttpStatusCode.*`; Forbidden/Unauthorized; `EnsureSuccessStatusCode` | HTTP status (a status comparison is NOT an equality check of the result), access |
-| B-STORAGE / B-MESSAGING / B-SQL / B-GRAPHQL | Azure SDK, .NET, SQL, GraphQL | `BlobContainerClient`, `GetBlobsAsync`, `*DbContext`, `ServiceBusClient`, `EventHubProducerClient`, SQL statements, `/graphql` / `query …` literals — in the test body | boundary evidence |
+| B-STORAGE / B-MESSAGING / B-SQL / B-GRAPHQL | Azure SDK, .NET, SQL, GraphQL | `BlobContainerClient`, `GetBlobsAsync`, `*DbContext`, `ServiceBusClient`, Event Hubs clients (`EventHub…Client`), SQL statements, `/graphql` / `query …` literals — in the test body | boundary evidence |
 | A-CUSTOM | — | `Assert*/Verify*/Expect*/Ensure*` helpers not in the catalog | a call, never proof (DEV-009) |
 | D-NSUBSTITUTE / D-MOQ / D-FAKEITEASY / D-WIREMOCK / D-MOCKHTTP / D-HANDWRITTEN | NSubstitute, Moq, FakeItEasy, WireMock.Net, MockHttp | `Substitute.For<T>`, `new Mock<T>`, `A.Fake<T>`, `WireMockServer`, `MockHttpMessageHandler`, `new Mock*/Fake*/Stub*` | test double (target type when named) |
 | H-WEBAPPFACTORY / H-BUNIT / H-EMULATOR / H-CONTAINER | Mvc.Testing, bUnit, emulators, Testcontainers | `WebApplicationFactory`, `*WebFactory`, `BunitContext` base, `Render<T>`, `*Azurite*`/`*Emulator*`, `*ContainerFixture` | host / emulator / container |
