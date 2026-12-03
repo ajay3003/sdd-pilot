@@ -107,6 +107,8 @@ public static partial class TestOverviewCaseSeeding
         return path is null ? null : TestOverviewBrowserSession.Normalize(path);
     }
 
+    internal static Dictionary<string, string> WriteHeaders(IsolatedBrowserHost host) => Headers(host);
+
     private static Dictionary<string, string> Headers(IsolatedBrowserHost host) => new()
     {
         ["Origin"] = host.WebUrl, [BirkNext.Api.Services.LocalSecurity.LocalSessionService.ClientHeader] = "isolated-browser-fixture", ["Content-Type"] = "application/json",

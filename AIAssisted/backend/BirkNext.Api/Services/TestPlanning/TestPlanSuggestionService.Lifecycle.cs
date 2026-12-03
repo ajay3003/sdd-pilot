@@ -32,6 +32,8 @@ public sealed partial class TestPlanSuggestionService
     public async Task DeleteAsync(Guid id, DeleteTestPlanRequest request, string actor, CancellationToken ct)
     {
         var row = await Row(id, ct);
+        // 2026-12-03: a protected (permanent) plan is refused before anything else, whatever name is typed.
+        if (Read(row).PermanentKey is not null) throw new TestPlanException(409, "plan-permanent", "Denne testplanen er beskyttet og kan ikke slettes.");
         if (!string.Equals(request.ConfirmName?.Trim(), row.PlanName.Trim(), StringComparison.Ordinal))
             throw new TestPlanException(400, "confirm-name", "Skriv planens navn nøyaktig for å bekrefte slettingen.");
         await ChangeLifecycleAsync(id, request.BaseRevision, ArchivedState, DeletedState, "Slettet", null, actor, ct);
@@ -41,6 +43,11 @@ public sealed partial class TestPlanSuggestionService
         CancellationToken ct)
     {
         var row = await Row(id, ct);
+        // 2026-12-03: a permanent plan is never put away (its content stays editable).
+        if (to != ActiveState && Read(row).PermanentKey is not null)
+            throw new TestPlanException(409, "plan-permanent", to == DeletedState
+                ? "Denne testplanen er beskyttet og kan ikke slettes."
+                : "Denne testplanen er beskyttet og kan ikke arkiveres. Innholdet kan fortsatt endres, og testtilfellene kan gjennomføres.");
         if (row.Revision != baseRevision) throw Stale(row);
         if (row.Lifecycle != from)
             throw new TestPlanException(409, from == ArchivedState ? "plan-not-archived" : "plan-archived",

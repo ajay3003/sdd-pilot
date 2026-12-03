@@ -286,9 +286,21 @@ public static partial class PlanPreparePresentation
     }
 
     /// <summary>The editor's working copy of one case. <see cref="IsDirty"/> compares with the saved case it was opened from.</summary>
+    /// <summary>2026-12-03: an estimate in the tester's words: «45 min», «1 t 30 min», «6 t 45 min».</summary>
+    public static string Duration(int minutes) => minutes < 60 ? $"{minutes} min" : minutes % 60 == 0 ? $"{minutes / 60} t" : $"{minutes / 60} t {minutes % 60} min";
+
+    /// <summary>The plan's estimated test effort: the estimates of its active (not excluded) cases, and how many cases have one.</summary>
+    public static (int Minutes, int Estimated, int Cases) Estimate(TestPlanDraft plan)
+    {
+        var active = plan.Cases.Where(c => c.Review is not (TestCaseReviewState.Excluded or TestCaseReviewState.Superseded)).ToList();
+        return (active.Sum(c => c.Edits.EstimateMinutes ?? 0), active.Count(c => c.Edits.EstimateMinutes is > 0), active.Count);
+    }
+
     public sealed class CaseForm
     {
         public string CaseId { get; init; } = "";
+        /// <summary>2026-12-03: the estimate for one execution, in minutes (null = not estimated).</summary>
+        public int? EstimateMinutes { get; set; }
         public string Title { get; set; } = "";
         public string Purpose { get; set; } = "";
         public string Preconditions { get; set; } = "";
@@ -340,6 +352,7 @@ public static partial class PlanPreparePresentation
         private static CaseForm FromOriginal(TestCaseDraft c) => new()
         {
             CaseId = IdOf(c),
+            EstimateMinutes = c.Edits.EstimateMinutes,
             Title = c.EffectiveTitle,
             Purpose = c.EffectivePurpose,
             Preconditions = c.EffectivePreconditions ?? "",
@@ -447,6 +460,7 @@ public static partial class PlanPreparePresentation
                 EnvironmentPrerequisites = Blank(EnvironmentPrerequisites),
                 BlockedBy = Blank(BlockedBy),
                 TemplateValues = WithTechnical(saved.Edits.TemplateValues, Technical),
+                EstimateMinutes = EstimateMinutes is > 0 and <= 1440 ? EstimateMinutes : null,
             };
         }
 
@@ -471,6 +485,7 @@ public static partial class PlanPreparePresentation
                 || !string.Equals(Preconditions.Trim(), now.Preconditions.Trim(), StringComparison.Ordinal)
                 || !string.Equals(ExpectedResult.Trim(), now.ExpectedResult.Trim(), StringComparison.Ordinal)
                 || TestDataNeed != now.TestDataNeed
+                || EstimateMinutes != now.EstimateMinutes
                 || TestKind != now.TestKind
                 || TestLevel != now.TestLevel
                 || ScenarioType != now.ScenarioType

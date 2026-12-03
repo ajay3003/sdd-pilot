@@ -489,6 +489,8 @@ public sealed partial class TestPlanSuggestionService(AppDbContext db, SystemGui
             TestKind = e.TestKind is ScenarioTestKind.Manual or ScenarioTestKind.Technical ? e.TestKind : null,
             TestLevel = e.TestLevel, ScenarioType = e.ScenarioType,
             Performance = e.Performance is null ? null : CleanPerformance(e.Performance),
+            // 2026-12-03: one execution, at most a working day; anything else is not an estimate.
+            EstimateMinutes = e.EstimateMinutes is > 0 and <= 1440 ? e.EstimateMinutes : null,
         };
 
         static PerformanceCaseDetails? CleanPerformance(PerformanceCaseDetails p)
@@ -615,6 +617,8 @@ public sealed partial class TestPlanSuggestionService(AppDbContext db, SystemGui
     public async Task<TestPlanWorkspace> ProjectWorkspaceAsync(string projectKey, string? environmentId, bool canWrite, CancellationToken ct)
     {
         var key = TestScenarioDiscoveryService.Key(projectKey);
+        // 2026-12-03: the application's permanent plans (M03 for M2LB) exist before its plans are listed — after a fresh database or a first import.
+        await EnsurePermanentPlansAsync(key, ct);
         var owner = ProjectOwner(key);
         var rows = (await db.TestPlanDrafts.AsNoTracking().Where(d => d.GuideKey == owner).OrderByDescending(d => d.UpdatedAt).ToListAsync(ct))
             .Select(r => (Plan: Read(r), Row: r)).Where(x => x.Plan.ProjectKey == key).ToList();
@@ -739,7 +743,9 @@ public sealed partial class TestPlanSuggestionService(AppDbContext db, SystemGui
         {
             Id = Guid.NewGuid(), CreationRequestId = string.IsNullOrWhiteSpace(request.CreationRequestId) ? null : request.CreationRequestId.Trim()[..Math.Min(request.CreationRequestId.Trim().Length, 64)],
             GuideKey = ProjectOwner(key), ProjectKey = key, ProjectName = projectName, SnapshotKey = discovery?.SnapshotKey, DiscoveryId = discovery?.DiscoveryId,
-            ApplicationKey = discovery?.Basis?.ApplicationKey, DiscoveryBasis = discovery?.Basis,
+            // 2026-12-03: a plan created without a discovery (an empty plan, a hand-written case) follows the application its import recorded, so a
+            // newer import of the same application shows it like every other plan (before: no application, and the plan stayed with the old import).
+            ApplicationKey = discovery?.Basis?.ApplicationKey ?? await ImportedApplicationAsync(key, ct), DiscoveryBasis = discovery?.Basis,
             ScopeIds = [.. request.ScopeIds.Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s.Trim()).Distinct(StringComparer.Ordinal).Take(20)],
             PlanName = string.IsNullOrWhiteSpace(request.PlanName) ? $"{projectName ?? key} – test plan" : Name(request.PlanName), DeliveryLabel = Label(request.DeliveryLabel), Revision = 1,
             Basis = new TestPlanSourceBasis { GuideKey = ProjectOwner(key), GuideReviewState = "Project discovery", Roles = [] },
@@ -1271,12 +1277,16 @@ public sealed partial class TestPlanSuggestionService(AppDbContext db, SystemGui
             StoryRejectedSuggestions = request.StoryRejectedSuggestions is { } storyRejections ? StoryRejections(current, storyRejections, actor) : current.StoryRejectedSuggestions,
             StoryTranslations = request.StoryTranslations is { } storyTexts ? StoryTexts(current, storyTexts, actor) : current.StoryTranslations,
             DesignDecisions = request.DesignDecisions is { } decisions ? DesignDecisions(current, decisions, actor) : current.DesignDecisions,
+            Description = request.Description is null ? current.Description : string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim()[..Math.Min(request.Description.Trim().Length, MaxDescription)],
         };
         plan = plan with { ScenarioEdits = ScenarioEdits(current, plan, request.ScenarioEdits, actor) };
         return await WriteAsync(row, FlagProject(plan), ct);
     }
 
     public const int MaxStories = 500;
+
+    /// <summary>The longest plan description (what the plan covers and its shared prerequisites).</summary>
+    public const int MaxDescription = 8000;
 
     /// <summary>User story translations after a save: unchanged text keeps what was recorded; changed text is a person's (Manual / MachineEdited).</summary>
     private List<StoryTranslation>? StoryTexts(TestPlanDraft current, List<StoryTranslation> wanted, string actor)
@@ -1672,7 +1682,7 @@ public sealed partial class TestPlanSuggestionService(AppDbContext db, SystemGui
     {
         // FUN-015 (2026-11-27): the plan's scenario occurrences, also those without a case (was: only scenarios with a case).
         Scenarios = PlanOccurrences.Of(p).Count,
-        ApplicationKey = p.ApplicationKey, ProjectName = p.ProjectName,
+        ApplicationKey = p.ApplicationKey, ProjectName = p.ProjectName, Permanent = p.PermanentKey is not null,
     };
 
     private static TestPlanSnapshotSummary SnapshotSummary(TestPlanSnapshotRecord s) => new(s.Id, s.DraftId, s.GuideKey, s.Sequence, s.PlanName, s.DeliveryLabel, s.DraftRevision,

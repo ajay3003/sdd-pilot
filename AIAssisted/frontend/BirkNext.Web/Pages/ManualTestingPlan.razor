@@ -204,6 +204,15 @@
                 }
                 @{ var activeCases = ActiveCases(plan); var approved = plan.Cases.Count(c => c.Review == TestCaseReviewState.Accepted); }
                 <span class="mt-muted msb-small" data-testid="mtp-plan-counts">@P.ScenarioCount(plan) scenario@(P.ScenarioCount(plan) == 1 ? "" : "er") · @activeCases testtilfelle@(activeCases == 1 ? "" : "r")</span>
+                @* 2026-12-03: the plan's estimated test effort (the cases' own estimates; says how many are estimated when not all are). *@
+                @if (P.Estimate(plan) is { Minutes: > 0 } estimate)
+                {
+                    <span class="mt-muted msb-small" data-testid="mtp-plan-estimate" data-minutes="@estimate.Minutes">Estimert: @P.Duration(estimate.Minutes)@(estimate.Estimated < estimate.Cases ? $" ({estimate.Estimated} av {estimate.Cases} testtilfeller har estimat)" : "")</span>
+                }
+                @if (plan.PermanentKey is not null)
+                {
+                    <span class="msb-tag" title="En fast testplan i BirkNext: den kan ikke arkiveres eller slettes, og ingen tilbakestilling fjerner den. Innholdet kan endres." data-testid="mtp-plan-permanent">Fast testplan</span>
+                }
                 @if (activeCases > 0)
                 {
                     var pct = (int)Math.Round(100.0 * Math.Min(approved, activeCases) / activeCases);
@@ -222,13 +231,36 @@
                     <a class="msb-menu-item" role="menuitem" href="@M.PlansRoute" data-testid="mtp-manage-plans" data-icon="☰">Alle testplaner</a>
                     <a class="msb-menu-item" role="menuitem" href="@M.DeveloperReviewTabRoute" data-testid="mtp-devreview" data-icon="🔍">Foreslå utviklertestgjennomgang</a>
                     <a class="msb-menu-item" role="menuitem" href="@($"{M.LegacyPlanRoute}?draft={plan.Id}&advanced=1")" data-testid="mtp-advanced" data-icon="⚙">Avanserte verktøy</a>
-                    @if (CanWrite && !ReadOnlyPlan)
+                    @if (CanWrite && !ReadOnlyPlan && plan.PermanentKey is null)
                     {
                         <span class="msb-menu-sep" role="separator"></span>
                         <button type="button" class="msb-menu-item" role="menuitem" disabled="@(_busy || Dirty)" title="@(Dirty ? "Lagre eller forkast endringene først." : null)" @onclick="() => _archiveAsk = true" data-testid="mtp-archive" data-icon="🗄">Arkiver testplan …</button>
                     }
                 </BirkNext.Web.Components.ManualTesting.OverflowMenu>
             </div>
+
+            @* 2026-12-03: what the plan covers and what must be in place first (the plan description), folded under the header; editable by a writer. *@
+            @if (plan.Description is { Length: > 0 } || plan.DeliveryLabel is { Length: > 0 } || (CanWrite && !ReadOnlyPlan))
+            {
+                <details class="mtp-plan-about" data-testid="mtp-plan-about">
+                    <summary><span class="mtp-ctx-label">Om testplanen</span>@if (plan.DeliveryLabel is { Length: > 0 } label) { <span class="mt-muted msb-small" data-testid="mtp-plan-label"> · @label</span> }</summary>
+                    @if (_descriptionDraft is not null)
+                    {
+                        <textarea class="mtp-lcell mtp-auto mtp-plan-description-edit" rows="12" value="@_descriptionDraft" @oninput="e => _descriptionDraft = e.Value?.ToString() ?? string.Empty" aria-label="Beskrivelse av testplanen" data-testid="mtp-plan-description-input"></textarea>
+                        <div class="mtp-plan-about-actions">
+                            <button type="button" class="btn btn-primary btn-sm" disabled="@(_busy || Dirty)" @onclick="SaveDescriptionAsync" data-testid="mtp-plan-description-save">Lagre beskrivelse</button>
+                            <button type="button" class="msb-link" @onclick="() => { _descriptionDraft = null; _descriptionError = null; }" data-testid="mtp-plan-description-cancel">Avbryt</button>
+                        </div>
+                        @if (_descriptionError is { } de) { <p class="mt-error msb-small" role="alert" data-testid="mtp-plan-description-error">@de</p> }
+                    }
+                    else
+                    {
+                        @if (plan.Description is { Length: > 0 } description) { <div class="mtp-plan-description" data-testid="mtp-plan-description">@description</div> }
+                        else { <p class="mt-muted msb-small" data-testid="mtp-plan-description-none">Ingen beskrivelse ennå.</p> }
+                        @if (CanWrite && !ReadOnlyPlan) { <button type="button" class="msb-link" disabled="@_busy" @onclick="() => _descriptionDraft = plan.Description ?? string.Empty" data-testid="mtp-plan-description-edit">Rediger beskrivelse</button> }
+                    }
+                </details>
+            }
 
             @if (_archiveAsk)
             {
@@ -940,6 +972,14 @@
                                         <span class="mt-muted msb-small" data-testid="mtp-testdata-none">Ingen testdata er registrert for prosjektet ennå. <a href="test-data">Registrer testdata</a></span>
                                     }
                                 </div>
+
+                                @* 2026-12-03: the estimate for one execution of the case (planning only, never a result). *@
+                                <label class="mtp-field mtp-estimate">
+                                    <span>Estimert tid (minutter)</span>
+                                    <input type="number" min="1" max="1440" step="5" class="mtp-lcell" value="@_form.EstimateMinutes" disabled="@readonlyCase"
+                                           @oninput="e => _form.EstimateMinutes = int.TryParse(e.Value?.ToString(), out var m) && m > 0 ? m : null" data-testid="mtp-estimate" />
+                                    @if (_form.EstimateMinutes is > 0 and var em) { <span class="mt-muted msb-small" data-testid="mtp-estimate-text">@P.Duration(em)</span> }
+                                </label>
 
                                 @* «Hva trenger du før du starter?» (2026-11-25): what the existing readiness needs from a person — how the result is observed, access and
                                    environment, and anything that stops the test now. Saved with the case like every other field; nothing is filled in for the tester. *@
@@ -2383,6 +2423,27 @@
 
     private Task ResetScenarioAsync(string key) =>
         _plan is { } plan ? SaveScenarioEditsAsync(ScenarioPlanning.WithScenarioEdit(plan, key, null), "Scenarioet viser kildens tekst igjen.") : Task.CompletedTask;
+
+    /// <summary>2026-12-03: the plan description being edited (null = not editing).</summary>
+    private string? _descriptionDraft, _descriptionError;
+
+    /// <summary>Saves the plan description as one revision (the cases as stored). Refused while the case form has unsaved edits.</summary>
+    private async Task SaveDescriptionAsync()
+    {
+        if (_plan is null || Api is not { } api || _descriptionDraft is null) return;
+        if (Dirty) { _descriptionError = "Lagre eller forkast endringene i testtilfellet først."; return; }
+        _busy = true; _descriptionError = null;
+        try
+        {
+            var (draft, error) = await api.SaveAsync(_plan.Id, TestPlanSuggestionsPresentation.ToSaveRequest(_plan) with { Description = _descriptionDraft });
+            if (draft is null) { _descriptionError = P.Friendly(error, "Beskrivelsen kunne ikke lagres."); return; }
+            _plan = draft;
+            _descriptionDraft = null;
+            if (_selectedId is { } keep) Open(keep);
+            _notice = "Beskrivelsen er lagret.";
+        }
+        finally { _busy = false; }
+    }
 
     /// <summary>Saves the plan's scenario edits as one revision (the cases as stored). Refused while the case form has unsaved edits.</summary>
     private async Task<bool> SaveScenarioEditsAsync(List<PlanScenarioEdit> edits, string notice)

@@ -1,0 +1,501 @@
+{
+  "key": "m2lb-admin-manuell-tilgangstest",
+  "applicationKey": "m2lb",
+  "applicationName": "M2LB",
+  "planName": "M2LB – Admin – Manuell funksjons- og tilgangstest",
+  "deliveryLabel": "Admin (Frontend) · AutorisasjonService",
+  "description": [
+    "Permanent manuell testplan for M2LB Admin.",
+    "",
+    "Planen dekker administrasjon av operasjoner, roller, brukerrettigheter, barnespesifikke tilganger, nødtilgang, revisjonslogg og tilgangskontroll.",
+    "",
+    "Formålet er å verifisere at administratorer kan utføre nødvendige oppgaver, at rettighetsendringer får korrekt effekt, og at uautoriserte brukere ikke får tilgang.",
+    "",
+    "Testplanen er manuelt opprettet med automatisk utfylling av testtilfeller. Den er ikke generert fra kildekodens scenarioforslag og skal bevares permanent.",
+    "",
+    "Testmetode: Manuell · Status: Utkast / under klargjøring · Opprinnelse: Manuelt forfattet · Beskyttet: Ja (håndheves i BirkNext sin backend: kan ikke slettes eller arkiveres, og fjernes ikke ved tilbakestilling av data eller ny import).",
+    "",
+    "Kildeverifisering: Forventede resultater er kontrollert mot M2LB-kildekoden (arkiv sha256 98c4c23c…, 2026-12-03): Frontend/src/M2LB.Frontend.Web/Modules/Admin og AutorisasjonService. Der kildekoden avviker fra ønsket oppførsel, står ønsket oppførsel som forventet resultat, avviket er beskrevet under «Kildeverifisering» i testtilfellet, og testtilfellet er merket «Må avklares» med hvem som må avklare.",
+    "",
+    "Påvirkning av rettigheter: Endringer gjelder etter sideoppdatering (F5) eller senest ca. 5 minutter (hurtigbuffer i nettleser og AutorisasjonService). Ny innlogging er ikke nødvendig.",
+    "",
+    "Miljø:",
+    "• M2LB Admin frontend i QA",
+    "• AutorisasjonService",
+    "• Faktisk integrasjon mot brukerkatalog (kjente brukere i AutorisasjonService)",
+    "• Relevante fagtjenester",
+    "• Tilgang til revisjonslogg",
+    "• Godkjente testdata",
+    "",
+    "Testbrukere (bruk godkjente, eksisterende testkontoer):",
+    "• A. Autorisert administrator",
+    "• B. Bruker uten Admin-rettigheter",
+    "• C. Vanlig fagbruker",
+    "• D. Bruker med barnespesifikke rettigheter",
+    "• E. Bruker uten barnespesifikke rettigheter",
+    "",
+    "Fixtures:",
+    "• Testoperasjoner",
+    "• Testroller",
+    "• Testbrukere",
+    "• Referanser til testbarn",
+    "• Aktive nødtilganger",
+    "• Utløpte nødtilganger",
+    "• Eksisterende revisjonshendelser",
+    "",
+    "Ikke endre tilganger i produksjon. Endringer i delt QA skal koordineres med ansvarlige tjenesteeiere. Bruk isolerte testfixtures der det er mulig. Slett eller skad aldri den ekte ADMIN-rollen («Admin - Generell»).",
+    "",
+    "Dokumentasjon (bevis):",
+    "• Skjermbilder",
+    "• Rollekonfigurasjon før og etter",
+    "• Faktisk tilgangsresultat",
+    "• Relevant revisjonshendelse",
+    "• Feil- eller valideringsmelding",
+    "• Avviks-ID der det er aktuelt",
+    "",
+    "Ikke eksponer sensitive identifikatorer.",
+    "",
+    "Må avklares (fra kildeverifiseringen): ADM-03, ADM-05, ADM-06, ADM-07, ADM-09, ADM-11, ADM-13, ADM-16, ADM-19, ADM-20, ADM-21, ADM-23, ADM-24."
+  ],
+  "groups": [
+    { "id": "suite:r:adm-g1", "name": "1. Navigasjon og tilgang", "cases": ["ADM-01", "ADM-02", "ADM-03"] },
+    { "id": "suite:r:adm-g2", "name": "2. Operasjonskatalog", "cases": ["ADM-04", "ADM-05", "ADM-06", "ADM-07"] },
+    { "id": "suite:r:adm-g3", "name": "3. Generelle roller", "cases": ["ADM-08", "ADM-09", "ADM-10", "ADM-11", "ADM-12", "ADM-13"] },
+    { "id": "suite:r:adm-g4", "name": "4. Barnespesifikke roller", "cases": ["ADM-14", "ADM-15", "ADM-16"] },
+    { "id": "suite:r:adm-g5", "name": "5. Brukertilgang", "cases": ["ADM-17", "ADM-18", "ADM-19"] },
+    { "id": "suite:r:adm-g6", "name": "6. Nødtilgang", "cases": ["ADM-20", "ADM-21", "ADM-22"] },
+    { "id": "suite:r:adm-g7", "name": "7. Revisjonslogg", "cases": ["ADM-23", "ADM-24"] }
+  ],
+  "blockedBy": "Ikke bekreftet ennå: QA-miljø for M2LB Admin og AutorisasjonService, godkjente testbrukere (A–E) og fixtures, og avtale med tjenesteeierne om endringer i delt QA. Se planens forutsetninger.",
+  "cases": [
+    {
+      "id": "ADM-01",
+      "title": "Administrator ser riktige Admin-sider",
+      "priority": "P1",
+      "purpose": "Verifisere at en autorisert administrator får tilgang til de seks Admin-delene som støttes.",
+      "preconditions": ["Testbruker A (administrator) er pålogget i QA."],
+      "steps": [
+        { "action": "Logg inn som administrator (testbruker A).", "expected": "Innloggingen lykkes." },
+        { "action": "Åpne Admin («Administrasjon» i menyen, /admin).", "expected": "Admin-navigasjonen er tilgjengelig, og /admin sender til første side brukeren har tilgang til." },
+        { "action": "Åpne hver av de seks delene: Operasjonskatalog, Generelle roller, Barnespesifikke roller, Brukertilgang, Nødtilgang og Revisjonslogg.", "expected": "Hver del som brukeren er autorisert for, lastes." },
+        { "action": "Gå tilbake til Admin-oversikten.", "expected": "Navigasjonen fungerer uten tap av data." }
+      ],
+      "testData": "Testbruker A med alle Admin-operasjoner (rollen «Admin - Generell» eller tilsvarende testrolle).",
+      "evidence": "Skjermbilder av navigasjonen og hver lastet side.",
+      "dependencies": "Frontend Admin-modul, AutorisasjonService (tilgangsoperasjoner).",
+      "sourceNote": "Menyen «Administrasjon» viser seks lenker (Frontend/.../Modules/Admin/AdminSections.cs) og i tillegg «Plattformversjoner» for brukere med en Admin-operasjon. Hver lenke vises bare med lesetilgang til delen."
+    },
+    {
+      "id": "ADM-02",
+      "title": "Uautorisert bruker nektes Admin-tilgang",
+      "priority": "P1",
+      "purpose": "Verifisere at en bruker uten Admin-rettigheter ikke kan se eller utføre administrative funksjoner, verken i brukergrensesnittet eller via API.",
+      "preconditions": ["Testbruker B (uten Admin-rettigheter) er tilgjengelig.", "En godkjent måte å sende en testforespørsel mot API-et på i QA."],
+      "steps": [
+        { "action": "Logg inn som vanlig bruker (testbruker B).", "expected": "Ingen uautoriserte Admin-handlinger er tilgjengelige." },
+        { "action": "Kontroller synlig navigasjon.", "expected": "Admin-funksjonene er skjult eller deaktivert i henhold til tilgangsreglene." },
+        { "action": "Åpne en kjent Admin-URL direkte (for eksempel /admin/general-roles).", "expected": "Tilgang nektes («Du har ikke tilgang til denne siden.»), og ingen Admin-data vises." },
+        { "action": "Send en tillatt testforespørsel mot Admin-API-et uten Admin-autorisasjon.", "expected": "Ingen administrativ operasjon lykkes (uten token: HTTP 401; med token uten operasjon: GraphQL-feil AUTH_NOT_AUTHORIZED)." }
+      ],
+      "testData": "Testbruker B uten Admin-operasjoner.",
+      "evidence": "Skjermbilde av nektet side og avvist API-svar.",
+      "dependencies": "AutorisasjonService GraphQL-API, Frontend.",
+      "sourceNote": "Direkte URL kontrolleres i nettleseren (PageAccessGate) – ingen 403 eller omdirigering; alle Admin-felter i API-et krever operasjonspolicy på serveren (AdminPolicies.cs, AdminEnforcementTests). Unntak: ActivateEmergencyAccess er åpen for alle påloggede brukere (spec 006)."
+    },
+    {
+      "id": "ADM-03",
+      "title": "Endrede rettigheter får faktisk effekt",
+      "priority": "P1",
+      "purpose": "Verifisere at en endring av rettigheter faktisk håndheves for brukeren etter gjeldende regler for oppdatering.",
+      "preconditions": ["To testbrukere med kontrollert tilgang (testbruker A som administrerer, testbruker C som får endringen)."],
+      "steps": [
+        { "action": "Registrer nåværende tilgang for testbruker C.", "expected": "Utgangspunktet er dokumentert." },
+        { "action": "Endre én tillatt testrettighet for testbruker C.", "expected": "Endringen lagres." },
+        { "action": "Oppdater siden (F5) for testbruker C, eller vent til hurtigbufferen fornyes.", "expected": "De oppdaterte rettighetene gjelder." },
+        { "action": "Kontroller den nylig tillatte eller nektede operasjonen.", "expected": "Faktisk rettighet håndheves." },
+        { "action": "Gjenopprett opprinnelig testkonfigurasjon.", "expected": "Utgangspunktet er gjenopprettet." }
+      ],
+      "testData": "Testbruker C og én testrolle med en ikke-destruktiv operasjon.",
+      "evidence": "Tilgangsresultat før og etter, med tidspunkt.",
+      "dependencies": "AutorisasjonService (Redis-hurtigbuffer, Service Bus-invalidering), Frontend (hurtigbuffer per fane).",
+      "sourceNote": "Rettigheter hurtigbufres i 5 minutter i nettleseren og i AutorisasjonService; F5 henter nye rettigheter, og en autorisasjonsfeil fornyer dem (høyst hvert 30. sekund). Ny innlogging er ikke nødvendig.",
+      "clarification": "Hvilken forsinkelse (F5 / inntil ca. 5 minutter) er akseptabel? Avklares med eier av AutorisasjonService og Frontend."
+    },
+    {
+      "id": "ADM-04",
+      "title": "Vise og filtrere operasjoner",
+      "priority": "P2",
+      "purpose": "Verifisere at operasjonskatalogen viser operasjonene og kan filtreres.",
+      "preconditions": ["Testbruker A er pålogget.", "Testoperasjoner fra minst to tjenester finnes."],
+      "steps": [
+        { "action": "Åpne Operasjonskatalog (/admin/operations).", "expected": "Operasjonene lastes." },
+        { "action": "Filtrer på «Tjeneste».", "expected": "Bare operasjoner fra valgt tjeneste vises." },
+        { "action": "Filtrer på «Klassifisering» (Generell/Barnespesifikk) og «Status» (Aktiv/Inaktiv).", "expected": "Resultatet følger valgte filtre; uten treff vises «Ingen operasjoner matcher valgte filter.»" },
+        { "action": "Fjern filtrene.", "expected": "Hele listen brukeren har tilgang til, vises igjen." }
+      ],
+      "testData": "Testoperasjoner med ulike tjenester, klassifiseringer og statuser.",
+      "evidence": "Skjermbilder av filtrert og ufiltrert liste.",
+      "dependencies": "AutorisasjonService (operasjonskatalog).",
+      "sourceNote": "Filtrene er «Tjeneste», «Klassifisering», «Status» og «Verifisert», og de lagres i adressen (OperationFilterBar.razor)."
+    },
+    {
+      "id": "ADM-05",
+      "title": "Klassifisere operasjon",
+      "priority": "P1",
+      "purpose": "Verifisere at en administrator kan endre klassifiseringen av en operasjon, og at endringen og begrunnelsen blir sporbar.",
+      "preconditions": ["Testbruker A er pålogget.", "En redigerbar testoperasjon finnes."],
+      "steps": [
+        { "action": "Velg en redigerbar testoperasjon.", "expected": "Detaljene vises." },
+        { "action": "Endre klassifiseringen (dialogen «Klassifiser operasjon», «Ny klassifisering»).", "expected": "Gyldige valg tilbys." },
+        { "action": "Fyll inn begrunnelse («Begrunnelse»).", "expected": "Skjemaet godtar gyldig inndata." },
+        { "action": "Lagre («Klassifiser»).", "expected": "Klassifiseringen lagres." },
+        { "action": "Last siden på nytt og åpne historikken.", "expected": "Lagret verdi er beholdt, og relevant revisjonsbevis med begrunnelse er tilgjengelig." }
+      ],
+      "testData": "En redigerbar testoperasjon.",
+      "evidence": "Skjermbilde før og etter, og historikken.",
+      "dependencies": "AutorisasjonService (klassifisering, revisjon), Frontend.",
+      "sourceNote": "Feltet heter «Begrunnelse (valgfritt)», men begrunnelsen sendes ikke til backend og lagres ikke (OperationService.cs:62; mutasjonen har ikke feltet). Akseptert avvik i Frontend/specs/006-admin-module-alignment.",
+      "clarification": "Skal begrunnelse være påkrevd og lagres? Avklares med produkteier for Admin."
+    },
+    {
+      "id": "ADM-06",
+      "title": "Deaktivere operasjon",
+      "priority": "P1",
+      "purpose": "Verifisere at en operasjon kan deaktiveres med forståelig konsekvensinformasjon, og at autorisasjonen følger den dokumenterte regelen for deaktivering.",
+      "preconditions": ["Testbruker A er pålogget.", "En testoperasjon som kan deaktiveres, og en testrolle som har den."],
+      "steps": [
+        { "action": "Velg en egnet testoperasjon.", "expected": "Gjeldende tilstand vises." },
+        { "action": "Se gjennom konsekvensinformasjonen.", "expected": "Konsekvensen er forståelig og ikke feilaktig fremstilt." },
+        { "action": "Deaktiver med støttet arbeidsflyt («Deaktiver operasjon»).", "expected": "Operasjonen blir inaktiv (merket «Inaktiv»)." },
+        { "action": "Kontroller oppførselen til den berørte testrollen.", "expected": "Autorisasjonen følger den dokumenterte regelen for deaktivering." },
+        { "action": "Gjenopprett opprinnelig tilstand hvis det støttes.", "expected": "Testmiljøet er gjenopprettet." }
+      ],
+      "testData": "En testoperasjon og en testrolle som inneholder den.",
+      "evidence": "Skjermbilder, rollen før og etter, og faktisk tilgangsresultat.",
+      "dependencies": "AutorisasjonService (operasjoner, effektiv tilgang).",
+      "sourceNote": "Bekreftelsen «Er du sikker på at du vil deaktivere «X»?» har ingen konsekvensinformasjon. Operasjonen blir værende i rollene, og effektiv tilgang filtrerer ikke bort inaktive operasjoner (EffectiveAccessService.cs:69); den forsvinner bare fra rollevelgerne.",
+      "clarification": "Skal en deaktivert operasjon fortsatt gi tilgang gjennom eksisterende roller (jf. spec 005 FR-007)? Avklares med eier av AutorisasjonService."
+    },
+    {
+      "id": "ADM-07",
+      "title": "Operasjonshistorikk",
+      "priority": "P2",
+      "purpose": "Verifisere at endringer av en operasjon er sporbare: hvem, når, før/etter og begrunnelse.",
+      "preconditions": ["ADM-05 eller ADM-06 er gjennomført, slik at operasjonen har en endring."],
+      "steps": [
+        { "action": "Åpne historikken for den endrede operasjonen (klokkeikonet, «Endringshistorikk»).", "expected": "Historikken lastes." },
+        { "action": "Kontroller hvem som endret og når.", "expected": "Tilgjengelige revisjonsfelt er korrekte." },
+        { "action": "Kontroller verdier før og etter.", "expected": "Endringene er sporbare." },
+        { "action": "Kontroller begrunnelsen.", "expected": "Lagret begrunnelse vises der kontrakten støtter det." }
+      ],
+      "testData": "Operasjonen som ble endret i ADM-05 eller ADM-06.",
+      "evidence": "Skjermbilde av historikken.",
+      "dependencies": "AutorisasjonService (revisjon), Frontend.",
+      "sourceNote": "Historikken viser tidspunkt og klassifisering før → etter. Aktørnavnet er alltid tomt (OperationService.cs:48), og begrunnelse finnes aldri (se ADM-05).",
+      "clarification": "Aktør vises ikke i historikken. Avklares med eier av Frontend og AutorisasjonService (planlagt berikelse med visningsnavn er ikke implementert)."
+    },
+    {
+      "id": "ADM-08",
+      "title": "Opprette og redigere generell rolle",
+      "priority": "P1",
+      "purpose": "Verifisere at en administrator kan opprette og endre en generell rolle, og at den kan tildeles.",
+      "preconditions": ["Testbruker A er pålogget."],
+      "steps": [
+        { "action": "Åpne Generelle roller (/admin/general-roles).", "expected": "Listen over roller brukeren har tilgang til, vises." },
+        { "action": "Opprett en testrolle med unikt navn («Rollenavn», «Beskrivelse (valgfritt)», «Opprett»).", "expected": "Rollen lagres («Rollen ble opprettet.»)." },
+        { "action": "Endre tillatt rolleinformasjon og lagre.", "expected": "Endringene er beholdt etter ny innlasting («Endringen ble lagret.»)." },
+        { "action": "Kontroller at rollen kan tildeles.", "expected": "Rollen vises i tildelingsflyten («Tildel rolle»)." }
+      ],
+      "testData": "Unikt navn for testrollen (for eksempel «TEST Admin-plan <dato>»).",
+      "evidence": "Skjermbilder før og etter.",
+      "dependencies": "AutorisasjonService (generelle roller)."
+    },
+    {
+      "id": "ADM-09",
+      "title": "Validering av rolleopplysninger",
+      "priority": "P2",
+      "purpose": "Verifisere at ugyldige rolleopplysninger avvises med forståelig melding.",
+      "preconditions": ["Testbruker A er pålogget.", "En eksisterende testrolle (for duplikatnavn)."],
+      "steps": [
+        { "action": "Prøv å lagre uten påkrevde rollefelt (tomt «Rollenavn»).", "expected": "Valideringen hindrer ugyldig lagring." },
+        { "action": "Prøv et rollenavn som allerede finnes.", "expected": "Duplikatet håndteres etter dokumentert navneregel, med forståelig melding." },
+        { "action": "Rett inndataene og lagre.", "expected": "Gyldig lagring lykkes." }
+      ],
+      "testData": "Navnet på en eksisterende testrolle.",
+      "evidence": "Skjermbilder av valideringsmeldingene.",
+      "dependencies": "AutorisasjonService, Frontend.",
+      "sourceNote": "Tomt rollenavn: ingenting skjer og ingen melding vises (GeneralRolesPage.razor:196). Duplikat avvises av databasen (unikt navn), men vises som teknisk feilmelding i stedet for «Rollenavn er allerede i bruk.» (frontend venter feilkoden DUPLICATE_NAME, som backend ikke sender).",
+      "clarification": "Hvilken melding skal vises for tomt navn og duplikatnavn, og hvilken feilkode skal backend sende? Avklares mellom eier av Frontend og AutorisasjonService."
+    },
+    {
+      "id": "ADM-10",
+      "title": "Tildele og fjerne operasjoner fra rolle",
+      "priority": "P1",
+      "purpose": "Verifisere at operasjoner kan legges til og fjernes fra en rolle, og at endringen beholdes.",
+      "preconditions": ["Testrollen fra ADM-08 finnes.", "En aktiv generell testoperasjon finnes."],
+      "steps": [
+        { "action": "Velg testrollen.", "expected": "Rollens operasjoner vises." },
+        { "action": "Legg til en tillatt testoperasjon («Legg til operasjon»).", "expected": "Koblingen lagres («Operasjonen ble lagt til.»)." },
+        { "action": "Last siden på nytt.", "expected": "Operasjonen er fortsatt koblet." },
+        { "action": "Fjern operasjonen («Fjern»).", "expected": "Koblingen fjernes («Operasjonen ble fjernet.»)." },
+        { "action": "Last siden på nytt.", "expected": "Fjerningen er beholdt." }
+      ],
+      "testData": "Testrollen fra ADM-08 og en aktiv generell testoperasjon.",
+      "evidence": "Skjermbilder og revisjonshendelsene OperasjonLagtTil / OperasjonFjernet.",
+      "dependencies": "AutorisasjonService.",
+      "sourceNote": "Velgeren viser bare aktive operasjoner med riktig klassifisering."
+    },
+    {
+      "id": "ADM-11",
+      "title": "Tildele rolle og verifisere tilgang",
+      "priority": "P1",
+      "purpose": "Verifisere at en tildelt rolle gir brukeren tilgang etter gjeldende regel.",
+      "preconditions": ["Testrollen med en ikke-destruktiv operasjon finnes.", "Testbruker C er tilgjengelig."],
+      "steps": [
+        { "action": "Velg testbruker C.", "expected": "Brukeren kan finnes." },
+        { "action": "Tildel testrollen («Tildel rolle»).", "expected": "Tildelingen lagres." },
+        { "action": "Logg inn som testbruker C (eller oppdater siden).", "expected": "Autorisert funksjonalitet blir tilgjengelig etter faktisk regel." },
+        { "action": "Utfør en tillatt, ikke-destruktiv handling.", "expected": "Tilgangen lykkes." }
+      ],
+      "testData": "Testbruker C, testrollen og en organisasjonsenhet for testing.",
+      "evidence": "Skjermbilder av tildelingen og den vellykkede handlingen.",
+      "dependencies": "AutorisasjonService, Frontend.",
+      "sourceNote": "«Organisasjonsenhet (valgfritt)» er i praksis påkrevd: uten den vises «Org unit is required when assigning a general role.» (GeneralRoleService.cs:90). Tilgangen gjelder etter F5 eller inntil ca. 5 minutter.",
+      "clarification": "Er organisasjonsenhet påkrevd ved tildeling av generell rolle? Feltet er merket «valgfritt». Avklares med eier av AutorisasjonService og Frontend."
+    },
+    {
+      "id": "ADM-12",
+      "title": "Trekke tilbake rolle og tilgang",
+      "priority": "P1",
+      "purpose": "Verifisere at en tilbaketrukket rolle fjerner tilgangen og er sporbar.",
+      "preconditions": ["ADM-11 er gjennomført (testbruker C har testrollen)."],
+      "steps": [
+        { "action": "Registrer testbrukerens aktive rolle.", "expected": "Utgangspunktet er synlig." },
+        { "action": "Trekk tilbake rollen («Tilbakekall», bekreft «Tilbakekall tildeling»).", "expected": "Tildelingen fjernes." },
+        { "action": "Oppdater autorisasjonen (F5 for testbrukeren).", "expected": "De nye rettighetene gjelder." },
+        { "action": "Prøv den tidligere tillatte handlingen på nytt.", "expected": "Tilgangen nektes." },
+        { "action": "Kontroller revisjonsbeviset.", "expected": "Endringen er sporbar (handling «Tilbakekalt»)." }
+      ],
+      "testData": "Testbruker C med testrollen fra ADM-11.",
+      "evidence": "Skjermbilder og revisjonshendelsen.",
+      "dependencies": "AutorisasjonService.",
+      "sourceNote": "Ingen årsak sendes eller lagres ved tilbakekalling."
+    },
+    {
+      "id": "ADM-13",
+      "title": "Beskyttet ADMIN-rolle",
+      "priority": "P1",
+      "purpose": "Verifisere at den beskyttede ADMIN-rollen ikke kan endres, deaktiveres eller fjernes.",
+      "preconditions": ["Testbruker A er pålogget.", "Den ekte ADMIN-rollen skal aldri slettes eller skades: bruk bare forsøk som avvises."],
+      "steps": [
+        { "action": "Finn den beskyttede ADMIN-rollen («Admin - Generell»).", "expected": "Rollen er identifiserbar som beskyttet." },
+        { "action": "Forsøk å endre beskyttede innstillinger.", "expected": "Forbudte endringer blokkeres med forståelig melding." },
+        { "action": "Forsøk å deaktivere rollen.", "expected": "Deaktiveringen blokkeres." },
+        { "action": "Forsøk å fjerne den beskyttede rollen eller operasjoner fra den gjennom en støttet, autorisert og ikke-destruktiv test.", "expected": "Den beskyttede rollen består." },
+        { "action": "Last siden på nytt.", "expected": "Den beskyttede rollen er uendret." }
+      ],
+      "testData": "Den eksisterende ADMIN-rollen (bare lesing og avviste forsøk).",
+      "evidence": "Skjermbilder av avvisningene og rollen etter ny innlasting.",
+      "dependencies": "AutorisasjonService (AdminRoleGuard).",
+      "sourceNote": "Serveren avviser endring, deaktivering og endring av operasjoner med koden ROLE_PROTECTED (AdminRoleGuard.cs; ProtectedRoleGraphQLTests). Brukergrensesnittet skjuler eller merker ikke rollen; knappene vises, og avvisningen vises på engelsk: «The Admin role cannot be changed.». Tilbakekalling av en ADMIN-tildeling er ikke blokkert (akseptert risiko i spec 006).",
+      "clarification": "Skal ADMIN-rollen merkes som beskyttet i brukergrensesnittet med norsk melding, og skal tilbakekalling av ADMIN-tildelinger være tillatt? Avklares med eier av Frontend og sikkerhetsansvarlig."
+    },
+    {
+      "id": "ADM-14",
+      "title": "Opprette og endre barnespesifikk rolle",
+      "priority": "P2",
+      "purpose": "Verifisere at en barnespesifikk rolle kan opprettes og endres innenfor tjenestens begrensninger.",
+      "preconditions": ["Testbruker A er pålogget.", "En aktiv barnespesifikk testoperasjon finnes."],
+      "steps": [
+        { "action": "Åpne Barnespesifikke roller (/admin/child-specific-roles).", "expected": "Rollelisten lastes." },
+        { "action": "Opprett en tillatt testrolle.", "expected": "Rollen lagres, med nødtilgangsflagget av." },
+        { "action": "Endre tillatt konfigurasjon.", "expected": "Endringene beholdes." },
+        { "action": "Kontroller rollens omfang.", "expected": "Rollen følger de barnespesifikke begrensningene tjenesten dokumenterer (bare barnespesifikke operasjoner kan legges til)." }
+      ],
+      "testData": "Unikt navn for testrollen og en aktiv barnespesifikk testoperasjon.",
+      "evidence": "Skjermbilder før og etter.",
+      "dependencies": "AutorisasjonService."
+    },
+    {
+      "id": "ADM-15",
+      "title": "Aktivere nødtilgangsflagg",
+      "priority": "P1",
+      "purpose": "Verifisere at nødtilgangsflagget på en barnespesifikk rolle kan aktiveres med bekreftelse, og at endringen er sporbar.",
+      "preconditions": ["Testrollen fra ADM-14 finnes med flagget av."],
+      "steps": [
+        { "action": "Velg en egnet testrolle.", "expected": "Gjeldende flaggtilstand vises («Nødtilgang inaktiv»)." },
+        { "action": "Aktiver nødtilgangsflagget («Aktiver»).", "expected": "Påkrevd bekreftelse vises («Aktiver nødtilgang»)." },
+        { "action": "Bekreft («Bekreft»).", "expected": "Endringen lagres («Nødtilgang ble aktivert.»)." },
+        { "action": "Last siden på nytt og kontroller.", "expected": "Flaggtilstanden er beholdt («Nødtilgang aktiv»)." },
+        { "action": "Kontroller revisjonshendelsen.", "expected": "Endringen er sporbar (Endret på barnespesifikk rolle, med før/etter)." }
+      ],
+      "testData": "Testrollen fra ADM-14.",
+      "evidence": "Skjermbilder og revisjonshendelsen.",
+      "dependencies": "AutorisasjonService.",
+      "sourceNote": "Bekreftelsen har ingen inndatafelt; teksten er «Brukere som aktiverer nødtilgang vil automatisk få alle operasjonene i denne rollen.»"
+    },
+    {
+      "id": "ADM-16",
+      "title": "Avbryte endring av nødtilgangsflagg",
+      "priority": "P2",
+      "purpose": "Verifisere at en påbegynt endring av nødtilgangsflagget kan avbrytes uten at noe lagres.",
+      "preconditions": ["En testrolle med kjent flaggtilstand."],
+      "steps": [
+        { "action": "Velg en egnet rolle.", "expected": "Eksisterende tilstand vises." },
+        { "action": "Start endring av nødtilgangsflagget.", "expected": "Bekreftelse vises." },
+        { "action": "Avbryt («Avbryt»).", "expected": "Ingen endring lagres." },
+        { "action": "Last siden på nytt.", "expected": "Opprinnelig tilstand er uendret." }
+      ],
+      "testData": "En testrolle med flagget av (for aktivering) og en med flagget på (for deaktivering).",
+      "evidence": "Skjermbilder før og etter.",
+      "dependencies": "AutorisasjonService, Frontend.",
+      "sourceNote": "Aktivering har bekreftelse med «Avbryt». Deaktivering slår flagget av umiddelbart uten bekreftelse og kan ikke avbrytes (EmergencyAccessFlagBadge.razor).",
+      "clarification": "Skal deaktivering av nødtilgangsflagget også kreve bekreftelse? Avklares med produkteier for Admin."
+    },
+    {
+      "id": "ADM-17",
+      "title": "Søke etter bruker",
+      "priority": "P1",
+      "purpose": "Verifisere søk etter brukere, tomt resultat og feilsituasjon.",
+      "preconditions": ["Testbruker A er pålogget.", "Godkjente testbrukere finnes blant kjente brukere i AutorisasjonService."],
+      "steps": [
+        { "action": "Åpne Brukertilgang (/admin/user-access).", "expected": "Søkevisningen lastes." },
+        { "action": "Søk etter en godkjent, eksisterende testbruker («Søk etter bruker...»).", "expected": "Riktige treff vises (del av brukernavn eller ekstern ID, høyst 50)." },
+        { "action": "Åpne brukeren.", "expected": "Tilgjengelige brukerdetaljer lastes (Generelle roller, Barnerelasjoner, Effektiv tilgang)." },
+        { "action": "Søk etter en bruker som ikke finnes.", "expected": "Tydelig tomt resultat: «Ingen brukere funnet.»" },
+        { "action": "Kontroller oppførsel når brukerkatalogen er utilgjengelig, bare hvis det kan gjenskapes trygt.", "expected": "Forståelig feilmelding: «Søket feilet. Resten av skjermen er fortsatt tilgjengelig.»" }
+      ],
+      "testData": "Navn eller ekstern ID for en godkjent testbruker, og et navn som ikke finnes.",
+      "evidence": "Skjermbilder av treff, tomt resultat og eventuell feil.",
+      "dependencies": "AutorisasjonService (kjente brukere).",
+      "sourceNote": "Søket går mot AutorisasjonService sin tabell over kjente brukere, ikke direkte mot Entra."
+    },
+    {
+      "id": "ADM-18",
+      "title": "Administrere brukerroller og barnerelasjoner",
+      "priority": "P1",
+      "purpose": "Verifisere tildeling av generelle roller og barnerelasjoner, og at effektiv tilgang følger omfanget.",
+      "preconditions": ["Testbruker D eller E er tilgjengelig.", "Testroller og referanse til et testbarn finnes."],
+      "steps": [
+        { "action": "Velg testbrukeren.", "expected": "Eksisterende roller vises." },
+        { "action": "Tildel en tillatt generell rolle («Tildel rolle»).", "expected": "Tildelingen lagres («Rollen ble tildelt.»)." },
+        { "action": "Tildel en tillatt barnerelasjon («Opprett relasjon»).", "expected": "Relasjonen lagres korrekt («Barnerelasjonen ble opprettet.»)." },
+        { "action": "Kontroller effektiv tilgang med brukeren («Effektiv tilgang»).", "expected": "Tilgangen samsvarer med tildelt omfang." },
+        { "action": "Gjenopprett utgangspunktet («Tilbakekall»).", "expected": "Midlertidige tildelinger er fjernet." }
+      ],
+      "testData": "Testbruker D/E, en generell testrolle, en barnespesifikk testrolle og referanse til et testbarn.",
+      "evidence": "Skjermbilder før og etter, og effektiv tilgang.",
+      "dependencies": "AutorisasjonService.",
+      "sourceNote": "Organisasjonsenhet må velges ved tildeling av generell rolle (se ADM-11)."
+    },
+    {
+      "id": "ADM-19",
+      "title": "Hindre uautoriserte egenendringer",
+      "priority": "P1",
+      "purpose": "Verifisere at en administrator ikke kan gi seg selv rettigheter som reglene forbyr.",
+      "preconditions": ["Testbruker A er pålogget i isolert QA."],
+      "steps": [
+        { "action": "Logg inn som testadministrator.", "expected": "Admin-funksjonene lastes." },
+        { "action": "Åpne egen bruker i Brukertilgang og forsøk en egentildeling som reglene forbyr.", "expected": "Handlingen avvises («Du kan ikke tildele rettigheter til deg selv.»; API: SELF_ASSIGNMENT_FORBIDDEN)." },
+        { "action": "Kontroller at ingen forbudte rettigheter ble lagt til.", "expected": "Brukerens rettigheter er uendret." },
+        { "action": "Kontroller revisjonsbevis der det er aktuelt.", "expected": "Forsøket og resultatet er sporbart." }
+      ],
+      "testData": "Testbruker A (egen bruker).",
+      "evidence": "Skjermbilde av avvisningen og rettighetene etterpå.",
+      "dependencies": "AutorisasjonService (domeneregel), Frontend.",
+      "sourceNote": "På egen bruker skjules alle tildel- og tilbakekall-kontroller. Serveren avviser egentildeling av generell rolle og barnerelasjon. IKKE blokkert: å tilbakekalle egne rettigheter via API, og å endre operasjonene i en rolle (ikke ADMIN) man selv har.",
+      "clarification": "Er det akseptabelt at en administrator kan endre operasjonene i en rolle vedkommende selv har, og tilbakekalle egne rettigheter? Avklares med sikkerhetsansvarlig og eier av AutorisasjonService."
+    },
+    {
+      "id": "ADM-20",
+      "title": "Gjennomgå nødtilgang",
+      "priority": "P1",
+      "purpose": "Verifisere at en nødtilgang kan gjennomgås med påkrevd kommentar, og at gjennomgangen er sporbar.",
+      "preconditions": ["En ugjennomgått nødtilgang i QA, aktivert av en annen bruker enn den som gjennomgår."],
+      "steps": [
+        { "action": "Åpne Nødtilgang (/admin/emergency-access).", "expected": "Relevante hendelser vises (standardfilter «Aktive og ugjennomgåtte»)." },
+        { "action": "Velg en hendelse som må gjennomgås («Gjennomgå»).", "expected": "Detaljene vises." },
+        { "action": "Skriv påkrevd kommentar («Notat (påkrevd)»).", "expected": "Gyldig kommentar godtas; «Bekreft gjennomgang» er deaktivert så lenge feltet er tomt." },
+        { "action": "Lagre gjennomgangen («Bekreft gjennomgang»).", "expected": "Gjennomgangsstatusen lagres." },
+        { "action": "Last siden på nytt.", "expected": "Hvem som gjennomgikk, status og begrunnelse er sporbart." }
+      ],
+      "testData": "En ugjennomgått nødtilgang (fixture).",
+      "evidence": "Skjermbilder før og etter.",
+      "dependencies": "AutorisasjonService (nødtilgang).",
+      "sourceNote": "Notatet lagres (ReviewedComment), men vises ikke; kolonnen «Gjennomgått» viser alltid «–», og kolonnen «Bruker» er tom. Den som aktiverte nødtilgangen, kan ikke gjennomgå den selv.",
+      "clarification": "Gjennomgang (hvem, når, notat) vises ikke etter lagring. Avklares med eier av Frontend og AutorisasjonService."
+    },
+    {
+      "id": "ADM-21",
+      "title": "Tilbakekalle aktiv nødtilgang",
+      "priority": "P1",
+      "purpose": "Verifisere at en aktiv nødtilgang kan tilbakekalles, at tilgangen stopper, og at handlingen er sporbar.",
+      "preconditions": ["En godkjent, aktiv nødtilgang for testformål."],
+      "steps": [
+        { "action": "Velg en godkjent, aktiv testhendelse.", "expected": "Status «Aktiv» vises." },
+        { "action": "Start tilbakekalling («Tilbakekall»).", "expected": "Bekreftelse og begrunnelse følger gjeldende kontrakt (dialogen «Tilbakekall nødtilgang»)." },
+        { "action": "Bekreft tilbakekallingen.", "expected": "Nødtilgangen blir inaktiv (status «Tilbakekalt», «Nødtilgangen ble tilbakekalt.»)." },
+        { "action": "Kontroller faktisk autorisasjon for brukeren som hadde nødtilgangen.", "expected": "Den tilbakekalte tilgangen virker ikke lenger." },
+        { "action": "Kontroller revisjonsbeviset.", "expected": "Tilbakekallingen er sporbar, med årsak." }
+      ],
+      "testData": "En aktiv nødtilgang (fixture) og testbrukeren som har den.",
+      "evidence": "Skjermbilder og tilgangsresultat.",
+      "dependencies": "AutorisasjonService (nødtilgang, hurtigbuffer).",
+      "sourceNote": "«Årsak (valgfritt)» sendes ikke og lagres ikke (EmergencyAccessService.cs:70). Hurtigbufferen invalideres, slik at tilgangen stopper.",
+      "clarification": "Skal årsak for tilbakekalling være påkrevd og lagres? Avklares med produkteier og eier av AutorisasjonService."
+    },
+    {
+      "id": "ADM-22",
+      "title": "Gjennomgå utløpt nødtilgang",
+      "priority": "P2",
+      "purpose": "Verifisere at en utløpt nødtilgang kan gjennomgås uten at ny tilgang gis.",
+      "preconditions": ["En utløpt nødtilgang i QA."],
+      "steps": [
+        { "action": "Finn en utløpt testhendelse.", "expected": "Status «Utløpt» vises." },
+        { "action": "Åpne hendelsen.", "expected": "Tilgjengelige historiske data lastes." },
+        { "action": "Se gjennom tillatt historikk og handlinger.", "expected": "Brukergrensesnittet følger dokumenterte regler: bare «Gjennomgå» er mulig, ikke «Tilbakekall»." },
+        { "action": "Kontroller at gjennomgangen ikke gir ny tilgang.", "expected": "Utløpt tilgang forblir inaktiv." }
+      ],
+      "testData": "En utløpt nødtilgang (fixture).",
+      "evidence": "Skjermbilder og tilgangsresultat.",
+      "dependencies": "AutorisasjonService (utløpsjobb hvert 60. sekund).",
+      "sourceNote": "En jobb setter nødtilganger som utløpt innen ca. 60 sekunder."
+    },
+    {
+      "id": "ADM-23",
+      "title": "Søke og filtrere revisjonslogg",
+      "priority": "P2",
+      "purpose": "Verifisere søk, filtrering og sidevisning i revisjonsloggen.",
+      "preconditions": ["Eksisterende revisjonshendelser i QA (mer enn 25 for sidevisning)."],
+      "steps": [
+        { "action": "Åpne Revisjonslogg (/admin/audit-log).", "expected": "Revisjonsoppføringer lastes." },
+        { "action": "Søk eller filtrer på støttede kriterier («Aktør (ID)», «Enhetstype», «Handlingstype», «Enhets-ID», «Fra dato», «Til dato»).", "expected": "Treff som samsvarer med filtrene, vises." },
+        { "action": "Bla mellom sidene («Forrige side» / «Neste side»).", "expected": "Ingen oppføringer dupliseres eller hoppes over på grunn av sidevisningen." },
+        { "action": "Fjern filtrene.", "expected": "Standard resultat vises igjen." }
+      ],
+      "testData": "Eksisterende revisjonshendelser, blant annet fra ADM-05, ADM-10 og ADM-12.",
+      "evidence": "Skjermbilder av filtre og sider.",
+      "dependencies": "AutorisasjonService (AuditEntries), Frontend.",
+      "sourceNote": "Backend ignorerer «Handlingstype»; «Til dato» utelater hele den dagen; totalantallet er antall rader på siden, så «Neste side» er alltid deaktivert; frontend sender side 0, mens backend forventer side 1, så første innlasting feiler trolig («Kunne ikke laste revisjonslogg.» – ikke kjørt).",
+      "clarification": "Filtrering og sidevisning i revisjonsloggen avviker fra spec 005 FR-032. Avklares og rettes av eier av AutorisasjonService og Frontend."
+    },
+    {
+      "id": "ADM-24",
+      "title": "Kontrollere sporbarhet ved endringer",
+      "priority": "P2",
+      "purpose": "Verifisere at en rolleendring gir en revisjonshendelse med korrekte opplysninger.",
+      "preconditions": ["Testbruker A er pålogget.", "En testrolle som kan endres."],
+      "steps": [
+        { "action": "Utfør en tillatt rolleendring i QA.", "expected": "Endringen lagres." },
+        { "action": "Finn tilsvarende revisjonshendelse.", "expected": "Hendelsen kan identifiseres." },
+        { "action": "Kontroller aktør, tidspunkt, operasjon, objekt og tilgjengelige gamle og nye verdier.", "expected": "Registrerte data samsvarer med endringen." },
+        { "action": "Last revisjonsvisningen på nytt.", "expected": "Hendelsen er fortsatt tilgjengelig." }
+      ],
+      "testData": "En testrolle og testbruker A.",
+      "evidence": "Skjermbilde av revisjonshendelsen med før- og etterverdier.",
+      "dependencies": "AutorisasjonService (revisjon), Frontend.",
+      "sourceNote": "Oppføringen viser tidspunkt, handling og «Før»/«Etter»; «Aktør» og «Enhet» er alltid tomme (AuditLogService.cs:41,45), og handlingene vises som rå koder (for eksempel «OperasjonLagtTil»).",
+      "clarification": "Aktør og objekt vises ikke i revisjonsloggen. Avklares med eier av Frontend og AutorisasjonService."
+    }
+  ]
+}

@@ -224,7 +224,9 @@ public sealed record TestCaseEdits
     public string? BlockedBy { get; init; }
     /// <summary>Template values a person supplied (key → value), shown apart from the evidence.</summary>
     public Dictionary<string, string>? TemplateValues { get; init; }
-    [JsonIgnore] public bool IsEmpty => Title is null && Preconditions is null && Steps is null && ExpectedResult is null && ObservationMethod is null && EnvironmentPrerequisites is null
+    /// <summary>2026-12-03: the tester's estimate for one execution of the case, in minutes (null = not estimated). Planning only; never a result.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? EstimateMinutes { get; init; }
+    [JsonIgnore] public bool IsEmpty => EstimateMinutes is null && Title is null && Preconditions is null && Steps is null && ExpectedResult is null && ObservationMethod is null && EnvironmentPrerequisites is null
         && TestType is null && ExecutionMethod is null && TestKind is null && (Performance is null || Performance.IsEmpty) && StepExpected is null && Purpose is null && Roles is null
         && Dependencies is null && Priority is null && TestDataNeed is null && BlockedBy is null && (TemplateValues is null || TemplateValues.Count == 0);
 }
@@ -452,6 +454,15 @@ public sealed record TestPlanDraft
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public string? Purpose { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public BirkNext.TestEvidence.DevReviewPlanContent? DeveloperReview { get; init; }
     public const string DeveloperTestReviewPurpose = "developer-test-review";
+    /// <summary>2026-12-03: what the plan covers and what must be in place before it is executed, in the tester's words (null = none written).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public string? Description { get; init; }
+    /// <summary>
+    /// 2026-12-03: a permanent plan — authored in BirkNext's own repository (<c>PermanentTestPlans</c>) and created once per application. It is never
+    /// archived, deleted or removed by a reset; its content stays editable like any plan. Null for every ordinary plan. Server-owned (never from a client).
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public string? PermanentKey { get; init; }
+    /// <summary>The stable case ids of the permanent definition already added to this plan (a case a tester removed is never added again).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public List<string>? PermanentCases { get; init; }
 }
 
 /// <summary>Source status of a project plan against the application's current basis, in the manual tester's words.</summary>
@@ -545,6 +556,8 @@ public sealed record TestPlanDraftSummary(Guid Id, string GuideKey, string PlanN
     /// <summary>The application the plan follows (logical identity), or null for older plans.</summary>
     public string? ApplicationKey { get; init; }
     public string? ProjectName { get; init; }
+    /// <summary>2026-12-03: a permanent plan (<see cref="TestPlanDraft.PermanentKey"/>): it cannot be archived or deleted.</summary>
+    public bool Permanent { get; init; }
 }
 
 /// <summary>
@@ -637,6 +650,8 @@ public sealed record SaveTestPlanDraftRequest
     public List<TestDesignDecision>? DesignDecisions { get; init; }
     /// <summary>2026-12-02: the plan's scenario edits after this save (null = unchanged); the server keeps only scenarios the plan holds and records who and when.</summary>
     public List<PlanScenarioEdit>? ScenarioEdits { get; init; }
+    /// <summary>2026-12-03: the plan description after this save (null = unchanged; empty = removed).</summary>
+    public string? Description { get; init; }
 }
 
 public sealed record TestCaseHumanPart

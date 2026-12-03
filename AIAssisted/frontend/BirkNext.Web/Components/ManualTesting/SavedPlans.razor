@@ -68,6 +68,7 @@
                                           data-testid="mt-plan-run" data-ran="@ran" data-total="@(ran + run.NotRun)">Kjørt @ran av @(ran + run.NotRun)@(run.Failed > 0 ? $" · {run.Failed} feilet" : "")</span>
                                 }
                                 @if (_archivedView) { <span class="msb-status msb-tone-muted">Arkivert</span> }
+                                @if (p.Permanent) { <span class="msb-tag" title="En fast testplan i BirkNext: den kan ikke arkiveres eller slettes, og ingen tilbakestilling fjerner den." data-testid="mt-plan-permanent">Fast testplan</span> }
                                 @if (!_archivedView && p.Scenarios == 0 && p.Cases == 0) { <span class="mt-muted msb-small" data-testid="mt-plan-empty">Ingen scenarioer i testplanen ennå.</span> }
                             </span>
                         </div>
@@ -95,7 +96,7 @@
                                     }
                                     @if (CanWrite) { <button type="button" class="msb-menu-item" role="menuitem" disabled="@_busy" @onclick="() => StartCopyAsync(p)" data-testid="mt-plan-copy" data-icon="⧉">Kopier testplan</button> }
                                     <a class="msb-menu-item" role="menuitem" href="@M.TransferRoute(p.Id)" data-testid="mt-plan-export" data-icon="⇪">Overfør testplan</a>
-                                    @if (CanWrite)
+                                    @if (CanWrite && !p.Permanent)
                                     {
                                         <span class="msb-menu-sep" role="separator"></span>
                                         <button type="button" class="msb-menu-item" role="menuitem" disabled="@_busy" @onclick="() => ArchiveAsync(p)" data-testid="mt-plan-archive" data-icon="🗄">Arkiver</button>

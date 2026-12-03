@@ -134,6 +134,35 @@ public sealed class TestPlanResetProtectionTests : IDisposable
         backup.RootElement.GetProperty("test_plan_drafts").EnumerateArray().Select(d => d.GetProperty("planName").GetString()).Should().Contain("Testplan 0");
     }
 
+    /// <summary>
+    /// 2026-12-03 (M03): a permanent plan survives even «Reset everything» with «Also remove manual test plans» — its row, revisions and runs are
+    /// kept, every other plan is removed (and in the backup). Expected values from the seed: 2 ordinary plans + 1 permanent.
+    /// </summary>
+    [Fact]
+    public async Task Explicit_removal_keeps_a_permanent_plan_with_its_revisions_and_runs()
+    {
+        await SeedPlansAsync(2);
+        var permanent = Guid.NewGuid();
+        _db.TestPlanDrafts.Add(new TestPlanDraftRecord { Id = permanent, GuideKey = "g", PlanName = "M03 – Manuell integrasjonstest", ContentJson = "{\"permanentKey\":\"m03-manuell-integrasjonstest\"}", CreatedBy = "t", UpdatedBy = "t", Revision = 3 });
+        _db.TestPlanDraftRevisions.Add(new TestPlanDraftRevisionRecord { Id = Guid.NewGuid(), DraftId = permanent, Revision = 3, PlanName = "M03", ContentJson = "{}", Reason = "Saved", SavedBy = "t" });
+        var run = Guid.NewGuid();
+        _db.ManualTestRuns.Add(new ManualTestRunRecord { Id = run, DraftId = permanent, ProjectKey = "p", CaseId = "c1", State = "Completed", Outcome = "Passed", ContentJson = "{}", Tester = "t" });
+        await _db.SaveChangesAsync();
+        var (coordinator, database, state) = Build();
+
+        var result = await coordinator.ResetAsync(includeProtected: true, keepSettings: false, removeTestPlans: true);
+
+        result.Success.Should().BeTrue();
+        database.Kept.Should().Contain(LocalDataResetCoordinator.TestPlanEntityTypes, "the plan tables are not wiped whole when a permanent plan exists");
+        (await _db.TestPlanDrafts.IgnoreQueryFilters().Select(d => d.Id).ToListAsync()).Should().Equal(permanent);
+        (await _db.TestPlanDraftRevisions.Select(r => r.DraftId).Distinct().ToListAsync()).Should().Equal(permanent);
+        (await _db.ManualTestRuns.Select(r => r.Id).ToListAsync()).Should().Equal(run);
+        (result.TestPlansRemoved, result.TestPlansPreserved).Should().Be((2, 1));
+        result.Message.Should().Contain("1 permanent plan(s) kept");
+        using var backup = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(state.BackupDirectory, result.TestPlanBackup!)));
+        backup.RootElement.GetProperty("test_plan_drafts").GetArrayLength().Should().Be(3, "the backup still holds every plan");
+    }
+
     [Fact]
     public async Task When_the_backup_cannot_be_written_the_reset_is_refused_and_deletes_nothing()
     {

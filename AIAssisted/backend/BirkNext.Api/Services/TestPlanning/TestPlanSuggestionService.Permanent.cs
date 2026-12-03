@@ -1,0 +1,248 @@
+using System.Reflection;
+using System.Text.Json;
+using BirkNext.TestPlanning;
+using Microsoft.EntityFrameworkCore;
+
+namespace BirkNext.Api.Services.TestPlanning;
+
+/// <summary>
+/// A test plan written by people and kept in BirkNext's own repository (<c>PermanentPlans/*.json</c>, embedded). It is not generated from any source:
+/// the content is the approved text. <see cref="Application"/> names the application (the logical identity an import records); the plan follows it
+/// across imports and source versions like every other plan.
+/// </summary>
+public sealed record PermanentTestPlanDefinition
+{
+    public string Key { get; init; } = "";
+    public string ApplicationKey { get; init; } = "";
+    public string ApplicationName { get; init; } = "";
+    public string PlanName { get; init; } = "";
+    public string? DeliveryLabel { get; init; }
+    public List<string> Description { get; init; } = [];
+    public List<PermanentTestGroup> Groups { get; init; } = [];
+    /// <summary>What still stops every case until the environment, test data and teams are confirmed (the case's «Hindring»).</summary>
+    public string? BlockedBy { get; init; }
+    public List<PermanentTestCase> Cases { get; init; } = [];
+
+    /// <summary>The cases in plan order: group by group, in each group's stated order.</summary>
+    public IEnumerable<(PermanentTestGroup Group, PermanentTestCase Case)> Ordered() =>
+        Groups.SelectMany(g => g.Cases.Select(id => (g, Cases.Single(c => c.Id == id))));
+}
+
+public sealed record PermanentTestGroup(string Id, string Name, List<string> Cases);
+
+public sealed record PermanentTestStep(string Action, string Expected);
+
+public sealed record PermanentTestCase
+{
+    public string Id { get; init; } = "";
+    public string Title { get; init; } = "";
+    public string Priority { get; init; } = "";
+    public int EstimateMinutes { get; init; }
+    public string Purpose { get; init; } = "";
+    public List<string> Preconditions { get; init; } = [];
+    public List<PermanentTestStep> Steps { get; init; } = [];
+    public string TestData { get; init; } = "";
+    public string Evidence { get; init; } = "";
+    /// <summary>Services, teams and data the case depends on (optional).</summary>
+    public string? Dependencies { get; init; }
+    /// <summary>What the application's source shows for this case, when it matters to the tester (optional; never replaces the expected result).</summary>
+    public string? SourceNote { get; init; }
+    /// <summary>An open question that must be answered before the case can be approved: the case starts «Må avklares» with this as the reason.</summary>
+    public string? Clarification { get; init; }
+
+    /// <summary>The template-value key that holds the stable case id («MT-01», «ADM-01»): how a case of the definition is recognised in the plan.</summary>
+    public const string StableIdKey = "Fast test-ID";
+
+    /// <summary>The case title as testers see it: its human id first («MT-01 …»), never an internal id.</summary>
+    public string DisplayTitle => $"{Id} {Title}";
+
+    /// <summary>The human-owned content of the case, in the existing fields (nothing is generated).</summary>
+    public TestCaseEdits Edits(string? blockedBy) => new()
+    {
+        Title = DisplayTitle, Purpose = Purpose, Priority = Priority, EstimateMinutes = EstimateMinutes > 0 ? EstimateMinutes : null,
+        Preconditions = string.Join("\n", Preconditions.Select(p => "• " + p)
+            .Concat(Dependencies is { Length: > 0 } dep ? ["", "Avhengigheter: " + dep] : [])
+            .Concat(SourceNote is { Length: > 0 } note ? ["", "Kildeverifisering: " + note] : [])),
+        Dependencies = Dependencies,
+        TemplateValues = new() { [StableIdKey] = Id },
+        Steps = [.. Steps.Select(s => s.Action)], StepExpected = [.. Steps.Select(s => (string?)s.Expected)],
+        ExpectedResult = Steps.Count > 0 ? Steps[^1].Expected : null,
+        ObservationMethod = "Dokumentasjon: " + Evidence,
+        EnvironmentPrerequisites = "Testdata: " + TestData,
+        TestDataNeed = BirkNext.TestPlanning.TestDataNeed.Required,
+        TestKind = ScenarioTestKind.Manual, ExecutionMethod = TestExecutionMethod.Manual,
+        BlockedBy = blockedBy,
+    };
+}
+
+/// <summary>The permanent plans embedded in the backend.</summary>
+public static class PermanentTestPlans
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    public static IReadOnlyList<PermanentTestPlanDefinition> All { get; } = Load();
+
+    private static List<PermanentTestPlanDefinition> Load()
+    {
+        var assembly = typeof(PermanentTestPlans).Assembly;
+        var list = new List<PermanentTestPlanDefinition>();
+        foreach (var name in assembly.GetManifestResourceNames().Where(n => n.Contains(".PermanentPlans.", StringComparison.Ordinal) && n.EndsWith(".json", StringComparison.Ordinal)).Order(StringComparer.Ordinal))
+        {
+            using var stream = assembly.GetManifestResourceStream(name)!;
+            var definition = JsonSerializer.Deserialize<PermanentTestPlanDefinition>(stream, Json) ?? throw new InvalidDataException($"Empty permanent test plan {name}.");
+            Validate(definition, name);
+            list.Add(definition);
+        }
+        return list;
+    }
+
+    /// <summary>A definition that would create a broken plan is refused at start-up, never half applied.</summary>
+    public static void Validate(PermanentTestPlanDefinition d, string source)
+    {
+        var problems = new List<string>();
+        if (d.Key.Length == 0 || d.ApplicationKey.Length == 0 || d.PlanName.Length == 0) problems.Add("key, applicationKey and planName are required");
+        if (d.Groups.Count == 0) problems.Add("no groups");
+        var listed = d.Groups.SelectMany(g => g.Cases).ToList();
+        if (listed.Count != listed.Distinct(StringComparer.Ordinal).Count()) problems.Add("a case is listed in two groups");
+        if (!listed.ToHashSet(StringComparer.Ordinal).SetEquals(d.Cases.Select(c => c.Id))) problems.Add("the groups do not list exactly the cases");
+        if (d.Groups.Select(g => g.Id).Distinct(StringComparer.Ordinal).Count() != d.Groups.Count) problems.Add("duplicate group id");
+        foreach (var c in d.Cases)
+            if (c.Title.Length == 0 || c.Purpose.Length == 0 || c.Steps.Count == 0 || c.Steps.Any(s => s.Action.Length == 0 || s.Expected.Length == 0) || c.EstimateMinutes < 0 || c.Priority.Length == 0 || c.TestData.Length == 0 || c.Evidence.Length == 0 || c.Preconditions.Count == 0)
+                problems.Add($"{c.Id}: title, purpose, priority, preconditions, test data, evidence and steps with expected results are required");
+        if (problems.Count > 0) throw new InvalidDataException($"Permanent test plan {source}: {string.Join("; ", problems)}.");
+    }
+}
+
+/// <summary>
+/// Permanent plans (2026-12-03): created once per application, through the same steps as «Ny testplan → Helt tom testplan» in the UI (an empty plan,
+/// its groups, hand-written cases, then the case content in one save). Created when the application's plans are read (Testplaner, Testoversikt) and
+/// the plan is not there — after a fresh database, a reset that removed plans, or a first import. An existing plan is never changed: what testers have
+/// edited stays. The plan cannot be archived or deleted, and no reset removes it (<see cref="TestPlanDraft.PermanentKey"/>).
+/// </summary>
+public sealed partial class TestPlanSuggestionService
+{
+    public const string PermanentActor = "BirkNext (fast testplan)";
+    private static readonly SemaphoreSlim PermanentGate = new(1, 1);
+
+    /// <summary>The creation id of a permanent plan (also what a double-run is recognised by).</summary>
+    public static string PermanentCreationId(string key) => "permanent:" + key;
+
+    /// <summary>Creates the permanent plans of the project's application that do not exist yet. Never throws for the reader.</summary>
+    internal async Task EnsurePermanentPlansAsync(string projectKey, CancellationToken ct)
+    {
+        if (PermanentTestPlans.All.Count == 0) return;
+        var key = TestScenarioDiscoveryService.Key(projectKey);
+        string? application;
+        try { application = await ImportedApplicationAsync(key, ct); }
+        catch (Exception e) when (e is not OperationCanceledException) { return; }
+        if (application is null) return;
+        var wanted = PermanentTestPlans.All.Where(d => string.Equals(d.ApplicationKey, application, StringComparison.Ordinal)).ToList();
+        if (wanted.Count == 0) return;
+        await PermanentGate.WaitAsync(ct);
+        try
+        {
+            foreach (var definition in wanted)
+            {
+                try { await EnsurePermanentPlanAsync(definition, key, application, ct); }
+                catch (Exception e) when (e is TestPlanException or DbUpdateException or InvalidOperationException) { PermanentPlanErrors[definition.Key] = e.Message; }
+            }
+        }
+        finally { PermanentGate.Release(); }
+    }
+
+    /// <summary>The last reason a permanent plan could not be created (for diagnostics; empty when every plan exists).</summary>
+    public static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> PermanentPlanErrors = new(StringComparer.Ordinal);
+
+    /// <summary>The application's permanent plan of <paramref name="definitionKey"/>, in any import of it and any lifecycle (null = none).</summary>
+    public async Task<TestPlanDraft?> PermanentPlanAsync(string definitionKey, string application, CancellationToken ct)
+    {
+        var marker = $"\"{definitionKey}\"";
+        var rows = await db.TestPlanDrafts.IgnoreQueryFilters().AsNoTracking().Where(r => r.ContentJson.Contains(marker)).ToListAsync(ct);
+        return rows.Select(Read).Where(p => p.PermanentKey == definitionKey && p.ApplicationKey == application).OrderBy(p => p.CreatedAt).FirstOrDefault();
+    }
+
+    internal async Task<TestPlanDraft> EnsurePermanentPlanAsync(PermanentTestPlanDefinition d, string projectKey, string application, CancellationToken ct)
+    {
+        var plan = await PermanentPlanAsync(d.Key, application, ct);
+        if (plan is null)
+        {
+            // 1. «Ny testplan → Helt tom testplan»: the same create call (idempotent per creation id).
+            plan = await CreateProjectAsync(new CreateProjectTestPlanRequest
+            {
+                ProjectKey = projectKey, ProjectName = d.ApplicationName, PlanName = d.PlanName, DeliveryLabel = d.DeliveryLabel, AllowEmpty = true,
+                CreationRequestId = PermanentCreationId(d.Key),
+            }, PermanentActor, ct);
+        }
+        // 2. Marked permanent at once (an interrupted run is continued, never duplicated), with the description and the application.
+        if (plan.PermanentKey is null || plan.ApplicationKey is null)
+        {
+            var row = await Mutable(plan.Id, ct);
+            var current = Read(row);
+            plan = await WriteAsync(row, current with
+            {
+                PermanentKey = d.Key, ApplicationKey = current.ApplicationKey ?? application, Description = current.Description ?? string.Join("\n", d.Description),
+                Revision = row.Revision + 1, UpdatedBy = PermanentActor, UpdatedAt = Now,
+            }, ct, "Fast testplan: opprettet fra BirkNext sin plandefinisjon");
+        }
+        // Only cases the definition holds and this plan never received are added: a case a tester removed stays removed; nothing is overwritten.
+        var present = plan.Cases.Select(StableId).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        var applied = (plan.PermanentCases ?? []).ToHashSet(StringComparer.Ordinal);
+        var missing = d.Ordered().Where(x => !applied.Contains(x.Case.Id) && !present.Contains(x.Case.Id)).ToList();
+        if (missing.Count == 0)
+        {
+            if (!present.IsSubsetOf(applied)) plan = await MarkAppliedAsync(plan, [.. applied, .. present], ct);
+            PermanentPlanErrors.TryRemove(d.Key, out _);
+            return plan;
+        }
+        // 3. The groups, as a tester adds them (existing groups are kept as they are; a missing one is added at the end).
+        var suites = plan.Suites.ToList();
+        foreach (var g in d.Groups.Where(g => missing.Any(m => m.Group.Id == g.Id) && suites.All(s => s.Id != g.Id)))
+            suites.Add(new TestSuiteDraft(g.Id, g.Name, "reviewer", null) { Order = suites.Count });
+        if (suites.Count != plan.Suites.Count)
+            plan = await SaveAsync(plan.Id, new SaveTestPlanDraftRequest
+            {
+                BaseRevision = plan.Revision, PlanName = plan.PlanName, DeliveryLabel = plan.DeliveryLabel, Suites = suites,
+                ScenarioIds = [.. plan.Cases.Select(c => c.Source.ScenarioId)], Cases = [],
+            }, PermanentActor, ct);
+        // 4. One hand-written case per missing definition case, in its group («+ Nytt testtilfelle»).
+        var ids = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (group, c) in missing)
+        {
+            var before = plan.Cases.Select(x => x.Source.ScenarioId).ToHashSet(StringComparer.Ordinal);
+            plan = await AddManualCaseAsync(plan.Id, new AddManualTestCaseRequest(plan.Revision, c.DisplayTitle, c.Purpose, null, TestKind: ScenarioTestKind.Manual, SuiteId: group.Id),
+                PermanentActor, ct);
+            ids[c.Id] = plan.Cases.Single(x => !before.Contains(x.Source.ScenarioId)).Source.ScenarioId;
+        }
+        // 5. The content of the new cases in one save (the normal save: validation, history and readiness as for any edit). Existing cases are sent
+        // without a part, so the save keeps them exactly as they are; new cases follow in definition order.
+        var added = ids.Values.ToHashSet(StringComparer.Ordinal);
+        var existing = plan.Cases.Select(c => c.Source.ScenarioId).Where(id => !added.Contains(id)).ToList();
+        plan = await SaveAsync(plan.Id, new SaveTestPlanDraftRequest
+        {
+            BaseRevision = plan.Revision, PlanName = plan.PlanName, DeliveryLabel = plan.DeliveryLabel, Suites = plan.Suites,
+            ScenarioIds = [.. existing, .. missing.Select(x => ids[x.Case.Id])],
+            Cases = [.. missing.Select(x => new TestCaseHumanPart { ScenarioId = ids[x.Case.Id], SuiteId = x.Group.Id, Edits = x.Case.Edits(d.BlockedBy) })],
+        }, PermanentActor, ct);
+        // 6. An open question starts the case as «Må avklares», through the normal review step (its reason is in the review history).
+        foreach (var (_, c) in missing.Where(x => x.Case.Clarification is { Length: > 0 }))
+            plan = await ReviewAsync(plan.Id, new ReviewTestCaseRequest(plan.Revision, ids[c.Id], TestCaseReviewState.NeedsClarification, "Må avklares: " + c.Clarification), PermanentActor, ct);
+        plan = await MarkAppliedAsync(plan, [.. applied, .. present, .. missing.Select(x => x.Case.Id)], ct);
+        PermanentPlanErrors.TryRemove(d.Key, out _);
+        return plan;
+    }
+
+    /// <summary>A case's stable definition id («MT-01»), from its template values or (a case added but not yet filled) its hand-written title.</summary>
+    private static string? StableId(TestCaseDraft c) =>
+        c.Edits.TemplateValues?.GetValueOrDefault(PermanentTestCase.StableIdKey)
+        ?? (c.Source.Kind == ScenarioSourceKind.Manual && System.Text.RegularExpressions.Regex.Match(c.Generated.Title ?? "", @"^([A-ZÆØÅ]+-\d+) ") is { Success: true } m ? m.Groups[1].Value : null);
+
+    private async Task<TestPlanDraft> MarkAppliedAsync(TestPlanDraft plan, IEnumerable<string> applied, CancellationToken ct)
+    {
+        var row = await Mutable(plan.Id, ct);
+        var current = Read(row);
+        return await WriteAsync(row, current with
+        {
+            PermanentCases = [.. applied.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)], Revision = row.Revision + 1, UpdatedBy = PermanentActor, UpdatedAt = Now,
+        }, ct, "Fast testplan: testtilfeller fra plandefinisjonen registrert");
+    }
+}

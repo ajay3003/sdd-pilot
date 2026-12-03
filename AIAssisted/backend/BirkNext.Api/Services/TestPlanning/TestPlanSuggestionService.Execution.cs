@@ -138,6 +138,8 @@ public sealed partial class TestPlanSuggestionService
             })],
             PlannedScenarios = source.PlannedScenarios is { } items ? [.. items.Select(p => p with { SuiteId = Map(p.SuiteId) })] : null,
             CreatedBy = actor, CreatedAt = Now, UpdatedBy = actor, UpdatedAt = Now,
+            // 2026-12-03: a copy is an ordinary plan — only the original is permanent (its description is copied like the rest of the content).
+            PermanentKey = null,
         };
         if (PlanStructure.Validate(plan.Suites) is { } invalid) throw new TestPlanException(400, "invalid-suites", invalid);
         db.TestPlanDrafts.Add(new TestPlanDraftRecord

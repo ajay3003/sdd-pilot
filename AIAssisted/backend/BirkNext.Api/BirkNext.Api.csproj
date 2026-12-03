@@ -53,6 +53,9 @@
     <Content Remove="Services\IntegrationJourneys\Packs\**\*.reference.json" />
     <EmbeddedResource Include="Services\IntegrationJourneys\Packs\**\*.reference.json" LogicalName="TestPackReference.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Services\SystemUnderstanding\Guides\*.guide.json" LogicalName="SystemGuide.%(Filename)%(Extension)" />
+    <!-- Permanent test plans (2026-12-03, M03): human-authored plan content that ships inside the assembly, so it survives any data reset. -->
+    <Content Remove="Services\TestPlanning\PermanentPlans\*.json" />
+    <EmbeddedResource Include="Services\TestPlanning\PermanentPlans\*.json" LogicalName="BirkNext.PermanentPlans.%(Filename)%(Extension)" />
     <Content Update="Tools\LighthouseRunner\package.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Update="Tools\LighthouseRunner\package-lock.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <!-- .mjs is not a default Content item (only .json/.config are), so "Update" matched nothing and the pinned runner was never

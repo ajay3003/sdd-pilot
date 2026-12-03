@@ -1,0 +1,260 @@
+{
+  "key": "m03-manuell-integrasjonstest",
+  "applicationKey": "m2lb",
+  "applicationName": "M2LB",
+  "planName": "M03 – Manuell integrasjonstest",
+  "deliveryLabel": "Altinn → MU → MM → SkoleService → Skolenærvær",
+  "description": [
+    "Manuell ende-til-ende-verifikasjon av meldingskjeden fra Altinn via MU og MM til SkoleService og Skolenærvær.",
+    "",
+    "Testplanen skal kontrollere korrekt rapportmottak, videreformidling, validering, duplikathåndtering, korrigering, feilsituasjoner, tilgangskontroll og sporbarhet.",
+    "",
+    "Planen er opprettet manuelt og er ikke generert fra kildekodens scenarioforslag.",
+    "",
+    "Testmetode: Manuell · Formål: Manuell integrasjonstesting · Status: Utkast / under klargjøring · Kilde: Manuelt opprettet",
+    "",
+    "Estimert testarbeid: 405 minutter (6 t 45 min) for de ni testtilfellene, pluss 45 minutter til oppstart og oppsummering: 7,5 timer for en begrenset første testrunde. Dette er en optimistisk første runde, ikke full akseptansetest av M03.",
+    "",
+    "Anbefalt rekkefølge (kan endres av testeren): MT-01, MT-02, MT-09, MT-03, MT-04, MT-05, MT-06, MT-08, MT-07.",
+    "",
+    "Forutsetning for kjøring: delt testmiljø, godkjente testdata og støtteteam må være tilgjengelige og bekreftet. Ingen av disse er bekreftet ennå.",
+    "",
+    "Miljø:",
+    "• Altinn-testmiljø tilgjengelig.",
+    "• MU-testmiljø tilgjengelig.",
+    "• MM / MeldingsutvekslerReceiver tilgjengelig.",
+    "• SkoleService API og lagring tilgjengelig.",
+    "• Person tilgjengelig der det trengs.",
+    "• Skolenærvær frontend tilgjengelig for UI-tester.",
+    "• Nødvendig tilgang til meldinger og logger avtalt.",
+    "",
+    "Personer:",
+    "• Manuell tester",
+    "• Teknisk kontakt for MU/MM",
+    "• Kontakt for SkoleService",
+    "• Testleder",
+    "• Kontakt for Person ved behov",
+    "",
+    "Testdata:",
+    "• Kjent testbarn i Person.",
+    "• Gyldig skolenærværsrapport.",
+    "• Kjent rapporteringsperiode.",
+    "• Godkjent rapportør (avsender).",
+    "• Fixture for duplikatmelding.",
+    "• Fixture for korreksjonsmelding.",
+    "• Fixture for ugyldig XML.",
+    "• Fixture for ukjent barn.",
+    "• Fixture for beskyttet barn.",
+    "• Autoriserte og uautoriserte testbrukere.",
+    "",
+    "Dokumentasjon (bevis):",
+    "• Altinn-innsendings-/referanse-ID",
+    "• Meldings- eller korrelasjons-ID",
+    "• Status i MU",
+    "• Status i MM",
+    "• Behandlingsresultat i SkoleService",
+    "• Relevante rapportopplysninger",
+    "• Skjermbilde der det er aktuelt",
+    "• Avviksreferanse der det er aktuelt",
+    "",
+    "Ikke eksponer sensitive personidentifikatorer i skjermbilder eller eksportert testdokumentasjon."
+  ],
+  "groups": [
+    { "id": "suite:r:m03-g1", "name": "1. Mottak og visning av gyldig rapport", "cases": ["MT-01", "MT-02"] },
+    { "id": "suite:r:m03-g2", "name": "2. Duplikater og korrigeringer", "cases": ["MT-03", "MT-04"] },
+    { "id": "suite:r:m03-g3", "name": "3. Validering og ukjent barn", "cases": ["MT-05", "MT-06", "MT-07"] },
+    { "id": "suite:r:m03-g4", "name": "4. Sikkerhet og tilgang", "cases": ["MT-08"] },
+    { "id": "suite:r:m03-g5", "name": "5. Kvittering og sporbarhet", "cases": ["MT-09"] }
+  ],
+  "blockedBy": "Ikke bekreftet ennå: delt testmiljø (Altinn, MU, MM, SkoleService, Person, Skolenærvær), godkjente testdata og tilgjengelige støtteteam. Se planens forutsetninger.",
+  "cases": [
+    {
+      "id": "MT-01",
+      "title": "Gyldig skolenærværsrapport gjennom hele kjeden",
+      "priority": "P1",
+      "estimateMinutes": 90,
+      "purpose": "Verifisere at en gyldig rapport sendt via Altinn går gjennom MU og MM og mottas korrekt i SkoleService.",
+      "preconditions": [
+        "Altinn, MU, MM og SkoleService er tilgjengelige.",
+        "Gyldig rapporteringsperiode.",
+        "Godkjent testbarn finnes i Person.",
+        "Gyldig rapport fra godkjent rapportør.",
+        "Avtalt innsyn i meldingsstatus."
+      ],
+      "steps": [
+        { "action": "Send en gyldig skolenærværsrapport gjennom Altinn-testmiljøet.", "expected": "Innsendingen registreres og får en identifiserbar meldingsreferanse." },
+        { "action": "Finn meldingen i MU.", "expected": "Meldingen er mottatt og registrert for videre behandling." },
+        { "action": "Kontroller videresending til MM.", "expected": "Meldingen blir tilgjengelig for MM gjennom konfigurert meldingsflyt." },
+        { "action": "Kontroller behandling i MM.", "expected": "Meldingens format og innhold valideres, og gyldig melding sendes til SkoleService." },
+        { "action": "Kontroller mottaket i SkoleService.", "expected": "Rapporten aksepteres og behandles etter gjeldende mottaksregler." },
+        { "action": "Kontroller lagrede rapportopplysninger.", "expected": "Rapporten er knyttet til riktig barn, rapportør og rapporteringsperiode." }
+      ],
+      "testData": "Gyldig rapport, kjent testbarn, åpen periode og godkjent rapportør.",
+      "evidence": "Altinn-referanse, korrelasjons-ID, status i MU og MM og mottaksresultat i SkoleService."
+    },
+    {
+      "id": "MT-02",
+      "title": "Mottatt rapport vises riktig i Skolenærvær",
+      "priority": "P1",
+      "estimateMinutes": 45,
+      "purpose": "Kontrollere at en autorisert saksbehandler kan finne og åpne rapporten fra MT-01.",
+      "preconditions": [
+        "MT-01 er gjennomført.",
+        "Rapporten er tilgjengelig for lesing.",
+        "Skolenærvær frontend er tilgjengelig.",
+        "Autorisert testbruker er tilgjengelig."
+      ],
+      "steps": [
+        { "action": "Logg inn som autorisert saksbehandler.", "expected": "Brukeren får tilgang til relevante Skolenærvær-funksjoner." },
+        { "action": "Åpne oversikten over mottatte rapporter.", "expected": "Rapportlisten vises." },
+        { "action": "Søk etter det aktuelle testbarnet.", "expected": "Riktig barn og relevante rapporter vises i søkeresultatet." },
+        { "action": "Åpne rapporten for aktuell måned.", "expected": "Den valgte månedsrapporten åpnes." },
+        { "action": "Sammenlign innholdet med innsendt rapport.", "expected": "Rapportperiode, barn og relevante fraværsopplysninger samsvarer med godkjente testdata." }
+      ],
+      "testData": "Rapporten fra MT-01 og en autorisert testbruker (saksbehandler).",
+      "evidence": "Skjermbilder av rapportliste og rapportdetaljer."
+    },
+    {
+      "id": "MT-03",
+      "title": "Duplikatrapport gir ikke dobbeltregistrering",
+      "priority": "P1",
+      "estimateMinutes": 35,
+      "purpose": "Verifisere korrekt håndtering av gjentatt levering av samme melding.",
+      "preconditions": [
+        "En rapport er allerede akseptert."
+      ],
+      "steps": [
+        { "action": "Dokumenter opprinnelig rapport og meldingsreferanse.", "expected": "Opprinnelig tilstand er kjent." },
+        { "action": "Send samme melding på nytt med samme meldingsidentitet.", "expected": "Meldingen blir gjenkjent som gjentatt levering etter gjeldende regler." },
+        { "action": "Kontroller behandlingsresultatet.", "expected": "Ingen uønsket ny rapport eller ny gjeldende versjon opprettes." },
+        { "action": "Kontroller eventuell rapportvisning.", "expected": "Saksbehandler ser ikke en ekstra rapport som skyldes duplikatleveringen." }
+      ],
+      "testData": "Fixture for duplikatmelding og en allerede akseptert rapport.",
+      "evidence": "Begge meldingsreferanser og resultatkontroll."
+    },
+    {
+      "id": "MT-04",
+      "title": "Korrigering av tidligere skolenærværsrapport",
+      "priority": "P1",
+      "estimateMinutes": 45,
+      "purpose": "Kontrollere at en gyldig korrigering oppdaterer gjeldende rapportinformasjon uten å miste historikken.",
+      "preconditions": [
+        "Opprinnelig rapport er akseptert.",
+        "Åpen rapporteringsperiode.",
+        "Korreksjonsmelding er forberedt."
+      ],
+      "steps": [
+        { "action": "Dokumenter eksisterende rapportinnhold.", "expected": "Opprinnelig versjon er registrert." },
+        { "action": "Send gyldig korrigering med korrekt referanse til rapporten.", "expected": "Korrigeringen behandles etter gjeldende oppdateringsregler." },
+        { "action": "Kontroller gjeldende rapport.", "expected": "Korrigerte opplysninger vises." },
+        { "action": "Kontroller tidligere rapportversjon.", "expected": "Historikk er bevart i henhold til løsningens regler." }
+      ],
+      "testData": "Fixture for korreksjonsmelding, en akseptert opprinnelig rapport og åpen rapporteringsperiode.",
+      "evidence": "Opprinnelig og korrigert rapportinformasjon."
+    },
+    {
+      "id": "MT-05",
+      "title": "Ugyldig XML avvises",
+      "priority": "P1",
+      "estimateMinutes": 35,
+      "purpose": "Kontrollere at en melding som bryter gjeldende XML-skjema, ikke behandles som gyldig skolenærværsrapport.",
+      "preconditions": [
+        "Godkjent ugyldig testmelding.",
+        "Avtalt testinngang.",
+        "Teknisk støtte ved behov."
+      ],
+      "steps": [
+        { "action": "Send meldingen med kjent XSD-feil.", "expected": "Meldingen når avtalt valideringspunkt." },
+        { "action": "Kontroller valideringsresultatet.", "expected": "Skjemafeilen oppdages, og meldingen behandles som ugyldig." },
+        { "action": "Kontroller videresending.", "expected": "Ugyldig melding blir ikke akseptert som gyldig rapport i SkoleService." },
+        { "action": "Kontroller feilstatus og dokumentasjon.", "expected": "Feilen er sporbar med riktig klassifisering i tilgjengelige logger." }
+      ],
+      "testData": "Fixture for ugyldig XML (godkjent testmelding med kjent XSD-feil).",
+      "evidence": "Valideringsresultat, feilstatus og loggreferanse. Viktig: Hvis Altinn avviser meldingen før den når MM, noter at valideringen i MM ikke ble utøvd."
+    },
+    {
+      "id": "MT-06",
+      "title": "Rapport mottas for barn som ikke finnes i Person",
+      "priority": "P1",
+      "estimateMinutes": 45,
+      "purpose": "Kontrollere at en rapport ikke går tapt når barnet ennå ikke kan identifiseres.",
+      "preconditions": [
+        "Godkjent testidentifikator som ikke finnes i Person.",
+        "Viktig: Ukjent barn og utilgjengelig Person-tjeneste er ulike situasjoner. De må ikke blandes."
+      ],
+      "steps": [
+        { "action": "Send en ellers gyldig rapport for det ukjente barnet.", "expected": "Rapporten mottas for behandling." },
+        { "action": "Kontroller barneoppslaget.", "expected": "Barnet identifiseres ikke." },
+        { "action": "Kontroller rapportstatus.", "expected": "Rapporten håndteres etter reglene for tilbakeholdt / ikke tilknyttet rapport." },
+        { "action": "Kontroller at feil barnekobling ikke oppstår.", "expected": "Rapporten knyttes ikke til et annet barn." },
+        { "action": "Kontroller tilgjengelig beskyttelse av midlertidig lagrede data sammen med teknisk støtte.", "expected": "Dataene er tilgangsstyrt og beskyttet i henhold til løsningen." }
+      ],
+      "testData": "Fixture for ukjent barn (godkjent testidentifikator som ikke finnes i Person).",
+      "evidence": "Meldingsreferanse, resultat av barneoppslaget, rapportstatus og bekreftelse fra teknisk støtte om beskyttelse av midlertidige data."
+    },
+    {
+      "id": "MT-07",
+      "title": "Tilbakeholdt rapport behandles når barnet blir registrert",
+      "priority": "P2",
+      "estimateMinutes": 35,
+      "purpose": "Verifisere gjenbehandling av rapport etter at et tidligere ukjent barn blir tilgjengelig i Person.",
+      "preconditions": [
+        "MT-06 er gjennomført.",
+        "Rapporten er tilbakeholdt.",
+        "Person-teamet kan registrere testbarnet.",
+        "Gjenbehandlingsmekanismen er tilgjengelig."
+      ],
+      "steps": [
+        { "action": "Registrer barnet via godkjent testprosess i Person.", "expected": "Barnet kan identifiseres." },
+        { "action": "Start eller avvent avtalt gjenbehandling.", "expected": "Rapporten behandles på nytt." },
+        { "action": "Kontroller resultatet.", "expected": "Rapporten knyttes til riktig barn og behandles etter vanlige regler." },
+        { "action": "Kontroller tidligere midlertidige data.", "expected": "Midlertidige identifikatorer håndteres og ryddes opp etter gjeldende regler." }
+      ],
+      "testData": "Den tilbakeholdte rapporten fra MT-06 og testbarnet som registreres i Person.",
+      "evidence": "Rapportstatus før og etter gjenbehandling og bekreftelse på at midlertidige identifikatorer er ryddet opp."
+    },
+    {
+      "id": "MT-08",
+      "title": "Tilgangskontroll for beskyttet barn",
+      "priority": "P1",
+      "estimateMinutes": 45,
+      "purpose": "Kontrollere at informasjon om barn med beskyttelse ikke vises for brukere uten nødvendig tilgang.",
+      "preconditions": [
+        "Godkjent testbarn med kode 6 eller 7.",
+        "Testbruker med nødvendig tilgang.",
+        "Testbruker uten nødvendig tilgang.",
+        "Skolenærvær er tilgjengelig."
+      ],
+      "steps": [
+        { "action": "Logg inn som bruker uten særskilt tilgang.", "expected": "Brukeren får ikke tilgang til beskyttede rapportopplysninger." },
+        { "action": "Søk etter det beskyttede barnet.", "expected": "Barnet eksponeres ikke i resultatet." },
+        { "action": "Forsøk direkte tilgang der dette er tillatt innenfor testoppsettet.", "expected": "Ingen beskyttede opplysninger vises." },
+        { "action": "Logg inn som autorisert testbruker.", "expected": "Brukeren får tilgang i henhold til dokumenterte tilgangsregler." },
+        { "action": "Kontroller leseloggingen med godkjent metode.", "expected": "Tilgangshendelsen kan spores." }
+      ],
+      "testData": "Fixture for beskyttet barn (kode 6 eller 7), autorisert og uautorisert testbruker.",
+      "evidence": "Godkjente skjermbilder og tilgangsresultater."
+    },
+    {
+      "id": "MT-09",
+      "title": "Kvittering og sporbarhet gjennom meldingskjeden",
+      "priority": "P1",
+      "estimateMinutes": 30,
+      "purpose": "Kontrollere at en melding kan spores gjennom de involverte tjenestene, og at korrekt behandlingskvittering er tilgjengelig.",
+      "preconditions": [
+        "MT-01 er gjennomført.",
+        "Meldingsreferanse er tilgjengelig.",
+        "MU/MM-kontakt eller statusinnsyn er tilgjengelig."
+      ],
+      "steps": [
+        { "action": "Finn opprinnelig Altinn-meldingsreferanse.", "expected": "Innsendingen kan identifiseres." },
+        { "action": "Kontroller meldingsstatus i MU.", "expected": "Relevant status er registrert." },
+        { "action": "Kontroller behandling i MM.", "expected": "Samme logiske melding kan spores videre." },
+        { "action": "Kontroller behandlingsresultat i SkoleService.", "expected": "Mottaksstatus samsvarer med rapportens faktiske behandling." },
+        { "action": "Kontroller kvittering og tilgjengelige logger.", "expected": "Resultatet er dokumentert i henhold til meldingspolicy, uten unødvendig eksponering av sensitive opplysninger." }
+      ],
+      "testData": "Meldingsreferansen fra MT-01.",
+      "evidence": "Altinn-referanse, status i MU og MM, behandlingsresultat i SkoleService og kvittering."
+    }
+  ]
+}

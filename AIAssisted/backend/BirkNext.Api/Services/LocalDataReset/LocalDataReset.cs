@@ -287,11 +287,16 @@ public sealed class LocalDataResetCoordinator(ILocalDatabaseReset admin, AppDbCo
                     return new() { Status = "Refused", Message = $"Reset refused: the backup of {testPlans} manual test plan(s) could not be written ({ex.GetType().Name}). Nothing was deleted.", PreservedDomains = [.. Preserved] };
                 }
             }
+            // 2026-12-03: permanent plans (M03) are never removed — not even by «Also remove manual test plans». When there are any, the plan tables are
+            // kept out of the table wipe and every OTHER plan's rows are deleted afterwards (the backup above holds them all).
+            var permanent = removeTestPlans ? await PermanentPlanIdsAsync(ct) : [];
             IReadOnlyCollection<Type> keep = [.. (keepSettings ? SettingsEntityTypes : []), .. (includeProtected ? [] : ResetEverythingOnlyEntityTypes),
-                .. (removeTestPlans ? [] : TestPlanEntityTypes)];
+                .. (removeTestPlans && permanent.Count == 0 ? [] : TestPlanEntityTypes)];
             var (success, message, deleted, at) = await admin.ResetLocalDatabaseAsync(keep);
             if (!success)
                 return new() { Status = message.StartsWith("Reset failed", StringComparison.Ordinal) ? "Failed" : message.StartsWith("Reset blocked", StringComparison.Ordinal) ? "Blocked" : "Refused", Message = message, PreservedDomains = [.. Preserved] };
+            if (permanent.Count > 0) deleted += await DeleteTestPlansExceptAsync(permanent, ct);
+            var permanentKept = permanent.Count;
 
             var warnings = new List<string>();
             var domains = new List<BirkNext.Maintenance.DataResetDomainResult> { new("Application database", "Removed", $"{deleted} records") };
@@ -376,8 +381,8 @@ public sealed class LocalDataResetCoordinator(ILocalDatabaseReset admin, AppDbCo
                     ? $"Local data reset completed. {deleted} database records and all project, workspace, review and evidence state were removed. Installation settings and provider capabilities were preserved."
                     : $"Local data reset completed with {warnings.Count} warning(s). The database was cleared ({deleted} records).")
                     + (testData is { } td ? $" Test Data: {td.ProtectedDefaultsPreserved} protected default(s) preserved with their current values, {td.AssetsRemoved} asset(s) removed ({td.GeneratedFixturesRemoved} generated fixture(s))." : "")
-                    + (removeTestPlans ? $" Manual test plans: {testPlans} removed (backup {backup})." : $" Manual test plans: {testPlans} kept."),
-                TestPlansPreserved = removeTestPlans ? 0 : testPlans, TestPlansRemoved = removeTestPlans ? testPlans : 0, TestPlanBackup = backup,
+                    + (removeTestPlans ? $" Manual test plans: {testPlans - permanentKept} removed (backup {backup})" + (permanentKept > 0 ? $"; {permanentKept} permanent plan(s) kept." : ".") : $" Manual test plans: {testPlans} kept."),
+                TestPlansPreserved = removeTestPlans ? permanentKept : testPlans, TestPlansRemoved = removeTestPlans ? testPlans - permanentKept : 0, TestPlanBackup = backup,
                 ResetAt = at, ResetEpoch = epoch, DatabaseCleared = true, DeletedRows = deleted, BackendStateCleared = warnings.Count == 0,
                 ClearedDomains = [.. Cleared, .. (includeProtected ? ClearedOnlyWhenResettingEverything : []), .. (removeTestPlans ? new[] { TestPlansRemovedLine } : [])],
                 PreservedDomains = [.. (includeProtected ? Preserved.Where(p => !p.StartsWith("Protected Test Data", StringComparison.Ordinal) && p != SharedTestAreasKept && p != AzureDevOpsTestPlansKept) : Preserved)
@@ -387,6 +392,48 @@ public sealed class LocalDataResetCoordinator(ILocalDatabaseReset admin, AppDbCo
             };
         }
         finally { Gate.Release(); }
+    }
+
+    /// <summary>The ids of the permanent plans (<see cref="BirkNext.TestPlanning.TestPlanDraft.PermanentKey"/>), in any lifecycle.</summary>
+    public async Task<HashSet<Guid>> PermanentPlanIdsAsync(CancellationToken ct)
+    {
+        var ids = new HashSet<Guid>();
+        foreach (var row in await db.TestPlanDrafts.IgnoreQueryFilters().AsNoTracking().Where(r => r.ContentJson.Contains("\"permanentKey\"")).ToListAsync(ct))
+        {
+            using var json = JsonDocument.Parse(row.ContentJson);
+            if (json.RootElement.TryGetProperty("permanentKey", out var key) && key.ValueKind == JsonValueKind.String && key.GetString() is { Length: > 0 }) ids.Add(row.Id);
+        }
+        return ids;
+    }
+
+    /// <summary>Deletes every manual-test-plan row that does not belong to <paramref name="keep"/> (one transaction). Returns the rows deleted.</summary>
+    private async Task<int> DeleteTestPlansExceptAsync(HashSet<Guid> keep, CancellationToken ct)
+    {
+        var ids = keep.ToList();
+        var prefixes = ids.Select(i => i.ToString("N") + "/").ToList();
+        var relational = db.Database.IsRelational();
+        await using var tx = relational ? await db.Database.BeginTransactionAsync(ct) : null;
+        async Task<int> Delete<T>(IQueryable<T> rows) where T : class
+        {
+            if (relational) return await rows.ExecuteDeleteAsync(ct);
+            var list = await rows.ToListAsync(ct);
+            db.RemoveRange(list);
+            await db.SaveChangesAsync(ct);
+            return list.Count;
+        }
+        var runs = await db.ManualTestRuns.Where(r => ids.Contains(r.DraftId)).Select(r => r.Id).ToListAsync(ct);
+        var removed = 0;
+        removed += await Delete(db.ManualRunAttachments.Where(a => !runs.Contains(a.RunId)));
+        removed += await Delete(db.ManualTestRuns.Where(r => !ids.Contains(r.DraftId)));
+        removed += await Delete(db.ExternalTestResults.Where(r => !ids.Contains(r.DraftId)));
+        removed += await Delete(db.TestPlanSnapshots.Where(r => !ids.Contains(r.DraftId)));
+        removed += await Delete(db.TestPlanDraftRevisions.Where(r => !ids.Contains(r.DraftId)));
+        removed += await Delete(db.StoryGroupings);
+        var links = (await db.AdoTestCaseLinks.Select(l => new { l.Id, l.CaseKey }).ToListAsync(ct)).Where(l => !prefixes.Any(p => l.CaseKey.StartsWith(p, StringComparison.OrdinalIgnoreCase))).Select(l => l.Id).ToList();
+        removed += await Delete(db.AdoTestCaseLinks.Where(l => links.Contains(l.Id)));
+        removed += await Delete(db.TestPlanDrafts.IgnoreQueryFilters().Where(r => !ids.Contains(r.Id)));
+        if (tx is not null) await tx.CommitAsync(ct);
+        return removed;
     }
 
     /// <summary>Manual test plans that exist now (active and archived; logically deleted ones are hidden by the query filter).</summary>

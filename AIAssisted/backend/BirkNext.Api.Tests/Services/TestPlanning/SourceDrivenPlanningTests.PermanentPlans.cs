@@ -1,0 +1,276 @@
+using System.Runtime.CompilerServices;
+using System.Text.Json;
+using BirkNext.Api.Data;
+using BirkNext.Api.Models;
+using BirkNext.Api.Services.Integrations.SourceEvidence;
+using BirkNext.Api.Services.Specifications;
+using BirkNext.Api.Services.TestPlanning;
+using BirkNext.Integrations;
+using BirkNext.SourceEvidence;
+using BirkNext.TestPlanning;
+using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
+using Xunit;
+
+namespace BirkNext.Api.Tests.Services.TestPlanning;
+
+/// <summary>
+/// M03 (2026-12-03): the permanent, human-authored manual integration test plan for M2LB. Created through the manual creation path (empty plan →
+/// groups → hand-written cases → one content save), once per application, followed across imports, never archived, deleted or overwritten.
+/// The expected content is read independently from the definition file in the repository (raw JSON), not from the production loader.
+/// </summary>
+public sealed partial class SourceDrivenPlanningTests
+{
+    private const string M2lb = "m2lb";
+
+    private static JsonElement M03File([CallerFilePath] string here = "")
+    {
+        var backend = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", ".."));
+        var path = Path.Combine(backend, "BirkNext.Api", "Services", "TestPlanning", "PermanentPlans", "m03-manuell-integrasjonstest.json");
+        return JsonDocument.Parse(File.ReadAllText(path)).RootElement.Clone();
+    }
+
+    /// <summary>An import of an application with the given repository identity (as Project Import records it).</summary>
+    private async Task<string> ImportApplicationAsync(string importId, string repositoryKey, string archive)
+    {
+        var id = Guid.NewGuid();
+        await using var db = Context();
+        db.IqrSourceSnapshots.Add(new IqrSourceSnapshotRecord
+        {
+            Id = id, EnvironmentId = "", IntegrationId = IqrSourceStore.SourceAnalysisOwner, AnalyzedAt = DateTimeOffset.UtcNow,
+            EvidenceJson = JsonSerializer.Serialize(new IqrSourceSnapshot
+            {
+                Id = id, Archive = new SourceArchive(archive, Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N"), 10, archive), AnalyzedAt = DateTimeOffset.UtcNow,
+                Repository = new SourceRepositoryIdentity(repositoryKey, repositoryKey.ToUpperInvariant(), "Archive file name"),
+            }, new JsonSerializerOptions(JsonSerializerDefaults.Web)),
+        });
+        await db.SaveChangesAsync();
+        await new SpecificationCatalogService(db).CaptureAsync(importId, archive, id, [new SpecificationCatalogService.Document(SpecPath, Spec(A))], default);
+        return SpecificationCatalogService.ProjectKeyOf(importId);
+    }
+
+    private static async Task<List<TestPlanDraftRecord>> PermanentRowsAsync(AppDbContext db) =>
+        await db.TestPlanDrafts.IgnoreQueryFilters().AsNoTracking().Where(r => r.ContentJson.Contains("m03-manuell-integrasjonstest")).ToListAsync();
+
+    [Fact]
+    public async Task M03_is_created_once_for_M2LB_through_the_manual_path_with_five_groups_and_nine_complete_cases()
+    {
+        var project = await ImportApplicationAsync("import-m2lb-1", M2lb, "M2LB.zip");
+        await using var db = Context();
+        var x = Services(db);
+
+        var workspace = await x.Plans.ProjectWorkspaceAsync(project, null, true, default);
+        await x.Plans.ProjectWorkspaceAsync(project, null, true, default);
+
+        var file = M03File();
+        var rows = await PermanentRowsAsync(db);
+        rows.Should().ContainSingle("reading the plans twice never creates a second M03");
+        var summary = workspace.Drafts.Single(d => d.Id == rows[0].Id);
+        (summary.PlanName, summary.Permanent, summary.Cases, summary.ApplicationKey).Should().Be((file.GetProperty("planName").GetString(), true, 9, M2lb));
+        var plan = await x.Plans.DraftAsync(rows[0].Id, default);
+
+        plan.PermanentKey.Should().Be("m03-manuell-integrasjonstest");
+        plan.CreationRequestId.Should().Be(TestPlanSuggestionService.PermanentCreationId("m03-manuell-integrasjonstest"));
+        plan.Description.Should().Be(string.Join("\n", file.GetProperty("description").EnumerateArray().Select(l => l.GetString())));
+        plan.DeliveryLabel.Should().Be("Altinn → MU → MM → SkoleService → Skolenærvær");
+        plan.DiscoveryId.Should().BeNull("not generated from scenario discovery");
+        plan.PlannedScenarios.Should().BeNullOrEmpty();
+
+        var groups = file.GetProperty("groups").EnumerateArray().ToList();
+        plan.Suites.Select(s => s.Name).Should().Equal(groups.Select(g => g.GetProperty("name").GetString()));
+        var expectedOrder = groups.SelectMany(g => g.GetProperty("cases").EnumerateArray().Select(c => (Suite: g.GetProperty("id").GetString(), Id: c.GetString()))).ToList();
+        expectedOrder.Select(e => e.Id).Should().Equal("MT-01", "MT-02", "MT-03", "MT-04", "MT-05", "MT-06", "MT-07", "MT-08", "MT-09");
+        plan.Cases.Select(c => c.Edits.Title![..5]).Should().Equal(expectedOrder.Select(e => e.Id), "the explicit case order");
+        plan.Cases.Select(c => c.SuiteId).Should().Equal(expectedOrder.Select(e => e.Suite));
+
+        var cases = file.GetProperty("cases").EnumerateArray().ToDictionary(c => c.GetProperty("id").GetString()!);
+        foreach (var c in plan.Cases)
+        {
+            var want = cases[c.Edits.Title![..5]];
+            c.Source.Kind.Should().Be(ScenarioSourceKind.Manual, "a hand-written case, no discovered-scenario provenance");
+            c.Edits.Title.Should().Be($"{want.GetProperty("id").GetString()} {want.GetProperty("title").GetString()}");
+            c.Edits.Purpose.Should().Be(want.GetProperty("purpose").GetString());
+            c.Edits.Priority.Should().Be(want.GetProperty("priority").GetString());
+            c.Edits.EstimateMinutes.Should().Be(want.GetProperty("estimateMinutes").GetInt32());
+            c.Edits.TestKind.Should().Be(ScenarioTestKind.Manual);
+            c.Edits.ExecutionMethod.Should().Be(TestExecutionMethod.Manual);
+            var steps = want.GetProperty("steps").EnumerateArray().ToList();
+            c.Edits.Steps.Should().Equal(steps.Select(s => s.GetProperty("action").GetString()));
+            c.Edits.StepExpected.Should().Equal(steps.Select(s => s.GetProperty("expected").GetString()), "every step keeps its expected result");
+            foreach (var pre in want.GetProperty("preconditions").EnumerateArray()) c.Edits.Preconditions.Should().Contain(pre.GetString());
+            c.Edits.EnvironmentPrerequisites.Should().Be("Testdata: " + want.GetProperty("testData").GetString());
+            c.Edits.ObservationMethod.Should().Be("Dokumentasjon: " + want.GetProperty("evidence").GetString());
+            c.Edits.BlockedBy.Should().Be(file.GetProperty("blockedBy").GetString(), "the prerequisites are not confirmed yet");
+            c.Review.Should().NotBe(TestCaseReviewState.Accepted, "nothing is approved automatically");
+            c.Testability.Ready.Should().BeFalse("not ready until the environment, data and teams are confirmed");
+        }
+        plan.Cases.Sum(c => c.Edits.EstimateMinutes).Should().Be(405, "MT-01..MT-09: 90+45+35+45+35+45+35+45+30");
+        plan.Cases.Count(c => c.Edits.Priority == "P1").Should().Be(8);
+        plan.Cases.Single(c => c.Edits.Priority == "P2").Edits.Title.Should().StartWith("MT-07");
+        (await db.ManualTestRuns.CountAsync(r => r.DraftId == plan.Id)).Should().Be(0, "no execution is recorded");
+    }
+
+    [Fact]
+    public async Task M03_follows_M2LB_to_a_newer_import_keeps_tester_edits_and_is_never_created_for_another_application()
+    {
+        var first = await ImportApplicationAsync("import-m2lb-a", M2lb, "M2LB.zip");
+        var other = await ImportApplicationAsync("import-other", "other-app", "Other.zip");
+        await using var db = Context();
+        var x = Services(db);
+        await x.Plans.ProjectWorkspaceAsync(first, null, true, default);
+        var id = (await PermanentRowsAsync(db)).Single().Id;
+
+        // A tester edits a case; the plan is read again: the edit stays (the definition never overwrites).
+        var plan = await x.Plans.DraftAsync(id, default);
+        var edited = plan.Cases[0];
+        plan = await x.Plans.SaveAsync(id, TestPlanSuggestionsTestRequests.Save(plan, edited.Source.ScenarioId, edited.Edits with { Title = "MT-01 Gyldig rapport (endret av tester)" }), "tester", default);
+        await x.Plans.ProjectWorkspaceAsync(first, null, true, default);
+        (await x.Plans.DraftAsync(id, default)).Cases[0].Edits.Title.Should().Be("MT-01 Gyldig rapport (endret av tester)");
+
+        // A newer import of M2LB (another archive, same application): the same plan is listed there, and no second one is made.
+        var second = await ImportApplicationAsync("import-m2lb-b", M2lb, "M2LB (2).zip");
+        var newer = await x.Plans.ProjectWorkspaceAsync(second, null, true, default);
+        newer.Drafts.Should().ContainSingle(d => d.Permanent && d.PlanName == "M03 – Manuell integrasjonstest").Which.Id.Should().Be(id);
+        (await PermanentRowsAsync(db)).Should().ContainSingle();
+
+        // Another application gets no M03.
+        var unrelated = await x.Plans.ProjectWorkspaceAsync(other, null, true, default);
+        unrelated.Drafts.Should().NotContain(d => d.Permanent);
+    }
+
+    [Fact]
+    public async Task M03_cannot_be_archived_or_deleted_and_a_copy_of_it_is_an_ordinary_plan()
+    {
+        var project = await ImportApplicationAsync("import-m2lb-p", M2lb, "M2LB.zip");
+        await using var db = Context();
+        var x = Services(db);
+        await x.Plans.ProjectWorkspaceAsync(project, null, true, default);
+        var plan = await x.Plans.DraftAsync((await PermanentRowsAsync(db)).Single().Id, default);
+
+        var archive = () => x.Plans.ArchiveAsync(plan.Id, new TestPlanLifecycleRequest(plan.Revision), "tester", default);
+        (await archive.Should().ThrowAsync<TestPlanException>()).Which.Code.Should().Be("plan-permanent");
+        var delete = () => x.Plans.DeleteAsync(plan.Id, new DeleteTestPlanRequest(plan.Revision, plan.PlanName), "tester", default);
+        (await delete.Should().ThrowAsync<TestPlanException>()).Which.Code.Should().Be("plan-permanent");
+        (await x.Plans.DraftAsync(plan.Id, default)).Revision.Should().Be(plan.Revision, "a refused change changes nothing");
+
+        var copy = await x.Plans.DuplicateAsync(plan.Id, new DuplicatePlanRequest("M03 – kopi", null, null), "tester", default);
+        copy.PermanentKey.Should().BeNull();
+        copy.Cases.Should().HaveCount(9);
+        await x.Plans.ArchiveAsync(copy.Id, new TestPlanLifecycleRequest(copy.Revision), "tester", default);
+    }
+
+    private static JsonElement AdminFile([CallerFilePath] string here = "")
+    {
+        var backend = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", ".."));
+        return JsonDocument.Parse(File.ReadAllText(Path.Combine(backend, "BirkNext.Api", "Services", "TestPlanning", "PermanentPlans", "m2lb-admin-manuell-tilgangstest.json"))).RootElement.Clone();
+    }
+
+    [Fact]
+    public async Task The_Admin_plan_is_created_beside_M03_with_seven_groups_24_cases_and_the_source_gaps_as_needing_clarification()
+    {
+        var project = await ImportApplicationAsync("import-m2lb-admin", M2lb, "M2LB.zip");
+        await using var db = Context();
+        var x = Services(db);
+        var workspace = await x.Plans.ProjectWorkspaceAsync(project, null, true, default);
+        await x.Plans.ProjectWorkspaceAsync(project, null, true, default);
+
+        var file = AdminFile();
+        workspace.Drafts.Where(d => d.Permanent).Select(d => d.PlanName).Should().BeEquivalentTo(["M03 – Manuell integrasjonstest", file.GetProperty("planName").GetString()]);
+        var rows = await db.TestPlanDrafts.IgnoreQueryFilters().AsNoTracking().Where(r => r.ContentJson.Contains("m2lb-admin-manuell-tilgangstest")).ToListAsync();
+        rows.Should().ContainSingle("no duplicate on a second read");
+        var plan = await x.Plans.DraftAsync(rows[0].Id, default);
+
+        var groups = file.GetProperty("groups").EnumerateArray().ToList();
+        plan.Suites.Select(s => s.Name).Should().Equal(groups.Select(g => g.GetProperty("name").GetString()));
+        var order = groups.SelectMany(g => g.GetProperty("cases").EnumerateArray().Select(c => c.GetString())).ToList();
+        order.Should().Equal(Enumerable.Range(1, 24).Select(n => $"ADM-{n:00}"));
+        plan.Cases.Select(c => c.Edits.TemplateValues![PermanentTestCase.StableIdKey]).Should().Equal(order, "stable ids, explicit order");
+        plan.PermanentCases.Should().BeEquivalentTo(order);
+        var cases = file.GetProperty("cases").EnumerateArray().ToDictionary(c => c.GetProperty("id").GetString()!);
+        foreach (var c in plan.Cases)
+        {
+            var want = cases[c.Edits.TemplateValues![PermanentTestCase.StableIdKey]];
+            c.Source.Kind.Should().Be(ScenarioSourceKind.Manual);
+            c.Edits.Priority.Should().Be(want.GetProperty("priority").GetString());
+            c.Edits.Steps.Should().Equal(want.GetProperty("steps").EnumerateArray().Select(s => s.GetProperty("action").GetString()));
+            c.Edits.StepExpected.Should().Equal(want.GetProperty("steps").EnumerateArray().Select(s => s.GetProperty("expected").GetString()));
+            c.Edits.EnvironmentPrerequisites.Should().StartWith("Testdata: ");
+            c.Edits.ObservationMethod.Should().StartWith("Dokumentasjon: ");
+            c.Edits.EstimateMinutes.Should().BeNull("no estimate was given for Admin; none is invented");
+            c.Testability.Ready.Should().BeFalse();
+            if (want.TryGetProperty("sourceNote", out var note)) c.Edits.Preconditions.Should().Contain("Kildeverifisering: " + note.GetString());
+            if (want.TryGetProperty("clarification", out var question))
+            {
+                c.Review.Should().Be(TestCaseReviewState.NeedsClarification);
+                c.ReviewHistory[^1].Rationale.Should().Be("Må avklares: " + question.GetString());
+            }
+            else c.Review.Should().NotBe(TestCaseReviewState.Accepted).And.NotBe(TestCaseReviewState.NeedsClarification);
+        }
+        plan.Cases.Count(c => c.Edits.Priority == "P1").Should().Be(cases.Values.Count(c => c.GetProperty("priority").GetString() == "P1"));
+        plan.Cases.Count(c => c.Review == TestCaseReviewState.NeedsClarification).Should().Be(13);
+    }
+
+    [Fact]
+    public async Task A_permanent_plan_only_gains_cases_it_never_had_and_keeps_tester_edits_and_removals()
+    {
+        var project = await ImportApplicationAsync("import-topup", "topup-app", "Topup.zip");
+        await using var db = Context();
+        var x = Services(db);
+        PermanentTestCase Case(string id) => new()
+        {
+            Id = id, Title = "Tittel " + id, Priority = "P2", Purpose = "Formål " + id, Preconditions = ["Forutsetning"], TestData = "Data", Evidence = "Bevis",
+            Steps = [new PermanentTestStep("Gjør noe", "Noe skjer")],
+        };
+        var v1 = new PermanentTestPlanDefinition
+        {
+            Key = "topup-test", ApplicationKey = "topup-app", ApplicationName = "Topup", PlanName = "Topup", Description = ["Beskrivelse"],
+            Groups = [new("suite:r:t1", "1. Gruppe", ["T-01", "T-02"])], Cases = [Case("T-01"), Case("T-02")],
+        };
+        var plan = await x.Plans.EnsurePermanentPlanAsync(v1, project, "topup-app", default);
+        plan.Cases.Should().HaveCount(2);
+
+        // A tester edits T-01 and removes T-02.
+        var t1 = plan.Cases.Single(c => c.Edits.TemplateValues![PermanentTestCase.StableIdKey] == "T-01");
+        plan = await x.Plans.SaveAsync(plan.Id, new SaveTestPlanDraftRequest
+        {
+            BaseRevision = plan.Revision, PlanName = plan.PlanName, Suites = plan.Suites, ScenarioIds = [t1.Source.ScenarioId],
+            Cases = [new TestCaseHumanPart { ScenarioId = t1.Source.ScenarioId, SuiteId = t1.SuiteId, Edits = t1.Edits with { Purpose = "Endret av tester" } }],
+        }, "tester", default);
+
+        // A later definition adds T-03 in a new group: only T-03 is added; T-02 stays removed and T-01 keeps the tester's text.
+        var v2 = v1 with { Groups = [.. v1.Groups, new("suite:r:t2", "2. Ny gruppe", ["T-03"])], Cases = [.. v1.Cases, Case("T-03")] };
+        plan = await x.Plans.EnsurePermanentPlanAsync(v2, project, "topup-app", default);
+        plan.Cases.Select(c => c.Edits.TemplateValues![PermanentTestCase.StableIdKey]).Should().Equal("T-01", "T-03");
+        plan.Cases[0].Edits.Purpose.Should().Be("Endret av tester");
+        plan.Suites.Select(s => s.Name).Should().Equal("1. Gruppe", "2. Ny gruppe");
+        var again = await x.Plans.EnsurePermanentPlanAsync(v2, project, "topup-app", default);
+        again.Revision.Should().Be(plan.Revision, "nothing left to add: the plan is not written again");
+    }
+
+    [Fact]
+    public async Task An_empty_hand_made_plan_follows_its_application_to_a_newer_import()
+    {
+        var first = await ImportApplicationAsync("import-app-1", "app-x", "App.zip");
+        await using var db = Context();
+        var x = Services(db);
+        var plan = await x.Plans.CreateProjectAsync(new CreateProjectTestPlanRequest { ProjectKey = first, PlanName = "Håndlaget", AllowEmpty = true }, "tester", default);
+        plan.ApplicationKey.Should().Be("app-x", "before 2026-12-03 an empty plan had no application and stayed with its import");
+        var second = await ImportApplicationAsync("import-app-2", "app-x", "App (2).zip");
+        (await x.Plans.ProjectWorkspaceAsync(second, null, true, default)).Drafts.Should().Contain(d => d.Id == plan.Id);
+    }
+}
+
+/// <summary>A save request that changes one case's edits and keeps everything else as stored.</summary>
+internal static class TestPlanSuggestionsTestRequests
+{
+    public static SaveTestPlanDraftRequest Save(TestPlanDraft plan, string caseId, TestCaseEdits edits) => new()
+    {
+        BaseRevision = plan.Revision, PlanName = plan.PlanName, DeliveryLabel = plan.DeliveryLabel, Suites = plan.Suites,
+        ScenarioIds = [.. plan.Cases.Select(c => c.Source.ScenarioId)],
+        Cases = [.. plan.Cases.Select(c => new TestCaseHumanPart
+        {
+            ScenarioId = c.Source.ScenarioId, SuiteId = c.SuiteId, Edits = c.Source.ScenarioId == caseId ? edits : c.Edits, Risk = c.Risk,
+            TestDataAssetIds = [.. c.TestData.Select(d => d.AssetId)],
+        })],
+    };
+}

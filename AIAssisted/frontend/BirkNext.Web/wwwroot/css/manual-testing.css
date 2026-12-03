@@ -1790,3 +1790,12 @@ td .mtp-preview-og { display: block; margin-top: .15rem; }
 .dtr-track { border: 1px solid var(--msb-border, #d0d7de); border-radius: 999px; background: var(--msb-surface, #fff); padding: .25rem .75rem; cursor: pointer; }
 .dtr-track.is-on { border-color: var(--clr-primary, #0969da); background: var(--msb-subtle, #eef4ff); font-weight: 600; }
 .dtr-track-reason { margin: 0; }
+
+/* 2026-12-03: plan description («Om testplanen») and the case estimate. */
+.mtp-plan-about { margin: 0.4rem 0 0.6rem; padding: 0.5rem 0.75rem; border: 1px solid var(--clr-border, #e2e8f0); border-radius: 10px; }
+.mtp-plan-about > summary { cursor: pointer; display: list-item; }
+.mtp-plan-description { white-space: pre-line; overflow-wrap: anywhere; margin: 0.5rem 0; font-size: 0.9rem; line-height: 1.45; }
+.mtp-plan-description-edit { width: 100%; margin-top: 0.5rem; }
+.mtp-plan-about-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-top: 0.4rem; }
+.mtp-estimate { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.mtp-estimate input { width: 7rem; }
