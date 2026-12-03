@@ -16,7 +16,7 @@
     "",
     "Testmetode: Manuell · Status: Utkast / under klargjøring · Opprinnelse: Manuelt forfattet · Beskyttet: Ja (håndheves i BirkNext sin backend: kan ikke slettes eller arkiveres, og fjernes ikke ved tilbakestilling av data eller ny import).",
     "",
-    "Kildeverifisering: Forventede resultater er kontrollert mot M2LB-kildekoden (arkiv sha256 98c4c23c…, 2026-12-03): Frontend/src/M2LB.Frontend.Web/Modules/Admin og AutorisasjonService. Der kildekoden avviker fra ønsket oppførsel, står ønsket oppførsel som forventet resultat, avviket er beskrevet under «Kildeverifisering» i testtilfellet, og testtilfellet er merket «Må avklares» med hvem som må avklare.",
+    "Kildeverifisering: Forventede resultater er kontrollert mot M2LB-kildekoden (arkiv sha256 98c4c23c…, 2026-12-03): Frontend/src/M2LB.Frontend.Web/Modules/Admin og AutorisasjonService. Der kildekoden avviker fra ønsket oppførsel, står ønsket oppførsel som forventet resultat, og avviket er beskrevet under «Kjent avvik» i testtilfellet med hvem som skal rette det.",
     "",
     "Påvirkning av rettigheter: Endringer gjelder etter sideoppdatering (F5) eller senest ca. 5 minutter (hurtigbuffer i nettleser og AutorisasjonService). Ny innlogging er ikke nødvendig.",
     "",
@@ -56,7 +56,7 @@
     "",
     "Ikke eksponer sensitive identifikatorer.",
     "",
-    "Må avklares (fra kildeverifiseringen): ADM-03, ADM-05, ADM-06, ADM-07, ADM-09, ADM-11, ADM-13, ADM-16, ADM-19, ADM-20, ADM-21, ADM-23, ADM-24."
+    "Kjente avvik (fra kildeverifiseringen, avklart 2026-12-03): ADM-05, ADM-06, ADM-07, ADM-09, ADM-11, ADM-13, ADM-16, ADM-19, ADM-20, ADM-21, ADM-23 og ADM-24. Forventet resultat er ønsket oppførsel; testtilfellet beskriver avviket og hvem som skal rette det. Testtilfellene kan klargjøres og kjøres, og vil feile til avviket er rettet."
   ],
   "groups": [
     { "id": "suite:r:adm-g1", "name": "1. Navigasjon og tilgang", "cases": ["ADM-01", "ADM-02", "ADM-03"] },
@@ -119,8 +119,7 @@
       "testData": "Testbruker C og én testrolle med en ikke-destruktiv operasjon.",
       "evidence": "Tilgangsresultat før og etter, med tidspunkt.",
       "dependencies": "AutorisasjonService (Redis-hurtigbuffer, Service Bus-invalidering), Frontend (hurtigbuffer per fane).",
-      "sourceNote": "Rettigheter hurtigbufres i 5 minutter i nettleseren og i AutorisasjonService; F5 henter nye rettigheter, og en autorisasjonsfeil fornyer dem (høyst hvert 30. sekund). Ny innlogging er ikke nødvendig.",
-      "clarification": "Hvilken forsinkelse (F5 / inntil ca. 5 minutter) er akseptabel? Avklares med eier av AutorisasjonService og Frontend."
+      "sourceNote": "Rettigheter hurtigbufres i 5 minutter i nettleseren og i AutorisasjonService; F5 henter nye rettigheter, og en autorisasjonsfeil fornyer dem (høyst hvert 30. sekund). Ny innlogging er ikke nødvendig."
     },
     {
       "id": "ADM-04",
@@ -156,7 +155,7 @@
       "evidence": "Skjermbilde før og etter, og historikken.",
       "dependencies": "AutorisasjonService (klassifisering, revisjon), Frontend.",
       "sourceNote": "Feltet heter «Begrunnelse (valgfritt)», men begrunnelsen sendes ikke til backend og lagres ikke (OperationService.cs:62; mutasjonen har ikke feltet). Akseptert avvik i Frontend/specs/006-admin-module-alignment.",
-      "clarification": "Skal begrunnelse være påkrevd og lagres? Avklares med produkteier for Admin."
+      "knownDeviation": "Begrunnelsen sendes ikke og lagres ikke (OperationService.cs:62). Rettes av eier av Frontend og AutorisasjonService."
     },
     {
       "id": "ADM-06",
@@ -175,7 +174,7 @@
       "evidence": "Skjermbilder, rollen før og etter, og faktisk tilgangsresultat.",
       "dependencies": "AutorisasjonService (operasjoner, effektiv tilgang).",
       "sourceNote": "Bekreftelsen «Er du sikker på at du vil deaktivere «X»?» har ingen konsekvensinformasjon. Operasjonen blir værende i rollene, og effektiv tilgang filtrerer ikke bort inaktive operasjoner (EffectiveAccessService.cs:69); den forsvinner bare fra rollevelgerne.",
-      "clarification": "Skal en deaktivert operasjon fortsatt gi tilgang gjennom eksisterende roller (jf. spec 005 FR-007)? Avklares med eier av AutorisasjonService."
+      "knownDeviation": "Bekreftelsen har ingen konsekvensinformasjon, og en deaktivert operasjon gir fortsatt tilgang gjennom eksisterende roller (EffectiveAccessService.cs:69). Rettes av eier av AutorisasjonService og Frontend."
     },
     {
       "id": "ADM-07",
@@ -193,7 +192,7 @@
       "evidence": "Skjermbilde av historikken.",
       "dependencies": "AutorisasjonService (revisjon), Frontend.",
       "sourceNote": "Historikken viser tidspunkt og klassifisering før → etter. Aktørnavnet er alltid tomt (OperationService.cs:48), og begrunnelse finnes aldri (se ADM-05).",
-      "clarification": "Aktør vises ikke i historikken. Avklares med eier av Frontend og AutorisasjonService (planlagt berikelse med visningsnavn er ikke implementert)."
+      "knownDeviation": "Aktør vises ikke, og begrunnelse finnes ikke i historikken (OperationService.cs:48). Rettes av eier av Frontend og AutorisasjonService."
     },
     {
       "id": "ADM-08",
@@ -226,7 +225,7 @@
       "evidence": "Skjermbilder av valideringsmeldingene.",
       "dependencies": "AutorisasjonService, Frontend.",
       "sourceNote": "Tomt rollenavn: ingenting skjer og ingen melding vises (GeneralRolesPage.razor:196). Duplikat avvises av databasen (unikt navn), men vises som teknisk feilmelding i stedet for «Rollenavn er allerede i bruk.» (frontend venter feilkoden DUPLICATE_NAME, som backend ikke sender).",
-      "clarification": "Hvilken melding skal vises for tomt navn og duplikatnavn, og hvilken feilkode skal backend sende? Avklares mellom eier av Frontend og AutorisasjonService."
+      "knownDeviation": "Tomt rollenavn gir ingen melding, og duplikatnavn vises som teknisk feil fordi backend ikke sender DUPLICATE_NAME. Rettes av eier av Frontend og AutorisasjonService."
     },
     {
       "id": "ADM-10",
@@ -262,7 +261,7 @@
       "evidence": "Skjermbilder av tildelingen og den vellykkede handlingen.",
       "dependencies": "AutorisasjonService, Frontend.",
       "sourceNote": "«Organisasjonsenhet (valgfritt)» er i praksis påkrevd: uten den vises «Org unit is required when assigning a general role.» (GeneralRoleService.cs:90). Tilgangen gjelder etter F5 eller inntil ca. 5 minutter.",
-      "clarification": "Er organisasjonsenhet påkrevd ved tildeling av generell rolle? Feltet er merket «valgfritt». Avklares med eier av AutorisasjonService og Frontend."
+      "knownDeviation": "«Organisasjonsenhet (valgfritt)» er i praksis påkrevd (GeneralRoleService.cs:90). Rettes av eier av Frontend og AutorisasjonService."
     },
     {
       "id": "ADM-12",
@@ -299,7 +298,7 @@
       "evidence": "Skjermbilder av avvisningene og rollen etter ny innlasting.",
       "dependencies": "AutorisasjonService (AdminRoleGuard).",
       "sourceNote": "Serveren avviser endring, deaktivering og endring av operasjoner med koden ROLE_PROTECTED (AdminRoleGuard.cs; ProtectedRoleGraphQLTests). Brukergrensesnittet skjuler eller merker ikke rollen; knappene vises, og avvisningen vises på engelsk: «The Admin role cannot be changed.». Tilbakekalling av en ADMIN-tildeling er ikke blokkert (akseptert risiko i spec 006).",
-      "clarification": "Skal ADMIN-rollen merkes som beskyttet i brukergrensesnittet med norsk melding, og skal tilbakekalling av ADMIN-tildelinger være tillatt? Avklares med eier av Frontend og sikkerhetsansvarlig."
+      "knownDeviation": "ADMIN-rollen er ikke merket som beskyttet i brukergrensesnittet, avvisningen vises på engelsk, og tilbakekalling av en ADMIN-tildeling er ikke blokkert. Rettes av eier av Frontend; tilbakekalling vurderes av sikkerhetsansvarlig."
     },
     {
       "id": "ADM-14",
@@ -351,7 +350,7 @@
       "evidence": "Skjermbilder før og etter.",
       "dependencies": "AutorisasjonService, Frontend.",
       "sourceNote": "Aktivering har bekreftelse med «Avbryt». Deaktivering slår flagget av umiddelbart uten bekreftelse og kan ikke avbrytes (EmergencyAccessFlagBadge.razor).",
-      "clarification": "Skal deaktivering av nødtilgangsflagget også kreve bekreftelse? Avklares med produkteier for Admin."
+      "knownDeviation": "Deaktivering av nødtilgangsflagget skjer uten bekreftelse og kan ikke avbrytes (EmergencyAccessFlagBadge.razor). Rettes av eier av Frontend."
     },
     {
       "id": "ADM-17",
@@ -405,7 +404,7 @@
       "evidence": "Skjermbilde av avvisningen og rettighetene etterpå.",
       "dependencies": "AutorisasjonService (domeneregel), Frontend.",
       "sourceNote": "På egen bruker skjules alle tildel- og tilbakekall-kontroller. Serveren avviser egentildeling av generell rolle og barnerelasjon. IKKE blokkert: å tilbakekalle egne rettigheter via API, og å endre operasjonene i en rolle (ikke ADMIN) man selv har.",
-      "clarification": "Er det akseptabelt at en administrator kan endre operasjonene i en rolle vedkommende selv har, og tilbakekalle egne rettigheter? Avklares med sikkerhetsansvarlig og eier av AutorisasjonService."
+      "knownDeviation": "Egen tilbakekalling via API og endring av operasjonene i en rolle man selv har (ikke ADMIN), er ikke blokkert. Rettes av eier av AutorisasjonService etter vurdering av sikkerhetsansvarlig."
     },
     {
       "id": "ADM-20",
@@ -424,7 +423,7 @@
       "evidence": "Skjermbilder før og etter.",
       "dependencies": "AutorisasjonService (nødtilgang).",
       "sourceNote": "Notatet lagres (ReviewedComment), men vises ikke; kolonnen «Gjennomgått» viser alltid «–», og kolonnen «Bruker» er tom. Den som aktiverte nødtilgangen, kan ikke gjennomgå den selv.",
-      "clarification": "Gjennomgang (hvem, når, notat) vises ikke etter lagring. Avklares med eier av Frontend og AutorisasjonService."
+      "knownDeviation": "Gjennomgangen (hvem, når, notat) vises ikke etter lagring, og kolonnen «Bruker» er tom. Rettes av eier av Frontend."
     },
     {
       "id": "ADM-21",
@@ -443,7 +442,7 @@
       "evidence": "Skjermbilder og tilgangsresultat.",
       "dependencies": "AutorisasjonService (nødtilgang, hurtigbuffer).",
       "sourceNote": "«Årsak (valgfritt)» sendes ikke og lagres ikke (EmergencyAccessService.cs:70). Hurtigbufferen invalideres, slik at tilgangen stopper.",
-      "clarification": "Skal årsak for tilbakekalling være påkrevd og lagres? Avklares med produkteier og eier av AutorisasjonService."
+      "knownDeviation": "Årsaken sendes ikke og lagres ikke (EmergencyAccessService.cs:70). Rettes av eier av Frontend og AutorisasjonService."
     },
     {
       "id": "ADM-22",
@@ -478,7 +477,7 @@
       "evidence": "Skjermbilder av filtre og sider.",
       "dependencies": "AutorisasjonService (AuditEntries), Frontend.",
       "sourceNote": "Backend ignorerer «Handlingstype»; «Til dato» utelater hele den dagen; totalantallet er antall rader på siden, så «Neste side» er alltid deaktivert; frontend sender side 0, mens backend forventer side 1, så første innlasting feiler trolig («Kunne ikke laste revisjonslogg.» – ikke kjørt).",
-      "clarification": "Filtrering og sidevisning i revisjonsloggen avviker fra spec 005 FR-032. Avklares og rettes av eier av AutorisasjonService og Frontend."
+      "knownDeviation": "«Handlingstype» ignoreres, «Til dato» utelater den dagen, «Neste side» er alltid deaktivert, og første innlasting feiler trolig (side 0 mot 1). Avviker fra spec 005 FR-032. Rettes av eier av AutorisasjonService og Frontend."
     },
     {
       "id": "ADM-24",
@@ -496,7 +495,7 @@
       "evidence": "Skjermbilde av revisjonshendelsen med før- og etterverdier.",
       "dependencies": "AutorisasjonService (revisjon), Frontend.",
       "sourceNote": "Oppføringen viser tidspunkt, handling og «Før»/«Etter»; «Aktør» og «Enhet» er alltid tomme (AuditLogService.cs:41,45), og handlingene vises som rå koder (for eksempel «OperasjonLagtTil»).",
-      "clarification": "Aktør og objekt vises ikke i revisjonsloggen. Avklares med eier av Frontend og AutorisasjonService."
+      "knownDeviation": "Aktør og enhet er tomme i revisjonsloggen (AuditLogService.cs:41,45). Rettes av eier av Frontend."
     }
   ]
 }

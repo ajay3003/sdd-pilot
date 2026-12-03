@@ -167,7 +167,7 @@ public sealed partial class SourceDrivenPlanningTests
     }
 
     [Fact]
-    public async Task The_Admin_plan_is_created_beside_M03_with_seven_groups_24_cases_and_the_source_gaps_as_needing_clarification()
+    public async Task The_Admin_plan_is_created_beside_M03_with_seven_groups_24_cases_and_the_source_gaps_as_known_deviations()
     {
         var project = await ImportApplicationAsync("import-m2lb-admin", M2lb, "M2LB.zip");
         await using var db = Context();
@@ -200,15 +200,12 @@ public sealed partial class SourceDrivenPlanningTests
             c.Edits.EstimateMinutes.Should().BeNull("no estimate was given for Admin; none is invented");
             c.Testability.Ready.Should().BeFalse();
             if (want.TryGetProperty("sourceNote", out var note)) c.Edits.Preconditions.Should().Contain("Kildeverifisering: " + note.GetString());
-            if (want.TryGetProperty("clarification", out var question))
-            {
-                c.Review.Should().Be(TestCaseReviewState.NeedsClarification);
-                c.ReviewHistory[^1].Rationale.Should().Be("Må avklares: " + question.GetString());
-            }
-            else c.Review.Should().NotBe(TestCaseReviewState.Accepted).And.NotBe(TestCaseReviewState.NeedsClarification);
+            if (want.TryGetProperty("knownDeviation", out var deviation)) c.Edits.Preconditions.Should().Contain("Kjent avvik: " + deviation.GetString());
+            else c.Edits.Preconditions.Should().NotContain("Kjent avvik");
+            c.Review.Should().NotBe(TestCaseReviewState.Accepted).And.NotBe(TestCaseReviewState.NeedsClarification, "decided 2026-12-03: known deviations, not open questions");
         }
         plan.Cases.Count(c => c.Edits.Priority == "P1").Should().Be(cases.Values.Count(c => c.GetProperty("priority").GetString() == "P1"));
-        plan.Cases.Count(c => c.Review == TestCaseReviewState.NeedsClarification).Should().Be(13);
+        plan.Cases.Count(c => c.Edits.Preconditions!.Contains("Kjent avvik: ")).Should().Be(12);
     }
 
     [Fact]

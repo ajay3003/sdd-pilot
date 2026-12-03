@@ -65,6 +65,9 @@ public sealed record PermanentTestCase
     public string? SourceNote { get; init; }
     /// <summary>An open question that must be answered before the case can be approved: the case starts «Må avklares» with this as the reason.</summary>
     public string? Clarification { get; init; }
+    /// <summary>A known deviation: the application does not (yet) behave as the expected result says. The expected result stays the wanted behaviour;
+    /// the case says what differs and who fixes it, and can be prepared and run (it fails until the deviation is fixed).</summary>
+    public string? KnownDeviation { get; init; }
 
     /// <summary>The template-value key that holds the stable case id («MT-01», «ADM-01»): how a case of the definition is recognised in the plan.</summary>
     public const string StableIdKey = "Fast test-ID";
@@ -78,7 +81,8 @@ public sealed record PermanentTestCase
         Title = DisplayTitle, Purpose = Purpose, Priority = Priority, EstimateMinutes = EstimateMinutes > 0 ? EstimateMinutes : null,
         Preconditions = string.Join("\n", Preconditions.Select(p => "• " + p)
             .Concat(Dependencies is { Length: > 0 } dep ? ["", "Avhengigheter: " + dep] : [])
-            .Concat(SourceNote is { Length: > 0 } note ? ["", "Kildeverifisering: " + note] : [])),
+            .Concat(SourceNote is { Length: > 0 } note ? ["", "Kildeverifisering: " + note] : [])
+            .Concat(KnownDeviation is { Length: > 0 } deviation ? ["", "Kjent avvik: " + deviation] : [])),
         Dependencies = Dependencies,
         TemplateValues = new() { [StableIdKey] = Id },
         Steps = [.. Steps.Select(s => s.Action)], StepExpected = [.. Steps.Select(s => (string?)s.Expected)],
