@@ -180,27 +180,46 @@ public sealed partial class TestoversiktCompleteFixJourney
             await Shot("8-preview");
             await page.GetByTestId("mtp-preview-close").ClickAsync();
 
-            // 9. Export: the Azure DevOps CSV of this case keeps the names and the precondition.
+            // 9. Export: exactly the selected case, in Norwegian, with the person-approved title and the read-only precondition (as the first step);
+            //    no case that was not selected.
             await page.GotoAsync($"{host.WebUrl}/manual-testing/plans?transfer={plan.Id}", new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 120000 });
             await page.GetByTestId("adx").WaitForAsync(new() { Timeout = 180000 });
+            if (await page.GetByTestId("adx-language").CountAsync() > 0 && await page.Locator("[data-testid=adx-language] option[value=nb]").CountAsync() > 0)
+                await page.GetByTestId("adx-language").SelectOptionAsync("nb");
             await page.GetByTestId("adx-fields-edit").Locator("summary").First.ClickAsync(); // the form's own summary (a nested «Avansert» has one too)
-            await page.GetByTestId("adx-area").FillAsync("M2LB\\Lukking");
+            await page.GetByTestId("adx-area").FillAsync(@"M2LB\Lukking");
             await page.GetByTestId("adx-area").PressAsync("Tab");
-            // A changed field re-validates the export and resets the selection: wait for it, then select only this case and see that it held.
+            await page.GetByTestId("adx-preconditions").SelectOptionAsync("FirstStep");
+            // A changed field re-validates the export: wait for it, then select only this case and see that the box shows what is sent.
             await Assertions.Expect(page.GetByTestId("adx-fields-summary")).ToContainTextAsync(@"M2LB\Lukking", new() { Timeout = 60000 });
             await page.WaitForTimeoutAsync(1500);
             await page.GetByTestId("adx-select-none").ClickAsync();
+            var ticked = await page.Locator("[data-testid=adx-case-select]:checked").CountAsync();
+            evidence["9-ticked-after-select-none"] = ticked;
+            Check(ticked == 0, $"After «Velg ingen» {ticked} case(s) still show as selected.");
             var choose = page.Locator("[data-testid=adx-case]").Filter(new() { HasText = ReadOnlyScenario }).First.GetByTestId("adx-case-select");
-            for (var attempt = 0; attempt < 5 && !await choose.IsCheckedAsync(); attempt++) { await choose.CheckAsync(); await page.WaitForTimeoutAsync(1000); }
+            await choose.CheckAsync();
+            await Assertions.Expect(choose).ToBeCheckedAsync(new() { Timeout = 30000 });
+            evidence["9-ticked-after-choosing"] = await page.Locator("[data-testid=adx-case-select]:checked").CountAsync();
             await Assertions.Expect(page.GetByTestId("adx-can-download")).ToContainTextAsync("Klar for eksport", new() { Timeout = 120000 });
+            evidence["9-ready"] = await page.GetByTestId("adx-can-download").InnerTextAsync();
+            Check((await page.GetByTestId("adx-can-download").InnerTextAsync()).Contains("1 testtilfelle", StringComparison.Ordinal), "The export is not exactly the one selected case.");
             var download = await page.RunAndWaitForDownloadAsync(() => page.GetByTestId("adx-download-csv").ClickAsync());
             var csvPath = Path.Combine(host.EvidenceDirectory, "cls-export.csv");
             await download.SaveAsAsync(csvPath);
             var csv = await File.ReadAllTextAsync(csvPath, Encoding.UTF8);
-            evidence["9-export"] = new { bytes = csv.Length, hasRapportmottak = csv.Contains("Rapportmottak", StringComparison.Ordinal), hasBadet = csv.Contains("badet", StringComparison.OrdinalIgnoreCase),
-                hasPrecondition = csv.Contains(nb.preconditions, StringComparison.Ordinal) || csv.Contains("Read-only", StringComparison.Ordinal) };
+            string[] notSelected = ["Duplicate report", "Bufdata receives dataset", "Message verification", "Valid report", "Gyldig rapport", "TEST-E-01"];
+            var firstPrecondition = nb.preconditions.Split('\n')[0].Trim();
+            evidence["9-export"] = new
+            {
+                bytes = csv.Length, approvedTitle = csv.Contains(edited, StringComparison.Ordinal), hasRapportmottak = csv.Contains("Rapportmottak", StringComparison.Ordinal),
+                hasBadet = csv.Contains("badet", StringComparison.OrdinalIgnoreCase), norwegianPrecondition = csv.Contains(firstPrecondition, StringComparison.Ordinal),
+                unselectedFound = notSelected.Where(t => csv.Contains(t, StringComparison.Ordinal)).ToList(),
+            };
+            Check(csv.Contains(edited, StringComparison.Ordinal), $"The export does not carry the person-approved Norwegian title «{edited}».");
             Check(csv.Contains("Rapportmottak", StringComparison.Ordinal) && !csv.Contains("badet", StringComparison.OrdinalIgnoreCase), "The export does not keep «Rapportmottak».");
-            Check(csv.Contains(nb.preconditions, StringComparison.Ordinal) || csv.Contains("Read-only", StringComparison.Ordinal), "The export lost the read-only precondition.");
+            Check(csv.Contains(firstPrecondition, StringComparison.Ordinal), $"The export lost the read-only precondition «{firstPrecondition}».");
+            Check(!notSelected.Any(t => csv.Contains(t, StringComparison.Ordinal)), $"The export holds cases that were not selected: {string.Join(", ", notSelected.Where(t => csv.Contains(t, StringComparison.Ordinal)))}.");
             await Shot("9-export");
 
             evidence["problems"] = problems;

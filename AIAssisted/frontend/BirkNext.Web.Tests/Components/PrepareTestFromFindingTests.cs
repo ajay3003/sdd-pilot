@@ -84,4 +84,16 @@ public sealed class PrepareTestFromFindingTests : BunitContext
     [InlineData(TestCaseOrigin.IntegrationReview, "integration-quality-review?run=r1")]
     public void A_cases_origin_opens_exactly_its_review_run(string review, string href) =>
         FindingTestPreparation.OriginHref(new TestCaseOrigin { Review = review, RunId = "r1", FindingKey = "k" }).Should().Be(href);
+
+    /// <summary>2026-12-03: a case prepared from a developer-test review group opens that review (Planlegg og klargjør and Technical Testing show the
+    /// origin the same way as for the other reviews); a run id that is not a review id gives no link rather than a wrong one.</summary>
+    [Fact]
+    public void A_developer_test_review_origin_opens_the_review_and_is_named()
+    {
+        var plan = Guid.Parse("77777777-7777-7777-7777-777777777777");
+        FindingTestPreparation.OriginHref(new TestCaseOrigin { Review = TestCaseOrigin.DeveloperTestReview, RunId = plan.ToString("N"), FindingKey = "dtr1-abc" })
+            .Should().Be($"manual-testing/developer-review?plan={plan}");
+        FindingTestPreparation.OriginHref(new TestCaseOrigin { Review = TestCaseOrigin.DeveloperTestReview, RunId = "not-a-plan", FindingKey = "dtr1-abc" }).Should().BeEmpty();
+        TestCaseOrigin.ReviewLabel(TestCaseOrigin.DeveloperTestReview).Should().Be("Utviklertestgjennomgang");
+    }
 }

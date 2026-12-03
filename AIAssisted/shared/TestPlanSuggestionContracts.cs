@@ -1093,6 +1093,7 @@ public sealed record TestCaseOrigin
         ApiQualityReview => "API Quality Review",
         FrontendQualityReview => "Frontend Quality Review",
         IntegrationReview => "Integration Review",
+        DeveloperTestReview => "Utviklertestgjennomgang",
         _ => review,
     };
 }

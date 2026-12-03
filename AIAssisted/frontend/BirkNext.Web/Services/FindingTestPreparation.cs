@@ -70,6 +70,8 @@ public sealed class FindingTestPreparation(IServiceProvider services, Func<Task<
         TestCaseOrigin.ApiQualityReview => $"api-quality-review?run={Uri.EscapeDataString(origin.RunId)}&tab=findings",
         TestCaseOrigin.FrontendQualityReview => $"frontend-quality-review?storedRun={Uri.EscapeDataString(origin.RunId)}",
         TestCaseOrigin.IntegrationReview => $"integration-quality-review?run={Uri.EscapeDataString(origin.RunId)}",
+        // 2026-12-03: the review plan (RunId) the group (FindingKey) was reviewed in.
+        TestCaseOrigin.DeveloperTestReview => Guid.TryParse(origin.RunId, out var review) ? $"manual-testing/developer-review?plan={review}" : "",
         _ => "",
     };
 }
