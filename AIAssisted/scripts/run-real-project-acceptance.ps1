@@ -45,8 +45,13 @@ if (-not $NoBuild) {
 
 $saved = @{}
 $names = "BIRKNEXT_REAL_ACCEPTANCE_DATASET", "BIRKNEXT_REAL_ACCEPTANCE_ARCHIVE", "BIRKNEXT_REAL_ACCEPTANCE_MODE", "BIRKNEXT_ACCEPTANCE_FRONTEND_URL",
-    "BIRKNEXT_ACCEPTANCE_BACKEND_URL", "BIRKNEXT_ACCEPTANCE_FRONTEND_BACKEND_URL", "BIRKNEXT_ACCEPTANCE_COMMIT", "BIRKNEXT_ACCEPTANCE_LAUNCH_CODE_FILE"
+    "BIRKNEXT_ACCEPTANCE_BACKEND_URL", "BIRKNEXT_ACCEPTANCE_FRONTEND_BACKEND_URL", "BIRKNEXT_ACCEPTANCE_COMMIT", "BIRKNEXT_ACCEPTANCE_LAUNCH_CODE_FILE",
+    "DOTNET_gcServer", "DOTNET_GCConserveMemory"
 foreach ($n in $names) { $saved[$n] = [Environment]::GetEnvironmentVariable($n) }
+# Workstation GC for the processes this run starts (backend, frontend host, test host), unless the caller chose otherwise: server GC let the
+# M2LB run peak at 6.5 GB and trip a 4.5 GB free-memory guard; with workstation GC it peaks at 4.0 GB (2026-12-03). Behaviour is unchanged.
+if (-not $env:DOTNET_gcServer) { $env:DOTNET_gcServer = "0" }
+if (-not $env:DOTNET_GCConserveMemory) { $env:DOTNET_GCConserveMemory = "5" }
 $backend = $null
 $frontend = $null
 try {

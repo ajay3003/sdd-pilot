@@ -11,7 +11,10 @@ public sealed class M2lbDatasetProvider : IRealProjectDatasetProvider
 {
     public const string Id = "M2LB";
     // Re-pinned 2026-11-23 to AIAssisted/testdata/M2LB.zip: the earlier acceptance archive (c850a1b2…) is no longer available.
-    public const string Sha256 = "22339207cd2ef2f75ea418f66037c2ccacd8df7aad3cd89ddf73bd2a439c28f0";
+    // Re-pinned 2026-12-03 to the newer M2LB.zip (98c4c23c…; replaces 22339207…). Every semantic fact below was re-checked against its
+    // file list: 48 spec.md, 13 constitutions, 49 plan.md, 48 tasks.md, 51 data-model.md, 74 .csproj (33 with xUnit), 43 .pipeline YAML,
+    // 50 appsettings, 10 autodoc OpenAPI, 31 .graphql, 5 receiver XSDs (was 6), no .tf.
+    public const string Sha256 = "98c4c23c88a0c3aab4eddfef0cbe002b0560b01536209f9001aee42d03974560";
 
     public string DatasetId => Id;
     public string ArchiveEnvironmentVariable => "BIRKNEXT_REAL_PROJECT_M2LB";
@@ -61,14 +64,15 @@ public sealed class M2lbDatasetProvider : IRealProjectDatasetProvider
         // documents from the imported-project comparison. The former 185 / 39,225 baseline mixed those
         // reusable templates into the project artifact set; coverage of the former archive (c850a1b2…) was 149 / 35,850.
         // 2026-11-23: re-recorded for the current archive (22339207…) from a hash-matched run: 141 / 27,630, nothing missing or unsupported.
+        // 2026-12-03: re-recorded for 98c4c23c… (more modules and documents): 248 / 44,972, nothing missing or unsupported.
         // Only applied when the archive hash matches.
         HashBoundBaselines = new Dictionary<string, long>(StringComparer.Ordinal)
         {
-            ["explorer-coverage.documents"] = 141,
-            ["explorer-coverage.blocks"] = 27_630,
-            ["explorer-coverage.direct"] = 13_441,
-            ["explorer-coverage.structured"] = 12_775,
-            ["explorer-coverage.ignored"] = 1_414,
+            ["explorer-coverage.documents"] = 248,
+            ["explorer-coverage.blocks"] = 44_972,
+            ["explorer-coverage.direct"] = 20_254,
+            ["explorer-coverage.structured"] = 22_600,
+            ["explorer-coverage.ignored"] = 2_118,
             ["explorer-coverage.unsupported"] = 0,
             ["explorer-coverage.missing"] = 0,
         },
