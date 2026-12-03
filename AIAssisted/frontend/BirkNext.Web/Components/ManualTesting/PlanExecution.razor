@@ -79,6 +79,9 @@
                                                 @if (_saveError is { } se) { <p class="mt-alert msb-small" role="alert" data-testid="mtx-error">@se</p> }
                                             </fieldset>
                                         }
+                                        @* 2026-12-03: screenshots and files as evidence for this scenario's execution (paste or choose a file). *@
+                                        <PlanAttachments PlanId="@v.PlanId" Kind="@PlanAttachmentKinds.Execution" TargetKey="@occ.Key" CanWrite="@(!v.Archived && CanWrite)" Api="@Api"
+                                                         Title="Skjermbilder og dokumentasjon" />
                                         @if (!v.Archived && CanWrite && occ.ScenarioId is { } placeId && v.Suites.Count > 0)
                                         {
                                             @* Structure (2026-11-26): move this scenario (item and cases) to another suite, or remove a scenario-only item. *@

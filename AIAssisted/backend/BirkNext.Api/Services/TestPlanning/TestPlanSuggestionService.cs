@@ -222,6 +222,8 @@ public sealed partial class TestPlanSuggestionService(AppDbContext db, SystemGui
         // every step). The case-level expected result is not part of an Azure DevOps test case and is not required.
         if (request.State == TestCaseReviewState.Accepted && ApproveBlocker(target) is { } blocker)
             throw new TestPlanException(409, "steps-incomplete", $"This case cannot be approved yet: {blocker}");
+        if (request.State == TestCaseReviewState.Accepted && target.SourceLinks?.FirstOrDefault(l => l.NeedsReview) is { } open)
+            throw new TestPlanException(409, "source-link-review", $"Kildescenarioet {open.StoryId} AC {open.Number} er {(open.Uncertain ? "usikkert koblet" : "endret i kilden")}. Se gjennom og bekreft det under «Kildegrunnlag» før du godkjenner.");
         if (request.State == TestCaseReviewState.Accepted && target.HasUnresolvedConflict)
             throw new TestPlanException(409, "conflict-unresolved", E.ConflictReason + " Registrer avklaringen på testtilfellet først.");
         if (request.State == TestCaseReviewState.Accepted && target.SourceChanged)
@@ -491,6 +493,7 @@ public sealed partial class TestPlanSuggestionService(AppDbContext db, SystemGui
             Performance = e.Performance is null ? null : CleanPerformance(e.Performance),
             // 2026-12-03: one execution, at most a working day; anything else is not an estimate.
             EstimateMinutes = e.EstimateMinutes is > 0 and <= 1440 ? e.EstimateMinutes : null,
+            TestDataDescription = T(e.TestDataDescription, 2000), Comments = T(e.Comments, 8000),
         };
 
         static PerformanceCaseDetails? CleanPerformance(PerformanceCaseDetails p)
@@ -1009,13 +1012,13 @@ public sealed partial class TestPlanSuggestionService(AppDbContext db, SystemGui
         if (onlyMissing)
         {
             var storiesHeld = (current.StoryTranslations ?? []).Where(t => t.Language == target).Select(t => t.StoryKey).ToHashSet(StringComparer.Ordinal);
-            var missing = cases.Count(c => c.Translation(target) is null)
+            var missing = cases.Count(c => c.Translation(target) is null && !(NorwegianText.IsNorwegianTarget(target) && ScenarioPlanning.OriginalIsNorwegian(c)))
                 + cases.Select(c => c.Generated.Story).OfType<BirkNext.TestCoverage.CoverageUserStory>().DistinctBy(st => st.Key).Count(st => !storiesHeld.Contains(st.Key));
             if (missing == 0) return new TranslateScenarioResult(null, [], [], [], "Nothing is missing a translation.", target, null);
         }
         if (!translator.Availability.Available) throw TranslationProblem(null, translator.Availability.Reason, name);
 
-        var translated = new List<string>(); var kept = new List<string>(); var failed = new List<string>();
+        var translated = new List<string>(); var kept = new List<string>(); var failed = new List<string>(); var norwegian = 0;
         var updated = new Dictionary<string, TestCaseDraft>(StringComparer.Ordinal);
         string? provider = null;
         string? serviceDown = null;
@@ -1062,6 +1065,8 @@ public sealed partial class TestPlanSuggestionService(AppDbContext db, SystemGui
 
         foreach (var c in cases)
         {
+            // 2026-12-03: a case written in Norwegian is its own Norwegian text: never translated into Norwegian, never stored as a machine translation.
+            if (NorwegianText.IsNorwegianTarget(target) && ScenarioPlanning.OriginalIsNorwegian(c)) { norwegian++; continue; }
             if (onlyMissing && c.Translation(target) is not null) continue; // existing text (also from an older original) stays as it is
             if (c.Translation(target) is { Origin: TranslationOrigin.Manual or TranslationOrigin.MachineEdited } && !overwrite) { kept.Add(c.EffectiveTitle); continue; }
             var (texts, problem) = await Translate(ScenarioPlanning.TranslatableFields(c));
@@ -1090,6 +1095,7 @@ public sealed partial class TestPlanSuggestionService(AppDbContext db, SystemGui
             if (onlyMissing && held is not null) continue;
             if (held is { Origin: TranslationOrigin.Manual or TranslationOrigin.MachineEdited } && !overwrite) continue;
             if (held is not null && held.SourceFingerprint == StoryFingerprint(story) && !overwrite) continue;
+            if (NorwegianText.IsNorwegianTarget(target) && NorwegianText.Looks(string.Join("\n", new[] { story.Title, story.Description, story.WhyThisPriority, story.IndependentTest }.Where(t => !string.IsNullOrWhiteSpace(t))))) continue;
             var (texts, problem) = await Translate([story.Title, story.Description, story.WhyThisPriority, story.IndependentTest]);
             if (texts is null) { failed.Add($"User story {story.StoryId ?? story.Title}: {problem}"); continue; }
             storyTranslations.RemoveAll(t => t.StoryKey == story.Key && t.Language == target);
@@ -1147,6 +1153,7 @@ public sealed partial class TestPlanSuggestionService(AppDbContext db, SystemGui
         var message = updated.Count == 0 && plan is null ? "Nothing was translated."
             : $"Translated {translated.Count} test case{(translated.Count == 1 ? "" : "s")}{(scenarioKeys.Count > 1 ? $" in {cases.Select(c => c.ParentScenario).Distinct().Count()} scenarios" : "")} to {name}{(provider is null ? "" : $" ({provider})")}. Saved; translating approves nothing.";
         if (kept.Count > 0) message += $" Kept {kept.Count} {name} text{(kept.Count == 1 ? "" : "s")} written by a person.";
+        if (norwegian > 0) message += $" {norwegian} test case{(norwegian == 1 ? " is" : "s are")} already written in Norwegian (not translated).";
         if (failed.Count > 0) message += $" {failed.Count} could not be translated.";
         return new TranslateScenarioResult(plan, translated, kept, failed, message, target, provider);
     }

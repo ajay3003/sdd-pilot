@@ -299,7 +299,7 @@ public sealed class TestPlanResetProtectionTests : IDisposable
         // AdminService refuses a keep-tables reset when a kept table depends on an emptied one; this keeps the default (keep plans) runnable.
         using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost;Database=none").Options);
         var planTables = LocalDataResetCoordinator.TestPlanEntityTypes.Select(t => db.Model.FindEntityType(t)!.GetTableName()).ToHashSet();
-        planTables.Should().HaveCount(8, "plans, revisions, snapshots, runs, attachments, the story grouping decisions, the Azure DevOps test case links and the results fetched from Azure DevOps");
+        planTables.Should().HaveCount(9, "plans, revisions, snapshots, runs, run attachments, plan attachments (2026-12-03), the story grouping decisions, the Azure DevOps test case links and the results fetched from Azure DevOps");
         var fks = db.Model.GetRelationalModel().Tables.Where(t => planTables.Contains(t.Name)).SelectMany(t => t.ForeignKeyConstraints);
         fks.Where(fk => !planTables.Contains(fk.PrincipalTable.Name)).Should().BeEmpty();
     }

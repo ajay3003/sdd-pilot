@@ -20,7 +20,9 @@ public static class PlanSuiteEditing
 
     /// <summary>Whether Planlegg shows the suite tree (2026-11-26): a hierarchy, or a suite with no cases (from a template or created by hand) —
     /// otherwise an empty suite would be invisible and nothing could be added to it.</summary>
-    public static bool ShowTree(TestPlanDraft plan) => Hierarchical(plan) || plan.Suites.Any(s => plan.Cases.All(c => c.SuiteId != s.Id));
+    /// 2026-12-03: also a plan of several test groups holding hand-written cases (they have no scenario to group them by).
+    public static bool ShowTree(TestPlanDraft plan) => Hierarchical(plan) || plan.Suites.Any(s => plan.Cases.All(c => c.SuiteId != s.Id))
+        || plan.Suites.Count > 1 && plan.Cases.Any(c => c.ParentScenario is null);
 
     /// <summary>A plan with no cases at all (a new empty or template plan).</summary>
     public static bool IsEmpty(TestPlanDraft plan) => plan.Cases.Count == 0;

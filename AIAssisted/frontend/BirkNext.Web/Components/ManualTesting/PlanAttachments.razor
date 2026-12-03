@@ -1,0 +1,210 @@
+@using BirkNext.TestPlanning
+@using BirkNext.Web.Services
+@using Microsoft.AspNetCore.Components.Forms
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+@* 2026-12-03: screenshots and files on a test case (reference, Planlegg og klargjør) or on a scenario in Testgjennomføring (evidence). Choose a file
+   or paste a screenshot (Ctrl+V). Images are shown from the bytes this page read; a file is never deleted, only withdrawn with a reason. *@
+<section class="mpa" aria-label="@Title" data-testid="mpa" data-kind="@Kind" data-target="@TargetKey">
+    <div class="mpa-head">
+        <span class="mtp-ctx-label">@Title</span>
+        <span class="mt-muted msb-small" data-testid="mpa-count">@(_items is null ? "Henter …" : $"{_items.Count(i => i.WithdrawnAt is null)} fil{(_items.Count(i => i.WithdrawnAt is null) == 1 ? "" : "er")}")</span>
+    </div>
+    @if (_items is { Count: > 0 } items)
+    {
+        <ul class="mpa-list">
+            @foreach (var a in items)
+            {
+                var item = a;
+                <li class="mpa-item @(item.WithdrawnAt is not null ? "is-withdrawn" : null)" data-testid="mpa-item" data-id="@item.Id">
+                    @if (item.WithdrawnAt is { } at)
+                    {
+                        <span class="mt-muted msb-small" data-testid="mpa-withdrawn">@item.FileName — trukket tilbake @at.ToLocalTime().ToString("dd.MM.yyyy") av @item.WithdrawnBy: @item.WithdrawReason</span>
+                    }
+                    else
+                    {
+                        @if (item.IsImage && _previews.TryGetValue(item.Id, out var src))
+                        {
+                            <button type="button" class="mpa-thumb" @onclick="() => _zoom = _zoom == item.Id ? null : item.Id" aria-label="@($"Vis {item.FileName} større")" data-testid="mpa-thumb">
+                                <img src="@src" alt="@(item.Label ?? item.FileName)" />
+                            </button>
+                        }
+                        <span class="mpa-meta">
+                            <span class="mpa-name" title="@item.FileName">@(item.Label ?? item.FileName)</span>
+                            <span class="mt-muted msb-small">@Size(item.Size) · @item.AddedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm") · @item.AddedBy@(item.ScanStatus == "clean" ? " · skannet" : "")</span>
+                            <span class="mpa-actions">
+                                <button type="button" class="msb-link" disabled="@_busy" @onclick="() => DownloadAsync(item)" data-testid="mpa-download">Last ned</button>
+                                @if (CanWrite)
+                                {
+                                    <button type="button" class="msb-link" disabled="@_busy" @onclick="() => { _withdrawId = item.Id; _withdrawReason = string.Empty; }" data-testid="mpa-withdraw">Trekk tilbake …</button>
+                                }
+                            </span>
+                        </span>
+                        @if (_withdrawId == item.Id)
+                        {
+                            <div class="mpa-withdraw" role="group" aria-label="Trekk tilbake filen" data-testid="mpa-withdraw-form">
+                                <label class="mtp-field"><span>Hvorfor trekkes filen tilbake? (beholdes)</span>
+                                    <input type="text" value="@_withdrawReason" @oninput="e => _withdrawReason = e.Value?.ToString() ?? string.Empty" data-testid="mpa-withdraw-reason" /></label>
+                                <button type="button" class="btn btn-secondary btn-sm" disabled="@(_busy || string.IsNullOrWhiteSpace(_withdrawReason))" @onclick="() => WithdrawAsync(item)" data-testid="mpa-withdraw-yes">Trekk tilbake</button>
+                                <button type="button" class="msb-link" @onclick="() => _withdrawId = null">Avbryt</button>
+                            </div>
+                        }
+                        @if (_zoom == item.Id && _previews.TryGetValue(item.Id, out var big))
+                        {
+                            <img class="mpa-zoom" src="@big" alt="@(item.Label ?? item.FileName)" data-testid="mpa-zoom" />
+                        }
+                    }
+                </li>
+            }
+        </ul>
+    }
+    @if (CanWrite)
+    {
+        <div class="mpa-add">
+            <label class="btn btn-outline-secondary btn-sm mpa-file">Legg til fil
+                <InputFile OnChange="ChooseAsync" multiple accept=".png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.log,.csv,.json,.xml,.har" disabled="@_busy" data-testid="mpa-file" />
+            </label>
+            <div class="mpa-paste" tabindex="0" role="button" @ref="_pasteZone" aria-label="Lim inn et skjermbilde her med Ctrl+V" data-testid="mpa-paste">
+                Klikk her og lim inn et skjermbilde (Ctrl+V)
+            </div>
+        </div>
+        <p class="mt-muted msb-small">Bilder (PNG, JPG, GIF, WebP), PDF og tekstfiler, høyst 10 MB per fil. Ikke legg ved skjermbilder med sensitive personopplysninger.</p>
+    }
+    @if (_busy) { <p class="mt-muted msb-small" role="status" data-testid="mpa-busy">Laster opp …</p> }
+    @if (_notice is { } n) { <p class="mtp-notice msb-small" role="status" data-testid="mpa-notice">@n</p> }
+    @if (_error is { } e) { <p class="mt-alert msb-small" role="alert" data-testid="mpa-error">@e</p> }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public Guid PlanId { get; set; }
+    [Parameter, EditorRequired] public string Kind { get; set; } = PlanAttachmentKinds.Case;
+    [Parameter, EditorRequired] public string TargetKey { get; set; } = "";
+    [Parameter] public bool CanWrite { get; set; }
+    [Parameter] public ITestPlanSuggestionsApiService? Api { get; set; }
+    [Parameter] public string Title { get; set; } = "Skjermbilder og filer";
+
+    private const long MaxBytes = 10 * 1024 * 1024;
+    private const int MaxPreviews = 12;
+    private List<PlanAttachmentInfo>? _items;
+    private readonly Dictionary<Guid, string> _previews = [];
+    private string? _loadedFor, _error, _notice, _withdrawReason;
+    private Guid? _withdrawId, _zoom;
+    private bool _busy;
+    private ElementReference _pasteZone;
+    private DotNetObjectReference<PlanAttachments>? _self;
+    private bool _pasteAttached, _pasteTried;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var key = $"{PlanId}|{Kind}|{TargetKey}";
+        if (_loadedFor == key) return;
+        _loadedFor = key; _items = null; _previews.Clear(); _error = null; _notice = null; _withdrawId = null; _zoom = null;
+        await LoadAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!CanWrite || _pasteTried) return;
+        _pasteTried = true;
+        try
+        {
+            _self ??= DotNetObjectReference.Create(this);
+            await JS.InvokeVoidAsync("birknextPaste.attach", _pasteZone, _self);
+            _pasteAttached = true;
+        }
+        // Paste is an addition: where the page script is not there (an older cached page, a test host), choosing a file still works.
+        catch (Exception e) when (e is not OperationCanceledException) { }
+    }
+
+    private async Task LoadAsync()
+    {
+        if (Api is null) { _items = []; return; }
+        var (items, error) = await Api.PlanAttachmentsAsync(PlanId, Kind, TargetKey);
+        if (items is null) { _items = []; _error = error; return; }
+        _items = items;
+        foreach (var a in items.Where(i => i.IsImage && i.WithdrawnAt is null && !_previews.ContainsKey(i.Id)).Take(MaxPreviews))
+        {
+            var (bytes, _) = await Api.PlanAttachmentContentAsync(PlanId, a.Id);
+            if (bytes is not null) _previews[a.Id] = $"data:{a.ContentType};base64,{Convert.ToBase64String(bytes)}";
+        }
+    }
+
+    private async Task ChooseAsync(InputFileChangeEventArgs e)
+    {
+        _error = null; _notice = null;
+        foreach (var file in e.GetMultipleFiles(10))
+        {
+            if (file.Size > MaxBytes) { _error = $"«{file.Name}» er større enn 10 MB."; continue; }
+            using var stream = file.OpenReadStream(MaxBytes);
+            using var buffer = new MemoryStream();
+            await stream.CopyToAsync(buffer);
+            await UploadAsync(file.Name, buffer.ToArray());
+        }
+    }
+
+    [JSInvokable]
+    public async Task OnPasted(string mimeType, byte[] content)
+    {
+        var extension = mimeType switch { "image/jpeg" => "jpg", "image/gif" => "gif", "image/webp" => "webp", _ => "png" };
+        await UploadAsync($"skjermbilde-{DateTime.Now:yyyyMMdd-HHmmss}.{extension}", content);
+        StateHasChanged();
+    }
+
+    [JSInvokable]
+    public Task OnPasteRefused(string message)
+    {
+        _error = message; _notice = null;
+        StateHasChanged();
+        return Task.CompletedTask;
+    }
+
+    private async Task UploadAsync(string name, byte[] content)
+    {
+        if (Api is null) return;
+        _busy = true; _error = null;
+        StateHasChanged();
+        try
+        {
+            var (added, error) = await Api.AddPlanAttachmentAsync(PlanId, Kind, TargetKey, name, content, null);
+            if (added is null) { _error = error ?? "Filen kunne ikke legges ved."; return; }
+            _items = [.. _items ?? [], added];
+            if (added.IsImage) _previews[added.Id] = $"data:{added.ContentType};base64,{Convert.ToBase64String(content)}";
+            _notice = $"«{added.FileName}» er lagt ved.";
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task DownloadAsync(PlanAttachmentInfo a)
+    {
+        if (Api is null) return;
+        var (bytes, error) = await Api.PlanAttachmentContentAsync(PlanId, a.Id);
+        if (bytes is null) { _error = error; return; }
+        await JS.InvokeVoidAsync("downloadBase64File", a.FileName, Convert.ToBase64String(bytes), a.ContentType);
+    }
+
+    private async Task WithdrawAsync(PlanAttachmentInfo a)
+    {
+        if (Api is null || string.IsNullOrWhiteSpace(_withdrawReason)) return;
+        _busy = true; _error = null;
+        try
+        {
+            var (withdrawn, error) = await Api.WithdrawPlanAttachmentAsync(PlanId, a.Id, _withdrawReason);
+            if (withdrawn is null) { _error = error; return; }
+            _items = [.. (_items ?? []).Select(x => x.Id == a.Id ? withdrawn : x)];
+            _previews.Remove(a.Id);
+            _withdrawId = null;
+            _notice = $"«{a.FileName}» er trukket tilbake.";
+        }
+        finally { _busy = false; }
+    }
+
+    private static string Size(long bytes) => bytes < 1024 ? $"{bytes} B" : bytes < 1024 * 1024 ? $"{bytes / 1024.0:0} kB" : $"{bytes / (1024.0 * 1024):0.0} MB";
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_pasteAttached)
+            try { await JS.InvokeVoidAsync("birknextPaste.detach", _pasteZone); } catch (Exception e) when (e is not OutOfMemoryException) { }
+        _self?.Dispose();
+    }
+}

@@ -2,7 +2,14 @@
   "key": "m03-manuell-integrasjonstest",
   "applicationKey": "m2lb",
   "applicationName": "M2LB",
-  "sourceMarkers": ["SkoleService", "AutorisasjonService", "MeldingsutvekslerReceiver", "PersonService", "HendelseService", "TjenesteService"],
+  "sourceMarkers": [
+    "SkoleService",
+    "AutorisasjonService",
+    "MeldingsutvekslerReceiver",
+    "PersonService",
+    "HendelseService",
+    "TjenesteService"
+  ],
   "planName": "M03 – Manuell integrasjonstest",
   "deliveryLabel": "Altinn → MU → MM → SkoleService → Skolenærvær",
   "description": [
@@ -61,11 +68,55 @@
     "Ikke eksponer sensitive personidentifikatorer i skjermbilder eller eksportert testdokumentasjon."
   ],
   "groups": [
-    { "id": "suite:r:m03-g1", "name": "1. Mottak og visning av gyldig rapport", "cases": ["MT-01", "MT-02"] },
-    { "id": "suite:r:m03-g2", "name": "2. Duplikater og korrigeringer", "cases": ["MT-03", "MT-04"] },
-    { "id": "suite:r:m03-g3", "name": "3. Validering og ukjent barn", "cases": ["MT-05", "MT-06", "MT-07"] },
-    { "id": "suite:r:m03-g4", "name": "4. Sikkerhet og tilgang", "cases": ["MT-08"] },
-    { "id": "suite:r:m03-g5", "name": "5. Kvittering og sporbarhet", "cases": ["MT-09"] }
+    {
+      "id": "suite:r:m03-g1",
+      "name": "1. Mottak og visning av gyldig rapport",
+      "cases": [
+        "MT-01",
+        "MT-02"
+      ],
+      "testLevel": "EndToEnd",
+      "scenarioType": "Functional"
+    },
+    {
+      "id": "suite:r:m03-g2",
+      "name": "2. Duplikater og korrigeringer",
+      "cases": [
+        "MT-03",
+        "MT-04"
+      ],
+      "testLevel": "Integration",
+      "scenarioType": "Functional"
+    },
+    {
+      "id": "suite:r:m03-g3",
+      "name": "3. Validering og ukjent barn",
+      "cases": [
+        "MT-05",
+        "MT-06",
+        "MT-07"
+      ],
+      "testLevel": "Integration",
+      "scenarioType": "Functional"
+    },
+    {
+      "id": "suite:r:m03-g4",
+      "name": "4. Sikkerhet og tilgang",
+      "cases": [
+        "MT-08"
+      ],
+      "testLevel": "EndToEnd",
+      "scenarioType": "Mixed"
+    },
+    {
+      "id": "suite:r:m03-g5",
+      "name": "5. Kvittering og sporbarhet",
+      "cases": [
+        "MT-09"
+      ],
+      "testLevel": "EndToEnd",
+      "scenarioType": "Functional"
+    }
   ],
   "blockedBy": "Ikke bekreftet ennå: delt testmiljø (Altinn, MU, MM, SkoleService, Person, Skolenærvær), godkjente testdata og tilgjengelige støtteteam. Se planens forutsetninger.",
   "cases": [
@@ -83,15 +134,79 @@
         "Avtalt innsyn i meldingsstatus."
       ],
       "steps": [
-        { "action": "Send en gyldig skolenærværsrapport gjennom Altinn-testmiljøet.", "expected": "Innsendingen registreres og får en identifiserbar meldingsreferanse." },
-        { "action": "Finn meldingen i MU.", "expected": "Meldingen er mottatt og registrert for videre behandling." },
-        { "action": "Kontroller videresending til MM.", "expected": "Meldingen blir tilgjengelig for MM gjennom konfigurert meldingsflyt." },
-        { "action": "Kontroller behandling i MM.", "expected": "Meldingens format og innhold valideres, og gyldig melding sendes til SkoleService." },
-        { "action": "Kontroller mottaket i SkoleService.", "expected": "Rapporten aksepteres og behandles etter gjeldende mottaksregler." },
-        { "action": "Kontroller lagrede rapportopplysninger.", "expected": "Rapporten er knyttet til riktig barn, rapportør og rapporteringsperiode." }
+        {
+          "action": "Send en gyldig skolenærværsrapport gjennom Altinn-testmiljøet.",
+          "expected": "Innsendingen registreres og får en identifiserbar meldingsreferanse."
+        },
+        {
+          "action": "Finn meldingen i MU.",
+          "expected": "Meldingen er mottatt og registrert for videre behandling."
+        },
+        {
+          "action": "Kontroller videresending til MM.",
+          "expected": "Meldingen blir tilgjengelig for MM gjennom konfigurert meldingsflyt."
+        },
+        {
+          "action": "Kontroller behandling i MM.",
+          "expected": "Meldingens format og innhold valideres, og gyldig melding sendes til SkoleService."
+        },
+        {
+          "action": "Kontroller mottaket i SkoleService.",
+          "expected": "Rapporten aksepteres og behandles etter gjeldende mottaksregler."
+        },
+        {
+          "action": "Kontroller lagrede rapportopplysninger.",
+          "expected": "Rapporten er knyttet til riktig barn, rapportør og rapporteringsperiode."
+        }
       ],
       "testData": "Gyldig rapport, kjent testbarn, åpen periode og godkjent rapportør.",
-      "evidence": "Altinn-referanse, korrelasjons-ID, status i MU og MM og mottaksresultat i SkoleService."
+      "evidence": "Altinn-referanse, korrelasjons-ID, status i MU og MM og mottaksresultat i SkoleService.",
+      "sources": [
+        {
+          "specification": "MeldingsutvekslerReceiver/specs/001-meldingsutveksler-receiver/spec.md",
+          "story": "US1",
+          "ac": 1,
+          "then": "SkoleService receives one request containing the child's identifier",
+          "strength": "direct"
+        },
+        {
+          "specification": "SkoleService/specs/001-skoleservice/spec.md",
+          "story": "US1",
+          "ac": 1,
+          "then": "it is accepted, stored against the child's M2LB identity",
+          "strength": "partial"
+        },
+        {
+          "specification": "MeldingsutvekslerReceiver/specs/001-meldingsutveksler-receiver/spec.md",
+          "requirement": "FR-007",
+          "strength": "partial"
+        },
+        {
+          "specification": "MeldingsutvekslerReceiver/specs/001-meldingsutveksler-receiver/spec.md",
+          "requirement": "FR-012",
+          "strength": "partial"
+        },
+        {
+          "specification": "MeldingsutvekslerReceiver/specs/001-meldingsutveksler-receiver/spec.md",
+          "requirement": "FR-014",
+          "strength": "partial"
+        },
+        {
+          "specification": "SkoleService/specs/001-skoleservice/spec.md",
+          "requirement": "FR-001",
+          "strength": "direct"
+        },
+        {
+          "specification": "SkoleService/specs/001-skoleservice/spec.md",
+          "requirement": "FR-002",
+          "strength": "partial"
+        },
+        {
+          "specification": "SkoleService/specs/001-skoleservice/spec.md",
+          "requirement": "FR-005",
+          "strength": "partial"
+        }
+      ]
     },
     {
       "id": "MT-02",
@@ -106,14 +221,88 @@
         "Autorisert testbruker er tilgjengelig."
       ],
       "steps": [
-        { "action": "Logg inn som autorisert saksbehandler.", "expected": "Brukeren får tilgang til relevante Skolenærvær-funksjoner." },
-        { "action": "Åpne oversikten over mottatte rapporter.", "expected": "Rapportlisten vises." },
-        { "action": "Søk etter det aktuelle testbarnet.", "expected": "Riktig barn og relevante rapporter vises i søkeresultatet." },
-        { "action": "Åpne rapporten for aktuell måned.", "expected": "Den valgte månedsrapporten åpnes." },
-        { "action": "Sammenlign innholdet med innsendt rapport.", "expected": "Rapportperiode, barn og relevante fraværsopplysninger samsvarer med godkjente testdata." }
+        {
+          "action": "Logg inn som autorisert saksbehandler.",
+          "expected": "Brukeren får tilgang til relevante Skolenærvær-funksjoner."
+        },
+        {
+          "action": "Åpne oversikten over mottatte rapporter.",
+          "expected": "Rapportlisten vises."
+        },
+        {
+          "action": "Søk etter det aktuelle testbarnet.",
+          "expected": "Riktig barn og relevante rapporter vises i søkeresultatet."
+        },
+        {
+          "action": "Åpne rapporten for aktuell måned.",
+          "expected": "Den valgte månedsrapporten åpnes."
+        },
+        {
+          "action": "Sammenlign innholdet med innsendt rapport.",
+          "expected": "Rapportperiode, barn og relevante fraværsopplysninger samsvarer med godkjente testdata."
+        }
       ],
       "testData": "Rapporten fra MT-01 og en autorisert testbruker (saksbehandler).",
-      "evidence": "Skjermbilder av rapportliste og rapportdetaljer."
+      "evidence": "Skjermbilder av rapportliste og rapportdetaljer.",
+      "sources": [
+        {
+          "specification": "Frontend/specs/011-school-received-reports-page/spec.md",
+          "story": "US1",
+          "ac": 2,
+          "then": "it shows the child's name and BiRK-id",
+          "strength": "partial"
+        },
+        {
+          "specification": "Frontend/specs/011-school-received-reports-page/spec.md",
+          "story": "US2",
+          "ac": 1,
+          "then": "only that child's reports remain",
+          "strength": "direct"
+        },
+        {
+          "specification": "Frontend/specs/011-school-received-reports-page/spec.md",
+          "story": "US4",
+          "ac": 2,
+          "then": "the month report page of that child and month opens",
+          "strength": "direct"
+        },
+        {
+          "specification": "Frontend/specs/010-school-month-report-page/spec.md",
+          "story": "US1",
+          "ac": 1,
+          "then": "it shows «120 t» expected",
+          "strength": "partial"
+        },
+        {
+          "specification": "specs/005-school-report-read-api/spec.md",
+          "story": "US4",
+          "ac": 1,
+          "then": "the reports are returned",
+          "strength": "partial"
+        },
+        {
+          "specification": "specs/005-school-report-read-api/spec.md",
+          "story": "US6",
+          "ac": 1,
+          "then": "the pages read from SkoleService",
+          "strength": "partial"
+        },
+        {
+          "specification": "Frontend/specs/011-school-received-reports-page/spec.md",
+          "requirement": "FR-003",
+          "strength": "partial"
+        },
+        {
+          "specification": "Frontend/specs/010-school-month-report-page/spec.md",
+          "requirement": "FR-005",
+          "strength": "partial"
+        },
+        {
+          "specification": "specs/005-school-report-read-api/spec.md",
+          "requirement": "FR-002",
+          "strength": "partial"
+        }
+      ]
     },
     {
       "id": "MT-03",
@@ -125,13 +314,58 @@
         "En rapport er allerede akseptert."
       ],
       "steps": [
-        { "action": "Dokumenter opprinnelig rapport og meldingsreferanse.", "expected": "Opprinnelig tilstand er kjent." },
-        { "action": "Send samme melding på nytt med samme meldingsidentitet.", "expected": "Meldingen blir gjenkjent som gjentatt levering etter gjeldende regler." },
-        { "action": "Kontroller behandlingsresultatet.", "expected": "Ingen uønsket ny rapport eller ny gjeldende versjon opprettes." },
-        { "action": "Kontroller eventuell rapportvisning.", "expected": "Saksbehandler ser ikke en ekstra rapport som skyldes duplikatleveringen." }
+        {
+          "action": "Dokumenter opprinnelig rapport og meldingsreferanse.",
+          "expected": "Opprinnelig tilstand er kjent."
+        },
+        {
+          "action": "Send samme melding på nytt med samme meldingsidentitet.",
+          "expected": "Meldingen blir gjenkjent som gjentatt levering etter gjeldende regler."
+        },
+        {
+          "action": "Kontroller behandlingsresultatet.",
+          "expected": "Ingen uønsket ny rapport eller ny gjeldende versjon opprettes."
+        },
+        {
+          "action": "Kontroller eventuell rapportvisning.",
+          "expected": "Saksbehandler ser ikke en ekstra rapport som skyldes duplikatleveringen."
+        }
       ],
       "testData": "Fixture for duplikatmelding og en allerede akseptert rapport.",
-      "evidence": "Begge meldingsreferanser og resultatkontroll."
+      "evidence": "Begge meldingsreferanser og resultatkontroll.",
+      "sources": [
+        {
+          "specification": "MeldingsutvekslerReceiver/specs/001-meldingsutveksler-receiver/spec.md",
+          "story": "US3",
+          "ac": 6,
+          "then": "both are forwarded and SkoleService's idempotency",
+          "strength": "direct"
+        },
+        {
+          "specification": "SkoleService/specs/001-skoleservice/spec.md",
+          "story": "US1",
+          "ac": 9,
+          "then": "nothing changes and the same outcome is returned",
+          "strength": "direct"
+        },
+        {
+          "specification": "SkoleService/specs/001-skoleservice/spec.md",
+          "story": "US5",
+          "ac": 6,
+          "then": "nothing changes; with a new id, it is treated as a correction",
+          "strength": "partial"
+        },
+        {
+          "specification": "SkoleService/specs/001-skoleservice/spec.md",
+          "requirement": "FR-018",
+          "strength": "direct"
+        },
+        {
+          "specification": "SkoleService/specs/001-skoleservice/spec.md",
+          "requirement": "FR-020",
+          "strength": "partial"
+        }
+      ]
     },
     {
       "id": "MT-04",
@@ -145,13 +379,56 @@
         "Korreksjonsmelding er forberedt."
       ],
       "steps": [
-        { "action": "Dokumenter eksisterende rapportinnhold.", "expected": "Opprinnelig versjon er registrert." },
-        { "action": "Send gyldig korrigering med korrekt referanse til rapporten.", "expected": "Korrigeringen behandles etter gjeldende oppdateringsregler." },
-        { "action": "Kontroller gjeldende rapport.", "expected": "Korrigerte opplysninger vises." },
-        { "action": "Kontroller tidligere rapportversjon.", "expected": "Historikk er bevart i henhold til løsningens regler." }
+        {
+          "action": "Dokumenter eksisterende rapportinnhold.",
+          "expected": "Opprinnelig versjon er registrert."
+        },
+        {
+          "action": "Send gyldig korrigering med korrekt referanse til rapporten.",
+          "expected": "Korrigeringen behandles etter gjeldende oppdateringsregler."
+        },
+        {
+          "action": "Kontroller gjeldende rapport.",
+          "expected": "Korrigerte opplysninger vises."
+        },
+        {
+          "action": "Kontroller tidligere rapportversjon.",
+          "expected": "Historikk er bevart i henhold til løsningens regler."
+        }
       ],
       "testData": "Fixture for korreksjonsmelding, en akseptert opprinnelig rapport og åpen rapporteringsperiode.",
-      "evidence": "Opprinnelig og korrigert rapportinformasjon."
+      "evidence": "Opprinnelig og korrigert rapportinformasjon.",
+      "sources": [
+        {
+          "specification": "SkoleService/specs/001-skoleservice/spec.md",
+          "story": "US5",
+          "ac": 1,
+          "then": "a new version replaces the previous one",
+          "strength": "direct"
+        },
+        {
+          "specification": "specs/005-school-report-read-api/spec.md",
+          "story": "US1",
+          "ac": 4,
+          "then": "the row shows the hours of the version with the latest send time",
+          "strength": "partial"
+        },
+        {
+          "specification": "SkoleService/specs/001-skoleservice/spec.md",
+          "requirement": "FR-019",
+          "strength": "partial"
+        },
+        {
+          "specification": "SkoleService/specs/001-skoleservice/spec.md",
+          "requirement": "FR-020",
+          "strength": "partial"
+        },
+        {
+          "specification": "specs/005-school-report-read-api/spec.md",
+          "requirement": "FR-004",
+          "strength": "partial"
+        }
+      ]
     },
     {
       "id": "MT-05",
@@ -165,13 +442,49 @@
         "Teknisk støtte ved behov."
       ],
       "steps": [
-        { "action": "Send meldingen med kjent XSD-feil.", "expected": "Meldingen når avtalt valideringspunkt." },
-        { "action": "Kontroller valideringsresultatet.", "expected": "Skjemafeilen oppdages, og meldingen behandles som ugyldig." },
-        { "action": "Kontroller videresending.", "expected": "Ugyldig melding blir ikke akseptert som gyldig rapport i SkoleService." },
-        { "action": "Kontroller feilstatus og dokumentasjon.", "expected": "Feilen er sporbar med riktig klassifisering i tilgjengelige logger." }
+        {
+          "action": "Send meldingen med kjent XSD-feil.",
+          "expected": "Meldingen når avtalt valideringspunkt."
+        },
+        {
+          "action": "Kontroller valideringsresultatet.",
+          "expected": "Skjemafeilen oppdages, og meldingen behandles som ugyldig."
+        },
+        {
+          "action": "Kontroller videresending.",
+          "expected": "Ugyldig melding blir ikke akseptert som gyldig rapport i SkoleService."
+        },
+        {
+          "action": "Kontroller feilstatus og dokumentasjon.",
+          "expected": "Feilen er sporbar med riktig klassifisering i tilgjengelige logger."
+        }
       ],
       "testData": "Fixture for ugyldig XML (godkjent testmelding med kjent XSD-feil).",
-      "evidence": "Valideringsresultat, feilstatus og loggreferanse. Viktig: Hvis Altinn avviser meldingen før den når MM, noter at valideringen i MM ikke ble utøvd."
+      "evidence": "Valideringsresultat, feilstatus og loggreferanse. Viktig: Hvis Altinn avviser meldingen før den når MM, noter at valideringen i MM ikke ble utøvd.",
+      "sources": [
+        {
+          "specification": "MeldingsutvekslerReceiver/specs/001-meldingsutveksler-receiver/spec.md",
+          "story": "US2",
+          "ac": 1,
+          "then": "it is not forwarded, the MU message is completed",
+          "strength": "direct"
+        },
+        {
+          "specification": "MeldingsutvekslerReceiver/specs/001-meldingsutveksler-receiver/spec.md",
+          "requirement": "FR-009",
+          "strength": "direct"
+        },
+        {
+          "specification": "MeldingsutvekslerReceiver/specs/001-meldingsutveksler-receiver/spec.md",
+          "requirement": "FR-018",
+          "strength": "partial"
+        },
+        {
+          "specification": "MeldingsutvekslerReceiver/specs/001-meldingsutveksler-receiver/spec.md",
+          "requirement": "FR-019a",
+          "strength": "partial"
+        }
+      ]
     },
     {
       "id": "MT-06",
@@ -184,14 +497,53 @@
         "Viktig: Ukjent barn og utilgjengelig Person-tjeneste er ulike situasjoner. De må ikke blandes."
       ],
       "steps": [
-        { "action": "Send en ellers gyldig rapport for det ukjente barnet.", "expected": "Rapporten mottas for behandling." },
-        { "action": "Kontroller barneoppslaget.", "expected": "Barnet identifiseres ikke." },
-        { "action": "Kontroller rapportstatus.", "expected": "Rapporten håndteres etter reglene for tilbakeholdt / ikke tilknyttet rapport." },
-        { "action": "Kontroller at feil barnekobling ikke oppstår.", "expected": "Rapporten knyttes ikke til et annet barn." },
-        { "action": "Kontroller tilgjengelig beskyttelse av midlertidig lagrede data sammen med teknisk støtte.", "expected": "Dataene er tilgangsstyrt og beskyttet i henhold til løsningen." }
+        {
+          "action": "Send en ellers gyldig rapport for det ukjente barnet.",
+          "expected": "Rapporten mottas for behandling."
+        },
+        {
+          "action": "Kontroller barneoppslaget.",
+          "expected": "Barnet identifiseres ikke."
+        },
+        {
+          "action": "Kontroller rapportstatus.",
+          "expected": "Rapporten håndteres etter reglene for tilbakeholdt / ikke tilknyttet rapport."
+        },
+        {
+          "action": "Kontroller at feil barnekobling ikke oppstår.",
+          "expected": "Rapporten knyttes ikke til et annet barn."
+        },
+        {
+          "action": "Kontroller tilgjengelig beskyttelse av midlertidig lagrede data sammen med teknisk støtte.",
+          "expected": "Dataene er tilgangsstyrt og beskyttet i henhold til løsningen."
+        }
       ],
       "testData": "Fixture for ukjent barn (godkjent testidentifikator som ikke finnes i Person).",
-      "evidence": "Meldingsreferanse, resultat av barneoppslaget, rapportstatus og bekreftelse fra teknisk støtte om beskyttelse av midlertidige data."
+      "evidence": "Meldingsreferanse, resultat av barneoppslaget, rapportstatus og bekreftelse fra teknisk støtte om beskyttelse av midlertidige data.",
+      "sources": [
+        {
+          "specification": "SkoleService/specs/001-skoleservice/spec.md",
+          "story": "US4",
+          "ac": 1,
+          "then": "it is answered as received and held",
+          "strength": "direct"
+        },
+        {
+          "specification": "SkoleService/specs/001-skoleservice/spec.md",
+          "requirement": "FR-006",
+          "strength": "partial"
+        },
+        {
+          "specification": "SkoleService/specs/001-skoleservice/spec.md",
+          "requirement": "FR-002",
+          "strength": "partial"
+        },
+        {
+          "specification": "specs/005-school-report-read-api/spec.md",
+          "requirement": "FR-006",
+          "strength": "partial"
+        }
+      ]
     },
     {
       "id": "MT-07",
@@ -206,13 +558,39 @@
         "Gjenbehandlingsmekanismen er tilgjengelig."
       ],
       "steps": [
-        { "action": "Registrer barnet via godkjent testprosess i Person.", "expected": "Barnet kan identifiseres." },
-        { "action": "Start eller avvent avtalt gjenbehandling.", "expected": "Rapporten behandles på nytt." },
-        { "action": "Kontroller resultatet.", "expected": "Rapporten knyttes til riktig barn og behandles etter vanlige regler." },
-        { "action": "Kontroller tidligere midlertidige data.", "expected": "Midlertidige identifikatorer håndteres og ryddes opp etter gjeldende regler." }
+        {
+          "action": "Registrer barnet via godkjent testprosess i Person.",
+          "expected": "Barnet kan identifiseres."
+        },
+        {
+          "action": "Start eller avvent avtalt gjenbehandling.",
+          "expected": "Rapporten behandles på nytt."
+        },
+        {
+          "action": "Kontroller resultatet.",
+          "expected": "Rapporten knyttes til riktig barn og behandles etter vanlige regler."
+        },
+        {
+          "action": "Kontroller tidligere midlertidige data.",
+          "expected": "Midlertidige identifikatorer håndteres og ryddes opp etter gjeldende regler."
+        }
       ],
       "testData": "Den tilbakeholdte rapporten fra MT-06 og testbarnet som registreres i Person.",
-      "evidence": "Rapportstatus før og etter gjenbehandling og bekreftelse på at midlertidige identifikatorer er ryddet opp."
+      "evidence": "Rapportstatus før og etter gjenbehandling og bekreftelse på at midlertidige identifikatorer er ryddet opp.",
+      "sources": [
+        {
+          "specification": "SkoleService/specs/001-skoleservice/spec.md",
+          "story": "US4",
+          "ac": 2,
+          "then": "the report is processed as in User Stories 1 and 2",
+          "strength": "direct"
+        },
+        {
+          "specification": "SkoleService/specs/001-skoleservice/spec.md",
+          "requirement": "FR-006",
+          "strength": "partial"
+        }
+      ]
     },
     {
       "id": "MT-08",
@@ -227,14 +605,98 @@
         "Skolenærvær er tilgjengelig."
       ],
       "steps": [
-        { "action": "Logg inn som bruker uten særskilt tilgang.", "expected": "Brukeren får ikke tilgang til beskyttede rapportopplysninger." },
-        { "action": "Søk etter det beskyttede barnet.", "expected": "Barnet eksponeres ikke i resultatet." },
-        { "action": "Forsøk direkte tilgang der dette er tillatt innenfor testoppsettet.", "expected": "Ingen beskyttede opplysninger vises." },
-        { "action": "Logg inn som autorisert testbruker.", "expected": "Brukeren får tilgang i henhold til dokumenterte tilgangsregler." },
-        { "action": "Kontroller leseloggingen med godkjent metode.", "expected": "Tilgangshendelsen kan spores." }
+        {
+          "action": "Logg inn som bruker uten særskilt tilgang.",
+          "expected": "Brukeren får ikke tilgang til beskyttede rapportopplysninger."
+        },
+        {
+          "action": "Søk etter det beskyttede barnet.",
+          "expected": "Barnet eksponeres ikke i resultatet."
+        },
+        {
+          "action": "Forsøk direkte tilgang der dette er tillatt innenfor testoppsettet.",
+          "expected": "Ingen beskyttede opplysninger vises."
+        },
+        {
+          "action": "Logg inn som autorisert testbruker.",
+          "expected": "Brukeren får tilgang i henhold til dokumenterte tilgangsregler."
+        },
+        {
+          "action": "Kontroller leseloggingen med godkjent metode.",
+          "expected": "Tilgangshendelsen kan spores."
+        }
       ],
       "testData": "Fixture for beskyttet barn (kode 6 eller 7), autorisert og uautorisert testbruker.",
-      "evidence": "Godkjente skjermbilder og tilgangsresultater."
+      "evidence": "Godkjente skjermbilder og tilgangsresultater.",
+      "sources": [
+        {
+          "specification": "SkoleService/specs/001-skoleservice/spec.md",
+          "story": "US2",
+          "ac": 2,
+          "then": "the child does not appear and is not counted",
+          "strength": "direct"
+        },
+        {
+          "specification": "SkoleService/specs/001-skoleservice/spec.md",
+          "story": "US2",
+          "ac": 3,
+          "then": "the child appears and the read is read-logged",
+          "strength": "direct"
+        },
+        {
+          "specification": "specs/005-school-report-read-api/spec.md",
+          "story": "US4",
+          "ac": 3,
+          "then": "the child is treated as not readable",
+          "strength": "direct"
+        },
+        {
+          "specification": "specs/005-school-report-read-api/spec.md",
+          "story": "US4",
+          "ac": 5,
+          "then": "a read-log entry exists for each child whose data was returned",
+          "strength": "direct"
+        },
+        {
+          "specification": "Frontend/specs/009-school-overview-page/spec.md",
+          "story": "US1",
+          "ac": 5,
+          "then": "the child is not in the list and is not counted anywhere",
+          "strength": "partial"
+        },
+        {
+          "specification": "RevisjonService/specs/001-revisjonstjenesten-m01/spec.md",
+          "story": "US1",
+          "ac": 1,
+          "then": "Blob Storage with content identical to the received event",
+          "strength": "partial"
+        },
+        {
+          "specification": "SkoleService/specs/001-skoleservice/spec.md",
+          "requirement": "FR-008",
+          "strength": "direct"
+        },
+        {
+          "specification": "specs/005-school-report-read-api/spec.md",
+          "requirement": "FR-010",
+          "strength": "direct"
+        },
+        {
+          "specification": "specs/005-school-report-read-api/spec.md",
+          "requirement": "FR-012",
+          "strength": "partial"
+        },
+        {
+          "specification": "Frontend/specs/010-school-month-report-page/spec.md",
+          "requirement": "FR-003",
+          "strength": "partial"
+        },
+        {
+          "specification": "Frontend/specs/008-school-child-reports-page/spec.md",
+          "requirement": "FR-002",
+          "strength": "partial"
+        }
+      ]
     },
     {
       "id": "MT-09",
@@ -248,14 +710,82 @@
         "MU/MM-kontakt eller statusinnsyn er tilgjengelig."
       ],
       "steps": [
-        { "action": "Finn opprinnelig Altinn-meldingsreferanse.", "expected": "Innsendingen kan identifiseres." },
-        { "action": "Kontroller meldingsstatus i MU.", "expected": "Relevant status er registrert." },
-        { "action": "Kontroller behandling i MM.", "expected": "Samme logiske melding kan spores videre." },
-        { "action": "Kontroller behandlingsresultat i SkoleService.", "expected": "Mottaksstatus samsvarer med rapportens faktiske behandling." },
-        { "action": "Kontroller kvittering og tilgjengelige logger.", "expected": "Resultatet er dokumentert i henhold til meldingspolicy, uten unødvendig eksponering av sensitive opplysninger." }
+        {
+          "action": "Finn opprinnelig Altinn-meldingsreferanse.",
+          "expected": "Innsendingen kan identifiseres."
+        },
+        {
+          "action": "Kontroller meldingsstatus i MU.",
+          "expected": "Relevant status er registrert."
+        },
+        {
+          "action": "Kontroller behandling i MM.",
+          "expected": "Samme logiske melding kan spores videre."
+        },
+        {
+          "action": "Kontroller behandlingsresultat i SkoleService.",
+          "expected": "Mottaksstatus samsvarer med rapportens faktiske behandling."
+        },
+        {
+          "action": "Kontroller kvittering og tilgjengelige logger.",
+          "expected": "Resultatet er dokumentert i henhold til meldingspolicy, uten unødvendig eksponering av sensitive opplysninger."
+        }
       ],
       "testData": "Meldingsreferansen fra MT-01.",
-      "evidence": "Altinn-referanse, status i MU og MM, behandlingsresultat i SkoleService og kvittering."
+      "evidence": "Altinn-referanse, status i MU og MM, behandlingsresultat i SkoleService og kvittering.",
+      "sources": [
+        {
+          "specification": "MeldingsutvekslerReceiver/specs/001-meldingsutveksler-receiver/spec.md",
+          "story": "US1",
+          "ac": 2,
+          "then": "a positive application receipt is sent",
+          "strength": "direct"
+        },
+        {
+          "specification": "MeldingsutvekslerReceiver/specs/001-meldingsutveksler-receiver/spec.md",
+          "story": "US4",
+          "ac": 1,
+          "then": "one positive application receipt is sent",
+          "strength": "direct"
+        },
+        {
+          "specification": "MeldingsutvekslerReceiver/specs/001-meldingsutveksler-receiver/spec.md",
+          "story": "US1",
+          "ac": 5,
+          "then": "no fødselsnummer, DUF-nummer, reporter identity or contact information",
+          "strength": "partial"
+        },
+        {
+          "specification": "MeldingsutvekslerReceiver/specs/001-meldingsutveksler-receiver/spec.md",
+          "requirement": "FR-026",
+          "strength": "direct"
+        },
+        {
+          "specification": "MeldingsutvekslerReceiver/specs/001-meldingsutveksler-receiver/spec.md",
+          "requirement": "FR-019a",
+          "strength": "partial"
+        },
+        {
+          "specification": "MeldingsutvekslerReceiver/specs/001-meldingsutveksler-receiver/spec.md",
+          "requirement": "FR-020",
+          "strength": "partial"
+        },
+        {
+          "specification": "MeldingsutvekslerReceiver/specs/001-meldingsutveksler-receiver/spec.md",
+          "requirement": "FR-022a",
+          "strength": "partial"
+        },
+        {
+          "specification": "MeldingsutvekslerReceiver/specs/001-meldingsutveksler-receiver/spec.md",
+          "requirement": "FR-023",
+          "strength": "partial"
+        },
+        {
+          "specification": "SkoleService/specs/001-skoleservice/spec.md",
+          "requirement": "FR-045",
+          "strength": "partial"
+        }
+      ]
     }
   ]
 }

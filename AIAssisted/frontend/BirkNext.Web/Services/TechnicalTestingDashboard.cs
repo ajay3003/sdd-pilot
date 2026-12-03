@@ -215,8 +215,8 @@ public static class TechnicalTestingDashboard
         var flows = Classify(candidates, reviewed, knownSpecificationPaths)
             .Where(w => w.Classification.ManualDefault && w.Classification.E2E.IsE2E && (scope is null || InScope(w, scope))).ToList(); // scenarios of E2E flows
         var identities = flows.Select(w => w.Candidate.SourceIdentity).Where(i => i.Length > 0).ToHashSet(StringComparer.Ordinal);
-        var cases = manualCases.Where(c => c.ScenarioIdentity is { } id && identities.Contains(id)).DistinctBy(c => (c.PlanId, c.CaseId)).ToList();
-        var withCases = cases.Select(c => c.ScenarioIdentity!).ToHashSet(StringComparer.Ordinal);
+        var cases = manualCases.Where(c => c.ScenarioIdentity is { } id && identities.Contains(id) || (c.AlsoCovers ?? []).Any(r => identities.Contains(r.Identity))).DistinctBy(c => (c.PlanId, c.CaseId)).ToList();
+        var withCases = cases.SelectMany(c => (c.AlsoCovers ?? []).Select(r => r.Identity).Prepend(c.ScenarioIdentity)).OfType<string>().ToHashSet(StringComparer.Ordinal);
         Figure F(string key, string label, string detail, IEnumerable<Work> list) { var l = list.ToList(); return new(key, label, l.Count, detail, l, []); }
         Figure K(string key, string label, string detail, Func<OverviewCase, bool> match) { var l = cases.Where(match).ToList(); return new(key, label, l.Count, detail, [], l, OfCases: true); }
         return

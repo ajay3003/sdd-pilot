@@ -41,10 +41,14 @@ public sealed record PermanentTestPlanDefinition
 
     /// <summary>The cases in plan order: group by group, in each group's stated order.</summary>
     public IEnumerable<(PermanentTestGroup Group, PermanentTestCase Case)> Ordered() =>
-        Groups.SelectMany(g => g.Cases.Select(id => (g, Cases.Single(c => c.Id == id))));
+        Groups.SelectMany(g => g.Cases.Select(id => Cases.Single(c => c.Id == id)).Select(c => (g, c with { TestLevel = c.TestLevel ?? g.TestLevel, ScenarioType = c.ScenarioType ?? g.ScenarioType })));
 }
 
-public sealed record PermanentTestGroup(string Id, string Name, List<string> Cases);
+public sealed record PermanentTestGroup(string Id, string Name, List<string> Cases)
+{
+    public ScenarioTestLevel? TestLevel { get; init; }
+    public ScenarioRequirementType? ScenarioType { get; init; }
+}
 
 public sealed record PermanentTestStep(string Action, string Expected);
 
@@ -68,6 +72,13 @@ public sealed record PermanentTestCase
     /// <summary>A known deviation: the application does not (yet) behave as the expected result says. The expected result stays the wanted behaviour;
     /// the case says what differs and who fixes it, and can be prepared and run (it fails until the deviation is fixed).</summary>
     public string? KnownDeviation { get; init; }
+    /// <summary>Access and environment for this case («Tilgang og miljø»), when it has its own (optional; the plan states the shared ones).</summary>
+    public string? Environment { get; init; }
+    /// <summary>The case's test level and scenario type (optional; a group's values apply when the case has none).</summary>
+    public ScenarioTestLevel? TestLevel { get; init; }
+    public ScenarioRequirementType? ScenarioType { get; init; }
+    /// <summary>2026-12-03: the source acceptance scenarios and requirements the case verifies («Kildegrunnlag»; scenarios count as covered).</summary>
+    public List<PermanentSourceRef> Sources { get; init; } = [];
 
     /// <summary>The template-value key that holds the stable case id («MT-01», «ADM-01»): how a case of the definition is recognised in the plan.</summary>
     public const string StableIdKey = "Fast test-ID";
@@ -80,15 +91,18 @@ public sealed record PermanentTestCase
     {
         Title = DisplayTitle, Purpose = Purpose, Priority = Priority, EstimateMinutes = EstimateMinutes > 0 ? EstimateMinutes : null,
         Preconditions = string.Join("\n", Preconditions.Select(p => "• " + p)
-            .Concat(Dependencies is { Length: > 0 } dep ? ["", "Avhengigheter: " + dep] : [])
-            .Concat(SourceNote is { Length: > 0 } note ? ["", "Kildeverifisering: " + note] : [])
-            .Concat(KnownDeviation is { Length: > 0 } deviation ? ["", "Kjent avvik: " + deviation] : [])),
+            .Concat(Dependencies is { Length: > 0 } dep ? ["", "Avhengigheter: " + dep] : [])),
+        // 2026-12-03: the test data in its own field; a known deviation and the source verification are comments on the case.
+        TestDataDescription = TestData,
+        Comments = string.Join("\n\n", new[] { KnownDeviation is { Length: > 0 } deviation ? "Kjent avvik: " + deviation : null,
+            SourceNote is { Length: > 0 } note ? "Kildeverifisering: " + note : null }.OfType<string>()) is { Length: > 0 } comments ? comments : null,
+        TestLevel = TestLevel, ScenarioType = ScenarioType,
         Dependencies = Dependencies,
         TemplateValues = new() { [StableIdKey] = Id },
         Steps = [.. Steps.Select(s => s.Action)], StepExpected = [.. Steps.Select(s => (string?)s.Expected)],
         ExpectedResult = Steps.Count > 0 ? Steps[^1].Expected : null,
         ObservationMethod = "Dokumentasjon: " + Evidence,
-        EnvironmentPrerequisites = "Testdata: " + TestData,
+        EnvironmentPrerequisites = Environment,
         TestDataNeed = BirkNext.TestPlanning.TestDataNeed.Required,
         TestKind = ScenarioTestKind.Manual, ExecutionMethod = TestExecutionMethod.Manual,
         BlockedBy = blockedBy,
@@ -98,7 +112,7 @@ public sealed record PermanentTestCase
 /// <summary>The permanent plans embedded in the backend.</summary>
 public static class PermanentTestPlans
 {
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() } };
 
     public static IReadOnlyList<PermanentTestPlanDefinition> All { get; } = Load();
 
@@ -232,6 +246,7 @@ public sealed partial class TestPlanSuggestionService
         if (missing.Count == 0)
         {
             if (!present.IsSubsetOf(applied)) plan = await MarkAppliedAsync(plan, [.. applied, .. present], ct);
+            plan = await RefreshPermanentSourcesAsync(d, plan, projectKey, ct);
             PermanentPlanErrors.TryRemove(d.Key, out _);
             return plan;
         }
@@ -268,6 +283,7 @@ public sealed partial class TestPlanSuggestionService
         foreach (var (_, c) in missing.Where(x => x.Case.Clarification is { Length: > 0 }))
             plan = await ReviewAsync(plan.Id, new ReviewTestCaseRequest(plan.Revision, ids[c.Id], TestCaseReviewState.NeedsClarification, "Må avklares: " + c.Clarification), PermanentActor, ct);
         plan = await MarkAppliedAsync(plan, [.. applied, .. present, .. missing.Select(x => x.Case.Id)], ct);
+        plan = await RefreshPermanentSourcesAsync(d, plan, projectKey, ct);
         PermanentPlanErrors.TryRemove(d.Key, out _);
         return plan;
     }

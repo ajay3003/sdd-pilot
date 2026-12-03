@@ -25,6 +25,7 @@ public class AppDbContext : DbContext
     public DbSet<TestPlanSnapshotRecord> TestPlanSnapshots => Set<TestPlanSnapshotRecord>();
     public DbSet<ManualTestRunRecord> ManualTestRuns => Set<ManualTestRunRecord>();
     public DbSet<ManualRunAttachmentRecord> ManualRunAttachments => Set<ManualRunAttachmentRecord>();
+    public DbSet<TestPlanAttachmentRecord> TestPlanAttachments => Set<TestPlanAttachmentRecord>();
     public DbSet<ApiReviewRunRecord> ApiReviewRuns => Set<ApiReviewRunRecord>();
     public DbSet<TechnicalFindingRecord> TechnicalFindings => Set<TechnicalFindingRecord>();
     public DbSet<SpecificationCatalogRecord> SpecificationCatalogs => Set<SpecificationCatalogRecord>();
@@ -1337,6 +1338,26 @@ public class AppDbContext : DbContext
             entity.Property(a => a.WithdrawnBy).HasMaxLength(200);
             entity.Property(a => a.WithdrawReason).HasMaxLength(500);
             entity.HasIndex(a => new { a.ProjectKey, a.RunId });
+        });
+
+        // 2026-12-03: files on a test plan (a case's reference screenshot, a scenario occurrence's execution evidence).
+        modelBuilder.Entity<TestPlanAttachmentRecord>(entity =>
+        {
+            entity.ToTable("test_plan_attachments");
+            entity.HasKey(a => a.Id);
+            entity.Property(a => a.Kind).HasMaxLength(20).IsRequired();
+            entity.Property(a => a.TargetKey).HasMaxLength(500).IsRequired();
+            entity.Property(a => a.Label).HasMaxLength(200);
+            entity.Property(a => a.FileName).HasMaxLength(255).IsRequired();
+            entity.Property(a => a.OriginalFileName).HasMaxLength(500).IsRequired();
+            entity.Property(a => a.ContentType).HasMaxLength(100).IsRequired();
+            entity.Property(a => a.Sha256).HasMaxLength(64).IsRequired();
+            entity.Property(a => a.Content).HasColumnType("bytea").IsRequired();
+            entity.Property(a => a.AddedBy).HasMaxLength(200).IsRequired();
+            entity.Property(a => a.ScanStatus).HasMaxLength(20).IsRequired();
+            entity.Property(a => a.WithdrawnBy).HasMaxLength(200);
+            entity.Property(a => a.WithdrawReason).HasMaxLength(500);
+            entity.HasIndex(a => new { a.DraftId, a.Kind, a.TargetKey });
         });
 
         // User-owned grouping and US → FR review decisions per project and specification (2026-11-24). One row per (project, specification).

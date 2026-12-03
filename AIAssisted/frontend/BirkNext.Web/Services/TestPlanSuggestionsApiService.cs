@@ -169,6 +169,19 @@ public interface ITestPlanSuggestionsApiService
     Task<(ScenarioChangeSummary? Changes, string? Error)> ChangesAsync(ScenarioDiscoveryRequest request, CancellationToken ct = default) =>
         Task.FromResult<(ScenarioChangeSummary?, string?)>((null, NotAvailable));
 
+    /// <summary>Confirms a linked source scenario as it now stands (POST drafts/{id}/source-links/confirm).</summary>
+    Task<(TestPlanDraft? Draft, string? Error)> ConfirmSourceLinkAsync(Guid id, ConfirmSourceLinkRequest request, CancellationToken ct = default) =>
+        Task.FromResult<(TestPlanDraft?, string?)>((null, NotAvailable));
+    // 2026-12-03: screenshots and files on a plan's cases and on its execution (drafts/{id}/attachments).
+    Task<(List<PlanAttachmentInfo>? Attachments, string? Error)> PlanAttachmentsAsync(Guid id, string kind, string target, CancellationToken ct = default) =>
+        Task.FromResult<(List<PlanAttachmentInfo>?, string?)>((null, NotAvailable));
+    Task<(PlanAttachmentInfo? Attachment, string? Error)> AddPlanAttachmentAsync(Guid id, string kind, string target, string fileName, byte[] content, string? label, CancellationToken ct = default) =>
+        Task.FromResult<(PlanAttachmentInfo?, string?)>((null, NotAvailable));
+    Task<(byte[]? Content, string? Error)> PlanAttachmentContentAsync(Guid id, Guid attachmentId, CancellationToken ct = default) =>
+        Task.FromResult<(byte[]?, string?)>((null, NotAvailable));
+    Task<(PlanAttachmentInfo? Attachment, string? Error)> WithdrawPlanAttachmentAsync(Guid id, Guid attachmentId, string reason, CancellationToken ct = default) =>
+        Task.FromResult<(PlanAttachmentInfo?, string?)>((null, NotAvailable));
+
     const string NotAvailable = "Project test planning is not available in this host.";
 }
 
@@ -288,6 +301,40 @@ public sealed class TestPlanSuggestionsApiService(HttpClient http, LastDiscovery
             return (null, "Test Plan Suggestions is not reachable.");
         }
     }
+
+    public Task<(TestPlanDraft?, string?)> ConfirmSourceLinkAsync(Guid id, ConfirmSourceLinkRequest request, CancellationToken ct = default) =>
+        Send<TestPlanDraft>(() => http.PostAsJsonAsync($"{Base}/drafts/{id}/source-links/confirm", request, Json, ct), ct);
+
+    public Task<(List<PlanAttachmentInfo>?, string?)> PlanAttachmentsAsync(Guid id, string kind, string target, CancellationToken ct = default) =>
+        Send<List<PlanAttachmentInfo>>(() => http.GetAsync($"{Base}/drafts/{id}/attachments?kind={Uri.EscapeDataString(kind)}&target={Uri.EscapeDataString(target)}", ct), ct);
+
+    public Task<(PlanAttachmentInfo?, string?)> AddPlanAttachmentAsync(Guid id, string kind, string target, string fileName, byte[] content, string? label, CancellationToken ct = default) =>
+        Send<PlanAttachmentInfo>(() =>
+        {
+            var form = new MultipartFormDataContent
+            {
+                { new ByteArrayContent(content), "file", fileName }, { new StringContent(kind), "kind" }, { new StringContent(target), "target" },
+            };
+            if (!string.IsNullOrWhiteSpace(label)) form.Add(new StringContent(label), "label");
+            return http.PostAsync($"{Base}/drafts/{id}/attachments", form, ct);
+        }, ct);
+
+    public async Task<(byte[]?, string?)> PlanAttachmentContentAsync(Guid id, Guid attachmentId, CancellationToken ct = default)
+    {
+        try
+        {
+            using var response = await http.GetAsync($"{Base}/drafts/{id}/attachments/{attachmentId}", ct);
+            if (response.IsSuccessStatusCode) return (await response.Content.ReadAsByteArrayAsync(ct), null);
+            string? message = null;
+            try { message = (await response.Content.ReadFromJsonAsync<JsonElement>(Json, ct)).GetProperty("message").GetString(); }
+            catch (Exception e) when (e is JsonException or InvalidOperationException or KeyNotFoundException) { }
+            return (null, message ?? $"Filen kunne ikke hentes (HTTP {(int)response.StatusCode}).");
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { return (null, "Filen kunne ikke hentes."); }
+    }
+
+    public Task<(PlanAttachmentInfo?, string?)> WithdrawPlanAttachmentAsync(Guid id, Guid attachmentId, string reason, CancellationToken ct = default) =>
+        Send<PlanAttachmentInfo>(() => http.PostAsJsonAsync($"{Base}/drafts/{id}/attachments/{attachmentId}/withdraw", new WithdrawAttachmentRequest(reason), Json, ct), ct);
 
     public Task<(PlanExecutionView?, string?)> ExecutionAsync(Guid id, CancellationToken ct = default) =>
         Send<PlanExecutionView>(() => http.GetAsync($"{Base}/drafts/{id}/execution", ct), ct);

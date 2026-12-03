@@ -214,6 +214,8 @@ public sealed class LocalDataResetCoordinator(ILocalDatabaseReset admin, AppDbCo
     [
         typeof(BirkNext.Api.Models.TestPlanDraftRecord), typeof(BirkNext.Api.Models.TestPlanDraftRevisionRecord), typeof(BirkNext.Api.Models.TestPlanSnapshotRecord),
         typeof(BirkNext.Api.Models.ManualTestRunRecord), typeof(BirkNext.Api.Models.ManualRunAttachmentRecord),
+        // Files on a plan's cases and on its execution (2026-12-03): the plan's own data.
+        typeof(BirkNext.Api.Models.TestPlanAttachmentRecord),
         // User story grouping and US → FR review decisions (2026-11-24): user-authored review work like the plans.
         typeof(BirkNext.Api.Models.StoryGroupingRecord),
         // Links to Azure DevOps test cases (2026-11-25): without them a later «Send direkte» would create duplicates.
@@ -426,6 +428,7 @@ public sealed class LocalDataResetCoordinator(ILocalDatabaseReset admin, AppDbCo
         removed += await Delete(db.ManualRunAttachments.Where(a => !runs.Contains(a.RunId)));
         removed += await Delete(db.ManualTestRuns.Where(r => !ids.Contains(r.DraftId)));
         removed += await Delete(db.ExternalTestResults.Where(r => !ids.Contains(r.DraftId)));
+        removed += await Delete(db.TestPlanAttachments.Where(r => !ids.Contains(r.DraftId)));
         removed += await Delete(db.TestPlanSnapshots.Where(r => !ids.Contains(r.DraftId)));
         removed += await Delete(db.TestPlanDraftRevisions.Where(r => !ids.Contains(r.DraftId)));
         removed += await Delete(db.StoryGroupings);
@@ -452,6 +455,7 @@ public sealed class LocalDataResetCoordinator(ILocalDatabaseReset admin, AppDbCo
             ["test_plan_snapshots"] = await db.TestPlanSnapshots.AsNoTracking().ToListAsync(ct),
             ["manual_test_runs"] = await db.ManualTestRuns.AsNoTracking().ToListAsync(ct),
             ["manual_run_attachments"] = await db.ManualRunAttachments.AsNoTracking().ToListAsync(ct),
+            ["test_plan_attachments"] = await db.TestPlanAttachments.AsNoTracking().ToListAsync(ct),
             ["story_groupings"] = await db.StoryGroupings.AsNoTracking().ToListAsync(ct),
         };
         Directory.CreateDirectory(state.BackupDirectory);

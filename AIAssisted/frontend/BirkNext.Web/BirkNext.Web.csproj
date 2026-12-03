@@ -137,6 +137,7 @@
     <Compile Include="../../shared/SystemUnderstandingContracts.cs" Link="Models/SystemUnderstandingContracts.cs" />
     <Compile Include="../../shared/TestPlanSuggestionContracts.cs" Link="Models/TestPlanSuggestionContracts.cs" />
     <Compile Include="../../shared/ScenarioCentricPlanning.cs" Link="Models/ScenarioCentricPlanning.cs" />
+    <Compile Include="../../shared/NorwegianText.cs" Link="Models/NorwegianText.cs" />
     <Compile Include="../../shared/ProjectTerminology.cs" Link="Models/ProjectTerminology.cs" />
     <Compile Include="../../shared/PlanScenarioEdits.cs" Link="Models/PlanScenarioEdits.cs" />
     <Compile Include="../../shared/ManualTestingDashboardContracts.cs" Link="Models/ManualTestingDashboardContracts.cs" />

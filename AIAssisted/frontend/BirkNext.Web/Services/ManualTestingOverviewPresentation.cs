@@ -109,7 +109,9 @@ public static class ManualTestingOverviewPresentation
 
     /// <summary>Scenario identities with at least one saved case in the same specification.</summary>
     private static HashSet<string> CoveredKeys(IEnumerable<OverviewCase> cases) =>
-        [.. cases.Where(c => c.ScenarioIdentity is not null).Select(c => Key(c.SpecificationPath, c.ScenarioIdentity!))];
+        [.. cases.Where(c => c.ScenarioIdentity is not null).Select(c => Key(c.SpecificationPath, c.ScenarioIdentity!)),
+            // 2026-12-03: a hand-written case linked to source scenarios («Kildegrunnlag») covers each of them.
+            .. cases.SelectMany(c => c.AlsoCovers ?? []).Select(r => Key(r.SpecificationPath, r.Identity))];
 
     /// <summary>
     /// Manual Testoversikt population (Technical Testing V2, 2026-11-28). Before: every scenario of the stored specifications and every saved case of

@@ -99,7 +99,10 @@ public sealed partial class SourceDrivenPlanningTests
             c.Edits.Steps.Should().Equal(steps.Select(s => s.GetProperty("action").GetString()));
             c.Edits.StepExpected.Should().Equal(steps.Select(s => s.GetProperty("expected").GetString()), "every step keeps its expected result");
             foreach (var pre in want.GetProperty("preconditions").EnumerateArray()) c.Edits.Preconditions.Should().Contain(pre.GetString());
-            c.Edits.EnvironmentPrerequisites.Should().Be("Testdata: " + want.GetProperty("testData").GetString());
+            c.Edits.TestDataDescription.Should().Be(want.GetProperty("testData").GetString(), "the test data in its own field");
+            c.Edits.EnvironmentPrerequisites.Should().BeNull();
+            c.Edits.TestLevel.Should().NotBeNull("the group's test level");
+            c.Edits.ScenarioType.Should().NotBeNull("the group's scenario type");
             c.Edits.ObservationMethod.Should().Be("Dokumentasjon: " + want.GetProperty("evidence").GetString());
             c.Edits.BlockedBy.Should().Be(file.GetProperty("blockedBy").GetString(), "the prerequisites are not confirmed yet");
             c.Review.Should().NotBe(TestCaseReviewState.Accepted, "nothing is approved automatically");
@@ -195,17 +198,19 @@ public sealed partial class SourceDrivenPlanningTests
             c.Edits.Priority.Should().Be(want.GetProperty("priority").GetString());
             c.Edits.Steps.Should().Equal(want.GetProperty("steps").EnumerateArray().Select(s => s.GetProperty("action").GetString()));
             c.Edits.StepExpected.Should().Equal(want.GetProperty("steps").EnumerateArray().Select(s => s.GetProperty("expected").GetString()));
-            c.Edits.EnvironmentPrerequisites.Should().StartWith("Testdata: ");
+            c.Edits.TestDataDescription.Should().Be(want.GetProperty("testData").GetString());
             c.Edits.ObservationMethod.Should().StartWith("Dokumentasjon: ");
             c.Edits.EstimateMinutes.Should().BeNull("no estimate was given for Admin; none is invented");
             c.Testability.Ready.Should().BeFalse();
-            if (want.TryGetProperty("sourceNote", out var note)) c.Edits.Preconditions.Should().Contain("Kildeverifisering: " + note.GetString());
-            if (want.TryGetProperty("knownDeviation", out var deviation)) c.Edits.Preconditions.Should().Contain("Kjent avvik: " + deviation.GetString());
-            else c.Edits.Preconditions.Should().NotContain("Kjent avvik");
+            if (want.TryGetProperty("sourceNote", out var note)) c.Edits.Comments.Should().Contain("Kildeverifisering: " + note.GetString());
+            c.Edits.Preconditions.Should().NotContain("Kildeverifisering").And.NotContain("Kjent avvik", "they are comments, not preconditions");
+            if (want.TryGetProperty("knownDeviation", out var deviation)) c.Edits.Comments.Should().StartWith("Kjent avvik: " + deviation.GetString());
+            else (c.Edits.Comments ?? "").Should().NotContain("Kjent avvik");
             c.Review.Should().NotBe(TestCaseReviewState.Accepted).And.NotBe(TestCaseReviewState.NeedsClarification, "decided 2026-12-03: known deviations, not open questions");
         }
         plan.Cases.Count(c => c.Edits.Priority == "P1").Should().Be(cases.Values.Count(c => c.GetProperty("priority").GetString() == "P1"));
-        plan.Cases.Count(c => c.Edits.Preconditions!.Contains("Kjent avvik: ")).Should().Be(12);
+        plan.Cases.Count(c => c.Edits.Comments?.Contains("Kjent avvik: ") == true).Should().Be(12);
+        plan.Cases.Should().OnlyContain(c => ScenarioPlanning.OriginalIsNorwegian(c), "every case is written in Norwegian");
     }
 
     [Fact]

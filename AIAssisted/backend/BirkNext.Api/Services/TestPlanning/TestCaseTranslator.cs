@@ -89,6 +89,27 @@ public sealed class AutoStartingLibreTranslator(ITestCaseTranslator inner, Libre
 }
 
 /// <summary>No translation service: the text can still be written by hand.</summary>
+/// <summary>
+/// 2026-12-03: into Norwegian, a text that is already Norwegian is returned as it is and never sent to the service (manual and technical testing,
+/// every provider). Other texts go to the service in one request, in their order.
+/// </summary>
+public sealed class NorwegianPassThroughTranslator(ITestCaseTranslator inner) : ITestCaseTranslator
+{
+    public ITestCaseTranslator Inner => inner;
+    public TranslationAvailability Availability => inner.Availability;
+
+    public async Task<TranslatedTexts> TranslateAsync(IReadOnlyList<string?> texts, string source, string target, CancellationToken ct)
+    {
+        if (!NorwegianText.IsNorwegianTarget(target)) return await inner.TranslateAsync(texts, source, target, ct);
+        var send = texts.Select((t, i) => (t, i)).Where(x => x.t is not null && !NorwegianText.Looks(x.t)).ToList();
+        if (send.Count == 0) return new TranslatedTexts([.. texts], "Norsk original");
+        var answer = await inner.TranslateAsync([.. send.Select(x => x.t)], source, target, ct);
+        var result = texts.ToList();
+        for (var k = 0; k < send.Count && k < answer.Texts.Count; k++) result[send[k].i] = answer.Texts[k];
+        return answer with { Texts = answer.Texts.Count == send.Count ? result : answer.Texts };
+    }
+}
+
 public sealed class UnavailableTestCaseTranslator(string reason) : ITestCaseTranslator
 {
     public TranslationAvailability Availability { get; } = new(false, null, reason);
@@ -115,6 +136,13 @@ public static class TestCaseTranslators
 
     public static ITestCaseTranslator Create(TranslationSettings s, string? azureKey, IConfiguration config, IHttpClientFactory http, OfflineTranslationEngine? offline = null,
         LibreTranslateServiceManager? libre = null)
+    {
+        // 2026-12-03: text that is already Norwegian is never sent for translation into Norwegian, whichever service is chosen.
+        return new NorwegianPassThroughTranslator(CreateService(s, azureKey, config, http, offline, libre));
+    }
+
+    private static ITestCaseTranslator CreateService(TranslationSettings s, string? azureKey, IConfiguration config, IHttpClientFactory http, OfflineTranslationEngine? offline,
+        LibreTranslateServiceManager? libre)
     {
         var chosen = Single(s, azureKey, config, http, offline);
         // The managed local server is started when a translation finds it not running (never at BirkNext start).

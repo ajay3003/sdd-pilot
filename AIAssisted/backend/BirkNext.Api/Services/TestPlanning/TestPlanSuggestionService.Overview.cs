@@ -164,16 +164,21 @@ public sealed partial class TestPlanSuggestionService
                 var own = c.Source.Kind == ScenarioSourceKind.Manual && c.ScenarioKey is { } parentKey && parents.TryGetValue(parentKey, out var parent) ? parent : c;
                 // A scenario with no specification file of its own (2026-11-26): the specification folder its cited files lie in, never its title.
                 var path = SpecificationPathOf(own) ?? SpecificationFolderEvidence.SpecificationOf(own.Generated.Evidence.Select(e => e.Reference));
+                // A hand-written case with source links belongs to the specification of its first found (direct first) source scenario.
+                var linkedPath = c.SourceLinks?.Where(l => l.Counts).OrderBy(l => l.Strength == "direct" ? 0 : 1).Select(l => l.SpecificationPath).FirstOrDefault();
                 cases.Add(new OverviewCase
                 {
                     PlanId = plan.Id, PlanName = plan.PlanName, CaseId = c.Source.ScenarioId, Title = c.EffectiveTitle,
-                    SpecificationPath = path, Module = path is null ? NoModule : ModuleFor(path),
+                    SpecificationPath = path ?? linkedPath, Module = (path ?? linkedPath) is { } modulePath ? ModuleFor(modulePath) : NoModule,
                     ScenarioIdentity = own.Generated.SourceIdentity, StoryKey = own.Generated.Story?.Key, StoryId = own.Generated.Story?.StoryId,
+                    // 2026-12-03: a hand-written case linked to source scenarios («Kildegrunnlag») covers each scenario that is still in the specification.
+                    AlsoCovers = c.SourceLinks?.Where(l => l.Counts).Select(l => new OverviewScenarioRef(l.SpecificationPath, l.Identity!)).ToList() is { Count: > 0 } also ? also : null,
                     Priority = NormalPriority(c.Edits.Priority ?? own.Generated.Story?.Priority),
                     Review = c.Review, Ready = c.Testability.Ready,
                     MissingExpected = c.Missing.Any(m => m.StartsWith("Expected result: NEEDS", StringComparison.Ordinal)),
                     NoTestData = c.TestData.Count == 0, Hindrance = !string.IsNullOrWhiteSpace(c.Edits.BlockedBy), MissingSteps = c.EffectiveSteps.Count == 0,
-                    SourceState = uncompared && c.Source.Kind == ScenarioSourceKind.ProjectDiscovery && c.SourceState is null or CaseSourceState.Current ? CaseSourceState.NotCompared : c.SourceState,
+                    SourceState = c.SourceLinks?.Any(l => l.NeedsReview) == true ? CaseSourceState.Changed
+                        : uncompared && c.Source.Kind == ScenarioSourceKind.ProjectDiscovery && c.SourceState is null or CaseSourceState.Current ? CaseSourceState.NotCompared : c.SourceState,
                     TestKind = c.Edits.TestKind,
                     Execution = LatestFor(c.Source.ScenarioId)?.Status, ExecutedAt = LatestFor(c.Source.ScenarioId)?.At,
                     Translation = ScenarioPlanning.StateOf(c), TranslationOrigin = c.Translation(ScenarioPlanning.Norwegian)?.Origin,
@@ -185,7 +190,7 @@ public sealed partial class TestPlanSuggestionService
                 mine.Count(x => x.SourceState is CaseSourceState.Changed or CaseSourceState.Removed or CaseSourceState.SourceUnavailable),
                 [.. mine.Select(x => x.Module).Distinct(StringComparer.Ordinal).Order(StringComparer.CurrentCultureIgnoreCase)], plan.UpdatedAt)
             {
-                SprintLabel = plan.DeliveryLabel,
+                SprintLabel = plan.DeliveryLabel, Permanent = plan.PermanentKey is not null,
                 Execution = ExecutionCounts(plan, latestByPlan),
                 Suites = plan.Suites.Count,
                 PlannedOnly = Occurrences(plan).Count(o => o.ScenarioOnly),

@@ -48,6 +48,33 @@ public sealed class ScenarioDiscoveryRecord
 /// A file attached as evidence to a manual run (table <c>manual_run_attachments</c>): screenshots, PDFs and logs, size- and type-limited, kept in the
 /// database so backups and project isolation cover them. The run's evidence list references it by id; the bytes are never rewritten.
 /// </summary>
+/// <summary>
+/// A file on a test plan (table <c>test_plan_attachments</c>, 2026-12-03): a reference screenshot on a test case, or evidence on a scenario occurrence
+/// in Testgjennomføring. Like run attachments: in the database, never rewritten, withdrawn (content removed) only at a person's request.
+/// </summary>
+public sealed class TestPlanAttachmentRecord
+{
+    public Guid Id { get; set; }
+    public Guid DraftId { get; set; }
+    /// <summary>«case» or «execution» (<c>PlanAttachmentKinds</c>).</summary>
+    public string Kind { get; set; } = "";
+    /// <summary>The case id (kind «case») or the scenario occurrence key (kind «execution»).</summary>
+    public string TargetKey { get; set; } = "";
+    public string? Label { get; set; }
+    public string FileName { get; set; } = "";
+    public string OriginalFileName { get; set; } = "";
+    public string ContentType { get; set; } = "";
+    public long Size { get; set; }
+    public string Sha256 { get; set; } = "";
+    public byte[] Content { get; set; } = [];
+    public string AddedBy { get; set; } = "";
+    public DateTimeOffset AddedAt { get; set; }
+    public string ScanStatus { get; set; } = "not-scanned";
+    public DateTimeOffset? WithdrawnAt { get; set; }
+    public string? WithdrawnBy { get; set; }
+    public string? WithdrawReason { get; set; }
+}
+
 public sealed class ManualRunAttachmentRecord
 {
     public Guid Id { get; set; }

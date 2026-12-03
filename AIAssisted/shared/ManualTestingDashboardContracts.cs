@@ -236,6 +236,9 @@ public sealed record OverviewScenario(string Identity, string? StoryKey, string?
 
 /// <summary>One saved test case (active plans; excluded and superseded are left out), attributed by its OWN source: the specification it was prepared
 /// from (or its parent scenario's), never the current selection. <see cref="Module"/> is «Uten modultilknytning» when that is not recorded.</summary>
+/// <summary>A source scenario by specification path and identity (2026-12-03).</summary>
+public sealed record OverviewScenarioRef(string SpecificationPath, string Identity);
+
 public sealed record OverviewCase
 {
     public Guid PlanId { get; init; }
@@ -246,6 +249,9 @@ public sealed record OverviewCase
     public string Module { get; init; } = "";
     /// <summary>The source scenario identity the case covers (its own, or its parent scenario's for a hand-written case); null when none.</summary>
     public string? ScenarioIdentity { get; init; }
+    /// <summary>2026-12-03: further source scenarios the case covers (a hand-written case linked to several), as «path|identity» keys of the same form
+    /// as <see cref="SpecificationPath"/> + <see cref="ScenarioIdentity"/>.</summary>
+    public List<OverviewScenarioRef>? AlsoCovers { get; init; }
     public string? StoryKey { get; init; }
     public string? StoryId { get; init; }
     public string? Priority { get; init; }
@@ -269,6 +275,8 @@ public sealed record OverviewPlan(Guid Id, string Name, int Cases, int Approved,
 {
     /// <summary>The plan's sprint label (its delivery label), when set.</summary>
     public string? SprintLabel { get; init; }
+    /// <summary>2026-12-03: a permanent, protected plan (never deleted or archived); shown first and marked «Beskyttet».</summary>
+    public bool Permanent { get; init; }
     /// <summary>Scenario-level execution in THIS plan (2026-11-26): its scenario occurrences by current status. Never a global scenario result;
     /// never a case or step count.</summary>
     public PlanExecutionCounts? Execution { get; init; }

@@ -226,10 +226,49 @@ public sealed record TestCaseEdits
     public Dictionary<string, string>? TemplateValues { get; init; }
     /// <summary>2026-12-03: the tester's estimate for one execution of the case, in minutes (null = not estimated). Planning only; never a result.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? EstimateMinutes { get; init; }
-    [JsonIgnore] public bool IsEmpty => EstimateMinutes is null && Title is null && Preconditions is null && Steps is null && ExpectedResult is null && ObservationMethod is null && EnvironmentPrerequisites is null
+    /// <summary>2026-12-03: the test data the case needs, in the tester's words (besides the catalog links and the need). Not translated.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? TestDataDescription { get; init; }
+    /// <summary>2026-12-03: comments on the case (notes, known deviations, source verification), saved with the case. Not translated or exported.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Comments { get; init; }
+    [JsonIgnore] public bool IsEmpty => EstimateMinutes is null && TestDataDescription is null && Comments is null && Title is null && Preconditions is null && Steps is null && ExpectedResult is null && ObservationMethod is null && EnvironmentPrerequisites is null
         && TestType is null && ExecutionMethod is null && TestKind is null && (Performance is null || Performance.IsEmpty) && StepExpected is null && Purpose is null && Roles is null
         && Dependencies is null && Priority is null && TestDataNeed is null && BlockedBy is null && (TemplateValues is null || TemplateValues.Count == 0);
 }
+
+/// <summary>
+/// One source acceptance scenario a hand-written case verifies (2026-12-03): where it is (specification, user story, acceptance scenario number),
+/// its text as the current specification states it, and its identity there (null when the current specification no longer has it).
+/// <paramref name="Strength"/>: «direct» (the case tests exactly this) or «partial» (part of it).
+/// </summary>
+public sealed record CaseSourceLink(string SpecificationPath, string StoryId, int Number, string Strength, string? Identity, string? StoryTitle, string? Title, string? Then)
+{
+    /// <summary>The definition reference this link was made from («path|US1|3»): how a link is recognised when the plans are read again.</summary>
+    public string Ref { get; init; } = "";
+    /// <summary>How the scenario was found: «exact» (by its text), «confirmed» (the identity a tester confirmed), «uncertain» (only by its number —
+    /// the text did not match; not counted until a tester confirms), «missing» (the current specification does not have it).</summary>
+    public string Match { get; init; } = "exact";
+    /// <summary>Fingerprint of the scenario's title and expected result as the current specification states them.</summary>
+    public string? Fingerprint { get; init; }
+    /// <summary>The version the case was linked to or last confirmed against (fingerprint and text): a difference is a source change to review.</summary>
+    public string? BaselineFingerprint { get; init; }
+    public string? BaselineTitle { get; init; }
+    public string? BaselineThen { get; init; }
+    /// <summary>The scenario identity a tester confirmed (it is then found by that identity first).</summary>
+    public string? ConfirmedIdentity { get; init; }
+    public DateTimeOffset? ConfirmedAt { get; init; }
+    public string? ConfirmedBy { get; init; }
+
+    [JsonIgnore] public bool Found => Identity is not null;
+    [JsonIgnore] public bool Uncertain => Match == "uncertain";
+    /// <summary>The scenario changed in the source since the case was linked or last confirmed.</summary>
+    [JsonIgnore] public bool Changed => Found && BaselineFingerprint is not null && Fingerprint != BaselineFingerprint;
+    [JsonIgnore] public bool NeedsReview => Uncertain || Changed;
+    /// <summary>Counted as covered by the case in Testoversikt: found, and not an unconfirmed guess.</summary>
+    [JsonIgnore] public bool Counts => Found && !Uncertain;
+}
+
+/// <summary>A tester confirms a linked source scenario as it now stands (a changed or uncertain link), at the revision they saw.</summary>
+public sealed record ConfirmSourceLinkRequest(int BaseRevision, string CaseId, string Ref);
 
 public sealed record TestCaseReviewEvent(TestCaseReviewState State, string Reviewer, string? Rationale, DateTimeOffset At);
 
@@ -291,6 +330,11 @@ public sealed record TestCaseDraft
     /// case's own evidence carries (<see cref="TestCaseContent.Requirements"/>): removing a manual link never touches automatic evidence, and an
     /// automatic link is never turned into a manual one. Older plans have none.</summary>
     [JsonIgnore] public List<ManualRequirementLink> RequirementLinks { get => StoredRequirementLinks ?? []; init => StoredRequirementLinks = value is { Count: > 0 } ? value : null; }
+    /// <summary>
+    /// 2026-12-03: the source acceptance scenarios a hand-written case verifies (its «Kildegrunnlag»), resolved by BirkNext against the project's
+    /// current specification — never typed by a client. A scenario found here counts as covered by the case in Testoversikt. Null for every other case.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<CaseSourceLink>? SourceLinks { get; init; }
     /// <summary>Stored form of <see cref="RequirementLinks"/>: omitted when empty, so a plan without links keeps its content fingerprint.</summary>
     [JsonPropertyName("requirementLinks")] public List<ManualRequirementLink>? StoredRequirementLinks { get; init; }
 
@@ -463,6 +507,8 @@ public sealed record TestPlanDraft
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public string? PermanentKey { get; init; }
     /// <summary>The stable case ids of the permanent definition already added to this plan (a case a tester removed is never added again).</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public List<string>? PermanentCases { get; init; }
+    /// <summary>The definition cases whose requirement links were added (once; a link a tester removes is never added again).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public List<string>? PermanentLinked { get; init; }
 }
 
 /// <summary>Source status of a project plan against the application's current basis, in the manual tester's words.</summary>

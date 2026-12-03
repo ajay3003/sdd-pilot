@@ -323,6 +323,9 @@ public static partial class ScenarioPlanning
     {
         if (string.IsNullOrWhiteSpace(language)) return (c.EffectiveTitle, c.EffectivePreconditions, c.EffectiveSteps, c.EffectiveStepExpected, false, null);
         var name = TranslationLanguages.Name(language);
+        // 2026-12-03: a case written in Norwegian is exported as its own text when Norwegian is chosen (it has no translation, and needs none).
+        if (NorwegianText.IsNorwegianTarget(language) && OriginalIsNorwegian(c))
+            return (c.EffectiveTitle, c.EffectivePreconditions, c.EffectiveSteps, c.EffectiveStepExpected, true, null);
         if (!Complete(c, language)) return (c.EffectiveTitle, c.EffectivePreconditions, c.EffectiveSteps, c.EffectiveStepExpected, false,
             c.Translation(language) is null ? $"No {name} text: exported in the original language." : $"The {name} text does not cover every step: exported in the original language.");
         var n = c.Translation(language)!;

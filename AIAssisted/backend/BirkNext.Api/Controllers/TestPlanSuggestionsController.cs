@@ -100,6 +100,12 @@ public sealed class TestPlanSuggestionsController(TestPlanSuggestionService serv
     [Authorize(Policy = BirkNextPermissions.IntegrationConfigurationWritePolicy)]
     public Task<ActionResult> Review(Guid id, [FromBody] ReviewTestCaseRequest request, CancellationToken ct) => Run(async () => Ok(await service.ReviewAsync(id, request, Actor, ct)));
 
+    /// <summary>Confirms a linked source scenario of a hand-written case as it now stands (2026-12-03).</summary>
+    [HttpPost("drafts/{id:guid}/source-links/confirm")]
+    [Authorize(Policy = BirkNextPermissions.IntegrationConfigurationWritePolicy)]
+    public Task<ActionResult> ConfirmSourceLink(Guid id, [FromBody] ConfirmSourceLinkRequest request, CancellationToken ct) =>
+        Run(async () => Ok(await service.ConfirmSourceLinkAsync(id, request, Actor, ct)));
+
     [HttpPost("drafts/{id:guid}/refresh")]
     [Authorize(Policy = BirkNextPermissions.IntegrationConfigurationWritePolicy)]
     public Task<ActionResult> Refresh(Guid id, [FromQuery] int baseRevision, CancellationToken ct) => Run(async () => Ok(await service.RefreshAsync(id, baseRevision, Actor, ct)));

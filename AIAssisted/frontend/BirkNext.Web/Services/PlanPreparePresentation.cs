@@ -162,6 +162,18 @@ public static partial class PlanPreparePresentation
             var visible = showTechnical ? cases : cases.Except(technical).ToList();
             hidden += cases.Count - visible.Count;
             if (visible.Count == 0) continue;
+            // 2026-12-03: hand-written cases without a scenario are listed per test group (one row per suite, in plan order), so a plan written by hand
+            // (M03, Admin) shows its groups instead of one «Uten scenario» row holding every case.
+            if (group.Unresolved && plan.Suites.Count > 1)
+            {
+                foreach (var bySuite in visible.GroupBy(c => c.SuiteId))
+                {
+                    var inSuite = bySuite.ToList();
+                    if (q.Length > 0 && !Matches(q, HandWrittenTitle, null, null, inSuite)) continue;
+                    rows.Add(new(group.Key, HandWrittenTitle, null, null, inSuite, inSuite.All(c => TechnicalReason(c) is not null)));
+                }
+                continue;
+            }
             var story = group.Primary?.Generated.Story ?? cases.Select(c => c.Generated.Story).FirstOrDefault(s => s is not null);
             var title = group.Unresolved ? "Uten scenario" : ScenarioBrowserPresentation.Concise(group.Title);
             var (ac, acAmbiguous) = group.Unresolved ? (null, false) : AcOf(group.Primary, cases, story);
@@ -170,6 +182,9 @@ public static partial class PlanPreparePresentation
         }
         return (rows, hidden);
     }
+
+    /// <summary>The row title of hand-written cases in a test group (they have no scenario).</summary>
+    public const string HandWrittenTitle = "Skrevet for hånd";
 
     private static string Compact(string s) => s.Replace(" ", "", StringComparison.Ordinal);
 
@@ -301,6 +316,11 @@ public static partial class PlanPreparePresentation
         public string CaseId { get; init; } = "";
         /// <summary>2026-12-03: the estimate for one execution, in minutes (null = not estimated).</summary>
         public int? EstimateMinutes { get; set; }
+        /// <summary>2026-12-03: the test data in the tester's words, and comments on the case.</summary>
+        public string TestDataDescription { get; set; } = "";
+        public string Comments { get; set; } = "";
+        /// <summary>2026-12-03: the case's priority (P1/P2/P3 or another stated one; "" = not stated): its own, else its user story's.</summary>
+        public string Priority { get; set; } = "";
         public string Title { get; set; } = "";
         public string Purpose { get; set; } = "";
         public string Preconditions { get; set; } = "";
@@ -353,6 +373,9 @@ public static partial class PlanPreparePresentation
         {
             CaseId = IdOf(c),
             EstimateMinutes = c.Edits.EstimateMinutes,
+            TestDataDescription = c.Edits.TestDataDescription ?? "",
+            Priority = c.Edits.Priority ?? c.Generated.Story?.Priority ?? "",
+            Comments = c.Edits.Comments ?? "",
             Title = c.EffectiveTitle,
             Purpose = c.EffectivePurpose,
             Preconditions = c.EffectivePreconditions ?? "",
@@ -461,6 +484,11 @@ public static partial class PlanPreparePresentation
                 BlockedBy = Blank(BlockedBy),
                 TemplateValues = WithTechnical(saved.Edits.TemplateValues, Technical),
                 EstimateMinutes = EstimateMinutes is > 0 and <= 1440 ? EstimateMinutes : null,
+                TestDataDescription = Blank(TestDataDescription),
+                Comments = Blank(Comments),
+                // The story's own priority chosen again is no edit (the case keeps following its story); anything else is the case's own.
+                Priority = Blank(Priority) is not { } chosen ? null
+                    : saved.Edits.Priority is null && string.Equals(chosen, saved.Generated.Story?.Priority, StringComparison.OrdinalIgnoreCase) ? null : chosen,
             };
         }
 
@@ -486,6 +514,9 @@ public static partial class PlanPreparePresentation
                 || !string.Equals(ExpectedResult.Trim(), now.ExpectedResult.Trim(), StringComparison.Ordinal)
                 || TestDataNeed != now.TestDataNeed
                 || EstimateMinutes != now.EstimateMinutes
+                || !string.Equals(TestDataDescription.Trim(), now.TestDataDescription.Trim(), StringComparison.Ordinal)
+                || !string.Equals(Comments.Trim(), now.Comments.Trim(), StringComparison.Ordinal)
+                || !string.Equals(Priority.Trim(), now.Priority.Trim(), StringComparison.OrdinalIgnoreCase)
                 || TestKind != now.TestKind
                 || TestLevel != now.TestLevel
                 || ScenarioType != now.ScenarioType
@@ -640,6 +671,7 @@ public static partial class PlanPreparePresentation
     /// <summary>The translation's state in the tester's words, or null when the case has none.</summary>
     public static (string Text, string Tone)? TranslationStatus(TestCaseDraft c)
     {
+        if (ScenarioPlanning.OriginalIsNorwegian(c)) return ("Skrevet på norsk", "ok");
         if (c.Translation(ScenarioPlanning.Norwegian) is not { } nb) return null;
         if (ScenarioPlanning.StateOf(c) == TranslationState.SourceChanged) return ("Må gjennomgås — originalen er endret etter oversettelsen", "warn");
         return nb.Origin switch
@@ -655,8 +687,10 @@ public static partial class PlanPreparePresentation
     {
         var stories = (plan.StoryTranslations ?? []).Where(t => t.Language == ScenarioPlanning.Norwegian).Select(t => t.StoryKey).ToHashSet(StringComparer.Ordinal);
         var cases = plan.Cases.Where(c => c.Review != TestCaseReviewState.Superseded).ToList();
-        return cases.Any(c => c.Translation(ScenarioPlanning.Norwegian) is null)
-            || cases.Select(c => c.Generated.Story?.Key).OfType<string>().Distinct(StringComparer.Ordinal).Any(k => !stories.Contains(k));
+        // 2026-12-03: a case or user story written in Norwegian needs no Norwegian translation.
+        return cases.Any(c => c.Translation(ScenarioPlanning.Norwegian) is null && !ScenarioPlanning.OriginalIsNorwegian(c))
+            || cases.Select(c => c.Generated.Story).OfType<BirkNext.TestCoverage.CoverageUserStory>().DistinctBy(s => s.Key)
+                .Any(s => !stories.Contains(s.Key) && !NorwegianText.Looks(string.Join("\n", new[] { s.Title, s.Description }.Where(t => !string.IsNullOrWhiteSpace(t)))));
     }
 
     /// <summary>The server refused a change because the plan moved on (someone saved in between).</summary>

@@ -51,6 +51,19 @@ public sealed record ManualRunAttachmentInfo(Guid Id, string FileName, string Or
 
 public sealed record WithdrawAttachmentRequest(string Reason);
 
+/// <summary>2026-12-03: what a plan attachment belongs to — a test case (reference screenshot) or a scenario occurrence in Testgjennomføring.</summary>
+public static class PlanAttachmentKinds
+{
+    public const string Case = "case", Execution = "execution";
+}
+
+/// <summary>A file on a test plan (metadata only). <paramref name="TargetKey"/> is the case id or the occurrence key.</summary>
+public sealed record PlanAttachmentInfo(Guid Id, string Kind, string TargetKey, string? Label, string FileName, string ContentType, long Size, string Sha256, string AddedBy,
+    DateTimeOffset AddedAt, string ScanStatus, DateTimeOffset? WithdrawnAt, string? WithdrawnBy, string? WithdrawReason)
+{
+    public bool IsImage => ContentType.StartsWith("image/", StringComparison.Ordinal);
+}
+
 public sealed record ManualRunEvidence
 {
     /// <summary>Assigned by the server when the reference is saved; empty for a new one.</summary>

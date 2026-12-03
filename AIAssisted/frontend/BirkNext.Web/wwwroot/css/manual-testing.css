@@ -1174,9 +1174,11 @@ a.mto-kpi:focus-visible { outline: 2px solid var(--msb-accent); outline-offset: 
 /* Plan cards with plan-specific execution */
 .mto-plan-cards { list-style: none; margin: 0; padding: 0; display: grid; gap: .7rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); }
 .mto-plan-card { display: grid; gap: .35rem; padding: .75rem .85rem; border: 1px solid var(--msb-border); border-radius: 10px; background: var(--msb-subtle); }
-.mto-plan-card-head { display: flex; align-items: center; gap: .5rem; min-width: 0; }
-.mto-plan-card .mto-plan-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mto-plan-sprint { flex: none; padding: 0 .5rem; border-radius: 999px; font-size: .75rem; font-weight: 700; background: color-mix(in srgb, var(--msb-accent) 12%, transparent); color: var(--msb-accent); }
+/* 2026-12-03 (M03 card: «Altinn → MU → MM → …» pushed the name out to «M…»): the name first (up to two lines), the sprint/delivery label below it,
+   wrapping — never one line where a long label takes the name's room. */
+.mto-plan-card-head { display: flex; flex-direction: column; align-items: flex-start; gap: .25rem; min-width: 0; }
+.mto-plan-card .mto-plan-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; max-width: 100%; }
+.mto-plan-sprint { flex: none; max-width: 100%; overflow-wrap: anywhere; line-height: 1.35; padding: .05rem .5rem; border-radius: .6rem; font-size: .75rem; font-weight: 700; background: color-mix(in srgb, var(--msb-accent) 12%, transparent); color: var(--msb-accent); }
 .mto-exec { display: grid; gap: .3rem; }
 .mto-exec-bar { display: block; width: 100%; height: .55rem; border-radius: 999px; overflow: hidden; background: color-mix(in srgb, var(--msb-border) 70%, transparent); }
 .mto-exec-seg.is-passed, .mto-exec-item.is-passed .mto-exec-dot { fill: #15803d; background: #15803d; }
@@ -1799,3 +1801,32 @@ td .mtp-preview-og { display: block; margin-top: .15rem; }
 .mtp-plan-about-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-top: 0.4rem; }
 .mtp-estimate { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
 .mtp-estimate input { width: 7rem; }
+
+/* 2026-12-03: screenshots and files on a case or an execution (PlanAttachments). */
+.mpa { display: grid; gap: 0.45rem; margin: 0.6rem 0; padding: 0.6rem 0.75rem; border: 1px solid var(--clr-border, #e2e8f0); border-radius: 10px; }
+.mpa-head { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: baseline; }
+.mpa-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+.mpa-item { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: flex-start; min-width: 0; }
+.mpa-item.is-withdrawn { opacity: 0.75; }
+.mpa-thumb { padding: 0; border: 1px solid var(--clr-border, #e2e8f0); border-radius: 6px; background: none; cursor: zoom-in; line-height: 0; }
+.mpa-thumb img { width: 7.5rem; height: 5rem; object-fit: cover; border-radius: 6px; }
+.mpa-meta { display: grid; gap: 0.15rem; min-width: 0; flex: 1 1 12rem; }
+.mpa-name { overflow-wrap: anywhere; font-weight: 600; font-size: 0.9rem; }
+.mpa-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+.mpa-zoom { flex-basis: 100%; max-width: 100%; height: auto; border: 1px solid var(--clr-border, #e2e8f0); border-radius: 6px; }
+.mpa-withdraw { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: flex-end; }
+.mpa-add { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: stretch; }
+.mpa-file { position: relative; overflow: hidden; margin: 0; }
+.mpa-file input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.mpa-paste { flex: 1 1 14rem; display: flex; align-items: center; justify-content: center; padding: 0.4rem 0.75rem; border: 1px dashed var(--clr-border, #cbd5e1);
+    border-radius: 8px; font-size: 0.85rem; color: var(--clr-muted, #64748b); cursor: text; text-align: center; }
+.mpa-paste:focus, .mpa-paste:focus-visible { outline: 2px solid var(--clr-focus, #2563eb); outline-offset: 2px; color: inherit; }
+.mtp-comments textarea, .mtp-testdata-text { width: 100%; }
+
+.mtp-source-diff { display: grid; gap: 0.25rem; padding: 0.4rem 0.6rem; border-left: 3px solid var(--clr-warn, #d97706); background: var(--clr-warn-bg, #fffbeb); font-size: 0.85rem; overflow-wrap: anywhere; }
+
+/* 2026-12-03: permanent, protected plans (M03, M2LB Admin): a lock badge, a calm accent edge and tint; theme tokens, so light and dark both work. */
+.mpp-badge { display: inline-flex; align-items: center; gap: .3rem; padding: .05rem .5rem; border-radius: 999px; font-size: .75rem; font-weight: 700;
+    color: var(--msb-accent); background: color-mix(in srgb, var(--msb-accent) 12%, transparent); border: 1px solid color-mix(in srgb, var(--msb-accent) 35%, transparent); white-space: nowrap; }
+.mpp-lock { flex: none; }
+.mto-plan-card.is-protected, .msb-plan.is-protected { border-left: 4px solid var(--msb-accent); background: color-mix(in srgb, var(--msb-accent) 5%, var(--msb-subtle, transparent)); }

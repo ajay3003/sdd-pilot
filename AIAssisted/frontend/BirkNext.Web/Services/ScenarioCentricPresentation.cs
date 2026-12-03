@@ -71,7 +71,7 @@ public static class ScenarioCentricPresentation
 
     public static TranslateAllPreview PreviewTranslateAll(TestPlanDraft plan, string language, bool overwrite)
     {
-        var cases = plan.Cases.Where(c => c.Review != TestCaseReviewState.Superseded).ToList();
+        var cases = plan.Cases.Where(c => c.Review != TestCaseReviewState.Superseded && !(NorwegianText.IsNorwegianTarget(language) && ScenarioPlanning.OriginalIsNorwegian(c))).ToList();
         var person = cases.Count(c => c.Translation(language) is { Origin: TranslationOrigin.Manual or TranslationOrigin.MachineEdited });
         var current = cases.Count(c => ScenarioPlanning.StateOf(c, language) == TranslationState.Current && c.Translation(language)!.Origin == TranslationOrigin.Machine);
         return new(cases.Select(c => c.ParentScenario ?? "").Distinct().Count(), cases.Count - (overwrite ? 0 : person), overwrite ? 0 : person, current,
@@ -189,6 +189,7 @@ public static class ScenarioCentricPresentation
     public static string TranslationLabel(TestCaseDraft c, string language)
     {
         var name = TranslationLanguages.Name(language);
+        if (NorwegianText.IsNorwegianTarget(language) && ScenarioPlanning.OriginalIsNorwegian(c)) return $"Written in {name}";
         return ScenarioPlanning.StateOf(c, language) switch
         {
             TranslationState.None => $"No {name} text",
@@ -202,7 +203,7 @@ public static class ScenarioCentricPresentation
         };
     }
 
-    public static string TranslationTone(TestCaseDraft c, string language) => ScenarioPlanning.StateOf(c, language) switch
+    public static string TranslationTone(TestCaseDraft c, string language) => NorwegianText.IsNorwegianTarget(language) && ScenarioPlanning.OriginalIsNorwegian(c) ? "ok" : ScenarioPlanning.StateOf(c, language) switch
     {
         TranslationState.None => "quiet",
         TranslationState.SourceChanged => "warn",

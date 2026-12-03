@@ -58,7 +58,8 @@ public sealed class TranslationSettingsTests : IDisposable
         configured.Effective().Origin.Should().Be("configuration");
 
         var resolver = new TestCaseTranslatorResolver(configured, Config(), new Factory(new Handler(_ => new HttpResponseMessage(HttpStatusCode.OK))));
-        resolver.Current().Should().BeOfType<LibreTranslateTestCaseTranslator>();
+        // 2026-12-03: every service sits behind the Norwegian pass-through (text already in Norwegian is never sent).
+        resolver.Current().Should().BeOfType<NorwegianPassThroughTranslator>().Which.Inner.Should().BeOfType<LibreTranslateTestCaseTranslator>();
         configured.Save(new SaveTranslationSettingsRequest(new TranslationSettings { Provider = TranslationProviderKind.Off }), "local-session:loopback", DateTimeOffset.UnixEpoch).Should().BeNull();
         configured.Effective().Should().Match<(TranslationSettings Settings, string Origin, string? By, DateTimeOffset?)>(e => e.Origin == "saved" && e.By == "local-session:loopback");
         resolver.Current().Availability.Reason.Should().Be(TestCaseTranslators.NotEnabled, "the next request uses the saved settings");
@@ -256,7 +257,7 @@ public sealed class TranslationSettingsTests : IDisposable
         var runner = new Runner(a => a[0] switch { "info" => Ok("5.4.2"), "container" => Ok("false"), _ => Ok() });
         var manager = new LibreTranslateServiceManager(runner, new PerformanceTestOptions(), Unreachable, NullLogger<LibreTranslateServiceManager>.Instance);
         var translator = TestCaseTranslators.Create(new TranslationSettings { Provider = TranslationProviderKind.LibreTranslate, OfflineFallback = false }, null, Config(), Unreachable, offline: null, libre: manager);
-        translator.Should().BeOfType<AutoStartingLibreTranslator>();
+        translator.Should().BeOfType<NorwegianPassThroughTranslator>().Which.Inner.Should().BeOfType<AutoStartingLibreTranslator>();
         var error = await FluentActions.Awaiting(() => translator.TranslateAsync(["Hello"], "en", "nb", default)).Should().ThrowAsync<TestCaseTranslationException>();
         error.Which.Message.Should().StartWith(LibreTranslateServiceManager.AutoStarting);
         runner.Commands.Should().Contain("start birknext-libretranslate");

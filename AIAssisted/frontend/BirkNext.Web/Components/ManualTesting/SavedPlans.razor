@@ -19,7 +19,7 @@
     </div>
     @if (_message is { } message) { <p class="mtp-notice" role="status" data-testid="mt-plans-message">@message</p> }
     @if (_error is { } error) { <p class="mt-alert" role="alert" data-testid="mt-plans-error">@error</p> }
-    @{ var plans = _archivedView ? Workspace.ArchivedDrafts : Workspace.Drafts; }
+    @{ var plans = _archivedView ? Workspace.ArchivedDrafts : [.. Workspace.Drafts.OrderByDescending(d => d.Permanent)]; }
     @if (plans.Count == 0)
     {
         @if (_archivedView)
@@ -37,7 +37,7 @@
             @foreach (var p in plans.Take(_limit))
             {
                 var status = Workspace.PlanStatus is { } st && st.TryGetValue(p.Id, out var s) ? s : null;
-                <li class="msb-plan @(_archivedView ? "is-archived" : null)" data-testid="mt-plan" data-plan="@p.Id">
+                <li class="msb-plan @(_archivedView ? "is-archived" : null) @(p.Permanent ? "is-protected" : null)" data-testid="mt-plan" data-plan="@p.Id">
                     @* 2026-12-02 (Testplaner redesign): one row per plan — what it is on the left, what to do on the right: «Åpne testplan» (primary;
                        before a faint btn-secondary that read as disabled), «Testgjennomføring», and every other action in ONE «Flere handlinger» menu.
                        Execution details fold under the row instead of filling it. *@
@@ -68,7 +68,7 @@
                                           data-testid="mt-plan-run" data-ran="@ran" data-total="@(ran + run.NotRun)">Kjørt @ran av @(ran + run.NotRun)@(run.Failed > 0 ? $" · {run.Failed} feilet" : "")</span>
                                 }
                                 @if (_archivedView) { <span class="msb-status msb-tone-muted">Arkivert</span> }
-                                @if (p.Permanent) { <span class="msb-tag" title="En fast testplan i BirkNext: den kan ikke arkiveres eller slettes, og ingen tilbakestilling fjerner den." data-testid="mt-plan-permanent">Fast testplan</span> }
+                                @if (p.Permanent) { <ProtectedPlanBadge TestId="mt-plan-permanent" /> }
                                 @if (!_archivedView && p.Scenarios == 0 && p.Cases == 0) { <span class="mt-muted msb-small" data-testid="mt-plan-empty">Ingen scenarioer i testplanen ennå.</span> }
                             </span>
                         </div>

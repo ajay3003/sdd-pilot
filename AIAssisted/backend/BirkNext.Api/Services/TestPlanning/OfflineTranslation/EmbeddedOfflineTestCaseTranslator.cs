@@ -127,26 +127,6 @@ public sealed partial class EmbeddedOfflineTestCaseTranslator(OfflineTranslation
         return builder.ToString();
     }
 
-    private static readonly HashSet<string> NorwegianWords = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "og", "ikke", "er", "som", "til", "av", "med", "på", "det", "en", "et", "ei", "at", "skal", "kan", "har", "blir", "når", "fra", "den", "de", "eller", "om", "ved",
-        "gir", "samme", "ingen", "ny", "nytt", "sjekk", "send", "barnet", "skolen", "meldingen", "rapporten", "perioden", "hvis", "uten", "etter", "før", "også", "må",
-    };
-
-    private static readonly HashSet<string> EnglishWords = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "the", "and", "is", "are", "of", "to", "with", "that", "this", "not", "be", "when", "from", "should", "must", "can", "has", "have", "will", "an", "in", "on",
-        "it", "its", "as", "by", "for", "or", "if", "then", "each", "no", "same", "send", "check", "open", "select", "child", "report", "message",
-    };
-
-    /// <summary>Whether a (masked) text is already Norwegian: more Norwegian than English function words, or Norwegian letters and no English word.</summary>
-    public static bool LooksNorwegian(string text)
-    {
-        var words = Word().Matches(Marker().Replace(text, " ")).Select(m => m.Value).ToList();
-        if (words.Count == 0) return false;
-        var nb = words.Count(w => NorwegianWords.Contains(w) && !EnglishWords.Contains(w));
-        var en = words.Count(w => EnglishWords.Contains(w) && !NorwegianWords.Contains(w));
-        var letters = words.Any(w => w.IndexOfAny(['æ', 'ø', 'å', 'Æ', 'Ø', 'Å']) >= 0);
-        return en == 0 ? nb > 0 || letters : nb >= 2 && nb > en * 2;
-    }
+    /// <summary>Whether a (masked) text is already Norwegian (the shared rule, <see cref="NorwegianText.Looks"/>).</summary>
+    public static bool LooksNorwegian(string text) => NorwegianText.Looks(text);
 }

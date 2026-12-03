@@ -68,11 +68,11 @@ public sealed partial class TestoversiktCompleteFixJourney
                 {
                     admin.Id, admin.PlanName, suites = admin.Suites.Select(x => x.Name).ToList(), cases = admin.Cases.Count,
                     p1 = admin.Cases.Count(c => c.Edits.Priority == "P1"), p2 = admin.Cases.Count(c => c.Edits.Priority == "P2"),
-                    deviations = admin.Cases.Where(c => c.Edits.Preconditions?.Contains("Kjent avvik: ") == true).Select(c => c.Edits.Title?[..6]).ToList(),
+                    deviations = admin.Cases.Where(c => c.Edits.Comments?.Contains("Kjent avvik: ") == true).Select(c => c.Edits.Title?[..6]).ToList(),
                 };
                 Check(admin.Suites.Count == 7 && admin.Cases.Count == 24, $"Admin plan: {admin.Suites.Count} groups, {admin.Cases.Count} cases.");
                 Check(admin.Cases.Select(c => c.Edits.Title?[..6]).SequenceEqual(Enumerable.Range(1, 24).Select(n => $"ADM-{n:00}")), "Admin cases are not ADM-01..ADM-24 in order.");
-                Check(admin.Cases.Count(c => c.Edits.Preconditions?.Contains("Kjent avvik: ") == true) == 12 && admin.Cases.All(c => c.Review != TestCaseReviewState.NeedsClarification), "Admin: not 12 known deviations, or a case still «Må avklares».");
+                Check(admin.Cases.Count(c => c.Edits.Comments?.Contains("Kjent avvik: ") == true) == 12 && admin.Cases.All(c => c.Review != TestCaseReviewState.NeedsClarification), "Admin: not 12 known deviations, or a case still «Må avklares».");
                 Check(admin.Cases.All(c => c.Source.Kind == ScenarioSourceKind.Manual && !c.Testability.Ready && c.Edits.StepExpected!.All(e => !string.IsNullOrWhiteSpace(e))), "An Admin case is not hand-written, is ready, or lacks an expected result.");
             }
 
