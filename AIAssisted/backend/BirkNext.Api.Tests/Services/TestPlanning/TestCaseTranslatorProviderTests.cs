@@ -52,7 +52,7 @@ public sealed class TestCaseTranslatorProviderTests
     {
         // 2026-11-23: new installations use the packaged offline translator; LibreTranslate is a choice (falling back to the offline translator when installed).
         new TranslationSettings().Provider.Should().Be(TranslationProviderKind.EmbeddedOffline);
-        TestCaseTranslators.Create(new TranslationSettings { Provider = TranslationProviderKind.LibreTranslate }, null, Config(), NoNetwork).Should().BeOfType<LibreTranslateTestCaseTranslator>(
+        TestCaseTranslators.Create(new TranslationSettings { Provider = TranslationProviderKind.LibreTranslate }, null, Config(), NoNetwork).Should().BeOfType<NorwegianPassThroughTranslator>().Which.Inner.Should().BeOfType<LibreTranslateTestCaseTranslator>(
             "without the offline engine there is no fallback, and nothing else is used silently");
         TestCaseTranslators.Create(new TranslationSettings { Provider = TranslationProviderKind.EmbeddedOffline }, null, Config(), NoNetwork).Availability.Reason
             .Should().Be(TestCaseTranslators.NoOfflineEngine);
@@ -63,7 +63,7 @@ public sealed class TestCaseTranslatorProviderTests
         defaults.EffectiveLibreTranslateUrl.Should().Be("http://127.0.0.1:5050");
 
         var translator = TestCaseTranslators.Create(defaults, azureKey: null, Config(), NoNetwork);
-        translator.Should().BeOfType<FallbackTestCaseTranslator>();
+        translator.Should().BeOfType<NorwegianPassThroughTranslator>().Which.Inner.Should().BeOfType<FallbackTestCaseTranslator>();
         translator.Availability.Available.Should().BeTrue("the local server may still translate");
         translator.Availability.Provider.Should().Be("LibreTranslate (local, offline)");
         translator.Availability.Reason.Should().Contain("no key").And.Contain("local LibreTranslate server is used instead");
@@ -72,7 +72,7 @@ public sealed class TestCaseTranslatorProviderTests
             .Should().Match<TranslationAvailability>(a => !a.Available && a.Reason == AzureTranslatorTestCaseTranslator.NoKey);
         TestCaseTranslators.Create(defaults with { Provider = TranslationProviderKind.Off }, null, Config(), NoNetwork).Availability.Reason.Should().Be(TestCaseTranslators.NotEnabled);
         TestCaseTranslators.Create(defaults with { Provider = TranslationProviderKind.Anthropic, OfflineFallback = false }, null, Config(), NoNetwork).Availability.Reason.Should().Be(TestCaseTranslators.NoAnthropicKey);
-        TestCaseTranslators.Create(defaults with { Provider = TranslationProviderKind.LibreTranslate }, null, Config(), NoNetwork).Should().BeOfType<LibreTranslateTestCaseTranslator>();
+        TestCaseTranslators.Create(defaults with { Provider = TranslationProviderKind.LibreTranslate }, null, Config(), NoNetwork).Should().BeOfType<NorwegianPassThroughTranslator>().Which.Inner.Should().BeOfType<LibreTranslateTestCaseTranslator>();
         TestCaseTranslators.Create(defaults, "k", Config(), NoNetwork).Availability.Provider.Should().Be("Azure AI Translator");
     }
 
