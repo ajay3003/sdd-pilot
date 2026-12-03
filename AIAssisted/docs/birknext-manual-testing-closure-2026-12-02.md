@@ -161,12 +161,22 @@ All runs on this machine, sequential, memory guard 4–4.5 GB free; no Docker/Po
 | Real-archive facts on both archives | `72dacfec` | 35 / 35 on each | §6 |
 | **Frontend, full** (r83) | `52aea16d` | **10,238 / 10,241, 2 skipped, 1 failed** | `A_failed_fetch_says_so_offers_a_safe_retry_and_the_spinner_ends` (Finn og forstå; not touched by this work): alone 3 / 3 and r85 1 / 1, with its class r85 **30 / 30** — timing-sensitive under full-suite load, not modified |
 | Frontend, export wizard + review page + taxonomy + interaction inventory + shared source-setup (r85) | `2c763b88` | **80 / 80** | incl. the new «Velg ingen» regression test |
-| Frontend, origin link of a review follow-up (r86) | `cd92613f` | _see below_ | |
+| Frontend, origin link of a review follow-up + export wizard + review page (r86) | `cd92613f` | **29 / 29** | |
 | Browser | | §8 | |
-| Browser CLS incl. step 9 (export file content) | `cd92613f` + journey fix | _see below_ | |
+| **Browser CLS incl. step 9 — exported file content (r88)** | `30789d07` + CLS journey edit (opening «Endre felter» without toggling) | **PASS — 1 / 1, 9 min 31 s** | see below |
 
-**Outstanding at the time of writing:** r86 (origin-link tests and CLS with the export step). The entire backend and frontend suites are **not** claimed
-green: the full runs above each have recorded, explained failures.
+**CLS step 9 — the exported file inspected (r88, `cls-export.csv`):** one test case only, «Rapportmottak · Altinn forekomst bevis (bare
+skrivebeskyttet) – kontrollert» (the person-approved Norwegian title), 16 rows (the case, the precondition step, 15 steps); no title of an unselected
+case; Norwegian content — step 1 «Scenariet endrer ikke data i målsystemet. Tilgang: …» (= the preview), steps «Kontroller bare, ikke utfør (bare
+skrivebeskyttet): …»; after «Velg ingen» 0 boxes ticked, after choosing 1, the wizard «Klar for eksport. 1 testtilfelle (16 rader)». Minor, recorded
+not changed: the exporter's own frame text is English in a Norwegian export («Check the preconditions:», «The preconditions are met», the Description
+«Prepared in BirkNext …»).
+
+**Memory:** r85 / r86 CLS runs were stopped by the guard (4.15 GB free at the worst); r87 / r88 ran with 9.9–11.6 GB free at start, lowest 6.5 GB, peak
+process tree ≈ 3.5 GB. The guard (4.5 GB) was never lowered; WSL and Edge were not touched.
+
+**Remaining:** none for the closure's short verification. The entire backend and frontend suites are **not** claimed green: the full runs above each
+have recorded, explained failures (two environment-dependent backend tests that pass alone, one timing-sensitive frontend test that passes alone).
 
 ## 10. Performance
 

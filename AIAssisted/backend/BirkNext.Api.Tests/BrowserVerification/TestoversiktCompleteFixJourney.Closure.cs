@@ -186,9 +186,15 @@ public sealed partial class TestoversiktCompleteFixJourney
             await page.GetByTestId("adx").WaitForAsync(new() { Timeout = 180000 });
             if (await page.GetByTestId("adx-language").CountAsync() > 0 && await page.Locator("[data-testid=adx-language] option[value=nb]").CountAsync() > 0)
                 await page.GetByTestId("adx-language").SelectOptionAsync("nb");
-            // «Endre felter» opens by itself while a field needs fixing (an empty Area Path): open it only when the field is not shown.
-            if (!await page.GetByTestId("adx-area").IsVisibleAsync())
-                await page.GetByTestId("adx-fields-edit").Locator("summary").First.ClickAsync(); // the form's own summary (a nested «Avansert» has one too)
+            // «Endre felter»'s open state is re-rendered by the wizard while it re-validates (language, fields), so a click can close it again (r85,
+            // r87): wait for the language check to settle, then SET it open (never toggle) and wait for the field.
+            try { await Assertions.Expect(page.GetByTestId("adx-language-summary")).ToContainTextAsync("Norwegian", new() { Timeout = 60000 }); }
+            catch (PlaywrightException) { evidence["9-language-summary"] = "not shown"; }
+            for (var attempt = 0; attempt < 5 && !await page.GetByTestId("adx-area").IsVisibleAsync(); attempt++)
+            {
+                await page.GetByTestId("adx-fields-edit").EvaluateAsync("d => { d.open = true; }");
+                await page.WaitForTimeoutAsync(800);
+            }
             await page.GetByTestId("adx-area").FillAsync(@"M2LB\Lukking");
             await page.GetByTestId("adx-area").PressAsync("Tab");
             await page.GetByTestId("adx-preconditions").SelectOptionAsync("FirstStep");
