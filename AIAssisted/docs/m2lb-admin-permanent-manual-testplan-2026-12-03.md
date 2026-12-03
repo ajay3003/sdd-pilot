@@ -196,4 +196,4 @@ deviations · `992c3115` Kildegrunnlag with source-change review, screenshots, N
 - A rejected delete/archive attempt is not written to an audit log.
 - The 12 deviations are in M2LB, not BirkNext: the cases will fail until M2LB is fixed.
 - Full backend suite (run in five memory-guarded parts, 2026-12-03): **7 912 passed, 101 skipped, 2 failed → fixed**. The two failures were guards that this round had to update: the multipart-endpoint allow-list now names the plan-attachments endpoint (test evidence, never source), and the translator-factory checks look inside the Norwegian pass-through; rerun 36/36 passed. Skips are browser/environment tests without their settings.
-- Full frontend suite: **NOT TESTED** (focused frontend 1 366 passed, 1 skipped).
+- Full frontend suite (BirkNext.Web.Tests, memory-guarded, 2026-12-03): **10 251 passed, 2 skipped, 0 failed**.
