@@ -186,7 +186,9 @@ public sealed partial class TestoversiktCompleteFixJourney
             await page.GetByTestId("adx").WaitForAsync(new() { Timeout = 180000 });
             if (await page.GetByTestId("adx-language").CountAsync() > 0 && await page.Locator("[data-testid=adx-language] option[value=nb]").CountAsync() > 0)
                 await page.GetByTestId("adx-language").SelectOptionAsync("nb");
-            await page.GetByTestId("adx-fields-edit").Locator("summary").First.ClickAsync(); // the form's own summary (a nested «Avansert» has one too)
+            // «Endre felter» opens by itself while a field needs fixing (an empty Area Path): open it only when the field is not shown.
+            if (!await page.GetByTestId("adx-area").IsVisibleAsync())
+                await page.GetByTestId("adx-fields-edit").Locator("summary").First.ClickAsync(); // the form's own summary (a nested «Avansert» has one too)
             await page.GetByTestId("adx-area").FillAsync(@"M2LB\Lukking");
             await page.GetByTestId("adx-area").PressAsync("Tab");
             await page.GetByTestId("adx-preconditions").SelectOptionAsync("FirstStep");

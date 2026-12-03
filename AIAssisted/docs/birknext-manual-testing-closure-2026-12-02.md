@@ -150,7 +150,23 @@ restructure — fixed, r76 B passed).
 
 ## 9. Automated test results
 
-_Filled from the full suites._
+All runs on this machine, sequential, memory guard 4–4.5 GB free; no Docker/Podman, no internet. «Not run» is never counted as passed.
+
+| Suite / run | Code line | Result | Notes |
+|---|---|---|---|
+| **Backend, full** (r83, test collections sequential, 4 h 37 min) | `52aea16d` | **7,902 / 7,928 passed, 23 skipped, 3 failed** | (1) `ActiveEventObservationTests.Architecture_OneSendPath…` — caused by this work (the extractor named the Event Hubs producer type) → fixed in `2c763b88`, re-run r85: **31 / 31** (review tests + the architecture class; the rule unchanged). (2) `EventHubRuntimeEvidenceIqrTests.CheckpointObserved…` — clock-dependent («17 min ago» vs «33 min ago» after 4.5 h), alone r85: **1 / 1**. (3) `UpdaterTests.A_running_BirkNext…` — «Access to the path is denied» (file lock), alone r85: **1 / 1**. Neither (2) nor (3) reproduces in isolation; no code changed for them. |
+| Backend, full — earlier attempts | | stopped by the memory guard twice (parallel: peak 7.25 GB) | not counted |
+| Backend, targeted (TestPlanning, TestEvidence, IntegrationJourneys, RealModelTests incl. the offline translator) | `ab837673` | 990 / 997 passed, 6 skipped, 1 failed → fixed (unqualified helper) | |
+| Developer-test review (extraction, engine, PostgreSQL service, real-M2LB oracle) | `52aea16d` / `2c763b88` | **18 / 18** (r82), in r85 within 31 / 31 | |
+| Real-archive facts on both archives | `72dacfec` | 35 / 35 on each | §6 |
+| **Frontend, full** (r83) | `52aea16d` | **10,238 / 10,241, 2 skipped, 1 failed** | `A_failed_fetch_says_so_offers_a_safe_retry_and_the_spinner_ends` (Finn og forstå; not touched by this work): alone 3 / 3 and r85 1 / 1, with its class r85 **30 / 30** — timing-sensitive under full-suite load, not modified |
+| Frontend, export wizard + review page + taxonomy + interaction inventory + shared source-setup (r85) | `2c763b88` | **80 / 80** | incl. the new «Velg ingen» regression test |
+| Frontend, origin link of a review follow-up (r86) | `cd92613f` | _see below_ | |
+| Browser | | §8 | |
+| Browser CLS incl. step 9 (export file content) | `cd92613f` + journey fix | _see below_ | |
+
+**Outstanding at the time of writing:** r86 (origin-link tests and CLS with the export step). The entire backend and frontend suites are **not** claimed
+green: the full runs above each have recorded, explained failures.
 
 ## 10. Performance
 
