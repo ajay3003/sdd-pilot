@@ -361,7 +361,7 @@
             _valuesProfile = Profile.Id;
             _valuesPushedTo = null;
             try { _showValues = await JS.InvokeAsync<string?>("localStorage.getItem", ValuesKey) == "true"; }
-            catch (Exception e) when (e is JSException or InvalidOperationException) { _showValues = false; }
+            catch (Exception e) when (e is not OperationCanceledException) { _showValues = false; } // a preference that cannot be read is simply off
         }
         // A new proxy session starts with values off; carry the tester's choice over once per session.
         if (ProxyStatus.SessionId is { Length: > 0 } session && session != _valuesPushedTo && ProxyStatus.ProfileId == Profile.Id)
@@ -376,7 +376,7 @@
         _showValues = on;
         _valuesMessage = null;
         try { await JS.InvokeVoidAsync("localStorage.setItem", ValuesKey, on ? "true" : "false"); }
-        catch (Exception e) when (e is JSException or InvalidOperationException) { }
+        catch (Exception e) when (e is not OperationCanceledException) { }
         await PushShowValuesAsync(on);
     }
 

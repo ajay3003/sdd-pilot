@@ -76,7 +76,7 @@ public sealed partial class ApiQualityReviewLandingUITests : BunitContext
             });
         _review.Setup(r => r.RunAsync(It.IsAny<ApiReviewRunRequest>(), It.IsAny<CancellationToken>()))
             .Returns((ApiReviewRunRequest request, CancellationToken _) => Task.FromResult<(ApiReviewReport?, string?)>(((report ?? (q => StubReport(q, authenticated)))(request), null)));
-        _export.Setup(e => e.ExportApiReview(It.IsAny<ApiReviewReport>(), It.IsAny<string>(), It.IsAny<ApiFuzzingReport?>())).Returns("<html></html>");
+        _export.Setup(e => e.ExportApiReview(It.IsAny<ApiReviewReport>(), It.IsAny<string>(), It.IsAny<ApiFuzzingReport?>(), It.IsAny<SeenInRealUse.Report?>())).Returns("<html></html>");
         Services.AddSingleton(factory.Object);
         Services.AddSingleton<IEndpointDiscoveryService>(_discovery);
         Services.AddSingleton<IApiReviewHistoryService>(_history);
@@ -533,7 +533,7 @@ public sealed partial class ApiQualityReviewLandingUITests : BunitContext
         await page.InvokeAsync(() => page.Find("[data-testid=aqr-export-toggle]").Click());
         await page.InvokeAsync(() => page.Find("[data-testid=aqr-export-html]").Click());
 
-        _export.Verify(e => e.ExportApiReview(It.Is<ApiReviewReport>(r => r.Targets.Count == 2), It.IsAny<string>(), It.IsAny<ApiFuzzingReport?>()), Times.Once);
+        _export.Verify(e => e.ExportApiReview(It.Is<ApiReviewReport>(r => r.Targets.Count == 2), It.IsAny<string>(), It.IsAny<ApiFuzzingReport?>(), It.IsAny<SeenInRealUse.Report?>()), Times.Once);
         JSInterop.VerifyInvoke("downloadHtmlFile");
     }
 

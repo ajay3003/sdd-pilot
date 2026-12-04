@@ -86,7 +86,7 @@ public sealed class ManualTestingTestplanerModesTests : BunitContext
     // ── Default page ─────────────────────────────────────────────────────────────────────────────────────────────
 
     [Fact]
-    public void The_default_page_shows_the_project_the_plan_counts_three_actions_and_the_plans_and_no_form()
+    public void The_default_page_shows_the_project_the_plan_counts_four_actions_and_the_plans_and_no_form()
     {
         Setup();
         var cut = Open();
@@ -95,8 +95,8 @@ public sealed class ManualTestingTestplanerModesTests : BunitContext
         var counts = cut.Find("[data-testid=mt-plans-counts]");
         (counts.GetAttribute("data-active"), counts.GetAttribute("data-archived")).Should().Be(("1", "1"));
         counts.TextContent.Should().Be("1 aktive · 1 arkiverte testplaner");
-        cut.FindAll("[data-testid=mt-create-action]").Select(a => a.GetAttribute("data-mode")).Should().Equal("New", "Suggested", "E2E");
-        cut.FindAll(".mt-create-explain").Should().HaveCount(3, "each action says what it makes");
+        cut.FindAll("[data-testid=mt-create-action]").Select(a => a.GetAttribute("data-mode")).Should().Equal("New", "Suggested", "E2E", "Import");
+        cut.FindAll(".mt-create-explain").Should().HaveCount(4, "each action says what it makes");
         OpenForms(cut).Should().BeEmpty("no creation form is rendered by default");
         cut.FindAll("[data-testid=mt-transfer]").Should().BeEmpty("«Overfør» belongs to each plan in the list (no duplicate page button)");
         cut.Find("[data-testid=mt-plans]").Should().NotBeNull("the plans are on the default page");
@@ -113,7 +113,7 @@ public sealed class ManualTestingTestplanerModesTests : BunitContext
         var cut = Open();
 
         cut.Find("[data-testid=mt-plans-counts]").TextContent.Should().Be("0 aktive · 0 arkiverte testplaner");
-        cut.FindAll("[data-testid=mt-create-action] button").Should().HaveCount(3).And.OnlyContain(b => !b.HasAttribute("disabled"));
+        cut.FindAll("[data-testid=mt-create-action] button").Should().HaveCount(4).And.OnlyContain(b => !b.HasAttribute("disabled"));
         cut.Find("[data-testid=mt-plans-none]").TextContent.Should().StartWith("Ingen testplan ennå.");
     }
 
@@ -133,7 +133,7 @@ public sealed class ManualTestingTestplanerModesTests : BunitContext
         cut.WaitForAssertion(() => OpenForms(cut).Should().Equal(form));
         Nav.Uri.Should().EndWith($"manual-testing/plans?create={query}");
         cut.Find($"[data-testid={action}]").GetAttribute("aria-pressed").Should().Be("true");
-        cut.FindAll("[data-testid=mt-create-action] button").Should().HaveCount(3, "the other actions stay visible (no hidden creation action)");
+        cut.FindAll("[data-testid=mt-create-action] button").Should().HaveCount(4, "the other actions stay visible (no hidden creation action)");
         cut.FindAll(".mt-create-explain").Should().BeEmpty("the actions are a compact row while a form is open");
         cut.FindAll("[data-testid=mt-plans]").Should().ContainSingle("the plan list stays on the page");
     }
@@ -198,7 +198,7 @@ public sealed class ManualTestingTestplanerModesTests : BunitContext
         cut.WaitForAssertion(() => OpenForms(cut).Should().BeEmpty());
         Nav.Uri.Should().EndWith("manual-testing/plans");
         _requests.Should().BeEmpty();
-        cut.FindAll(".mt-create-explain").Should().HaveCount(3, "back on the default page");
+        cut.FindAll(".mt-create-explain").Should().HaveCount(4, "back on the default page");
     }
 
     [Fact]

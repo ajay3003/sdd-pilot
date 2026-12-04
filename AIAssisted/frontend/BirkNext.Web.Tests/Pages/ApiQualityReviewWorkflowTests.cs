@@ -646,6 +646,6 @@ public sealed class ApiQualityReviewWorkflowTests : BunitContext
         await page.InvokeAsync(() => page.Find("[data-testid=aqr-export-toggle]").Click());
         await page.InvokeAsync(() => page.Find("[data-testid=aqr-export-html]").Click());
 
-        Mock.Get(export).Verify(e => e.ExportApiReview(It.IsAny<ApiReviewReport>(), It.IsAny<string>(), It.IsAny<ApiFuzzingReport?>()), Times.Once);
+        Mock.Get(export).Verify(e => e.ExportApiReview(It.IsAny<ApiReviewReport>(), It.IsAny<string>(), It.IsAny<ApiFuzzingReport?>(), It.IsAny<SeenInRealUse.Report?>()), Times.Once);
     }
 }
