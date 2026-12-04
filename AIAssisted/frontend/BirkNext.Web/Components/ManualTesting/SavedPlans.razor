@@ -69,6 +69,7 @@
                                 }
                                 @if (_archivedView) { <span class="msb-status msb-tone-muted">Arkivert</span> }
                                 @if (p.Permanent) { <ProtectedPlanBadge TestId="mt-plan-permanent" /> }
+                                @if (p.Seeded) { <SeededPlanBadge TestId="mt-plan-seeded" /> }
                                 @if (p.SharedBy is { } sharedBy) { <SharedPlanBadge TestId="mt-plan-shared" Owner="@sharedBy" /> }
                                 else if (p.Published) { <SharedPlanBadge TestId="mt-plan-shared" /> }
                                 @if (!_archivedView && p.Scenarios == 0 && p.Cases == 0) { <span class="mt-muted msb-small" data-testid="mt-plan-empty">Ingen scenarioer i testplanen ennå.</span> }

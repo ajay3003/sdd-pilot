@@ -29,6 +29,12 @@ public sealed record PermanentTestPlanDefinition
     /// <see cref="ApplicationKey"/> is enough on its own; the markers make the plan independent of what the archive file is called.
     /// </summary>
     public List<string> SourceMarkers { get; init; } = [];
+    /// <summary>
+    /// 2026-12-04: true (the default) = a protected plan (never archived, deleted or removed by a reset; saving writes the shared file). False = a
+    /// SEEDED plan: created once per application the same way, then an ordinary plan a tester may change, archive, delete or share. It is not created
+    /// again while it exists in any lifecycle (a reset that removes it lets it be seeded again, like a fresh installation).
+    /// </summary>
+    public bool Protected { get; init; } = true;
 
     /// <summary>Whether an import with this application key and these source paths is this definition's application.</summary>
     public bool Matches(string? application, IEnumerable<string> paths)
@@ -224,12 +230,14 @@ public sealed partial class TestPlanSuggestionService
         var marker = $"\"{definitionKey}\"";
         var rows = await db.TestPlanDrafts.IgnoreQueryFilters().AsNoTracking().Where(r => r.ContentJson.Contains(marker)).ToListAsync(ct);
         // One plan per definition in the installation: every import of the application shows the same plan (never a second one).
-        return rows.Select(Read).Where(p => p.PermanentKey == definitionKey).OrderBy(p => p.CreatedAt).FirstOrDefault();
+        return rows.Select(Read).Where(p => p.PermanentKey == definitionKey || p.SeedKey == definitionKey).OrderBy(p => p.CreatedAt).FirstOrDefault();
     }
 
     internal async Task<TestPlanDraft> EnsurePermanentPlanAsync(PermanentTestPlanDefinition d, string projectKey, string application, CancellationToken ct)
     {
         var plan = await PermanentPlanAsync(d.Key, ct);
+        // A seeded plan (2026-12-04) belongs to the testers once it exists: nothing is added to it or refreshed again, in any lifecycle.
+        if (!d.Protected && plan is { SeedKey: not null } && plan.PermanentCases is { Count: > 0 }) return plan;
         if (plan is null)
         {
             // 1. «Ny testplan → Helt tom testplan»: the same create call (idempotent per creation id).
@@ -240,15 +248,15 @@ public sealed partial class TestPlanSuggestionService
             }, PermanentActor, ct);
         }
         // 2. Marked permanent at once (an interrupted run is continued, never duplicated), with the description and the application.
-        if (plan.PermanentKey is null || plan.ApplicationKey is null)
+        if ((d.Protected ? plan.PermanentKey : plan.SeedKey) is null || plan.ApplicationKey is null)
         {
             var row = await Mutable(plan.Id, ct);
             var current = Read(row);
             plan = await WriteAsync(row, current with
             {
-                PermanentKey = d.Key, ApplicationKey = current.ApplicationKey ?? application, Description = current.Description ?? string.Join("\n", d.Description),
+                PermanentKey = d.Protected ? d.Key : null, SeedKey = d.Protected ? null : d.Key, ApplicationKey = current.ApplicationKey ?? application, Description = current.Description ?? string.Join("\n", d.Description),
                 Revision = row.Revision + 1, UpdatedBy = PermanentActor, UpdatedAt = Now,
-            }, ct, "Fast testplan: opprettet fra BirkNext sin plandefinisjon");
+            }, ct, d.Protected ? "Fast testplan: opprettet fra BirkNext sin plandefinisjon" : "Seedet testplan: opprettet fra BirkNext sin plandefinisjon");
         }
         // Only cases the definition holds and this plan never received are added: a case a tester removed stays removed; nothing is overwritten.
         var present = plan.Cases.Select(StableId).OfType<string>().ToHashSet(StringComparer.Ordinal);

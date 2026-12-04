@@ -473,6 +473,9 @@ public sealed class ReportExportService : IReportExportService
 
     public string ExportApiReview(BirkNext.ApiReview.ApiReviewReport report, string? projectName) => ApiReviewExport.Build(report, projectName, Table, Badge, Esc, BuildHtml);
     public string ExportApiReview(BirkNext.ApiReview.ApiReviewReport report, string? projectName, BirkNext.ApiReview.ApiFuzzingReport? fuzzing) => ApiReviewExport.Build(report, projectName, Table, Badge, Esc, BuildHtml, fuzzing);
+    public string ExportApiReview(BirkNext.ApiReview.ApiReviewReport report, string? projectName, BirkNext.ApiReview.ApiFuzzingReport? fuzzing, SeenInRealUse.Report? seen) =>
+        ApiReviewExport.Build(report, projectName, Table, Badge, Esc, BuildHtml, fuzzing, seen is null ? null : SeenInRealUseExport.Section(seen, Esc));
+    public string ExportSeenInRealUse(SeenInRealUse.Report report, string? projectName) => SeenInRealUseExport.Build(report, projectName, Esc, BuildHtml);
     public string ExportApiFuzzing(BirkNext.ApiReview.ApiFuzzingReport run, string? projectName) => ApiFuzzingExport.Build(run, projectName, Table, Badge, Esc, BuildHtml);
     public string ExportApiAuthorization(BirkNext.RuntimeSecurity.AuthorizationRunReport run, string? projectName) => RuntimeSecurityExport.BuildAuthorization(run, projectName, Table, Badge, Esc, BuildHtml);
 

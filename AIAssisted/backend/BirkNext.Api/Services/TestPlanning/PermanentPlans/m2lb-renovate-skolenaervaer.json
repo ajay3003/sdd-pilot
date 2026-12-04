@@ -1,0 +1,131 @@
+{
+  "key": "m2lb-renovate-skolenaervaer",
+  "applicationKey": "m2lb",
+  "applicationName": "M2LB",
+  "protected": false,
+  "sourceMarkers": [
+    "SkoleService",
+    "SkoleAdapter",
+    "MeldingsutvekslerReceiver"
+  ],
+  "planName": "M2LB – Renovate-regler for skolenærvær-modulene",
+  "deliveryLabel": "US 52393 · MeldingsutvekslerReceiver · SkoleService · SkoleAdapter",
+  "description": [
+    "Manuell verifikasjon av brukerhistorie 52393 «Legge til Renovate-regler for MeldingsutvekslerReceiver, SkoleService og SkoleAdapter»: Docker- og NuGet-oppdateringer i skolenærvær-løsningen grupperes per modul og får samme håndtering som de andre modulene.",
+    "",
+    "Akseptansekriterier: (1) Renovate oppretter én gruppert PR per modul og type (Docker/NuGet, minor/patch og major) med riktige labels. (2) MAJOR-PR-er har advarsel i PR-teksten og major-update-label. (3) Testjobbene for de tre modulene kjører på Renovate-PR-ene og må være grønne før automerge. (4) Dokumentasjonen er oppdatert.",
+    "",
+    "Planen er skrevet ut fra kildene i M2LB (renovate.json, renovate-pipeline.yml, .pipeline/runtests.yml og docs/Renovate - Dependency management.md). Kildene har alle tolv reglene (fire per modul), de tre modulene i runtests.yml (path filter, services-listen og egen testjobb) og den oppdaterte dokumentasjonen.",
+    "",
+    "Testmetode: Manuell · Formål: Verifisere avhengighetshåndtering per modul · Status: Utkast · Kilde: Manuelt opprettet fra kildene"
+  ],
+  "blockedBy": "Ikke bekreftet ennå: tilgang til M2LB-repoet i Azure DevOps (pull requests, pipelines og branch policies) og en Renovate-kjøring som finner oppdateringer i de tre modulene (planlagt mandag 03:00 UTC, eller en manuell kjøring av renovate-pipeline.yml).",
+  "groups": [
+    { "id": "suite:r:r52-g1", "name": "1. Grupperte PR-er per modul og type", "cases": ["R52-01", "R52-02"], "testLevel": "Integration", "scenarioType": "Functional" },
+    { "id": "suite:r:r52-g2", "name": "2. MAJOR-oppdateringer", "cases": ["R52-03"], "testLevel": "Integration", "scenarioType": "Functional" },
+    { "id": "suite:r:r52-g3", "name": "3. Testjobber og automerge", "cases": ["R52-04", "R52-05"], "testLevel": "Integration", "scenarioType": "Mixed" },
+    { "id": "suite:r:r52-g4", "name": "4. Dokumentasjon", "cases": ["R52-06"], "testLevel": "Component", "scenarioType": "Functional" }
+  ],
+  "cases": [
+    {
+      "id": "R52-01",
+      "title": "Renovate lager én PR per modul og type med riktige labels",
+      "priority": "P1",
+      "estimateMinutes": 30,
+      "purpose": "Verifisere akseptansekriterium 1: Docker- og NuGet-oppdateringer i MeldingsutvekslerReceiver, SkoleService og SkoleAdapter kommer i én gruppert PR per modul og type.",
+      "preconditions": [ "En Renovate-kjøring har funnet Docker- eller NuGet-oppdateringer i minst én av de tre modulene.", "Lesetilgang til pull requests i M2LB." ],
+      "steps": [
+        { "action": "Åpne listen over aktive pull requests fra branches som starter med «renovate/».", "expected": "Hver PR for de tre modulene har tittelen «<modul> - Docker images», «<modul> - Docker images MAJOR UPDATE», «<modul> - NuGet packages» eller «<modul> - NuGet packages MAJOR UPDATE», og det finnes høyst én PR per modul og type." },
+        { "action": "Åpne en Docker-PR (minor/patch/digest) og en NuGet-PR (minor/patch) for samme modul.", "expected": "Docker-PR-en har labels «dependencies», «renovate», «docker»; NuGet-PR-en har «dependencies», «renovate», «nuget»." },
+        { "action": "Gjenta for de andre to modulene der det finnes PR-er.", "expected": "Samme gruppering og labels for MeldingsutvekslerReceiver, SkoleService og SkoleAdapter." }
+      ],
+      "testData": "Aktive Renovate-PR-er etter en kjøring (lenker per modul og type).",
+      "evidence": "Skjermbilder av PR-listen og labels per PR.",
+      "dependencies": "renovate.json (packageRules per modul), Azure DevOps Repos.",
+      "sourceNote": "renovate.json: fire packageRules per modul med matchFileNames «<modul>/**»: dockerfile patch/minor/digest, dockerfile major, nuget patch/minor, nuget major."
+    },
+    {
+      "id": "R52-02",
+      "title": "En modul-PR inneholder bare endringer i sin egen modul",
+      "priority": "P2",
+      "estimateMinutes": 15,
+      "purpose": "Verifisere at grupperingen per modul holder: en PR for én modul endrer ikke filer i en annen modul.",
+      "preconditions": [ "Aktive Renovate-PR-er for minst to av de tre modulene." ],
+      "steps": [
+        { "action": "Åpne en SkoleService-PR og se på endrede filer.", "expected": "Alle endrede filer ligger under SkoleService/." },
+        { "action": "Gjør det samme for en SkoleAdapter- eller MeldingsutvekslerReceiver-PR.", "expected": "Alle endrede filer ligger under modulens egen mappe." },
+        { "action": "Se etter en oppdatering som gjelder flere moduler (samme pakke i to moduler).", "expected": "Oppdateringen kommer som én PR per modul, ikke som én felles PR." }
+      ],
+      "testData": "Renovate-PR-er for to eller flere moduler.",
+      "evidence": "Skjermbilder av endrede filer per PR.",
+      "dependencies": "renovate.json (matchFileNames).",
+      "sourceNote": "matchFileNames: «MeldingsutvekslerReceiver/**», «SkoleService/**», «SkoleAdapter/**»."
+    },
+    {
+      "id": "R52-03",
+      "title": "MAJOR-PR-er har advarsel i PR-teksten og major-update-label",
+      "priority": "P1",
+      "estimateMinutes": 20,
+      "purpose": "Verifisere akseptansekriterium 2 for både Docker- og NuGet-oppdateringer.",
+      "preconditions": [ "En MAJOR-PR for Docker eller NuGet i en av de tre modulene (eller en kontrollert testoppdatering som gir major)." ],
+      "steps": [
+        { "action": "Åpne en NuGet MAJOR-PR og les beskrivelsen.", "expected": "Beskrivelsen har advarselen «Dette er en MAJOR NuGet-oppdatering.»" },
+        { "action": "Åpne en Docker MAJOR-PR og les beskrivelsen.", "expected": "Beskrivelsen har advarselen «Dette er en MAJOR Docker image-oppdatering.»" },
+        { "action": "Se på labels for begge.", "expected": "Begge har «major-update» i tillegg til «dependencies», «renovate» og «nuget»/«docker»." }
+      ],
+      "testData": "MAJOR-PR-er (Docker og NuGet).",
+      "evidence": "Skjermbilder av PR-beskrivelse og labels.",
+      "dependencies": "renovate.json (prBodyNotes og labels i major-reglene).",
+      "sourceNote": "Major-reglene har prBodyNotes med advarselen og labels med «major-update»."
+    },
+    {
+      "id": "R52-04",
+      "title": "Testjobben for modulen kjører på Renovate-PR-en",
+      "priority": "P1",
+      "estimateMinutes": 20,
+      "purpose": "Verifisere akseptansekriterium 3 (første del): en Renovate-PR i en av de tre modulene starter modulens egen testjobb.",
+      "preconditions": [ "En aktiv Renovate-PR for SkoleService, SkoleAdapter eller MeldingsutvekslerReceiver." ],
+      "steps": [
+        { "action": "Åpne PR-ens bygg (runtests.yml) og jobben «Detect changed services».", "expected": "Jobben fant at modulen er endret (run_<modul> = true)." },
+        { "action": "Se på testjobbene i bygget.", "expected": "Modulens egen testjobb (Test - SkoleService / Test - SkoleAdapter / Test - MeldingsutvekslerReceiver) kjørte og publiserte testresultater; jobber for moduler uten endringer ble hoppet over." }
+      ],
+      "testData": "En Renovate-PR per modul (så mange som finnes).",
+      "evidence": "Skjermbilder av byggets jobber og testresultater.",
+      "dependencies": ".pipeline/runtests.yml.",
+      "sourceNote": "runtests.yml: pr-path filter med SkoleAdapter/*, SkoleService/* og MeldingsutvekslerReceiver/*; de tre er i services-listen i DetectChanges, og hver har jobben Test_<modul> med condition på run_<modul>."
+    },
+    {
+      "id": "R52-05",
+      "title": "En Renovate-PR flettes ikke automatisk når testjobben feiler",
+      "priority": "P1",
+      "estimateMinutes": 30,
+      "purpose": "Verifisere akseptansekriterium 3 (andre del): testene må være grønne før automerge.",
+      "preconditions": [ "En Renovate-PR for en av de tre modulene.", "Branch policyen for main krever at runtests-bygget er grønt («Build validation»)." ],
+      "steps": [
+        { "action": "Se på PR-ens policy-status mens testjobben kjører.", "expected": "PR-en er ikke fullført; den venter på bygget." },
+        { "action": "Når testjobben er grønn, se på PR-en.", "expected": "PR-en fullføres automatisk (automerge) eller venter på godkjenning, etter branch policyen." },
+        { "action": "Se på en Renovate-PR der testjobben feilet (eller lag en kontrollert feil på en testbranch).", "expected": "PR-en er ikke fullført og blir stående til bygget er grønt." }
+      ],
+      "testData": "Renovate-PR-er med grønt og rødt bygg.",
+      "evidence": "Skjermbilder av policy-status og fullføring.",
+      "dependencies": "Branch policy «Build validation» med runtests.yml på main.",
+      "sourceNote": "renovate.json: «automerge»: true, «platformAutomerge»: true, «automergeType»: «pr» på toppnivå (gjelder også major-reglene). docs: Renovate-PR-er må bestå runtests.yml før de kan automerges.",
+      "clarification": "Automerge er på for alle Renovate-PR-er, også MAJOR. Avklar om MAJOR-PR-er skal vente på en reviewer (branch policy med påkrevd godkjenning, eller «automerge»: false i major-reglene)."
+    },
+    {
+      "id": "R52-06",
+      "title": "Dokumentasjonen beskriver reglene for de tre modulene",
+      "priority": "P3",
+      "estimateMinutes": 10,
+      "purpose": "Verifisere akseptansekriterium 4: dokumentasjonen er oppdatert.",
+      "preconditions": [ "Lesetilgang til docs/Renovate - Dependency management.md i M2LB." ],
+      "steps": [
+        { "action": "Åpne «docs/Renovate - Dependency management.md» og finn avsnittet «Grouping».", "expected": "MeldingsutvekslerReceiver, SkoleService og SkoleAdapter er nevnt sammen med de andre modulene." },
+        { "action": "Les merknaden om nye moduler.", "expected": "Den sier at en ny modul trenger egne regler i renovate.json og må inn i runtests.yml (path filter, services-listen og testjobb)." }
+      ],
+      "testData": "Dokumentet på main.",
+      "evidence": "Skjermbilde av avsnittet.",
+      "sourceNote": "docs/Renovate - Dependency management.md, «Grouping»: «… and the school-attendance modules MeldingsutvekslerReceiver, SkoleService and SkoleAdapter. A new module needs its own rules in renovate.json, and must be added to runtests.yml (path filter, services list and test job).»"
+    }
+  ]
+}

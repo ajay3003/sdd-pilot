@@ -63,7 +63,7 @@ public sealed partial class ScenarioClassificationJourney(IsolatedBrowserHost ho
         settings.Should().NotBeNull();
         settings!.Enabled.Should().BeFalse();
         settings.Seed.Should().Be("m2lb", "the M2LB default rules are recognised for the import");
-        settings.Rules.Should().HaveCount(29);
+        settings.Rules.Should().HaveCount(28);
 
         // 2. Switched on.
         await TestOverviewCaseSeeding.SendAsync<ScenarioClassificationSettings>(host, s.Page, "PUT", "api/test-plan-suggestions/classification",

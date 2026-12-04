@@ -166,7 +166,7 @@ public sealed class ScenarioClassificationTests : IDisposable
         { "Frontend/specs/003-designer-polish/spec.md", null },
         { "Frontend/specs/004-settings-devmode/spec.md", null },
         { "Frontend/specs/005-access-admin-panel/spec.md", null },
-        { "Frontend/specs/006-admin-module-alignment/spec.md", ScenarioTestKind.Technical },
+        { "Frontend/specs/006-admin-module-alignment/spec.md", null },
         { "Frontend/specs/007-translate-adr-029/spec.md", ScenarioTestKind.Technical },
         { "Frontend/specs/008-school-child-reports-page/spec.md", null },
         { "Frontend/specs/009-school-overview-page/spec.md", null },
@@ -336,7 +336,7 @@ public sealed class ScenarioClassificationTests : IDisposable
         var reset = store.Save("m2lb", new(), resetToSeed: true, seed, "lead", DateTimeOffset.UtcNow);
         reset.Enabled.Should().BeTrue();
         reset.Rules.Select(r => r.Id).Should().BeEquivalentTo(seed.Rules.Select(r => r.Id));
-        reset.History.Select(h => h.Summary).Should().Equal("regler slått av · 29 regler fjernet", "Tilbake til standardreglene");
+        reset.History.Select(h => h.Summary).Should().Equal("regler slått av · 28 regler fjernet", "Tilbake til standardreglene");
     }
 
     [Fact]

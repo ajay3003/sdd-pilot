@@ -284,6 +284,8 @@ public sealed record OverviewPlan(Guid Id, string Name, int Cases, int Approved,
     public string? SprintLabel { get; init; }
     /// <summary>2026-12-03: a permanent, protected plan (never deleted or archived); shown first and marked «Beskyttet».</summary>
     public bool Permanent { get; init; }
+    /// <summary>2026-12-04: a seeded plan (created by BirkNext from a definition, otherwise ordinary): the «Seedet» badge.</summary>
+    public bool Seeded { get; init; }
     /// <summary>Scenario-level execution in THIS plan (2026-11-26): its scenario occurrences by current status. Never a global scenario result;
     /// never a case or step count.</summary>
     public PlanExecutionCounts? Execution { get; init; }

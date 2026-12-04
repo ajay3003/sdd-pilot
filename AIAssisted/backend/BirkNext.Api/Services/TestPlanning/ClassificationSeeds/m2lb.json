@@ -40,7 +40,6 @@
     { "id": "m2lb-tjeneste-linking", "pattern": "TjenesteService/specs/001-tjenestemodul-m01", "story": "US5", "kind": "Technical", "note": "Asynchronous linking of child and service (events)" },
     { "id": "m2lb-mu-never-lose", "pattern": "MeldingsutvekslerReceiver/specs/001-meldingsutveksler-receiver", "story": "US3", "kind": "Technical", "note": "Retries, dead letters and outages (resilience)" },
     { "id": "m2lb-mu-new-type", "pattern": "MeldingsutvekslerReceiver/specs/001-meldingsutveksler-receiver", "story": "US5", "kind": "Technical", "note": "Adding a message type (developer extension point)" },
-    { "id": "m2lb-skole-master-data", "pattern": "SkoleService/specs/001-skoleservice", "story": "US7", "kind": "Technical", "note": "Education master data ingested from SkoleAdapter" },
-    { "id": "m2lb-frontend-admin-alignment", "pattern": "Frontend/specs/006-admin-module-alignment", "kind": "Technical", "note": "Architecture decisions and file changes, no acceptance scenarios" }
+    { "id": "m2lb-skole-master-data", "pattern": "SkoleService/specs/001-skoleservice", "story": "US7", "kind": "Technical", "note": "Education master data ingested from SkoleAdapter" }
   ]
 }

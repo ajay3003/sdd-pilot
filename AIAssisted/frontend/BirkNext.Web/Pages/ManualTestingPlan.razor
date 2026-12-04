@@ -213,6 +213,7 @@
                 {
                     <BirkNext.Web.Components.ManualTesting.ProtectedPlanBadge TestId="mtp-plan-permanent" />
                 }
+                @if (plan.SeedKey is not null) { <BirkNext.Web.Components.ManualTesting.SeededPlanBadge TestId="mtp-plan-seeded" /> }
                 @if (plan.SharedFrom is { } sharedFrom) { <BirkNext.Web.Components.ManualTesting.SharedPlanBadge TestId="mtp-plan-shared" Owner="@sharedFrom.Owner" Revision="@sharedFrom.Revision" /> }
                 else if (plan.Published is not null) { <BirkNext.Web.Components.ManualTesting.SharedPlanBadge TestId="mtp-plan-shared" /> }
                 @if (activeCases > 0)

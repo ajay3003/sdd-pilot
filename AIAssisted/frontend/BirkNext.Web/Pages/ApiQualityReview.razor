@@ -49,6 +49,14 @@
         var targetReviews = ApiReviewPreRunPresentation.TargetReviews(_targets, _selected, access.Availability, _schemaArtifacts, _history?.LastReport, _contractBindings);
     }
 
+    @if (_context?.ActiveProfileOrNull is { } seenProfile)
+    {
+        @* Verdicts on calls the app really made (facts are in Endpoint Discovery's call inspector). Independent of a review run. *@
+        <BirkNext.Web.Components.SeenInRealUsePanel ProfileId="@seenProfile.Id" ProjectName="@Workspace.ProjectName"
+            SingleRequestThresholdMs="@seenProfile.Performance.MaxSingleRequestLatencyMs" AverageThresholdMs="@seenProfile.Performance.MaxAverageApiLatencyMs"
+            FocusCallId="@_seenFocusCall" DiscoveryHref="@AuthorizationEvidenceHref(seenProfile.Id)" ReportChanged="r => _seen = r" />
+    }
+
     @if (_report is null && !_evaluated)
     {
         @* Nothing is a verdict before the required evidence was evaluated: staged progress, or "could not be fully assessed" with Retry. *@
@@ -948,6 +956,10 @@
     private string? _errorMessage;
     private string _tab = "Overview";
     [SupplyParameterFromQuery(Name = "tab")] public string? TabParam { get; set; }
+    /// <summary>A captured call opened from Endpoint Discovery ("Check this call in API Quality Review").</summary>
+    [SupplyParameterFromQuery(Name = "call")] public string? CallParam { get; set; }
+    private string? _seenFocusCall => CallParam;
+    private BirkNext.Web.Services.SeenInRealUse.Report? _seen;
     /// <summary>A stored run to show (from Technical Testing → Verify): its own report, never the latest one.</summary>
     [SupplyParameterFromQuery(Name = "run")] public Guid? RunParam { get; set; }
 
@@ -1666,7 +1678,7 @@
     private async Task ExportHtml()
     {
         if (_report is null) return;
-        var html = ExportService.ExportApiReview(_report, Workspace.ProjectName, _history?.FuzzRuns.FirstOrDefault());
+        var html = ExportService.ExportApiReview(_report, Workspace.ProjectName, _history?.FuzzRuns.FirstOrDefault(), _seen is { CallsCounted: > 0 } ? _seen : null);
         await JS.InvokeVoidAsync("downloadHtmlFile", $"api-quality-review-{DateTime.UtcNow:yyyy-MM-dd}.html", html);
     }
 

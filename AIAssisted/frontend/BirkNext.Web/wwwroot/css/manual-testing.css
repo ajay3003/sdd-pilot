@@ -1938,3 +1938,8 @@ td .mtp-preview-og { display: block; margin-top: .15rem; }
 a.mto-kpi.mto-rules-tile:hover .mto-rules-go, a.mto-kpi.mto-rules-tile:focus-visible .mto-rules-go { text-decoration: underline; }
 @media (prefers-color-scheme: dark) { .mto-rules-notes li.is-warn { color: #fcd34d; } }
 :root[data-theme="dark"] .mto-rules-notes li.is-warn { color: #fcd34d; }
+
+/* 2026-12-04: «Seedet» — a plan BirkNext created from its own definition, then ordinary (green, unlike the protected lock). */
+.mpp-badge.is-seeded { color: #166534; background: color-mix(in srgb, #16a34a 12%, transparent); border-color: color-mix(in srgb, #16a34a 35%, transparent); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .mpp-badge.is-seeded { color: #86efac; } }
+:root[data-theme="dark"] .mpp-badge.is-seeded { color: #86efac; }

@@ -1,0 +1,213 @@
+{
+  "key": "m2lb-common-renovate",
+  "applicationKey": "m2lb",
+  "applicationName": "M2LB",
+  "protected": false,
+  "sourceMarkers": [
+    "M2LB.Common",
+    "M2LB.Common.Tests"
+  ],
+  "planName": "M2LB.Common – Renovate og automatisk versjonsøkning",
+  "deliveryLabel": "US 51518 · M2LB.Common · Renovate, pipelines og versjon",
+  "description": [
+    "Manuell verifikasjon av brukerhistorie 51518 «Renovate for M2LB.Common»: automatiske avhengighetsoppdateringer for det delte infrastrukturbiblioteket M2LB.Common, på lik linje med M2LB.",
+    "",
+    "Planen kontrollerer at Renovate kjører ukentlig og lager én pull request per oppdateringstype (patch, minor, major), at hver PR er koblet til work item 51873, at versjonen i Directory.Build.props økes riktig av postUpgradeTasks, at testpipelinen og release-pipelinen gjør det de skal (testresultater, kodedekning, versjonskontroll), og at README beskriver oppsettet.",
+    "",
+    "Planen er skrevet ut fra kildene i M2LB.Common (renovate.json, renovate-pipeline.yml, .pipeline/runtests.yml, .pipeline/M2LB.Common.Release.yml, .pipeline/scripts/Renovate-Version-Bump.sh, Directory.Build.props og README.md). Den er ikke generert fra scenarioforslag: brukerhistorien har ingen akseptansekriterier.",
+    "",
+    "Testmetode: Manuell · Formål: Verifisere CI/CD og avhengighetshåndtering · Status: Utkast · Kilde: Manuelt opprettet fra kildene"
+  ],
+  "blockedBy": "Ikke bekreftet ennå: tilgang til M2LB.Common-repoet i Azure DevOps (pull requests, pipelines og branch policies) og en Renovate-kjøring å observere (planlagt kjøring torsdag natt, eller en manuell kjøring av renovate-pipeline.yml).",
+  "groups": [
+    { "id": "suite:r:ren-g1", "name": "1. Renovate-kjøring og pull requests", "cases": ["REN-01", "REN-02", "REN-03"], "testLevel": "Integration", "scenarioType": "Functional" },
+    { "id": "suite:r:ren-g2", "name": "2. Automatisk versjonsøkning", "cases": ["REN-04", "REN-05", "REN-06", "REN-07"], "testLevel": "Integration", "scenarioType": "Functional" },
+    { "id": "suite:r:ren-g3", "name": "3. Test- og release-pipeline", "cases": ["REN-08", "REN-09", "REN-10"], "testLevel": "Integration", "scenarioType": "Mixed" },
+    { "id": "suite:r:ren-g4", "name": "4. Dokumentasjon", "cases": ["REN-11"], "testLevel": "Component", "scenarioType": "Functional" }
+  ],
+  "cases": [
+    {
+      "id": "REN-01",
+      "title": "Renovate kjører ukentlig natt til torsdag uten feil",
+      "priority": "P1",
+      "estimateMinutes": 20,
+      "purpose": "Verifisere at Renovate-pipelinen kjører etter planen og stopper med feil når Renovate rapporterer feil.",
+      "preconditions": [ "Lesetilgang til pipelines i M2LB.Common-prosjektet i Azure DevOps.", "Renovate-pipelinen (renovate-pipeline.yml) er satt opp i Azure DevOps." ],
+      "steps": [
+        { "action": "Åpne pipelinen for renovate-pipeline.yml og se på planlagte kjøringer (Scheduled runs).", "expected": "Pipelinen er planlagt hver torsdag kl. 03:00 UTC (04:00 norsk vintertid) mot main, også når ingenting er endret («always: true»)." },
+        { "action": "Åpne siste planlagte kjøring og steget «Run Renovate».", "expected": "Kjøringen brukte containeren renovate/renovate:44 og fullførte uten feil." },
+        { "action": "Les loggen fra steget som sjekker renovate-output.log.", "expected": "Loggen har ingen ERROR. Ved WARN er kjøringen markert «Succeeded with issues», ved ERROR er den feilet." }
+      ],
+      "testData": "Siste planlagte kjøring av Renovate-pipelinen (dato og kjørings-ID).",
+      "evidence": "Skjermbilde av pipeline-planen og av kjøringen med logg.",
+      "dependencies": "Azure DevOps Pipelines, renovate/renovate:44, System.AccessToken med tilgang til repoet og NuGet-feeden.",
+      "sourceNote": "renovate-pipeline.yml: schedules cron '0 3 * * 4' (torsdag kl. 03:00 UTC), always: true; container renovate/renovate:44; ERROR i loggen gir exit 1, WARN gir SucceededWithIssues."
+    },
+    {
+      "id": "REN-02",
+      "title": "Renovate lager én PR per oppdateringstype med riktig navn og etiketter",
+      "priority": "P1",
+      "estimateMinutes": 25,
+      "purpose": "Verifisere at NuGet-oppdateringer samles i separate pull requests for patch, minor og major, slik at hver branch har én entydig versjonskonsekvens.",
+      "preconditions": [ "En Renovate-kjøring har funnet NuGet-oppdateringer (minst én type).", "Lesetilgang til pull requests i M2LB.Common." ],
+      "steps": [
+        { "action": "Åpne listen over aktive pull requests fra branches som starter med «renovate/».", "expected": "Det finnes høyst én PR per oppdateringstype: «M2LB.Common - NuGet packages (patch)», «(minor)» og «MAJOR UPDATE»." },
+        { "action": "Åpne hver PR og se på endrede filer.", "expected": "PR-en inneholder bare oppdateringer av sin egen type (for eksempel bare patch-versjoner i patch-PR-en)." },
+        { "action": "Se på PR-ens etiketter.", "expected": "Etikettene er «dependencies», «renovate» og «nuget», og major-PR-en har i tillegg «major-update»." }
+      ],
+      "testData": "Aktive Renovate-PR-er etter en kjøring (lenker).",
+      "evidence": "Skjermbilder av PR-listen, endrede filer og etiketter per PR.",
+      "dependencies": "renovate.json (packageRules per matchUpdateTypes), Azure DevOps Repos.",
+      "sourceNote": "renovate.json: tre packageRules for matchManagers nuget med matchUpdateTypes patch/minor/major, groupName og labels per regel; branchPrefix «renovate/»; prConcurrentLimit 30."
+    },
+    {
+      "id": "REN-03",
+      "title": "Renovate-PR er koblet til work item 51873 og policyen for koblede work items passerer",
+      "priority": "P1",
+      "estimateMinutes": 10,
+      "purpose": "Verifisere at hver Renovate-PR oppfyller branch policyen «Check for linked work items».",
+      "preconditions": [ "Minst én aktiv Renovate-PR.", "Branch policyen «Check for linked work items» er på for main." ],
+      "steps": [
+        { "action": "Åpne en Renovate-PR og se på «Work items».", "expected": "PR-en er koblet til work item 51873." },
+        { "action": "Se på PR-ens policy-status.", "expected": "«Check for linked work items» er oppfylt." }
+      ],
+      "testData": "En aktiv Renovate-PR og work item 51873.",
+      "evidence": "Skjermbilde av PR-ens work items og policy-status.",
+      "dependencies": "Branch policy på main i M2LB.Common.",
+      "sourceNote": "renovate.json: «azureWorkItemId»: 51873."
+    },
+    {
+      "id": "REN-04",
+      "title": "Patch-PR øker patch-versjonen i Directory.Build.props",
+      "priority": "P1",
+      "estimateMinutes": 15,
+      "purpose": "Verifisere at postUpgradeTasks øker versjonen riktig for en patch-oppdatering.",
+      "preconditions": [ "En aktiv patch-PR fra Renovate.", "Versjonen i Directory.Build.props på main er kjent (for eksempel 2.4.2)." ],
+      "steps": [
+        { "action": "Les <Version> i Directory.Build.props på main.", "expected": "Versjonen er kjent, for eksempel 2.4.2." },
+        { "action": "Åpne patch-PR-en og se på endringen i Directory.Build.props.", "expected": "Versjonen er økt med én patch (2.4.2 → 2.4.3), og ingen andre egenskaper er endret." },
+        { "action": "Se på PR-ens commits.", "expected": "Versjonsøkningen ligger i Renovate-branchen (postUpgradeTasks, executionMode branch) og er ikke gjort for hånd." }
+      ],
+      "testData": "Patch-PR og versjonen på main før PR-en.",
+      "evidence": "Skjermbilde av diff for Directory.Build.props.",
+      "dependencies": ".pipeline/scripts/Renovate-Version-Bump.sh, RENOVATE_ALLOWED_COMMANDS i renovate-pipeline.yml.",
+      "sourceNote": "Renovate-Version-Bump.sh patch: PATCH+1; skriptet bytter bare <Version>-verdien med sed."
+    },
+    {
+      "id": "REN-05",
+      "title": "Minor-PR øker minor-versjonen og nullstiller patch",
+      "priority": "P1",
+      "estimateMinutes": 15,
+      "purpose": "Verifisere versjonsøkningen for en minor-oppdatering.",
+      "preconditions": [ "En aktiv minor-PR fra Renovate." ],
+      "steps": [
+        { "action": "Les <Version> på main.", "expected": "Versjonen er kjent, for eksempel 2.4.2." },
+        { "action": "Åpne minor-PR-en og se på endringen i Directory.Build.props.", "expected": "Versjonen er 2.5.0: minor økt med én og patch satt til 0." }
+      ],
+      "testData": "Minor-PR og versjonen på main før PR-en.",
+      "evidence": "Skjermbilde av diff for Directory.Build.props.",
+      "dependencies": ".pipeline/scripts/Renovate-Version-Bump.sh.",
+      "sourceNote": "Renovate-Version-Bump.sh minor: MINOR+1, PATCH=0."
+    },
+    {
+      "id": "REN-06",
+      "title": "Major-PR øker major-versjonen, advarer om brudd og venter på godkjenning",
+      "priority": "P1",
+      "estimateMinutes": 20,
+      "purpose": "Verifisere versjonsøkningen og advarselen for en major-oppdatering, og at en major-oppdatering ikke flettes uten at en person har godkjent den.",
+      "preconditions": [ "En aktiv major-PR fra Renovate.", "Branch policyene for main er kjent (krav om godkjenning)." ],
+      "steps": [
+        { "action": "Åpne major-PR-en og se på endringen i Directory.Build.props.", "expected": "Versjonen er 3.0.0 (fra 2.x.y): major økt med én, minor og patch satt til 0." },
+        { "action": "Les PR-beskrivelsen.", "expected": "Beskrivelsen har advarselen «Dette er en MAJOR NuGet-oppdatering. Sjekk changelog nøye før merge – kan inneholde breaking changes i API.»" },
+        { "action": "Se på PR-ens fullføringsstatus når alle bygg er grønne og ingen har godkjent den.", "expected": "PR-en er ikke fullført automatisk: den venter på at en reviewer godkjenner den." }
+      ],
+      "testData": "Major-PR (eller en kontrollert testoppdatering som gir major).",
+      "evidence": "Skjermbilder av diff, PR-beskrivelse og fullføringsstatus.",
+      "dependencies": "Branch policy «Require a minimum number of reviewers» på main.",
+      "sourceNote": "renovate.json: major-regelen har prBodyNotes med advarselen og bump major. Toppnivået har «automerge»: true, «platformAutomerge»: true og «automergeType»: «pr» — også for major.",
+      "clarification": "renovate.json slår på automerge for alle Renovate-PR-er, også major. Avklar med teamet om branch policyen krever godkjenning (da venter PR-en), eller om major-PR-er skal ha «automerge»: false. Historien sier at reviewer skal få to virkedager og verifisere versjonsøkningen."
+    },
+    {
+      "id": "REN-07",
+      "title": "Flere åpne Renovate-PR-er samtidig gir riktig versjon etter fletting",
+      "priority": "P2",
+      "estimateMinutes": 30,
+      "purpose": "Verifisere at to Renovate-PR-er fra samme kjøring (for eksempel patch og minor) ikke gir feil eller dobbel versjon når de flettes etter hverandre.",
+      "preconditions": [ "To aktive Renovate-PR-er fra samme kjøring (patch og minor).", "README-avsnittet om flette-rekkefølge er lest." ],
+      "steps": [
+        { "action": "Flett den første PR-en (følg rekkefølgen README anbefaler).", "expected": "main får den første PR-ens versjon (for eksempel 2.4.3)." },
+        { "action": "Se på den andre PR-en etter neste Renovate-kjøring (eller rebase).", "expected": "Renovate har laget PR-en på nytt fra den nye main («recreateWhen»: «always») og økt versjonen fra den nye versjonen, ikke fra den gamle." },
+        { "action": "Flett den andre PR-en.", "expected": "main har én riktig versjon (for eksempel 2.5.0), uten konflikt i Directory.Build.props og uten at en versjon er hoppet over eller økt to ganger." }
+      ],
+      "testData": "To Renovate-PR-er fra samme kjøring.",
+      "evidence": "Skjermbilder av versjonen på main etter hver fletting og av den andre PR-ens diff.",
+      "dependencies": "Renovate-kjøring etter første fletting.",
+      "sourceNote": "README: «Merge order matters when multiple Renovate PRs are open at the same time. All branches are cut from the same main commit»."
+    },
+    {
+      "id": "REN-08",
+      "title": "Testpipelinen kjører på PR mot main og publiserer testresultater",
+      "priority": "P1",
+      "estimateMinutes": 15,
+      "purpose": "Verifisere at runtests.yml validerer hver PR mot main og at testresultatene vises i PR-en.",
+      "preconditions": [ "En aktiv PR mot main (gjerne en Renovate-PR)." ],
+      "steps": [
+        { "action": "Åpne PR-ens bygg (runtests.yml).", "expected": "Bygget startet av PR-en mot main (ikke av en vanlig push)." },
+        { "action": "Se på stegene Restore, Build og «Run tests».", "expected": "Testene kjøres med Microsoft.Testing.Platform (dotnet test --project …, --report-trx) og fullfører." },
+        { "action": "Åpne fanen Tests i bygget.", "expected": "Testresultatene er publisert (PublishTestResults, også når en test feiler), med antall kjørte og beståtte tester." }
+      ],
+      "testData": "En PR mot main.",
+      "evidence": "Skjermbilde av byggets steg og Tests-fanen.",
+      "dependencies": ".pipeline/runtests.yml, tests/M2LB.Common.Tests.",
+      "sourceNote": "runtests.yml: trigger none, pr main; script-steg dotnet restore/build/test med --report-trx; PublishTestResults@2 (VSTest-format), condition always()."
+    },
+    {
+      "id": "REN-09",
+      "title": "Release-pipelinen publiserer kodedekning og stopper en endring uten versjonsøkning",
+      "priority": "P1",
+      "estimateMinutes": 30,
+      "purpose": "Verifisere at release-pipelinen kjører testene som script-steg, publiserer kodedekning og krever ny versjon når kildene er endret.",
+      "preconditions": [ "Tilgang til release-pipelinen (.pipeline/M2LB.Common.Release.yml).", "En testendring under src/ uten versjonsøkning kan lages på en egen branch." ],
+      "steps": [
+        { "action": "Åpne en vellykket kjøring av release-pipelinen og se på teststeget.", "expected": "Testene kjøres i et script-steg (dotnet test --coverage, cobertura), ikke med DotNetCoreCLI-tasken." },
+        { "action": "Åpne fanen Code Coverage i kjøringen.", "expected": "Kodedekningen er publisert (PublishCodeCoverageResults@2)." },
+        { "action": "Kjør pipelinen på en branch med en endring under src/ uten økt <Version>.", "expected": "Steget Test-VersionBumped feiler og sier at versjonen må økes; ingen pakke publiseres." }
+      ],
+      "testData": "En vellykket release-kjøring og en testbranch med endring uten versjonsøkning.",
+      "evidence": "Skjermbilder av teststeget, Code Coverage-fanen og den feilede versjonskontrollen.",
+      "dependencies": ".pipeline/M2LB.Common.Release.yml, .pipeline/scripts/Test-VersionBumped.ps1.",
+      "sourceNote": "Release.yml: script-steg «dotnet test … --coverage --coverage-output-format cobertura», PublishCodeCoverageResults@2 (condition always()), pwsh Test-VersionBumped.ps1 -Emit."
+    },
+    {
+      "id": "REN-10",
+      "title": "Pakker kontrolleres og publiseres bare når noe er endret",
+      "priority": "P2",
+      "estimateMinutes": 20,
+      "purpose": "Verifisere at release-pipelinen bare pakker og publiserer NuGet-pakker når det finnes endringer, og at pakkene kontrolleres før publisering.",
+      "preconditions": [ "Tilgang til release-pipelinen og Azure Artifacts-feeden." ],
+      "steps": [
+        { "action": "Kjør release-pipelinen uten endringer siden forrige publisering.", "expected": "Stegene for pakking og publisering hoppes over (HasChanges er false)." },
+        { "action": "Kjør release-pipelinen etter en flettet Renovate-PR.", "expected": "Pakkene kontrolleres (Test-PackedPackages) og publiseres til feeden med den nye versjonen fra Directory.Build.props." }
+      ],
+      "testData": "To kjøringer: uten og med endring.",
+      "evidence": "Skjermbilder av stegene og pakkeversjonen i feeden.",
+      "dependencies": ".pipeline/scripts/Test-PackedPackages.ps1, Azure Artifacts.",
+      "sourceNote": "Release.yml: pakke-, kontroll- og publiseringssteg har condition and(succeeded(), eq(variables['HasChanges'], 'true'))."
+    },
+    {
+      "id": "REN-11",
+      "title": "README beskriver Renovate-oppsettet",
+      "priority": "P3",
+      "estimateMinutes": 10,
+      "purpose": "Verifisere at dokumentasjonen forklarer Renovate-oppsettet for utviklere og reviewere.",
+      "preconditions": [ "Lesetilgang til README.md i M2LB.Common." ],
+      "steps": [
+        { "action": "Åpne README.md og finn avsnittet «Dependency updates (Renovate)».", "expected": "Avsnittet finnes." },
+        { "action": "Les avsnittet.", "expected": "Det beskriver ukentlig kjøring, de tre branchene (patch, minor, major), den automatiske versjonsøkningen, at reviewer skal verifisere økningen, og flette-rekkefølgen ved flere åpne PR-er." }
+      ],
+      "testData": "README.md på main.",
+      "evidence": "Skjermbilde av avsnittet.",
+      "sourceNote": "README.md: «Dependency updates (Renovate)» med tabell over renovate/m2lb.common-nuget-packages-(patch|minor)|…-major-update og avsnittet om flette-rekkefølge («merge order»)."
+    }
+  ]
+}

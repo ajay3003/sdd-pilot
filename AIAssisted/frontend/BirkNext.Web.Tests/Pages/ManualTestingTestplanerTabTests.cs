@@ -15,7 +15,7 @@ namespace BirkNext.Web.Tests.Pages;
 /// «Testplan yyyy-MM-dd HH-mm-ss» in local time, its own request id so a double click or retry never creates two), the saved test plans and
 /// «Overfør testplan» (file by default). The other tabs keep their focus; the plan page links here.
 /// </summary>
-public sealed class ManualTestingTestplanerTabTests : BunitContext
+public sealed partial class ManualTestingTestplanerTabTests : BunitContext
 {
     private static readonly Guid PlanId = Guid.Parse("44444444-4444-4444-4444-444444444444");
     private static readonly Guid NewId = Guid.Parse("55555555-5555-5555-5555-555555555555");

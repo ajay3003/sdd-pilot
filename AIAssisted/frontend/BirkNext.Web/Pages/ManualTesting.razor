@@ -220,6 +220,7 @@
                                             <li class="mto-plan-card @(pl.Permanent ? "is-protected" : null)" data-testid="mto-plan-card" data-plan="@pl.Id" data-protected="@(pl.Permanent ? "true" : "false")">
                                                 <div class="mto-plan-card-head">
                                                     @if (pl.Permanent) { <BirkNext.Web.Components.ManualTesting.ProtectedPlanBadge TestId="mto-plan-protected" /> }
+                                                    @if (pl.Seeded) { <BirkNext.Web.Components.ManualTesting.SeededPlanBadge TestId="mto-plan-seeded" /> }
                                                     @if (pl.SharedBy is { } sharedBy) { <BirkNext.Web.Components.ManualTesting.SharedPlanBadge TestId="mto-plan-shared" Owner="@sharedBy" Revision="@pl.SharedRevision" /> }
                                                     else if (pl.Published) { <BirkNext.Web.Components.ManualTesting.SharedPlanBadge TestId="mto-plan-shared" /> }
                                                     <a class="mto-plan-name" href="@($"{M.PlanRoute}?draft={pl.Id}")" title="@pl.Name">@pl.Name</a>

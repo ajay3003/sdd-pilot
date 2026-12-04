@@ -505,6 +505,9 @@ public sealed record TestPlanDraft
     /// archived, deleted or removed by a reset; its content stays editable like any plan. Null for every ordinary plan. Server-owned (never from a client).
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public string? PermanentKey { get; init; }
+    /// <summary>2026-12-04: a SEEDED plan — created once per application from a definition in BirkNext's repository, then an ordinary plan (may be
+    /// changed, archived, deleted or shared). Null for every other plan. Server-owned.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public string? SeedKey { get; init; }
     /// <summary>The stable case ids of the permanent definition already added to this plan (a case a tester removed is never added again).</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public List<string>? PermanentCases { get; init; }
     /// <summary>The definition cases whose requirement links were added (once; a link a tester removes is never added again).</summary>
@@ -611,6 +614,8 @@ public sealed record TestPlanDraftSummary(Guid Id, string GuideKey, string PlanN
     public string? ProjectName { get; init; }
     /// <summary>2026-12-03: a permanent plan (<see cref="TestPlanDraft.PermanentKey"/>): it cannot be archived or deleted.</summary>
     public bool Permanent { get; init; }
+    /// <summary>2026-12-04: a seeded plan (<see cref="TestPlanDraft.SeedKey"/>): created by BirkNext, otherwise ordinary.</summary>
+    public bool Seeded { get; init; }
     /// <summary>2026-12-04: the plan is a shared copy of this tester's plan (read-only here), or null.</summary>
     public string? SharedBy { get; init; }
     /// <summary>2026-12-04: this tester shares the plan (others can import it).</summary>

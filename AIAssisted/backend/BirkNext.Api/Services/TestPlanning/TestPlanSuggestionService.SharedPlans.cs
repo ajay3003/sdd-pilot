@@ -161,7 +161,7 @@ public sealed partial class TestPlanSuggestionService
         {
             Id = existing?.Id ?? Guid.NewGuid(), CreationRequestId = null, ProjectKey = choice.ProjectKey, GuideKey = ProjectOwner(choice.ProjectKey),
             ProjectName = choice.Name, ApplicationKey = choice.ApplicationKey ?? plan.ApplicationKey,
-            Published = null, PermanentKey = null, PermanentCases = null, PermanentLinked = null, SharedExport = null,
+            Published = null, PermanentKey = null, SeedKey = null, PermanentCases = null, PermanentLinked = null, SharedExport = null,
             SharedFrom = new SharedPlanOrigin(file.ShareKey, request.FolderFile ?? existing?.SharedFrom?.FileName ?? "", file.Owner, file.Revision, file.PublishedAt, Now, actor, file.ProjectName),
             CreatedBy = existing?.CreatedBy ?? actor, CreatedAt = existing?.CreatedAt ?? Now, UpdatedBy = actor, UpdatedAt = Now,
         };
