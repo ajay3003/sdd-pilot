@@ -51,8 +51,8 @@ public sealed class AllModulesPageTests : BunitContext
         plan.QuerySelector("[data-testid=am-in-view]").Should().NotBeNull();
         var api = cut.Find("[data-route='api-quality-review']");
         api.GetAttribute("data-reach").Should().Be(nameof(ModuleReach.HiddenByWorkspaceView));
-        // Final sidebar 2026-11-30: Technical Testing is focused on its six pages, so API Quality Review is held by the other workspaces and All Modules.
-        api.QuerySelector("[data-testid=am-outside]")!.TextContent.Should().Contain("Test Management").And.NotContain("Technical Testing");
+        // 2026-12-04: Technical Testing lists its tools («Verktøy»), so API Quality Review is held there too.
+        api.QuerySelector("[data-testid=am-outside]")!.TextContent.Should().Contain("Test Management").And.Contain("Technical Testing");
         api.QuerySelector("[data-testid=am-module-link]")!.GetAttribute("href").Should().Be("api-quality-review", "outside the workspace is not forbidden");
     }
 

@@ -508,7 +508,13 @@ public static class WorkspaceViews
                     new(TechnicalTestingPresentation.ConfigureRoute, TechnicalTestingPresentation.ConfigureRoute, "Planlegg og klargjør", "environment, authentication, data and dependencies the technical tests need"),
                     new(TechnicalTestingPresentation.VerifyRoute, TechnicalTestingPresentation.VerifyRoute, "Verifiser og undersøk", "recorded results and evidence of the technical checks"),
                     new(TechnicalTestingPresentation.IntegrationsRoute, TechnicalTestingPresentation.IntegrationsRoute, "Integrasjonstesting", "topology, journeys, suites and integration quality review"),
+                    // 2026-12-04: the plans tagged Teknisk (or Manuell og teknisk), like Manual Testing → Testplaner.
+                    new(TechnicalTestingPresentation.PlansRoute, TechnicalTestingPresentation.HomeRoute, "Testplaner", "the test plans tagged technical: open, execute, change the tag"),
                 ]),
+            // 2026-12-04: the tools technical testing is done with, visible (before: only through contextual links and All Modules, so API Quality
+            // Review was almost hidden).
+            new("tt-tools", "Verktøy", "nav-icon-constitution-compliance",
+                ["api-quality-review", "frontend-quality-review", "api-quality-review/contracts", "integration-quality-review", "performance-test-review"]),
             // 2026-12-01: Prosjektutvidelser — the selected project's own extensions (Skolenærvær test pack, M01 Kode 6/7), only when they apply to
             // it (ProjectExtensionState); the group is not shown for other projects. M01 is technical only.
             new("tt-extensions", "Prosjektutvidelser", "nav-icon-import", [ProjectExtensionState.SkolenaervaerRoute, ProjectExtensionState.M01Route]),

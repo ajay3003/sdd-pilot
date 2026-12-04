@@ -1,11 +1,62 @@
 @page "/technical-testing/plans"
-@inject NavigationManager Nav
+@using BirkNext.Web.Services
+@using T = BirkNext.Web.Services.TechnicalTestingPresentation
+@implements IDisposable
+@inject IServiceProvider ServiceProvider
 
-@* 2026-12-01 (product decision): Technical Testing → Testplaner is removed — the project's test plans have ONE place, Manual Testing → Testplaner,
-   where each plan card shows its technical test cases. Technical results are recorded in Testgjennomføring like every other result. This address
-   stays as a redirect so bookmarks and old links still arrive. *@
-<p class="mt-muted" role="status" data-testid="ttp-moved">Testplanene finnes nå i Manuell testing → Testplaner …</p>
+@* 2026-12-04: Technical Testing → Testplaner. The project's test plans tagged «Teknisk» or «Manuell og teknisk» — the same list, actions and tag
+   choice as Manual Testing → Testplaner, which lists «Manuell» and «Manuell og teknisk». A plan's tag is changed on its card in either list.
+   (2026-12-01 to 2026-12-04 this address redirected to Manual Testing, when every plan lived there.) *@
+<PageTitle>Testplaner – Teknisk testing</PageTitle>
+
+<div class="mt tt" data-testid="ttp" aria-busy="@(_loading ? "true" : "false")">
+    <BirkNext.Web.Components.TestingWorkspaceHeader Workspace="Technical Testing" HomeRoute="@T.HomeRoute" Stages="T.Stages" Current="@null" Title="Testplaner"
+        ProjectName="@_ws?.ProjectName"
+        Lead="Testplanene som er merket Teknisk. Åpne en testplan for å se testtilfellene, eller gjennomfør den. Merket endres i menyen til hver testplan.">
+        <Help><BirkNext.Web.Components.HelpLink Topic="technical-testing" Text="Slik fungerer det" /></Help>
+    </BirkNext.Web.Components.TestingWorkspaceHeader>
+
+    @if (_loading)
+    {
+        <p class="mt-muted" role="status" data-testid="ttp-loading">Henter testplanene …</p>
+    }
+    else if (_ws?.Error is { } error)
+    {
+        <p class="mt-alert" role="alert" data-testid="ttp-error">@error</p>
+    }
+    else if (_ws?.ProjectKey is null)
+    {
+        <p class="mt-muted" data-testid="ttp-no-project">Velg et prosjekt for å se testplanene.</p>
+    }
+    else if (_ws.Plans is { } workspace)
+    {
+        <BirkNext.Web.Components.ManualTesting.SavedPlans Workspace="workspace" Api="Api" Audience="technical" Changed="LoadAsync" />
+    }
+</div>
 
 @code {
-    protected override void OnInitialized() => Nav.NavigateTo(BirkNext.Web.Services.ManualTestingPresentation.PlansRoute, replace: true);
+    private bool _loading = true;
+    private ManualTestingWorkspace.Snapshot? _ws;
+    private ICurrentWorkspaceProjection? _projection;
+    private ITestPlanSuggestionsApiService? Api => ServiceProvider.GetService(typeof(ITestPlanSuggestionsApiService)) as ITestPlanSuggestionsApiService;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _projection = ServiceProvider.GetService(typeof(ICurrentWorkspaceProjection)) as ICurrentWorkspaceProjection;
+        if (_projection is not null) _projection.Changed += OnProjectChanged;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        // The plan list never needs the discovery or the requirements (the same light read as Manual Testing → Testplaner).
+        try { _ws = await new ManualTestingWorkspace(ServiceProvider).LoadAsync(discovery: false, requirements: false); }
+        catch (Exception e) when (e is not OperationCanceledException) { _ws = null; }
+        finally { _loading = false; }
+    }
+
+    private void OnProjectChanged() => _ = InvokeAsync(async () => { _ws = null; await LoadAsync(); StateHasChanged(); });
+
+    public void Dispose() { if (_projection is not null) _projection.Changed -= OnProjectChanged; }
 }

@@ -35,6 +35,8 @@ public sealed record PermanentTestPlanDefinition
     /// again while it exists in any lifecycle (a reset that removes it lets it be seeded again, like a fresh installation).
     /// </summary>
     public bool Protected { get; init; } = true;
+    /// <summary>2026-12-04: the tag the plan starts with (Manual, Technical or Both); null = Manual. Set once: a tester's later choice is kept.</summary>
+    public ScenarioTestKind? Kind { get; init; }
 
     /// <summary>Whether an import with this application key and these source paths is this definition's application.</summary>
     public bool Matches(string? application, IEnumerable<string> paths)
@@ -239,7 +241,7 @@ public sealed partial class TestPlanSuggestionService
     {
         var plan = await PermanentPlanAsync(d.Key, ct);
         // A seeded plan (2026-12-04) belongs to the testers once it exists: nothing is added to it or refreshed again, in any lifecycle.
-        if (!d.Protected && plan is { SeedKey: not null } && plan.PermanentCases is { Count: > 0 }) return plan;
+        if (!d.Protected && plan is { SeedKey: not null } && plan.PermanentCases is { Count: > 0 }) return await InitialKindAsync(d, plan, ct);
         if (plan is null)
         {
             // 1. «Ny testplan → Helt tom testplan»: the same create call (idempotent per creation id).
@@ -257,6 +259,7 @@ public sealed partial class TestPlanSuggestionService
             plan = await WriteAsync(row, current with
             {
                 PermanentKey = d.Protected ? d.Key : null, SeedKey = d.Protected ? null : d.Key, ApplicationKey = current.ApplicationKey ?? application, Description = current.Description ?? string.Join("\n", d.Description),
+                Kind = current.Kind ?? d.Kind,
                 Revision = row.Revision + 1, UpdatedBy = PermanentActor, UpdatedAt = Now,
             }, ct, d.Protected ? "Fast testplan: opprettet fra BirkNext sin plandefinisjon" : "Seedet testplan: opprettet fra BirkNext sin plandefinisjon");
         }
@@ -276,6 +279,17 @@ public sealed partial class TestPlanSuggestionService
         plan = await RefreshPermanentSourcesAsync(d, plan, projectKey, ct);
         PermanentPlanErrors.TryRemove(d.Key, out _);
         return plan;
+    }
+
+    /// <summary>
+    /// The definition's tag for a plan that was never tagged (a seeded plan created before tags existed). A plan a person tagged keeps its tag.
+    /// </summary>
+    private async Task<TestPlanDraft> InitialKindAsync(PermanentTestPlanDefinition d, TestPlanDraft plan, CancellationToken ct)
+    {
+        if (d.Kind is null || plan.Kind is not null) return plan;
+        var row = await Row(plan.Id, ct);
+        return await WriteAsync(row, Read(row) with { Kind = d.Kind, Revision = row.Revision + 1, UpdatedBy = PermanentActor, UpdatedAt = Now }, ct,
+            $"Merket som {TestPlanKinds.Label(d.Kind)} (fra BirkNext sin plandefinisjon)");
     }
 
     /// <summary>

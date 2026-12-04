@@ -42,11 +42,11 @@
         }
         else if (_population is { } pop)
         {
-            <p class="mt-muted" data-testid="ttd-population" data-stored="@pop.Stored" data-included="@pop.Included" data-excluded="@pop.ExcludedManual">Teknisk grunnlag: @pop.Included av @pop.Stored forslag. @pop.ExcludedManual er manuelle etter kilden og vises i Manuell testing.</p>
+            <details class="ttd-about" data-testid="ttd-population-about"><summary class="mt-muted msb-small">Om tallene</summary><p class="mt-muted" data-testid="ttd-population" data-stored="@pop.Stored" data-included="@pop.Included" data-excluded="@pop.ExcludedManual">Teknisk grunnlag: @pop.Included av @pop.Stored forslag. @pop.ExcludedManual er manuelle etter kilden og vises i Manuell testing.</p></details>
         }
         @if (_scope.Level != O.Level.Project && d.ApplicationLevel > 0)
         {
-            <p class="mt-muted msb-small" data-testid="ttd-application-level" data-count="@d.ApplicationLevel">@d.ApplicationLevel tekniske forslag uten modultilknytning (bl.a. integrasjonsreiser på tvers av moduler) telles bare for hele prosjektet, ikke i dette utvalget.</p>
+            <details class="ttd-about" data-testid="ttd-application-level-about"><summary class="mt-muted msb-small">Om tallene</summary><p class="mt-muted msb-small" data-testid="ttd-application-level" data-count="@d.ApplicationLevel">@d.ApplicationLevel tekniske forslag uten modultilknytning (bl.a. integrasjonsreiser på tvers av moduler) telles bare for hele prosjektet, ikke i dette utvalget.</p></details>
         }
         @if (Stage != "home")
         {

@@ -185,6 +185,9 @@ public interface ITestPlanSuggestionsApiService
         Task.FromResult<(TestPlanDraft?, string?)>((null, NotAvailable));
     Task<(TestPlanDraftSummary? Plan, string? Error)> ArchiveAsync(Guid id, TestPlanLifecycleRequest request, CancellationToken ct = default) =>
         Task.FromResult<(TestPlanDraftSummary?, string?)>((null, NotAvailable));
+    /// <summary>Tags a plan Manual, Technical or Both (2026-12-04): which workspace's Testplaner lists it.</summary>
+    Task<(TestPlanDraftSummary? Plan, string? Error)> SetKindAsync(Guid id, TestPlanKindRequest request, CancellationToken ct = default) =>
+        Task.FromResult<(TestPlanDraftSummary?, string?)>((null, NotAvailable));
     /// <summary>Restores an archived plan to active work.</summary>
     Task<(TestPlanDraftSummary? Plan, string? Error)> UnarchiveAsync(Guid id, TestPlanLifecycleRequest request, CancellationToken ct = default) =>
         Task.FromResult<(TestPlanDraftSummary?, string?)>((null, NotAvailable));
@@ -384,6 +387,9 @@ public sealed class TestPlanSuggestionsApiService(HttpClient http, LastDiscovery
 
     public Task<(TestPlanDraftSummary?, string?)> ArchiveAsync(Guid id, TestPlanLifecycleRequest request, CancellationToken ct = default) =>
         Send<TestPlanDraftSummary>(() => http.PostAsJsonAsync($"{Base}/drafts/{id}/archive", request, Json, ct), ct);
+
+    public Task<(TestPlanDraftSummary?, string?)> SetKindAsync(Guid id, TestPlanKindRequest request, CancellationToken ct = default) =>
+        Send<TestPlanDraftSummary>(() => http.PostAsJsonAsync($"{Base}/drafts/{id}/kind", request, Json, ct), ct);
 
     public Task<(TestPlanDraftSummary?, string?)> UnarchiveAsync(Guid id, TestPlanLifecycleRequest request, CancellationToken ct = default) =>
         Send<TestPlanDraftSummary>(() => http.PostAsJsonAsync($"{Base}/drafts/{id}/unarchive", request, Json, ct), ct);

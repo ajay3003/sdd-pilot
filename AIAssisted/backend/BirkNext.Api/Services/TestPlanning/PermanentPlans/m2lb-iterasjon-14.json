@@ -3,6 +3,7 @@
   "applicationKey": "m2lb",
   "applicationName": "M2LB",
   "protected": false,
+  "kind": "Technical",
   "sourceMarkers": ["SkoleService", "AutorisasjonService", "MeldingsutvekslerReceiver", "PersonService", "HendelseService", "TjenesteService"],
   "planName": "M2LB – Iterasjon 14",
   "deliveryLabel": "Iterasjon 14 · US 52582 · US 52747 · Bug 52361 · Bug 52363 · Bug 52365",

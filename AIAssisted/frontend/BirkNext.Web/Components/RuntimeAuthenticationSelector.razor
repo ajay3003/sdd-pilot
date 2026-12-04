@@ -86,13 +86,18 @@
     [Parameter] public bool ReadOnly { get; set; }
     /// <summary>Raised with the current resolution (null when the backend could not be reached).</summary>
     [Parameter] public EventCallback<RuntimeAuthenticationResolution?> ResolutionChanged { get; set; }
+    /// <summary>
+    /// 2026-12-04: changes when the host page learns that the session state changed (for example the Local HTTPS proxy has now seen a sign-in).
+    /// The selector then resolves again, so Auto never stays on a choice made before the session was verified. The tester's own choice is kept.
+    /// </summary>
+    [Parameter] public string? StateKey { get; set; }
 
     private static int _counter;
     private readonly int _id = Interlocked.Increment(ref _counter);
     private RuntimeAuthenticationMode _mode;
     private RuntimeAuthenticationResolution? _resolution;
     private bool _loading, _unavailable;
-    private string? _resolvedFor;
+    private string? _resolvedFor, _resolvedState;
 
     private RuntimeAuthenticationOperation? Operation => RuntimeAuthenticationCatalog.Find(OperationKey);
 
@@ -106,8 +111,15 @@
     {
         // Re-resolve only when the environment or operation changes: an environment switch starts from that environment's own choice.
         var key = $"{Profile?.Id}|{Profile?.TargetUrl}|{OperationKey}";
-        if (key == _resolvedFor) return;
+        if (key == _resolvedFor)
+        {
+            if (StateKey == _resolvedState) return;
+            _resolvedState = StateKey;
+            await ResolveAsync(); // same environment, new session state: same mode, resolved again
+            return;
+        }
         _resolvedFor = key;
+        _resolvedState = StateKey;
         _mode = Profile is null ? RuntimeAuthenticationMode.Auto : Choices?.Get(Profile.Id, OperationKey) ?? RuntimeAuthenticationMode.Auto;
         if (ReadOnly) _mode = RuntimeAuthenticationMode.Auto;
         await ResolveAsync();

@@ -55,12 +55,36 @@ public static class TechnicalTestingPresentation
     public const string AssessRoute = "technical-testing/assess";
     public const string ConfigureRoute = "technical-testing/configure";
     public const string VerifyRoute = "technical-testing/verify";
-    /// <summary>2026-12-01 (product decision): the shared test plans have ONE place, Manual Testing → Testplaner — Technical Testing links there.</summary>
-    public const string PlansRoute = ManualTestingPresentation.PlansRoute;
-    /// <summary>The former Technical Testing → Testplaner address: kept as a redirect so bookmarks and old links still arrive.</summary>
-    public const string LegacyPlansRoute = "technical-testing/plans";
+    /// <summary>
+    /// 2026-12-04: Technical Testing → Testplaner lists the plans tagged Teknisk or Manuell og teknisk (the tag is changed on the plan's card in either
+    /// list). Before, every plan was in Manual Testing → Testplaner only.
+    /// </summary>
+    public const string PlansRoute = "technical-testing/plans";
+    public const string LegacyPlansRoute = PlansRoute;
+    public const string ApiQualityReviewRoute = "api-quality-review";
+    public const string EndpointDiscoveryRoute = "admin/system-settings?section=target-environments&tab=endpoint";
     public const string IntegrationsRoute = "technical-testing/integrations";
     public const string TargetEnvironmentsRoute = "admin/system-settings?section=target-environments";
+
+    /// <summary>One tool card on Teknisk testoversikt (2026-12-04): what the tool is for and where it opens.</summary>
+    public sealed record Tool(string Key, string Title, string Text, string Action, string Href, bool Primary = false);
+
+    /// <summary>
+    /// The tools technical testing is done with, in the order a tester reaches for them (2026-12-04, Technical Testing audit): API Quality Review
+    /// first and primary, then the calls it judges, the plans, and the specialist reviews. Nothing runs from the overview; every card opens the tool.
+    /// </summary>
+    public static readonly IReadOnlyList<Tool> Tools =
+    [
+        new("api-quality-review", "API Quality Review", "Kontroller API-ene: sikkerhet, tilgang, feilhåndtering, ytelse og kontrakter — og «Seen in real use» for kallene du gjorde i appen.",
+            "Åpne API Quality Review", ApiQualityReviewRoute, Primary: true),
+        new("endpoint-discovery", "Endpoint Discovery", "Se kallene appen sendte (REST og GraphQL): forespørsel og svar side om side, sammenlign kall og send et lesekall på nytt.",
+            "Se API-kallene", EndpointDiscoveryRoute),
+        new("plans", "Testplaner", "Testplanene som er merket Teknisk: åpne, gjennomfør og registrer resultater.", "Åpne testplanene", PlansRoute),
+        new("frontend-quality-review", "Frontend Quality Review", "Tilgjengelighet, ytelse og sikkerhet i nettleseren for sidene i appen.", "Åpne Frontend Quality Review", "frontend-quality-review"),
+        new("contract-testing", "Contract Testing", "Sammenlign API-kontraktene (OpenAPI og GraphQL) med det API-ene faktisk gjør.", "Åpne Contract Testing", "api-quality-review/contracts"),
+        new("integrations", "Integrasjonstesting", "Integrasjoner, brukerreiser og testsett mellom tjenestene.", "Åpne Integrasjonstesting", IntegrationsRoute),
+        new("performance", "Ytelsestesting", "Last- og ytelsestester og resultatene av dem.", "Åpne ytelsestesting", "performance-test-review"),
+    ];
 
     public static readonly IReadOnlyList<WorkspaceStage> Stages =
     [

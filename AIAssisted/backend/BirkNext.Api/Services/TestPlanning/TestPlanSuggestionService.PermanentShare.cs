@@ -101,7 +101,7 @@ public sealed partial class TestPlanSuggestionService
         {
             PlanName = plan.PlanName, DeliveryLabel = plan.DeliveryLabel,
             Description = plan.Description is { } text ? [.. text.Replace("\r", "").Split('\n')] : d.Description,
-            Groups = groups, Cases = exported,
+            Groups = groups, Cases = exported, Kind = plan.Kind ?? d.Kind,
         };
     }
 

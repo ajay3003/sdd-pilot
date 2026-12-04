@@ -13,13 +13,19 @@
     <div class="mtp-plans-head">
         <h2 id="mt-plans-title" class="msb-h">Lagrede testplaner</h2>
         <div class="mtp-segment" role="group" aria-label="Vis testplaner">
-            <button type="button" aria-pressed="@(!_archivedView ? "true" : "false")" @onclick="() => Show(false)" data-testid="mt-plans-active">Aktive (@Workspace.Drafts.Count)</button>
-            <button type="button" aria-pressed="@(_archivedView ? "true" : "false")" @onclick="() => Show(true)" data-testid="mt-plans-archived">Arkiverte (@Workspace.ArchivedDrafts.Count)</button>
+            <button type="button" aria-pressed="@(!_archivedView ? "true" : "false")" @onclick="() => Show(false)" data-testid="mt-plans-active">Aktive (@Listed(Workspace.Drafts).Count)</button>
+            <button type="button" aria-pressed="@(_archivedView ? "true" : "false")" @onclick="() => Show(true)" data-testid="mt-plans-archived">Arkiverte (@Listed(Workspace.ArchivedDrafts).Count)</button>
         </div>
     </div>
     @if (_message is { } message) { <p class="mtp-notice" role="status" data-testid="mt-plans-message">@message</p> }
     @if (_error is { } error) { <p class="mt-alert" role="alert" data-testid="mt-plans-error">@error</p> }
-    @{ var plans = _archivedView ? Workspace.ArchivedDrafts : [.. Workspace.Drafts.OrderByDescending(d => d.Permanent)]; }
+    @{ var plans = _archivedView ? Listed(Workspace.ArchivedDrafts) : [.. Listed(Workspace.Drafts).OrderByDescending(d => d.Permanent)]; }
+    @if (HiddenElsewhere is { Count: > 0 } elsewhere && !_archivedView)
+    {
+        @* 2026-12-04: plans tagged for the other workspace are listed there; say so, so a tester never thinks a plan is gone. *@
+        <p class="mt-muted msb-small" data-testid="mt-plans-elsewhere">@elsewhere.Count testplan@(elsewhere.Count == 1 ? " er" : "er er") merket @(Technical ? "Manuell" : "Teknisk") og vises under
+            <a href="@(Technical ? M.PlansRoute : BirkNext.Web.Services.TechnicalTestingPresentation.PlansRoute)">@(Technical ? "Manuell testing → Testplaner" : "Teknisk testing → Testplaner")</a>.</p>
+    }
     @if (plans.Count == 0)
     {
         @if (_archivedView)
@@ -28,7 +34,14 @@
         }
         else
         {
-            <p class="msb-empty" data-testid="mt-plans-none">Ingen testplan ennå. Velg «+ Ny testplan», eller <a href="@M.DiscoverRoute">velg scenarioer</a> i Finn og forstå.</p>
+            @if (Technical)
+            {
+                <p class="msb-empty" data-testid="mt-plans-none">Ingen testplan er merket Teknisk ennå. Åpne <a href="@M.PlansRoute">Manuell testing → Testplaner</a> og velg «Merk som Teknisk» i menyen til en testplan.</p>
+            }
+            else
+            {
+                <p class="msb-empty" data-testid="mt-plans-none">Ingen testplan ennå. Velg «+ Ny testplan», eller <a href="@M.DiscoverRoute">velg scenarioer</a> i Finn og forstå.</p>
+            }
         }
     }
     else
@@ -68,6 +81,7 @@
                                           data-testid="mt-plan-run" data-ran="@ran" data-total="@(ran + run.NotRun)">Kjørt @ran av @(ran + run.NotRun)@(run.Failed > 0 ? $" · {run.Failed} feilet" : "")</span>
                                 }
                                 @if (_archivedView) { <span class="msb-status msb-tone-muted">Arkivert</span> }
+                                <span class="msb-kind msb-kind-@p.Kind.ToString().ToLowerInvariant()" title="Hvem testplanen er for. Endres i menyen «Flere handlinger» → «Merk som»." data-testid="mt-plan-kind" data-kind="@p.Kind">@TestPlanKinds.Label(p.Kind)</span>
                                 @if (p.Permanent) { <ProtectedPlanBadge TestId="mt-plan-permanent" /> }
                                 @if (p.Seeded) { <SeededPlanBadge TestId="mt-plan-seeded" /> }
                                 @if (p.SharedBy is { } sharedBy) { <SharedPlanBadge TestId="mt-plan-shared" Owner="@sharedBy" /> }
@@ -98,6 +112,15 @@
                                         <button type="button" class="msb-menu-item" role="menuitem" disabled="@_busy" id="@($"mt-plan-add-{p.Id}")" @onclick="() => _adding = p.Id" data-testid="mt-plan-add-scenarios" data-icon="＋">Legg til scenarioer</button>
                                     }
                                     @if (CanWrite) { <button type="button" class="msb-menu-item" role="menuitem" disabled="@_busy" @onclick="() => StartCopyAsync(p)" data-testid="mt-plan-copy" data-icon="⧉">Kopier testplan</button> }
+                                    @if (CanWrite && Api is not null)
+                                    {
+                                        @* 2026-12-04: the plan's tag decides which workspace lists it; changeable at any time. *@
+                                        <span class="msb-menu-sep" role="separator"></span>
+                                        @foreach (var kind in Kinds.Where(k => k != p.Kind))
+                                        {
+                                            <button type="button" class="msb-menu-item" role="menuitem" disabled="@_busy" @onclick="() => SetKindAsync(p, kind)" data-testid="mt-plan-kind-set" data-kind="@kind" data-icon="🏷">Merk som @TestPlanKinds.Label(kind)</button>
+                                        }
+                                    }
                                     <a class="msb-menu-item" role="menuitem" href="@M.TransferRoute(p.Id)" data-testid="mt-plan-export" data-icon="⇪">Overfør testplan</a>
                                     @* 2026-12-04: sharing from the list too (before, only in the plan page's menu). A protected plan is shared by every save; a copy of
                                        another tester's plan is theirs to share. *@
@@ -249,6 +272,28 @@
     [Parameter] public bool ShowArchived { get; set; }
     /// <summary>A plan was archived, restored or deleted: the owner reloads the workspace.</summary>
     [Parameter] public EventCallback Changed { get; set; }
+    /// <summary>
+    /// 2026-12-04: which workspace lists the plans — "manual" (Manual Testing → Testplaner: plans tagged Manuell or Manuell og teknisk) or
+    /// "technical" (Technical Testing → Testplaner: Teknisk or Manuell og teknisk).
+    /// </summary>
+    [Parameter] public string Audience { get; set; } = "manual";
+
+    private bool Technical => Audience == "technical";
+    private static readonly ScenarioTestKind[] Kinds = [ScenarioTestKind.Manual, ScenarioTestKind.Technical, ScenarioTestKind.Both];
+    private List<TestPlanDraftSummary> Listed(IEnumerable<TestPlanDraftSummary> plans) =>
+        [.. plans.Where(p => Technical ? TestPlanKinds.InTechnicalTesting(p.Kind) : TestPlanKinds.InManualTesting(p.Kind))];
+    private List<TestPlanDraftSummary> HiddenElsewhere => [.. Workspace.Drafts.Except(Listed(Workspace.Drafts))];
+
+    private async Task SetKindAsync(TestPlanDraftSummary p, ScenarioTestKind kind) => await RunAsync(async api =>
+    {
+        var (done, error) = await api.SetKindAsync(p.Id, new TestPlanKindRequest(p.Revision, kind));
+        return done is null ? P.Friendly(error, "Merket kunne ikke endres.") : null;
+    }, kind switch
+    {
+        ScenarioTestKind.Technical => $"«{p.PlanName}» er merket Teknisk og vises under Teknisk testing → Testplaner{(Technical ? "" : ", ikke lenger her")}.",
+        ScenarioTestKind.Both => $"«{p.PlanName}» er merket Manuell og teknisk og vises både under Manuell testing og Teknisk testing.",
+        _ => $"«{p.PlanName}» er merket Manuell og vises under Manuell testing → Testplaner{(Technical ? ", ikke lenger her" : "")}.",
+    });
 
     // ── V12 (2026-11-27, MT-4): the plan's hierarchy on demand — Plan → Testgruppe (nested) → Scenarioforekomst → valgfritt Testtilfelle. ──
     // One plan is read when its structure is opened (the list itself stays light); occurrences follow the shared PlanOccurrences rule.

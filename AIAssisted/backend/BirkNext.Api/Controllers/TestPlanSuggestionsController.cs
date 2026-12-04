@@ -120,6 +120,11 @@ public sealed class TestPlanSuggestionsController(TestPlanSuggestionService serv
     [Authorize(Policy = BirkNextPermissions.IntegrationConfigurationWritePolicy)]
     public Task<ActionResult> Archive(Guid id, [FromBody] TestPlanLifecycleRequest request, CancellationToken ct) =>
         Run(async () => Ok(await service.ArchiveAsync(id, request, Actor, ct)));
+    /// <summary>Tags a plan Manual, Technical or Both: which workspace's Testplaner lists it.</summary>
+    [HttpPost("drafts/{id:guid}/kind")]
+    [Authorize(Policy = BirkNextPermissions.IntegrationConfigurationWritePolicy)]
+    public Task<ActionResult> SetKind(Guid id, [FromBody] TestPlanKindRequest request, CancellationToken ct) =>
+        Run(async () => Ok(await service.SetKindAsync(id, request, Actor, ct)));
     /// <summary>Restores an archived plan to active work.</summary>
     [HttpPost("drafts/{id:guid}/unarchive")]
     [Authorize(Policy = BirkNextPermissions.IntegrationConfigurationWritePolicy)]

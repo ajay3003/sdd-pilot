@@ -133,6 +133,30 @@ public sealed partial class SourceDrivenPlanningTests
     }
 
     /// <summary>
+    /// Testplan tags (2026-12-04): Iterasjon 14 starts tagged Teknisk (its definition says so), the Renovate plans are untagged (Manual). A tester
+    /// changes the tag at the revision they saw, it is recorded, and seeding again never overwrites it.
+    /// </summary>
+    [Fact]
+    public async Task Iteration_14_starts_tagged_technical_and_a_testers_tag_is_kept()
+    {
+        var project = await ImportApplicationAsync("import-m2lb-seed-kind", M2lb, "M2LB.zip");
+        await using var db = Context();
+        var x = Services(db);
+        var ws = await x.Plans.ProjectWorkspaceAsync(project, null, true, default);
+        ws.Drafts.Single(d => d.PlanName == "M2LB – Iterasjon 14").Kind.Should().Be(ScenarioTestKind.Technical);
+        ws.Drafts.Where(d => d.PlanName.Contains("Renovate")).Should().OnlyContain(d => d.Kind == ScenarioTestKind.Manual);
+
+        var i14 = await x.Plans.DraftAsync((await SeededPlansAsync(db)).Single(p => p.SeedKey == "m2lb-iterasjon-14").Id, default);
+        var stale = () => x.Plans.SetKindAsync(i14.Id, new TestPlanKindRequest(i14.Revision - 1, ScenarioTestKind.Both), "tester", default);
+        await stale.Should().ThrowAsync<Exception>("a tag is set at the revision the tester saw");
+        var tagged = await x.Plans.SetKindAsync(i14.Id, new TestPlanKindRequest(i14.Revision, ScenarioTestKind.Both), "tester", default);
+        (tagged.Kind, tagged.Revision).Should().Be((ScenarioTestKind.Both, i14.Revision + 1));
+
+        var again = await x.Plans.ProjectWorkspaceAsync(project, null, true, default);
+        again.Drafts.Single(d => d.PlanName == "M2LB – Iterasjon 14").Kind.Should().Be(ScenarioTestKind.Both, "seeding again keeps the tester's tag");
+    }
+
+    /// <summary>
     /// «Hent på nytt fra BirkNext» (2026-12-04): a deleted seeded plan comes back as a fresh copy on request; the deleted one stays deleted and no
     /// longer counts as the definition's plan. Refused while the plan is active or archived, and for a protected definition.
     /// </summary>

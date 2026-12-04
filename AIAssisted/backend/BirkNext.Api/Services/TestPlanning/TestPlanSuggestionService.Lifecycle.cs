@@ -65,6 +65,21 @@ public sealed partial class TestPlanSuggestionService
         return Summary(plan, row);
     }
 
+    /// <summary>
+    /// Tags the plan Manual, Technical or Both (2026-12-04): which workspace's Testplaner lists it. A tag, not content: allowed on a protected plan,
+    /// an archived plan and a shared copy too, at the revision the tester saw, and recorded as a revision.
+    /// </summary>
+    public async Task<TestPlanDraftSummary> SetKindAsync(Guid id, TestPlanKindRequest request, string actor, CancellationToken ct)
+    {
+        var row = await Row(id, ct);
+        if (row.Revision != request.BaseRevision) throw Stale(row);
+        var current = Read(row);
+        if (current.Kind == request.Kind) return Summary(current, row);
+        var plan = current with { Kind = request.Kind, Revision = row.Revision + 1, UpdatedBy = actor, UpdatedAt = Now };
+        await WriteAsync(row, plan, ct, $"Merket som {TestPlanKinds.Label(request.Kind)}");
+        return Summary(plan, row);
+    }
+
     /// <summary>Rows of one owner (project or guide) that are not deleted, newest first, split by lifecycle by the caller.</summary>
     private static bool IsActive(TestPlanDraftRecord row) => row.Lifecycle == ActiveState;
 }

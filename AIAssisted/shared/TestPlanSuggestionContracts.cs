@@ -519,6 +519,29 @@ public sealed record TestPlanDraft
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public PlanSharing? Published { get; init; }
     /// <summary>2026-12-04: this plan is a shared copy of another tester's plan: read-only here (executed, archived, copied), updated from the folder.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public SharedPlanOrigin? SharedFrom { get; init; }
+    /// <summary>
+    /// 2026-12-04: who the plan is for — «Manuell» (Manual Testing's Testplaner), «Teknisk» (Technical Testing's Testplaner) or both. Null = never
+    /// tagged, read as Manual. A person changes it on the plan's card; a seeded plan may declare it.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public ScenarioTestKind? Kind { get; init; }
+}
+
+/// <summary>Sets a plan's tag (<see cref="TestPlanDraft.Kind"/>) at the revision the tester saw.</summary>
+public sealed record TestPlanKindRequest(int BaseRevision, ScenarioTestKind Kind);
+
+/// <summary>Which workspace lists a plan, by its tag (2026-12-04).</summary>
+public static class TestPlanKinds
+{
+    public static ScenarioTestKind Of(ScenarioTestKind? kind) => kind ?? ScenarioTestKind.Manual;
+    public static bool InManualTesting(ScenarioTestKind? kind) => Of(kind) is ScenarioTestKind.Manual or ScenarioTestKind.Both;
+    public static bool InTechnicalTesting(ScenarioTestKind? kind) => Of(kind) is ScenarioTestKind.Technical or ScenarioTestKind.Both;
+    /// <summary>The tag as Manual Testing and Technical Testing show it (Norwegian, as both workspaces are).</summary>
+    public static string Label(ScenarioTestKind? kind) => Of(kind) switch
+    {
+        ScenarioTestKind.Technical => "Teknisk",
+        ScenarioTestKind.Both => "Manuell og teknisk",
+        _ => "Manuell",
+    };
 }
 
 /// <summary>Source status of a project plan against the application's current basis, in the manual tester's words.</summary>
@@ -620,6 +643,8 @@ public sealed record TestPlanDraftSummary(Guid Id, string GuideKey, string PlanN
     public string? SharedBy { get; init; }
     /// <summary>2026-12-04: this tester shares the plan (others can import it).</summary>
     public bool Published { get; init; }
+    /// <summary>The plan's tag (<see cref="TestPlanDraft.Kind"/>); Manual when never tagged.</summary>
+    public ScenarioTestKind Kind { get; init; } = ScenarioTestKind.Manual;
 }
 
 /// <summary>

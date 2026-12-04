@@ -1947,3 +1947,8 @@ a.mto-kpi.mto-rules-tile:hover .mto-rules-go, a.mto-kpi.mto-rules-tile:focus-vis
 .mpp-badge.is-seeded { color: #166534; background: color-mix(in srgb, #16a34a 12%, transparent); border-color: color-mix(in srgb, #16a34a 35%, transparent); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .mpp-badge.is-seeded { color: #86efac; } }
 :root[data-theme="dark"] .mpp-badge.is-seeded { color: #86efac; }
+/* 2026-12-04: a test plan's tag — who it is for (Manual Testing, Technical Testing or both). */
+.msb-kind { flex: none; font-size: 0.72rem; font-weight: 600; padding: 0.05rem 0.5rem; border-radius: 999px; white-space: nowrap; border: 1px solid transparent; }
+.msb-kind-manual { background: #eef6ff; color: #1d4ed8; border-color: #bfdbfe; }
+.msb-kind-technical { background: #f3f0ff; color: #5b21b6; border-color: #ddd6fe; }
+.msb-kind-both { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }

@@ -45,6 +45,24 @@
         @* With a project, the ONE next step comes from the testing status (TechnicalDashboard, TechnicalTestingDashboard.Next). *@
         @if (facts.ProjectKey is { } dashboardProject) { <BirkNext.Web.Components.TechnicalDashboard ProjectKey="@dashboardProject" /> }
 
+        @*
+            2026-12-04 (Technical Testing audit): the tools technical testing is done with, visible on the overview. Before, API Quality Review and the
+            others were small links inside the collapsed «Spesialistområder» panel. One card per tool: what it is for, and one button.
+        *@
+        <section class="tt-tools" aria-labelledby="tt-tools-title" data-testid="tt-tools">
+            <h2 id="tt-tools-title" class="mt-h">Verktøy</h2>
+            <div class="tt-tool-grid">
+                @foreach (var tool in T.Tools)
+                {
+                    <article class="tt-tool @(tool.Primary ? "tt-tool-primary" : null)" data-testid="tt-tool" data-tool="@tool.Key">
+                        <h3 class="tt-tool-title">@tool.Title</h3>
+                        <p class="tt-tool-text">@tool.Text</p>
+                        <a class="btn @(tool.Primary ? "btn-primary" : "btn-outline-secondary") btn-sm" href="@tool.Href" data-testid="tt-tool-open">@tool.Action</a>
+                    </article>
+                }
+            </div>
+        </section>
+
         @if (facts.ProjectKey is not null)
         {
             var inScope = T.InScope(facts);
@@ -64,8 +82,8 @@
                 <p class="mt-muted" data-testid="tt-other-areas">Ikke støttet av prosjektets kildegrunnlag: @string.Join(", ", other.Select(a => $"{T.Title(a.Area)} ({T.EvidenceLabel(T.Evidence(a)).ToLowerInvariant()})")).
                     <a href="@T.AssessRoute">Se hvorfor</a>.</p>
             }
+                <p class="mt-muted mt-boundary" data-testid="tt-boundary">Kildegrunnlag og konfigurasjon kommer fra den analyserte kilden og spesialistmodulenes innstillinger. Et kjøringsresultat er bare det en kontroll faktisk registrerte mot et testmiljø; statisk analyse vises aldri som bestått.</p>
             </details>
-            <p class="mt-muted mt-boundary">Kildegrunnlag og konfigurasjon kommer fra den analyserte kilden og spesialistmodulenes innstillinger. Et kjøringsresultat er bare det en kontroll faktisk registrerte mot et testmiljø; statisk analyse vises aldri som bestått.</p>
         }
     }
 </div>

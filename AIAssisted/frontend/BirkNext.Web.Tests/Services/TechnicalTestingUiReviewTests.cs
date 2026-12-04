@@ -50,13 +50,18 @@ public sealed class TechnicalTestingUiReviewTests
         var definition = WorkspaceViews.Of(view);
         definition.Focused.Should().BeTrue("only the workspace's own pages are listed");
         // 2026-12-01: Technical Testing has a third group, Prosjektutvidelser, between them (rows only when an extension applies to the project).
-        var groups = definition.Groups!.Where(g => g.Id != "tt-extensions").ToList();
+        // 2026-12-04 (Technical Testing audit): and a fourth, «Verktøy», with API Quality Review first, so the tools are visible.
+        var groups = definition.Groups!.Where(g => g.Id is not "tt-extensions" and not "tt-tools").ToList();
         groups.Should().HaveCount(2);
         groups[0].Routes.Should().Equal(primary);
-        groups[0].Links!.Select(l => l.Route).Should().Equal(primary, "every primary page has its own row");
+        // Technical Testing → Testplaner (2026-12-04) is a row of the workflow group; its page belongs to the home route.
+        string[] rows = view == WorkspaceView.TechnicalTester ? [.. primary, "technical-testing/plans"] : primary;
+        groups[0].Links!.Select(l => l.Route).Should().Equal(rows, "every primary page has its own row");
         groups[1].Routes.Should().Equal(NavigationCatalog.AllModulesRoute, "admin/system-settings");
         definition.Groups!.Last().Should().BeSameAs(groups[1], "Felles stays last");
-        definition.Modules.Should().NotContain(["ui-test-automation", "api-quality-review"], "specialist modules are reached through All Modules");
+        definition.Modules.Should().NotContain("ui-test-automation", "UI test automation is reached through All Modules");
+        if (view == WorkspaceView.TechnicalTester) definition.Modules.Should().Contain("api-quality-review", "the tools are visible in Technical Testing");
+        else definition.Modules.Should().NotContain("api-quality-review", "a technical tool");
         if (view == WorkspaceView.ManualTesting) definition.Modules.Should().NotContain(ProjectExtensionState.Routes, "M01 is technical only");
     }
 

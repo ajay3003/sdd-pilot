@@ -141,7 +141,8 @@
             else
             {
                 <BirkNext.Web.Components.RuntimeAuthenticationSelector OperationKey="@BirkNext.RuntimeAuthentication.RuntimeAuthenticationCatalog.ApiAuthenticatedChecks"
-                    Profile="@_context?.ActiveProfileOrNull" ResolutionChanged="r => _authentication = r" />
+                    Profile="@_context?.ActiveProfileOrNull" ResolutionChanged="r => _authentication = r"
+                    StateKey="@($"{_capabilities?.AuthenticatedApi}|{_capabilities?.ContextStatus}")" />
                 @if (ApiReviewPresentation.AuthenticationModeNote(_authentication, _targets.Where(t => _selected.Contains(t.TargetId)).ToList(), _capabilities) is { } modeNote)
                 {
                     <p class="aqr-help" role="note" data-testid="aqr-auth-mode-note">@modeNote</p>

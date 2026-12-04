@@ -195,4 +195,53 @@ public sealed class RuntimeAuthenticationFrontendTests : BunitContext
         runtime.Modes.Should().NotContain(BrowserRuntimeExecutionModeDto.UnattendedLoginPage);
         accessibility.Modes.Should().NotContain(AccessibilityExecutionModeDto.UnattendedLoginPage);
     }
+
+    /// <summary>Resolves with the shared policy and facts that a test changes between renders.</summary>
+    private sealed class ChangingApi : IRuntimeAuthenticationApiService
+    {
+        public RuntimeAuthenticationFacts Facts { get; set; } = new();
+        public Task<IReadOnlyList<RuntimeAuthenticationResolution>?> ResolveAsync(IReadOnlyList<RuntimeAuthenticationRequest> requests, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<RuntimeAuthenticationResolution>?>(requests
+                .Select(r => RuntimeAuthenticationPolicy.Resolve(RuntimeAuthenticationCatalog.Find(r.OperationKey)!, r.Mode, r.EnvironmentId, Facts)).ToList());
+    }
+
+    /// <summary>
+    /// 2026-12-04 (AQR «Blocked» with a verified session): AQR opened before the proxy saw the sign-in, so Auto resolved to None; the session was
+    /// verified later, but the selector kept None and the run was blocked. A new session state now resolves Auto again.
+    /// </summary>
+    [Fact]
+    public void Auto_resolves_again_when_the_session_is_verified_after_the_page_opened()
+    {
+        var api = new ChangingApi { Facts = new RuntimeAuthenticationFacts { SignInRequired = false, Attended = RuntimeAuthenticationState.Configured, AttendedReason = "No credential observed yet." } };
+        Services.AddSingleton<IRuntimeAuthenticationApiService>(api);
+        Services.AddSingleton<RuntimeAuthenticationChoices>();
+        RuntimeAuthenticationResolution? seen = null;
+        var cut = Render<RuntimeAuthenticationSelector>(p => p.Add(x => x.OperationKey, RuntimeAuthenticationCatalog.ApiAuthenticatedChecks).Add(x => x.Profile, Profile("dev"))
+            .Add(x => x.ResolutionChanged, r => seen = r).Add(x => x.StateKey, "False|None"));
+        cut.WaitForAssertion(() => seen!.Effective.Should().Be(RuntimeAuthenticationMode.None));
+
+        api.Facts = api.Facts with { Attended = RuntimeAuthenticationState.Authenticated, AttendedReason = "A credential was observed." };
+        cut.Render(p => p.Add(x => x.StateKey, "True|Available"));
+
+        cut.WaitForAssertion(() => seen!.Effective.Should().Be(RuntimeAuthenticationMode.Attended, "Auto uses the verified session"));
+        cut.Find("[data-testid=rta-effective]").GetAttribute("data-effective").Should().Be("Attended");
+    }
+
+    [Fact]
+    public void An_explicit_choice_is_kept_when_the_session_state_changes()
+    {
+        var api = new ChangingApi { Facts = new RuntimeAuthenticationFacts { SignInRequired = false, Attended = RuntimeAuthenticationState.Configured, AttendedReason = "x" } };
+        Services.AddSingleton<IRuntimeAuthenticationApiService>(api);
+        Services.AddSingleton<RuntimeAuthenticationChoices>();
+        RuntimeAuthenticationResolution? seen = null;
+        var cut = Render<RuntimeAuthenticationSelector>(p => p.Add(x => x.OperationKey, RuntimeAuthenticationCatalog.ApiAuthenticatedChecks).Add(x => x.Profile, Profile("dev"))
+            .Add(x => x.ResolutionChanged, r => seen = r).Add(x => x.StateKey, "a"));
+        cut.WaitForAssertion(() => seen.Should().NotBeNull());
+        cut.Find("[data-testid=rta-mode-none]").Change(true);
+        cut.WaitForAssertion(() => seen!.Requested.Should().Be(RuntimeAuthenticationMode.None));
+
+        api.Facts = api.Facts with { Attended = RuntimeAuthenticationState.Authenticated };
+        cut.Render(p => p.Add(x => x.StateKey, "b"));
+        cut.WaitForAssertion(() => (seen!.Requested, seen.Effective).Should().Be((RuntimeAuthenticationMode.None, RuntimeAuthenticationMode.None), "a tester's choice is never overridden"));
+    }
 }
