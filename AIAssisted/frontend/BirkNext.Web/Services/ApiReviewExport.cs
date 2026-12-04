@@ -12,7 +12,7 @@ namespace BirkNext.Web.Services;
 public static class ApiReviewExport
 {
     public static string Build(ApiReviewReport report, string? projectName, Func<string[], IEnumerable<string[]>, string> table, Func<string, string> badge, Func<string?, string> esc,
-        Func<string, string?, string?, string, string> buildHtml, ApiFuzzingReport? fuzzing = null, string? seenInRealUseSection = null)
+        Func<string, string?, string?, string, string> buildHtml, ApiFuzzingReport? fuzzing = null)
     {
         var sb = new StringBuilder();
         var env = report.Environment;
@@ -188,8 +188,6 @@ public static class ApiReviewExport
             foreach (var l in report.Limitations) sb.Append($"<li>{esc(l)}</li>");
             sb.Append("</ul></section>\n");
         }
-        // Verdicts on calls the app made while a tester used it (Local HTTPS proxy), apart from the checks the review ran itself.
-        if (seenInRealUseSection is not null) sb.Append(seenInRealUseSection);
         return buildHtml("API Quality Review Report", projectName, $"Target: {env.Name} ({env.EnvironmentType})  Generated: {report.GeneratedAt:yyyy-MM-dd HH:mm} UTC", sb.ToString());
     }
 

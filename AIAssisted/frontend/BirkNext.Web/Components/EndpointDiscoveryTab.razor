@@ -5,7 +5,6 @@
 @using Microsoft.JSInterop
 @inject IEndpointDiscoveryService Discovery
 @inject IJSRuntime JS
-@inject IServiceProvider Services
 
 <section class="ed" data-testid="endpoint-discovery" aria-label="Endpoint discovery">
     <p class="ed-provider-note" role="note" data-testid="discovery-topology-provider">Runtime observations from this browser. They are one discovery source for
@@ -33,17 +32,6 @@
     {
         <p role="status">Authenticated traffic not currently available for review execution. Public/background discovery can continue.</p>
     }
-    <div class="ed-values" data-testid="discovery-values">
-        <label class="ed-switch">
-            <input type="checkbox" role="switch" checked="@_showValues" disabled="@_valuesBusy" @onchange="e => SetShowValuesAsync(e.Value is true)" data-testid="discovery-values-switch" />
-            <span class="ed-switch-track" aria-hidden="true"></span>
-            <span><strong>Show real values</strong> in captured calls</span>
-        </label>
-        <p class="ed-note">@(_showValues
-            ? "On: calls captured from now on keep their real values (search text, returned data) so you can check them. Kept in memory only and wiped when the proxy stops or you turn this off."
-            : "Off: captured calls show their structure only (field names and types). Turn on to see real values.") Passwords, tokens and cookies are always hidden.</p>
-        @if (_valuesMessage is not null) { <p class="ed-note" role="status">@_valuesMessage</p> }
-    </div>
     @if ((!Live.ObservationActive || !ProxyStatus.AuthenticatedCredentialAvailable) && OnOpenAuthentication.HasDelegate)
     {
         <button type="button" class="ed-link" data-testid="discovery-open-authentication" @onclick="() => OnOpenAuthentication.InvokeAsync()">Review Authentication</button>
@@ -345,54 +333,8 @@
     private IReadOnlyList<ObservedNetworkEndpoint> AllEndpoints =>
         Snapshot.Pages.SelectMany(p => p.Endpoints).Concat(Snapshot.Shared).ToList();
 
-    // ── "Show real values": remembered per environment in this browser, pushed to each new proxy session ─────────
-    private bool _showValues;
-    private bool _valuesBusy;
-    private string? _valuesMessage;
-    private string? _valuesProfile;
-    private string? _valuesPushedTo;
-    private string ValuesKey => $"birknext.callInspector.showValues.{Profile?.Id}";
-
-    private async Task SyncShowValuesAsync()
-    {
-        if (Profile is null) return;
-        if (_valuesProfile != Profile.Id)
-        {
-            _valuesProfile = Profile.Id;
-            _valuesPushedTo = null;
-            try { _showValues = await JS.InvokeAsync<string?>("localStorage.getItem", ValuesKey) == "true"; }
-            catch (Exception e) when (e is JSException or InvalidOperationException) { _showValues = false; }
-        }
-        // A new proxy session starts with values off; carry the tester's choice over once per session.
-        if (ProxyStatus.SessionId is { Length: > 0 } session && session != _valuesPushedTo && ProxyStatus.ProfileId == Profile.Id)
-        {
-            _valuesPushedTo = session;
-            if (_showValues) await PushShowValuesAsync(true);
-        }
-    }
-
-    private async Task SetShowValuesAsync(bool on)
-    {
-        _showValues = on;
-        _valuesMessage = null;
-        try { await JS.InvokeVoidAsync("localStorage.setItem", ValuesKey, on ? "true" : "false"); }
-        catch (Exception e) when (e is JSException or InvalidOperationException) { }
-        await PushShowValuesAsync(on);
-    }
-
-    private async Task PushShowValuesAsync(bool on)
-    {
-        if (Profile is null || ProxyStatus.SessionId is not { Length: > 0 } session || ProxyStatus.ContextFingerprint is not { Length: > 0 } fingerprint) return;
-        if (Services.GetService<ILocalHttpsProxyApiService>() is not { } api) return;
-        _valuesBusy = true;
-        try { _valuesMessage = (await api.SetObservedCallValuesAsync(new ObservedCallValuesRequest(session, Profile.Id, fingerprint, on))).Message; }
-        catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException or TaskCanceledException) { _valuesMessage = "The proxy could not be reached; the switch applies when it runs."; }
-        finally { _valuesBusy = false; }
-    }
-
     protected override async Task OnParametersSetAsync()
     {
-        await SyncShowValuesAsync();
         if (Profile is not null) Discovery.ConfigureTarget(Profile);
         // Fold the live runtime's observed endpoints into the persisted per-page snapshot as traffic arrives, without leaving the tab.
         if (Profile is not null && ProxyStatus.ObservedNetworkEndpoints.Count > 0)
@@ -476,13 +418,6 @@
                                             <div><dt>API Quality Review</dt><dd><a class="ed-analyze-link" data-testid="discovery-analyze-api" href="@AnalyzeHref(e)">Analyze in API Review →</a></dd></div>
                                         }
                                     </dl>
-                                    @if (NetworkEvidencePolicy.IsApiCandidate(e) && e.Category != ObservedTrafficCategory.WebSocket)
-                                    {
-                                        <CallInspector Endpoint="e" SessionId="@ProxyStatus.SessionId" ProfileId="@Profile?.Id" ContextFingerprint="@ProxyStatus.ContextFingerprint"
-                                                       ValuesOn="_showValues" AqrHref="@AnalyzeHref(e)"
-                                                       SingleRequestThresholdMs="@(Profile?.Performance.MaxSingleRequestLatencyMs ?? 1500)"
-                                                       AverageThresholdMs="@(Profile?.Performance.MaxAverageApiLatencyMs ?? 500)" />
-                                    }
                                 </td></tr>
                             }
                         }

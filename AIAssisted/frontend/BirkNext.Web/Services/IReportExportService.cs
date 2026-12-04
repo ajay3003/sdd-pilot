@@ -9,11 +9,6 @@ public interface IReportExportService
     string ExportApiReview(BirkNext.ApiReview.ApiReviewReport report, string? projectName);
     /// <summary>API Quality Review export including the latest safe-fuzzing run of the same Target Environment.</summary>
     string ExportApiReview(BirkNext.ApiReview.ApiReviewReport report, string? projectName, BirkNext.ApiReview.ApiFuzzingReport? fuzzing) => ExportApiReview(report, projectName);
-    /// <summary>API Quality Review export with the "Seen in real use" verdicts on calls captured while a tester used the app.</summary>
-    string ExportApiReview(BirkNext.ApiReview.ApiReviewReport report, string? projectName, BirkNext.ApiReview.ApiFuzzingReport? fuzzing, SeenInRealUse.Report? seen) =>
-        ExportApiReview(report, projectName, fuzzing);
-    /// <summary>"Seen in real use" on its own, without a review run.</summary>
-    string ExportSeenInRealUse(SeenInRealUse.Report report, string? projectName) => throw new NotSupportedException();
     string ExportApiFuzzing(BirkNext.ApiReview.ApiFuzzingReport run, string? projectName) => throw new NotSupportedException();
     string ExportApiAuthorization(BirkNext.RuntimeSecurity.AuthorizationRunReport run, string? projectName) => throw new NotSupportedException();
     string ExportIntegrationReview(BirkNext.Integrations.IntegrationReviewResult result, string? projectName);
