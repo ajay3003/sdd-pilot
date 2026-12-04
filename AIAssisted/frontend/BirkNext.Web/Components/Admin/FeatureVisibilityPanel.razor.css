@@ -87,3 +87,21 @@
 .fvp-maintenance-confirm input { font-family: var(--font-mono, monospace); padding: 0.25rem 0.5rem; border: 1px solid var(--clr-border, #d0d7de); border-radius: 6px; }
 .fvp-maintenance-warning { border: 1px solid var(--clr-danger-border, #ff8182); border-left: 4px solid var(--clr-danger, #cf222e); border-radius: 6px; background: var(--clr-danger-bg-light, #ffebe9); padding: 0.55rem 0.8rem; font-size: 0.85rem; }
 .fvp-maintenance-warning ul { margin: 0.35rem 0 0; padding-left: 1.1rem; display: grid; gap: 0.2rem; }
+.fvp-maintenance-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
+
+/* 2026-12-04 (round 2): titled sections with a tinted head, rows on a soft background, names in regular weight, switches only. */
+.fvp-grid .fvp-group { overflow: hidden; border-color: var(--clr-border-muted, #e1e6eb); box-shadow: 0 1px 2px rgba(31, 35, 40, 0.05); background: var(--clr-surface-subtle, #f6f8fa); }
+.fvp-grid .fvp-group-head { background: var(--clr-primary-subtle, #ddf4ff); border-bottom: 1px solid var(--clr-border-muted, #d8e6f3); padding: 0.6rem 0.85rem; }
+.fvp-grid .fvp-group-head .fvp-gl { font-size: 0.8rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--clr-primary-strong, #0550ae); }
+.fvp-grid .fvp-group-head .fvp-gc { text-transform: none; letter-spacing: 0; font-size: 0.78rem; color: var(--clr-text-muted, #57606a); }
+.fvp-grid .fvp-rows { border-top: 0; padding: 0.4rem; display: grid; gap: 0.3rem; }
+.fvp-grid .fvp-row { border: 0; border-radius: 8px; background: var(--clr-surface-white, #fff); padding: 0.45rem 0.7rem; }
+.fvp-grid .fvp-row:hover { background: var(--clr-surface-hover, #f3f8ff); }
+.fvp-grid .fvp-name { font-weight: 400; font-size: 0.9rem; }
+.fvp-grid .fvp-row.is-hidden .fvp-name { color: var(--clr-text-subtle, #6e7781); }
+.fvp-switch.is-locked { cursor: not-allowed; }
+.fvp-switch.is-locked input { cursor: not-allowed; }
+.fvp-switch.is-locked .fvp-track { opacity: 0.45; }
+.fvp-maintenance .fvp-switch input:checked + .fvp-track { background: var(--clr-danger, #cf222e); }
+.fvp-maintenance-head .fvp-gl { font-size: 0.8rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; }
+.fvp-maintenance-head .fvp-gc { text-transform: none; letter-spacing: 0; font-weight: 400; margin-left: 0.35rem; }

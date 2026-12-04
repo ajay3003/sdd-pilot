@@ -1,8 +1,9 @@
 @using BirkNext.Web.Services
 
-@* System Settings → Feature Visibility (redesign 2026-12-04, in the Manual Testing settings' style): one summary line, search and Shown/Hidden,
-   the sidebar sections side by side with «N of M shown» and «All on / All off», one line per entry with its rule in the tooltip. Maintenance
-   (System Settings → Maintenance) has its own card: off by default, switched on only with the word MAINTENANCE, and it switches itself off.
+@* System Settings → Feature Visibility (redesign 2026-12-04, in the Manual Testing settings' style): one summary line and a search box, the
+   sidebar sections side by side as titled cards with «N of M on» and «All on / All off», one line per entry with only its switch (locked when no
+   switch controls it) and its rule in the tooltip. Maintenance (System Settings → Maintenance) has its own card below the sections: off by default,
+   switched on only with the word MAINTENANCE, and it switches itself off.
    Navigation problems are listed only when there are some. Visibility is presentation only: a hidden page still opens by its address (Maintenance
    is the exception — the backend refuses resets while it is off). The entries come from the sidebar's own rules (FeatureVisibilityInventory). *@
 <section class="fvp" aria-labelledby="fvp-title" data-testid="fv-panel">
@@ -11,8 +12,6 @@
         <p class="fvp-sub" data-testid="fv-summary">@_inv.ShownEntries of @_inv.Entries.Count sidebar entries shown · @_inv.HiddenEntries hidden.
             Hiding an entry only removes it from the sidebar. <a class="fvp-help" href="user-guide#feature-visibility" data-testid="fv-help">How it works</a></p>
     </header>
-
-    @MaintenanceCard()
 
     @if (_inv.Issues.Count > 0)
     {
@@ -28,13 +27,6 @@
             <input type="search" placeholder="Search by name, group or address…" data-testid="fv-search"
                    value="@_query" @oninput="e => _query = e.Value?.ToString() ?? string.Empty" />
         </label>
-        <div class="fvp-filters" role="group" aria-label="Show">
-            @foreach (var (id, label) in Filters)
-            {
-                <button type="button" class="fvp-filter @(id == _filter ? "is-active" : "")" aria-pressed="@(id == _filter ? "true" : "false")"
-                        data-testid="fv-filter-@id" @onclick="() => _filter = id">@label <span class="fvp-count">@FilterCount(id)</span></button>
-            }
-        </div>
     </div>
 
     @{ var anyShown = false; }
@@ -48,7 +40,7 @@
         var switches = all.Select(PrimarySwitch).OfType<FeatureSwitch>().Where(s => !s.Platform).DistinctBy(s => s.Key).ToList();
         <div class="fvp-group" data-testid="fv-group-@group.Key">
             <div class="fvp-group-head">
-                <h3 class="fvp-gl">@all[0].SectionLabel <span class="fvp-gc" data-testid="fv-group-count">@all.Count(r => r.Shown) of @all.Count shown</span></h3>
+                <h3 class="fvp-gl">@all[0].SectionLabel <span class="fvp-gc" data-testid="fv-group-count">@all.Count(r => r.Shown) of @all.Count on</span></h3>
                 @if (IsEditMode && switches.Count > 0)
                 {
                     <span class="fvp-group-tools">
@@ -73,16 +65,19 @@
 
     @if (!anyShown)
     {
-        <p class="fvp-empty" data-testid="fv-empty">No feature matches “@_query”@(_filter != "all" ? " with this filter" : "").</p>
+        <p class="fvp-empty" data-testid="fv-empty">No feature matches “@_query”.</p>
     }
 
+    @* 2026-12-04: Maintenance below the sidebar sections (above the search box it was taken for part of the search). *@
+    @MaintenanceCard()
+
     <p class="fvp-note">
-        @if (IsEditMode) { <span>Switch entries on or off, then <strong>Save Settings</strong>. The sidebar changes as soon as the settings are saved.</span> }
+        @if (IsEditMode) { <span>Switch entries on or off, then <strong>Save Settings</strong>. The sidebar changes as soon as the settings are saved. A greyed switch is always on.</span> }
         else
         {
             <span>Stored for this installation; every change is recorded with who made it.</span>
             @if (EditDeniedReason is { Length: > 0 } denied) { <span class="fvp-denied" role="note" data-testid="fv-edit-denied"> Editing is not available: @denied</span> }
-            else { <span> Use <strong>Edit Settings</strong> to change them.</span> }
+            else { <span> Flip a switch (or use <strong>Edit Settings</strong>) to change them; nothing changes until you save. A greyed switch is always on.</span> }
         }
     </p>
 </section>
@@ -104,10 +99,35 @@
 
     public const string MaintenanceWord = "MAINTENANCE";
 
-    private FeatureInventory _inv = new([], [], [], []);
-    private string _query = "", _filter = "all";
+    /// <summary>«Switch Maintenance on …» outside edit mode: the page enters edit mode first (2026-12-04).</summary>
+    [Parameter] public EventCallback OnRequestEdit { get; set; }
+    private ElementReference _wordInput;
 
-    private static readonly (string Id, string Label)[] Filters = [("all", "All"), ("shown", "Shown"), ("hidden", "Hidden")];
+    /// <summary>
+    /// 2026-12-04: the switches are always shown; flipping one outside edit mode starts editing first (nothing is saved until Save Settings).
+    /// Switching Maintenance on puts the cursor in the word field.
+    /// </summary>
+    private async Task FlipAsync(string key, bool on)
+    {
+        if (!IsEditMode) await OnRequestEdit.InvokeAsync();
+        await OnToggle.InvokeAsync((key, on));
+        if (on && key == FeatureVisibilityTaxonomy.MaintenanceKey) _focusWord = true;
+    }
+
+    private bool CanEdit => EditDeniedReason is null;
+
+    private bool _focusWord;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_focusWord) return;
+        _focusWord = false;
+        try { await _wordInput.FocusAsync(); }
+        catch (Exception e) when (e is JSException or InvalidOperationException or TaskCanceledException) { }
+    }
+
+    private FeatureInventory _inv = new([], [], [], []);
+    private string _query = "";
 
     protected override void OnParametersSet() => _inv = FeatureVisibilityInventory.Build(Settings, IsEditMode ? EditValues : null);
 
@@ -120,18 +140,9 @@
 
     private FeatureSwitch? PrimarySwitch(SidebarEntry e) => e.PrimaryKey is null ? null : _inv.Switch(e.PrimaryKey);
 
-    private bool Matches(SidebarEntry e) =>
-        (_filter switch { "shown" => e.Shown, "hidden" => !e.Shown, _ => true })
-        && Search([e.Label, e.Item.Hint, e.SectionLabel, e.Route, e.PrimaryKey, .. e.Item.Aliases ?? []]);
+    private bool Matches(SidebarEntry e) => Search([e.Label, e.Item.Hint, e.SectionLabel, e.Route, e.PrimaryKey, .. e.Item.Aliases ?? []]);
 
-    private bool Matches(FeatureSwitch s) => (_filter == "all" || (_filter == "hidden") == !s.On) && Search(s.Label, s.Key, s.Declaration?.Note);
-
-    private int FilterCount(string id) => id switch
-    {
-        "shown" => _inv.ShownEntries,
-        "hidden" => _inv.HiddenEntries,
-        _ => _inv.Entries.Count,
-    };
+    private bool Matches(FeatureSwitch s) => Search(s.Label, s.Key, s.Declaration?.Note);
 
     private async Task SetAll(IEnumerable<FeatureSwitch> switches, bool on)
     {
@@ -160,11 +171,14 @@
         return string.Join("\n", parts.OfType<string>().Where(p => p.Length > 0));
     }
 
-    private RenderFragment Toggle(FeatureSwitch s, string name) => __builder =>
+    /// <summary>A switch, always shown (2026-12-04: no Shown/Hidden/Always words). Locked (greyed, on) when no switch controls the entry.</summary>
+    private RenderFragment Toggle(string key, string name, bool on, string? lockedWhy = null) => __builder =>
     {
-        <label class="fvp-switch" title="@($"Show {name}")">
-            <input type="checkbox" role="switch" checked="@s.On" aria-label="Show @name" data-testid="fv-toggle-@s.Key"
-                   @onchange="e => OnToggle.InvokeAsync((s.Key, e.Value is true))" />
+        var locked = lockedWhy is not null;
+        var disabled = locked || !CanEdit;
+        <label class="fvp-switch @(disabled ? "is-locked" : "")" title="@(lockedWhy ?? EditDeniedReason ?? $"Show {name} in the sidebar")">
+            <input type="checkbox" role="switch" checked="@on" disabled="@disabled" aria-label="Show @name" data-testid="fv-toggle-@key"
+                   @onchange="e => FlipAsync(key, e.Value is true)" />
             <span class="fvp-track" aria-hidden="true"></span>
         </label>
     };
@@ -172,17 +186,17 @@
     private RenderFragment EntryRow(SidebarEntry e) => __builder =>
     {
         var sw = PrimarySwitch(e);
-        var unavailable = e.Availability?.IsUnavailable == true;
+        var ownSwitchOn = sw is { Platform: false } && sw.On;
         <li class="fvp-row @(e.Shown ? "" : "is-hidden")" title="@Tooltip(e)" data-testid="fv-entry" data-route="@e.Route" data-state="@(e.Shown ? "shown" : "hidden")">
             <div class="fvp-main">
                 <span class="fvp-name">@e.Label</span>
-                @if (!e.Shown) { <span class="fvp-reason" data-testid="fv-reason">@e.HiddenReason</span> }
+                @* Only when its own switch cannot explain it (hidden by another switch, or unavailable). *@
+                @if (!e.Shown && (sw is null || sw.Platform || ownSwitchOn)) { <span class="fvp-reason" data-testid="fv-reason">@e.HiddenReason</span> }
+                @if (e.Availability?.IsUnavailable == true) { <span class="fvp-reason" data-testid="fv-unavailable">@e.Availability.Summary</span> }
             </div>
             <div class="fvp-side">
-                @if (unavailable) { <span class="fvp-state fvp-state-warn" title="@e.Availability!.Summary">▲ Unavailable</span> }
-                @if (sw is { Lifecycle: FeatureLifecycle.Optional or FeatureLifecycle.Legacy }) { <span class="fvp-state fvp-state-muted">@FeatureVisibilityTaxonomy.LifecycleLabel(sw.Lifecycle)</span> }
-                @if (IsEditMode && sw is { Platform: false }) { @Toggle(sw, e.Label) }
-                else { <span class="fvp-state @(e.Shown ? "fvp-state-ok" : "fvp-state-off")">@(e.Shown ? (e.AlwaysShown ? "● Always" : "● Shown") : "○ Hidden")</span> }
+                @if (sw is { Platform: false }) { @Toggle(sw.Key, e.Label, sw.On) }
+                else { @Toggle("always-" + e.Route, e.Label, e.Shown, e.AlwaysShown ? "Always shown: no switch controls this entry." : Rule(e)) }
             </div>
         </li>
     };
@@ -191,10 +205,7 @@
     {
         <li class="fvp-row" title="@($"Key: FeatureVisibility:{s.Key} = {(s.On ? "on" : "off")}{(s.Declaration is { } d ? "\n" + d.Note : "")}")" data-testid="fv-switch" data-key="@s.Key">
             <div class="fvp-main"><span class="fvp-name">@s.Label</span></div>
-            <div class="fvp-side">
-                @if (IsEditMode) { @Toggle(s, s.Label) }
-                else { <span class="fvp-state @(s.On ? "fvp-state-ok" : "fvp-state-off")">@(s.On ? "● On" : "○ Off")</span> }
-            </div>
+            <div class="fvp-side">@Toggle(s.Key, s.Label, s.On)</div>
         </li>
     };
 
@@ -211,18 +222,17 @@
         <div class="fvp-maintenance @(sw.On ? "is-on" : "is-off")" data-testid="fv-maintenance" data-state="@(sw.On ? "on" : "off")">
             <div class="fvp-maintenance-head">
                 <div>
-                    <h3 class="fvp-gl">🔒 Maintenance (System Settings)</h3>
+                    <h3 class="fvp-gl">Maintenance <span class="fvp-gc">System Settings → Maintenance</span></h3>
                     <p class="fvp-desc">Resets local data: test plans (if ticked), Test Data, project and review data. Off by default, so nobody resets data by accident.
                         Switching it on needs the word @MaintenanceWord; it switches itself off again after a reset or when its time runs out.</p>
                 </div>
-                <div class="fvp-side">
-                    @if (IsEditMode) { @Toggle(sw, "Maintenance") }
-                    else
+                <div class="fvp-side fvp-maintenance-actions">
+                    @if (sw.On && MaintenanceOpenUntil is { } until && !turningOn)
                     {
-                        <span class="fvp-state @(sw.On ? "fvp-state-warn" : "fvp-state-off")" data-testid="fv-maintenance-state">
-                            @(sw.On ? (MaintenanceOpenUntil is { } until ? $"● On until {until.ToLocalTime():HH:mm}" : "● On") : "○ Off")
-                        </span>
+                        <span class="fvp-state fvp-state-warn" data-testid="fv-maintenance-state">until @until.ToLocalTime().ToString("HH:mm")</span>
                     }
+                    @* 2026-12-04: the switch, below the sidebar sections (not above the search box). Flipping it on outside edit mode starts editing. *@
+                    @Toggle(FeatureVisibilityTaxonomy.MaintenanceKey, "Maintenance", sw.On)
                 </div>
             </div>
             @if (!IsEditMode && MaintenanceReason is { Length: > 0 } reason) { <p class="fvp-desc msb-small" data-testid="fv-maintenance-reason">@reason</p> }
@@ -240,7 +250,7 @@
                 </div>
                 <label class="fvp-maintenance-confirm" data-testid="fv-maintenance-confirm">
                     <span>Type <strong>@MaintenanceWord</strong> to switch Maintenance on, then Save Settings:</span>
-                    <input type="text" autocomplete="off" placeholder="@MaintenanceWord" value="@MaintenanceConfirmation" data-testid="fv-maintenance-word"
+                    <input type="text" autocomplete="off" placeholder="@MaintenanceWord" value="@MaintenanceConfirmation" data-testid="fv-maintenance-word" id="fv-maintenance-word" @ref="_wordInput"
                            @oninput="e => MaintenanceConfirmationChanged.InvokeAsync(e.Value?.ToString() ?? string.Empty)" />
                 </label>
             }

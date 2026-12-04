@@ -109,9 +109,10 @@ else if (_settings is not null)
                     <div class="ss-nav-group-label">@group.Label</div>
                     @foreach (var item in group.Items)
                     {
-                        if ((!item.DeveloperOnly || IsDeveloperDiagnosticsVisible) && (item.Id != "maintenance" || MaintenanceOn))
+                        if (!item.DeveloperOnly || IsDeveloperDiagnosticsVisible)
                         {
-                            @NavItem(item.Id, item.Label, item.Id == "config-health" ? _configHealthIssueCount : item.Id == "doc-health" ? _docHealthIssueCount : 0)
+                            @* 2026-12-04: Maintenance stays in the menu, locked while off (its page says how to switch it on). *@
+                            @NavItem(item.Id, item.Id == "maintenance" && !MaintenanceOn ? "Maintenance 🔒" : item.Label, item.Id == "config-health" ? _configHealthIssueCount : item.Id == "doc-health" ? _docHealthIssueCount : 0)
                         }
                     }
                 </div>
@@ -286,7 +287,7 @@ else if (_settings is not null)
                                                                               EditDeniedReason="@(_configAccess?.Allowed == false ? _configAccess.Reason : null)"
                                                                               EditValues="_editFv" OnToggle="t => ToggleFeature(t.Key, t.On)"
                                                                               MaintenanceOpenUntil="_settings?.FeatureVisibility.MaintenanceOpenUntil" MaintenanceReason="@_settings?.FeatureVisibility.MaintenanceReason"
-                                                                              @bind-MaintenanceConfirmation="_maintenanceWord" />
+                                                                              @bind-MaintenanceConfirmation="_maintenanceWord" OnRequestEdit="EnterEditMode" />
                         <div class="fv-admin" data-testid="fv-admin">
                             <FeatureRow Label="Show Diagnostic Information"
                                         Enabled="@(_isEditMode ? _editShowDiagnostics : _editableSettings.Admin.ShowDiagnostics)"
@@ -1203,8 +1204,8 @@ else if (_settings is not null)
                 <section class="settings-card settings-card-full-width" data-testid="maintenance-off">
                     <div class="settings-card-title">🔒 Maintenance is off</div>
                     <p class="settings-card-note">@(_settings?.FeatureVisibility.MaintenanceReason ?? "Maintenance is turned off in Feature Visibility.")</p>
-                    <p class="settings-card-note">Maintenance resets local data. Switch it on in <button type="button" class="msb-link" @onclick='() => SetSection("feature-visibility")' data-testid="maintenance-off-link">Feature Visibility</button>
-                        (Edit Settings → the Maintenance card → type MAINTENANCE → Save Settings). It switches itself off again after a reset or when its time runs out.</p>
+                    <p class="settings-card-note">Maintenance resets local data. Switch it on in <button type="button" class="msb-link" @onclick='() => SetSection("feature-visibility")' data-testid="maintenance-off-link">Feature Visibility</button>:
+                        the Maintenance card below the sections → its switch → type MAINTENANCE → Save Settings. It switches itself off again after a reset or when its time runs out.</p>
                 </section>
             }
             @if (_activeSection == "maintenance" && MaintenanceOn)
