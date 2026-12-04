@@ -1,0 +1,664 @@
+@using BirkNext.TestPlanning
+@using BirkNext.Web.Services
+@inject IServiceProvider Services
+
+@* System Settings → Manual Testing → Scenario classification (2026-12-04). Per project: which suggestions are for manual testing and which are
+   technical. A hero card (the switch and the before/after figures), what needs attention (new or deleted modules, rules matching nothing), the
+   modules with their specifications (one click per document), the rules (default rules seeded for the application, a person's own), a title tester,
+   and the advanced settings folded away. Nothing applies until «Save»; «Restore default rules» goes back to the seed. Chrome in English. *@
+<section class="gsx is-wide scc" aria-labelledby="scc-title" data-testid="scc">
+    <header class="scc-hero" data-state="@(_draft?.Enabled == false ? "off" : "on")">
+        <div class="scc-hero-text">
+            <h2 id="scc-title" class="scc-title">Scenario classification</h2>
+            <p class="scc-sub">Decides which suggestions are for <strong>manual testing</strong> and which are <strong>technical</strong> — in Finn og forstå,
+                Testoversikt, Planlegg og klargjør, generated test plans and Technical Testing. A tester's own choice on a scenario always wins.</p>
+            @if (_project is { } project)
+            {
+                <p class="scc-chips">
+                    <span class="scc-chip" data-testid="scc-project">Project: <strong>@project.Name</strong></span>
+                    @if (_draft?.Seed is { } seed) { <span class="scc-chip is-seed" data-testid="scc-seed" title="@_draft.SeedDescription">Default rules for @seed.ToUpperInvariant()</span> }
+                    @if (_preview is { HasDocuments: false }) { <span class="scc-chip is-source" data-testid="scc-source-project">Source-based project (no specifications)</span> }
+                    @if (Dirty) { <span class="scc-chip is-dirty" data-testid="scc-dirty">Unsaved changes</span> }
+                </p>
+            }
+        </div>
+        @if (_draft is { } d)
+        {
+            <label class="scc-switch" data-testid="scc-enabled-label">
+                <input type="checkbox" role="switch" checked="@d.Enabled" disabled="@_busy" @onchange="e => ChangeAsync(d with { Enabled = e.Value is true })" data-testid="scc-enabled" />
+                <span class="scc-switch-track" aria-hidden="true"></span>
+                <span class="scc-switch-text">@(d.Enabled ? "Rules on" : "Rules off")</span>
+            </label>
+        }
+    </header>
+
+    @if (_error is { } error) { <p class="mt-alert msb-small" role="alert" data-testid="scc-error">@error</p> }
+    @if (_notice is { } notice) { <p class="scc-notice" role="status" data-testid="scc-notice">@notice</p> }
+
+    @if (_project is null)
+    {
+        <p class="gsx-muted" data-testid="scc-no-project">@(_loading ? "Reading the project…" : "Open a project first: the rules are set per project.")</p>
+    }
+    else if (_draft is not { } draft)
+    {
+        <p class="gsx-muted" role="status" data-testid="scc-loading">@(_loading ? "Reading the classification settings…" : "Classification rules are not available in this installation.")</p>
+    }
+    else
+    {
+        @Figures(draft)
+        @if (!draft.Enabled)
+        {
+            <p class="scc-off-note" data-testid="scc-off-note">The rules are off: every page classifies suggestions as before (the built-in word rule and the source type). Your rules are kept.</p>
+        }
+        @Attention(draft)
+        @Scope(draft)
+        @Documents(draft)
+        @Rules(draft)
+        @Tester(draft)
+        @Advanced(draft)
+        @ChangeLog(draft)
+
+        <footer class="scc-actions" data-testid="scc-actions">
+            <button type="button" class="btn-primary btn-sm" disabled="@(_busy || !Dirty)" @onclick="SaveAsync" data-testid="scc-save">@(_busy ? "Saving…" : "Save")</button>
+            <button type="button" class="btn-secondary btn-sm" disabled="@(_busy || !Dirty)" @onclick="DiscardAsync" data-testid="scc-discard">Discard changes</button>
+            <span class="scc-actions-gap"></span>
+            @if (_confirmReset)
+            {
+                <span class="scc-confirm" role="alert" data-testid="scc-reset-confirm">Restore the default rules? Your own rules, words, source-type choices and module scope are removed@(draft.Seed is null ? "" : " and the default rules come back as shipped") — the change log is kept.
+                    <button type="button" class="btn-danger btn-sm" disabled="@_busy" @onclick="ResetAsync" data-testid="scc-reset-yes">Restore defaults</button>
+                    <button type="button" class="btn-secondary btn-sm" @onclick="() => _confirmReset = false" data-testid="scc-reset-no">Cancel</button></span>
+            }
+            else
+            {
+                <button type="button" class="btn-secondary btn-sm" disabled="@_busy" @onclick="() => _confirmReset = true" data-testid="scc-reset"
+                        title="Back to the default rules BirkNext ships for this application (or no rules when there are none)">Restore default rules</button>
+            }
+        </footer>
+    }
+</section>
+
+@code {
+    private ITestPlanSuggestionsApiService? Api => Services.GetService(typeof(ITestPlanSuggestionsApiService)) as ITestPlanSuggestionsApiService;
+
+    private (string Key, string Name)? _project;
+    private ScenarioClassificationSettings? _saved, _draft;
+    private ScenarioClassificationPreview? _preview;
+    private bool _loading = true, _busy, _confirmReset, _addOpen, _uncoveredOnly;
+    private string? _error, _notice, _previewError;
+    private int _previewGeneration;
+
+    // «Add rule»
+    private string _newModule = "", _newDocument = "", _newStory = "", _newNote = "", _newPattern = "";
+    private ScenarioTestKind _newKind = ScenarioTestKind.Technical;
+    private bool _newAdvanced, _newAllSources;
+    // Words and the title tester
+    private string _technicalWord = "", _observableWord = "", _ignoredWord = "", _tryText = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            if (Services.GetService(typeof(ICurrentWorkspaceProjection)) is ICurrentWorkspaceProjection projection)
+            {
+                var w = await projection.GetAsync();
+                if (!string.IsNullOrWhiteSpace(w.ProjectSlug)) _project = (w.ProjectSlug!, w.ProjectName ?? w.ProjectSlug!);
+            }
+        }
+        catch (InvalidOperationException) { _project = null; }
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true; _error = null;
+        try
+        {
+            if (_project is not { } project || Api is not { } api) return;
+            var (settings, error) = await api.ClassificationAsync(project.Key);
+            if (settings is null) { _error = error; return; }
+            _saved = settings; _draft = settings;
+            await PreviewAsync();
+        }
+        finally { _loading = false; }
+    }
+
+    private static string Json(ScenarioClassificationSettings s) =>
+        System.Text.Json.JsonSerializer.Serialize(s with { UpdatedAt = null, UpdatedBy = null, History = [], SeedRules = [], Seed = null, SeedDescription = null });
+
+    private bool Dirty => _saved is not null && _draft is not null && Json(_saved) != Json(_draft);
+
+    private async Task ChangeAsync(ScenarioClassificationSettings next)
+    {
+        _draft = next; _notice = null; _confirmReset = false;
+        await PreviewAsync();
+    }
+
+    private async Task PreviewAsync()
+    {
+        if (_project is not { } project || Api is not { } api || _draft is null) return;
+        var generation = ++_previewGeneration;
+        var (preview, error) = await api.ClassificationPreviewAsync(new ScenarioClassificationPreviewRequest(project.Key, _draft));
+        if (generation != _previewGeneration) return;
+        _preview = preview; _previewError = preview is null ? error : null;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_project is not { } project || Api is not { } api || _draft is null) return;
+        _busy = true; _error = null; _notice = null;
+        try
+        {
+            // Saving acknowledges the project's current modules (Testoversikt stops warning about new or deleted modules).
+            var request = _preview is { Available: true } p ? _draft with { KnownModules = [.. p.Modules] } : _draft;
+            var (saved, error) = await api.SaveClassificationAsync(new SaveScenarioClassificationRequest(project.Key, request));
+            if (saved is null) { _error = error ?? "The settings could not be saved."; return; }
+            _saved = saved; _draft = saved;
+            _notice = "Saved. Every Manual Testing page uses the rules from now on.";
+            await PreviewAsync();
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task DiscardAsync()
+    {
+        if (_saved is null) return;
+        _draft = _saved; _notice = null;
+        await PreviewAsync();
+    }
+
+    private async Task ResetAsync()
+    {
+        if (_project is not { } project || Api is not { } api) return;
+        _busy = true; _error = null; _confirmReset = false;
+        try
+        {
+            var (saved, error) = await api.SaveClassificationAsync(new SaveScenarioClassificationRequest(project.Key, null, ResetToSeed: true));
+            if (saved is null) { _error = error ?? "The default rules could not be restored."; return; }
+            _saved = saved; _draft = saved;
+            _notice = "The default rules are restored.";
+            await PreviewAsync();
+        }
+        finally { _busy = false; }
+    }
+
+    // ── Figures ───────────────────────────────────────────────────────────────────────────────────────────
+
+    private RenderFragment Figures(ScenarioClassificationSettings d) => __builder =>
+    {
+        if (_preview is not { } p)
+        {
+            <p class="gsx-muted" data-testid="scc-preview-missing">@(_previewError ?? "Counting the project's suggestions…")</p>
+            return;
+        }
+        if (!p.Available) { <p class="gsx-muted" data-testid="scc-preview-unavailable">@p.Reason</p>; return; }
+        <div class="scc-figures" data-testid="scc-figures">
+            @Figure("Manual", p.SavedManual, p.Manual, "is-manual", "scc-figure-manual")
+            @Figure("Technical", p.SavedTechnical, p.Technical, "is-technical", "scc-figure-technical")
+            @if (p.Both + p.SavedBoth > 0) { @Figure("Both", p.SavedBoth, p.Both, "is-both", "scc-figure-both") }
+            <div class="scc-figure is-total"><span class="scc-figure-k">Suggestions</span><span class="scc-figure-v">@p.Total.ToString("N0")</span>
+                <span class="scc-figure-e">@(p.PersonDecisions > 0 ? $"{p.PersonDecisions} decided by a tester (kept)" : "none decided by a tester yet")</span></div>
+        </div>
+    };
+
+    private static RenderFragment Figure(string label, int saved, int next, string tone, string testId) => __builder =>
+    {
+        <div class="scc-figure @tone" data-testid="@testId" data-saved="@saved" data-value="@next">
+            <span class="scc-figure-k">@label</span>
+            <span class="scc-figure-v">@next.ToString("N0")</span>
+            <span class="scc-figure-e">@(saved == next ? "as saved" : $"saved: {saved:N0} ({(next - saved > 0 ? "+" : "")}{next - saved:N0})")</span>
+        </div>
+    };
+
+    // ── Attention ─────────────────────────────────────────────────────────────────────────────────────────
+
+    private RenderFragment Attention(ScenarioClassificationSettings d) => __builder =>
+    {
+        if (_preview is not { Available: true } p || !d.Enabled) return;
+        var known = d.KnownModules.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var newModules = known.Count == 0 ? [] : p.Modules.Where(m => !known.Contains(m)).ToList();
+        var deleted = d.KnownModules.Where(m => !p.Modules.Contains(m, StringComparer.OrdinalIgnoreCase)).ToList();
+        var dead = d.Rules.Where(r => r.Enabled && p.RuleMatches.GetValueOrDefault(r.Id) == 0).ToList();
+        if (newModules.Count + deleted.Count + dead.Count + p.MissingModules.Count == 0) return;
+        <section class="scc-attention" aria-label="Needs attention" data-testid="scc-attention">
+            <h3 class="scc-h">Needs attention</h3>
+            <ul>
+                @foreach (var m in newModules)
+                {
+                    var module = m;
+                    var covered = p.Documents.Where(x => string.Equals(x.Module, module, StringComparison.OrdinalIgnoreCase)).Any(x => !x.Uncovered);
+                    <li data-testid="scc-new-module" data-module="@module" class="@(covered ? null : "is-warn")"><span><strong>New module: @module</strong> — @(covered ? "a rule covers it." : "no rule yet: its suggestions follow the word rule (mostly manual).")</span>
+                        <span class="scc-inline-actions"><button type="button" class="btn-secondary btn-sm" @onclick="() => AddModuleRuleAsync(module, ScenarioTestKind.Technical)" data-testid="scc-new-module-technical">Make technical</button>
+                        <button type="button" class="btn-secondary btn-sm" @onclick="() => AcknowledgeAsync(module)" data-testid="scc-new-module-ok">Keep as is</button></span></li>
+                }
+                @foreach (var m in deleted)
+                {
+                    var module = m;
+                    <li class="is-warn" data-testid="scc-deleted-module" data-module="@module"><span><strong>Module no longer in the project: @module</strong> — deleted or renamed. Its rules match nothing.</span>
+                        <span class="scc-inline-actions"><button type="button" class="btn-secondary btn-sm" @onclick="() => RemoveModuleAsync(module)" data-testid="scc-deleted-module-remove">Remove its rules</button></span></li>
+                }
+                @if (dead.Count > 0)
+                {
+                    <li class="is-warn" data-testid="scc-dead-rules"><span><strong>@dead.Count rule@(dead.Count == 1 ? "" : "s") match no specification</strong> — the module may have been deleted or renamed. They are marked below.</span></li>
+                }
+                @foreach (var m in p.MissingModules)
+                {
+                    var module = m;
+                    <li class="is-warn" data-testid="scc-scope-missing" data-module="@module"><span><strong>@module</strong> is in the scope but no longer in the project.</span>
+                        <span class="scc-inline-actions"><button type="button" class="btn-secondary btn-sm" @onclick="() => ToggleModuleAsync(module)" data-testid="scc-scope-missing-remove">Remove from scope</button></span></li>
+                }
+            </ul>
+            <p class="scc-hint">Saving the rules marks the project's current modules as known.</p>
+        </section>
+    };
+
+    private Task AcknowledgeAsync(string module) => _draft is { } d ? ChangeAsync(d with { KnownModules = [.. d.KnownModules, module] }) : Task.CompletedTask;
+
+    private Task RemoveModuleAsync(string module) => _draft is { } d
+        ? ChangeAsync(d with
+        {
+            Rules = [.. d.Rules.Where(r => !string.Equals(ScenarioClassification.ModuleOfPath(r.Pattern + "/x/spec.md"), module, StringComparison.OrdinalIgnoreCase) || _preview?.RuleMatches.GetValueOrDefault(r.Id) > 0)],
+            KnownModules = [.. d.KnownModules.Where(k => !string.Equals(k, module, StringComparison.OrdinalIgnoreCase))],
+            Modules = [.. d.Modules.Where(k => !string.Equals(k, module, StringComparison.OrdinalIgnoreCase))],
+        })
+        : Task.CompletedTask;
+
+    // ── Scope ─────────────────────────────────────────────────────────────────────────────────────────────
+
+    private RenderFragment Scope(ScenarioClassificationSettings d) => __builder =>
+    {
+        var modules = (_preview?.Modules ?? []).Concat(d.Modules).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
+        <section class="scc-card" aria-labelledby="scc-scope-h" data-testid="scc-scope">
+            <div class="scc-card-head">
+                <h3 class="scc-h" id="scc-scope-h">Where the rules apply</h3>
+                <div class="scc-seg" role="radiogroup" aria-label="Where the rules apply">
+                    <button type="button" role="radio" aria-checked="@(d.Modules.Count == 0 ? "true" : "false")" class="@(d.Modules.Count == 0 ? "is-on" : null)"
+                            @onclick="() => ChangeAsync(d with { Modules = [] })" data-testid="scc-scope-all">All modules</button>
+                    <button type="button" role="radio" aria-checked="@(d.Modules.Count > 0 ? "true" : "false")" class="@(d.Modules.Count > 0 ? "is-on" : null)"
+                            disabled="@(modules.Count == 0)" @onclick="() => ChangeAsync(d with { Modules = d.Modules.Count > 0 ? d.Modules : [.. modules] })" data-testid="scc-scope-selected">Selected modules</button>
+                </div>
+            </div>
+            @if (d.Modules.Count > 0)
+            {
+                <p class="scc-hint">Outside the selected modules everything is classified as before the rules.</p>
+                <div class="scc-module-chips">
+                    @foreach (var m in modules)
+                    {
+                        var module = m;
+                        var on = d.Modules.Contains(module, StringComparer.OrdinalIgnoreCase);
+                        var missing = _preview?.MissingModules.Contains(module, StringComparer.OrdinalIgnoreCase) == true;
+                        <button type="button" class="scc-module-chip @(on ? "is-on" : null) @(missing ? "is-missing" : null)" aria-pressed="@(on ? "true" : "false")"
+                                title="@(missing ? "No longer in the project" : null)" @onclick="() => ToggleModuleAsync(module)" data-testid="scc-scope-module" data-module="@module">@module</button>
+                    }
+                </div>
+            }
+        </section>
+    };
+
+    private Task ToggleModuleAsync(string module)
+    {
+        if (_draft is not { } d) return Task.CompletedTask;
+        var on = d.Modules.Contains(module, StringComparer.OrdinalIgnoreCase);
+        return ChangeAsync(d with { Modules = on ? [.. d.Modules.Where(m => !string.Equals(m, module, StringComparison.OrdinalIgnoreCase))] : [.. d.Modules, module] });
+    }
+
+    // ── Modules and specifications ────────────────────────────────────────────────────────────────────────
+
+    private RenderFragment Documents(ScenarioClassificationSettings d) => __builder =>
+    {
+        if (_preview is not { Available: true } p || p.Documents.Count == 0) return;
+        var groups = p.Documents.Where(x => !_uncoveredOnly || x.Uncovered).GroupBy(x => x.Module, StringComparer.OrdinalIgnoreCase).OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase).ToList();
+        var unit = p.HasDocuments ? "specification" : "source folder";
+        <section class="scc-card" aria-labelledby="scc-docs-h" data-testid="scc-documents">
+            <div class="scc-card-head">
+                <h3 class="scc-h" id="scc-docs-h">@(p.HasDocuments ? "Modules and specifications" : "Modules and source folders")</h3>
+                <div class="scc-seg" role="radiogroup" aria-label="Show">
+                    <button type="button" role="radio" aria-checked="@(!_uncoveredOnly ? "true" : "false")" class="@(!_uncoveredOnly ? "is-on" : null)" @onclick="() => _uncoveredOnly = false" data-testid="scc-docs-all">All</button>
+                    <button type="button" role="radio" aria-checked="@(_uncoveredOnly ? "true" : "false")" class="@(_uncoveredOnly ? "is-on" : null)" @onclick="() => _uncoveredOnly = true" data-testid="scc-docs-uncovered">Without a rule (@p.Documents.Count(x => x.Uncovered))</button>
+                </div>
+            </div>
+            <p class="scc-hint">Choose per @unit: <strong>Auto</strong> follows the word rule and the source type; <strong>Manual</strong> or <strong>Technical</strong> adds a rule for the whole @unit.</p>
+            <div class="scc-modules">
+                @foreach (var g in groups)
+                {
+                    var manual = g.Sum(x => x.Manual); var technical = g.Sum(x => x.Technical);
+                    <details class="scc-module" open="@(groups.Count <= 3 || _uncoveredOnly)" data-testid="scc-module" data-module="@g.Key">
+                        <summary>
+                            <span class="scc-module-name">@g.Key</span>
+                            <span class="scc-bar" aria-hidden="true"><span class="is-manual" style="flex-grow:@manual"></span><span class="is-technical" style="flex-grow:@technical"></span></span>
+                            <span class="scc-count is-manual" title="Manual">@manual</span><span class="scc-count is-technical" title="Technical">@technical</span>
+                            <span class="scc-muted">@g.Count() @unit@(g.Count() == 1 ? "" : "s")</span>
+                        </summary>
+                        <ul class="scc-docs">
+                            @foreach (var doc in g)
+                            {
+                                var document = doc;
+                                var exact = ExactRule(d, document.Path);
+                                var current = exact?.Kind;
+                                <li class="scc-doc" data-testid="scc-document" data-path="@document.Path">
+                                    <div class="scc-doc-main">
+                                        <span class="scc-doc-name" title="@document.Path">@DocumentName(document.Path)</span>
+                                        <span class="scc-doc-why @(document.Uncovered ? "is-none" : null)" data-testid="scc-document-rule">@(document.RuleText ?? (document.StoryRules > 0 ? $"{document.StoryRules} story rule{(document.StoryRules == 1 ? "" : "s")}" : "No rule — follows the word rule"))@(document.RuleText is not null && document.StoryRules > 0 ? $" · {document.StoryRules} story rule{(document.StoryRules == 1 ? "" : "s")}" : "")</span>
+                                    </div>
+                                    <span class="scc-doc-counts"><span class="scc-count is-manual" title="Manual">@document.Manual</span><span class="scc-count is-technical" title="Technical">@document.Technical</span>@if (document.Both > 0) { <span class="scc-count is-both" title="Both">@document.Both</span> }</span>
+                                    <div class="scc-seg is-small" role="radiogroup" aria-label="@($"Classification of {DocumentName(document.Path)}")">
+                                        @foreach (var (kind, label) in new (ScenarioTestKind?, string)[] { (null, "Auto"), (ScenarioTestKind.Manual, "Manual"), (ScenarioTestKind.Technical, "Technical") })
+                                        {
+                                            var k = kind;
+                                            <button type="button" role="radio" aria-checked="@(current == k ? "true" : "false")" class="@(current == k ? "is-on" : null) @(k is null ? null : k == ScenarioTestKind.Manual ? "is-manual" : "is-technical")"
+                                                    @onclick="() => SetDocumentAsync(document.Path, k)" data-testid="scc-document-kind" data-kind="@(k?.ToString() ?? "Auto")">@label</button>
+                                        }
+                                    </div>
+                                </li>
+                            }
+                        </ul>
+                    </details>
+                }
+            </div>
+        </section>
+    };
+
+    /// <summary>The document's folder as a rule pattern («SkoleService/specs/001-skoleservice»), or the source folder as it is.</summary>
+    private static string PatternOf(string path)
+    {
+        var p = path.Replace('\\', '/').Trim('/');
+        return p.EndsWith(".md", StringComparison.OrdinalIgnoreCase) && p.Contains('/') ? p[..p.LastIndexOf('/')] : p;
+    }
+
+    private static string DocumentName(string path)
+    {
+        var folder = PatternOf(path);
+        return folder.Contains('/') ? folder[(folder.LastIndexOf('/') + 1)..] : folder;
+    }
+
+    private static ScenarioClassificationRule? ExactRule(ScenarioClassificationSettings d, string path) =>
+        d.Rules.FirstOrDefault(r => r.Story is null && string.Equals(r.Pattern.Trim('/'), PatternOf(path), StringComparison.OrdinalIgnoreCase));
+
+    private Task SetDocumentAsync(string path, ScenarioTestKind? kind)
+    {
+        if (_draft is not { } d) return Task.CompletedTask;
+        var exact = ExactRule(d, path);
+        var rules = d.Rules.ToList();
+        if (exact is not null) rules.Remove(exact);
+        if (kind is { } k)
+        {
+            var rule = (exact ?? new ScenarioClassificationRule { Id = NewId(), Pattern = PatternOf(path), AllSources = _preview?.HasDocuments == false }) with { Kind = k, Enabled = true };
+            if (exact is not null) rules.Insert(d.Rules.IndexOf(exact), rule); else rules.Add(rule);
+        }
+        return ChangeAsync(d with { Rules = rules });
+    }
+
+    private Task AddModuleRuleAsync(string module, ScenarioTestKind kind) => _draft is { } d
+        ? ChangeAsync(d with
+        {
+            Rules = [.. d.Rules, new ScenarioClassificationRule { Id = NewId(), Pattern = module + "/**", Kind = kind, AllSources = _preview?.HasDocuments == false, Note = "New module" }],
+            KnownModules = [.. d.KnownModules, module],
+        })
+        : Task.CompletedTask;
+
+    private static string NewId() => "user-" + Guid.NewGuid().ToString("N")[..10];
+
+    // ── Rules ─────────────────────────────────────────────────────────────────────────────────────────────
+
+    private RenderFragment Rules(ScenarioClassificationSettings d) => __builder =>
+    {
+        var removedSeed = d.SeedRules.Where(s => !d.Rules.Any(r => r.Id == s.Id)).ToList();
+        <section class="scc-card" aria-labelledby="scc-rules-h" data-testid="scc-rules">
+            <div class="scc-card-head">
+                <h3 class="scc-h" id="scc-rules-h">Rules <span class="scc-pill">@d.Rules.Count</span></h3>
+                <button type="button" class="btn-primary btn-sm" @onclick="() => { _addOpen = !_addOpen; }" aria-expanded="@(_addOpen ? "true" : "false")" data-testid="scc-add-open">+ Add rule</button>
+            </div>
+            <p class="scc-hint">A rule for one user story wins over a rule for a whole specification, and a specification over a pattern. Switch a rule off to keep it without using it.</p>
+            @if (_addOpen) { @AddRule(d) }
+            @if (d.Rules.Count == 0)
+            {
+                <p class="scc-empty" data-testid="scc-rules-empty">No rules yet. The built-in word rule and the source types decide. Use the module list above or «Add rule».</p>
+            }
+            <ul class="scc-rules">
+                @foreach (var r in d.Rules)
+                {
+                    var rule = r;
+                    var seed = d.SeedRules.FirstOrDefault(s => s.Id == rule.Id);
+                    var origin = seed is null ? "Yours" : SameAsSeed(rule, seed) ? "Default" : "Changed";
+                    var matches = _preview?.RuleMatches.GetValueOrDefault(rule.Id);
+                    <li class="scc-rule @(rule.Enabled ? null : "is-disabled") @(matches == 0 && rule.Enabled ? "is-dead" : null)" data-testid="scc-rule" data-rule="@rule.Id" data-origin="@origin">
+                        <label class="scc-mini-switch" title="@(rule.Enabled ? "Switch the rule off" : "Switch the rule on")">
+                            <input type="checkbox" checked="@rule.Enabled" @onchange="e => ReplaceRuleAsync(rule, rule with { Enabled = e.Value is true })" data-testid="scc-rule-enabled" aria-label="Use the rule" />
+                            <span aria-hidden="true"></span>
+                        </label>
+                        <div class="scc-rule-main">
+                            <span class="scc-rule-scope"><code>@rule.Pattern</code>@if (rule.Story is { Length: > 0 } st) { <span class="scc-story">@st</span> }@if (rule.AllSources) { <span class="scc-story" title="Also suggestions read from source files in the folder">all sources</span> }</span>
+                            @if (rule.Note is { Length: > 0 } note) { <span class="scc-rule-note">@note</span> }
+                            @if (matches == 0 && rule.Enabled) { <span class="scc-rule-warn" data-testid="scc-rule-dead">Matches no specification — the module may have been deleted or renamed.</span> }
+                            else if (matches is { } n) { <span class="scc-rule-note">@n @(_preview?.HasDocuments == false ? "source folder" : "specification")@(n == 1 ? "" : "s")</span> }
+                        </div>
+                        <select class="scc-kind is-@rule.Kind.ToString().ToLowerInvariant()" aria-label="Classification" @onchange="e => ReplaceRuleAsync(rule, rule with { Kind = Enum.Parse<ScenarioTestKind>(e.Value?.ToString() ?? nameof(ScenarioTestKind.Technical)) })" data-testid="scc-rule-kind">
+                            @foreach (var k in Enum.GetValues<ScenarioTestKind>()) { <option value="@k" selected="@(rule.Kind == k)">@KindName(k)</option> }
+                        </select>
+                        <span class="scc-origin is-@origin.ToLowerInvariant()" data-testid="scc-rule-origin">@origin</span>
+                        <span class="scc-rule-actions">
+                            @if (origin == "Changed") { <button type="button" class="scc-link" @onclick="() => ReplaceRuleAsync(rule, seed!)" data-testid="scc-rule-restore" title="Back to the default rule as shipped">Restore</button> }
+                            <button type="button" class="scc-link is-danger" @onclick="() => RemoveRuleAsync(rule)" data-testid="scc-rule-remove" aria-label="@($"Remove the rule {rule.Pattern}")">Remove</button>
+                        </span>
+                    </li>
+                }
+            </ul>
+            @if (removedSeed.Count > 0)
+            {
+                <details class="scc-removed" data-testid="scc-removed-defaults">
+                    <summary>Removed default rules (@removedSeed.Count)</summary>
+                    <ul>
+                        @foreach (var s in removedSeed)
+                        {
+                            var seedRule = s;
+                            <li data-testid="scc-removed-default" data-rule="@seedRule.Id"><code>@seedRule.Pattern</code>@(seedRule.Story is { } ss ? $" {ss}" : "") → @KindName(seedRule.Kind)@(seedRule.Note is { } sn ? $" — {sn}" : "")
+                                <button type="button" class="scc-link" @onclick="() => ChangeAsync(_draft! with { Rules = [.. _draft!.Rules, seedRule] })" data-testid="scc-removed-default-restore">Restore</button></li>
+                        }
+                    </ul>
+                </details>
+            }
+        </section>
+    };
+
+    private static bool SameAsSeed(ScenarioClassificationRule r, ScenarioClassificationRule s) =>
+        r.Pattern == s.Pattern && r.Story == s.Story && r.Kind == s.Kind && r.Note == s.Note && r.Enabled == s.Enabled && r.AllSources == s.AllSources;
+
+    private static string KindName(ScenarioTestKind k) => k switch { ScenarioTestKind.Technical => "Technical", ScenarioTestKind.Both => "Both", _ => "Manual" };
+
+    private Task ReplaceRuleAsync(ScenarioClassificationRule old, ScenarioClassificationRule next)
+    {
+        if (_draft is not { } d) return Task.CompletedTask;
+        var rules = d.Rules.ToList();
+        var i = rules.FindIndex(r => r.Id == old.Id);
+        if (i < 0) return Task.CompletedTask;
+        rules[i] = next with { Id = old.Id };
+        return ChangeAsync(d with { Rules = rules });
+    }
+
+    private Task RemoveRuleAsync(ScenarioClassificationRule rule) => _draft is { } d ? ChangeAsync(d with { Rules = [.. d.Rules.Where(r => r.Id != rule.Id)] }) : Task.CompletedTask;
+
+    private RenderFragment AddRule(ScenarioClassificationSettings d) => __builder =>
+    {
+        var docs = _preview?.Documents ?? [];
+        var modules = docs.Select(x => x.Module).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
+        var moduleDocs = docs.Where(x => string.Equals(x.Module, _newModule, StringComparison.OrdinalIgnoreCase)).ToList();
+        var pattern = NewPattern();
+        <div class="scc-add" data-testid="scc-add">
+            @if (!_newAdvanced)
+            {
+                <label class="scc-field"><span>Module</span>
+                    <select @onchange="e => { _newModule = e.Value?.ToString() ?? string.Empty; _newDocument = string.Empty; }" data-testid="scc-add-module">
+                        <option value="" selected="@(_newModule.Length == 0)">Choose a module…</option>
+                        @foreach (var m in modules) { <option value="@m" selected="@(m == _newModule)">@m</option> }
+                    </select></label>
+                <label class="scc-field"><span>@(_preview?.HasDocuments == false ? "Source folder" : "Specification")</span>
+                    <select disabled="@(_newModule.Length == 0)" @onchange="e => _newDocument = e.Value?.ToString() ?? string.Empty" data-testid="scc-add-document">
+                        <option value="" selected="@(_newDocument.Length == 0)">All in the module</option>
+                        @foreach (var x in moduleDocs) { <option value="@x.Path" selected="@(x.Path == _newDocument)">@DocumentName(x.Path)</option> }
+                    </select></label>
+                <label class="scc-field is-narrow"><span>User story (optional)</span>
+                    <input value="@_newStory" placeholder="US3" disabled="@(_newDocument.Length == 0)" @oninput="e => _newStory = e.Value?.ToString() ?? string.Empty" data-testid="scc-add-story" /></label>
+            }
+            else
+            {
+                <label class="scc-field is-wide"><span>Pattern (* within a folder, ** any folders)</span>
+                    <input value="@_newPattern" placeholder="*Adapter/specs/*" @oninput="e => _newPattern = e.Value?.ToString() ?? string.Empty" data-testid="scc-add-pattern" /></label>
+                <label class="scc-field is-narrow"><span>User story (optional)</span>
+                    <input value="@_newStory" placeholder="US3" @oninput="e => _newStory = e.Value?.ToString() ?? string.Empty" data-testid="scc-add-story" /></label>
+            }
+            <div class="scc-field"><span>Classification</span>
+                <div class="scc-seg" role="radiogroup" aria-label="Classification">
+                    @foreach (var k in Enum.GetValues<ScenarioTestKind>())
+                    {
+                        var kind = k;
+                        <button type="button" role="radio" aria-checked="@(_newKind == kind ? "true" : "false")" class="@(_newKind == kind ? "is-on" : null)" @onclick="() => _newKind = kind" data-testid="scc-add-kind" data-kind="@kind">@KindName(kind)</button>
+                    }
+                </div></div>
+            <label class="scc-field is-wide"><span>Why (shown on the scenario)</span>
+                <input value="@_newNote" placeholder="e.g. Adapter without a user interface" @oninput="e => _newNote = e.Value?.ToString() ?? string.Empty" data-testid="scc-add-note" /></label>
+            <label class="scc-check"><input type="checkbox" checked="@_newAllSources" @onchange="e => _newAllSources = e.Value is true" data-testid="scc-add-all-sources" />
+                Also suggestions read from source files in the folder (UI, API, flows)</label>
+            <div class="scc-add-foot">
+                <span class="scc-muted" data-testid="scc-add-preview">@(pattern.Length == 0 ? "Choose what the rule covers." : $"Rule: {pattern}{(_newStory.Trim().Length > 0 ? " " + _newStory.Trim().ToUpperInvariant() : "")} → {KindName(_newKind).ToLowerInvariant()}")</span>
+                <button type="button" class="scc-link" @onclick="() => _newAdvanced = !_newAdvanced" data-testid="scc-add-advanced">@(_newAdvanced ? "Choose from the project" : "Write a pattern")</button>
+                <button type="button" class="btn-primary btn-sm" disabled="@(pattern.Length == 0)" @onclick="AddRuleAsync" data-testid="scc-add-save">Add rule</button>
+            </div>
+        </div>
+    };
+
+    private string NewPattern() => _newAdvanced ? _newPattern.Trim() : _newDocument.Length > 0 ? PatternOf(_newDocument) : _newModule.Length > 0 ? _newModule + "/**" : "";
+
+    private async Task AddRuleAsync()
+    {
+        if (_draft is not { } d || NewPattern() is not { Length: > 0 } pattern) return;
+        var rule = new ScenarioClassificationRule
+        {
+            Id = NewId(), Pattern = pattern, Story = _newStory.Trim() is { Length: > 0 } st ? st.ToUpperInvariant() : null, Kind = _newKind,
+            Note = _newNote.Trim() is { Length: > 0 } n ? n : null, AllSources = _newAllSources || _preview?.HasDocuments == false,
+        };
+        _newStory = _newNote = _newPattern = _newDocument = ""; _addOpen = false;
+        await ChangeAsync(d with { Rules = [.. d.Rules, rule] });
+    }
+
+    // ── Title tester ──────────────────────────────────────────────────────────────────────────────────────
+
+    private RenderFragment Tester(ScenarioClassificationSettings d) => __builder =>
+    {
+        var result = _tryText.Trim().Length == 0 ? null : ScenarioClassification.TryText(_tryText, d with { Enabled = true });
+        <section class="scc-card is-compact" aria-labelledby="scc-try-h" data-testid="scc-try">
+            <h3 class="scc-h" id="scc-try-h">Try a title</h3>
+            <div class="scc-try">
+                <input value="@_tryText" placeholder="The replayed wire does not change" @oninput="e => _tryText = e.Value?.ToString() ?? string.Empty" aria-label="A scenario title to test" data-testid="scc-try-input" />
+                @if (result is { } r)
+                {
+                    <span class="scc-try-result is-@r.Kind.ToString().ToLowerInvariant()" data-testid="scc-try-result" data-kind="@r.Kind"><strong>@KindName(r.Kind)</strong> — @r.Reason</span>
+                }
+            </div>
+            <p class="scc-hint">Tests the words and the unclear-text setting (as an acceptance scenario that no specification rule covers).</p>
+        </section>
+    };
+
+    // ── Advanced ──────────────────────────────────────────────────────────────────────────────────────────
+
+    private RenderFragment Advanced(ScenarioClassificationSettings d) => __builder =>
+    {
+        var sourceProject = _preview?.HasDocuments == false;
+        <details class="scc-card scc-advanced" open="@sourceProject" data-testid="scc-advanced">
+            <summary class="scc-h">@(sourceProject ? "Source types, words and more" : "Advanced: words, source types and declarations")</summary>
+            <div class="scc-adv-grid">
+                <div class="scc-adv-block" data-testid="scc-source-types">
+                    <h4 class="scc-h4">Source types</h4>
+                    <p class="scc-hint">What a suggestion is when no rule and no word decides.</p>
+                    <ul class="scc-types">
+                        @foreach (var (key, label, def) in ClassificationSourceTypes.All)
+                        {
+                            var typeKey = key;
+                            var chosen = d.SourceTypes.TryGetValue(typeKey, out var v) ? v : (ScenarioTestKind?)null;
+                            <li><span>@label</span>
+                                <select aria-label="@label" @onchange="e => SetTypeAsync(typeKey, e.Value?.ToString())" data-testid="scc-source-type" data-type="@typeKey" class="@(chosen is null ? null : "is-chosen")">
+                                    <option value="" selected="@(chosen is null)">Default (@KindName(def))</option>
+                                    @foreach (var k in Enum.GetValues<ScenarioTestKind>()) { <option value="@k" selected="@(chosen == k)">@KindName(k)</option> }
+                                </select></li>
+                        }
+                    </ul>
+                </div>
+                <div class="scc-adv-block">
+                    <h4 class="scc-h4">Words</h4>
+                    @WordList("Technical words", "A text with one of these (and nothing a person can observe) is technical.", d.TechnicalWords, _technicalWord, v => _technicalWord = v,
+                        w => d with { TechnicalWords = w }, "scc-words-technical")
+                    @WordList("Observable words", "A text with one of these is for manual testing.", d.ObservableWords, _observableWord, v => _observableWord = v,
+                        w => d with { ObservableWords = w }, "scc-words-observable")
+                    @WordList("Ignored words", "Built-in words this project ignores (as they appear: «user», «users»).", d.IgnoredWords, _ignoredWord, v => _ignoredWord = v,
+                        w => d with { IgnoredWords = w }, "scc-words-ignored")
+                    <h4 class="scc-h4">Unclear text</h4>
+                    <div class="scc-seg" role="radiogroup" aria-label="Unclear text" data-testid="scc-unclear">
+                        <button type="button" role="radio" aria-checked="@(d.UnclearText == ScenarioTestKind.Manual ? "true" : "false")" class="@(d.UnclearText == ScenarioTestKind.Manual ? "is-on" : null)"
+                                @onclick="() => ChangeAsync(d with { UnclearText = ScenarioTestKind.Manual })" data-testid="scc-unclear-manual">Manual (shown)</button>
+                        <button type="button" role="radio" aria-checked="@(d.UnclearText == ScenarioTestKind.Technical ? "true" : "false")" class="@(d.UnclearText == ScenarioTestKind.Technical ? "is-on" : null)"
+                                @onclick="() => ChangeAsync(d with { UnclearText = ScenarioTestKind.Technical })" data-testid="scc-unclear-technical">Technical (hidden)</button>
+                    </div>
+                    <p class="scc-hint">A text with neither a technical nor an observable word.</p>
+                    <label class="scc-check"><input type="checkbox" checked="@d.ReadDeclarations" @onchange="e => ChangeAsync(d with { ReadDeclarations = e.Value is true })" data-testid="scc-declarations" />
+                        Read «Testnivå: Teknisk» / «[Teknisk]» in the specification (wins over the rules)</label>
+                    <label class="scc-check"><input type="checkbox" checked="@d.ShowReasons" @onchange="e => ChangeAsync(d with { ShowReasons = e.Value is true })" data-testid="scc-show-reasons" />
+                        Show why on each scenario in Finn og forstå</label>
+                </div>
+            </div>
+        </details>
+    };
+
+    private Task SetTypeAsync(string key, string? value)
+    {
+        if (_draft is not { } d) return Task.CompletedTask;
+        var types = new Dictionary<string, ScenarioTestKind>(d.SourceTypes);
+        if (Enum.TryParse<ScenarioTestKind>(value, out var k)) types[key] = k; else types.Remove(key);
+        return ChangeAsync(d with { SourceTypes = types });
+    }
+
+    private RenderFragment WordList(string title, string hint, List<string> words, string input, Action<string> setInput, Func<List<string>, ScenarioClassificationSettings> apply, string testId) => __builder =>
+    {
+        <div class="scc-words" data-testid="@testId">
+            <span class="scc-words-title">@title</span>
+            <span class="scc-hint">@hint</span>
+            <div class="scc-word-chips">
+                @foreach (var w in words)
+                {
+                    var word = w;
+                    <span class="scc-word" data-testid="scc-word">@word<button type="button" aria-label="@($"Remove {word}")" @onclick="() => ChangeAsync(apply([.. words.Where(x => x != word)]))" data-testid="scc-word-remove">×</button></span>
+                }
+                <input class="scc-word-input" value="@input" placeholder="Add a word…" aria-label="@($"Add to {title}")" @oninput="e => setInput(e.Value?.ToString() ?? string.Empty)"
+                       @onkeydown="e => AddWordAsync(e, input, words, setInput, apply)"
+                       data-testid="scc-word-input" />
+            </div>
+        </div>
+    };
+
+    private Task AddWordAsync(KeyboardEventArgs e, string input, List<string> words, Action<string> setInput, Func<List<string>, ScenarioClassificationSettings> apply)
+    {
+        var add = input.Trim();
+        if (e.Key != "Enter" || add.Length == 0 || words.Contains(add, StringComparer.OrdinalIgnoreCase)) return Task.CompletedTask;
+        setInput(string.Empty);
+        return ChangeAsync(apply([.. words, add]));
+    }
+
+    // ── Change log ────────────────────────────────────────────────────────────────────────────────────────
+
+    private RenderFragment ChangeLog(ScenarioClassificationSettings d) => __builder =>
+    {
+        <details class="scc-card scc-log" data-testid="scc-log">
+            <summary class="scc-h">Change log @if (d.History.Count > 0) { <span class="scc-pill">@d.History.Count</span> }</summary>
+            @if (d.History.Count == 0)
+            {
+                <p class="scc-empty">Nothing saved yet@(d.Seed is null ? "" : ": the default rules apply as shipped").</p>
+            }
+            else
+            {
+                <ol class="scc-log-list">
+                    @foreach (var h in Enumerable.Reverse(d.History).Take(20))
+                    {
+                        <li data-testid="scc-log-entry"><span class="scc-log-when">@h.At.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</span> <span class="scc-log-who">@h.By</span> <span>@h.Summary</span></li>
+                    }
+                </ol>
+            }
+        </details>
+    };
+}

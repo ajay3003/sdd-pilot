@@ -98,6 +98,9 @@ public sealed class IsolatedBrowserHost : IAsyncLifetime
                 // Logs go to this run's folder (never the API project's ./logs), and only warnings and errors.
                 builder.UseSetting("LoggingSettings:LogPath", Path.Combine(_staging, "logs"));
                 builder.UseSetting("LoggingSettings:MinimumLevel", "Warning");
+                // 2026-12-04: projects start with the classification rules OFF here, so every journey verifies «rules off = as before»; a journey
+                // that verifies the rules switches them on for its own project (ScenarioClassificationJourney).
+                builder.UseSetting("ManualTesting:Classification:DefaultEnabled", "false");
                 builder.ConfigureAppConfiguration((_, config) =>
                 {
                     foreach (var local in config.Sources.OfType<Microsoft.Extensions.Configuration.Json.JsonConfigurationSource>().Where(s => s.Path?.Contains("Local") ?? false).ToList())

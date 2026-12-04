@@ -58,12 +58,13 @@ public static class ManualTestingPresentation
 
     /// <summary>The requirements a filter and a search (id or text, case-insensitive) show, in the specification's order.</summary>
     public static List<ProjectRequirementOption> FilterRequirements(IEnumerable<ProjectRequirementOption> requirements,
-        IReadOnlyDictionary<string, PreparedRequirementTrace> designed, string filter, string? query, bool showTechnical = true)
+        IReadOnlyDictionary<string, PreparedRequirementTrace> designed, string filter, string? query, bool showTechnical = true,
+        ScenarioClassificationSettings? classification = null)
     {
         var q = query?.Trim() ?? string.Empty;
         return [.. requirements.Where(r =>
         {
-            if (!showTechnical && ManualTestingRelevance.RequirementReason(r.Title) is not null) return false;
+            if (!showTechnical && ScenarioClassification.RequirementReason(r.Title, r.SpecificationPath, classification) is not null) return false;
             var row = designed.GetValueOrDefault(r.RequirementId);
             var keep = filter switch
             {

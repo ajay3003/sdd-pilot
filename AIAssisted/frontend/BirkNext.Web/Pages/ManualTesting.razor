@@ -159,6 +159,7 @@
                         OnSave="SaveEditedTileAsync" OnCancel="() => _tileEditing = false" />
                 }
                 <section class="mto-kpis mto-kpis-secondary" aria-label="Flere nøkkeltall" data-testid="mto-kpis-secondary">
+                    @ClassificationTile()
                     @if (On("metric.testPlans"))
                     {
                         <a class="mto-kpi" href="@M.PlansRoute" data-testid="mto-kpi" data-widget="metric.testPlans"><span class="mto-kpi-k">Testplaner</span><span class="mto-kpi-v">@fig.Plans</span>
@@ -1730,11 +1731,14 @@
             var overviewTask = api.OverviewAsync(key);
             var scopeTask = ReadScopeAsync();
             var e2eTask = ManualE2EAsync(api, key);
+            var classificationTask = api.ClassificationStatusAsync(key);
             var (overview, error) = await overviewTask;
             var (settings, _) = await settingsTask;
             await scopeTask;
             var manualE2E = await e2eTask;
+            var (classification, _) = await classificationTask;
             if (generation != _overviewGeneration) return;
+            _classificationStatus = classification;
             _manualE2E = manualE2E;
             // Technical Testing V2 (2026-11-28): the manual population — technical-only work is in Teknisk testoversikt (see O.ForManual).
             _overview = overview is null ? null : O.ForManual(overview); _overviewError = overview is null ? error ?? "Ukjent feil." : null;
@@ -1746,7 +1750,45 @@
         finally { if (generation == _overviewGeneration) _overviewLoading = false; }
     }
 
+    /// <summary>
+    /// Testoversikt's «Klassifiseringsregler» tile (2026-12-04): rules on or off, how many scenarios they count as technical (out of the figures), and
+    /// a warning for a module that is new since the rules were saved and has no rule, a module that is gone, and rules that match nothing. Opens the
+    /// rules (System Settings → Manual Testing → Scenario classification).
+    /// </summary>
+    private RenderFragment ClassificationTile() => __builder =>
+    {
+        if (_classificationStatus is not { Available: true } st || !On("metric.classificationRules")) return;
+        var uncovered = st.NewModules.Where(m => !m.Covered).ToList();
+        var covered = st.NewModules.Where(m => m.Covered).ToList();
+        var state = !st.Enabled ? "off" : st.NeedsAttention ? "warn" : "on";
+        <a class="mto-kpi mto-rules-tile is-@state" href="admin/system-settings?section=manual-testing&tab=classification" data-testid="mto-kpi" data-widget="metric.classificationRules" data-state="@state"
+           title="Klassifiseringsreglene avgjør hvilke scenarioer som er for manuell testing. Åpne reglene i System Settings.">
+            <span class="mto-kpi-k"><span class="mto-rules-icon" aria-hidden="true">@(st.NeedsAttention ? "⚠" : "⚙")</span>Klassifiseringsregler</span>
+            @if (!st.Enabled)
+            {
+                <span class="mto-kpi-v" data-testid="mto-rules-off">Av</span>
+                <span class="mto-kpi-e">Scenarioene klassifiseres som før reglene.</span>
+            }
+            else
+            {
+                <span class="mto-rules-figure"><span class="mto-kpi-v" data-testid="mto-rules-technical">@st.TechnicalByRules.ToString("N0", Nb)</span> <span class="mto-rules-unit">teknisk etter regel</span></span>
+                <span class="mto-kpi-e">@st.Rules regler@(st.Seed is { } seed ? $" · standardregler for {seed.ToUpperInvariant()}" : "") · ikke med i tallene</span>
+                @if (uncovered.Count + covered.Count + st.DeletedModules.Count + st.RulesWithoutMatch.Count > 0)
+                {
+                    <ul class="mto-rules-notes">
+                        @foreach (var m in uncovered) { <li class="is-warn" data-testid="mto-rules-new-module" data-module="@m.Module">Ny modul uten regler: <strong>@m.Module</strong> (@m.Suggestions forslag regnes som manuelle)</li> }
+                        @foreach (var m in covered) { <li data-testid="mto-rules-new-module-covered" data-module="@m.Module">Ny modul: <strong>@m.Module</strong> (dekket av en regel)</li> }
+                        @foreach (var m in st.DeletedModules) { <li class="is-warn" data-testid="mto-rules-deleted-module" data-module="@m">Modul finnes ikke lenger: <strong>@m</strong></li> }
+                        @if (st.RulesWithoutMatch.Count > 0) { <li class="is-warn" data-testid="mto-rules-no-match" title="@string.Join("\n", st.RulesWithoutMatch)">@(st.RulesWithoutMatch.Count == 1 ? "1 regel" : $"{st.RulesWithoutMatch.Count} regler") treffer ingen spesifikasjon</li> }
+                    </ul>
+                }
+            }
+            <span class="mto-rules-go">@(st.NeedsAttention ? "Gå gjennom reglene" : "Se reglene") →</span>
+        </a>
+    };
     private ScenarioDiscoveryResult? _manualE2E;
+    /// <summary>2026-12-04: the «Klassifiseringsregler» tile (null = a host without classification rules: no tile).</summary>
+    private ScenarioClassificationStatus? _classificationStatus;
     /// <summary>Why the project's scenario suggestions could not be computed (then «Manuell E2E» says so instead of showing no band).</summary>
     private string? _discoveryError;
 

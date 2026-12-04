@@ -1,0 +1,17 @@
+{
+  "key": "terraform",
+  "applicationKey": "terraform",
+  "applicationName": "Terraform (infrastructure)",
+  "sourceMarkers": [
+    "terraform",
+    "layers"
+  ],
+  "knownModules": [],
+  "description": "Analysed from the Terraform archives imported 2026-12-03 (Terraform-iac-m2lb, -m2lbm01, -meldingsutveksler, BasicOpsInfra_M2LBM01, BasicOpsInfra_Meldingsutveksler). Infrastructure as code: the small repositories hold only .tf files (no scenarios); Terraform-iac-m2lb also holds design documents (docs/superpowers/specs), plans and a wiki — all infrastructure, so technical.",
+  "rules": [
+    { "id": "terraform-code", "pattern": "terraform/**", "kind": "Technical", "allSources": true, "note": "Infrastructure as code" },
+    { "id": "terraform-design-docs", "pattern": "docs/superpowers/**", "kind": "Technical", "allSources": true, "note": "Infrastructure design documents and plans" },
+    { "id": "terraform-wiki", "pattern": "wiki/**", "kind": "Technical", "allSources": true, "note": "Infrastructure wiki (architecture, decisions)" },
+    { "id": "terraform-pipelines", "pattern": ".azuredevops/**", "kind": "Technical", "allSources": true, "note": "Pipelines" }
+  ]
+}

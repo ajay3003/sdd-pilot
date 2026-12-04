@@ -604,6 +604,11 @@ else if (_settings is not null)
                     <BirkNext.Web.Components.ManualTesting.ManualTestingDashboardSettingsCard Part="structure" />
                     <BirkNext.Web.Components.ManualTesting.TestPlanTemplatesSettingsCard />
                 }
+                else if (MtTab == "classification")
+                {
+                    @* 2026-12-04: which suggestions are for manual testing and which are technical, per project (rules, seeded defaults). *@
+                    <BirkNext.Web.Components.ManualTesting.ScenarioClassificationSettingsCard />
+                }
                 else
                 {
                     <BirkNext.Web.Components.ManualTesting.ProtectedPlanSharingSettingsCard />
@@ -1421,7 +1426,8 @@ else if (_settings is not null)
 
     /// <summary>System Settings → Manual Testing's tabs (2026-12-04); «…&amp;tab=sharing» opens one directly.</summary>
     public static readonly IReadOnlyList<(string Id, string Label)> ManualTestingSettingsTabs =
-        [("overview", "Testoversikt dashboard"), ("plans", "Test plans (structure and templates)"), ("sharing", "Shared and protected test plans")];
+        [("overview", "Testoversikt dashboard"), ("plans", "Test plans (structure and templates)"), ("sharing", "Shared and protected test plans"),
+         ("classification", "Scenario classification")];
     private string? _mtTab;
     /// <summary>The word typed in Feature Visibility's Maintenance card to switch Maintenance on.</summary>
     private string _maintenanceWord = "";

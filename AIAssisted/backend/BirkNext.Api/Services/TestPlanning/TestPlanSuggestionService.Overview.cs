@@ -221,7 +221,16 @@ public sealed partial class TestPlanSuggestionService
     /// the project's latest discovery was asked; a discovery of another selection (other candidate ids) left every choice without an identity and the
     /// work dropped out of both populations. The newest choice per identity wins (a choice can be made under several candidate ids of one scenario);
     /// an ambiguous older choice is never applied.</remarks>
-    internal async Task<List<OverviewMethodDecision>> MethodDecisionsAsync(string key, CancellationToken ct)
+    /// <param name="withRules">2026-12-04: also the classification rules' default choices for scenarios no person decided (when the project's rules
+    /// are on). Every consumer reads this list, so Testoversikt, plan generation and Technical Testing follow the rules; false = a person's choices only.</param>
+    internal async Task<List<OverviewMethodDecision>> MethodDecisionsAsync(string key, CancellationToken ct, bool withRules = true)
+    {
+        var people = await PersonDecisionsAsync(key, ct);
+        if (withRules) people.AddRange(await RuleDecisionsAsync(key, people, ct));
+        return people;
+    }
+
+    private async Task<List<OverviewMethodDecision>> PersonDecisionsAsync(string key, CancellationToken ct)
     {
         if (discoveryStore is not null) { await discoveryStore.RestoreAsync(key, null, ct); await discoveryStore.RestoreScopesAsync(key, ct); }
         var known = ScenarioDecisionIdentity.Known(discoveries, key);

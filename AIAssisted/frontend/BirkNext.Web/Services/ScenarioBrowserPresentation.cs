@@ -140,7 +140,23 @@ public static partial class ScenarioBrowserPresentation
         /// <summary>The test level the evidence states (2026-11-26; its own dimension, never the type or the method).</summary>
         public TestLevelResult Level => TestLevelClassifier.Of(Candidate.Type);
         public Relevance Suggested => AutomaticRelevance ?? Relevance;
+        /// <summary>2026-12-04: why the automatic suggestion is what it is, from the project's classification settings (null = not computed).</summary>
+        public ClassificationResult? Classification { get; init; }
     }
+
+    public static Relevance RelevanceOf(ScenarioTestKind kind) => kind switch { ScenarioTestKind.Technical => Relevance.Technical, ScenarioTestKind.Both => Relevance.Both, _ => Relevance.Manual };
+
+    /// <summary>
+    /// 2026-12-04 (System Settings → Manual Testing → Scenario classification): the automatic suggestion of every item by the project's settings —
+    /// the rules when they are on, exactly the earlier suggestion when they are off. Null settings (a host without them) leave the items as they
+    /// are. Idempotent; a reviewer's choice is applied after this (<see cref="WithTestKinds"/>), so it always wins.
+    /// </summary>
+    public static List<Item> WithClassification(IReadOnlyList<Item> items, ScenarioClassificationSettings? settings) =>
+        settings is null ? [.. items] : [.. items.Select(i =>
+        {
+            var r = ScenarioClassification.Classify(i.Candidate, settings);
+            return i with { Relevance = RelevanceOf(r.Kind), AutomaticRelevance = null, Classification = r };
+        })];
 
     /// <summary>
     /// Applies reviewers' manual/technical decisions (2026-11-25): <paramref name="decided"/> maps a scenario id to the chosen kind for the scenarios
@@ -167,6 +183,7 @@ public static partial class ScenarioBrowserPresentation
     /// <summary>Why the automatic suggestion is what it is, in the tester's words.</summary>
     public static string SuggestionReason(Item i)
     {
+        if (i.Classification is { } classified) return classified.Reason;
         if (i.Candidate.Conflicts.Count > 0) return "Kildene er uenige, så en person må se på det.";
         if (ManualTestingRelevance.StoryReason(i.Candidate.Story) is { } story) return $"Brukerhistorien: {story}.";
         if (ManualTestingRelevance.TechnicalReason(i.Candidate.Title, i.Candidate.Purpose, i.Candidate.ExpectedBehaviour) is { } text) return text + ".";
@@ -431,12 +448,14 @@ public static partial class ScenarioBrowserPresentation
         public Dictionary<string, UserStoryTaskStatus> StoryStatus { get; init; } = [];
         public Dictionary<string, TechnicalCoveragePresentation.Decision> TechDecisions { get; init; } = [];
         public bool TestsRead { get; init; }
+        /// <summary>2026-12-04: the project's classification settings (null = a host without them: the earlier suggestion, unchanged).</summary>
+        public ScenarioClassificationSettings? Classification { get; init; }
     }
 
     /// <summary>The page's enrichment, in the page's order (the single definition the page and the server both run).</summary>
     public static List<Item> Enrich(IReadOnlyList<Item> items, Enrichment e)
     {
-        var r = WithTestKinds(items, e.KindDecisions, e.KindSpecificationPath, e.KindDecisionsByIdentity);
+        var r = WithTestKinds(WithClassification(items, e.Classification), e.KindDecisions, e.KindSpecificationPath, e.KindDecisionsByIdentity);
         // The page matches requirement texts case-insensitively; a dictionary that crossed JSON has lost its comparer.
         r = WithScenarioTypes(r, e.TypeDecisions, new Dictionary<string, string>(e.RequirementTexts, StringComparer.OrdinalIgnoreCase));
         r = WithStoryStatus(r, e.StoryStatus);

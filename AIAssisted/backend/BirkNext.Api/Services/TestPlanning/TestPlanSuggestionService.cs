@@ -33,7 +33,8 @@ public sealed partial class TestPlanSuggestionService(AppDbContext db, SystemGui
     BirkNext.Api.Services.IntegrationJourneys.DeclaredIntegrationJourneyStore? declaredJourneys = null,
     BirkNext.Api.Services.IntegrationSuites.IntegrationSuiteService? integrationSuites = null,
     BirkNext.Api.Services.Specifications.SpecificationCatalogService? specificationCatalogs = null, ScenarioSourceBasisResolver? basisResolver = null,
-    BirkNext.Api.Services.Integrations.SourceEvidence.IqrSourceStore? sourceStore = null, ProtectedPlanSharing? sharing = null) : IScenarioReviewSource
+    BirkNext.Api.Services.Integrations.SourceEvidence.IqrSourceStore? sourceStore = null, ProtectedPlanSharing? sharing = null,
+    ScenarioClassificationStore? classification = null) : IScenarioReviewSource
 {
     public const int MaxCases = 300;
     public const int MaxContentCharacters = 4_000_000;

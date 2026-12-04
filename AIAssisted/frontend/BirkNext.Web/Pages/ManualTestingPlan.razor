@@ -344,7 +344,7 @@
             }
             else
             {
-                var (rows, hidden) = P.Rows(plan, _showTechnical, _query, _caseSelection?.In(plan.Id), _states);
+                var (rows, hidden) = P.Rows(plan, _showTechnical, _query, _caseSelection?.In(plan.Id), _states, _classification);
                 @if (_caseSelection is { } handed)
                 {
                     @* V12 (2026-11-27): a Testoversikt figure's exact case population; the other plans holding some of it are named, never merged in. *@
@@ -432,7 +432,7 @@
                             {
                                 <button type="button" class="msb-link" disabled="@_busy" @onclick="() => OpenNewCaseAsync(null, null)" data-testid="mtp-new-case">+ Nytt testtilfelle</button>
                             }
-                            @if (!_showTechnical && Selected is { } openCase && P.TechnicalReason(openCase) is not null)
+                            @if (!_showTechnical && Selected is { } openCase && P.TechnicalReason(openCase, _classification) is not null)
                             {
                                 @* BUG-003 (2026-11-27): the open case is never hidden without a word — it is technical, the list hides technical content. *@
                                 <p class="mt-alert msb-small" role="status" data-testid="mtp-open-hidden">Testtilfellet som er åpent, er teknisk og vises ikke i listen.
@@ -649,7 +649,7 @@
                                 {
                                     <span class="msb-status msb-tone-warn" title="@current.SourceStateReason" data-testid="mtp-detail-source">@src</span>
                                 }
-                                @if (P.TechnicalReason(current) is { } why) { <span class="msb-status msb-tone-muted" data-testid="mtp-detail-technical">@why</span> }
+                                @if (P.TechnicalReason(current, _classification) is { } why) { <span class="msb-status msb-tone-muted" data-testid="mtp-detail-technical">@why</span> }
                                 @if (current.Source.Kind == ScenarioSourceKind.Manual) { <span class="msb-status msb-tone-muted">Skrevet av en person</span> }
                             </div>
                             @if (current.SourceStateReason is { Length: > 0 } reason && current.SourceState is not null and not CaseSourceState.Current)
@@ -1567,6 +1567,7 @@
     private string _query = string.Empty, _tool = "cases", _excludeWhy = string.Empty, _conflictText = string.Empty, _conflictWhy = string.Empty;
     private string? _error, _notice, _selectedId, _conflictChoice;
     private ManualTestingWorkspace.Snapshot? _ws;
+    private BirkNext.TestPlanning.ScenarioClassificationSettings? _classification;
     private List<TestPlanDraftSummary> _plans = [], _archived = [];
     private TestPlanDraft? _plan;
     private P.CaseForm? _form;
@@ -1611,7 +1612,7 @@
     /// <summary>The case ids in the order the list shows them (test groups in tree order, then the cases outside a group) — for «Forrige/Neste».</summary>
     private List<string> CaseOrder(TestPlanDraft plan)
     {
-        var rows = P.Rows(plan, _showTechnical, _query, _caseSelection?.In(plan.Id), _states).Rows;
+        var rows = P.Rows(plan, _showTechnical, _query, _caseSelection?.In(plan.Id), _states, _classification).Rows;
         if (!PlanSuiteEditing.ShowTree(plan)) return [.. rows.SelectMany(r => r.Cases).Select(P.IdOf)];
         var ordered = new List<P.ScenarioRow>();
         foreach (var (suite, _) in PlanStructure.Flatten(plan.Suites)) ordered.AddRange(rows.Where(r => r.Cases.FirstOrDefault()?.SuiteId == suite.Id));
@@ -1647,6 +1648,8 @@
             }
             if (_ws.ProjectKey is { } key)
             {
+                // 2026-12-04: the project's classification settings decide which cases count as technical (null = the earlier rule).
+                if (Api is { } classificationApi) _classification = (await classificationApi.ClassificationAsync(key)).Settings;
                 _selection = [.. await TabDraftStore.ReadAsync<string[]>(JS, TabDraftStore.SelectionKey(key)) ?? []];
                 // BUG-003: the tester's explicit «Vis teknisk innhold» for this tab survives F5.
                 if (await TabDraftStore.ReadAsync<bool?>(JS, TabDraftStore.PlanTechnicalKey(key)) is { } technical) { _showTechnical = technical; _technicalChosen = true; }
@@ -1675,7 +1678,7 @@
             _intentUnknown = _intent is { } si && _ws.Discovery is { } disc && disc.Candidates.All(c => c.CandidateId != si);
             if (CaseParameter is { Length: > 0 } wantedCase && _plan?.Cases.FirstOrDefault(c => P.IdOf(c) == wantedCase) is { } linked)
             {
-                if (P.TechnicalReason(linked) is not null) _showTechnical = true;
+                if (P.TechnicalReason(linked, _classification) is not null) _showTechnical = true;
                 Open(P.IdOf(linked));
             }
             else if (CaseParameter is { Length: > 0 } && _plan is { } opened)
@@ -1699,12 +1702,12 @@
         _plan = draft;
         _archiveAsk = _excludeAsk = false;
         _states = null;
-        if (!_technicalChosen && !_showTechnical && P.MostlyTechnical(draft)) _showTechnical = true;
+        if (!_technicalChosen && !_showTechnical && P.MostlyTechnical(draft, _classification)) _showTechnical = true;
         await LoadScenarioKindsAsync();
         await LoadPlanRunsAsync();
         await LoadAutomationAsync();
         if (_intent is not null) { ApplyIntent(draft); StartAutoTranslation(); return; }
-        var first = P.Rows(draft, _showTechnical, null, _caseSelection?.In(draft.Id)).Rows.SelectMany(r => r.Cases).FirstOrDefault()
+        var first = P.Rows(draft, _showTechnical, null, _caseSelection?.In(draft.Id), rules: _classification).Rows.SelectMany(r => r.Cases).FirstOrDefault()
             ?? (_caseSelection is null ? draft.Cases.FirstOrDefault() : null);
         Open(_selectedId is { } keep && draft.Cases.Any(c => P.IdOf(c) == keep) ? keep : first is null ? null : P.IdOf(first));
         StartAutoTranslation();
@@ -3089,8 +3092,8 @@
                 _plans.Insert(0, new TestPlanDraftSummary(draft.Id, draft.GuideKey, draft.PlanName, draft.DeliveryLabel, draft.Revision, draft.Cases.Count, 0, 0, 0, 0, 0, draft.UpdatedBy, draft.UpdatedAt));
             _selectedId = null;
             var added = draft.Cases.FirstOrDefault(c => add.Contains(c.Source.ScenarioId));
-            if (added is not null && P.TechnicalReason(added) is not null) _showTechnical = true;
-            var focus = added ?? P.Rows(draft, _showTechnical).Rows.SelectMany(r => r.Cases).FirstOrDefault();
+            if (added is not null && P.TechnicalReason(added, _classification) is not null) _showTechnical = true;
+            var focus = added ?? P.Rows(draft, _showTechnical, rules: _classification).Rows.SelectMany(r => r.Cases).FirstOrDefault();
             Open(focus is null ? null : P.IdOf(focus));
             _notice = $"{add.Count} scenario{(add.Count == 1 ? "" : "er")} lagt til i «{draft.PlanName}»."
                 + (already.Count > 0 ? $" {already.Count} fantes allerede i planen og ble ikke lagt til igjen." : "");

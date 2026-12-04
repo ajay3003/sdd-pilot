@@ -1,0 +1,25 @@
+{
+  "key": "tiltak2",
+  "applicationKey": "tiltak2",
+  "applicationName": "Tiltak 2 (Meldingsutveksler)",
+  "sourceMarkers": [
+    "Buf.Meldingsutveksler.Service",
+    "Buf.Meldingsutveksler.SkjemaVerktoy",
+    "Buf.Meldingsutveksler.BusIntegration"
+  ],
+  "knownModules": ["Buf.Meldingsutveksler.Service", "Buf.Meldingsutveksler.FagKlient", "Buf.Meldingsutveksler.Common", "Buf.Meldingsutveksler.BusIntegration", "Buf.Meldingsutveksler.SkjemaVerktoy", "Buf.Meldingsutveksler.Service.DbContext", "Buf.Meldingsutveksler.TestData", "Buf.Meldingsutveksler.Demo.DebugPanel", "Buf.Meldingsutveksler.Demo.KommuneKlient", "Buf.Meldingsutveksler.Demo.FagsystemKlientEksempel", "LokalUtvikling", "deployment"],
+  "description": "Analysed from «Tiltak 2 - Sikkert digitalt økosystem.zip» (import 2026-12-03): a .NET solution without specifications (source-based). The Service and the FagKlient keep the built-in source types (API operations technical, message flows manual). Technical: the demo clients and the debug panel (developer tools for sending test messages), test data and test projects, the Service Bus abstraction, the shared library, the schema library, database migrations and the local development and deployment setup.",
+  "rules": [
+    { "id": "tiltak2-debug-panel", "pattern": "Buf.Meldingsutveksler.Demo.DebugPanel/**", "kind": "Technical", "allSources": true, "note": "Debug panel for developers (reads the message flow)" },
+    { "id": "tiltak2-kommune-klient", "pattern": "Buf.Meldingsutveksler.Demo.KommuneKlient/**", "kind": "Technical", "allSources": true, "note": "Demo client that sends Fiks I/O messages in the test environment" },
+    { "id": "tiltak2-fagsystem-eksempel", "pattern": "Buf.Meldingsutveksler.Demo.FagsystemKlientEksempel/**", "kind": "Technical", "allSources": true, "note": "Example code for integrators" },
+    { "id": "tiltak2-tests", "pattern": "*.Tests/**", "kind": "Technical", "allSources": true, "note": "Test projects" },
+    { "id": "tiltak2-test-data", "pattern": "Buf.Meldingsutveksler.TestData/**", "kind": "Technical", "allSources": true, "note": "Test data" },
+    { "id": "tiltak2-bus", "pattern": "Buf.Meldingsutveksler.BusIntegration/**", "kind": "Technical", "allSources": true, "note": "Azure Service Bus abstraction" },
+    { "id": "tiltak2-common", "pattern": "Buf.Meldingsutveksler.Common/**", "kind": "Technical", "allSources": true, "note": "Shared models, encryption and utilities" },
+    { "id": "tiltak2-schema-tool", "pattern": "Buf.Meldingsutveksler.SkjemaVerktoy/**", "kind": "Technical", "allSources": true, "note": "Schema validation library (tested through the Service)" },
+    { "id": "tiltak2-dbcontext", "pattern": "Buf.Meldingsutveksler.Service.DbContext/**", "kind": "Technical", "allSources": true, "note": "Database and migrations" },
+    { "id": "tiltak2-local-dev", "pattern": "LokalUtvikling/**", "kind": "Technical", "allSources": true, "note": "Local development stack" },
+    { "id": "tiltak2-deployment", "pattern": "deployment/**", "kind": "Technical", "allSources": true, "note": "Deployment" }
+  ]
+}

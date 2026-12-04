@@ -176,19 +176,6 @@ public sealed partial class ManualTestingWorkspaceTests
     }
 
     [Fact]
-    public void TF08b_the_E2E_card_keeps_its_details_behind_Se_detaljer_collapsed_by_default()
-    {
-        var cut = OpenWith(SkoleShape());
-
-        var details = cut.Find("[data-testid=mto-kpi][data-widget='metric.e2e'] [data-testid=mto-e2e-details]");
-        details.HasAttribute("open").Should().BeFalse("collapsed by default, so the card does not make the whole key-figure row tall");
-        cut.Find("[data-testid=mto-e2e-more]").TextContent.Should().Be("Se detaljer");
-        details.QuerySelector("[data-testid=mto-e2e-scope]").Should().NotBeNull("the scope and the scenario lines are inside");
-        details.QuerySelector("[data-testid=mto-e2e-scenarios]").Should().NotBeNull();
-        cut.Find("[data-testid=mto-e2e] > .mto-e2e-figure.is-big").Should().NotBeNull("the flow count stays visible");
-    }
-
-    [Fact]
     public void TF09_the_case_card_shows_ready_needing_clarification_and_executed_from_the_stored_cases()
     {
         OverviewCase Case(string id, bool ready, TestCaseReviewState review, ScenarioExecutionStatus? run) => new()

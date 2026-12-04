@@ -88,6 +88,29 @@ public sealed class ManualTestingManualE2ETests : BunitContext
             .Single(f => f.Key == TechnicalTestingDashboard.ManualE2EMissing).Value.Should().Be(2);
     }
 
+    /// <summary>2026-12-04: the E2E card keeps the flow count and «Scenarioer med testtilfelle» visible and the rest (scope, scenario lines, readiness,
+    /// the plan action) behind «Se detaljer», collapsed by default, so it no longer makes the whole key-figure row tall.</summary>
+    [Fact]
+    public void The_E2E_card_keeps_its_details_behind_Se_detaljer_collapsed_by_default()
+    {
+        var plan = Guid.NewGuid();
+        Setup(new ScenarioDiscoveryResult
+        {
+            DiscoveryId = "d", ProjectKey = "library", Candidates = [Flow("a"), Flow("b"), Flow("c")],
+            Population = new(TestPlanningRules.ManualE2EPopulationRule, 3, 3, 0, 0),
+        });
+        _api.Setup(x => x.OverviewAsync("library", It.IsAny<CancellationToken>()))
+            .ReturnsAsync((new ManualTestingOverview { ProjectKey = "library", Cases = [new() { PlanId = plan, CaseId = "e2e-a", Title = "Flow a", Module = "Library", ScenarioIdentity = "tss-a" }] }, (string?)null));
+        var cut = Open();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=mto-e2e-details]"));
+        var details = cut.Find("[data-testid=mto-kpi][data-widget='metric.e2e'] [data-testid=mto-e2e-details]");
+        details.HasAttribute("open").Should().BeFalse("collapsed by default");
+        cut.Find("[data-testid=mto-e2e-more]").TextContent.Should().Be("Se detaljer");
+        details.QuerySelector("[data-testid=mto-e2e-scope]").Should().NotBeNull("the scope and the scenario lines are inside");
+        details.QuerySelector("[data-testid=mto-e2e-scenarios]").Should().NotBeNull();
+        details.QuerySelector("[data-testid=mto-e2e-prep]").Should().BeNull("«Scenarioer med testtilfelle» stays visible");
+        cut.Find("[data-testid=mto-e2e] > .mto-e2e-figure.is-big").Should().NotBeNull("the flow count stays visible");
+    }
     /// <summary>
     /// 2026-12-03 (M2LB screenshot: «2kildebekreftede», «1E2E-kandidat», «3E2E-testtilfeller», «0klare», «0påvirket av kildeendring», and «100 %»
     /// beside «0 klare»): every number is separated from its word, preparation and readiness are labelled fractions with their own unit, and the

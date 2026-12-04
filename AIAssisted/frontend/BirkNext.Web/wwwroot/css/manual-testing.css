@@ -1919,3 +1919,22 @@ td .mtp-preview-og { display: block; margin-top: .15rem; }
 .mto-table .mto-group-row .mto-group-why { display: block; text-transform: none; letter-spacing: 0; font-weight: 400; font-size: .76rem; }
 .mto-table .mto-row-title, .mto-table .mto-row-open { font-weight: 600; }
 .mto-table td[data-applicable=false] { color: var(--clr-text-muted, #57606a); font-size: .8rem; }
+
+/* ── Testoversikt «Klassifiseringsregler» tile (2026-12-04) ── */
+.mto-kpi.mto-rules-tile { position: relative; overflow: hidden; gap: .3rem; align-content: start; padding-left: 1.05rem; }
+.mto-kpi.mto-rules-tile::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 4px; background: var(--rules-accent, var(--msb-accent)); }
+.mto-kpi.mto-rules-tile.is-on { --rules-accent: #0e7490; }
+.mto-kpi.mto-rules-tile.is-off { --rules-accent: #94a3b8; }
+.mto-kpi.mto-rules-tile.is-warn { --rules-accent: #d97706; background: color-mix(in srgb, #f59e0b 7%, var(--msb-surface)); border-color: color-mix(in srgb, #d97706 40%, var(--msb-border)); }
+.mto-rules-icon { display: inline-grid; place-items: center; width: 1.35rem; height: 1.35rem; margin-right: .4rem; border-radius: 6px; font-size: .8rem;
+    color: var(--rules-accent); background: color-mix(in srgb, var(--rules-accent) 14%, transparent); }
+.mto-rules-figure { display: flex; align-items: baseline; gap: .4rem; flex-wrap: wrap; }
+.mto-rules-unit { font-size: .82rem; color: var(--clr-text-muted, #57606a); }
+.mto-rules-notes { list-style: none; margin: .15rem 0 0; padding: 0; display: grid; gap: .25rem; font-size: .78rem; }
+.mto-rules-notes li { padding: .2rem .45rem; border-radius: 6px; background: color-mix(in srgb, var(--msb-border) 30%, transparent); overflow-wrap: anywhere; }
+.mto-rules-notes li.is-warn { background: color-mix(in srgb, #f59e0b 16%, transparent); color: #92400e; }
+.mto-rules-notes li.is-warn::before { content: "⚠ "; }
+.mto-rules-go { margin-top: .2rem; font-size: .78rem; font-weight: 600; color: var(--rules-accent); }
+a.mto-kpi.mto-rules-tile:hover .mto-rules-go, a.mto-kpi.mto-rules-tile:focus-visible .mto-rules-go { text-decoration: underline; }
+@media (prefers-color-scheme: dark) { .mto-rules-notes li.is-warn { color: #fcd34d; } }
+:root[data-theme="dark"] .mto-rules-notes li.is-warn { color: #fcd34d; }

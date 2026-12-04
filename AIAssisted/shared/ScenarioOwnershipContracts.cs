@@ -227,6 +227,48 @@ public static partial class ManualTestingRelevance
 
     public static bool IsTechnical(params string?[] texts) => TechnicalReason(texts) is not null;
 
+    /// <summary>
+    /// The word rule with a project's own words (System Settings → Manual Testing → Scenario classification, 2026-12-04): its extra technical and
+    /// observable words count like the built-in ones, and its ignored words (as they appear in a text) count as neither. With no project words this
+    /// is exactly <see cref="TechnicalReason(string?[])"/>.
+    /// </summary>
+    public static string? TechnicalReason(ScenarioClassification.Words words, params string?[] texts)
+    {
+        if (words.IsEmpty) return TechnicalReason(texts);
+        var text = Joined(texts);
+        if (text.Length == 0 || HasObservableText(words, text)) return null;
+        foreach (Match m in TechnicalWords().Matches(text))
+            if (!Ignored(words, m.Value)) return $"Gjelder kodebasen eller driften («{m.Value}»), ikke atferd en tester ser";
+        foreach (var w in words.Technical)
+            if (WordIn(text, w) is { } found) return $"Gjelder kodebasen eller driften («{found}», prosjektets ord), ikke atferd en tester ser";
+        return null;
+    }
+
+    /// <summary>Whether the texts name something a person could observe (built-in observable words and the project's own, minus its ignored words).</summary>
+    public static bool HasObservable(ScenarioClassification.Words words, params string?[] texts)
+    {
+        var text = Joined(texts);
+        return text.Length > 0 && HasObservableText(words, text);
+    }
+
+    private static bool HasObservableText(ScenarioClassification.Words words, string text)
+    {
+        foreach (Match m in ObservableWords().Matches(text))
+            if (!Ignored(words, m.Value)) return true;
+        return words.Observable.Any(w => WordIn(text, w) is not null);
+    }
+
+    private static string Joined(string?[] texts) => string.Join(" ", texts.Where(t => !string.IsNullOrWhiteSpace(t)).Select(t => StoryNumbering().Replace(t!, "")));
+
+    private static bool Ignored(ScenarioClassification.Words words, string value) => words.Ignored.Any(i => string.Equals(i, value, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>A project word found as a whole word (or phrase) in the text, as it appears there; null when absent.</summary>
+    private static string? WordIn(string text, string word)
+    {
+        var m = Regex.Match(text, $@"(?<![\p{{L}}\p{{N}}]){Regex.Escape(word.Trim())}(?![\p{{L}}\p{{N}}])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+        return m.Success ? m.Value : null;
+    }
+
     // "User Story 2 - …", "Brukerhistorie 1 – …" and "(Priority: P1)" are the document's numbering, not its subject ("User" is not a person here).
     [GeneratedRegex(@"^\s*(?:user\s+story|brukerhistorie)\s*\d*\s*[-–—:.]?\s*|\s*\((?:priority|prioritet)\s*:[^)]*\)\s*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex StoryNumbering();

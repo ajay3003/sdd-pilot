@@ -35,6 +35,9 @@ public static class ManualTestingDashboard
         new("metric.sharedPlans", Metrics, "Delte testplaner", "Testplaner du deler med andre, og delte kopier du har importert (kan ikke endres her). Vises når prosjektet har delte testplaner.", true),
         new("metric.sharedUpdates", Metrics, "Ny versjon av delte testplaner", "Delte kopier der eieren har lagret en nyere versjon i delingsmappen.", true),
         new("metric.sharedMissing", Metrics, "Delte scenarioer som mangler her", "Scenarioer i delte kopier som ikke finnes i kildeversjonen til prosjektet ditt.", true),
+        // 2026-12-04: the project's classification rules (System Settings → Manual Testing → Scenario classification): what they count as technical,
+        // and new or deleted modules. Shown when the host has classification rules.
+        new("metric.classificationRules", Metrics, "Klassifiseringsregler", "Hvor mange scenarioer klassifiseringsreglene regner som tekniske, og varsel om nye moduler uten regler, slettede moduler og regler som ikke treffer noe.", true),
 
         new("chart.preparation", Charts, "Testforberedelse", "Opprettet, godkjent og klar til testing — trinn som overlapper, ikke summeres.", true),
         new("chart.moduleCoverage", Charts, "Testdekning per modul (graf)", "Samme tall som «Oversikt per modul», som 0–100 %-graf. Av som standard (v3): tabellen viser dekningen.", false),

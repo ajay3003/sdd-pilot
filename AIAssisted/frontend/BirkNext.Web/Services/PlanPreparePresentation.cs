@@ -76,7 +76,10 @@ public static partial class PlanPreparePresentation
     public static bool IsTechnicalRequirement(string? text) => ManualTestingRelevance.RequirementReason(text) is not null;
 
     /// <summary>Why a case counts as technical (null = shown by default). Never hides what needs a person's decision.</summary>
-    public static string? TechnicalReason(TestCaseDraft c)
+    /// <param name="rules">2026-12-04: the project's classification settings (System Settings → Manual Testing → Scenario classification). Rules off
+    /// or null = exactly the earlier reasons; on = a rule for the case's specification document and story decides first, then the word rule with the
+    /// project's words.</param>
+    public static string? TechnicalReason(TestCaseDraft c, ScenarioClassificationSettings? rules = null)
     {
         // The saved case's own type decides first (2026-11-25): the list filters the entity it shows.
         if (c.Edits.TestKind is { } chosen) return chosen == ScenarioTestKind.Technical ? "Testtypen er Teknisk" : null;
@@ -85,6 +88,9 @@ public static partial class PlanPreparePresentation
         if (c.Review is TestCaseReviewState.Accepted or TestCaseReviewState.NeedsClarification or TestCaseReviewState.UnderReview) return null;
         if (!c.Edits.IsEmpty) return null;                                                // a person already worked on it
         var g = c.Generated;
+        var on = rules is { Enabled: true } && (rules.Modules.Count == 0 || rules.Modules.Contains(ScenarioClassification.ModuleOfPath(DocumentOf(g)), StringComparer.OrdinalIgnoreCase));
+        if (on && g.Capability is ScenarioOwnership.Specification or E2ERules.TestSpecification && ScenarioClassification.RuleFor(DocumentOf(g), g.Story?.StoryId, rules!) is { } rule)
+            return rule.Kind == ScenarioTestKind.Technical ? ScenarioClassification.RuleReason(rule) : null;
         switch (g.Capability)
         {
             case ScenarioOwnership.ApiContract:
@@ -95,10 +101,21 @@ public static partial class PlanPreparePresentation
                 return "Integrasjonsflyt (teknisk)";
         }
         if (g.CandidateType == ScenarioCandidateType.Performance) return "Ytelse (teknisk)";
+        if (on)
+        {
+            var words = ScenarioClassification.Words.Of(rules);
+            if (ManualTestingRelevance.TechnicalReason(words, g.Story?.Title, g.Story?.Description) is not null) return "Brukerhistorien gjelder kodebasen";
+            return ManualTestingRelevance.TechnicalReason(words, c.EffectiveTitle) is not null ? "Scenarioet gjelder kodebasen" : null;
+        }
         if (IsTechnicalStory(g.Story)) return "Brukerhistorien gjelder kodebasen";
         if (IsTechnicalText(c.EffectiveTitle)) return "Scenarioet gjelder kodebasen";
         return null;
     }
+
+    /// <summary>The specification document a generated case comes from (its story's, otherwise the first cited Markdown document).</summary>
+    private static string? DocumentOf(TestCaseContent g) =>
+        g.Story?.SpecificationPath is { Length: > 0 } path ? path
+        : g.Evidence.Select(e => e.Reference is { Length: > 0 } r ? (r.IndexOf('#') is var h and > 0 ? r[..h] : r) : null).FirstOrDefault(r => r is not null && r.EndsWith(".md", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>One scenario of the plan as the master list shows it.</summary>
     public sealed record ScenarioRow(string Key, string Title, string? StoryId, string? StoryTitle, List<TestCaseDraft> Cases, bool Technical)
@@ -147,7 +164,7 @@ public static partial class PlanPreparePresentation
 
     /// <param name="states">2026-12-01: only cases in these review states (the status bar's filter); null = every state.</param>
     public static (List<ScenarioRow> Rows, int HiddenTechnical) Rows(TestPlanDraft plan, bool showTechnical, string? query = null, IReadOnlySet<string>? onlyCases = null,
-        IReadOnlySet<TestCaseReviewState>? states = null)
+        IReadOnlySet<TestCaseReviewState>? states = null, ScenarioClassificationSettings? rules = null)
     {
         var q = query?.Trim() ?? "";
         var rows = new List<ScenarioRow>();
@@ -158,7 +175,7 @@ public static partial class PlanPreparePresentation
             // A handed-over selection narrows to exactly its cases; a counted technical case is shown (never hidden from its own selection).
             if (onlyCases is not null) cases = [.. cases.Where(c => onlyCases.Contains(IdOf(c)))];
             if (states is not null) cases = [.. cases.Where(c => states.Contains(c.Review))];
-            var technical = onlyCases is null ? cases.Where(c => TechnicalReason(c) is not null).ToList() : [];
+            var technical = onlyCases is null ? cases.Where(c => TechnicalReason(c, rules) is not null).ToList() : [];
             var visible = showTechnical ? cases : cases.Except(technical).ToList();
             hidden += cases.Count - visible.Count;
             if (visible.Count == 0) continue;
@@ -170,7 +187,7 @@ public static partial class PlanPreparePresentation
                 {
                     var inSuite = bySuite.ToList();
                     if (q.Length > 0 && !Matches(q, HandWrittenTitle, null, null, inSuite)) continue;
-                    rows.Add(new(group.Key, HandWrittenTitle, null, null, inSuite, inSuite.All(c => TechnicalReason(c) is not null)));
+                    rows.Add(new(group.Key, HandWrittenTitle, null, null, inSuite, inSuite.All(c => TechnicalReason(c, rules) is not null)));
                 }
                 continue;
             }
@@ -198,10 +215,10 @@ public static partial class PlanPreparePresentation
 
     /// <summary>2026-12-01: more than half of the plan's active cases are technical (a test-pack plan) — then the list shows technical content from
     /// the start unless the tester chose otherwise.</summary>
-    public static bool MostlyTechnical(TestPlanDraft plan)
+    public static bool MostlyTechnical(TestPlanDraft plan, ScenarioClassificationSettings? rules = null)
     {
         var active = plan.Cases.Where(c => c.Review is not (TestCaseReviewState.Superseded or TestCaseReviewState.Excluded)).ToList();
-        return active.Count > 0 && active.Count(c => TechnicalReason(c) is not null) * 2 > active.Count;
+        return active.Count > 0 && active.Count(c => TechnicalReason(c, rules) is not null) * 2 > active.Count;
     }
 
     private static bool Matches(string q, string title, string? storyId, string? storyTitle, IEnumerable<TestCaseDraft> cases) =>

@@ -123,6 +123,17 @@ public interface ITestPlanSuggestionsApiService
         Task.FromResult<(ManualTestingDashboardSettings?, string?)>((null, NotAvailable));
     Task<(ManualTestingDashboardSettings? Settings, string? Error)> SaveDashboardSettingsAsync(SaveManualTestingDashboardSettingsRequest request, CancellationToken ct = default) =>
         Task.FromResult<(ManualTestingDashboardSettings?, string?)>((null, NotAvailable));
+    /// <summary>System Settings → Manual Testing → Scenario classification (2026-12-04): the project's settings. Default (a host without them):
+    /// none, so every page keeps the earlier behaviour.</summary>
+    Task<(ScenarioClassificationSettings? Settings, string? Error)> ClassificationAsync(string projectKey, CancellationToken ct = default) =>
+        Task.FromResult<(ScenarioClassificationSettings?, string?)>((null, null));
+    Task<(ScenarioClassificationSettings? Settings, string? Error)> SaveClassificationAsync(SaveScenarioClassificationRequest request, CancellationToken ct = default) =>
+        Task.FromResult<(ScenarioClassificationSettings?, string?)>((null, NotAvailable));
+    /// <summary>Testoversikt's «Klassifiseringsregler» tile. Default: none (no tile).</summary>
+    Task<(ScenarioClassificationStatus? Status, string? Error)> ClassificationStatusAsync(string projectKey, CancellationToken ct = default) =>
+        Task.FromResult<(ScenarioClassificationStatus?, string?)>((null, null));
+    Task<(ScenarioClassificationPreview? Preview, string? Error)> ClassificationPreviewAsync(ScenarioClassificationPreviewRequest request, CancellationToken ct = default) =>
+        Task.FromResult<(ScenarioClassificationPreview?, string?)>((null, NotAvailable));
     /// <summary>System Settings → Manual Testing → Protected test plans (2026-12-04): the sharing folder and the plan files in it.</summary>
     Task<(ProtectedPlanSharingView? View, string? Error)> ProtectedPlanSharingAsync(CancellationToken ct = default) =>
         Task.FromResult<(ProtectedPlanSharingView?, string?)>((null, NotAvailable));
@@ -447,6 +458,31 @@ public sealed class TestPlanSuggestionsApiService(HttpClient http, LastDiscovery
 
     public Task<(ManualTestingDashboardSettings?, string?)> SaveDashboardSettingsAsync(SaveManualTestingDashboardSettingsRequest request, CancellationToken ct = default) =>
         Send<ManualTestingDashboardSettings>(() => http.PutAsJsonAsync($"{Base}/dashboard-settings", request, Json, ct), ct);
+
+    public async Task<(ScenarioClassificationSettings?, string?)> ClassificationAsync(string projectKey, CancellationToken ct = default)
+    {
+        // 204 = a host without the setting: (null, null), the earlier behaviour.
+        try
+        {
+            using var response = await http.GetAsync($"{Base}/classification?projectKey={Uri.EscapeDataString(projectKey)}", ct);
+            if (response.StatusCode == System.Net.HttpStatusCode.NoContent) return (null, null);
+            if (response.IsSuccessStatusCode) return (await response.Content.ReadFromJsonAsync<ScenarioClassificationSettings>(Json, ct), null);
+            return (null, $"The classification settings could not be read (HTTP {(int)response.StatusCode}).");
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException or NotSupportedException)
+        {
+            return (null, "Test Plan Suggestions is not reachable.");
+        }
+    }
+
+    public Task<(ScenarioClassificationSettings?, string?)> SaveClassificationAsync(SaveScenarioClassificationRequest request, CancellationToken ct = default) =>
+        Send<ScenarioClassificationSettings>(() => http.PutAsJsonAsync($"{Base}/classification", request, Json, ct), ct);
+
+    public Task<(ScenarioClassificationStatus?, string?)> ClassificationStatusAsync(string projectKey, CancellationToken ct = default) =>
+        Send<ScenarioClassificationStatus>(() => http.GetAsync($"{Base}/classification/status?projectKey={Uri.EscapeDataString(projectKey)}", ct), ct);
+
+    public Task<(ScenarioClassificationPreview?, string?)> ClassificationPreviewAsync(ScenarioClassificationPreviewRequest request, CancellationToken ct = default) =>
+        Send<ScenarioClassificationPreview>(() => http.PostAsJsonAsync($"{Base}/classification/preview", request, Json, ct), ct);
 
     public Task<(ProtectedPlanSharingView?, string?)> ProtectedPlanSharingAsync(CancellationToken ct = default) =>
         Send<ProtectedPlanSharingView>(() => http.GetAsync($"{Base}/protected-plans/sharing", ct), ct);

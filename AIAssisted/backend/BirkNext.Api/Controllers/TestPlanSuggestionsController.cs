@@ -469,6 +469,28 @@ public sealed class TestPlanSuggestionsController(TestPlanSuggestionService serv
         catch (IOException) { return StatusCode(500, new { code = "dashboard-settings-not-saved", message = "Kunne ikke lagre oppsettet." }); }
     }
 
+    /// <summary>System Settings → Manual Testing → Scenario classification (2026-12-04): the project's settings (saved, or seeded for its
+    /// application). Every Manual Testing page reads them; a host without the setting answers 204 (the earlier behaviour).</summary>
+    [HttpGet("classification")]
+    public Task<ActionResult> Classification([FromQuery] string projectKey, CancellationToken ct) => Run(async () =>
+        await service.ClassificationSettingsAsync(projectKey ?? "", ct) is { } settings ? Ok(settings) : NoContent());
+
+    /// <summary>Saves the project's classification settings (settings write permission; invalid settings are refused, nothing is written).</summary>
+    [HttpPut("classification")]
+    [Authorize(Policy = BirkNextPermissions.IntegrationConfigurationWritePolicy)]
+    public Task<ActionResult> SaveClassification([FromBody] SaveScenarioClassificationRequest request, CancellationToken ct) =>
+        Run(async () => Ok(await service.SaveClassificationAsync(request, Actor, ct)));
+
+    /// <summary>Testoversikt's «Klassifiseringsregler» tile: on/off, technical by the rules, new and deleted modules, rules matching nothing.</summary>
+    [HttpGet("classification/status")]
+    public Task<ActionResult> ClassificationStatus([FromQuery] string projectKey, CancellationToken ct) =>
+        Run(async () => Ok(await service.ClassificationStatusAsync(projectKey ?? "", ct)));
+
+    /// <summary>What unsaved settings would do to the project's current scenarios (read-only).</summary>
+    [HttpPost("classification/preview")]
+    public Task<ActionResult> ClassificationPreview([FromBody] ScenarioClassificationPreviewRequest request, CancellationToken ct) =>
+        Run(async () => Ok(await service.ClassificationPreviewAsync(request, ct)));
+
     /// <summary>Which translator the current settings choose and its languages (System Settings → Translation; no call is made to find out).</summary>
     [HttpGet("translation")]
     public ActionResult Translation([FromServices] BirkNext.Api.Services.TestPlanning.TestCaseTranslatorResolver translators)

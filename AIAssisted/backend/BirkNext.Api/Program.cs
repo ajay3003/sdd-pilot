@@ -856,6 +856,9 @@ builder.Services.AddSingleton<BirkNext.Api.Services.TestPlanning.TestCaseTransla
 builder.Services.AddScoped<BirkNext.Api.Services.TestPlanning.UserStoryStatusService>();
 builder.Services.AddSingleton(sp => new BirkNext.Api.Services.TestPlanning.TestPlanTemplateStore(
     BirkNext.Api.Services.TestPlanning.ManualTestingDashboardSettingsStore.DefaultDirectory(sp.GetRequiredService<IHostEnvironment>())));
+builder.Services.AddSingleton(sp => new BirkNext.Api.Services.TestPlanning.ScenarioClassificationStore(
+    BirkNext.Api.Services.TestPlanning.ScenarioClassificationStore.DefaultDirectory(sp.GetRequiredService<IHostEnvironment>()),
+    builder.Configuration.GetValue("ManualTesting:Classification:DefaultEnabled", true)));
 builder.Services.AddSingleton(sp => new BirkNext.Api.Services.TestPlanning.ManualTestingDashboardSettingsStore(
     BirkNext.Api.Services.TestPlanning.ManualTestingDashboardSettingsStore.DefaultDirectory(sp.GetRequiredService<IHostEnvironment>())));
 // 2026-12-04: System Settings → Maintenance is off by default (Feature Visibility), confirmed with MAINTENANCE, and switches itself off.

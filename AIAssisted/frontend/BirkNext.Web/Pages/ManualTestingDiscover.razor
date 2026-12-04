@@ -867,6 +867,11 @@
                         @ScenarioTypeSection(active)
                         @if (!string.Equals(W.RowTitle(active), c.Title, StringComparison.Ordinal) && !string.Equals(active.Title, c.Title, StringComparison.Ordinal)) { <p class="msb-original" data-testid="mtd-detail-original">Opprinnelig tittel: @c.Title</p> }
                         <p class="msb-chips"><span>@active.TypeLabel</span><span>@active.Area</span>@if (active.Relevance != S.Relevance.Manual) { <span>@(active.Relevance == S.Relevance.Both ? "Manuell + teknisk" : "Teknisk")</span> }</p>
+                        @if (ShowReasons && active.Classification is { } classified)
+                        {
+                            @* 2026-12-04: why the suggestion is manual or technical (the project's classification rules). *@
+                            <p class="mt-muted msb-small" data-testid="mtd-classification-reason" data-layer="@classified.Layer">Forslag @S.KindLabel(active.Suggested).ToLowerInvariant(): @classified.Reason</p>
+                        }
                         @if (active.Candidate.ParticipatingSystems is { Count: > 0 } systems)
                         {
                             <p class="mt-muted msb-small" data-testid="mtd-detail-systems">Deltakende systemer (slik kilden navngir dem): @string.Join(" → ", systems)</p>
@@ -1224,7 +1229,7 @@
             else if (_reqOpen)
             {
                 var showTechnical = _filter.Technical || _filter.All;
-                var shownReqs = M.FilterRequirements(_ws.Requirements, designedAll, _reqFilter, _reqQuery, showTechnical);
+                var shownReqs = M.FilterRequirements(_ws.Requirements, designedAll, _reqFilter, _reqQuery, showTechnical, _classification);
                 var hiddenReqs = showTechnical ? 0 : M.FilterRequirements(_ws.Requirements, designedAll, _reqFilter, _reqQuery).Count - shownReqs.Count;
                 <div class="msb-toolbar msb-toolbar-inline">
                     <input type="search" class="msb-search" placeholder="Søk i krav (id eller tekst)" aria-label="Søk i krav" value="@_reqQuery" @oninput="e => { _reqQuery = e.Value?.ToString() ?? string.Empty; _reqLimit = 25; }" data-testid="mtd-req-search" />
@@ -1241,7 +1246,7 @@
                         <li data-testid="mtd-requirement" data-requirement="@r.RequirementId">
                             <button type="button" class="msb-req" @onclick="() => Set(new S.Filter(Requirement: r.RequirementId, All: true))" title="Vis scenarioer for kravet">@BirkNext.Specifications.SpecificationFormatMarker.DisplayRequirementId(r.RequirementId)</button>
                             <span class="msb-req-text">@r.Title</span>
-                            @if (ManualTestingRelevance.RequirementReason(r.Title) is { } why) { <span class="msb-tag" title="@why" data-testid="mtd-req-technical">teknisk</span> }
+                            @if (BirkNext.TestPlanning.ScenarioClassification.RequirementReason(r.Title, r.SpecificationPath, _classification) is { } why) { <span class="msb-tag" title="@why" data-testid="mtd-req-technical">teknisk</span> }
                             <span class="mt-muted msb-small">@linked scenario@(linked == 1 ? "" : "er") · @(row is null ? "ingen testdesign" : row.ApprovedCases > 0 ? "godkjent testtilfelle" : "forberedt")</span>
                         </li>
                     }
@@ -1464,6 +1469,13 @@
                 work = await api.WorkQueuesAsync(projectKey, found.DiscoveryId);
             if (generation != _loadGeneration) return;
             (_workView, _workError) = work; _workRevision++;
+            // 2026-12-04: the project's classification settings (System Settings → Manual Testing → Scenario classification); null = a host
+            // without them (the earlier suggestion). Every figure and filter below — and the server's complete counts — use them.
+            if (api is not null && _ws.ProjectKey is { } classificationKey)
+            {
+                _classification = (await api.ClassificationAsync(classificationKey)).Settings;
+                if (generation != _loadGeneration) return;
+            }
             // Coming back to the page (from Plan & prepare): the search, filters and queue this tab used for this project.
             if (!_filterRestored && _ws.ProjectKey is { } restoreKey)
             {
@@ -1475,6 +1487,7 @@
             _items = _workView is { } view
                 ? S.Items(candidates, view.Items.ToDictionary(w => w.CandidateId, StringComparer.Ordinal))
                 : S.Items(candidates, new Dictionary<string, S.Prepared>());
+            _items = S.WithClassification(_items, _classification);
             // OpenSpec (2026-12-01): the default depends on the scenarios (no stories → by capability), so it is applied again once they are known.
             if (_gLoaded) ApplyDefaultGrouping();
             if (_workView is null && _filter.Queue is not null) _filter = _filter with { Queue = null };
@@ -1553,7 +1566,7 @@
 
     /// <summary>A requirement linked to a scenario stays visible as context; it is only marked when its wording is technical.</summary>
     private bool IsTechnicalRequirement(string id) => _ws?.Requirements?.FirstOrDefault(x => string.Equals(x.RequirementId, id, StringComparison.OrdinalIgnoreCase)) is { } r
-        && ManualTestingRelevance.RequirementReason(r.Title) is not null;
+        && BirkNext.TestPlanning.ScenarioClassification.RequirementReason(r.Title, r.SpecificationPath, _classification) is not null;
 
     private static string? Opt(ChangeEventArgs e) => e.Value?.ToString() is { Length: > 0 } v ? v : null;
 
@@ -1573,7 +1586,12 @@
         StoryStatus = _storyStatus.ToDictionary(kv => kv.Key, kv => kv.Value.Status, StringComparer.Ordinal),
         TechDecisions = TechDecisions,
         TestsRead = _ws?.Discovery?.TestsReadForScenarios ?? false,
+        Classification = _classification,
     };
+
+    /// <summary>2026-12-04: the project's classification settings (null = a host without them).</summary>
+    private BirkNext.TestPlanning.ScenarioClassificationSettings? _classification;
+    private bool ShowReasons => _classification?.ShowReasons != false;
 
     /// <summary>
     /// When the page holds only a window of the discovery (<see cref="ScenarioDiscoveryResult.NotKept"/> &gt; 0), every figure — list total, hidden

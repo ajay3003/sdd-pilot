@@ -266,6 +266,8 @@ public sealed partial class ManualTestingWorkspaceTests : BunitContext
             RecentRevisions = [new OverviewRevision(copy.Id, copy.Name, 2, "Lagret", "anna", DateTimeOffset.UtcNow)],
         };
         _plans.Setup(x => x.OverviewAsync("library", It.IsAny<CancellationToken>())).ReturnsAsync((overview, (string?)null));
+        // 2026-12-04: the «Klassifiseringsregler» tile shows when the host has classification rules.
+        _plans.Setup(x => x.ClassificationStatusAsync("library", It.IsAny<CancellationToken>())).ReturnsAsync((new ScenarioClassificationStatus { Available = true, Enabled = true }, (string?)null));
         ManualTestingDashboardSettings With(Func<string, bool> on) => new() { Visible = ManualTestingDashboard.Widgets.ToDictionary(w => w.Id, w => on(w.Id), StringComparer.Ordinal) };
         HashSet<string> Rendered(ManualTestingDashboardSettings s, out IRenderedComponent<ManualTesting> cut)
         {

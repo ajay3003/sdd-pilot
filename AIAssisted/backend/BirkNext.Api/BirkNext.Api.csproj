@@ -56,6 +56,8 @@
     <!-- Permanent test plans (2026-12-03, M03): human-authored plan content that ships inside the assembly, so it survives any data reset. -->
     <Content Remove="Services\TestPlanning\PermanentPlans\*.json" />
     <EmbeddedResource Include="Services\TestPlanning\PermanentPlans\*.json" LogicalName="BirkNext.PermanentPlans.%(Filename)%(Extension)" />
+    <Content Remove="Services\TestPlanning\ClassificationSeeds\*.json" />
+    <EmbeddedResource Include="Services\TestPlanning\ClassificationSeeds\*.json" LogicalName="BirkNext.ClassificationSeeds.%(Filename)%(Extension)" />
     <Content Update="Tools\LighthouseRunner\package.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Update="Tools\LighthouseRunner\package-lock.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <!-- .mjs is not a default Content item (only .json/.config are), so "Update" matched nothing and the pinned runner was never
@@ -198,6 +200,7 @@
     <Compile Include="../../shared/DataQualityContracts.cs" Link="Models/DataQualityContracts.cs" />
     <Compile Include="../../shared/ScenarioDiscoveryWire.cs" Link="Models/ScenarioDiscoveryWire.cs" />
     <Compile Include="../../shared/ScenarioOwnershipContracts.cs" Link="Models/ScenarioOwnershipContracts.cs" />
+    <Compile Include="../../shared/ScenarioClassificationContracts.cs" Link="Models/ScenarioClassificationContracts.cs" />
     <Compile Include="../../shared/TestWorkClassification.cs" Link="Models/TestWorkClassification.cs" />
     <Compile Include="../../shared/SuggestedTestPlans.cs" Link="Models/SuggestedTestPlans.cs" />
     <Compile Include="../../shared/TechnicalCaseTemplates.cs" Link="Models/TechnicalCaseTemplates.cs" />
