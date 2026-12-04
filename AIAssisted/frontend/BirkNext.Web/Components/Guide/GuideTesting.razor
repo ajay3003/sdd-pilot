@@ -27,6 +27,7 @@
             <p>Generic page evidence is not authentication evidence. A sign-in counts as observed only when the provider flow starts from and returns to the exact application.</p></article>
         <article class="ug-card"><h3><a href="@UserGuideContent.TargetEnvironmentTab("endpoint")">Endpoint Discovery</a></h3>
             <p>Observed network and API traffic: endpoints are normalized (path IDs become parameters), correlated with declared contracts where possible, and shown with freshness and page correlation. It also owns API review safety settings.</p>
+            <p>Four steps at the top show where you are: start the Local HTTPS proxy, use the app, open a call, judge it in API Quality Review. <strong>API calls</strong> opens first: every REST and GraphQL call once, with All/REST/GraphQL filters and search. Open a call to see what was sent and what came back side by side (<em>Request &amp; response</em>); the other tabs hold headers, totals, timing, data protection and the signed-in user's roles. <em>Compare calls</em> shows what differs in the request and the answer (for example the same search by two users); <em>Start watching</em> shows each call as the app sends it; <em>Resend with changes</em> sends a read-only call again with your own sign-in. Overview, Pages and Shared / background keep the technical evidence.</p>
             <p>An observed path ID is a dynamic observation, not Test Data.</p></article>
     </div>
 </section>

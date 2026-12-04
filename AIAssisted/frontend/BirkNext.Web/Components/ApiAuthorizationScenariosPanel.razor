@@ -21,7 +21,7 @@
 
     <dl class="aas-dl">
         <div><dt>Environment</dt><dd>@(Context?.ActiveProfile.Name ?? "No active Target Environment") <span class="aas-pill aas-pill-muted">@(Context?.ActiveProfile.EnvironmentType.ToString() ?? "Unknown")</span></dd></div>
-        <div><dt>Server registration</dt><dd data-testid="aqr-authorization-trust" data-state="@(_execution?.Trust.State.ToString() ?? "Unknown")">@TrustText</dd></div>
+        <div><dt>Server registration</dt><dd data-testid="aqr-authorization-trust" data-state="@(_execution?.Trust.State.ToString() ?? "Unknown")">@TrustText@if (_execution?.Trust.OperatorSetup is { } setup) { <details class="aqr-operator" data-testid="aqr-authorization-operator"><summary>For the operator</summary><code>@setup</code></details> }</dd></div>
         <div><dt>Sign-in</dt><dd data-testid="aqr-authorization-signin">@SignInText</dd></div>
         <div><dt>Checks</dt><dd data-testid="aqr-authorization-count">@(Checks is { } checks ? checks.Headline : $"{Scenarios.Count} configured for this Target Environment")</dd></div>
     </dl>

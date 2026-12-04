@@ -928,7 +928,7 @@
                 }
                 <EndpointDiscoveryTab Profile="CurrentProfile" ProxyStatus="ProxyStatus"
                                       CompanionStatus="@(_companionRuntime?.For(CurrentProfile?.Id) ?? new())"
-                                      OnOpenAuthentication='() => _activeTab = "auth"' />
+                                      OnOpenAuthentication='() => _activeTab = "auth"' InitialView="calls" AqrReviewHref="/api-quality-review#seen-in-real-use" />
 
                 @* Opened (once) by the "Review authorization checks" deep link; afterwards the person's own toggling wins. *@
                 <details class="fa-endpoint-review-settings" data-testid="endpoint-api-review-settings" open="@(_authorizationDeepLink ? true : null)">

@@ -183,6 +183,17 @@ public static class CallInspection
         var fb = Flatten(b.ResponseBody);
         var diffs = new List<FieldDiff>();
         var same = 0;
+        // What was asked differs too (the same search by BirkId and by name): request fields first, marked «request».
+        if (Flatten(a.GraphQlVariables ?? a.RequestBody) is { } ra && Flatten(b.GraphQlVariables ?? b.RequestBody) is { } rb)
+            foreach (var path in ra.Keys.Union(rb.Keys).Where(p => !p.StartsWith("$.query", StringComparison.Ordinal)).OrderBy(p => p, StringComparer.Ordinal))
+            {
+                var inA = ra.TryGetValue(path, out var va);
+                var inB = rb.TryGetValue(path, out var vb);
+                var shown = "request " + path;
+                if (!inA) diffs.Add(new(DiffKind.OnlyInB, shown, null, vb));
+                else if (!inB) diffs.Add(new(DiffKind.OnlyInA, shown, va, null));
+                else if (va != vb) diffs.Add(new(DiffKind.ValueDiffers, shown, va, vb));
+            }
         if (fa is null || fb is null)
             return new(facts, diffs, 0, false, "Field comparison needs a JSON response in both calls.");
         foreach (var path in fa.Keys.Union(fb.Keys).OrderBy(p => p, StringComparer.Ordinal))

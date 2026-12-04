@@ -48,9 +48,10 @@ public sealed class TrustedSecurityTargetRegistry(IOptions<SecurityTestingOption
             return new TrustedTargetDecision
             {
                 State = TrustedTargetState.NotRegistered, ProfileId = profileId ?? "",
-                Reason = $"This Target Environment is not registered by the server for authorization scenarios or body fuzzing. A configured and reachable "
-                    + $"frontend target is not a server registration: an operator must add {key}:EnvironmentType (Local, Development, QA or Test) and "
-                    + $"{key}:ApiOrigins{(wanted.Count > 0 ? $" ({string.Join(", ", wanted)})" : "")} to the backend configuration. The server allowlist is never relaxed from the browser.",
+                Reason = "Authorization checks and body fuzzing are off for this environment: the BirkNext server has not been told that it is a test "
+                    + "environment. Ask whoever runs BirkNext's backend to register it; the details for them are under «For the operator». This cannot be switched on from the browser.",
+                OperatorSetup = $"Add {key}:EnvironmentType (Local, Development, QA or Test) and {key}:ApiOrigins"
+                    + $"{(wanted.Count > 0 ? $" ({string.Join(", ", wanted)})" : "")} to the backend configuration, then restart the backend.",
             };
         }
         var origins = registered.ApiOrigins.Select(CorsProbeRules.NormalizeOrigin).Where(o => o is not null).Select(o => o!).Distinct(StringComparer.OrdinalIgnoreCase).ToList();

@@ -212,6 +212,8 @@ public sealed record TrustedTargetDecision
     public string? ServerEnvironmentType { get; init; }
     public List<string> RegisteredOrigins { get; init; } = [];
     public string Reason { get; init; } = "";
+    /// <summary>For whoever runs the BirkNext backend: the configuration to add. Kept out of <see cref="Reason"/>, which a tester reads.</summary>
+    public string? OperatorSetup { get; init; }
     [JsonIgnore] public bool Allowed => State == TrustedTargetState.Trusted;
 }
 

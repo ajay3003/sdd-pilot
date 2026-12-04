@@ -11,6 +11,35 @@
     <p class="ed-provider-note" role="note" data-testid="discovery-topology-provider">Runtime observations from this browser. They are one discovery source for
         <a href="/integration-topology">Integration Topology</a>, the canonical inventory of components, interfaces and connections. Observed endpoints are evidence here, never configuration.</p>
 
+    @*
+        The tester's path through this page, as steps (like Connected systems): start the proxy, use the app, open a call, judge it.
+        Each step says whether it is done and offers the one action that moves it forward.
+    *@
+    <ol class="ed-flow" data-testid="discovery-flow" aria-label="How to inspect the app's calls">
+        @foreach (var step in FlowSteps)
+        {
+            <li class="ed-flow-step ed-flow-@(step.State)" data-testid="discovery-flow-step" data-step="@step.Id" data-state="@step.State" aria-current="@(step.Id == NextStepId ? "step" : null)">
+                <span class="ed-flow-n" aria-hidden="true">@(step.State == "done" ? "✓" : step.Number.ToString())</span>
+                <div>
+                    <strong>@step.Title</strong>
+                    <p class="ed-note">@step.Text</p>
+                </div>
+                @if (step.Id == "proxy" && step.State != "done" && OnOpenAuthentication.HasDelegate)
+                {
+                    <button type="button" class="ed-link" data-testid="discovery-flow-action" @onclick="() => OnOpenAuthentication.InvokeAsync()">Open Authentication</button>
+                }
+                else if (step.Id == "inspect" && ApiCalls.Count > 0 && _view != "calls")
+                {
+                    <button type="button" class="ed-link" data-testid="discovery-flow-action" @onclick='() => _view = "calls"'>Show API calls</button>
+                }
+                else if (step.Id == "judge" && AqrReviewHref is { } aqr)
+                {
+                    <a class="ed-link" data-testid="discovery-flow-aqr" href="@aqr">Open Seen in real use</a>
+                }
+            </li>
+        }
+    </ol>
+
     <RuntimeAuthenticationCapability OperationKey="@BirkNext.RuntimeAuthentication.RuntimeAuthenticationCatalog.EndpointDiscovery" Profile="Profile" />
     <h4>Live discovery</h4>
     <div class="ed-overview" data-testid="discovery-overview">
@@ -48,7 +77,8 @@
     {
         <button type="button" class="ed-link" data-testid="discovery-open-authentication" @onclick="() => OnOpenAuthentication.InvokeAsync()">Review Authentication</button>
     }
-    <h4>Observed evidence</h4>
+    <details class="ed-evidence-details" data-testid="discovery-evidence-details">
+    <summary>Observed evidence counts</summary>
     <div class="ed-overview" data-testid="discovery-evidence-summary">
         <div class="ed-ov-item"><span class="ed-ov-label">Application pages observed</span><span class="ed-ov-value" data-testid="discovery-pages-count">@Evidence.ApplicationPageCount</span></div>
         <div class="ed-ov-item" title="Distinct hostnames, case-insensitive; eligible observed application traffic only. Ports do not create additional hosts."><span class="ed-ov-label">Backend hosts observed</span><span class="ed-ov-value" data-testid="discovery-hosts-count">@Evidence.BackendHostCount</span></div>
@@ -58,6 +88,7 @@
         <div class="ed-ov-item"><span class="ed-ov-label">Last captured evidence</span><span class="ed-ov-value">@(Evidence.LastCapturedEvidenceAt is { } captured ? captured.ToLocalTime().ToString("g") : "None retained")</span></div>
     </div>
     <p class="ed-note" data-testid="discovery-evidence-help">Counts describe retained evidence, not lifetime traffic. Application requests are application-classified communication; static, configuration, authentication-callback, probe and unknown-provenance evidence is excluded from them. Shared / background counts requests not correlated to a single page, so an uncorrelated application call can appear in both.</p>
+    </details>
 
     <nav class="ed-nav" role="tablist" aria-label="Observed network evidence">
         @for (var i = 0; i < Views.Length; i++)
@@ -72,7 +103,72 @@
     <div id="discovery-evidence-panel" role="tabpanel" aria-labelledby="@($"discovery-tab-{_view}")">
 
 
-    @if (_view == "overview")
+    @if (_view == "calls")
+    {
+        <div class="ed-panel" data-testid="discovery-calls-panel">
+            <p class="ed-note">Every REST and GraphQL call the app made while you used it, once per endpoint and GraphQL operation. Open one to see what was sent and what came back.
+                Static files, configuration and background traffic are under Shared / background.</p>
+            <div class="ed-toolbar" data-testid="discovery-calls-toolbar">
+                <div class="ed-chips" role="group" aria-label="Kind of call">
+                    @foreach (var (key, label) in CallKinds)
+                    {
+                        <button type="button" class="ed-chip @(_callKind == key ? "ed-chip-on" : "")" aria-pressed="@(_callKind == key ? "true" : "false")" data-testid="@($"discovery-calls-kind-{key}")" @onclick="() => _callKind = key">@label <span class="ed-chip-n">@CallsOfKind(key).Count</span></button>
+                    }
+                </div>
+                <label>Search <input class="ed-search" placeholder="Path, operation or host" data-testid="discovery-calls-search" value="@_callSearch" @oninput="e => _callSearch = e.Value?.ToString() ?? string.Empty" /></label>
+            </div>
+            @if (ApiCalls.Count == 0)
+            {
+                <p class="ed-empty" data-testid="discovery-calls-empty">No REST or GraphQL calls captured yet. @(Live.ObservationActive ? "Use the app in the proxy browser: search, open a page, save something. The calls appear here." : "Start the Local HTTPS proxy (step 1 above), then use the app.")</p>
+            }
+            else if (VisibleCalls.Count == 0)
+            {
+                <p class="ed-empty" data-testid="discovery-calls-none-match">No calls match. <button type="button" class="ed-link" @onclick='() => { _callKind = "all"; _callSearch = ""; }'>Show all calls</button></p>
+            }
+            else
+            {
+                <ul class="ed-calls" data-testid="discovery-calls">
+                    @foreach (var call in VisibleCalls)
+                    {
+                        var open = _openCall == call.Key;
+                        var e = call.Endpoint;
+                        <li class="ed-callrow @(open ? "ed-callrow-open" : "")" data-testid="discovery-call" data-kind="@(e.Category == ObservedTrafficCategory.GraphQl ? "graphql" : "rest")">
+                            <button type="button" class="ed-callhead" aria-expanded="@(open ? "true" : "false")" data-testid="discovery-call-open" @onclick="() => _openCall = open ? null : call.Key">
+                                @CategoryBadge(e.Category)
+                                <span class="ed-mono ed-call-method">@e.Method</span>
+                                <span class="ed-call-name">
+                                    @if (e.Category == ObservedTrafficCategory.GraphQl)
+                                    {
+                                        <strong class="ed-mono" data-testid="discovery-call-operation">@(e.OperationName ?? "unnamed operation")</strong> <small>@e.OperationType · @e.Path</small>
+                                    }
+                                    else
+                                    {
+                                        <strong class="ed-mono" data-testid="discovery-call-path">@e.Path</strong>
+                                    }
+                                    <small class="ed-muted">@e.Host@(call.Pages.Count > 0 ? $" · from {string.Join(", ", call.Pages.Take(3))}{(call.Pages.Count > 3 ? " …" : "")}" : " · background")</small>
+                                </span>
+                                <span class="ed-call-status ed-status-@(StatusClass(e.LastStatus))" data-testid="discovery-call-status" title="Last status">@ResultLabel(e)</span>
+                                <span class="ed-call-count" title="Calls captured">@call.Calls×</span>
+                                <span class="ed-mono ed-muted">@Time(call.LastSeen)</span>
+                                <span class="ed-call-toggle" aria-hidden="true">@(open ? "▾" : "▸")</span>
+                            </button>
+                            @if (open)
+                            {
+                                <div class="ed-callbody" data-testid="discovery-call-detail">
+                                    <CallInspector Endpoint="e" SessionId="@ProxyStatus.SessionId" ProfileId="@Profile?.Id" ContextFingerprint="@ProxyStatus.ContextFingerprint"
+                                                   ValuesOn="_showValues" AqrHref="@AnalyzeHref(e)"
+                                                   SingleRequestThresholdMs="@(Profile?.Performance.MaxSingleRequestLatencyMs ?? 1500)"
+                                                   AverageThresholdMs="@(Profile?.Performance.MaxAverageApiLatencyMs ?? 500)" />
+                                    <p class="ed-note"><a class="ed-analyze-link" data-testid="discovery-call-aqr" href="@AnalyzeHref(e)">Review this API in API Quality Review →</a></p>
+                                </div>
+                            }
+                        </li>
+                    }
+                </ul>
+            }
+        </div>
+    }
+    else if (_view == "overview")
     {
         <div class="ed-panel">
             <h4>Observed backend communication</h4>
@@ -314,11 +410,25 @@
     /// <summary>Raised when the reader needs the Authentication tab. This page reports auth evidence; it never owns the setup.</summary>
     [Parameter] public EventCallback OnOpenAuthentication { get; set; }
 
-    private static readonly (string Key, string Label)[] Views = [("overview", "Overview"), ("pages", "Pages"), ("shared", "Shared / background")];
-    private readonly ElementReference[] _tabButtons = new ElementReference[3];
+    /// <summary>Which view opens first. The host opens «API calls»; "overview" keeps the older start.</summary>
+    [Parameter] public string InitialView { get; set; } = "overview";
+    /// <summary>Optional: API Quality Review's «Seen in real use», for the last step of the flow.</summary>
+    [Parameter] public string? AqrReviewHref { get; set; }
+
+    private static readonly (string Key, string Label)[] Views = [("calls", "API calls"), ("overview", "Overview"), ("pages", "Pages"), ("shared", "Shared / background")];
+    private readonly ElementReference[] _tabButtons = new ElementReference[Views.Length];
+    private static int ViewIndex(string key) => Array.FindIndex(Views, v => v.Key == key);
+    private bool _initialViewSet;
+    protected override void OnParametersSet()
+    {
+        if (_initialViewSet) return;
+        _initialViewSet = true;
+        if (ViewIndex(InitialView) >= 0) _view = InitialView;
+    }
     private async Task NavigateTab(KeyboardEventArgs e, int index)
     {
-        var next = e.Key switch { "ArrowRight" => (index + 1) % 3, "ArrowLeft" => (index + 2) % 3, "Home" => 0, "End" => 2, _ => -1 };
+        var n = Views.Length;
+        var next = e.Key switch { "ArrowRight" => (index + 1) % n, "ArrowLeft" => (index + n - 1) % n, "Home" => 0, "End" => n - 1, _ => -1 };
         if (next < 0) return;
         _view = Views[next].Key;
         await _tabButtons[next].FocusAsync();
@@ -533,7 +643,7 @@
     {
         _search = ""; _categoryFilter = "all"; _provenanceFilter = "all"; _authenticatedOnly = false;
         _view = "shared";
-        await _tabButtons[2].FocusAsync();
+        await _tabButtons[ViewIndex("shared")].FocusAsync();
     }
 
     private void Toggle(string key) { if (!_expanded.Remove(key)) _expanded.Add(key); }
@@ -569,7 +679,7 @@
         _pageFilter = host is not null && category is { } c ? (host, c) : null;
         _selectedPage = PageListPages.FirstOrDefault()?.Identity;
         _view = "pages";
-        await _tabButtons[1].FocusAsync();
+        await _tabButtons[ViewIndex("pages")].FocusAsync();
     }
 
     private async Task OpenTechnical(string? provenance)
@@ -670,6 +780,70 @@
                 .ToList();
         }
     }
+
+    // ── API calls: REST and GraphQL, once per endpoint/operation ──────────────
+
+    private sealed record ApiCall(string Key, ObservedNetworkEndpoint Endpoint, int Calls, DateTimeOffset LastSeen, IReadOnlyList<string> Pages);
+    private static readonly (string Key, string Label)[] CallKinds = [("all", "All"), ("rest", "REST"), ("graphql", "GraphQL")];
+    private string _callKind = "all";
+    private string _callSearch = "";
+    private string? _openCall;
+
+    /// <summary>One row per endpoint key (GraphQL: per operation), however many pages called it; the newest record represents it.</summary>
+    private IReadOnlyList<ApiCall> ApiCalls => Snapshot.Pages.SelectMany(p => p.Endpoints.Select(e => (Page: (string?)p.PagePath, E: e)))
+        .Concat(Snapshot.Shared.Select(e => (Page: (string?)null, E: e)))
+        .Where(x => NetworkEvidencePolicy.IsApiCandidate(x.E))
+        .GroupBy(x => EndpointDiscoveryMerge.Key(x.E), StringComparer.Ordinal)
+        .Select(g =>
+        {
+            var newest = g.OrderByDescending(x => x.E.LastObservedAt).First().E;
+            var pages = g.Select(x => x.Page ?? x.E.PagePath).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            return new ApiCall(g.Key, newest, g.Sum(x => x.E.Count), g.Max(x => x.E.LastObservedAt), pages);
+        })
+        .OrderByDescending(c => c.LastSeen).ToList();
+
+    private IReadOnlyList<ApiCall> CallsOfKind(string kind) => kind switch
+    {
+        "rest" => ApiCalls.Where(c => c.Endpoint.Category == ObservedTrafficCategory.Rest).ToList(),
+        "graphql" => ApiCalls.Where(c => c.Endpoint.Category == ObservedTrafficCategory.GraphQl).ToList(),
+        _ => ApiCalls,
+    };
+
+    private IReadOnlyList<ApiCall> VisibleCalls
+    {
+        get
+        {
+            var calls = CallsOfKind(_callKind);
+            if (string.IsNullOrWhiteSpace(_callSearch)) return calls;
+            var q = _callSearch.Trim();
+            return calls.Where(c => c.Endpoint.Path.Contains(q, StringComparison.OrdinalIgnoreCase) || c.Endpoint.Host.Contains(q, StringComparison.OrdinalIgnoreCase)
+                || (c.Endpoint.OperationName?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false)).ToList();
+        }
+    }
+
+    private static string StatusClass(int status) => status switch { >= 200 and < 300 => "ok", 304 => "ok", >= 400 and < 500 => "warn", >= 500 => "bad", _ => "none" };
+
+    // ── the flow ─────────────────────────────────────────────────────────────
+
+    private sealed record FlowStep(string Id, int Number, string Title, string Text, string State);
+
+    private IReadOnlyList<FlowStep> FlowSteps
+    {
+        get
+        {
+            var proxy = Live.ObservationActive;
+            var traffic = ApiCalls.Count > 0;
+            return
+            [
+                new("proxy", 1, "Start the Local HTTPS proxy", proxy ? "Running: calls from the proxy browser are captured." : "Start it under Authentication, and sign in as the test user you need.", proxy ? "done" : "todo"),
+                new("use", 2, "Use the app", traffic ? $"{ApiCalls.Count} REST/GraphQL call{(ApiCalls.Count == 1 ? "" : "s")} captured." : "Do what the test case says: search, open a page, save. Turn on «Show real values» first if you need to see the data.", traffic ? "done" : proxy ? "todo" : "waiting"),
+                new("inspect", 3, "Open a call", "In «API calls», open a call to see the request and the response side by side, compare calls, or resend one.", traffic ? "ready" : "waiting"),
+                new("judge", 4, "Judge it in API Quality Review", "«Seen in real use» flags errors, slow calls, missing protection and personal data in the calls you made.", traffic ? "ready" : "waiting"),
+            ];
+        }
+    }
+
+    private string? NextStepId => FlowSteps.FirstOrDefault(s => s.State != "done")?.Id;
 
     // ── management ───────────────────────────────────────────────────────────
 

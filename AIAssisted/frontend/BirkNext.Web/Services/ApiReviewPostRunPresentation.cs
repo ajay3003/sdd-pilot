@@ -256,6 +256,16 @@ public static class ApiReviewPostRunPresentation
     /// comparison, authorization) and linked to the tab that holds the evidence. Coverage gaps, never findings: no severity, never counted
     /// as logical issues, and a missing contract or a rejected introspection is not an API defect.
     /// </summary>
+    /// <summary>
+    /// The coverage gaps a reader has not already read in «Coverage &amp; limitations»: a REST row limited by its contract and a GraphQL row
+    /// limited by its schema say what «rest-contract» and «graphql-schema» say, so those two are listed once.
+    /// </summary>
+    public static IReadOnlyList<ApiReviewLimitationRow> GapsNotInCoverage(ApiReviewReport report)
+    {
+        var limited = Coverage(report).Where(r => r.Limited && r.Reason is not null).Select(r => r.Key).ToHashSet(StringComparer.Ordinal);
+        return Limitations(report).Where(l => !(l.Key == "rest-contract" && limited.Contains("rest")) && !(l.Key == "graphql-schema" && limited.Contains("graphql"))).ToList();
+    }
+
     public static IReadOnlyList<ApiReviewLimitationRow> Limitations(ApiReviewReport report)
     {
         var rows = new List<ApiReviewLimitationRow>();

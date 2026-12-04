@@ -164,7 +164,7 @@ public sealed partial class AuthenticationApplyDraftTests : BunitContext
             // profile fields, and nothing there is written unless the user saves an integration.
             // Authentication differences carry review decisions (radio buttons), which are not profile fields and write nothing.
             // Endpoint Discovery's «Show real values» switch is a choice for the running proxy session, not a profile field (2026-12-04).
-            if (tab != "Integration Catalog") cut.FindAll("input:not([data-testid^=auth-decision-]):not([data-testid^=awf-]):not([data-testid=discovery-values-switch]), select, textarea").Should().BeEmpty(tab);
+            if (tab != "Integration Catalog") cut.FindAll("input:not([data-testid^=auth-decision-]):not([data-testid^=awf-]):not([data-testid=discovery-values-switch]):not([data-testid=discovery-calls-search]), select, textarea").Should().BeEmpty(tab);
             cut.FindAll("button").Should().NotContain(b => b.TextContent.Trim() == "Save changes" || b.TextContent.Trim() == "Cancel", tab);
         }
         _integrations.Saved.Should().BeEmpty("detecting settings never writes an integration");

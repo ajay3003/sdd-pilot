@@ -456,7 +456,8 @@
         var summary = result.Metadata;
         var outcome = ApiReviewPostRunPresentation.Outcome(report);
         var issues = ApiReviewPresentation.LogicalIssues(report);
-        var limitationRows = ApiReviewPostRunPresentation.Limitations(report);
+        // Coverage gaps the coverage list above already states (same area, same reason) are not listed twice.
+        var limitationRows = ApiReviewPostRunPresentation.GapsNotInCoverage(report);
         <section class="aqr-results" data-testid="aqr-results" aria-labelledby="aqr-result-heading">
 
             @* ── 1. The result: execution, assessment, manual review and coverage are four facts, never one badge. "Completed" is the

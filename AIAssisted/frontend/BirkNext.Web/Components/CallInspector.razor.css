@@ -122,3 +122,6 @@
 .ci-input:focus, .ci-btn:focus-visible, .ci-call:focus-visible, .ci-tab:focus-visible { outline: 2px solid var(--clr-accent, #4f46e5); outline-offset: 2px; }
 
 @media (max-width: 640px) { .ci-dl > div { grid-template-columns: 1fr; } }
+.ci-both { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: .7rem; align-items: start; }
+.ci-both-side { min-width: 0; }
+.ci-both-side > p { margin: .25rem 0; }

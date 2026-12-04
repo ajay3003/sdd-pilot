@@ -137,7 +137,8 @@ public sealed record RuntimeAuthenticationResolution
 public sealed record RuntimeAuthenticationModeOption(RuntimeAuthenticationMode Mode, RuntimeAuthenticationSupport Support, RuntimeAuthenticationState State, string Detail);
 
 /// <summary>
-/// The one resolution policy. Pure: facts in, resolution out. Rules: an unsupported mode is never used; Auto picks None when the
+/// The one resolution policy. Pure: facts in, resolution out. Rules: an unsupported mode is never used; Auto picks a verified attended session
+/// when there is one and the operation supports it (2026-12-04); otherwise None when the
 /// environment does not require sign-in, otherwise Attended when supported, otherwise Unattended when supported — fixed before the run,
 /// never chosen by trying modes; a failure of the effective mode is reported, never replaced by another mode or identity.
 /// </summary>
@@ -149,7 +150,11 @@ public static class RuntimeAuthenticationPolicy
         string? autoReason = null;
         var effective = requested;
         if (requested == RuntimeAuthenticationMode.Auto)
-            (effective, autoReason) = facts.SignInRequired == false && operation.Anonymous
+            // A verified signed-in session is used when there is one: an environment that does not require sign-in can still have pages
+            // and APIs that behave differently for a signed-in user, and the tester signed in for a reason.
+            (effective, autoReason) = facts.Attended == RuntimeAuthenticationState.Authenticated && operation.Attended == RuntimeAuthenticationSupport.Supported
+                ? (RuntimeAuthenticationMode.Attended, "A verified signed-in session exists, so Auto uses it.")
+                : facts.SignInRequired == false && operation.Anonymous
                 ? (RuntimeAuthenticationMode.None, "The environment does not require sign-in.")
                 : operation.Attended == RuntimeAuthenticationSupport.Supported
                     ? (RuntimeAuthenticationMode.Attended, "Attended is this operation's interactive mode.")

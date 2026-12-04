@@ -49,10 +49,10 @@
         }
 
         <div class="siru-cats" role="tablist" aria-label="Seen in real use categories">
-            <button type="button" role="tab" aria-selected="@(_category is null ? "true" : "false")" class="siru-cat @(_category is null ? "siru-cat-on" : "")" @onclick="() => _category = null">All <span>@Visible.Count()</span></button>
+            <button type="button" role="tab" aria-selected="@(_category is null ? "true" : "false")" class="siru-cat @(_category is null ? "siru-cat-on" : "")" @onclick="() => _category = null">All <span>@Focused.GroupBy(f => (f.Category, f.Severity, f.Title)).Count()</span></button>
             @foreach (var cat in Categories)
             {
-                var n = Focused.Count(f => f.Category == cat);
+                var n = Focused.Where(f => f.Category == cat).GroupBy(f => (f.Severity, f.Title)).Count();
                 if (n == 0) continue;
                 var worst = Focused.Where(f => f.Category == cat).Min(f => f.Severity);
                 <button type="button" role="tab" aria-selected="@(_category == cat ? "true" : "false")" class="siru-cat @(_category == cat ? "siru-cat-on" : "") siru-dot-@worst.ToString().ToLowerInvariant()"
@@ -65,21 +65,35 @@
             <p class="siru-empty">Nothing to report here.</p>
         }
         <ul class="siru-list" data-testid="siru-findings">
-            @foreach (var f in Visible)
+            @foreach (var g in Groups)
             {
-                <li class="siru-card siru-card-@f.Severity.ToString().ToLowerInvariant()" data-testid="siru-finding" data-category="@f.Category" data-severity="@f.Severity">
+                var f = g[0];
+                var endpoints = g.Select(x => x.Endpoint).Distinct(StringComparer.Ordinal).ToList();
+                var calls = g.SelectMany(x => x.CallIds).Distinct(StringComparer.Ordinal).Count();
+                <li class="siru-card siru-card-@f.Severity.ToString().ToLowerInvariant()" data-testid="siru-finding" data-category="@f.Category" data-severity="@f.Severity" data-endpoints="@endpoints.Count">
                     <details>
                         <summary>
                             <span class="siru-sev siru-sev-@f.Severity.ToString().ToLowerInvariant()">@SeverityLabel(f.Severity)</span>
                             <span class="siru-title">@f.Title</span>
                             <span class="siru-chip">@Icon(f.Category) @f.Category</span>
-                            <span class="siru-endpoint">@f.Endpoint</span>
-                            <span class="siru-chip siru-chip-src" title="Based on calls the app made while you used it, not on a check BirkNext sent">Seen in real use · @f.CallIds.Count call@(f.CallIds.Count == 1 ? "" : "s")</span>
+                            @if (endpoints.Count == 1) { <span class="siru-endpoint">@f.Endpoint</span> }
+                            else { <span class="siru-endpoint" data-testid="siru-finding-endpoints">@endpoints.Count endpoints</span> }
+                            <span class="siru-chip siru-chip-src" title="Based on calls the app made while you used it, not on a check BirkNext sent">Seen in real use · @calls call@(calls == 1 ? "" : "s")</span>
                         </summary>
                         <div class="siru-body">
                             <p>@f.What</p>
                             <p class="siru-advice"><strong>What to do:</strong> @f.Advice</p>
-                            @if (f.Evidence.Count > 0)
+                            @if (endpoints.Count > 1)
+                            {
+                                @* The same finding on several endpoints: one card, the endpoints listed, each with its own evidence. *@
+                                <ul class="siru-endpoint-list" data-testid="siru-finding-endpoint-list">
+                                    @foreach (var one in g)
+                                    {
+                                        <li><span class="siru-endpoint">@one.Endpoint</span> @foreach (var ev in one.Evidence) { <code>@ev</code> }</li>
+                                    }
+                                </ul>
+                            }
+                            else if (f.Evidence.Count > 0)
                             {
                                 <div class="siru-evidence">@foreach (var ev in f.Evidence) { <code>@ev</code> }</div>
                             }
@@ -116,6 +130,12 @@
 
     private IEnumerable<Finding> Focused => _report is null ? [] : _focusCall is null ? _report.Findings : _report.Findings.Where(f => f.CallIds.Contains(_focusCall));
     private IEnumerable<Finding> Visible => _category is null ? Focused : Focused.Where(f => f.Category == _category);
+
+    /// <summary>
+    /// The same finding (category, severity, title) on several endpoints is one card listing them, so «Security headers missing» on twelve
+    /// endpoints reads once, not twelve times. The downloaded report keeps one row per endpoint.
+    /// </summary>
+    private IReadOnlyList<List<Finding>> Groups => Visible.GroupBy(f => (f.Category, f.Severity, f.Title)).Select(g => g.ToList()).ToList();
 
     protected override async Task OnParametersSetAsync()
     {
