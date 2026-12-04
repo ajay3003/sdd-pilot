@@ -357,26 +357,6 @@ public sealed class TechnicalTestingSeparationTests : BunitContext
         Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>().Uri.Should().Contain($"manual-testing/plan?draft={Plan}");
     }
 
-    [Theory]
-    [InlineData("assess", D.Api)]
-    [InlineData("configure", D.Prepared)]
-    [InlineData("verify", D.Failed)]
-    public void Each_stage_shows_its_own_group_of_the_overview_figures_with_the_same_values(string stage, string key)
-    {
-        Api();
-        var overview = Render<TechnicalDashboard>(p => p.Add(x => x.ProjectKey, "m2lb"));
-        overview.WaitForAssertion(() => overview.FindAll("[data-testid=ttd-kpi]").Should().HaveCount(19));
-        var group = stage switch { "assess" => "found", "configure" => "prepared", _ => "execution" };
-        var expected = overview.FindAll("[data-testid=ttd-kpis]").Single(g => g.GetAttribute("data-group") == group)
-            .QuerySelectorAll("[data-testid=ttd-kpi]").Select(k => (k.GetAttribute("data-key"), k.GetAttribute("data-value"))).ToList();
-
-        var cut = Render<TechnicalDashboard>(p => p.Add(x => x.ProjectKey, "m2lb").Add(x => x.Stage, stage));
-        cut.WaitForAssertion(() => cut.FindAll("[data-testid=ttd-kpi]").Should().NotBeEmpty());
-        cut.FindAll("[data-testid=ttd-kpi]").Select(k => (k.GetAttribute("data-key"), k.GetAttribute("data-value"))).Should().Equal(expected, "the stage shows exactly the overview's group");
-        cut.FindAll("[data-testid=ttd-kpi]").Should().Contain(k => k.GetAttribute("data-key") == key);
-        cut.FindAll("[data-testid=ttd-primary-row], [data-testid=ttd-next]").Should().BeEmpty("the stage shows its figures, not the overview's next step");
-    }
-
     [Fact]
     public void DEF_V3_01_a_cut_result_is_always_partial_whatever_source_was_cut()
     {

@@ -236,6 +236,22 @@ public sealed class TechnicalTestingPageTests : BunitContext
     }
 
     [Fact]
+    public void A_stage_page_does_not_repeat_the_overview_figures_and_says_where_they_are()
+    {
+        // 2026-12-04 (Technical Testing audit): each stage used to render Teknisk testoversikt's figure card again (its own group of tiles and scope
+        // picker). The figures live on the overview only; a stage links there, and Planlegg/Verifiser also link the technical Testplaner.
+        Setup();
+        var cut = Open<TechnicalTestingStage>("technical-testing/assess");
+        foreach (var stage in new[] { "assess", "configure", "verify" })
+        {
+            cut.Render(p => p.Add(c => c.StageSlug, stage));
+            cut.FindAll("[data-testid=ttd], [data-testid=ttd-kpi], [data-testid=ttd-kpis]").Should().BeEmpty($"{stage} does not repeat the dashboard");
+            cut.Find("[data-testid=tts-overview-link]").GetAttribute("href").Should().Be(TechnicalTestingPresentation.HomeRoute);
+            cut.FindAll("[data-testid=tts-plans-link]").Select(a => a.GetAttribute("href")).Should().Equal(stage == "assess" ? Array.Empty<string>() : new[] { TechnicalTestingPresentation.PlansRoute });
+        }
+    }
+
+    [Fact]
     public void Every_stage_has_content_for_a_project_without_technical_evidence()
     {
         Setup(target: false);

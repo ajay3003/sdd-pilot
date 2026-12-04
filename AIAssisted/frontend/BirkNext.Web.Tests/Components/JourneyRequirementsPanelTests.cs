@@ -52,11 +52,11 @@ public sealed class JourneyRequirementsPanelTests : BunitContext
 
         var items = cut.FindAll("[data-testid=itx-req-item]");
         items.Select(i => i.GetAttribute("data-status")).Should().Equal("Confirmed", "Proposed");
-        items[0].TextContent.Should().Contain("The system MUST register a loan.").And.Contain("FR-001").And.Contain("journey revision 2");
-        cut.Find("[data-testid=itx-req-suites]").TextContent.Should().Contain("Loans API r3").And.Contain("Needs review", "a prepared suite is shown as prepared, not tested");
-        items[1].QuerySelector("[data-testid=itx-req-status]")!.TextContent.Should().Contain("needs a decision");
-        items[1].QuerySelectorAll("button").Select(b => b.TextContent).Should().Equal("Confirm", "Reject");
-        items[0].QuerySelectorAll("button").Select(b => b.TextContent).Should().Equal("Remove");
+        items[0].TextContent.Should().Contain("The system MUST register a loan.").And.Contain("FR-001").And.Contain("reiseversjon 2");
+        cut.Find("[data-testid=itx-req-suites]").TextContent.Should().Contain("Loans API v3").And.Contain("Må vurderes", "a prepared suite is shown as prepared, not tested");
+        items[1].QuerySelector("[data-testid=itx-req-status]")!.TextContent.Should().Contain("må avgjøres");
+        items[1].QuerySelectorAll("button").Select(b => b.TextContent).Should().Equal("Bekreft", "Avvis");
+        items[0].QuerySelectorAll("button").Select(b => b.TextContent).Should().Equal("Fjern");
     }
 
     [Fact]
@@ -74,8 +74,8 @@ public sealed class JourneyRequirementsPanelTests : BunitContext
     public void Without_specification_requirements_the_panel_says_how_to_get_them_and_offers_no_search()
     {
         var cut = Open([]);
-        cut.Find("[data-testid=itx-req-none]").TextContent.Should().Contain("No requirement is linked");
-        cut.Find("[data-testid=itx-req-no-spec]").TextContent.Should().Contain("Import the project's specification");
+        cut.Find("[data-testid=itx-req-none]").TextContent.Should().Contain("Ingen krav er koblet");
+        cut.Find("[data-testid=itx-req-no-spec]").TextContent.Should().Contain("Importer spesifikasjonen");
         cut.FindAll("[data-testid=itx-req-search]").Should().BeEmpty();
     }
 
@@ -120,11 +120,11 @@ public sealed class JourneyRequirementsPanelTests : BunitContext
 
         var items = cut.FindAll("[data-testid=itx-req-item]");
         items[0].QuerySelector("[data-testid=itx-req-source]")!.GetAttribute("data-state").Should().Be("ChangedSinceLinked");
-        items[0].QuerySelector("[data-testid=itx-req-source]")!.TextContent.Should().Be("Wording changed since it was linked");
-        items[0].QuerySelector("[data-testid=itx-req-provenance]")!.TextContent.Should().Contain("imported specification on the server").And.Contain("revision 2");
+        items[0].QuerySelector("[data-testid=itx-req-source]")!.TextContent.Should().Be("Teksten er endret siden koblingen");
+        items[0].QuerySelector("[data-testid=itx-req-provenance]")!.TextContent.Should().Contain("importerte spesifikasjonen på serveren").And.Contain("spesifikasjonsversjon 2");
         items[0].QuerySelector("[data-testid=itx-req-source-detail]")!.TextContent.Should().Contain("wording changed");
-        items[1].QuerySelector("[data-testid=itx-req-source]")!.TextContent.Should().Be("No server copy of the specification");
-        items[1].QuerySelector("[data-testid=itx-req-provenance]")!.TextContent.Should().Contain("Recorded before link checks were kept", "a legacy link is never relabelled as verified");
+        items[1].QuerySelector("[data-testid=itx-req-source]")!.TextContent.Should().Be("Ingen kopi av spesifikasjonen på serveren");
+        items[1].QuerySelector("[data-testid=itx-req-provenance]")!.TextContent.Should().Contain("Registrert før koblinger ble kontrollert", "a legacy link is never relabelled as verified");
         catalogs.Verify(c => c.CheckAsync(Project, It.Is<IReadOnlyList<BirkNext.Specifications.RequirementReference>>(r => r.Count == 2 && r[0].LinkedTextSha256 == "abc"), It.IsAny<CancellationToken>()), Times.Once);
     }
 }

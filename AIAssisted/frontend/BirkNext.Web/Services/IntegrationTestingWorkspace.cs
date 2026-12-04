@@ -40,33 +40,33 @@ public sealed class IntegrationTestingWorkspace(IServiceProvider services)
         {
             // The topology client is not a DI registration; IntegrationTopologyApiService.Resolve is how every page obtains it.
             var topologyApi = IntegrationTopologyApiService.Resolve(services);
-                try { var (view, error) = await topologyApi.GetAsync(profile.Id, [], ct); topology = view; if (error is not null) errors.Add($"Integration Topology: {error}"); }
-                catch (Exception e) when (e is not OperationCanceledException) { errors.Add("Integration Topology could not be read."); }
+                try { var (view, error) = await topologyApi.GetAsync(profile.Id, [], ct); topology = view; if (error is not null) errors.Add($"Integration Topology kunne ikke leses: {error}"); }
+                catch (Exception e) when (e is not OperationCanceledException) { errors.Add("Integration Topology kunne ikke leses."); }
             if (Get<IIntegrationCatalogApiService>() is { } catalog)
             {
                 try { integrations = [.. (await catalog.GetCatalogAsync(profile, ct)).Integrations.Where(i => i.Enabled)]; }
-                catch (Exception e) when (e is not OperationCanceledException) { errors.Add("The Integrations catalog could not be read."); }
+                catch (Exception e) when (e is not OperationCanceledException) { errors.Add("Integrasjonskatalogen kunne ikke leses."); }
                 try { reviews = [.. (await catalog.HistoryAsync(profile.Id, ct)).OrderByDescending(r => r.CompletedAt)]; }
-                catch (Exception e) when (e is not OperationCanceledException) { errors.Add("Integration Quality Review runs could not be read."); }
+                catch (Exception e) when (e is not OperationCanceledException) { errors.Add("Kjøringene i Integration Quality Review kunne ikke leses."); }
             }
         }
         List<DeclaredIntegrationJourney> journeys = [];
         if (Get<IDeclaredIntegrationJourneyApiService>() is { } journeyApi)
-            try { var (list, error) = await journeyApi.ListAsync(key, ct); journeys = [.. list ?? []]; if (error is not null) errors.Add($"Integration Journeys: {error}"); }
-            catch (Exception e) when (e is not OperationCanceledException) { errors.Add("Integration Journeys could not be read."); }
+            try { var (list, error) = await journeyApi.ListAsync(key, ct); journeys = [.. list ?? []]; if (error is not null) errors.Add($"Integrasjonsreisene kunne ikke leses: {error}"); }
+            catch (Exception e) when (e is not OperationCanceledException) { errors.Add("Integrasjonsreisene kunne ikke leses."); }
         List<IntegrationSuiteSummary> suites = [];
         var other = 0;
         if (Get<IIntegrationSuiteApiService>() is { } suiteApi)
             try
             {
                 var (list, error) = await suiteApi.ListAsync(ct);
-                if (error is not null) errors.Add($"Integration Test Suites: {error}");
+                if (error is not null) errors.Add($"Integration Test Suites kunne ikke leses: {error}");
                 // Suites belong to a source snapshot, not to a project: show the ones generated from this project's own snapshot.
                 var (snapshot, _) = ManualTestingWorkspace.ResolveSnapshot(services);
                 foreach (var s in list ?? [])
                     if (snapshot is { } own && s.SnapshotId == own) suites.Add(s); else other++;
             }
-            catch (Exception e) when (e is not OperationCanceledException) { errors.Add("Integration Test Suites could not be read."); }
+            catch (Exception e) when (e is not OperationCanceledException) { errors.Add("Integration Test Suites kunne ikke leses."); }
         return new(key, name, profile?.Id, profile?.Name, topology, integrations, journeys, [.. suites.OrderByDescending(s => s.GeneratedAt)], other, reviews, errors,
             resolution.State == ProjectEnvironmentResolution.State.NoEnvironment ? null : resolution.Notice);
     }

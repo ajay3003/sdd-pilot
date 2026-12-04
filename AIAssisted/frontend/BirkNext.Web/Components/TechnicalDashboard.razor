@@ -11,7 +11,7 @@
    execution (results). Candidate figures open Finn og analyser filtered to exactly those candidates; case figures open Planlegg og klargjør with
    exactly those cases. A test found in the source is never an executed test. *@
 <section class="mt-card ttd" data-testid="ttd" data-scope="@TestScopeReader.Describe(_scope)" aria-labelledby="ttd-h">
-    <h2 class="mt-h" id="ttd-h">@(Stage switch { "assess" => "Funnet i kilden", "configure" => "Forberedt", "verify" => "Kjøring", _ => "Teknisk testarbeid" })</h2>
+    <h2 class="mt-h" id="ttd-h">Teknisk testarbeid</h2>
     <SpecificationScopePicker @key="_pickerKey" Changed="OnScopeChangedAsync" ShowDiscoverLink="false" />
     @if (_loading)
     {
@@ -48,12 +48,6 @@
         {
             <details class="ttd-about" data-testid="ttd-application-level-about"><summary class="mt-muted msb-small">Om tallene</summary><p class="mt-muted msb-small" data-testid="ttd-application-level" data-count="@d.ApplicationLevel">@d.ApplicationLevel tekniske forslag uten modultilknytning (bl.a. integrasjonsreiser på tvers av moduler) telles bare for hele prosjektet, ikke i dette utvalget.</p></details>
         }
-        @if (Stage != "home")
-        {
-            @StageFigures(d)
-        }
-        else
-        {
         @* Technical Testing UI review (2026-11-30): four primary figures and ONE next step first; every other figure (unchanged, same calculations)
            under «Vis flere detaljer». API operations are contract operations, never executable test cases. *@
         var inScopeCount = _discovered ? d.All.Count(w => D.InScope(w, _scope)) : (int?)null;
@@ -112,16 +106,11 @@
         }
         <p class="mt-muted mt-boundary" data-testid="ttd-boundary">«Funnet» og «automatisert test finnes» er kildebevis, ikke kjøringer. <a href="@TechnicalTestingPresentation.PlansRoute">Testplaner</a> · <a href="@TechnicalTestingPresentation.VerifyRoute">Verifiser og undersøk</a> · <a href="@TechnicalTestingPresentation.IntegrationsRoute">Integrasjonstesting</a></p>
         </details>
-        }
     }
 </section>
 
 @code {
     [Parameter] public string? ProjectKey { get; set; }
-    /// <summary>2026-12-01: "home" (Teknisk testoversikt) or a stage — "assess" shows «Funnet i kilden», "configure" «Forberedt», "verify"
-    /// «Kjøring»: the same figures as the overview, so a stage's tiles always equal the overview's.</summary>
-    [Parameter] public string Stage { get; set; } = "home";
-
     private RenderFragment Tile(D.Figure f) => __builder =>
     {
         <div class="ttd-kpi" data-testid="ttd-kpi" data-key="@f.Key" data-value="@f.Value">
@@ -140,39 +129,6 @@
             <span class="ttd-label">@f.Label</span>
             <span class="mt-muted ttd-detail">@f.Detail</span>
         </div>
-    };
-
-    private RenderFragment StageFigures(D.Dashboard d) => __builder =>
-    {
-        var group = Stage switch { "assess" => d.Discovered, "configure" => d.Prepared, _ => d.Execution };
-        if (Stage == "assess" && !_discovered) return;
-        <div class="ttd-kpis" data-testid="ttd-kpis" data-group="@Stage">
-            @foreach (var f in group)
-            {
-                @Tile(f)
-            }
-        </div>
-        var prepared = d.Find(D.Prepared)?.Value ?? 0;
-        var executed = d.Find(D.Executed)?.Value ?? 0;
-        if (Stage == "configure")
-        {
-            <p class="ttd-stage-action" data-testid="ttd-stage-action">
-                @if (prepared == 0)
-                {
-                    <span class="mt-muted">Ingen tekniske testtilfeller er laget ennå. Testtilfeller lages i testplanene — felles for manuell og teknisk testing.</span>
-                    <a class="btn btn-primary btn-sm" href="@($"{ManualTestingPresentation.PlansRoute}?create=suggested")" data-testid="ttd-stage-create">Foreslå testplan</a>
-                }
-                else
-                {
-                    <a class="btn btn-outline-primary btn-sm" href="@ManualTestingPresentation.PlansRoute" data-testid="ttd-stage-plans">Åpne testplanene</a>
-                }
-            </p>
-        }
-        else if (Stage == "verify" && executed == 0)
-        {
-            <p class="mt-muted ttd-stage-action" data-testid="ttd-stage-action">Ingen tekniske testtilfeller har registrert resultat. Resultat registreres per testtilfelle i
-                <a href="@ManualTestingPresentation.PlansRoute" data-testid="ttd-stage-plans">testplanene</a>; kjøringer i spesialistmodulene vises per område nedenfor.</p>
-        }
     };
 
     private bool _loading = true, _discovered, _invalid, _computing;

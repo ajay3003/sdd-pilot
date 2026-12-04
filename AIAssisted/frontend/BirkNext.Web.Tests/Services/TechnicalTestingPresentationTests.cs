@@ -161,7 +161,7 @@ public sealed class TechnicalTestingPresentationTests
                 T.Links(a, stage).Should().NotBeEmpty().And.OnlyContain(l => !l.Href.StartsWith("technical-testing/", StringComparison.Ordinal) || l.Href.StartsWith("technical-testing/integrations", StringComparison.Ordinal),
                     "an area links to its specialist modules (and integrations to the Integration Testing flow), never back to a stage");
         T.Links(TechnicalArea.Frontend, "verify").Should().Contain(("Frontend Quality Review", "frontend-quality-review"));
-        T.Links(TechnicalArea.Integration, "assess").Should().Contain(("Integration Testing", "technical-testing/integrations?stage=discover"));
+        T.Links(TechnicalArea.Integration, "assess").Should().Contain(("Integrasjonstesting", "technical-testing/integrations?stage=discover"));
         T.FromSlug("e2e").Should().BeNull("Critical E2E is not a Technical Testing area since 2026-11-30; the stage page says so and links the module");
         T.FromSlug("nope").Should().BeNull();
     }

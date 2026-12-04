@@ -63,12 +63,23 @@
         {
             <p class="mt-muted" data-testid="tt-none">Ingen tekniske områder gjelder prosjektets grunnlag. <a href="@($"{T.AssessRoute}")">Finn og analyser</a> viser hva som ble funnet og hva som mangler.</p>
         }
-        @* 2026-12-01: the stage's own figures (Teknisk testoversikt's group for this stage, same scope picker and numbers). *@
-        @if (_area is null) { <BirkNext.Web.Components.TechnicalDashboard ProjectKey="@facts.ProjectKey" Stage="@_stage.Id" /> }
+        @*
+            2026-12-04 (Technical Testing audit): the stage pages no longer repeat Teknisk testoversikt's figure card. The figures live on the
+            overview only; a stage says in one line where they are and where its own work is done, then shows its areas.
+        *@
+        <p class="mt-muted msb-small tts-figures-line" data-testid="tts-figures-line">Tallene for prosjektet står i <a href="@T.HomeRoute" data-testid="tts-overview-link">Teknisk testoversikt</a>.
+            @if (_stage.Id is "configure" or "verify")
+            {
+                <text>Tekniske testtilfeller lages, gjennomføres og får resultat i <a href="@T.PlansRoute" data-testid="tts-plans-link">Testplaner</a> (planer merket Teknisk).</text>
+            }
+        </p>
         @if (_stage.Id == "assess" && WorkFilter is { } work)
         {
-            @* A Teknisk testoversikt figure opened here (?work=…): exactly its candidates first, the areas below. *@
-            <BirkNext.Web.Components.TechnicalWorkList ProjectKey="@facts.ProjectKey" Work="@work" />
+            @* A Teknisk testoversikt figure opened here (?work=…): the shared scope picker, then exactly its candidates, the areas below. *@
+            <section class="mt-card" data-testid="tts-work">
+                <BirkNext.Web.Components.SpecificationScopePicker Changed="OnScopeChanged" ShowDiscoverLink="false" />
+                <BirkNext.Web.Components.TechnicalWorkList @key="_scopeVersion" ProjectKey="@facts.ProjectKey" Work="@work" />
+            </section>
         }
         <div class="mt-grid" data-testid="tt-areas">
             @foreach (var area in shown)
@@ -142,6 +153,10 @@
         finally { _loading = false; }
     }
 
+
+    private int _scopeVersion;
+    /// <summary>The scope picker changed the shared scope: the work list reads it again.</summary>
+    private void OnScopeChanged() => _scopeVersion++;
 
     private void OnProjectChanged() => _ = InvokeAsync(async () => { _ws = null; await LoadAsync(); StateHasChanged(); });
 

@@ -51,23 +51,23 @@ public sealed class IntegrationTestingTests : BunitContext
     public void Counts_name_the_entity_they_count_and_separate_connections_needing_review()
     {
         var counts = I.Counts(Facts(journeys: 1)).ToDictionary(c => c.Entity);
-        counts.Keys.Should().Equal("Systems and components", "Connections", "Configured integrations", "Journeys", "Test suites", "Quality reviews");
-        counts["Connections"].Value.Should().Be(2);
-        counts["Connections"].Detail.Should().Be("1 need review (candidate or expected, not resolved)");
-        counts["Configured integrations"].Value.Should().Be(1);
+        counts.Keys.Should().Equal("Systemer og komponenter", "Forbindelser", "Konfigurerte integrasjoner", "Integrasjonsreiser", "Testsett", "Kvalitetsgjennomganger");
+        counts["Forbindelser"].Value.Should().Be(2);
+        counts["Forbindelser"].Detail.Should().Be("1 må vurderes (kandidat eller forventet, ikke bekreftet)");
+        counts["Konfigurerte integrasjoner"].Value.Should().Be(1);
     }
 
     [Fact]
     public void The_next_step_follows_stored_state()
     {
         I.Next(I.Facts.Empty).Href.Should().Be("project-import");
-        I.Next(Facts()).Label.Should().Be("Explore discovered integrations");
-        I.Next(Facts(topology: false) with { Integrations = [] }).Label.Should().Be("Create journey", "nothing was discovered: declare by hand");
-        I.Next(Facts(journeys: 1)).Should().Match<I.NextAction>(n => n.Label == "Prepare test suite" && n.Href == "technical-testing/integrations?stage=prepare&journey=project.library%3Aj1");
+        I.Next(Facts()).Label.Should().Be("Se integrasjonene som ble funnet");
+        I.Next(Facts(topology: false) with { Integrations = [] }).Label.Should().Be("Lag integrasjonsreise", "nothing was discovered: declare by hand");
+        I.Next(Facts(journeys: 1)).Should().Match<I.NextAction>(n => n.Label == "Forbered testsett" && n.Href == "technical-testing/integrations?stage=prepare&journey=project.library%3Aj1");
         var blocked = Suite(OwnSnapshot, SuiteStatus.Blocked);
-        I.Next(Facts(journeys: 1, suites: [blocked])).Should().Match<I.NextAction>(n => n.Label == "Resolve readiness" && n.Href == $"integration-suites?suite={blocked.Id}&area=readiness");
-        I.Next(Facts(journeys: 1, suites: [Suite(OwnSnapshot, SuiteStatus.ReadyToExecute)], reviews: 1)).Label.Should().Be("Review verification results");
-        I.Next(Facts(journeys: 1, suites: [Suite(OwnSnapshot, SuiteStatus.ReadyToExecute)])).Label.Should().Be("Review journey");
+        I.Next(Facts(journeys: 1, suites: [blocked])).Should().Match<I.NextAction>(n => n.Label == "Løs det som mangler" && n.Href == $"integration-suites?suite={blocked.Id}&area=readiness");
+        I.Next(Facts(journeys: 1, suites: [Suite(OwnSnapshot, SuiteStatus.ReadyToExecute)], reviews: 1)).Label.Should().Be("Se resultatene");
+        I.Next(Facts(journeys: 1, suites: [Suite(OwnSnapshot, SuiteStatus.ReadyToExecute)])).Label.Should().Be("Gå gjennom integrasjonsreisen");
     }
 
     [Fact]
@@ -85,11 +85,23 @@ public sealed class IntegrationTestingTests : BunitContext
     [Fact]
     public void Evidence_labels_never_read_as_a_pass()
     {
-        I.RelationshipLabel(TopologyRelationshipState.Candidate).Should().Be("Candidate — needs review");
-        I.RelationshipLabel(TopologyRelationshipState.Observed).Should().Be("Observed at runtime");
-        I.SuiteLabel(SuiteStatus.ReadyToExecute).Should().Be("Ready to execute");
-        I.ReviewLabel(IntegrationReviewOutcome.Completed, 0).Should().Be("Completed without findings");
-        I.ReviewLabel(IntegrationReviewOutcome.NothingAssessed, 0).Should().Be("Nothing assessed");
+        I.RelationshipLabel(TopologyRelationshipState.Candidate).Should().Be("Kandidat – må vurderes");
+        I.RelationshipLabel(TopologyRelationshipState.Observed).Should().Be("Sett under kjøring");
+        I.SuiteLabel(SuiteStatus.ReadyToExecute).Should().Be("Klar til kjøring");
+        I.ReviewLabel(IntegrationReviewOutcome.Completed, 0).Should().Be("Fullført uten funn");
+        I.ReviewLabel(IntegrationReviewOutcome.NothingAssessed, 0).Should().Be("Ingenting vurdert");
+    }
+
+    [Fact]
+    public void Every_interface_type_and_integration_kind_has_a_Norwegian_label_never_the_enum_name()
+    {
+        // 2026-12-04 (Technical Testing audit): the page printed c.Type and i.Kind as enum names («GraphQl», «ExternalApplication», «IdentityProvisioning»).
+        foreach (var t in Enum.GetValues<TopologyInterfaceType>().Where(t => t is not TopologyInterfaceType.Database))
+            I.InterfaceLabel(t).Should().NotBe(t.ToString());
+        foreach (var k in Enum.GetValues<IntegrationKind>().Where(k => k is not IntegrationKind.Database))
+            I.KindLabel(k).Should().NotBe(k.ToString());
+        I.InterfaceLabel(TopologyInterfaceType.Messaging).Should().Be("Meldinger");
+        I.KindLabel(IntegrationKind.HttpApi).Should().Be("HTTP-API");
     }
 
     // ---- page ----------------------------------------------------------------------------------------------------------------------
@@ -128,10 +140,10 @@ public sealed class IntegrationTestingTests : BunitContext
     public void The_overview_shows_the_counts_one_next_step_and_four_linked_stages()
     {
         var cut = Open();
-        cut.Find("[data-testid=twh-title]").TextContent.Should().Be("Integration Testing");
+        cut.Find("[data-testid=twh-title]").TextContent.Should().Be("Integrasjonstesting");
         cut.FindAll("[data-testid=itx-count]").Select(c => c.GetAttribute("data-entity")).Should().HaveCount(6);
-        cut.Find("[data-testid=itx-count][data-entity=\"Configured integrations\"] strong").TextContent.Should().Be("1", "a disabled integration is not counted");
-        cut.Find("[data-testid=itx-next-action]").TextContent.Should().Be("Explore discovered integrations");
+        cut.Find("[data-testid=itx-count][data-entity=\"Konfigurerte integrasjoner\"] strong").TextContent.Should().Be("1", "a disabled integration is not counted");
+        cut.Find("[data-testid=itx-next-action]").TextContent.Should().Be("Se integrasjonene som ble funnet");
         cut.FindAll("[data-testid=itx-stage] [data-testid=gsl-title-link]").Select(a => a.GetAttribute("href")).Should().Equal(
             "technical-testing/integrations?stage=discover", "technical-testing/integrations?stage=define", "technical-testing/integrations?stage=prepare", "technical-testing/integrations?stage=verify");
     }
@@ -143,6 +155,7 @@ public sealed class IntegrationTestingTests : BunitContext
         cut.FindAll("[data-testid=itx-connection]").Select(c => c.GetAttribute("data-state")).Should().Equal("Resolved", "Candidate");
         cut.Find("[data-testid=itx-connection-iqr]").GetAttribute("href").Should().Be("integration-quality-review?view=review&integration=qa%3Asb%3Aorders");
         cut.FindAll("[data-testid=itx-integration]").Should().ContainSingle();
+        cut.FindAll("[data-testid=itx-connection]").Should().AllSatisfy(c => c.TextContent.Should().Contain("Meldinger").And.NotContain("Messaging", "the interface type is a word, not the enum name"));
         cut.Find("[data-testid=itx-connection-topology]").GetAttribute("href").Should().Be("integration-topology?integration=qa%3Asb%3Aorders", "R12: the topology opens on the same catalog integration");
         cut.Find("[data-testid=itx-integration-topology]").GetAttribute("href").Should().Be("integration-topology?integration=qa%3Asb%3Aorders");
 
@@ -153,8 +166,8 @@ public sealed class IntegrationTestingTests : BunitContext
         cut.Find("[data-testid=itx-journeys-none]");
 
         nav.NavigateTo("technical-testing/integrations?stage=verify");
-        cut.WaitForAssertion(() => cut.Find("[data-testid=itx-review]").TextContent.Should().Contain("Completed with limitations"));
-        cut.Find("[data-testid=itx-runtime]").TextContent.Should().Contain("never counted as a passed run");
+        cut.WaitForAssertion(() => cut.Find("[data-testid=itx-review]").TextContent.Should().Contain("Fullført med begrensninger"));
+        cut.Find("[data-testid=itx-runtime]").TextContent.Should().Contain("teller aldri som en bestått kjøring");
     }
 
     [Fact]
@@ -164,8 +177,8 @@ public sealed class IntegrationTestingTests : BunitContext
         var cut = Open($"?stage=prepare&journey={Uri.EscapeDataString(journey.Id)}", [Suite(OwnSnapshot, SuiteStatus.NeedsReview, "Own"), Suite(Guid.NewGuid(), SuiteStatus.ReadyToExecute, "Elsewhere")]);
         cut.Find("[data-testid=itx-prepare-journey-context]").TextContent.Should().Contain("Order flow").And.Contain("Orders.Api → order-events → Orders.Notifier");
         cut.Find("[data-testid=itx-open-suites]").GetAttribute("href").Should().Be($"integration-suites?journey={Uri.EscapeDataString(journey.Id)}");
-        cut.FindAll("[data-testid=itx-suite]").Should().ContainSingle().Which.TextContent.Should().Contain("Own").And.Contain("Needs review");
-        cut.Find("[data-testid=itx-other-suites]").TextContent.Should().Be("1 suite of other source snapshots are not shown.");
+        cut.FindAll("[data-testid=itx-suite]").Should().ContainSingle().Which.TextContent.Should().Contain("Own").And.Contain("Må vurderes");
+        cut.Find("[data-testid=itx-other-suites]").TextContent.Should().Be("1 testsett fra andre kildegrunnlag vises ikke.");
     }
 
     [Fact]

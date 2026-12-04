@@ -22,10 +22,10 @@ public static class IntegrationTestingPresentation
 
     public static readonly IReadOnlyList<WorkspaceStage> Stages =
     [
-        new("discover", "Discover & understand", "What integrations exist, and how are they connected?", StageRoute("discover")),
-        new("define", "Define & assess", "Which journey matters, and what supports it?", StageRoute("define")),
-        new("prepare", "Prepare test suite", "How will the journey be tested?", StageRoute("prepare")),
-        new("verify", "Verify & investigate", "What was actually verified?", StageRoute("verify")),
+        new("discover", "Finn og forstå", "Hvilke integrasjoner finnes, og hvordan henger de sammen?", StageRoute("discover")),
+        new("define", "Beskriv og vurder", "Hvilken integrasjonsreise er viktig, og hva støtter den?", StageRoute("define")),
+        new("prepare", "Forbered testsett", "Hvordan skal reisen testes?", StageRoute("prepare")),
+        new("verify", "Verifiser og undersøk", "Hva ble faktisk verifisert?", StageRoute("verify")),
     ];
 
     public static WorkspaceStage? Stage(string? id) => Stages.FirstOrDefault(s => string.Equals(s.Id, id, StringComparison.OrdinalIgnoreCase));
@@ -54,12 +54,12 @@ public static class IntegrationTestingPresentation
         var review = connections.Count(c => c.Relationship is TopologyRelationshipState.Candidate or TopologyRelationshipState.ExpectedUnresolved);
         return
         [
-            new("Systems and components", f.Topology?.Components.Count ?? 0, f.Topology is null ? "Integration Topology not read" : "in the Target Environment's topology", "integration-topology"),
-            new("Connections", connections.Count, review == 0 ? "between components" : $"{review} need review (candidate or expected, not resolved)", "integration-topology?tab=map"),
-            new("Configured integrations", f.Integrations.Count, "in the Integrations catalog (what Integration Quality Review checks)", "integration-quality-review?view=setup-evidence"),
-            new("Journeys", f.Journeys.Count, "declared for this project", "integration-journeys"),
-            new("Test suites", f.Suites.Count, f.OtherSuites > 0 ? $"from this project's source ({f.OtherSuites} of other sources not shown)" : "from this project's source", "integration-suites"),
-            new("Quality reviews", f.Reviews.Count, "Integration Quality Review runs in this environment", "integration-quality-review?view=review"),
+            new("Systemer og komponenter", f.Topology?.Components.Count ?? 0, f.Topology is null ? "Integration Topology er ikke lest" : "i testmiljøets topologi", "integration-topology"),
+            new("Forbindelser", connections.Count, review == 0 ? "mellom komponentene" : $"{review} må vurderes (kandidat eller forventet, ikke bekreftet)", "integration-topology?tab=map"),
+            new("Konfigurerte integrasjoner", f.Integrations.Count, "i integrasjonskatalogen (det Integration Quality Review kontrollerer)", "integration-quality-review?view=setup-evidence"),
+            new("Integrasjonsreiser", f.Journeys.Count, "beskrevet for prosjektet", "integration-journeys"),
+            new("Testsett", f.Suites.Count, f.OtherSuites > 0 ? $"fra prosjektets kilde ({f.OtherSuites} fra andre kilder vises ikke)" : "fra prosjektets kilde", "integration-suites"),
+            new("Kvalitetsgjennomganger", f.Reviews.Count, "kjøringer av Integration Quality Review i dette miljøet", "integration-quality-review?view=review"),
         ];
     }
 
@@ -67,11 +67,36 @@ public static class IntegrationTestingPresentation
 
     public static string RelationshipLabel(TopologyRelationshipState s) => s switch
     {
-        TopologyRelationshipState.Observed => "Observed at runtime",
-        TopologyRelationshipState.Resolved => "Resolved from sources",
-        TopologyRelationshipState.StronglySupported => "Strongly supported by sources",
-        TopologyRelationshipState.Candidate => "Candidate — needs review",
-        _ => "Expected, not resolved",
+        TopologyRelationshipState.Observed => "Sett under kjøring",
+        TopologyRelationshipState.Resolved => "Bekreftet av kildene",
+        TopologyRelationshipState.StronglySupported => "Godt støttet av kildene",
+        TopologyRelationshipState.Candidate => "Kandidat – må vurderes",
+        _ => "Forventet, ikke bekreftet",
+    };
+
+    /// <summary>2026-12-04: the connection's interface type in words (the page printed the enum name, e.g. «GraphQl», «ExternalApplication»).</summary>
+    public static string InterfaceLabel(TopologyInterfaceType t) => t switch
+    {
+        TopologyInterfaceType.Rest => "REST-API",
+        TopologyInterfaceType.GraphQl => "GraphQL-API",
+        TopologyInterfaceType.Messaging => "Meldinger",
+        TopologyInterfaceType.File => "Fil",
+        TopologyInterfaceType.Storage => "Lagring",
+        TopologyInterfaceType.ExternalApplication => "Ekstern applikasjon",
+        TopologyInterfaceType.Database => "Database",
+        _ => "Annet",
+    };
+
+    /// <summary>2026-12-04: the integration's kind in words (the page printed the enum name, e.g. «EventHub», «IdentityProvisioning»).</summary>
+    public static string KindLabel(IntegrationKind k) => k switch
+    {
+        IntegrationKind.EventHub => "Event Hub",
+        IntegrationKind.ServiceBus => "Service Bus",
+        IntegrationKind.HttpApi => "HTTP-API",
+        IntegrationKind.Database => "Database",
+        IntegrationKind.File => "Fil",
+        IntegrationKind.IdentityProvisioning => "Brukerprovisjonering",
+        _ => "Annet",
     };
 
     public static string RelationshipTone(TopologyRelationshipState s) => s switch
@@ -83,19 +108,19 @@ public static class IntegrationTestingPresentation
 
     public static string SuiteLabel(SuiteStatus s) => s switch
     {
-        SuiteStatus.ReadyToExecute => "Ready to execute",
-        SuiteStatus.PartiallyExecutable => "Partly executable",
-        SuiteStatus.NeedsReview => "Needs review",
-        SuiteStatus.Blocked => "Blocked",
-        _ => "Draft",
+        SuiteStatus.ReadyToExecute => "Klar til kjøring",
+        SuiteStatus.PartiallyExecutable => "Delvis kjørbart",
+        SuiteStatus.NeedsReview => "Må vurderes",
+        SuiteStatus.Blocked => "Blokkert",
+        _ => "Utkast",
     };
 
     public static string ReviewLabel(IntegrationReviewOutcome o, int findings) => o switch
     {
-        IntegrationReviewOutcome.Completed => findings == 0 ? "Completed without findings" : $"{findings} finding{(findings == 1 ? "" : "s")}",
-        IntegrationReviewOutcome.CompletedWithLimitations => "Completed with limitations",
-        IntegrationReviewOutcome.ManualReviewRequired => "Manual review required",
-        _ => "Nothing assessed",
+        IntegrationReviewOutcome.Completed => findings == 0 ? "Fullført uten funn" : $"{findings} funn",
+        IntegrationReviewOutcome.CompletedWithLimitations => "Fullført med begrensninger",
+        IntegrationReviewOutcome.ManualReviewRequired => "Må vurderes manuelt",
+        _ => "Ingenting vurdert",
     };
 
     /// <summary>The connection's catalog integration (an Integrations-catalog provenance names the integration id), so IQR opens on exactly it.</summary>
@@ -129,39 +154,39 @@ public static class IntegrationTestingPresentation
     /// results.</summary>
     public static NextAction Next(Facts f)
     {
-        if (f.ProjectKey is null) return new("Import or choose a project", "project-import", "Journeys and suites belong to a project.");
+        if (f.ProjectKey is null) return new("Importer eller velg et prosjekt", "project-import", "Integrasjonsreiser og testsett hører til et prosjekt.");
         if (f.Journeys.Count == 0)
             return (f.Topology?.Connections.Count ?? 0) > 0 || f.Integrations.Count > 0
-                ? new("Explore discovered integrations", StageRoute("discover"), "BirkNext found integrations for this environment; choose the path that matters and declare it as a journey.")
-                : new("Create journey", DeclareRoute, "No integration evidence was found for this environment yet; declare the journey's systems and steps yourself.");
+                ? new("Se integrasjonene som ble funnet", StageRoute("discover"), "BirkNext fant integrasjoner i dette miljøet. Velg veien som er viktig, og beskriv den som en integrasjonsreise.")
+                : new("Lag integrasjonsreise", DeclareRoute, "Ingen integrasjoner er funnet i dette miljøet ennå. Beskriv systemene og stegene i reisen selv.");
         if (f.Suites.FirstOrDefault(s => s.Status is SuiteStatus.Blocked or SuiteStatus.NeedsReview) is { } stuck)
-            return new("Resolve readiness", SuiteHref(stuck, "readiness"), $"Test suite {stuck.ScopeName} is {SuiteLabel(stuck.Status).ToLowerInvariant()}.");
+            return new("Løs det som mangler", SuiteHref(stuck, "readiness"), $"Testsettet {stuck.ScopeName}: {SuiteLabel(stuck.Status).ToLowerInvariant()}.");
         if (f.Suites.Count == 0)
-            return new("Prepare test suite", StageRoute("prepare", f.Journeys[0].Id), $"Journey {f.Journeys[0].DisplayName} has no test suite from this project's source yet.");
-        if (f.Reviews.Count > 0) return new("Review verification results", StageRoute("verify"), "Integration Quality Review has recorded runs for this environment.");
-        return new("Review journey", ReviewJourneyHref(f.Journeys[0]), "Check the journey's systems and steps against what was discovered.");
+            return new("Forbered testsett", StageRoute("prepare", f.Journeys[0].Id), $"Integrasjonsreisen {f.Journeys[0].DisplayName} har ikke noe testsett fra prosjektets kilde ennå.");
+        if (f.Reviews.Count > 0) return new("Se resultatene", StageRoute("verify"), "Integration Quality Review har registrerte kjøringer i dette miljøet.");
+        return new("Gå gjennom integrasjonsreisen", ReviewJourneyHref(f.Journeys[0]), "Sammenlign reisens systemer og steg med det som ble funnet.");
     }
 
     public static IReadOnlyList<GuidedStep> Steps(Facts f)
     {
         if (f.ProjectKey is null)
-            return [.. Stages.Select(s => new GuidedStep(s.Id, s.Title, GuidedStepState.Waiting, "No project", s.Question, Href: s.Route, ActionLabel: "Open"))];
+            return [.. Stages.Select(s => new GuidedStep(s.Id, s.Title, GuidedStepState.Waiting, "Ingen prosjekt", s.Question, Href: s.Route, ActionLabel: "Åpne"))];
         var connections = f.Topology?.Connections.Count ?? 0;
         return
         [
-            new("discover", "Discover & understand", connections + f.Integrations.Count > 0 ? GuidedStepState.Done : GuidedStepState.Current,
-                $"{connections} connection{(connections == 1 ? "" : "s")} · {f.Integrations.Count} configured integration{(f.Integrations.Count == 1 ? "" : "s")}",
-                "Systems, interfaces and connections from Integration Topology, and the integrations configured for quality review.", Href: Stages[0].Route, ActionLabel: "Open"),
-            new("define", "Define & assess", f.Journeys.Count > 0 ? GuidedStepState.Done : connections > 0 ? GuidedStepState.Current : GuidedStepState.Waiting,
-                f.Journeys.Count == 0 ? "No journey yet" : $"{f.Journeys.Count} journey{(f.Journeys.Count == 1 ? "" : "s")}",
-                "Declare the journey that matters — its systems and steps in order — from discovered components or by hand.", Href: Stages[1].Route, ActionLabel: "Open"),
-            new("prepare", "Prepare test suite", f.Suites.Count > 0 ? (f.Suites.Any(s => s.Status is SuiteStatus.Blocked or SuiteStatus.NeedsReview) ? GuidedStepState.Current : GuidedStepState.Done)
+            new("discover", Stages[0].Title, connections + f.Integrations.Count > 0 ? GuidedStepState.Done : GuidedStepState.Current,
+                $"{connections} forbindelse{(connections == 1 ? "" : "r")} · {f.Integrations.Count} konfigurert{(f.Integrations.Count == 1 ? "" : "e")} integrasjon{(f.Integrations.Count == 1 ? "" : "er")}",
+                "Systemer, grensesnitt og forbindelser fra Integration Topology, og integrasjonene som er satt opp for kvalitetsgjennomgang.", Href: Stages[0].Route, ActionLabel: "Åpne"),
+            new("define", Stages[1].Title, f.Journeys.Count > 0 ? GuidedStepState.Done : connections > 0 ? GuidedStepState.Current : GuidedStepState.Waiting,
+                f.Journeys.Count == 0 ? "Ingen integrasjonsreise ennå" : $"{f.Journeys.Count} integrasjonsreise{(f.Journeys.Count == 1 ? "" : "r")}",
+                "Beskriv reisen som er viktig – systemene og stegene i rekkefølge – ut fra komponentene som ble funnet, eller for hånd.", Href: Stages[1].Route, ActionLabel: "Åpne"),
+            new("prepare", Stages[2].Title, f.Suites.Count > 0 ? (f.Suites.Any(s => s.Status is SuiteStatus.Blocked or SuiteStatus.NeedsReview) ? GuidedStepState.Current : GuidedStepState.Done)
                     : f.Journeys.Count > 0 ? GuidedStepState.Current : GuidedStepState.Waiting,
-                f.Suites.Count == 0 ? "No suite yet" : $"{f.Suites.Count} suite{(f.Suites.Count == 1 ? "" : "s")}",
-                "Bind source snapshots, generate and review the tests, resolve readiness — in Integration Test Suites.", Href: Stages[2].Route, ActionLabel: "Open"),
-            new("verify", "Verify & investigate", f.Reviews.Count > 0 ? GuidedStepState.Done : GuidedStepState.Waiting,
-                f.Reviews.Count == 0 ? "No quality review yet" : $"{f.Reviews.Count} review run{(f.Reviews.Count == 1 ? "" : "s")}",
-                "Static quality review and authorised runs in Integration Quality Review; results keep their evidence type.", Href: Stages[3].Route, ActionLabel: "Open"),
+                f.Suites.Count == 0 ? "Ikke noe testsett ennå" : $"{f.Suites.Count} testsett",
+                "Velg kildegrunnlag, lag og gå gjennom testene, og løs det som mangler – i Integration Test Suites.", Href: Stages[2].Route, ActionLabel: "Åpne"),
+            new("verify", Stages[3].Title, f.Reviews.Count > 0 ? GuidedStepState.Done : GuidedStepState.Waiting,
+                f.Reviews.Count == 0 ? "Ingen kvalitetsgjennomgang ennå" : $"{f.Reviews.Count} kjøring{(f.Reviews.Count == 1 ? "" : "er")}",
+                "Statisk kvalitetsgjennomgang og godkjente kjøringer i Integration Quality Review. Resultatene beholder hva slags bevis de er.", Href: Stages[3].Route, ActionLabel: "Åpne"),
         ];
     }
 }
