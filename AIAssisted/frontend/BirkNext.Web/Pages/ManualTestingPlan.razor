@@ -2253,7 +2253,7 @@
             if (draft is null) { _suiteError = P.Friendly(error, "Testgruppene kunne ikke lagres."); return false; }
             _plan = draft;
             if (_selectedId is { } keep) Open(keep);
-            _notice = notice;
+            _notice = SharedNotice(draft, notice);
             return true;
         }
         finally { _busy = false; }
@@ -2279,10 +2279,23 @@
             if (draft is null) { _error = P.Friendly(error, "Testtilfellet kunne ikke lagres."); return false; }
             _plan = draft;
             Open(_form.CaseId);
-            _notice = "Lagret.";
+            _notice = SharedNotice(draft, "Lagret.");
             return true;
         }
         finally { _busy = false; }
+    }
+
+    /// <summary>
+    /// The save notice of a protected plan (2026-12-04): where the plan file was written for sharing, the stable ids new cases got, what a reviewer
+    /// still needs — or why it was not shared (the plan itself is saved either way). Unchanged for every other plan.
+    /// </summary>
+    public static string SharedNotice(TestPlanDraft draft, string saved)
+    {
+        if (draft.SharedExport is not { } s) return saved;
+        var ids = s.NewIds.Count > 0 ? $" Nye testtilfeller fikk test-ID {string.Join(", ", s.NewIds)}." : "";
+        if (!s.Written) return $"{saved} {s.Problem}{ids}";
+        var open = s.Warnings.Count > 0 ? $" Før planen kan legges inn i BirkNext: {string.Join("; ", s.Warnings.Take(3))}{(s.Warnings.Count > 3 ? $" (+{s.Warnings.Count - 3} til)" : "")}." : "";
+        return $"{saved} Delt til {s.Path}.{ids}{open}";
     }
 
     /// <summary>A new revision of the plan from a tool (restore, refresh): the editor follows it.</summary>
@@ -2601,7 +2614,7 @@
             if (draft is null) { _scenarioError = P.Friendly(error, "Scenarioet kunne ikke lagres."); return false; }
             _plan = draft;
             if (_selectedId is { } keep) Open(keep);
-            _notice = notice;
+            _notice = SharedNotice(draft, notice);
             return true;
         }
         finally { _busy = false; }

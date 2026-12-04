@@ -123,6 +123,14 @@ public interface ITestPlanSuggestionsApiService
         Task.FromResult<(ManualTestingDashboardSettings?, string?)>((null, NotAvailable));
     Task<(ManualTestingDashboardSettings? Settings, string? Error)> SaveDashboardSettingsAsync(SaveManualTestingDashboardSettingsRequest request, CancellationToken ct = default) =>
         Task.FromResult<(ManualTestingDashboardSettings?, string?)>((null, NotAvailable));
+    /// <summary>System Settings → Manual Testing → Protected test plans (2026-12-04): the sharing folder and the plan files in it.</summary>
+    Task<(ProtectedPlanSharingView? View, string? Error)> ProtectedPlanSharingAsync(CancellationToken ct = default) =>
+        Task.FromResult<(ProtectedPlanSharingView?, string?)>((null, NotAvailable));
+    Task<(ProtectedPlanSharingView? View, string? Error)> SaveProtectedPlanSharingAsync(SaveProtectedPlanSharingRequest request, CancellationToken ct = default) =>
+        Task.FromResult<(ProtectedPlanSharingView?, string?)>((null, NotAvailable));
+    /// <summary>Imports a shared plan file's new cases into the protected plan (preview unless Apply).</summary>
+    Task<(ProtectedPlanImportResult? Result, string? Error)> ImportProtectedPlanAsync(ImportProtectedPlanRequest request, CancellationToken ct = default) =>
+        Task.FromResult<(ProtectedPlanImportResult?, string?)>((null, NotAvailable));
     /// <summary>Translate all: every scenario of the plan with its user story and linked requirement wording (one saved revision).</summary>
     Task<(TranslateScenarioResult? Result, string? Error)> TranslateAllAsync(Guid id, TranslatePlanRequest request, CancellationToken ct = default) =>
         Task.FromResult<(TranslateScenarioResult?, string?)>((null, NotAvailable));
@@ -433,6 +441,15 @@ public sealed class TestPlanSuggestionsApiService(HttpClient http, LastDiscovery
 
     public Task<(ManualTestingDashboardSettings?, string?)> SaveDashboardSettingsAsync(SaveManualTestingDashboardSettingsRequest request, CancellationToken ct = default) =>
         Send<ManualTestingDashboardSettings>(() => http.PutAsJsonAsync($"{Base}/dashboard-settings", request, Json, ct), ct);
+
+    public Task<(ProtectedPlanSharingView?, string?)> ProtectedPlanSharingAsync(CancellationToken ct = default) =>
+        Send<ProtectedPlanSharingView>(() => http.GetAsync($"{Base}/protected-plans/sharing", ct), ct);
+
+    public Task<(ProtectedPlanSharingView?, string?)> SaveProtectedPlanSharingAsync(SaveProtectedPlanSharingRequest request, CancellationToken ct = default) =>
+        Send<ProtectedPlanSharingView>(() => http.PutAsJsonAsync($"{Base}/protected-plans/sharing", request, Json, ct), ct);
+
+    public Task<(ProtectedPlanImportResult?, string?)> ImportProtectedPlanAsync(ImportProtectedPlanRequest request, CancellationToken ct = default) =>
+        Send<ProtectedPlanImportResult>(() => http.PostAsJsonAsync($"{Base}/protected-plans/import", request, Json, ct), ct);
 
     public Task<(TranslateScenarioResult?, string?)> TranslateAllAsync(Guid id, TranslatePlanRequest request, CancellationToken ct = default) =>
         Send<TranslateScenarioResult>(() => http.PostAsJsonAsync($"{Base}/drafts/{id}/translate-all", request, Json, ct), ct);

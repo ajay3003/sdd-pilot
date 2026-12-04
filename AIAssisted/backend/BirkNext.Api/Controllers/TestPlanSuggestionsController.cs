@@ -38,7 +38,31 @@ public sealed class TestPlanSuggestionsController(TestPlanSuggestionService serv
 
     [HttpPut("drafts/{id:guid}")]
     [Authorize(Policy = BirkNextPermissions.IntegrationConfigurationWritePolicy)]
-    public Task<ActionResult> Save(Guid id, [FromBody] SaveTestPlanDraftRequest request, CancellationToken ct) => Run(async () => Ok(await service.SaveAsync(id, request, Actor, ct)));
+    public Task<ActionResult> Save(Guid id, [FromBody] SaveTestPlanDraftRequest request, CancellationToken ct) => Run(async () => Ok(await service.SaveAndShareAsync(id, request, Actor, ct)));
+
+    /// <summary>System Settings → Manual Testing → Protected test plans: the sharing folder and the plan files in it.</summary>
+    [HttpGet("protected-plans/sharing")]
+    public ActionResult SharingSettings([FromServices] ProtectedPlanSharing sharing) => Ok(TestPlanSuggestionService.SharingView(sharing));
+
+    /// <summary>Saves the sharing folder ("" = off, null = the default). The folder is not created and nothing is written to it here.</summary>
+    [HttpPut("protected-plans/sharing")]
+    [Authorize(Policy = BirkNextPermissions.IntegrationConfigurationWritePolicy)]
+    public ActionResult SaveProtectedPlanSharing([FromBody] SaveProtectedPlanSharingRequest request, [FromServices] ProtectedPlanSharing sharing)
+    {
+        try
+        {
+            return sharing.Save(request, Actor, DateTimeOffset.UtcNow) is { } problem
+                ? BadRequest(new { code = "sharing-folder-invalid", message = problem })
+                : Ok(TestPlanSuggestionService.SharingView(sharing));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return StatusCode(500, new { code = "sharing-not-saved", message = "The setting could not be saved." }); }
+    }
+
+    /// <summary>Imports the cases a shared plan file has and the protected plan here never had (preview unless Apply). Nothing existing is changed.</summary>
+    [HttpPost("protected-plans/import")]
+    [Authorize(Policy = BirkNextPermissions.IntegrationConfigurationWritePolicy)]
+    public Task<ActionResult> ImportProtectedPlan([FromBody] ImportProtectedPlanRequest request, CancellationToken ct) =>
+        Run(async () => Ok(await service.ImportProtectedAsync(request, Actor, ct)));
 
     /// <summary>The plan's saved revisions, newest first (version history).</summary>
     [HttpGet("drafts/{id:guid}/revisions")]

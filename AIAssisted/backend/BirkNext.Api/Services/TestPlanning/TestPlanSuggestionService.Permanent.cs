@@ -79,6 +79,8 @@ public sealed record PermanentTestCase
     public ScenarioRequirementType? ScenarioType { get; init; }
     /// <summary>2026-12-03: the source acceptance scenarios and requirements the case verifies («Kildegrunnlag»; scenarios count as covered).</summary>
     public List<PermanentSourceRef> Sources { get; init; } = [];
+    /// <summary>2026-12-04: other comments on the case (the tester's own notes, kept when a plan is shared; optional).</summary>
+    public string? Comments { get; init; }
 
     /// <summary>The template-value key that holds the stable case id («MT-01», «ADM-01»): how a case of the definition is recognised in the plan.</summary>
     public const string StableIdKey = "Fast test-ID";
@@ -95,13 +97,13 @@ public sealed record PermanentTestCase
         // 2026-12-03: the test data in its own field; a known deviation and the source verification are comments on the case.
         TestDataDescription = TestData,
         Comments = string.Join("\n\n", new[] { KnownDeviation is { Length: > 0 } deviation ? "Kjent avvik: " + deviation : null,
-            SourceNote is { Length: > 0 } note ? "Kildeverifisering: " + note : null }.OfType<string>()) is { Length: > 0 } comments ? comments : null,
+            SourceNote is { Length: > 0 } note ? "Kildeverifisering: " + note : null, Comments is { Length: > 0 } own ? own : null }.OfType<string>()) is { Length: > 0 } comments ? comments : null,
         TestLevel = TestLevel, ScenarioType = ScenarioType,
         Dependencies = Dependencies,
         TemplateValues = new() { [StableIdKey] = Id },
         Steps = [.. Steps.Select(s => s.Action)], StepExpected = [.. Steps.Select(s => (string?)s.Expected)],
         ExpectedResult = Steps.Count > 0 ? Steps[^1].Expected : null,
-        ObservationMethod = "Dokumentasjon: " + Evidence,
+        ObservationMethod = Evidence.Length > 0 ? "Dokumentasjon: " + Evidence : null,
         EnvironmentPrerequisites = Environment,
         TestDataNeed = BirkNext.TestPlanning.TestDataNeed.Required,
         TestKind = ScenarioTestKind.Manual, ExecutionMethod = TestExecutionMethod.Manual,
@@ -112,7 +114,16 @@ public sealed record PermanentTestCase
 /// <summary>The permanent plans embedded in the backend.</summary>
 public static class PermanentTestPlans
 {
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() } };
+    internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() } };
+
+    /// <summary>The written form (2026-12-04, shared plan files): indented like the files in PermanentPlans, Norwegian letters as written, empty
+    /// optional fields left out.</summary>
+    internal static readonly JsonSerializerOptions WriteJson = new(JsonSerializerDefaults.Web)
+    {
+        WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
+        Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },
+    };
 
     public static IReadOnlyList<PermanentTestPlanDefinition> All { get; } = Load();
 
@@ -250,6 +261,21 @@ public sealed partial class TestPlanSuggestionService
             PermanentPlanErrors.TryRemove(d.Key, out _);
             return plan;
         }
+        (plan, _) = await AddDefinitionCasesAsync(d, plan, missing, PermanentActor, ct);
+        plan = await MarkAppliedAsync(plan, [.. applied, .. present, .. missing.Select(x => x.Case.Id)], ct);
+        plan = await RefreshPermanentSourcesAsync(d, plan, projectKey, ct);
+        PermanentPlanErrors.TryRemove(d.Key, out _);
+        return plan;
+    }
+
+    /// <summary>
+    /// Adds definition cases to the plan the way a tester would (steps 3–6), as <paramref name="actor"/>: missing groups, one hand-written case each,
+    /// their content in one normal save, and «Må avklares» for an open question. Existing cases are sent without a part, so they stay exactly as they
+    /// are. Returns the plan and the plan case id of each added definition case.
+    /// </summary>
+    private async Task<(TestPlanDraft Plan, Dictionary<string, string> Ids)> AddDefinitionCasesAsync(PermanentTestPlanDefinition d, TestPlanDraft plan,
+        List<(PermanentTestGroup Group, PermanentTestCase Case)> missing, string actor, CancellationToken ct)
+    {
         // 3. The groups, as a tester adds them (existing groups are kept as they are; a missing one is added at the end).
         var suites = plan.Suites.ToList();
         foreach (var g in d.Groups.Where(g => missing.Any(m => m.Group.Id == g.Id) && suites.All(s => s.Id != g.Id)))
@@ -259,14 +285,14 @@ public sealed partial class TestPlanSuggestionService
             {
                 BaseRevision = plan.Revision, PlanName = plan.PlanName, DeliveryLabel = plan.DeliveryLabel, Suites = suites,
                 ScenarioIds = [.. plan.Cases.Select(c => c.Source.ScenarioId)], Cases = [],
-            }, PermanentActor, ct);
+            }, actor, ct);
         // 4. One hand-written case per missing definition case, in its group («+ Nytt testtilfelle»).
         var ids = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var (group, c) in missing)
         {
             var before = plan.Cases.Select(x => x.Source.ScenarioId).ToHashSet(StringComparer.Ordinal);
             plan = await AddManualCaseAsync(plan.Id, new AddManualTestCaseRequest(plan.Revision, c.DisplayTitle, c.Purpose, null, TestKind: ScenarioTestKind.Manual, SuiteId: group.Id),
-                PermanentActor, ct);
+                actor, ct);
             ids[c.Id] = plan.Cases.Single(x => !before.Contains(x.Source.ScenarioId)).Source.ScenarioId;
         }
         // 5. The content of the new cases in one save (the normal save: validation, history and readiness as for any edit). Existing cases are sent
@@ -278,14 +304,11 @@ public sealed partial class TestPlanSuggestionService
             BaseRevision = plan.Revision, PlanName = plan.PlanName, DeliveryLabel = plan.DeliveryLabel, Suites = plan.Suites,
             ScenarioIds = [.. existing, .. missing.Select(x => ids[x.Case.Id])],
             Cases = [.. missing.Select(x => new TestCaseHumanPart { ScenarioId = ids[x.Case.Id], SuiteId = x.Group.Id, Edits = x.Case.Edits(d.BlockedBy) })],
-        }, PermanentActor, ct);
+        }, actor, ct);
         // 6. An open question starts the case as «Må avklares», through the normal review step (its reason is in the review history).
         foreach (var (_, c) in missing.Where(x => x.Case.Clarification is { Length: > 0 }))
-            plan = await ReviewAsync(plan.Id, new ReviewTestCaseRequest(plan.Revision, ids[c.Id], TestCaseReviewState.NeedsClarification, "Må avklares: " + c.Clarification), PermanentActor, ct);
-        plan = await MarkAppliedAsync(plan, [.. applied, .. present, .. missing.Select(x => x.Case.Id)], ct);
-        plan = await RefreshPermanentSourcesAsync(d, plan, projectKey, ct);
-        PermanentPlanErrors.TryRemove(d.Key, out _);
-        return plan;
+            plan = await ReviewAsync(plan.Id, new ReviewTestCaseRequest(plan.Revision, ids[c.Id], TestCaseReviewState.NeedsClarification, "Må avklares: " + c.Clarification), actor, ct);
+        return (plan, ids);
     }
 
     /// <summary>A case's stable definition id («MT-01»), from its template values or (a case added but not yet filled) its hand-written title.</summary>

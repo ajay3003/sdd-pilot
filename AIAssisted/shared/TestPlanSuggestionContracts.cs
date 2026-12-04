@@ -509,6 +509,9 @@ public sealed record TestPlanDraft
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public List<string>? PermanentCases { get; init; }
     /// <summary>The definition cases whose requirement links were added (once; a link a tester removes is never added again).</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public List<string>? PermanentLinked { get; init; }
+    /// <summary>2026-12-04: what the save of a protected plan wrote to the shared folder (System Settings → Manual Testing → Protected test plans).
+    /// Set only on the plan a save returns; never stored with the plan.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public ProtectedPlanShareStatus? SharedExport { get; init; }
 }
 
 /// <summary>Source status of a project plan against the application's current basis, in the manual tester's words.</summary>

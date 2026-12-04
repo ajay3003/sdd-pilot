@@ -1,0 +1,164 @@
+@using BirkNext.TestPlanning
+@using BirkNext.Web.Services
+@using Microsoft.AspNetCore.Components.Forms
+@inject IServiceProvider Services
+
+@* System Settings → Manual Testing → Protected test plans (2026-12-04). Where «Lagre» on a protected plan (M03, M2LB Admin) writes the plan file
+   (default I:\Direktoratet\LU\M2LB; one file per plan and Windows user), and the fallback import of such a file. The import only adds cases the plan
+   has never had: nothing existing changes and a removed case stays removed. BirkNext never creates the folder. Section chrome in English. *@
+<section class="gsx ppsh" aria-labelledby="ppsh-title" data-testid="ppsh">
+    <header class="gsx-header">
+        <div>
+            <h2 id="ppsh-title" class="gsx-title">Manual Testing — Protected test plans</h2>
+            <p class="gsx-subtitle">Saving a protected plan (M03, M2LB Admin) also writes it as a plan file to this folder, so others can import the new test cases and a reviewer can add them to BirkNext.</p>
+        </div>
+    </header>
+
+    @if (_view is null)
+    {
+        <p class="gsx-muted" role="status" data-testid="ppsh-loading">@(_error ?? "Reading the sharing settings…")</p>
+        @if (_error is not null) { <button type="button" class="btn-secondary btn-sm" @onclick="LoadAsync" data-testid="ppsh-retry">Retry</button> }
+    }
+    else
+    {
+        var view = _view;
+        @if (_notice is { } n) { <p class="gsx-muted" role="status" data-testid="ppsh-notice">@n</p> }
+        @if (_error is { } e) { <p class="mt-alert msb-small" role="alert" data-testid="ppsh-error">@e</p> }
+
+        <div class="gsx-panel">
+            <div class="gsx-panel-head">
+                <h3 class="gsx-panel-title">Sharing folder</h3>
+                <span class="msb-status msb-tone-@(view.FolderState switch { "ok" => "ok", "off" => "muted", _ => "pending" })" data-testid="ppsh-state">@(view.FolderState switch { "ok" => "Reachable", "off" => "Off", _ => "Not reachable" })</span>
+            </div>
+            <label class="msb-small" for="ppsh-folder">Folder (a full path; leave empty to turn sharing off)</label>
+            <input id="ppsh-folder" class="form-control form-control-sm" value="@_folder" @oninput="e => _folder = e.Value?.ToString() ?? string.Empty" data-testid="ppsh-folder" />
+            <p class="gsx-muted msb-small" data-testid="ppsh-origin">@(view.Origin == "saved" ? $"Saved{(view.UpdatedBy is { } by ? " by " + by : "")}{(view.UpdatedAt is { } at ? " · " + at.ToLocalTime().ToString("dd.MM.yyyy HH:mm") : "")}." : "Default folder.") Default: @view.DefaultFolder. Files are named after the plan and your Windows user, so two testers never overwrite each other.</p>
+            @if (view.FolderProblem is { } problem) { <p class="mt-alert msb-small" role="status" data-testid="ppsh-problem">@problem</p> }
+            <div class="mtpt-actions">
+                <button type="button" class="btn-primary btn-sm" disabled="@(_busy || _folder.Trim() == view.Folder)" @onclick="() => SaveAsync(_folder.Trim())" data-testid="ppsh-save">Save</button>
+                @if (view.Origin == "saved") { <button type="button" class="btn-secondary btn-sm" disabled="@_busy" @onclick="() => SaveAsync(null)" data-testid="ppsh-default">Use the default</button> }
+                <button type="button" class="btn-secondary btn-sm" disabled="@_busy" @onclick="LoadAsync" data-testid="ppsh-refresh">Check again</button>
+            </div>
+        </div>
+
+        <div class="gsx-panel" data-testid="ppsh-import">
+            <div class="gsx-panel-head"><h3 class="gsx-panel-title">Import test cases from a plan file</h3></div>
+            <p class="gsx-muted msb-small">Adds only the test cases the plan in this BirkNext has never had. Existing cases keep what testers wrote, and a case removed here is not added again. You see what will be added before anything changes.</p>
+            @if (view.Files.Count > 0)
+            {
+                <ul class="mtpt-list" data-testid="ppsh-files">
+                    @foreach (var f in view.Files)
+                    {
+                        var file = f;
+                        <li class="ppsh-file" data-testid="ppsh-file" data-name="@file.Name">
+                            <span><strong>@file.Name</strong> · @(file.PlanName ?? "unknown plan") · @file.Cases test case@(file.Cases == 1 ? "" : "s") · @file.Modified.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</span>
+                            @if (file.Problem is { } why) { <span class="gsx-muted msb-small" data-testid="ppsh-file-problem"> — @why</span> }
+                            else { <button type="button" class="btn-secondary btn-sm" disabled="@_busy" @onclick="() => PreviewAsync(new ImportProtectedPlanRequest(null, file.Name, false), file.Name)" data-testid="ppsh-file-preview">Preview import</button> }
+                        </li>
+                    }
+                </ul>
+            }
+            else if (view.FolderState == "ok") { <p class="gsx-muted msb-small" data-testid="ppsh-no-files">No plan files in the folder yet.</p> }
+            <label class="msb-small" for="ppsh-upload">Or choose a plan file (.json, at most 2 MB)</label>
+            <InputFile id="ppsh-upload" accept=".json,application/json" OnChange="UploadAsync" disabled="@_busy" data-testid="ppsh-upload" />
+
+            @if (_preview is { } p)
+            {
+                <div class="ppsh-preview" role="region" aria-label="Import preview" data-testid="ppsh-preview">
+                    <p class="msb-small"><strong>@p.PlanName</strong> from @_previewSource: @(p.Added.Count == 0 ? "nothing to add." : $"{p.Added.Count} test case{(p.Added.Count == 1 ? "" : "s")} will be added.")</p>
+                    @if (p.Added.Count > 0)
+                    {
+                        <ul data-testid="ppsh-added">@foreach (var c in p.Added) { <li>@c.Id @c.Title</li> }</ul>
+                    }
+                    @if (p.Skipped.Count > 0)
+                    {
+                        <details data-testid="ppsh-skipped"><summary>@p.Skipped.Count not added</summary>
+                            <ul>@foreach (var c in p.Skipped) { <li>@c.Id @c.Title — @c.Reason</li> }</ul>
+                        </details>
+                    }
+                    <div class="mtpt-actions">
+                        @if (!p.Applied && p.Added.Count > 0) { <button type="button" class="btn-primary btn-sm" disabled="@_busy" @onclick="ApplyAsync" data-testid="ppsh-apply">Add @p.Added.Count test case@(p.Added.Count == 1 ? "" : "s")</button> }
+                        <button type="button" class="btn-secondary btn-sm" disabled="@_busy" @onclick="() => { _preview = null; _pending = null; }" data-testid="ppsh-close">Close</button>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</section>
+
+@code {
+    private ITestPlanSuggestionsApiService? Api => Services.GetService(typeof(ITestPlanSuggestionsApiService)) as ITestPlanSuggestionsApiService;
+    private ProtectedPlanSharingView? _view;
+    private string _folder = "";
+    private bool _busy;
+    private string? _error, _notice, _previewSource;
+    private ProtectedPlanImportResult? _preview;
+    private ImportProtectedPlanRequest? _pending;
+    private const long MaxBytes = 2 * 1024 * 1024;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _error = null;
+        if (Api is not { } api) { _error = "The test plan service is not available."; return; }
+        var (view, error) = await api.ProtectedPlanSharingAsync();
+        if (view is null) { _error = error ?? "The sharing settings could not be read."; return; }
+        _view = view;
+        _folder = view.Folder;
+    }
+
+    private async Task SaveAsync(string? folder)
+    {
+        if (Api is not { } api) return;
+        _busy = true; _error = null; _notice = null;
+        try
+        {
+            var (view, error) = await api.SaveProtectedPlanSharingAsync(new SaveProtectedPlanSharingRequest(folder));
+            if (view is null) { _error = error ?? "The folder could not be saved."; return; }
+            _view = view; _folder = view.Folder;
+            _notice = view.Folder.Length == 0 ? "Sharing is off. Saving a protected plan no longer writes a file." : $"Saved. Protected plans are written to {view.Folder} when they are saved.";
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task UploadAsync(InputFileChangeEventArgs e)
+    {
+        _error = null; _notice = null;
+        if (e.File.Size > MaxBytes) { _error = "The file is larger than 2 MB."; return; }
+        try
+        {
+            using var reader = new StreamReader(e.File.OpenReadStream(MaxBytes));
+            await PreviewAsync(new ImportProtectedPlanRequest(await reader.ReadToEndAsync(), null, false), e.File.Name);
+        }
+        catch (IOException) { _error = "The file could not be read."; }
+    }
+
+    private async Task PreviewAsync(ImportProtectedPlanRequest request, string source)
+    {
+        if (Api is not { } api) return;
+        _busy = true; _error = null; _notice = null; _preview = null;
+        try
+        {
+            var (result, error) = await api.ImportProtectedPlanAsync(request);
+            if (result is null) { _error = error ?? "The file could not be imported."; return; }
+            _preview = result; _pending = request; _previewSource = source;
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task ApplyAsync()
+    {
+        if (Api is not { } api || _pending is null) return;
+        _busy = true; _error = null;
+        try
+        {
+            var (result, error) = await api.ImportProtectedPlanAsync(_pending with { Apply = true });
+            if (result is null) { _error = error ?? "The test cases could not be added."; return; }
+            _preview = null; _pending = null;
+            _notice = result.Added.Count == 0 ? "Nothing was added." : $"{result.Added.Count} test case{(result.Added.Count == 1 ? " was" : "s were")} added to «{result.PlanName}» ({string.Join(", ", result.Added.Select(c => c.Id))}).";
+            await LoadAsync();
+        }
+        finally { _busy = false; }
+    }
+}

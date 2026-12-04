@@ -1,0 +1,276 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using BirkNext.TestPlanning;
+
+namespace BirkNext.Api.Services.TestPlanning;
+
+/// <summary>
+/// Sharing protected plans between BirkNext installations (2026-12-04). «Lagre» on a protected plan saves it as always and then writes the whole plan,
+/// as a plan definition (the format of PermanentPlans/*.json), to the shared folder (<see cref="ProtectedPlanSharing"/>). A case a tester added gets
+/// the plan's next stable id first («MT-10»), stored on the case, so the same case is recognised in every installation and in a later release.
+/// The file is what a reviewer puts into BirkNext's repository; until then another tester can import it: only cases the plan has never had are
+/// added, nothing a tester wrote is changed, and a case removed in this installation stays removed.
+/// </summary>
+public sealed partial class TestPlanSuggestionService
+{
+    private static readonly Regex StableIdPattern = new(@"^([A-ZÆØÅ]+)-(\d+)$", RegexOptions.CultureInvariant);
+
+    /// <summary>The save from the plan page: the normal save, then — for a protected plan — the shared plan file.</summary>
+    public async Task<TestPlanDraft> SaveAndShareAsync(Guid id, SaveTestPlanDraftRequest request, string actor, CancellationToken ct) =>
+        await ShareAsync(await SaveAsync(id, request, actor, ct), actor, ct);
+
+    /// <summary>Writes the protected plan's file to the shared folder (stable ids given first). Ordinary plans and BirkNext's own writes are not shared.</summary>
+    internal async Task<TestPlanDraft> ShareAsync(TestPlanDraft plan, string actor, CancellationToken ct)
+    {
+        if (sharing is null || plan.PermanentKey is not { } key || actor == PermanentActor) return plan;
+        if (PermanentTestPlans.All.FirstOrDefault(d => d.Key == key) is not { } definition) return plan;
+        var (shared, newIds) = await AssignStableIdsAsync(plan, definition, actor, ct);
+        var exported = ToDefinition(shared, definition);
+        var json = JsonSerializer.Serialize(exported, PermanentTestPlans.WriteJson) + "\n";
+        return shared with { SharedExport = sharing.Write(key, json, newIds, Incomplete(exported)) };
+    }
+
+    /// <summary>
+    /// Gives every case without a stable id the plan's next one («MT-10», after the highest id the definition or the plan has ever had), stores it on
+    /// the case (template value and title, as the definition's own cases have it) and records it as received (removing it later keeps it removed).
+    /// </summary>
+    internal async Task<(TestPlanDraft Plan, List<string> NewIds)> AssignStableIdsAsync(TestPlanDraft plan, PermanentTestPlanDefinition d, string actor, CancellationToken ct)
+    {
+        var lacking = plan.Cases.Where(c => StableId(c) is null && c.Review != TestCaseReviewState.Superseded).Select(c => c.Source.ScenarioId).ToHashSet(StringComparer.Ordinal);
+        if (lacking.Count == 0) return (plan, []);
+        var known = d.Cases.Select(c => c.Id).Concat(plan.PermanentCases ?? []).Concat(plan.Cases.Select(StableId).OfType<string>()).Select(i => StableIdPattern.Match(i)).Where(m => m.Success).ToList();
+        var prefix = known.GroupBy(m => m.Groups[1].Value).OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault() ?? "TC";
+        var next = known.Where(m => m.Groups[1].Value == prefix).Select(m => int.TryParse(m.Groups[2].Value, out var n) ? n : 0).DefaultIfEmpty(0).Max() + 1;
+        var row = await Mutable(plan.Id, ct);
+        var current = Read(row);
+        var given = new List<string>();
+        var cases = current.Cases.Select(c =>
+        {
+            if (!lacking.Contains(c.Source.ScenarioId) || StableId(c) is not null) return c;
+            var id = $"{prefix}-{next++:00}";
+            given.Add(id);
+            var values = new Dictionary<string, string>(c.Edits.TemplateValues ?? new Dictionary<string, string>(), StringComparer.Ordinal) { [PermanentTestCase.StableIdKey] = id };
+            return c with
+            {
+                Edits = c.Edits with { TemplateValues = values, Title = $"{id} {c.EffectiveTitle}" },
+                EditHistory = [.. c.EditHistory.TakeLast(99), new TestCaseEditEvent(actor, Now, [PermanentTestCase.StableIdKey])],
+            };
+        }).ToList();
+        if (given.Count == 0) return (plan, []);
+        var written = await WriteAsync(row, current with
+        {
+            Cases = cases, PermanentCases = [.. (current.PermanentCases ?? []).Concat(given).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)],
+            Revision = row.Revision + 1, UpdatedBy = actor, UpdatedAt = Now,
+        }, ct, $"Fast testplan: test-ID gitt nye testtilfeller ({string.Join(", ", given)})");
+        return (FlagProject(written), given);
+    }
+
+    /// <summary>The plan as a plan definition: its groups in plan order, every case with a stable id, in the fields the definition's cases came from.</summary>
+    internal static PermanentTestPlanDefinition ToDefinition(TestPlanDraft plan, PermanentTestPlanDefinition d)
+    {
+        var defined = d.Cases.ToDictionary(c => c.Id, StringComparer.Ordinal);
+        var definedGroups = d.Groups.ToDictionary(g => g.Id, StringComparer.Ordinal);
+        var ordered = new List<TestSuiteDraft>();
+        void Walk(string? parent)
+        {
+            foreach (var s in plan.Suites.Where(x => x.ParentId == parent).OrderBy(x => x.Order))
+                if (!ordered.Contains(s)) { ordered.Add(s); Walk(s.Id); }
+        }
+        Walk(null);
+        ordered.AddRange(plan.Suites.Where(s => !ordered.Contains(s)));
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var cases = plan.Cases.Where(c => c.Review != TestCaseReviewState.Superseded).Select(c => (Case: c, Id: StableId(c))).Where(x => x.Id is not null && seen.Add(x.Id)).ToList();
+        var groups = new List<PermanentTestGroup>();
+        var exported = new List<PermanentTestCase>();
+        void AddGroup(string id, string name, ScenarioTestLevel? level, IEnumerable<(TestCaseDraft Case, string? Id)> members)
+        {
+            var list = members.ToList();
+            if (list.Count == 0) return;
+            definedGroups.TryGetValue(id, out var known);
+            var group = new PermanentTestGroup(id, name, [.. list.Select(m => m.Id!)]) { TestLevel = known?.TestLevel ?? level, ScenarioType = known?.ScenarioType };
+            groups.Add(group);
+            exported.AddRange(list.Select(m => ToCase(m.Case, m.Id!, group, defined.GetValueOrDefault(m.Id!))));
+        }
+        foreach (var s in ordered) AddGroup(s.Id, s.Name, s.TestLevel, cases.Where(x => x.Case.SuiteId == s.Id));
+        var suiteIds = plan.Suites.Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
+        AddGroup("uten-testgruppe", "Uten testgruppe", null, cases.Where(x => !suiteIds.Contains(x.Case.SuiteId)));
+        return d with
+        {
+            PlanName = plan.PlanName, DeliveryLabel = plan.DeliveryLabel,
+            Description = plan.Description is { } text ? [.. text.Replace("\r", "").Split('\n')] : d.Description,
+            Groups = groups, Cases = exported,
+        };
+    }
+
+    private static PermanentTestCase ToCase(TestCaseDraft c, string id, PermanentTestGroup group, PermanentTestCase? defined)
+    {
+        var (preconditions, dependencies) = SplitPreconditions(c.EffectivePreconditions);
+        var (deviation, note, comments) = SplitComments(c.Edits.Comments);
+        var expected = c.EffectiveStepExpected;
+        var steps = c.EffectiveSteps.Select((action, i) => new PermanentTestStep((action ?? "").Trim(), (i < expected.Count ? expected[i] : null)?.Trim() ?? ""))
+            .Where(s => s.Action.Length > 0 || s.Expected.Length > 0).ToList();
+        var clarification = c.Review == TestCaseReviewState.NeedsClarification
+            ? c.ReviewHistory.LastOrDefault(e => e.State == TestCaseReviewState.NeedsClarification)?.Rationale is { } why ? StripPrefix(why, "Må avklares:") : null
+            : null;
+        var title = Regex.Replace(c.EffectiveTitle ?? "", "^" + Regex.Escape(id) + @"\s+", "").Trim();
+        return new PermanentTestCase
+        {
+            Id = id, Title = title, Priority = c.Edits.Priority ?? "", EstimateMinutes = c.Edits.EstimateMinutes ?? 0, Purpose = (c.EffectivePurpose ?? "").Trim(),
+            Preconditions = preconditions, Steps = steps, TestData = (c.Edits.TestDataDescription ?? "").Trim(),
+            Evidence = StripPrefix(c.EffectiveObservation ?? "", "Dokumentasjon:"),
+            Dependencies = c.Edits.Dependencies is { Length: > 0 } own ? own : dependencies,
+            SourceNote = note, KnownDeviation = deviation, Comments = comments, Clarification = clarification,
+            Environment = c.EffectiveEnvironment is { Length: > 0 } env ? env : null,
+            TestLevel = c.Edits.TestLevel == group.TestLevel ? null : c.Edits.TestLevel,
+            ScenarioType = c.Edits.ScenarioType == group.ScenarioType ? null : c.Edits.ScenarioType,
+            Sources = defined?.Sources ?? SourcesOf(c),
+        };
+    }
+
+    /// <summary>The bullet list of preconditions, and the «Avhengigheter:» line the definition writes after it.</summary>
+    private static (List<string> Items, string? Dependencies) SplitPreconditions(string? text)
+    {
+        var items = new List<string>();
+        string? dependencies = null;
+        foreach (var raw in (text ?? "").Replace("\r", "").Split('\n'))
+        {
+            var line = raw.Trim();
+            if (line.StartsWith("Avhengigheter:", StringComparison.Ordinal)) { dependencies = StripPrefix(line, "Avhengigheter:"); continue; }
+            line = line.TrimStart('•', '-', '*', ' ').Trim();
+            if (line.Length > 0) items.Add(line);
+        }
+        return (items, dependencies is { Length: > 0 } ? dependencies : null);
+    }
+
+    /// <summary>The comment paragraphs the definition writes («Kjent avvik:», «Kildeverifisering:») and the rest.</summary>
+    private static (string? Deviation, string? Note, string? Other) SplitComments(string? text)
+    {
+        string? deviation = null, note = null;
+        var rest = new List<string>();
+        foreach (var part in (text ?? "").Replace("\r", "").Split("\n\n").Select(p => p.Trim()).Where(p => p.Length > 0))
+        {
+            if (deviation is null && part.StartsWith("Kjent avvik:", StringComparison.Ordinal)) deviation = StripPrefix(part, "Kjent avvik:");
+            else if (note is null && part.StartsWith("Kildeverifisering:", StringComparison.Ordinal)) note = StripPrefix(part, "Kildeverifisering:");
+            else rest.Add(part);
+        }
+        return (deviation, note, rest.Count > 0 ? string.Join("\n\n", rest) : null);
+    }
+
+    private static string StripPrefix(string text, string prefix) => (text.StartsWith(prefix, StringComparison.Ordinal) ? text[prefix.Length..] : text).Trim();
+
+    /// <summary>A new case's sources: its linked acceptance scenarios (found again by the start of their expected result) and its requirement links.</summary>
+    private static List<PermanentSourceRef> SourcesOf(TestCaseDraft c) =>
+    [
+        .. (c.SourceLinks ?? []).Select(l => new PermanentSourceRef
+        {
+            Specification = l.SpecificationPath, Story = l.StoryId, Ac = l.Number, Strength = l.Strength,
+            Then = (l.BaselineThen ?? l.Then) is { Length: > 0 } then ? then[..Math.Min(then.Length, 160)] : null,
+        }),
+        .. c.RequirementLinks.Select(r => new PermanentSourceRef { Specification = r.SpecificationPath ?? "", Requirement = r.RequirementId }),
+    ];
+
+    /// <summary>What a reviewer must complete before the file can go into BirkNext's repository (the start-up check's rules), per case.</summary>
+    internal static List<string> Incomplete(PermanentTestPlanDefinition d) =>
+    [
+        .. d.Cases.Select(c => (c.Id, Missing: new[]
+        {
+            c.Purpose.Length == 0 ? "formål" : null, c.Priority.Length == 0 ? "prioritet" : null, c.Preconditions.Count == 0 ? "forutsetninger" : null,
+            c.TestData.Length == 0 ? "testdata" : null, c.Evidence.Length == 0 ? "dokumentasjon" : null,
+            c.Steps.Count == 0 ? "teststeg" : c.Steps.Any(s => s.Action.Length == 0 || s.Expected.Length == 0) ? "handling og forventet resultat på hvert steg" : null,
+        }.OfType<string>().ToList())).Where(x => x.Missing.Count > 0).Select(x => $"{x.Id}: mangler {string.Join(", ", x.Missing)}"),
+    ];
+
+    /// <summary>
+    /// Reads a shared plan file the way an import does. Lenient where a tester's draft may still be incomplete (test data, evidence …), strict where
+    /// the plan would break: the plan must be a protected plan of this BirkNext, every case listed in exactly one group, ids unique and stable, and
+    /// every case a title and at least one step.
+    /// </summary>
+    public static (PermanentTestPlanDefinition? Definition, string? Problem) ParsePlanFile(string json)
+    {
+        PermanentTestPlanDefinition? d;
+        try { d = JsonSerializer.Deserialize<PermanentTestPlanDefinition>(json, PermanentTestPlans.Json); }
+        catch (JsonException) { return (null, "Not a BirkNext test plan file (the JSON cannot be read)."); }
+        if (d is null || d.Key.Length == 0) return (null, "Not a BirkNext test plan file.");
+        if (PermanentTestPlans.All.All(x => x.Key != d.Key)) return (d, $"The file is for «{d.Key}», which is not a protected test plan in this BirkNext.");
+        if (d.Cases.Count > MaxCases) return (d, $"The file has more than {MaxCases} test cases.");
+        var listed = d.Groups.SelectMany(g => g.Cases).ToList();
+        if (listed.Count != listed.Distinct(StringComparer.Ordinal).Count() || !listed.ToHashSet(StringComparer.Ordinal).SetEquals(d.Cases.Select(c => c.Id))
+            || d.Cases.Select(c => c.Id).Distinct(StringComparer.Ordinal).Count() != d.Cases.Count)
+            return (d, "The file's groups do not list each test case exactly once.");
+        if (d.Groups.Any(g => g.Id.Length == 0 || g.Name.Trim().Length == 0) || d.Groups.Select(g => g.Id).Distinct(StringComparer.Ordinal).Count() != d.Groups.Count)
+            return (d, "A group in the file has no id or name, or two groups have the same id.");
+        if (d.Cases.FirstOrDefault(c => !StableIdPattern.IsMatch(c.Id)) is { } badId) return (d, $"«{badId.Id}» is not a test id such as MT-10.");
+        if (d.Cases.FirstOrDefault(c => c.Title.Trim().Length == 0 || c.Steps.Count == 0 || c.Steps.All(s => s.Action.Trim().Length == 0)) is { } bad)
+            return (d, $"{bad.Id} has no title or no step.");
+        return (d, null);
+    }
+
+    /// <summary>The sharing folder and the plan files in it (System Settings).</summary>
+    public static ProtectedPlanSharingView SharingView(ProtectedPlanSharing sharing)
+    {
+        var (folder, origin, by, at) = sharing.Effective();
+        var (state, problem) = ProtectedPlanSharing.Check(folder);
+        return new(folder, origin, sharing.DefaultFolder, by, at, state, problem, sharing.Files(ParsePlanFile));
+    }
+
+    /// <summary>
+    /// Imports a shared plan file into this installation's protected plan (fallback until the cases come with a release). Preview unless
+    /// <see cref="ImportProtectedPlanRequest.Apply"/>: lists what would be added and what is left out, and why. Adding uses the same steps as a
+    /// release (a hand-written case each, its content in one normal save), as the tester.
+    /// </summary>
+    public async Task<ProtectedPlanImportResult> ImportProtectedAsync(ImportProtectedPlanRequest request, string actor, CancellationToken ct)
+    {
+        var text = request.Json;
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            if (string.IsNullOrWhiteSpace(request.FolderFile)) throw new TestPlanException(400, "import-no-file", "Choose a test plan file.");
+            if (sharing is null) throw new TestPlanException(409, "sharing-unavailable", "Sharing of protected test plans is not available in this BirkNext.");
+            var (read, problem) = sharing.ReadFile(request.FolderFile);
+            text = read ?? throw new TestPlanException(400, "import-file-unreadable", problem ?? "The file cannot be read.");
+        }
+        if (text.Length > ProtectedPlanSharing.MaxFileBytes) throw new TestPlanException(413, "import-too-large", "The file is larger than 2 MB.");
+        var (d, invalid) = ParsePlanFile(text);
+        if (d is null || invalid is not null) throw new TestPlanException(400, "import-invalid", invalid ?? "Not a BirkNext test plan file.");
+        var plan = await PermanentPlanAsync(d.Key, ct)
+            ?? throw new TestPlanException(404, "protected-plan-missing", $"«{d.PlanName}» is not in this BirkNext yet: import the project it belongs to first (the protected plan is created then), and import the file again.");
+        var applied = (plan.PermanentCases ?? []).ToHashSet(StringComparer.Ordinal);
+        var present = plan.Cases.Select(StableId).OfType<string>().ToList();
+        var added = new List<(PermanentTestGroup Group, PermanentTestCase Case)>();
+        var skipped = new List<ProtectedPlanImportCase>();
+        foreach (var (group, c) in d.Ordered())
+        {
+            if (plan.Cases.FirstOrDefault(x => StableId(x) == c.Id) is { } here)
+            {
+                var hereTitle = Regex.Replace(here.EffectiveTitle ?? "", "^" + Regex.Escape(c.Id) + @"\s+", "").Trim();
+                skipped.Add(new(c.Id, c.Title, string.Equals(hereTitle, c.Title.Trim(), StringComparison.Ordinal)
+                    ? "Already in the plan (kept as it is here)."
+                    : $"The plan already has {c.Id} with another title («{hereTitle}»). Kept as it is here; the reviewer gives one of them a new id."));
+            }
+            else if (applied.Contains(c.Id)) skipped.Add(new(c.Id, c.Title, "Was in this plan and was removed here; a removed case is not added again."));
+            else added.Add((group, c));
+        }
+        var lines = added.Select(x => new ProtectedPlanImportCase(x.Case.Id, x.Case.Title, null)).ToList();
+        if (!request.Apply || added.Count == 0) return new(d.Key, plan.PlanName, plan.Id, false, lines, skipped, plan.Revision);
+        var (result, ids) = await AddDefinitionCasesAsync(d, plan, added, actor, ct);
+        result = await MarkAppliedAsync(result, [.. applied, .. present, .. added.Select(x => x.Case.Id)], ct);
+        result = await LinkImportedSourcesAsync(result, added, ids, actor, ct);
+        result = await ShareAsync(result, actor, ct);
+        return new(d.Key, result.PlanName, result.Id, true, lines, skipped, result.Revision);
+    }
+
+    /// <summary>The imported cases' source acceptance scenarios, resolved against the project's current specification (as for the definition's cases).</summary>
+    private async Task<TestPlanDraft> LinkImportedSourcesAsync(TestPlanDraft plan, List<(PermanentTestGroup Group, PermanentTestCase Case)> added, Dictionary<string, string> ids,
+        string actor, CancellationToken ct)
+    {
+        if (plan.ProjectKey is null || !added.Any(x => x.Case.Sources.Any(s => s.Story is { Length: > 0 } && s.Ac is not null))) return plan;
+        var scenarios = await SpecificationScenariosAsync(plan.ProjectKey, ct);
+        if (scenarios.Count == 0) return plan;
+        var byCase = added.Where(x => ids.ContainsKey(x.Case.Id)).ToDictionary(x => ids[x.Case.Id], x => x.Case, StringComparer.Ordinal);
+        var row = await Mutable(plan.Id, ct);
+        var current = Read(row);
+        var cases = current.Cases.Select(c => byCase.TryGetValue(c.Source.ScenarioId, out var def) && ResolveSources(def.Sources, scenarios) is { Count: > 0 } links
+            ? c with { SourceLinks = links } : c).ToList();
+        return await WriteAsync(row, current with { Cases = cases, Revision = row.Revision + 1, UpdatedBy = actor, UpdatedAt = Now }, ct,
+            "Fast testplan: kildegrunnlag for importerte testtilfeller");
+    }
+}

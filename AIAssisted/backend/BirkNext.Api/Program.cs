@@ -857,6 +857,10 @@ builder.Services.AddSingleton(sp => new BirkNext.Api.Services.TestPlanning.TestP
     BirkNext.Api.Services.TestPlanning.ManualTestingDashboardSettingsStore.DefaultDirectory(sp.GetRequiredService<IHostEnvironment>())));
 builder.Services.AddSingleton(sp => new BirkNext.Api.Services.TestPlanning.ManualTestingDashboardSettingsStore(
     BirkNext.Api.Services.TestPlanning.ManualTestingDashboardSettingsStore.DefaultDirectory(sp.GetRequiredService<IHostEnvironment>())));
+// 2026-12-04: the shared folder protected test plans are written to on save (System Settings → Manual Testing; default I:\Direktoratet\LU\M2LB).
+builder.Services.AddSingleton(sp => new BirkNext.Api.Services.TestPlanning.ProtectedPlanSharing(
+    BirkNext.Api.Services.TestPlanning.ProtectedPlanSharing.DefaultDirectory(sp.GetRequiredService<IHostEnvironment>()),
+    sp.GetRequiredService<IConfiguration>()[BirkNext.Api.Services.TestPlanning.ProtectedPlanSharing.DefaultFolderSetting]));
 builder.Services.AddSingleton<BirkNext.Api.Services.TestPlanning.LibreTranslateServiceManager>();
 builder.Services.AddScoped<BirkNext.Api.Services.TestPlanning.IScenarioReviewSource>(sp => sp.GetRequiredService<BirkNext.Api.Services.TestPlanning.TestPlanSuggestionService>());
 builder.Services.AddScoped<BirkNext.Api.Services.TestPlanning.RequirementCoverageService>();
