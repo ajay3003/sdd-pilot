@@ -712,3 +712,207 @@ public sealed record AuthenticatedReviewExecutionOutcome
     public string Message { get; init; } = "";
     public bool Executed => Status == AuthenticatedExecutionStatus.Executed && Result is not null;
 }
+
+// ── Observed calls: one browser request/response exchange as Endpoint Discovery's call inspector shows it ──────────────────────────
+// Facts only (what was sent and received, how long it took, how big it was). Verdicts about a call — security, performance and
+// personal data — belong to API Quality Review, which reads the same captured calls as "Seen in real use" evidence.
+// Memory only: calls live in the running proxy session and are gone when it stops. Credential headers are always masked; values
+// (bodies, query values) are kept only when the environment's "Show real values" switch was on when the call was captured.
+
+/// <summary>Finds the captured calls of one endpoint in the running proxy session. Identity is (host, port, method, path[, GraphQL operation]).</summary>
+public sealed record ObservedCallQuery(string SessionId, string ProfileId, string ContextFingerprint, string Host, int Port, string Method, string Path, string? OperationName = null);
+
+/// <summary>Turns real values on or off for the running proxy session. Off wipes every value already captured, immediately.</summary>
+public sealed record ObservedCallValuesRequest(string SessionId, string ProfileId, string ContextFingerprint, bool ShowValues);
+
+public sealed record ObservedCallValuesState(bool ShowValues, string Message);
+
+/// <summary>Every call of a proxy session (most recent first), for API Quality Review's "Seen in real use" evidence.</summary>
+public sealed record ObservedCallsSnapshot
+{
+    public bool SessionActive { get; init; }
+    public bool ShowValues { get; init; }
+    public List<ObservedCall> Calls { get; init; } = [];
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum ObservedBodyKind { None, Json, Text, Binary, NotCaptured }
+
+/// <summary>One name/value pair (header or query parameter). <see cref="Masked"/> = the value is hidden: a secret, or values are off.</summary>
+public sealed record ObservedField(string Name, string Value, bool Masked = false);
+
+/// <summary>A captured body. <see cref="Text"/> is either the real (secret-masked) content or, with values off, its structure only.</summary>
+public sealed record ObservedBody
+{
+    public ObservedBodyKind Kind { get; init; }
+    public string? MediaType { get; init; }
+    /// <summary>Pretty-printed JSON / text with secrets masked (values on), or the structure with every value replaced by its type (values off).</summary>
+    public string? Text { get; init; }
+    public bool ValuesShown { get; init; }
+    /// <summary>The view stops before the end of the body (size limit).</summary>
+    public bool Truncated { get; init; }
+    /// <summary>JSON declared and checked: false = the body is not valid JSON. Null when not JSON or not fully captured.</summary>
+    public bool? JsonValid { get; init; }
+    /// <summary>Plain-language note for the tester, e.g. why a body is not shown.</summary>
+    public string? Note { get; init; }
+    /// <summary>Items of a top-level array, or fields of a top-level object.</summary>
+    public int? TopLevelCount { get; init; }
+    /// <summary>All values in the document (leaf count), a rough measure of how much data came back.</summary>
+    public int? ValueCount { get; init; }
+}
+
+/// <summary>What the GraphQL server answered: whether data came back and the errors it reported (codes always; messages only with values on).</summary>
+public sealed record ObservedGraphQlResult(bool HasData, int ErrorCount, List<string> ErrorCodes, List<string> ErrorMessages);
+
+/// <summary>Timing of one call as the proxy measured it, in milliseconds. Null = the phase could not be measured.</summary>
+public sealed record ObservedCallTiming
+{
+    /// <summary>True when the call used a connection that was already open (no connect/TLS cost on this call).</summary>
+    public bool ConnectionReused { get; init; }
+    /// <summary>TCP connect + TLS handshake to the server (first call on a new connection only).</summary>
+    public double? ConnectMs { get; init; }
+    /// <summary>Sending the request (head + body) to the server.</summary>
+    public double? SendMs { get; init; }
+    /// <summary>Waiting for the server: request sent → first response byte (time to first byte).</summary>
+    public double? WaitMs { get; init; }
+    /// <summary>Receiving the response body.</summary>
+    public double? DownloadMs { get; init; }
+    /// <summary>Request received from the browser → last response byte relayed back.</summary>
+    public double TotalMs { get; init; }
+}
+
+/// <summary>Sizes of one call in bytes. "Wire" = as transferred (possibly compressed); "decoded" = after decompression.</summary>
+public sealed record ObservedCallSizes
+{
+    public long RequestHeaderBytes { get; init; }
+    public long RequestBodyBytes { get; init; }
+    public long ResponseHeaderBytes { get; init; }
+    public long ResponseBodyWireBytes { get; init; }
+    /// <summary>Decompressed body size; null when the body was compressed and too large to decompress fully.</summary>
+    public long? ResponseBodyDecodedBytes { get; init; }
+    /// <summary>Content-Length the server declared (null = not declared, e.g. chunked).</summary>
+    public long? DeclaredContentLength { get; init; }
+    /// <summary>gzip, br, deflate … (null = not compressed).</summary>
+    public string? ContentEncoding { get; init; }
+    public bool Chunked { get; init; }
+}
+
+/// <summary>
+/// Where personal data was found in a call: the kind (national identity number, email, name …), where (URL, request body, response
+/// body …) and the field path. Never the value. Feeds API Quality Review's GDPR checks.
+/// </summary>
+public sealed record ObservedPersonalData(string Kind, string Location, string? FieldPath, int Count, bool SpecialCategory);
+
+/// <summary>How the APPLICATION itself treated a field's value (BirkNext's own masking is separate and never counted here).</summary>
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum FieldProtection
+{
+    /// <summary>The real value was sent as is.</summary>
+    Clear,
+    /// <summary>The app masked the value (e.g. "123456*****", "[REDACTED]").</summary>
+    MaskedByApp,
+    /// <summary>The app sent a hash instead of the value.</summary>
+    HashedByApp,
+    /// <summary>A personal field carries an opaque id (e.g. a GUID) instead of the value.</summary>
+    PseudonymisedId,
+    /// <summary>The field was present but empty or null.</summary>
+    Empty,
+}
+
+/// <summary>One field (REST or GraphQL, request or response) that is personal or that the app protected, and how. Never the value.</summary>
+public sealed record ObservedFieldProtection(string Location, string FieldPath, string? Kind, FieldProtection Protection, int Count);
+
+/// <summary>Database-load evidence of a response: how much data and how deep, and whether the request asked for a page of it.</summary>
+public sealed record ObservedDataShape
+{
+    public int MaxDepth { get; init; }
+    public int LargestArrayCount { get; init; }
+    public string? LargestArrayPath { get; init; }
+    /// <summary>Paging parameters the request sent (query string, JSON body or GraphQL arguments): page, limit, offset, first, after …</summary>
+    public List<string> PagingParameters { get; init; } = [];
+    /// <summary>
+    /// Totals the response declares next to a list (totalCount, total, antall …) and the list's actual length. A total larger than the list
+    /// without paging can reveal that items exist which the user may not see (e.g. hidden persons).
+    /// </summary>
+    public List<ObservedDeclaredTotal> DeclaredTotals { get; init; } = [];
+}
+
+public sealed record ObservedDeclaredTotal(string TotalPath, long Total, string ListPath, int ListCount);
+
+/// <summary>
+/// Sends an edited copy of a captured call again with the tester's own signed-in session (through the same memory-only credential the
+/// proxy observed). Read-only only: REST GET/HEAD, or one GraphQL query (variables allowed). Approved hosts of the environment only.
+/// </summary>
+public sealed record ObservedCallResendRequest(string SessionId, string ProfileId, string ContextFingerprint, string Method, string Url,
+    string? GraphQlQuery = null, string? GraphQlVariablesJson = null, string? GraphQlOperationName = null);
+
+public sealed record ObservedCallResendResult(bool Sent, string Message, ObservedCall? Call = null);
+
+public sealed record ObservedCall
+{
+    public string Id { get; init; } = "";
+    public DateTimeOffset ObservedAt { get; init; }
+    /// <summary>Values (bodies, query values, GraphQL variables and error messages) are kept for this call.</summary>
+    public bool ValuesShown { get; init; }
+    public RequestProvenance Provenance { get; init; } = RequestProvenance.Unknown;
+    /// <summary>Sent by the tester with "Resend with changes" — not real application traffic (API Quality Review ignores it).</summary>
+    public bool Resent { get; init; }
+    /// <summary>One-way reference to the signed-in user who made the call (from the token; never the token or a name). Null = no sign-in sent.
+    /// Lets a tester compare the same search made by two users (e.g. with and without access).</summary>
+    public string? SignedInAs { get; init; }
+    /// <summary>Role names in the sign-in (JWT roles/role claims). Names only; for authorization testing ("only Saksbehandler, yet admin data").</summary>
+    public List<string> SignedInRoles { get; init; } = [];
+    /// <summary>Scope names in the sign-in (scp/scope claims).</summary>
+    public List<string> SignedInScopes { get; init; } = [];
+    /// <summary>How many group ids the sign-in carries (the ids are never shown).</summary>
+    public int SignedInGroupCount { get; init; }
+
+    // Request
+    public string Method { get; init; } = "";
+    public string Host { get; init; } = "";
+    public int Port { get; init; } = 443;
+    public string Path { get; init; } = "";
+    /// <summary>Full URL as shown: query values masked when values are off; secret parameters always masked.</summary>
+    public string Url { get; init; } = "";
+    public string HttpVersion { get; init; } = "HTTP/1.1";
+    public List<ObservedField> QueryParameters { get; init; } = [];
+    public List<ObservedField> RequestHeaders { get; init; } = [];
+    public ObservedBody? RequestBody { get; init; }
+    public bool BearerSent { get; init; }
+    public GraphQlOperationType GraphQlOperationType { get; init; }
+    public string? GraphQlOperationName { get; init; }
+    /// <summary>The GraphQL operation document: as sent (secrets masked) with values on; with every literal value redacted otherwise.</summary>
+    public string? GraphQlQuery { get; init; }
+    /// <summary>The GraphQL variables (a JSON view, masked like any body).</summary>
+    public ObservedBody? GraphQlVariables { get; init; }
+    /// <summary>Page that made the call (Referer path only).</summary>
+    public string? PagePath { get; init; }
+
+    // Response
+    public int StatusCode { get; init; }
+    public string? ReasonPhrase { get; init; }
+    public List<ObservedField> ResponseHeaders { get; init; } = [];
+    public ObservedBody? ResponseBody { get; init; }
+    public ObservedGraphQlResult? GraphQl { get; init; }
+
+    public ObservedCallTiming Timing { get; init; } = new();
+    public ObservedCallSizes Sizes { get; init; } = new();
+
+    // Evidence for API Quality Review's verdicts: names and paths only, never values.
+    /// <summary>Internal-detail leak indicators found in the response body (stack trace, SQL, file path …).</summary>
+    public List<string> LeakIndicators { get; init; } = [];
+    /// <summary>Paths where a credential-like value (JWT, password/secret/token field) appeared in a body. Masked everywhere.</summary>
+    public List<string> SecretFieldPaths { get; init; } = [];
+    public List<ObservedPersonalData> PersonalData { get; init; } = [];
+    /// <summary>Personal or app-protected fields of request and response bodies, and how the app treated each one.</summary>
+    public List<ObservedFieldProtection> FieldProtections { get; init; } = [];
+    /// <summary>Response data shape for database-load checks (null when the response was not JSON).</summary>
+    public ObservedDataShape? ResponseShape { get; init; }
+    public List<BirkNext.RuntimeSecurity.CookieObservation> Cookies { get; init; } = [];
+    /// <summary>Set when the answer came from something in front of the API (firewall/WAF block, gateway error, a web page instead of data).</summary>
+    public ObservedGatewayAnswer? AnsweredBy { get; init; }
+}
+
+/// <summary>Who answered when it was not the API. <paramref name="Kind"/>: Blocked, GatewayError or NotTheApi. <paramref name="References"/>
+/// are tracking ids (x-azure-ref, cf-ray, …) the platform team can look up in the firewall/gateway log.</summary>
+public sealed record ObservedGatewayAnswer(string Kind, string Who, string Summary, List<string> Evidence, List<string> References, string Hint);

@@ -96,7 +96,28 @@ internal sealed class ProxyExchange
     /// <summary>Set-Cookie ATTRIBUTES of the response (name, Secure, HttpOnly, SameSite, Domain, Path, persistence). The cookie value is
     /// discarded by the parser before the exchange is built; it is never stored, logged or relayed anywhere but to the browser.</summary>
     public IReadOnlyList<BirkNext.RuntimeSecurity.CookieObservation> Cookies { get; init; } = [];
+    /// <summary>
+    /// Transient raw material for Endpoint Discovery's call inspector: both message heads and bounded body copies. The session turns it
+    /// into a masked <see cref="ObservedCall"/> inside <see cref="IProxyTrafficObserver.OnExchange"/>; the server clears it right after.
+    /// </summary>
+    public ExchangeCapture? Capture { get; set; }
     public override string ToString() => $"{Method} {Host}:{Port} -> HTTP {StatusCode}";
+}
+
+/// <summary>Raw heads, bounded body copies and phase timestamps of one exchange. Never stored: cleared after the observer ran.</summary>
+internal sealed class ExchangeCapture
+{
+    public required HttpHead RequestHead { get; init; }
+    public HttpHead? ResponseHead { get; init; }
+    public required BodyTap RequestBody { get; init; }
+    public required BodyTap ResponseBody { get; init; }
+    public bool ConnectionReused { get; init; }
+    public double? ConnectMs { get; init; }
+    public double? SendMs { get; init; }
+    public double? WaitMs { get; init; }
+    public double? DownloadMs { get; init; }
+
+    public void Clear() { RequestBody.Clear(); ResponseBody.Clear(); }
 }
 
 internal interface IProxyTrafficObserver
@@ -309,6 +330,7 @@ internal sealed class LocalHttpsProxyServer(ApprovedHostSet scope, IProxyCertifi
         observer.OnInterceptedConnection(host);
 
         SslStream sslUpstream;
+        var connectStarted = Stopwatch.GetTimestamp();
         try
         {
             var upstreamRaw = await upstream.ConnectAsync(host, port, ct).WaitAsync(ConnectTimeout, ct);
@@ -331,13 +353,20 @@ internal sealed class LocalHttpsProxyServer(ApprovedHostSet scope, IProxyCertifi
             return;
         }
 
+        var connectMs = Math.Round(Stopwatch.GetElapsedTime(connectStarted).TotalMilliseconds, 1);
         await using (sslClient)
         await using (sslUpstream)
-            await RelayAsync(sslClient, sslUpstream, host, port, ct);
+            await RelayAsync(sslClient, sslUpstream, host, port, ct, connectMs);
     }
 
     private sealed class PendingRequest(string method, string? path, string? requestContentType, string? bearer, GraphQlOperationType graphQlOperation, string? graphQlOperationName, string? referer, bool upgrade, long startedTimestamp)
     {
+        /// <summary>The raw request head (for the call inspector, which masks credential headers). Dropped with the capture.</summary>
+        public HttpHead? Head { get; set; }
+        public BodyTap RequestBody { get; init; } = new(0);
+        public long SentTimestamp;
+        public bool ConnectionReused { get; init; }
+        public double? ConnectMs { get; init; }
         public RequestProvenance Provenance { get; init; }
         public string Method { get; } = method;
         /// <summary>Stopwatch timestamp taken when the request head was received (performance metadata only).</summary>
@@ -356,8 +385,9 @@ internal sealed class LocalHttpsProxyServer(ApprovedHostSet scope, IProxyCertifi
     /// <summary>Upper bound on the request body bytes transiently captured for GraphQL classification. GraphQL operations are small; larger bodies are relayed without capture.</summary>
     private const long MaxCapturedBodyBytes = 32 * 1024;
 
-    private async Task RelayAsync(SslStream client, SslStream server, string host, int port, CancellationToken ct)
+    private async Task RelayAsync(SslStream client, SslStream server, string host, int port, CancellationToken ct, double? connectMs = null)
     {
+        var firstOnConnection = true;
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         using var clientReader = new BufferedNetworkReader(client);
         using var serverReader = new BufferedNetworkReader(server);
@@ -383,17 +413,32 @@ internal sealed class LocalHttpsProxyServer(ApprovedHostSet scope, IProxyCertifi
                 var graphQlOperation = GraphQlOperationType.None;
                 string? graphQlOperationName = null;
                 GraphQlDocumentNormalizer.Normalized? graphQlDocument = null;
+                // The call inspector keeps a bounded copy of an inspectable (textual) request body; other bodies are only counted.
+                var requestTap = new BodyTap(ObservedCallBuilder.IsInspectable(requestContentType) ? ObservedCallBuilder.MaxRequestCaptureBytes : 0);
                 if (framing.Kind == BodyKind.ContentLength && framing.Length <= MaxCapturedBodyBytes
                     && ObservedTrafficClassifier.IsGraphQlBodyCandidate(request.Method, requestContentType))
                 {
                     var body = await clientReader.CopyExactCapturingAsync(server, framing.Length, cts.Token);
-                    try { (graphQlOperation, graphQlOperationName, graphQlDocument) = GraphQlBodyInspector.ClassifyWithDocument(Encoding.UTF8.GetString(body)); }
+                    try
+                    {
+                        requestTap.Append(body);
+                        requestTap.Complete = true;
+                        (graphQlOperation, graphQlOperationName, graphQlDocument) = GraphQlBodyInspector.ClassifyWithDocument(Encoding.UTF8.GetString(body));
+                    }
                     finally { Array.Clear(body); }
                 }
-                else await clientReader.CopyBodyAsync(server, framing, cts.Token);
-                var record = new PendingRequest(request.Method, request.Target, requestContentType, ExtractBearer(request), graphQlOperation, graphQlOperationName, request.Header("Referer"), request.IsUpgrade, startedTimestamp) { Provenance = NetworkEvidencePolicy.FromMarker(request.Header(NetworkEvidencePolicy.ProvenanceHeader), request.Header("Sec-Fetch-Mode") is not null || request.Header("Referer") is not null), GraphQlDocument = graphQlDocument };
+                else await clientReader.CopyBodyAsync(server, framing, cts.Token, requestTap);
+                var record = new PendingRequest(request.Method, request.Target, requestContentType, ExtractBearer(request), graphQlOperation, graphQlOperationName, request.Header("Referer"), request.IsUpgrade, startedTimestamp)
+                {
+                    Provenance = NetworkEvidencePolicy.FromMarker(request.Header(NetworkEvidencePolicy.ProvenanceHeader), request.Header("Sec-Fetch-Mode") is not null || request.Header("Referer") is not null),
+                    GraphQlDocument = graphQlDocument, Head = request, RequestBody = requestTap,
+                    ConnectionReused = !firstOnConnection, ConnectMs = firstOnConnection ? connectMs : null,
+                };
+                firstOnConnection = false;
                 await pending.Writer.WriteAsync(record, cts.Token);
                 await server.FlushAsync(cts.Token);
+                // Timing only: read by the response side when it reports; 0 (not yet set) means "send/wait not measured".
+                Interlocked.Exchange(ref record.SentTimestamp, Stopwatch.GetTimestamp());
                 if (record.IsUpgrade)
                 {
                     var upgraded = await record.UpgradeDecision.Task.WaitAsync(cts.Token);
@@ -422,6 +467,7 @@ internal sealed class LocalHttpsProxyServer(ApprovedHostSet scope, IProxyCertifi
             {
                 var raw = await serverReader.ReadHeadAsync(65536, ct);
                 if (raw is null) break;
+                var firstByteTimestamp = Stopwatch.GetTimestamp();
                 if (!HttpHead.TryParse(raw, out var response) || response.StatusCode == 0) break;
                 if (response.StatusCode is >= 100 and < 200 and not 101)
                 {
@@ -435,15 +481,17 @@ internal sealed class LocalHttpsProxyServer(ApprovedHostSet scope, IProxyCertifi
                 if (response.StatusCode == 101)
                 {
                     current.UpgradeDecision.TrySetResult(true);
-                    Report(current, host, port, 101, responseContentType, response);
+                    Report(current, host, port, 101, responseContentType, response, firstByteTimestamp, new BodyTap(0), firstByteTimestamp);
                     await serverReader.CopyToEndAsync(client, ct);
                     break;
                 }
                 current.UpgradeDecision.TrySetResult(false);
                 var framing = BodyFraming.ForResponse(response, current.Method);
-                await serverReader.CopyBodyAsync(client, framing, ct);
+                // Counts every body byte; keeps a bounded copy only of an inspectable (textual, non-page) body. Relayed bytes are unchanged.
+                var responseTap = new BodyTap(ObservedCallBuilder.ResponseCaptureLimit(responseContentType, response.StatusCode));
+                await serverReader.CopyBodyAsync(client, framing, ct, responseTap);
                 await client.FlushAsync(ct);
-                Report(current, host, port, response.StatusCode, responseContentType, response);
+                Report(current, host, port, response.StatusCode, responseContentType, response, firstByteTimestamp, responseTap, Stopwatch.GetTimestamp());
                 current = null;
                 if (response.ConnectionClose || framing.Kind == BodyKind.UntilClose) break;
             }
@@ -456,8 +504,20 @@ internal sealed class LocalHttpsProxyServer(ApprovedHostSet scope, IProxyCertifi
         }
     }
 
-    private void Report(PendingRequest request, string host, int port, int statusCode, string? responseContentType, HttpHead? response = null)
+    private void Report(PendingRequest request, string host, int port, int statusCode, string? responseContentType, HttpHead? response = null,
+        long firstByteTimestamp = 0, BodyTap? responseTap = null, long endTimestamp = 0)
     {
+        static double? Between(long from, long to) => from == 0 || to == 0 || to < from ? null : Math.Round(Stopwatch.GetElapsedTime(from, to).TotalMilliseconds, 1);
+        var sent = Interlocked.Read(ref request.SentTimestamp);
+        var capture = request.Head is { } head && response is not null
+            ? new ExchangeCapture
+            {
+                RequestHead = head, ResponseHead = response, RequestBody = request.RequestBody, ResponseBody = responseTap ?? new BodyTap(0),
+                ConnectionReused = request.ConnectionReused, ConnectMs = request.ConnectMs,
+                SendMs = Between(request.StartedTimestamp, sent), WaitMs = Between(sent, firstByteTimestamp), DownloadMs = Between(firstByteTimestamp, endTimestamp),
+            }
+            : null;
+        request.Head = null;
         // Only timing, allow-listed cache directives, header PRESENCE flags and the declared size are kept: never a header value that
         // could carry a credential (Set-Cookie, Authorization, ETag values are reduced to a boolean).
         var exchange = new ProxyExchange
@@ -476,11 +536,18 @@ internal sealed class LocalHttpsProxyServer(ApprovedHostSet scope, IProxyCertifi
             Cookies = response is null ? [] : response.Headers.Where(h => string.Equals(h.Key, "Set-Cookie", StringComparison.OrdinalIgnoreCase))
                 .Select(h => BirkNext.RuntimeSecurity.SetCookieMetadataParser.Parse(h.Value, host, BirkNext.RuntimeSecurity.CookieEvidenceSource.LocalHttpsProxyObserved))
                 .Where(c => c is not null).Select(c => c!).Take(20).ToList(),
+            Capture = capture,
         };
         request.Bearer = null;
         try { observer.OnExchange(exchange); }
         catch (Exception ex) { logger?.LogWarning("Proxy traffic observer failed with {ExceptionType}.", ex.GetType().Name); }
-        finally { exchange.BearerToken = null; }
+        finally
+        {
+            exchange.BearerToken = null;
+            // An observer that takes the capture for background inspection sets it to null and clears it itself.
+            exchange.Capture?.Clear();
+            exchange.Capture = null;
+        }
     }
 
     private static string? ExtractBearer(HttpHead request)

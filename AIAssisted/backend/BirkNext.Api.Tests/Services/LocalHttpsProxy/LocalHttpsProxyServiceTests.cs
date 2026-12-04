@@ -541,6 +541,90 @@ public sealed class LocalHttpsProxyServiceTests : IAsyncLifetime
         Assert.Empty(stopped.ObservedNetworkEndpoints);
     }
 
+    // ── call inspector ───────────────────────────────────────────────────────
+
+    private ObservedCallQuery CallQuery(string method, string path) => new(_sessionId, "dev", Fp, ApiHost, 443, method, path);
+
+    private async Task<ObservedCall> WaitForCallAsync(string method, string path)
+    {
+        await WaitForAsync(() => _service.ObservedCallsAsync(CallQuery(method, path)).Result.Count > 0);
+        return (await _service.ObservedCallsAsync(CallQuery(method, path)))[0];
+    }
+
+    [Fact]
+    public async Task ACapturedCallShowsItsStructure_MasksTheCredential_AndTheRelayIsUnchanged()
+    {
+        var port = await StartAsync(Scope());
+        var token = BearerTokenInspector.BuildUnsignedJwt(new { exp = _now.AddHours(1).ToUnixTimeSeconds(), iss = "https://login.microsoftonline.com/t/v2.0", sub = "tester-1", roles = new[] { "Saksbehandler" }, scp = "access_as_user", groups = new[] { "g1", "g2" } });
+        var response = await ProxyClient.InterceptedRequestAsync(port, ApiHost, $"GET /api/children?search=25- HTTP/1.1\r\nHost: {ApiHost}\r\nAuthorization: Bearer {token}\r\n\r\n");
+        Assert.EndsWith("{\"ok\":true}", response);   // the browser got exactly what the server sent
+
+        var call = await WaitForCallAsync("GET", "/api/children");
+        Assert.Equal(200, call.StatusCode);
+        Assert.Equal("OK", call.ReasonPhrase);
+        Assert.False(call.ValuesShown);
+        Assert.Contains("\"ok\": ‹true/false›", call.ResponseBody!.Text);
+        Assert.Contains(call.QueryParameters, q => q.Name == "search" && q.Value == ObservedCallBuilder.HiddenValue);
+        Assert.Equal(11, call.Sizes.ResponseBodyWireBytes);
+        Assert.True(call.Timing.TotalMs >= 0);
+        Assert.NotNull(call.SignedInAs);
+        Assert.Equal(["Saksbehandler"], call.SignedInRoles);
+        Assert.Equal(["access_as_user"], call.SignedInScopes);
+        Assert.Equal(2, call.SignedInGroupCount);
+        var json = JsonSerializer.Serialize(call);
+        Assert.DoesNotContain(token, json);
+        Assert.DoesNotContain("tester-1", json);
+        Assert.DoesNotContain("\"g1\"", json);
+        Assert.DoesNotContain("25-", json);
+    }
+
+    [Fact]
+    public async Task RealValuesAreKeptOnlyWhileSwitchedOn_AndSwitchingOffWipesThem()
+    {
+        var port = await StartAsync(Scope());
+        var state = await _service.SetObservedCallValuesAsync(new ObservedCallValuesRequest(_sessionId, "dev", Fp, true));
+        Assert.True(state.ShowValues);
+        await ProxyClient.InterceptedRequestAsync(port, ApiHost, $"GET /api/children?search=25- HTTP/1.1\r\nHost: {ApiHost}\r\nAuthorization: Bearer {Jwt(_now.AddHours(1))}\r\n\r\n");
+        var call = await WaitForCallAsync("GET", "/api/children");
+        Assert.True(call.ValuesShown);
+        Assert.Contains("\"ok\": true", call.ResponseBody!.Text);
+        Assert.Contains(call.QueryParameters, q => q.Name == "search" && q.Value == "25-");
+
+        await _service.SetObservedCallValuesAsync(new ObservedCallValuesRequest(_sessionId, "dev", Fp, false));
+        var after = (await _service.ObservedCallsAsync(CallQuery("GET", "/api/children")))[0];
+        Assert.False(after.ValuesShown);
+        Assert.DoesNotContain("25-", JsonSerializer.Serialize(after));
+    }
+
+    [Fact]
+    public async Task CapturedCallsEndWithTheSession_AndAreNeverPartOfThePolledStatus()
+    {
+        var port = await StartAsync(Scope());
+        await ProxyClient.InterceptedRequestAsync(port, ApiHost, $"GET /api/children HTTP/1.1\r\nHost: {ApiHost}\r\n\r\n");
+        await WaitForCallAsync("GET", "/api/children");
+        Assert.True(_service.ObservedCallsForProfile("dev", Fp).Calls.Count > 0);
+        Assert.Null(_service.ObservedCallsForProfile("dev", Fp2).Calls.FirstOrDefault());   // another context sees nothing
+        Assert.DoesNotContain("ResponseBody", JsonSerializer.Serialize(await _service.StatusAsync(Session())));
+
+        await _service.StopAsync(Session());
+        Assert.False(_service.ObservedCallsForProfile("dev", Fp).SessionActive);
+        await Assert.ThrowsAsync<KeyNotFoundException>(() => _service.ObservedCallsAsync(CallQuery("GET", "/api/children")));
+    }
+
+    [Fact]
+    public async Task AGraphQlCallIsInspectedFromTheRelayedBody()
+    {
+        var port = await StartAsync(Scope());
+        var body = "{\"query\":\"query Sok($t: String!) { sok(tekst: $t) { id } }\",\"variables\":{\"t\":\"25-\"},\"operationName\":\"Sok\"}";
+        await ProxyClient.InterceptedRequestAsync(port, ApiHost, $"POST /internal/gql HTTP/1.1\r\nHost: {ApiHost}\r\nContent-Type: application/json\r\nContent-Length: {body.Length}\r\n\r\n{body}");
+        await WaitForAsync(() => _service.ObservedCallsAsync(CallQuery("POST", "/internal/gql") with { OperationName = "Sok" }).Result.Count > 0);
+        var call = (await _service.ObservedCallsAsync(CallQuery("POST", "/internal/gql") with { OperationName = "Sok" }))[0];
+        Assert.Equal(GraphQlOperationType.Query, call.GraphQlOperationType);
+        Assert.Contains("\"t\": ‹text›", call.GraphQlVariables!.Text);
+        Assert.Equal(body.Length, call.Sizes.RequestBodyBytes);
+        Assert.Contains(body, _upstream.RequestBodies);   // relayed verbatim
+    }
+
     private sealed class RecordingRecorder : IEndpointObservationRecorder
     {
         public List<(string Environment, string TargetUrl, string RunId, IReadOnlyList<ObservedNetworkEndpoint> Observed)> Runs { get; } = [];

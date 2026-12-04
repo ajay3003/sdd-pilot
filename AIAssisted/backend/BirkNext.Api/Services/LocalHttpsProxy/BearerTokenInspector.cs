@@ -11,6 +11,12 @@ public sealed record BearerTokenMetadata(bool IsJwt, DateTimeOffset? ExpiresAt, 
     public string Format => IsJwt ? "JWT" : "Opaque";
 }
 
+/// <summary>Role and scope names a token carries, and the number of group ids (never the ids). Safe to show a tester.</summary>
+public sealed record BearerTokenPermissions(List<string> Roles, List<string> Scopes, int GroupCount)
+{
+    public static BearerTokenPermissions None { get; } = new([], [], 0);
+}
+
 /// <summary>
 /// Decodes JWT payload metadata in backend memory only. This is unsigned inspection for expiry/tenant correlation; it is NOT
 /// cryptographic validation and never establishes token validity. The raw token is never logged or returned.
@@ -58,6 +64,36 @@ public static class BearerTokenInspector
         {
             return new(false, null, null, null, null, false);
         }
+    }
+
+    /// <summary>
+    /// The permissions a JWT carries, for authorization testing: role and scope NAMES (claims <c>roles</c>/<c>role</c>, <c>scp</c>/<c>scope</c>),
+    /// and how many group ids it carries (ids themselves are not returned). Only short, name-shaped values are kept; never the token or
+    /// any other claim. Empty for opaque or encrypted tokens.
+    /// </summary>
+    public static BearerTokenPermissions Permissions(string token)
+    {
+        var parts = token.Split('.');
+        if (parts.Length != 3 || !parts[0].StartsWith("eyJ", StringComparison.Ordinal)) return BearerTokenPermissions.None;
+        try
+        {
+            using var payload = JsonDocument.Parse(Base64Url(parts[1]));
+            var root = payload.RootElement;
+            if (root.ValueKind != JsonValueKind.Object) return BearerTokenPermissions.None;
+            static IEnumerable<string> Names(JsonElement element) => element.ValueKind switch
+            {
+                JsonValueKind.Array => element.EnumerateArray().Where(v => v.ValueKind == JsonValueKind.String).Select(v => v.GetString()!),
+                JsonValueKind.String => element.GetString()!.Split(' ', StringSplitOptions.RemoveEmptyEntries),
+                _ => [],
+            };
+            List<string> Collect(params string[] claims) => claims
+                .SelectMany(c => root.TryGetProperty(c, out var v) ? Names(v) : [])
+                .Where(n => n.Length is > 0 and <= 64 && n.All(ch => char.IsLetterOrDigit(ch) || ch is '_' or '.' or ':' or '-' or '/'))
+                .Distinct(StringComparer.Ordinal).Take(30).ToList();
+            var groups = root.TryGetProperty("groups", out var g) && g.ValueKind == JsonValueKind.Array ? g.GetArrayLength() : 0;
+            return new BearerTokenPermissions(Collect("roles", "role"), Collect("scp", "scope"), groups);
+        }
+        catch (Exception ex) when (ex is JsonException or FormatException or ArgumentException) { return BearerTokenPermissions.None; }
     }
 
     private static byte[] Base64Url(string segment)

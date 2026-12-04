@@ -42,6 +42,34 @@ public interface IAuthenticatedApiExecutionService
     /// </summary>
     Task<AuthenticatedApiExecutionResult> ExecuteSafeRequestForProfileAsync(string profileId, string contextFingerprint, ApiQuality.Fuzzing.ApiSafeRequest request, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException("Parameter-capable authenticated requests are not supported.");
+
+    /// <summary>
+    /// "Resend with changes" for the call inspector: one read-only request with the session's memory-only credential — REST GET/HEAD, or a
+    /// single GraphQL query (variables allowed; any mutation or subscription is refused). Approved hosts only. Returns the exchange for
+    /// inspection; the credential is applied here and replaced by a placeholder in what is returned.
+    /// </summary>
+    Task<InspectionExchange> SendForInspectionAsync(LocalHttpsProxySessionRequest session, string method, string url, string? graphQlBody, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("Resending calls is not supported in this host.");
+}
+
+/// <summary>One request/response exchange made for the call inspector, as raw parts (credential already replaced). Memory only.</summary>
+public sealed class InspectionExchange
+{
+    public string Host { get; init; } = "";
+    public int Port { get; init; } = 443;
+    public string RequestLine { get; init; } = "";
+    public List<KeyValuePair<string, string>> RequestHeaders { get; init; } = [];
+    public byte[] RequestBody { get; init; } = [];
+    public int StatusCode { get; init; }
+    public string? ReasonPhrase { get; init; }
+    public List<KeyValuePair<string, string>> ResponseHeaders { get; init; } = [];
+    /// <summary>At most the inspector's capture limit; <see cref="ResponseBytes"/> counts the whole body.</summary>
+    public byte[] ResponseBody { get; set; } = [];
+    public long ResponseBytes { get; init; }
+    public bool ResponseComplete { get; init; }
+    public double WaitMs { get; init; }
+    public double DownloadMs { get; init; }
+    public double TotalMs { get; init; }
 }
 
 /// <summary>Thrown when a profile-keyed authenticated execution cannot run because the memory-only context is missing/expired or the target host is out of scope. Carries no credential.</summary>
@@ -329,6 +357,81 @@ public sealed class AuthenticatedApiExecutionService : IAuthenticatedApiExecutio
             ProblemDetails = ApiQuality.JsonBodyInspector.IsProblemDetails(mediaType, shape),
         };
     }
+
+    public async Task<InspectionExchange> SendForInspectionAsync(LocalHttpsProxySessionRequest session, string method, string url, string? graphQlBody, CancellationToken cancellationToken = default)
+    {
+        var scope = _sessions.GetScope(session);
+        var verb = (method ?? "").Trim().ToUpperInvariant();
+        var uri = ApprovedUri(scope, url);
+        using var message = new HttpRequestMessage(graphQlBody is null ? new HttpMethod(verb) : HttpMethod.Post, uri);
+        byte[] requestBody = [];
+        if (graphQlBody is null)
+        {
+            if (verb is not ("GET" or "HEAD")) throw new ArgumentException("Only GET and HEAD calls can be resent: a resend never changes data.");
+            message.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        }
+        else
+        {
+            requestBody = Encoding.UTF8.GetBytes(graphQlBody);
+            if (requestBody.Length > ObservedCallBuilder.MaxRequestCaptureBytes) throw new ArgumentException("The GraphQL request is too large to resend.");
+            var (type, _, _) = GraphQlBodyInspector.ClassifyWithDocument(graphQlBody);
+            JsonDocument parsedBody;
+            try { parsedBody = JsonDocument.Parse(graphQlBody); }
+            catch (JsonException) { throw new ArgumentException("The GraphQL request is not valid JSON."); }
+            using (var parsed = parsedBody)
+            {
+                var query = parsed.RootElement.TryGetProperty("query", out var q) && q.ValueKind == JsonValueKind.String ? q.GetString() ?? "" : "";
+                // One read-only operation only: a document that also contains a mutation/subscription is refused, whatever operationName says.
+                if (type != GraphQlOperationType.Query || WriteOperation().IsMatch(StripGraphQlStrings(query)))
+                    throw new ArgumentException("Only GraphQL queries can be resent: mutations and subscriptions change or stream data.");
+            }
+            message.Content = new ByteArrayContent(requestBody);
+            message.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json") { CharSet = "utf-8" };
+            message.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+            message.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/graphql-response+json"));
+        }
+        Apply(session, message);
+        // What the inspector shows of the request: every header that was sent, the credential replaced before anything leaves this method.
+        var sentHeaders = message.Headers.Concat(message.Content?.Headers ?? Enumerable.Empty<KeyValuePair<string, IEnumerable<string>>>())
+            .Select(h => new KeyValuePair<string, string>(h.Key, h.Key.Equals("Authorization", StringComparison.OrdinalIgnoreCase)
+                ? "Bearer (your signed-in session, applied by BirkNext)" : string.Join(", ", h.Value)))
+            .Prepend(new KeyValuePair<string, string>("Host", uri.IsDefaultPort ? uri.Host : $"{uri.Host}:{uri.Port}"))
+            .ToList();
+
+        var stopwatch = Stopwatch.StartNew();
+        using var response = await _http.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        var waitMs = stopwatch.Elapsed.TotalMilliseconds;
+        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+        using var kept = new MemoryStream();
+        var buffer = new byte[16384];
+        long total = 0;
+        var complete = true;
+        while (true)
+        {
+            var read = await stream.ReadAsync(buffer, cancellationToken);
+            if (read <= 0) break;
+            total += read;
+            var room = ObservedCallBuilder.MaxResponseCaptureBytes - (int)kept.Length;
+            if (room > 0) kept.Write(buffer, 0, Math.Min(room, read));
+            if (total > 16 * 1024 * 1024) { complete = false; break; }   // never read an unbounded body
+        }
+        stopwatch.Stop();
+        return new InspectionExchange
+        {
+            Host = uri.Host, Port = uri.Port,
+            RequestLine = $"{message.Method.Method} {uri.PathAndQuery} HTTP/1.1",
+            RequestHeaders = sentHeaders, RequestBody = requestBody,
+            StatusCode = (int)response.StatusCode, ReasonPhrase = response.ReasonPhrase,
+            ResponseHeaders = response.Headers.Concat(response.Content.Headers).SelectMany(h => h.Value.Select(v => new KeyValuePair<string, string>(h.Key, v))).ToList(),
+            ResponseBody = kept.ToArray(), ResponseBytes = total, ResponseComplete = complete,
+            WaitMs = Math.Round(waitMs, 1), DownloadMs = Math.Round(stopwatch.Elapsed.TotalMilliseconds - waitMs, 1), TotalMs = Math.Round(stopwatch.Elapsed.TotalMilliseconds, 1),
+        };
+    }
+
+    private static string StripGraphQlStrings(string query) => System.Text.RegularExpressions.Regex.Replace(query, "\"\"\"[\\s\\S]*?\"\"\"|\"(?:\\\\.|[^\"\\\\])*\"|#[^\\n]*", " ");
+
+    private static System.Text.RegularExpressions.Regex WriteOperation() => WriteOperationPattern;
+    private static readonly System.Text.RegularExpressions.Regex WriteOperationPattern = new(@"(^|[\s}])(mutation|subscription)\b", System.Text.RegularExpressions.RegexOptions.Compiled);
 
     /// <summary>Allow-listed security posture headers only (transport, content-type sniffing, framing, CORS). Nothing else leaves the service.</summary>
     internal static IReadOnlyDictionary<string, string> CollectSecurityHeaders(HttpResponseMessage response)

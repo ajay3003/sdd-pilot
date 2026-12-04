@@ -29,6 +29,58 @@ public sealed class LocalHttpsProxyController(ILocalHttpsProxyService proxy, IAu
     [HttpPost("observed-cookie-attributes")]
     public Task<IActionResult> ObservedCookieAttributes(LocalHttpsProxySessionRequest request) => Run(async () => Ok(await proxy.ObservedCookieAttributesAsync(request)));
 
+    /// <summary>The newest captured calls of one endpoint for the call inspector. Memory only; credentials always masked; values only while switched on.</summary>
+    [HttpPost("observed-calls")]
+    public Task<IActionResult> ObservedCalls(ObservedCallQuery request) => Run(async () => Ok(await proxy.ObservedCallsAsync(request)));
+
+    /// <summary>Turns real values on or off for the running session. Off wipes values already captured.</summary>
+    [HttpPost("observed-calls/values")]
+    public Task<IActionResult> ObservedCallValues(ObservedCallValuesRequest request) => Run(async () => Ok(await proxy.SetObservedCallValuesAsync(request)));
+
+    /// <summary>
+    /// "Resend with changes": sends an edited read-only copy of a captured call with the tester's own signed-in session (REST GET/HEAD or
+    /// one GraphQL query; approved hosts only) and adds the result to the inspector as a resent call. Refusals come back as plain messages.
+    /// </summary>
+    [HttpPost("observed-calls/resend")]
+    public async Task<IActionResult> ResendObservedCall(ObservedCallResendRequest request, CancellationToken ct)
+    {
+        Response.Headers.CacheControl = "no-store";
+        var session = new LocalHttpsProxySessionRequest(request.SessionId, request.ProfileId, request.ContextFingerprint);
+        try
+        {
+            string? body = null;
+            if (!string.IsNullOrWhiteSpace(request.GraphQlQuery))
+            {
+                System.Text.Json.Nodes.JsonNode? variables = null;
+                if (!string.IsNullOrWhiteSpace(request.GraphQlVariablesJson))
+                {
+                    try { variables = System.Text.Json.Nodes.JsonNode.Parse(request.GraphQlVariablesJson); }
+                    catch (System.Text.Json.JsonException) { return Ok(new ObservedCallResendResult(false, "The variables are not valid JSON. Check quotes, commas and brackets.")); }
+                    if (variables is not System.Text.Json.Nodes.JsonObject) return Ok(new ObservedCallResendResult(false, "The variables must be a JSON object, like { \"search\": \"25-\" }."));
+                }
+                body = System.Text.Json.JsonSerializer.Serialize(new { query = request.GraphQlQuery, variables, operationName = request.GraphQlOperationName });
+            }
+            var sent = await execution.SendForInspectionAsync(session, request.Method, request.Url, body, ct);
+            var call = await proxy.RecordResentCallAsync(session, sent);
+            return Ok(new ObservedCallResendResult(true, $"Sent. The server answered HTTP {call.StatusCode}.", call));
+        }
+        catch (ArgumentException ex) { return Ok(new ObservedCallResendResult(false, ex.Message.StartsWith("Only", StringComparison.Ordinal) || ex.Message.StartsWith("The", StringComparison.Ordinal) ? ex.Message : "The URL must be an HTTPS address on one of this environment's approved hosts.")); }
+        catch (System.Collections.Generic.KeyNotFoundException) { return Ok(new ObservedCallResendResult(false, "The proxy session has ended. Start the proxy again and repeat the action in the app.")); }
+        catch (InvalidOperationException ex) when (ex.Message.Contains("context", StringComparison.OrdinalIgnoreCase))
+        { return Ok(new ObservedCallResendResult(false, "Your signed-in session is not available yet (or expired). Use the app in the proxy browser once, then resend.")); }
+        catch (HttpRequestException) { return Ok(new ObservedCallResendResult(false, "The server could not be reached.")); }
+        catch (TaskCanceledException) { return Ok(new ObservedCallResendResult(false, "The server did not answer within 15 seconds.")); }
+    }
+
+    /// <summary>Every captured call of the environment's running session, without bodies (API Quality Review: "Seen in real use").</summary>
+    [HttpPost("observed-calls/all")]
+    public IActionResult AllObservedCalls(LocalHttpsProxySessionRequest request)
+    {
+        Response.Headers.CacheControl = "no-store";
+        if (string.IsNullOrWhiteSpace(request.ProfileId) || string.IsNullOrWhiteSpace(request.ContextFingerprint)) return BadRequest(new { message = "The environment and its context are required." });
+        return Ok(proxy.ObservedCallsForProfile(request.ProfileId, request.ContextFingerprint));
+    }
+
     [HttpPost("stop")]
     public Task<IActionResult> Stop(LocalHttpsProxySessionRequest request) => Run(async () => Ok(await proxy.StopAsync(request)));
 

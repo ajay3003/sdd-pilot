@@ -88,6 +88,44 @@ internal readonly record struct BodyFraming(BodyKind Kind, long Length)
     }
 }
 
+/// <summary>
+/// Observes a relayed body without changing it: counts every body byte (chunk framing excluded) and keeps a copy of at most
+/// <see cref="Limit"/> bytes for the call inspector. A limit of 0 only counts. The copy is transient: the session turns it into a
+/// masked view and <see cref="Clear"/>s it.
+/// </summary>
+internal sealed class BodyTap(int limit)
+{
+    private byte[] _buffer = limit > 0 ? new byte[Math.Min(limit, 16384)] : [];
+    private int _captured;
+
+    public int Limit { get; } = Math.Max(0, limit);
+    public long TotalBytes { get; private set; }
+    /// <summary>More bytes arrived than were kept.</summary>
+    public bool Truncated => TotalBytes > _captured;
+    public bool Complete { get; set; }
+
+    public void Append(ReadOnlySpan<byte> bytes)
+    {
+        TotalBytes += bytes.Length;
+        var room = Limit - _captured;
+        if (room <= 0) return;
+        var take = Math.Min(room, bytes.Length);
+        if (_captured + take > _buffer.Length)
+        {
+            var bigger = new byte[Math.Min(Limit, Math.Max(_buffer.Length * 2, _captured + take))];
+            Buffer.BlockCopy(_buffer, 0, bigger, 0, _captured);
+            Array.Clear(_buffer);
+            _buffer = bigger;
+        }
+        bytes[..take].CopyTo(_buffer.AsSpan(_captured));
+        _captured += take;
+    }
+
+    public ReadOnlySpan<byte> Captured => _buffer.AsSpan(0, _captured);
+
+    public void Clear() { Array.Clear(_buffer); _buffer = []; _captured = 0; }
+}
+
 /// <summary>Buffered reader over a network stream that can hand back the bytes it over-read. One reader per stream direction.</summary>
 internal sealed class BufferedNetworkReader(Stream stream, int bufferSize = 16384) : IDisposable
 {
@@ -139,13 +177,14 @@ internal sealed class BufferedNetworkReader(Stream stream, int bufferSize = 1638
         }
     }
 
-    public async Task CopyExactAsync(Stream destination, long count, CancellationToken ct)
+    public async Task CopyExactAsync(Stream destination, long count, CancellationToken ct, BodyTap? tap = null)
     {
         while (count > 0)
         {
             if (!HasBuffered && !await FillAsync(ct)) throw new IOException("Connection closed inside an HTTP message body.");
             var take = (int)Math.Min(count, _end - _start);
             await destination.WriteAsync(new ReadOnlyMemory<byte>(_buffer, _start, take), ct);
+            tap?.Append(new ReadOnlySpan<byte>(_buffer, _start, take));
             _start += take;
             count -= take;
         }
@@ -175,7 +214,7 @@ internal sealed class BufferedNetworkReader(Stream stream, int bufferSize = 1638
     }
 
     /// <summary>Copies a chunked body verbatim (chunk sizes, extensions and trailers included).</summary>
-    public async Task CopyChunkedAsync(Stream destination, CancellationToken ct)
+    public async Task CopyChunkedAsync(Stream destination, CancellationToken ct, BodyTap? tap = null)
     {
         while (true)
         {
@@ -192,14 +231,15 @@ internal sealed class BufferedNetworkReader(Stream stream, int bufferSize = 1638
                     if (trailer.Length == 0) return;
                 }
             }
-            await CopyExactAsync(destination, size + 2, ct); // data + CRLF
+            await CopyExactAsync(destination, size, ct, tap);   // chunk data (observed)
+            await CopyExactAsync(destination, 2, ct);           // CRLF framing (not body)
         }
     }
 
-    public async Task CopyToEndAsync(Stream destination, CancellationToken ct)
+    public async Task CopyToEndAsync(Stream destination, CancellationToken ct, BodyTap? tap = null)
     {
-        await FlushBufferedAsync(destination, ct);
-        while (await FillAsync(ct)) await FlushBufferedAsync(destination, ct);
+        await FlushBufferedAsync(destination, ct, tap);
+        while (await FillAsync(ct)) await FlushBufferedAsync(destination, ct, tap);
     }
 
     /// <summary>Removes and returns any bytes read ahead of the current position (for example early TLS bytes after a CONNECT head).</summary>
@@ -211,20 +251,26 @@ internal sealed class BufferedNetworkReader(Stream stream, int bufferSize = 1638
         return taken;
     }
 
-    public async Task FlushBufferedAsync(Stream destination, CancellationToken ct)
+    public async Task FlushBufferedAsync(Stream destination, CancellationToken ct, BodyTap? tap = null)
     {
         if (!HasBuffered) return;
         await destination.WriteAsync(new ReadOnlyMemory<byte>(_buffer, _start, _end - _start), ct);
+        tap?.Append(new ReadOnlySpan<byte>(_buffer, _start, _end - _start));
         _start = _end = 0;
     }
 
-    public Task CopyBodyAsync(Stream destination, BodyFraming framing, CancellationToken ct) => framing.Kind switch
+    /// <summary>Relays a body verbatim. An optional <paramref name="tap"/> observes the body bytes (never the framing) and is marked complete at the end.</summary>
+    public async Task CopyBodyAsync(Stream destination, BodyFraming framing, CancellationToken ct, BodyTap? tap = null)
     {
-        BodyKind.ContentLength => CopyExactAsync(destination, framing.Length, ct),
-        BodyKind.Chunked => CopyChunkedAsync(destination, ct),
-        BodyKind.UntilClose => CopyToEndAsync(destination, ct),
-        _ => Task.CompletedTask
-    };
+        await (framing.Kind switch
+        {
+            BodyKind.ContentLength => CopyExactAsync(destination, framing.Length, ct, tap),
+            BodyKind.Chunked => CopyChunkedAsync(destination, ct, tap),
+            BodyKind.UntilClose => CopyToEndAsync(destination, ct, tap),
+            _ => Task.CompletedTask
+        });
+        if (tap is not null) tap.Complete = true;
+    }
 
     private async ValueTask<bool> FillAsync(CancellationToken ct)
     {

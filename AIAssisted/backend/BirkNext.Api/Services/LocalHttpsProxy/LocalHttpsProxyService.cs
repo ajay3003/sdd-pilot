@@ -27,6 +27,16 @@ public interface ILocalHttpsProxyService
     /// <summary>Set-Cookie ATTRIBUTES observed on approved hosts in this session (never values). Kept out of the polled status on purpose.</summary>
     Task<IReadOnlyList<BirkNext.RuntimeSecurity.CookieObservation>> ObservedCookieAttributesAsync(LocalHttpsProxySessionRequest session) =>
         Task.FromResult<IReadOnlyList<BirkNext.RuntimeSecurity.CookieObservation>>([]);
+    /// <summary>The newest captured calls of one endpoint (call inspector). Memory only; secrets always masked; values only while switched on.</summary>
+    Task<IReadOnlyList<ObservedCall>> ObservedCallsAsync(ObservedCallQuery query) => Task.FromResult<IReadOnlyList<ObservedCall>>([]);
+    /// <summary>Turns real values on or off for the running session. Off wipes values already kept.</summary>
+    Task<ObservedCallValuesState> SetObservedCallValuesAsync(ObservedCallValuesRequest request) =>
+        Task.FromResult(new ObservedCallValuesState(false, "Call inspection is not available in this host."));
+    /// <summary>Every captured call of the environment's running session, without bodies (API Quality Review: "Seen in real use").</summary>
+    ObservedCallsSnapshot ObservedCallsForProfile(string profileId, string contextFingerprint) => new();
+    /// <summary>Adds a call the tester resent to the running session's inspector (marked as resent, never counted as real use).</summary>
+    Task<ObservedCall> RecordResentCallAsync(LocalHttpsProxySessionRequest session, InspectionExchange sent) =>
+        throw new NotSupportedException("Resending calls is not supported in this host.");
 }
 
 /// <summary>Lets the execution service resolve the approved host scope of a live session. Throws <see cref="System.Collections.Generic.KeyNotFoundException"/> for a stale or foreign session.</summary>
@@ -155,6 +165,95 @@ public sealed class LocalHttpsProxyService(IOptions<LocalHttpsProxyOptions> opti
         await _gate.WaitAsync();
         try { return Get(request).ObservedCookies; }
         finally { _gate.Release(); }
+    }
+
+    public async Task<IReadOnlyList<ObservedCall>> ObservedCallsAsync(ObservedCallQuery query)
+    {
+        await _gate.WaitAsync();
+        try { return Get(new LocalHttpsProxySessionRequest(query.SessionId, query.ProfileId, query.ContextFingerprint)).CallsFor(query); }
+        finally { _gate.Release(); }
+    }
+
+    public async Task<ObservedCallValuesState> SetObservedCallValuesAsync(ObservedCallValuesRequest request)
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            var session = Get(new LocalHttpsProxySessionRequest(request.SessionId, request.ProfileId, request.ContextFingerprint));
+            if (session.ShowValues != request.ShowValues)
+                logger?.LogInformation("ObservedCallValues {RuntimeId} {ProfileId} {ShowValues}", session.Id, session.Scope.ProfileId, request.ShowValues);
+            session.ShowValues = request.ShowValues;
+            return new ObservedCallValuesState(request.ShowValues, request.ShowValues
+                ? "Real values are kept for calls captured from now on, in memory only, until the proxy stops. Secrets stay hidden."
+                : "Values are hidden. Values already captured were wiped; only the structure of each call is kept.");
+        }
+        finally { _gate.Release(); }
+    }
+
+    /// <summary>
+    /// Records a call the tester resent ("Resend with changes") in the session's inspector, built with the same masking rules as captured
+    /// traffic and marked <see cref="ObservedCall.Resent"/> (diagnostic provenance), so reviews never count it as real use.
+    /// </summary>
+    public async Task<ObservedCall> RecordResentCallAsync(LocalHttpsProxySessionRequest request, InspectionExchange sent)
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            var session = Get(request);
+            static HttpHead Head(string startLine, IEnumerable<KeyValuePair<string, string>> headers)
+            {
+                var raw = System.Text.Encoding.Latin1.GetBytes(startLine + "\r\n" + string.Concat(headers.Select(h => $"{h.Key}: {h.Value.Replace("\r", " ").Replace("\n", " ")}\r\n")) + "\r\n");
+                return HttpHead.TryParse(raw, out var head) ? head : throw new InvalidOperationException("Could not record the resent call.");
+            }
+            var requestHead = Head(sent.RequestLine, sent.RequestHeaders);
+            var responseHead = Head($"HTTP/1.1 {sent.StatusCode} {sent.ReasonPhrase}".TrimEnd(), sent.ResponseHeaders);
+            var requestTap = new BodyTap(ObservedCallBuilder.MaxRequestCaptureBytes);
+            requestTap.Append(sent.RequestBody);
+            requestTap.Complete = true;
+            var responseTap = new BodyTap(ObservedCallBuilder.ResponseCaptureLimit(responseHead.Header("Content-Type"), responseHead.StatusCode));
+            responseTap.Append(sent.ResponseBody);
+            responseTap.Complete = sent.ResponseComplete && sent.ResponseBody.Length >= sent.ResponseBytes;
+            var (operation, operationName, document) = sent.RequestBody.Length > 0
+                ? GraphQlBodyInspector.ClassifyWithDocument(System.Text.Encoding.UTF8.GetString(sent.RequestBody)) : (GraphQlOperationType.None, null, null);
+            var exchange = new ProxyExchange
+            {
+                Host = sent.Host, Port = sent.Port, Method = requestHead.Method, StatusCode = sent.StatusCode, Path = requestHead.Target,
+                RequestContentType = requestHead.Header("Content-Type"), ResponseContentType = responseHead.Header("Content-Type"),
+                GraphQlOperationType = operation, GraphQlOperationName = operationName, GraphQlDocument = document?.Document,
+                Provenance = RequestProvenance.BirkNextDiagnostic, DurationMs = sent.TotalMs,
+            };
+            var capture = new ExchangeCapture
+            {
+                RequestHead = requestHead, ResponseHead = responseHead, RequestBody = requestTap, ResponseBody = responseTap,
+                ConnectionReused = true, WaitMs = sent.WaitMs, DownloadMs = sent.DownloadMs,
+            };
+            try
+            {
+                var id = Guid.NewGuid().ToString("N");
+                var at = _clock();
+                var signedInAs = store.Describe(request.ProfileId, request.ContextFingerprint)?.Identity;
+                var permissions = session.PermissionsOf(signedInAs);
+                var structure = Session.Stamp(ObservedCallBuilder.Build(exchange, capture, showValues: false, bearerSent: true, at, id), signedInAs, permissions) with { Resent = true };
+                var values = session.ShowValues ? Session.Stamp(ObservedCallBuilder.Build(exchange, capture, showValues: true, bearerSent: true, at, id), signedInAs, permissions) with { Resent = true } : null;
+                session.AddCall(structure, values);
+                return values ?? structure;
+            }
+            finally
+            {
+                capture.Clear();
+                Array.Clear(sent.ResponseBody);
+                sent.ResponseBody = [];
+            }
+        }
+        finally { _gate.Release(); }
+    }
+
+    public ObservedCallsSnapshot ObservedCallsForProfile(string profileId, string contextFingerprint)
+    {
+        var session = _session;
+        if (session is null || session.Stopped || !string.Equals(session.Scope.ProfileId, profileId, StringComparison.Ordinal)
+            || !string.Equals(session.Scope.ContextFingerprint, contextFingerprint, StringComparison.Ordinal)) return new();
+        return new ObservedCallsSnapshot { SessionActive = true, ShowValues = session.ShowValues, Calls = session.AllCalls(includeBodies: false) };
     }
 
     public async Task<LocalHttpsProxyStatus> StopAsync(LocalHttpsProxySessionRequest request)
@@ -529,6 +628,8 @@ public sealed class LocalHttpsProxyService(IOptions<LocalHttpsProxyOptions> opti
         session.Stopped = true;
         // The capture becomes an Endpoint Discovery run (persisted history; a capture with no API traffic is still a run). Safe metadata only.
         if (recorder is not null) await recorder.RecordAsync(session.Scope.ProfileId, session.Scope.TargetUrl, session.Id, session.CreatedAt, session.ObservedNetworkEndpoints).ConfigureAwait(false);
+        // Captured calls (and any real values) are memory only: they end with the session, never persisted.
+        session.StopCalls();
         companion?.Retire();
         if (session.Server is { } server) await server.DisposeAsync().ConfigureAwait(false);
         if (session.Edge is { } edge)
@@ -610,6 +711,83 @@ public sealed class LocalHttpsProxyService(IOptions<LocalHttpsProxyOptions> opti
         private readonly ObservedEndpointRegistry _endpoints = new();
         private readonly ObservedNetworkRegistry _networkEndpoints = new();
         private readonly ObservedCookieRegistry _cookies = new();
+        private readonly ObservedCallRegistry _calls = new();
+        private System.Threading.Channels.Channel<PendingCall>? _callQueue;
+        private volatile bool _showValues;
+
+        /// <summary>One capture waiting for the call inspector. The builder runs on a background worker, never on the relay path.</summary>
+        private sealed record PendingCall(ProxyExchange Exchange, ExchangeCapture Capture, bool ShowValues, bool BearerSent, string? SignedInAs, BearerTokenPermissions Permissions, DateTimeOffset At);
+
+        /// <summary>Role/scope names last seen per sign-in reference, so a resent call shows the permissions of the sign-in it used.</summary>
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, BearerTokenPermissions> _permissions = new(StringComparer.Ordinal);
+
+        public BearerTokenPermissions PermissionsOf(string? identity) =>
+            identity is not null && _permissions.TryGetValue(identity, out var p) ? p : BearerTokenPermissions.None;
+
+        public static ObservedCall Stamp(ObservedCall call, string? identity, BearerTokenPermissions permissions) => call with
+        {
+            SignedInAs = identity, SignedInRoles = permissions.Roles, SignedInScopes = permissions.Scopes, SignedInGroupCount = permissions.GroupCount,
+        };
+
+        /// <summary>Real values for captured calls. Off is the default; turning it off wipes every values view already kept.</summary>
+        public bool ShowValues
+        {
+            get => _showValues;
+            set { _showValues = value; if (!value) _calls.WipeValues(); }
+        }
+
+        public List<ObservedCall> CallsFor(ObservedCallQuery query) =>
+            _calls.For(ObservedCallRegistry.Key(query.Host, query.Port, query.Method, query.Path, query.OperationName), _showValues);
+
+        public List<ObservedCall> AllCalls(bool includeBodies) => _calls.All(_showValues, includeBodies);
+
+        public void AddCall(ObservedCall structure, ObservedCall? values) => _calls.Add(structure, values);
+
+        /// <summary>Stops inspecting and forgets every captured call (with the session).</summary>
+        public void StopCalls()
+        {
+            _callQueue?.Writer.TryComplete();
+            _calls.Clear();
+        }
+
+        private void QueueCall(ProxyExchange exchange)
+        {
+            if (exchange.Capture is not { } capture) return;
+            exchange.Capture = null;   // this session owns (and clears) the capture from here
+            if (Stopped || !Hosts.Contains(exchange.Host, exchange.Port)) { capture.Clear(); return; }
+            var queue = LazyInitializer.EnsureInitialized(ref _callQueue, () =>
+            {
+                var channel = System.Threading.Channels.Channel.CreateBounded<PendingCall>(new System.Threading.Channels.BoundedChannelOptions(64)
+                {
+                    SingleReader = true, FullMode = System.Threading.Channels.BoundedChannelFullMode.Wait,
+                });
+                _ = Task.Run(() => InspectCallsAsync(channel.Reader));
+                return channel;
+            });
+            // A full queue (a burst faster than inspection) drops the capture: the relay never waits for the inspector.
+            var signedInAs = exchange.BearerToken is { } token ? BearerTokenInspector.Inspect(token).Identity : null;
+            var permissions = exchange.BearerToken is { } bearer ? BearerTokenInspector.Permissions(bearer) : BearerTokenPermissions.None;
+            if (signedInAs is not null && _permissions.Count < 50) _permissions[signedInAs] = permissions;
+            if (!queue.Writer.TryWrite(new PendingCall(exchange, capture, _showValues, exchange.BearerToken is not null, signedInAs, permissions, clock()))) capture.Clear();
+        }
+
+        private async Task InspectCallsAsync(System.Threading.Channels.ChannelReader<PendingCall> reader)
+        {
+            await foreach (var call in reader.ReadAllAsync().ConfigureAwait(false))
+            {
+                try
+                {
+                    if (Stopped) continue;
+                    var id = Guid.NewGuid().ToString("N");
+                    var structure = Stamp(ObservedCallBuilder.Build(call.Exchange, call.Capture, showValues: false, call.BearerSent, call.At, id), call.SignedInAs, call.Permissions);
+                    // Values only when they were on at capture time AND are still on now (turning off in between wins).
+                    var values = call.ShowValues && _showValues ? Stamp(ObservedCallBuilder.Build(call.Exchange, call.Capture, showValues: true, call.BearerSent, call.At, id), call.SignedInAs, call.Permissions) : null;
+                    if (!Stopped) _calls.Add(structure, values);
+                }
+                catch (Exception ex) { logger?.LogWarning("Call inspection failed with {ExceptionType}.", ex.GetType().Name); }
+                finally { call.Capture.Clear(); }
+            }
+        }
 
         public string Id { get; } = Guid.NewGuid().ToString("N");
         public LocalHttpsProxyScopeRequest Scope { get; } = scope;
@@ -715,6 +893,9 @@ public sealed class LocalHttpsProxyService(IOptions<LocalHttpsProxyOptions> opti
             RecordNetworkEndpoint(exchange);
             if (exchange.Cookies.Count > 0 && Hosts.Contains(exchange.Host, exchange.Port))
                 foreach (var cookie in exchange.Cookies) _cookies.Record(cookie);
+            // The call inspector: hands the capture to a background worker (or drops it); never blocks and never throws into the relay.
+            try { QueueCall(exchange); }
+            catch (Exception ex) { exchange.Capture?.Clear(); logger?.LogWarning("Queueing a call for inspection failed with {ExceptionType}.", ex.GetType().Name); }
             if (exchange.BearerToken is not { } token) return;
             Interlocked.Increment(ref _bearerObserved);
             if (Stopped) return;
