@@ -525,7 +525,8 @@ public static class TestScenarioDiscoveryEngine
 
     /// <summary>The UI Test Automation flow a suggestion is already covered by, as an existing-test association (never an executed result).</summary>
     private static List<CandidateTestAssociation> CoveredBy(TestSuggestion s) =>
-        s.CoveredByFlowId is { Length: > 0 } flowId && s.Coverage is SuggestionCoverage.AlreadyCovered or SuggestionCoverage.PartiallyCovered
+        // The condition is parenthesised: without it, «PartiallyCovered ? [ … ]» parses as a nullable type and a list pattern (CI build 2026-12-04).
+        (s.CoveredByFlowId is { Length: > 0 } flowId && s.Coverage is SuggestionCoverage.AlreadyCovered or SuggestionCoverage.PartiallyCovered)
             ? [new CandidateTestAssociation(UiAutomationTestPrefix + flowId, string.IsNullOrWhiteSpace(s.CoverageNote) ? $"UI Test Automation flow {flowId}" : s.CoverageNote!, null,
                 s.Coverage == SuggestionCoverage.AlreadyCovered ? "UI Test Automation flow on the same page with the same controls" : "UI Test Automation flow covering part of this check (review it)",
                 Confirmed: s.Coverage == SuggestionCoverage.AlreadyCovered)]
