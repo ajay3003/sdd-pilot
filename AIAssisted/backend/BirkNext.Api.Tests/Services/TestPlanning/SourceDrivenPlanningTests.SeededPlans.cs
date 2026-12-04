@@ -41,7 +41,7 @@ public sealed partial class SourceDrivenPlanningTests
             "M03 and Admin stay protected");
         PermanentTestPlans.All.Single(d => d.Key == "m2lb-common-renovate").Cases.Select(c => c.Id).Should().Equal(
             "REN-01", "REN-02", "REN-03", "REN-04", "REN-05", "REN-06", "REN-07", "REN-08", "REN-09", "REN-10", "REN-11");
-        PermanentTestPlans.All.Single(d => d.Key == "m2lb-renovate-skolenaervaer").Cases.Select(c => c.Id).Should().Equal("R52-01", "R52-02", "R52-03", "R52-04", "R52-05", "R52-06");
+        PermanentTestPlans.All.Single(d => d.Key == "m2lb-renovate-skolenaervaer").Cases.Select(c => c.Id).Should().Equal("R52-01", "R52-02", "R52-03", "R52-07", "R52-04", "R52-05", "R52-06");
     }
 
     /// <summary>
@@ -56,15 +56,28 @@ public sealed partial class SourceDrivenPlanningTests
         // Test data and users are checked before starting, not a blocker: BlockedBy would mark every case «Blokkert av forutsetning».
         d.BlockedBy.Should().BeNull();
         string.Join(" ", d.Description).Should().Contain("Før du starter");
-        d.Cases.Select(c => c.Id).Should().Equal(Enumerable.Range(1, 15).Select(i => $"I14-{i:00}"));
+        d.Cases.Select(c => c.Id).Should().BeEquivalentTo(Enumerable.Range(1, 17).Select(i => $"I14-{i:00}"));
         d.Groups.SelectMany(g => g.Cases).Should().BeEquivalentTo(d.Cases.Select(c => c.Id), "every case is in exactly one group");
         foreach (var work in new[] { "US 52582", "US 52747", "Bug 52361", "Bug 52363", "Bug 52365" })
             d.Groups.Should().Contain(g => g.Name.Contains(work, StringComparison.Ordinal), work);
         d.Cases.Should().OnlyContain(c => c.Steps.Count >= 3 && c.Steps.All(s => s.Action.Length > 0 && s.Expected.Length > 0) && c.Purpose.Length > 0);
         string.Join(" ", d.Description).Should().Contain("Local HTTPS proxy").And.Contain("Ikke stopp proxyen");
         d.Cases.SelectMany(c => c.Steps).Should().Contain(s => s.Action.Contains("«Resend with changes»", StringComparison.Ordinal));
-        foreach (var ac in Enumerable.Range(1, 7))
-            d.Cases.Should().Contain(c => c.Purpose.Contains("US 52582") && (c.Purpose.Contains($"akseptansekriterium {ac}") || c.Purpose.Contains($"og {ac}")), $"AC {ac}");
+        // 2026-12-04: every acceptance scenario of the two specifications behind US 52582 and US 52747 is verified by a case («Kildegrunnlag»).
+        var covered = d.Cases.SelectMany(c => c.Sources).Where(s => s.Ac is not null).Select(s => $"{s.Specification}|{s.Story}|{s.Ac}").ToHashSet();
+        foreach (var (spec, story, count) in new[] { ("specs/003-birkid-partial-search/spec.md", "US1", 5), ("specs/003-birkid-partial-search/spec.md", "US2", 3),
+                     ("specs/003-birkid-partial-search/spec.md", "US3", 4), ("specs/004-search-barn-tiered-detail/spec.md", "US1", 5),
+                     ("specs/004-search-barn-tiered-detail/spec.md", "US2", 5), ("specs/004-search-barn-tiered-detail/spec.md", "US3", 3),
+                     ("specs/004-search-barn-tiered-detail/spec.md", "US4", 4) })
+            foreach (var ac in Enumerable.Range(1, count)) covered.Should().Contain($"{spec}|{story}|{ac}");
+        // The test users are named per case, and the M2LB steps come before the one evidence step in BirkNext.
+        d.Cases.Should().OnlyContain(c => c.Roles != null && c.Roles.Length > 0);
+        string.Join(" ", d.Description).Should().Contain("Bruker A").And.Contain("ViewGradertBarn").And.Contain("B025-0123");
+        foreach (var c in d.Cases.Where(c => c.Steps.Any(s => s.Action.StartsWith("Bevis i BirkNext", StringComparison.Ordinal))))
+            c.Steps.FindIndex(s => s.Action.StartsWith("Bevis i BirkNext", StringComparison.Ordinal)).Should().BeGreaterThan(0, c.Id);
+        d.Cases.Count(c => c.Steps.Any(s => s.Action.StartsWith("Bevis i BirkNext", StringComparison.Ordinal))).Should().BeGreaterThanOrEqualTo(15);
+        d.Cases.Where(c => c.Id != "I14-13").Should().OnlyContain(c => c.TestLevel == null, "the group says Integration; no single-page search is «Ende til ende»");
+        d.Groups.Should().OnlyContain(g => g.TestLevel == ScenarioTestLevel.Integration);
     }
 
     [Fact]

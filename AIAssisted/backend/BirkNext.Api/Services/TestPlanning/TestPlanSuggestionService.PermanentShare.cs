@@ -124,6 +124,7 @@ public sealed partial class TestPlanSuggestionService
             Dependencies = c.Edits.Dependencies is { Length: > 0 } own ? own : dependencies,
             SourceNote = note, KnownDeviation = deviation, Comments = comments, Clarification = clarification,
             Environment = c.EffectiveEnvironment is { Length: > 0 } env ? env : null,
+            Roles = c.Edits.Roles is { Length: > 0 } roles ? roles : null,
             TestLevel = c.Edits.TestLevel == group.TestLevel ? null : c.Edits.TestLevel,
             ScenarioType = c.Edits.ScenarioType == group.ScenarioType ? null : c.Edits.ScenarioType,
             Sources = defined?.Sources ?? SourcesOf(c),

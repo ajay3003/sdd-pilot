@@ -56,7 +56,18 @@ public sealed partial class SourceDrivenPlanningTests
             var rule = settings is null ? null : ScenarioClassification.RuleFor(spec.Path, null, settings);
             report.AppendLine($"{spec.Path} | scenarios {scen} → manual {mScen} | requirements {req} → manual {mReq} | rule {rule?.Kind.ToString() ?? "-"}");
         }
+        // The rules alone (what Testoversikt shows before a discovery) versus the rules plus a complete discovery; DIFF lines name the rows.
+        var rulesOnlyManual = 0;
+        foreach (var spec in overview.Specifications)
+            foreach (var sc in spec.Scenarios)
+            {
+                var byRow = settings is not null && ScenarioClassification.RuleFor(spec.Path, sc.RequirementOnly ? null : sc.StoryId, settings)?.Kind == ScenarioTestKind.Technical;
+                var byAll = technical.Contains(Key(spec.Path, sc.Identity));
+                if (!byRow && !sc.RequirementOnly) rulesOnlyManual++;
+                if (byRow != byAll) report.AppendLine($"DIFF {spec.Path} | {sc.Identity} | story {sc.StoryId ?? "-"} | requirementOnly {sc.RequirementOnly} | row {byRow} | discovery {byAll}");
+            }
         report.AppendLine($"TOTAL scenarios {allScenarios} → manual {manualScenarios}; requirements without scenario {allRequirements} → manual {manualRequirements}");
+        report.AppendLine($"RULES ONLY scenarios → manual {rulesOnlyManual}");
         await File.WriteAllTextAsync(Path.Combine(Path.GetTempPath(), "birknext-m2lb-classification.txt"), report.ToString());
         overview.Specifications.Should().NotBeEmpty();
     }

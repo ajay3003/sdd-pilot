@@ -87,6 +87,8 @@ public sealed record PermanentTestCase
     public List<PermanentSourceRef> Sources { get; init; } = [];
     /// <summary>2026-12-04: other comments on the case (the tester's own notes, kept when a plan is shared; optional).</summary>
     public string? Comments { get; init; }
+    /// <summary>2026-12-04: the test users the case needs, by the plan's own names («Bruker A – full tilgang …») — the case's «Roller» field (optional).</summary>
+    public string? Roles { get; init; }
 
     /// <summary>The template-value key that holds the stable case id («MT-01», «ADM-01»): how a case of the definition is recognised in the plan.</summary>
     public const string StableIdKey = "Fast test-ID";
@@ -105,7 +107,7 @@ public sealed record PermanentTestCase
         Comments = string.Join("\n\n", new[] { KnownDeviation is { Length: > 0 } deviation ? "Kjent avvik: " + deviation : null,
             SourceNote is { Length: > 0 } note ? "Kildeverifisering: " + note : null, Comments is { Length: > 0 } own ? own : null }.OfType<string>()) is { Length: > 0 } comments ? comments : null,
         TestLevel = TestLevel, ScenarioType = ScenarioType,
-        Dependencies = Dependencies,
+        Dependencies = Dependencies, Roles = Roles,
         TemplateValues = new() { [StableIdKey] = Id },
         Steps = [.. Steps.Select(s => s.Action)], StepExpected = [.. Steps.Select(s => (string?)s.Expected)],
         ExpectedResult = Steps.Count > 0 ? Steps[^1].Expected : null,

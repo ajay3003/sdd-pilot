@@ -10,8 +10,8 @@
     "HendelseService",
     "TjenesteService"
   ],
-  "knownModules": ["Prosjektnivå", "AutorisasjonService", "CdcReplay", "Frontend", "HendelseAdapter", "HendelseService", "MeldingsutvekslerReceiver", "PersonAdapter", "PersonService", "Proxy", "RevisjonService", "SkoleAdapter", "SkoleService", "TjenesteService"],
-  "description": "Analysed from M2LB.zip (import 2026-12-03, 48 specifications, 826 acceptance scenarios). Manual: the Frontend pages, child search and the school attendance pages, and the business modules' behaviour a caseworker sees (SkoleService, PersonService search and access, MeldingsutvekslerReceiver intake and receipts). Technical: adapters and data synchronisation, the ADR-029 English translations, platform renames, infrastructure (Proxy, Aspire, CdcReplay), service-to-service APIs and governance documents.",
+  "knownModules": ["Prosjektnivå", "AutorisasjonService", "CdcReplay", "Frontend", "HendelseAdapter", "HendelseService", "MeldingsutvekslerReceiver", "PersonAdapter", "PersonService", "Proxy", "RevisjonService", "SkoleAdapter", "SkoleService", "TjenesteService", "Uten modultilknytning"],
+  "description": "Analysed from M2LB.zip (import 2026-12-03, 48 specifications, 826 acceptance scenarios). Manual: the Frontend pages, child search and the school attendance pages, and the business modules' behaviour a caseworker sees (SkoleService, PersonService search and access, MeldingsutvekslerReceiver intake and receipts). Technical: adapters and data synchronisation, the ADR-029 English translations, platform renames, infrastructure (Proxy, Aspire, CdcReplay), service-to-service APIs and governance documents. Revised 2026-12-04: the analysis and operations documents (docs/analysis, docs/operations: DPIA, code reviews, PR notes, production plans; their SK-FR requirements repeat SkoleService's specification) and the Frontend developer-mode panel are technical.",
   "rules": [
     { "id": "m2lb-translate", "pattern": "*translat*", "kind": "Technical", "note": "Code, storage and documents translated to English (ADR-029); consumers must see no change" },
     { "id": "m2lb-translate-frontend-auditlog", "pattern": "Frontend/specs/007-translate-adr-029", "story": "US3", "kind": "Manual", "note": "The audit log filter works: an administrator filters the audit log" },
@@ -40,6 +40,9 @@
     { "id": "m2lb-tjeneste-linking", "pattern": "TjenesteService/specs/001-tjenestemodul-m01", "story": "US5", "kind": "Technical", "note": "Asynchronous linking of child and service (events)" },
     { "id": "m2lb-mu-never-lose", "pattern": "MeldingsutvekslerReceiver/specs/001-meldingsutveksler-receiver", "story": "US3", "kind": "Technical", "note": "Retries, dead letters and outages (resilience)" },
     { "id": "m2lb-mu-new-type", "pattern": "MeldingsutvekslerReceiver/specs/001-meldingsutveksler-receiver", "story": "US5", "kind": "Technical", "note": "Adding a message type (developer extension point)" },
-    { "id": "m2lb-skole-master-data", "pattern": "SkoleService/specs/001-skoleservice", "story": "US7", "kind": "Technical", "note": "Education master data ingested from SkoleAdapter" }
+    { "id": "m2lb-skole-master-data", "pattern": "SkoleService/specs/001-skoleservice", "story": "US7", "kind": "Technical", "note": "Education master data ingested from SkoleAdapter" },
+    { "id": "m2lb-docs-analysis", "pattern": "docs/analysis/*", "kind": "Technical", "note": "Analysis documents (DPIA, code reviews, reference): their SK-FR requirements repeat SkoleService's specification, which is tested manually" },
+    { "id": "m2lb-docs-operations", "pattern": "docs/operations/*", "kind": "Technical", "note": "Operations documents (PR notes, production and implementation plans, platform ordering)" },
+    { "id": "m2lb-frontend-devmode", "pattern": "Frontend/specs/004-settings-devmode", "kind": "Technical", "note": "Developer-mode settings panel for designers and developers; not a caseworker function" }
   ]
 }

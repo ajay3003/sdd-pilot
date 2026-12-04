@@ -57,13 +57,13 @@ public sealed partial class ScenarioClassificationJourney(IsolatedBrowserHost ho
         var key = Uri.UnescapeDataString(KeyRe().Match(request.Url).Groups[1].Value);
         var off = await ReadFiguresAsync(s.Page);
 
-        // 1. Rules off (the isolated host's start).
-        off.TileState.Should().Be("off");
+        // 1. Rules off (the isolated host's start). Since 2026-12-04 the «Klassifiseringsregler» tile is shown only when the rules need attention.
+        (off.TileState ?? "off").Should().Be("off");
         var settings = await TestOverviewCaseSeeding.GetAsync<ScenarioClassificationSettings>(host, s.Page, $"api/test-plan-suggestions/classification?projectKey={Uri.EscapeDataString(key)}");
         settings.Should().NotBeNull();
         settings!.Enabled.Should().BeFalse();
         settings.Seed.Should().Be("m2lb", "the M2LB default rules are recognised for the import");
-        settings.Rules.Should().HaveCount(28);
+        settings.Rules.Should().HaveCount(31);
 
         // 2. Switched on.
         await TestOverviewCaseSeeding.SendAsync<ScenarioClassificationSettings>(host, s.Page, "PUT", "api/test-plan-suggestions/classification",
@@ -75,11 +75,20 @@ public sealed partial class ScenarioClassificationJourney(IsolatedBrowserHost ho
         status.DeletedModules.Should().BeEmpty();
         status.TechnicalByRules.Should().BeGreaterThanOrEqualTo(us7);
 
-        // 3. Rules on.
+        // 3. Rules on. Nothing needs attention (no new, deleted or unmatched), so the tile is not shown; when it is, it shows the server's count.
         var on = await ReadFiguresAsync(s.Page);
-        on.TileState.Should().Be("on");
-        on.TileTechnical.Should().Be(status.TechnicalByRules, "the tile shows the server's count");
-        (off.Acceptance - on.Acceptance).Should().BeGreaterThanOrEqualTo(us7, "Testoversikt leaves the rules' technical scenarios out of its figures");
+        if (on.TileState is not null) on.TileTechnical.Should().Be(status.TechnicalByRules, "the tile shows the server's count");
+        // 2026-12-04: Testoversikt applies the rules to its own rows, so whole technical documents leave its figures — their acceptance scenarios AND
+        // their requirements without a scenario — whatever the discovery covered. Independent counts from the archive's own documents:
+        var technicalScenarios = us7 + TechnicalDocuments.Sum(d => AcceptanceScenariosOf(bytes, d, null));
+        var technicalRequirements = TechnicalDocuments.Sum(d => RequirementIdsOf(bytes, d));
+        technicalScenarios.Should().BeGreaterThan(us7, "the premise: the technical documents hold acceptance scenarios");
+        technicalRequirements.Should().BePositive("the premise: and requirements");
+        (off.Acceptance - on.Acceptance).Should().BeGreaterThanOrEqualTo(technicalScenarios, "Testoversikt leaves the rules' technical scenarios out of its figures");
+        (off.Requirements - on.Requirements).Should().BeGreaterThan(0, "and the technical documents' requirements without a scenario");
+        await WriteFiguresAsync(s.Page, key, off, on);
+        on.Acceptance.Should().Be(ExpectedManualAcceptance, "M2LB.zip with the default rules: the acceptance scenarios left for manual testing");
+        on.Requirements.Should().Be(ExpectedManualRequirements, "and the requirements without a scenario");
         (off.Manual - on.Manual).Should().BeGreaterThanOrEqualTo(us7, "Finn og forstå's «Manuell» follows the rules");
         (on.Technical - off.Technical).Should().Be(off.Manual - on.Manual, "what leaves «Manuell» arrives in «Teknisk»");
         on.All.Should().Be(off.All, "nothing is deleted");
@@ -91,7 +100,19 @@ public sealed partial class ScenarioClassificationJourney(IsolatedBrowserHost ho
         again.Should().Be(off);
     }
 
-    private sealed record Figures(string? TileState, int? TileTechnical, int Acceptance, int Manual, int Technical, int All);
+    private sealed record Figures(string? TileState, int? TileTechnical, int Acceptance, int Requirements, int Manual, int Technical, int All);
+
+    /// <summary>Whole documents the M2LB default rules make technical (one per kind of rule: a module pattern, a document, the analysis folder).</summary>
+    private static readonly string[] TechnicalDocuments =
+        ["CdcReplay/specs/001-translate-adr-029/spec.md", "Proxy/specs/001-proxy-initial-setup/spec.md", "Proxy/specs/002-adr026-health-checks/spec.md",
+         "Frontend/specs/004-settings-devmode/spec.md", "TjenesteService/specs/006-remove-ingest-duplicate/spec.md"];
+
+    /// <summary>
+    /// Testoversikt's manual figures for M2LB.zip with the default rules on (measured 2026-12-04 in this journey). The rules alone: this journey
+    /// runs no discovery. A complete discovery classifies 7 more acceptance scenarios as technical (by their content, and requirements traced to a
+    /// technical story), which gives the backend's figure of 339 (SourceDrivenPlanningTests.M2lbClassificationFigures, the «DIFF» lines).
+    /// </summary>
+    private const int ExpectedManualAcceptance = 346, ExpectedManualRequirements = 428;
 
     /// <summary>Testoversikt's tile and acceptance scenarios, then Finn og forstå's Manuell/Teknisk/Alle — as the pages show them.</summary>
     private async Task<Figures> ReadFiguresAsync(IPage page)
@@ -99,10 +120,12 @@ public sealed partial class ScenarioClassificationJourney(IsolatedBrowserHost ho
         await page.GotoAsync($"{host.WebUrl}/manual-testing", new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 120000 });
         await page.GetByTestId("mto-kpis").WaitForAsync(new() { Timeout = 300000 });
         var tile = page.Locator("[data-testid=mto-kpi][data-widget='metric.classificationRules']");
-        await tile.WaitForAsync(new() { Timeout = 120000 });
-        var state = await tile.GetAttributeAsync("data-state");
-        int? technical = await tile.GetByTestId("mto-rules-technical").CountAsync() > 0 ? Number(await tile.GetByTestId("mto-rules-technical").InnerTextAsync()) : null;
+        await page.Locator("[data-testid=mto-basis-part][data-key=acceptance]").WaitForAsync(new() { Timeout = 120000 });
+        var shown = await tile.CountAsync() > 0;
+        var state = shown ? await tile.GetAttributeAsync("data-state") : null;
+        int? technical = shown && await tile.GetByTestId("mto-rules-technical").CountAsync() > 0 ? Number(await tile.GetByTestId("mto-rules-technical").InnerTextAsync()) : null;
         var acceptance = int.Parse((await page.Locator("[data-testid=mto-basis-part][data-key=acceptance]").GetAttributeAsync("data-value"))!);
+        var requirements = int.Parse((await page.Locator("[data-testid=mto-basis-part][data-key=requirements]").GetAttributeAsync("data-value"))!);
 
         await page.GotoAsync($"{host.WebUrl}/manual-testing/discover", new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 120000 });
         await page.GetByTestId("mtd").WaitForAsync(new() { Timeout = 300000 });
@@ -110,13 +133,30 @@ public sealed partial class ScenarioClassificationJourney(IsolatedBrowserHost ho
         await page.GetByTestId("mtd-kind-view").WaitForAsync(new() { Timeout = 120000 });
         await page.WaitForTimeoutAsync(3000); // the complete figures arrive from the server after the page's own
         async Task<int> View(string view) => Number(await page.Locator($"[data-testid=mtd-kind-view-option][data-view={view}] .mtw-seg-n").InnerTextAsync());
-        return new(state, technical, acceptance, await View("Manual"), await View("Technical"), await View("All"));
+        return new(state, technical, acceptance, requirements, await View("Manual"), await View("Technical"), await View("All"));
+    }
+
+    /// <summary>The server's Testoversikt rows per document with the rules on (manual = no «Teknisk» decision), written to the evidence folder
+    /// (classification-figures.txt) so a figure that differs can be traced to its document.</summary>
+    private async Task WriteFiguresAsync(IPage page, string key, Figures off, Figures on)
+    {
+        var overview = await TestOverviewCaseSeeding.GetAsync<ManualTestingOverview>(host, page, $"api/test-plan-suggestions/project/overview?projectKey={Uri.EscapeDataString(key)}");
+        if (overview is null) return;
+        static string K(string? path, string identity) => $"{(path ?? "").Replace('\\', '/').Trim('/').ToLowerInvariant()}|{identity}";
+        var technical = overview.MethodDecisions.Where(d => d.Kind == ScenarioTestKind.Technical && d.SourceIdentity is not null)
+            .Select(d => K(d.SpecificationPath, d.SourceIdentity!)).ToHashSet(StringComparer.Ordinal);
+        var text = new System.Text.StringBuilder($"page off {off}{Environment.NewLine}page on {on}{Environment.NewLine}");
+        foreach (var spec in overview.Specifications.OrderBy(x => x.Path, StringComparer.OrdinalIgnoreCase))
+            text.AppendLine($"{spec.Path} | scenarios {spec.Scenarios.Count(x => !x.RequirementOnly)} → manual {spec.Scenarios.Count(x => !x.RequirementOnly && !technical.Contains(K(spec.Path, x.Identity)))}"
+                + $" | requirements {spec.Scenarios.Count(x => x.RequirementOnly)} → manual {spec.Scenarios.Count(x => x.RequirementOnly && !technical.Contains(K(spec.Path, x.Identity)))}");
+        Directory.CreateDirectory(host.EvidenceDirectory);
+        await File.WriteAllTextAsync(Path.Combine(host.EvidenceDirectory, "classification-figures.txt"), text.ToString());
     }
 
     private static int Number(string text) => int.Parse(Regex.Replace(text, @"[^\d]", ""));
 
-    /// <summary>An independent count: the acceptance scenarios («n. **Given**») under one user story of one specification in the archive.</summary>
-    private static int AcceptanceScenariosOf(byte[] archive, string specification, string story)
+    /// <summary>An independent count: the acceptance scenarios («n. **Given**») under one user story (null = every story) of one specification in the archive.</summary>
+    private static int AcceptanceScenariosOf(byte[] archive, string specification, string? story)
     {
         using var zip = new ZipArchive(new MemoryStream(archive), ZipArchiveMode.Read);
         var entry = zip.Entries.Single(e => e.FullName.Replace('\\', '/').EndsWith(specification, StringComparison.Ordinal));
@@ -125,12 +165,24 @@ public sealed partial class ScenarioClassificationJourney(IsolatedBrowserHost ho
         var inStory = false;
         foreach (var line in reader.ReadToEnd().Split('\n'))
         {
-            if (StoryHeadingRe().Match(line) is { Success: true } heading) { inStory = heading.Groups[1].Value == story; continue; }
+            if (StoryHeadingRe().Match(line) is { Success: true } heading) { inStory = story is null || heading.Groups[1].Value == story; continue; }
             if (inStory && line.StartsWith("## ", StringComparison.Ordinal)) inStory = false;
             if (inStory && ScenarioRe().IsMatch(line)) count++;
         }
         return count;
     }
+
+    /// <summary>An independent count: the distinct requirement ids («FR-001») one specification in the archive names.</summary>
+    private static int RequirementIdsOf(byte[] archive, string specification)
+    {
+        using var zip = new ZipArchive(new MemoryStream(archive), ZipArchiveMode.Read);
+        var entry = zip.Entries.Single(e => e.FullName.Replace('\\', '/').EndsWith(specification, StringComparison.Ordinal));
+        using var reader = new StreamReader(entry.Open());
+        return RequirementRe().Matches(reader.ReadToEnd()).Select(m => m.Value).Distinct(StringComparer.Ordinal).Count();
+    }
+
+    [GeneratedRegex(@"\bFR-\d+[a-z]?\b")]
+    private static partial Regex RequirementRe();
 
     [GeneratedRegex(@"projectKey=([^&]+)")]
     private static partial Regex KeyRe();

@@ -154,7 +154,7 @@ public sealed class ScenarioClassificationTests : IDisposable
 
     // ── Seeds (from the real archives) ────────────────────────────────────────────────────────────────────
 
-    /// <summary>The 48 specification documents of M2LB.zip (import 2026-12-03) and what the M2LB seed makes of each whole document (story rules aside).</summary>
+    /// <summary>The 48 specification documents of M2LB.zip (import 2026-12-03), plus the analysis and operations documents with requirements, and what the M2LB seed makes of each whole document (story rules aside).</summary>
     public static readonly TheoryData<string, ScenarioTestKind?> M2lbDocuments = new()
     {
         { "AutorisasjonService/specs/001-translate-source-english/spec.md", ScenarioTestKind.Technical },
@@ -164,7 +164,7 @@ public sealed class ScenarioClassificationTests : IDisposable
         { "Frontend/specs/001-initial-dashboard/spec.md", null },
         { "Frontend/specs/002-child-search-profile/spec.md", null },
         { "Frontend/specs/003-designer-polish/spec.md", null },
-        { "Frontend/specs/004-settings-devmode/spec.md", null },
+        { "Frontend/specs/004-settings-devmode/spec.md", ScenarioTestKind.Technical },
         { "Frontend/specs/005-access-admin-panel/spec.md", null },
         { "Frontend/specs/006-admin-module-alignment/spec.md", null },
         { "Frontend/specs/007-translate-adr-029/spec.md", ScenarioTestKind.Technical },
@@ -205,6 +205,11 @@ public sealed class ScenarioClassificationTests : IDisposable
         { "TjenesteService/specs/004-child-placements-period/spec.md", ScenarioTestKind.Technical },
         { "TjenesteService/specs/005-translate-source-english/spec.md", ScenarioTestKind.Technical },
         { "TjenesteService/specs/006-remove-ingest-duplicate/spec.md", ScenarioTestKind.Technical },
+        // 2026-12-04: the analysis and operations documents BirkNext also reads requirements from (SK-FR repeats of SkoleService's specification).
+        { "docs/analysis/skolenaervaer.md", ScenarioTestKind.Technical },
+        { "docs/analysis/skolenaervaer-code-review-dpia.md", ScenarioTestKind.Technical },
+        { "docs/analysis/skolenaervaer-reference.md", ScenarioTestKind.Technical },
+        { "docs/operations/skolenaervaer-pr.md", ScenarioTestKind.Technical },
     };
 
     private static ClassificationSeedDefinition Seed(string key) => ClassificationSeeds.All.Single(s => s.Key == key);
@@ -336,7 +341,7 @@ public sealed class ScenarioClassificationTests : IDisposable
         var reset = store.Save("m2lb", new(), resetToSeed: true, seed, "lead", DateTimeOffset.UtcNow);
         reset.Enabled.Should().BeTrue();
         reset.Rules.Select(r => r.Id).Should().BeEquivalentTo(seed.Rules.Select(r => r.Id));
-        reset.History.Select(h => h.Summary).Should().Equal("regler slått av · 28 regler fjernet", "Tilbake til standardreglene");
+        reset.History.Select(h => h.Summary).Should().Equal("regler slått av · 31 regler fjernet", "Tilbake til standardreglene");
     }
 
     [Fact]
