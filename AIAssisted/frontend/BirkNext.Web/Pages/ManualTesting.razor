@@ -162,7 +162,7 @@
                     @if (On("metric.testPlans"))
                     {
                         <a class="mto-kpi" href="@M.PlansRoute" data-testid="mto-kpi" data-widget="metric.testPlans"><span class="mto-kpi-k">Testplaner</span><span class="mto-kpi-v">@fig.Plans</span>
-                            @if (explain) { <span class="mto-kpi-e">Med testtilfeller i utvalget</span> }</a>
+                            @if (explain) { <span class="mto-kpi-e" data-explain="true">Med testtilfeller i utvalget</span> }</a>
                     }
                     @* 2026-11-26: optional user story status and scenario type figures (unique stories / unique acceptance scenarios; «—» when unavailable). *@
                     @Kpi("metric.usInProgress", "US under utvikling", O.StoriesInProgress(slice), "Noen, men ikke alle, oppgaver i tasks.md er fullført", explain)
@@ -178,18 +178,18 @@
                         @if (On("metric.sharedPlans"))
                         {
                             <a class="mto-kpi" href="@M.PlansRoute" data-testid="mto-kpi" data-widget="metric.sharedPlans"><span class="mto-kpi-k">Delte testplaner</span><span class="mto-kpi-v">@(sharedCopies.Count + sharedMine)</span>
-                                @if (explain) { <span class="mto-kpi-e">@sharedCopies.Count delt med deg · @sharedMine delt av deg</span> }</a>
+                                @if (explain) { <span class="mto-kpi-e" data-explain="true">@sharedCopies.Count delt med deg · @sharedMine delt av deg</span> }</a>
                         }
                         @if (On("metric.sharedUpdates") && sharedCopies.Count > 0)
                         {
-                            <a class="mto-kpi" href="admin/system-settings?section=manual-testing" data-testid="mto-kpi" data-widget="metric.sharedUpdates"><span class="mto-kpi-k">Ny versjon av delte testplaner</span><span class="mto-kpi-v">@sharedCopies.Count(x => x.NewerSharedRevision is not null)</span>
-                                @if (explain) { <span class="mto-kpi-e">Hentes i Systeminnstillinger → Manual Testing</span> }</a>
+                            <a class="mto-kpi" href="manual-testing/plans?create=import" data-testid="mto-kpi" data-widget="metric.sharedUpdates"><span class="mto-kpi-k">Ny versjon av delte testplaner</span><span class="mto-kpi-v">@sharedCopies.Count(x => x.NewerSharedRevision is not null)</span>
+                                @if (explain) { <span class="mto-kpi-e" data-explain="true">Hentes under Testplaner → Importer testplan</span> }</a>
                         }
                         @if (On("metric.sharedMissing") && sharedCopies.Count > 0)
                         {
                             var missing = sharedCopies.Where(x => x.SharedMissing is not null).ToList();
                             <a class="mto-kpi" href="@M.PlansRoute" data-testid="mto-kpi" data-widget="metric.sharedMissing"><span class="mto-kpi-k">Delte scenarioer som mangler her</span><span class="mto-kpi-v">@(missing.Count == 0 ? "—" : missing.Sum(x => x.SharedMissing!.Value).ToString())</span>
-                                @if (explain) { <span class="mto-kpi-e">Finnes i eierens kildeversjon, men ikke i prosjektet ditt</span> }</a>
+                                @if (explain) { <span class="mto-kpi-e" data-explain="true">Finnes i eierens kildeversjon, men ikke i prosjektet ditt</span> }</a>
                         }
                     }
                 </section>
@@ -948,7 +948,7 @@
                 <span class="msb-tag mto-tile-badge" data-testid="mto-tile-metric">@metric</span>
                 @if (explain)
                 {
-                    <span class="mto-kpi-e" data-testid="mto-tile-explain">@TileExplain(t, slice, count, declared)</span>
+                    <span class="mto-kpi-e" data-explain="true" data-testid="mto-tile-explain">@TileExplain(t, slice, count, declared)</span>
                 }
             </button>
         </div>
@@ -1208,7 +1208,7 @@
                         {
                             @Meter(eligibleCovered, eligible, "scenarioer har testtilfelle")
                         }
-                        @if (explain) { <span class="mto-kpi-e" data-testid="mto-basis-explain">Krav uten scenario er med i sporbarheten, men er ikke kjørbare scenarioer og har ingen prioritet.</span> }
+                        @if (explain) { <span class="mto-kpi-e" data-explain="true" data-testid="mto-basis-explain">Krav uten scenario er med i sporbarheten, men er ikke kjørbare scenarioer og har ingen prioritet.</span> }
                     }
                 </div>
                 break;
@@ -1234,7 +1234,7 @@
                     var executed = slice.Cases.Count(c => c.Execution is ScenarioExecutionStatus.Passed or ScenarioExecutionStatus.Failed or ScenarioExecutionStatus.Blocked);
                     <a class="mto-kpi is-core" href="@M.PlanRoute" data-testid="mto-kpi" data-widget="metric.testCases"><span class="mto-kpi-k"><span class="mto-kpi-icon is-cases" aria-hidden="true"></span>Testtilfeller</span><span class="mto-kpi-v">@fig.Cases.ToString("N0", Nb)</span>
                         <span class="mto-kpi-e" data-testid="mto-cases-parts"><span data-testid="mto-cases-ready" data-value="@fig.Ready">@fig.Ready.ToString("N0", Nb) klare til kjøring</span><span aria-hidden="true"> · </span><span data-testid="mto-cases-clarify" data-value="@fig.NeedsClarification">@fig.NeedsClarification.ToString("N0", Nb) venter på svar</span><span aria-hidden="true"> · </span><span data-testid="mto-cases-executed" data-value="@executed">@executed.ToString("N0", Nb) kjørt</span></span>
-                        @if (explain) { <span class="mto-kpi-e">Forberedte testtilfeller i aktive testplaner. «Kjørt» er siste registrerte resultat.</span> }</a>
+                        @if (explain) { <span class="mto-kpi-e" data-explain="true">Forberedte testtilfeller i aktive testplaner. «Kjørt» er siste registrerte resultat.</span> }</a>
                 }
                 break;
             case "metric.e2e":
@@ -1243,12 +1243,12 @@
             case "metric.approved":
                 <div class="mto-kpi is-core" data-testid="mto-kpi" data-widget="metric.approved"><span class="mto-kpi-k"><span class="mto-kpi-icon is-approved" aria-hidden="true"></span>Godkjente</span><span class="mto-kpi-v">@fig.Approved.ToString("N0", Nb)</span>
                     @if (fig.Cases > 0) { @Meter(fig.Approved, fig.Cases, "godkjent") }
-                    @if (explain) { <span class="mto-kpi-e">@fig.Approved av @fig.Cases testtilfeller</span> }</div>
+                    @if (explain) { <span class="mto-kpi-e" data-explain="true">@fig.Approved av @fig.Cases testtilfeller</span> }</div>
                 break;
             case "metric.ready":
                 <div class="mto-kpi is-core" data-testid="mto-kpi" data-widget="metric.ready"><span class="mto-kpi-k"><span class="mto-kpi-icon is-ready" aria-hidden="true"></span>Klar til testing</span><span class="mto-kpi-v">@fig.Ready.ToString("N0", Nb)</span>
                     @if (fig.Cases > 0) { @Meter(fig.Ready, fig.Cases, "klare til kjøring") }
-                    @if (explain) { <span class="mto-kpi-e">@fig.Ready av @fig.Cases · godkjent er ikke det samme som klar</span> }</div>
+                    @if (explain) { <span class="mto-kpi-e" data-explain="true">@fig.Ready av @fig.Cases · godkjent er ikke det samme som klar</span> }</div>
                 break;
             default:
                 if (View.EffectiveTiles.FirstOrDefault(t => t.Id == id) is { } tile) { @Tile(tile, slice, explain) }
@@ -1453,13 +1453,14 @@
         <div class="mto-kpi is-core mto-kpi-e2e" data-testid="mto-kpi" data-widget="metric.e2e">
             <span class="mto-kpi-k"><span class="mto-kpi-icon is-scenarios" aria-hidden="true"></span>Manuell ende-til-ende-testing (E2E)</span>
             @* 2026-12-02: what E2E means here, and that the figures follow the selected scope (the plan button below is for the whole project). *@
-            <span class="mto-kpi-e mto-e2e-what" data-testid="mto-e2e-what">Tester en sammenhengende forretningsprosess fra start til forventet resultat.</span>
+            @* Audit 2026-12-04: an explanation, so «Vis forklaring til nøkkeltall» decides it. *@
+            @if (On("display.explanations")) { <span class="mto-kpi-e mto-e2e-what" data-explain="true" data-testid="mto-e2e-what">Tester en sammenhengende forretningsprosess fra start til forventet resultat.</span> }
             <span class="mto-kpi-e mto-e2e-scope" data-testid="mto-e2e-scope">Valgt utvalg: @O.ScopeName(CurrentScope)</span>
             @if (CurrentScope.Level != O.Level.Project)
             {
                 @* 2026-12-03: a flow is in a module or specification scope when one of its own source files is there (it may run through other
                    modules too); it is never owned by the selected module, and is counted once. *@
-                <span class="mto-kpi-e mto-e2e-scope-rule" data-testid="mto-e2e-scope-rule">Flyter med kilde i utvalget. En flyt kan også gå gjennom andre moduler og telles én gang.</span>
+                @if (On("display.explanations")) { <span class="mto-kpi-e mto-e2e-scope-rule" data-explain="true" data-testid="mto-e2e-scope-rule">Flyter med kilde i utvalget. En flyt kan også gå gjennom andre moduler og telles én gang.</span> }
             }
             @if (e2e is null)
             {
@@ -1564,7 +1565,7 @@
     {
         if (!On(id)) return;
         <div class="mto-kpi" data-testid="mto-kpi" data-widget="@id"><span class="mto-kpi-k">@title</span><span class="mto-kpi-v">@(value?.ToString() ?? "—")</span>
-            @if (explain) { <span class="mto-kpi-e">@(value is null ? "Ikke tilgjengelig for denne importen" : explanation)</span> }</div>
+            @if (explain) { <span class="mto-kpi-e" data-explain="true">@(value is null ? "Ikke tilgjengelig for denne importen" : explanation)</span> }</div>
     };
 
     private async Task OpenScenariosAsync(OverviewSpecification spec, IReadOnlyCollection<string> identities, string label)

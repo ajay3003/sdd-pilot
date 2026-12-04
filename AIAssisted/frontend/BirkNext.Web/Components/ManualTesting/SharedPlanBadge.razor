@@ -22,16 +22,16 @@
     public const string MineExplanation =
         "Du deler denne testplanen. "
         + "Hva skjer: den ble skrevet til delingsmappen (Systeminnstillinger → Manual Testing) da du valgte «Del testplan», og skrives på nytt hver gang du lagrer. "
-        + "Andre testere kan importere den der som en kopi de ikke kan endre, og hente nyere versjoner når du har lagret. "
+        + "Andre testere kan importere den (Testplaner → Importer testplan) som en kopi de ikke kan endre, og hente nyere versjoner når du har lagret. "
         + "Du kan fortsatt endre planen som vanlig. Resultatene du og andre registrerer, deles ikke. "
         + "Stopp: «Slutt å dele testplanen» i menyen fjerner filen fra mappen; kopier andre allerede har importert, beholdes.";
 
     /// <summary>A read-only copy of <paramref name="owner"/>'s plan.</summary>
     public static string CopyExplanation(string owner, int? revision = null) =>
         $"Delt testplan fra {owner}{(revision is { } r ? $" (versjon {r})" : "")}. "
-        + $"Hvordan den kom hit: importert fra delingsmappen (Systeminnstillinger → Manual Testing). "
+        + $"Hvordan den kom hit: importert fra delingsmappen under Testplaner → Importer testplan. "
         + "Kan ikke endres her: tekst, steg, grupper og godkjenning kommer fra eieren. "
         + "Du kan: gjennomføre testene (resultatene er dine), arkivere planen, eller lage en kopi som du kan endre. "
-        + $"Oppdatering: når {owner} lagrer en nyere versjon, vises den i Systeminnstillinger → Manual Testing, og du henter den der. Dine resultater beholdes. "
+        + $"Oppdatering: når {owner} lagrer en nyere versjon, vises den under Testplaner → Importer testplan, og du henter den der. Dine resultater beholdes. "
         + "Scenarioer som kildeversjonen i prosjektet ditt mangler, vises som «Finnes ikke i prosjektet ditt».";
 }

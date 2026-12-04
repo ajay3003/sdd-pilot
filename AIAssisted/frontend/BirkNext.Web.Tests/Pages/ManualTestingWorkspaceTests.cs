@@ -248,6 +248,50 @@ public sealed partial class ManualTestingWorkspaceTests : BunitContext
         cut.Find($"[data-testid=mto-plan-card][data-plan='{copy.Id}'] [data-testid=mto-plan-shared]").TextContent.Should().Contain("Delt av Kari");
     }
 
+    /// <summary>
+    /// Audit 2026-12-04 (System Settings → Manual Testing): every Testoversikt setting is real. With every part on, each part's marker
+    /// (data-widget) is on the page; switching that ONE setting off removes it. «Skjul tomme grafer» and «Vis forklaring» are checked by what they
+    /// change. A part that cannot be shown at all with this data fails the test, so no setting can silently do nothing.
+    /// </summary>
+    [Fact]
+    public void Every_Testoversikt_setting_switches_its_own_part_on_and_off()
+    {
+        Setup([Summary()], Discovery(3));
+        var copy = new OverviewPlan(Guid.NewGuid(), "Kopi fra Kari", 1, 0, 1, 0, ["SkoleService"], DateTimeOffset.UtcNow) { SharedBy = "Kari", SharedRevision = 1, NewerSharedRevision = 2, SharedMissing = 1 };
+        var overview = Overview() with
+        {
+            Plans = [.. Overview().Plans, copy],
+            RecentRevisions = [new OverviewRevision(copy.Id, copy.Name, 2, "Lagret", "anna", DateTimeOffset.UtcNow)],
+        };
+        _plans.Setup(x => x.OverviewAsync("library", It.IsAny<CancellationToken>())).ReturnsAsync((overview, (string?)null));
+        ManualTestingDashboardSettings With(Func<string, bool> on) => new() { Visible = ManualTestingDashboard.Widgets.ToDictionary(w => w.Id, w => on(w.Id), StringComparer.Ordinal) };
+        HashSet<string> Rendered(ManualTestingDashboardSettings s, out IRenderedComponent<ManualTesting> cut)
+        {
+            _plans.Setup(x => x.DashboardSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync((s, (string?)null));
+            var page = Open<ManualTesting>("manual-testing");
+            page.WaitForAssertion(() => page.Find("[data-testid=mto-kpis]"));
+            cut = page;
+            return [.. page.FindAll("[data-widget]").Where(e => e.GetAttribute("data-testid") is "mto-kpi" or "mto-widget").Select(e => e.GetAttribute("data-widget")!)];
+        }
+
+        // Every part on, empty charts shown too.
+        var allOn = With(id => id != "display.hideEmpty");
+        var shown = Rendered(allOn, out var full);
+        var parts = ManualTestingDashboard.Widgets.Select(w => w.Id).Where(id => id is not ("display.explanations" or "display.hideEmpty")).ToList();
+        parts.Where(id => !shown.Contains(id)).Should().BeEmpty("every setting has a part on Testoversikt that shows when it is on");
+        full.FindAll("[data-explain]").Should().NotBeEmpty("«Vis forklaring til nøkkeltall» on: explanations under the key figures");
+
+        // Each setting off removes its own part, and only that setting decides it.
+        foreach (var id in parts)
+            Rendered(With(w => w != id && w != "display.hideEmpty"), out _).Should().NotContain(id, $"switching «{id}» off hides it");
+
+        // «Vis forklaring» off: no explanations; «Skjul tomme grafer» on: fewer (or equal) chart cards than with it off.
+        Rendered(With(w => w is not ("display.explanations" or "display.hideEmpty")), out var noExplain);
+        noExplain.FindAll("[data-explain]").Should().BeEmpty("«Vis forklaring til nøkkeltall» off: no explanation anywhere, also on the E2E card");
+        var hidingEmpty = Rendered(With(_ => true), out _);
+        hidingEmpty.Count(id => id.StartsWith("chart.")).Should().BeLessThanOrEqualTo(shown.Count(id => id.StartsWith("chart.")), "«Skjul tomme grafer» never adds a chart");
+    }
+
     [Fact]
     public void Testoversikt_groups_the_plans_into_protected_shared_generated_and_other_sections()
     {

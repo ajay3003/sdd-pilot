@@ -23,6 +23,47 @@ public sealed class ManualTestingDashboardSettingsCardTests : BunitContext
     }
 
     [Fact]
+    public void Redesign_2026_12_04_groups_count_their_parts_all_on_and_off_count_unsaved_changes_and_discard()
+    {
+        SaveManualTestingDashboardSettingsRequest? sent = null;
+        _api.Setup(x => x.SaveDashboardSettingsAsync(It.IsAny<SaveManualTestingDashboardSettingsRequest>(), It.IsAny<CancellationToken>()))
+            .Callback((SaveManualTestingDashboardSettingsRequest r, CancellationToken _) => sent = r)
+            .ReturnsAsync((new ManualTestingDashboardSettings(), (string?)null));
+        var cut = Render();
+        var display = ManualTestingDashboard.Widgets.Where(w => w.Group == ManualTestingDashboard.Metrics).ToList(); // some on, some off by default
+        string Count() => cut.Find("[data-testid=mtds-group][data-group='Nøkkeltall'] [data-testid=mtds-group-count]").TextContent;
+        Count().Should().Be($"{display.Count(w => w.DefaultOn)} of {display.Count} on");
+
+        cut.Find("[data-testid=mtds-group][data-group='Nøkkeltall'] [data-testid=mtds-group-all-off]").Click();
+        Count().Should().Be($"0 of {display.Count} on");
+        cut.Find("[data-testid=mtds-unsaved]").TextContent.Should().Be($"{display.Count(w => w.DefaultOn)} unsaved change{(display.Count(w => w.DefaultOn) == 1 ? "" : "s")}");
+        cut.FindAll("[data-testid=mtds-group][data-group='Nøkkeltall'] li.is-changed").Should().HaveCount(display.Count(w => w.DefaultOn), "changed switches are marked");
+
+        cut.Find("[data-testid=mtds-discard]").Click();
+        Count().Should().Be($"{display.Count(w => w.DefaultOn)} of {display.Count} on");
+        cut.FindAll("[data-testid=mtds-unsaved]").Should().BeEmpty();
+
+        cut.Find("[data-testid=mtds-group][data-group='Nøkkeltall'] [data-testid=mtds-group-all-on]").Click();
+        cut.Find("[data-testid=mtds-save]").Click();
+        sent!.Visible.Should().BeEquivalentTo(display.Where(w => !w.DefaultOn).ToDictionary(w => w.Id, _ => true), "only the switches that changed are sent");
+    }
+
+    [Fact]
+    public void The_structure_part_shows_only_the_test_plan_structure_and_the_overview_part_only_the_dashboard()
+    {
+        _api.Setup(x => x.DashboardSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync((new ManualTestingDashboardSettings(), (string?)null));
+        Services.AddSingleton(_api.Object);
+        var structure = Render<ManualTestingDashboardSettingsCard>(p => p.Add(x => x.Part, "structure"));
+        structure.WaitForAssertion(() => structure.Find("[data-testid=mtds-plan-structure]"));
+        structure.FindAll("[data-testid=mtds-toggle]").Should().BeEmpty();
+        structure.FindAll("[data-testid=mtds-tiles]").Should().BeEmpty();
+        var overview = Render<ManualTestingDashboardSettingsCard>(p => p.Add(x => x.Part, "overview"));
+        overview.WaitForAssertion(() => overview.FindAll("[data-testid=mtds-toggle]").Should().HaveCount(ManualTestingDashboard.Widgets.Count));
+        overview.FindAll("[data-testid=mtds-plan-structure]").Should().BeEmpty();
+        overview.Find("[data-testid=mtds-tiles]").Should().NotBeNull();
+    }
+
+    [Fact]
     public void Every_widget_is_a_grouped_switch_with_its_default_and_saving_sends_only_the_changes()
     {
         SaveManualTestingDashboardSettingsRequest? sent = null;

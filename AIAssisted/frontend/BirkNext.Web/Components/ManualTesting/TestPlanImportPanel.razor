@@ -33,7 +33,7 @@
             @if (view.FolderState == "ok") { <text>Delingsmappe: <strong>@view.Folder</strong>.</text> }
             else if (view.FolderState == "off") { <text>Deling er slått av.</text> }
             else { <text>Delingsmappen <strong>@view.Folder</strong> kan ikke nås fra denne PC-en (finnes ikke, eller stasjonen er ikke koblet til).</text> }
-            Mappen endres i <a href="admin/system-settings?section=manual-testing" data-testid="tpi-settings">Systeminnstillinger → Manual Testing</a>.
+            Mappen endres i <a href="admin/system-settings?section=manual-testing&tab=sharing" data-testid="tpi-settings">Systeminnstillinger → Manual Testing</a>.
         </p>
 
         @if (view.Files.Count > 0)

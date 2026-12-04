@@ -6,11 +6,20 @@
    switch; the names are the ones testers see on the dashboard (Norwegian), the section chrome is English like every System Settings section.
    Installation-wide; saved on «Save changes» (server-side permission check; unknown parts refused). Restoring the defaults resets only this setup —
    never plans, cases or source data — and no change here writes a test plan revision. *@
-<section class="gsx mtds" aria-labelledby="mtds-title" data-testid="mtds">
+<section class="gsx mtds is-wide" aria-labelledby="mtds-title" data-testid="mtds" data-part="@Part">
     <header class="gsx-header">
         <div>
-            <h2 id="mtds-title" class="gsx-title">Manual Testing — Testoversikt default layout (Standardoppsett for Testoversikt)</h2>
-            <p class="gsx-subtitle">Choose which key figures, charts and follow-up panels the Testoversikt dashboard shows. Execution results are never part of it.</p>
+            @if (Part == "structure")
+            {
+                <h2 id="mtds-title" class="gsx-title">Manual Testing — Test plan structure (Testplanstruktur)</h2>
+                <p class="gsx-subtitle">How a new test plan made from selected scenarios is grouped by default. Testers can choose another when they create a plan.</p>
+            }
+            else
+            {
+                <h2 id="mtds-title" class="gsx-title">Manual Testing — Testoversikt default layout (Standardoppsett for Testoversikt)</h2>
+                <p class="gsx-subtitle">Choose which key figures, charts and follow-up panels the Testoversikt dashboard shows. Execution results are never part of it.
+                    Testers change the same layout on Testoversikt with «Tilpass oversikten»; there is no separate per-user layout.</p>
+            }
         </div>
     </header>
     @if (_saved is null)
@@ -20,16 +29,28 @@
     }
     else
     {
+        @if (ShowOverview)
+        {
+        @* 2026-12-04: the groups side by side (one long column before), each with how many parts are on and «All on / All off». *@
+        <div class="mtds-groups" data-testid="mtds-groups">
         @foreach (var group in ManualTestingDashboard.Widgets.GroupBy(w => w.Group))
         {
-            <div class="gsx-panel" data-testid="mtds-group" data-group="@group.Key">
-                <div class="gsx-panel-head"><h3 class="gsx-panel-title">@group.Key</h3></div>
+            var items = group.ToList();
+            var on = items.Count(w => IsOn(w.Id));
+            <div class="gsx-panel mtds-group" data-testid="mtds-group" data-group="@group.Key">
+                <div class="gsx-panel-head">
+                    <h3 class="gsx-panel-title">@group.Key <span class="gsx-muted mtds-count" data-testid="mtds-group-count">@on of @items.Count on</span></h3>
+                    <span class="mtds-group-tools">
+                        <button type="button" class="btn-secondary btn-sm" disabled="@(_busy || on == items.Count)" @onclick="() => SetAll(items, true)" title="@($"Show every part in «{group.Key}»")" data-testid="mtds-group-all-on">All on</button>
+                        <button type="button" class="btn-secondary btn-sm" disabled="@(_busy || on == 0)" @onclick="() => SetAll(items, false)" title="@($"Hide every part in «{group.Key}»")" data-testid="mtds-group-all-off">All off</button>
+                    </span>
+                </div>
                 <ul class="mtds-list">
-                    @foreach (var w in group)
+                    @foreach (var w in items)
                     {
                         var widget = w;
-                        <li>
-                            <label class="mtds-switch">
+                        <li class="@(IsOn(widget.Id) != _saved.IsOn(widget.Id) ? "is-changed" : null)">
+                            <label class="mtds-switch" title="@widget.Description">
                                 <input type="checkbox" role="switch" checked="@IsOn(widget.Id)" disabled="@_busy" @onchange="e => _edits[widget.Id] = e.Value is true" data-testid="mtds-toggle" data-widget="@widget.Id" />
                                 <span><strong>@widget.Title</strong><span class="gsx-muted mtds-desc">@widget.Description</span></span>
                             </label>
@@ -38,8 +59,10 @@
                 </ul>
             </div>
         }
-        <p class="gsx-muted" data-testid="mtds-layout-note">This is the installation's dashboard layout. Testers change the same layout on Testoversikt with «Tilpass oversikten»
-            (show/hide, order, own key figures); there is no separate per-user layout in this installation. Key figure definitions cannot be changed here or there.</p>
+        </div>
+        }
+        @if (ShowStructure)
+        {
         <div class="gsx-panel" data-testid="mtds-plan-structure">
             <div class="gsx-panel-head"><h3 class="gsx-panel-title">Test plan structure (Testplanstruktur)</h3></div>
             <p class="gsx-muted mtds-desc">The suite structure proposed when a new test plan is created from selected scenarios. Testers can choose another when they create a plan. Existing plans keep their saved structure.</p>
@@ -53,6 +76,9 @@
                 }
             </ul>
         </div>
+        }
+        @if (ShowOverview)
+        {
         @* Custom KPI tiles (2026-11-26): the same tiles testers edit from the tile menu on Testoversikt; each change is saved at once. *@
         <div class="gsx-panel" data-testid="mtds-tiles">
             <div class="gsx-panel-head"><h3 class="gsx-panel-title">KPI tiles (Fliser)</h3></div>
@@ -84,10 +110,15 @@
                 <KpiTileEditor Tile="_tileEdit" English="true" Busy="_busy" OnSave="SaveTileAsync" OnCancel="CloseTile" />
             }
         </div>
+        <p class="gsx-muted msb-small" data-testid="mtds-layout-note">Key figure definitions cannot be changed here or on Testoversikt; only which parts are shown.</p>
+        }
         @if (_error is { } err) { <p class="gsx-error" role="alert" data-testid="mtds-error">The setup could not be saved. @err <button type="button" class="btn-secondary btn-sm" @onclick="SaveAsync">Retry</button></p> }
         @if (_notice is { } n) { <p class="gsx-muted" role="status" data-testid="mtds-notice">@n</p> }
-        <div class="mtds-actions">
+        @* 2026-12-04: the save bar stays visible at the bottom while scrolling, and says how many changes are not saved. *@
+        <div class="mtds-actions is-sticky" data-testid="mtds-actions">
+            @if (ChangeCount > 0) { <span class="mtds-unsaved" data-testid="mtds-unsaved">@ChangeCount unsaved change@(ChangeCount == 1 ? "" : "s")</span> }
             <button type="button" class="btn-primary btn-sm" disabled="@(_busy || !Dirty)" @onclick="SaveAsync" data-testid="mtds-save">Save changes</button>
+            @if (Dirty) { <button type="button" class="btn-secondary btn-sm" disabled="@_busy" @onclick="DiscardEdits" data-testid="mtds-discard">Discard</button> }
             @if (_confirmReset)
             {
                 <span class="gsx-muted">Restore the default dashboard? Only this setup changes.</span>
@@ -100,6 +131,20 @@
 </section>
 
 @code {
+    /// <summary>2026-12-04: «overview» (dashboard parts and KPI tiles), «structure» (test plan structure) or «all» (both; the default).</summary>
+    [Parameter] public string Part { get; set; } = "all";
+    private bool ShowOverview => Part is "all" or "overview";
+    private bool ShowStructure => Part is "all" or "structure";
+
+    /// <summary>«All on» / «All off» for one group (not saved until «Save changes»).</summary>
+    private void SetAll(IEnumerable<DashboardWidget> widgets, bool on) { foreach (var w in widgets) _edits[w.Id] = on; }
+
+    /// <summary>The changes not saved yet (switches that differ from the saved setup, and the structure).</summary>
+    private int ChangeCount => _saved is null ? 0
+        : _edits.Count(e => e.Value != _saved.IsOn(e.Key)) + (_structureEdit is not null && _structureEdit != _saved.EffectivePlanStructure ? 1 : 0);
+
+    private void DiscardEdits() { _edits.Clear(); _structureEdit = null; _notice = null; }
+
     private ManualTestingDashboardSettings? _saved;
 
     // ── KPI tiles (saved immediately; the switches above keep their own «Save changes») ──

@@ -853,6 +853,20 @@ a.mto-kpi:hover, a.mto-kpi:focus-visible { border-color: var(--msb-accent); }
 .mto-table th:first-child, .mto-table td:first-child { text-align: left; }
 .mto-table thead th { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.03em; color: var(--clr-text-muted, #57606a); }
 .mtds-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.45rem; }
+/* 2026-12-04: System Settings → Manual Testing redesign — tabs, the groups side by side, a save bar that stays visible. */
+.ss-subtabs { display: flex; flex-wrap: wrap; gap: .25rem; margin: 0 0 1rem; border-bottom: 1px solid var(--clr-border, #d0d7de); }
+.ss-subtab { border: 0; background: none; padding: .5rem .9rem; font-weight: 600; color: var(--clr-text-muted, #57606a); border-bottom: 2px solid transparent; margin-bottom: -1px; cursor: pointer; }
+.ss-subtab:hover { color: var(--clr-text, #1f2328); }
+.ss-subtab.is-active { color: var(--clr-primary, #0969da); border-bottom-color: var(--clr-primary, #0969da); }
+.ss-subtab:focus-visible { outline: 2px solid var(--clr-primary, #0969da); outline-offset: 2px; }
+.gsx.is-wide { max-width: none; }
+.mtds-groups { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); align-items: start; }
+.mtds-group .gsx-panel-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem; }
+.mtds-count { font-size: .8rem; font-weight: 400; margin-left: .35rem; }
+.mtds-group-tools { display: inline-flex; gap: .3rem; }
+.mtds-list li.is-changed { background: var(--clr-warning-bg, #fff8c5); border-radius: 4px; }
+.mtds-actions.is-sticky { position: sticky; bottom: 0; z-index: 5; background: var(--clr-surface-white, #fff); padding: .6rem 0; border-top: 1px solid var(--clr-border, #d0d7de); display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.mtds-unsaved { font-weight: 600; color: var(--clr-warning-text, #9a6700); }
 .mtds-switch { display: flex; gap: 0.6rem; align-items: flex-start; cursor: pointer; }
 .mtds-switch input { margin-top: 0.2rem; }
 .mtds-desc { display: block; font-size: 0.82rem; }

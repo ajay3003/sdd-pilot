@@ -1,4 +1,4 @@
-﻿@page "/admin/system-settings"
+@page "/admin/system-settings"
 @implements IAsyncDisposable
 @using BirkNext.Web.Services
 @using BirkNext.Web.Components
@@ -575,9 +575,28 @@ else if (_settings is not null)
 
             @if (_activeSection == "manual-testing")
             {
-                <BirkNext.Web.Components.ManualTesting.ManualTestingDashboardSettingsCard />
-                <BirkNext.Web.Components.ManualTesting.TestPlanTemplatesSettingsCard />
-                <BirkNext.Web.Components.ManualTesting.ProtectedPlanSharingSettingsCard />
+                @* 2026-12-04: three tabs instead of one long page — the dashboard layout, how new plans are structured, and the sharing folder. *@
+                <div class="ss-subtabs" role="tablist" aria-label="Manual Testing settings" data-testid="mt-settings-tabs">
+                    @foreach (var (tabId, tabLabel) in ManualTestingSettingsTabs)
+                    {
+                        var id = tabId;
+                        <button type="button" role="tab" class="ss-subtab @(MtTab == id ? "is-active" : null)" aria-selected="@(MtTab == id ? "true" : "false")"
+                                @onclick="() => SetMtTab(id)" data-testid="mt-settings-tab" data-tab="@id">@tabLabel</button>
+                    }
+                </div>
+                @if (MtTab == "overview")
+                {
+                    <BirkNext.Web.Components.ManualTesting.ManualTestingDashboardSettingsCard Part="overview" />
+                }
+                else if (MtTab == "plans")
+                {
+                    <BirkNext.Web.Components.ManualTesting.ManualTestingDashboardSettingsCard Part="structure" />
+                    <BirkNext.Web.Components.ManualTesting.TestPlanTemplatesSettingsCard />
+                }
+                else
+                {
+                    <BirkNext.Web.Components.ManualTesting.ProtectedPlanSharingSettingsCard />
+                }
             }
 
             @if (_activeSection == "azure-devops-test-plans")
@@ -1377,6 +1396,13 @@ else if (_settings is not null)
     // â”€â”€ Section navigation â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     private string _activeSection = "general";
+
+    /// <summary>System Settings → Manual Testing's tabs (2026-12-04); «…&amp;tab=sharing» opens one directly.</summary>
+    public static readonly IReadOnlyList<(string Id, string Label)> ManualTestingSettingsTabs =
+        [("overview", "Testoversikt dashboard"), ("plans", "Test plans (structure and templates)"), ("sharing", "Shared and protected test plans")];
+    private string? _mtTab;
+    private string MtTab => _mtTab ?? (ManualTestingSettingsTabs.Any(t => t.Id == _initialTab) ? _initialTab! : "overview");
+    private void SetMtTab(string id) => _mtTab = id;
     /// <summary>The former Developer section id of Generated Documentation Health; kept only to redirect old links to the analysis page.</summary>
     public const string LegacyGeneratedDocumentationHealthSection = "generated-docs-health";
     /// <summary>Inner tab requested by the "tab=" query key, handed to the hosted settings component.</summary>
