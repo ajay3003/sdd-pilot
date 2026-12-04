@@ -275,7 +275,7 @@ public sealed class TechnicalTestingPageTests : BunitContext
     {
         Setup();
         var cut = Open<TechnicalTestingStage>("technical-testing/verify?area=e2e");
-        cut.Find("[data-testid=tt-critical-e2e-link]").GetAttribute("href").Should().Be("critical-e2e-regression");
+        cut.Find("[data-testid=tt-critical-e2e-link]").GetAttribute("href").Should().Be("ui-test-automation");
         cut.FindAll("[data-testid=tt-area]").Should().NotBeEmpty("the stage still opens with every area");
     }
 

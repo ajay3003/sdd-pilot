@@ -16,8 +16,8 @@ namespace BirkNext.Api.Services.CriticalE2E;
 /// </summary>
 public static class CriticalE2EReleaseReadiness
 {
-    public const string Title = "Critical E2E";
-    public const string Page = "critical-e2e-regression";
+    public const string Title = "UI Test Automation";
+    public const string Page = "ui-test-automation";
 
     /// <summary>The drill-down: the Critical E2E page for the same environment and build.</summary>
     public static string DrillDown(string environmentId, string? buildId) =>
@@ -121,12 +121,12 @@ public static class CriticalE2EReleaseReadiness
         {
             CriticalE2EReadinessState.Passed => null,
             CriticalE2EReadinessState.Stale => "Assess the release again for the same build and environment.",
-            CriticalE2EReadinessState.NotAssessed when !configured => "Mark the module's critical Business E2E flow required for release in Critical E2E Regression.",
+            CriticalE2EReadinessState.NotAssessed when !configured => "Mark the module's critical Business E2E flow required for release in UI Test Automation.",
             CriticalE2EReadinessState.NotAssessed => "Enter the build being released so its Critical E2E release evidence is evaluated.",
-            CriticalE2EReadinessState.Blocked => "Fix the blocking required flows and run them again against this build in Critical E2E Regression.",
+            CriticalE2EReadinessState.Blocked => "Fix the blocking required flows and run them again against this build in UI Test Automation.",
             _ when e.Disposition == CriticalE2EReleaseDisposition.ReviewRequired => "Classify the test type of the legacy required flows in the Critical E2E flow editor.",
             _ when e.Disposition == CriticalE2EReleaseDisposition.NotConfigured => "Add a required critical Business E2E flow; the required flows do not count toward Business E2E.",
-            _ => "Run the required flows against this build in Critical E2E Regression.",
+            _ => "Run the required flows against this build in UI Test Automation.",
         };
         var evidence = e.Flows.Select(f => $"{f.Name} — {f.TestType} · {CriticalE2EGatePolicy.ShortLabel(f.Eligibility)} · result {f.ExecutionResult}"
             + (f.MandatoryReleaseBlocker ? $" · blocks release: {f.BlockerReason}" : "")).ToList();
@@ -136,7 +136,7 @@ public static class CriticalE2EReleaseReadiness
 
     /// <summary>When this host has no Critical E2E capability: nothing is read, nothing is invented.</summary>
     public static ReadinessDimension Unavailable() => new(ReadinessDimensionKey.CriticalE2E, Title, DimensionApplicability.Optional, GateDecision.NotAssessed,
-        "Not read into release readiness: the Critical E2E gate is not available in this host. Open Critical E2E Regression for its own readiness and results.", [], null, Page);
+        "Not read into release readiness: the Critical E2E gate is not available in this host. Open UI Test Automation for its own readiness and results.", [], null, Page);
 
     private static bool Same(string? a, string? b) => string.Equals(Trim(a), Trim(b), StringComparison.OrdinalIgnoreCase);
     private static string? Trim(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();

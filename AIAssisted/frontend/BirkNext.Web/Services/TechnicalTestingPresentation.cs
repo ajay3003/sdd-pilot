@@ -69,7 +69,7 @@ public static class TechnicalTestingPresentation
         new("verify", "Verifiser og undersøk", "Hva skjedde da vi testet, og hva må undersøkes?", VerifyRoute),
     ];
 
-    /// <summary>The areas Technical Testing presents. Product decision 2026-11-30: Critical E2E Regression is a separate specialist capability for
+    /// <summary>The areas Technical Testing presents. Product decision 2026-11-30: UI Test Automation is a separate specialist capability for
     /// automated browser regression — not a step of the Technical Testing workflow — so it is not an area here (no card, no counter, no next step).
     /// It stays a module of its own (routes, configuration, engine, results, history, Release Readiness), reachable through All Modules.</summary>
     public static readonly IReadOnlyList<TechnicalArea> Areas = [TechnicalArea.Frontend, TechnicalArea.Api, TechnicalArea.Integration, TechnicalArea.Performance];
@@ -81,7 +81,7 @@ public static class TechnicalTestingPresentation
         TechnicalArea.Api => "api-quality-review",
         TechnicalArea.Integration => "integration-quality-review",
         TechnicalArea.Performance => "performance-test-review",
-        _ => "critical-e2e-regression",
+        _ => "ui-test-automation",
     };
 
     public static string Slug(TechnicalArea a) => a switch
@@ -98,7 +98,7 @@ public static class TechnicalTestingPresentation
         TechnicalArea.Api => "APIs & contracts",
         TechnicalArea.Integration => "Integrations",
         TechnicalArea.Performance => "Performance",
-        _ => "Critical E2E",
+        _ => "UI Test Automation",
     };
 
     /// <summary>2026-12-01: the Teknisk testoversikt discovery figures (TechnicalTestingDashboard keys) each area card of «Finn og analyser» shows
@@ -149,9 +149,9 @@ public static class TechnicalTestingPresentation
         (TechnicalArea.Performance, "assess") => [("Performance Test Review", "performance-test-review")],
         (TechnicalArea.Performance, "configure") => [("Performance scenarios and readiness", "performance-test-review")],
         (TechnicalArea.Performance, _) => [("Performance runs", "performance-test-review")],
-        (TechnicalArea.CriticalE2E, "assess") => [("Critical flows", "critical-e2e-regression")],
-        (TechnicalArea.CriticalE2E, "configure") => [("Flows and build", "critical-e2e-regression")],
-        _ => [("Critical E2E results", "critical-e2e-regression")],
+        (TechnicalArea.CriticalE2E, "assess") => [("Critical flows", "ui-test-automation")],
+        (TechnicalArea.CriticalE2E, "configure") => [("Flows and build", "ui-test-automation")],
+        _ => [("Critical E2E results", "ui-test-automation")],
     };
 
     // ---- dimensions -------------------------------------------------------------------------------------------------------------------

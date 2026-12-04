@@ -37,7 +37,7 @@ public interface ITestPlanSuggestionsApiService
 
     // ── Project-scoped discovery and plans (hosts without them report "not available") ────────────────────────
 
-    /// <summary>The project's plans, snapshots, Test Data options and its environment's Critical E2E flows (GET project).</summary>
+    /// <summary>The project's plans, snapshots, Test Data options and its environment's UI automation flows (GET project).</summary>
     Task<(TestPlanWorkspace? Workspace, string? Error)> ProjectAsync(string projectKey, string? environmentId, CancellationToken ct = default) =>
         Task.FromResult<(TestPlanWorkspace?, string?)>((null, NotAvailable));
     /// <summary>«Foreslått testplan» (2026-11-30): presets and the included/excluded scenarios of the project's complete discovery (read-only).</summary>

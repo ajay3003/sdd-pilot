@@ -9,7 +9,7 @@ using System.Text.RegularExpressions;
 namespace BirkNext.Api.Services.CriticalE2E.Suggestions;
 
 /// <summary>
-/// Suggested E2E tests inside Critical E2E Regression. Generation is offline (Source Analysis facts + existing flows, nothing executed); locator
+/// Suggested E2E tests inside UI Test Automation. Generation is offline (Source Analysis facts + existing flows, nothing executed); locator
 /// verification goes through the paired Edge Companion on the attended page only (VerifySelectors: identity, no values, no DOM); a person
 /// accepts, chooses or rejects each mapping; approval saves a Diagnostic flow in the existing flow format, which then runs only through the
 /// existing Critical E2E runner after explicit authorization. Nothing here executes a test or writes to the target application.
@@ -25,6 +25,18 @@ public sealed partial class CriticalE2ESuggestionService(
     TestDataCatalog? catalog = null)
 {
     public const string Reviewer = "Local session";
+
+    /// <summary>2026-12-04: reviews are keyed by the UI check's project-independent identity (the same one Manual Testing gives the candidate), so a
+    /// review survives a re-import. A review stored under the former per-import suggestion id is read and carried over on its next change.</summary>
+    private static string ReviewKey(TestSuggestion s) => BirkNext.Api.Services.TestPlanning.TestScenarioDiscoveryEngine.UiSourceIdentity(s);
+
+    private SuggestionReviewRecord SaveReview(TestSuggestion s, Guid snapshotId, Func<SuggestionReviewRecord, SuggestionReviewRecord> change)
+    {
+        var key = ReviewKey(s);
+        if (reviews.Get(key) is null && reviews.Get(s.SuggestionId) is { } legacy)
+            return reviews.Update(key, snapshotId, _ => change(legacy with { SuggestionId = key }));
+        return reviews.Update(key, snapshotId, change);
+    }
 
     public async Task<IReadOnlyList<SuggestionSnapshotOption>> SnapshotsAsync(CancellationToken ct)
     {
@@ -53,7 +65,7 @@ public sealed partial class CriticalE2ESuggestionService(
     /// verified for one application version never silently stays verified for another.</summary>
     private TestSuggestion Merge(TestSuggestion s, Guid snapshotId)
     {
-        var record = reviews.Get(s.SuggestionId);
+        var record = reviews.Get(ReviewKey(s)) ?? reviews.Get(s.SuggestionId);
         var verifications = (record?.Verifications ?? []).Select(v => v.SourceSnapshotId == snapshotId ? v
             : v with { State = LocatorVerification.Stale, Note = "Verified for another source snapshot; verify again." }).ToList();
         var decisions = record?.SnapshotId == snapshotId ? record.Decisions : [];
@@ -172,7 +184,7 @@ public sealed partial class CriticalE2ESuggestionService(
                 ? SuggestionEngine.Verify(step, checks, result.ObservedRoute ?? live.CurrentRoute, live.CurrentOrigin, now, request.SnapshotId)
                 : new StepVerification { StepId = step.StepId, State = LocatorVerification.NotAssessed, SourceSnapshotId = request.SnapshotId, VerifiedAt = now,
                     Note = "Shown only after the form is submitted: verified when the approved test runs, never assumed." });
-        reviews.Update(suggestion.SuggestionId, request.SnapshotId, r => r with { SnapshotId = request.SnapshotId, Verifications = verified });
+        SaveReview(suggestion, request.SnapshotId, r => r with { SnapshotId = request.SnapshotId, Verifications = verified });
         logger?.LogInformation("Suggested test {SuggestionId}: {Count} locator(s) verified on the attended page.", suggestion.SuggestionId, verified.Count(v => v.State == LocatorVerification.VerifiedUnique));
         var updated = (await LoadAsync(request.SnapshotId, request.EnvironmentId, ct))!.Suggestions.First(s => s.SuggestionId == request.SuggestionId);
         return new(updated, $"{verified.Count(v => v.State == LocatorVerification.VerifiedUnique)} of {verified.Count} step locator(s) verified unique on {live.CurrentOrigin}{live.CurrentRoute}. Observed browser state; the running build is not proven to be this source snapshot.", true);
@@ -209,7 +221,7 @@ public sealed partial class CriticalE2ESuggestionService(
                 return (null, "Unknown decision.");
         }
         var decision = new StepDecision(step.StepId, request.Decision, chosen, Reviewer, time.GetUtcNow(), string.IsNullOrWhiteSpace(request.Reason) ? null : request.Reason.Trim()[..Math.Min(300, request.Reason.Trim().Length)]);
-        reviews.Update(suggestion.SuggestionId, request.SnapshotId, r => r with { SnapshotId = request.SnapshotId, Decisions = [.. (r.SnapshotId == request.SnapshotId ? r.Decisions : []), decision] });
+        SaveReview(suggestion, request.SnapshotId, r => r with { SnapshotId = request.SnapshotId, Decisions = [.. (r.SnapshotId == request.SnapshotId ? r.Decisions : []), decision] });
         var updated = (await LoadAsync(request.SnapshotId, request.EnvironmentId, ct))!.Suggestions.First(s => s.SuggestionId == request.SuggestionId);
         return (updated, null);
     }
@@ -240,7 +252,7 @@ public sealed partial class CriticalE2ESuggestionService(
             if (suggestion.TestDataNeeds.Count > 0 && data is null) return (null, $"Name the Test Data first: {string.Join("; ", suggestion.TestDataNeeds)}.");
         }
         var review = new SuggestionManualReview { ExpectedResult = expected, TestData = data, Notes = notes, Decision = request.Decision, ReviewedBy = Reviewer, ReviewedAt = time.GetUtcNow() };
-        reviews.Update(suggestion.SuggestionId, request.SnapshotId, r => r with { ManualReview = review });
+        SaveReview(suggestion, request.SnapshotId, r => r with { ManualReview = review });
         logger?.LogInformation("Suggested test {SuggestionId}: manual review {Decision}.", suggestion.SuggestionId, request.Decision);
         var updated = (await LoadAsync(request.SnapshotId, request.EnvironmentId, ct))!.Suggestions.First(s => s.SuggestionId == request.SuggestionId);
         return (updated, null);
@@ -310,7 +322,7 @@ public sealed partial class CriticalE2ESuggestionService(
             if (issues.Count > 0) return new(null, issues);
         }
         var saved = critical.SaveFlow(flow);
-        reviews.Update(s.SuggestionId, request.SnapshotId, r => r with
+        SaveReview(s, request.SnapshotId, r => r with
         {
             SnapshotId = request.SnapshotId, ApprovedFlowId = saved.Id, ApprovedFlowVersion = saved.Version, ApprovedAt = time.GetUtcNow(), ApprovedBy = Reviewer, ReviewerExpected = request.Expected,
         });

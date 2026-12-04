@@ -170,7 +170,7 @@ public sealed class TestPlanSuggestionsController(TestPlanSuggestionService serv
 
     // ── Project-scoped discovery and plans ─────────────────────────────────────────────────────────────────────
 
-    /// <summary>The selected project's plans and snapshots (only this project's), Test Data options and its environment's Critical E2E flows.</summary>
+    /// <summary>The selected project's plans and snapshots (only this project's), Test Data options and its environment's UI automation flows.</summary>
     [HttpGet("project")]
     public Task<ActionResult> Project([FromQuery] string projectKey, [FromQuery] string? environmentId, CancellationToken ct) =>
         Run(async () => Ok(await service.ProjectWorkspaceAsync(projectKey, environmentId, await CanWriteAsync(), ct)));

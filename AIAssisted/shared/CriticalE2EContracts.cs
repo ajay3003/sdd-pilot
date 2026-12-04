@@ -14,7 +14,8 @@ public enum CriticalE2EExecutionMode
     /// the flow is not.
     /// </summary>
     CompanionBrowser,
-    /// <summary>REST / GraphQL / Event Hub action plus downstream verification. No browser identity, so a pipeline can run it.</summary>
+    /// <summary>Retired 2026-12-04: UI Test Automation runs browser flows only (API end-to-end checks belong in Integration Testing). Kept so a
+    /// definition stored before reads as unsupported (<see cref="CriticalE2EFlowDefinition.ConfigurationProblem"/>) instead of failing to load.</summary>
     AutomatedIntegration,
 }
 
@@ -525,6 +526,9 @@ public sealed record CriticalE2EFlowDefinition
 
     public bool HasFinalAssertion => Steps.Any(s => s.IsFinalAssertion) || FinalOutcome is not null;
 
+    /// <summary>Why an API (integration) flow stored before 2026-12-04 no longer runs here.</summary>
+    public const string UnsupportedApiFlow = "API flows are not supported: UI Test Automation runs browser flows only. Check API end-to-end behaviour in Integration Testing.";
+
     /// <summary>
     /// Why this flow cannot run, or null when it can. Lives on the definition rather than in either the backend or the
     /// editor, because the two answering differently is how a flow gets saved that can never pass.
@@ -543,13 +547,10 @@ public sealed record CriticalE2EFlowDefinition
         if (FinalOutcome is { Kind: not CriticalE2EOutcomeKind.ElementVisible and not CriticalE2EOutcomeKind.ElementHidden and not CriticalE2EOutcomeKind.ProviderVerified } expected
                 && string.IsNullOrWhiteSpace(expected.Expected))
             return "The final outcome has no expected value.";
-        if (FinalOutcome is { Kind: not CriticalE2EOutcomeKind.ProviderVerified } && Mode == CriticalE2EExecutionMode.AutomatedIntegration)
-            return "A browser outcome cannot conclude an integration flow.";
+        // 2026-12-04: UI Test Automation is browser-only.
+        if (Mode != CriticalE2EExecutionMode.CompanionBrowser || Steps.Any(s => s.IsIntegrationStep))
+            return UnsupportedApiFlow;
         if (string.IsNullOrWhiteSpace(ProfileId)) return "No Target Environment is selected.";
-        if (Mode == CriticalE2EExecutionMode.CompanionBrowser && Steps.Any(s => s.IsIntegrationStep))
-            return "A companion browser flow cannot contain integration steps.";
-        if (Mode == CriticalE2EExecutionMode.AutomatedIntegration && Steps.Any(s => s.IsBrowserStep))
-            return "An automated integration flow cannot contain browser steps.";
         if (Steps.Any(s => !s.IsBrowserStep && !s.IsIntegrationStep)) return "A step has no action.";
         if (Steps.Any(s => s.BrowserAction == CompanionActionKind.PickElement))
             return "Pick element is an authoring action, not a flow step.";
@@ -950,7 +951,6 @@ public sealed record CriticalE2EOverview
     public List<CriticalE2EModuleCoverage> Modules { get; init; } = [];
     public List<CriticalE2EFlowSummary> Flows { get; init; } = [];
     public CriticalE2EEngineStatus BrowserEngine { get; init; } = new();
-    public CriticalE2EEngineStatus IntegrationEngine { get; init; } = new();
     /// <summary>
     /// Whether "Select from browser" can be used right now. Independent of whether any browser flow exists yet, because
     /// picking elements is how the first one gets written.

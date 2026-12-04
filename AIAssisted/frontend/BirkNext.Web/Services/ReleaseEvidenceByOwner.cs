@@ -95,8 +95,8 @@ public static class ReleaseEvidenceByOwner
     /// <summary>Critical E2E: each enabled flow's latest status in this environment (flows, not scenarios; the build-bound release gate stays in the module).</summary>
     public static OwnerEvidence CriticalE2E(IReadOnlyList<CriticalE2EFlowSummary>? flows, string? environment)
     {
-        const string key = "critical-e2e", owner = "Critical E2E flows", href = "critical-e2e-regression";
-        if (flows is null) return Unavailable(key, owner, href, "Critical E2E flows");
+        const string key = "critical-e2e", owner = "UI automation flows", href = "ui-test-automation";
+        if (flows is null) return Unavailable(key, owner, href, "UI automation flows");
         var enabled = flows.Where(f => f.Enabled).ToList();
         if (enabled.Count == 0) return new(key, owner, OwnerEvidenceState.NotRun, "No enabled critical flow.", null, null, href);
         var run = enabled.Where(f => f.LastRunAt is not null && f.LastStatus != CriticalE2EStatus.NotRun).ToList();

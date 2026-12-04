@@ -50,15 +50,14 @@
             </select>
             <span class="e2e-help" id="e2e-editor-test-type-help" data-testid="e2e-editor-test-type-help">@CriticalE2EPresentation.TestTypeHelp(_draft.TestType)</span>
         </label>
-        <label>Execution
-            <select data-testid="e2e-editor-mode" value="@_draft.Mode" @onchange="ModeChanged" disabled="@(_picking is not null)" aria-describedby="e2e-editor-mode-help">
-                @foreach (var mode in new[] { CriticalE2EExecutionMode.CompanionBrowser, CriticalE2EExecutionMode.AutomatedIntegration })
-                {
-                    <option value="@mode">@CriticalE2EPresentation.ExecutionLabel(mode)</option>
-                }
-            </select>
-            <span class="e2e-help" id="e2e-editor-mode-help">@(_draft.Mode == CriticalE2EExecutionMode.CompanionBrowser ? CriticalE2EPresentation.AttendedHelp : "Executed by BirkNext against configured APIs; no browser is involved.")</span>
-        </label>
+        @* Browser-only since 2026-12-04: there is no execution choice. A flow stored before as an API flow says why it no longer runs. *@
+        <div class="e2e-editor-mode" data-testid="e2e-editor-mode">
+            <span class="e2e-help" id="e2e-editor-mode-help"><strong>Execution:</strong> @CriticalE2EPresentation.ExecutionLabel(CriticalE2EExecutionMode.CompanionBrowser). @CriticalE2EPresentation.AttendedHelp</span>
+            @if (_draft.Mode != CriticalE2EExecutionMode.CompanionBrowser)
+            {
+                <p class="e2e-help" role="alert" data-testid="e2e-editor-api-unsupported">@CriticalE2EFlowDefinition.UnsupportedApiFlow</p>
+            }
+        </div>
         <label class="e2e-editor-check">
             <input type="checkbox" data-testid="e2e-editor-required" @bind="_draft.RequiredForRelease" /> Required for release
         </label>
@@ -208,38 +207,21 @@
                     <label>Step name <input data-testid="e2e-step-name-@i" value="@step.Description" placeholder="e.g. Open Generelle roller"
                            @onchange="e => Replace(i, step with { Description = Text(e) })" /></label>
                     <label>Action
-                        @if (_draft.Mode == CriticalE2EExecutionMode.CompanionBrowser)
-                        {
-                            <select @ref="_actionFields[step.StepId]" data-testid="e2e-step-action-@i" value="@step.BrowserAction" aria-label="@($"Step {i + 1} action")"
-                                    @onchange="e => ActionChanged(i, Enum.Parse<CompanionActionKind>(e.Value!.ToString()!))">
-                                @* Picking is how a step is authored, not something a step does. *@
-                                @foreach (var action in Enum.GetValues<CompanionActionKind>().Where(a => a != CompanionActionKind.PickElement))
-                                {
-                                    <option value="@action">@ActionLabel(action)</option>
-                                }
-                            </select>
-                        }
-                        else
-                        {
-                            <select @ref="_actionFields[step.StepId]" data-testid="e2e-step-action-@i" value="@step.IntegrationAction" aria-label="@($"Step {i + 1} action")"
-                                    @onchange="e => Replace(i, step with { IntegrationAction = Enum.Parse<CriticalE2EIntegrationKind>(e.Value!.ToString()!) })">
-                                @foreach (var action in Enum.GetValues<CriticalE2EIntegrationKind>())
-                                {
-                                    <option value="@action">@action</option>
-                                }
-                            </select>
-                        }
+                        <select @ref="_actionFields[step.StepId]" data-testid="e2e-step-action-@i" value="@step.BrowserAction" aria-label="@($"Step {i + 1} action")"
+                                @onchange="e => ActionChanged(i, Enum.Parse<CompanionActionKind>(e.Value!.ToString()!))">
+                            @* Picking is how a step is authored, not something a step does. *@
+                            @foreach (var action in Enum.GetValues<CompanionActionKind>().Where(a => a != CompanionActionKind.PickElement))
+                            {
+                                <option value="@action">@ActionLabel(action)</option>
+                            }
+                        </select>
                     </label>
                 </div>
 
-                @if (_draft.Mode != CriticalE2EExecutionMode.CompanionBrowser)
+                @if (step.IsIntegrationStep)
                 {
-                    <div class="e2e-step-fields">
-                        <label>Path or operation <input data-testid="e2e-step-target-@i" value="@(step.PathOrOperation ?? "")" placeholder="path or operation"
-                               @onchange="e => Replace(i, step with { PathOrOperation = e.Value?.ToString() })" /></label>
-                        <label>Value <input data-testid="e2e-step-value-@i" value="@(step.Value ?? "")" @onchange="e => Replace(i, step with { Value = e.Value?.ToString() })" /></label>
-                        <label>Expected <input data-testid="e2e-step-expected-@i" value="@(step.Expected ?? "")" @onchange="e => Replace(i, step with { Expected = e.Value?.ToString() })" /></label>
-                    </div>
+                    @* An API step stored before 2026-12-04: shown, never edited; remove it and author browser steps instead. *@
+                    <p class="e2e-help" role="alert" data-testid="e2e-step-api-unsupported-@i">@CriticalE2EFlowDefinition.UnsupportedApiFlow</p>
                 }
                 else
                 {
@@ -754,17 +736,6 @@
 
     /// <summary>The same rule the backend applies, so the editor refuses what a run would refuse.</summary>
     private string? Problem => _draft.Problem(ProfileId, EnvironmentId);
-
-    private void ModeChanged(ChangeEventArgs e)
-    {
-        if (_picking is not null) return;
-        var mode = Enum.Parse<CriticalE2EExecutionMode>(e.Value!.ToString()!);
-        // Steps do not survive a mode change: a browser step and an integration step share no fields, and silently
-        // keeping half-populated rows is how a flow ends up unrunnable for reasons nobody can see.
-        _draft.Mode = mode;
-        _draft.Steps = [];
-        _picks.Clear();
-    }
 
     private void Replace(int index, CriticalE2EStepDefinition step) => _draft.Steps[index] = step;
 

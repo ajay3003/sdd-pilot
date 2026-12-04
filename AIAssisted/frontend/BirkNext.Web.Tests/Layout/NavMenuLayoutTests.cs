@@ -241,7 +241,7 @@ public sealed class NavMenuLayoutTests : BunitContext
         Services.GetRequiredService<FeatureVisibilityService>().ApplyLocalFlags(new FeatureVisibilityDto { CriticalE2ERegression = false });
         var cut = Render<NavMenu>();
 
-        cut.FindAll("a[href='critical-e2e-regression']").Should().BeEmpty();
+        cut.FindAll("a[href='ui-test-automation']").Should().BeEmpty();
         cut.FindAll("a[href='dependency-review']").Should().ContainSingle("unsupported/N/A reviews stay visible");
     }
 
@@ -257,7 +257,7 @@ public sealed class NavMenuLayoutTests : BunitContext
     public void Catalog_ResolvesSections_ForPrefixAndExactRoutes()
     {
         NavigationCatalog.SectionFor("dashboard/details")!.Id.Should().Be("getting-started");
-        NavigationCatalog.SectionFor("critical-e2e-regression")!.Id.Should().Be("quality-testing");
+        NavigationCatalog.SectionFor("ui-test-automation")!.Id.Should().Be("quality-testing");
         NavigationCatalog.SectionFor("admin/system-settings")!.Id.Should().Be("admin", "the Target Environments deep link never claims the System Settings page");
         NavigationCatalog.SectionFor("plan-explorer/extra").Should().BeNull("exact-match rows do not claim sub-paths");
         NavigationCatalog.Sections.SelectMany(s => s.Items).Select(i => i.Route).Should().OnlyHaveUniqueItems();
@@ -284,7 +284,7 @@ public sealed class NavMenuLayoutTests : BunitContext
     [InlineData("manual-testing-workspace", new[] { "manual-testing", "manual-testing/discover", "manual-testing/plan" })]
     // The Technical Testing workspace: home, then its three stages (summaries over the specialist modules, which stay in Quality & Testing).
     [InlineData("technical-testing-workspace", new[] { "technical-testing", "technical-testing/assess", "technical-testing/configure", "technical-testing/verify", "technical-testing/integrations" })]
-    [InlineData("quality-testing", new[] { "test-coverage-review", "code-risk-review", "test-data", "api-quality-review/contracts", "integration-suites", "execution-results", "parquet-viewer", "frontend-quality-review", "api-quality-review", "integration-topology", "integration-quality-review", "integration-journeys", "performance-test-review", "critical-e2e-regression" })]
+    [InlineData("quality-testing", new[] { "test-coverage-review", "code-risk-review", "test-data", "api-quality-review/contracts", "integration-suites", "execution-results", "parquet-viewer", "frontend-quality-review", "api-quality-review", "integration-topology", "integration-quality-review", "integration-journeys", "performance-test-review", "ui-test-automation" })]
     [InlineData("extensions", new[] { "security-classification-review", "extensions/skolenaervaer" })]
     [InlineData("admin", new[] { "user-guide", "admin/system-settings", "workspace-transfer" })]
     public void Rows_AreOrderedFromPrerequisiteToConsumer(string section, string[] routes)
@@ -421,9 +421,9 @@ public sealed class NavMenuLayoutTests : BunitContext
         routes.IndexOf("test-coverage-review").Should().BeLessThan(firstTargetBound, "test inventory and gaps are source-only planning");
         routes.IndexOf("code-risk-review").Should().BeLessThan(firstTargetBound, "code risk triage reads only the source snapshot");
         routes.IndexOf("test-data").Should().BeLessThan(firstTargetBound, "Test Data is a prerequisite of the runs that need test identities/assets")
-            .And.BeLessThan(routes.IndexOf("performance-test-review")).And.BeLessThan(routes.IndexOf("critical-e2e-regression"));
+            .And.BeLessThan(routes.IndexOf("performance-test-review")).And.BeLessThan(routes.IndexOf("ui-test-automation"));
         routes.IndexOf("integration-quality-review").Should().Be(routes.IndexOf("integration-topology") + 1, "Topology (what connects) directly precedes IQR");
-        routes.Last().Should().Be("critical-e2e-regression");
+        routes.Last().Should().Be("ui-test-automation");
     }
 
     [Fact]

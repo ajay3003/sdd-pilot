@@ -154,9 +154,8 @@ public sealed class CriticalE2EFlowDraft
     public CriticalE2EStepDefinition InsertStep(int index)
     {
         var id = $"step-{Guid.NewGuid():N}";
-        var step = Mode == CriticalE2EExecutionMode.CompanionBrowser
-            ? new CriticalE2EStepDefinition { StepId = id, BrowserAction = CompanionActionKind.Click, Selector = new CompanionSelector() }
-            : new CriticalE2EStepDefinition { StepId = id, IntegrationAction = CriticalE2EIntegrationKind.Http, Method = "GET", Expect = new CriticalE2EExpectation() };
+        // Browser-only since 2026-12-04: every new step is a browser step.
+        var step = new CriticalE2EStepDefinition { StepId = id, BrowserAction = CompanionActionKind.Click, Selector = new CompanionSelector() };
         Steps.Insert(index, step);
         return step;
     }

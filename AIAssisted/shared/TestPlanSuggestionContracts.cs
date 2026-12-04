@@ -1015,7 +1015,7 @@ public sealed record PreparedCaseTrace
     public List<PreparedCaseRequirementLink> Requirements { get; init; } = [];
     /// <summary>The specification acceptance scenario the case was prepared from (the same id Test Coverage lists as a QA test), if any.</summary>
     public string? SpecificationScenarioId { get; init; }
-    /// <summary>Critical E2E flows the case comes from or a reviewer confirmed (their runs are the flow's, never this case's).</summary>
+    /// <summary>UI automation flows the case comes from or a reviewer confirmed (their runs are the flow's, never this case's).</summary>
     public List<string> CriticalE2EFlowIds { get; init; } = [];
     /// <summary>Drill-down to the case in Test Plan Suggestions.</summary>
     public string Href { get; init; } = "";

@@ -152,7 +152,7 @@ public sealed class TestDataController(TestDataSchemaValidationService catalog, 
 
     // ── Asset lifecycle: references, Edit, Restore default value, Delete, Replace references, Reset Test Data ──────────────────────
 
-    /// <summary>Every place an asset alias is referenced (performance scenarios, Critical E2E flows, explicit bindings), unresolved ones marked.</summary>
+    /// <summary>Every place an asset alias is referenced (performance scenarios, UI automation flows, explicit bindings), unresolved ones marked.</summary>
     [HttpGet("references")]
     public async Task<ActionResult<IReadOnlyList<TestDataAssetUsage>>> References([FromServices] TestDataLifecycleService lifecycle, CancellationToken ct) =>
         Ok(await lifecycle.UsagesAsync(ct));

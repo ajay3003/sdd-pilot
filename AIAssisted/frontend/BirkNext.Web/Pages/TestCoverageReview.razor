@@ -409,7 +409,7 @@
                         @if (r.Overlaps.Count == 0) { <p data-testid="tco-no-overlaps">No QA test was found that overlaps developer automation. Acceptance scenarios from the specification and QA-owned tests are compared.</p> }
                         @if (G.DuplicateContext(r) is { } context) { <p class="tco-notice" data-testid="tco-duplicates-context">@context</p> }
                         <details class="tco-details" data-testid="tco-qa-input"><summary>Where QA tests come from</summary>
-                            <p>Acceptance scenarios from the selected specification, test projects marked "QA automation" on the Overview, and Critical E2E flows of the active Target Environment. Manual tests outside machine-readable evidence are not seen, so overlap detection is only as complete as this input.</p>
+                            <p>Acceptance scenarios from the selected specification, test projects marked "QA automation" on the Overview, and UI automation flows of the active Target Environment. Manual tests outside machine-readable evidence are not seen, so overlap detection is only as complete as this input.</p>
                         </details>
                         var assetUses = S.Assets(r);
                         <details class="tco-details" data-testid="tco-qa-test-data"><summary>Test Data of QA tests (@r.QaTests.Count(q => q.DataNeed == CoverageDataNeed.Linked) linked · @assetUses.Count asset@(assetUses.Count == 1 ? "" : "s"))</summary>
@@ -595,7 +595,7 @@
         _currentId = ReviewSourceDefaults.Current(Services, Snapshots);
         _scope.PickPrimary(_currentId);
         _history = await Api.HistoryAsync(token);
-        // Critical E2E flows of the active Target Environment count as QA automated tests (definitions and recorded runs only).
+        // UI automation flows of the active Target Environment count as QA automated tests (definitions and recorded runs only).
         if (Services.GetService<IFrontendAnalysisContextFactory>() is { } contexts)
         {
             try { _environmentId = (await contexts.GetActiveContextAsync()).ActiveProfileOrNull?.Id; }

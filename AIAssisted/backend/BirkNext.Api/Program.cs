@@ -474,13 +474,14 @@ builder.Services.AddSingleton<BirkNext.Api.Services.BrowserCompanion.BrowserComp
 builder.Services.AddSingleton<BirkNext.Api.Services.BrowserCompanion.IBrowserCompanionService>(sp => sp.GetRequiredService<BirkNext.Api.Services.BrowserCompanion.BrowserCompanionService>());
 builder.Services.AddSingleton<IHostedService>(sp => sp.GetRequiredService<BirkNext.Api.Services.BrowserCompanion.BrowserCompanionService>());
 
-// Critical E2E Regression. One runner, several step executors: browser steps and integration steps differ entirely in
-// how they reach the system and not at all in what a result means.
+// UI Test Automation (formerly UI Test Automation; browser-only since 2026-12-04 — API end-to-end checks belong in Integration Testing).
+// One runner, one step executor: the Browser Companion.
 builder.Services.AddSingleton<BirkNext.Api.Services.CriticalE2E.ICriticalE2EStore, BirkNext.Api.Services.CriticalE2E.CriticalE2EStore>();
 builder.Services.AddSingleton<BirkNext.Api.Services.CriticalE2E.ICriticalE2EStepExecutor, BirkNext.Api.Services.CriticalE2E.CompanionBrowserStepExecutor>();
-builder.Services.AddSingleton<BirkNext.Api.Services.CriticalE2E.ICriticalE2EStepExecutor, BirkNext.Api.Services.CriticalE2E.IntegrationStepExecutor>();
-builder.Services.AddSingleton<BirkNext.Api.Services.CriticalE2E.ICriticalE2EStepExecutor, BirkNext.Api.Services.CriticalE2E.EventHubStepExecutor>();
 builder.Services.AddSingleton<BirkNext.Api.Services.CriticalE2E.CriticalE2ERunner>();
+// Test plan → automation links (stored on the automation side; test plans are never changed).
+builder.Services.AddSingleton<BirkNext.Api.Services.CriticalE2E.Automation.IAutomationLinkStore, BirkNext.Api.Services.CriticalE2E.Automation.AutomationLinkStore>();
+builder.Services.AddScoped<BirkNext.Api.Services.CriticalE2E.Automation.UiTestAutomationService>();
 builder.Services.AddSingleton<BirkNext.Api.Services.CriticalE2E.ICriticalE2EService, BirkNext.Api.Services.CriticalE2E.CriticalE2EService>();
 // Suggested E2E tests: review state (decisions, verification evidence, approval links) only; suggestions are regenerated from Source Analysis.
 builder.Services.AddSingleton<BirkNext.Api.Services.CriticalE2E.Suggestions.ICriticalE2ESuggestionStore, BirkNext.Api.Services.CriticalE2E.Suggestions.CriticalE2ESuggestionStore>();

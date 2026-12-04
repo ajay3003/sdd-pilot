@@ -1,4 +1,4 @@
-@page "/critical-e2e-regression"
+@page "/ui-test-automation"
 @using BirkNext.CriticalE2E
 @using BirkNext.Web.Components
 @using BirkNext.Web.Models
@@ -10,11 +10,11 @@
 @inject IServiceProvider ServiceProvider
 @implements IAsyncDisposable
 
-<PageTitle>Critical E2E Regression</PageTitle>
+<PageTitle>UI Test Automation</PageTitle>
 
 <div class="e2e-page">
-    <PageHeader Title="Critical E2E Regression"
-                Description="Run critical user journeys as attended browser automation against the build being shipped."><BirkNext.Web.Components.HelpLink Topic="suggested-e2e" Text="Guide: suggested tests and DOM verification" /></PageHeader>
+    <PageHeader Title="UI Test Automation"
+                Description="Automate scenarios and test cases from Manual Testing's test plans as attended browser flows, and run them against the build being shipped."><BirkNext.Web.Components.HelpLink Topic="suggested-e2e" Text="Guide: suggested tests and DOM verification" /></PageHeader>
 
     @* An action that failed (run, save, history) is reported here; it never replaces the page. *@
     <BackendRequestNotice Error="_actionError" TestId="e2e-action-error" />
@@ -26,7 +26,6 @@
     @if (_profile is not null)
     {
         <RuntimeAuthenticationCapability OperationKey="@BirkNext.RuntimeAuthentication.RuntimeAuthenticationCatalog.CriticalE2EBrowser" Profile="_profile" />
-        <RuntimeAuthenticationCapability OperationKey="@BirkNext.RuntimeAuthentication.RuntimeAuthenticationCatalog.CriticalE2EApi" Profile="_profile" />
     }
     @if (_overview is not { } overview)
     {
@@ -115,6 +114,10 @@
                 <button type="button" class="btn-secondary btn-small" data-testid="e2e-readiness-refresh" @onclick="RefreshAsync">Check again</button>
             </div>
         </section>
+
+        @* ── Test plan → automation (2026-12-04): what to automate comes from Manual Testing's test plans. ── *@
+        <UiTestAutomationPlans EnvironmentId="@_environmentId" ProfileId="@_profileId" Flows="_definitions" RefreshKey="_overview"
+                               OnEditFlow="Edit" OnFlowsChanged="LoadFlowsAsync" />
 
         @* ── The flows are the page. Smoke / diagnostic flows are hidden unless the reader asks for them. With no flow
                to show, the empty state owns the one Add action and the smoke switch; otherwise the header does. ── *@

@@ -17,7 +17,7 @@ public interface IScopeMemberResolver
 /// The member catalogs of the Scope Registry as thin adapters over the owning stores — nothing is copied:
 /// systems/services, requirements, user stories, features, scenarios and contracts from the latest canonical interpretation of the active Target
 /// Environment; Test Data assets (immutable asset id, never values) from the Test Data catalog; journeys from the registered Integration Journey
-/// packs and the project-declared Integration Journeys ("project.{projectKey}:{journeyId}"); Critical E2E flows (flow definition id) from the Critical E2E store of the active Target Environment. Kinds with no catalog that can
+/// packs and the project-declared Integration Journeys ("project.{projectKey}:{journeyId}"); UI automation flows (flow definition id) from the Critical E2E store of the active Target Environment. Kinds with no catalog that can
 /// confirm an id (relationship, acceptance criterion, test suite, test case) cannot be added.
 /// </summary>
 public sealed class ScopeMemberCatalogService(CanonicalInterpretationService canonical, TestDataCatalog? testData = null,
@@ -78,10 +78,10 @@ public sealed class ScopeMemberCatalogService(CanonicalInterpretationService can
         }
         if (kind == ScopeMemberKind.CriticalE2EFlow)
         {
-            if (criticalE2E is null) return new(kind, [], 0, skip, take) { Available = false, Notices = ["Critical E2E Regression is not available in this host."] };
+            if (criticalE2E is null) return new(kind, [], 0, skip, take) { Available = false, Notices = ["UI Test Automation is not available in this host."] };
             // Flows belong to one Target Environment: the catalog scope is that environment's id (the same id the canonical catalogs use).
             if (string.IsNullOrWhiteSpace(catalogScope))
-                return new(kind, [], 0, skip, take) { Notices = ["Choose an active Target Environment: Critical E2E flows are defined per environment."] };
+                return new(kind, [], 0, skip, take) { Notices = ["Choose an active Target Environment: UI automation flows are defined per environment."] };
             var flows = FlowItems(catalogScope).Where(i => Matches(i, search)).ToList();
             return new(kind, [.. flows.Skip(skip).Take(take)], flows.Count, skip, take);
         }
@@ -169,11 +169,11 @@ public sealed class ScopeMemberCatalogService(CanonicalInterpretationService can
 
     ScopeMemberStatus CheckFlow(ScopeMember m, string? catalogScope)
     {
-        if (criticalE2E is null) return new(m.Key, ScopeMemberCheck.NotCheckable, "Critical E2E Regression is not available here.");
+        if (criticalE2E is null) return new(m.Key, ScopeMemberCheck.NotCheckable, "UI Test Automation is not available here.");
         var scope = m.CatalogScope ?? catalogScope;
         if (string.IsNullOrWhiteSpace(scope)) return new(m.Key, ScopeMemberCheck.NotCheckable, "No active Target Environment to check it against.");
         if (!string.IsNullOrWhiteSpace(catalogScope) && !string.Equals(scope, catalogScope, StringComparison.Ordinal))
-            return new(m.Key, ScopeMemberCheck.OtherContext, "Chosen from another Target Environment's Critical E2E flows; switch to that environment to check it.");
+            return new(m.Key, ScopeMemberCheck.OtherContext, "Chosen from another Target Environment's UI automation flows; switch to that environment to check it.");
         return FlowItems(scope).FirstOrDefault(i => string.Equals(i.TargetId, m.TargetId, StringComparison.Ordinal)) is { } flow
             ? new(m.Key, ScopeMemberCheck.Current, "A Critical E2E flow of this Target Environment.", flow.Label)
             : new(m.Key, ScopeMemberCheck.Missing, "No Critical E2E flow of this Target Environment has this id (removed, or never present).");

@@ -150,7 +150,7 @@ public sealed class LocalDataResetCoordinator(ILocalDatabaseReset admin, AppDbCo
         "Target-environment integration catalogs, applied templates (e.g. M2LB) and domain extensions, contracts, GraphQL schemas, message flows",
         "Integration, dependency, SCIM, security classification, security expectation and Azure environment results",
         "Performance test definitions, data profiles, runs, baselines and drift history; Active CDC run history",
-        "Critical E2E flows and run history (App_Data/critical-e2e)",
+        "UI automation flows and run history (App_Data/critical-e2e)",
         "Test Data: registered, source-candidate and observed assets (App_Data/test-data registry), their approvals, requirements and bindings, session identities and generated XML fixtures",
         "BirkNext-owned authenticated browser sessions, the running local HTTPS proxy session (and the dedicated browser it opened), Browser Companion pairings, captured API credentials, temporary security-classification test contexts",
         "Diagnostic, reachability and review caches",
@@ -333,11 +333,13 @@ public sealed class LocalDataResetCoordinator(ILocalDatabaseReset admin, AppDbCo
                 warnings.Add("The reset epoch could not be saved, so a browser tab that still shows the previous project could save it again. Close other BirkNext tabs.");
             }
 
-            await Step(warnings, "Critical E2E flows and history", () =>
+            await Step(warnings, "UI automation flows and history", () =>
             {
                 services.GetService<ICriticalE2EStore>()?.ClearAll();
                 // Suggestion reviews go with the flows and source snapshots they review (they survived a reset before audit 2026-11-15 ARCH-01).
                 services.GetService<BirkNext.Api.Services.CriticalE2E.Suggestions.ICriticalE2ESuggestionStore>()?.Clear();
+                // Test plan → automation links point at the flows removed here.
+                services.GetService<BirkNext.Api.Services.CriticalE2E.Automation.IAutomationLinkStore>()?.Clear();
                 return Task.CompletedTask;
             });
             await Step(warnings, "authenticated browser sessions", async () => { if (services.GetService<AuthenticatedBrowserSessionManager>() is { } m) await m.DisposeAllForResetAsync(); });

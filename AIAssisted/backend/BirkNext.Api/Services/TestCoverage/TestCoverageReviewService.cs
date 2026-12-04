@@ -98,7 +98,7 @@ public sealed class TestCoverageReviewService(AppDbContext db, IReviewSourceEvid
         return result;
     }
 
-    /// <summary>Critical E2E flows with their Test Data identity from authoritative links only (the flow's own asset ids, Test Plan draft cases
+    /// <summary>UI automation flows with their Test Data identity from authoritative links only (the flow's own asset ids, Test Plan draft cases
     /// sourced from or confirmed against the flow). Read-only: no store is changed.</summary>
     private async Task<List<E2EFlowEvidence>> FlowsAsync(string? environmentId, CancellationToken ct)
     {
@@ -168,7 +168,7 @@ public sealed class TestCoverageReviewService(AppDbContext db, IReviewSourceEvid
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or JsonException)
         {
-            return result with { Limitations = [.. result.Limitations, "Test Data consumer references could not be read; QA test data needs come from the Critical E2E flows and Test Plan cases only."] };
+            return result with { Limitations = [.. result.Limitations, "Test Data consumer references could not be read; QA test data needs come from the UI automation flows and Test Plan cases only."] };
         }
     }
 

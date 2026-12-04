@@ -5,7 +5,7 @@ namespace BirkNext.CriticalE2E;
 // ── Suggested E2E tests ──────────────────────────────────────────────────────────────────────────────────────────────────────
 // Source Analysis reads UI source once (Razor/CSHTML/HTML) and keeps FACTS only (routes, forms, controls, labels, test ids, validation
 // constraints, handlers) — never markup. The suggestion engine turns those facts, existing flows and recorded requirement references into DRAFT
-// Critical E2E flows in the existing flow format. A source fact is never a runtime locator: a locator is VERIFIED only by the Edge Companion
+// UI automation flows in the existing flow format. A source fact is never a runtime locator: a locator is VERIFIED only by the Edge Companion
 // on the attended page, and only for the page it was observed on. Expected results come only from explicit evidence; otherwise the
 // suggestion says NEEDS_EXPECTED_RESULT and has no final assertion.
 
@@ -348,7 +348,7 @@ public static class SuggestionApprovalRules
     {
         var bound = boundVariables.ToHashSet(StringComparer.Ordinal);
         var problems = new List<string>();
-        if (s.ApprovedFlowId is not null) problems.Add("Already approved: open the flow in Critical E2E Regression.");
+        if (s.ApprovedFlowId is not null) problems.Add("Already approved: open the flow in UI Test Automation.");
         if (s.Coverage == SuggestionCoverage.AlreadyCovered) problems.Add($"Already covered by an existing flow ({s.CoverageNote}); extend that flow instead of adding a copy.");
         foreach (var step in s.Steps.Where(st => st.ControlId is not null && !HasUsableLocator(s, st)))
             problems.Add($"Step {step.StepId} ({step.Description}): no accepted locator.");

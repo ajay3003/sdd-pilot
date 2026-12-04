@@ -340,7 +340,7 @@ public sealed record TestDataResetSummary
     public int ConfigurationAssetsPreserved { get; init; }
     public int AssetsRemoved { get; init; }
     public int GeneratedFixturesRemoved { get; init; }
-    /// <summary>References whose consumers were removed by the same reset (performance scenarios, Critical E2E flows, XML setups).</summary>
+    /// <summary>References whose consumers were removed by the same reset (performance scenarios, UI automation flows, XML setups).</summary>
     public int ReferencesRemovedWithConsumers { get; init; }
     /// <summary>References that survived the reset but now point at a removed asset (require remapping). Expected to be zero.</summary>
     public int ReferencesRequiringRemapping { get; init; }

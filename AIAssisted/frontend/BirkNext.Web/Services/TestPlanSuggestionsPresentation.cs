@@ -528,7 +528,7 @@ public static partial class TestPlanSuggestionsPresentation
             case SpecialistArea.FrontendQualityReview:
                 return new("Open Frontend Quality Review", "frontend-quality-review", $"{project} Reviews the page's technical quality, not the behaviour itself.");
             case SpecialistArea.CriticalE2E:
-                return new("Open Critical E2E Regression", "critical-e2e-regression", $"{project} The same UI analyzer proposes this check there for automation.");
+                return new("Open UI Test Automation", "ui-test-automation", $"{project} Put the scenario in a test plan; UI Test Automation then chooses it from the plan and automates it as a browser flow.");
             case SpecialistArea.PerformanceTestReview:
                 return new("Open Performance Test Review", "performance-test-review", project);
             case SpecialistArea.IntegrationTesting:
@@ -551,7 +551,7 @@ public static partial class TestPlanSuggestionsPresentation
         SpecialistArea.ContractTesting => "api-quality-review/contracts",
         SpecialistArea.ApiQualityReview => "api-quality-review",
         SpecialistArea.FrontendQualityReview => "frontend-quality-review",
-        SpecialistArea.CriticalE2E => "critical-e2e-regression",
+        SpecialistArea.CriticalE2E => "ui-test-automation",
         SpecialistArea.PerformanceTestReview => "performance-test-review",
         SpecialistArea.IntegrationTesting or SpecialistArea.TestPackJourney => IntegrationTestingPresentation.HomeRoute,
         _ => "technical-testing/assess",

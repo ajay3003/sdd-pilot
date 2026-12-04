@@ -516,6 +516,21 @@ public static class TestScenarioDiscoveryEngine
     // ── UI source (Critical E2E suggestion engine) ──────────────────────────────────────────────────────────
 
     /// <summary>Suggestions of the existing frontend UI analyzer, as manual candidates. A page that only opens is UI smoke, never business E2E.</summary>
+    /// <summary>The project-independent identity of a UI check: the page, the kind of check and its title (2026-11-23). UI Test Automation keys its
+    /// suggestion reviews by the same identity (2026-12-04), so a review survives a new import of the application like a prepared case does.</summary>
+    public static string UiSourceIdentity(TestSuggestion s) => SourceIdentityOf(UiSource, $"ui-check:{s.Route.Trim().ToLowerInvariant()}|{s.Kind}|{Situation(s.Title)}");
+
+    /// <summary>TestId prefix of an existing UI Test Automation flow associated with a UI candidate (2026-12-04).</summary>
+    public const string UiAutomationTestPrefix = "ui-automation:";
+
+    /// <summary>The UI Test Automation flow a suggestion is already covered by, as an existing-test association (never an executed result).</summary>
+    private static List<CandidateTestAssociation> CoveredBy(TestSuggestion s) =>
+        s.CoveredByFlowId is { Length: > 0 } flowId && s.Coverage is SuggestionCoverage.AlreadyCovered or SuggestionCoverage.PartiallyCovered
+            ? [new CandidateTestAssociation(UiAutomationTestPrefix + flowId, string.IsNullOrWhiteSpace(s.CoverageNote) ? $"UI Test Automation flow {flowId}" : s.CoverageNote!, null,
+                s.Coverage == SuggestionCoverage.AlreadyCovered ? "UI Test Automation flow on the same page with the same controls" : "UI Test Automation flow covering part of this check (review it)",
+                Confirmed: s.Coverage == SuggestionCoverage.AlreadyCovered)]
+            : [];
+
     public static List<DiscoveredScenario> FromUi(string projectKey, IEnumerable<TestSuggestion> suggestions) => [.. suggestions.Select(s =>
     {
         var type = s.Category == SuggestionCategory.UiFunctional ? ScenarioCandidateType.UiFunctional
@@ -539,12 +554,12 @@ public static class TestScenarioDiscoveryEngine
                 new("validation", "Validation", string.IsNullOrWhiteSpace(validation) ? null : validation),
                 new("expected-ui", "Expected UI state", Text(s.ExpectedResult)),
             ],
-            TestDataNeeds = [.. s.TestDataNeeds], RequirementIds = [.. s.RequirementRefs],
+            TestDataNeeds = [.. s.TestDataNeeds], RequirementIds = [.. s.RequirementRefs], ExistingTests = CoveredBy(s),
             Evidence = [.. s.SourceRefs.Take(8).Select(r => new CandidateEvidenceRef("source-file", r)), .. s.RequirementRefs.Select(r => new CandidateEvidenceRef("requirement", r))],
             CanonicalKey = "ui:" + s.SuggestionId, Engine = $"UI suggestion engine {s.RuleVersion}",
             // The suggestion id includes the project key, so the same page check had another identity in every import of the application. The
             // identity is the page, the kind of check and its title (2026-11-23); the former one stays findable for cases prepared before.
-            SourceIdentity = SourceIdentityOf(UiSource, $"ui-check:{s.Route.Trim().ToLowerInvariant()}|{s.Kind}|{Situation(s.Title)}"),
+            SourceIdentity = UiSourceIdentity(s),
             FormerIdentities = [SourceIdentityOf(UiSource, "ui:" + s.SuggestionId)],
             OpenQuestions = [.. Text(s.ExpectedHint) is { } hint ? new[] { $"Proposed from source, not confirmed: \"{Clip(hint, 200)}\" — confirm or clarify the expected result." } : []],
         }, projectKey);
@@ -912,7 +927,9 @@ public static class TestScenarioDiscoveryEngine
             var named = key is not null && byScenario.TryGetValue(key, out var found) ? found : [];
             if (key is not null && scenarioHolders.GetValueOrDefault(key) > 1)
                 named = [.. named.Select(t => t with { Confirmed = false, Basis = t.Basis + " — the module has this story and scenario number in more than one specification" })];
-            var tests = named.Concat(c.RequirementIds.SelectMany(r => byRequirement.GetValueOrDefault(Norm(r)) ?? [])
+            // 2026-12-04: a UI Test Automation flow that already covers a UI candidate (set by the UI provider) is kept first.
+            var tests = c.ExistingTests.Where(t => t.TestId.StartsWith(UiAutomationTestPrefix, StringComparison.Ordinal)).Concat(named)
+                .Concat(c.RequirementIds.SelectMany(r => byRequirement.GetValueOrDefault(Norm(r)) ?? [])
                 .Where(t => !moduleScoped || string.Equals(ModuleOf(t.File), module, StringComparison.OrdinalIgnoreCase)))
                 .DistinctBy(t => t.TestId).Take(20).ToList();
             var duplicates = c.RequirementIds.SelectMany(r => sharing.GetValueOrDefault(Norm(r)) ?? [])

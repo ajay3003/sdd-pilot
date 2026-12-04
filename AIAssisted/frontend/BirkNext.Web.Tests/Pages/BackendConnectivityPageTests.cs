@@ -63,7 +63,6 @@ public sealed class BackendConnectivityPageTests : BunitContext
         Release = new CriticalE2EReleaseStatus { Disposition = CriticalE2EReleaseDisposition.NotEvaluated, Summary = "No build is selected." },
         Attended = new CriticalE2EAttendedReadiness { Status = new CriticalE2EEngineStatus { State = CriticalE2EEngineState.RequiresBrowserSession, Message = "Browser Companion not connected." } },
         BrowserEngine = new CriticalE2EEngineStatus { State = CriticalE2EEngineState.RequiresBrowserSession },
-        IntegrationEngine = new CriticalE2EEngineStatus { State = CriticalE2EEngineState.RequiresBrowserSession },
         ElementPick = new CriticalE2EEngineStatus { State = CriticalE2EEngineState.RequiresBrowserSession },
     };
 

@@ -246,6 +246,8 @@ builder.Services.AddHttpClient<ICriticalE2EApiService, CriticalE2EApiService>(cl
     client.BaseAddress = backendBase;
     client.Timeout = TimeSpan.FromMinutes(10);
 });
+// UI Test Automation ↔ test plans (short reads and writes; never runs a flow).
+builder.Services.AddHttpClient<IUiTestAutomationApiService, UiTestAutomationApiService>(client => client.BaseAddress = backendBase);
 builder.Services.AddScoped<IBrowserQualityEvidenceSource, BrowserQualityEvidenceSource>();
 builder.Services.AddScoped<IBrowserCompanionAccessibilitySource, BrowserCompanionAccessibilitySource>();
 builder.Services.AddScoped<FrontendQualityReviewHistory>();

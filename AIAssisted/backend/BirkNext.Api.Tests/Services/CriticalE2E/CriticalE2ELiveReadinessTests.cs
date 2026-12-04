@@ -54,7 +54,7 @@ public sealed class CriticalE2ELiveReadinessTests
             Steps = [new CriticalE2EStepDefinition { StepId = "s1", BrowserAction = CompanionActionKind.AssertVisible,
                 Selector = new CompanionSelector { Kind = CompanionSelectorKind.TestId, Value = "status" }, IsFinalAssertion = true }],
         });
-        _service = new CriticalE2EService(_store, _companion, new NoGateway(),
+        _service = new CriticalE2EService(_store, _companion,
             new CriticalE2ERunner([], _time, NullLogger<CriticalE2ERunner>.Instance), _time, NullLogger<CriticalE2EService>.Instance);
     }
 

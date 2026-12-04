@@ -39,7 +39,7 @@ public sealed class TechnicalTestingUiReviewTests
     public void Critical_E2E_is_not_a_Technical_Testing_area_but_stays_a_module_reachable_through_All_Modules()
     {
         T.Areas.Should().NotContain(TechnicalArea.CriticalE2E);
-        NavigationCatalog.Sections.SelectMany(s => s.Items).Should().Contain(i => i.Route == "critical-e2e-regression", "the module, its route and deep links stay");
+        NavigationCatalog.Sections.SelectMany(s => s.Items).Should().Contain(i => i.Route == "ui-test-automation", "the module, its route and deep links stay");
     }
 
     [Theory]
@@ -56,7 +56,7 @@ public sealed class TechnicalTestingUiReviewTests
         groups[0].Links!.Select(l => l.Route).Should().Equal(primary, "every primary page has its own row");
         groups[1].Routes.Should().Equal(NavigationCatalog.AllModulesRoute, "admin/system-settings");
         definition.Groups!.Last().Should().BeSameAs(groups[1], "Felles stays last");
-        definition.Modules.Should().NotContain(["critical-e2e-regression", "api-quality-review"], "specialist modules are reached through All Modules");
+        definition.Modules.Should().NotContain(["ui-test-automation", "api-quality-review"], "specialist modules are reached through All Modules");
         if (view == WorkspaceView.ManualTesting) definition.Modules.Should().NotContain(ProjectExtensionState.Routes, "M01 is technical only");
     }
 

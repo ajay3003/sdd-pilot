@@ -1,0 +1,340 @@
+@using BirkNext.CriticalE2E
+@using BirkNext.TestPlanning
+@using BirkNext.Web.Services
+@inject IServiceProvider ServiceProvider
+
+@* Test plan → automation (2026-12-04). A person picks a test plan from Manual Testing, then chooses what to automate: a scenario, a test case,
+   or a scenario AND individual test cases under it — each is its own link with its own status. Status is derived from the linked flow
+   (Planned → In progress → Automated → Needs check) and Manual Testing shows the same status. Nothing here changes the test plan. *@
+<section class="uta-plans" data-testid="uta-plans" aria-labelledby="uta-plans-heading">
+    <div class="uta-head">
+        <h2 id="uta-plans-heading">Automate from a test plan</h2>
+        <p class="uta-muted">Choose a test plan from Manual Testing, then the scenarios and test cases to automate. Each chosen item gets its own status, which Manual Testing shows too. The test plan itself is never changed.</p>
+    </div>
+
+    @if (Api is null)
+    {
+        <p class="uta-muted" data-testid="uta-unavailable">Test plans cannot be read in this host.</p>
+    }
+    else if (string.IsNullOrWhiteSpace(EnvironmentId))
+    {
+        <p class="uta-muted" data-testid="uta-no-environment">Select an active Target Environment first: automation status is kept per environment.</p>
+    }
+    else
+    {
+        <label class="uta-select">
+            Test plan
+            <select data-testid="uta-plan-select" value="@(_planId?.ToString() ?? "")" @onchange="OnPlanChanged" disabled="@_busy">
+                <option value="">Choose a test plan…</option>
+                @foreach (var p in _plans)
+                {
+                    <option value="@p.PlanId">@PlanLabel(p)</option>
+                }
+            </select>
+        </label>
+        @if (_plans.Count == 0 && _loaded)
+        {
+            <p class="uta-muted" data-testid="uta-no-plans">No test plan exists yet. Create one in <a href="manual-testing">Manual Testing</a>.</p>
+        }
+        @if (_error is not null)
+        {
+            <p class="uta-error" role="alert" data-testid="uta-error">@_error</p>
+        }
+        @if (_status is not null)
+        {
+            <p class="uta-status" role="status" data-testid="uta-status">@_status</p>
+        }
+
+        @if (_view is { } view)
+        {
+            @if (view.Lifecycle == TestPlanLifecycle.Archived)
+            {
+                <p class="uta-note" data-testid="uta-plan-archived">This test plan is archived. Its chosen items keep their status and come back in full when the plan is restored in Manual Testing; nothing new can be chosen.</p>
+            }
+            else if (view.Lifecycle == TestPlanLifecycle.Deleted)
+            {
+                <p class="uta-note uta-warn" data-testid="uta-plan-deleted">This test plan was deleted. Its flows stay in UI Test Automation; unlink the items below, and delete a flow yourself if it is no longer needed.</p>
+            }
+
+            @if (view.Scenarios.Count > 0)
+            {
+                <div class="uta-toolbar">
+                    <label class="uta-check"><input type="checkbox" data-testid="uta-only-suited" checked="@_onlySuited" @onchange="e => _onlySuited = e.Value is true" /> Only items suited to browser automation</label>
+                    <button type="button" class="btn-primary" data-testid="uta-link" disabled="@(_busy || _selected.Count == 0 || view.Lifecycle != TestPlanLifecycle.Active)" @onclick="LinkSelectedAsync">
+                        Choose for automation (@_selected.Count)
+                    </button>
+                </div>
+                <ul class="uta-tree" data-testid="uta-tree">
+                    @foreach (var scenario in view.Scenarios)
+                    {
+                        var cases = scenario.Cases.Where(Visible).ToList();
+                        if (scenario.Scenario is { } s && !Visible(s) && cases.Count == 0) continue;
+                        if (scenario.Scenario is null && cases.Count == 0) continue;
+                        <li class="uta-scenario" data-testid="uta-scenario-@(scenario.ScenarioId ?? "none")">
+                            @if (scenario.Scenario is { } item)
+                            {
+                                @Row(item, true)
+                            }
+                            else
+                            {
+                                <div class="uta-row uta-row-group"><span class="uta-title">@scenario.Title</span></div>
+                            }
+                            @if (cases.Count > 0)
+                            {
+                                <ul class="uta-cases">
+                                    @foreach (var c in cases)
+                                    {
+                                        <li>@Row(c, false)</li>
+                                    }
+                                </ul>
+                            }
+                        </li>
+                    }
+                </ul>
+            }
+            else if (view.Lifecycle != TestPlanLifecycle.Deleted)
+            {
+                <p class="uta-muted" data-testid="uta-plan-empty">This test plan has no scenarios or test cases yet.</p>
+            }
+
+            @if (view.Orphaned.Count > 0)
+            {
+                <h3 class="uta-subhead">@(view.Lifecycle == TestPlanLifecycle.Deleted ? "Chosen items of the deleted test plan" : "Chosen items no longer in the test plan")</h3>
+                <ul class="uta-tree" data-testid="uta-orphaned">
+                    @foreach (var status in view.Orphaned)
+                    {
+                        <li class="uta-row" data-testid="uta-orphan-@status.Link.Id">
+                            <span class="uta-kind">@(status.Link.Target == AutomationTargetKind.Scenario ? "Scenario" : "Test case")</span>
+                            <span class="uta-title">@status.Link.Title</span>
+                            @Status(status)
+                            <button type="button" class="btn-link" data-testid="uta-unlink-@status.Link.Id" disabled="@_busy" @onclick="() => UnlinkAsync(status.Link.Id)">Unlink</button>
+                        </li>
+                    }
+                </ul>
+            }
+        }
+    }
+</section>
+
+@code {
+    [Parameter] public string EnvironmentId { get; set; } = "";
+    [Parameter] public string ProfileId { get; set; } = "";
+    /// <summary>The environment's flow definitions (to link an existing flow).</summary>
+    [Parameter] public IReadOnlyList<CriticalE2EFlowDefinition> Flows { get; set; } = [];
+    /// <summary>Changes whenever the page reloaded its overview (a run, a save): the plan's statuses are read again.</summary>
+    [Parameter] public object? RefreshKey { get; set; }
+    /// <summary>Opens a flow in the editor (after "Create flow" or from a linked item).</summary>
+    [Parameter] public EventCallback<string> OnEditFlow { get; set; }
+    /// <summary>A flow was created: the page reloads its definitions.</summary>
+    [Parameter] public EventCallback OnFlowsChanged { get; set; }
+
+    // Resolved lazily: a host (or a test) without the service shows a plain note instead of failing the whole page.
+    private IUiTestAutomationApiService? Api => ServiceProvider.GetService(typeof(IUiTestAutomationApiService)) as IUiTestAutomationApiService;
+    private List<AutomationPlanOption> _plans = [];
+    private Guid? _planId;
+    private AutomationPlanView? _view;
+    private readonly HashSet<(AutomationTargetKind, string)> _selected = [];
+    private bool _onlySuited;
+    private bool _busy;
+    private bool _loaded;
+    private string? _error;
+    private string? _status;
+    private string _loadedEnvironment = "";
+    private object? _loadedKey;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (string.IsNullOrWhiteSpace(EnvironmentId) || Api is null) return;
+        if (_loadedEnvironment != EnvironmentId)
+        {
+            _loadedEnvironment = EnvironmentId;
+            _planId = null;
+            _view = null;
+            _selected.Clear();
+            await LoadPlansAsync();
+        }
+        else if (!ReferenceEquals(_loadedKey, RefreshKey) && _planId is { } id)
+        {
+            await LoadPlanAsync(id);
+        }
+        _loadedKey = RefreshKey;
+    }
+
+    private static string PlanLabel(AutomationPlanOption p)
+    {
+        var project = string.IsNullOrWhiteSpace(p.ProjectName) ? p.ProjectKey : p.ProjectName;
+        var state = p.Lifecycle switch { TestPlanLifecycle.Archived => " · archived", TestPlanLifecycle.Deleted => " · deleted", _ => "" };
+        var linked = p.Linked > 0 ? $" · {p.Linked} chosen" : "";
+        return $"{p.PlanName}{(string.IsNullOrWhiteSpace(project) ? "" : $" ({project})")}{state}{linked}";
+    }
+
+    private bool Visible(AutomationPlanItem item) => !_onlySuited || item.Status is not null || item.Candidacy == AutomationCandidacy.Candidate;
+
+    private async Task LoadPlansAsync()
+    {
+        try
+        {
+            _plans = await Api!.PlansAsync(EnvironmentId);
+            _error = null;
+        }
+        catch (Exception e) when (BackendRequestClassifier.IsRequestFailure(e) || e is UiTestAutomationException) { _error = "The test plans could not be read."; }
+        _loaded = true;
+    }
+
+    private async Task OnPlanChanged(ChangeEventArgs e)
+    {
+        _selected.Clear();
+        _status = null;
+        _planId = Guid.TryParse(e.Value?.ToString(), out var id) ? id : null;
+        _view = null;
+        if (_planId is { } plan) await LoadPlanAsync(plan);
+    }
+
+    private async Task LoadPlanAsync(Guid planId)
+    {
+        try
+        {
+            _view = await Api!.PlanAsync(planId, EnvironmentId);
+            _error = _view is null ? "The test plan was not found." : null;
+        }
+        catch (Exception e) when (BackendRequestClassifier.IsRequestFailure(e) || e is UiTestAutomationException) { _error = "The test plan could not be read."; }
+    }
+
+    private void Toggle(AutomationPlanItem item, bool on)
+    {
+        if (on) _selected.Add((item.Kind, item.Id)); else _selected.Remove((item.Kind, item.Id));
+    }
+
+    private async Task LinkSelectedAsync()
+    {
+        if (_planId is not { } plan || _selected.Count == 0) return;
+        await Act(async () =>
+        {
+            var count = _selected.Count;
+            _view = await Api!.LinkAsync(new AutomationLinkRequest(plan, EnvironmentId, [.. _selected.Select(s => new AutomationTargetRef(s.Item1, s.Item2))]));
+            _selected.Clear();
+            _status = count == 1 ? "1 item chosen for automation." : $"{count} items chosen for automation.";
+            await LoadPlansAsync();
+        });
+    }
+
+    private Task CreateFlowAsync(AutomationLinkStatus status) => Act(async () =>
+    {
+        var updated = await Api!.CreateFlowAsync(new AutomationCreateFlowRequest(status.Link.Id, ProfileId, null));
+        await OnFlowsChanged.InvokeAsync();
+        await ReloadAsync();
+        _status = $"Draft flow «{updated.FlowName}» created (disabled). Add its browser steps in the editor.";
+        if (updated.Link.FlowId is { } flowId) await OnEditFlow.InvokeAsync(flowId);
+    });
+
+    private Task LinkFlowAsync(AutomationLinkStatus status, string? flowId) => Act(async () =>
+    {
+        await Api!.LinkFlowAsync(new AutomationFlowLinkRequest(status.Link.Id, string.IsNullOrWhiteSpace(flowId) ? null : flowId));
+        await ReloadAsync();
+        _status = string.IsNullOrWhiteSpace(flowId) ? "Flow unlinked." : "Flow linked.";
+    });
+
+    private Task ConfirmAsync(AutomationLinkStatus status, bool confirmed) => Act(async () =>
+    {
+        await Api!.ConfirmAsync(new AutomationConfirmRequest(status.Link.Id, confirmed));
+        await ReloadAsync();
+        _status = confirmed ? "Marked as automated." : "Automated mark withdrawn.";
+    });
+
+    private Task UnlinkAsync(string linkId) => Act(async () =>
+    {
+        await Api!.UnlinkAsync(linkId);
+        await ReloadAsync();
+        await LoadPlansAsync();
+        _status = "No longer chosen for automation. The flow, if any, stays.";
+    });
+
+    private async Task ReloadAsync()
+    {
+        if (_planId is { } id) await LoadPlanAsync(id);
+    }
+
+    private async Task Act(Func<Task> action)
+    {
+        if (_busy) return;
+        _busy = true;
+        _error = null;
+        try { await action(); }
+        catch (UiTestAutomationException e) { _error = e.Message; }
+        catch (Exception e) when (BackendRequestClassifier.IsRequestFailure(e)) { _error = "The automation change could not be saved."; }
+        finally { _busy = false; }
+    }
+
+    private static string CandidacyTone(AutomationCandidacy c) => c switch
+    {
+        AutomationCandidacy.Candidate => "ok",
+        AutomationCandidacy.Possible => "muted",
+        _ => "warn",
+    };
+
+    private RenderFragment Row(AutomationPlanItem item, bool scenario) => __builder =>
+    {
+        var key = $"{item.Kind}-{item.Id}";
+        <div class="uta-row @(scenario ? "uta-row-scenario" : "uta-row-case")" data-testid="uta-item-@key">
+            @if (item.Status is null)
+            {
+                <input type="checkbox" id="uta-check-@key" data-testid="uta-check-@key" checked="@_selected.Contains((item.Kind, item.Id))"
+                       disabled="@(_busy || _view?.Lifecycle != TestPlanLifecycle.Active)" @onchange="e => Toggle(item, e.Value is true)" />
+            }
+            else
+            {
+                <span class="uta-check-placeholder" aria-hidden="true"></span>
+            }
+            <label for="uta-check-@key" class="uta-label">
+                <span class="uta-kind">@(scenario ? "Scenario" : "Test case")</span>
+                <span class="uta-title">@item.Title</span>
+                @if (!string.IsNullOrWhiteSpace(item.Detail))
+                {
+                    <span class="uta-detail">@item.Detail</span>
+                }
+            </label>
+            <span class="uta-pill uta-tone-@CandidacyTone(item.Candidacy)" title="@item.CandidacyReason" data-testid="uta-candidacy-@key">@AutomationLinkRules.CandidacyLabel(item.Candidacy)</span>
+            @if (item.Status is { } status)
+            {
+                @Status(status)
+            }
+        </div>
+    };
+
+    private RenderFragment Status(AutomationLinkStatus status) => __builder =>
+    {
+        var id = status.Link.Id;
+        <div class="uta-status-block" data-testid="uta-link-@id">
+            <span class="uta-pill uta-tone-@AutomationLinkRules.Tone(status.State)" data-testid="uta-state-@id">@AutomationLinkRules.Label(status.State)</span>
+            <span class="uta-reason" data-testid="uta-reason-@id">@status.Reason</span>
+            @if (status.Link.FlowId is { } flowId)
+            {
+                <button type="button" class="btn-link" data-testid="uta-open-flow-@id" @onclick="() => OnEditFlow.InvokeAsync(flowId)">Open flow «@(status.FlowName ?? flowId)»</button>
+                @if (status.State != AutomationLinkState.Automated && status.Link.ConfirmedAt is null)
+                {
+                    <button type="button" class="btn-link" data-testid="uta-confirm-@id" disabled="@_busy" @onclick="() => ConfirmAsync(status, true)">Mark automated</button>
+                }
+                else if (status.Link.ConfirmedAt is not null)
+                {
+                    <button type="button" class="btn-link" data-testid="uta-unconfirm-@id" disabled="@_busy" @onclick="() => ConfirmAsync(status, false)">Withdraw automated mark</button>
+                }
+                <button type="button" class="btn-link" data-testid="uta-unlink-flow-@id" disabled="@_busy" @onclick="() => LinkFlowAsync(status, null)">Unlink flow</button>
+            }
+            else if (_view?.Lifecycle != TestPlanLifecycle.Deleted)
+            {
+                <button type="button" class="btn-secondary" data-testid="uta-create-flow-@id" disabled="@(_busy || string.IsNullOrWhiteSpace(ProfileId))" @onclick="() => CreateFlowAsync(status)">Create flow</button>
+                @if (Flows.Count > 0)
+                {
+                    <select class="uta-flow-select" data-testid="uta-flow-select-@id" aria-label="Link an existing flow" disabled="@_busy" @onchange="e => LinkFlowAsync(status, e.Value?.ToString())">
+                        <option value="">Link an existing flow…</option>
+                        @foreach (var f in Flows.Where(f => f.Mode == CriticalE2EExecutionMode.CompanionBrowser).OrderBy(f => f.Name, StringComparer.CurrentCultureIgnoreCase))
+                        {
+                            <option value="@f.Id">@f.Name (v@(f.Version))</option>
+                        }
+                    </select>
+                }
+            }
+            <button type="button" class="btn-link" data-testid="uta-unlink-@id" disabled="@_busy" @onclick="() => UnlinkAsync(id)">Stop automating</button>
+        </div>
+    };
+}

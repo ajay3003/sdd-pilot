@@ -49,7 +49,7 @@ public sealed class PersistenceOwnershipTests
     {
         var stores = new ManagedFileStores(Path.GetTempPath(), Path.GetTempPath(), Path.Combine(Path.GetTempPath(), "reset.json"));
         stores.Stores.Single(s => s.Name == "critical-e2e").Files.Should().BeEquivalentTo(
-            ["flows.json", "history.json", "modules.json", "flow-versions.json", "suggestion-reviews.json"],
+            ["flows.json", "history.json", "modules.json", "flow-versions.json", "suggestion-reviews.json", "automation-links.json"],
             "flow versions decide which definition a run executed (Policy 2 provenance); a restore without them loses that");
     }
 

@@ -39,7 +39,6 @@ public interface ICriticalE2EService
 public sealed class CriticalE2EService(
     ICriticalE2EStore store,
     IBrowserCompanionService companion,
-    IAuthenticatedReviewGateway gateway,
     CriticalE2ERunner runner,
     TimeProvider time,
     ILogger<CriticalE2EService> logger,
@@ -147,7 +146,6 @@ public sealed class CriticalE2EService(
                 .Select(m => new CriticalE2EModuleSuggestion(m, "Project module"))],
             UnresolvedModules = CriticalE2ECoverage.UnresolvedModules(flows, modules),
             BrowserEngine = BrowserEngine(request, flows),
-            IntegrationEngine = IntegrationEngine(request, flows),
             Attended = AttendedReadiness(request),
             ElementPick = PickBlockedReason(request.ProfileId, request.EnvironmentType) is { } reason
                 ? new CriticalE2EEngineStatus { State = CriticalE2EEngineState.RequiresBrowserSession, Message = reason }
@@ -285,28 +283,6 @@ public sealed class CriticalE2EService(
         return new CriticalE2EEngineStatus { State = CriticalE2EEngineState.Ready, Message = $"Ready on {live.CurrentPage.Identity}." };
     }
 
-    private CriticalE2EEngineStatus IntegrationEngine(CriticalE2EOverviewRequest request, IReadOnlyList<CriticalE2EFlowDefinition> flows)
-    {
-        if (!flows.Any(f => f.Enabled && f.Mode == CriticalE2EExecutionMode.AutomatedIntegration))
-            return new CriticalE2EEngineStatus { State = CriticalE2EEngineState.NotConfigured, Message = "No automated integration flows are configured." };
-        if (Identity(request) is not { } identity)
-            return new CriticalE2EEngineStatus
-            {
-                State = CriticalE2EEngineState.NotConfigured,
-                Message = "No authenticated API context is configured for this environment.",
-                Action = "Configure authenticated testing on the Target Environment.",
-            };
-        var capabilities = gateway.Resolve(identity);
-        return capabilities.AuthenticatedApi
-            ? new CriticalE2EEngineStatus { State = CriticalE2EEngineState.Ready, Message = "Authenticated API access is available." }
-            : new CriticalE2EEngineStatus { State = CriticalE2EEngineState.RequiresBrowserSession, Message = capabilities.Reason, Action = "Refresh the authenticated API context." };
-    }
-
-    private static AuthenticatedReviewIdentity? Identity(CriticalE2EOverviewRequest request) =>
-        Enum.TryParse<AuthenticatedTestingMethod>(request.AuthenticationMethod, ignoreCase: true, out var method)
-            ? new AuthenticatedReviewIdentity(method, request.ProfileId, request.ContextFingerprint)
-            : null;
-
     /// <summary>
     /// Authoring: let the tester pick one element on the live page and return its identity. Same prerequisites as a
     /// browser run — non-production, connected, exactly one live approved page — plus a companion build that can pick.
@@ -412,7 +388,7 @@ public sealed class CriticalE2EService(
         var context = request.Context;
         var selected = string.IsNullOrWhiteSpace(request.FlowId)
             // A batch runs critical flows. Diagnostic flows run one at a time, on purpose, never as part of the regression.
-            ? store.Flows(context.EnvironmentId).Where(f => f.Enabled && f.Kind == CriticalE2EFlowKind.Critical && (request.Mode is null || f.Mode == request.Mode)).ToList()
+            ? store.Flows(context.EnvironmentId).Where(f => f.Enabled && f.Kind == CriticalE2EFlowKind.Critical && f.Mode == CriticalE2EExecutionMode.CompanionBrowser).ToList()
             : [.. new[] { store.Flow(request.FlowId!) }.Where(f => f is not null).Cast<CriticalE2EFlowDefinition>()];
 
         if (selected.Count == 0)
@@ -430,7 +406,6 @@ public sealed class CriticalE2EService(
             var result = await runner.RunAsync(new CriticalE2ERunRequest
             {
                 Flow = flow,
-                ApiIdentity = Identity(context),
                 TargetOrigin = live.CurrentOrigin,
                 PageId = live.CurrentPageId,
                 BuildId = context.BuildId,

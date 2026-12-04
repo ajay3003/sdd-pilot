@@ -310,7 +310,7 @@ public sealed class JourneyExplorerProvider(AppDbContext db) : IExplorerProvider
     }
 }
 
-// ── Critical E2E Regression (browser flows; file-backed history) ───────────────────────────────────────────────────────────────────────────────
+// ── UI Test Automation (browser flows; file-backed history) ───────────────────────────────────────────────────────────────────────────────
 
 public sealed class BrowserE2EExplorerProvider(ICriticalE2EStore store) : IExplorerProvider
 {
@@ -328,7 +328,7 @@ public sealed class BrowserE2EExplorerProvider(ICriticalE2EStore store) : IExplo
         NotAssessed = r.StepResults.Count(s => s.Status is not (CriticalE2EStatus.Passed or CriticalE2EStatus.Failed)), CountLabel = "steps",
         Evidence = r.StepResults.Count == 0 ? EvidenceCompleteness.SummaryOnly : r.EvidenceReferences.Count > 0 ? EvidenceCompleteness.Complete : EvidenceCompleteness.Partial,
         SuiteRef = $"{r.FlowId}@v{r.FlowVersion}", Capabilities = [ExplorerCapability.Stages, ExplorerCapability.Timeline],
-        OwnerHref = "critical-e2e-regression", OwnerLabel = "Critical E2E Regression",
+        OwnerHref = "ui-test-automation", OwnerLabel = "UI Test Automation",
     };
 
     public Task<ExplorerRunDetail?> DetailAsync(ExplorerSource source, string id, CancellationToken ct)
@@ -340,7 +340,7 @@ public sealed class BrowserE2EExplorerProvider(ICriticalE2EStore store) : IExplo
             Run = Project(r), ItemsLabel = "Steps",
             Items = [.. r.StepResults.Select(s => new ExplorerItem(s.StepId, s.Description, s.IsFinalAssertion ? "Final assertion" : "Step", s.Status.ToString(), s.SanitizedError ?? s.SafeSummary, null, s.DurationMs))],
             Timeline = [.. r.StepResults.Select(s => new ExplorerTimelineEvent(s.StartedAt, s.StepId, s.Description, s.Status.ToString(), null, r.CorrelationId))],
-            Traceability = [new("Flow definition", $"{r.FlowId}@v{r.FlowVersion}", "executed", "critical-e2e-regression"), .. r.EvidenceReferences.Select(e => new ExplorerTrace("Evidence", e, "recorded", null))],
+            Traceability = [new("Flow definition", $"{r.FlowId}@v{r.FlowVersion}", "executed", "ui-test-automation"), .. r.EvidenceReferences.Select(e => new ExplorerTrace("Evidence", e, "recorded", null))],
             Metrics = [new("release", "Release evidence", r.ReleaseEvidence ? "Yes" : r.ReleaseEvidenceNote ?? "No"), new("downstream", "Downstream", r.DownstreamOutcome ?? "Not verified by this flow"),
                 new("build", "Build", r.BuildId ?? "–")],
             Limitations = ["Browser evidence is what the attended Edge session recorded; opening it never drives the browser again."],

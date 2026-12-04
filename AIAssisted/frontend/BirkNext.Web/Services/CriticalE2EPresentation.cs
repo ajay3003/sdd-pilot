@@ -70,7 +70,7 @@ public static class CriticalE2EPresentation
     public static string ExecutionLabel(CriticalE2EExecutionMode mode) => mode switch
     {
         CriticalE2EExecutionMode.CompanionBrowser => AttendedLabel,
-        _ => "Automated API",
+        _ => "API flow (not supported)",
     };
 
     /// <summary>Kept for callers that still name the mode; the page uses <see cref="ExecutionLabel"/>.</summary>
@@ -207,7 +207,7 @@ public static class CriticalE2EPresentation
             .Select(flow =>
             {
                 var (result, tone, detail) = Result(flow, !string.IsNullOrWhiteSpace(overview.Release.BuildId));
-                var engine = Engine(overview, flow.Mode);
+                var engine = overview.Attended.Status;
                 var blocked = !flow.Enabled ? "This flow is disabled."
                     : !flow.Configured ? flow.ConfigurationProblem ?? "This flow cannot run as configured."
                     : !engine.Ready ? engine.Message
@@ -249,24 +249,16 @@ public static class CriticalE2EPresentation
         };
     }
 
-    private static CriticalE2EEngineStatus Engine(CriticalE2EOverview overview, CriticalE2EExecutionMode mode) =>
-        mode == CriticalE2EExecutionMode.CompanionBrowser ? overview.Attended.Status : overview.IntegrationEngine;
-
     /// <summary>
-    /// Global run actions: attended regression over enabled critical browser flows, and automated API flows only when there
-    /// are some. Diagnostic flows are never part of a batch. No flows behind an action means no action.
+    /// The global run action: attended regression over enabled critical browser flows (browser-only since 2026-12-04). Diagnostic flows are
+    /// never part of a batch. No flows behind the action means no action.
     /// </summary>
     public static List<CriticalE2ERunAction> Actions(CriticalE2EOverview overview)
     {
-        var actions = new List<CriticalE2ERunAction>();
-        foreach (var (mode, label) in new[] { (CriticalE2EExecutionMode.CompanionBrowser, "Run attended regression"), (CriticalE2EExecutionMode.AutomatedIntegration, "Run automated API flows") })
-        {
-            var count = overview.Flows.Count(f => f.Kind == CriticalE2EFlowKind.Critical && f.Enabled && f.Mode == mode);
-            if (count == 0) continue;
-            var engine = Engine(overview, mode);
-            actions.Add(new CriticalE2ERunAction(mode, label, count, engine.Ready, engine.Ready ? null : engine.Message));
-        }
-        return actions;
+        var count = overview.Flows.Count(f => f.Kind == CriticalE2EFlowKind.Critical && f.Enabled && f.Mode == CriticalE2EExecutionMode.CompanionBrowser);
+        if (count == 0) return [];
+        var engine = overview.Attended.Status;
+        return [new CriticalE2ERunAction(CriticalE2EExecutionMode.CompanionBrowser, "Run attended regression", count, engine.Ready, engine.Ready ? null : engine.Message)];
     }
 
     /// <summary>

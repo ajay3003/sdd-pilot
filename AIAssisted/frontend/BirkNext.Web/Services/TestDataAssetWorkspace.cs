@@ -64,7 +64,7 @@ public static class TestDataAssetWorkspace
     public static string? Href(TestDataAssetUsage usage) => usage.ConsumerType switch
     {
         "Performance scenario" => $"performance-test-review?definition={Uri.EscapeDataString(usage.ConsumerId)}",
-        "Critical E2E flow" => "critical-e2e-regression",
+        "Critical E2E flow" => "ui-test-automation",
         XmlMappingConsumer => "test-data#td-xml-fixtures",
         _ => null,
     };

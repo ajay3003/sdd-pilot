@@ -98,7 +98,7 @@ public sealed class CriticalE2EFlowKindTests
         var companion = new BrowserCompanionService(new BrowserCompanionEvidenceSanitizer(new BrowserEvidenceSanitizer()), TimeProvider.System, NullLogger<BrowserCompanionService>.Instance);
         var store = new CriticalE2EStore(Path.Combine(Path.GetTempPath(), "birknext-e2e-kind-" + Guid.NewGuid().ToString("N")[..8]), NullLogger<CriticalE2EStore>.Instance);
         var executor = new RecordingExecutor();
-        var service = new CriticalE2EService(store, companion, new NoGateway(), new CriticalE2ERunner([executor], TimeProvider.System, NullLogger<CriticalE2ERunner>.Instance),
+        var service = new CriticalE2EService(store, companion, new CriticalE2ERunner([executor], TimeProvider.System, NullLogger<CriticalE2ERunner>.Instance),
             TimeProvider.System, NullLogger<CriticalE2EService>.Instance);
         return (service, companion, executor, store);
     }

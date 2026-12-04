@@ -68,15 +68,17 @@ public sealed class CriticalE2ECoverageTests
     }
 
     [Fact]
-    public void BothExecutionModesCountAsRealCoverage()
+    public void AnApiFlowStoredBeforeTheBrowserOnlyChangeIsNotRunnableCoverage()
     {
+        // 2026-12-04: UI Test Automation is browser-only; a stored API flow reads as unsupported and covers nothing.
         var integration = Flow("f1", "Person", mode: CriticalE2EExecutionMode.AutomatedIntegration) with
         {
             Steps = [new CriticalE2EStepDefinition { StepId = "s1", IntegrationAction = CriticalE2EIntegrationKind.Http, IntegrationId = "api", Method = "GET",
                 PathOrOperation = "/health", Expect = new CriticalE2EExpectation(), IsFinalAssertion = true }],
         };
+        CriticalE2ECoverage.ConfigurationProblem(integration).Should().Be(CriticalE2EFlowDefinition.UnsupportedApiFlow);
         var flows = new[] { integration, Flow("f2", "Tjeneste") };
-        CriticalE2ECoverage.Modules(flows, [], Modules, "12345").Count(m => m.Covered).Should().Be(2);
+        CriticalE2ECoverage.Modules(flows, [], Modules, "12345").Count(m => m.Covered).Should().Be(1);
     }
 
     [Fact]
@@ -108,10 +110,13 @@ public sealed class CriticalE2ECoverageTests
     }
 
     [Fact]
-    public void AModeAndItsStepsMustAgree()
+    public void ABrowserFlowWithAnApiStepIsUnsupported()
     {
-        var mixed = Flow("f1", "Person", mode: CriticalE2EExecutionMode.AutomatedIntegration);
-        CriticalE2ECoverage.ConfigurationProblem(mixed).Should().Contain("cannot contain browser steps");
+        var mixed = Flow("f1", "Person") with
+        {
+            Steps = [.. Flow("f1", "Person").Steps, new CriticalE2EStepDefinition { StepId = "api", IntegrationAction = CriticalE2EIntegrationKind.Http, Method = "GET" }],
+        };
+        CriticalE2ECoverage.ConfigurationProblem(mixed).Should().Be(CriticalE2EFlowDefinition.UnsupportedApiFlow);
     }
 
     [Fact]

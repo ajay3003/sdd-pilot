@@ -47,8 +47,8 @@
         @if (facts.EnvironmentNotice is { } envNotice) { <p class="@(facts.EnvironmentNoticeIsWarning ? "mt-note mt-note-warn" : "mt-muted msb-small tt-env-line")" role="status" data-testid="tt-environment-notice" data-warning="@(facts.EnvironmentNoticeIsWarning ? "true" : "false")">@envNotice <a href="admin/system-settings?section=target-environments">Target Environments</a></p> }
         @if (string.Equals(Area, "e2e", StringComparison.OrdinalIgnoreCase))
         {
-            @* An older deep link (?area=e2e): Critical E2E Regression is a module of its own since 2026-11-30 — said, and linked, never a dead end. *@
-            <p class="mt-note" role="status" data-testid="tt-critical-e2e-moved">Critical E2E Regression er en egen spesialistmodul for automatisert nettleserregresjon, ikke et steg i teknisk testing. <a href="critical-e2e-regression" data-testid="tt-critical-e2e-link">Åpne Critical E2E Regression</a></p>
+            @* An older deep link (?area=e2e): UI Test Automation is a module of its own since 2026-11-30 — said, and linked, never a dead end. *@
+            <p class="mt-note" role="status" data-testid="tt-critical-e2e-moved">UI Test Automation er en egen spesialistmodul for automatisert nettleserregresjon, ikke et steg i teknisk testing. <a href="ui-test-automation" data-testid="tt-critical-e2e-link">Åpne UI Test Automation</a></p>
         }
         <nav class="tt-filter" aria-label="Teknisk område" data-testid="tt-filter">
             <a href="@_stage.Route" class="@(_area is null ? "is-current" : null)" aria-current="@(_area is null ? "page" : null)" data-testid="tt-filter-all">Alle områder</a>

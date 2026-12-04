@@ -66,12 +66,12 @@ public static class ScenarioOwnership
             case UiSource:
                 return c.Type switch
                 {
-                    // 2026-12-01: a page check is Frontend & UI work of Technical Testing (it opens there, filtered). Critical E2E Regression is a
-                    // separate specialist module (decision 2026-11-30) that does not read these candidates — the link led to an empty page.
+                    // 2026-12-01: a page check is Frontend & UI work of Technical Testing (it opens there, filtered). UI Test Automation is a
+                    // separate specialist module (decision 2026-11-30); since 2026-12-04 (UI Test Automation) it reads test plans, not discovery candidates.
                     ScenarioCandidateType.UiSmoke => new(ScenarioPurpose.FrontendTechnical, "Page check", T, M, SpecialistArea.FrontendQualityReview,
                         "The UI analyzer found only that the page opens or navigates: a smoke check of the frontend, verified in Technical Testing (Frontend & UI)."),
                     ScenarioCandidateType.BusinessE2E => new(ScenarioPurpose.BusinessEndToEnd, "UI journey", M, T, SpecialistArea.CriticalE2E,
-                        "A user flow found in the UI source: human-observable, also suited to Critical E2E automation."),
+                        "A user flow found in the UI source: human-observable; once it is in a test plan, UI Test Automation can automate it as a browser flow."),
                     _ => new(ScenarioPurpose.UiFunctional, "UI behaviour", M, T, SpecialistArea.FrontendQualityReview,
                         "A form, search, validation or action found in the UI source: human-observable behaviour; its technical quality is reviewed in Frontend Quality Review."),
                 };
@@ -130,7 +130,7 @@ public static class ScenarioOwnership
         SpecialistArea.IntegrationTesting => "Integration Testing",
         SpecialistArea.TestPackJourney => "Integration journey (test pack)",
         SpecialistArea.FrontendQualityReview => "Frontend Quality Review",
-        SpecialistArea.CriticalE2E => "Critical E2E Regression",
+        SpecialistArea.CriticalE2E => "UI Test Automation",
         SpecialistArea.PerformanceTestReview => "Performance Test Review",
         _ => "",
     };

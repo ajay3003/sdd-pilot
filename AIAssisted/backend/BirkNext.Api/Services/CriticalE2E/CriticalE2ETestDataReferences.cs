@@ -3,7 +3,7 @@ using BirkNext.TestData;
 
 namespace BirkNext.Api.Services.CriticalE2E;
 
-/// <summary>Critical E2E flows as Test Data consumers: placeholder mappings and the flow's Test Data list. Run history is never changed.</summary>
+/// <summary>UI automation flows as Test Data consumers: placeholder mappings and the flow's Test Data list. Run history is never changed.</summary>
 public sealed class CriticalE2ETestDataReferences(ICriticalE2EStore store) : ITestDataReferenceSource
 {
     public const string Consumer = "Critical E2E flow";

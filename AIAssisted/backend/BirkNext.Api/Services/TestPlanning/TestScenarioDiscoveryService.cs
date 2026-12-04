@@ -62,7 +62,8 @@ public sealed class SystemGuideScenarioProvider(SystemGuideService guides) : ITe
 }
 
 /// <summary>UI functional candidates from the existing frontend UI analyzer (Razor / HTML) via the Critical E2E suggestion engine.</summary>
-public sealed class UiSourceScenarioProvider : ITestScenarioCandidateProvider
+/// <param name="flows">2026-12-04: UI Test Automation's flows, so a candidate already automated says so (optional: without it nothing is marked).</param>
+public sealed class UiSourceScenarioProvider(BirkNext.Api.Services.CriticalE2E.ICriticalE2EStore? flows = null) : ITestScenarioCandidateProvider
 {
     public string CapabilityId => D.UiSource;
     public Task<CandidateProviderOutput> DiscoverAsync(ScenarioDiscoveryContext context, CancellationToken ct)
@@ -79,7 +80,7 @@ public sealed class UiSourceScenarioProvider : ITestScenarioCandidateProvider
         var framework = surface.Pages.Where(D.IsFrameworkPage).ToList();
         var developer = surface.Pages.Where(p => !D.IsFrameworkPage(p) && D.IsDeveloperToolPage(p)).ToList();
         var offered = surface with { Pages = [.. surface.Pages.Except(framework).Except(developer)] };
-        var list = D.FromUi(context.ProjectKey, SuggestionEngine.Generate(context.ProjectKey, context.Snapshot.Id, offered, []));
+        var list = D.FromUi(context.ProjectKey, SuggestionEngine.Generate(context.ProjectKey, context.Snapshot.Id, offered, flows?.Flows("") ?? []));
         var left = new List<string>();
         if (developer.Count > 0) left.Add($"{developer.Count} page{(developer.Count == 1 ? "" : "s")} of developer or demo tools ({string.Join(", ", developer.Select(p => p.Module).Where(m => m.Length > 0).Distinct(StringComparer.Ordinal).Take(3))})");
         if (framework.Count(p => p.Routes.Count > 0) is var routed and > 0) left.Add($"{routed} framework page{(routed == 1 ? "" : "s")} (error, not found, sign-in)");

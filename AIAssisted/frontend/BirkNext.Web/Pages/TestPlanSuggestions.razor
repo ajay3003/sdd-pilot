@@ -2009,7 +2009,7 @@
             </details>
             @if (d.Cases.Any(c => c.Generated.CandidateType is ScenarioCandidateType.UiFunctional or ScenarioCandidateType.UiSmoke))
             {
-                <p class="tps-muted tps-small" data-testid="tps-e2e-handoff">UI cases can become automated flows only through <a href="critical-e2e-regression#sg-panel">Critical E2E Regression › Suggested tests</a>, where a person verifies and approves them. Nothing is promoted from here.</p>
+                <p class="tps-muted tps-small" data-testid="tps-e2e-handoff">Scenarios and test cases of a test plan are automated in <a href="ui-test-automation">UI Test Automation</a>: choose the test plan there, then what to automate. Their automation status is shown in the test plan. Nothing is promoted from here.</p>
             }
         </section>
     };

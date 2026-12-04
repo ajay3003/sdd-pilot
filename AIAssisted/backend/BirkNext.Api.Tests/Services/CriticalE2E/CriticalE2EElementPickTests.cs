@@ -44,7 +44,7 @@ public sealed class CriticalE2EElementPickTests
     {
         _companion = new BrowserCompanionService(new BrowserCompanionEvidenceSanitizer(new BrowserEvidenceSanitizer()), _time, NullLogger<BrowserCompanionService>.Instance);
         var store = new CriticalE2EStore(Path.Combine(Path.GetTempPath(), "birknext-e2e-pick-" + Guid.NewGuid().ToString("N")[..8]), NullLogger<CriticalE2EStore>.Instance);
-        _service = new CriticalE2EService(store, _companion, new NoGateway(),
+        _service = new CriticalE2EService(store, _companion,
             new CriticalE2ERunner([], _time, NullLogger<CriticalE2ERunner>.Instance), _time, NullLogger<CriticalE2EService>.Instance);
     }
 

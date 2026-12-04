@@ -276,7 +276,7 @@ public sealed class ExecutionSnapshotSource(AppDbContext db, CriticalE2E.ICritic
         {
             var key = $"{SnapshotType.Execution}|{r.RunId}";
             if (registered.Contains(key) && !running.Contains(key)) continue;
-            items.Add((new SnapshotMetadata(SnapshotType.Execution, r.RunId, r.EnvironmentId, "critical-e2e", $"Critical E2E · {r.FlowName}", r.StartedAt, null, null, null,
+            items.Add((new SnapshotMetadata(SnapshotType.Execution, r.RunId, r.EnvironmentId, "critical-e2e", $"UI Test Automation · {r.FlowName}", r.StartedAt, null, null, null,
                 $"App_Data/critical-e2e/history.json:{r.RunId}", null, Status(r.Status.ToString()), SnapshotRetentionClass.Historical, Frozen: r.CompletedAt is not null,
                 SnapshotRegistryService.MetadataVersion), []));
         }

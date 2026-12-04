@@ -552,7 +552,7 @@ public sealed partial class TestPlanSuggestionService(AppDbContext db, SystemGui
                         scenario.Support == JourneyScenarioSupport.Supported ? "Runnable journey scenario (as the pack declares; not a result)" : $"Not assessed in the pack: {scenario.NotAssessedBecause ?? scenario.Description}"));
         foreach (var flow in e2e.Flows(""))
             list.Add(new ExecutableScenarioOption(new ScenarioReference { Kind = ScenarioSourceKind.CriticalE2EFlow, Owner = flow.EnvironmentId, ScenarioId = flow.Id, Revision = flow.Version },
-                $"Critical E2E · {flow.Name}", $"Automated flow v{flow.Version} ({flow.Module}); a definition, not a result"));
+                $"UI Test Automation · {flow.Name}", $"Automated flow v{flow.Version} ({flow.Module}); a definition, not a result"));
         return list;
     }
 
@@ -616,7 +616,7 @@ public sealed partial class TestPlanSuggestionService(AppDbContext db, SystemGui
         return snapshot is null ? null : SourceBaselineService.KeyOf(snapshot);
     }
 
-    /// <summary>The project's plans and snapshots (only this project's), Test Data options and the Critical E2E flows of its environment.</summary>
+    /// <summary>The project's plans and snapshots (only this project's), Test Data options and the UI automation flows of its environment.</summary>
     public async Task<TestPlanWorkspace> ProjectWorkspaceAsync(string projectKey, string? environmentId, bool canWrite, CancellationToken ct)
     {
         var key = TestScenarioDiscoveryService.Key(projectKey);
@@ -651,7 +651,7 @@ public sealed partial class TestPlanSuggestionService(AppDbContext db, SystemGui
         var currentBasis = (application is null ? null : discoveries?.CurrentForApplication(application))?.Basis ?? current?.Basis;
         var executables = string.IsNullOrWhiteSpace(environmentId) ? [] : e2e.Flows(environmentId).Select(flow => new ExecutableScenarioOption(
             new ScenarioReference { Kind = ScenarioSourceKind.CriticalE2EFlow, Owner = flow.EnvironmentId, ScenarioId = flow.Id, Revision = flow.Version },
-            $"Critical E2E · {flow.Name}", $"Automated flow v{flow.Version} ({flow.Module}); a definition, not a result")).ToList();
+            $"UI Test Automation · {flow.Name}", $"Automated flow v{flow.Version} ({flow.Module}); a definition, not a result")).ToList();
         return new TestPlanWorkspace
         {
             ProjectKey = key, GuideKey = owner, Drafts = [.. drafts.Select(d => Summary(d, rows.First(x => x.Plan.Id == d.Id).Row))],

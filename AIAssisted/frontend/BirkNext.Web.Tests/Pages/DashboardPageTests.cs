@@ -157,7 +157,7 @@ public class DashboardPageTests : BunitContext
             var notIncluded = cut.Find("[data-testid=db-release-not-included]");
             notIncluded.TextContent.Should().Contain("executed test results").And.Contain("API, integration, frontend and performance reviews")
                 .And.Contain("Release approval is made outside BirkNext");
-            notIncluded.QuerySelectorAll("a").Select(a => a.GetAttribute("href")).Should().BeEquivalentTo(["manual-testing", "technical-testing", "critical-e2e-regression"]);
+            notIncluded.QuerySelectorAll("a").Select(a => a.GetAttribute("href")).Should().BeEquivalentTo(["manual-testing", "technical-testing", "ui-test-automation"]);
         }, timeout: TimeSpan.FromSeconds(1));
     }
 

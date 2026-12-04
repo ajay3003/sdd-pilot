@@ -55,7 +55,7 @@ public static class RuntimeAuthenticationCatalog
     public const string FrontendAccessibility = "frontend-quality.accessibility";
     public const string ApiAuthenticatedChecks = "api-quality.authenticated-checks";
     public const string CriticalE2EBrowser = "critical-e2e.browser";
-    public const string CriticalE2EApi = "critical-e2e.api";
+    // "critical-e2e.api" was retired on 2026-12-04: UI Test Automation is browser-only.
     public const string EndpointDiscovery = "endpoint-discovery.capture";
     public const string BrowserDiscovery = "browser-discovery.capture";
     public const string PerformanceK6 = "performance.k6";
@@ -69,9 +69,8 @@ public static class RuntimeAuthenticationCatalog
         new(FrontendRuntime, "Frontend Quality Review", "Browser Runtime and Accessibility engines", RuntimeAuthenticationSupport.Supported, AttendedAuthenticationSource.InteractiveBrowser, RuntimeAuthenticationSupport.Supported, true, false),
         new(FrontendAccessibility, "Frontend Quality Review", "Accessibility scan", RuntimeAuthenticationSupport.Supported, AttendedAuthenticationSource.InteractiveBrowser, RuntimeAuthenticationSupport.Supported, true, false),
         new(ApiAuthenticatedChecks, "API Quality Review", "Authenticated API checks", RuntimeAuthenticationSupport.Supported, AttendedAuthenticationSource.LocalHttpsProxy, RuntimeAuthenticationSupport.Unsupported, true, false, ApiUnattended),
-        new(CriticalE2EBrowser, "Critical E2E Regression", "Companion browser flow", RuntimeAuthenticationSupport.Supported, AttendedAuthenticationSource.InteractiveBrowser, RuntimeAuthenticationSupport.Unsupported, true, false,
+        new(CriticalE2EBrowser, "UI Test Automation", "Companion browser flow", RuntimeAuthenticationSupport.Supported, AttendedAuthenticationSource.InteractiveBrowser, RuntimeAuthenticationSupport.Unsupported, true, false,
             "Companion flows run in your own signed-in browser. Running them with the automation identity is not implemented."),
-        new(CriticalE2EApi, "Critical E2E Regression", "Automated integration flow", RuntimeAuthenticationSupport.Supported, AttendedAuthenticationSource.LocalHttpsProxy, RuntimeAuthenticationSupport.Unsupported, true, false, ApiUnattended),
         new(EndpointDiscovery, "Endpoint Discovery", "Proxy capture", RuntimeAuthenticationSupport.Supported, AttendedAuthenticationSource.LocalHttpsProxy, RuntimeAuthenticationSupport.Unsupported, true, false, ObserveUnattended),
         new(BrowserDiscovery, "Browser Discovery", "Companion capture", RuntimeAuthenticationSupport.Supported, AttendedAuthenticationSource.InteractiveBrowser, RuntimeAuthenticationSupport.Unsupported, true, false, ObserveUnattended),
         new(PerformanceK6, "Performance Test Review", "k6 load test", RuntimeAuthenticationSupport.NotApplicable, AttendedAuthenticationSource.None, RuntimeAuthenticationSupport.NotApplicable, true, true,

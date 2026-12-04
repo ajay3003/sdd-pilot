@@ -74,7 +74,6 @@ public sealed class CriticalE2ERegressionTests : BunitContext
             Flows = list,
             Attended = attended ?? ReadyBrowser,
             BrowserEngine = new CriticalE2EEngineStatus { State = CriticalE2EEngineState.Ready },
-            IntegrationEngine = integration ?? new CriticalE2EEngineStatus { State = CriticalE2EEngineState.Ready, Message = "Authenticated API access is available." },
             ElementPick = new CriticalE2EEngineStatus { State = CriticalE2EEngineState.Ready },
             History = history ?? [],
         };

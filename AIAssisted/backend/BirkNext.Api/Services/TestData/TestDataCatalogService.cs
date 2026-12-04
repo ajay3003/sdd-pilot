@@ -21,7 +21,7 @@ public sealed class TestDataCatalogService(TestDataSchemaValidationService valid
         if (consumers is not null) TestDataConsumerBindings.Ensure(registry, catalog, consumers, time.GetUtcNow());
         var view = await validation.ViewAsync(ct);
         var usages = registry.Usages();
-        // "Used by N": every active consumer reference (performance scenarios, Critical E2E flows, Connected System bindings by asset id, explicit
+        // "Used by N": every active consumer reference (performance scenarios, UI automation flows, Connected System bindings by asset id, explicit
         // bindings) — one per consumer, however many requirements of that consumer resolve the asset. Suggestions are never references.
         var all = lifecycle is null ? null : await lifecycle.UsagesAsync(ct);
         var references = all?.Where(u => !u.Unresolved).ToLookup(u => u.AssetId ?? u.Alias, StringComparer.Ordinal);

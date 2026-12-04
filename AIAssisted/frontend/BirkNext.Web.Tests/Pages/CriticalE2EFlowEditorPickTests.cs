@@ -283,7 +283,10 @@ public sealed class CriticalE2EFlowEditorPickTests : BunitContext
     public void ThePurposeAndExecutionAreHeaderChoices_WithHumanLabels()
     {
         var cut = Editor(new PickApi(_ => new CriticalE2EElementPickResult()), Ready);
-        cut.FindAll("[data-testid=e2e-editor-mode] option").Select(o => o.TextContent).Should().Equal("Attended browser", "Automated API");
+        // Browser-only since 2026-12-04: the execution is stated, not chosen.
+        cut.FindAll("[data-testid=e2e-editor-mode] option").Should().BeEmpty();
+        cut.Find("[data-testid=e2e-editor-mode]").TextContent.Should().Contain("Attended browser");
+        cut.FindAll("[data-testid=e2e-editor-api-unsupported]").Should().BeEmpty("a new flow is a browser flow");
         cut.FindAll("[data-testid=e2e-editor-kind] option").Select(o => o.TextContent).Should().Equal("Critical user flow", "Smoke / diagnostic");
         cut.Find("[data-testid=e2e-editor-details-toggle]").GetAttribute("aria-expanded").Should().Be("false");
     }

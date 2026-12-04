@@ -341,11 +341,11 @@ public sealed class TechnicalTestingWorkspace(IServiceProvider services)
                 var overview = await api.OverviewAsync(new CriticalE2EOverviewRequest { ProfileId = profile.Id, EnvironmentId = profile.Id, EnvironmentName = profile.Name }, ct);
                 var enabled = overview.Flows.Where(f => f.Enabled).ToList();
                 if (overview.Flows.Count > 0)
-                    facts.Add(new($"{enabled.Count} enabled critical flow{(enabled.Count == 1 ? "" : "s")} ({enabled.Count(f => f.RequiredForRelease)} required for release)", "critical-e2e-regression"));
+                    facts.Add(new($"{enabled.Count} enabled critical flow{(enabled.Count == 1 ? "" : "s")} ({enabled.Count(f => f.RequiredForRelease)} required for release)", "ui-test-automation"));
                 else gaps.Add("No critical flow is defined yet.");
                 runs.AddRange(CriticalE2E(overview.Flows, profile.Name));
             }
-            catch (Exception e) when (e is not OperationCanceledException) { error = "Critical E2E flows could not be read."; }
+            catch (Exception e) when (e is not OperationCanceledException) { error = "UI automation flows could not be read."; }
         return new(TechnicalArea.CriticalE2E, a, facts, gaps, runs, error);
     }
 
@@ -362,7 +362,7 @@ public sealed class TechnicalTestingWorkspace(IServiceProvider services)
                     CriticalE2EStatus.Running => (AreaRuntime.Running, "Kjører"),
                     _ => (AreaRuntime.Incomplete, f.LastResultLabel ?? "Not proven"),
                 };
-                return new RuntimeResult(state, verdict, f.LastRunAt!.Value, environment, null, "Critical E2E", "critical-e2e-regression",
+                return new RuntimeResult(state, verdict, f.LastRunAt!.Value, environment, null, "UI Test Automation", "ui-test-automation",
                     f.LastRunStale ? "The flow changed after this run, or the run is older than the flow's current definition." : null, f.Name);
             })
             .OrderBy(r => r.State switch { AreaRuntime.Failed => 0, AreaRuntime.Blocked => 1, AreaRuntime.Incomplete => 2, _ => 3 })

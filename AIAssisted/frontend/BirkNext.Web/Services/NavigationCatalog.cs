@@ -242,7 +242,7 @@ public static class NavigationCatalog
             new("integration-journeys", "Integration Journeys", "nav-icon-source-analysis", Always, WrapLabel: true,
                 Hint: "the integration journeys declared for the project: name, ordered component chain and revision history", Aliases: ["Journeys", "Declared journeys"]),
             new("performance-test-review", "Performance Test Review", "nav-icon-constitution-compliance", Always, ReviewId: "performance-test-review", Aliases: ["PTR", "k6"]),
-            new("critical-e2e-regression", "Critical E2E Regression", "nav-icon-constitution-compliance", f => f.CriticalE2ERegression, ReviewId: "critical-e2e-regression", Aliases: ["E2E", "Regression"]),
+            new("ui-test-automation", "UI Test Automation", "nav-icon-constitution-compliance", f => f.CriticalE2ERegression, ReviewId: "critical-e2e-regression", Aliases: ["E2E", "Regression", "Critical E2E", "Automation", "UI tests"]),
         ], "nav-icon-constitution-compliance"),
         // PROJECT EXTENSIONS: project-specific domain extensions, shown with their applicability (N/A unless the extension is enabled).
         new("extensions", "Prosjektutvidelser",
@@ -469,7 +469,7 @@ public static class WorkspaceViews
         [
             new("pm-status", "Status & next steps", "nav-icon-dashboard", ["dashboard"]),
             new("pm-delivery", "Delivery", "nav-icon-workflow", [NavigationCatalog.DeliverySnapshotsRoute, NavigationCatalog.DeliveryOverviewRoute, "delivery-reporting"]),
-            new("pm-release", "Release decision", "nav-icon-traceability", ["critical-e2e-regression", "snapshots", "correlation-review"]),
+            new("pm-release", "Release decision", "nav-icon-traceability", ["ui-test-automation", "snapshots", "correlation-review"]),
             new("pm-context", "Scope & context", "nav-icon-system-understanding", ["system-understanding", "artifact-traceability", "sources", NavigationCatalog.TargetEnvironmentsRoute]),
             new("pm-help", "Help", "nav-icon-user-guide", ["user-guide"]),
         ]),
@@ -486,7 +486,7 @@ public static class WorkspaceViews
             new("tl-understand", "System & requirements", "nav-icon-system-understanding", ["system-understanding", "specification-explorer", "quality/document", "documentation-drift"]),
             new("tl-prepare", "Functional test preparation", "nav-icon-workflow", ["manual-testing", "manual-testing/plan", "test-data"]),
             new("tl-coverage", "Coverage & traceability", "nav-icon-artifact-traceability", ["artifact-traceability", "test-coverage-review", "correlation-review"]),
-            new("tl-execution", "Execution & regression", "nav-icon-task-alignment", ["critical-e2e-regression", "execution-results", "integration-suites"]),
+            new("tl-execution", "Execution & regression", "nav-icon-task-alignment", ["ui-test-automation", "execution-results", "integration-suites"]),
             new("tl-technical", "Technical quality", "nav-icon-constitution-compliance",
                 ["technical-testing", "api-quality-review/contracts", "api-quality-review", "integration-quality-review", "performance-test-review", "frontend-quality-review",
                  // 2026-12-01: project extensions, shown only when they apply to the selected project (ProjectExtensionState).

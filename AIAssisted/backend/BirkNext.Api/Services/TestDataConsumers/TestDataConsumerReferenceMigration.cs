@@ -11,7 +11,7 @@ namespace BirkNext.Api.Services.TestDataConsumers;
 public sealed record TestDataReferenceMigrationResult(int Migrated, int AlreadyStable, int NeedsReview, int Unresolved, int DefinitionsUpdated, int FlowsUpdated);
 
 /// <summary>
-/// Records stable TestDataAssetIds on Performance definitions and Critical E2E flows that still hold alias-only references. Idempotent and safe:
+/// Records stable TestDataAssetIds on Performance definitions and UI automation flows that still hold alias-only references. Idempotent and safe:
 /// an alias is migrated only when it provably maps to one identity (<see cref="TestDataReferenceResolver"/>); a reused or ambiguous alias stays
 /// alias-only and is surfaced as "Needs review"; an unknown alias is preserved as written. No new definition/flow version is created (ids are
 /// reference bookkeeping), and runs/history are never rewritten.

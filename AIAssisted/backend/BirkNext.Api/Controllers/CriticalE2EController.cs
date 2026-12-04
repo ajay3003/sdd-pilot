@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace BirkNext.Api.Controllers;
 
 /// <summary>
-/// Critical E2E Regression. Same loopback-peer / loopback-host / configured-frontend-Origin gate as the other
+/// UI Test Automation. Same loopback-peer / loopback-host / configured-frontend-Origin gate as the other
 /// workstation-local capabilities, because running a flow drives an authenticated browser session and reaches a target
 /// environment's APIs — neither is something a page on the internet gets to ask for.
 /// </summary>

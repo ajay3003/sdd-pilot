@@ -56,7 +56,7 @@ public class AdminService : BirkNext.Api.Services.LocalDataReset.ILocalDatabaseR
         ("FrontendQualityReview",      "Frontend Quality Review"),
         ("ApiQualityReview",           "API Quality Review"),
         ("IntegrationQualityReview",   "Integration Quality Review"),
-        ("CriticalE2ERegression",      "Critical E2E Regression"),
+        ("CriticalE2ERegression",      "UI Test Automation"),
         ("ImplementationReview",       "Task Alignment Review"),
         ("ImplementationTraceability", "Change Traceability"),
         ("SourceAnalysis",             "Source Analysis"),

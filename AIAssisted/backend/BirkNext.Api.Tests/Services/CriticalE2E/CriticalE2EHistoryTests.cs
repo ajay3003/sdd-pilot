@@ -33,7 +33,7 @@ public sealed class CriticalE2EHistoryTests : IDisposable
         // Release coverage counts registered delivery modules only.
         foreach (var module in new[] { "M02", "M03" }) _store.RegisterModule(Env, new CriticalE2ERegisteredModule { Name = module });
         _companion = new RecordingCompanion(new BrowserCompanionService(new BrowserCompanionEvidenceSanitizer(new BrowserEvidenceSanitizer()), TimeProvider.System, NullLogger<BrowserCompanionService>.Instance));
-        _service = new CriticalE2EService(_store, _companion, new NoGateway(),
+        _service = new CriticalE2EService(_store, _companion,
             new CriticalE2ERunner([_executor], TimeProvider.System, NullLogger<CriticalE2ERunner>.Instance), TimeProvider.System, NullLogger<CriticalE2EService>.Instance);
     }
 

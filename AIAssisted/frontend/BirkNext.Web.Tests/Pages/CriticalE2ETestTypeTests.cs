@@ -58,7 +58,6 @@ public sealed class CriticalE2ETestTypeTests : BunitContext
             CompanionConnected = true, OpenApprovedPages = 1, CurrentOrigin = "https://example.test", CurrentRoute = "/", ElementPickSupported = true,
         },
         BrowserEngine = new CriticalE2EEngineStatus { State = CriticalE2EEngineState.Ready },
-        IntegrationEngine = new CriticalE2EEngineStatus { State = CriticalE2EEngineState.Ready },
         ElementPick = new CriticalE2EEngineStatus { State = CriticalE2EEngineState.Ready },
     };
 
@@ -92,7 +91,7 @@ public sealed class CriticalE2ETestTypeTests : BunitContext
         scopes.Setup(x => x.SelectionAsync("import:m2lb", It.IsAny<IReadOnlyList<Guid>>(), It.IsAny<CancellationToken>())).ReturnsAsync((selection, (string?)null));
         Services.AddSingleton(scopes.Object);
         Services.AddSingleton(BirkNext.Web.Tests.Services.WorkspaceSnapshots.Projection(BirkNext.Web.Tests.Services.WorkspaceSnapshots.Loaded("Imported", "import:m2lb", "M2LB")).Object);
-        Services.GetRequiredService<NavigationManager>().NavigateTo($"critical-e2e-regression?scope={Scope}");
+        Services.GetRequiredService<NavigationManager>().NavigateTo($"ui-test-automation?scope={Scope}");
         return Render<CriticalE2ERegression>();
     }
 

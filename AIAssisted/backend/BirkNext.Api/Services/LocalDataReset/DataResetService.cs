@@ -76,7 +76,7 @@ public sealed class DataResetService(ILocalDatabaseReset guard, LocalDataResetCo
                     LocalDataResetCoordinator.SharedTestAreasKept, LocalDataResetCoordinator.TestPlansKept,
                     LocalDataResetCoordinator.AzureDevOpsTestPlansKept, LocalDataResetCoordinator.AzureDevOpsConnectionsKept, installation,
                     "The highest synthetic CDC key and reserved identities", "Data in external systems"],
-                Notes = ["Performance test definitions, Critical E2E flows and Integration Journeys are project content and are removed."],
+                Notes = ["Performance test definitions, UI automation flows and Integration Journeys are project content and are removed."],
                 Counts = counts, Allowed = refusal is null, NotAllowedReason = refusal, TestPlanCount = testPlans,
             },
             DataResetMode.FullPreserveProtected => new DataResetPlan

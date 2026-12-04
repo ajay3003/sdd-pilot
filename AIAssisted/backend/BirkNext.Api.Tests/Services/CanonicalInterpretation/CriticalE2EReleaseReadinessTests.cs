@@ -34,7 +34,7 @@ public sealed class CriticalE2EReleaseReadinessTests : IDisposable
     {
         _store = new CriticalE2EStore(_dir, NullLogger<CriticalE2EStore>.Instance);
         var companion = new BrowserCompanionService(new BrowserCompanionEvidenceSanitizer(new BrowserEvidenceSanitizer()), TimeProvider.System, NullLogger<BrowserCompanionService>.Instance);
-        _critical = new CriticalE2EService(_store, companion, new NoGateway(), new CriticalE2ERunner([], TimeProvider.System, NullLogger<CriticalE2ERunner>.Instance),
+        _critical = new CriticalE2EService(_store, companion, new CriticalE2ERunner([], TimeProvider.System, NullLogger<CriticalE2ERunner>.Instance),
             TimeProvider.System, NullLogger<CriticalE2EService>.Instance);
         foreach (var module in new[] { "M02", "EN01" })
             _store.RegisterModule(Env, new CriticalE2ERegisteredModule { Name = module, Source = "Test", RegisteredAt = Now });
@@ -113,7 +113,7 @@ public sealed class CriticalE2EReleaseReadinessTests : IDisposable
         (e.State, e.PolicyVersion, e.Disposition, e.BuildId, e.EnvironmentId, e.ReadinessBuildId, e.ReadinessEnvironmentId)
             .Should().Be((CriticalE2EReadinessState.Passed, CriticalE2EGatePolicy.Current, CriticalE2EReleaseDisposition.Ready, "RC60", Env, "RC60", Env));
         (dimension.State, dimension.Applicability).Should().Be((GateDecision.Ready, DimensionApplicability.Required));
-        dimension.Href.Should().Be("critical-e2e-regression?environment=env-1&build=RC60");
+        dimension.Href.Should().Be("ui-test-automation?environment=env-1&build=RC60");
         var flow = e.Flows.Should().ContainSingle().Subject;
         (flow.Eligibility, flow.BusinessE2EContribution, flow.MandatoryReleaseBlocker, flow.ExecutionResult, flow.RunId, flow.TestType, flow.Criticality, flow.ReleaseReady)
             .Should().Be((CriticalE2EGateEligibilityKind.Counts, true, false, CriticalE2EStatus.Passed, run.RunId, CriticalE2ETestType.BusinessE2E, CriticalE2EFlowKind.Critical, true));
@@ -255,7 +255,7 @@ public sealed class CriticalE2EReleaseReadinessTests : IDisposable
         var noBuild = await Assess(null);
         (noBuild.Evaluation.State, noBuild.Evaluation.Disposition, noBuild.Dimension.State, noBuild.Dimension.Applicability)
             .Should().Be((CriticalE2EReadinessState.NotAssessed, CriticalE2EReleaseDisposition.NotEvaluated, GateDecision.NotAssessed, DimensionApplicability.Required));
-        noBuild.Dimension.Href.Should().Be("critical-e2e-regression?environment=env-1");
+        noBuild.Dimension.Href.Should().Be("ui-test-automation?environment=env-1");
         noBuild.Dimension.NextAction.Should().Contain("Enter the build being released");
         ShouldMatchOverview(noBuild.Evaluation, null);
     }

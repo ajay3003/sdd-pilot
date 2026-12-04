@@ -45,7 +45,7 @@
             // The panel never breaks the Dashboard: without the workspace nothing is known, and every owner says so (never «not run»).
             _rows = [.. new[] { ("manual", "Manual test execution", "manual-testing"), ("technical", "Technical test execution", "technical-testing"), ("api", "API Quality Review", "api-quality-review"),
                 ("integration", "Integration Review", "integration-quality-review"), ("frontend", "Frontend Quality Review", "frontend-quality-review"),
-                ("performance", "Performance", "performance-test-review"), ("critical-e2e", "Critical E2E flows", "critical-e2e-regression") }
+                ("performance", "Performance", "performance-test-review"), ("critical-e2e", "UI automation flows", "ui-test-automation") }
                 .Select(o => ReleaseEvidenceByOwner.Unavailable(o.Item1, o.Item2, o.Item3, "The selected application and environment"))];
             return;
         }
@@ -67,7 +67,7 @@
         if (environmentId is null)
         {
             foreach (var (k, owner, href) in new[] { ("api", "API Quality Review", "api-quality-review"), ("integration", "Integration Review", "integration-quality-review"),
-                         ("frontend", "Frontend Quality Review", "frontend-quality-review"), ("performance", "Performance", "performance-test-review"), ("critical-e2e", "Critical E2E flows", "critical-e2e-regression") })
+                         ("frontend", "Frontend Quality Review", "frontend-quality-review"), ("performance", "Performance", "performance-test-review"), ("critical-e2e", "UI automation flows", "ui-test-automation") })
                 rows.Add(new(k, owner, OwnerEvidenceState.NoEnvironment, ReleaseEvidenceByOwner.NoEnvironmentText, null, null, href));
         }
         else
@@ -85,7 +85,7 @@
                 : ReleaseEvidenceByOwner.Unavailable("performance", "Performance", "performance-test-review", "Performance runs"));
             rows.Add(Get<ICriticalE2EApiService>() is { } e2e
                 ? ReleaseEvidenceByOwner.CriticalE2E(await SafeList(async () => (await e2e.OverviewAsync(new CriticalE2EOverviewRequest { ProfileId = environmentId, EnvironmentId = environmentId, EnvironmentName = _environmentName ?? "" })).Flows), _environmentName)
-                : ReleaseEvidenceByOwner.Unavailable("critical-e2e", "Critical E2E flows", "critical-e2e-regression", "Critical E2E flows"));
+                : ReleaseEvidenceByOwner.Unavailable("critical-e2e", "UI automation flows", "ui-test-automation", "UI automation flows"));
         }
         _rows = rows;
     }

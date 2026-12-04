@@ -1,0 +1,13 @@
+@page "/critical-e2e-regression"
+@inject NavigationManager Navigation
+
+@* Critical E2E Regression was renamed UI Test Automation on 2026-12-04 (browser-only, test plan driven). Old links and bookmarks land on the new
+   route with their query and fragment (#e2e-flow-…, #sg-panel); Back does not loop. *@
+
+@code {
+    protected override void OnInitialized()
+    {
+        var uri = new Uri(Navigation.Uri);
+        Navigation.NavigateTo("ui-test-automation" + uri.Query + uri.Fragment, replace: true);
+    }
+}

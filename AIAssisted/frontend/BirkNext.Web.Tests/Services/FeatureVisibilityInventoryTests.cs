@@ -21,7 +21,7 @@ public static class FeatureVisibilityFixture
         ("TraceabilityCoverage", "Traceability & Coverage", true), ("ArtifactTraceability", "Requirements Traceability", true),
         ("QualityReview", "Document Quality Review", true), ("FrontendQualityReview", "Frontend Quality Review", true),
         ("ApiQualityReview", "API Quality Review", true), ("IntegrationQualityReview", "Integration Quality Review", true),
-        ("CriticalE2ERegression", "Critical E2E Regression", true), ("ImplementationReview", "Task Alignment Review", true),
+        ("CriticalE2ERegression", "UI Test Automation", true), ("ImplementationReview", "Task Alignment Review", true),
         ("ImplementationTraceability", "Change Traceability", false), ("SourceAnalysis", "Source Analysis", true),
         ("AzureEnvironmentAnalysis", "Azure Environment Analysis", true), ("GeneratedDocumentationHealth", "Generated Documentation Health", true),
         ("GeneratedDocumentationExplorer", "Generated Documentation Explorer", true),
