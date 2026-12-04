@@ -20,6 +20,9 @@ public sealed partial class TestPlanSuggestionService
         var row = await Row(id, ct);
         if (row.Lifecycle != ActiveState)
             throw new TestPlanException(409, "plan-archived", "Planen er arkivert og kan bare leses. Gjenopprett den for å endre den.");
+        // 2026-12-04: a shared copy of another tester's plan is read-only here (it is executed, archived or copied; its content comes from the owner).
+        if (row.ContentJson.Contains("\"sharedFrom\"", StringComparison.Ordinal) && Read(row).SharedFrom is { } origin)
+            throw new TestPlanException(409, "plan-shared", $"Denne testplanen er delt av {origin.Owner} og kan ikke endres her. Lag en kopi av den for å endre den.");
         return row;
     }
 

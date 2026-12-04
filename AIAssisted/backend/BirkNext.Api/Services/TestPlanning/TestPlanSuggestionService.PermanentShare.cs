@@ -22,7 +22,10 @@ public sealed partial class TestPlanSuggestionService
     /// <summary>Writes the protected plan's file to the shared folder (stable ids given first). Ordinary plans and BirkNext's own writes are not shared.</summary>
     internal async Task<TestPlanDraft> ShareAsync(TestPlanDraft plan, string actor, CancellationToken ct)
     {
-        if (sharing is null || plan.PermanentKey is not { } key || actor == PermanentActor) return plan;
+        if (sharing is null || actor == PermanentActor) return plan;
+        // 2026-12-04: an ordinary plan its owner shares — the whole plan, as the shared plan file.
+        if (plan.Published is { } published) return plan with { SharedExport = sharing.WriteFile(published.FileName, SharedFileJson(plan, published), [], []) };
+        if (plan.PermanentKey is not { } key) return plan;
         if (PermanentTestPlans.All.FirstOrDefault(d => d.Key == key) is not { } definition) return plan;
         var (shared, newIds) = await AssignStableIdsAsync(plan, definition, actor, ct);
         var exported = ToDefinition(shared, definition);
@@ -205,12 +208,11 @@ public sealed partial class TestPlanSuggestionService
         return (d, null);
     }
 
-    /// <summary>The sharing folder and the plan files in it (System Settings).</summary>
-    public static ProtectedPlanSharingView SharingView(ProtectedPlanSharing sharing)
+    /// <summary>A protected plan file in the folder (System Settings listing).</summary>
+    internal static ProtectedPlanShareFile DescribeProtected(string name, string text, long size, DateTimeOffset modified)
     {
-        var (folder, origin, by, at) = sharing.Effective();
-        var (state, problem) = ProtectedPlanSharing.Check(folder);
-        return new(folder, origin, sharing.DefaultFolder, by, at, state, problem, sharing.Files(ParsePlanFile));
+        var (d, problem) = ParsePlanFile(text);
+        return new(name, d?.Key, d?.PlanName, d?.Cases.Count ?? 0, size, modified, problem);
     }
 
     /// <summary>

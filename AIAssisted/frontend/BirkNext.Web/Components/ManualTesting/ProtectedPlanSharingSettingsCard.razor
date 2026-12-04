@@ -3,14 +3,17 @@
 @using Microsoft.AspNetCore.Components.Forms
 @inject IServiceProvider Services
 
-@* System Settings → Manual Testing → Protected test plans (2026-12-04). Where «Lagre» on a protected plan (M03, M2LB Admin) writes the plan file
-   (default I:\Direktoratet\LU\M2LB; one file per plan and Windows user), and the fallback import of such a file. The import only adds cases the plan
-   has never had: nothing existing changes and a removed case stays removed. BirkNext never creates the folder. Section chrome in English. *@
+@* System Settings → Manual Testing → Shared and protected test plans (2026-12-04). One folder (default I:\Direktoratet\LU\M2LB) for both:
+   - protected plans (M03, M2LB Admin): «Lagre» writes the plan definition (one file per plan and Windows user); the import only adds cases the plan
+     never had;
+   - shared plans: a tester shares an ordinary plan («Del testplan»); others import it into one of THEIR projects as a read-only copy. The import
+     window shows the projects (and how many of the plan's scenarios each has), what comes with the plan and what does not, and for an update what
+     is replaced and what is kept. Nothing changes before the tester confirms. BirkNext never creates the folder. Section chrome in English. *@
 <section class="gsx ppsh" aria-labelledby="ppsh-title" data-testid="ppsh">
     <header class="gsx-header">
         <div>
-            <h2 id="ppsh-title" class="gsx-title">Manual Testing — Protected test plans</h2>
-            <p class="gsx-subtitle">Saving a protected plan (M03, M2LB Admin) also writes it as a plan file to this folder, so others can import the new test cases and a reviewer can add them to BirkNext.</p>
+            <h2 id="ppsh-title" class="gsx-title">Manual Testing — Shared and protected test plans</h2>
+            <p class="gsx-subtitle">One folder for sharing test plans. Saving a protected plan (M03, M2LB Admin) or a plan you share («Del testplan») writes it here; other testers import it from here.</p>
         </div>
     </header>
 
@@ -32,7 +35,7 @@
             </div>
             <label class="msb-small" for="ppsh-folder">Folder (a full path; leave empty to turn sharing off)</label>
             <input id="ppsh-folder" class="form-control form-control-sm" value="@_folder" @oninput="e => _folder = e.Value?.ToString() ?? string.Empty" data-testid="ppsh-folder" />
-            <p class="gsx-muted msb-small" data-testid="ppsh-origin">@(view.Origin == "saved" ? $"Saved{(view.UpdatedBy is { } by ? " by " + by : "")}{(view.UpdatedAt is { } at ? " · " + at.ToLocalTime().ToString("dd.MM.yyyy HH:mm") : "")}." : "Default folder.") Default: @view.DefaultFolder. Files are named after the plan and your Windows user, so two testers never overwrite each other.</p>
+            <p class="gsx-muted msb-small" data-testid="ppsh-origin">@(view.Origin == "saved" ? $"Saved{(view.UpdatedBy is { } by ? " by " + by : "")}{(view.UpdatedAt is { } at ? " · " + at.ToLocalTime().ToString("dd.MM.yyyy HH:mm") : "")}." : "Default folder.") Default: @view.DefaultFolder. Used for protected and shared plans alike.</p>
             @if (view.FolderProblem is { } problem) { <p class="mt-alert msb-small" role="status" data-testid="ppsh-problem">@problem</p> }
             <div class="mtpt-actions">
                 <button type="button" class="btn-primary btn-sm" disabled="@(_busy || _folder.Trim() == view.Folder)" @onclick="() => SaveAsync(_folder.Trim())" data-testid="ppsh-save">Save</button>
@@ -42,18 +45,25 @@
         </div>
 
         <div class="gsx-panel" data-testid="ppsh-import">
-            <div class="gsx-panel-head"><h3 class="gsx-panel-title">Import test cases from a plan file</h3></div>
-            <p class="gsx-muted msb-small">Adds only the test cases the plan in this BirkNext has never had. Existing cases keep what testers wrote, and a case removed here is not added again. You see what will be added before anything changes.</p>
+            <div class="gsx-panel-head"><h3 class="gsx-panel-title">Test plans in the folder</h3></div>
+            <p class="gsx-muted msb-small">Nothing changes until you have seen what an import does and confirmed it. A shared plan becomes a read-only copy in one of your projects: you run it, and take newer versions from here. For a protected plan, only test cases it has never had are added.</p>
             @if (view.Files.Count > 0)
             {
                 <ul class="mtpt-list" data-testid="ppsh-files">
                     @foreach (var f in view.Files)
                     {
                         var file = f;
-                        <li class="ppsh-file" data-testid="ppsh-file" data-name="@file.Name">
-                            <span><strong>@file.Name</strong> · @(file.PlanName ?? "unknown plan") · @file.Cases test case@(file.Cases == 1 ? "" : "s") · @file.Modified.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</span>
+                        <li class="ppsh-file" data-testid="ppsh-file" data-name="@file.Name" data-kind="@file.Kind" data-state="@file.LocalState">
+                            <span>@(file.Kind == "shared" ? "🔗 " : "🔒 ")<strong>@(file.PlanName ?? file.Name)</strong>
+                                · @(file.Kind == "shared" ? $"shared by {file.Owner} · version {file.Revision}" : "protected plan") · @file.Cases test case@(file.Cases == 1 ? "" : "s") · @file.Modified.ToLocalTime().ToString("dd.MM.yyyy HH:mm")
+                                <span class="gsx-muted msb-small"> (@file.Name)</span></span>
+                            @if (file.Kind == "shared" && file.Problem is null) { <span class="msb-status msb-tone-@StateTone(file.LocalState)" data-testid="ppsh-file-state">@StateText(file)</span> }
                             @if (file.Problem is { } why) { <span class="gsx-muted msb-small" data-testid="ppsh-file-problem"> — @why</span> }
-                            else { <button type="button" class="btn-secondary btn-sm" disabled="@_busy" @onclick="() => PreviewAsync(new ImportProtectedPlanRequest(null, file.Name, false), file.Name)" data-testid="ppsh-file-preview">Preview import</button> }
+                            else if (file.Kind == "shared" && file.LocalState is "new" or "update" or "imported")
+                            {
+                                <button type="button" class="btn-secondary btn-sm" disabled="@_busy" @onclick="() => SharedPreviewAsync(new ImportSharedPlanRequest(null, file.Name, null, false), file.Name)" data-testid="ppsh-file-shared">@(file.LocalState == "new" ? "Import …" : file.LocalState == "update" ? "Update …" : "Show")</button>
+                            }
+                            else if (file.Kind != "shared") { <button type="button" class="btn-secondary btn-sm" disabled="@_busy" @onclick="() => PreviewAsync(new ImportProtectedPlanRequest(null, file.Name, false), file.Name)" data-testid="ppsh-file-preview">Preview import</button> }
                         </li>
                     }
                 </ul>
@@ -78,7 +88,65 @@
                     }
                     <div class="mtpt-actions">
                         @if (!p.Applied && p.Added.Count > 0) { <button type="button" class="btn-primary btn-sm" disabled="@_busy" @onclick="ApplyAsync" data-testid="ppsh-apply">Add @p.Added.Count test case@(p.Added.Count == 1 ? "" : "s")</button> }
-                        <button type="button" class="btn-secondary btn-sm" disabled="@_busy" @onclick="() => { _preview = null; _pending = null; }" data-testid="ppsh-close">Close</button>
+                        <button type="button" class="btn-secondary btn-sm" disabled="@_busy" @onclick="Close" data-testid="ppsh-close">Close</button>
+                    </div>
+                </div>
+            }
+
+            @if (_shared is { } s)
+            {
+                <div class="ppsh-preview ppsh-shared" role="dialog" aria-modal="false" aria-labelledby="ppsh-shared-title" data-testid="ppsh-shared">
+                    <h4 id="ppsh-shared-title" class="gsx-panel-title">@(s.ExistingPlanId is null ? "Import shared test plan" : "Update shared test plan") — @s.PlanName</h4>
+                    <p class="msb-small" data-testid="ppsh-shared-summary">Shared by <strong>@s.Owner</strong> · version @s.Revision (@s.PublishedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm"))@(s.SourceProjectName is { Length: > 0 } src ? $" · from their project «{src}»" : "") · @s.Scenarios scenario@(s.Scenarios == 1 ? "" : "s"), @s.Cases test case@(s.Cases == 1 ? "" : "s").@(s.ExistingPlanId is not null ? $" You have version {s.ExistingRevision}{(s.ExistingArchived ? " (archived)" : "")}." : "")</p>
+                    @if (s.Problem is { } why) { <p class="mt-alert msb-small" role="alert" data-testid="ppsh-shared-problem">@why</p> }
+
+                    @if (s.Problem is null)
+                    {
+                        <fieldset class="ppsh-projects" data-testid="ppsh-projects">
+                            <legend class="msb-small"><strong>Which of your projects should the plan belong to?</strong> Its scenarios are compared with this project's source version.</legend>
+                            @if (s.Projects.Count == 0) { <p class="mt-alert msb-small" data-testid="ppsh-no-projects">You have no imported project yet. Import the project the plan belongs to first (Import Project).</p> }
+                            @foreach (var pr in s.Projects)
+                            {
+                                var project = pr;
+                                <label class="ppsh-project" data-testid="ppsh-project" data-project="@project.ProjectKey">
+                                    <input type="radio" name="ppsh-project" checked="@(_projectKey == project.ProjectKey)" @onchange="() => _projectKey = project.ProjectKey" />
+                                    <span><strong>@project.Name</strong>@(project.Recommended ? " (recommended)" : "")
+                                        <span class="gsx-muted msb-small"> · @FoundText(project)@(project.SameApplication ? " · same application" : " · another application")@(project.ImportedAt is { } importedAt ? $" · imported {importedAt.ToLocalTime():dd.MM.yyyy}" : "")</span></span>
+                                </label>
+                            }
+                        </fieldset>
+
+                        @if (s.ExistingPlanId is not null)
+                        {
+                            <div data-testid="ppsh-changes">
+                                <h5 class="msb-small"><strong>What changes from version @s.ExistingRevision to @s.Revision</strong></h5>
+                                @if (s.Added.Count + s.Changed.Count + s.Removed.Count + s.PlanChanges.Count == 0) { <p class="gsx-muted msb-small" data-testid="ppsh-no-changes">No changes: you already have this content.</p> }
+                                <ul class="msb-small">
+                                    @foreach (var pc in s.PlanChanges) { <li data-testid="ppsh-plan-change">@pc</li> }
+                                    @if (s.Added.Count > 0) { <li data-testid="ppsh-case-added">@s.Added.Count test case@(s.Added.Count == 1 ? "" : "s") added: @string.Join(", ", s.Added.Take(8).Select(c => c.Title))@(s.Added.Count > 8 ? " …" : "")</li> }
+                                    @if (s.Changed.Count > 0) { <li data-testid="ppsh-case-changed">@s.Changed.Count changed: @string.Join("; ", s.Changed.Take(8).Select(c => $"{c.Title} ({string.Join(", ", c.Fields)})"))@(s.Changed.Count > 8 ? " …" : "")</li> }
+                                    @if (s.Removed.Count > 0) { <li data-testid="ppsh-case-removed">@s.Removed.Count removed: @string.Join(", ", s.Removed.Take(8).Select(c => c.Title))@(s.Removed.Count > 8 ? " …" : "")</li> }
+                                    @if (s.Unchanged > 0) { <li>@s.Unchanged unchanged</li> }
+                                </ul>
+                            </div>
+                        }
+
+                        <div class="ppsh-lists">
+                            @List("Will be imported", s.Imported, "ppsh-imported")
+                            @List("Will not be imported", s.NotImported, "ppsh-not-imported")
+                            @if (s.ExistingPlanId is not null)
+                            {
+                                @List("Will be replaced", s.Overwritten, "ppsh-overwritten")
+                                @List("Will be kept", s.Kept, "ppsh-kept")
+                            }
+                        </div>
+                    }
+                    <div class="mtpt-actions">
+                        @if (s.Problem is null && !s.Applied && s.Projects.Count > 0)
+                        {
+                            <button type="button" class="btn-primary btn-sm" disabled="@(_busy || _projectKey is null)" @onclick="ApplySharedAsync" data-testid="ppsh-shared-apply">@(s.ExistingPlanId is null ? "Import as read-only copy" : $"Update to version {s.Revision}")</button>
+                        }
+                        <button type="button" class="btn-secondary btn-sm" disabled="@_busy" @onclick="Close" data-testid="ppsh-shared-close">Cancel</button>
                     </div>
                 </div>
             }
@@ -91,12 +159,37 @@
     private ProtectedPlanSharingView? _view;
     private string _folder = "";
     private bool _busy;
-    private string? _error, _notice, _previewSource;
+    private string? _error, _notice, _previewSource, _projectKey;
     private ProtectedPlanImportResult? _preview;
     private ImportProtectedPlanRequest? _pending;
+    private SharedPlanImportPreview? _shared;
+    private ImportSharedPlanRequest? _sharedPending;
     private const long MaxBytes = 2 * 1024 * 1024;
 
     protected override Task OnInitializedAsync() => LoadAsync();
+
+    private static RenderFragment List(string title, List<string> items, string testId) => __builder =>
+    {
+        if (items.Count == 0) return;
+        <div class="ppsh-list" data-testid="@testId"><h5 class="msb-small"><strong>@title</strong></h5><ul class="msb-small">@foreach (var i in items) { <li>@i</li> }</ul></div>
+    };
+
+    private static string FoundText(SharedPlanProjectChoice p) => p.ScenariosTotal == 0 ? "the plan has no source scenarios"
+        : p.ScenariosFound is { } found ? $"{found} of {p.ScenariosTotal} scenarios found" : "nothing to compare with yet";
+
+    private static string StateTone(string? state) => state switch { "update" => "warn", "imported" => "ok", "own" => "info", "older" => "muted", _ => "info" };
+
+    private static string StateText(ProtectedPlanShareFile f) => f.LocalState switch
+    {
+        "new" => "Not imported",
+        "imported" => $"Imported (version {f.LocalRevision})",
+        "update" => $"Newer version {f.Revision} — you have {f.LocalRevision}",
+        "own" => "Your own shared plan",
+        "older" => $"Older than your version {f.LocalRevision}",
+        _ => "",
+    };
+
+    private void Close() { _preview = null; _pending = null; _shared = null; _sharedPending = null; }
 
     private async Task LoadAsync()
     {
@@ -117,7 +210,7 @@
             var (view, error) = await api.SaveProtectedPlanSharingAsync(new SaveProtectedPlanSharingRequest(folder));
             if (view is null) { _error = error ?? "The folder could not be saved."; return; }
             _view = view; _folder = view.Folder;
-            _notice = view.Folder.Length == 0 ? "Sharing is off. Saving a protected plan no longer writes a file." : $"Saved. Protected plans are written to {view.Folder} when they are saved.";
+            _notice = view.Folder.Length == 0 ? "Sharing is off. Saving a plan no longer writes a file." : $"Saved. Protected and shared plans are written to {view.Folder} when they are saved.";
         }
         finally { _busy = false; }
     }
@@ -129,7 +222,9 @@
         try
         {
             using var reader = new StreamReader(e.File.OpenReadStream(MaxBytes));
-            await PreviewAsync(new ImportProtectedPlanRequest(await reader.ReadToEndAsync(), null, false), e.File.Name);
+            var text = await reader.ReadToEndAsync();
+            if (text.Contains(SharedTestPlanFile.FormatName, StringComparison.Ordinal)) await SharedPreviewAsync(new ImportSharedPlanRequest(text, null, null, false), e.File.Name);
+            else await PreviewAsync(new ImportProtectedPlanRequest(text, null, false), e.File.Name);
         }
         catch (IOException) { _error = "The file could not be read."; }
     }
@@ -137,7 +232,7 @@
     private async Task PreviewAsync(ImportProtectedPlanRequest request, string source)
     {
         if (Api is not { } api) return;
-        _busy = true; _error = null; _notice = null; _preview = null;
+        _busy = true; _error = null; _notice = null; Close();
         try
         {
             var (result, error) = await api.ImportProtectedPlanAsync(request);
@@ -155,8 +250,39 @@
         {
             var (result, error) = await api.ImportProtectedPlanAsync(_pending with { Apply = true });
             if (result is null) { _error = error ?? "The test cases could not be added."; return; }
-            _preview = null; _pending = null;
+            Close();
             _notice = result.Added.Count == 0 ? "Nothing was added." : $"{result.Added.Count} test case{(result.Added.Count == 1 ? " was" : "s were")} added to «{result.PlanName}» ({string.Join(", ", result.Added.Select(c => c.Id))}).";
+            await LoadAsync();
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task SharedPreviewAsync(ImportSharedPlanRequest request, string source)
+    {
+        if (Api is not { } api) return;
+        _busy = true; _error = null; _notice = null; Close();
+        try
+        {
+            var (preview, error) = await api.ImportSharedPlanAsync(request);
+            if (preview is null) { _error = error ?? "The file could not be read."; return; }
+            _shared = preview; _sharedPending = request; _previewSource = source;
+            _projectKey = preview.ExistingProjectKey ?? preview.Projects.FirstOrDefault(p => p.Recommended)?.ProjectKey;
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task ApplySharedAsync()
+    {
+        if (Api is not { } api || _sharedPending is null || _shared is null) return;
+        _busy = true; _error = null;
+        try
+        {
+            var (result, error) = await api.ImportSharedPlanAsync(_sharedPending with { ProjectKey = _projectKey, Apply = true });
+            if (result is null) { _error = error ?? "The shared test plan could not be imported."; return; }
+            if (result.Problem is { } problem) { _shared = result; return; }
+            var project = result.Projects.FirstOrDefault(p => p.ProjectKey == _projectKey)?.Name;
+            Close();
+            _notice = $"«{result.PlanName}» (version {result.Revision} from {result.Owner}) is {(result.ExistingPlanId is null ? "imported" : "updated")} as a read-only copy{(project is null ? "" : $" in «{project}»")}. Open it under Manual Testing → Testplaner.";
             await LoadAsync();
         }
         finally { _busy = false; }

@@ -42,18 +42,28 @@ public sealed class TestPlanSuggestionsController(TestPlanSuggestionService serv
 
     /// <summary>System Settings → Manual Testing → Protected test plans: the sharing folder and the plan files in it.</summary>
     [HttpGet("protected-plans/sharing")]
-    public ActionResult SharingSettings([FromServices] ProtectedPlanSharing sharing) => Ok(TestPlanSuggestionService.SharingView(sharing));
+    public Task<ActionResult> SharingSettings([FromServices] ProtectedPlanSharing sharing, CancellationToken ct) => Run(async () => Ok(await service.SharingViewAsync(sharing, ct)));
+
+    /// <summary>Starts or stops sharing an ordinary plan (2026-12-04): every later save writes it to the shared folder.</summary>
+    [HttpPost("drafts/{id:guid}/sharing")]
+    [Authorize(Policy = BirkNextPermissions.IntegrationConfigurationWritePolicy)]
+    public Task<ActionResult> SetSharing(Guid id, [FromBody] ShareTestPlanRequest request, CancellationToken ct) => Run(async () => Ok(await service.SetSharingAsync(id, request, Actor, ct)));
+
+    /// <summary>Imports or updates a shared plan as a read-only copy in one of this BirkNext's projects (preview unless Apply).</summary>
+    [HttpPost("shared-plans/import")]
+    [Authorize(Policy = BirkNextPermissions.IntegrationConfigurationWritePolicy)]
+    public Task<ActionResult> ImportSharedPlan([FromBody] ImportSharedPlanRequest request, CancellationToken ct) => Run(async () => Ok(await service.ImportSharedAsync(request, Actor, ct)));
 
     /// <summary>Saves the sharing folder ("" = off, null = the default). The folder is not created and nothing is written to it here.</summary>
     [HttpPut("protected-plans/sharing")]
     [Authorize(Policy = BirkNextPermissions.IntegrationConfigurationWritePolicy)]
-    public ActionResult SaveProtectedPlanSharing([FromBody] SaveProtectedPlanSharingRequest request, [FromServices] ProtectedPlanSharing sharing)
+    public async Task<ActionResult> SaveProtectedPlanSharing([FromBody] SaveProtectedPlanSharingRequest request, [FromServices] ProtectedPlanSharing sharing)
     {
         try
         {
             return sharing.Save(request, Actor, DateTimeOffset.UtcNow) is { } problem
                 ? BadRequest(new { code = "sharing-folder-invalid", message = problem })
-                : Ok(TestPlanSuggestionService.SharingView(sharing));
+                : Ok(await service.SharingViewAsync(sharing, HttpContext.RequestAborted));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return StatusCode(500, new { code = "sharing-not-saved", message = "The setting could not be saved." }); }
     }

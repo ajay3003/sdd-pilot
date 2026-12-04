@@ -185,16 +185,16 @@
         {
             var status = _ws.Plans?.PlanStatus is { } st && st.TryGetValue(plan.Id, out var s) ? s : null;
             <div class="mtp-planbar" data-testid="mtp-planbar">
-                @if (_plans.Count > 1 || ReadOnlyPlan)
+                @if (_plans.Count > 1 || ArchivedPlan)
                 {
                     <label class="mtp-field mtp-inline">
                         <span>Testplan</span>
                         <select value="@plan.Id" @onchange="ChoosePlanAsync" data-testid="mtp-plan-select">
                             @foreach (var p in _plans.OrderByDescending(x => x.Permanent))
                             {
-                                <option value="@p.Id">@(p.Permanent ? "🔒 " : "")@p.PlanName</option>
+                                <option value="@p.Id">@(p.Permanent ? "🔒 " : p.SharedBy is not null || p.Published ? "🔗 " : "")@p.PlanName@(p.SharedBy is { } by ? $" (delt av {by})" : "")</option>
                             }
-                            @if (ReadOnlyPlan) { <option value="@plan.Id">@plan.PlanName (arkivert)</option> }
+                            @if (ArchivedPlan) { <option value="@plan.Id">@plan.PlanName (arkivert)</option> }
                         </select>
                     </label>
                 }
@@ -213,6 +213,8 @@
                 {
                     <BirkNext.Web.Components.ManualTesting.ProtectedPlanBadge TestId="mtp-plan-permanent" />
                 }
+                @if (plan.SharedFrom is { } sharedFrom) { <BirkNext.Web.Components.ManualTesting.SharedPlanBadge TestId="mtp-plan-shared" Owner="@sharedFrom.Owner" /> }
+                else if (plan.Published is not null) { <BirkNext.Web.Components.ManualTesting.SharedPlanBadge TestId="mtp-plan-shared" /> }
                 @if (activeCases > 0)
                 {
                     var pct = (int)Math.Round(100.0 * Math.Min(approved, activeCases) / activeCases);
@@ -236,7 +238,13 @@
                     <a class="msb-menu-item" role="menuitem" href="@M.PlansRoute" data-testid="mtp-manage-plans" data-icon="☰">Alle testplaner</a>
                     <a class="msb-menu-item" role="menuitem" href="@M.DeveloperReviewTabRoute" data-testid="mtp-devreview" data-icon="🔍">Foreslå utviklertestgjennomgang</a>
                     <a class="msb-menu-item" role="menuitem" href="@($"{M.LegacyPlanRoute}?draft={plan.Id}&advanced=1")" data-testid="mtp-advanced" data-icon="⚙">Avanserte verktøy</a>
+                    @* 2026-12-04: share an ordinary plan with other testers (every save writes it to the shared folder), or stop sharing it. *@
                     @if (CanWrite && !ReadOnlyPlan && plan.PermanentKey is null)
+                    {
+                        <button type="button" class="msb-menu-item" role="menuitem" disabled="@(_busy || Dirty)" title="@(Dirty ? "Lagre eller forkast endringene først." : null)"
+                                @onclick="() => SetSharingAsync(plan.Published is null)" data-testid="mtp-share" data-icon="🔗">@(plan.Published is null ? "Del testplan" : "Slutt å dele testplanen")</button>
+                    }
+                    @if (CanWrite && !ArchivedPlan && plan.PermanentKey is null)
                     {
                         <span class="msb-menu-sep" role="separator"></span>
                         <button type="button" class="msb-menu-item" role="menuitem" disabled="@(_busy || Dirty)" title="@(Dirty ? "Lagre eller forkast endringene først." : null)" @onclick="() => _archiveAsk = true" data-testid="mtp-archive" data-icon="🗄">Arkiver testplan …</button>
@@ -287,7 +295,15 @@
                     <button type="button" class="msb-link" @onclick="() => _archiveAsk = false" data-testid="mtp-archive-no">Avbryt</button>
                 </div>
             }
-            @if (ReadOnlyPlan)
+            @if (plan.SharedFrom is { } copyOf)
+            {
+                <p class="mtp-source-banner" role="status" data-testid="mtp-shared-copy">
+                    <strong>Delt testplan fra @copyOf.Owner</strong> (versjon @copyOf.Revision, lagret @copyOf.PublishedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")). Den kan ikke endres her.
+                    Du kan gjennomføre testene, arkivere planen eller lage en kopi (<a href="@M.PlansRoute">Alle testplaner</a>) for å endre den.
+                    Nyere versjoner hentes i <a href="admin/system-settings?section=manual-testing" data-testid="mtp-shared-update">Systeminnstillinger → Manual Testing</a>.
+                </p>
+            }
+            @if (ArchivedPlan)
             {
                 <p class="mtp-source-banner" role="status" data-testid="mtp-archived">
                     <strong>Testplanen er arkivert</strong> og kan bare leses.
@@ -1544,7 +1560,10 @@
 
     private ITestPlanSuggestionsApiService? Api => ServiceProvider.GetService(typeof(ITestPlanSuggestionsApiService)) as ITestPlanSuggestionsApiService;
     private bool CanWrite => _ws?.Plans?.CanWrite ?? false;
-    private bool ReadOnlyPlan => _plan is not null && _archived.Any(a => a.Id == _plan.Id);
+    private bool ArchivedPlan => _plan is not null && _archived.Any(a => a.Id == _plan.Id);
+    /// <summary>2026-12-04: a shared copy of another tester's plan: read-only here (run, archived or copied; updated from the shared folder).</summary>
+    private bool SharedCopy => _plan?.SharedFrom is not null;
+    private bool ReadOnlyPlan => ArchivedPlan || SharedCopy;
     private IReadOnlyList<TestDataOption> TestDataOptions => _ws?.Plans?.TestData ?? [];
     private TestCaseDraft? Selected => _plan?.Cases.FirstOrDefault(c => P.IdOf(c) == _selectedId);
 
@@ -2289,6 +2308,23 @@
     /// The save notice of a protected plan (2026-12-04): where the plan file was written for sharing, the stable ids new cases got, what a reviewer
     /// still needs — or why it was not shared (the plan itself is saved either way). Unchanged for every other plan.
     /// </summary>
+    /// <summary>«Del testplan» / «Slutt å dele testplanen» (2026-12-04): the server writes (or removes) the plan's file in the shared folder.</summary>
+    private async Task SetSharingAsync(bool share)
+    {
+        if (_plan is null || Api is not { } api) return;
+        _busy = true; _error = null;
+        try
+        {
+            var (draft, error) = await api.SetSharingAsync(_plan.Id, new ShareTestPlanRequest(_plan.Revision, share));
+            if (draft is null) { _error = P.Friendly(error, share ? "Testplanen kunne ikke deles." : "Delingen kunne ikke stoppes."); return; }
+            _plan = draft;
+            if (_selectedId is { } keep) Open(keep);
+            _notice = share ? SharedNotice(draft, "Testplanen deles nå. Hver gang du lagrer, skrives den til delingsmappen, og andre testere kan importere den.")
+                : draft.SharedExport?.Problem ?? "Testplanen deles ikke lenger.";
+        }
+        finally { _busy = false; }
+    }
+
     public static string SharedNotice(TestPlanDraft draft, string saved)
     {
         if (draft.SharedExport is not { } s) return saved;

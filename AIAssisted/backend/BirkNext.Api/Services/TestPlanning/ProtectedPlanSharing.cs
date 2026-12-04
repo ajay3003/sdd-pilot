@@ -88,20 +88,38 @@ public sealed class ProtectedPlanSharing
     /// <summary>The file name for a plan and the Windows user («m03-manuell-integrasjonstest.ola-nordmann.json»).</summary>
     public string FileName(string planKey) => $"{planKey}.{Safe(_user())}.json";
 
-    private static string Safe(string user)
+    /// <summary>The Windows user this BirkNext runs as (who shares a plan).</summary>
+    public string UserName => (_user() ?? "").Trim() is { Length: > 0 } name ? name : "ukjent bruker";
+
+    /// <summary>The file name of a shared ordinary plan: «testplan-{name}-{key}.json» (fixed when sharing starts; a later rename keeps the file).</summary>
+    public static string SharedFileName(string planName, string shareKey) => $"testplan-{Safe(planName)}-{shareKey[..Math.Min(shareKey.Length, 8)]}.json";
+
+    internal static string Safe(string text)
     {
-        var chars = (user ?? "").Trim().ToLowerInvariant().Select(ch => ch is >= 'a' and <= 'z' or >= '0' and <= '9' or 'æ' or 'ø' or 'å' ? ch : '-').ToArray();
+        var chars = (text ?? "").Trim().ToLowerInvariant().Select(ch => ch is >= 'a' and <= 'z' or >= '0' and <= '9' or 'æ' or 'ø' or 'å' ? ch : '-').ToArray();
         var safe = string.Join("-", new string(chars).Split('-', StringSplitOptions.RemoveEmptyEntries));
-        return safe.Length == 0 ? "bruker" : safe[..Math.Min(safe.Length, 40)];
+        return safe.Length == 0 ? "bruker" : safe[..Math.Min(safe.Length, 40)].Trim('-');
     }
 
     /// <summary>Writes the plan file (replacing this user's earlier file for the plan). Norwegian status for the plan page; never throws.</summary>
-    public ProtectedPlanShareStatus Write(string planKey, string json, List<string> newIds, List<string> warnings)
+    public ProtectedPlanShareStatus Write(string planKey, string json, List<string> newIds, List<string> warnings) => WriteFile(FileName(planKey), json, newIds, warnings);
+
+    /// <summary>Removes one of this BirkNext's own files from the folder (when its owner stops sharing). Never throws; false when not removed.</summary>
+    public bool DeleteFile(string name)
     {
         var (folder, _, _, _) = Effective();
-        if (folder.Length == 0) return new(false, null, "Deling av beskyttede testplaner er slått av i Systeminnstillinger → Manual Testing.", newIds, warnings);
+        if (Check(folder).State != "ok" || name != Path.GetFileName(name) || !name.EndsWith(".json", StringComparison.OrdinalIgnoreCase)) return false;
+        try { var path = Path.Combine(folder, name); if (!File.Exists(path)) return false; File.Delete(path); return true; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    /// <summary>Writes a file to the folder by name (replacing it). Norwegian status for the plan page; never throws.</summary>
+    public ProtectedPlanShareStatus WriteFile(string name, string json, List<string> newIds, List<string> warnings)
+    {
+        var (folder, _, _, _) = Effective();
+        if (folder.Length == 0) return new(false, null, "Deling av testplaner er slått av i Systeminnstillinger → Manual Testing.", newIds, warnings);
         if (ValidateFolder(folder) is not null) return new(false, null, $"Delingsmappen «{folder}» er ikke en gyldig mappe. Endre den i Systeminnstillinger → Manual Testing.", newIds, warnings);
-        var path = Path.Combine(folder, FileName(planKey));
+        var path = Path.Combine(folder, name);
         try
         {
             if (!Directory.Exists(folder))
@@ -118,7 +136,7 @@ public sealed class ProtectedPlanSharing
     }
 
     /// <summary>The plan files in the folder (top level only, newest first), each read and checked as an import would.</summary>
-    public List<ProtectedPlanShareFile> Files(Func<string, (PermanentTestPlanDefinition? Definition, string? Problem)> parse)
+    public List<ProtectedPlanShareFile> Files(Func<string, string, long, DateTimeOffset, ProtectedPlanShareFile> describe)
     {
         var (folder, _, _, _) = Effective();
         if (Check(folder).State != "ok") return [];
@@ -131,8 +149,7 @@ public sealed class ProtectedPlanSharing
                 string text;
                 try { text = File.ReadAllText(info.FullName); }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { list.Add(new(info.Name, null, null, 0, info.Length, info.LastWriteTimeUtc, "Cannot be read: " + e.Message)); continue; }
-                var (d, problem) = parse(text);
-                list.Add(new(info.Name, d?.Key, d?.PlanName, d?.Cases.Count ?? 0, info.Length, info.LastWriteTimeUtc, problem));
+                list.Add(describe(info.Name, text, info.Length, info.LastWriteTimeUtc));
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }

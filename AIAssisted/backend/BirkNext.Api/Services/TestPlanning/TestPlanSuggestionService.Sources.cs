@@ -163,6 +163,18 @@ public sealed partial class TestPlanSuggestionService
     private TestPlanDraft FlagProject(TestPlanDraft plan)
     {
         if (plan.ProjectKey is null || CurrentFor(plan) is not { } current) return plan;
+        var flagged = FlagProjectCases(plan, current);
+        // 2026-12-04: in a shared copy a scenario «gone» from this project was never removed — the owner's source version has it, this one does not.
+        return flagged.SharedFrom is not { } origin ? flagged : flagged with
+        {
+            Cases = [.. flagged.Cases.Select(c => c.SourceState == CaseSourceState.Removed
+                ? c with { SourceStateReason = $"Finnes ikke i prosjektet ditt: {origin.Owner} har dette scenarioet i sin kildeversjon, men kildeversjonen her har det ikke. Testtilfellet vises og kan gjennomføres slik {origin.Owner} skrev det." }
+                : c)],
+        };
+    }
+
+    private TestPlanDraft FlagProjectCases(TestPlanDraft plan, ScenarioDiscoveryResult current)
+    {
         var indexes = new Dictionary<string, (CandidateIndex Index, IReadOnlyDictionary<string, DiscoveredScenario> Moves)>(StringComparer.Ordinal);
         (CandidateIndex Index, IReadOnlyDictionary<string, DiscoveredScenario> Moves) For(ScenarioDiscoveryResult r) =>
             indexes.TryGetValue(r.DiscoveryId, out var held) ? held : indexes[r.DiscoveryId] = (new CandidateIndex(r.Candidates), Renumbered(plan, r.Candidates));

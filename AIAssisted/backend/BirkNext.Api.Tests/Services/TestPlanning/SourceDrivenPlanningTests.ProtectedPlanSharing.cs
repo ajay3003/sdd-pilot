@@ -147,7 +147,7 @@ public sealed partial class SourceDrivenPlanningTests
             BaseRevision = plan.Revision, PlanName = plan.PlanName, DeliveryLabel = plan.DeliveryLabel, Suites = plan.Suites, ScenarioIds = [.. keep.Select(c => c.Source.ScenarioId)], Cases = [],
         }, "tester", default);
 
-        var view = TestPlanSuggestionService.SharingView(sharing);
+        var view = await x.Plans.SharingViewAsync(sharing, default);
         view.Files.Should().ContainSingle().Which.Should().Match<ProtectedPlanShareFile>(f => f.PlanKey == "m03-manuell-integrasjonstest" && f.Cases == 11 && f.Problem == null);
 
         var preview = await x.Plans.ImportProtectedAsync(new ImportProtectedPlanRequest(null, "m03-manuell-integrasjonstest.kari.json", Apply: false), "tester", default);

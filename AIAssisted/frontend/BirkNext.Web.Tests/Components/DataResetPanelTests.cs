@@ -126,12 +126,13 @@ public sealed class DataResetPanelTests : BunitContext
 
     // ---- Manual test plans are kept unless explicitly removed (2026-11-24: a reset had removed a tester's plans) ------------------------
 
-    private void WithPlans(int count)
+    private void WithPlans(int normal, int shared = 0, int protectedPlans = 0)
     {
         foreach (var mode in Enum.GetValues<DataResetMode>())
             _api.Setup(a => a.GetDataResetPlanAsync(mode)).ReturnsAsync(Plan(mode) with
             {
-                TestPlanCount = mode == DataResetMode.DeliveryManagement ? 0 : count, CanRemoveTestPlans = mode == DataResetMode.FullIncludingProtected,
+                TestPlanCount = mode == DataResetMode.DeliveryManagement ? 0 : normal + shared + protectedPlans, CanRemoveTestPlans = mode == DataResetMode.FullIncludingProtected,
+                NormalTestPlanCount = normal, SharedTestPlanCount = shared, ProtectedTestPlanCount = protectedPlans,
             });
     }
 
@@ -139,17 +140,20 @@ public sealed class DataResetPanelTests : BunitContext
     [InlineData(DataResetMode.FullIncludingProtected, true)]
     [InlineData(DataResetMode.FullPreserveProtected, false)]
     [InlineData(DataResetMode.ProjectDataKeepSettings, false)]
-    public void Reset_everything_removes_plans_by_default_and_every_other_scope_keeps_them(DataResetMode mode, bool offered)
+    public void Every_scope_keeps_plans_by_default_and_only_Reset_everything_offers_the_three_kinds_all_off(DataResetMode mode, bool offered)
     {
-        // 2026-11-26 blocker: «Reset everything» removes manual test plans by default (ticked, a backup first); other scopes always keep them.
-        WithPlans(3);
+        // 2026-12-04 (decided): ordinary, shared and protected plans are separate options, all OFF by default (2026-11-26 had plan removal ticked).
+        WithPlans(3, 2, 2);
         var cut = RenderPanel();
         cut.Find("[data-testid=reset-open]").Click();
         cut.Find($"[data-testid=reset-scope-{mode}] input").Change(true);
 
-        cut.WaitForAssertion(() => cut.Find("[data-testid=reset-test-plans]").TextContent.Should().Contain(offered ? "3 manual test plans will be removed" : "3 manual test plans will be kept"));
-        cut.FindAll("[data-testid=reset-remove-plans]").Should().HaveCount(offered ? 1 : 0);
-        if (offered) cut.Find("[data-testid=reset-remove-plans]").HasAttribute("checked").Should().BeTrue("«Reset everything» includes the plans unless the tester unticks it");
+        cut.WaitForAssertion(() => cut.Find("[data-testid=reset-test-plans]").TextContent.Should().Contain("7 manual test plans will be kept"));
+        foreach (var kind in new[] { "normal", "shared", "protected" })
+        {
+            cut.FindAll($"[data-testid=reset-remove-{kind}]").Should().HaveCount(offered ? 1 : 0);
+            if (offered) cut.Find($"[data-testid=reset-remove-{kind}]").HasAttribute("checked").Should().BeFalse($"«{kind}» is off by default");
+        }
     }
 
     [Fact]
@@ -161,11 +165,11 @@ public sealed class DataResetPanelTests : BunitContext
         cut.Find("[data-testid=reset-scope-DeliveryManagement] input").Change(true);
         cut.WaitForAssertion(() => cut.Find("[data-testid=reset-plan]"));
         cut.FindAll("[data-testid=reset-test-plans]").Should().BeEmpty();
-        cut.FindAll("[data-testid=reset-remove-plans]").Should().BeEmpty();
+        cut.FindAll("[data-testid=reset-plan-kinds]").Should().BeEmpty();
     }
 
     [Fact]
-    public void Reset_everything_with_the_plans_unticked_sends_the_plain_request()
+    public void Reset_everything_with_nothing_ticked_sends_the_plain_request()
     {
         WithPlans(2);
         _api.Setup(a => a.ResetDataAsync(DataResetMode.FullIncludingProtected, "RESET EVERYTHING"))
@@ -173,7 +177,6 @@ public sealed class DataResetPanelTests : BunitContext
         var cut = RenderPanel();
         cut.Find("[data-testid=reset-open]").Click();
         cut.Find("[data-testid=reset-scope-FullIncludingProtected] input").Change(true);
-        cut.WaitForAssertion(() => cut.Find("[data-testid=reset-remove-plans]").Change(false));
         cut.WaitForAssertion(() => cut.Find("[data-testid=reset-confirm-text]").Input("RESET EVERYTHING"));
         cut.Find("[data-testid=reset-run]").Click();
 
@@ -182,40 +185,43 @@ public sealed class DataResetPanelTests : BunitContext
     }
 
     [Fact]
-    public void Ticking_remove_plans_sends_the_reviewed_count_with_the_opt_in()
+    public void Ticking_kinds_sends_each_kind_with_the_reviewed_count()
     {
-        WithPlans(2);
+        WithPlans(2, 1, 2);
         DataResetRequest? sent = null;
         _api.Setup(a => a.ResetDataAsync(It.IsAny<DataResetRequest>())).Callback<DataResetRequest>(r => sent = r)
-            .ReturnsAsync(new DataResetResult { Mode = DataResetMode.FullIncludingProtected, Status = "Completed", ResetEpoch = 4, TestPlansRemoved = 2 });
+            .ReturnsAsync(new DataResetResult { Mode = DataResetMode.FullIncludingProtected, Status = "Completed", ResetEpoch = 4, TestPlansRemoved = 3 });
         var cut = RenderPanel();
         cut.Find("[data-testid=reset-open]").Click();
         cut.Find("[data-testid=reset-scope-FullIncludingProtected] input").Change(true);
-        cut.WaitForAssertion(() => cut.Find("[data-testid=reset-remove-plans]").Change(true));
+        cut.WaitForAssertion(() => cut.Find("[data-testid=reset-remove-normal]").Change(true));
+        cut.Find("[data-testid=reset-remove-shared]").Change(true);
 
-        cut.Find("[data-testid=reset-test-plans]").TextContent.Should().Contain("2 manual test plans will be removed").And.Contain("backup");
+        cut.Find("[data-testid=reset-test-plans]").TextContent.Should().Contain("3 manual test plans will be removed, 2 kept").And.Contain("backup");
         cut.Find("[data-testid=reset-test-plans]").GetAttribute("data-removed").Should().Be("true");
+        cut.Find("[data-testid=reset-plan-kinds]").TextContent.Should().Contain("created again from BirkNext's definition");
         cut.Find("[data-testid=reset-confirm-text]").Input("RESET EVERYTHING");
         cut.Find("[data-testid=reset-run]").Click();
 
-        cut.WaitForAssertion(() => sent.Should().Be(new DataResetRequest(DataResetMode.FullIncludingProtected, "RESET EVERYTHING", RemoveTestPlans: true, ExpectedTestPlans: 2)));
+        cut.WaitForAssertion(() => sent.Should().Be(new DataResetRequest(DataResetMode.FullIncludingProtected, "RESET EVERYTHING", ExpectedTestPlans: 5)
+            { RemoveNormalTestPlans = true, RemoveSharedTestPlans = true, RemoveProtectedTestPlans = false }));
         _api.Verify(a => a.ResetDataAsync(DataResetMode.FullIncludingProtected, "RESET EVERYTHING"), Times.Never);
     }
 
     [Fact]
-    public void Changing_scope_returns_to_each_scopes_default_for_plans()
+    public void Changing_scope_turns_every_plan_option_off_again()
     {
-        WithPlans(2);
+        WithPlans(2, 0, 1);
         var cut = RenderPanel();
         cut.Find("[data-testid=reset-open]").Click();
         cut.Find("[data-testid=reset-scope-FullIncludingProtected] input").Change(true);
-        cut.WaitForAssertion(() => cut.Find("[data-testid=reset-remove-plans]").Change(false));
+        cut.WaitForAssertion(() => cut.Find("[data-testid=reset-remove-protected]").Change(true));
         cut.Find("[data-testid=reset-scope-FullPreserveProtected] input").Change(true);
         cut.WaitForAssertion(() => cut.Find("[data-testid=reset-test-plans]").TextContent.Should().Contain("will be kept"));
         cut.Find("[data-testid=reset-scope-FullIncludingProtected] input").Change(true);
 
-        cut.WaitForAssertion(() => cut.Find("[data-testid=reset-remove-plans]").HasAttribute("checked").Should().BeTrue("«Reset everything» starts again from its default"));
-        cut.Find("[data-testid=reset-test-plans]").TextContent.Should().Contain("will be removed");
+        cut.WaitForAssertion(() => cut.Find("[data-testid=reset-remove-protected]").HasAttribute("checked").Should().BeFalse("every option starts off again"));
+        cut.Find("[data-testid=reset-test-plans]").TextContent.Should().Contain("3 manual test plans will be kept");
     }
 
     [Fact]

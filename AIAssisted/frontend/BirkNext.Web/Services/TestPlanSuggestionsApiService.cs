@@ -131,6 +131,12 @@ public interface ITestPlanSuggestionsApiService
     /// <summary>Imports a shared plan file's new cases into the protected plan (preview unless Apply).</summary>
     Task<(ProtectedPlanImportResult? Result, string? Error)> ImportProtectedPlanAsync(ImportProtectedPlanRequest request, CancellationToken ct = default) =>
         Task.FromResult<(ProtectedPlanImportResult?, string?)>((null, NotAvailable));
+    /// <summary>2026-12-04: start or stop sharing an ordinary plan.</summary>
+    Task<(TestPlanDraft? Draft, string? Error)> SetSharingAsync(Guid id, ShareTestPlanRequest request, CancellationToken ct = default) =>
+        Task.FromResult<(TestPlanDraft?, string?)>((null, NotAvailable));
+    /// <summary>Import or update a shared plan as a read-only copy (preview unless Apply).</summary>
+    Task<(SharedPlanImportPreview? Preview, string? Error)> ImportSharedPlanAsync(ImportSharedPlanRequest request, CancellationToken ct = default) =>
+        Task.FromResult<(SharedPlanImportPreview?, string?)>((null, NotAvailable));
     /// <summary>Translate all: every scenario of the plan with its user story and linked requirement wording (one saved revision).</summary>
     Task<(TranslateScenarioResult? Result, string? Error)> TranslateAllAsync(Guid id, TranslatePlanRequest request, CancellationToken ct = default) =>
         Task.FromResult<(TranslateScenarioResult?, string?)>((null, NotAvailable));
@@ -450,6 +456,12 @@ public sealed class TestPlanSuggestionsApiService(HttpClient http, LastDiscovery
 
     public Task<(ProtectedPlanImportResult?, string?)> ImportProtectedPlanAsync(ImportProtectedPlanRequest request, CancellationToken ct = default) =>
         Send<ProtectedPlanImportResult>(() => http.PostAsJsonAsync($"{Base}/protected-plans/import", request, Json, ct), ct);
+
+    public Task<(TestPlanDraft?, string?)> SetSharingAsync(Guid id, ShareTestPlanRequest request, CancellationToken ct = default) =>
+        Send<TestPlanDraft>(() => http.PostAsJsonAsync($"{Base}/drafts/{id}/sharing", request, Json, ct), ct);
+
+    public Task<(SharedPlanImportPreview?, string?)> ImportSharedPlanAsync(ImportSharedPlanRequest request, CancellationToken ct = default) =>
+        Send<SharedPlanImportPreview>(() => http.PostAsJsonAsync($"{Base}/shared-plans/import", request, Json, ct), ct);
 
     public Task<(TranslateScenarioResult?, string?)> TranslateAllAsync(Guid id, TranslatePlanRequest request, CancellationToken ct = default) =>
         Send<TranslateScenarioResult>(() => http.PostAsJsonAsync($"{Base}/drafts/{id}/translate-all", request, Json, ct), ct);

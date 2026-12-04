@@ -79,6 +79,60 @@ public sealed class ProtectedPlanSharingSettingsCardTests : BunitContext
     }
 
     [Fact]
+    public void A_shared_plan_update_shows_the_projects_what_changes_and_what_is_imported_replaced_and_kept_before_it_is_applied()
+    {
+        var file = new ProtectedPlanShareFile("testplan-sprint-12-aaaabbbb.json", null, "Sprint 12", 3, 9000, DateTimeOffset.UtcNow, null)
+            { Kind = "shared", Owner = "Kari", Revision = 9, LocalState = "update", LocalRevision = 7 };
+        var preview = new SharedPlanImportPreview
+        {
+            ShareKey = "aaaabbbbccccddddeeeeffff00001111", PlanName = "Sprint 12", Owner = "Kari", Revision = 9, PublishedAt = DateTimeOffset.UtcNow, Cases = 3, Scenarios = 3,
+            Projects = [new("import:b", "M2LB (m2lb-b.zip)", "m2lb", DateTimeOffset.UtcNow, 2, 3, true, true), new("import:a", "M2LB (m2lb.zip)", "m2lb", DateTimeOffset.UtcNow, 3, 3, true, false)],
+            ExistingPlanId = Guid.NewGuid(), ExistingRevision = 7, ExistingProjectKey = "import:b",
+            Changed = [new("c1", "Gyldig rapport", ["title", "steps"])], Removed = [new("c3", "Duplikat", [])], Unchanged = 1,
+            Imported = ["3 test cases as Kari wrote them"], NotImported = ["Kari's run results: results you record are your own."],
+            Overwritten = ["Your copy of version 7 is replaced by version 9"], Kept = ["Your run results and their history."],
+        };
+        var requests = new List<ImportSharedPlanRequest>();
+        _api.Setup(x => x.ImportSharedPlanAsync(It.IsAny<ImportSharedPlanRequest>(), It.IsAny<CancellationToken>()))
+            .Callback((ImportSharedPlanRequest r, CancellationToken _) => requests.Add(r))
+            .ReturnsAsync((ImportSharedPlanRequest r, CancellationToken _) => (preview with { Applied = r.Apply }, (string?)null));
+        var cut = Render(View(files: file));
+
+        cut.Find("[data-testid=ppsh-file-state]").TextContent.Should().Be("Newer version 9 — you have 7");
+        cut.Find("[data-testid=ppsh-file-shared]").TextContent.Should().Be("Update …");
+        cut.Find("[data-testid=ppsh-file-shared]").Click();
+
+        requests.Should().ContainSingle().Which.Should().Be(new ImportSharedPlanRequest(null, file.Name, null, false));
+        cut.Find("[data-testid=ppsh-shared-summary]").TextContent.Should().Contain("Shared by Kari").And.Contain("You have version 7");
+        var projects = cut.FindAll("[data-testid=ppsh-project]");
+        projects.Should().HaveCount(2);
+        projects[0].TextContent.Should().Contain("2 of 3 scenarios found").And.Contain("(recommended)");
+        projects[0].QuerySelector("input")!.HasAttribute("checked").Should().BeTrue("the copy stays in its project unless another is chosen");
+        cut.Find("[data-testid=ppsh-case-changed]").TextContent.Should().Contain("Gyldig rapport (title, steps)");
+        cut.Find("[data-testid=ppsh-case-removed]").TextContent.Should().Contain("Duplikat");
+        cut.Find("[data-testid=ppsh-imported]").TextContent.Should().Contain("as Kari wrote them");
+        cut.Find("[data-testid=ppsh-not-imported]").TextContent.Should().Contain("Kari's run results");
+        cut.Find("[data-testid=ppsh-overwritten]").TextContent.Should().Contain("replaced by version 9");
+        cut.Find("[data-testid=ppsh-kept]").TextContent.Should().Contain("Your run results");
+
+        projects[1].QuerySelector("input")!.Change(true);
+        cut.Find("[data-testid=ppsh-shared-apply]").TextContent.Should().Be("Update to version 9");
+        cut.Find("[data-testid=ppsh-shared-apply]").Click();
+        requests.Last().Should().Be(new ImportSharedPlanRequest(null, file.Name, "import:a", true));
+        cut.Find("[data-testid=ppsh-notice]").TextContent.Should().Contain("updated as a read-only copy in «M2LB (m2lb.zip)»");
+    }
+
+    [Fact]
+    public void The_shared_badge_says_who_shares_the_plan_and_that_a_copy_cannot_be_edited()
+    {
+        var copy = Render<SharedPlanBadge>(p => p.Add(x => x.Owner, "Kari"));
+        copy.Find("[data-testid=mpp-shared]").TextContent.Trim().Should().Be("Delt av Kari");
+        copy.Find("[data-testid=mpp-shared]").GetAttribute("title").Should().Contain("kan ikke endres her");
+        var mine = Render<SharedPlanBadge>();
+        mine.Find("[data-testid=mpp-shared]").TextContent.Trim().Should().Be("Delt");
+    }
+
+    [Fact]
     public void The_save_notice_says_where_the_plan_was_shared_or_why_not()
     {
         var plan = new TestPlanDraft { PlanName = "M03" };

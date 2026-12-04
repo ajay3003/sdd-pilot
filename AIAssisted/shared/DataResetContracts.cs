@@ -36,13 +36,31 @@ public sealed record DataResetPlan
     /// <summary>True only for <see cref="DataResetMode.FullIncludingProtected"/>: the one scope that may also remove manual test plans, and only
     /// when the request opts in with <see cref="DataResetRequest.RemoveTestPlans"/> and the count the tester reviewed.</summary>
     public bool CanRemoveTestPlans { get; init; }
+    /// <summary>2026-12-04: the plans by kind — ordinary plans, shared plans (copies from other testers and plans this tester shares) and protected
+    /// plans (M03, M2LB Admin). Each kind is removed only when the request ticks it; all three are off by default.</summary>
+    public int NormalTestPlanCount { get; init; }
+    public int SharedTestPlanCount { get; init; }
+    public int ProtectedTestPlanCount { get; init; }
 }
 
-/// <param name="RemoveTestPlans">Also remove manual test plans (with revisions, snapshots and manual runs). Off by default; allowed only with
+/// <param name="RemoveTestPlans">Older clients: remove ordinary and shared test plans (protected plans are kept). Allowed only with
 /// <see cref="DataResetMode.FullIncludingProtected"/>. A backup file is written first, and the reset is refused when it cannot be.</param>
 /// <param name="ExpectedTestPlans">The <see cref="DataResetPlan.TestPlanCount"/> the tester reviewed: the removal is refused when plans were
 /// added or removed since, so a stale dialog can never delete plans it did not show.</param>
-public sealed record DataResetRequest(DataResetMode Mode, string? Confirmation, bool RemoveTestPlans = false, int? ExpectedTestPlans = null);
+public sealed record DataResetRequest(DataResetMode Mode, string? Confirmation, bool RemoveTestPlans = false, int? ExpectedTestPlans = null)
+{
+    /// <summary>2026-12-04: remove ordinary test plans (with their revisions, snapshots, runs, user story grouping and review decisions).</summary>
+    public bool RemoveNormalTestPlans { get; init; }
+    /// <summary>Remove shared test plans: read-only copies of other testers' plans, and plans this tester shares (their files in the folder stay).</summary>
+    public bool RemoveSharedTestPlans { get; init; }
+    /// <summary>Remove protected plans (M03, M2LB Admin): they are created again from BirkNext's definition the next time plans are read, without
+    /// any change testers made to them.</summary>
+    public bool RemoveProtectedTestPlans { get; init; }
+
+    public bool RemovesNormal => RemoveTestPlans || RemoveNormalTestPlans;
+    public bool RemovesShared => RemoveTestPlans || RemoveSharedTestPlans;
+    public bool RemovesAnyTestPlans => RemovesNormal || RemovesShared || RemoveProtectedTestPlans;
+}
 
 /// <summary>One domain's outcome: removed, failed (with a safe reason), or skipped.</summary>
 public sealed record DataResetDomainResult(string Domain, string Status, string? Detail = null);

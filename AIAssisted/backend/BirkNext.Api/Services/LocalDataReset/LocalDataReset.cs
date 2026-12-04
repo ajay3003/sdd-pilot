@@ -226,11 +226,24 @@ public sealed class LocalDataResetCoordinator(ILocalDatabaseReset admin, AppDbCo
 
     /// <summary>The preserved line for manual test plans.</summary>
     public const string TestPlansKept =
-        "Manual test plans (Manuell testing) with their revisions, snapshots, design decisions and manual test runs, and the user story grouping and requirement review decisions: kept by every reset unless Reset everything is run with «Also remove manual test plans»";
+        "Manual test plans (Manuell testing) — ordinary, shared and protected — with their revisions, snapshots, design decisions and manual test runs, and the user story grouping and requirement review decisions: kept by every reset unless Reset everything is run with a test plan option ticked (all off by default)";
 
     /// <summary>The removed line when manual test plans were explicitly included.</summary>
     public const string TestPlansRemovedLine =
-        "Manual test plans with their revisions, snapshots, design decisions and manual test runs (a backup was written first to App_Data/reset-backups)";
+        "Manual test plans of the kinds you ticked, with their revisions, snapshots, design decisions and manual test runs (a backup was written first to App_Data/reset-backups)";
+
+    /// <summary>2026-12-04: which kinds of manual test plans a reset removes (each off unless ticked).</summary>
+    public sealed record TestPlanRemoval(bool Normal, bool Shared, bool Protected)
+    {
+        public static readonly TestPlanRemoval None = new(false, false, false);
+        public bool Any => Normal || Shared || Protected;
+    }
+
+    /// <summary>The plans by kind (ids of every row, logically deleted ones included) and how many of each exist now (not deleted).</summary>
+    public sealed record TestPlanCategories(HashSet<Guid> Normal, HashSet<Guid> Shared, HashSet<Guid> Protected, int NormalCount, int SharedCount, int ProtectedCount)
+    {
+        public int Count => NormalCount + SharedCount + ProtectedCount;
+    }
 
     /// <summary>Why shared test areas survive an ordinary reset (listed as preserved; removed only by "Reset everything").</summary>
     public const string SharedTestAreasKept =
@@ -262,10 +275,15 @@ public sealed class LocalDataResetCoordinator(ILocalDatabaseReset admin, AppDbCo
     public Task<LocalDataResetResult> ResetAsync(bool includeProtected, bool keepSettings, CancellationToken ct = default) =>
         ResetAsync(includeProtected, keepSettings, removeTestPlans: false, ct);
 
-    /// <param name="removeTestPlans">Also empty the <see cref="TestPlanEntityTypes"/> tables. Refused unless <paramref name="includeProtected"/>;
-    /// a backup of every row (including logically deleted plans) is written first, and nothing is deleted when it cannot be written.</param>
-    public async Task<LocalDataResetResult> ResetAsync(bool includeProtected, bool keepSettings, bool removeTestPlans, CancellationToken ct = default)
+    /// <param name="removeTestPlans">Older callers: remove ordinary and shared plans (protected plans are kept).</param>
+    public Task<LocalDataResetResult> ResetAsync(bool includeProtected, bool keepSettings, bool removeTestPlans, CancellationToken ct = default) =>
+        ResetAsync(includeProtected, keepSettings, new TestPlanRemoval(removeTestPlans, removeTestPlans, false), ct);
+
+    /// <param name="plans">Which kinds of manual test plans to remove. Refused unless <paramref name="includeProtected"/>; a backup of every row
+    /// (including logically deleted plans) is written first, and nothing is deleted when it cannot be written.</param>
+    public async Task<LocalDataResetResult> ResetAsync(bool includeProtected, bool keepSettings, TestPlanRemoval plans, CancellationToken ct = default)
     {
+        var removeTestPlans = plans.Any;
         if (removeTestPlans && !includeProtected)
             return new() { Status = "Refused", Message = "Manual test plans can only be removed by Reset everything. Nothing was deleted.", PreservedDomains = [.. Preserved] };
         if (!await Gate.WaitAsync(0, ct)) return new() { Status = "Blocked", Message = "A local data reset is already in progress." };
@@ -278,7 +296,8 @@ public sealed class LocalDataResetCoordinator(ILocalDatabaseReset admin, AppDbCo
             var testDataBefore = services.GetService<TestDataLifecycleService>() is { } preview ? await TryAsync(() => preview.PreviewResetAsync(ct)) : null;
             var floors = await CdcFloorsAsync(ct);
             var identityFloors = await SyntheticIdentityFloorsAsync(ct);
-            var testPlans = await db.TestPlanDrafts.AsNoTracking().CountAsync(ct);
+            var categories = await TestPlanCategoriesAsync(ct);
+            var testPlans = categories.Count;
             string? backup = null;
             if (removeTestPlans)
             {
@@ -289,16 +308,20 @@ public sealed class LocalDataResetCoordinator(ILocalDatabaseReset admin, AppDbCo
                     return new() { Status = "Refused", Message = $"Reset refused: the backup of {testPlans} manual test plan(s) could not be written ({ex.GetType().Name}). Nothing was deleted.", PreservedDomains = [.. Preserved] };
                 }
             }
-            // 2026-12-03: permanent plans (M03) are never removed — not even by «Also remove manual test plans». When there are any, the plan tables are
-            // kept out of the table wipe and every OTHER plan's rows are deleted afterwards (the backup above holds them all).
-            var permanent = removeTestPlans ? await PermanentPlanIdsAsync(ct) : [];
+            // 2026-12-04: each kind of plan (ordinary, shared, protected) is removed only when ticked. The plan tables are wiped as a whole only when every
+            // plan goes AND ordinary plans were chosen (the user story grouping and review decisions go with them); otherwise the plans that stay are kept
+            // and the others' rows are deleted afterwards (the backup above holds them all).
+            HashSet<Guid> removed = [.. (plans.Normal ? categories.Normal : []), .. (plans.Shared ? categories.Shared : []), .. (plans.Protected ? categories.Protected : [])];
+            HashSet<Guid> stays = [.. categories.Normal.Concat(categories.Shared).Concat(categories.Protected).Where(id => !removed.Contains(id))];
+            var wipe = removed.Count > 0 && stays.Count == 0 && plans.Normal;
             IReadOnlyCollection<Type> keep = [.. (keepSettings ? SettingsEntityTypes : []), .. (includeProtected ? [] : ResetEverythingOnlyEntityTypes),
-                .. (removeTestPlans && permanent.Count == 0 ? [] : TestPlanEntityTypes)];
+                .. (wipe ? [] : TestPlanEntityTypes)];
             var (success, message, deleted, at) = await admin.ResetLocalDatabaseAsync(keep);
             if (!success)
                 return new() { Status = message.StartsWith("Reset failed", StringComparison.Ordinal) ? "Failed" : message.StartsWith("Reset blocked", StringComparison.Ordinal) ? "Blocked" : "Refused", Message = message, PreservedDomains = [.. Preserved] };
-            if (permanent.Count > 0) deleted += await DeleteTestPlansExceptAsync(permanent, ct);
-            var permanentKept = permanent.Count;
+            if (removed.Count > 0 && !wipe) deleted += await DeleteTestPlansExceptAsync(stays, plans.Normal, ct);
+            var plansRemoved = (plans.Normal ? categories.NormalCount : 0) + (plans.Shared ? categories.SharedCount : 0) + (plans.Protected ? categories.ProtectedCount : 0);
+            var permanentKept = testPlans - plansRemoved;
 
             var warnings = new List<string>();
             var domains = new List<BirkNext.Maintenance.DataResetDomainResult> { new("Application database", "Removed", $"{deleted} records") };
@@ -383,12 +406,15 @@ public sealed class LocalDataResetCoordinator(ILocalDatabaseReset admin, AppDbCo
                     ? $"Local data reset completed. {deleted} database records and all project, workspace, review and evidence state were removed. Installation settings and provider capabilities were preserved."
                     : $"Local data reset completed with {warnings.Count} warning(s). The database was cleared ({deleted} records).")
                     + (testData is { } td ? $" Test Data: {td.ProtectedDefaultsPreserved} protected default(s) preserved with their current values, {td.AssetsRemoved} asset(s) removed ({td.GeneratedFixturesRemoved} generated fixture(s))." : "")
-                    + (removeTestPlans ? $" Manual test plans: {testPlans - permanentKept} removed (backup {backup})" + (permanentKept > 0 ? $"; {permanentKept} permanent plan(s) kept." : ".") : $" Manual test plans: {testPlans} kept."),
-                TestPlansPreserved = removeTestPlans ? permanentKept : testPlans, TestPlansRemoved = removeTestPlans ? testPlans - permanentKept : 0, TestPlanBackup = backup,
+                    + (removeTestPlans ? $" Manual test plans: {plansRemoved} removed (backup {backup}); {permanentKept} kept."
+                        + (plans.Protected && categories.ProtectedCount > 0 ? " The protected plans are created again from BirkNext's definition the next time plans are read." : "")
+                        : $" Manual test plans: {testPlans} kept."),
+                TestPlansPreserved = removeTestPlans ? permanentKept : testPlans, TestPlansRemoved = removeTestPlans ? plansRemoved : 0, TestPlanBackup = backup,
                 ResetAt = at, ResetEpoch = epoch, DatabaseCleared = true, DeletedRows = deleted, BackendStateCleared = warnings.Count == 0,
                 ClearedDomains = [.. Cleared, .. (includeProtected ? ClearedOnlyWhenResettingEverything : []), .. (removeTestPlans ? new[] { TestPlansRemovedLine } : [])],
                 PreservedDomains = [.. (includeProtected ? Preserved.Where(p => !p.StartsWith("Protected Test Data", StringComparison.Ordinal) && p != SharedTestAreasKept && p != AzureDevOpsTestPlansKept) : Preserved)
                         .Where(p => !removeTestPlans || p != TestPlansKept),
+                    .. (removeTestPlans && permanentKept > 0 ? new[] { $"Manual test plans you did not tick ({string.Join(", ", new[] { plans.Normal ? null : "ordinary", plans.Shared ? null : "shared", plans.Protected ? null : "protected" }.OfType<string>())}): kept with their runs and history" } : []),
                     .. (keepSettings ? SettingsKept : [])],
                 Warnings = warnings, TestData = testData, Domains = domains,
             };
@@ -408,8 +434,37 @@ public sealed class LocalDataResetCoordinator(ILocalDatabaseReset admin, AppDbCo
         return ids;
     }
 
-    /// <summary>Deletes every manual-test-plan row that does not belong to <paramref name="keep"/> (one transaction). Returns the rows deleted.</summary>
-    private async Task<int> DeleteTestPlansExceptAsync(HashSet<Guid> keep, CancellationToken ct)
+    /// <summary>The plans by kind: protected (a permanent key), shared (a shared copy or a plan this tester shares), else ordinary.</summary>
+    public async Task<TestPlanCategories> TestPlanCategoriesAsync(CancellationToken ct)
+    {
+        var result = new TestPlanCategories([], [], [], 0, 0, 0);
+        int normal = 0, shared = 0, protectedCount = 0;
+        foreach (var row in await db.TestPlanDrafts.IgnoreQueryFilters().AsNoTracking().Select(r => new { r.Id, r.Lifecycle, r.ContentJson }).ToListAsync(ct))
+        {
+            var visible = row.Lifecycle != "Deleted";
+            string kind;
+            try
+            {
+                using var json = JsonDocument.Parse(row.ContentJson);
+                var root = json.RootElement;
+                kind = root.TryGetProperty("permanentKey", out var key) && key.ValueKind == JsonValueKind.String && key.GetString() is { Length: > 0 } ? "protected"
+                    : root.TryGetProperty("sharedFrom", out var from) && from.ValueKind == JsonValueKind.Object
+                      || root.TryGetProperty("published", out var mine) && mine.ValueKind == JsonValueKind.Object ? "shared" : "normal";
+            }
+            catch (JsonException) { kind = "normal"; }
+            switch (kind)
+            {
+                case "protected": result.Protected.Add(row.Id); if (visible) protectedCount++; break;
+                case "shared": result.Shared.Add(row.Id); if (visible) shared++; break;
+                default: result.Normal.Add(row.Id); if (visible) normal++; break;
+            }
+        }
+        return result with { NormalCount = normal, SharedCount = shared, ProtectedCount = protectedCount };
+    }
+
+    /// <summary>Deletes every manual-test-plan row that does not belong to <paramref name="keep"/> (one transaction). Returns the rows deleted.
+    /// The user story grouping and review decisions go only with the ordinary plans (<paramref name="removeGroupings"/>).</summary>
+    private async Task<int> DeleteTestPlansExceptAsync(HashSet<Guid> keep, bool removeGroupings, CancellationToken ct)
     {
         var ids = keep.ToList();
         var prefixes = ids.Select(i => i.ToString("N") + "/").ToList();
@@ -431,7 +486,7 @@ public sealed class LocalDataResetCoordinator(ILocalDatabaseReset admin, AppDbCo
         removed += await Delete(db.TestPlanAttachments.Where(r => !ids.Contains(r.DraftId)));
         removed += await Delete(db.TestPlanSnapshots.Where(r => !ids.Contains(r.DraftId)));
         removed += await Delete(db.TestPlanDraftRevisions.Where(r => !ids.Contains(r.DraftId)));
-        removed += await Delete(db.StoryGroupings);
+        if (removeGroupings) removed += await Delete(db.StoryGroupings);
         var links = (await db.AdoTestCaseLinks.Select(l => new { l.Id, l.CaseKey }).ToListAsync(ct)).Where(l => !prefixes.Any(p => l.CaseKey.StartsWith(p, StringComparison.OrdinalIgnoreCase))).Select(l => l.Id).ToList();
         removed += await Delete(db.AdoTestCaseLinks.Where(l => links.Contains(l.Id)));
         removed += await Delete(db.TestPlanDrafts.IgnoreQueryFilters().Where(r => !ids.Contains(r.Id)));

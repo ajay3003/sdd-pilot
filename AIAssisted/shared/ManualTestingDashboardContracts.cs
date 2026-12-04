@@ -31,6 +31,10 @@ public static class ManualTestingDashboard
         new("metric.usNeedsClarification", Metrics, "US-status må avklares", "Brukerhistorier med motstridende eller uforklarte oppgavemarkeringer.", false),
         new("metric.functionalScenarios", Metrics, "Funksjonelle scenarioer", "Akseptansescenarioer som beskriver oppførsel eller resultat.", false),
         new("metric.nonFunctionalScenarios", Metrics, "Ikke-funksjonelle scenarioer", "Akseptansescenarioer som beskriver en kvalitetsegenskap (blandede telles ikke her).", false),
+        // 2026-12-04: shared test plans (one tester shares, others import a read-only copy). Shown only when the project has a shared plan.
+        new("metric.sharedPlans", Metrics, "Delte testplaner", "Testplaner du deler med andre, og delte kopier du har importert (kan ikke endres her). Vises når prosjektet har delte testplaner.", true),
+        new("metric.sharedUpdates", Metrics, "Ny versjon av delte testplaner", "Delte kopier der eieren har lagret en nyere versjon i delingsmappen.", true),
+        new("metric.sharedMissing", Metrics, "Delte scenarioer som mangler her", "Scenarioer i delte kopier som ikke finnes i kildeversjonen til prosjektet ditt.", true),
 
         new("chart.preparation", Charts, "Testforberedelse", "Opprettet, godkjent og klar til testing — trinn som overlapper, ikke summeres.", true),
         new("chart.moduleCoverage", Charts, "Testdekning per modul (graf)", "Samme tall som «Oversikt per modul», som 0–100 %-graf. Av som standard (v3): tabellen viser dekningen.", false),
@@ -283,6 +287,14 @@ public sealed record OverviewPlan(Guid Id, string Name, int Cases, int Approved,
     /// <summary>Suites in the plan and its scenario-only items (planned without a case), 2026-11-26. Null from a server that predates them.</summary>
     public int? Suites { get; init; }
     public int? PlannedOnly { get; init; }
+    /// <summary>2026-12-04: a shared copy of this tester's plan (read-only here), its version here, and the newer version in the shared folder (null = none).</summary>
+    public string? SharedBy { get; init; }
+    public int? SharedRevision { get; init; }
+    public int? NewerSharedRevision { get; init; }
+    /// <summary>Scenarios of a shared copy that the project's source version does not have (null when not a shared copy or not comparable).</summary>
+    public int? SharedMissing { get; init; }
+    /// <summary>This tester shares the plan with others.</summary>
+    public bool Published { get; init; }
 }
 
 /// <summary>A plan's scenario occurrences by their current execution status in that plan.</summary>

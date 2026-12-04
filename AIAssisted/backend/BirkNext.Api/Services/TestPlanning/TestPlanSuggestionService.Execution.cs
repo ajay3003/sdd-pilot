@@ -140,6 +140,8 @@ public sealed partial class TestPlanSuggestionService
             CreatedBy = actor, CreatedAt = Now, UpdatedBy = actor, UpdatedAt = Now,
             // 2026-12-03: a copy is an ordinary plan — only the original is permanent (its description is copied like the rest of the content).
             PermanentKey = null,
+            // 2026-12-04: a copy is the copier's own plan: not shared by them, and no longer a read-only shared copy.
+            Published = null, SharedFrom = null,
         };
         if (PlanStructure.Validate(plan.Suites) is { } invalid) throw new TestPlanException(400, "invalid-suites", invalid);
         db.TestPlanDrafts.Add(new TestPlanDraftRecord

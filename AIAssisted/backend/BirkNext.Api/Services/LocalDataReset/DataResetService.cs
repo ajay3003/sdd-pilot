@@ -36,7 +36,8 @@ public sealed class DataResetService(ILocalDatabaseReset guard, LocalDataResetCo
         }
         catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogWarning(ex, "Reset plan: Delivery Management counts unavailable"); }
         var testPlans = 0;
-        try { testPlans = await coordinator.CountTestPlansAsync(ct); }
+        LocalDataResetCoordinator.TestPlanCategories? kinds = null;
+        try { kinds = await coordinator.TestPlanCategoriesAsync(ct); testPlans = kinds.Count; }
         catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogWarning(ex, "Reset plan: manual test plan count unavailable"); }
         if (mode != DataResetMode.DeliveryManagement) counts["Manual test plans kept"] = testPlans;
         if (mode != DataResetMode.DeliveryManagement && testData is not null)
@@ -56,8 +57,10 @@ public sealed class DataResetService(ILocalDatabaseReset guard, LocalDataResetCo
                     "Protected Test Data: the built-in defaults (e.g. skolenaervaer-reporter-default, skolenaervaer-child-default) with their values, approvals and bindings; canonical XML fixtures"],
                 Preserved = [LocalDataResetCoordinator.TestPlansKept, LocalDataResetCoordinator.AzureDevOpsConnectionsKept, installation, "The highest synthetic CDC key and reserved identities (test keys are never reused)", "Data in external systems (Azure, Altinn, TT02, Service Bus, Event Hub, Git)"],
                 TestPlanCount = testPlans, CanRemoveTestPlans = true,
+                NormalTestPlanCount = kinds?.NormalCount ?? 0, SharedTestPlanCount = kinds?.SharedCount ?? 0, ProtectedTestPlanCount = kinds?.ProtectedCount ?? 0,
                 Notes = ["Reset everything means all resettable local application data — not uninstalling BirkNext or dropping its database schema.",
-                    "Manual test plans are kept unless you also tick «Also remove manual test plans». Then a backup of every plan, revision, snapshot and manual run is written to the backend's App_Data/reset-backups first; the reset is refused when it cannot be written.",
+                    "Manual test plans are kept unless you tick what to remove: ordinary plans, shared plans (copies from other testers and plans you share) and protected plans (M03, M2LB Admin). All three are off by default. A backup of every plan, revision, snapshot and manual run is written to the backend's App_Data/reset-backups first; the reset is refused when it cannot be written.",
+                    "Removed protected plans are created again from BirkNext's definition the next time plans are read, without the changes testers made to them. Shared plan files in the shared folder are not touched.",
                     "The built-in Test Data defaults stay removed, also after a restart. Bring them back with their product values in Test Data → Restore built-in defaults. Canonical fixtures such as skolenaervaer-valid-report are removed and must be created again."],
                 Counts = counts, Allowed = refusal is null, NotAllowedReason = refusal,
             },
@@ -105,7 +108,7 @@ public sealed class DataResetService(ILocalDatabaseReset guard, LocalDataResetCo
             return new() { Mode = request.Mode, Status = "Refused", Message = $"Type {FullConfirmation} to confirm resetting everything, including protected data." };
         if (request.Mode != DataResetMode.FullIncludingProtected && !string.Equals(request.Confirmation, "CONFIRM", StringComparison.Ordinal))
             return new() { Mode = request.Mode, Status = "Refused", Message = "The reset was not confirmed." };
-        if (request.RemoveTestPlans && request.Mode != DataResetMode.FullIncludingProtected)
+        if (request.RemovesAnyTestPlans && request.Mode != DataResetMode.FullIncludingProtected)
             return new() { Mode = request.Mode, Status = "Refused", Message = "Manual test plans can only be removed by Reset everything. Nothing was deleted." };
         if (guard.ResetRefusal() is { } refusal) return new() { Mode = request.Mode, Status = "Refused", Message = refusal };
         if (!await Gate.WaitAsync(0, ct)) return new() { Mode = request.Mode, Status = "Blocked", Message = "A reset is already in progress." };
@@ -129,7 +132,7 @@ public sealed class DataResetService(ILocalDatabaseReset guard, LocalDataResetCo
                         Message = "Reset failed. Delivery Management data was not changed. See server logs for details." };
                 }
             }
-            if (request.RemoveTestPlans)
+            if (request.RemovesAnyTestPlans)
             {
                 // A dialog opened before plans were added (or removed) must never delete plans it did not show: the reviewed count must still hold.
                 var now = await coordinator.CountTestPlansAsync(ct);
@@ -138,7 +141,7 @@ public sealed class DataResetService(ILocalDatabaseReset guard, LocalDataResetCo
                         Message = $"Reset refused: there are now {now} manual test plan(s), not the {request.ExpectedTestPlans?.ToString() ?? "unknown number"} you reviewed. Review the reset again. Nothing was deleted." };
             }
             var result = await coordinator.ResetAsync(request.Mode == DataResetMode.FullIncludingProtected, keepSettings: request.Mode == DataResetMode.ProjectDataKeepSettings,
-                removeTestPlans: request.RemoveTestPlans, ct);
+                new LocalDataResetCoordinator.TestPlanRemoval(request.RemovesNormal, request.RemovesShared, request.RemoveProtectedTestPlans), ct);
             return new()
             {
                 Mode = request.Mode,

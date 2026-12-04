@@ -191,6 +191,9 @@ public sealed partial class TestPlanSuggestionService
                 [.. mine.Select(x => x.Module).Distinct(StringComparer.Ordinal).Order(StringComparer.CurrentCultureIgnoreCase)], plan.UpdatedAt)
             {
                 SprintLabel = plan.DeliveryLabel, Permanent = plan.PermanentKey is not null,
+                SharedBy = plan.SharedFrom?.Owner, SharedRevision = plan.SharedFrom?.Revision, Published = plan.Published is not null,
+                NewerSharedRevision = plan.SharedFrom is { } from && NewerSharedRevision(from) is { } newer && newer > from.Revision ? newer : null,
+                SharedMissing = plan.SharedFrom is null || specifications.Count == 0 ? null : MissingHere(plan, specifications),
                 Execution = ExecutionCounts(plan, latestByPlan),
                 Suites = plan.Suites.Count,
                 PlannedOnly = Occurrences(plan).Count(o => o.ScenarioOnly),

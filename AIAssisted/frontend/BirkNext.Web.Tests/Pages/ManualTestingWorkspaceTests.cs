@@ -227,6 +227,28 @@ public sealed partial class ManualTestingWorkspaceTests : BunitContext
     }
 
     [Fact]
+    public void Testoversikt_shows_shared_plan_tiles_and_badges_only_when_the_project_has_shared_plans()
+    {
+        Setup([Summary()], Discovery(3));
+        SetupOverview();
+        var none = Open<ManualTesting>("manual-testing");
+        none.WaitForAssertion(() => none.Find("[data-testid=mto-kpis]"));
+        none.FindAll("[data-testid=mto-kpi][data-widget^='metric.shared']").Should().BeEmpty("no shared plan: no shared tiles");
+
+        var copy = new OverviewPlan(Guid.NewGuid(), "Sprint 12", 3, 1, 2, 1, ["SkoleService"], DateTimeOffset.UtcNow) { SharedBy = "Kari", SharedRevision = 7, NewerSharedRevision = 9, SharedMissing = 2 };
+        var mine = new OverviewPlan(Guid.NewGuid(), "Min plan", 2, 0, 2, 0, ["SkoleService"], DateTimeOffset.UtcNow) { Published = true };
+        _plans.Setup(x => x.OverviewAsync("library", It.IsAny<CancellationToken>())).ReturnsAsync((Overview() with { Plans = [.. Overview().Plans, copy, mine] }, (string?)null));
+        var cut = Open<ManualTesting>("manual-testing");
+        cut.WaitForAssertion(() => cut.Find("[data-testid=mto-kpi][data-widget='metric.sharedPlans']"));
+        string Kpi(string id) => cut.Find($"[data-testid=mto-kpi][data-widget='{id}'] .mto-kpi-v").TextContent;
+        Kpi("metric.sharedPlans").Should().Be("2");
+        cut.Find("[data-testid=mto-kpi][data-widget='metric.sharedPlans']").TextContent.Should().Contain("1 delt med deg · 1 delt av deg");
+        Kpi("metric.sharedUpdates").Should().Be("1");
+        Kpi("metric.sharedMissing").Should().Be("2");
+        cut.Find($"[data-testid=mto-plan-card][data-plan='{copy.Id}'] [data-testid=mto-plan-shared]").TextContent.Should().Contain("Delt av Kari");
+    }
+
+    [Fact]
     public void Testoversikt_is_the_landing_page_with_project_figures_no_next_step_and_no_execution_results()
     {
         Setup([Summary()], Discovery(3));

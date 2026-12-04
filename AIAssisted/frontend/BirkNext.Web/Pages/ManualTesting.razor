@@ -171,6 +171,27 @@
                     @Kpi("metric.usNeedsClarification", "US-status må avklares", O.StoriesNeedingClarification(slice), "Motstridende eller uforklarte oppgavemarkeringer", explain)
                     @Kpi("metric.functionalScenarios", "Funksjonelle scenarioer", O.ScenariosOfType(slice, ScenarioRequirementType.Functional), "Akseptansescenarioer om oppførsel eller resultat", explain)
                     @Kpi("metric.nonFunctionalScenarios", "Ikke-funksjonelle scenarioer", O.ScenariosOfType(slice, ScenarioRequirementType.NonFunctional), "Blandede scenarioer telles ikke her", explain)
+                    @* 2026-12-04: shared test plans (whole project): shown only when the project has one. *@
+                    @{ var sharedCopies = ov.Plans.Where(x => x.SharedBy is not null).ToList(); var sharedMine = ov.Plans.Count(x => x.Published); }
+                    @if (sharedCopies.Count + sharedMine > 0)
+                    {
+                        @if (On("metric.sharedPlans"))
+                        {
+                            <a class="mto-kpi" href="@M.PlansRoute" data-testid="mto-kpi" data-widget="metric.sharedPlans"><span class="mto-kpi-k">Delte testplaner</span><span class="mto-kpi-v">@(sharedCopies.Count + sharedMine)</span>
+                                @if (explain) { <span class="mto-kpi-e">@sharedCopies.Count delt med deg · @sharedMine delt av deg</span> }</a>
+                        }
+                        @if (On("metric.sharedUpdates") && sharedCopies.Count > 0)
+                        {
+                            <a class="mto-kpi" href="admin/system-settings?section=manual-testing" data-testid="mto-kpi" data-widget="metric.sharedUpdates"><span class="mto-kpi-k">Ny versjon av delte testplaner</span><span class="mto-kpi-v">@sharedCopies.Count(x => x.NewerSharedRevision is not null)</span>
+                                @if (explain) { <span class="mto-kpi-e">Hentes i Systeminnstillinger → Manual Testing</span> }</a>
+                        }
+                        @if (On("metric.sharedMissing") && sharedCopies.Count > 0)
+                        {
+                            var missing = sharedCopies.Where(x => x.SharedMissing is not null).ToList();
+                            <a class="mto-kpi" href="@M.PlansRoute" data-testid="mto-kpi" data-widget="metric.sharedMissing"><span class="mto-kpi-k">Delte scenarioer som mangler her</span><span class="mto-kpi-v">@(missing.Count == 0 ? "—" : missing.Sum(x => x.SharedMissing!.Value).ToString())</span>
+                                @if (explain) { <span class="mto-kpi-e">Finnes i eierens kildeversjon, men ikke i prosjektet ditt</span> }</a>
+                        }
+                    }
                 </section>
 
                 @* UX-107–111 (2026-11-27): «Testplaner og mer innsikt» directly after the key figures — the plans and the scenarios' readiness are
@@ -188,6 +209,8 @@
                                             <li class="mto-plan-card @(pl.Permanent ? "is-protected" : null)" data-testid="mto-plan-card" data-plan="@pl.Id" data-protected="@(pl.Permanent ? "true" : "false")">
                                                 <div class="mto-plan-card-head">
                                                     @if (pl.Permanent) { <BirkNext.Web.Components.ManualTesting.ProtectedPlanBadge TestId="mto-plan-protected" /> }
+                                                    @if (pl.SharedBy is { } sharedBy) { <BirkNext.Web.Components.ManualTesting.SharedPlanBadge TestId="mto-plan-shared" Owner="@sharedBy" /> }
+                                                    else if (pl.Published) { <BirkNext.Web.Components.ManualTesting.SharedPlanBadge TestId="mto-plan-shared" /> }
                                                     <a class="mto-plan-name" href="@($"{M.PlanRoute}?draft={pl.Id}")" title="@pl.Name">@pl.Name</a>
                                                     @if (pl.SprintLabel is { Length: > 0 } sprint) { <span class="mto-plan-sprint" title="@sprint" data-testid="mto-plan-sprint">@sprint</span> }
                                                 </div>

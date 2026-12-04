@@ -25,7 +25,92 @@ public sealed record ProtectedPlanSharingView(string Folder, string Origin, stri
 /// <summary>One plan file in the sharing folder.</summary>
 /// <param name="PlanKey">The protected plan the file is for (null when the file is not a plan file).</param>
 /// <param name="Problem">Why the file cannot be imported (null when it can).</param>
-public sealed record ProtectedPlanShareFile(string Name, string? PlanKey, string? PlanName, int Cases, long Size, DateTimeOffset Modified, string? Problem);
+public sealed record ProtectedPlanShareFile(string Name, string? PlanKey, string? PlanName, int Cases, long Size, DateTimeOffset Modified, string? Problem)
+{
+    /// <summary>«protected» (M03/Admin definition file) or «shared» (an ordinary plan someone shares).</summary>
+    public string Kind { get; init; } = "protected";
+    /// <summary>A shared plan: who shares it, its version, and its state in this BirkNext («new», «imported», «update», «own», «older»).</summary>
+    public string? Owner { get; init; }
+    public int? Revision { get; init; }
+    public string? LocalState { get; init; }
+    public Guid? LocalPlanId { get; init; }
+    public int? LocalRevision { get; init; }
+}
+
+// ── Shared test plans (2026-12-04) ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+// An ordinary plan its owner shares: every save writes the plan to the shared folder; other testers import it as a read-only copy («Delt av …»)
+// that they execute, and take newer versions from the folder. Their run results stay theirs and are kept across updates.
+
+/// <summary>The owner's side: the plan is shared, under this key and file name.</summary>
+public sealed record PlanSharing(string ShareKey, string FileName, string Owner, DateTimeOffset Since);
+
+/// <summary>The receiver's side: the plan is a shared copy of another tester's plan, at this version.</summary>
+public sealed record SharedPlanOrigin(string ShareKey, string FileName, string Owner, int Revision, DateTimeOffset PublishedAt, DateTimeOffset ImportedAt, string ImportedBy,
+    string? SourceProjectName);
+
+/// <summary>The shared plan file: the plan as its owner saved it, with who shares it and which version it is.</summary>
+public sealed record SharedTestPlanFile
+{
+    public const string FormatName = "birknext.shared-test-plan";
+    public string Format { get; init; } = FormatName;
+    public int FormatVersion { get; init; } = 1;
+    public string ShareKey { get; init; } = "";
+    public string Owner { get; init; } = "";
+    public int Revision { get; init; }
+    public DateTimeOffset PublishedAt { get; init; }
+    public string? ApplicationKey { get; init; }
+    public string? ProjectName { get; init; }
+    public TestPlanDraft? Plan { get; init; }
+}
+
+/// <summary>Start or stop sharing a plan (at the revision the tester saw).</summary>
+public sealed record ShareTestPlanRequest(int BaseRevision, bool Share);
+
+/// <summary>Import (or update) a shared plan from a file in the folder or uploaded JSON, into <paramref name="ProjectKey"/>. Preview unless Apply.</summary>
+public sealed record ImportSharedPlanRequest(string? Json, string? FolderFile, string? ProjectKey, bool Apply);
+
+/// <summary>One of this BirkNext's projects the shared plan can be put in, and how many of the plan's scenarios it has.</summary>
+/// <param name="ScenariosFound">The plan's scenarios found in the project's specification and discovery (null when the project has nothing to compare).</param>
+/// <param name="SameApplication">The project is the same application as the owner's.</param>
+public sealed record SharedPlanProjectChoice(string ProjectKey, string Name, string? ApplicationKey, DateTimeOffset? ImportedAt, int? ScenariosFound, int ScenariosTotal,
+    bool SameApplication, bool Recommended);
+
+/// <summary>One case of the update, with what differs (empty for an added or removed case).</summary>
+public sealed record SharedPlanCaseChange(string CaseId, string Title, List<string> Fields);
+
+/// <summary>What importing (or updating) a shared plan does, before anything changes — and, when applied, what it did.</summary>
+public sealed record SharedPlanImportPreview
+{
+    public string ShareKey { get; init; } = "";
+    public string PlanName { get; init; } = "";
+    public string Owner { get; init; } = "";
+    public int Revision { get; init; }
+    public DateTimeOffset PublishedAt { get; init; }
+    public string? SourceProjectName { get; init; }
+    public int Cases { get; init; }
+    public int Scenarios { get; init; }
+    public List<SharedPlanProjectChoice> Projects { get; init; } = [];
+    /// <summary>The shared copy already in this BirkNext (null = a first import).</summary>
+    public Guid? ExistingPlanId { get; init; }
+    public int? ExistingRevision { get; init; }
+    public string? ExistingProjectKey { get; init; }
+    public bool ExistingArchived { get; init; }
+    public List<SharedPlanCaseChange> Added { get; init; } = [];
+    public List<SharedPlanCaseChange> Changed { get; init; } = [];
+    public List<SharedPlanCaseChange> Removed { get; init; } = [];
+    public int Unchanged { get; init; }
+    /// <summary>Plan-level differences (name, description, groups …).</summary>
+    public List<string> PlanChanges { get; init; } = [];
+    /// <summary>What comes with the plan, what does not, what an update replaces and what it keeps — in plain words.</summary>
+    public List<string> Imported { get; init; } = [];
+    public List<string> NotImported { get; init; } = [];
+    public List<string> Overwritten { get; init; } = [];
+    public List<string> Kept { get; init; } = [];
+    /// <summary>Why the file cannot be imported here (nothing can be applied then).</summary>
+    public string? Problem { get; init; }
+    public bool Applied { get; init; }
+    public Guid? PlanId { get; init; }
+}
 
 /// <param name="Folder">The folder ("" turns sharing off; null restores the default).</param>
 public sealed record SaveProtectedPlanSharingRequest(string? Folder);

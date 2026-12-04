@@ -512,6 +512,10 @@ public sealed record TestPlanDraft
     /// <summary>2026-12-04: what the save of a protected plan wrote to the shared folder (System Settings → Manual Testing → Protected test plans).
     /// Set only on the plan a save returns; never stored with the plan.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public ProtectedPlanShareStatus? SharedExport { get; init; }
+    /// <summary>2026-12-04: the owner shares this plan (every save writes it to the shared folder). Null for an unshared plan.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public PlanSharing? Published { get; init; }
+    /// <summary>2026-12-04: this plan is a shared copy of another tester's plan: read-only here (executed, archived, copied), updated from the folder.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public SharedPlanOrigin? SharedFrom { get; init; }
 }
 
 /// <summary>Source status of a project plan against the application's current basis, in the manual tester's words.</summary>
@@ -607,6 +611,10 @@ public sealed record TestPlanDraftSummary(Guid Id, string GuideKey, string PlanN
     public string? ProjectName { get; init; }
     /// <summary>2026-12-03: a permanent plan (<see cref="TestPlanDraft.PermanentKey"/>): it cannot be archived or deleted.</summary>
     public bool Permanent { get; init; }
+    /// <summary>2026-12-04: the plan is a shared copy of this tester's plan (read-only here), or null.</summary>
+    public string? SharedBy { get; init; }
+    /// <summary>2026-12-04: this tester shares the plan (others can import it).</summary>
+    public bool Published { get; init; }
 }
 
 /// <summary>

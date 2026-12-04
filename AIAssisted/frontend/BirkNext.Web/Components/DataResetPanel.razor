@@ -107,19 +107,40 @@
                                 <p class="drp-plans" data-testid="reset-test-plans" data-removed="@(RemovesPlans ? "true" : "false")">
                                     @if (RemovesPlans)
                                     {
-                                        <span>⛔ @PlanCount(plan.TestPlanCount) will be removed. A backup is written first.</span>
+                                        <span>⛔ @PlanCount(PlansRemoved) will be removed, @(plan.TestPlanCount - PlansRemoved) kept. A backup is written first.</span>
                                     }
                                     else
                                     {
                                         <span>✓ @PlanCount(plan.TestPlanCount) will be kept.</span>
                                     }
                                 </p>
+                                @* 2026-12-04: each kind of plan is removed only when ticked; all three are off by default. *@
                                 @if (plan.CanRemoveTestPlans && plan.TestPlanCount > 0)
                                 {
-                                    <label class="drp-ack drp-ack-plans">
-                                        <input type="checkbox" data-testid="reset-remove-plans" checked="@_removePlans" @onchange="e => _removePlans = e.Value is true" disabled="@_busy" />
-                                        Also remove manual test plans (@plan.TestPlanCount), with their revisions, snapshots and manual test runs.
-                                    </label>
+                                    <fieldset class="drp-plan-kinds" data-testid="reset-plan-kinds">
+                                        <legend class="drp-note">Also remove manual test plans (with their revisions, snapshots and manual test runs):</legend>
+                                        @if (plan.NormalTestPlanCount > 0)
+                                        {
+                                            <label class="drp-ack drp-ack-plans">
+                                                <input type="checkbox" data-testid="reset-remove-normal" checked="@_removeNormal" @onchange="e => _removeNormal = e.Value is true" disabled="@_busy" />
+                                                Ordinary test plans (@plan.NormalTestPlanCount), and the user story grouping and review decisions.
+                                            </label>
+                                        }
+                                        @if (plan.SharedTestPlanCount > 0)
+                                        {
+                                            <label class="drp-ack drp-ack-plans">
+                                                <input type="checkbox" data-testid="reset-remove-shared" checked="@_removeShared" @onchange="e => _removeShared = e.Value is true" disabled="@_busy" />
+                                                Shared test plans (@plan.SharedTestPlanCount): copies of other testers' plans and plans you share. Their files in the shared folder stay.
+                                            </label>
+                                        }
+                                        @if (plan.ProtectedTestPlanCount > 0)
+                                        {
+                                            <label class="drp-ack drp-ack-plans">
+                                                <input type="checkbox" data-testid="reset-remove-protected" checked="@_removeProtected" @onchange="e => _removeProtected = e.Value is true" disabled="@_busy" />
+                                                Protected test plans (@plan.ProtectedTestPlanCount: M03, M2LB Admin). They are created again from BirkNext's definition, without the changes testers made.
+                                            </label>
+                                        }
+                                    </fieldset>
                                 }
                             }
                         </div>
@@ -171,7 +192,7 @@
         new(DataResetMode.DeliveryManagement, "Reset Delivery Management only", "Delivery Overview and Delivery Reports data, including saved report history.", "moderate"),
     ];
 
-    private bool _open, _busy, _loadingPlan, _acknowledged, _removePlans;
+    private bool _open, _busy, _loadingPlan, _acknowledged, _removeNormal, _removeShared, _removeProtected;
     private DataResetMode? _mode;
     private DataResetPlan? _plan;
     private string _typed = "";
@@ -180,7 +201,11 @@
     private static string SeverityOf(DataResetMode mode) => Scopes.Single(s => s.Mode == mode).Severity;
 
     /// <summary>Manual test plans are removed only by an explicit opt-in on the one scope that allows it.</summary>
-    private bool RemovesPlans => _removePlans && _plan is { CanRemoveTestPlans: true, TestPlanCount: > 0 };
+    private bool RemovesPlans => PlansRemoved > 0;
+
+    /// <summary>The plans the ticked kinds remove (2026-12-04; each kind off by default).</summary>
+    private int PlansRemoved => _plan is { CanRemoveTestPlans: true } p
+        ? (_removeNormal ? p.NormalTestPlanCount : 0) + (_removeShared ? p.SharedTestPlanCount : 0) + (_removeProtected ? p.ProtectedTestPlanCount : 0) : 0;
 
     private static string PlanCount(int n) => n == 1 ? "1 manual test plan" : $"{n} manual test plans";
 
@@ -220,7 +245,8 @@
 
     private void Open()
     {
-        (_open, _mode, _plan, _typed, _acknowledged, _result, _lastDelivery, _removePlans) = (true, null, null, "", false, null, null, false);
+        (_open, _mode, _plan, _typed, _acknowledged, _result, _lastDelivery) = (true, null, null, "", false, null, null);
+        (_removeNormal, _removeShared, _removeProtected) = (false, false, false);
     }
 
     private void Close()
@@ -231,9 +257,10 @@
 
     private async Task SelectAsync(DataResetMode mode)
     {
-        // 2026-11-26 blocker fix: «Reset everything» removes manual test plans by default (the box is ticked; untick it to keep them). Before, the
-        // box started unticked, so «Reset everything» silently kept every plan. The server still writes a backup first and checks the reviewed count.
-        (_mode, _plan, _typed, _acknowledged, _loadingPlan, _removePlans) = (mode, null, "", false, true, mode == DataResetMode.FullIncludingProtected);
+        // 2026-12-04 (decided): every test plan option starts OFF — ordinary, shared and protected plans are removed only when the tester ticks them
+        // (2026-11-26 had «Reset everything» tick plan removal by default). The server writes a backup first and checks the reviewed count.
+        (_mode, _plan, _typed, _acknowledged, _loadingPlan) = (mode, null, "", false, true);
+        (_removeNormal, _removeShared, _removeProtected) = (false, false, false);
         try
         {
             var plan = await AdminApi.GetDataResetPlanAsync(mode);
@@ -252,7 +279,8 @@
         try
         {
             var result = RemovesPlans
-                ? await AdminApi.ResetDataAsync(new DataResetRequest(mode, plan.ConfirmationPhrase ?? "CONFIRM", RemoveTestPlans: true, ExpectedTestPlans: plan.TestPlanCount))
+                ? await AdminApi.ResetDataAsync(new DataResetRequest(mode, plan.ConfirmationPhrase ?? "CONFIRM", ExpectedTestPlans: plan.TestPlanCount)
+                    { RemoveNormalTestPlans = _removeNormal, RemoveSharedTestPlans = _removeShared, RemoveProtectedTestPlans = _removeProtected })
                 : await AdminApi.ResetDataAsync(mode, plan.ConfirmationPhrase ?? "CONFIRM");
             if (full && result.Status is "Completed" or "PartiallyCompleted")
             {

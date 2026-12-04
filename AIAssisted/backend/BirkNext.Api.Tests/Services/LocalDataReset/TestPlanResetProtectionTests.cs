@@ -158,9 +158,61 @@ public sealed class TestPlanResetProtectionTests : IDisposable
         (await _db.TestPlanDraftRevisions.Select(r => r.DraftId).Distinct().ToListAsync()).Should().Equal(permanent);
         (await _db.ManualTestRuns.Select(r => r.Id).ToListAsync()).Should().Equal(run);
         (result.TestPlansRemoved, result.TestPlansPreserved).Should().Be((2, 1));
-        result.Message.Should().Contain("1 permanent plan(s) kept");
+        result.Message.Should().Contain("Manual test plans: 2 removed").And.Contain("1 kept");
         using var backup = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(state.BackupDirectory, result.TestPlanBackup!)));
         backup.RootElement.GetProperty("test_plan_drafts").GetArrayLength().Should().Be(3, "the backup still holds every plan");
+    }
+
+    /// <summary>
+    /// 2026-12-04: ordinary, shared and protected plans are separate choices, each off unless ticked. Seed: 2 ordinary, 1 shared copy, 1 plan this
+    /// tester shares, 1 protected. Removing only the shared kind keeps everything else (and the user story grouping); removing the protected kind too
+    /// leaves only the ordinary plans.
+    /// </summary>
+    [Fact]
+    public async Task Each_kind_of_plan_is_removed_only_when_ticked()
+    {
+        await SeedPlansAsync(2);
+        Guid Add(string name, string json)
+        {
+            var id = Guid.NewGuid();
+            _db.TestPlanDrafts.Add(new TestPlanDraftRecord { Id = id, GuideKey = "g", PlanName = name, ContentJson = json, CreatedBy = "t", UpdatedBy = "t", Revision = 1 });
+            return id;
+        }
+        var copy = Add("Delt av Kari", "{\"sharedFrom\":{\"shareKey\":\"k\",\"owner\":\"Kari\"}}");
+        var mine = Add("Min delte", "{\"published\":{\"shareKey\":\"m\",\"owner\":\"Anna\"}}");
+        var protectedPlan = Add("M03", "{\"permanentKey\":\"m03-manuell-integrasjonstest\"}");
+        _db.StoryGroupings.Add(new StoryGroupingRecord { Id = Guid.NewGuid(), ProjectKey = "p", SpecificationPath = "spec.md", ContentJson = "{}" });
+        await _db.SaveChangesAsync();
+        var (coordinator, _, _) = Build();
+
+        var kinds = await coordinator.TestPlanCategoriesAsync(default);
+        (kinds.NormalCount, kinds.SharedCount, kinds.ProtectedCount).Should().Be((2, 2, 1));
+
+        var sharedOnly = await coordinator.ResetAsync(includeProtected: true, keepSettings: false, new LocalDataResetCoordinator.TestPlanRemoval(false, true, false));
+        (sharedOnly.TestPlansRemoved, sharedOnly.TestPlansPreserved).Should().Be((2, 3));
+        var left = await _db.TestPlanDrafts.IgnoreQueryFilters().Select(d => d.Id).ToListAsync();
+        left.Should().NotContain([copy, mine]).And.Contain(protectedPlan).And.HaveCount(3);
+        (await _db.StoryGroupings.CountAsync()).Should().Be(1, "the user story grouping goes only with the ordinary plans");
+        sharedOnly.PreservedDomains.Should().Contain(p => p.Contains("ordinary, protected"));
+
+        var (again, _, _) = Build();
+        var withProtected = await again.ResetAsync(includeProtected: true, keepSettings: false, new LocalDataResetCoordinator.TestPlanRemoval(false, false, true));
+        withProtected.Message.Should().Contain("created again from BirkNext's definition");
+        (await _db.TestPlanDrafts.IgnoreQueryFilters().CountAsync()).Should().Be(2);
+    }
+
+    [Fact]
+    public async Task The_reset_plan_counts_each_kind_and_a_request_ticking_none_removes_nothing()
+    {
+        await SeedPlansAsync(1);
+        _db.TestPlanDrafts.Add(new TestPlanDraftRecord { Id = Guid.NewGuid(), GuideKey = "g", PlanName = "M03", ContentJson = "{\"permanentKey\":\"m03\"}", CreatedBy = "t", UpdatedBy = "t", Revision = 1 });
+        await _db.SaveChangesAsync();
+        var (coordinator, database, _) = Build();
+        var plan = await Service(coordinator, database).PlanAsync(DataResetMode.FullIncludingProtected, default);
+        (plan.TestPlanCount, plan.NormalTestPlanCount, plan.SharedTestPlanCount, plan.ProtectedTestPlanCount).Should().Be((2, 1, 0, 1));
+        new DataResetRequest(DataResetMode.FullIncludingProtected, "x").RemovesAnyTestPlans.Should().BeFalse("every kind is off by default");
+        new DataResetRequest(DataResetMode.FullIncludingProtected, "x", RemoveTestPlans: true).Should().Match<DataResetRequest>(r => r.RemovesNormal && r.RemovesShared && !r.RemoveProtectedTestPlans,
+            "an older client's «remove plans» never removes protected plans");
     }
 
     [Fact]

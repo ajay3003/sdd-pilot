@@ -69,6 +69,8 @@
                                 }
                                 @if (_archivedView) { <span class="msb-status msb-tone-muted">Arkivert</span> }
                                 @if (p.Permanent) { <ProtectedPlanBadge TestId="mt-plan-permanent" /> }
+                                @if (p.SharedBy is { } sharedBy) { <SharedPlanBadge TestId="mt-plan-shared" Owner="@sharedBy" /> }
+                                else if (p.Published) { <SharedPlanBadge TestId="mt-plan-shared" /> }
                                 @if (!_archivedView && p.Scenarios == 0 && p.Cases == 0) { <span class="mt-muted msb-small" data-testid="mt-plan-empty">Ingen scenarioer i testplanen ennå.</span> }
                             </span>
                         </div>
@@ -77,7 +79,7 @@
                             @if (!_archivedView)
                             {
                                 <a class="btn btn-outline-secondary btn-sm" href="@($"manual-testing/plan-execution?plan={p.Id}")" data-testid="mt-plan-execute">Testgjennomføring</a>
-                                @if (CanWrite && Api is not null && p.Scenarios == 0 && p.Cases == 0)
+                                @if (CanWrite && Api is not null && p.Scenarios == 0 && p.Cases == 0 && p.SharedBy is null)
                                 {
                                     <button type="button" class="btn btn-outline-primary btn-sm" disabled="@_busy" id="@($"mt-plan-add-{p.Id}")" @onclick="() => _adding = p.Id" data-testid="mt-plan-add-scenarios">Legg til scenarioer</button>
                                 }

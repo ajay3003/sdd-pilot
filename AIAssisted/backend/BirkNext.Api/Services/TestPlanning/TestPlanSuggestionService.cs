@@ -1698,6 +1698,7 @@ public sealed partial class TestPlanSuggestionService(AppDbContext db, SystemGui
         // FUN-015 (2026-11-27): the plan's scenario occurrences, also those without a case (was: only scenarios with a case).
         Scenarios = PlanOccurrences.Of(p).Count,
         ApplicationKey = p.ApplicationKey, ProjectName = p.ProjectName, Permanent = p.PermanentKey is not null,
+        SharedBy = p.SharedFrom?.Owner, Published = p.Published is not null,
     };
 
     private static TestPlanSnapshotSummary SnapshotSummary(TestPlanSnapshotRecord s) => new(s.Id, s.DraftId, s.GuideKey, s.Sequence, s.PlanName, s.DeliveryLabel, s.DraftRevision,
