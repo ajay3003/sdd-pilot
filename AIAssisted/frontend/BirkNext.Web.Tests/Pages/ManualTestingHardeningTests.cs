@@ -173,6 +173,33 @@ public sealed class ManualTestingHardeningTests : BunitContext
     }
 
     [Fact]
+    public void Arkiverte_offers_Hent_på_nytt_fra_BirkNext_for_a_deleted_seeded_testplan_only()
+    {
+        // 2026-12-04: a deleted seeded testplan is not seeded again on its own; Arkiverte lists it with «Hent på nytt fra BirkNext».
+        var api = new Mock<ITestPlanSuggestionsApiService>();
+        api.Setup(x => x.SeededPlansAsync("m2lb", It.IsAny<CancellationToken>())).ReturnsAsync(((IReadOnlyList<SeededPlanState>?)
+        [
+            new("m2lb-iterasjon-14", "M2LB – Iterasjon 14", "Iterasjon 14", 15, SeededPlanLifecycle.Deleted),
+            new("m2lb-common-renovate", "M2LB.Common – Renovate", null, 11, SeededPlanLifecycle.Active),
+        ], (string?)null));
+        api.Setup(x => x.RefetchSeededPlanAsync("m2lb", "m2lb-iterasjon-14", It.IsAny<CancellationToken>())).ReturnsAsync(((TestPlanDraft?)new TestPlanDraft { Id = Guid.NewGuid(), PlanName = "M2LB – Iterasjon 14" }, (string?)null));
+        var changed = 0;
+        var cut = Render<SavedPlans>(p => p.Add(x => x.Workspace, Workspace()).Add(x => x.Api, api.Object).Add(x => x.Changed, () => changed++));
+
+        cut.FindAll("[data-testid=mt-seeded-refetch]").Should().BeEmpty("only under Arkiverte");
+        cut.Find("[data-testid=mt-plans-archived]").Click();
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=mt-seeded-deleted]").Should().ContainSingle());
+        var row = cut.Find("[data-testid=mt-seeded-deleted]");
+        row.GetAttribute("data-seed").Should().Be("m2lb-iterasjon-14", "an active seeded testplan is not offered");
+        row.TextContent.Should().Contain("M2LB – Iterasjon 14").And.Contain("15 testtilfeller").And.Contain("Seedet");
+
+        cut.Find("[data-testid=mt-seeded-refetch-button]").Click();
+        api.Verify(x => x.RefetchSeededPlanAsync("m2lb", "m2lb-iterasjon-14", It.IsAny<CancellationToken>()), Times.Once);
+        cut.Find("[data-testid=mt-plans-message]").TextContent.Should().Contain("hentet på nytt fra BirkNext");
+        changed.Should().Be(1);
+    }
+
+    [Fact]
     public void A_reader_without_write_access_sees_plans_but_no_lifecycle_actions()
     {
         var cut = Render<SavedPlans>(p => p.Add(x => x.Workspace, Workspace() with { CanWrite = false }).Add(x => x.Api, new Mock<ITestPlanSuggestionsApiService>().Object));

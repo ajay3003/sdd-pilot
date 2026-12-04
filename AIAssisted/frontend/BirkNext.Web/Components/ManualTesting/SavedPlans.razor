@@ -209,6 +209,30 @@
         </ul>
         <ShowMore Shown="@Math.Min(_limit, plans.Count)" Total="@plans.Count" Step="10" Noun="testplaner" OnMore="() => _limit += 10" TestId="mt-plans-more" />
     }
+    @* 2026-12-04: «Hent på nytt fra BirkNext» — a seeded testplan that was deleted is not seeded again on its own; here it can be brought back
+       as a fresh copy. Only deleted seeded testplans are listed (an archived one uses «Gjenopprett»; protected testplans cannot be deleted). *@
+    @if (_archivedView && _seeded?.Where(s => s.State == SeededPlanLifecycle.Deleted).ToList() is { Count: > 0 } deletedSeeded)
+    {
+        <div class="msb-seeded-refetch" data-testid="mt-seeded-refetch">
+            <h3 class="msb-h">Testplaner fra BirkNext</h3>
+            <p class="mt-muted msb-small">Disse seedede testplanene er slettet. Du kan hente en ny kopi slik BirkNext leverer den. Den slettede utgaven forblir slettet, og resultater fra den følger ikke med.</p>
+            <ul class="msb-plans">
+                @foreach (var s in deletedSeeded)
+                {
+                    <li class="msb-plan is-archived" data-testid="mt-seeded-deleted" data-seed="@s.Key">
+                        <div>
+                            <strong>@s.PlanName</strong> <SeededPlanBadge TestId="mt-seeded-deleted-badge" />
+                            <span class="mt-muted msb-small">@(s.DeliveryLabel is { } label ? $"{label} · " : "")@s.Cases testtilfelle@(s.Cases == 1 ? "" : "r") · slettet</span>
+                        </div>
+                        @if (CanWrite)
+                        {
+                            <button type="button" class="btn btn-outline-primary btn-sm" disabled="@_busy" @onclick="() => RefetchSeededAsync(s)" data-testid="mt-seeded-refetch-button">Hent på nytt fra BirkNext</button>
+                        }
+                    </li>
+                }
+            </ul>
+        </div>
+    }
     @if (_adding is { } addId && Api is not null)
     {
         <AddScenariosToPlan Api="Api" ProjectKey="@Workspace.ProjectKey" PlanId="addId" Discovery="Discovery" LoadDiscovery="LoadDiscovery" OnClose="CloseAddAsync" OnAdded="_ => _added = true" ReturnFocusId="@($"mt-plan-add-{addId}")" />
@@ -418,8 +442,33 @@
 
     private ManualTestingOverview? _overview;
 
+    // ── 2026-12-04: the project's seeded testplans and their state, read when Arkiverte is shown (for «Hent på nytt fra BirkNext»). ──
+    private IReadOnlyList<SeededPlanState>? _seeded;
+    private string? _seededFor;
+
+    private async Task LoadSeededAsync(string project)
+    {
+        if (Api is not { } api) return;
+        _seededFor = project;
+        var (seeded, _) = await api.SeededPlansAsync(project);
+        _seeded = seeded ?? [];
+        StateHasChanged();
+    }
+
+    private async Task RefetchSeededAsync(SeededPlanState s)
+    {
+        if (Workspace.ProjectKey is not { Length: > 0 } project) return;
+        await RunAsync(async api =>
+        {
+            var (plan, error) = await api.RefetchSeededPlanAsync(project, s.Key);
+            return plan is null ? P.Friendly(error, "Testplanen kunne ikke hentes på nytt.") : null;
+        }, $"«{s.PlanName}» er hentet på nytt fra BirkNext. Du finner den under Aktive.");
+    }
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (_archivedView && Workspace.ProjectKey is { Length: > 0 } seededProject && _seededFor != seededProject)
+            await LoadSeededAsync(seededProject);
         if (Workspace.ProjectKey is not { Length: > 0 } project || _technicalFor == project || Workspace.Drafts.Count == 0) return;
         _technicalFor = project;
         await LoadTechnicalAsync(project);
@@ -554,6 +603,7 @@
             var error = await action(api);
             if (error is not null) { _error = error; return; }
             _message = done;
+            _seededFor = null; // a delete or refetch changes which seeded testplans can be fetched again
             await Changed.InvokeAsync();
         }
         finally { _busy = false; }

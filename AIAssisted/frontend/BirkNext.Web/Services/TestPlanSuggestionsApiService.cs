@@ -190,6 +190,12 @@ public interface ITestPlanSuggestionsApiService
         Task.FromResult<(TestPlanDraftSummary?, string?)>((null, NotAvailable));
     /// <summary>Deletes an archived plan (logical; needs its name). Null error = deleted.</summary>
     Task<string?> DeleteAsync(Guid id, DeleteTestPlanRequest request, CancellationToken ct = default) => Task.FromResult<string?>(NotAvailable);
+    /// <summary>The seeded plans of the project's application and where each one is (2026-12-04).</summary>
+    Task<(IReadOnlyList<SeededPlanState>? Plans, string? Error)> SeededPlansAsync(string projectKey, CancellationToken ct = default) =>
+        Task.FromResult<(IReadOnlyList<SeededPlanState>?, string?)>((null, NotAvailable));
+    /// <summary>«Hent på nytt fra BirkNext»: a fresh copy of a deleted seeded plan.</summary>
+    Task<(TestPlanDraft? Plan, string? Error)> RefetchSeededPlanAsync(string projectKey, string definitionKey, CancellationToken ct = default) =>
+        Task.FromResult<(TestPlanDraft?, string?)>((null, NotAvailable));
     /// <summary>Scenario changes of a new import against the application's previous discovery (runs discovery).</summary>
     Task<(ScenarioChangeSummary? Changes, string? Error)> ChangesAsync(ScenarioDiscoveryRequest request, CancellationToken ct = default) =>
         Task.FromResult<(ScenarioChangeSummary?, string?)>((null, NotAvailable));
@@ -381,6 +387,15 @@ public sealed class TestPlanSuggestionsApiService(HttpClient http, LastDiscovery
 
     public Task<(TestPlanDraftSummary?, string?)> UnarchiveAsync(Guid id, TestPlanLifecycleRequest request, CancellationToken ct = default) =>
         Send<TestPlanDraftSummary>(() => http.PostAsJsonAsync($"{Base}/drafts/{id}/unarchive", request, Json, ct), ct);
+
+    public async Task<(IReadOnlyList<SeededPlanState>?, string?)> SeededPlansAsync(string projectKey, CancellationToken ct = default)
+    {
+        var (plans, error) = await Send<List<SeededPlanState>>(() => http.GetAsync($"{Base}/project/seeded-plans?projectKey={Uri.EscapeDataString(projectKey)}", ct), ct);
+        return (plans, error);
+    }
+
+    public Task<(TestPlanDraft?, string?)> RefetchSeededPlanAsync(string projectKey, string definitionKey, CancellationToken ct = default) =>
+        Send<TestPlanDraft>(() => http.PostAsync($"{Base}/project/seeded-plans/{Uri.EscapeDataString(definitionKey)}/refetch?projectKey={Uri.EscapeDataString(projectKey)}", null, ct), ct);
 
     public async Task<string?> DeleteAsync(Guid id, DeleteTestPlanRequest request, CancellationToken ct = default)
     {

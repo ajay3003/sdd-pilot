@@ -1177,3 +1177,11 @@ public sealed record TestCaseOrigin
 
 /// <summary>A case prepared from a finding, where it is (for the review's link back to its case).</summary>
 public sealed record FindingOriginLink(string OriginKey, Guid DraftId, string PlanName, string CaseId, string CaseTitle);
+
+/// <summary>2026-12-04: where a seeded plan of this project's application is: Active, Archived, Deleted (a tester deleted it; «Hent på nytt fra
+/// BirkNext» brings a fresh copy back) or Missing (not created yet; it is created the next time the project is opened).</summary>
+[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter))]
+public enum SeededPlanLifecycle { Active, Archived, Deleted, Missing }
+
+/// <summary>One seeded plan definition that matches the project, and the state of its plan.</summary>
+public sealed record SeededPlanState(string Key, string PlanName, string? DeliveryLabel, int Cases, SeededPlanLifecycle State);

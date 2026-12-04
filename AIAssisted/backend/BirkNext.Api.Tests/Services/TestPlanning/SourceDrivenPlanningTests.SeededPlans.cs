@@ -115,4 +115,47 @@ public sealed partial class SourceDrivenPlanningTests
         after.Drafts.Where(d => d.Seeded).Select(d => d.PlanName).Should().Equal(["M2LB – Iterasjon 14"], "an archived or deleted seeded plan is not brought back");
         (await SeededPlansAsync(db)).Should().HaveCount(SeededKeys.Length, "nothing is created again");
     }
+
+    /// <summary>
+    /// «Hent på nytt fra BirkNext» (2026-12-04): a deleted seeded plan comes back as a fresh copy on request; the deleted one stays deleted and no
+    /// longer counts as the definition's plan. Refused while the plan is active or archived, and for a protected definition.
+    /// </summary>
+    [Fact]
+    public async Task A_deleted_seeded_plan_can_be_fetched_again_from_BirkNext()
+    {
+        var project = await ImportApplicationAsync("import-m2lb-seed-refetch", M2lb, "M2LB.zip");
+        await using var db = Context();
+        var x = Services(db);
+        await x.Plans.ProjectWorkspaceAsync(project, null, true, default);
+        const string key = "m2lb-renovate-skolenaervaer";
+        var original = await x.Plans.DraftAsync((await SeededPlansAsync(db)).Single(p => p.SeedKey == key).Id, default);
+
+        (await x.Plans.SeededPlansAsync(project, default)).Single(s => s.Key == key).State.Should().Be(SeededPlanLifecycle.Active);
+        (await FluentActions.Awaiting(() => x.Plans.RefetchSeededPlanAsync(project, key, "tester", default)).Should().ThrowAsync<TestPlanException>())
+            .Which.Code.Should().Be("seed-exists");
+
+        await x.Plans.ArchiveAsync(original.Id, new TestPlanLifecycleRequest(original.Revision), "tester", default);
+        (await x.Plans.SeededPlansAsync(project, default)).Single(s => s.Key == key).State.Should().Be(SeededPlanLifecycle.Archived);
+        (await FluentActions.Awaiting(() => x.Plans.RefetchSeededPlanAsync(project, key, "tester", default)).Should().ThrowAsync<TestPlanException>())
+            .Which.Message.Should().Contain("Gjenopprett");
+
+        original = await x.Plans.DraftAsync(original.Id, default);
+        await x.Plans.DeleteAsync(original.Id, new DeleteTestPlanRequest(original.Revision, original.PlanName), "tester", default);
+        (await x.Plans.SeededPlansAsync(project, default)).Single(s => s.Key == key).State.Should().Be(SeededPlanLifecycle.Deleted);
+
+        var fresh = await x.Plans.RefetchSeededPlanAsync(project, key, "tester", default);
+        fresh.Id.Should().NotBe(original.Id);
+        (fresh.SeedKey, fresh.PlanName, fresh.Cases.Count).Should().Be((key, original.PlanName, PlanFile(key).GetProperty("cases").GetArrayLength()));
+        (await x.Plans.SeededPlansAsync(project, default)).Single(s => s.Key == key).State.Should().Be(SeededPlanLifecycle.Active);
+        var all = await SeededPlansAsync(db);
+        all.Where(p => p.SeedKey == key).Select(p => p.Id).Should().Equal([fresh.Id], "the deleted copy no longer counts as the seeded plan");
+        var workspace = await x.Plans.ProjectWorkspaceAsync(project, null, true, default);
+        workspace.Drafts.Should().ContainSingle(d => d.Id == fresh.Id && d.Seeded);
+        workspace.Drafts.Should().NotContain(d => d.Id == original.Id, "the deleted copy stays deleted");
+
+        (await FluentActions.Awaiting(() => x.Plans.RefetchSeededPlanAsync(project, "m03-manuell-integrasjonstest", "tester", default)).Should().ThrowAsync<TestPlanException>())
+            .Which.Code.Should().Be("seed-protected");
+        (await FluentActions.Awaiting(() => x.Plans.RefetchSeededPlanAsync(project, "finnes-ikke", "tester", default)).Should().ThrowAsync<TestPlanException>())
+            .Which.Code.Should().Be("seed-unknown");
+    }
 }

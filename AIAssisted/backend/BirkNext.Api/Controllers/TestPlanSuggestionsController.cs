@@ -175,6 +175,17 @@ public sealed class TestPlanSuggestionsController(TestPlanSuggestionService serv
     public Task<ActionResult> Project([FromQuery] string projectKey, [FromQuery] string? environmentId, CancellationToken ct) =>
         Run(async () => Ok(await service.ProjectWorkspaceAsync(projectKey, environmentId, await CanWriteAsync(), ct)));
 
+    /// <summary>The seeded plans this project's application has, with where each one is (active, archived, deleted or not created yet).</summary>
+    [HttpGet("project/seeded-plans")]
+    public Task<ActionResult> SeededPlans([FromQuery] string projectKey, CancellationToken ct) =>
+        Run(async () => Ok(await service.SeededPlansAsync(projectKey, ct)));
+
+    /// <summary>«Hent på nytt fra BirkNext»: a fresh copy of a deleted seeded plan from its definition (the deleted plan stays deleted).</summary>
+    [HttpPost("project/seeded-plans/{definitionKey}/refetch")]
+    [Authorize(Policy = BirkNextPermissions.IntegrationConfigurationWritePolicy)]
+    public Task<ActionResult> RefetchSeededPlan([FromQuery] string projectKey, string definitionKey, CancellationToken ct) =>
+        Run(async () => Ok(await service.RefetchSeededPlanAsync(projectKey, definitionKey, Actor, ct)));
+
     /// <summary>The project's saved test cases traced to the given specification's requirements (Requirements Traceability). Read-only; counts
     /// a requirement only from the case's own specification evidence; a prepared case is never an executed test.</summary>
     [HttpPost("project/traceability")]
