@@ -1,0 +1,275 @@
+@using BirkNext.TestPlanning
+@using BirkNext.Web.Services
+@using Microsoft.AspNetCore.Components.Forms
+@inject IServiceProvider Services
+
+@* Manuell testing → Testplaner → «Importer testplan» (2026-12-04; moved from System Settings, where only the folder is set). The test plan files
+   in the shared folder with their state here, or a file chosen from the PC:
+   - a shared plan becomes a read-only copy in one of THIS tester's projects (the current project is preselected); the window says which projects
+     hold the plan's scenarios, what is imported and what is not, and for a newer version what changes, what is replaced and what is kept;
+   - a protected plan (M03, M2LB Admin) gets only the test cases it has never had.
+   Nothing changes before the tester confirms. *@
+<section class="gsx ppsh tpi" aria-labelledby="tpi-title" data-testid="tpi">
+    <header class="gsx-header">
+        <div>
+            <h2 id="tpi-title" class="gsx-title">Importer testplan</h2>
+            <p class="gsx-subtitle">Testplaner andre testere har delt. Ingenting endres før du har sett hva importen gjør og bekreftet den.</p>
+        </div>
+        <div class="gsx-header-actions"><button type="button" class="btn-secondary btn-sm" disabled="@_busy" @onclick="CloseAsync" data-testid="tpi-close">Lukk</button></div>
+    </header>
+
+    @if (_view is null)
+    {
+        <p class="gsx-muted" role="status" data-testid="tpi-loading">@(_error ?? "Leser delingsmappen …")</p>
+        @if (_error is not null) { <button type="button" class="btn-secondary btn-sm" @onclick="LoadAsync" data-testid="tpi-retry">Prøv igjen</button> }
+    }
+    else
+    {
+        var view = _view;
+        @if (_notice is { } n) { <p class="mtp-notice" role="status" data-testid="tpi-notice">@n</p> }
+        @if (_error is { } e) { <p class="mt-alert msb-small" role="alert" data-testid="tpi-error">@e</p> }
+
+        <p class="gsx-muted msb-small" data-testid="tpi-folder">
+            @if (view.FolderState == "ok") { <text>Delingsmappe: <strong>@view.Folder</strong>.</text> }
+            else if (view.FolderState == "off") { <text>Deling er slått av.</text> }
+            else { <text>Delingsmappen <strong>@view.Folder</strong> kan ikke nås fra denne PC-en (finnes ikke, eller stasjonen er ikke koblet til).</text> }
+            Mappen endres i <a href="admin/system-settings?section=manual-testing" data-testid="tpi-settings">Systeminnstillinger → Manual Testing</a>.
+        </p>
+
+        @if (view.Files.Count > 0)
+        {
+            <ul class="mtpt-list" data-testid="tpi-files">
+                @foreach (var f in view.Files)
+                {
+                    var file = f;
+                    <li class="ppsh-file" data-testid="tpi-file" data-name="@file.Name" data-kind="@file.Kind" data-state="@file.LocalState">
+                        <span>@(file.Kind == "shared" ? "🔗 " : "🔒 ")<strong>@(file.PlanName ?? file.Name)</strong>
+                            · @(file.Kind == "shared" ? $"delt av {file.Owner} · versjon {file.Revision}" : "beskyttet testplan") · @file.Cases testtilfelle@(file.Cases == 1 ? "" : "r") · @file.Modified.ToLocalTime().ToString("dd.MM.yyyy HH:mm")
+                            <span class="gsx-muted msb-small"> (@file.Name)</span></span>
+                        @if (file.Kind == "shared" && file.Problem is null) { <span class="msb-status msb-tone-@StateTone(file.LocalState)" data-testid="tpi-file-state">@StateText(file)</span> }
+                        @if (file.Problem is { } why) { <span class="gsx-muted msb-small" data-testid="tpi-file-problem"> — @why</span> }
+                        else if (file.Kind == "shared" && file.LocalState is "new" or "update" or "imported")
+                        {
+                            <button type="button" class="btn-secondary btn-sm" disabled="@_busy" @onclick="() => SharedPreviewAsync(new ImportSharedPlanRequest(null, file.Name, null, false), file.Name)"
+                                    data-testid="tpi-file-shared">@(file.LocalState == "new" ? "Importer …" : file.LocalState == "update" ? "Oppdater …" : "Vis")</button>
+                        }
+                        else if (file.Kind != "shared")
+                        {
+                            <button type="button" class="btn-secondary btn-sm" disabled="@_busy" @onclick="() => PreviewAsync(new ImportProtectedPlanRequest(null, file.Name, false), file.Name)" data-testid="tpi-file-preview">Se hva som legges til</button>
+                        }
+                    </li>
+                }
+            </ul>
+        }
+        else if (view.FolderState == "ok") { <p class="gsx-muted msb-small" data-testid="tpi-no-files">Ingen testplanfiler i delingsmappen ennå.</p> }
+        <label class="msb-small" for="tpi-upload">Eller velg en testplanfil fra PC-en (.json, høyst 2 MB)</label>
+        <InputFile id="tpi-upload" accept=".json,application/json" OnChange="UploadAsync" disabled="@_busy" data-testid="tpi-upload" />
+
+        @if (_preview is { } p)
+        {
+            <div class="ppsh-preview" role="region" aria-label="Forhåndsvisning av import" data-testid="tpi-preview">
+                <p class="msb-small"><strong>@p.PlanName</strong> fra @_source: @(p.Added.Count == 0 ? "ingenting å legge til." : $"{p.Added.Count} testtilfelle{(p.Added.Count == 1 ? "" : "r")} legges til.")</p>
+                @if (p.Added.Count > 0) { <ul data-testid="tpi-added">@foreach (var c in p.Added) { <li>@c.Id @c.Title</li> }</ul> }
+                @if (p.Skipped.Count > 0)
+                {
+                    <details data-testid="tpi-skipped"><summary>@p.Skipped.Count legges ikke til</summary>
+                        <ul>@foreach (var c in p.Skipped) { <li>@c.Id @c.Title — @c.Reason</li> }</ul>
+                    </details>
+                }
+                <div class="mtpt-actions">
+                    @if (!p.Applied && p.Added.Count > 0) { <button type="button" class="btn-primary btn-sm" disabled="@_busy" @onclick="ApplyAsync" data-testid="tpi-apply">Legg til @p.Added.Count testtilfelle@(p.Added.Count == 1 ? "" : "r")</button> }
+                    <button type="button" class="btn-secondary btn-sm" disabled="@_busy" @onclick="ClosePreview" data-testid="tpi-preview-close">Avbryt</button>
+                </div>
+            </div>
+        }
+
+        @if (_shared is { } s)
+        {
+            <div class="ppsh-preview ppsh-shared" role="dialog" aria-modal="false" aria-labelledby="tpi-shared-title" data-testid="tpi-shared">
+                <h3 id="tpi-shared-title" class="gsx-panel-title">@(s.ExistingPlanId is null ? "Importer delt testplan" : "Oppdater delt testplan") — @s.PlanName</h3>
+                <p class="msb-small" data-testid="tpi-shared-summary">Delt av <strong>@s.Owner</strong> · versjon @s.Revision (@s.PublishedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm"))@(s.SourceProjectName is { Length: > 0 } src ? $" · fra prosjektet «{src}»" : "") · @s.Scenarios scenario@(s.Scenarios == 1 ? "" : "er"), @s.Cases testtilfelle@(s.Cases == 1 ? "" : "r").@(s.ExistingPlanId is not null ? $" Du har versjon {s.ExistingRevision}{(s.ExistingArchived ? " (arkivert)" : "")}." : "")</p>
+                @if (s.Problem is { } why) { <p class="mt-alert msb-small" role="alert" data-testid="tpi-shared-problem">@why</p> }
+
+                @if (s.Problem is null)
+                {
+                    <fieldset class="ppsh-projects" data-testid="tpi-projects">
+                        <legend class="msb-small"><strong>Hvilket av prosjektene dine skal testplanen høre til?</strong> Scenarioene sammenlignes med kildeversjonen i dette prosjektet.</legend>
+                        @if (s.Projects.Count == 0) { <p class="mt-alert msb-small" data-testid="tpi-no-projects">Du har ingen importerte prosjekter ennå. Importer prosjektet testplanen hører til først (Importer prosjekt).</p> }
+                        @foreach (var pr in s.Projects)
+                        {
+                            var project = pr;
+                            <label class="ppsh-project" data-testid="tpi-project" data-project="@project.ProjectKey">
+                                <input type="radio" name="tpi-project" checked="@(_projectKey == project.ProjectKey)" @onchange="() => _projectKey = project.ProjectKey" />
+                                <span><strong>@project.Name</strong>@(project.ProjectKey == CurrentProjectKey ? " (valgt prosjekt)" : project.Recommended ? " (anbefalt)" : "")
+                                    <span class="gsx-muted msb-small"> · @FoundText(project)@(project.SameApplication ? " · samme applikasjon" : " · annen applikasjon")@(project.ImportedAt is { } importedAt ? $" · importert {importedAt.ToLocalTime():dd.MM.yyyy}" : "")</span></span>
+                            </label>
+                        }
+                    </fieldset>
+
+                    @if (s.ExistingPlanId is not null)
+                    {
+                        <div data-testid="tpi-changes">
+                            <h4 class="msb-small"><strong>Endringer fra versjon @s.ExistingRevision til @s.Revision</strong></h4>
+                            @if (s.Added.Count + s.Changed.Count + s.Removed.Count + s.PlanChanges.Count == 0) { <p class="gsx-muted msb-small" data-testid="tpi-no-changes">Ingen endringer: du har allerede dette innholdet.</p> }
+                            <ul class="msb-small">
+                                @foreach (var pc in s.PlanChanges) { <li data-testid="tpi-plan-change">@pc</li> }
+                                @if (s.Added.Count > 0) { <li data-testid="tpi-case-added">@s.Added.Count testtilfelle@(s.Added.Count == 1 ? "" : "r") lagt til: @string.Join(", ", s.Added.Take(8).Select(c => c.Title))@(s.Added.Count > 8 ? " …" : "")</li> }
+                                @if (s.Changed.Count > 0) { <li data-testid="tpi-case-changed">@s.Changed.Count endret: @string.Join("; ", s.Changed.Take(8).Select(c => $"{c.Title} ({string.Join(", ", c.Fields)})"))@(s.Changed.Count > 8 ? " …" : "")</li> }
+                                @if (s.Removed.Count > 0) { <li data-testid="tpi-case-removed">@s.Removed.Count fjernet: @string.Join(", ", s.Removed.Take(8).Select(c => c.Title))@(s.Removed.Count > 8 ? " …" : "")</li> }
+                                @if (s.Unchanged > 0) { <li>@s.Unchanged uendret</li> }
+                            </ul>
+                        </div>
+                    }
+
+                    <div class="ppsh-lists">
+                        @List("Importeres", s.Imported, "tpi-imported")
+                        @List("Importeres ikke", s.NotImported, "tpi-not-imported")
+                        @if (s.ExistingPlanId is not null)
+                        {
+                            @List("Erstattes", s.Overwritten, "tpi-overwritten")
+                            @List("Beholdes", s.Kept, "tpi-kept")
+                        }
+                    </div>
+                }
+                <div class="mtpt-actions">
+                    @if (s.Problem is null && !s.Applied && s.Projects.Count > 0)
+                    {
+                        <button type="button" class="btn-primary btn-sm" disabled="@(_busy || _projectKey is null)" @onclick="ApplySharedAsync" data-testid="tpi-shared-apply">@(s.ExistingPlanId is null ? "Importer som kopi (kan ikke endres)" : $"Oppdater til versjon {s.Revision}")</button>
+                    }
+                    <button type="button" class="btn-secondary btn-sm" disabled="@_busy" @onclick="ClosePreview" data-testid="tpi-shared-close">Avbryt</button>
+                </div>
+            </div>
+        }
+    }
+</section>
+
+@code {
+    /// <summary>The project open on Testplaner: preselected for a first import (an update keeps the copy's own project).</summary>
+    [Parameter] public string? CurrentProjectKey { get; set; }
+    /// <summary>After an import that changed something (the plan list reloads).</summary>
+    [Parameter] public EventCallback Imported { get; set; }
+    [Parameter] public EventCallback Closed { get; set; }
+
+    private ITestPlanSuggestionsApiService? Api => Services.GetService(typeof(ITestPlanSuggestionsApiService)) as ITestPlanSuggestionsApiService;
+    private ProtectedPlanSharingView? _view;
+    private bool _busy;
+    private string? _error, _notice, _source, _projectKey;
+    private ProtectedPlanImportResult? _preview;
+    private ImportProtectedPlanRequest? _pending;
+    private SharedPlanImportPreview? _shared;
+    private ImportSharedPlanRequest? _sharedPending;
+    private const long MaxBytes = 2 * 1024 * 1024;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private static RenderFragment List(string title, List<string> items, string testId) => __builder =>
+    {
+        if (items.Count == 0) return;
+        <div class="ppsh-list" data-testid="@testId"><h4 class="msb-small"><strong>@title</strong></h4><ul class="msb-small">@foreach (var i in items) { <li>@i</li> }</ul></div>
+    };
+
+    private static string FoundText(SharedPlanProjectChoice p) => p.ScenariosTotal == 0 ? "testplanen har ingen kildescenarioer"
+        : p.ScenariosFound is { } found ? $"{found} av {p.ScenariosTotal} scenarioer funnet" : "ingenting å sammenligne med ennå";
+
+    private static string StateTone(string? state) => state switch { "update" => "warn", "imported" => "ok", "own" => "info", "older" => "muted", _ => "info" };
+
+    public static string StateText(ProtectedPlanShareFile f) => f.LocalState switch
+    {
+        "new" => "Ikke importert",
+        "imported" => $"Importert (versjon {f.LocalRevision})",
+        "update" => $"Ny versjon {f.Revision} — du har {f.LocalRevision}",
+        "own" => "Din egen delte testplan",
+        "older" => $"Eldre enn din versjon {f.LocalRevision}",
+        _ => "",
+    };
+
+    private void ClosePreview() { _preview = null; _pending = null; _shared = null; _sharedPending = null; }
+
+    private Task CloseAsync() => Closed.InvokeAsync();
+
+    private async Task LoadAsync()
+    {
+        _error = null;
+        if (Api is not { } api) { _error = "Testplantjenesten er ikke tilgjengelig."; return; }
+        var (view, error) = await api.ProtectedPlanSharingAsync();
+        if (view is null) { _error = error ?? "Delingsmappen kunne ikke leses."; return; }
+        _view = view;
+    }
+
+    private async Task UploadAsync(InputFileChangeEventArgs e)
+    {
+        _error = null; _notice = null;
+        if (e.File.Size > MaxBytes) { _error = "Filen er større enn 2 MB."; return; }
+        try
+        {
+            using var reader = new StreamReader(e.File.OpenReadStream(MaxBytes));
+            var text = await reader.ReadToEndAsync();
+            if (text.Contains(SharedTestPlanFile.FormatName, StringComparison.Ordinal)) await SharedPreviewAsync(new ImportSharedPlanRequest(text, null, null, false), e.File.Name);
+            else await PreviewAsync(new ImportProtectedPlanRequest(text, null, false), e.File.Name);
+        }
+        catch (IOException) { _error = "Filen kunne ikke leses."; }
+    }
+
+    private async Task PreviewAsync(ImportProtectedPlanRequest request, string source)
+    {
+        if (Api is not { } api) return;
+        _busy = true; _error = null; _notice = null; ClosePreview();
+        try
+        {
+            var (result, error) = await api.ImportProtectedPlanAsync(request);
+            if (result is null) { _error = error ?? "Filen kunne ikke importeres."; return; }
+            _preview = result; _pending = request; _source = source;
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task ApplyAsync()
+    {
+        if (Api is not { } api || _pending is null) return;
+        _busy = true; _error = null;
+        try
+        {
+            var (result, error) = await api.ImportProtectedPlanAsync(_pending with { Apply = true });
+            if (result is null) { _error = error ?? "Testtilfellene kunne ikke legges til."; return; }
+            ClosePreview();
+            _notice = result.Added.Count == 0 ? "Ingenting ble lagt til." : $"{result.Added.Count} testtilfelle{(result.Added.Count == 1 ? "" : "r")} lagt til i «{result.PlanName}» ({string.Join(", ", result.Added.Select(c => c.Id))}).";
+            await LoadAsync();
+            await Imported.InvokeAsync();
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task SharedPreviewAsync(ImportSharedPlanRequest request, string source)
+    {
+        if (Api is not { } api) return;
+        _busy = true; _error = null; _notice = null; ClosePreview();
+        try
+        {
+            var (preview, error) = await api.ImportSharedPlanAsync(request);
+            if (preview is null) { _error = error ?? "Filen kunne ikke leses."; return; }
+            _shared = preview; _sharedPending = request; _source = source;
+            _projectKey = preview.ExistingProjectKey
+                ?? (CurrentProjectKey is { } current && preview.Projects.Any(p => p.ProjectKey == current) ? current : null)
+                ?? preview.Projects.FirstOrDefault(p => p.Recommended)?.ProjectKey;
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task ApplySharedAsync()
+    {
+        if (Api is not { } api || _sharedPending is null || _shared is null) return;
+        _busy = true; _error = null;
+        try
+        {
+            var (result, error) = await api.ImportSharedPlanAsync(_sharedPending with { ProjectKey = _projectKey, Apply = true });
+            if (result is null) { _error = error ?? "Den delte testplanen kunne ikke importeres."; return; }
+            if (result.Problem is not null) { _shared = result; return; }
+            var project = result.Projects.FirstOrDefault(p => p.ProjectKey == _projectKey)?.Name;
+            ClosePreview();
+            _notice = $"«{result.PlanName}» (versjon {result.Revision} fra {result.Owner}) er {(result.ExistingPlanId is null ? "importert" : "oppdatert")} som en kopi som ikke kan endres{(project is null ? "" : $", i «{project}»")}. Den står i listen over testplaner.";
+            await LoadAsync();
+            await Imported.InvokeAsync();
+        }
+        finally { _busy = false; }
+    }
+}

@@ -295,6 +295,32 @@ public sealed record OverviewPlan(Guid Id, string Name, int Cases, int Approved,
     public int? SharedMissing { get; init; }
     /// <summary>This tester shares the plan with others.</summary>
     public bool Published { get; init; }
+    /// <summary>2026-12-04: made by BirkNext from discovered scenarios (Foreslå testplan, Lag E2E-testplan, scenarios chosen in Finn og forstå) —
+    /// the plan records the discovery it was made from. Empty plans, plans from a template and protected plans are not.</summary>
+    public bool Generated { get; init; }
+}
+
+/// <summary>Testoversikt's plan sections (2026-12-04): protected, shared, generated, other — each plan in the first that applies.</summary>
+public static class OverviewPlanGroups
+{
+    public const string Protected = "protected", Shared = "shared", Generated = "generated", Other = "other";
+
+    public static string KindOf(OverviewPlan p) =>
+        p.Permanent ? Protected : p.SharedBy is not null || p.Published ? Shared : p.Generated ? Generated : Other;
+
+    /// <summary>The sections in order, with a title and a one-line explanation (tooltip); empty sections are left out.</summary>
+    public static IReadOnlyList<(string Kind, string Title, string Explanation, List<OverviewPlan> Plans)> Of(IEnumerable<OverviewPlan> plans)
+    {
+        var list = plans.ToList();
+        (string, string, string)[] sections =
+        [
+            (Protected, "Beskyttede testplaner", "Faste testplaner i BirkNext (M03, M2LB Admin): opprettes automatisk for prosjekter med M2LB-tjenestene, kan ikke slettes, og deles hver gang de lagres."),
+            (Shared, "Delte testplaner", "Testplaner du deler med andre, og kopier av andres testplaner som du har importert (kan ikke endres her)."),
+            (Generated, "Genererte testplaner", "Laget av BirkNext fra scenarioer: «Foreslå testplan», «Lag E2E-testplan» eller scenarioer valgt i Finn og forstå."),
+            (Other, "Andre testplaner", "Tomme testplaner, testplaner fra mal og håndskrevne testplaner."),
+        ];
+        return [.. sections.Select(s => (s.Item1, s.Item2, s.Item3, list.Where(p => KindOf(p) == s.Item1).OrderByDescending(p => p.UpdatedAt).ToList())).Where(s => s.Item4.Count > 0)];
+    }
 }
 
 /// <summary>A plan's scenario occurrences by their current execution status in that plan.</summary>

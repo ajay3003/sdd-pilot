@@ -145,10 +145,10 @@ public sealed class ProtectedPlanSharing
         {
             foreach (var info in new DirectoryInfo(folder).EnumerateFiles("*.json", SearchOption.TopDirectoryOnly).OrderByDescending(f => f.LastWriteTimeUtc).Take(MaxListedFiles))
             {
-                if (info.Length > MaxFileBytes) { list.Add(new(info.Name, null, null, 0, info.Length, info.LastWriteTimeUtc, "Larger than 2 MB.")); continue; }
+                if (info.Length > MaxFileBytes) { list.Add(new(info.Name, null, null, 0, info.Length, info.LastWriteTimeUtc, "Større enn 2 MB.")); continue; }
                 string text;
                 try { text = File.ReadAllText(info.FullName); }
-                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { list.Add(new(info.Name, null, null, 0, info.Length, info.LastWriteTimeUtc, "Cannot be read: " + e.Message)); continue; }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { list.Add(new(info.Name, null, null, 0, info.Length, info.LastWriteTimeUtc, "Kan ikke leses: " + e.Message)); continue; }
                 list.Add(describe(info.Name, text, info.Length, info.LastWriteTimeUtc));
             }
         }

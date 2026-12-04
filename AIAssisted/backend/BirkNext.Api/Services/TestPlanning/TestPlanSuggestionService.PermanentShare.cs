@@ -192,19 +192,19 @@ public sealed partial class TestPlanSuggestionService
     {
         PermanentTestPlanDefinition? d;
         try { d = JsonSerializer.Deserialize<PermanentTestPlanDefinition>(json, PermanentTestPlans.Json); }
-        catch (JsonException) { return (null, "Not a BirkNext test plan file (the JSON cannot be read)."); }
-        if (d is null || d.Key.Length == 0) return (null, "Not a BirkNext test plan file.");
-        if (PermanentTestPlans.All.All(x => x.Key != d.Key)) return (d, $"The file is for «{d.Key}», which is not a protected test plan in this BirkNext.");
-        if (d.Cases.Count > MaxCases) return (d, $"The file has more than {MaxCases} test cases.");
+        catch (JsonException) { return (null, "Ikke en testplanfil fra BirkNext (JSON-innholdet kan ikke leses)."); }
+        if (d is null || d.Key.Length == 0) return (null, "Ikke en testplanfil fra BirkNext.");
+        if (PermanentTestPlans.All.All(x => x.Key != d.Key)) return (d, $"Filen gjelder «{d.Key}», som ikke er en beskyttet testplan i denne BirkNext.");
+        if (d.Cases.Count > MaxCases) return (d, $"Filen har mer enn {MaxCases} testtilfeller.");
         var listed = d.Groups.SelectMany(g => g.Cases).ToList();
         if (listed.Count != listed.Distinct(StringComparer.Ordinal).Count() || !listed.ToHashSet(StringComparer.Ordinal).SetEquals(d.Cases.Select(c => c.Id))
             || d.Cases.Select(c => c.Id).Distinct(StringComparer.Ordinal).Count() != d.Cases.Count)
-            return (d, "The file's groups do not list each test case exactly once.");
+            return (d, "Testgruppene i filen viser ikke hvert testtilfelle nøyaktig én gang.");
         if (d.Groups.Any(g => g.Id.Length == 0 || g.Name.Trim().Length == 0) || d.Groups.Select(g => g.Id).Distinct(StringComparer.Ordinal).Count() != d.Groups.Count)
-            return (d, "A group in the file has no id or name, or two groups have the same id.");
-        if (d.Cases.FirstOrDefault(c => !StableIdPattern.IsMatch(c.Id)) is { } badId) return (d, $"«{badId.Id}» is not a test id such as MT-10.");
+            return (d, "En testgruppe i filen mangler ID eller navn, eller to grupper har samme ID.");
+        if (d.Cases.FirstOrDefault(c => !StableIdPattern.IsMatch(c.Id)) is { } badId) return (d, $"«{badId.Id}» er ikke en test-ID som MT-10.");
         if (d.Cases.FirstOrDefault(c => c.Title.Trim().Length == 0 || c.Steps.Count == 0 || c.Steps.All(s => s.Action.Trim().Length == 0)) is { } bad)
-            return (d, $"{bad.Id} has no title or no step.");
+            return (d, $"{bad.Id} mangler tittel eller teststeg.");
         return (d, null);
     }
 
@@ -225,16 +225,16 @@ public sealed partial class TestPlanSuggestionService
         var text = request.Json;
         if (string.IsNullOrWhiteSpace(text))
         {
-            if (string.IsNullOrWhiteSpace(request.FolderFile)) throw new TestPlanException(400, "import-no-file", "Choose a test plan file.");
-            if (sharing is null) throw new TestPlanException(409, "sharing-unavailable", "Sharing of protected test plans is not available in this BirkNext.");
+            if (string.IsNullOrWhiteSpace(request.FolderFile)) throw new TestPlanException(400, "import-no-file", "Velg en testplanfil.");
+            if (sharing is null) throw new TestPlanException(409, "sharing-unavailable", "Deling av beskyttede testplaner er ikke tilgjengelig i denne BirkNext.");
             var (read, problem) = sharing.ReadFile(request.FolderFile);
-            text = read ?? throw new TestPlanException(400, "import-file-unreadable", problem ?? "The file cannot be read.");
+            text = read ?? throw new TestPlanException(400, "import-file-unreadable", problem ?? "Filen kan ikke leses.");
         }
-        if (text.Length > ProtectedPlanSharing.MaxFileBytes) throw new TestPlanException(413, "import-too-large", "The file is larger than 2 MB.");
+        if (text.Length > ProtectedPlanSharing.MaxFileBytes) throw new TestPlanException(413, "import-too-large", "Filen er større enn 2 MB.");
         var (d, invalid) = ParsePlanFile(text);
-        if (d is null || invalid is not null) throw new TestPlanException(400, "import-invalid", invalid ?? "Not a BirkNext test plan file.");
+        if (d is null || invalid is not null) throw new TestPlanException(400, "import-invalid", invalid ?? "Ikke en testplanfil fra BirkNext.");
         var plan = await PermanentPlanAsync(d.Key, ct)
-            ?? throw new TestPlanException(404, "protected-plan-missing", $"«{d.PlanName}» is not in this BirkNext yet: import the project it belongs to first (the protected plan is created then), and import the file again.");
+            ?? throw new TestPlanException(404, "protected-plan-missing", $"«{d.PlanName}» finnes ikke i denne BirkNext ennå: importer prosjektet den hører til først (da opprettes den beskyttede testplanen), og importer filen på nytt.");
         var applied = (plan.PermanentCases ?? []).ToHashSet(StringComparer.Ordinal);
         var present = plan.Cases.Select(StableId).OfType<string>().ToList();
         var added = new List<(PermanentTestGroup Group, PermanentTestCase Case)>();
@@ -245,10 +245,10 @@ public sealed partial class TestPlanSuggestionService
             {
                 var hereTitle = Regex.Replace(here.EffectiveTitle ?? "", "^" + Regex.Escape(c.Id) + @"\s+", "").Trim();
                 skipped.Add(new(c.Id, c.Title, string.Equals(hereTitle, c.Title.Trim(), StringComparison.Ordinal)
-                    ? "Already in the plan (kept as it is here)."
-                    : $"The plan already has {c.Id} with another title («{hereTitle}»). Kept as it is here; the reviewer gives one of them a new id."));
+                    ? "Finnes allerede i testplanen (beholdes slik den er her)."
+                    : $"Testplanen har allerede {c.Id} med en annen tittel («{hereTitle}»). Den beholdes slik den er her; den som går gjennom planen, gir ett av dem ny test-ID."));
             }
-            else if (applied.Contains(c.Id)) skipped.Add(new(c.Id, c.Title, "Was in this plan and was removed here; a removed case is not added again."));
+            else if (applied.Contains(c.Id)) skipped.Add(new(c.Id, c.Title, "Var i testplanen og er fjernet her; et fjernet testtilfelle legges ikke til igjen."));
             else added.Add((group, c));
         }
         var lines = added.Select(x => new ProtectedPlanImportCase(x.Case.Id, x.Case.Title, null)).ToList();

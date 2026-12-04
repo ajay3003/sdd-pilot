@@ -204,7 +204,12 @@
                             @if (On("panel.testPlans") && ov.Plans.Count > 0)
                             {
                                 <section class="mto-card mto-plans-card is-wide" data-testid="mto-widget" data-widget="panel.testPlans"><h3 class="mto-card-h">Testplaner <span class="mt-muted msb-small">(hele prosjektet)</span></h3>
-                                    <ul class="mto-plan-cards">@foreach (var pl in ov.Plans.OrderByDescending(x => x.Permanent).ThenByDescending(x => x.UpdatedAt).Take(6))
+                                    @* 2026-12-04: one section per kind of plan (protected, shared, generated, other), at most 4 cards each. *@
+                                    @foreach (var group in OverviewPlanGroups.Of(ov.Plans))
+                                    {
+                                    <section class="mto-plan-group" data-testid="mto-plan-group" data-kind="@group.Kind" aria-label="@group.Title">
+                                    <h4 class="mto-plan-group-h" title="@group.Explanation" data-testid="mto-plan-group-h">@group.Title <span class="mt-muted msb-small">(@group.Plans.Count)</span></h4>
+                                    <ul class="mto-plan-cards">@foreach (var pl in group.Plans.Take(4))
                                         {
                                             <li class="mto-plan-card @(pl.Permanent ? "is-protected" : null)" data-testid="mto-plan-card" data-plan="@pl.Id" data-protected="@(pl.Permanent ? "true" : "false")">
                                                 <div class="mto-plan-card-head">
@@ -234,6 +239,9 @@
                                                 <a class="btn btn-sm btn-outline-primary mto-plan-open" href="@($"{M.PlanRoute}?draft={pl.Id}")" data-testid="mto-plan-open">Åpne testplan</a>
                                             </li>
                                         }</ul>
+                                    @if (group.Plans.Count > 4) { <p class="msb-small mto-plan-group-more" data-testid="mto-plan-group-more"><a href="@M.PlansRoute">@(group.Plans.Count - 4) til — se alle testplaner</a></p> }
+                                    </section>
+                                    }
                                     <p class="msb-small mto-card-links"><a href="@M.PlansRoute">Se alle testplaner</a></p></section>
                             }
                             @if (On("chart.scenarioReadiness"))
@@ -507,6 +515,12 @@
                                 title="@ActionTitle(E2EExplain)" @onclick="() => OpenMode(CreateMode.E2E)" data-testid="mt-e2e-plan">Lag E2E-testplan</button>
                         @if (_mode == CreateMode.None) { <span class="mt-muted msb-small mt-create-explain">@E2EExplain</span> }
                     </div>
+                    @* 2026-12-04: importing a test plan another tester shared (moved here from System Settings). *@
+                    <div class="mt-create-action @(_mode == CreateMode.Import ? "is-open" : null)" data-testid="mt-create-action" data-mode="Import">
+                        <button type="button" class="btn btn-outline-primary" disabled="@(!CanWrite || _creating)" aria-pressed="@(_mode == CreateMode.Import ? "true" : "false")"
+                                title="@ActionTitle(ImportExplain)" @onclick="() => OpenMode(CreateMode.Import)" data-testid="mt-import-plan">Importer testplan</button>
+                        @if (_mode == CreateMode.None) { <span class="mt-muted msb-small mt-create-explain">@ImportExplain</span> }
+                    </div>
                 </div>
                 @if (_mode == CreateMode.None && CanWrite && E2EReachText is { } planReach) { <p class="mt-muted msb-small mt-e2e-reach" data-testid="mt-e2e-reach">@planReach</p> }
             </section>
@@ -525,6 +539,10 @@
             @if (_mode == CreateMode.New && _new is { } draft) { @NewPlanForm(draft) }
             else if (_mode == CreateMode.Suggested && _suggest is { } suggestDraft) { @SuggestedPlanForm(suggestDraft) }
             else if (_mode == CreateMode.E2E) { @E2EPanel() }
+            else if (_mode == CreateMode.Import)
+            {
+                <BirkNext.Web.Components.ManualTesting.TestPlanImportPanel CurrentProjectKey="@_ws?.ProjectKey" Imported="LoadAsync" Closed="CloseMode" />
+            }
 
             <p class="mt-muted msb-small mt-plans-shared" data-testid="mt-plans-shared">Testplanene er felles for manuell og teknisk testing, og de finnes bare her: én plan kan ha
                 både manuelle og tekniske testtilfeller (testtypen velges per testtilfelle). Resultater for tekniske testtilfeller registreres i Testgjennomføring, som for de manuelle.</p>
@@ -1980,7 +1998,9 @@
     // ── Creation modes (Testplaner restructure, 2026-12-02): ONE open form at a time, named in the address (?create=new|suggested|e2e; «1» and
     //    «e2e-technical» are the older/Technical Testing links). Opening a form starts it clean — a new draft with a new request id, nothing taken
     //    over from another form; the project, its source version and the saved method decisions are not form state and are never touched. ──
-    private enum CreateMode { None, New, Suggested, E2E }
+    private enum CreateMode { None, New, Suggested, E2E, Import }
+
+    private const string ImportExplain = "Hent en testplan en kollega har delt, fra delingsmappen eller en fil. Du ser hva som importeres før noe endres.";
 
     private CreateMode _mode;
     /// <summary>The ?create= value last applied (a sentinel before the first: the first visit always applies its address).</summary>
@@ -1990,7 +2010,7 @@
 
     private static string? CreateValue(CreateMode m) => m switch
     {
-        CreateMode.New => "new", CreateMode.Suggested => "suggested", CreateMode.E2E => "e2e", _ => null,
+        CreateMode.New => "new", CreateMode.Suggested => "suggested", CreateMode.E2E => "e2e", CreateMode.Import => "import", _ => null,
     };
 
     /// <summary>An action opens its form by address: a history entry, so the browser's Back closes the form again.</summary>
@@ -2006,7 +2026,7 @@
         _appliedCreate = CreateQuery;
         var wanted = CreateQuery switch
         {
-            "1" or "new" => CreateMode.New, "suggested" => CreateMode.Suggested, "e2e" or "e2e-technical" => CreateMode.E2E, _ => CreateMode.None,
+            "1" or "new" => CreateMode.New, "suggested" => CreateMode.Suggested, "e2e" or "e2e-technical" => CreateMode.E2E, "import" => CreateMode.Import, _ => CreateMode.None,
         };
         if (!CanWrite) wanted = CreateMode.None;
         // Every form starts clean: the other forms' drafts and choices are dropped (never carried into this one).

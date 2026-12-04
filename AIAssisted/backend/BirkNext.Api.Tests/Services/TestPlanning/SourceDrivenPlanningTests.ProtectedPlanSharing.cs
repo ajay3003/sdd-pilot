@@ -153,8 +153,8 @@ public sealed partial class SourceDrivenPlanningTests
         var preview = await x.Plans.ImportProtectedAsync(new ImportProtectedPlanRequest(null, "m03-manuell-integrasjonstest.kari.json", Apply: false), "tester", default);
         preview.Applied.Should().BeFalse();
         preview.Added.Select(c => c.Id).Should().Equal("MT-10", "MT-11");
-        preview.Skipped.Single(s => s.Id == "MT-09").Reason.Should().Contain("removed");
-        preview.Skipped.Where(s => s.Id != "MT-09").Should().HaveCount(8).And.OnlyContain(s => s.Reason!.StartsWith("Already"));
+        preview.Skipped.Single(s => s.Id == "MT-09").Reason.Should().Contain("fjernet");
+        preview.Skipped.Where(s => s.Id != "MT-09").Should().HaveCount(8).And.OnlyContain(s => s.Reason!.StartsWith("Finnes allerede"));
         (await x.Plans.DraftAsync(plan.Id, default)).Revision.Should().Be(plan.Revision, "a preview changes nothing");
 
         var before = await x.Plans.DraftAsync(plan.Id, default);
@@ -175,7 +175,7 @@ public sealed partial class SourceDrivenPlanningTests
         var clash = colleague with { Cases = [.. colleague.Cases.Select(c => c.Id == "MT-10" ? c with { Title = "Noe helt annet" } : c)] };
         var clashResult = await x.Plans.ImportProtectedAsync(new ImportProtectedPlanRequest(JsonSerializer.Serialize(clash, PermanentTestPlans.WriteJson), null, Apply: true), "tester", default);
         clashResult.Added.Should().BeEmpty();
-        clashResult.Skipped.Single(s => s.Id == "MT-10").Reason.Should().Contain("another title");
+        clashResult.Skipped.Single(s => s.Id == "MT-10").Reason.Should().Contain("annen tittel");
     }
 
     [Fact]
@@ -183,13 +183,13 @@ public sealed partial class SourceDrivenPlanningTests
     {
         var good = JsonSerializer.Serialize(M03Definition, PermanentTestPlans.WriteJson);
         TestPlanSuggestionService.ParsePlanFile(good).Problem.Should().BeNull();
-        TestPlanSuggestionService.ParsePlanFile("{ not json").Problem.Should().Contain("cannot be read");
-        TestPlanSuggestionService.ParsePlanFile(JsonSerializer.Serialize(M03Definition with { Key = "annen-plan" }, PermanentTestPlans.WriteJson)).Problem.Should().Contain("not a protected test plan");
-        TestPlanSuggestionService.ParsePlanFile(JsonSerializer.Serialize(M03Definition with { Groups = [.. M03Definition.Groups.Skip(1)] }, PermanentTestPlans.WriteJson)).Problem.Should().Contain("exactly once");
+        TestPlanSuggestionService.ParsePlanFile("{ not json").Problem.Should().Contain("kan ikke leses");
+        TestPlanSuggestionService.ParsePlanFile(JsonSerializer.Serialize(M03Definition with { Key = "annen-plan" }, PermanentTestPlans.WriteJson)).Problem.Should().Contain("ikke er en beskyttet testplan");
+        TestPlanSuggestionService.ParsePlanFile(JsonSerializer.Serialize(M03Definition with { Groups = [.. M03Definition.Groups.Skip(1)] }, PermanentTestPlans.WriteJson)).Problem.Should().Contain("nøyaktig én gang");
         var badId = M03Definition with { Cases = [.. M03Definition.Cases.Select(c => c.Id == "MT-01" ? c with { Id = "mt 1" } : c)], Groups = [.. M03Definition.Groups.Select(g => g with { Cases = [.. g.Cases.Select(i => i == "MT-01" ? "mt 1" : i)] })] };
-        TestPlanSuggestionService.ParsePlanFile(JsonSerializer.Serialize(badId, PermanentTestPlans.WriteJson)).Problem.Should().Contain("not a test id");
+        TestPlanSuggestionService.ParsePlanFile(JsonSerializer.Serialize(badId, PermanentTestPlans.WriteJson)).Problem.Should().Contain("er ikke en test-ID");
         var noSteps = M03Definition with { Cases = [.. M03Definition.Cases.Select(c => c.Id == "MT-02" ? c with { Steps = [] } : c)] };
-        TestPlanSuggestionService.ParsePlanFile(JsonSerializer.Serialize(noSteps, PermanentTestPlans.WriteJson)).Problem.Should().Be("MT-02 has no title or no step.");
+        TestPlanSuggestionService.ParsePlanFile(JsonSerializer.Serialize(noSteps, PermanentTestPlans.WriteJson)).Problem.Should().Be("MT-02 mangler tittel eller teststeg.");
     }
 
     [Fact]

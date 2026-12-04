@@ -108,13 +108,13 @@ public sealed partial class TestPlanSuggestionService
     {
         SharedTestPlanFile? file;
         try { file = JsonSerializer.Deserialize<SharedTestPlanFile>(json, E.Json); }
-        catch (JsonException) { return (null, "Not a BirkNext test plan file (the JSON cannot be read)."); }
-        if (file is null || file.Format != SharedTestPlanFile.FormatName) return (null, "Not a shared BirkNext test plan file.");
-        if (file.FormatVersion != 1) return (file, $"The file is from a newer BirkNext (format {file.FormatVersion}). Update BirkNext to import it.");
+        catch (JsonException) { return (null, "Ikke en testplanfil fra BirkNext (JSON-innholdet kan ikke leses)."); }
+        if (file is null || file.Format != SharedTestPlanFile.FormatName) return (null, "Ikke en delt testplanfil fra BirkNext.");
+        if (file.FormatVersion != 1) return (file, $"Filen er fra en nyere BirkNext (format {file.FormatVersion}). Oppdater BirkNext for å importere den.");
         if (file.Plan is null || !System.Text.RegularExpressions.Regex.IsMatch(file.ShareKey, "^[0-9a-f]{32}$") || file.Revision < 1)
-            return (file, "The shared plan file is incomplete.");
-        if (file.Plan.ProjectKey is null || file.Plan.Purpose is not null) return (file, "The file is not a project test plan.");
-        if (file.Plan.Cases.Count > MaxCases) return (file, $"The plan has more than {MaxCases} test cases.");
+            return (file, "Den delte testplanfilen er ufullstendig.");
+        if (file.Plan.ProjectKey is null || file.Plan.Purpose is not null) return (file, "Filen er ikke en testplan for et prosjekt.");
+        if (file.Plan.Cases.Count > MaxCases) return (file, $"Testplanen har mer enn {MaxCases} testtilfeller.");
         return (file, null);
     }
 
@@ -129,19 +129,19 @@ public sealed partial class TestPlanSuggestionService
         var text = request.Json;
         if (string.IsNullOrWhiteSpace(text))
         {
-            if (string.IsNullOrWhiteSpace(request.FolderFile)) throw new TestPlanException(400, "import-no-file", "Choose a test plan file.");
-            if (sharing is null) throw new TestPlanException(409, "sharing-unavailable", "Sharing of test plans is not available in this BirkNext.");
+            if (string.IsNullOrWhiteSpace(request.FolderFile)) throw new TestPlanException(400, "import-no-file", "Velg en testplanfil.");
+            if (sharing is null) throw new TestPlanException(409, "sharing-unavailable", "Deling av testplaner er ikke tilgjengelig i denne BirkNext.");
             var (read, unreadable) = sharing.ReadFile(request.FolderFile);
-            text = read ?? throw new TestPlanException(400, "import-file-unreadable", unreadable ?? "The file cannot be read.");
+            text = read ?? throw new TestPlanException(400, "import-file-unreadable", unreadable ?? "Filen kan ikke leses.");
         }
-        if (text.Length > ProtectedPlanSharing.MaxFileBytes) throw new TestPlanException(413, "import-too-large", "The file is larger than 2 MB.");
+        if (text.Length > ProtectedPlanSharing.MaxFileBytes) throw new TestPlanException(413, "import-too-large", "Filen er større enn 2 MB.");
         var (file, invalid) = ParseSharedFile(text);
-        if (file?.Plan is not { } plan || invalid is not null) throw new TestPlanException(400, "import-invalid", invalid ?? "Not a shared BirkNext test plan file.");
+        if (file?.Plan is not { } plan || invalid is not null) throw new TestPlanException(400, "import-invalid", invalid ?? "Ikke en delt testplanfil fra BirkNext.");
 
         var local = await SharingPlansAsync(ct);
         var (localState, held) = LocalStateOf(file, local);
         if (localState == "own" || await db.TestPlanDrafts.AsNoTracking().AnyAsync(r => r.Id == plan.Id, ct))
-            return Preview(file, plan) with { Problem = "This is your own shared test plan. It changes where you save it, not by importing it." };
+            return Preview(file, plan) with { Problem = "Dette er din egen delte testplan. Den endres når du lagrer den, ikke ved import." };
         var existing = held?.Plan;
         var preview = Preview(file, plan) with
         {
@@ -151,12 +151,12 @@ public sealed partial class TestPlanSuggestionService
         };
         preview = await DescribeImportAsync(preview, file, plan, existing, ct);
         if (localState == "older")
-            return preview with { Problem = $"The file is version {file.Revision}; you already have version {existing!.SharedFrom!.Revision}. Nothing is imported." };
+            return preview with { Problem = $"Filen er versjon {file.Revision}, og du har allerede versjon {existing!.SharedFrom!.Revision}. Ingenting importeres." };
         if (!request.Apply) return preview;
 
         var projectKey = request.ProjectKey ?? existing?.ProjectKey ?? preview.Projects.FirstOrDefault(p => p.Recommended)?.ProjectKey;
         var choice = preview.Projects.FirstOrDefault(p => p.ProjectKey == projectKey)
-            ?? throw new TestPlanException(400, "import-choose-project", "Choose the project the shared test plan belongs to here.");
+            ?? throw new TestPlanException(400, "import-choose-project", "Velg prosjektet testplanen skal høre til her.");
         var copy = plan with
         {
             Id = existing?.Id ?? Guid.NewGuid(), CreationRequestId = null, ProjectKey = choice.ProjectKey, GuideKey = ProjectOwner(choice.ProjectKey),
@@ -239,28 +239,29 @@ public sealed partial class TestPlanSuggestionService
         var handWritten = active.Count(c => c.Source.Kind == ScenarioSourceKind.Manual);
         var stories = active.Select(c => c.Generated.Story?.Key).Concat((plan.PlannedScenarios ?? []).Select(p => p.StoryKey)).OfType<string>().Distinct(StringComparer.Ordinal).Count();
         var storyLinks = (plan.StoryRequirementLinks?.Count ?? 0) + active.Sum(c => c.RequirementLinks.Count);
+        static string N(int n, string one, string many) => $"{n} {(n == 1 ? one : many)}";
         var imported = new List<string>
         {
-            $"{plan.Suites.Count} test group{(plan.Suites.Count == 1 ? "" : "s")} and {occurrences.Count} item{(occurrences.Count == 1 ? "" : "s")}: {withCases} scenario{(withCases == 1 ? "" : "s")} with test cases, {scenarioOnly} scenario{(scenarioOnly == 1 ? "" : "s")} without test cases, {handWritten} hand-written test case{(handWritten == 1 ? "" : "s")}.",
-            $"{active.Count} test case{(active.Count == 1 ? "" : "s")} as {file.Owner} wrote them: steps, expected results, preconditions, priority, estimates, test data descriptions and comments.",
-            $"Review state and review history ({active.Count(c => c.Review == TestCaseReviewState.Accepted)} approved) as {file.Owner} recorded them.",
-            $"{stories} user stor{(stories == 1 ? "y" : "ies")} the scenarios belong to, and {storyLinks} requirement link{(storyLinks == 1 ? "" : "s")}.",
+            $"{N(plan.Suites.Count, "testgruppe", "testgrupper")} og {N(occurrences.Count, "element", "elementer")}: {N(withCases, "scenario", "scenarioer")} med testtilfeller, {N(scenarioOnly, "scenario", "scenarioer")} uten testtilfelle, {N(handWritten, "håndskrevet testtilfelle", "håndskrevne testtilfeller")}.",
+            $"{N(active.Count, "testtilfelle", "testtilfeller")} slik {file.Owner} skrev dem: teststeg, forventede resultater, forutsetninger, prioritet, estimater, testdatabeskrivelser og kommentarer.",
+            $"Status og statushistorikk ({active.Count(c => c.Review == TestCaseReviewState.Accepted)} godkjent) slik {file.Owner} registrerte dem.",
+            $"{N(stories, "brukerhistorie", "brukerhistorier")} som scenarioene hører til, og {N(storyLinks, "kravkobling", "kravkoblinger")}.",
         };
-        if (active.Any(c => c.TranslatedLanguages.Any()) || plan.StoryTranslations is { Count: > 0 }) imported.Add("Translations of test cases and user stories.");
-        if (plan.ScenarioEdits is { Count: > 0 } edits) imported.Add($"{edits.Count} scenario wording change{(edits.Count == 1 ? "" : "s")} made in the plan.");
+        if (active.Any(c => c.TranslatedLanguages.Any()) || plan.StoryTranslations is { Count: > 0 }) imported.Add("Oversettelser av testtilfeller og brukerhistorier.");
+        if (plan.ScenarioEdits is { Count: > 0 } edits) imported.Add($"{N(edits.Count, "endring", "endringer")} av scenarioteksten gjort i testplanen.");
         var assets = await AssetsAsync(ct);
         var missingData = active.SelectMany(c => c.TestData).Select(d => d.AssetId).Distinct(StringComparer.Ordinal).Count(id => Link(id, assets) is null);
         var notImported = new List<string>
         {
-            $"{file.Owner}'s run results: results you record are your own.",
-            "Screenshots and files attached to test cases.",
-            "Azure DevOps links and transfers.",
-            "Editing: the copy is read-only here (it is executed, archived or copied). To change it, make a copy, or ask " + file.Owner + " to change it and share again.",
+            $"Testresultatene til {file.Owner}: resultatene du registrerer, er dine egne.",
+            "Skjermbilder og filer lagt ved testtilfellene.",
+            "Koblinger og overføringer til Azure DevOps.",
+            $"Redigering: kopien kan ikke endres her (den gjennomføres, arkiveres eller kopieres). For å endre den, lag en kopi, eller be {file.Owner} endre den og dele på nytt.",
         };
-        if (missingData > 0) notImported.Add($"{missingData} test data item{(missingData == 1 ? " is" : "s are")} not in this BirkNext: the cases show the link as missing.");
+        if (missingData > 0) notImported.Add($"{N(missingData, "testdataelement", "testdataelementer")} finnes ikke i denne BirkNext: testtilfellene viser koblingen som manglende.");
         var choice = preview.Projects.FirstOrDefault(p => p.Recommended);
         if (choice is { ScenariosFound: { } found } && found < choice.ScenariosTotal)
-            notImported.Add($"{choice.ScenariosTotal - found} of the plan's scenarios are not in «{choice.Name}»: they are imported, and shown as «Finnes ikke i prosjektet ditt».");
+            notImported.Add($"{choice.ScenariosTotal - found} av testplanens scenarioer finnes ikke i «{choice.Name}»: de importeres og vises som «Finnes ikke i prosjektet ditt».");
 
         if (existing is null) return preview with { Imported = imported, NotImported = notImported };
 
@@ -272,28 +273,28 @@ public sealed partial class TestPlanSuggestionService
         var changed = after.Values.Where(c => before.ContainsKey(Key(c))).Select(c => new SharedPlanCaseChange(Key(c), c.EffectiveTitle, ChangedFields(before[Key(c)], c)))
             .Where(x => x.Fields.Count > 0).ToList();
         var planChanges = new List<string>();
-        if (existing.PlanName != plan.PlanName) planChanges.Add($"Name: «{existing.PlanName}» → «{plan.PlanName}»");
-        if ((existing.Description ?? "") != (plan.Description ?? "")) planChanges.Add("Description changed");
-        if ((existing.DeliveryLabel ?? "") != (plan.DeliveryLabel ?? "")) planChanges.Add($"Sprint label: «{existing.DeliveryLabel}» → «{plan.DeliveryLabel}»");
-        if (!existing.Suites.Select(s => (s.Id, s.Name, s.ParentId)).SequenceEqual(plan.Suites.Select(s => (s.Id, s.Name, s.ParentId)))) planChanges.Add("Test groups changed");
+        if (existing.PlanName != plan.PlanName) planChanges.Add($"Navn: «{existing.PlanName}» → «{plan.PlanName}»");
+        if ((existing.Description ?? "") != (plan.Description ?? "")) planChanges.Add("Beskrivelsen er endret");
+        if ((existing.DeliveryLabel ?? "") != (plan.DeliveryLabel ?? "")) planChanges.Add($"Sprint: «{existing.DeliveryLabel}» → «{plan.DeliveryLabel}»");
+        if (!existing.Suites.Select(s => (s.Id, s.Name, s.ParentId)).SequenceEqual(plan.Suites.Select(s => (s.Id, s.Name, s.ParentId)))) planChanges.Add("Testgruppene er endret");
         var plannedBefore = (existing.PlannedScenarios ?? []).Select(p => p.ScenarioId).ToHashSet(StringComparer.Ordinal);
         var plannedAfter = (plan.PlannedScenarios ?? []).Select(p => p.ScenarioId).ToHashSet(StringComparer.Ordinal);
-        if (!plannedBefore.SetEquals(plannedAfter)) planChanges.Add($"Scenarios without test cases: {plannedAfter.Except(plannedBefore).Count()} added, {plannedBefore.Except(plannedAfter).Count()} removed");
+        if (!plannedBefore.SetEquals(plannedAfter)) planChanges.Add($"Scenarioer uten testtilfelle: {plannedAfter.Except(plannedBefore).Count()} lagt til, {plannedBefore.Except(plannedAfter).Count()} fjernet");
         return preview with
         {
             Imported = imported, NotImported = notImported, Added = added, Removed = removed, Changed = changed,
             Unchanged = after.Count - added.Count - changed.Count, PlanChanges = planChanges,
             Overwritten =
             [
-                $"Your copy of version {existing.SharedFrom!.Revision} is replaced by version {file.Revision}: plan name, description, test groups, scenarios and every test case's content and review state.",
-                "Nothing you wrote is lost: the copy is read-only, so its content is all " + file.Owner + "'s.",
+                $"Kopien din av versjon {existing.SharedFrom!.Revision} erstattes av versjon {file.Revision}: navn, beskrivelse, testgrupper, scenarioer og innholdet og statusen i hvert testtilfelle.",
+                $"Ingenting du har skrevet, går tapt: kopien kan ikke endres, så alt innholdet er fra {file.Owner}.",
             ],
             Kept =
             [
-                "Your run results and their history. Results of test cases that are removed stay stored but are no longer shown in the plan.",
-                $"The project it belongs to here{(existing.ProjectKey is { } p && preview.Projects.FirstOrDefault(x => x.ProjectKey == p) is { } where ? $" («{where.Name}»)" : "")}, unless you choose another one.",
-                preview.ExistingArchived ? "It stays archived." : "It stays active.",
-                "The earlier version stays in the plan's version history.",
+                "Testresultatene dine og historikken deres. Resultater for testtilfeller som fjernes, lagres fortsatt, men vises ikke lenger i testplanen.",
+                $"Prosjektet den hører til her{(existing.ProjectKey is { } p && preview.Projects.FirstOrDefault(x => x.ProjectKey == p) is { } where ? $" («{where.Name}»)" : "")}, med mindre du velger et annet.",
+                preview.ExistingArchived ? "Den forblir arkivert." : "Den forblir aktiv.",
+                "Den forrige versjonen ligger i testplanens versjonshistorikk.",
             ],
         };
     }
@@ -303,19 +304,19 @@ public sealed partial class TestPlanSuggestionService
     {
         var fields = new List<string>();
         void Check(string name, object? x, object? y) { if (JsonSerializer.Serialize(x, E.Json) != JsonSerializer.Serialize(y, E.Json)) fields.Add(name); }
-        Check("title", a.EffectiveTitle, b.EffectiveTitle);
-        Check("purpose", a.EffectivePurpose, b.EffectivePurpose);
-        Check("steps", a.EffectiveSteps, b.EffectiveSteps);
-        Check("expected results", a.EffectiveStepExpected, b.EffectiveStepExpected);
-        Check("preconditions", a.EffectivePreconditions, b.EffectivePreconditions);
-        Check("priority", a.Edits.Priority, b.Edits.Priority);
-        Check("test data", (a.Edits.TestDataDescription, a.TestData.Select(d => d.AssetId)), (b.Edits.TestDataDescription, b.TestData.Select(d => d.AssetId)));
-        Check("comments", a.Edits.Comments, b.Edits.Comments);
-        Check("review state", a.Review, b.Review);
-        Check("test group", a.SuiteId, b.SuiteId);
-        Check("source scenario", (a.Generated.SourceIdentity, a.Source.Fingerprint), (b.Generated.SourceIdentity, b.Source.Fingerprint));
+        Check("tittel", a.EffectiveTitle, b.EffectiveTitle);
+        Check("formål", a.EffectivePurpose, b.EffectivePurpose);
+        Check("teststeg", a.EffectiveSteps, b.EffectiveSteps);
+        Check("forventede resultater", a.EffectiveStepExpected, b.EffectiveStepExpected);
+        Check("forutsetninger", a.EffectivePreconditions, b.EffectivePreconditions);
+        Check("prioritet", a.Edits.Priority, b.Edits.Priority);
+        Check("testdata", (a.Edits.TestDataDescription, a.TestData.Select(d => d.AssetId)), (b.Edits.TestDataDescription, b.TestData.Select(d => d.AssetId)));
+        Check("kommentarer", a.Edits.Comments, b.Edits.Comments);
+        Check("status", a.Review, b.Review);
+        Check("testgruppe", a.SuiteId, b.SuiteId);
+        Check("kildescenario", (a.Generated.SourceIdentity, a.Source.Fingerprint), (b.Generated.SourceIdentity, b.Source.Fingerprint));
         if (fields.Count == 0 && JsonSerializer.Serialize(a with { SourceState = null, SourceStateReason = null, SourceChanged = false }, E.Json)
-            != JsonSerializer.Serialize(b with { SourceState = null, SourceStateReason = null, SourceChanged = false }, E.Json)) fields.Add("other details");
+            != JsonSerializer.Serialize(b with { SourceState = null, SourceStateReason = null, SourceChanged = false }, E.Json)) fields.Add("andre detaljer");
         return fields;
     }
 

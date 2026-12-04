@@ -45,7 +45,7 @@ public sealed partial class SourceDrivenPlanningTests
         var ownFile = File.ReadAllText(shared.SharedExport.Path!);
         (await x.Plans.SharingViewAsync(sharing, default)).Files.Single().LocalState.Should().Be("own");
         var refusedOwn = await x.Plans.ImportSharedAsync(new ImportSharedPlanRequest(ownFile, null, null, Apply: true), "anna", default);
-        refusedOwn.Problem.Should().Contain("your own shared test plan");
+        refusedOwn.Problem.Should().Contain("din egen delte testplan");
 
         // B's BirkNext: an import of the same application without scenario C.
         await ImportAsync("imp2", "m2lb-b.zip", "content-2", Spec(A, B), DateTimeOffset.UtcNow);
@@ -55,9 +55,9 @@ public sealed partial class SourceDrivenPlanningTests
         (preview.Owner, preview.PlanName, preview.Cases, preview.ExistingPlanId).Should().Be(("Kari", "Sprint 12", 3, (Guid?)null));
         preview.Projects.Select(p => (p.ProjectKey, p.ScenariosFound, p.ScenariosTotal, p.SameApplication)).Should().BeEquivalentTo(
             [("import:imp2", (int?)2, 3, true), ("import:imp1", (int?)3, 3, true)], "matched by scenario identity, whatever the archive is called");
-        preview.Imported.Should().Contain(l => l.Contains("3 scenarios with test cases")).And.Contain(l => l.Contains("Review state"));
-        preview.NotImported.Should().Contain(l => l.Contains("Kari's run results")).And.Contain(l => l.Contains("Screenshots")).And.Contain(l => l.Contains("read-only"));
-        preview.NotImported.Should().Contain(l => l.Contains("1 of the plan's scenarios are not in"), "the recommended project lacks scenario C");
+        preview.Imported.Should().Contain(l => l.Contains("3 scenarioer med testtilfeller")).And.Contain(l => l.Contains("Status og statushistorikk"));
+        preview.NotImported.Should().Contain(l => l.Contains("Testresultatene til Kari")).And.Contain(l => l.Contains("Skjermbilder")).And.Contain(l => l.Contains("kan ikke endres her"));
+        preview.NotImported.Should().Contain(l => l.Contains("1 av testplanens scenarioer finnes ikke i"), "the recommended project lacks scenario C");
         (await db.TestPlanDrafts.CountAsync()).Should().Be(1, "a preview creates nothing");
 
         var applied = await x.Plans.ImportSharedAsync(new ImportSharedPlanRequest(colleague, "testplan-kari.json", "import:imp2", Apply: true), "bjorn", default);
@@ -89,10 +89,10 @@ public sealed partial class SourceDrivenPlanningTests
         });
         var update = await x.Plans.ImportSharedAsync(new ImportSharedPlanRequest(newer, null, null, Apply: false), "bjorn", default);
         (update.ExistingPlanId, update.ExistingRevision, update.Unchanged).Should().Be((copy.Id, shared.Revision, 1));
-        update.Changed.Should().ContainSingle().Which.Fields.Should().Contain("title");
+        update.Changed.Should().ContainSingle().Which.Fields.Should().Contain("tittel");
         update.Removed.Should().ContainSingle().Which.CaseId.Should().Be(gone);
-        update.Overwritten.Should().Contain(l => l.Contains($"version {shared.Revision + 4}"));
-        update.Kept.Should().Contain(l => l.Contains("Your run results"));
+        update.Overwritten.Should().Contain(l => l.Contains($"versjon {shared.Revision + 4}"));
+        update.Kept.Should().Contain(l => l.Contains("Testresultatene dine"));
         var updated = await x.Plans.ImportSharedAsync(new ImportSharedPlanRequest(newer, null, null, Apply: true), "bjorn", default);
         updated.PlanId.Should().Be(copy.Id, "the same copy is updated, never a second one");
         var after = await x.Plans.DraftAsync(copy.Id, default);
@@ -101,7 +101,7 @@ public sealed partial class SourceDrivenPlanningTests
         (await x.Plans.ExecutionAsync(copy.Id, default)).Occurrences.Single(o => o.Key == occurrence.Key).Latest!.Comment.Should().Be("OK hos Bjørn");
 
         // An older file is not taken in; a copy is the copier's own, editable plan.
-        (await x.Plans.ImportSharedAsync(new ImportSharedPlanRequest(colleague, null, null, Apply: true), "bjorn", default)).Problem.Should().Contain("already have version");
+        (await x.Plans.ImportSharedAsync(new ImportSharedPlanRequest(colleague, null, null, Apply: true), "bjorn", default)).Problem.Should().Contain("du har allerede versjon");
         var own = await x.Plans.DuplicateAsync(copy.Id, new DuplicatePlanRequest("Min kopi"), "bjorn", default);
         (own.SharedFrom, own.Published).Should().Be(((SharedPlanOrigin?)null, (PlanSharing?)null));
 

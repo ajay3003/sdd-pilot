@@ -1173,6 +1173,10 @@ a.mto-kpi:focus-visible { outline: 2px solid var(--msb-accent); outline-offset: 
 
 /* Plan cards with plan-specific execution */
 .mto-plan-cards { list-style: none; margin: 0; padding: 0; display: grid; gap: .7rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); }
+/* 2026-12-04: Testoversikt plan sections (protected, shared, generated, other). */
+.mto-plan-group + .mto-plan-group { margin-top: 1rem; padding-top: .8rem; border-top: 1px solid var(--msb-border, #d0d7de); }
+.mto-plan-group-h { margin: 0 0 .5rem; font-size: .95rem; font-weight: 600; cursor: help; }
+.mto-plan-group-more { margin: .4rem 0 0; }
 .mto-plan-card { display: grid; gap: .35rem; padding: .75rem .85rem; border: 1px solid var(--msb-border); border-radius: 10px; background: var(--msb-subtle); }
 /* 2026-12-03 (M03 card: «Altinn → MU → MM → …» pushed the name out to «M…»): the name first (up to two lines), the sprint/delivery label below it,
    wrapping — never one line where a long label takes the name's room. */

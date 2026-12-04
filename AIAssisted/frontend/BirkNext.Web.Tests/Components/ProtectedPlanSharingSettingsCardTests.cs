@@ -54,32 +54,50 @@ public sealed class ProtectedPlanSharingSettingsCardTests : BunitContext
         cut.Find("[data-testid=ppsh-default]").Should().NotBeNull("a saved folder can go back to the default");
     }
 
-    [Fact]
-    public void A_file_in_the_folder_is_previewed_and_only_added_after_confirmation()
+    private IRenderedComponent<TestPlanImportPanel> RenderImport(ProtectedPlanSharingView view, string? currentProject = null)
     {
-        var requests = new List<ImportProtectedPlanRequest>();
-        var preview = new ProtectedPlanImportResult("m03-manuell-integrasjonstest", "M03 – Manuell integrasjonstest", Guid.NewGuid(), false,
-            [new("MT-10", "Kollegas første test", null)], [new("MT-09", "Feil", "Was in this plan and was removed here; a removed case is not added again.")], 40);
-        _api.Setup(x => x.ImportProtectedPlanAsync(It.IsAny<ImportProtectedPlanRequest>(), It.IsAny<CancellationToken>()))
-            .Callback((ImportProtectedPlanRequest r, CancellationToken _) => requests.Add(r))
-            .ReturnsAsync((ImportProtectedPlanRequest r, CancellationToken _) => (preview with { Applied = r.Apply }, (string?)null));
-        var cut = Render(View(files: KariFile));
-
-        cut.Find("[data-testid=ppsh-file]").TextContent.Should().Contain("m03-manuell-integrasjonstest.kari.json").And.Contain("11 test cases");
-        cut.Find("[data-testid=ppsh-file-preview]").Click();
-
-        requests.Should().ContainSingle().Which.Should().Be(new ImportProtectedPlanRequest(null, KariFile.Name, false));
-        cut.Find("[data-testid=ppsh-added]").TextContent.Should().Contain("MT-10 Kollegas første test");
-        cut.Find("[data-testid=ppsh-skipped]").TextContent.Should().Contain("not added again");
-
-        cut.Find("[data-testid=ppsh-apply]").Click();
-        requests.Last().Should().Be(new ImportProtectedPlanRequest(null, KariFile.Name, true));
-        cut.Find("[data-testid=ppsh-notice]").TextContent.Should().Contain("1 test case was added").And.Contain("MT-10");
-        cut.FindAll("[data-testid=ppsh-preview]").Should().BeEmpty();
+        _api.Setup(x => x.ProtectedPlanSharingAsync(It.IsAny<CancellationToken>())).ReturnsAsync((view, (string?)null));
+        Services.AddSingleton(_api.Object);
+        var cut = Render<TestPlanImportPanel>(p => p.Add(x => x.CurrentProjectKey, currentProject));
+        cut.WaitForAssertion(() => cut.Find("[data-testid=tpi-folder]"));
+        return cut;
     }
 
     [Fact]
-    public void A_shared_plan_update_shows_the_projects_what_changes_and_what_is_imported_replaced_and_kept_before_it_is_applied()
+    public void System_Settings_keeps_only_the_folder_and_points_to_Testplaner_for_import()
+    {
+        var cut = Render(View(files: KariFile));
+        cut.FindAll("[data-testid=ppsh-file]").Should().BeEmpty("importing lives on Testplaner (2026-12-04)");
+        cut.Find("[data-testid=ppsh-import-link] a").GetAttribute("href").Should().Be("manual-testing/plans?create=import");
+    }
+
+    [Fact]
+    public void Testplaner_import_previews_a_protected_file_and_only_adds_after_confirmation()
+    {
+        var requests = new List<ImportProtectedPlanRequest>();
+        var preview = new ProtectedPlanImportResult("m03-manuell-integrasjonstest", "M03 – Manuell integrasjonstest", Guid.NewGuid(), false,
+            [new("MT-10", "Kollegas første test", null)], [new("MT-09", "Feil", "Var i testplanen og er fjernet her; et fjernet testtilfelle legges ikke til igjen.")], 40);
+        _api.Setup(x => x.ImportProtectedPlanAsync(It.IsAny<ImportProtectedPlanRequest>(), It.IsAny<CancellationToken>()))
+            .Callback((ImportProtectedPlanRequest r, CancellationToken _) => requests.Add(r))
+            .ReturnsAsync((ImportProtectedPlanRequest r, CancellationToken _) => (preview with { Applied = r.Apply }, (string?)null));
+        var cut = RenderImport(View(files: KariFile));
+
+        cut.Find("[data-testid=tpi-folder]").TextContent.Should().Contain(Default);
+        cut.Find("[data-testid=tpi-file]").TextContent.Should().Contain("m03-manuell-integrasjonstest.kari.json").And.Contain("11 testtilfeller").And.Contain("beskyttet testplan");
+        cut.Find("[data-testid=tpi-file-preview]").Click();
+
+        requests.Should().ContainSingle().Which.Should().Be(new ImportProtectedPlanRequest(null, KariFile.Name, false));
+        cut.Find("[data-testid=tpi-added]").TextContent.Should().Contain("MT-10 Kollegas første test");
+        cut.Find("[data-testid=tpi-skipped]").TextContent.Should().Contain("legges ikke til igjen");
+
+        cut.Find("[data-testid=tpi-apply]").Click();
+        requests.Last().Should().Be(new ImportProtectedPlanRequest(null, KariFile.Name, true));
+        cut.Find("[data-testid=tpi-notice]").TextContent.Should().Contain("1 testtilfelle lagt til").And.Contain("MT-10");
+        cut.FindAll("[data-testid=tpi-preview]").Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Testplaner_import_of_a_shared_update_shows_projects_changes_and_what_is_imported_replaced_and_kept_before_it_is_applied()
     {
         var file = new ProtectedPlanShareFile("testplan-sprint-12-aaaabbbb.json", null, "Sprint 12", 3, 9000, DateTimeOffset.UtcNow, null)
             { Kind = "shared", Owner = "Kari", Revision = 9, LocalState = "update", LocalRevision = 7 };
@@ -88,38 +106,39 @@ public sealed class ProtectedPlanSharingSettingsCardTests : BunitContext
             ShareKey = "aaaabbbbccccddddeeeeffff00001111", PlanName = "Sprint 12", Owner = "Kari", Revision = 9, PublishedAt = DateTimeOffset.UtcNow, Cases = 3, Scenarios = 3,
             Projects = [new("import:b", "M2LB (m2lb-b.zip)", "m2lb", DateTimeOffset.UtcNow, 2, 3, true, true), new("import:a", "M2LB (m2lb.zip)", "m2lb", DateTimeOffset.UtcNow, 3, 3, true, false)],
             ExistingPlanId = Guid.NewGuid(), ExistingRevision = 7, ExistingProjectKey = "import:b",
-            Changed = [new("c1", "Gyldig rapport", ["title", "steps"])], Removed = [new("c3", "Duplikat", [])], Unchanged = 1,
-            Imported = ["3 test cases as Kari wrote them"], NotImported = ["Kari's run results: results you record are your own."],
-            Overwritten = ["Your copy of version 7 is replaced by version 9"], Kept = ["Your run results and their history."],
+            Changed = [new("c1", "Gyldig rapport", ["tittel", "teststeg"])], Removed = [new("c3", "Duplikat", [])], Unchanged = 1,
+            Imported = ["3 testtilfeller slik Kari skrev dem"], NotImported = ["Testresultatene til Kari: resultatene du registrerer, er dine egne."],
+            Overwritten = ["Kopien din av versjon 7 erstattes av versjon 9"], Kept = ["Testresultatene dine og historikken deres."],
         };
         var requests = new List<ImportSharedPlanRequest>();
         _api.Setup(x => x.ImportSharedPlanAsync(It.IsAny<ImportSharedPlanRequest>(), It.IsAny<CancellationToken>()))
             .Callback((ImportSharedPlanRequest r, CancellationToken _) => requests.Add(r))
             .ReturnsAsync((ImportSharedPlanRequest r, CancellationToken _) => (preview with { Applied = r.Apply }, (string?)null));
-        var cut = Render(View(files: file));
+        var cut = RenderImport(View(files: file), currentProject: "import:a");
 
-        cut.Find("[data-testid=ppsh-file-state]").TextContent.Should().Be("Newer version 9 — you have 7");
-        cut.Find("[data-testid=ppsh-file-shared]").TextContent.Should().Be("Update …");
-        cut.Find("[data-testid=ppsh-file-shared]").Click();
+        cut.Find("[data-testid=tpi-file-state]").TextContent.Should().Be("Ny versjon 9 — du har 7");
+        cut.Find("[data-testid=tpi-file-shared]").TextContent.Should().Be("Oppdater …");
+        cut.Find("[data-testid=tpi-file-shared]").Click();
 
         requests.Should().ContainSingle().Which.Should().Be(new ImportSharedPlanRequest(null, file.Name, null, false));
-        cut.Find("[data-testid=ppsh-shared-summary]").TextContent.Should().Contain("Shared by Kari").And.Contain("You have version 7");
-        var projects = cut.FindAll("[data-testid=ppsh-project]");
+        cut.Find("[data-testid=tpi-shared-summary]").TextContent.Should().Contain("Delt av Kari").And.Contain("Du har versjon 7");
+        var projects = cut.FindAll("[data-testid=tpi-project]");
         projects.Should().HaveCount(2);
-        projects[0].TextContent.Should().Contain("2 of 3 scenarios found").And.Contain("(recommended)");
-        projects[0].QuerySelector("input")!.HasAttribute("checked").Should().BeTrue("the copy stays in its project unless another is chosen");
-        cut.Find("[data-testid=ppsh-case-changed]").TextContent.Should().Contain("Gyldig rapport (title, steps)");
-        cut.Find("[data-testid=ppsh-case-removed]").TextContent.Should().Contain("Duplikat");
-        cut.Find("[data-testid=ppsh-imported]").TextContent.Should().Contain("as Kari wrote them");
-        cut.Find("[data-testid=ppsh-not-imported]").TextContent.Should().Contain("Kari's run results");
-        cut.Find("[data-testid=ppsh-overwritten]").TextContent.Should().Contain("replaced by version 9");
-        cut.Find("[data-testid=ppsh-kept]").TextContent.Should().Contain("Your run results");
+        projects[0].TextContent.Should().Contain("2 av 3 scenarioer funnet").And.Contain("(anbefalt)");
+        projects[1].TextContent.Should().Contain("(valgt prosjekt)");
+        projects[0].QuerySelector("input")!.HasAttribute("checked").Should().BeTrue("an update keeps the copy in its own project unless another is chosen");
+        cut.Find("[data-testid=tpi-case-changed]").TextContent.Should().Contain("Gyldig rapport (tittel, teststeg)");
+        cut.Find("[data-testid=tpi-case-removed]").TextContent.Should().Contain("Duplikat");
+        cut.Find("[data-testid=tpi-imported]").TextContent.Should().Contain("slik Kari skrev dem");
+        cut.Find("[data-testid=tpi-not-imported]").TextContent.Should().Contain("Testresultatene til Kari");
+        cut.Find("[data-testid=tpi-overwritten]").TextContent.Should().Contain("erstattes av versjon 9");
+        cut.Find("[data-testid=tpi-kept]").TextContent.Should().Contain("Testresultatene dine");
 
         projects[1].QuerySelector("input")!.Change(true);
-        cut.Find("[data-testid=ppsh-shared-apply]").TextContent.Should().Be("Update to version 9");
-        cut.Find("[data-testid=ppsh-shared-apply]").Click();
+        cut.Find("[data-testid=tpi-shared-apply]").TextContent.Should().Be("Oppdater til versjon 9");
+        cut.Find("[data-testid=tpi-shared-apply]").Click();
         requests.Last().Should().Be(new ImportSharedPlanRequest(null, file.Name, "import:a", true));
-        cut.Find("[data-testid=ppsh-notice]").TextContent.Should().Contain("updated as a read-only copy in «M2LB (m2lb.zip)»");
+        cut.Find("[data-testid=tpi-notice]").TextContent.Should().Contain("er oppdatert som en kopi som ikke kan endres, i «M2LB (m2lb.zip)»");
     }
 
     [Fact]

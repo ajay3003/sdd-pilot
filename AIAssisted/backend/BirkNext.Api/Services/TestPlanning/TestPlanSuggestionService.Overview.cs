@@ -192,6 +192,7 @@ public sealed partial class TestPlanSuggestionService
             {
                 SprintLabel = plan.DeliveryLabel, Permanent = plan.PermanentKey is not null,
                 SharedBy = plan.SharedFrom?.Owner, SharedRevision = plan.SharedFrom?.Revision, Published = plan.Published is not null,
+                Generated = plan.PermanentKey is null && !string.IsNullOrEmpty(plan.DiscoveryId),
                 NewerSharedRevision = plan.SharedFrom is { } from && NewerSharedRevision(from) is { } newer && newer > from.Revision ? newer : null,
                 SharedMissing = plan.SharedFrom is null || specifications.Count == 0 ? null : MissingHere(plan, specifications),
                 Execution = ExecutionCounts(plan, latestByPlan),

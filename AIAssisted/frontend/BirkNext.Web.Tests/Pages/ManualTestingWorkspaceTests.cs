@@ -249,6 +249,30 @@ public sealed partial class ManualTestingWorkspaceTests : BunitContext
     }
 
     [Fact]
+    public void Testoversikt_groups_the_plans_into_protected_shared_generated_and_other_sections()
+    {
+        // 2026-12-04: one section per kind; each plan in the first that applies (a shared generated plan is «Delte»), empty sections left out.
+        Setup([Summary()], Discovery(3));
+        SetupOverview();
+        OverviewPlan Plan(string name) => new(Guid.NewGuid(), name, 1, 0, 1, 0, ["SkoleService"], DateTimeOffset.UtcNow);
+        var plans = new[]
+        {
+            Plan("Annen plan"), Plan("Generert plan") with { Generated = true }, Plan("Delt generert") with { Generated = true, Published = true },
+            Plan("Kopi fra Kari") with { SharedBy = "Kari" }, Plan("M03") with { Permanent = true },
+        };
+        _plans.Setup(x => x.OverviewAsync("library", It.IsAny<CancellationToken>())).ReturnsAsync((Overview() with { Plans = [.. plans] }, (string?)null));
+        var cut = Open<ManualTesting>("manual-testing");
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=mto-plan-group]").Should().NotBeEmpty());
+
+        var groups = cut.FindAll("[data-testid=mto-plan-group]");
+        groups.Select(g => g.GetAttribute("data-kind")).Should().Equal("protected", "shared", "generated", "other");
+        string Names(string kind) => string.Join("|", cut.FindAll($"[data-testid=mto-plan-group][data-kind={kind}] .mto-plan-name").Select(a => a.TextContent).Order());
+        (Names("protected"), Names("shared"), Names("generated"), Names("other")).Should().Be(("M03", "Delt generert|Kopi fra Kari", "Generert plan", "Annen plan"));
+        cut.Find("[data-testid=mto-plan-group][data-kind=generated] [data-testid=mto-plan-group-h]").GetAttribute("title").Should().Contain("Foreslå testplan");
+        OverviewPlanGroups.Of([Plan("Bare annen")]).Select(g => g.Kind).Should().Equal(["other"], "empty sections are left out");
+    }
+
+    [Fact]
     public void Testoversikt_is_the_landing_page_with_project_figures_no_next_step_and_no_execution_results()
     {
         Setup([Summary()], Discovery(3));
