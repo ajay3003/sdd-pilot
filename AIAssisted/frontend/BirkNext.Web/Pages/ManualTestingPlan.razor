@@ -1254,8 +1254,11 @@
                                     }
                                     @if (current.Review != TestCaseReviewState.Accepted)
                                     {
-                                        <button type="button" class="btn @(Dirty ? "btn-secondary" : "btn-primary")" disabled="@(Dirty || _busy || problems.Count > 0)" title="@(Dirty ? "Lagre først." : string.Join(" ", problems))"
-                                                @onclick="ApproveAsync" data-testid="mtp-approve">Godkjenn</button>
+                                        @* Audit 2026-12-04: with step warnings, «Godkjenn …» asks for confirmation (the ellipsis and the title say so). *@
+                                        var stepWarnings = ApprovalWarnings().Count;
+                                        <button type="button" class="btn @(Dirty ? "btn-secondary" : "btn-primary")" disabled="@(Dirty || _busy || problems.Count > 0)"
+                                                title="@(Dirty ? "Lagre først." : problems.Count > 0 ? string.Join(" ", problems) : stepWarnings > 0 ? $"{stepWarnings} advarsel{(stepWarnings == 1 ? "" : "er")} om teststegene: du blir bedt om å bekrefte godkjenningen." : null)"
+                                                aria-haspopup="@(stepWarnings > 0 ? "dialog" : null)" @onclick="ApproveAsync" data-testid="mtp-approve" data-warnings="@stepWarnings">@(stepWarnings > 0 ? "Godkjenn …" : "Godkjenn")</button>
                                     }
                                     <button type="button" class="msb-link" disabled="@(Dirty || _busy)" title="@(Dirty ? "Lagre først." : null)" @onclick="() => _excludeAsk = true" data-testid="mtp-exclude">Utelat</button>
                                     </span>
@@ -1265,20 +1268,27 @@
                                     {
                                         <span class="mtp-action-why msb-small" title="@string.Join(" ", problems)" data-testid="mtp-action-why">Kan ikke godkjennes ennå: @string.Join(" ", problems.Take(2))@(problems.Count > 2 ? $" (+{problems.Count - 2})" : "")</span>
                                     }
+                                    else if (current.Review != TestCaseReviewState.Accepted && !_approveAsk && ApprovalWarnings() is { Count: > 0 } pending)
+                                    {
+                                        @* Audit 2026-12-04: the step warnings are said on the bar BEFORE «Godkjenn» is pressed (they are not blockers). *@
+                                        <span class="mtp-action-why msb-small" data-testid="mtp-approve-hint">@pending.Count advarsel@(pending.Count == 1 ? "" : "er") om teststegene — «Godkjenn …» ber deg bekrefte.</span>
+                                    }
+                                    @if (_approveAsk && ApprovalWarnings() is { Count: > 0 } approvalWarnings)
+                                    {
+                                        @* BUG-004 (2026-11-27): the policy is unchanged — approval needs every step's action and expected result (the export rule), not
+                                           concrete steps and not scenario readiness. A step warning is an explicit, recorded decision instead of a silent one.
+                                           Audit 2026-12-04: the confirmation is IN the sticky action bar (before, it was rendered after the bar, below the visible area
+                                           of a long case, so «Godkjenn» seemed to do nothing), and «Godkjenn likevel» gets the focus. *@
+                                        <div class="mtp-confirm mtp-confirm-in-bar" role="alertdialog" aria-labelledby="mtp-approve-ask-text" data-testid="mtp-approve-confirm">
+                                            <p id="mtp-approve-ask-text"><strong>Godkjenne med @approvalWarnings.Count advarsel@(approvalWarnings.Count == 1 ? "" : "er") om teststegene?</strong></p>
+                                            <ul class="msb-small">@foreach (var w in approvalWarnings) { <li data-testid="mtp-approve-warning">@w</li> }</ul>
+                                            <p class="mt-muted msb-small">Godkjent betyr at testtilfellet kan eksporteres. Det gjør ikke scenarioet klart for testing: klargjøringen (Klargjør AC) vurderes for seg.
+                                                Valget og advarslene lagres i testtilfellets historikk.</p>
+                                            <button type="button" class="btn btn-primary btn-sm" disabled="@_busy" @onclick="ApproveAnywayAsync" data-testid="mtp-approve-anyway">Godkjenn likevel</button>
+                                            <button type="button" class="btn btn-secondary btn-sm" @onclick="() => _approveAsk = false" data-testid="mtp-approve-cancel">Avbryt</button>
+                                        </div>
+                                    }
                                 </div>
-                                @if (_approveAsk && ApprovalWarnings() is { Count: > 0 } approvalWarnings)
-                                {
-                                    @* BUG-004 (2026-11-27): the policy is unchanged — approval needs every step's action and expected result (the export rule), not
-                                       concrete steps and not scenario readiness. A step warning is now an explicit, recorded decision instead of a silent one. *@
-                                    <div class="mtp-confirm" role="alertdialog" aria-labelledby="mtp-approve-ask-text" data-testid="mtp-approve-confirm">
-                                        <p id="mtp-approve-ask-text"><strong>Godkjenne med @approvalWarnings.Count advarsel@(approvalWarnings.Count == 1 ? "" : "er") om teststegene?</strong></p>
-                                        <ul class="msb-small">@foreach (var w in approvalWarnings) { <li data-testid="mtp-approve-warning">@w</li> }</ul>
-                                        <p class="mt-muted msb-small">Godkjent betyr at testtilfellet kan eksporteres. Det gjør ikke scenarioet klart for testing: klargjøringen (Klargjør AC) vurderes for seg.
-                                            Valget og advarslene lagres i testtilfellets historikk.</p>
-                                        <button type="button" class="btn btn-primary btn-sm" disabled="@_busy" @onclick="ApproveAnywayAsync" data-testid="mtp-approve-anyway">Godkjenn likevel</button>
-                                        <button type="button" class="btn btn-secondary btn-sm" @onclick="() => _approveAsk = false" data-testid="mtp-approve-cancel">Avbryt</button>
-                                    </div>
-                                }
                                 @if (_excludeAsk)
                                 {
                                     <div class="mtp-confirm" role="group" aria-label="Utelat testtilfellet" data-testid="mtp-exclude-confirm">
@@ -1685,6 +1695,7 @@
         if (!_technicalChosen && !_showTechnical && P.MostlyTechnical(draft)) _showTechnical = true;
         await LoadScenarioKindsAsync();
         await LoadPlanRunsAsync();
+        await LoadAutomationAsync();
         if (_intent is not null) { ApplyIntent(draft); StartAutoTranslation(); return; }
         var first = P.Rows(draft, _showTechnical, null, _caseSelection?.In(draft.Id)).Rows.SelectMany(r => r.Cases).FirstOrDefault()
             ?? (_caseSelection is null ? draft.Cases.FirstOrDefault() : null);
@@ -1813,6 +1824,8 @@
         // Opening a case of ANOTHER scenario ends the intent (the tester chose something else explicitly).
         if (_intent is { } intended && caseId is not null && _plan?.Cases.FirstOrDefault(c => P.IdOf(c) == caseId) is { } other
             && other.Source.ScenarioId != intended && other.ParentScenario != intended) _intent = null;
+        // An open approval confirmation belongs to the case it was asked for: another case starts without it.
+        if (caseId != _selectedId) _approveAsk = false;
         _selectedId = caseId;
         // Opening a case shows it (2026-11-26, found in the browser journey): a scenario's «Klargjør» view left open stayed in front, so a case just
         // created («Skriv teststegene og lagre») was not shown. ApplyIntent sets the preparation view AFTER Open(null), so that path is unchanged.
@@ -1928,6 +1941,11 @@
                                 @if (row.Ac is { } ac) { <span class="mtp-ac" title="@($"Akseptansescenario {ac}{(row.StoryId is { } acStory ? $" i {acStory}" : "")}")" data-testid="mtp-row-ac">@ac</span> }
                                 else if (row.AcAmbiguous) { <span class="mtp-ac is-unclear" title="Testtilfellene her viser til flere akseptansescenarioer, så ingen er valgt. Åpne et testtilfelle for å se hvilket det gjelder." data-testid="mtp-row-ac" data-state="ambiguous">Flere AC</span> }
                                 <span class="mtp-scenario-title" title="@(localTitle ?? row.Title)" data-testid="mtp-scenario-title">@(localTitle ?? row.Title)</span>
+                                @if (BirkNext.Web.Services.PlanAutomationPresentation.Of(_automation, BirkNext.CriticalE2E.AutomationTargetKind.Scenario, row.Key) is { } scenarioAuto)
+                                {
+                                    <a class="msb-status msb-tone-@BirkNext.Web.Services.PlanAutomationPresentation.Tone(scenarioAuto)" href="ui-test-automation" data-testid="mtp-scenario-automation" data-state="@scenarioAuto.State"
+                                       title="@BirkNext.Web.Services.PlanAutomationPresentation.Title(_automation, BirkNext.CriticalE2E.AutomationTargetKind.Scenario, row.Key)">@BirkNext.Web.Services.PlanAutomationPresentation.Label(scenarioAuto)</a>
+                                }
                                 @if (localTitle is not null || (_plan is { } ep && row.Key.Length > 0 && ScenarioPlanning.ScenarioEditOf(ep, row.Key) is not null))
                                 {
                                     <span class="msb-status msb-tone-info" title="Scenarioteksten er endret i denne testplanen (kilden og andre planer er uendret)." data-testid="mtp-row-edited">Endret i planen</span>
@@ -1963,6 +1981,11 @@
                                             else { <span class="mtp-case-title">@(Dirty && id == _selectedId ? "● " : "")@c.EffectiveTitle</span> }
                                             @if (c.Edits.TestKind is { } savedKind) { <span class="mtw-kind-tag is-@savedKind.ToString().ToLowerInvariant()" data-testid="mtp-case-kind" data-kind="@savedKind">@P.CaseKindLabel(savedKind)</span> }
                                             <span class="msb-status msb-tone-@P.ReviewTone(c.Review)" data-testid="mtp-case-state">@P.ReviewLabel(c.Review)</span>
+                                            @if (BirkNext.Web.Services.PlanAutomationPresentation.Of(_automation, BirkNext.CriticalE2E.AutomationTargetKind.TestCase, id) is { } caseAuto)
+                                            {
+                                                <span class="msb-status msb-tone-@BirkNext.Web.Services.PlanAutomationPresentation.Tone(caseAuto)" data-testid="mtp-case-automation" data-state="@caseAuto.State"
+                                                      title="@BirkNext.Web.Services.PlanAutomationPresentation.Title(_automation, BirkNext.CriticalE2E.AutomationTargetKind.TestCase, id)">@BirkNext.Web.Services.PlanAutomationPresentation.Label(caseAuto)</span>
+                                            }
                                             @if (c.HasUnresolvedConflict) { <span class="msb-status msb-tone-bad" data-testid="mtp-case-conflict">Kildekonflikt</span> }
                                             else if (source is not null) { <span class="msb-status msb-tone-warn" data-testid="mtp-case-source">@source</span> }
                                         </button>
@@ -2134,6 +2157,7 @@
         try
         {
             if (_focusPreviewButton) { _focusPreviewButton = false; await JS.InvokeVoidAsync("eval", "document.querySelector('[data-testid=mtp-preview-open]')?.focus()"); }
+            if (_focusApproveAnyway) { _focusApproveAnyway = false; await JS.InvokeVoidAsync("eval", "document.querySelector('[data-testid=mtp-approve-anyway]')?.focus()"); }
             if (_revealUnsaved)
             {
                 _revealUnsaved = false;
@@ -2344,7 +2368,7 @@
     }
 
     // -- BUG-004 (2026-11-27): approval with step warnings is a conscious, recorded decision --
-    private bool _approveAsk;
+    private bool _approveAsk, _focusApproveAnyway;
 
     /// <summary>The open case's step warnings («Teststeget bør konkretiseres»), by step number.</summary>
     private List<string> ApprovalWarnings() => _form is null ? [] :
@@ -2352,7 +2376,7 @@
 
     private Task ApproveAsync()
     {
-        if (ApprovalWarnings().Count > 0) { _approveAsk = true; return Task.CompletedTask; }
+        if (ApprovalWarnings().Count > 0) { _approveAsk = true; _focusApproveAnyway = true; return Task.CompletedTask; }
         return ReviewAsync(TestCaseReviewState.Accepted);
     }
 
@@ -2747,6 +2771,17 @@
     /// <summary>Results fetched from Azure DevOps for the plan (phase 2), shown apart from BirkNext runs.</summary>
     private List<AdoCaseResult> _adoResults = [];
     private IManualTestRunsApiService? RunsApi => ServiceProvider.GetService(typeof(IManualTestRunsApiService)) as IManualTestRunsApiService;
+
+    /// <summary>2026-12-04: which scenarios and test cases UI Test Automation automates for this plan (read there; empty when unavailable — nothing is blocked).</summary>
+    private List<BirkNext.CriticalE2E.PlanAutomationStatus> _automation = [];
+
+    private async Task LoadAutomationAsync()
+    {
+        _automation = [];
+        if (_plan is null || ServiceProvider.GetService(typeof(IUiTestAutomationApiService)) is not IUiTestAutomationApiService automation) return;
+        try { _automation = await automation.PlanStatusAsync(_plan.Id); }
+        catch (Exception e) when (e is not OperationCanceledException) { _automation = []; }
+    }
 
     private async Task LoadPlanRunsAsync()
     {

@@ -740,6 +740,29 @@ public sealed partial class ManualTestingPlanTests : BunitContext
     }
 
     [Fact]
+    public void Audit_2026_12_04_step_warnings_are_said_on_the_bar_and_the_confirmation_opens_in_the_sticky_bar()
+    {
+        // Tester (2026-12-04): «Godkjenn» was enabled with step warnings, but pressing it showed nothing — the «Godkjenn likevel» confirmation was
+        // rendered after the sticky action bar, below the visible area of a long case. Now: the bar says the warnings before the click, the button
+        // reads «Godkjenn …», and the confirmation opens IN the sticky bar.
+        var plan = Standard();
+        plan = plan with { Cases = [.. plan.Cases.Select((c, i) => i == 0 ? c with { Generated = c.Generated with { Steps = ["Åpne rapporten"], StepExpected = ["ok"] } } : c)] };
+        Setup(plan);
+        var cut = Open();
+
+        var approve = cut.Find("[data-testid=mtp-approve]");
+        approve.TextContent.Trim().Should().Be("Godkjenn …");
+        approve.GetAttribute("title").Should().Contain("advarsel").And.Contain("bekrefte");
+        cut.Find("[data-testid=mtp-approve-hint]").TextContent.Should().Contain("om teststegene").And.Contain("ber deg bekrefte");
+
+        approve.Click();
+        cut.Find("[data-testid=mtp-actions] [data-testid=mtp-approve-confirm]").Should().NotBeNull("the confirmation is inside the sticky action bar");
+        cut.FindAll("[data-testid=mtp-approve-hint]").Should().BeEmpty("the confirmation replaces the hint");
+        cut.Find("[data-testid=mtp-approve-cancel]").Click();
+        cut.FindAll("[data-testid=mtp-approve-confirm]").Should().BeEmpty();
+    }
+
+    [Fact]
     public void BUG002_previewing_and_opening_the_readiness_of_a_planned_scenario_never_writes()
     {
         // Manual E2E 2026-11-27 (BUG-002, causation not proven): «Forhåndsvis» and «Klargjør AC» are read-only; only «Forbered testtilfelle» creates.
