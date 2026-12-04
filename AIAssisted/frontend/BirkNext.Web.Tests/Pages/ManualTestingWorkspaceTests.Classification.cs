@@ -26,16 +26,13 @@ public sealed partial class ManualTestingWorkspaceTests
     private static AngleSharp.Dom.IElement? RulesTile(IRenderedComponent<ManualTesting> cut) =>
         cut.FindAll("[data-testid=mto-kpi][data-widget='metric.classificationRules']").SingleOrDefault();
 
+    /// <summary>2026-12-04 («Too many tiles»): rules that need nothing are not a tile; their figures are in System Settings → Manual Testing.</summary>
     [Fact]
-    public void Testoversikt_rules_tile_says_how_many_scenarios_the_rules_count_as_technical_and_opens_the_rules()
+    public void Testoversikt_has_no_rules_tile_while_the_rules_need_no_attention()
     {
         var cut = OpenWithClassification(new ScenarioClassificationStatus { Available = true, Enabled = true, Seed = "m2lb", Rules = 29, TechnicalByRules = 412 });
-        var tile = RulesTile(cut)!;
-        tile.GetAttribute("data-state").Should().Be("on");
-        tile.QuerySelector("[data-testid=mto-rules-technical]")!.TextContent.Should().Be("412");
-        tile.TextContent.Should().Contain("29 regler").And.Contain("standardregler for M2LB").And.Contain("ikke med i tallene").And.Contain("Se reglene");
-        tile.GetAttribute("href").Should().Be("admin/system-settings?section=manual-testing&tab=classification");
-        tile.QuerySelectorAll("[data-testid=mto-rules-new-module], [data-testid=mto-rules-deleted-module], [data-testid=mto-rules-no-match]").Should().BeEmpty();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=mto-kpis]"));
+        RulesTile(cut).Should().BeNull("nothing to act on");
     }
 
     [Fact]
@@ -54,16 +51,15 @@ public sealed partial class ManualTestingWorkspaceTests
         tile.QuerySelector("[data-testid=mto-rules-deleted-module]")!.TextContent.Should().Contain("Modul finnes ikke lenger: Proxy");
         tile.QuerySelector("[data-testid=mto-rules-no-match]")!.TextContent.Should().Be("1 regel treffer ingen spesifikasjon");
         tile.TextContent.Should().Contain("Gå gjennom reglene");
+        tile.GetAttribute("href").Should().Be("admin/system-settings?section=manual-testing&tab=classification");
     }
 
     [Fact]
-    public void Testoversikt_rules_tile_says_when_the_rules_are_off()
+    public void Testoversikt_has_no_rules_tile_while_the_rules_are_off()
     {
         var cut = OpenWithClassification(new ScenarioClassificationStatus { Available = true, Enabled = false, Rules = 29 });
-        var tile = RulesTile(cut)!;
-        tile.GetAttribute("data-state").Should().Be("off");
-        tile.QuerySelector("[data-testid=mto-rules-off]")!.TextContent.Should().Be("Av");
-        tile.TextContent.Should().Contain("som før reglene");
+        cut.WaitForAssertion(() => cut.Find("[data-testid=mto-kpis]"));
+        RulesTile(cut).Should().BeNull("rules that are off change no figure on this page");
     }
 
     [Fact]
@@ -74,7 +70,7 @@ public sealed partial class ManualTestingWorkspaceTests
     public void Testoversikt_rules_tile_follows_its_Testoversikt_setting()
     {
         var off = new ManualTestingDashboardSettings { Visible = new() { ["metric.classificationRules"] = false } };
-        RulesTile(OpenWithClassification(new ScenarioClassificationStatus { Available = true, Enabled = true }, off)).Should().BeNull("switched off in System Settings → Testoversikt");
+        RulesTile(OpenWithClassification(new ScenarioClassificationStatus { Available = true, Enabled = true, DeletedModules = ["Proxy"] }, off)).Should().BeNull("switched off in System Settings → Testoversikt");
         ManualTestingDashboard.Widgets.Single(w => w.Id == "metric.classificationRules").DefaultOn.Should().BeTrue();
     }
 }

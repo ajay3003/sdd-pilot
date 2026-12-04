@@ -117,7 +117,8 @@
                     : null;
                 // 2026-12-01: while the scope has no test cases, «Godkjente» and «Klar til testing» are shown inside the «Testtilfeller» card (as its
                 // figures, same values) instead of as two more zero tiles. Customising the row still shows every card where it stands.
-                var foldCases = fig.Cases == 0 && _draft is null && KpiShown("metric.testCases");
+                // 2026-12-04 («Too many tiles»): always — the two figures are part of «Testtilfeller», so the main row has three cards, not five.
+                var foldCases = _draft is null && KpiShown("metric.testCases");
                 var kpis = ManualTestingDashboard.KpiSequence(View).Where(KpiShown).Where(id => !(foldCases && id is "metric.approved" or "metric.ready")).ToList();
                 @* 2026-12-03: which population the figures are for — the selection, while a card marked «hele prosjektet» (Testplaner, the E2E plan
                    action) is the whole project. Different scopes are legitimate; they are said, never silently mixed. *@
@@ -1207,7 +1208,7 @@
                 </div>
                 break;
             case "metric.testCases":
-                @if (foldCases)
+                @if (foldCases && fig.Cases == 0)
                 {
                     @* 2026-12-01: no test cases in the scope yet — one card says so, with «Godkjente» and «Klar til testing» as its figures (same values,
                        their own widget ids), instead of three zero tiles side by side. *@
@@ -1227,7 +1228,7 @@
                     @* 2026-12-02: «Testtilfeller» says what the prepared cases are ready for, from the stored cases of the active plans only. *@
                     var executed = slice.Cases.Count(c => c.Execution is ScenarioExecutionStatus.Passed or ScenarioExecutionStatus.Failed or ScenarioExecutionStatus.Blocked);
                     <a class="mto-kpi is-core" href="@M.PlanRoute" data-testid="mto-kpi" data-widget="metric.testCases"><span class="mto-kpi-k"><span class="mto-kpi-icon is-cases" aria-hidden="true"></span>Testtilfeller</span><span class="mto-kpi-v">@fig.Cases.ToString("N0", Nb)</span>
-                        <span class="mto-kpi-e" data-testid="mto-cases-parts"><span data-testid="mto-cases-ready" data-value="@fig.Ready">@fig.Ready.ToString("N0", Nb) klare til kjøring</span><span aria-hidden="true"> · </span><span data-testid="mto-cases-clarify" data-value="@fig.NeedsClarification">@fig.NeedsClarification.ToString("N0", Nb) venter på svar</span><span aria-hidden="true"> · </span><span data-testid="mto-cases-executed" data-value="@executed">@executed.ToString("N0", Nb) kjørt</span></span>
+                        <span class="mto-kpi-e" data-testid="mto-cases-parts">@if (foldCases && On("metric.approved")) { <span data-testid="mto-cases-approved" data-value="@fig.Approved">@fig.Approved.ToString("N0", Nb) godkjent</span><span aria-hidden="true"> · </span> }@if (!foldCases || On("metric.ready")) { <span data-testid="mto-cases-ready" data-value="@fig.Ready">@fig.Ready.ToString("N0", Nb) klare til kjøring</span><span aria-hidden="true"> · </span> }<span data-testid="mto-cases-clarify" data-value="@fig.NeedsClarification">@fig.NeedsClarification.ToString("N0", Nb) venter på svar</span><span aria-hidden="true"> · </span><span data-testid="mto-cases-executed" data-value="@executed">@executed.ToString("N0", Nb) kjørt</span></span>
                         @if (explain) { <span class="mto-kpi-e" data-explain="true">Forberedte testtilfeller i aktive testplaner. «Kjørt» er siste registrerte resultat.</span> }</a>
                 }
                 break;
@@ -1759,6 +1760,8 @@
     private RenderFragment ClassificationTile() => __builder =>
     {
         if (_classificationStatus is not { Available: true } st || !On("metric.classificationRules")) return;
+        // 2026-12-04 («Too many tiles»): the tile shows only when the rules need attention; their figures are in System Settings → Manual Testing.
+        if (!st.NeedsAttention && _draft is null) return;
         var uncovered = st.NewModules.Where(m => !m.Covered).ToList();
         var covered = st.NewModules.Where(m => m.Covered).ToList();
         var state = !st.Enabled ? "off" : st.NeedsAttention ? "warn" : "on";

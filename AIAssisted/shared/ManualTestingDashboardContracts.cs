@@ -32,7 +32,7 @@ public static class ManualTestingDashboard
         new("metric.functionalScenarios", Metrics, "Funksjonelle scenarioer", "Akseptansescenarioer som beskriver oppførsel eller resultat.", false),
         new("metric.nonFunctionalScenarios", Metrics, "Ikke-funksjonelle scenarioer", "Akseptansescenarioer som beskriver en kvalitetsegenskap (blandede telles ikke her).", false),
         // 2026-12-04: shared test plans (one tester shares, others import a read-only copy). Shown only when the project has a shared plan.
-        new("metric.sharedPlans", Metrics, "Delte testplaner", "Testplaner du deler med andre, og delte kopier du har importert (kan ikke endres her). Vises når prosjektet har delte testplaner.", true),
+        new("metric.sharedPlans", Metrics, "Delte testplaner", "Testplaner du deler med andre, og delte kopier du har importert (kan ikke endres her). Vises når prosjektet har delte testplaner.", false),
         new("metric.sharedUpdates", Metrics, "Ny versjon av delte testplaner", "Delte kopier der eieren har lagret en nyere versjon i delingsmappen.", true),
         new("metric.sharedMissing", Metrics, "Delte scenarioer som mangler her", "Scenarioer i delte kopier som ikke finnes i kildeversjonen til prosjektet ditt.", true),
         // 2026-12-04: the project's classification rules (System Settings → Manual Testing → Scenario classification): what they count as technical,

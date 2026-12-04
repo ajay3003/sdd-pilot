@@ -238,6 +238,10 @@ public sealed partial class ManualTestingWorkspaceTests : BunitContext
         var copy = new OverviewPlan(Guid.NewGuid(), "Sprint 12", 3, 1, 2, 1, ["SkoleService"], DateTimeOffset.UtcNow) { SharedBy = "Kari", SharedRevision = 7, NewerSharedRevision = 9, SharedMissing = 2 };
         var mine = new OverviewPlan(Guid.NewGuid(), "Min plan", 2, 0, 2, 0, ["SkoleService"], DateTimeOffset.UtcNow) { Published = true };
         _plans.Setup(x => x.OverviewAsync("library", It.IsAny<CancellationToken>())).ReturnsAsync((Overview() with { Plans = [.. Overview().Plans, copy, mine] }, (string?)null));
+        var hidden = Open<ManualTesting>("manual-testing");
+        hidden.WaitForAssertion(() => hidden.Find("[data-testid=mto-kpi][data-widget='metric.sharedUpdates']"));
+        hidden.FindAll("[data-testid=mto-kpi][data-widget='metric.sharedPlans']").Should().BeEmpty("2026-12-04: off by default — the Testplaner section lists the shared plans");
+        _plans.Setup(x => x.DashboardSettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync((new ManualTestingDashboardSettings { Visible = new() { ["metric.sharedPlans"] = true } }, (string?)null));
         var cut = Open<ManualTesting>("manual-testing");
         cut.WaitForAssertion(() => cut.Find("[data-testid=mto-kpi][data-widget='metric.sharedPlans']"));
         string Kpi(string id) => cut.Find($"[data-testid=mto-kpi][data-widget='{id}'] .mto-kpi-v").TextContent;
@@ -267,7 +271,8 @@ public sealed partial class ManualTestingWorkspaceTests : BunitContext
         };
         _plans.Setup(x => x.OverviewAsync("library", It.IsAny<CancellationToken>())).ReturnsAsync((overview, (string?)null));
         // 2026-12-04: the «Klassifiseringsregler» tile shows when the host has classification rules.
-        _plans.Setup(x => x.ClassificationStatusAsync("library", It.IsAny<CancellationToken>())).ReturnsAsync((new ScenarioClassificationStatus { Available = true, Enabled = true }, (string?)null));
+        // It shows only when the rules need attention (2026-12-04), so the status here has a deleted module.
+        _plans.Setup(x => x.ClassificationStatusAsync("library", It.IsAny<CancellationToken>())).ReturnsAsync((new ScenarioClassificationStatus { Available = true, Enabled = true, DeletedModules = ["Proxy"] }, (string?)null));
         ManualTestingDashboardSettings With(Func<string, bool> on) => new() { Visible = ManualTestingDashboard.Widgets.ToDictionary(w => w.Id, w => on(w.Id), StringComparer.Ordinal) };
         HashSet<string> Rendered(ManualTestingDashboardSettings s, out IRenderedComponent<ManualTesting> cut)
         {
@@ -275,7 +280,9 @@ public sealed partial class ManualTestingWorkspaceTests : BunitContext
             var page = Open<ManualTesting>("manual-testing");
             page.WaitForAssertion(() => page.Find("[data-testid=mto-kpis]"));
             cut = page;
-            return [.. page.FindAll("[data-widget]").Where(e => e.GetAttribute("data-testid") is "mto-kpi" or "mto-widget").Select(e => e.GetAttribute("data-widget")!)];
+            // 2026-12-04: «Godkjente» and «Klar til testing» are figures inside «Testtilfeller» (their own markers there).
+            var figures = new[] { ("mto-cases-approved", "metric.approved"), ("mto-cases-ready", "metric.ready") }.Where(f => page.FindAll($"[data-testid={f.Item1}]").Count > 0).Select(f => f.Item2);
+            return [.. page.FindAll("[data-widget]").Where(e => e.GetAttribute("data-testid") is "mto-kpi" or "mto-widget").Select(e => e.GetAttribute("data-widget")!), .. figures];
         }
 
         // Every part on, empty charts shown too.
@@ -337,8 +344,10 @@ public sealed partial class ManualTestingWorkspaceTests : BunitContext
         string Kpi(string id) => cut.Find($"[data-testid=mto-kpi][data-widget='{id}'] .mto-kpi-v").TextContent;
         Kpi("metric.scenarios").Should().Be("4");
         Kpi("metric.testCases").Should().Be("7", "the hand-written case without a source is counted, not dropped");
-        Kpi("metric.approved").Should().Be("2");
-        Kpi("metric.ready").Should().Be("1", "approved is not ready");
+        // 2026-12-04 («Too many tiles»): «Godkjente» and «Klar til testing» are figures of the «Testtilfeller» card, not cards of their own.
+        cut.Find("[data-testid=mto-cases-approved]").GetAttribute("data-value").Should().Be("2");
+        cut.Find("[data-testid=mto-cases-ready]").GetAttribute("data-value").Should().Be("1", "approved is not ready");
+        cut.FindAll("[data-testid=mto-kpi][data-widget='metric.approved'], [data-testid=mto-kpi][data-widget='metric.ready']").Should().BeEmpty();
         cut.FindAll("[data-testid=mto-kpi][data-widget='metric.testPlans']").Should().BeEmpty("off by default");
         cut.Markup.Should().NotContain("Gjennomført").And.NotContain("Bestått").And.NotContain("Feilet");
         cut.FindAll("[data-testid=mto-row]").Select(r => r.GetAttribute("data-key")).Should().Equal("Frontend", "SkoleService", "Uten modultilknytning");
@@ -366,6 +375,7 @@ public sealed partial class ManualTestingWorkspaceTests : BunitContext
         cut.WaitForAssertion(() => cut.Find("[data-testid=mto-kpis]"));
         cut.FindAll("[data-testid=mto-widget][data-widget='chart.priority']").Should().BeEmpty();
         cut.FindAll("[data-testid=mto-kpi][data-widget='metric.approved']").Should().BeEmpty();
+        cut.FindAll("[data-testid=mto-cases-approved]").Should().BeEmpty("a switched-off figure is not shown inside «Testtilfeller» either");
         cut.Find("[data-testid=mto-history-unavailable]").TextContent.Should().StartWith("Historiske tall er ikke tilgjengelige");
         cut.Find("[data-testid=mto-widget][data-widget='chart.preparation']").Should().NotBeNull();
     }
@@ -731,7 +741,7 @@ public sealed partial class ManualTestingWorkspaceTests : BunitContext
 
         cut.Find("[data-testid=mt]").ClassList.Should().Contain("mto-page", "Testoversikt uses the full content width");
         cut.FindAll("[data-testid=mto-kpis] [data-testid=mto-kpi]").Select(k => k.GetAttribute("data-widget")).Should().Equal(
-            "metric.scenarios", "metric.testCases", "metric.approved", "metric.e2e", "metric.ready"); // 2026-12-01: the «Ende-til-ende» core card
+            "metric.scenarios", "metric.testCases", "metric.e2e"); // 2026-12-01: the «Ende-til-ende» core card; 2026-12-04: approved/ready fold into «Testtilfeller»
         // UX-107–111 (2026-11-27): «Testplaner og mer innsikt» right after the key figures and BEFORE the follow-up; detailed analysis last.
         cut.FindAll("[data-testid=mto-band]").Select(b => b.GetAttribute("data-band")).Should().Equal("insight", "action", "readiness", "modules");
         // 2026-12-04: one heading for plans and readiness, the scope as a chip (was a band heading, a card heading and «(hele prosjektet)»).
@@ -752,8 +762,7 @@ public sealed partial class ManualTestingWorkspaceTests : BunitContext
         var cut = Open<ManualTesting>("manual-testing");
         cut.WaitForAssertion(() => cut.Find("[data-testid=mto-kpis]"));
 
-        cut.Find("[data-testid=mto-kpi][data-widget='metric.approved'] [data-testid=mto-meter]").GetAttribute("aria-label").Should().Be("2 av 7 godkjent (29 %)");
-        cut.Find("[data-testid=mto-kpi][data-widget='metric.ready'] [data-testid=mto-meter]").GetAttribute("aria-label").Should().Be("1 av 7 klare til kjøring (14 %)");
+        cut.Find("[data-testid=mto-cases-parts]").TextContent.Should().Contain("2 godkjent").And.Contain("1 klare til kjøring");
         cut.Find("[data-testid=mto-kpi][data-widget='metric.scenarios'] [data-testid=mto-meter]").GetAttribute("aria-label").Should().StartWith("2 av 4 scenarioer har testtilfelle");
         cut.Markup.Should().NotContain("denne uken", "no invented trend");
     }
@@ -1060,8 +1069,8 @@ public sealed partial class ManualTestingWorkspaceTests : BunitContext
         cut.WaitForAssertion(() => cut.Find("[data-testid=mto-tile]"));
         cut.FindAll("[data-testid=mto-tile-menu]").Should().BeEmpty("customisation is a mode, not a menu on every tile (v5)");
         cut.FindAll("[data-testid=mto-slot-tools]").Should().BeEmpty();
-        Row(cut).Should().Equal("metric.scenarios", "metric.testCases", "metric.approved", "tile.e2e", "metric.ready");
-        cut.Find("[data-testid=mto-kpis]").GetAttribute("data-count").Should().Be("5", "five cards share one row (CSS uses the count)");
+        Row(cut).Should().Equal("metric.scenarios", "metric.testCases", "tile.e2e");
+        cut.Find("[data-testid=mto-kpis]").GetAttribute("data-count").Should().Be("3", "three cards share one row (CSS uses the count); approved/ready are in «Testtilfeller»");
         var tile = cut.Find("[data-testid=mto-tile]");
         (tile.GetAttribute("data-tile"), tile.GetAttribute("data-dimension"), tile.GetAttribute("data-metric")).Should().Be(("tile.e2e", "TestLevel", "EndToEnd"));
         cut.Find("[data-testid=mto-tile-title]").TextContent.Should().Be("Ende-til-ende-tester");
@@ -1104,7 +1113,7 @@ public sealed partial class ManualTestingWorkspaceTests : BunitContext
 
         cut.Find("[data-testid=mto-custom-cancel]").Click();
         requests.Should().BeEmpty("«Avbryt» writes nothing");
-        Row(cut).Should().Equal("metric.scenarios", "metric.testCases", "metric.approved", "tile.e2e", "metric.ready");
+        Row(cut).Should().Equal(["metric.scenarios", "metric.testCases", "tile.e2e"], "back in the normal view: «Godkjente» and «Klar til testing» are figures of «Testtilfeller» (2026-12-04)");
         cut.FindAll("[data-testid=mto-custom]").Should().BeEmpty();
 
         cut.Find("[data-testid=mto-customize]").Click();
@@ -1138,7 +1147,7 @@ public sealed partial class ManualTestingWorkspaceTests : BunitContext
         var requests = SetupTiles(stored);
         var cut = Open<ManualTesting>("manual-testing");
         cut.WaitForAssertion(() => cut.Find("[data-testid=mto-kpis]"));
-        Row(cut).Should().Equal(new[] { "metric.ready", "metric.scenarios", "metric.testCases", "tile.e2e" }, "an unknown or repeated saved id is ignored, never a crash; hidden cards stay hidden");
+        Row(cut).Should().Equal(new[] { "metric.scenarios", "metric.testCases", "tile.e2e" }, "an unknown or repeated saved id is ignored, never a crash; hidden cards stay hidden (approved/ready are inside «Testtilfeller»)");
 
         cut.Find("[data-testid=mto-customize]").Click();
         cut.Find("[data-testid=mto-custom-reset]").Click();
