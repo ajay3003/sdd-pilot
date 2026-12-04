@@ -1,6 +1,7 @@
 @using BirkNext.TestPlanning
 @using BirkNext.Web.Services
 @inject IServiceProvider Services
+@implements IDisposable
 
 @* System Settings → Manual Testing → Scenario classification (2026-12-04). Per project: which suggestions are for manual testing and which are
    technical. A hero card (the switch and the before/after figures), what needs attention (new or deleted modules, rules matching nothing), the
@@ -9,13 +10,15 @@
 <section class="gsx is-wide scc" aria-labelledby="scc-title" data-testid="scc">
     <header class="scc-hero" data-state="@(_draft?.Enabled == false ? "off" : "on")">
         <div class="scc-hero-text">
-            <h2 id="scc-title" class="scc-title">Scenario classification</h2>
+            <h2 id="scc-title" class="scc-title">Manual vs technical rules</h2>
             <p class="scc-sub">Decides which suggestions are for <strong>manual testing</strong> and which are <strong>technical</strong> — in Finn og forstå,
-                Testoversikt, Planlegg og klargjør, generated test plans and Technical Testing. A tester's own choice on a scenario always wins.</p>
+                Testoversikt, Planlegg og klargjør, generated test plans and Technical Testing. A tester's own choice on a scenario always wins.
+                <a href="@UserGuideContent.Href("manual-technical-rules")" data-testid="scc-guide">How the rules work (User Guide)</a></p>
+            <div class="scc-project-choice" data-testid="scc-project-choice"><BirkNext.Web.Components.ProjectSelector OfferImport="false" /></div>
             @if (_project is { } project)
             {
                 <p class="scc-chips">
-                    <span class="scc-chip" data-testid="scc-project">Project: <strong>@project.Name</strong></span>
+                    <span class="scc-chip" data-testid="scc-project" title="The rules are set per project. Choose another project above.">Project: <strong>@project.Name</strong></span>
                     @if (_draft?.Seed is { } seed) { <span class="scc-chip is-seed" data-testid="scc-seed" title="@_draft.SeedDescription">Default rules for @seed.ToUpperInvariant()</span> }
                     @if (_preview is { HasDocuments: false }) { <span class="scc-chip is-source" data-testid="scc-source-project">Source-based project (no specifications)</span> }
                     @if (Dirty) { <span class="scc-chip is-dirty" data-testid="scc-dirty">Unsaved changes</span> }
@@ -37,7 +40,7 @@
 
     @if (_project is null)
     {
-        <p class="gsx-muted" data-testid="scc-no-project">@(_loading ? "Reading the project…" : "Open a project first: the rules are set per project.")</p>
+        <p class="gsx-muted" data-testid="scc-no-project">@(_loading ? "Reading the project…" : "Choose a project above: the rules are set per project.")</p>
     }
     else if (_draft is not { } draft)
     {
@@ -94,18 +97,45 @@
     // Words and the title tester
     private string _technicalWord = "", _observableWord = "", _ignoredWord = "", _tryText = "";
 
+    private ICurrentWorkspaceProjection? _projection;
+
     protected override async Task OnInitializedAsync()
+    {
+        _projection = Services.GetService(typeof(ICurrentWorkspaceProjection)) as ICurrentWorkspaceProjection;
+        if (_projection is not null) _projection.Changed += OnWorkspaceChanged;
+        await ReadProjectAsync();
+        await LoadAsync();
+    }
+
+    private async Task ReadProjectAsync()
     {
         try
         {
-            if (Services.GetService(typeof(ICurrentWorkspaceProjection)) is ICurrentWorkspaceProjection projection)
+            if (_projection is not null)
             {
-                var w = await projection.GetAsync();
-                if (!string.IsNullOrWhiteSpace(w.ProjectSlug)) _project = (w.ProjectSlug!, w.ProjectName ?? w.ProjectSlug!);
+                var w = await _projection.GetAsync();
+                _project = string.IsNullOrWhiteSpace(w.ProjectSlug) ? null : (w.ProjectSlug!, w.ProjectName ?? w.ProjectSlug!);
             }
         }
         catch (InvalidOperationException) { _project = null; }
+    }
+
+    /// <summary>2026-12-04: another project chosen in the selector above (the rules are per project) — read that project's rules. Unsaved changes of
+    /// the previous project are dropped: they belonged to it.</summary>
+    private void OnWorkspaceChanged() => _ = InvokeAsync(async () =>
+    {
+        var before = _project?.Key;
+        await ReadProjectAsync();
+        if (string.Equals(before, _project?.Key, StringComparison.Ordinal)) return;
+        _saved = null; _draft = null; _preview = null; _notice = null; _confirmReset = false;
+        StateHasChanged();
         await LoadAsync();
+        StateHasChanged();
+    });
+
+    public void Dispose()
+    {
+        if (_projection is not null) _projection.Changed -= OnWorkspaceChanged;
     }
 
     private async Task LoadAsync()

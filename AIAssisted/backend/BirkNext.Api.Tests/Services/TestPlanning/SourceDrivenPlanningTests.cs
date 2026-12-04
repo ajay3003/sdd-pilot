@@ -70,7 +70,8 @@ public sealed partial class SourceDrivenPlanningTests : IAsyncLifetime, IDisposa
         SourceBaselineService Baselines, IqrSourceStore Store);
 
     /// <summary>The services as the API wires them; <paramref name="catalog"/> empty = no static guide is registered.</summary>
-    private Stack Services(AppDbContext db, IEnumerable<SystemGuideCatalogEntry>? catalog = null, ITestScenarioCandidateProvider? extra = null, ProtectedPlanSharing? sharing = null)
+    private Stack Services(AppDbContext db, IEnumerable<SystemGuideCatalogEntry>? catalog = null, ITestScenarioCandidateProvider? extra = null, ProtectedPlanSharing? sharing = null,
+        ScenarioClassificationStore? classification = null)
     {
         var store = new IqrSourceStore(db);
         var baselines = new SourceBaselineService(db, store);
@@ -86,7 +87,7 @@ public sealed partial class SourceDrivenPlanningTests : IAsyncLifetime, IDisposa
         var sources = new NoSources();
         var testData = new TestDataCatalogService(new TestDataSchemaValidationService(testDataCatalog, new NoSchemas()), testDataCatalog, registry, new TestDataCandidateService(sources, registry), sources, TimeProvider.System);
         var plans = new TestPlanSuggestionService(db, guides, baselines, testData, Array.Empty<IIntegrationJourneyPack>(), new CriticalE2EStore(Path.Combine(_dir, "e2e"), NullLogger<CriticalE2EStore>.Instance),
-            discoveries: _discoveries, discoveryStore: discoveryStore, specificationCatalogs: specs, basisResolver: resolver, sharing: sharing);
+            discoveries: _discoveries, discoveryStore: discoveryStore, specificationCatalogs: specs, basisResolver: resolver, sharing: sharing, classification: classification);
         return new Stack(discovery, plans, guides, new SystemGuideGenerationService(guides, providers, store, specs), baselines, store);
     }
 

@@ -103,9 +103,12 @@ public sealed class ProjectSelectorTests : BunitContext
     public void Without_a_current_project_it_asks_to_choose_one()
     {
         Application("app-a", "Library", "import-a");
-        var cut = Render<ProjectSelector>();
+        var cut = Render<ProjectSelector>(p => p.Add(x => x.Norwegian, true));
         cut.Find("option[selected]").TextContent.Should().Be("Velg prosjekt …", "first use: nothing is chosen (V8)");
         cut.Find("label").TextContent.Should().Be("Prosjekt");
+        var english = Render<ProjectSelector>();
+        english.Find("option[selected]").TextContent.Should().Be("Choose a project…", "English pages (System Settings) get English texts");
+        english.Find("label").TextContent.Should().Be("Project");
     }
 
     [Fact]

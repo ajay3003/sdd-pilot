@@ -30,7 +30,8 @@ public sealed class TestPlanTemplatesSettingsCardTests : BunitContext
         var cut = Render(Custom);
         var standard = cut.Find($"[data-testid=mtpt-template][data-template='{TestPlanTemplateRules.StandardId}']");
         standard.QuerySelector("[data-testid=mtpt-kind]")!.TextContent.Should().Be("Built-in (read-only)");
-        standard.QuerySelectorAll("[data-testid=mtpt-suite]").Select(s => s.TextContent).Should().Contain("Ende til ende · Ende til ende");
+        standard.QuerySelectorAll("[data-testid=mtpt-suite]").Select(s => s.TextContent).Should().Contain("Ende til ende", "a suite named after its test level does not repeat the level (2026-12-04)")
+            .And.Contain("Uklassifisert · test level: Uavklart");
         standard.QuerySelector("[data-testid=mtpt-edit]").Should().BeNull();
         standard.QuerySelector("[data-testid=mtpt-archive]").Should().BeNull();
         standard.QuerySelector("[data-testid=mtpt-duplicate]").Should().NotBeNull();

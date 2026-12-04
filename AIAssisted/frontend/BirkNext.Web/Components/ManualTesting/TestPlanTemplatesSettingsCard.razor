@@ -9,8 +9,10 @@
 <section class="gsx mtpt" aria-labelledby="mtpt-title" data-testid="mtpt">
     <header class="gsx-header">
         <div>
-            <h2 id="mtpt-title" class="gsx-title">Manual Testing — Test plan templates</h2>
-            <p class="gsx-subtitle">Templates offered in «Ny testplan → Fra mal». A template holds only the suite structure; a plan made from it starts with 0 test cases, and changing or archiving a template never changes existing plans.</p>
+            <h2 id="mtpt-title" class="gsx-title">Empty test plan templates</h2>
+            <p class="gsx-subtitle">Used when a tester starts an <strong>empty</strong> test plan (Testplaner → «Ny testplan» → «Fra mal»): the test plan gets these suites
+                (groups) and <strong>no test cases</strong> — the tester adds them. Built-in templates cannot be changed; «Duplicate» makes a copy you can edit.
+                Changing or archiving a template never changes existing test plans. Names are in Norwegian, as testers see them.</p>
         </div>
         <div class="gsx-header-actions">
             <label class="mtds-switch msb-small"><input type="checkbox" checked="@_showArchived" @onchange="ToggleArchivedAsync" data-testid="mtpt-show-archived" /> <span>Show archived</span></label>
@@ -41,7 +43,7 @@
                     <ul class="mt-structure-tree" data-testid="mtpt-preview">
                         @foreach (var (suite, depth) in PlanStructure.Flatten(TestPlanTemplateRules.Instantiate(template)))
                         {
-                            <li style="padding-left:@(depth * 1.1)rem" data-testid="mtpt-suite">@suite.Name@(suite.TestLevel is { } lv ? $" · {TestLevelClassifier.Label(lv)}" : "")</li>
+                            <li style="padding-left:@(depth * 1.1)rem" data-testid="mtpt-suite">@suite.Name@(LevelNote(suite.Name, suite.TestLevel))</li>
                         }
                     </ul>
                     <div class="mtpt-actions">
@@ -79,6 +81,10 @@
     }
 
     protected override Task OnInitializedAsync() => LoadAsync();
+
+    /// <summary>A suite's test level after its name, unless the name already says it (2026-12-04: «Ende til ende · Ende til ende» read as a duplicate).</summary>
+    internal static string LevelNote(string name, ScenarioTestLevel? level) =>
+        level is not { } lv || string.Equals(TestLevelClassifier.Label(lv), name?.Trim(), StringComparison.OrdinalIgnoreCase) ? "" : $" · test level: {TestLevelClassifier.Label(lv)}";
 
     private async Task LoadAsync()
     {

@@ -203,12 +203,40 @@ public sealed partial class TestPlanSuggestionService
                 revisions.Add(new OverviewRevision(plan.Id, plan.PlanName, r.Revision, r.Reason, r.SavedBy, r.SavedAt));
         }
 
+        var methodDecisions = await MethodDecisionsAsync(key, ct);
+        if (await ClassificationSettingsAsync(key, ct) is { Enabled: true } ruleSettings)
+            methodDecisions.AddRange(RowRuleDecisions(specifications, methodDecisions, ruleSettings));
         return new ManualTestingOverview
         {
-            MethodDecisions = await MethodDecisionsAsync(key, ct),
+            MethodDecisions = methodDecisions,
             ProjectKey = key, ComputedAt = Now, ScenariosAvailable = specifications.Count > 0, Specifications = specifications, Cases = cases, Plans = plans,
             RecentRevisions = [.. revisions.OrderByDescending(r => r.SavedAt).Take(10)],
         };
+    }
+
+    /// <summary>
+    /// 2026-12-04: the classification rules applied to Testoversikt's own rows, so its manual figures do not depend on what the project's last
+    /// discovery covered (a partial discovery gave M2LB 234 rule decisions instead of 1011). A row no decision covers yet gets a «Teknisk» rule
+    /// decision when the document's (or story's) rule is technical; a requirement without a scenario follows the document's rule. Rows outside the
+    /// rules' modules, and rows a person (or the discovery's rules) already decided, are left alone.
+    /// </summary>
+    internal static List<OverviewMethodDecision> RowRuleDecisions(IReadOnlyList<OverviewSpecification> specifications, IReadOnlyCollection<OverviewMethodDecision> existing, ScenarioClassificationSettings settings)
+    {
+        static string Key(string? path, string identity) => $"{(path ?? "").Replace('\\', '/').Trim('/').ToLowerInvariant()}|{identity}";
+        var decided = existing.Where(d => d.SourceIdentity is { Length: > 0 }).Select(d => Key(d.SpecificationPath, d.SourceIdentity!)).ToHashSet(StringComparer.Ordinal);
+        var result = new List<OverviewMethodDecision>();
+        foreach (var spec in specifications)
+        {
+            if (settings.Modules.Count > 0 && !settings.Modules.Contains(ScenarioClassification.ModuleOfPath(spec.Path), StringComparer.OrdinalIgnoreCase)) continue;
+            foreach (var sc in spec.Scenarios)
+            {
+                if (decided.Contains(Key(spec.Path, sc.Identity))) continue;
+                var rule = ScenarioClassification.RuleFor(spec.Path, sc.RequirementOnly ? null : sc.StoryId, settings);
+                if (rule?.Kind != ScenarioTestKind.Technical) continue;
+                result.Add(new OverviewMethodDecision(spec.Path, sc.Identity, sc.Identity, ScenarioTestKind.Technical, ScenarioClassification.RuleActor, DateTimeOffset.MinValue));
+            }
+        }
+        return result;
     }
 
     /// <summary>
