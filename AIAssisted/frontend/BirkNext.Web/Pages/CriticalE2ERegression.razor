@@ -115,13 +115,14 @@
             </div>
         </section>
 
+        @* ── Record a journey (2026-12-04): the tester clicks, the companion records, the recording becomes read-only draft flows. Shown first
+               after readiness, so it is found without scrolling past the test plans. ── *@
+        <ObservedJourneyPanel ProfileId="@_profileId" EnvironmentId="@_environmentId" CompanionConnected="@_overview?.Attended.CompanionConnected"
+                              OnFlowsChanged="LoadFlowsAsync" />
+
         @* ── Test plan → automation (2026-12-04): what to automate comes from Manual Testing's test plans. ── *@
         <UiTestAutomationPlans EnvironmentId="@_environmentId" ProfileId="@_profileId" Flows="_definitions" RefreshKey="_overview"
                                OnEditFlow="Edit" OnFlowsChanged="LoadFlowsAsync" />
-
-        @* ── Record a journey (2026-12-04): the tester clicks, the companion records, the recording becomes read-only draft flows. ── *@
-        <ObservedJourneyPanel ProfileId="@_profileId" EnvironmentId="@_environmentId" CompanionConnected="@_overview?.Attended.CompanionConnected"
-                              OnFlowsChanged="LoadFlowsAsync" />
 
         @* ── The flows are the page. Smoke / diagnostic flows are hidden unless the reader asks for them. With no flow
                to show, the empty state owns the one Add action and the smoke switch; otherwise the header does. ── *@
