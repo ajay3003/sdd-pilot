@@ -1853,3 +1853,69 @@ td .mtp-preview-og { display: block; margin-top: .15rem; }
     color: var(--msb-accent); background: color-mix(in srgb, var(--msb-accent) 12%, transparent); border: 1px solid color-mix(in srgb, var(--msb-accent) 35%, transparent); white-space: nowrap; }
 .mpp-lock { flex: none; }
 .mto-plan-card.is-protected, .msb-plan.is-protected { border-left: 4px solid var(--msb-accent); background: color-mix(in srgb, var(--msb-accent) 5%, var(--msb-subtle, transparent)); }
+
+/* ── Testoversikt polish (2026-12-04) ──────────────────────────────────────────────────────────────────────────────────────────
+   One heading per band, the scope as a chip, plan kinds as small labels with a count pill; «Klargjøring av scenarioer» on its own row;
+   the E2E card's details collapsed («Se detaljer»); counts that open Finn og forstå look like figures, not blue links; a calmer table. */
+.mto-scope-chip { display: inline-flex; align-items: center; padding: .1rem .55rem; border-radius: 999px; font-size: .72rem; font-weight: 600;
+    letter-spacing: .02em; color: var(--msb-accent); background: color-mix(in srgb, var(--msb-accent) 10%, transparent); border: 1px solid color-mix(in srgb, var(--msb-accent) 25%, transparent); }
+.mto-count-pill { display: inline-flex; min-width: 1.4rem; justify-content: center; padding: 0 .4rem; border-radius: 999px; font-size: .72rem; font-weight: 700;
+    letter-spacing: 0; text-transform: none; color: var(--clr-text-muted, #57606a); background: color-mix(in srgb, var(--msb-border) 55%, transparent); }
+
+/* Testplaner and Klargjøring: one per row (Klargjøring no longer squeezed beside the plans). */
+.mto-grid.mto-grid-insight { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 1100px) { .mto-grid.mto-grid-insight { grid-template-columns: minmax(0, 1fr); } }
+.mto-plans-card { gap: 0; }
+.mto-plan-group-h { display: flex; align-items: center; gap: .45rem; margin: 0 0 .55rem; font-size: .72rem; font-weight: 700; text-transform: uppercase;
+    letter-spacing: .06em; color: var(--clr-text-muted, #57606a); }
+.mto-plan-group + .mto-plan-group { margin-top: .9rem; padding-top: .9rem; border-top: 1px dashed var(--msb-border); }
+.mto-plan-cards { grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); gap: .6rem; }
+.mto-plan-card { gap: .3rem; padding: .7rem .8rem; background: var(--msb-surface); border-color: color-mix(in srgb, var(--msb-border) 80%, transparent);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, .05); transition: border-color .15s, box-shadow .15s; }
+.mto-plan-card:hover { border-color: color-mix(in srgb, var(--msb-accent) 45%, var(--msb-border)); box-shadow: 0 3px 10px rgba(15, 23, 42, .08); }
+.mto-plan-card.is-protected { border-left: 3px solid color-mix(in srgb, var(--msb-accent) 70%, transparent); }
+.mto-plan-card .mto-plan-name { font-size: .92rem; font-weight: 650; color: var(--clr-text-heading, inherit); text-decoration: none; }
+.mto-plan-card .mto-plan-name:hover, .mto-plan-card .mto-plan-name:focus-visible { color: var(--msb-accent); text-decoration: underline; }
+.mto-plan-card .mto-plan-facts, .mto-plan-card [data-testid=mto-plan-structure] { font-size: .76rem; line-height: 1.4; }
+.mto-plan-card .mto-plan-exec-h { font-size: .7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--clr-text-muted, #57606a); margin-top: .15rem; }
+.mto-plan-card .mto-plan-open { justify-self: start; margin-top: .2rem; }
+.mto-plans-card .mto-card-links a { font-weight: 600; text-decoration: none; }
+
+/* Key figures: a long card no longer stretches the row; small cards keep one height. */
+.mto-kpis.mto-kpis-core { align-items: stretch; }
+.mto-kpi { border-radius: 12px; box-shadow: 0 1px 2px rgba(15, 23, 42, .04); }
+.mto-kpis-secondary .mto-kpi { align-content: start; }
+.mto-kpi-names { display: grid; gap: .1rem; margin-top: .15rem; font-size: .78rem; color: var(--clr-text-muted, #57606a); min-width: 0; }
+.mto-kpi-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mto-kpi-name strong { font-weight: 600; color: var(--clr-text, inherit); }
+
+/* E2E: «Se detaljer» with an arrow, collapsed by default. */
+.mto-e2e-details { margin-top: .25rem; }
+.mto-e2e-details > summary { list-style: none; display: inline-flex; align-items: center; gap: .3rem; cursor: pointer; font-size: .8rem; font-weight: 600; color: var(--e2e-a, var(--msb-accent)); }
+.mto-e2e-details > summary::-webkit-details-marker { display: none; }
+.mto-e2e-details > summary::before { content: "▸"; display: inline-block; transition: transform .15s; }
+.mto-e2e-details[open] > summary::before { transform: rotate(90deg); }
+.mto-e2e-details[open] > summary { margin-bottom: .35rem; }
+.mto-e2e-details > summary:focus-visible { outline: 2px solid var(--msb-accent); outline-offset: 2px; border-radius: 4px; }
+.mto-e2e-details[open] { display: grid; gap: .3rem; }
+@media (prefers-reduced-motion: reduce) { .mto-e2e-details > summary::before { transition: none; } }
+
+/* Counts that open Finn og forstå: figures in the text colour, underlined only on hover/focus (were blue underlined links). */
+.mto-basis-open, .mto-row-count-open { color: var(--clr-text, inherit); text-decoration: none; font-variant-numeric: tabular-nums; border-bottom: 1px dotted color-mix(in srgb, var(--msb-accent) 55%, transparent); border-radius: 0; }
+.mto-basis-open:hover, .mto-basis-open:focus-visible, .mto-row-count-open:hover, .mto-row-count-open:focus-visible { color: var(--msb-accent); border-bottom-style: solid; text-decoration: none; }
+.mto-row-count-open { font-weight: 600; padding: 0; }
+
+/* Spesifikasjoner: a calmer table — light header band, row hover, tinted group rows, muted zero/«Ikke relevant». */
+.mto-table-card .mto-card-h { margin-bottom: .1rem; }
+.mto-table-summary { font-size: .8rem; }
+.mto-table-details > summary { color: var(--clr-text-muted, #57606a); font-weight: 600; font-size: .78rem; }
+.mto-table-scroll { border: 1px solid color-mix(in srgb, var(--msb-border) 80%, transparent); border-radius: 10px; overflow: auto; }
+.mto-table thead th { background: var(--msb-subtle); font-size: .7rem; font-weight: 700; letter-spacing: .05em; border-bottom: 1px solid var(--msb-border); }
+.mto-table tbody td { border-bottom: 1px solid color-mix(in srgb, var(--msb-border) 55%, transparent); }
+.mto-table tbody tr:last-child td { border-bottom: 0; }
+.mto-table tbody tr[data-testid=mto-row]:hover td { background: color-mix(in srgb, var(--msb-accent) 4%, transparent); }
+.mto-table .mto-group-row th { background: color-mix(in srgb, var(--msb-border) 30%, transparent); font-size: .72rem; font-weight: 700; text-transform: uppercase;
+    letter-spacing: .05em; color: var(--clr-text-muted, #57606a); text-align: left; }
+.mto-table .mto-group-row .mto-group-why { display: block; text-transform: none; letter-spacing: 0; font-weight: 400; font-size: .76rem; }
+.mto-table .mto-row-title, .mto-table .mto-row-open { font-weight: 600; }
+.mto-table td[data-applicable=false] { color: var(--clr-text-muted, #57606a); font-size: .8rem; }

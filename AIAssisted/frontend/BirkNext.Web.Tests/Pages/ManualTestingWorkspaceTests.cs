@@ -243,6 +243,8 @@ public sealed partial class ManualTestingWorkspaceTests : BunitContext
         string Kpi(string id) => cut.Find($"[data-testid=mto-kpi][data-widget='{id}'] .mto-kpi-v").TextContent;
         Kpi("metric.sharedPlans").Should().Be("2");
         cut.Find("[data-testid=mto-kpi][data-widget='metric.sharedPlans']").TextContent.Should().Contain("1 delt med deg · 1 delt av deg");
+        // 2026-12-04: the tile names the plans it counts («1 delt av deg» did not say which).
+        cut.FindAll("[data-testid=mto-shared-names] .mto-kpi-name").Select(n => n.TextContent).Should().Equal("Delt av deg: Min plan", "Delt med deg: Sprint 12");
         Kpi("metric.sharedUpdates").Should().Be("1");
         Kpi("metric.sharedMissing").Should().Be("2");
         cut.Find($"[data-testid=mto-plan-card][data-plan='{copy.Id}'] [data-testid=mto-plan-shared]").TextContent.Should().Contain("Delt av Kari");
@@ -313,6 +315,7 @@ public sealed partial class ManualTestingWorkspaceTests : BunitContext
         string Names(string kind) => string.Join("|", cut.FindAll($"[data-testid=mto-plan-group][data-kind={kind}] .mto-plan-name").Select(a => a.TextContent).Order());
         (Names("protected"), Names("shared"), Names("generated"), Names("other")).Should().Be(("M03", "Delt generert|Kopi fra Kari", "Generert plan", "Annen plan"));
         cut.Find("[data-testid=mto-plan-group][data-kind=generated] [data-testid=mto-plan-group-h]").GetAttribute("title").Should().Contain("Foreslå testplan");
+        cut.Find("[data-testid=mto-plan-group][data-kind=shared] [data-testid=mto-plan-group-h] .mto-count-pill").TextContent.Should().Be("2", "the count as a pill, not «(2)» in the heading text");
         OverviewPlanGroups.Of([Plan("Bare annen")]).Select(g => g.Kind).Should().Equal(["other"], "empty sections are left out");
     }
 
@@ -338,7 +341,9 @@ public sealed partial class ManualTestingWorkspaceTests : BunitContext
         cut.Markup.Should().NotContain("Gjennomført").And.NotContain("Bestått").And.NotContain("Feilet");
         cut.FindAll("[data-testid=mto-row]").Select(r => r.GetAttribute("data-key")).Should().Equal("Frontend", "SkoleService", "Uten modultilknytning");
         var skole = cut.Find("[data-testid=mto-row][data-key=SkoleService]");
-        skole.QuerySelectorAll("td").Should().HaveCount(5, "secondary case metrics are disclosed in the first cell, not repeated in cramped columns");
+        skole.QuerySelectorAll("td").Should().HaveCount(7, "2026-12-04: «Testtilfeller» and «Godkjent» are columns, not a «Flere måltall» toggle per row");
+        skole.QuerySelector("[data-testid=mto-row-details]").Should().BeNull();
+        cut.FindAll(".mto-sort-secondary").Should().BeEmpty("no separate «Sorter etter testtilfeller» panel");
         skole.QuerySelector("[data-testid=mto-row-scenarios]")!.TextContent.Should().Be("3");
         skole.QuerySelector("[data-testid=mto-row-requirements]")!.TextContent.Should().Be("0");
         skole.QuerySelector("[data-testid=mto-row-share]")!.TextContent.Should().Be("1 av 3", "an explicit fraction (2026-12-03)");
@@ -727,7 +732,10 @@ public sealed partial class ManualTestingWorkspaceTests : BunitContext
             "metric.scenarios", "metric.testCases", "metric.approved", "metric.e2e", "metric.ready"); // 2026-12-01: the «Ende-til-ende» core card
         // UX-107–111 (2026-11-27): «Testplaner og mer innsikt» right after the key figures and BEFORE the follow-up; detailed analysis last.
         cut.FindAll("[data-testid=mto-band]").Select(b => b.GetAttribute("data-band")).Should().Equal("insight", "action", "readiness", "modules");
-        cut.Find("[data-testid=mto-band][data-band=insight] h2").TextContent.Should().Be("Testplaner og mer innsikt");
+        // 2026-12-04: one heading for plans and readiness, the scope as a chip (was a band heading, a card heading and «(hele prosjektet)»).
+        cut.Find("[data-testid=mto-band][data-band=insight] h2").TextContent.Should().StartWith("Testplaner og klargjøring");
+        cut.Find("[data-testid=mto-band][data-band=insight] h2 .mto-scope-chip").TextContent.Should().Be("Hele prosjektet");
+        cut.FindAll("[data-testid=mto-widget][data-widget='panel.testPlans'] .mto-card-h").Should().BeEmpty("no second heading inside the plans card");
         cut.Find("[data-testid=mto-band][data-band=action] h2").TextContent.Should().Be("Viktig å følge opp");
         // «Detaljert analyse» (the optional charts) appears last, only when one of its charts is switched on.
         cut.FindAll("[data-testid=mto-band][data-band=readiness] [data-testid=mto-widget]").Select(w => w.GetAttribute("data-widget")).Should().Equal("chart.preparation", "chart.priority", "chart.coverageGaps");
