@@ -109,6 +109,9 @@ public sealed partial class SourceDrivenPlanningTests
         copy.SeedKey.Should().BeNull("a copy is an ordinary plan");
         common = await x.Plans.DraftAsync(common.Id, default);
         await x.Plans.ArchiveAsync(common.Id, new TestPlanLifecycleRequest(common.Revision), "tester", default);
+        // Only an archived plan can be deleted.
+        await x.Plans.ArchiveAsync(schools.Id, new TestPlanLifecycleRequest(schools.Revision), "tester", default);
+        schools = await x.Plans.DraftAsync(schools.Id, default);
         await x.Plans.DeleteAsync(schools.Id, new DeleteTestPlanRequest(schools.Revision, schools.PlanName), "tester", default);
 
         var after = await x.Plans.ProjectWorkspaceAsync(project, null, true, default);
