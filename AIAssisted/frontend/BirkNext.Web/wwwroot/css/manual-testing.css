@@ -1921,7 +1921,11 @@ td .mtp-preview-og { display: block; margin-top: .15rem; }
 .mto-table td[data-applicable=false] { color: var(--clr-text-muted, #57606a); font-size: .8rem; }
 
 /* ── Testoversikt «Klassifiseringsregler» tile (2026-12-04) ── */
-.mto-kpi.mto-rules-tile { position: relative; overflow: hidden; gap: .3rem; align-content: start; padding-left: 1.05rem; }
+.mto-kpi.mto-rules-tile { position: relative; overflow: hidden; gap: .3rem; align-content: start; padding-left: 1.05rem; grid-template-columns: minmax(0, 1fr); }
+/* 2026-12-04: in a narrow tile the one-word title was wider than the tile, widened the grid column and clipped every line on the right
+   («KLASSIFISERINGSREGL», «standardregler for M2…»). The column may now shrink, the title breaks at its soft hyphen, and long text wraps. */
+.mto-kpi.mto-rules-tile .mto-kpi-k { min-width: 0; flex-wrap: wrap; overflow-wrap: anywhere; hyphens: manual; }
+.mto-kpi.mto-rules-tile .mto-kpi-e, .mto-kpi.mto-rules-tile .mto-rules-notes li { min-width: 0; overflow-wrap: anywhere; }
 .mto-kpi.mto-rules-tile::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 4px; background: var(--rules-accent, var(--msb-accent)); }
 .mto-kpi.mto-rules-tile.is-on { --rules-accent: #0e7490; }
 .mto-kpi.mto-rules-tile.is-off { --rules-accent: #94a3b8; }

@@ -1764,7 +1764,7 @@
         var state = !st.Enabled ? "off" : st.NeedsAttention ? "warn" : "on";
         <a class="mto-kpi mto-rules-tile is-@state" href="admin/system-settings?section=manual-testing&tab=classification" data-testid="mto-kpi" data-widget="metric.classificationRules" data-state="@state"
            title="Klassifiseringsreglene avgjør hvilke scenarioer som er for manuell testing. Åpne reglene i System Settings.">
-            <span class="mto-kpi-k"><span class="mto-rules-icon" aria-hidden="true">@(st.NeedsAttention ? "⚠" : "⚙")</span>Klassifiseringsregler</span>
+            <span class="mto-kpi-k"><span class="mto-rules-icon" aria-hidden="true">@(st.NeedsAttention ? "⚠" : "⚙")</span>Klassifiserings&shy;regler</span>
             @if (!st.Enabled)
             {
                 <span class="mto-kpi-v" data-testid="mto-rules-off">Av</span>
