@@ -16,6 +16,8 @@
     "",
     "Slik brukes BirkNext i testene: Start «Local HTTPS proxy» for M2LB-miljøet under System Settings → Target Environment, og bruk M2LB i proxy-nettleseren. Under «Endpoint Discovery» utvider du et endepunkt og får opp kallene appen faktisk sendte: hva som ble sendt (Request), hva som kom tilbake (Response), tid og størrelse, personopplysninger og hvem som var innlogget (Signed in as og roller). Slå på «Show real values» når du skal se søketekst og hvilke barn som ble returnert. Passord, tokener og informasjonskapsler vises aldri.",
     "",
+    "Før du starter: Sjekk med M2LB-teamet at databasen i QA (eller dev) er nullstilt etter siste deploy, slik at seed-dataene finnes (BirkId B999-9001 … B999-9007, B014-0053, et Kode 6/7-testbarn og eventuelt B025-/B026-barna fra US 52582). Sørg også for at du har testbrukerne: en saksbehandler med full tilgang, en uten tilgang til testbarnet, en uten tilgang til Kode 6/7 (uten ViewGradertBarn), en med ViewGradertBarn og en admin-bruker. BirkNext lager ikke testdata eller brukere i M2LB.",
+    "",
     "Viktig: Ikke stopp proxyen midt i en test. Når den stoppes, forsvinner alle fangede kall. Bytt bruker ved å logge ut og inn igjen i proxy-nettleseren. Åpne «API Quality Review → Seen in real use» før du stopper proxyen, og last ned rapporten hvis du vil ta vare på vurderingene.",
     "",
     "Bevis: Last ned kallet som .har («Download → Whole call (.har)») for hvert steg som består eller feiler, og legg det ved kjøringen. Nedlastinger inneholder aldri hemmeligheter.",
@@ -24,7 +26,6 @@
     "",
     "Testmetode: Manuell med BirkNext som verktøy · Status: Utkast · Kilde: Arbeidselementene i Azure DevOps (iterasjon 14)"
   ],
-  "blockedBy": "Krever M2LB QA (eller dev) med seed-data lastet etter siste deploy (BirkId B999-9001 … B999-9007, eventuelt B025-/B026-barna fra US 52582), og testbrukere: en saksbehandler med full tilgang, en uten tilgang til testbarnet, en uten tilgang til Kode 6/7 (uten ViewGradertBarn), en med ViewGradertBarn og en admin-bruker. Testbrukerne må avklares med teamet før kjøring.",
   "groups": [
     { "id": "suite:r:i14-g1", "name": "1. US 52582 – Søk på del av BirkId og navn", "cases": ["I14-01", "I14-02", "I14-03", "I14-04", "I14-05", "I14-06"], "testLevel": "EndToEnd", "scenarioType": "Functional" },
     { "id": "suite:r:i14-g2", "name": "2. US 52747 – Maskering av søkeresultat", "cases": ["I14-07", "I14-08", "I14-09"], "testLevel": "EndToEnd", "scenarioType": "Mixed" },

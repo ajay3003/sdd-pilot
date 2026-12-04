@@ -53,6 +53,9 @@ public sealed partial class SourceDrivenPlanningTests
     {
         var d = PermanentTestPlans.All.Single(p => p.Key == "m2lb-iterasjon-14");
         (d.Protected, d.ApplicationKey, d.PlanName).Should().Be((false, M2lb, "M2LB – Iterasjon 14"));
+        // Test data and users are checked before starting, not a blocker: BlockedBy would mark every case «Blokkert av forutsetning».
+        d.BlockedBy.Should().BeNull();
+        string.Join(" ", d.Description).Should().Contain("Før du starter");
         d.Cases.Select(c => c.Id).Should().Equal(Enumerable.Range(1, 15).Select(i => $"I14-{i:00}"));
         d.Groups.SelectMany(g => g.Cases).Should().BeEquivalentTo(d.Cases.Select(c => c.Id), "every case is in exactly one group");
         foreach (var work in new[] { "US 52582", "US 52747", "Bug 52361", "Bug 52363", "Bug 52365" })
