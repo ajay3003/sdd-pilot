@@ -82,7 +82,9 @@ public class AdminService : BirkNext.Api.Services.LocalDataReset.ILocalDatabaseR
         ("CodeTraceability",    "Code Traceability"),
         ("ImpactAnalysis",      "Impact Analysis"),
         ("SpecDrift",           "Documentation Drift"),
-        ("AiChangeReview",      "AI Change Review")
+        ("AiChangeReview",      "AI Change Review"),
+        // 2026-12-04: System Settings → Maintenance (data reset). Off by default; switching it on needs MAINTENANCE and it switches itself off.
+        (BirkNext.Api.Services.LocalDataReset.MaintenanceAccess.FeatureKey, "Maintenance (reset local data) — needs the word MAINTENANCE, switches itself off")
     ];
 
     /// <summary>Advanced features that are on when the configuration does not set them. Documentation Drift is an implemented document
@@ -113,8 +115,10 @@ public class AdminService : BirkNext.Api.Services.LocalDataReset.ILocalDatabaseR
         AppDbContext db,
         ILogger<AdminService> logger,
         FrontendQualityEngineLegacyConfigInterpreter? legacyInterpreter = null,
-        Microsoft.Extensions.Options.IOptions<BirkNext.Api.Services.AzureEnvironment.AzureEnvironmentOptions>? signInRuntime = null)
+        Microsoft.Extensions.Options.IOptions<BirkNext.Api.Services.AzureEnvironment.AzureEnvironmentOptions>? signInRuntime = null,
+        BirkNext.Api.Services.LocalDataReset.MaintenanceAccess? maintenance = null)
     {
+        _maintenance = maintenance;
         _signInRuntime = signInRuntime;
         _config = config;
         _env = env;
@@ -127,6 +131,11 @@ public class AdminService : BirkNext.Api.Services.LocalDataReset.ILocalDatabaseR
     internal string RuntimeBaseDirectory { get; init; } = AppContext.BaseDirectory;
 
     public bool IsEnabled => _config.GetValue<bool>("AdminSettings:Enabled", true);
+
+    private readonly BirkNext.Api.Services.LocalDataReset.MaintenanceAccess? _maintenance;
+
+    /// <summary>Maintenance as in force now (the switch and its time window); the configured value when no window service is registered.</summary>
+    private bool MaintenanceOn => _maintenance?.Current().On ?? _config.GetSection("FeatureVisibility").GetValue(BirkNext.Api.Services.LocalDataReset.MaintenanceAccess.FeatureKey, false);
 
     public SystemSettingsResponse BuildSettings()
     {
@@ -343,7 +352,10 @@ public class AdminService : BirkNext.Api.Services.LocalDataReset.ILocalDatabaseR
             AiChangeReview       = s.GetValue("AiChangeReview",       FeatureDefault("AiChangeReview")),
             EnableExtractionReview = s.GetValue("EnableExtractionReview", false),
             EnableArchitectureView = s.GetValue("EnableArchitectureView", false),
-            AdminSystemSettings  = s.GetValue("AdminSystemSettings",  true)
+            AdminSystemSettings  = s.GetValue("AdminSystemSettings",  true),
+            Maintenance = MaintenanceOn,
+            MaintenanceOpenUntil = _maintenance?.Current() is { On: true } open ? open.OpenUntil : null,
+            MaintenanceReason = _maintenance?.Current().Reason,
         };
     }
 
@@ -368,7 +380,8 @@ public class AdminService : BirkNext.Api.Services.LocalDataReset.ILocalDatabaseR
         var advanced = AdvancedFeatures.Select(f => new FeatureVisibilityEntry
         {
             Key = f.Key, Label = f.Label,
-            Value = fv.GetValue(f.Key, FeatureDefault(f.Key)), Locked = false
+            // Maintenance shows what is in force (it switches itself off), not only what the configuration says.
+            Value = f.Key == BirkNext.Api.Services.LocalDataReset.MaintenanceAccess.FeatureKey ? MaintenanceOn : fv.GetValue(f.Key, FeatureDefault(f.Key)), Locked = false
         }).ToList();
 
         return new EditableSettingsResponse
@@ -454,6 +467,10 @@ public class AdminService : BirkNext.Api.Services.LocalDataReset.ILocalDatabaseR
                     return (false, $"Unknown feature key '{key}'. Only the feature keys listed in System Settings can be saved.");
                 if (PlatformFeatureKeys.Contains(key) && !value)
                     return (false, $"Platform features cannot be disabled. '{key}' is a platform feature and must always remain enabled.");
+                // 2026-12-04: switching Maintenance on is a deliberate step (the word MAINTENANCE), never a stray click.
+                if (key == BirkNext.Api.Services.LocalDataReset.MaintenanceAccess.FeatureKey && value && !MaintenanceOn
+                    && !string.Equals(request.MaintenanceConfirmation?.Trim(), BirkNext.Api.Services.LocalDataReset.MaintenanceAccess.ConfirmationWord, StringComparison.Ordinal))
+                    return (false, $"Type {BirkNext.Api.Services.LocalDataReset.MaintenanceAccess.ConfirmationWord} to turn Maintenance on. Maintenance can reset local data (plans, Test Data, project data).");
             }
         }
 
@@ -524,7 +541,12 @@ public class AdminService : BirkNext.Api.Services.LocalDataReset.ILocalDatabaseR
             foreach (var (key, value) in request.FeatureVisibility)
             {
                 if (PlatformFeatureKeys.Contains(key)) continue;
-                var before = _config.GetSection("FeatureVisibility").GetValue(key, FeatureDefault(key));
+                var before = key == BirkNext.Api.Services.LocalDataReset.MaintenanceAccess.FeatureKey ? MaintenanceOn : _config.GetSection("FeatureVisibility").GetValue(key, FeatureDefault(key));
+                // Maintenance opens its time window when switched on and closes it when switched off (recorded in the change log below).
+                if (key == BirkNext.Api.Services.LocalDataReset.MaintenanceAccess.FeatureKey && before != value)
+                {
+                    if (value) _maintenance?.Open(actor); else _maintenance?.Close("switched off in System Settings");
+                }
                 if (before != value) featureChanges.Add(new(key, before, value));
                 fvNode[key] = JsonValue.Create(value);
             }

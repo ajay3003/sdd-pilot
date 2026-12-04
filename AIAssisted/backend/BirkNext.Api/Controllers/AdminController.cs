@@ -83,11 +83,27 @@ public class AdminController : ControllerBase
             : StatusCode(500, new SaveSettingsResponse { Success = false, Message = message });
     }
 
+    /// <summary>2026-12-04: Maintenance must be on (Feature Visibility, confirmed with MAINTENANCE, within its time window); null when it is.</summary>
+    private IActionResult? MaintenanceRefusal(object body)
+    {
+        if (HttpContext.RequestServices.GetService<BirkNext.Api.Services.LocalDataReset.MaintenanceAccess>() is not { } maintenance) return null;
+        var state = maintenance.Current();
+        return state.On ? null : StatusCode(StatusCodes.Status403Forbidden, body);
+    }
+
+    private string MaintenanceOffMessage =>
+        HttpContext.RequestServices.GetService<BirkNext.Api.Services.LocalDataReset.MaintenanceAccess>()?.Current().Reason ?? "Maintenance is turned off.";
+
+    /// <summary>After a reset, Maintenance switches itself off (a reset is never left one click away).</summary>
+    private void CloseMaintenance() =>
+        HttpContext.RequestServices.GetService<BirkNext.Api.Services.LocalDataReset.MaintenanceAccess>()?.Close("after a reset");
+
     [HttpPost("reset-local-database")]
     public async Task<IActionResult> ResetLocalDatabase([FromBody] ResetDatabaseRequest request)
     {
         if (!_adminService.IsEnabled)
             return NotFound();
+        if (MaintenanceRefusal(new ResetDatabaseResponse { Success = false, Status = "Refused", Message = MaintenanceOffMessage }) is { } refused) return refused;
 
         if (request.Confirmation != "RESET")
             return BadRequest(new ResetDatabaseResponse
@@ -98,6 +114,7 @@ public class AdminController : ControllerBase
 
         var coordinator = HttpContext.RequestServices.GetRequiredService<BirkNext.Api.Services.LocalDataReset.LocalDataResetCoordinator>();
         var result = await coordinator.ResetAsync(HttpContext.RequestAborted);
+        if (result.Success) CloseMaintenance();
         var response = new ResetDatabaseResponse
         {
             Success = result.Success, Message = result.Message, Status = result.Status, ResetId = result.ResetId, DeletedRows = result.DeletedRows,
@@ -112,6 +129,7 @@ public class AdminController : ControllerBase
     public async Task<IActionResult> DataResetPlan([FromQuery] BirkNext.Maintenance.DataResetMode mode, CancellationToken ct)
     {
         if (!_adminService.IsEnabled) return NotFound();
+        if (MaintenanceRefusal(new { code = "maintenance-off", message = MaintenanceOffMessage }) is { } refused) return refused;
         return Ok(await HttpContext.RequestServices.GetRequiredService<BirkNext.Api.Services.LocalDataReset.DataResetService>().PlanAsync(mode, ct));
     }
 
@@ -120,7 +138,9 @@ public class AdminController : ControllerBase
     public async Task<IActionResult> DataReset([FromBody] BirkNext.Maintenance.DataResetRequest request, CancellationToken ct)
     {
         if (!_adminService.IsEnabled) return NotFound();
+        if (MaintenanceRefusal(new BirkNext.Maintenance.DataResetResult { Mode = request.Mode, Status = "Refused", Message = MaintenanceOffMessage }) is { } refused) return refused;
         var result = await HttpContext.RequestServices.GetRequiredService<BirkNext.Api.Services.LocalDataReset.DataResetService>().ResetAsync(request, ct);
+        if (result.Status is "Completed" or "PartiallyCompleted") CloseMaintenance();
         return result.Status switch
         {
             "Completed" or "PartiallyCompleted" => Ok(result),

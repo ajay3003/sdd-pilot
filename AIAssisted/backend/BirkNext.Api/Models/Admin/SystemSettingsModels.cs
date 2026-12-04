@@ -168,6 +168,12 @@ public class FeatureVisibilityInfo
     public bool EnableExtractionReview { get; set; } = false;
     public bool EnableArchitectureView { get; set; } = false;
     public bool AdminSystemSettings { get; set; } = true;
+    /// <summary>2026-12-04: System Settings → Maintenance is usable now (off by default; it switches itself off after a time and after a reset).</summary>
+    public bool Maintenance { get; set; }
+    /// <summary>When Maintenance switches itself off (null = not on, or no time limit).</summary>
+    public DateTimeOffset? MaintenanceOpenUntil { get; set; }
+    /// <summary>Why Maintenance is on or off, in plain words.</summary>
+    public string? MaintenanceReason { get; set; }
 }
 
 public class ResetDatabaseRequest
@@ -253,6 +259,8 @@ public class SaveSettingsRequest
     public SaveFrontendQualityEngineSettings? FrontendQualityEngines { get; set; }
     public SaveMicrosoftSignInSettings? MicrosoftSignIn { get; set; }
     public SaveManualExecutionSettings? ManualExecution { get; set; }
+    /// <summary>2026-12-04: the word MAINTENANCE, required to switch Maintenance on.</summary>
+    public string? MaintenanceConfirmation { get; set; }
 }
 
 public class SaveManualExecutionSettings

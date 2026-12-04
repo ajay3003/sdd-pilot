@@ -955,3 +955,6 @@
 .ss-endpoint dd { margin: 0; display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; min-width: 0; }
 .ss-endpoint .mono-chip { overflow-wrap: anywhere; }
 @media (max-width: 640px) { .ss-endpoint { grid-template-columns: minmax(0, 1fr); } }
+
+/* 2026-12-04: Maintenance is on (every section shows it, with «Switch off now»). */
+.ss-maintenance-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; margin: 0 0 1rem; padding: .55rem .85rem; border: 1px solid var(--clr-warning-border, #d4a72c); border-left: 4px solid var(--clr-warning, #bf8700); border-radius: 8px; background: var(--clr-warning-bg-light, #fff8c5); font-size: .875rem; }

@@ -32,6 +32,8 @@ public static class FeatureVisibilityFixture
         ("LegacyTraceabilityNavigationEnabled", "Legacy Traceability Navigation", false), ("TraceabilitySuggestions", "Traceability Suggestions", false),
         ("CodeTraceability", "Code Traceability", false), ("ImpactAnalysis", "Impact Analysis", false),
         ("SpecDrift", "Documentation Drift", true), ("AiChangeReview", "AI Change Review", false),
+        // 2026-12-04: System Settings → Maintenance (no sidebar entry; its own card), off by default.
+        ("Maintenance", "Maintenance (reset local data) — needs the word MAINTENANCE, switches itself off", false),
     ];
 
     public static EditableFeatureVisibilityDto Settings(Dictionary<string, bool>? overrides = null, bool withAdvanced = true) => new()
@@ -63,8 +65,10 @@ public sealed class FeatureVisibilityInventoryTests
         var inv = Real();
 
         inv.Issues.Should().BeEmpty("every entry opens a page, every switch with an effect gates an entry, every page is in the sidebar or classified");
-        inv.SwitchCount.Should().Be(25, "19 core + 6 advanced configurable switches (platform keys excluded; 5 no-effect switches retired)");
-        inv.Switches.Where(s => !s.Platform).Should().OnlyContain(s => s.HasEffect, "every configurable switch gates a sidebar entry");
+        inv.SwitchCount.Should().Be(26, "19 core + 7 advanced configurable switches (platform keys excluded; 5 no-effect switches retired; Maintenance added 2026-12-04)");
+        inv.Switches.Where(s => !s.Platform && !FeatureVisibilityTaxonomy.SettingsSwitches.Contains(s.Key)).Should().OnlyContain(s => s.HasEffect,
+            "every configurable switch gates a sidebar entry, except Maintenance (a System Settings section with its own card)");
+        inv.Switch("Maintenance")!.Should().Match<FeatureSwitch>(s => !s.On && !s.HasEffect, "Maintenance is off by default and gates no sidebar entry");
         inv.PlatformCount.Should().Be(4);
         inv.Entries.Should().HaveCount(62, "sidebar rows (Plan & prepare editor replaced the Test Plan Suggestions row 2026-11-23; −3 retired 2026-11-19: Recommended Workflow, Execute & document, Release Readiness; −1 Project Test Setup, removed 2026-11-19), including deep links and shared entries (+3 Manual Testing workspace rows, +1 All modules, +1 Integration Journeys, +4 Technical Testing workspace rows, +1 Integration Testing)");
         inv.Entries.Select(e => e.Route).Should().Contain(["manual-testing", "manual-testing/discover", "all-modules", "integration-journeys",

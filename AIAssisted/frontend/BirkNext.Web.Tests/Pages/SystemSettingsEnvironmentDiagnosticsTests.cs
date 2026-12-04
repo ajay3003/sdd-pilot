@@ -458,6 +458,8 @@ public partial class SystemSettingsEnvironmentDiagnosticsTests : BunitContext
         public string ContentIntegrityJson { get; set; } = "{}";
         public string ExplorerCoverageJson { get; set; } = "{}";
         public string EditableJson { get; set; } = EditableSettingsJson;
+        /// <summary>The system settings answer (2026-12-04: Maintenance on, as the panes below assume; a test can switch it off).</summary>
+        public string SettingsJson { get; set; } = SystemSettingsJson;
         public string? LastSaveBody { get; private set; }
         public string ConfigurationAccessJson { get; set; } = """{ "allowed": true, "reason": "Local system configuration: loopback-only Development backend." }""";
 
@@ -477,7 +479,7 @@ public partial class SystemSettingsEnvironmentDiagnosticsTests : BunitContext
 
             var json = path switch
             {
-                "/api/admin/system-settings" => SystemSettingsJson,
+                "/api/admin/system-settings" => SettingsJson,
                 "/api/admin/editable-settings" => EditableJson,
                 "/api/admin/configuration-access" => ConfigurationAccessJson,
                 "/api/frontend-quality-engines/status" => FrontendQualityStatusJson,
@@ -504,7 +506,7 @@ public partial class SystemSettingsEnvironmentDiagnosticsTests : BunitContext
           "runtime": { "composeProjectName": "birknext", "expectedDatabaseVolume": "birknext_pgdata", "packageMode": "Local", "runningFromPublishedArtifact": false },
           "logging": { "provider": "Console", "minimumLevel": "Information" },
           "maintenance": { "resetAllowed": true, "databaseMode": "Local", "resetNotAllowedReason": "" },
-          "featureVisibility": { "adminSystemSettings": true },
+          "featureVisibility": { "adminSystemSettings": true, "maintenance": true, "maintenanceReason": "Maintenance is on until 11:00, or until a reset." },
           "azureDevOps": { "enabled": false, "patConfigured": false }
         }
         """;

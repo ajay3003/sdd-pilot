@@ -11,12 +11,14 @@
 .drp-open:disabled { opacity: .5; cursor: not-allowed; }
 
 /* Keep actions in view: the plan, scopes and confirmation share the only scrollable region. */
-.drp-modal { box-sizing: border-box; width: min(100%, 48rem); max-width: 48rem; max-height: calc(100vh - 2rem); max-height: calc(100dvh - 2rem); overflow: hidden; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: .75rem; padding: 1rem 1.25rem; }
+::deep .drp-modal, .drp-modal { box-sizing: border-box; width: min(100%, 48rem); max-width: 48rem; max-height: calc(100vh - 2rem); max-height: calc(100dvh - 2rem); overflow: hidden; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: .75rem; padding: 1rem 1.25rem; }
 .drp-dialog-header, .drp-dialog-footer { flex-shrink: 0; min-width: 0; }
 .drp-dialog-header { display: grid; gap: .35rem; }
 .drp-modal .modal-title { margin: 0; }
 .drp-warning-summary { margin: 0; padding: .55rem .7rem; border-left: 3px solid var(--clr-danger); border-radius: var(--radius-sm, 4px); color: var(--clr-text-heading); background: var(--clr-danger-bg-light); font-size: .85rem; line-height: 1.4; }
-.drp-dialog-content { min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: grid; align-content: start; gap: .75rem; padding: .1rem .15rem .25rem 0; }
+/* 2026-12-04: the height limit is on the content itself. .drp-modal above is rendered by AccessibleDialog, so this component's scoped styles never
+   reached it and the dialog grew with «Reset everything»'s plan. Now the content scrolls; the title and the buttons stay in view (every scope). */
+.drp-dialog-content { min-height: 0; max-height: calc(100vh - 15rem); max-height: calc(100dvh - 15rem); overflow-y: auto; overscroll-behavior: contain; display: grid; align-content: start; gap: .75rem; padding: .1rem .5rem .25rem 0; scrollbar-gutter: stable; }
 .drp-dialog-footer { padding-top: .65rem; border-top: 1px solid var(--clr-border); background: var(--clr-surface-white); }
 .drp-scopes { border: 0; padding: 0; margin: 0; display: grid; gap: .5rem; min-width: 0; }
 .drp-scopes legend { padding: 0; margin-bottom: .5rem; }

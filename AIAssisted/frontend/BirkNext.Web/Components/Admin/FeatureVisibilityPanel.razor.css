@@ -69,3 +69,21 @@
     .fvp-detail > div { grid-template-columns: minmax(0, 1fr); gap: 0.1rem; }
 }
 @media (prefers-reduced-motion: reduce) { .fvp-track, .fvp-track::after { transition: none; } }
+
+/* 2026-12-04 redesign: the sidebar sections side by side, compact rows (details in the tooltip), Maintenance in its own card. */
+.fvp-grid { display: grid; gap: 0.9rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr)); align-items: start; }
+.fvp-group-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.35rem 0.6rem; padding: 0.55rem 0.8rem; }
+.fvp-group-head .fvp-gl { margin: 0; font-size: 0.92rem; }
+.fvp-group-head .fvp-gc { font-weight: 400; margin-left: 0.35rem; }
+.fvp-group-tools { display: inline-flex; gap: 0.3rem; }
+.fvp-grid .fvp-row { padding: 0.4rem 0.8rem; cursor: help; }
+.fvp-grid .fvp-reason { display: block; font-size: 0.78rem; }
+.fvp-maintenance { border: 1px solid var(--clr-border, #d0d7de); border-left: 4px solid var(--clr-text-muted, #57606a); border-radius: 10px; padding: 0.7rem 0.9rem; background: var(--clr-surface-white, #fff); display: grid; gap: 0.45rem; }
+.fvp-maintenance.is-on { border-left-color: var(--clr-warning, #bf8700); background: var(--clr-warning-bg-light, #fff8c5); }
+.fvp-maintenance-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 0.5rem 1rem; }
+.fvp-maintenance-head .fvp-gl { margin: 0 0 0.2rem; font-size: 0.95rem; }
+.fvp-maintenance-head .fvp-desc { margin: 0; max-width: 60rem; }
+.fvp-maintenance-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; font-size: 0.85rem; }
+.fvp-maintenance-confirm input { font-family: var(--font-mono, monospace); padding: 0.25rem 0.5rem; border: 1px solid var(--clr-border, #d0d7de); border-radius: 6px; }
+.fvp-maintenance-warning { border: 1px solid var(--clr-danger-border, #ff8182); border-left: 4px solid var(--clr-danger, #cf222e); border-radius: 6px; background: var(--clr-danger-bg-light, #ffebe9); padding: 0.55rem 0.8rem; font-size: 0.85rem; }
+.fvp-maintenance-warning ul { margin: 0.35rem 0 0; padding-left: 1.1rem; display: grid; gap: 0.2rem; }

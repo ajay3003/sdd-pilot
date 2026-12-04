@@ -109,7 +109,7 @@ else if (_settings is not null)
                     <div class="ss-nav-group-label">@group.Label</div>
                     @foreach (var item in group.Items)
                     {
-                        if (!item.DeveloperOnly || IsDeveloperDiagnosticsVisible)
+                        if ((!item.DeveloperOnly || IsDeveloperDiagnosticsVisible) && (item.Id != "maintenance" || MaintenanceOn))
                         {
                             @NavItem(item.Id, item.Label, item.Id == "config-health" ? _configHealthIssueCount : item.Id == "doc-health" ? _docHealthIssueCount : 0)
                         }
@@ -120,6 +120,14 @@ else if (_settings is not null)
 
         @* â”€â”€ Right Content â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ *@
         <div class="ss-content">
+            @* 2026-12-04: while Maintenance is on, every section says so, with one click to switch it off (so it is never forgotten). *@
+            @if (MaintenanceOn)
+            {
+                <div class="ss-maintenance-banner" role="status" data-testid="maintenance-banner">
+                    <span>🔓 <strong>Maintenance is on</strong>@(_settings?.FeatureVisibility.MaintenanceOpenUntil is { } until ? $" until {until.ToLocalTime():HH:mm}" : "") — data can be reset in System Settings → Maintenance. It switches itself off after a reset.</span>
+                    <button type="button" class="btn-secondary btn-sm" disabled="@(_isEditMode || _switchingOff)" @onclick="SwitchMaintenanceOffAsync" data-testid="maintenance-switch-off">Switch off now</button>
+                </div>
+            }
 
             @if (_isEditMode)
             {
@@ -276,7 +284,9 @@ else if (_settings is not null)
                     {
                         <BirkNext.Web.Components.Admin.FeatureVisibilityPanel Settings="_editableSettings.FeatureVisibility" IsEditMode="_isEditMode"
                                                                               EditDeniedReason="@(_configAccess?.Allowed == false ? _configAccess.Reason : null)"
-                                                                              EditValues="_editFv" OnToggle="t => ToggleFeature(t.Key, t.On)" />
+                                                                              EditValues="_editFv" OnToggle="t => ToggleFeature(t.Key, t.On)"
+                                                                              MaintenanceOpenUntil="_settings?.FeatureVisibility.MaintenanceOpenUntil" MaintenanceReason="@_settings?.FeatureVisibility.MaintenanceReason"
+                                                                              @bind-MaintenanceConfirmation="_maintenanceWord" />
                         <div class="fv-admin" data-testid="fv-admin">
                             <FeatureRow Label="Show Diagnostic Information"
                                         Enabled="@(_isEditMode ? _editShowDiagnostics : _editableSettings.Admin.ShowDiagnostics)"
@@ -1187,8 +1197,19 @@ else if (_settings is not null)
                 </DiagnosticPageRenderer>
             }
 
-            @if (_activeSection == "maintenance")
+            @if (_activeSection == "maintenance" && !MaintenanceOn)
             {
+                @* 2026-12-04: opened by its address while Maintenance is off — say why and where to switch it on (the backend refuses resets anyway). *@
+                <section class="settings-card settings-card-full-width" data-testid="maintenance-off">
+                    <div class="settings-card-title">🔒 Maintenance is off</div>
+                    <p class="settings-card-note">@(_settings?.FeatureVisibility.MaintenanceReason ?? "Maintenance is turned off in Feature Visibility.")</p>
+                    <p class="settings-card-note">Maintenance resets local data. Switch it on in <button type="button" class="msb-link" @onclick='() => SetSection("feature-visibility")' data-testid="maintenance-off-link">Feature Visibility</button>
+                        (Edit Settings → the Maintenance card → type MAINTENANCE → Save Settings). It switches itself off again after a reset or when its time runs out.</p>
+                </section>
+            }
+            @if (_activeSection == "maintenance" && MaintenanceOn)
+            {
+                <p class="settings-card-note" data-testid="maintenance-on-note">🔓 Maintenance is on@(_settings?.FeatureVisibility.MaintenanceOpenUntil is { } until ? $" until {until.ToLocalTime():HH:mm}" : "") and switches itself off after a reset.</p>
                 <DiagnosticPageRenderer
                     Title="Maintenance"
                     Description="Manage local BirkNext data."
@@ -1401,6 +1422,26 @@ else if (_settings is not null)
     public static readonly IReadOnlyList<(string Id, string Label)> ManualTestingSettingsTabs =
         [("overview", "Testoversikt dashboard"), ("plans", "Test plans (structure and templates)"), ("sharing", "Shared and protected test plans")];
     private string? _mtTab;
+    /// <summary>The word typed in Feature Visibility's Maintenance card to switch Maintenance on.</summary>
+    private string _maintenanceWord = "";
+    /// <summary>2026-12-04: Maintenance is usable now (Feature Visibility; it switches itself off). Its menu item is hidden while it is off.</summary>
+    private bool MaintenanceOn => _settings?.FeatureVisibility.Maintenance == true;
+    private bool _switchingOff;
+
+    /// <summary>«Switch off now» in the banner: Feature Visibility «Maintenance» off (no word needed to switch it off); the page follows.</summary>
+    private async Task SwitchMaintenanceOffAsync()
+    {
+        _switchingOff = true; _saveError = null;
+        try
+        {
+            var (success, message) = await AdminApi.SaveSettingsAsync(new SaveSettingsRequest { FeatureVisibility = new() { [FeatureVisibilityTaxonomy.MaintenanceKey] = false } });
+            if (!success) { _saveError = message; return; }
+            await RefreshAfterSaveAsync();
+            if (_activeSection == "maintenance") SetSection("feature-visibility");
+            _saveSuccess = "Maintenance is switched off.";
+        }
+        finally { _switchingOff = false; }
+    }
     private string MtTab => _mtTab ?? (ManualTestingSettingsTabs.Any(t => t.Id == _initialTab) ? _initialTab! : "overview");
     private void SetMtTab(string id) => _mtTab = id;
     /// <summary>The former Developer section id of Generated Documentation Health; kept only to redirect old links to the analysis page.</summary>
@@ -2138,8 +2179,18 @@ else if (_settings is not null)
             return;
         }
 
+        // 2026-12-04: switching Maintenance on needs the word MAINTENANCE (the backend checks it too).
+        if (fvChanges.TryGetValue(FeatureVisibilityTaxonomy.MaintenanceKey, out var maintenanceOn) && maintenanceOn
+            && !string.Equals(_maintenanceWord.Trim(), BirkNext.Web.Components.Admin.FeatureVisibilityPanel.MaintenanceWord, StringComparison.Ordinal))
+        {
+            _saveError = $"Type {BirkNext.Web.Components.Admin.FeatureVisibilityPanel.MaintenanceWord} in the Maintenance card to switch Maintenance on. Nothing was saved.";
+            _isSaving = false;
+            return;
+        }
+
         var request = new SaveSettingsRequest
         {
+            MaintenanceConfirmation = fvChanges.ContainsKey(FeatureVisibilityTaxonomy.MaintenanceKey) ? _maintenanceWord.Trim() : null,
             FeatureVisibility = fvChanges.Count > 0 ? fvChanges : null,
             Logging = (logLevelChanged || seqUrlChanged) ? new SaveLoggingRequest
             {
@@ -2167,6 +2218,7 @@ else if (_settings is not null)
                     FeatureViz.ApplyLocalFlags(_settings.FeatureVisibility);
 
                 _isEditMode  = false;
+                _maintenanceWord = "";
                 _saveSuccess = message;
                 StateHasChanged();
                 await Task.Delay(6000);

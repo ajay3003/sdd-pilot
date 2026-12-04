@@ -431,6 +431,8 @@ public class SaveSettingsRequest
     [JsonPropertyName("frontendQualityEngines")] public SaveFrontendQualityEngineRequest? FrontendQualityEngines { get; set; }
     [JsonPropertyName("microsoftSignIn")] public SaveMicrosoftSignInRequest? MicrosoftSignIn { get; set; }
     [JsonPropertyName("manualExecution")] public SaveManualExecutionRequest? ManualExecution { get; set; }
+    /// <summary>2026-12-04: the word MAINTENANCE, required to switch Maintenance on.</summary>
+    [JsonPropertyName("maintenanceConfirmation")] public string? MaintenanceConfirmation { get; set; }
 }
 
 public class SaveManualExecutionRequest
@@ -517,6 +519,10 @@ public class FeatureVisibilityDto
     [JsonPropertyName("planExplorer")]              public bool PlanExplorer             { get; set; } = true;
     [JsonPropertyName("artifactTraceability")]        public bool ArtifactTraceability       { get; set; } = true;
     [JsonPropertyName("adminSystemSettings")]         public bool AdminSystemSettings        { get; set; } = true;
+    /// <summary>2026-12-04: System Settings → Maintenance is usable now (off by default; switches itself off after a time and after a reset).</summary>
+    [JsonPropertyName("maintenance")]                 public bool Maintenance                { get; set; }
+    [JsonPropertyName("maintenanceOpenUntil")]        public DateTimeOffset? MaintenanceOpenUntil { get; set; }
+    [JsonPropertyName("maintenanceReason")]           public string? MaintenanceReason       { get; set; }
     [JsonPropertyName("qualityReview")]               public bool QualityReview              { get; set; } = true;
 }
 

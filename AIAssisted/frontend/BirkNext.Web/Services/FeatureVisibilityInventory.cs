@@ -126,7 +126,7 @@ public static class FeatureVisibilityInventory
                 gated.Select(e => e.Route).ToList(), gated.Any(e => e.Shown));
         }).ToList();
 
-        foreach (var s in switches.Where(s => !s.Platform && !s.HasEffect))
+        foreach (var s in switches.Where(s => !s.Platform && !s.HasEffect && !FeatureVisibilityTaxonomy.SettingsSwitches.Contains(s.Key)))
             issues.Add(new("Switch gates nothing", s.Label, $"{s.Key} hides no sidebar entry. Wire it to an entry or retire it."));
         foreach (var s in switches.Where(s => FeatureVisibilityTaxonomy.Retired.Any(r => r.Key.Equals(s.Key, StringComparison.OrdinalIgnoreCase))))
             issues.Add(new("Retired switch still configurable", s.Label, $"{s.Key} is retired but the backend still lists it."));

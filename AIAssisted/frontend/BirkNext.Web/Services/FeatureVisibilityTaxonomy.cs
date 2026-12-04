@@ -32,6 +32,11 @@ public sealed record RetiredFeature(string Key, string Label, string Now);
 
 public static class FeatureVisibilityTaxonomy
 {
+    /// <summary>2026-12-04: switches for a part of System Settings, not a sidebar entry (Maintenance). They have their own card in Feature
+    /// Visibility and are never reported as «Switch gates nothing».</summary>
+    public const string MaintenanceKey = "Maintenance";
+    public static readonly IReadOnlySet<string> SettingsSwitches = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { MaintenanceKey };
+
     /// <summary>Switches that are not plain implemented pages. Every other configured switch is <see cref="FeatureLifecycle.Implemented"/>.</summary>
     public static IReadOnlyList<FeatureDeclaration> Declarations { get; } =
     [
