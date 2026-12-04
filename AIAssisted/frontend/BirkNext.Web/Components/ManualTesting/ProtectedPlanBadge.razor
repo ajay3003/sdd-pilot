@@ -9,5 +9,12 @@
 @code {
     [Parameter] public string TestId { get; set; } = "mpp-badge";
 
-    public const string Explanation = "Fast testplan i BirkNext: kan ikke slettes eller arkiveres, og fjernes ikke ved ny import eller tilbakestilling av data (bare hvis du selv velger «Beskyttede testplaner» under «Tilbakestill alt»). Innholdet kan fortsatt endres, og testtilfellene kan gjennomføres.";
+    /// <summary>2026-12-04: when the plan is created, what happens to it later, what cannot be done, and that it is shared on save.</summary>
+    public const string Explanation =
+        "Beskyttet testplan i BirkNext. "
+        + "Opprettes: automatisk, første gang testplanene vises for et importert prosjekt som inneholder M2LB-tjenestene. Den lages fra BirkNext sin egen plandefinisjon, én gang per installasjon. "
+        + "Senere: nye testtilfeller i definisjonen legges til når BirkNext oppdateres; det dere har endret, overskrives aldri. "
+        + "Kan ikke slettes eller arkiveres, og fjernes ikke ved ny import eller tilbakestilling av data (bare hvis du velger «Beskyttede testplaner» under «Tilbakestill alt»). "
+        + "Deles automatisk: hver gang du lagrer, skrives den til delingsmappen (Systeminnstillinger → Manual Testing). "
+        + "Innholdet kan endres, og testtilfellene kan gjennomføres.";
 }

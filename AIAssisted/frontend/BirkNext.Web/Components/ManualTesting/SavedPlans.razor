@@ -92,12 +92,24 @@
                                 }
                                 @if (!_archivedView)
                                 {
-                                    @if (CanWrite && Api is not null && hasContent)
+                                    @if (CanWrite && Api is not null && hasContent && p.SharedBy is null)
                                     {
                                         <button type="button" class="msb-menu-item" role="menuitem" disabled="@_busy" id="@($"mt-plan-add-{p.Id}")" @onclick="() => _adding = p.Id" data-testid="mt-plan-add-scenarios" data-icon="＋">Legg til scenarioer</button>
                                     }
                                     @if (CanWrite) { <button type="button" class="msb-menu-item" role="menuitem" disabled="@_busy" @onclick="() => StartCopyAsync(p)" data-testid="mt-plan-copy" data-icon="⧉">Kopier testplan</button> }
                                     <a class="msb-menu-item" role="menuitem" href="@M.TransferRoute(p.Id)" data-testid="mt-plan-export" data-icon="⇪">Overfør testplan</a>
+                                    @* 2026-12-04: sharing from the list too (before, only in the plan page's menu). A protected plan is shared by every save; a copy of
+                                       another tester's plan is theirs to share. *@
+                                    @if (p.Permanent)
+                                    {
+                                        @* aria-disabled, not disabled: a disabled button gets no hover or focus, so its tooltip would never show. *@
+                                        <button type="button" class="msb-menu-item is-info" role="menuitem" aria-disabled="true" title="@AutoSharedTitle" data-testid="mt-plan-auto-shared" data-icon="🔗">Deles automatisk når du lagrer</button>
+                                    }
+                                    else if (CanWrite && Api is not null && p.SharedBy is null)
+                                    {
+                                        <button type="button" class="msb-menu-item" role="menuitem" disabled="@_busy" @onclick="() => SetSharingAsync(p, !p.Published)" data-testid="mt-plan-share" data-icon="🔗"
+                                                title="@ShareTitle(p.Published, _busy ? "Vent til forrige handling er ferdig." : null)">@(p.Published ? "Slutt å dele testplanen" : "Del testplan")</button>
+                                    }
                                     @if (CanWrite && !p.Permanent)
                                     {
                                         <span class="msb-menu-sep" role="separator"></span>
@@ -503,6 +515,34 @@
         if (error is null) _deleting = null;
         return error is null ? null : P.Friendly(error, "Testplanen kunne ikke slettes.");
     }, $"«{p.PlanName}» er slettet.");
+
+    /// <summary>The tooltip of a protected plan's sharing line: why it cannot be chosen, and what happens instead.</summary>
+    public const string AutoSharedTitle = "Kan ikke velges: beskyttede testplaner (M03, M2LB Admin) deles alltid, så de kan verken deles eller slutte å deles manuelt. "
+        + "Hva skjer: hver gang testplanen lagres, skrives den til delingsmappen (Systeminnstillinger → Manual Testing), slik at andre testere kan importere de nye testtilfellene.";
+
+    /// <summary>The tooltip of «Del testplan» / «Slutt å dele testplanen»: why it is unavailable now (when it is), and what it does.</summary>
+    public static string ShareTitle(bool published, string? unavailable) =>
+        (unavailable is null ? "" : $"Ikke tilgjengelig nå: {unavailable} ")
+        + (published
+            ? "Slutt å dele: fjerner testplanens fil fra delingsmappen, og lagring skriver den ikke lenger. Kopier andre testere har importert, beholdes."
+            : "Del testplan: skriver testplanen til delingsmappen (Systeminnstillinger → Manual Testing) nå og hver gang den lagres. Andre testere kan importere den som en kopi de ikke kan endre.");
+
+    /// <summary>«Del testplan» / «Slutt å dele testplanen» from the list (2026-12-04): the same call as on the plan page.</summary>
+    private async Task SetSharingAsync(TestPlanDraftSummary p, bool share)
+    {
+        if (Api is not { } api) return;
+        _busy = true; _error = null; _message = null;
+        try
+        {
+            var (draft, error) = await api.SetSharingAsync(p.Id, new ShareTestPlanRequest(p.Revision, share));
+            if (draft is null) { _error = P.Friendly(error, share ? "Testplanen kunne ikke deles." : "Delingen kunne ikke stoppes."); return; }
+            _message = share
+                ? BirkNext.Web.Pages.ManualTestingPlan.SharedNotice(draft, $"«{p.PlanName}» deles nå. Hver gang den lagres, skrives den til delingsmappen.")
+                : draft.SharedExport?.Problem ?? $"«{p.PlanName}» deles ikke lenger.";
+            await Changed.InvokeAsync();
+        }
+        finally { _busy = false; }
+    }
 
     private async Task RunAsync(Func<ITestPlanSuggestionsApiService, Task<string?>> action, string done)
     {

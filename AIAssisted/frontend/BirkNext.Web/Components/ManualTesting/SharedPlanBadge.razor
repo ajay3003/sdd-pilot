@@ -1,5 +1,5 @@
 @* 2026-12-04: the mark of a shared test plan — «Delt av …» on a read-only copy of another tester's plan, «Delt» on a plan this tester shares. The
-   meaning is on hover and for screen readers. *@
+   tooltip (also for screen readers) says what the plan is, how it got here, what can and cannot be done, and how updates and stopping work. *@
 <span class="mpp-badge mpp-shared" role="note" title="@Explanation" aria-label="@($"{Label}. {Explanation}")" data-testid="@TestId" data-shared="@(Owner is null ? "mine" : "copy")">
     <svg class="mpp-lock" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" focusable="false">
         <path fill="currentColor" d="M6.9 9.1a.75.75 0 0 1 0-1.06l2.12-2.12a2.5 2.5 0 1 1 3.54 3.54l-1.42 1.41a.75.75 0 1 1-1.06-1.06l1.42-1.41a1 1 0 1 0-1.42-1.42L7.96 9.1a.75.75 0 0 1-1.06 0ZM9.1 6.9a.75.75 0 0 1 0 1.06l-2.12 2.12a2.5 2.5 0 1 1-3.54-3.54l1.42-1.41a.75.75 0 0 1 1.06 1.06L4.5 7.6a1 1 0 1 0 1.42 1.42L8.04 6.9a.75.75 0 0 1 1.06 0Z" />
@@ -11,13 +11,27 @@
     [Parameter] public string TestId { get; set; } = "mpp-shared";
     /// <summary>The tester who shares the plan this is a copy of; null when this tester shares the plan.</summary>
     [Parameter] public string? Owner { get; set; }
+    /// <summary>The version of the copy here, when known.</summary>
+    [Parameter] public int? Revision { get; set; }
 
     private string Label => Owner is null ? "Delt" : $"Delt av {Owner}";
 
-    private string Explanation => Owner is null
-        ? "Du deler denne testplanen: hver gang du lagrer, skrives den til delingsmappen, og andre testere kan importere den."
-        : CopyExplanation(Owner);
+    private string Explanation => Owner is null ? MineExplanation : CopyExplanation(Owner, Revision);
 
-    public static string CopyExplanation(string owner) =>
-        $"Delt testplan fra {owner}: den kan ikke endres her. Du kan gjennomføre den, arkivere den eller lage en kopi for å endre den. Nyere versjoner hentes i Systeminnstillinger → Manual Testing.";
+    /// <summary>A plan this tester shares.</summary>
+    public const string MineExplanation =
+        "Du deler denne testplanen. "
+        + "Hva skjer: den ble skrevet til delingsmappen (Systeminnstillinger → Manual Testing) da du valgte «Del testplan», og skrives på nytt hver gang du lagrer. "
+        + "Andre testere kan importere den der som en kopi de ikke kan endre, og hente nyere versjoner når du har lagret. "
+        + "Du kan fortsatt endre planen som vanlig. Resultatene du og andre registrerer, deles ikke. "
+        + "Stopp: «Slutt å dele testplanen» i menyen fjerner filen fra mappen; kopier andre allerede har importert, beholdes.";
+
+    /// <summary>A read-only copy of <paramref name="owner"/>'s plan.</summary>
+    public static string CopyExplanation(string owner, int? revision = null) =>
+        $"Delt testplan fra {owner}{(revision is { } r ? $" (versjon {r})" : "")}. "
+        + $"Hvordan den kom hit: importert fra delingsmappen (Systeminnstillinger → Manual Testing). "
+        + "Kan ikke endres her: tekst, steg, grupper og godkjenning kommer fra eieren. "
+        + "Du kan: gjennomføre testene (resultatene er dine), arkivere planen, eller lage en kopi som du kan endre. "
+        + $"Oppdatering: når {owner} lagrer en nyere versjon, vises den i Systeminnstillinger → Manual Testing, og du henter den der. Dine resultater beholdes. "
+        + "Scenarioer som kildeversjonen i prosjektet ditt mangler, vises som «Finnes ikke i prosjektet ditt».";
 }

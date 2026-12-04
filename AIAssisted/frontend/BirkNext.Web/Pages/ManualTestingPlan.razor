@@ -213,7 +213,7 @@
                 {
                     <BirkNext.Web.Components.ManualTesting.ProtectedPlanBadge TestId="mtp-plan-permanent" />
                 }
-                @if (plan.SharedFrom is { } sharedFrom) { <BirkNext.Web.Components.ManualTesting.SharedPlanBadge TestId="mtp-plan-shared" Owner="@sharedFrom.Owner" /> }
+                @if (plan.SharedFrom is { } sharedFrom) { <BirkNext.Web.Components.ManualTesting.SharedPlanBadge TestId="mtp-plan-shared" Owner="@sharedFrom.Owner" Revision="@sharedFrom.Revision" /> }
                 else if (plan.Published is not null) { <BirkNext.Web.Components.ManualTesting.SharedPlanBadge TestId="mtp-plan-shared" /> }
                 @if (activeCases > 0)
                 {
@@ -241,8 +241,15 @@
                     @* 2026-12-04: share an ordinary plan with other testers (every save writes it to the shared folder), or stop sharing it. *@
                     @if (CanWrite && !ReadOnlyPlan && plan.PermanentKey is null)
                     {
-                        <button type="button" class="msb-menu-item" role="menuitem" disabled="@(_busy || Dirty)" title="@(Dirty ? "Lagre eller forkast endringene først." : null)"
+                        <button type="button" class="msb-menu-item" role="menuitem" disabled="@(_busy || Dirty)"
+                                title="@BirkNext.Web.Components.ManualTesting.SavedPlans.ShareTitle(plan.Published is not null, Dirty ? "lagre eller forkast endringene først." : _busy ? "vent til forrige handling er ferdig." : null)"
                                 @onclick="() => SetSharingAsync(plan.Published is null)" data-testid="mtp-share" data-icon="🔗">@(plan.Published is null ? "Del testplan" : "Slutt å dele testplanen")</button>
+                    }
+                    @if (plan.PermanentKey is not null)
+                    {
+                        @* 2026-12-04: a protected plan has no «Del testplan»: every save shares it. Said here, so nobody looks for the button. *@
+                        <button type="button" class="msb-menu-item is-info" role="menuitem" aria-disabled="true" title="@BirkNext.Web.Components.ManualTesting.SavedPlans.AutoSharedTitle"
+                                data-testid="mtp-auto-shared" data-icon="🔗">Deles automatisk når du lagrer</button>
                     }
                     @if (CanWrite && !ArchivedPlan && plan.PermanentKey is null)
                     {

@@ -127,7 +127,7 @@ public sealed class ProtectedPlanSharingSettingsCardTests : BunitContext
     {
         var copy = Render<SharedPlanBadge>(p => p.Add(x => x.Owner, "Kari"));
         copy.Find("[data-testid=mpp-shared]").TextContent.Trim().Should().Be("Delt av Kari");
-        copy.Find("[data-testid=mpp-shared]").GetAttribute("title").Should().Contain("kan ikke endres her");
+        copy.Find("[data-testid=mpp-shared]").GetAttribute("title").Should().Contain("Kan ikke endres her").And.Contain("Du kan: gjennomføre testene");
         var mine = Render<SharedPlanBadge>();
         mine.Find("[data-testid=mpp-shared]").TextContent.Trim().Should().Be("Delt");
     }

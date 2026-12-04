@@ -54,6 +54,44 @@ public sealed class ManualTestingTestplanerTabTests : BunitContext
     // ── Presentation ───────────────────────────────────────────────────────────────────────────────────────
 
     [Fact]
+    public void The_list_menu_shares_an_ordinary_plan_says_protected_plans_share_on_save_and_offers_nothing_for_a_copy()
+    {
+        // 2026-12-04: «Del testplan» was only in the plan page's menu; testers looked for it in Testplaner.
+        Setup();
+        var protectedPlan = Summary() with { Id = Guid.NewGuid(), PlanName = "M2LB – Admin", Permanent = true };
+        var copy = Summary() with { Id = Guid.NewGuid(), PlanName = "Delt plan", SharedBy = "Kari" };
+        _plans.Setup(x => x.ProjectAsync("library", It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((new TestPlanWorkspace { ProjectKey = "library", GuideKey = "project:library", CanWrite = true, Drafts = [Summary(), protectedPlan, copy] }, (string?)null));
+        ShareTestPlanRequest? sent = null;
+        _plans.Setup(x => x.SetSharingAsync(PlanId, It.IsAny<ShareTestPlanRequest>(), It.IsAny<CancellationToken>()))
+            .Callback((Guid _, ShareTestPlanRequest r, CancellationToken _) => sent = r)
+            .ReturnsAsync((new TestPlanDraft { Id = PlanId, PlanName = "Library – test plan", ProjectKey = "library",
+                SharedExport = new(true, @"I:\Direktoratet\LU\M2LB\testplan-library-44444444.json", null, [], []) }, (string?)null));
+        var cut = Open();
+        AngleSharp.Dom.IElement Row(Guid id) => cut.Find($"[data-testid=mt-plan][data-plan='{id}']");
+
+        Row(protectedPlan.Id).QuerySelector("[data-testid=mt-plan-share]").Should().BeNull("a protected plan is shared by every save");
+        var auto = Row(protectedPlan.Id).QuerySelector("[data-testid=mt-plan-auto-shared]")!;
+        (auto.TextContent.Trim(), auto.GetAttribute("aria-disabled"), auto.HasAttribute("disabled")).Should().Be(("Deles automatisk når du lagrer", "true", false),
+            "aria-disabled, not disabled: the tooltip must show on hover and focus");
+        auto.GetAttribute("title").Should().StartWith("Kan ikke velges:", "the tooltip says why").And.Contain("Hva skjer: hver gang testplanen lagres", "and what happens instead")
+            .And.Contain("Systeminnstillinger → Manual Testing");
+        Row(protectedPlan.Id).QuerySelector("[data-testid=mt-plan-permanent]")!.GetAttribute("title").Should()
+            .Contain("Opprettes: automatisk").And.Contain("én gang per installasjon").And.Contain("overskrives aldri").And.Contain("Deles automatisk", "the badge says when it is created and what happens to it");
+        Row(copy.Id).QuerySelector("[data-testid=mt-plan-share]").Should().BeNull("a copy of another tester's plan is theirs to share");
+        Row(copy.Id).QuerySelector("[data-testid=mt-plan-add-scenarios]").Should().BeNull("a shared copy cannot be changed here");
+
+        var share = Row(PlanId).QuerySelector("[data-testid=mt-plan-share]")!;
+        share.TextContent.Trim().Should().Be("Del testplan");
+        share.GetAttribute("title").Should().StartWith("Del testplan: skriver testplanen til delingsmappen", "the tooltip says what it does");
+        BirkNext.Web.Components.ManualTesting.SavedPlans.ShareTitle(true, "lagre eller forkast endringene først.").Should().StartWith("Ikke tilgjengelig nå: lagre eller forkast endringene først. Slutt å dele:",
+            "an unavailable item says why first, then what it does");
+        share.Click();
+        cut.WaitForAssertion(() => sent.Should().Be(new ShareTestPlanRequest(3, true)));
+        cut.Find("[data-testid=mt-plans-message]").TextContent.Should().Contain("deles nå").And.Contain(@"Delt til I:\Direktoratet\LU\M2LB\testplan-library-44444444.json");
+    }
+
+    [Fact]
     public void Testplaner_is_the_third_and_last_tab()
     {
         M.Stages.Select(s => s.Id).Should().Equal("discover", "plan", "plans");
