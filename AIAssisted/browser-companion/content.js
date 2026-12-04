@@ -380,6 +380,7 @@
     onVisit: async v => {
       visit = v;
       if (!isApprovedVisit(v)) return;
+      recordPage(v);
       await send({ type: 'content:page', page: { origin: v.origin, path: v.path } });
       await emit('initial');
     },
@@ -394,6 +395,27 @@
     },
   });
 
+  // ── journey recording (2026-12-04) ──
+  // Observation only: never preventDefault or stopPropagation, and any failure is swallowed. The worker forwards a step only
+  // while BirkNext is recording; otherwise it is dropped there.
+  function onApprovedPage() {
+    return Boolean(scope && C.pageIdentity.isApprovedOrigin(C.pageIdentity.originOf(win.location.href), scope.approvedOrigins));
+  }
+  function recordInteraction(event) {
+    try {
+      if (!C.recorder || !C.picker || !onApprovedPage()) return;
+      const step = C.recorder.capture(doc, win, event.target, event.type, C.picker);
+      if (step) send({ type: 'content:interaction', event: Object.assign(step, { route: C.pageIdentity.identityOf(win.location.href)?.path ?? '/' }) });
+    } catch { /* recording must never disturb the page */ }
+  }
+  function recordPage(v) {
+    try {
+      if (!C.recorder || !onApprovedPage()) return;
+      const step = C.recorder.page(doc, v.path);
+      if (step) send({ type: 'content:interaction', event: step });
+    } catch { /* recording must never disturb the page */ }
+  }
+
   let pageHeartbeat = null, livenessHeartbeat = null, lastAnnouncedAt = 0;
   win.addEventListener('pagehide', () => { clearInterval(pageHeartbeat); clearInterval(livenessHeartbeat); if (visit && visit.stabilized) emit('final'); for (const o of observers) { try { o.disconnect(); } catch { } } tracker.dispose(); });
 
@@ -401,6 +423,8 @@
     scope = await send({ type: 'content:session' });
     if (!scope || !scope.profileId) return; // not paired: stay completely passive
     tracker.start();
+    doc.addEventListener('click', recordInteraction, { capture: true, passive: true });
+    doc.addEventListener('change', recordInteraction, { capture: true, passive: true });
     // Reporting is independent of evidence stabilization, update limits and which browser tab is active.
     // The worker rechecks sender origin, profile and current permissions on every message.
     pageHeartbeat = setInterval(() => {

@@ -1,0 +1,214 @@
+@using BirkNext.CriticalE2E
+@using BirkNext.Web.Services
+@implements IDisposable
+@inject IServiceProvider ServiceProvider
+
+@* Record a journey (2026-12-04). The tester clicks through the application in the dedicated browser while BirkNext records; the Browser
+   Companion reports each page, click, choice and filled field — never a typed value. A recording becomes read-only draft flows: a step
+   that saves, sends or deletes is left out. Drafts are disabled until a person reviews them in Critical flows below. *@
+<section class="oj" data-testid="oj" aria-labelledby="oj-heading">
+    <div class="oj-head">
+        <h2 id="oj-heading">Record a journey</h2>
+        <p class="oj-muted">Click through the application in the dedicated browser while BirkNext records. Every page, click, choice and filled field
+            becomes a step. Typed values are never recorded, and steps that save, send or delete are left out of the tests.</p>
+    </div>
+
+    @if (Api is null)
+    {
+        <p class="oj-muted" data-testid="oj-unavailable">Recording is not available in this host.</p>
+    }
+    else if (string.IsNullOrWhiteSpace(ProfileId))
+    {
+        <p class="oj-muted" data-testid="oj-no-environment">Select an active Target Environment first.</p>
+    }
+    else
+    {
+        @if (_current is { } current)
+        {
+            var pages = current.Events.Count(e => e.Kind == ObservedJourneyEventKind.Page);
+            var steps = current.Events.Count - pages;
+            <div class="oj-live" data-testid="oj-recording" role="status" aria-live="polite">
+                <span class="oj-dot" aria-hidden="true"></span>
+                <strong>Recording «@current.Name»</strong>
+                <span data-testid="oj-live-count">@Plural(pages, "page") · @Plural(steps, "step")</span>
+                <button type="button" class="btn-primary btn-small" disabled="@_busy" @onclick="StopAsync" data-testid="oj-stop">Stop recording</button>
+            </div>
+            @if (CompanionConnected == false)
+            {
+                <p class="oj-note oj-warn" data-testid="oj-companion-off">The Browser Companion is not connected, so nothing is recorded. Open the application in the dedicated browser.</p>
+            }
+            else if (current.Events.Count == 0)
+            {
+                <p class="oj-muted" data-testid="oj-waiting">Now use the application in the dedicated browser. The first step shows here within a few seconds.</p>
+            }
+            <ol class="oj-steps" data-testid="oj-live-steps">
+                @foreach (var e in current.Events.TakeLast(8))
+                {
+                    <li class="@(e.ChangesData ? "oj-changes" : null)" data-testid="oj-step" data-kind="@e.Kind">@StepText(e)
+                        @if (e.ChangesData) { <span class="oj-pill oj-pill-warn" data-testid="oj-step-changes">changes data · left out</span> }</li>
+                }
+            </ol>
+        }
+        else
+        {
+            <div class="oj-start">
+                <label class="oj-field">Name of the recording
+                    <input type="text" maxlength="120" placeholder="For example: Iterasjon 14 – search and open a child" @bind="_name" data-testid="oj-name" />
+                </label>
+                <button type="button" class="btn-primary btn-small" disabled="@_busy" @onclick="StartAsync" data-testid="oj-start">Start recording</button>
+            </div>
+        }
+
+        @if (_message is not null) { <p class="oj-message" role="status" data-testid="oj-message">@_message</p> }
+        @if (_error is not null) { <p class="oj-error" role="alert" data-testid="oj-error">@_error</p> }
+
+        var saved = _list.Where(j => !j.Recording && j.ProfileId == ProfileId).ToList();
+        @if (saved.Count > 0)
+        {
+            <h3 class="oj-subhead">Recordings</h3>
+            <ul class="oj-list" data-testid="oj-list">
+                @foreach (var j in saved)
+                {
+                    <li class="oj-item" data-testid="oj-item" data-id="@j.Id">
+                        <div class="oj-row">
+                            <span class="oj-title">@j.Name</span>
+                            <span class="oj-muted">@j.StartedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm") · @Plural(j.Pages, "page") · @Plural(j.Steps, "step")</span>
+                            @if (j.ChangesData > 0) { <span class="oj-pill oj-pill-warn" data-testid="oj-item-changes">@Plural(j.ChangesData, "step") left out (changes data)</span> }
+                            @if (j.Drafts > 0) { <span class="oj-pill oj-pill-ok" data-testid="oj-item-drafts">@Plural(j.Drafts, "draft test") created</span> }
+                        </div>
+                        <div class="oj-actions">
+                            <button type="button" class="btn-primary btn-small" disabled="@_busy" @onclick="() => DraftsAsync(j)" data-testid="oj-drafts">Create draft tests</button>
+                            <button type="button" class="btn-secondary btn-small" disabled="@_busy" @onclick="() => ToggleAsync(j)" data-testid="oj-show">@(_open?.Id == j.Id ? "Hide steps" : "Show steps")</button>
+                            <button type="button" class="btn-secondary btn-small" disabled="@_busy" @onclick="() => DeleteAsync(j)" data-testid="oj-delete">Delete</button>
+                        </div>
+                        @if (_open?.Id == j.Id)
+                        {
+                            <ol class="oj-steps" data-testid="oj-item-steps">
+                                @foreach (var e in _open.Events)
+                                {
+                                    <li class="@(e.ChangesData ? "oj-changes" : null)" data-testid="oj-step" data-kind="@e.Kind">@StepText(e)
+                                        @if (e.ChangesData) { <span class="oj-pill oj-pill-warn">changes data · left out</span> }</li>
+                                }
+                            </ol>
+                        }
+                    </li>
+                }
+            </ul>
+        }
+    }
+</section>
+
+@code {
+    [Parameter] public string? ProfileId { get; set; }
+    [Parameter] public string? EnvironmentId { get; set; }
+    /// <summary>The module new draft flows belong to (e.g. the project name); "UI" when empty.</summary>
+    [Parameter] public string? Module { get; set; }
+    /// <summary>Whether the Browser Companion is connected (null = not known).</summary>
+    [Parameter] public bool? CompanionConnected { get; set; }
+    /// <summary>Draft flows were created: the page reloads its flow list.</summary>
+    [Parameter] public EventCallback OnFlowsChanged { get; set; }
+    /// <summary>How often the live recording is read again (tests use a short interval).</summary>
+    [Parameter] public TimeSpan PollEvery { get; set; } = TimeSpan.FromSeconds(2);
+
+    private IObservedJourneyApiService? Api => ServiceProvider.GetService(typeof(IObservedJourneyApiService)) as IObservedJourneyApiService;
+    private ObservedJourney? _current, _open;
+    private List<ObservedJourneySummary> _list = [];
+    private string? _name, _message, _error, _loadedFor;
+    private bool _busy;
+    private Timer? _timer;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Api is null || string.IsNullOrWhiteSpace(ProfileId) || ProfileId == _loadedFor) return;
+        _loadedFor = ProfileId;
+        await ReloadAsync();
+    }
+
+    private async Task ReloadAsync()
+    {
+        if (Api is not { } api || string.IsNullOrWhiteSpace(ProfileId)) return;
+        try
+        {
+            _current = await api.CurrentAsync(ProfileId);
+            _list = await api.ListAsync();
+        }
+        catch (Exception e) when (e is HttpRequestException or UiTestAutomationException or TaskCanceledException) { _error = $"Recordings could not be read: {e.Message}"; }
+        Poll();
+    }
+
+    /// <summary>Reads the live recording again every few seconds while it runs; stops when it stops.</summary>
+    private void Poll()
+    {
+        if (_current is null) { _timer?.Dispose(); _timer = null; return; }
+        _timer ??= new Timer(_ => _ = InvokeAsync(async () =>
+        {
+            if (Api is not { } api || string.IsNullOrWhiteSpace(ProfileId) || _current is null) return;
+            try { _current = await api.CurrentAsync(ProfileId); } catch (Exception e) when (e is HttpRequestException or UiTestAutomationException or TaskCanceledException) { return; }
+            if (_current is null) await ReloadAsync();
+            StateHasChanged();
+        }), null, PollEvery, PollEvery);
+    }
+
+    private Task StartAsync() => RunAsync(async api =>
+    {
+        await api.StartAsync(new ObservedJourneyStartRequest(ProfileId!, _name));
+        _name = null;
+        _message = "Recording. Use the application in the dedicated browser; steps appear here as you go.";
+        await ReloadAsync();
+    });
+
+    private Task StopAsync() => RunAsync(async api =>
+    {
+        var stopped = await api.StopAsync(new ObservedJourneyStopRequest(ProfileId!));
+        _message = $"Recording «{stopped.Name}» saved: {Plural(stopped.Pages, "page")}, {Plural(stopped.Steps, "step")}. Choose «Create draft tests» to turn it into tests.";
+        await ReloadAsync();
+    });
+
+    private Task DraftsAsync(ObservedJourneySummary j) => RunAsync(async api =>
+    {
+        var result = await api.CreateDraftsAsync(j.Id, new ObservedJourneyDraftRequest(ProfileId!, EnvironmentId ?? "", Module));
+        var left = result.LeftOut > 0 ? $" Left out (changes data): {Plural(result.LeftOut, "step")}." : "";
+        var missing = result.WithoutSelector > 0 ? $" Not included (no unique selector): {Plural(result.WithoutSelector, "step")}." : "";
+        _message = $"Created {Plural(result.FlowIds.Count, "draft test")} (disabled): {string.Join(", ", result.FlowNames)}.{left}{missing} Review them under Critical flows (show smoke and diagnostic flows), then enable.";
+        await ReloadAsync();
+        await OnFlowsChanged.InvokeAsync();
+    });
+
+    private Task ToggleAsync(ObservedJourneySummary j) => RunAsync(async api =>
+    {
+        _open = _open?.Id == j.Id ? null : await api.GetAsync(j.Id);
+    }, clear: false);
+
+    private Task DeleteAsync(ObservedJourneySummary j) => RunAsync(async api =>
+    {
+        await api.DeleteAsync(j.Id);
+        if (_open?.Id == j.Id) _open = null;
+        _message = $"Recording «{j.Name}» deleted. Draft tests made from it stay.";
+        await ReloadAsync();
+    });
+
+    private async Task RunAsync(Func<IObservedJourneyApiService, Task> action, bool clear = true)
+    {
+        if (Api is not { } api || _busy) return;
+        _busy = true;
+        if (clear) { _message = null; }
+        _error = null;
+        try { await action(api); }
+        catch (Exception e) when (e is HttpRequestException or UiTestAutomationException or TaskCanceledException) { _error = e.Message; }
+        finally { _busy = false; }
+    }
+
+    private static string StepText(ObservedJourneyEvent e) => e.Kind switch
+    {
+        ObservedJourneyEventKind.Page => $"Page {e.Route}{(e.Heading is { } h ? $" — «{h}»" : "")}",
+        ObservedJourneyEventKind.Click => $"Click «{Name(e)}»",
+        ObservedJourneyEventKind.Select => $"Choose «{e.OptionText}» in «{Name(e)}»",
+        _ => $"Fill «{Name(e)}» (value not recorded)",
+    };
+
+    private static string Name(ObservedJourneyEvent e) => e.Element?.AccessibleName ?? e.Element?.Label ?? e.Element?.TestId ?? e.Element?.TagName ?? "element";
+
+    private static string Plural(int n, string word) => n == 1 ? $"1 {word}" : $"{n} {word}s";
+
+    public void Dispose() => _timer?.Dispose();
+}

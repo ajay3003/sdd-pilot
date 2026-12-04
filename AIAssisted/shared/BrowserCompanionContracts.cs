@@ -124,6 +124,11 @@ public sealed record BrowserCompanionEvidenceEnvelope
 public sealed record BrowserCompanionAcceptResult
 {
     public bool Accepted { get; init; }
+    /// <summary>
+    /// Heartbeat only (2026-12-04): BirkNext is recording a journey in this environment, so the companion forwards the tester's steps.
+    /// Not written while false, so every other answer is unchanged.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] public bool Recording { get; init; }
     public int AcceptedPages { get; init; }
     public int RejectedPages { get; init; }
     public string Message { get; init; } = "";

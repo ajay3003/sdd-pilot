@@ -44,7 +44,8 @@ public sealed class BrowserCompanionController(IBrowserCompanionService companio
 [Route("api/browser-companion/extension")]
 [ServiceFilter(typeof(BrowserCompanionExtensionCallerFilter))]
 public sealed class BrowserCompanionExtensionController(IBrowserCompanionService companion,
-    BirkNext.Api.Services.LocalHttpsProxy.DedicatedCompanionProvisioner? dedicated = null) : ControllerBase
+    BirkNext.Api.Services.LocalHttpsProxy.DedicatedCompanionProvisioner? dedicated = null,
+    BirkNext.Api.Services.CriticalE2E.Automation.ObservedJourneyRecorder? journeys = null) : ControllerBase
 {
     private string ExtensionOrigin => Request.Headers.Origin.ToString().Trim();
 
@@ -63,7 +64,26 @@ public sealed class BrowserCompanionExtensionController(IBrowserCompanionService
 
     [HttpPost("heartbeat")]
     [RequestSizeLimit(8 * 1024)]
-    public IActionResult Heartbeat(BrowserCompanionHeartbeat request) => Run(() => Ok(companion.Heartbeat(request, ExtensionOrigin)));
+    public IActionResult Heartbeat(BrowserCompanionHeartbeat request) => Run(() =>
+    {
+        var result = companion.Heartbeat(request, ExtensionOrigin);
+        // 2026-12-04: tell the companion whether a journey is being recorded here; an ordinary answer is unchanged.
+        return Ok(result.Accepted && journeys?.IsRecording(request.ProfileId) == true ? result with { Recording = true } : result);
+    });
+
+    /// <summary>
+    /// One recorded journey step (2026-12-04). Same loopback + extension-origin gate and same session proof as evidence; kept only while
+    /// BirkNext is recording in the environment and only from an origin the session approved. Otherwise dropped, never stored.
+    /// </summary>
+    [HttpPost("journey-event")]
+    [RequestSizeLimit(32 * 1024)]
+    public IActionResult JourneyEvent(BirkNext.CriticalE2E.ObservedJourneyEventEnvelope envelope) => Run(() =>
+    {
+        var session = companion.ValidateSession(envelope.SessionId, envelope.ProfileId, ExtensionOrigin);
+        if (!session.Accepted) return StatusCode(StatusCodes.Status403Forbidden, new { accepted = false });
+        var kept = journeys?.Accept(envelope.ProfileId, session.ApprovedOrigins, envelope.Event) == true;
+        return Ok(new { accepted = true, kept });
+    });
 
     /// <summary>The outcome of one typed browser command. Same loopback + extension-origin gate and same session proof as evidence.</summary>
     [HttpPost("command-result")]

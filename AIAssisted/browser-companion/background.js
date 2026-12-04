@@ -11,7 +11,7 @@ const EXTENSION_VERSION = chrome.runtime.getManifest().version;
 const CAPABILITIES = ['element-pick', 'selector-verify'];
 const CONTENT_SCRIPT_ID = 'birknext-companion-content';
 const MAIN_WORLD_SCRIPT_ID = 'birknext-companion-main';
-const CONTENT_FILES = ['lib/sanitize.js', 'lib/page-identity.js', 'lib/automation.js', 'lib/picker.js', 'lib/dom.js', 'lib/wcag.js', 'lib/wcag-interaction.js', 'lib/wcag-keyboard.js', 'lib/a11y.js', 'vendor/axe.min.js', 'lib/axe-evidence.js', 'lib/perf.js', 'lib/navigation.js', 'content.js'];
+const CONTENT_FILES = ['lib/sanitize.js', 'lib/page-identity.js', 'lib/automation.js', 'lib/picker.js', 'lib/recorder.js', 'lib/dom.js', 'lib/wcag.js', 'lib/wcag-interaction.js', 'lib/wcag-keyboard.js', 'lib/a11y.js', 'vendor/axe.min.js', 'lib/axe-evidence.js', 'lib/perf.js', 'lib/navigation.js', 'content.js'];
 const HEARTBEAT_ALARM = 'birknext-heartbeat';
 const FLUSH_DELAY_MS = 1500;
 const MAX_PAGES_PER_ENVELOPE = 20;
@@ -269,6 +269,8 @@ async function heartbeat() {
     if (result.ok && result.json && result.json.accepted && lastStatus.state !== 'connected') lastStatus = { state: 'connected', message: `Paired with ${session.environmentName}.`, session };
     if (result.status === 403 || (result.ok && result.json && result.json.accepted === false)) { await revokeSession(result.json && result.json.message, session.sessionId); return; }
     trace(result.ok ? 'HeartbeatSucceeded' : 'HeartbeatRejected');
+    // Journey recording (2026-12-04): BirkNext says on each heartbeat whether it is recording; steps are forwarded only then.
+    if (result.ok && result.json) await setRecording(result.json.recording === true);
     if (result.ok && result.json) await afterHeartbeat(session, result.json);
     // A backend that answers otherwise is still a backend: these credentials remain good, and a transient
     // fault must never unpair.
@@ -276,6 +278,15 @@ async function heartbeat() {
     trace('HeartbeatFailed');
     lastStatus = { state: 'backend-unavailable', message: 'BirkNext backend not reachable on loopback.', session };
   }
+}
+
+// ── Journey recording (2026-12-04) ──────────────────────────────────────────
+// Kept in session storage, because MV3 restarts the worker between messages. Off unless BirkNext's heartbeat says so.
+async function setRecording(on) {
+  try { await chrome.storage.session.set({ journeyRecording: Boolean(on) }); } catch { /* recording is optional */ }
+}
+async function isRecording() {
+  try { return (await chrome.storage.session.get('journeyRecording')).journeyRecording === true; } catch { return false; }
 }
 
 // Commands already executed by this worker. A redelivered command is answered from here, never performed twice.
@@ -460,6 +471,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         // Tell BirkNext straight away rather than at the next scheduled beat: a page that just opened should not look
         // closed for another half minute.
         heartbeat();
+        break;
+      }
+      // One recorded journey step from an approved page. Dropped unless BirkNext is recording; the origin is the browser's.
+      case 'content:interaction': {
+        const session = await getSession();
+        if (!session || !await isRecording() || !await approvedSender(session, sender)) { sendResponse({ ok: false }); break; }
+        const event = Object.assign({}, message.event || {}, { pageOrigin: pageIdentity.originOf(sender.url) });
+        post('journey-event', { sessionId: session.sessionId, profileId: session.profileId, event }).catch(() => {});
+        sendResponse({ ok: true });
         break;
       }
       case 'content:page': {

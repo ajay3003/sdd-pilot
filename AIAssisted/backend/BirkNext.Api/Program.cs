@@ -482,6 +482,8 @@ builder.Services.AddSingleton<BirkNext.Api.Services.CriticalE2E.CriticalE2ERunne
 // Test plan → automation links (stored on the automation side; test plans are never changed).
 builder.Services.AddSingleton<BirkNext.Api.Services.CriticalE2E.Automation.IAutomationLinkStore, BirkNext.Api.Services.CriticalE2E.Automation.AutomationLinkStore>();
 builder.Services.AddScoped<BirkNext.Api.Services.CriticalE2E.Automation.UiTestAutomationService>();
+// 2026-12-04: journey recording (one active recording per environment, in memory; saved recordings in App_Data/critical-e2e/observed-journeys).
+builder.Services.AddSingleton<BirkNext.Api.Services.CriticalE2E.Automation.ObservedJourneyRecorder>();
 builder.Services.AddSingleton<BirkNext.Api.Services.CriticalE2E.ICriticalE2EService, BirkNext.Api.Services.CriticalE2E.CriticalE2EService>();
 // Suggested E2E tests: review state (decisions, verification evidence, approval links) only; suggestions are regenerated from Source Analysis.
 builder.Services.AddSingleton<BirkNext.Api.Services.CriticalE2E.Suggestions.ICriticalE2ESuggestionStore, BirkNext.Api.Services.CriticalE2E.Suggestions.CriticalE2ESuggestionStore>();

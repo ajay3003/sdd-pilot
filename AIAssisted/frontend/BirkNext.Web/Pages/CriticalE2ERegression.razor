@@ -119,6 +119,10 @@
         <UiTestAutomationPlans EnvironmentId="@_environmentId" ProfileId="@_profileId" Flows="_definitions" RefreshKey="_overview"
                                OnEditFlow="Edit" OnFlowsChanged="LoadFlowsAsync" />
 
+        @* ── Record a journey (2026-12-04): the tester clicks, the companion records, the recording becomes read-only draft flows. ── *@
+        <ObservedJourneyPanel ProfileId="@_profileId" EnvironmentId="@_environmentId" CompanionConnected="@_overview?.Attended.CompanionConnected"
+                              OnFlowsChanged="LoadFlowsAsync" />
+
         @* ── The flows are the page. Smoke / diagnostic flows are hidden unless the reader asks for them. With no flow
                to show, the empty state owns the one Add action and the smoke switch; otherwise the header does. ── *@
         var showEmpty = rows.Count == 0;

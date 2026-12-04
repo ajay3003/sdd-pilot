@@ -13,8 +13,43 @@ namespace BirkNext.Api.Controllers;
 [ApiController]
 [Route("api/ui-test-automation")]
 [ServiceFilter(typeof(ManagedEdgeLocalCallerFilter))]
-public sealed class UiTestAutomationController(UiTestAutomationService service, ICriticalE2EService critical) : ControllerBase
+public sealed class UiTestAutomationController(UiTestAutomationService service, ICriticalE2EService critical,
+    ObservedJourneyRecorder? journeys = null, BirkNext.Api.Services.BrowserCompanion.IBrowserCompanionService? companion = null) : ControllerBase
 {
+    // ── Journey recording (2026-12-04): the tester clicks, the companion records, BirkNext makes read-only draft flows ──
+
+    private ObservedJourneyRecorder Journeys => journeys ?? throw new InvalidOperationException("Recording is not available in this BirkNext.");
+
+    [HttpGet("journeys")]
+    public Task<IActionResult> ListJourneys() => Run(() => Task.FromResult<IActionResult>(Ok(Journeys.List())));
+
+    [HttpGet("journeys/{id}")]
+    public Task<IActionResult> Journey(string id) => Run(() => Task.FromResult<IActionResult>(Journeys.Get(id) is { } j ? Ok(j) : NotFound()));
+
+    [HttpGet("journeys/current")]
+    public Task<IActionResult> CurrentJourney([FromQuery] string profileId) =>
+        Run(() => Task.FromResult<IActionResult>(Journeys.Current(profileId ?? "") is { } j ? Ok(j) : NoContent()));
+
+    [HttpPost("journeys/start")]
+    public Task<IActionResult> StartJourney(ObservedJourneyStartRequest request) => Run(() =>
+    {
+        var started = Journeys.Start(request);
+        // The companion learns on its next heartbeat; ask for fast heartbeats so the first clicks are not missed.
+        companion?.OpenAutomationWindow(request.ProfileId);
+        return Task.FromResult<IActionResult>(Ok(started));
+    });
+
+    [HttpPost("journeys/stop")]
+    public Task<IActionResult> StopJourney(ObservedJourneyStopRequest request) =>
+        Run(() => Task.FromResult<IActionResult>(Journeys.Stop(request.ProfileId ?? "") is { } s ? Ok(s) : NotFound(new { message = "No recording is running in this environment." })));
+
+    [HttpPost("journeys/{id}/drafts")]
+    public Task<IActionResult> JourneyDrafts(string id, ObservedJourneyDraftRequest request) =>
+        Run(() => Task.FromResult<IActionResult>(Ok(Journeys.CreateDrafts(id, request, critical))));
+
+    [HttpDelete("journeys/{id}")]
+    public Task<IActionResult> DeleteJourney(string id) => Run(() => Task.FromResult<IActionResult>(Journeys.Delete(id) ? NoContent() : NotFound()));
+
     [HttpGet("plans")]
     public Task<IActionResult> Plans([FromQuery] string environmentId, CancellationToken ct) => Run(async () => Ok(await service.PlansAsync(environmentId ?? "", ct)));
 
