@@ -48,9 +48,25 @@ public static class TechnicalTestingDashboard
     // ── Method decisions (precedence: evidence → rules → the person's choice) ───────────────────────────────────────────────────────────────────
 
     /// <summary>The newest explicit choice per scenario source identity (a legacy choice without an identity is not applied to anything).</summary>
-    public static IReadOnlyDictionary<string, ScenarioTestKind> Decisions(IEnumerable<OverviewMethodDecision> decisions) =>
-        decisions.Where(d => d.SourceIdentity is not null).GroupBy(d => d.SourceIdentity!, StringComparer.Ordinal)
-            .ToDictionary(g => g.Key, g => g.OrderBy(d => d.At).Last().Kind, StringComparer.Ordinal);
+    /// <remarks>2026-12-04: the map also knows which choices the project's classification rules made (<see cref="DecisionMap.ByRule"/>), so a
+    /// reason says «Klassifiseringsregel», never «Personens valg», for those.</remarks>
+    public static IReadOnlyDictionary<string, ScenarioTestKind> Decisions(IEnumerable<OverviewMethodDecision> decisions)
+    {
+        var map = new DecisionMap();
+        foreach (var g in decisions.Where(d => d.SourceIdentity is not null).GroupBy(d => d.SourceIdentity!, StringComparer.Ordinal))
+        {
+            var newest = g.OrderBy(d => d.At).Last();
+            map[g.Key] = newest.Kind;
+            if (newest.By == ScenarioClassification.RuleActor) map.ByRule.Add(g.Key);
+        }
+        return map;
+    }
+
+    /// <summary>The newest choice per identity, and which of them a classification rule made (not a person).</summary>
+    public sealed class DecisionMap() : Dictionary<string, ScenarioTestKind>(StringComparer.Ordinal)
+    {
+        public HashSet<string> ByRule { get; } = new(StringComparer.Ordinal);
+    }
 
     // ── Source attribution and scope ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -94,7 +110,8 @@ public static class TechnicalTestingDashboard
         {
             var own = paths[c.CandidateId];
             var decided = reviewed is not null && c.SourceIdentity is { Length: > 0 } sid && reviewed.TryGetValue(sid, out var d) ? d : (ScenarioTestKind?)null;
-            return new Work(c, TestWorkClassifier.Classify(c, decided))
+            var byRule = decided is not null && reviewed is DecisionMap map && map.ByRule.Contains(c.SourceIdentity);
+            return new Work(c, TestWorkClassifier.Classify(c, decided, byRule))
             {
                 Paths = own,
                 Modules = own.Count == 0 ? [ModuleStructure.Unassigned] : [.. own.Select(ModuleFor).Distinct(StringComparer.Ordinal)],

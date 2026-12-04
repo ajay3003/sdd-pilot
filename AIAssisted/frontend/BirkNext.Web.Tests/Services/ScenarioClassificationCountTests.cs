@@ -88,6 +88,27 @@ public sealed class ScenarioClassificationCountTests
     }
 
     [Fact]
+    public void Technical_Testing_names_a_rule_decision_as_a_rule_and_a_persons_choice_as_a_persons()
+    {
+        var decisions = TechnicalTestingDashboard.Decisions(
+        [
+            new OverviewMethodDecision(Adapter, "d", "sid-d", ScenarioTestKind.Technical, ScenarioClassification.RuleActor, DateTimeOffset.MinValue),
+            new OverviewMethodDecision(Skole, "a", "sid-a", ScenarioTestKind.Technical, "anna", DateTimeOffset.UtcNow),
+        ]);
+        var work = TechnicalTestingDashboard.Classify(Candidates, decisions).ToDictionary(w => w.Candidate.CandidateId);
+        work["d"].Classification.E2E.Reasons.Should().Contain(r => r.StartsWith("Klassifiseringsregel: Teknisk")).And.NotContain(r => r.StartsWith("Personens valg"));
+        work["a"].Classification.E2E.Reasons.Should().Contain(r => r.StartsWith("Personens valg: Teknisk"));
+        // A person's later choice replaces the rule's (and is named as the person's).
+        var later = TechnicalTestingDashboard.Decisions(
+        [
+            new OverviewMethodDecision(Adapter, "d", "sid-d", ScenarioTestKind.Technical, ScenarioClassification.RuleActor, DateTimeOffset.MinValue),
+            new OverviewMethodDecision(Adapter, "d", "sid-d", ScenarioTestKind.Manual, "anna", DateTimeOffset.UtcNow),
+        ]);
+        TechnicalTestingDashboard.Classify(Candidates, later).Single(w => w.Candidate.CandidateId == "d").Classification.E2E.Reasons
+            .Should().Contain(r => r.StartsWith("Personens valg: Manuell"));
+    }
+
+    [Fact]
     public void The_requirement_filter_follows_the_rules()
     {
         var requirements = new List<ProjectRequirementOption>

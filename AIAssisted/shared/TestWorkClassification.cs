@@ -114,7 +114,8 @@ public static class E2ERules
     private static bool Known(string capability) => capability is ScenarioOwnership.Specification or ScenarioOwnership.SystemGuide or ScenarioOwnership.UiSource
         or ScenarioOwnership.ApiContract or ScenarioOwnership.IntegrationJourneys or ScenarioOwnership.DeveloperTests or ScenarioOwnership.ExistingTests or TestSpecification;
 
-    public static E2EAssessment Assess(DiscoveredScenario c, ScenarioTestKind? reviewed = null)
+    /// <param name="byRule">2026-12-04: <paramref name="reviewed"/> is the project's classification rule, not a person's choice (said so in the reasons).</param>
+    public static E2EAssessment Assess(DiscoveredScenario c, ScenarioTestKind? reviewed = null, bool byRule = false)
     {
         var reasons = new List<string>();
         var evidence = EvidenceOf(c);
@@ -166,8 +167,11 @@ public static class E2ERules
             _ => proposed,
         };
         if (reviewed is { } decision)
-            reasons.Add(execution == proposed ? $"Personens valg: {StoryGroupingEngine.TestKindLabel(decision)} (samme som forslaget)."
-                : $"Personens valg: {StoryGroupingEngine.TestKindLabel(decision)}. Reglene foreslår {Label(proposed).ToLowerInvariant()}; valget gjelder.");
+        {
+            var who = byRule ? "Klassifiseringsregel" : "Personens valg";
+            reasons.Add(execution == proposed ? $"{who}: {StoryGroupingEngine.TestKindLabel(decision)} (samme som forslaget)."
+                : $"{who}: {StoryGroupingEngine.TestKindLabel(decision)}. Reglene foreslår {Label(proposed).ToLowerInvariant()}; {(byRule ? "regelen" : "valget")} gjelder.");
+        }
         return new(status, execution, reasons, RuleVersion) { Proposed = proposed, Decided = reviewed, Evidence = evidence };
     }
 
@@ -274,9 +278,9 @@ public static class TestWorkClassifier
         };
     }
 
-    public static TestWorkClassification Classify(DiscoveredScenario c, ScenarioTestKind? reviewed = null)
+    public static TestWorkClassification Classify(DiscoveredScenario c, ScenarioTestKind? reviewed = null, bool byRule = false)
     {
-        var e2e = E2ERules.Assess(c, reviewed);
+        var e2e = E2ERules.Assess(c, reviewed, byRule);
         var ownership = ScenarioOwnership.Of(c);
         var surface = SurfaceOf(c);
         var subject = SubjectOf(c, e2e.Status, surface);
