@@ -542,4 +542,38 @@ public sealed class CriticalE2ERegressionTests : BunitContext
         run.HasAttribute("disabled").Should().BeTrue();
         page.Find($"#{run.GetAttribute("aria-describedby")}").TextContent.Should().Be("Cannot run: This flow is disabled.");
     }
+
+    // ── Tabs (2026-12-04 page clean-up) ──
+
+    [Fact]
+    public void The_page_has_tabs_with_tests_first_and_one_panel_shown_at_a_time()
+    {
+        var page = Render(Overview(), out _);
+
+        page.FindAll("[data-testid=uta-tab]").Select(t => t.TextContent.Trim()).Should().Equal("Tests (1)", "Record", "From test plan", "Suggestions", "History & coverage");
+        Visible(page).Should().Equal("tests");
+        page.Find("[data-testid=e2e-flow-table]").Closest("[data-testid=uta-tabpanel]")!.GetAttribute("data-tab").Should().Be("tests");
+
+        page.FindAll("[data-testid=uta-tab]").Single(t => t.GetAttribute("data-tab") == "record").Click();
+        Visible(page).Should().Equal("record");
+        page.FindAll("[data-testid=uta-tab]").Single(t => t.GetAttribute("aria-selected") == "true").GetAttribute("data-tab").Should().Be("record");
+    }
+
+    [Fact]
+    public void A_link_can_open_a_tab_and_an_empty_page_offers_three_ways_to_start()
+    {
+        Services.AddSingleton<ICriticalE2EApiService>(new StubApi(Overview(flows: [])));
+        Services.AddSingleton<IFrontendAnalysisContextFactory>(new StubContextFactory());
+        Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>().NavigateTo("ui-test-automation?tab=history");
+        var page = base.Render<CriticalE2ERegression>();
+        Visible(page).Should().Equal("history");
+
+        page.FindAll("[data-testid=uta-tab]").Single(t => t.GetAttribute("data-tab") == "tests").Click();
+        page.Find("[data-testid=uta-starts]").TextContent.Should().Contain("Record a journey").And.Contain("From a test plan").And.Contain("Write it step by step");
+        page.Find("[data-testid=uta-start-record]").Click();
+        Visible(page).Should().Equal("record");
+    }
+
+    private static List<string?> Visible(IRenderedComponent<CriticalE2ERegression> page) =>
+        [.. page.FindAll("[data-testid=uta-tabpanel]").Where(p => !p.HasAttribute("hidden")).Select(p => p.GetAttribute("data-tab"))];
 }

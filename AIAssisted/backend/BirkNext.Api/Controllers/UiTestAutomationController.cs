@@ -43,6 +43,10 @@ public sealed class UiTestAutomationController(UiTestAutomationService service, 
     public Task<IActionResult> StopJourney(ObservedJourneyStopRequest request) =>
         Run(() => Task.FromResult<IActionResult>(Journeys.Stop(request.ProfileId ?? "") is { } s ? Ok(s) : NotFound(new { message = "No recording is running in this environment." })));
 
+    /// <summary>A check added while recording: the element the tester picked becomes an assertion in the drafts.</summary>
+    [HttpPost("journeys/check")]
+    public Task<IActionResult> AddJourneyCheck(ObservedJourneyCheckRequest request) => Run(() => Task.FromResult<IActionResult>(Ok(Journeys.AddCheck(request))));
+
     [HttpPost("journeys/{id}/drafts")]
     public Task<IActionResult> JourneyDrafts(string id, ObservedJourneyDraftRequest request) =>
         Run(() => Task.FromResult<IActionResult>(Ok(Journeys.CreateDrafts(id, request, critical))));

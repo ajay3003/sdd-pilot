@@ -111,4 +111,29 @@ public sealed class ObservedJourneyPanelTests : BunitContext
         cut.Find("[data-testid=oj-start]").Click();
         cut.WaitForAssertion(() => cut.Find("[data-testid=oj-error]").TextContent.Should().Contain("already running"));
     }
+
+    [Fact]
+    public void Add_a_check_picks_an_element_in_the_browser_and_adds_a_text_check()
+    {
+        var recording = new ObservedJourney { Id = "oj-1", ProfileId = "qa", Name = "Søk barn" };
+        _api.Setup(a => a.CurrentAsync("qa", It.IsAny<CancellationToken>())).ReturnsAsync(recording);
+        var picked = new CompanionElementDescriptor { TagName = "span", AccessibleName = "Aktiv", Recommended = new() { Kind = CompanionSelectorKind.TestId, Value = "barn-status" } };
+        var critical = new Mock<ICriticalE2EApiService>();
+        critical.Setup(c => c.PickElementAsync(It.IsAny<CriticalE2EElementPickRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new CriticalE2EElementPickResult { Status = CriticalE2EStatus.Passed, Outcome = CriticalE2EPickOutcome.Picked, Element = picked });
+        Services.AddSingleton(critical.Object);
+        _api.Setup(a => a.AddCheckAsync(It.IsAny<ObservedJourneyCheckRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ObservedJourneyEvent { Kind = ObservedJourneyEventKind.Check, Element = picked, ExpectedText = "Aktiv" });
+        var cut = Panel();
+
+        cut.WaitForAssertion(() => cut.Find("[data-testid=oj-add-check]"));
+        cut.Find("[data-testid=oj-add-check]").Click();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=oj-check-text]").TextContent.Should().Contain("«Aktiv»"));
+        critical.Verify(c => c.PickElementAsync(It.Is<CriticalE2EElementPickRequest>(r => r.ProfileId == "qa" && r.EnvironmentId == "env-qa"), It.IsAny<CancellationToken>()));
+        cut.Find("[data-testid=oj-check-text]").Click();
+
+        _api.Verify(a => a.AddCheckAsync(It.Is<ObservedJourneyCheckRequest>(r => r.CheckText && r.Element == picked && r.ProfileId == "qa"), It.IsAny<CancellationToken>()));
+        cut.WaitForAssertion(() => cut.Find("[data-testid=oj-message]").TextContent.Should().Contain("Check added: ✓ Check «Aktiv» shows «Aktiv»"));
+        cut.FindAll("[data-testid=oj-check-text]").Should().BeEmpty("the choice closes");
+    }
 }

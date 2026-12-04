@@ -15,6 +15,8 @@ public interface IObservedJourneyApiService
     Task<ObservedJourneySummary> StopAsync(ObservedJourneyStopRequest request, CancellationToken ct = default);
     Task<ObservedJourneyDraftResult> CreateDraftsAsync(string id, ObservedJourneyDraftRequest request, CancellationToken ct = default);
     Task DeleteAsync(string id, CancellationToken ct = default);
+    /// <summary>Adds a check (the picked element is visible, or shows its text) to the active recording.</summary>
+    Task<ObservedJourneyEvent> AddCheckAsync(ObservedJourneyCheckRequest request, CancellationToken ct = default);
 }
 
 public sealed class ObservedJourneyApiService(HttpClient http) : IObservedJourneyApiService
@@ -44,6 +46,8 @@ public sealed class ObservedJourneyApiService(HttpClient http) : IObservedJourne
     public Task<ObservedJourneySummary> StopAsync(ObservedJourneyStopRequest request, CancellationToken ct = default) => PostAsync<ObservedJourneySummary>($"{Base}/stop", request, ct);
     public Task<ObservedJourneyDraftResult> CreateDraftsAsync(string id, ObservedJourneyDraftRequest request, CancellationToken ct = default) =>
         PostAsync<ObservedJourneyDraftResult>($"{Base}/{Uri.EscapeDataString(id)}/drafts", request, ct);
+
+    public Task<ObservedJourneyEvent> AddCheckAsync(ObservedJourneyCheckRequest request, CancellationToken ct = default) => PostAsync<ObservedJourneyEvent>($"{Base}/check", request, ct);
 
     public async Task DeleteAsync(string id, CancellationToken ct = default)
     {

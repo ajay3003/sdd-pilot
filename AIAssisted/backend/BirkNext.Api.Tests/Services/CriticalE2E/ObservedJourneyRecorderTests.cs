@@ -137,4 +137,39 @@ public sealed class ObservedJourneyRecorderTests : IDisposable
         _recorder.Get("../../secrets").Should().BeNull();
         _recorder.Delete("..\\x").Should().BeFalse();
     }
+
+    [Fact]
+    public void A_check_added_while_recording_becomes_the_drafts_final_assertion()
+    {
+        _recorder.Start(new(Profile, "Med kontroll"));
+        Record(Page("/barn/sok", "Søk etter barn"), Step(ObservedJourneyEventKind.Click, "/barn/sok", "Ola Nordmann", Role("link", "Ola Nordmann"), "a", "link"), Page("/barn/7", "Barneprofil"));
+        var status = new CompanionElementDescriptor { PageOrigin = Origin, PageRoute = "/barn/7", TagName = "span", AccessibleName = "Aktiv", TestId = "barn-status",
+            Recommended = new() { Kind = CompanionSelectorKind.TestId, Value = "barn-status" } };
+        var check = _recorder.AddCheck(new(Profile, status, CheckText: true));
+        check.Kind.Should().Be(ObservedJourneyEventKind.Check);
+        check.ExpectedText.Should().Be("Aktiv");
+        _recorder.Accept(Profile, Approved, check with { Seq = 0 }).Should().BeFalse("a check never comes from the page");
+
+        var flow = ObservedJourneyDrafts.Build(_recorder.Get(_recorder.Stop(Profile)!.Id)!, new(Profile, "env-qa", null)).Flows.Single();
+
+        var last = flow.Steps[^1];
+        (last.BrowserAction, last.Expected, last.Match, last.IsFinalAssertion).Should().Be((CompanionActionKind.AssertText, "Aktiv", CompanionTextMatch.Contains, true));
+        last.Selector!.Value.Should().Be("barn-status");
+        flow.Steps.Count(s => s.IsFinalAssertion).Should().Be(1, "the heading check is not added on top");
+        flow.ConfigurationProblem().Should().BeNull();
+    }
+
+    [Fact]
+    public void A_check_needs_a_recording_and_a_selector()
+    {
+        var element = new CompanionElementDescriptor { TagName = "h1", AccessibleName = "Barn", Recommended = Role("heading", "Barn") };
+        var noRecording = () => _recorder.AddCheck(new(Profile, element, false));
+        noRecording.Should().Throw<InvalidOperationException>();
+        _recorder.Start(new(Profile, null));
+        var noSelector = () => _recorder.AddCheck(new(Profile, element with { Recommended = null }, false));
+        noSelector.Should().Throw<ArgumentException>();
+        var noText = () => _recorder.AddCheck(new(Profile, element with { AccessibleName = null }, true));
+        noText.Should().Throw<ArgumentException>();
+        _recorder.AddCheck(new(Profile, element, false)).ExpectedText.Should().BeNull("a visibility check");
+    }
 }

@@ -41,6 +41,28 @@
             {
                 <p class="oj-muted" data-testid="oj-waiting">Now use the application in the dedicated browser. The first step shows here within a few seconds.</p>
             }
+            @* 2026-12-04: a check is what makes a test prove something. The tester picks the element that shows the step worked. *@
+            <div class="oj-check" data-testid="oj-check">
+                @if (_picked is { } picked)
+                {
+                    <p class="oj-check-title">Check on «@(picked.AccessibleName ?? picked.Label ?? picked.TagName)»</p>
+                    <div class="oj-actions">
+                        <button type="button" class="btn-primary btn-small" disabled="@_busy" @onclick="() => AddCheckAsync(false)" data-testid="oj-check-visible">Check it is visible</button>
+                        @if (!string.IsNullOrWhiteSpace(picked.AccessibleName))
+                        {
+                            <button type="button" class="btn-secondary btn-small" disabled="@_busy" @onclick="() => AddCheckAsync(true)" data-testid="oj-check-text">Check it shows «@picked.AccessibleName»</button>
+                        }
+                        <button type="button" class="btn-link btn-small" disabled="@_busy" @onclick="() => _picked = null" data-testid="oj-check-cancel">Cancel</button>
+                    </div>
+                }
+                else
+                {
+                    <button type="button" class="btn-secondary btn-small" disabled="@(_busy || _picking || Critical is null)" @onclick="PickAsync" data-testid="oj-add-check">
+                        @(_picking ? "Click the element in the browser… (Esc cancels)" : "✓ Add a check")
+                    </button>
+                    <span class="oj-muted">Then click the text or element in the application that proves the step worked, for example a heading, a name or a status.</span>
+                }
+            </div>
             <ol class="oj-steps" data-testid="oj-live-steps">
                 @foreach (var e in current.Events.TakeLast(8))
                 {
@@ -111,6 +133,35 @@
     [Parameter] public TimeSpan PollEvery { get; set; } = TimeSpan.FromSeconds(2);
 
     private IObservedJourneyApiService? Api => ServiceProvider.GetService(typeof(IObservedJourneyApiService)) as IObservedJourneyApiService;
+    private ICriticalE2EApiService? Critical => ServiceProvider.GetService(typeof(ICriticalE2EApiService)) as ICriticalE2EApiService;
+    /// <summary>The environment type, for the element pick's non-production gate.</summary>
+    [Parameter] public string? EnvironmentType { get; set; }
+    private CompanionElementDescriptor? _picked;
+    private bool _picking;
+
+    /// <summary>Asks the companion to let the tester click one element (the same pick as «Pick element» in the flow editor).</summary>
+    private async Task PickAsync()
+    {
+        if (Critical is not { } critical || _picking) return;
+        _picking = true; _error = null; _message = null;
+        try
+        {
+            var result = await critical.PickElementAsync(new CriticalE2EElementPickRequest { ProfileId = ProfileId!, EnvironmentId = EnvironmentId ?? "", EnvironmentType = EnvironmentType });
+            if (result.Element is { } element) _picked = element;
+            else if (result.Outcome == CriticalE2EPickOutcome.Cancelled) _message = "No check added.";
+            else _error = string.IsNullOrWhiteSpace(result.Message) ? "No element was picked." : result.Message;
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or InvalidOperationException) { _error = $"The element could not be picked: {e.Message}"; }
+        finally { _picking = false; }
+    }
+
+    private Task AddCheckAsync(bool text) => RunAsync(async api =>
+    {
+        var step = await api.AddCheckAsync(new ObservedJourneyCheckRequest(ProfileId!, _picked!, text));
+        _picked = null;
+        _message = $"Check added: {StepText(step)}.";
+        _current = await api.CurrentAsync(ProfileId!);
+    });
     private ObservedJourney? _current, _open;
     private List<ObservedJourneySummary> _list = [];
     private string? _name, _message, _error, _loadedFor;
@@ -169,7 +220,7 @@
         var result = await api.CreateDraftsAsync(j.Id, new ObservedJourneyDraftRequest(ProfileId!, EnvironmentId ?? "", Module));
         var left = result.LeftOut > 0 ? $" Left out (changes data): {Plural(result.LeftOut, "step")}." : "";
         var missing = result.WithoutSelector > 0 ? $" Not included (no unique selector): {Plural(result.WithoutSelector, "step")}." : "";
-        _message = $"Created {Plural(result.FlowIds.Count, "draft test")} (disabled): {string.Join(", ", result.FlowNames)}.{left}{missing} Review them under Critical flows (show smoke and diagnostic flows), then enable.";
+        _message = $"Created {Plural(result.FlowIds.Count, "draft test")} (disabled): {string.Join(", ", result.FlowNames)}.{left}{missing} Review them in the Tests tab (listed with the smoke and diagnostic flows), then enable.";
         await ReloadAsync();
         await OnFlowsChanged.InvokeAsync();
     });
@@ -203,6 +254,7 @@
         ObservedJourneyEventKind.Page => $"Page {e.Route}{(e.Heading is { } h ? $" — «{h}»" : "")}",
         ObservedJourneyEventKind.Click => $"Click «{Name(e)}»",
         ObservedJourneyEventKind.Select => $"Choose «{e.OptionText}» in «{Name(e)}»",
+        ObservedJourneyEventKind.Check => e.ExpectedText is { } t ? $"✓ Check «{Name(e)}» shows «{t}»" : $"✓ Check «{Name(e)}» is visible",
         _ => $"Fill «{Name(e)}» (value not recorded)",
     };
 

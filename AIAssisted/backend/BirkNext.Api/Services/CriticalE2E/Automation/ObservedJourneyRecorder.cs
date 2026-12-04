@@ -86,9 +86,10 @@ public sealed partial class ObservedJourneyRecorder
             {
                 Seq = journey.Events.Count + journey.Dropped + 1, At = _time.GetUtcNow(), Route = route,
                 Title = Clean(step.Title, Short), Heading = Clean(step.Heading, Short), OptionText = Clean(step.OptionText, Short),
-                Element = step.Kind == ObservedJourneyEventKind.Page ? null : step.Element,
+                Element = step.Kind == ObservedJourneyEventKind.Page ? null : step.Element, ExpectedText = null,
             };
             if (clean.Kind != ObservedJourneyEventKind.Page && clean.Element is null) return false;
+            if (clean.Kind == ObservedJourneyEventKind.Check) return false; // checks come from the tester in BirkNext, never from the page
             clean = clean with { ChangesData = ChangesData(clean) };
             if (clean.Kind == ObservedJourneyEventKind.Page && journey.Events.LastOrDefault() is { Kind: ObservedJourneyEventKind.Page } last && last.Route == route)
             {
@@ -98,6 +99,29 @@ public sealed partial class ObservedJourneyRecorder
             if (journey.Events.Count >= MaxEvents) { _active[profileId] = journey with { Dropped = journey.Dropped + 1 }; return false; }
             journey.Events.Add(clean);
             return true;
+        }
+    }
+
+    /// <summary>
+    /// A check the tester added while recording (2026-12-04): the element they picked must be visible, or contain its text. Appended to the
+    /// environment's active recording; refused when nothing is recording or the element has no usable selector.
+    /// </summary>
+    public ObservedJourneyEvent AddCheck(ObservedJourneyCheckRequest request)
+    {
+        if (request.Element is not { Recommended: not null } element) throw new ArgumentException("That element has no unique selector. Pick another element (a heading, label or button works best).");
+        var text = request.CheckText ? Clean(element.AccessibleName, Short) : null;
+        if (request.CheckText && text is null) throw new ArgumentException("That element has no text to check. Choose «Check it is visible» instead.");
+        lock (_gate)
+        {
+            if (!_active.TryGetValue(request.ProfileId ?? "", out var journey)) throw new InvalidOperationException("Start a recording before adding a check.");
+            if (journey.Events.Count >= MaxEvents) throw new InvalidOperationException("The recording is full. Stop it and start a new one.");
+            var step = new ObservedJourneyEvent
+            {
+                Seq = journey.Events.Count + journey.Dropped + 1, At = _time.GetUtcNow(), Kind = ObservedJourneyEventKind.Check,
+                PageOrigin = element.PageOrigin, Route = Route(element.PageRoute), Element = element, ExpectedText = text,
+            };
+            journey.Events.Add(step);
+            return step;
         }
     }
 

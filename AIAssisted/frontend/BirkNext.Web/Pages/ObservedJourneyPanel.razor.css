@@ -23,3 +23,7 @@
 .oj-warn { border-left: 4px solid var(--clr-warning, #b45309); }
 .oj-message { margin: 0; font-size: .85rem; color: var(--clr-text-body, #333); }
 .oj-error { margin: 0; font-size: .85rem; color: var(--clr-danger, #b91c1c); }
+.oj-check { display: grid; gap: .35rem; padding: .6rem .75rem; border: 1px dashed var(--clr-primary, #2563eb); border-radius: 8px; background: #f5f8ff; }
+.oj-check > .btn-secondary { justify-self: start; }
+.oj-check-title { margin: 0; font-weight: 600; font-size: .9rem; overflow-wrap: anywhere; }
+.oj-steps li[data-kind="Check"] { color: #166534; font-weight: 600; }

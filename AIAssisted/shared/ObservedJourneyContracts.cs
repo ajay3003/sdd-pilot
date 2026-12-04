@@ -7,8 +7,9 @@ namespace BirkNext.CriticalE2E;
 /// steps. A typed value is never recorded (a filled field is "filled" only), a password field not at all. A recording becomes draft UI Test
 /// Automation flows; a step that would change data (save, send, delete …) is left out, so the drafts are read-only.
 /// </summary>
+/// <remarks>Check (2026-12-04): a check the tester added while recording, by picking an element; it becomes an assertion.</remarks>
 [JsonConverter(typeof(JsonStringEnumConverter))]
-public enum ObservedJourneyEventKind { Page, Click, Select, Fill }
+public enum ObservedJourneyEventKind { Page, Click, Select, Fill, Check }
 
 /// <summary>One recorded step. <see cref="Element"/> is the element picker's description (identity and ranked selectors, never HTML).</summary>
 public sealed record ObservedJourneyEvent
@@ -28,6 +29,8 @@ public sealed record ObservedJourneyEvent
     public CompanionElementDescriptor? Element { get; init; }
     /// <summary>Select: the chosen option's list label.</summary>
     public string? OptionText { get; init; }
+    /// <summary>Check: the text the element must contain; null = the element must be visible.</summary>
+    public string? ExpectedText { get; init; }
     /// <summary>Set by BirkNext: the step looks like it changes data (save, send, delete …) and is left out of the drafts.</summary>
     public bool ChangesData { get; init; }
 }
@@ -72,5 +75,7 @@ public sealed record ObservedJourneySummary
 
 public sealed record ObservedJourneyStartRequest(string ProfileId, string? Name);
 public sealed record ObservedJourneyStopRequest(string ProfileId);
+/// <summary>A check added while recording: the picked element, and whether its text (its accessible name) is checked or only that it is visible.</summary>
+public sealed record ObservedJourneyCheckRequest(string ProfileId, CompanionElementDescriptor Element, bool CheckText);
 public sealed record ObservedJourneyDraftRequest(string ProfileId, string EnvironmentId, string? Module);
 public sealed record ObservedJourneyDraftResult(List<string> FlowIds, List<string> FlowNames, int LeftOut, int WithoutSelector);

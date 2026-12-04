@@ -63,6 +63,13 @@ public static class ObservedJourneyDrafts
                     lastPage = e;
                     lastRoute = e.Route;
                     break;
+                case ObservedJourneyEventKind.Check:
+                    if (e.Element?.Recommended is not { } checkSelector) { skipped++; continue; }
+                    steps.Add(e.ExpectedText is { } expected
+                        ? new() { StepId = id, Description = $"{CheckPrefix}«{Name(e)}» shows «{expected}»", BrowserAction = CompanionActionKind.AssertText, Selector = checkSelector, Expected = expected, Match = CompanionTextMatch.Contains, CapturedOnRoute = e.Route }
+                        : new() { StepId = id, Description = $"{CheckPrefix}«{Name(e)}» is visible", BrowserAction = CompanionActionKind.AssertVisible, Selector = checkSelector, CapturedOnRoute = e.Route });
+                    lastRoute = e.Route;
+                    break;
                 case ObservedJourneyEventKind.Click or ObservedJourneyEventKind.Select or ObservedJourneyEventKind.Fill:
                     if (e.Element?.Recommended is not { } selector) { skipped++; continue; }
                     steps.Add(e.Kind switch
@@ -78,11 +85,26 @@ public static class ObservedJourneyDrafts
         withoutSelector += skipped;
         // A draft that only opens a page still says something (the page opens); one with nothing to check does not.
         if (lastRoute is null) return null;
+        // The tester's own last check is the business assertion when only page loads and heading checks came after it.
+        var lastCheck = steps.FindLastIndex(s => s.Description.StartsWith(CheckPrefix, StringComparison.Ordinal));
+        if (lastCheck >= 0 && steps.Skip(lastCheck + 1).All(s => s.BrowserAction is CompanionActionKind.WaitForRoute or CompanionActionKind.AssertVisible))
+        {
+            steps[lastCheck] = steps[lastCheck] with { IsFinalAssertion = true };
+            steps.RemoveRange(lastCheck + 1, steps.Count - lastCheck - 1);
+            return Definition(journey, request, events, variables, endedBy, skipped, steps, lastPage, lastRoute, number);
+        }
         var final = lastPage is not null && Heading(lastPage) is { } h
             ? new CriticalE2EStepDefinition { StepId = $"s{steps.Count + 1}", Description = $"Final check: «{lastPage.Heading}» is visible", BrowserAction = CompanionActionKind.AssertVisible, Selector = h, IsFinalAssertion = true }
             : new CriticalE2EStepDefinition { StepId = $"s{steps.Count + 1}", Description = $"Final check: the page is {lastRoute}", BrowserAction = CompanionActionKind.AssertRoute, Value = lastRoute, Expected = lastRoute, IsFinalAssertion = true };
         steps.Add(final);
+        return Definition(journey, request, events, variables, endedBy, skipped, steps, lastPage, lastRoute, number);
+    }
 
+    private const string CheckPrefix = "Check: ";
+
+    private static CriticalE2EFlowDefinition Definition(ObservedJourney journey, ObservedJourneyDraftRequest request, List<ObservedJourneyEvent> events, List<string> variables,
+        string? endedBy, int skipped, List<CriticalE2EStepDefinition> steps, ObservedJourneyEvent? lastPage, string lastRoute, int number)
+    {
         var title = lastPage?.Heading ?? lastPage?.Title ?? lastRoute;
         return new CriticalE2EFlowDefinition
         {

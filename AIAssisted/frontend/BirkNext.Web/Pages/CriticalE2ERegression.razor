@@ -23,10 +23,6 @@
     {
         <p class="e2e-muted" role="status" data-testid="e2e-environment-mismatch">This link is for environment @LinkEnvironment.Trim(), but the active Target Environment is @_environmentName. The results below are for the active environment.</p>
     }
-    @if (_profile is not null)
-    {
-        <RuntimeAuthenticationCapability OperationKey="@BirkNext.RuntimeAuthentication.RuntimeAuthenticationCatalog.CriticalE2EBrowser" Profile="_profile" />
-    }
     @if (_overview is not { } overview)
     {
         @* Without the overview there is nothing to show, so its failure is the page's — classified, never assumed unreachable. *@
@@ -76,16 +72,6 @@
             </div>
         </section>
 
-        @* The release headline belongs to critical flows. With none, the flow list's empty state says so once. *@
-        @if (criticalCount > 0)
-        {
-            <section class="e2e-headline e2e-tone-@headline.Tone.ToString().ToLowerInvariant()" data-testid="e2e-verdict" aria-label="Release regression">
-                <h2 data-testid="e2e-verdict-label">@headline.Label</h2>
-                <p data-testid="e2e-verdict-detail">@headline.Detail</p>
-                <p class="e2e-row-detail" data-testid="e2e-gate-policy" data-policy="@overview.Release.PolicyVersion">@CriticalE2EPresentation.GatePolicyLabel(overview.Release)</p>
-            </section>
-        }
-
         @* ── Attended readiness: one compact strip that says WHY the card above reads as it does. Consumed from the
                overview's one Companion snapshot; setup lives with the Target Environment. ── *@
         <section class="e2e-readiness e2e-readiness-@readiness.Tone.ToString().ToLowerInvariant()" data-testid="e2e-readiness" aria-labelledby="e2e-readiness-heading">
@@ -100,11 +86,18 @@
                 {
                     <p class="e2e-readiness-reason" role="status" data-testid="e2e-readiness-reason">@reason</p>
                 }
+                <details class="e2e-readiness-more" data-testid="e2e-readiness-more">
+                    <summary>Browser and sign-in details</summary>
                 <dl class="e2e-facts">
                     <div><dt>Browser Companion</dt><dd data-testid="e2e-readiness-companion">@readiness.Companion</dd></div>
                     <div><dt>Approved page</dt><dd data-testid="e2e-readiness-page">@readiness.Page</dd></div>
                     <div><dt>Element picking</dt><dd data-testid="e2e-readiness-picking">@readiness.ElementPicking</dd></div>
                 </dl>
+                @if (_profile is not null)
+                {
+                    <RuntimeAuthenticationCapability OperationKey="@BirkNext.RuntimeAuthentication.RuntimeAuthenticationCatalog.CriticalE2EBrowser" Profile="_profile" />
+                }
+                </details>
             </div>
             <div class="e2e-readiness-actions">
                 @if (readiness.Tone != CriticalE2ETone.Good)
@@ -115,18 +108,31 @@
             </div>
         </section>
 
-        @* ── Record a journey (2026-12-04): the tester clicks, the companion records, the recording becomes read-only draft flows. Shown first
-               after readiness, so it is found without scrolling past the test plans. ── *@
-        <ObservedJourneyPanel ProfileId="@_profileId" EnvironmentId="@_environmentId" CompanionConnected="@_overview?.Attended.CompanionConnected"
-                              OnFlowsChanged="LoadFlowsAsync" />
+        @* ── 2026-12-04 (page clean-up): one thing at a time. Tests are the page; recording, test plans, suggestions and history are
+               their own tabs (?tab=record|plans|suggestions|history). Every panel stays rendered, only hidden, so its state survives a switch. ── *@
+        <nav class="uta-tabs" role="tablist" aria-label="UI Test Automation" data-testid="uta-tabs">
+            @foreach (var (key, label) in Tabs(overview))
+            {
+                var current = _tab == key;
+                <button type="button" role="tab" id="@($"uta-tab-{key}")" aria-controls="@($"uta-tabpanel-{key}")" class="uta-tab @(current ? "is-current" : null)"
+                        aria-selected="@(current ? "true" : "false")" @onclick="() => SetTab(key)" data-testid="uta-tab" data-tab="@key">@label</button>
+            }
+        </nav>
 
-        @* ── Test plan → automation (2026-12-04): what to automate comes from Manual Testing's test plans. ── *@
-        <UiTestAutomationPlans EnvironmentId="@_environmentId" ProfileId="@_profileId" Flows="_definitions" RefreshKey="_overview"
-                               OnEditFlow="Edit" OnFlowsChanged="LoadFlowsAsync" />
+        <div role="tabpanel" id="uta-tabpanel-tests" aria-labelledby="uta-tab-tests" class="uta-tabpanel" hidden="@(_tab != "tests")" data-testid="uta-tabpanel" data-tab="tests">
+        @* The release headline belongs to critical flows. With none, the flow list's empty state says so once. *@
+        @if (criticalCount > 0)
+        {
+            <section class="e2e-headline e2e-tone-@headline.Tone.ToString().ToLowerInvariant()" data-testid="e2e-verdict" aria-label="Release regression">
+                <h2 data-testid="e2e-verdict-label">@headline.Label</h2>
+                <p data-testid="e2e-verdict-detail">@headline.Detail</p>
+                <p class="e2e-row-detail" data-testid="e2e-gate-policy" data-policy="@overview.Release.PolicyVersion">@CriticalE2EPresentation.GatePolicyLabel(overview.Release)</p>
+            </section>
+        }
 
         @* ── The flows are the page. Smoke / diagnostic flows are hidden unless the reader asks for them. With no flow
                to show, the empty state owns the one Add action and the smoke switch; otherwise the header does. ── *@
-        var showEmpty = rows.Count == 0;
+        @{ var showEmpty = rows.Count == 0; }
         <section class="e2e-flows" data-testid="e2e-flows" aria-labelledby="e2e-flows-heading">
             <div class="e2e-section-head e2e-flows-head">
                 <h2 id="e2e-flows-heading">Critical flows</h2>
@@ -173,6 +179,24 @@
             {
                 <div class="e2e-empty" data-testid="e2e-no-flows">
                     <h3 class="e2e-empty-title">@(overview.Flows.Count == 0 ? "No critical flows yet" : "No release-critical flows yet")</h3>
+                    @* 2026-12-04: three ways to the first test, side by side; recording is the easiest. *@
+                    <div class="uta-starts" data-testid="uta-starts">
+                        <article class="uta-start uta-start-primary">
+                            <h4>Record a journey</h4>
+                            <p>Click through the application; BirkNext turns it into read-only tests.</p>
+                            <button type="button" class="btn-primary btn-small" @onclick="@(() => SetTab("record"))" data-testid="uta-start-record">Record a journey</button>
+                        </article>
+                        <article class="uta-start">
+                            <h4>From a test plan</h4>
+                            <p>Choose scenarios and test cases from Manual Testing to automate.</p>
+                            <button type="button" class="btn-secondary btn-small" @onclick="@(() => SetTab("plans"))" data-testid="uta-start-plans">Choose from a test plan</button>
+                        </article>
+                        <article class="uta-start">
+                            <h4>Write it step by step</h4>
+                            <p>Build a flow yourself, picking each element in the browser.</p>
+                            <span class="uta-start-hint">Use «Create critical flow» below.</span>
+                        </article>
+                    </div>
                     @if (readiness.Tone == CriticalE2ETone.Good)
                     {
                         <p class="e2e-empty-text">Create your first attended user journey for this target.</p>
@@ -278,10 +302,6 @@
                                    OnSave="SaveFlowAsync" OnCancel="CancelEdit" />
         }
 
-        @* ── Suggested tests: drafts from the imported source, verified on the attended page, approved into flows above. ── *@
-        <CriticalE2ESuggestions EnvironmentId="@_environmentId" ProfileId="@_profileId" CurrentRoute="@_overview?.Attended?.CurrentRoute" Attended="@_overview?.Attended" OnApproved="OnSuggestionApprovedAsync"
-                                TestDataAssets="@_testDataAssets" EnvironmentName="@_environmentName" EnvironmentType="@_environmentType" />
-
         @if (_lastRun is { } run)
         {
             @* ── The run that just finished: outcome first, the step that decided it next, every step after that. ── *@
@@ -317,6 +337,30 @@
             </section>
         }
 
+        </div>
+
+        <div role="tabpanel" id="uta-tabpanel-record" aria-labelledby="uta-tab-record" class="uta-tabpanel" hidden="@(_tab != "record")" data-testid="uta-tabpanel" data-tab="record">
+        @* ── Record a journey (2026-12-04): the tester clicks, the companion records, the recording becomes read-only draft flows. Shown first
+               after readiness, so it is found without scrolling past the test plans. ── *@
+        <ObservedJourneyPanel ProfileId="@_profileId" EnvironmentId="@_environmentId" EnvironmentType="@_environmentType" CompanionConnected="@_overview?.Attended.CompanionConnected"
+                              OnFlowsChanged="OnDraftsCreatedAsync" />
+
+        </div>
+
+        <div role="tabpanel" id="uta-tabpanel-plans" aria-labelledby="uta-tab-plans" class="uta-tabpanel" hidden="@(_tab != "plans")" data-testid="uta-tabpanel" data-tab="plans">
+        @* ── Test plan → automation (2026-12-04): what to automate comes from Manual Testing's test plans. ── *@
+        <UiTestAutomationPlans EnvironmentId="@_environmentId" ProfileId="@_profileId" Flows="_definitions" RefreshKey="_overview"
+                               OnEditFlow="Edit" OnFlowsChanged="LoadFlowsAsync" />
+        </div>
+
+        <div role="tabpanel" id="uta-tabpanel-suggestions" aria-labelledby="uta-tab-suggestions" class="uta-tabpanel" hidden="@(_tab != "suggestions")" data-testid="uta-tabpanel" data-tab="suggestions">
+        @* ── Suggested tests: drafts from the imported source, verified on the attended page, approved into flows above. ── *@
+        <CriticalE2ESuggestions EnvironmentId="@_environmentId" ProfileId="@_profileId" CurrentRoute="@_overview?.Attended?.CurrentRoute" Attended="@_overview?.Attended" OnApproved="OnSuggestionApprovedAsync"
+                                TestDataAssets="@_testDataAssets" EnvironmentName="@_environmentName" EnvironmentType="@_environmentType" />
+
+        </div>
+
+        <div role="tabpanel" id="uta-tabpanel-history" aria-labelledby="uta-tab-history" class="uta-tabpanel" hidden="@(_tab != "history")" data-testid="uta-tabpanel" data-tab="history">
         @* ── Secondary: coverage detail, history, build. One collapsed disclosure each; their state is their own. ── *@
         <section class="e2e-secondary" aria-label="Details">
             <ReviewDisclosure Text="Module coverage" CollapseText="Hide module coverage" Hint="@CriticalE2EPresentation.Coverage(overview.Release)" TestId="e2e-modules" Class="e2e-disclosure">
@@ -490,6 +534,8 @@
                 <p class="e2e-muted" data-testid="e2e-build-provenance">Build source: @CriticalE2EPresentation.BuildSourceLabel(_buildId, overview.Release.BuildSource). @CriticalE2EPresentation.DetectedBuildNote</p>
             </ReviewDisclosure>
         </section>
+
+        </div>
 
         @if (_dialog != HistoryDialog.None && _preview is { } preview)
         {
@@ -713,8 +759,40 @@
     /// </summary>
     /// <summary>An approved suggestion becomes a Diagnostic flow: show the diagnostic flows so the tester sees it and its Run button at once
     /// (they were hidden by default, while the approval message pointed at "the flows above").</summary>
+    // ── Tabs (2026-12-04) ──
+    [SupplyParameterFromQuery(Name = "tab")] public string? Tab { get; set; }
+    private static readonly string[] TabKeys = ["tests", "record", "plans", "suggestions", "history"];
+    private string _tab = "tests";
+    private string? _tabFromQuery;
+
+    protected override void OnParametersSet()
+    {
+        // ?tab= opens a tab once per link; later clicks are the reader's own.
+        if (Tab != _tabFromQuery) { _tabFromQuery = Tab; if (Tab is { } t && TabKeys.Contains(t)) _tab = t; }
+    }
+
+    private static IEnumerable<(string Key, string Label)> Tabs(CriticalE2EOverview overview) =>
+    [
+        ("tests", overview.Flows.Count == 0 ? "Tests" : $"Tests ({overview.Flows.Count})"),
+        ("record", "Record"),
+        ("plans", "From test plan"),
+        ("suggestions", "Suggestions"),
+        ("history", "History & coverage"),
+    ];
+
+    private void SetTab(string key) { if (TabKeys.Contains(key)) _tab = key; }
+
+    /// <summary>Draft tests were made from a recording: show them where they are, among the smoke / diagnostic flows of the Tests tab.</summary>
+    private async Task OnDraftsCreatedAsync()
+    {
+        _showDiagnostic = true;
+        await LoadFlowsAsync();
+        await RefreshAsync();
+    }
+
     private async Task OnSuggestionApprovedAsync()
     {
+        _tab = "tests";
         _showDiagnostic = true;
         _showDiagnosticRuns = true;
         await RefreshAsync();
@@ -801,6 +879,7 @@
     // A new flow carries no Test Data policy text: reusable data is referenced from central Test Data instead.
     private async Task AddFlow()
     {
+        _tab = "tests";
         _editing = new CriticalE2EFlowDefinition
         {
             ProfileId = _profileId, EnvironmentId = _environmentId, Mode = CriticalE2EExecutionMode.CompanionBrowser,
@@ -814,6 +893,7 @@
     // The overview carries summaries, which are for reading. Editing needs the definition itself.
     private async Task Edit(string flowId)
     {
+        _tab = "tests";
         _editing = _definitions.FirstOrDefault(f => f.Id == flowId);
         await LoadAuthoringSourcesAsync();
     }

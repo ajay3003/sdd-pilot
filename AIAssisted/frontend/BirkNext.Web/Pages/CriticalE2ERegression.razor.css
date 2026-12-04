@@ -199,3 +199,27 @@
 .e2e-tablewrap { position: relative; }
 /* Link buttons sit on the tinted disclosure surface: the primary token keeps them above 4.5:1 there. */
 .e2e-secondary .btn-link { color: var(--clr-primary-hover, #1d4ed8); }
+
+/* ── 2026-12-04 page clean-up: a compact status row, tabs, and three ways to start ── */
+.e2e-summary { gap: .5rem; }
+.e2e-card { padding: .55rem .8rem; border-radius: 8px; }
+.e2e-card-value { font-size: 1.05rem; }
+.e2e-card-help { font-size: .75rem; }
+.e2e-readiness-more { margin-top: .35rem; font-size: .85rem; }
+.e2e-readiness-more > summary { cursor: pointer; color: var(--clr-text-muted, #555); font-weight: 600; width: fit-content; }
+.e2e-readiness-more[open] > summary { margin-bottom: .4rem; }
+.uta-tabs { display: flex; gap: .15rem; border-bottom: 1px solid var(--clr-border-subtle, #e5e7eb); overflow-x: auto; scrollbar-width: thin; }
+.uta-tab { font: inherit; font-size: .92rem; background: transparent; border: 0; border-bottom: 3px solid transparent; padding: .55rem .95rem; cursor: pointer; color: var(--clr-text-muted, #57606a); white-space: nowrap; border-radius: 6px 6px 0 0; }
+.uta-tab:hover { color: var(--clr-text-heading, #111); background: var(--clr-surface, #f6f8fa); }
+.uta-tab.is-current { color: var(--clr-text-heading, #111); font-weight: 650; border-bottom-color: var(--clr-primary, #2563eb); }
+.uta-tab:focus-visible { outline: 2px solid var(--clr-primary-focus, #2563eb); outline-offset: -2px; }
+.uta-tabpanel { display: flex; flex-direction: column; gap: 1.25rem; min-width: 0; }
+.uta-tabpanel[hidden] { display: none; }
+.uta-starts { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: .75rem; margin: .5rem 0 1rem; text-align: left; }
+.uta-start { display: flex; flex-direction: column; gap: .4rem; padding: .9rem 1rem; border: 1px solid var(--clr-border-subtle, #e5e7eb); border-radius: 10px; background: var(--clr-surface-white, #fff); }
+.uta-start h4 { margin: 0; font-size: 1rem; }
+.uta-start p { margin: 0; font-size: .85rem; color: var(--clr-text-muted, #555); flex: 1; }
+.uta-start .btn-primary, .uta-start .btn-secondary { align-self: flex-start; }
+.uta-start-primary { border-color: var(--clr-primary, #2563eb); box-shadow: 0 1px 6px rgba(37, 99, 235, .12); }
+.uta-start-hint { font-size: .8rem; color: var(--clr-text-muted, #555); }
+@media (max-width: 900px) { .e2e-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
