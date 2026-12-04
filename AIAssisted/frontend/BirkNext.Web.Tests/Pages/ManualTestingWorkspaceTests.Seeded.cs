@@ -1,3 +1,4 @@
+using Bunit;
 using BirkNext.TestPlanning;
 using BirkNext.Web.Pages;
 using FluentAssertions;
@@ -22,5 +23,17 @@ public sealed partial class ManualTestingWorkspaceTests
         card.QuerySelector("[data-testid=mto-plan-seeded]")!.TextContent.Trim().Should().Be("Seedet");
         card.QuerySelector("[data-testid=mto-plan-protected]").Should().BeNull();
         card.GetAttribute("data-protected").Should().Be("false");
+        // Its own section, right after the protected plans.
+        card.Closest("[data-testid=mto-plan-group]")!.GetAttribute("data-kind").Should().Be("seeded");
+    }
+
+    [Fact]
+    public void Seeded_plans_get_their_own_Testoversikt_section_after_the_protected_ones()
+    {
+        OverviewPlan P(string name) => new(Guid.NewGuid(), name, 1, 0, 1, 0, [], DateTimeOffset.UtcNow);
+        var groups = OverviewPlanGroups.Of([P("Annen"), P("M03") with { Permanent = true }, P("M2LB – Iterasjon 14") with { Seeded = true, Published = true }]);
+        groups.Select(g => g.Kind).Should().Equal("protected", "seeded", "other");
+        groups.Single(g => g.Kind == "seeded").Title.Should().Be("Seedede testplaner");
+        groups.Single(g => g.Kind == "seeded").Plans.Select(p => p.Name).Should().Equal("M2LB – Iterasjon 14");
     }
 }

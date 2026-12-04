@@ -1,0 +1,330 @@
+{
+  "key": "m2lb-iterasjon-14",
+  "applicationKey": "m2lb",
+  "applicationName": "M2LB",
+  "protected": false,
+  "sourceMarkers": ["SkoleService", "AutorisasjonService", "MeldingsutvekslerReceiver", "PersonService", "HendelseService", "TjenesteService"],
+  "planName": "M2LB – Iterasjon 14",
+  "deliveryLabel": "Iterasjon 14 · US 52582 · US 52747 · Bug 52361 · Bug 52363 · Bug 52365",
+  "description": [
+    "Manuell testing av sakene i iterasjon 14 (Skolenærværsrapportering, kapasitetsstyring og M01 ferdigstillelse) som gjelder søk, maskering, tilgang og feil mot API-ene:",
+    "• US 52582 «Søkekriterier og format ved søk på en del av BirkId og navn» (akseptansekriterium 1–7)",
+    "• US 52747 «Maskering av søkeresultat ved søk på barn»",
+    "• Bug 52361 «Søk på Birk-ID fungerer ikke»",
+    "• Bug 52363 «TjenesteService feiler» (blokkert av brannmur/WAF)",
+    "• Bug 52365 «Alle roller gir tilgang til admin-funksjonalitet»",
+    "",
+    "Slik brukes BirkNext i testene: Start «Local HTTPS proxy» for M2LB-miljøet under System Settings → Target Environment, og bruk M2LB i proxy-nettleseren. Under «Endpoint Discovery» utvider du et endepunkt og får opp kallene appen faktisk sendte: hva som ble sendt (Request), hva som kom tilbake (Response), tid og størrelse, personopplysninger og hvem som var innlogget (Signed in as og roller). Slå på «Show real values» når du skal se søketekst og hvilke barn som ble returnert. Passord, tokener og informasjonskapsler vises aldri.",
+    "",
+    "Viktig: Ikke stopp proxyen midt i en test. Når den stoppes, forsvinner alle fangede kall. Bytt bruker ved å logge ut og inn igjen i proxy-nettleseren. Åpne «API Quality Review → Seen in real use» før du stopper proxyen, og last ned rapporten hvis du vil ta vare på vurderingene.",
+    "",
+    "Bevis: Last ned kallet som .har («Download → Whole call (.har)») for hvert steg som består eller feiler, og legg det ved kjøringen. Nedlastinger inneholder aldri hemmeligheter.",
+    "",
+    "Detaljert veiledning (engelsk): docs/birknext-call-inspector-m2lb-search-2026-12-04.md.",
+    "",
+    "Testmetode: Manuell med BirkNext som verktøy · Status: Utkast · Kilde: Arbeidselementene i Azure DevOps (iterasjon 14)"
+  ],
+  "blockedBy": "Krever M2LB QA (eller dev) med seed-data lastet etter siste deploy (BirkId B999-9001 … B999-9007, eventuelt B025-/B026-barna fra US 52582), og testbrukere: en saksbehandler med full tilgang, en uten tilgang til testbarnet, en uten tilgang til Kode 6/7 (uten ViewGradertBarn), en med ViewGradertBarn og en admin-bruker. Testbrukerne må avklares med teamet før kjøring.",
+  "groups": [
+    { "id": "suite:r:i14-g1", "name": "1. US 52582 – Søk på del av BirkId og navn", "cases": ["I14-01", "I14-02", "I14-03", "I14-04", "I14-05", "I14-06"], "testLevel": "EndToEnd", "scenarioType": "Functional" },
+    { "id": "suite:r:i14-g2", "name": "2. US 52747 – Maskering av søkeresultat", "cases": ["I14-07", "I14-08", "I14-09"], "testLevel": "EndToEnd", "scenarioType": "Mixed" },
+    { "id": "suite:r:i14-g3", "name": "3. Bug 52361 – Søk på Birk-ID", "cases": ["I14-10"], "testLevel": "EndToEnd", "scenarioType": "Functional" },
+    { "id": "suite:r:i14-g4", "name": "4. Bug 52363 – TjenesteService feiler (brannmur)", "cases": ["I14-11", "I14-12"], "testLevel": "Integration", "scenarioType": "Mixed" },
+    { "id": "suite:r:i14-g5", "name": "5. Bug 52365 – Roller og admin-tilgang", "cases": ["I14-13", "I14-14", "I14-15"], "testLevel": "EndToEnd", "scenarioType": "Mixed" }
+  ],
+  "cases": [
+    {
+      "id": "I14-01",
+      "title": "BirkId finnes med del av nummeret, uansett store eller små bokstaver",
+      "priority": "P1",
+      "estimateMinutes": 15,
+      "purpose": "Verifisere akseptansekriterium 1 i US 52582: B025-0123 finnes ved søk på «25-», «-012» og «b025-0123».",
+      "preconditions": [
+        "Local HTTPS proxy kjører for M2LB-miljøet, og du er logget inn i proxy-nettleseren som saksbehandler med vanlig tilgang.",
+        "«Show real values» er slått på i Endpoint Discovery.",
+        "Barnet med BirkId B025-0123 finnes i testdataene (ellers: bruk et seed-barn, f.eks. B999-9001 med «99-», «-900» og «b999-9001»)."
+      ],
+      "steps": [
+        { "action": "Søk på «25-» i barnesøket i M2LB.", "expected": "B025-0123 vises i trefflisten." },
+        { "action": "Gå til BirkNext → Endpoint Discovery → Pages, velg søkesiden og utvid den nyeste REST- eller GraphQL-raden for søket. Åpne det nyeste kallet.", "expected": "Under «Request» står søketeksten «25-» (i URL-en eller i GraphQL-variablene). Under «Response» finnes B025-0123 i listen." },
+        { "action": "Velg «Resend with changes» på kallet, endre bare søketeksten til «-012» og trykk «Send».", "expected": "Et nytt kall merket «Resent by you» vises. Svaret inneholder B025-0123." },
+        { "action": "Gjenta med søketeksten «b025-0123» (små bokstaver).", "expected": "Svaret inneholder B025-0123: store og små bokstaver spiller ingen rolle." },
+        { "action": "Last ned ett av kallene som .har (Download → Whole call (.har)) og legg det ved kjøringen.", "expected": "Filen er lastet ned og lagt ved." }
+      ],
+      "testData": "BirkId B025-0123 (eller seed-barn B999-9001). Søketekster: «25-», «-012», «b025-0123».",
+      "evidence": "Skjermbilde av trefflisten og .har av søkekallet.",
+      "dependencies": "PersonService (søk), M2LB-frontend.",
+      "sourceNote": "US 52582, akseptansekriterium 1."
+    },
+    {
+      "id": "I14-02",
+      "title": "Søk på «-0001» gir bare BirkId-er som inneholder -0001",
+      "priority": "P1",
+      "estimateMinutes": 10,
+      "purpose": "Verifisere akseptansekriterium 2 i US 52582: med B025-0001, B025-0002 og B026-0001 finner «-0001» B025-0001 og B026-0001, men ikke B025-0002.",
+      "preconditions": [
+        "Som I14-01.",
+        "Barna B025-0001, B025-0002 og B026-0001 finnes i testdataene."
+      ],
+      "steps": [
+        { "action": "Søk på «-0001» i M2LB.", "expected": "Trefflisten viser B025-0001 og B026-0001." },
+        { "action": "Åpne det nyeste søkekallet i Endpoint Discovery og se på «Response».", "expected": "Listen har 2 elementer: B025-0001 og B026-0001. B025-0002 er ikke med." },
+        { "action": "Se på «Data shape → Declared totals» hvis svaret har et totalt antall.", "expected": "Totalen stemmer med antall elementer i listen (merket «matches»)." }
+      ],
+      "testData": "B025-0001, B025-0002, B026-0001. Søketekst «-0001».",
+      "evidence": ".har av søkekallet.",
+      "dependencies": "PersonService (søk).",
+      "sourceNote": "US 52582, akseptansekriterium 2."
+    },
+    {
+      "id": "I14-03",
+      "title": "Riktig søketype: BirkId-søk eller navnesøk",
+      "priority": "P1",
+      "estimateMinutes": 20,
+      "purpose": "Verifisere akseptansekriterium 3 i US 52582: UUID, tekst som starter med BIRK, BirkId-format eller tekst med siffer gir BirkId-søk; annen tekst gir navnesøk («Anne-Marie» er et navn).",
+      "preconditions": ["Som I14-01."],
+      "steps": [
+        { "action": "Søk på en BirkId (f.eks. «B999-9001») og åpne søkekallet i Endpoint Discovery.", "expected": "«Request» viser parameteren eller GraphQL-operasjonen for BirkId-søk." },
+        { "action": "Søk på en tekst som starter med BIRK (f.eks. «BIRK99») og åpne kallet.", "expected": "BirkId-søk." },
+        { "action": "Søk på en tekst med siffer (f.eks. «Ola 9») og åpne kallet.", "expected": "BirkId-søk." },
+        { "action": "Søk på en UUID (kopier en barne-id fra adressen til et barn) og åpne kallet.", "expected": "BirkId-søk (eller id-søk), ikke navnesøk." },
+        { "action": "Søk på «Anne-Marie» og åpne kallet.", "expected": "«Request» viser navnesøk, ikke BirkId-søk." },
+        { "action": "Velg to av kallene og trykk «Compare calls».", "expected": "Forskjellen i søkeparameter eller operasjon vises tydelig." }
+      ],
+      "testData": "«B999-9001», «BIRK99», «Ola 9», en UUID, «Anne-Marie».",
+      "evidence": ".har av ett BirkId-søk og navnesøket «Anne-Marie».",
+      "dependencies": "M2LB-frontend (klassifisering av søketekst).",
+      "sourceNote": "US 52582, akseptansekriterium 3."
+    },
+    {
+      "id": "I14-04",
+      "title": "For kort søketekst sender ingen forespørsel og viser «Skriv minst 2 tegn»",
+      "priority": "P1",
+      "estimateMinutes": 15,
+      "purpose": "Verifisere akseptansekriterium 4 og 5 i US 52582: BirkId-søk krever minst 2 bokstaver eller siffer (bindestrek teller ikke, men beholdes); navnesøk krever minst 2 tegn; for kort tekst gir ingen forespørsel og ingen «Ingen treff».",
+      "preconditions": ["Som I14-01.", "Endpoint Discovery er åpen med søkeendepunktet utvidet."],
+      "steps": [
+        { "action": "Trykk «Start watching» i kallvisningen.", "expected": "Tidslinjen viser «No calls since <klokkeslett>»." },
+        { "action": "Skriv «2» i søkefeltet i M2LB og søk.", "expected": "På skjermen: «Skriv minst 2 tegn» vises, og «Ingen treff» vises ikke. I BirkNext står det fortsatt «No calls since …»." },
+        { "action": "Skriv «2-» og søk.", "expected": "Samme som forrige steg: melding på skjermen, ingen kall i tidslinjen." },
+        { "action": "Skriv én bokstav (f.eks. «A») og søk.", "expected": "Melding på skjermen, ingen kall i tidslinjen." },
+        { "action": "Skriv «25-» og søk.", "expected": "Nøyaktig ett kall dukker opp i tidslinjen. Åpne det: søketeksten er «25-» med bindestreken." },
+        { "action": "Trykk «Stop watching».", "expected": "Tidslinjen forsvinner." }
+      ],
+      "testData": "«2», «2-», «A», «25-».",
+      "evidence": "Skjermbilde av «Skriv minst 2 tegn» og av tidslinjen «No calls since …».",
+      "dependencies": "M2LB-frontend.",
+      "sourceNote": "US 52582, akseptansekriterium 4 og 5."
+    },
+    {
+      "id": "I14-05",
+      "title": "API-et avviser for kort søketekst med samme minimum (2)",
+      "priority": "P1",
+      "estimateMinutes": 15,
+      "purpose": "Verifisere akseptansekriterium 6 i US 52582: Person-API-et avviser for kort søketekst med en feilmelding som oppgir minimum, og minimum er det samme som i frontend.",
+      "preconditions": ["Som I14-01.", "Du har et fanget søkekall fra I14-01 eller I14-03."],
+      "steps": [
+        { "action": "Åpne et fanget søkekall og velg «Resend with changes». Endre søketeksten til «2» (REST: verdien i URL-en; GraphQL: variabelen) og trykk «Send».", "expected": "Det nye kallet er merket «Resent by you» og svarer HTTP 400 (eller en GraphQL-feil). Feilmeldingen sier at minimum er 2." },
+        { "action": "Gjenta med «2-».", "expected": "HTTP 400 (eller GraphQL-feil) med minimum 2." },
+        { "action": "Gjenta med «25».", "expected": "HTTP 200 med treff (eller tom liste)." },
+        { "action": "Last ned .har for alle tre kallene og legg dem ved.", "expected": "Filene er lagt ved." }
+      ],
+      "testData": "«2», «2-», «25».",
+      "evidence": ".har av de tre kallene.",
+      "dependencies": "PersonService.",
+      "sourceNote": "US 52582, akseptansekriterium 6. At en test låser minimum sjekkes i utviklertestene, ikke her."
+    },
+    {
+      "id": "I14-06",
+      "title": "Barn med Kode 6/7 avsløres ikke i søk for bruker uten tilgang",
+      "priority": "P1",
+      "estimateMinutes": 20,
+      "purpose": "Verifisere akseptansekriterium 7 i US 52582: synlighetsreglene er uendret; barn med Kode 6/7 som brukeren ikke har tilgang til, blir ikke funnet eller avslørt av noe søk.",
+      "preconditions": [
+        "Proxyen kjører, «Show real values» er på.",
+        "Du kjenner BirkId og navn på et Kode 6/7-testbarn.",
+        "Testbruker uten tilgang til Kode 6/7 (uten ViewGradertBarn) og en bruker med tilgang."
+      ],
+      "steps": [
+        { "action": "Logg inn som brukeren MED tilgang. Søk på Kode 6/7-barnets BirkId.", "expected": "Barnet vises. Kallet har «Signed in as» for denne brukeren." },
+        { "action": "Uten å stoppe proxyen: logg ut og inn igjen som brukeren UTEN tilgang. Søk på samme BirkId.", "expected": "Barnet vises ikke. I kallet: «Response» inneholder ikke barnet, og «Signed in as» er den nye brukeren." },
+        { "action": "Søk på barnets navn.", "expected": "Barnet vises ikke, verken på skjermen eller i «Response»." },
+        { "action": "Se på «Data shape → Declared totals» i kallene.", "expected": "Ingen total er større enn listen (det ville avsløre at skjulte barn finnes)." },
+        { "action": "Velg kallet fra brukeren med tilgang og kallet fra brukeren uten, og trykk «Compare calls».", "expected": "Barnet og feltene til barnet finnes bare i kallet til brukeren med tilgang («Only in A»)." }
+      ],
+      "testData": "Kode 6/7-testbarn (BirkId og navn).",
+      "evidence": ".har av begge kallene og skjermbilde av sammenligningen.",
+      "dependencies": "PersonService, AutorisasjonService.",
+      "sourceNote": "US 52582, akseptansekriterium 7."
+    },
+    {
+      "id": "I14-07",
+      "title": "Bruker uten tilgang får bare generell informasjon, maskert i API-svaret",
+      "priority": "P1",
+      "estimateMinutes": 25,
+      "purpose": "Verifisere US 52747: en bruker uten tilgang til barnet får bare generell informasjon (eventuelt maskert), og barnet er merket «begrenset visning». Maskeringen må skje i API-svaret, ikke bare på skjermen.",
+      "preconditions": [
+        "Proxyen kjører, «Show real values» er på.",
+        "Bruker A har full tilgang til testbarnet; bruker B har ikke tilgang.",
+        "Teamet har avklart hvilke felt som er «generell informasjon» (se spørsmål i veiledningen)."
+      ],
+      "steps": [
+        { "action": "Logg inn som A og søk på testbarnet (både BirkId og navn).", "expected": "Alle relevante felt vises." },
+        { "action": "Logg ut og inn som B (uten å stoppe proxyen) og gjør samme søk.", "expected": "Barnet vises merket «begrenset visning» med bare generell informasjon." },
+        { "action": "Åpne søkeendepunktet, velg A sitt og B sitt kall (se «Signed in as») og trykk «Compare calls».", "expected": "«Only in A» viser feltene B ikke skal se. «Clear text vs masked» viser feltene API-et maskerer for B. Felt som er like i begge, er bare generell informasjon." },
+        { "action": "Åpne B sitt kall alene, fanen «Data protection».", "expected": "Hvert personfelt for barnet er «Masked by app», «Hashed by app», «Opaque id» eller mangler. Ingen personfelt står som «Clear text»." },
+        { "action": "Hvis et felt er maskert på skjermen men står som «Clear text» i svaret: registrer feil og legg ved .har.", "expected": "Maskeringen er ikke bare kosmetisk (forventet: ingen slike felt)." }
+      ],
+      "testData": "Testbarn, bruker A (full tilgang), bruker B (uten tilgang).",
+      "evidence": ".har av A og B sine kall, skjermbilde av sammenligningen og av «begrenset visning».",
+      "dependencies": "PersonService, AutorisasjonService.",
+      "sourceNote": "US 52747 (beskrivelsen). Saken sier at løsningen ennå ikke maskerer, så denne testen forventes å feile til det er rettet.",
+      "knownDeviation": "Kjent avvik: US 52747 sier at implementert løsning ikke maskerer ennå. Rettes av US 52747."
+    },
+    {
+      "id": "I14-08",
+      "title": "Kode 6/7-barn er skjult for bruker uten ViewGradertBarn",
+      "priority": "P1",
+      "estimateMinutes": 15,
+      "purpose": "Verifisere US 52747: et Kode 6/7-barn som brukeren ikke har tilgang til, er skjult i søkeresultatet.",
+      "preconditions": ["Proxyen kjører, «Show real values» er på.", "Bruker C uten tilgang til Kode 6/7 og uten ViewGradertBarn."],
+      "steps": [
+        { "action": "Logg inn som C og søk på Kode 6/7-barnets BirkId og navn.", "expected": "Barnet vises ikke. «Response» inneholder ikke barnet." },
+        { "action": "Gjør et søk som treffer Kode 6/7-barnet sammen med vanlige barn (f.eks. felles del av BirkId eller etternavn).", "expected": "De vanlige barna returneres, det skjulte gjør ikke det." },
+        { "action": "Se på «Declared totals» i svaret.", "expected": "Totalen er lik antall barn i listen. En høyere total ville avsløre et skjult barn." }
+      ],
+      "testData": "Kode 6/7-testbarn, et søk som også treffer vanlige barn, bruker C.",
+      "evidence": ".har av søkene.",
+      "dependencies": "PersonService, AutorisasjonService.",
+      "sourceNote": "US 52747 (beskrivelsen)."
+    },
+    {
+      "id": "I14-09",
+      "title": "Kode 6/7-barn vises for bruker med ViewGradertBarn",
+      "priority": "P2",
+      "estimateMinutes": 10,
+      "purpose": "Verifisere US 52747: barnet vises bare for brukere med operasjonen ViewGradertBarn.",
+      "preconditions": ["Proxyen kjører.", "Bruker D med ViewGradertBarn."],
+      "steps": [
+        { "action": "Logg inn som D og gjenta søkene fra I14-08.", "expected": "Kode 6/7-barnet er med i resultatet." },
+        { "action": "Åpne kallet, fanen «Signed in».", "expected": "Rollene til D vises (navn på roller, aldri token)." },
+        { "action": "Sammenlign D sitt kall med C sitt kall («Compare calls»).", "expected": "Barnet finnes bare i D sitt kall." }
+      ],
+      "testData": "Kode 6/7-testbarn, bruker C og D.",
+      "evidence": ".har og skjermbilde av sammenligningen.",
+      "dependencies": "PersonService, AutorisasjonService.",
+      "sourceNote": "US 52747 (beskrivelsen)."
+    },
+    {
+      "id": "I14-10",
+      "title": "Søk på hel Birk-ID finner barnet",
+      "priority": "P1",
+      "estimateMinutes": 15,
+      "purpose": "Verifisere at bug 52361 er rettet: søk på «B014-0053» skal finne barnet som har denne Birk-ID-en (før: ingen treff, mens navnesøk fant barnet).",
+      "preconditions": ["Proxyen kjører, «Show real values» er på.", "Barnet «Test 2 BIRK testesen Kværne» med BirkId B014-0053 finnes (eller et annet barn med kjent BirkId)."],
+      "steps": [
+        { "action": "Søk på «B014-0053».", "expected": "Barnet vises i trefflisten." },
+        { "action": "Åpne søkekallet, fanen «Request».", "expected": "Det er et BirkId-søk, og verdien er «B014-0053» uendret (ikke f.eks. «BIRKB014-0053»)." },
+        { "action": "Søk på navnet «Test 2 BIRK testesen Kværne» og åpne kallet.", "expected": "Svaret inneholder barnet med birkId «B014-0053»." },
+        { "action": "Hvis BirkId-søket ikke gir treff: «Resend with changes» med verdien «B014-0053» uendret.", "expected": "Kommer barnet nå: feilen er i frontend (prefiks eller klassifisering). Kommer det ikke: feilen er i API-et eller dataene (gamle formater som BIRK-TEST-001)." },
+        { "action": "Last ned begge kallene som .har og legg dem ved.", "expected": "Filene er lagt ved." }
+      ],
+      "testData": "BirkId B014-0053, navnet «Test 2 BIRK testesen Kværne».",
+      "evidence": ".har av BirkId-søket og navnesøket.",
+      "dependencies": "PersonService, M2LB-frontend.",
+      "sourceNote": "Bug 52361. Diskusjonen sier at den løses av US 52582."
+    },
+    {
+      "id": "I14-11",
+      "title": "Gjeldende tiltak / opphold lastes på barnesiden",
+      "priority": "P1",
+      "estimateMinutes": 15,
+      "purpose": "Verifisere at bug 52363 er rettet: henting av tjenester for et barn (POST /api/tjeneste/graphql/) feiler ikke («Det skjedde en teknisk feil»).",
+      "preconditions": ["Proxyen kjører.", "Unntaket i WAF-policyen (Terraform) er deployet til miljøet."],
+      "steps": [
+        { "action": "Åpne barnet «Test 2 BIRK testesen Kværne».", "expected": "«Gjeldende tiltak / opphold» viser tiltak eller «ingen», ikke «Det skjedde en teknisk feil. Prøv igjen senere»." },
+        { "action": "I Endpoint Discovery: utvid POST /api/tjeneste/graphql/ og åpne det nyeste kallet.", "expected": "Status 200, GraphQL «Data returned», «No errors». Ingen rød «Who answered»-boks." },
+        { "action": "Åpne 4–5 andre barn med ulike navn og id-er (f.eks. Agnes Hansen) og sjekk samme kall for hvert.", "expected": "Alle gir 200 med data. Blokkeres bare noen barn, er unntaket i brannmuren for smalt." }
+      ],
+      "testData": "Barnet «Test 2 BIRK testesen Kværne», Agnes Hansen og 3–4 andre barn.",
+      "evidence": "Skjermbilde av barnesiden og .har av tjeneste-kallet.",
+      "dependencies": "TjenesteService, Azure WAF-policy (Terraform).",
+      "sourceNote": "Bug 52363: blokkert av WAF-policy, rettet med unntak i Terraform-skriptet."
+    },
+    {
+      "id": "I14-12",
+      "title": "BirkNext viser når et kall blokkeres av brannmuren",
+      "priority": "P2",
+      "estimateMinutes": 15,
+      "purpose": "Kunne finne og dokumentere en brannmur-blokkering som i bug 52363 uten utviklerverktøy, og skille den fra feil i API-et.",
+      "preconditions": ["Proxyen kjører.", "Et kall som blokkeres av brannmuren (i et miljø uten unntaket, eller et annet kall som blokkeres)."],
+      "steps": [
+        { "action": "Gjenta handlingen som feiler, og åpne kallet i Endpoint Discovery.", "expected": "Status 403 og en rød boks «Who answered: Blocked before it reached the API» som sier hvilken brannmur (f.eks. Azure Front Door eller Application Gateway)." },
+        { "action": "Les «Evidence» og «Reference for the platform team» i boksen. Trykk «Copy».", "expected": "Referansen (f.eks. x-azure-ref) og klokkeslett er kopiert. Selve feilsiden fra brannmuren vises ikke." },
+        { "action": "Åpne fanen «Request» og se på GraphQL-spørringen og variablene.", "expected": "Du ser hva brannmuren reagerte på; legg det ved feilen så unntaket kan gjøres smalt." },
+        { "action": "Åpne «API Quality Review → Seen in real use».", "expected": "Kallet vises under «Reachability» som «Blocked by firewall» med høy alvorlighet." },
+        { "action": "Etter at unntaket er deployet: «Resend with changes» på samme spørring uten endringer.", "expected": "200 med data og ingen «Who answered»-boks." }
+      ],
+      "testData": "Et kall som blokkeres av brannmuren.",
+      "evidence": "Referansen, klokkeslett og .har av det blokkerte kallet; rapporten fra «Seen in real use».",
+      "dependencies": "Azure WAF-policy, plattformteamet.",
+      "sourceNote": "Bug 52363. En 403 med JSON fra API-et uten «Who answered»-boks er en tilgangsfeil (se I14-14), ikke brannmur."
+    },
+    {
+      "id": "I14-13",
+      "title": "Admin-menyen vises bare for admin-roller",
+      "priority": "P1",
+      "estimateMinutes": 15,
+      "purpose": "Verifisere bug 52365 i brukergrensesnittet: en vanlig rolle skal ikke få admin-funksjonalitet.",
+      "preconditions": ["Proxyen kjører.", "En admin-bruker og en bruker med vanlig rolle (f.eks. saksbehandler)."],
+      "steps": [
+        { "action": "Logg inn som admin og noter admin-sidene i menyen: Operasjonskatalog, Generelle roller, Barnespesifikke roller, Brukertilgang, Nødtilgang, Revisjonslogg, Plattformversjoner.", "expected": "Alle admin-sidene vises og fungerer." },
+        { "action": "Åpne ett kall fra hver admin-side i Endpoint Discovery, fanen «Signed in».", "expected": "Admin-rollen står under «Roles in the sign-in»." },
+        { "action": "Logg ut og inn som vanlig bruker (uten å stoppe proxyen).", "expected": "Admin-sidene vises ikke i menyen." },
+        { "action": "Skriv adressen til hver admin-side direkte i adressefeltet.", "expected": "Siden viser ingen admin-data (melding om manglende tilgang eller tom side)." }
+      ],
+      "testData": "Admin-bruker og vanlig bruker.",
+      "evidence": "Skjermbilder av menyen for begge brukere.",
+      "dependencies": "M2LB-frontend, AutorisasjonService.",
+      "sourceNote": "Bug 52365. En skjult meny alene er ikke en retting; I14-14 sjekker API-et."
+    },
+    {
+      "id": "I14-14",
+      "title": "Admin-API-et avviser vanlig rolle (lesekall)",
+      "priority": "P1",
+      "estimateMinutes": 25,
+      "purpose": "Verifisere bug 52365 i API-et: kall til admin-endepunkter med en vanlig rolle skal avvises, også når menyen er skjult.",
+      "preconditions": ["Admin-kallene fra I14-13 er fanget mens du var logget inn som admin.", "Du er nå logget inn som vanlig bruker i proxy-nettleseren."],
+      "steps": [
+        { "action": "Åpne et admin-kall som ble fanget som admin (status 200 med data).", "expected": "«Signed in» viser admin-rollen." },
+        { "action": "Velg «Resend with changes» uten å endre noe og trykk «Send».", "expected": "Kallet sendes med din NÅVÆRENDE innlogging (vanlig rolle). Det nye kallet er merket «Resent by you», og «Signed in» viser den vanlige rollen." },
+        { "action": "Les svaret på det nye kallet.", "expected": "HTTP 403, eller GraphQL-feil med tilgangskode (f.eks. FORBIDDEN/AUTH_NOT_AUTHORIZED) og ingen data. FEIL (bug 52365): 200 med de samme dataene som admin fikk." },
+        { "action": "Velg admin-kallet og det nye kallet og trykk «Compare calls».", "expected": "Kallet fra vanlig rolle har ingen data. Like felt og elementer i begge betyr at feilen ikke er rettet." },
+        { "action": "Gjenta for ett kall fra hver admin-side.", "expected": "Alle avvises for vanlig rolle." },
+        { "action": "Last ned begge kallene for hver side som .har og legg dem ved.", "expected": "Filene viser rollene til hver innlogging; tokenet er skjult." }
+      ],
+      "testData": "Fangede admin-kall (en per admin-side).",
+      "evidence": ".har av admin-kallet og det resendte kallet per side, skjermbilde av sammenligningen.",
+      "dependencies": "AutorisasjonService og admin-API-ene.",
+      "sourceNote": "Bug 52365. «Resend with changes» sender bare lesekall (GET/HEAD og GraphQL-query)."
+    },
+    {
+      "id": "I14-15",
+      "title": "Skrivehandlinger i admin avvises for vanlig rolle",
+      "priority": "P1",
+      "estimateMinutes": 30,
+      "purpose": "Verifisere bug 52365 for endringer: en vanlig rolle skal ikke kunne opprette, endre eller slette roller, gi nødtilgang eller endre brukertilgang.",
+      "preconditions": ["Testmiljø (ikke produksjon) og en testpost som kan endres.", "Vanlig bruker. Eventuelt en utvikler som kan kjøre et kall med cURL."],
+      "steps": [
+        { "action": "Hvis admin-sidene kan åpnes som vanlig bruker: prøv å opprette, endre og slette en rolle på testposten, og å gi nødtilgang.", "expected": "Handlingen avvises med melding om manglende tilgang, og posten er uendret." },
+        { "action": "Hvis menyen er skjult: gjør handlingen som admin, åpne kallet i Endpoint Discovery og velg «Download → Copy as cURL». Be en utvikler kjøre kallet i dev med den vanlige brukerens token i stedet for «•••».", "expected": "HTTP 403 (eller GraphQL-tilgangsfeil), og posten er uendret." },
+        { "action": "Sjekk Revisjonslogg som admin.", "expected": "Ingen endring er logget fra den vanlige brukeren." }
+      ],
+      "testData": "Testrolle eller testbruker som kan endres.",
+      "evidence": "Skjermbilder, cURL-kommando (uten token) og svaret.",
+      "dependencies": "AutorisasjonService, admin-API-ene.",
+      "sourceNote": "Bug 52365. BirkNext sender aldri endringer selv; dette er en manuell test.",
+      "environment": "Kun test- eller dev-miljø, aldri produksjon."
+    }
+  ]
+}

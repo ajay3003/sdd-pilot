@@ -26,6 +26,16 @@ public interface ILocalHttpsProxyApiService
         Task.FromResult(new AttendedSessionView(false, null, null, null, 0, null, "Attended sessions are not available in this host."));
     /// <summary>Ends the attended session (wipes the in-memory credential); the proxy keeps running and a new sign-in starts the next generation.</summary>
     Task<AttendedSessionView> EndAttendedSessionAsync(LocalHttpsProxySessionRequest request) => AttendedSessionAsync(request);
+    /// <summary>The newest captured calls (at most 10) of one endpoint in the running proxy session. Memory only; masked.</summary>
+    Task<IReadOnlyList<ObservedCall>> ObservedCallsAsync(ObservedCallQuery query) => Task.FromResult<IReadOnlyList<ObservedCall>>([]);
+    /// <summary>Turns "Show real values" on or off for the session. Off wipes every captured value at once.</summary>
+    Task<ObservedCallValuesState> SetObservedCallValuesAsync(ObservedCallValuesRequest request) =>
+        Task.FromResult(new ObservedCallValuesState(false, "Captured calls are not available in this host."));
+    /// <summary>Sends an edited copy of a read-only call (GET/HEAD or a GraphQL query) with the tester's own signed-in session.</summary>
+    Task<ObservedCallResendResult> ResendObservedCallAsync(ObservedCallResendRequest request) =>
+        Task.FromResult(new ObservedCallResendResult(false, "Resend is not available in this host."));
+    /// <summary>Every captured call of the environment's running session, without bodies: the evidence for "Seen in real use".</summary>
+    Task<ObservedCallsSnapshot> AllObservedCallsAsync(LocalHttpsProxySessionRequest request) => Task.FromResult(new ObservedCallsSnapshot());
 }
 
 public sealed class LocalHttpsProxyApiService(HttpClient http) : ILocalHttpsProxyApiService
@@ -52,6 +62,14 @@ public sealed class LocalHttpsProxyApiService(HttpClient http) : ILocalHttpsProx
         await PostAsync<List<BirkNext.RuntimeSecurity.CookieObservation>>("api/local-https-proxy/observed-cookie-attributes", request);
     public Task<AttendedSessionView> AttendedSessionAsync(LocalHttpsProxySessionRequest request) => PostAsync<AttendedSessionView>("api/local-https-proxy/attended-session", request);
     public Task<AttendedSessionView> EndAttendedSessionAsync(LocalHttpsProxySessionRequest request) => PostAsync<AttendedSessionView>("api/local-https-proxy/attended-session/end", request);
+    public async Task<IReadOnlyList<ObservedCall>> ObservedCallsAsync(ObservedCallQuery query) =>
+        await PostAsync<List<ObservedCall>>("api/local-https-proxy/observed-calls", query);
+    public Task<ObservedCallValuesState> SetObservedCallValuesAsync(ObservedCallValuesRequest request) =>
+        PostAsync<ObservedCallValuesState>("api/local-https-proxy/observed-calls/values", request);
+    public Task<ObservedCallResendResult> ResendObservedCallAsync(ObservedCallResendRequest request) =>
+        PostAsync<ObservedCallResendResult>("api/local-https-proxy/observed-calls/resend", request);
+    public Task<ObservedCallsSnapshot> AllObservedCallsAsync(LocalHttpsProxySessionRequest request) =>
+        PostAsync<ObservedCallsSnapshot>("api/local-https-proxy/observed-calls/all", request);
 }
 
 /// <summary>

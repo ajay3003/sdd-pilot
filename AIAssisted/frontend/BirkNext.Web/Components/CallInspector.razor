@@ -1,0 +1,677 @@
+@using BirkNext.LocalHttpsProxy
+@using BirkNext.Web.Services
+@using Microsoft.JSInterop
+@using static BirkNext.Web.Services.CallInspection
+@implements IAsyncDisposable
+@inject IServiceProvider Services
+@inject IJSRuntime JS
+
+@*
+    The call inspector: what one endpoint's calls actually sent and got back, grouped for a manual tester. Facts only; the verdicts
+    (security, performance, personal data, database load) are in API Quality Review → Seen in real use.
+*@
+<section class="ci" data-testid="call-inspector" aria-label="Captured calls for @Endpoint.Method @Endpoint.Path">
+    <header class="ci-head">
+        <div>
+            <h5 class="ci-title">Captured calls <span class="ci-count">@(_calls.Count == 0 ? "none yet" : $"newest {_calls.Count} of the last 10")</span></h5>
+            <p class="ci-sub">@(ValuesOn ? "Real values are shown for calls captured while “Show real values” was on." : "Structure only: values are replaced by their type. Turn on “Show real values” above to see them.") Secrets are always hidden.</p>
+        </div>
+        <div class="ci-actions">
+            <button type="button" class="ci-btn" data-testid="ci-refresh" disabled="@_loading" @onclick="LoadAsync">@(_loading ? "Loading…" : "Refresh")</button>
+            @if (_watchingSince is null)
+            {
+                <button type="button" class="ci-btn" data-testid="ci-watch" @onclick="StartWatching" title="Shows every call the app makes from now on, so you can see whether an action called the server at all.">Start watching</button>
+            }
+            else
+            {
+                <button type="button" class="ci-btn ci-btn-on" data-testid="ci-watch-stop" @onclick="StopWatching">Stop watching</button>
+            }
+            <button type="button" class="ci-btn @(_comparing ? "ci-btn-on" : "")" data-testid="ci-compare" disabled="@(_calls.Count < 2)" @onclick="ToggleCompare">Compare calls</button>
+        </div>
+    </header>
+
+    @if (_error is not null) { <p class="ci-alert ci-alert-bad" role="alert">@_error</p> }
+
+    @if (_watchingSince is { } since)
+    {
+        <div class="ci-timeline" data-testid="ci-timeline" role="status" aria-live="polite">
+            <span class="ci-pulse" aria-hidden="true"></span>
+            @if (_watched.Count == 0)
+            {
+                <span data-testid="ci-timeline-empty">No calls since @since.ToLocalTime().ToString("HH:mm:ss"). Do the action in the app now.</span>
+            }
+            else
+            {
+                <span>@_watched.Count call@(_watched.Count == 1 ? "" : "s") since @since.ToLocalTime().ToString("HH:mm:ss"):</span>
+                <ol class="ci-timeline-list">
+                    @foreach (var w in _watched.Take(30))
+                    {
+                        <li data-testid="ci-timeline-call"><span class="ci-mono">@w.ObservedAt.ToLocalTime().ToString("HH:mm:ss")</span> @StatusPill(w.StatusCode) <span class="ci-mono">@w.Method @w.Path</span>@if (w.GraphQlOperationName is { } op) { <small class="ci-muted"> · @op</small> }</li>
+                    }
+                </ol>
+            }
+        </div>
+    }
+
+    @if (_calls.Count == 0 && !_loading)
+    {
+        <p class="ci-empty" data-testid="ci-empty">No call of this endpoint has been captured in this proxy session yet. Use the page in the proxy browser, then select Refresh.</p>
+    }
+    else
+    {
+        <ol class="ci-list" data-testid="ci-list" aria-label="Captured calls, newest first">
+            @foreach (var c in _calls)
+            {
+                var selected = c.Id == _selectedId;
+                <li>
+                    <button type="button" class="ci-call @(selected ? "ci-call-active" : "")" aria-pressed="@(selected ? "true" : "false")" data-testid="ci-call" @onclick="() => Select(c.Id)">
+                        @StatusPill(c.StatusCode)
+                        <span class="ci-mono">@c.ObservedAt.ToLocalTime().ToString("HH:mm:ss")</span>
+                        <span class="ci-muted">@Ms(c.Timing.TotalMs) · @Bytes(c.Sizes.ResponseBodyDecodedBytes ?? c.Sizes.ResponseBodyWireBytes)</span>
+                        @if (c.SignedInAs is { } who) { <span class="ci-chip" title="Signed in as: a one-way reference to the user, never a name or token">👤 @who</span> }
+                        @if (c.Resent) { <span class="ci-chip ci-chip-info" data-testid="ci-resent">Resent by you</span> }
+                        @if (c.AnsweredBy is not null) { <span class="ci-chip ci-chip-bad">Not the API</span> }
+                        @if (!c.ValuesShown) { <span class="ci-chip ci-chip-muted">structure</span> }
+                    </button>
+                    @if (_comparing)
+                    {
+                        <label class="ci-pick"><input type="checkbox" checked="@_compare.Contains(c.Id)" @onchange="e => PickCompare(c.Id, e.Value is true)" data-testid="ci-compare-pick" /> compare</label>
+                    }
+                </li>
+            }
+        </ol>
+    }
+
+    @if (_comparing)
+    {
+        @CompareView()
+    }
+
+    @if (Selected is { } call)
+    {
+        <article class="ci-detail" data-testid="ci-detail">
+            <p class="ci-summary" data-testid="ci-summary">@Summary(call)</p>
+
+            @if (call.AnsweredBy is { } a)
+            {
+                <div class="ci-alert ci-alert-bad" data-testid="ci-answered-by" role="alert">
+                    <strong>Who answered: @a.Summary</strong> <span class="ci-chip ci-chip-bad">@a.Who</span>
+                    <p>@a.Hint</p>
+                    @if (a.References.Count > 0)
+                    {
+                        <p class="ci-refs">Reference for the platform team: @foreach (var reference in a.References) { <code class="ci-mono" data-testid="ci-answered-ref">@reference</code> } <button type="button" class="ci-link" @onclick='() => CopyAsync(string.Join(Environment.NewLine, a.References.Prepend($"{call.ObservedAt:u} {call.Method} {call.Url}")), "Reference copied")'>Copy</button></p>
+                    }
+                    <details><summary>Evidence</summary><ul>@foreach (var ev in a.Evidence) { <li>@ev</li> }</ul></details>
+                </div>
+            }
+
+            <nav class="ci-tabs" role="tablist" aria-label="Call details">
+                @foreach (var (key, label) in DetailTabs)
+                {
+                    <button type="button" role="tab" class="ci-tab @(_tab == key ? "ci-tab-active" : "")" aria-selected="@(_tab == key ? "true" : "false")" data-testid="@($"ci-tab-{key}")" @onclick="() => _tab = key">@label@TabBadge(call, key)</button>
+                }
+            </nav>
+
+            <div class="ci-panel" role="tabpanel">
+                @switch (_tab)
+                {
+                    case "request": @RequestView(call) break;
+                    case "response": @ResponseView(call) break;
+                    case "timing": @TimingView(call) break;
+                    case "protection": @ProtectionView(call) break;
+                    case "signin": @SignInView(call) break;
+                }
+            </div>
+
+            <footer class="ci-foot">
+                <details class="ci-menu" data-testid="ci-download">
+                    <summary class="ci-btn">Download ▾</summary>
+                    <div class="ci-menu-items">
+                        @if (call.RequestBody?.Text is { } rq) { <button type="button" @onclick='() => DownloadAsync(FileStem(call) + "-request" + BodyExtension(call.RequestBody), rq)'>Request body</button> }
+                        @if (call.ResponseBody?.Text is { } rs) { <button type="button" @onclick='() => DownloadAsync(FileStem(call) + "-response" + BodyExtension(call.ResponseBody), rs)'>Response body</button> }
+                        @if (call.GraphQlQuery is { } q) { <button type="button" @onclick='() => DownloadAsync(FileStem(call) + ".graphql", q)'>GraphQL query (.graphql)</button> }
+                        @if (call.GraphQlVariables?.Text is { } v) { <button type="button" @onclick='() => DownloadAsync(FileStem(call) + "-variables.json", v)'>GraphQL variables (.json)</button> }
+                        <button type="button" data-testid="ci-download-har" @onclick='() => DownloadAsync(FileStem(call) + ".har", Har([call]))'>Whole call (.har)</button>
+                        <button type="button" @onclick='() => DownloadAsync(FileStem(call) + "-all.har", Har(_calls))'>All @_calls.Count calls (.har)</button>
+                        <button type="button" data-testid="ci-copy-curl" @onclick='() => CopyAsync(Curl(call), "cURL copied. Paste your own token in place of •••.")'>Copy as cURL</button>
+                    </div>
+                </details>
+                @if (IsResendable(call))
+                {
+                    <button type="button" class="ci-btn" data-testid="ci-resend-open" @onclick="() => OpenResend(call)">Resend with changes</button>
+                }
+                else
+                {
+                    <span class="ci-muted" title="Only read-only calls can be resent: REST GET/HEAD or a GraphQL query. Changes are never sent by BirkNext.">Resend: read-only calls only</span>
+                }
+                @if (AqrHref is { Length: > 0 }) { <a class="ci-link" data-testid="ci-check-aqr" href="@($"{AqrHref}{(AqrHref.Contains('?') ? '&' : '?')}call={Uri.EscapeDataString(call.Id)}#seen-in-real-use")">Check this call in API Quality Review →</a> }
+                @if (_toast is not null) { <span class="ci-toast" role="status">@_toast</span> }
+            </footer>
+
+            @if (_resend is { } r)
+            {
+                <div class="ci-resend" data-testid="ci-resend">
+                    <h6>Resend with changes</h6>
+                    <p class="ci-muted">Sent with <strong>your current sign-in</strong> in the proxy browser. Read-only: nothing is changed on the server. The answer is added to the list as <em>Resent by you</em> and is never counted by API Quality Review.</p>
+                    <label class="ci-field">URL <input class="ci-input ci-mono" @bind="r.Url" data-testid="ci-resend-url" /></label>
+                    @if (r.IsGraphQl)
+                    {
+                        <label class="ci-field">GraphQL query <textarea class="ci-input ci-mono" rows="8" @bind="r.Query" data-testid="ci-resend-query"></textarea></label>
+                        <label class="ci-field">Variables (JSON) <textarea class="ci-input ci-mono" rows="4" @bind="r.Variables" data-testid="ci-resend-variables"></textarea></label>
+                        @if (!call.ValuesShown) { <p class="ci-note">This call was captured as structure only, so the query and variables show placeholders. Fill in real values before sending.</p> }
+                    }
+                    <div class="ci-actions">
+                        <button type="button" class="ci-btn ci-btn-primary" data-testid="ci-resend-send" disabled="@_sending" @onclick="SendResendAsync">@(_sending ? "Sending…" : "Send")</button>
+                        <button type="button" class="ci-btn" @onclick="() => _resend = null">Cancel</button>
+                    </div>
+                    @if (r.Message is { } m) { <p class="ci-alert @(r.Sent ? "ci-alert-good" : "ci-alert-warn")" role="status" data-testid="ci-resend-message">@m</p> }
+                </div>
+            }
+        </article>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public ObservedNetworkEndpoint Endpoint { get; set; } = new();
+    [Parameter] public string? SessionId { get; set; }
+    [Parameter] public string? ProfileId { get; set; }
+    [Parameter] public string? ContextFingerprint { get; set; }
+    [Parameter] public bool ValuesOn { get; set; }
+    /// <summary>API Quality Review link for this endpoint; the call id is appended.</summary>
+    [Parameter] public string? AqrHref { get; set; }
+    /// <summary>Environment thresholds for the timing view (ms).</summary>
+    [Parameter] public int SingleRequestThresholdMs { get; set; } = 1500;
+    [Parameter] public int AverageThresholdMs { get; set; } = 500;
+
+    private static readonly (string Key, string Label)[] DetailTabs =
+        [("request", "Request"), ("response", "Response"), ("timing", "Timing & size"), ("protection", "Data protection"), ("signin", "Signed in")];
+
+    private ILocalHttpsProxyApiService? Api => Services.GetService<ILocalHttpsProxyApiService>();
+    private List<ObservedCall> _calls = [];
+    private string? _selectedId;
+    private string _tab = "response";
+    private bool _loading;
+    private string? _error;
+    private string? _toast;
+    private bool _comparing;
+    private readonly List<string> _compare = [];
+    private DateTimeOffset? _watchingSince;
+    private List<ObservedCall> _watched = [];
+    private CancellationTokenSource? _watchCts;
+    private ResendDraft? _resend;
+    private bool _sending;
+    private string? _loadedFor;
+
+    private ObservedCall? Selected => _calls.FirstOrDefault(c => c.Id == _selectedId) ?? _calls.FirstOrDefault();
+    private bool HasSession => SessionId is { Length: > 0 } && ProfileId is { Length: > 0 } && ContextFingerprint is { Length: > 0 };
+
+    private sealed class ResendDraft
+    {
+        public string Method { get; set; } = "GET";
+        public string Url { get; set; } = "";
+        public bool IsGraphQl { get; set; }
+        public string Query { get; set; } = "";
+        public string Variables { get; set; } = "";
+        public string? OperationName { get; set; }
+        public string? Message { get; set; }
+        public bool Sent { get; set; }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var key = $"{SessionId}|{Endpoint.Host}|{Endpoint.Port}|{Endpoint.Method}|{Endpoint.Path}|{Endpoint.OperationName}|{ValuesOn}";
+        if (key == _loadedFor) return;
+        _loadedFor = key;
+        await LoadAsync();
+    }
+
+    private ObservedCallQuery Query() => new(SessionId!, ProfileId!, ContextFingerprint!, Endpoint.Host, Endpoint.Port, Endpoint.Method, Endpoint.Path,
+        Endpoint.Category == ObservedTrafficCategory.GraphQl ? Endpoint.OperationName : null);
+
+    private async Task LoadAsync()
+    {
+        if (Api is null || !HasSession) { _calls = []; _error = HasSession ? null : "Start the Local HTTPS proxy to capture calls. Captured calls live only while the proxy runs."; return; }
+        _loading = true;
+        try
+        {
+            _calls = (await Api.ObservedCallsAsync(Query())).ToList();
+            _error = null;
+            if (_selectedId is null || _calls.All(c => c.Id != _selectedId)) _selectedId = _calls.FirstOrDefault()?.Id;
+        }
+        catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException or TaskCanceledException)
+        {
+            _error = "The proxy session has ended or could not be reached. Captured calls are gone when the proxy stops.";
+            _calls = [];
+        }
+        finally { _loading = false; }
+    }
+
+    private void Select(string id) { _selectedId = id; _resend = null; }
+
+    // ── watching ────────────────────────────────────────────────────────────────────────────────────────────
+
+    private void StartWatching()
+    {
+        if (Api is null || !HasSession) return;
+        _watchingSince = DateTimeOffset.UtcNow;
+        _watched = [];
+        _watchCts?.Cancel();
+        _watchCts = new CancellationTokenSource();
+        _ = WatchAsync(_watchCts.Token);
+    }
+
+    private void StopWatching() { _watchCts?.Cancel(); _watchingSince = null; }
+
+    private async Task WatchAsync(CancellationToken ct)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(2));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(ct))
+            {
+                var all = await Api!.AllObservedCallsAsync(new LocalHttpsProxySessionRequest(SessionId!, ProfileId!, ContextFingerprint!));
+                if (ct.IsCancellationRequested) return;
+                _watched = all.Calls.Where(c => c.ObservedAt >= _watchingSince && !c.Resent).OrderByDescending(c => c.ObservedAt).ToList();
+                if (_watched.Any(w => w.Host.Equals(Endpoint.Host, StringComparison.OrdinalIgnoreCase) && w.Method == Endpoint.Method && w.Path == Endpoint.Path)
+                    && _watched.Count(w => w.Path == Endpoint.Path) != _calls.Count(c => c.ObservedAt >= _watchingSince))
+                    await LoadAsync();
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException)
+        {
+            _error = "Watching stopped: the proxy session could not be reached.";
+            _watchingSince = null;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    public ValueTask DisposeAsync() { _watchCts?.Cancel(); _watchCts?.Dispose(); return ValueTask.CompletedTask; }
+
+    // ── compare ─────────────────────────────────────────────────────────────────────────────────────────────
+
+    private void ToggleCompare()
+    {
+        _comparing = !_comparing;
+        _compare.Clear();
+        if (_comparing) _compare.AddRange(_calls.Take(2).Select(c => c.Id));
+    }
+
+    private void PickCompare(string id, bool on)
+    {
+        _compare.Remove(id);
+        if (on) { _compare.Add(id); if (_compare.Count > 2) _compare.RemoveAt(0); }
+    }
+
+    private RenderFragment CompareView() => __builder =>
+    {
+        var picked = _compare.Select(id => _calls.FirstOrDefault(c => c.Id == id)).OfType<ObservedCall>().ToList();
+        if (picked.Count < 2) { <p class="ci-note" data-testid="ci-compare-hint">Tick two calls to compare them, for example the same search by two users.</p> return; }
+        var (a, b) = (picked[0], picked[1]);
+        var result = Compare(a, b);
+        <section class="ci-compare" data-testid="ci-compare-result">
+            <h6>Comparing <span class="ci-chip">A @a.ObservedAt.ToLocalTime().ToString("HH:mm:ss")</span> with <span class="ci-chip">B @b.ObservedAt.ToLocalTime().ToString("HH:mm:ss")</span></h6>
+            @if (result.Facts.Count > 0)
+            {
+                <table class="ci-table"><thead><tr><th>What differs</th><th>A</th><th>B</th></tr></thead><tbody>
+                    @foreach (var (label, va, vb) in result.Facts) { <tr><th scope="row">@label</th><td>@va</td><td>@vb</td></tr> }
+                </tbody></table>
+            }
+            @if (result.Note is { } note) { <p class="ci-note">@note</p> }
+            @foreach (var group in result.Fields.GroupBy(f => f.Kind))
+            {
+                <details class="ci-group" open="@(group.Key is DiffKind.OnlyInA or DiffKind.OnlyInB or DiffKind.ProtectionDiffers)">
+                    <summary><span class="ci-chip @DiffTone(group.Key)">@DiffLabel(group.Key)</span> @group.Count()</summary>
+                    <table class="ci-table"><thead><tr><th>Field</th><th>A</th><th>B</th></tr></thead><tbody>
+                        @foreach (var d in group.Take(200)) { <tr><td class="ci-mono">@d.Path</td><td class="ci-mono">@(d.A ?? "—")</td><td class="ci-mono">@(d.B ?? "—")</td></tr> }
+                    </tbody></table>
+                </details>
+            }
+            @if (result.BodiesCompared) { <p class="ci-muted">@result.SameFields identical field@(result.SameFields == 1 ? "" : "s") not shown.</p> }
+        </section>
+    };
+
+    private static string DiffLabel(DiffKind k) => k switch
+    {
+        DiffKind.OnlyInA => "Only in A",
+        DiffKind.OnlyInB => "Only in B",
+        DiffKind.ProtectionDiffers => "Clear text vs masked",
+        DiffKind.CountDiffers => "Different number of items",
+        _ => "Different value",
+    };
+    private static string DiffTone(DiffKind k) => k switch { DiffKind.ProtectionDiffers => "ci-chip-bad", DiffKind.OnlyInA or DiffKind.OnlyInB => "ci-chip-warn", _ => "ci-chip-info" };
+
+    // ── detail views ───────────────────────────────────────────────────────────────────────────────────────
+
+    private RenderFragment RequestView(ObservedCall c) => __builder =>
+    {
+        <div class="ci-grid">
+            <section class="ci-card">
+                <h6>General</h6>
+                <dl class="ci-dl">
+                    <div><dt>Method</dt><dd class="ci-mono">@c.Method</dd></div>
+                    <div><dt>URL</dt><dd class="ci-mono ci-break">@c.Url</dd></div>
+                    <div><dt>Protocol</dt><dd>@c.HttpVersion</dd></div>
+                    @if (c.PagePath is { } fromPage) { <div><dt>From page</dt><dd class="ci-mono">@fromPage</dd></div> }
+                    <div><dt>Sign-in sent</dt><dd>@(c.BearerSent ? "Yes (Bearer, masked)" : "No")</dd></div>
+                    @if (c.GraphQlOperationType != GraphQlOperationType.None) { <div><dt>GraphQL</dt><dd>@c.GraphQlOperationType @c.GraphQlOperationName</dd></div> }
+                </dl>
+            </section>
+            @if (c.QueryParameters.Count > 0)
+            {
+                <section class="ci-card">
+                    <h6>Query parameters <span class="ci-count">@c.QueryParameters.Count</span></h6>
+                    @Fields(c.QueryParameters)
+                </section>
+            }
+        </div>
+        @Headers(c.RequestHeaders, "request")
+        @if (c.GraphQlQuery is { } q)
+        {
+            <section class="ci-card"><h6>GraphQL query</h6><pre class="ci-code" data-testid="ci-graphql-query">@q</pre></section>
+            @if (c.GraphQlVariables is { } vars) { <section class="ci-card"><h6>Variables</h6>@Body(vars)</section> }
+        }
+        else if (c.RequestBody is { } body)
+        {
+            <section class="ci-card"><h6>Body <span class="ci-count">@Bytes(c.Sizes.RequestBodyBytes)</span></h6>@Body(body)</section>
+        }
+    };
+
+    private RenderFragment ResponseView(ObservedCall c) => __builder =>
+    {
+        var tone = StatusTone(c.StatusCode);
+        <div class="ci-status ci-tone-@tone.ToString().ToLowerInvariant()" data-testid="ci-status">
+            <span class="ci-status-code">@c.StatusCode</span>
+            <div><strong>@c.ReasonPhrase</strong><p>@StatusMeaning(c.StatusCode)</p></div>
+        </div>
+        @if (c.GraphQl is { } g)
+        {
+            <section class="ci-card" data-testid="ci-graphql-result">
+                <h6>GraphQL result</h6>
+                <p>@(g.HasData ? "Data returned." : "No data returned.") @if (g.ErrorCount > 0) { <span class="ci-chip ci-chip-bad">@g.ErrorCount error@(g.ErrorCount == 1 ? "" : "s")</span> } else { <span class="ci-chip ci-chip-good">No errors</span> }</p>
+                @if (g.ErrorCodes.Count > 0) { <p>Codes: @foreach (var errorCode in g.ErrorCodes) { <code class="ci-mono">@errorCode</code> }</p> }
+                @if (g.ErrorMessages.Count > 0) { <ul>@foreach (var m in g.ErrorMessages) { <li>@m</li> }</ul> }
+            </section>
+        }
+        @if (c.ResponseShape is { } shape)
+        {
+            <section class="ci-card" data-testid="ci-shape">
+                <h6>Data shape</h6>
+                <dl class="ci-dl">
+                    <div><dt>Largest list</dt><dd>@(shape.LargestArrayCount > 0 ? $"{shape.LargestArrayCount} items at {shape.LargestArrayPath}" : "No lists")</dd></div>
+                    <div><dt>Nesting depth</dt><dd>@shape.MaxDepth</dd></div>
+                    <div><dt>Paging sent</dt><dd>@(shape.PagingParameters.Count > 0 ? string.Join(", ", shape.PagingParameters) : "None")</dd></div>
+                </dl>
+                @if (shape.DeclaredTotals.Count > 0)
+                {
+                    <h6>Declared totals</h6>
+                    <table class="ci-table" data-testid="ci-declared-totals"><thead><tr><th>Total field</th><th>Says</th><th>List</th><th>Returned</th><th></th></tr></thead><tbody>
+                        @foreach (var t in shape.DeclaredTotals)
+                        {
+                            <tr><td class="ci-mono">@t.TotalPath</td><td>@t.Total</td><td class="ci-mono">@t.ListPath</td><td>@t.ListCount</td>
+                                <td>@if (t.Total == t.ListCount) { <span class="ci-chip ci-chip-good">matches</span> } else if (t.Total > t.ListCount) { <span class="ci-chip ci-chip-info">@(t.Total - t.ListCount) more exist</span> } else { <span class="ci-chip ci-chip-bad">more returned than declared</span> }</td></tr>
+                        }
+                    </tbody></table>
+                }
+            </section>
+        }
+        @Headers(c.ResponseHeaders, "response")
+        @if (c.ResponseBody is { } body)
+        {
+            <section class="ci-card"><h6>Body <span class="ci-count">@Bytes(c.Sizes.ResponseBodyDecodedBytes ?? c.Sizes.ResponseBodyWireBytes)</span></h6>@Body(body)</section>
+        }
+        else
+        {
+            <p class="ci-muted">No body.</p>
+        }
+    };
+
+    private RenderFragment TimingView(ObservedCall c) => __builder =>
+    {
+        var phases = Phases(c.Timing);
+        var total = Math.Max(c.Timing.TotalMs, phases.Sum(p => p.Ms));
+        var slow = c.Timing.TotalMs > SingleRequestThresholdMs;
+        <section class="ci-card" data-testid="ci-timing">
+            <h6>Where the time went <span class="ci-chip @(slow ? "ci-chip-bad" : "ci-chip-good")">@Ms(c.Timing.TotalMs) total @(slow ? $"· over {SingleRequestThresholdMs} ms" : "")</span></h6>
+            <div class="ci-waterfall" aria-hidden="true">
+                @foreach (var p in phases) { <span class="ci-seg ci-seg-@p.Key" style="width:@((total > 0 ? p.Ms / total * 100 : 0).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))%" title="@p.Label @Ms(p.Ms)"></span> }
+            </div>
+            <ul class="ci-legend">
+                @foreach (var p in phases) { <li><span class="ci-dot ci-seg-@p.Key"></span><strong>@p.Label</strong> @Ms(p.Ms) <small class="ci-muted">@p.Help</small></li> }
+                @if (c.Timing.ConnectionReused) { <li class="ci-muted">Connection reused: no new connection was needed.</li> }
+            </ul>
+            <p class="ci-muted">Download speed: @Throughput(c)</p>
+        </section>
+        @if (Stats(_calls) is { } s)
+        {
+            <section class="ci-card" data-testid="ci-endpoint-stats">
+                <h6>This endpoint, last @s.Calls call@(s.Calls == 1 ? "" : "s")</h6>
+                <div class="ci-kpis">
+                    @Kpi("Fastest", Ms(s.Min)) @Kpi("Average", Ms(s.Avg), s.Avg > AverageThresholdMs) @Kpi("Median", Ms(s.Median))
+                    @Kpi("90%", Ms(s.P90)) @Kpi("95%", Ms(s.P95), s.P95 > SingleRequestThresholdMs) @Kpi("Slowest", Ms(s.Max), s.Max > SingleRequestThresholdMs)
+                    @Kpi("Server wait (avg)", Ms(s.AvgWait)) @Kpi("Errors", $"{s.ErrorRate:P0}", s.ErrorRate > 0) @Kpi("Avg size", Bytes(s.AvgBytes))
+                </div>
+                <p class="ci-muted">Thresholds for this environment: one call ≤ @SingleRequestThresholdMs ms, average ≤ @AverageThresholdMs ms. Resent calls are not counted.</p>
+            </section>
+        }
+        <section class="ci-card">
+            <h6>Size</h6>
+            <dl class="ci-dl">
+                <div><dt>Request headers / body</dt><dd>@Bytes(c.Sizes.RequestHeaderBytes) / @Bytes(c.Sizes.RequestBodyBytes)</dd></div>
+                <div><dt>Response headers</dt><dd>@Bytes(c.Sizes.ResponseHeaderBytes)</dd></div>
+                <div><dt>Response body on the wire</dt><dd>@Bytes(c.Sizes.ResponseBodyWireBytes)</dd></div>
+                <div><dt>Response body unpacked</dt><dd>@Bytes(c.Sizes.ResponseBodyDecodedBytes)</dd></div>
+                <div><dt>Compression</dt><dd>@(c.Sizes.ContentEncoding ?? "none")@(c.Sizes.ContentEncoding is null && (c.Sizes.ResponseBodyDecodedBytes ?? c.Sizes.ResponseBodyWireBytes) > 10240 ? " — large and not compressed" : "")</dd></div>
+                <div><dt>Declared length</dt><dd>@(c.Sizes.DeclaredContentLength is { } dl ? Bytes(dl) : c.Sizes.Chunked ? "sent in chunks" : "—")</dd></div>
+            </dl>
+        </section>
+    };
+
+    private RenderFragment ProtectionView(ObservedCall c) => __builder =>
+    {
+        var clear = c.FieldProtections.Where(p => p.Protection == FieldProtection.Clear && p.Kind is not null).ToList();
+        <div class="ci-kpis">
+            @Kpi("Personal data found", c.PersonalData.Sum(p => p.Count).ToString(), c.PersonalData.Count > 0)
+            @Kpi("In clear text", clear.Sum(p => p.Count).ToString(), clear.Count > 0)
+            @Kpi("Protected by app", c.FieldProtections.Where(p => p.Protection is FieldProtection.MaskedByApp or FieldProtection.HashedByApp or FieldProtection.PseudonymisedId).Sum(p => p.Count).ToString())
+            @Kpi("Secret fields", c.SecretFieldPaths.Count.ToString(), c.SecretFieldPaths.Count > 0)
+        </div>
+        @if (c.PersonalData.Count > 0)
+        {
+            <section class="ci-card" data-testid="ci-personal-data">
+                <h6>Personal data (GDPR)</h6>
+                <table class="ci-table"><thead><tr><th>What</th><th>Where</th><th>Field</th><th>Count</th></tr></thead><tbody>
+                    @foreach (var p in c.PersonalData)
+                    {
+                        <tr><td>@PersonalKind(p.Kind) @if (p.SpecialCategory) { <span class="ci-chip ci-chip-bad" title="Special category (GDPR art. 9/10): extra protection required">special</span> }</td>
+                            <td>@p.Location @if (p.Location == "URL") { <span class="ci-chip ci-chip-bad" title="URLs end up in logs and browser history">in URL</span> }</td><td class="ci-mono">@(p.FieldPath ?? "—")</td><td>@p.Count</td></tr>
+                    }
+                </tbody></table>
+            </section>
+        }
+        @if (c.FieldProtections.Count > 0)
+        {
+            <section class="ci-card" data-testid="ci-field-protection">
+                <h6>How the app protects fields</h6>
+                @foreach (var group in c.FieldProtections.GroupBy(p => p.Location))
+                {
+                    <details class="ci-group" open>
+                        <summary>@group.Key <span class="ci-count">@group.Count()</span></summary>
+                        <table class="ci-table"><thead><tr><th>Field</th><th>Kind</th><th>Protection</th><th>Count</th></tr></thead><tbody>
+                            @foreach (var p in group.OrderBy(p => p.Protection))
+                            {
+                                var (label, tone, help) = Protection(p.Protection);
+                                <tr><td class="ci-mono">@p.FieldPath</td><td>@(p.Kind ?? "—")</td><td><span class="ci-chip ci-chip-@tone.ToString().ToLowerInvariant()" title="@help">@label</span></td><td>@p.Count</td></tr>
+                            }
+                        </tbody></table>
+                    </details>
+                }
+            </section>
+        }
+        @if (c.SecretFieldPaths.Count > 0)
+        {
+            <section class="ci-card"><h6>Secret-looking fields (always hidden)</h6><ul>@foreach (var s in c.SecretFieldPaths) { <li class="ci-mono">@s</li> }</ul></section>
+        }
+        @if (c.LeakIndicators.Count > 0)
+        {
+            <section class="ci-card"><h6>Technical details leaked in the answer</h6><ul>@foreach (var l in c.LeakIndicators) { <li>@l</li> }</ul></section>
+        }
+        @if (c.Cookies.Count > 0)
+        {
+            <section class="ci-card">
+                <h6>Cookies set</h6>
+                <table class="ci-table"><thead><tr><th>Name</th><th>Secure</th><th>HttpOnly</th><th>SameSite</th></tr></thead><tbody>
+                    @foreach (var k in c.Cookies) { <tr><td class="ci-mono">@k.Name</td><td>@YesNo(k.Secure)</td><td>@YesNo(k.HttpOnly)</td><td>@k.SameSite</td></tr> }
+                </tbody></table>
+            </section>
+        }
+        @if (c.PersonalData.Count == 0 && c.FieldProtections.Count == 0 && c.SecretFieldPaths.Count == 0 && c.LeakIndicators.Count == 0 && c.Cookies.Count == 0)
+        {
+            <p class="ci-empty">Nothing personal, secret or leaked was recognised in this call.</p>
+        }
+    };
+
+    private RenderFragment SignInView(ObservedCall c) => __builder =>
+    {
+        <section class="ci-card" data-testid="ci-signin">
+            <h6>Signed in as</h6>
+            @if (c.SignedInAs is { } who)
+            {
+                <p><span class="ci-chip">👤 @who</span> <small class="ci-muted">A one-way reference to the account: the same user always gets the same reference. Never the name or the token.</small></p>
+                <h6>Roles in the sign-in</h6>
+                <p data-testid="ci-roles">@if (c.SignedInRoles.Count == 0) { <span class="ci-muted">No roles in the token.</span> } @foreach (var r in c.SignedInRoles) { <span class="ci-chip ci-chip-info">@r</span> }</p>
+                <h6>Scopes</h6>
+                <p>@if (c.SignedInScopes.Count == 0) { <span class="ci-muted">No scopes in the token.</span> } @foreach (var s in c.SignedInScopes) { <span class="ci-chip">@s</span> }</p>
+                <p class="ci-muted">Groups: @c.SignedInGroupCount (ids are never shown).</p>
+            }
+            else
+            {
+                <p class="ci-muted">@(c.BearerSent ? "A sign-in was sent, but it carries no user reference (opaque token)." : "No sign-in was sent with this call.")</p>
+            }
+        </section>
+    };
+
+    // ── building blocks ────────────────────────────────────────────────────────────────────────────────────
+
+    private RenderFragment Headers(IReadOnlyList<ObservedField> headers, string side) => __builder =>
+    {
+        <section class="ci-card">
+            <h6>Headers <span class="ci-count">@headers.Count</span></h6>
+            @foreach (var g in GroupHeaders(headers))
+            {
+                <details class="ci-group" data-testid="@($"ci-headers-{side}-{g.Key}")" open="@(g.Key is "auth" or "security" or "caching")">
+                    <summary>@g.Title <span class="ci-count">@g.Headers.Count</span> <small class="ci-muted">@g.Help</small></summary>
+                    @Fields(g.Headers)
+                </details>
+            }
+        </section>
+    };
+
+    private static RenderFragment Fields(IEnumerable<ObservedField> fields) => __builder =>
+    {
+        <table class="ci-table ci-kv"><tbody>
+            @foreach (var f in fields) { <tr><th scope="row" class="ci-mono">@f.Name</th><td class="ci-mono ci-break @(f.Masked ? "ci-masked" : "")">@f.Value</td></tr> }
+        </tbody></table>
+    };
+
+    private static RenderFragment Body(ObservedBody body) => __builder =>
+    {
+        @if (body.Note is { } note) { <p class="ci-note">@note</p> }
+        @if (body.Text is { Length: > 0 } text)
+        {
+            <p class="ci-muted">@body.MediaType @(body.ValuesShown ? "· real values" : "· structure only") @(body.TopLevelCount is { } n ? $"· {n} top-level fields" : "") @(body.Truncated ? "· shortened" : "")</p>
+            <pre class="ci-code @(body.Kind == ObservedBodyKind.Json ? "ci-json" : "")">@if (body.Kind == ObservedBodyKind.Json) { @JsonHighlight(text) } else { @text }</pre>
+        }
+    };
+
+    /// <summary>Light JSON colouring: keys, strings, numbers, literals and placeholders. Text only, never markup from the body.</summary>
+    private static RenderFragment JsonHighlight(string text) => __builder =>
+    {
+        foreach (System.Text.RegularExpressions.Match m in JsonToken.Matches(text))
+        {
+            var cls = m.Groups["key"].Success ? "k" : m.Groups["str"].Success ? "s" : m.Groups["num"].Success ? "n" : m.Groups["lit"].Success ? "l" : m.Groups["ph"].Success ? "p" : m.Groups["cm"].Success ? "c" : null;
+            if (cls is null) { @m.Value } else { <span class="ci-j-@cls">@m.Value</span> }
+        }
+    };
+
+    private static readonly System.Text.RegularExpressions.Regex JsonToken = new(
+        "(?<key>\"(?:[^\"\\\\]|\\\\.)*\"(?=\\s*:))|(?<str>\"(?:[^\"\\\\]|\\\\.)*\")|(?<num>-?\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?)|(?<lit>\\btrue\\b|\\bfalse\\b|\\bnull\\b)|(?<ph>‹[^›]*›)|(?<cm>//[^\\n]*)|(?<other>[^\"\\d\\-tfn‹/]+|.)",
+        System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    private static RenderFragment StatusPill(int status) => __builder =>
+    {
+        <span class="ci-pill ci-tone-@StatusTone(status).ToString().ToLowerInvariant()">@(status > 0 ? status : "—")</span>
+    };
+
+    private static RenderFragment Kpi(string label, string value, bool alert = false) => __builder =>
+    {
+        <div class="ci-kpi @(alert ? "ci-kpi-alert" : "")"><span class="ci-kpi-value">@value</span><span class="ci-kpi-label">@label</span></div>
+    };
+
+    private static RenderFragment TabBadge(ObservedCall c, string tab) => __builder =>
+    {
+        var n = tab switch
+        {
+            "protection" => c.PersonalData.Count + c.SecretFieldPaths.Count + c.LeakIndicators.Count,
+            "response" => c.GraphQl?.ErrorCount ?? 0,
+            _ => 0,
+        };
+        if (n > 0) { <span class="ci-tab-badge">@n</span> }
+    };
+
+    private static string YesNo(bool v) => v ? "Yes" : "No";
+
+    // ── resend, downloads ──────────────────────────────────────────────────────────────────────────────────
+
+    private static bool IsResendable(ObservedCall c) =>
+        c.GraphQlOperationType == GraphQlOperationType.Query && c.GraphQlQuery is not null
+        || c.GraphQlOperationType == GraphQlOperationType.None && c.Method is "GET" or "HEAD";
+
+    private void OpenResend(ObservedCall c)
+    {
+        var gql = c.GraphQlOperationType == GraphQlOperationType.Query;
+        _resend = new ResendDraft
+        {
+            Method = gql ? "POST" : c.Method, Url = c.Url, IsGraphQl = gql, Query = c.GraphQlQuery ?? "",
+            Variables = c.GraphQlVariables?.Text ?? "", OperationName = c.GraphQlOperationName,
+        };
+    }
+
+    private async Task SendResendAsync()
+    {
+        if (_resend is not { } r || Api is null || !HasSession) return;
+        _sending = true;
+        try
+        {
+            var result = await Api.ResendObservedCallAsync(new ObservedCallResendRequest(SessionId!, ProfileId!, ContextFingerprint!, r.Method, r.Url,
+                r.IsGraphQl ? r.Query : null, r.IsGraphQl && !string.IsNullOrWhiteSpace(r.Variables) ? r.Variables : null, r.OperationName));
+            r.Sent = result.Sent;
+            r.Message = result.Message;
+            if (result.Call is { } call)
+            {
+                _calls.RemoveAll(x => x.Id == call.Id);
+                _calls.Insert(0, call);
+                _selectedId = call.Id;
+            }
+        }
+        catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException or TaskCanceledException)
+        {
+            r.Sent = false;
+            r.Message = "BirkNext could not send the call. Check that the proxy is still running.";
+        }
+        finally { _sending = false; }
+    }
+
+    private async Task DownloadAsync(string fileName, string content)
+    {
+        var mime = fileName.EndsWith(".json", StringComparison.Ordinal) || fileName.EndsWith(".har", StringComparison.Ordinal) ? "application/json" : "text/plain";
+        await JS.InvokeVoidAsync("downloadTextFile", fileName, content, mime);
+    }
+
+    private async Task CopyAsync(string text, string message)
+    {
+        try { await JS.InvokeVoidAsync("navigator.clipboard.writeText", text); _toast = message; }
+        catch (JSException) { _toast = "Copy is blocked by the browser. Use Download instead."; }
+    }
+}

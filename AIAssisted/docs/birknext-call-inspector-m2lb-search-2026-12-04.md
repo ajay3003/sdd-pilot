@@ -12,6 +12,8 @@ This guide explains how a manual tester uses BirkNext's call inspector to:
 
 No developer tools are needed.
 
+> **Ready-made testplan:** **Manual Testing → Testplaner → «M2LB – Iterasjon 14»** (badge **Seedet**) holds all of these scenarios as 15 test cases in Norwegian, with step-by-step actions and expected results. It is created automatically for M2LB projects. It is an ordinary testplan after that, so you can edit, copy, share, archive or delete it, and it is not created again. Testoversikt lists it under **Seedede testplaner**.
+
 ## Before you start
 
 1. Start the **Local HTTPS proxy** for the M2LB QA (or dev) environment and open the app in the **proxy browser**. Sign in as usual.

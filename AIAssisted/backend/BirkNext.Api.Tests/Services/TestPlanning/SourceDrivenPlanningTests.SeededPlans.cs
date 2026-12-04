@@ -15,7 +15,7 @@ namespace BirkNext.Api.Tests.Services.TestPlanning;
 /// </summary>
 public sealed partial class SourceDrivenPlanningTests
 {
-    private static readonly string[] SeededKeys = ["m2lb-common-renovate", "m2lb-renovate-skolenaervaer"];
+    private static readonly string[] SeededKeys = ["m2lb-common-renovate", "m2lb-renovate-skolenaervaer", "m2lb-iterasjon-14"];
 
     private static JsonElement PlanFile(string key, [CallerFilePath] string here = "")
     {
@@ -42,6 +42,26 @@ public sealed partial class SourceDrivenPlanningTests
         PermanentTestPlans.All.Single(d => d.Key == "m2lb-common-renovate").Cases.Select(c => c.Id).Should().Equal(
             "REN-01", "REN-02", "REN-03", "REN-04", "REN-05", "REN-06", "REN-07", "REN-08", "REN-09", "REN-10", "REN-11");
         PermanentTestPlans.All.Single(d => d.Key == "m2lb-renovate-skolenaervaer").Cases.Select(c => c.Id).Should().Equal("R52-01", "R52-02", "R52-03", "R52-04", "R52-05", "R52-06");
+    }
+
+    /// <summary>
+    /// Iteration 14 (2026-12-04): one seeded plan, in Norwegian, for every scenario of the iteration that was handed over — US 52582 (AC 1–7),
+    /// US 52747, bugs 52361, 52363 and 52365 — each case with detailed steps and an expected result per step.
+    /// </summary>
+    [Fact]
+    public void The_Iteration_14_plan_is_seeded_Norwegian_and_covers_every_story_and_bug()
+    {
+        var d = PermanentTestPlans.All.Single(p => p.Key == "m2lb-iterasjon-14");
+        (d.Protected, d.ApplicationKey, d.PlanName).Should().Be((false, M2lb, "M2LB – Iterasjon 14"));
+        d.Cases.Select(c => c.Id).Should().Equal(Enumerable.Range(1, 15).Select(i => $"I14-{i:00}"));
+        d.Groups.SelectMany(g => g.Cases).Should().BeEquivalentTo(d.Cases.Select(c => c.Id), "every case is in exactly one group");
+        foreach (var work in new[] { "US 52582", "US 52747", "Bug 52361", "Bug 52363", "Bug 52365" })
+            d.Groups.Should().Contain(g => g.Name.Contains(work, StringComparison.Ordinal), work);
+        d.Cases.Should().OnlyContain(c => c.Steps.Count >= 3 && c.Steps.All(s => s.Action.Length > 0 && s.Expected.Length > 0) && c.Purpose.Length > 0);
+        string.Join(" ", d.Description).Should().Contain("Local HTTPS proxy").And.Contain("Ikke stopp proxyen");
+        d.Cases.SelectMany(c => c.Steps).Should().Contain(s => s.Action.Contains("«Resend with changes»", StringComparison.Ordinal));
+        foreach (var ac in Enumerable.Range(1, 7))
+            d.Cases.Should().Contain(c => c.Purpose.Contains("US 52582") && (c.Purpose.Contains($"akseptansekriterium {ac}") || c.Purpose.Contains($"og {ac}")), $"AC {ac}");
     }
 
     [Fact]
@@ -89,7 +109,7 @@ public sealed partial class SourceDrivenPlanningTests
         await x.Plans.DeleteAsync(schools.Id, new DeleteTestPlanRequest(schools.Revision, schools.PlanName), "tester", default);
 
         var after = await x.Plans.ProjectWorkspaceAsync(project, null, true, default);
-        after.Drafts.Should().NotContain(d => d.Seeded, "an archived or deleted seeded plan is not brought back");
-        (await SeededPlansAsync(db)).Should().HaveCount(2, "nothing is created again");
+        after.Drafts.Where(d => d.Seeded).Select(d => d.PlanName).Should().Equal(["M2LB – Iterasjon 14"], "an archived or deleted seeded plan is not brought back");
+        (await SeededPlansAsync(db)).Should().HaveCount(SeededKeys.Length, "nothing is created again");
     }
 }

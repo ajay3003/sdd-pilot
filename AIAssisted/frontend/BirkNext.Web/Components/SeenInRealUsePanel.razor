@@ -1,0 +1,165 @@
+@using BirkNext.LocalHttpsProxy
+@using BirkNext.Web.Services
+@using Microsoft.JSInterop
+@using static BirkNext.Web.Services.SeenInRealUse
+@inject IServiceProvider Services
+@inject IJSRuntime JS
+
+@*
+    API Quality Review's verdicts on calls the app really made. The facts (each call's request and response) are in Endpoint Discovery's
+    call inspector; this panel judges them. Findings are tagged "Seen in real use" to keep them apart from checks BirkNext ran itself.
+*@
+<section id="seen-in-real-use" class="siru" data-testid="aqr-seen-in-real-use" aria-labelledby="siru-heading">
+    <header class="siru-head">
+        <div>
+            <h2 id="siru-heading">Seen in real use <span class="siru-tag">from your own testing</span></h2>
+            <p class="siru-sub">Verdicts on the calls the app made while you used it through the Local HTTPS proxy. Calls you resent and BirkNext's own checks are not counted.</p>
+        </div>
+        <div class="siru-actions">
+            <button type="button" class="siru-btn" data-testid="siru-refresh" disabled="@_loading" @onclick="LoadAsync">@(_loading ? "Reading…" : "Refresh")</button>
+            @if (_report is { Findings.Count: > 0 }) { <button type="button" class="siru-btn" data-testid="siru-download" @onclick="DownloadAsync">Download report</button> }
+        </div>
+    </header>
+
+    @if (_report is null)
+    {
+        <p class="siru-empty">@(_loading ? "Reading captured calls…" : _message)</p>
+    }
+    else if (!_report.SessionActive)
+    {
+        <p class="siru-empty" data-testid="siru-no-session">The Local HTTPS proxy is not running for this environment, so there are no captured calls. Start it in System Settings → Target Environment, use the app, then come back. Captured calls are gone when the proxy stops.</p>
+    }
+    else if (_report.CallsCounted == 0)
+    {
+        <p class="siru-empty" data-testid="siru-no-calls">No calls captured yet. Use the app in the proxy browser, then select Refresh.</p>
+    }
+    else
+    {
+        <div class="siru-kpis" data-testid="siru-kpis">
+            <div class="siru-kpi"><span class="siru-kpi-v">@_report.CallsCounted</span><span class="siru-kpi-l">calls · @_report.Endpoints endpoint@(_report.Endpoints == 1 ? "" : "s")</span></div>
+            <div class="siru-kpi siru-high"><span class="siru-kpi-v">@_report.Count(Severity.High)</span><span class="siru-kpi-l">high</span></div>
+            <div class="siru-kpi siru-medium"><span class="siru-kpi-v">@_report.Count(Severity.Medium)</span><span class="siru-kpi-l">medium</span></div>
+            <div class="siru-kpi siru-low"><span class="siru-kpi-v">@_report.Count(Severity.Low)</span><span class="siru-kpi-l">low</span></div>
+            <div class="siru-kpi siru-good"><span class="siru-kpi-v">@_report.Count(Severity.Good)</span><span class="siru-kpi-l">good practice</span></div>
+        </div>
+
+        @if (_focusCall is not null)
+        {
+            <p class="siru-focus" role="status" data-testid="siru-focus">Showing findings for the call you opened from Endpoint Discovery. <button type="button" class="siru-link" @onclick="() => _focusCall = null">Show all</button></p>
+        }
+
+        <div class="siru-cats" role="tablist" aria-label="Seen in real use categories">
+            <button type="button" role="tab" aria-selected="@(_category is null ? "true" : "false")" class="siru-cat @(_category is null ? "siru-cat-on" : "")" @onclick="() => _category = null">All <span>@Visible.Count()</span></button>
+            @foreach (var cat in Categories)
+            {
+                var n = Focused.Count(f => f.Category == cat);
+                if (n == 0) continue;
+                var worst = Focused.Where(f => f.Category == cat).Min(f => f.Severity);
+                <button type="button" role="tab" aria-selected="@(_category == cat ? "true" : "false")" class="siru-cat @(_category == cat ? "siru-cat-on" : "") siru-dot-@worst.ToString().ToLowerInvariant()"
+                        data-testid="@($"siru-cat-{cat.Split(' ')[0].ToLowerInvariant()}")" @onclick="() => _category = cat">@Icon(cat) @cat <span>@n</span></button>
+            }
+        </div>
+
+        @if (!Visible.Any())
+        {
+            <p class="siru-empty">Nothing to report here.</p>
+        }
+        <ul class="siru-list" data-testid="siru-findings">
+            @foreach (var f in Visible)
+            {
+                <li class="siru-card siru-card-@f.Severity.ToString().ToLowerInvariant()" data-testid="siru-finding" data-category="@f.Category" data-severity="@f.Severity">
+                    <details>
+                        <summary>
+                            <span class="siru-sev siru-sev-@f.Severity.ToString().ToLowerInvariant()">@SeverityLabel(f.Severity)</span>
+                            <span class="siru-title">@f.Title</span>
+                            <span class="siru-chip">@Icon(f.Category) @f.Category</span>
+                            <span class="siru-endpoint">@f.Endpoint</span>
+                            <span class="siru-chip siru-chip-src" title="Based on calls the app made while you used it, not on a check BirkNext sent">Seen in real use · @f.CallIds.Count call@(f.CallIds.Count == 1 ? "" : "s")</span>
+                        </summary>
+                        <div class="siru-body">
+                            <p>@f.What</p>
+                            <p class="siru-advice"><strong>What to do:</strong> @f.Advice</p>
+                            @if (f.Evidence.Count > 0)
+                            {
+                                <div class="siru-evidence">@foreach (var ev in f.Evidence) { <code>@ev</code> }</div>
+                            }
+                            @if (DiscoveryHref is { Length: > 0 }) { <a class="siru-link" href="@DiscoveryHref">Open the calls in Endpoint Discovery →</a> }
+                        </div>
+                    </details>
+                </li>
+            }
+        </ul>
+        <p class="siru-foot">Read @_report.GeneratedAt.ToLocalTime().ToString("HH:mm:ss") · @(_report.CallsExcluded > 0 ? $"{_report.CallsExcluded} resent or BirkNext calls not counted · " : "")Active checks (authorization, fuzzing, contracts) are in the review below.</p>
+    }
+</section>
+
+@code {
+    [Parameter] public string? ProfileId { get; set; }
+    [Parameter] public int SingleRequestThresholdMs { get; set; } = 1500;
+    [Parameter] public int AverageThresholdMs { get; set; } = 500;
+    [Parameter] public long PayloadWarningBytes { get; set; } = 1024 * 1024;
+    /// <summary>A call id from Endpoint Discovery's "Check this call in API Quality Review".</summary>
+    [Parameter] public string? FocusCallId { get; set; }
+    [Parameter] public string? DiscoveryHref { get; set; }
+    [Parameter] public string? ProjectName { get; set; }
+    /// <summary>Raised with each new report so the page can include it in its own export.</summary>
+    [Parameter] public EventCallback<Report?> ReportChanged { get; set; }
+
+    private ILocalHttpsProxyApiService? Api => Services.GetService<ILocalHttpsProxyApiService>();
+    private IReportExportService? Export => Services.GetService<IReportExportService>();
+    private Report? _report;
+    private bool _loading;
+    private string _message = "Not read yet.";
+    private string? _category;
+    private string? _focusCall;
+    private string? _loadedFor;
+
+    private IEnumerable<Finding> Focused => _report is null ? [] : _focusCall is null ? _report.Findings : _report.Findings.Where(f => f.CallIds.Contains(_focusCall));
+    private IEnumerable<Finding> Visible => _category is null ? Focused : Focused.Where(f => f.Category == _category);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (ProfileId == _loadedFor) return;
+        _loadedFor = ProfileId;
+        _focusCall = FocusCallId;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        if (Api is null || ProfileId is not { Length: > 0 }) { _report = null; _message = "Captured calls are not available here."; return; }
+        _loading = true;
+        try
+        {
+            var runtime = await Api.GetRuntimeAsync();
+            if (runtime.SessionId is not { Length: > 0 } session || runtime.ProfileId != ProfileId || runtime.ContextFingerprint is not { Length: > 0 } fingerprint)
+                _report = Report.Empty(sessionActive: false);
+            else
+                _report = Build(await Api.AllObservedCallsAsync(new LocalHttpsProxySessionRequest(session, ProfileId, fingerprint)), SingleRequestThresholdMs, AverageThresholdMs, PayloadWarningBytes);
+        }
+        catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException or InvalidOperationException or TaskCanceledException)
+        {
+            _report = null;
+            _message = "The Local HTTPS proxy could not be asked for captured calls.";
+        }
+        finally { _loading = false; }
+        await ReportChanged.InvokeAsync(_report);
+    }
+
+    private async Task DownloadAsync()
+    {
+        if (_report is null || Export is null) return;
+        await JS.InvokeVoidAsync("downloadHtmlFile", $"api-seen-in-real-use-{DateTime.UtcNow:yyyy-MM-dd-HHmm}.html", Export.ExportSeenInRealUse(_report, ProjectName));
+    }
+
+    private static string Icon(string category) => category switch
+    {
+        Reachability => "🧱",
+        Security => "🛡️",
+        PersonalData => "👤",
+        DataProtection => "🔒",
+        Performance => "⏱️",
+        DatabaseLoad => "🗄️",
+        _ => "•",
+    };
+}
