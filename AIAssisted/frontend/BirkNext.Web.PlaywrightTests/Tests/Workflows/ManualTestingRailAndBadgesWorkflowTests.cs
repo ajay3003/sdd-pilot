@@ -139,7 +139,8 @@ public sealed class ManualTestingRailAndBadgesWorkflowTests : IAsyncLifetime
             // Scenarios load by themselves (no «Oppdag»), and «Brukerhistorier» is the default grouping; the tester switches to functional areas.
             await Assertions.Expect(page.GetByTestId("mtd-story").First).ToBeVisibleAsync(new() { Timeout = 240000 });
             (await page.GetByTestId("mtd-discover").CountAsync()).Should().Be(0, "no manual discovery button");
-            await Assertions.Expect(page.Locator("[data-testid=mtd-group-mode] option:checked")).ToHaveTextAsync("Brukerhistorier");
+            // The first mtd-story is «Alle scenarioer», shown at once; the grouping choice appears only when the grouping inputs have loaded.
+            await Assertions.Expect(page.Locator("[data-testid=mtd-group-mode] option:checked")).ToHaveTextAsync("Brukerhistorier", new() { Timeout = 120000 });
             await page.GetByTestId("mtd-group-mode").SelectOptionAsync("Functional");
             var groups = page.GetByTestId("mtd-group");
             try { await Assertions.Expect(groups.First).ToBeVisibleAsync(new() { Timeout = 120000 }); }

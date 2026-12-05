@@ -133,7 +133,8 @@ public sealed class CriticalE2ECompanionWorkflowTests
 
             // 4. Critical E2E: the attended browser is ready; generate suggestions from the imported snapshot.
             await app.BringToFrontAsync();
-            await app.GotoAsync($"{BrowserTestServers.FrontendUrl}/critical-e2e-regression", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+            // Suggestions is its own tab (2026-12-04); approving one returns to the Tests tab, where the new flow's Run button is.
+            await app.GotoAsync($"{BrowserTestServers.FrontendUrl}/critical-e2e-regression?tab=suggestions", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
             await app.GetByTestId("sg-panel").WaitForAsync(new() { Timeout = 240000 });
             await Assertions.Expect(app.GetByTestId("e2e-attended-state")).ToHaveTextAsync("Ready", new() { Timeout = 60000 });
             // The snapshot list loads after the panel: wait for the imported project's snapshot rather than reading the list once.

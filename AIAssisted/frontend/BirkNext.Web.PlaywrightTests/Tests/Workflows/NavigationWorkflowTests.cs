@@ -78,9 +78,13 @@ public sealed class NavigationWorkflowTests : IAsyncLifetime
             await view.SelectOptionAsync(new SelectOptionValue { Label = "Manual Testing" });
             await Assertions.Expect(view.Locator("option:checked")).ToHaveTextAsync("Manual Testing");
 
-            // A Technical Testing module opened by link keeps the Manual Testing workspace and adds a temporary sidebar row.
+            // A Technical Testing module opened by link keeps the Manual Testing workspace. The focused view gets no sidebar row for it (V6):
+            // the notice says the page is outside the view and leads back to Manual Testing.
             await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/api-quality-review", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
-            await Assertions.Expect(page.Locator("#nav-groups a.nav-link[href='api-quality-review']").First).ToBeVisibleAsync(new() { Timeout = 120000 });
+            var outside = page.GetByTestId("nav-outside-view");
+            await Assertions.Expect(outside).ToHaveAttributeAsync("data-route", "api-quality-review", new() { Timeout = 120000 });
+            await Assertions.Expect(outside.GetByTestId("nav-outside-back")).ToBeVisibleAsync();
+            await Assertions.Expect(page.Locator("#nav-groups a.nav-link[href='api-quality-review']")).ToHaveCountAsync(0);
             await Assertions.Expect(view.Locator("option:checked")).ToHaveTextAsync("Manual Testing");
             await page.GoBackAsync();
             await page.WaitForURLAsync("**/manual-testing");

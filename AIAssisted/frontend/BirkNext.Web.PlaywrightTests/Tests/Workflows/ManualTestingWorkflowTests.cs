@@ -44,7 +44,7 @@ public sealed class ManualTestingWorkflowTests : IAsyncLifetime
             await SyntheticProjects.ImportAndUseAsync(page, project, SyntheticProjects.SpecificationArchive(project));
 
             // Plan & prepare: discovery reads the imported specification.
-            await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/test-plan-suggestions", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+            await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/test-plan-suggestions?advanced=1", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
             await ReadyAsync(page, "tps");
             await SyntheticProjects.ExpectSelectedProjectAsync(page, project);
             await page.GetByTestId("tps-discover-run").ClickAsync();

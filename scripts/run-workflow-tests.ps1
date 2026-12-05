@@ -14,6 +14,10 @@
      appsettings.Local.json is never copied.
   5. Stops everything it started and drops the database (unless -KeepDatabase), and reports the results. Exit code 0 = all passed.
 
+  Memory (2026-12-05): each test class runs in its own test process, so the test host and its browser end, and their memory is freed, after
+  every class (in one process the whole run grew until Windows ran short of memory). The free memory is shown before each class. -Classes runs
+  only the named classes (e.g. to continue after an interruption, with -NoPublish); -Together runs the workflows in one process as before.
+
   Nothing external is contacted: every test uses BirkNext and local stand-ins only. Your own BirkNext (5000/5173) and its database are not
   touched.
 
@@ -23,6 +27,8 @@
   .\scripts\run-workflow-tests.ps1 -M2lbArchive "$env:USERPROFILE\Downloads\M2LB (8).zip" -Performance -FrontendQuality
 .EXAMPLE
   .\scripts\run-workflow-tests.ps1 -Filter "FullyQualifiedName~ApiQualityReviewWorkflowTests" -NoPublish
+.EXAMPLE
+  .\scripts\run-workflow-tests.ps1 -NoPublish -Classes NavigationWorkflowTests, ManualTestingReloadTests
 #>
 param(
     [string]$OutDir = (Join-Path $env:TEMP 'birknext-workflow-tests'),
@@ -40,6 +46,8 @@ param(
     [int]$FrontendTargetPort = 18092,
     [string]$Filter,
     [switch]$NoPublish,
+    [string[]]$Classes,
+    [switch]$Together,
     [switch]$KeepDatabase
 )
 $ErrorActionPreference = 'Stop'
@@ -215,12 +223,25 @@ try {
     else {
         # The real-data test needs the empty database, so it runs first and alone.
         if ($M2lbArchive) { $runs += @{ Name = 'real-m2lb'; Filter = 'FullyQualifiedName~RealM2lbManualTestingTests' } }
-        $runs += @{ Name = 'workflows'; Filter = "$workflows&FullyQualifiedName!~RealM2lbManualTestingTests" }
+        if ($Together) { $runs += @{ Name = 'workflows'; Filter = "$workflows&FullyQualifiedName!~RealM2lbManualTestingTests" } }
+        else {
+            # One test process per class: its memory is freed when the class ends. A class is a file in Tests\Workflows with browser tests.
+            $classDir = Join-Path $ai 'frontend\BirkNext.Web.PlaywrightTests\Tests\Workflows'
+            $all = Get-ChildItem $classDir -Filter *.cs | Where-Object { (Get-Content $_.FullName -Raw) -match '\[Browser(Fact|Theory)' } |
+                ForEach-Object { $_.BaseName } | Where-Object { $_ -ne 'RealM2lbManualTestingTests' } | Sort-Object
+            if ($Classes) {
+                $unknown = $Classes | Where-Object { $_ -notin $all }
+                if ($unknown) { throw "Unknown workflow test class: $($unknown -join ', '). Known: $($all -join ', ')" }
+                $all = $all | Where-Object { $_ -in $Classes }
+            }
+            foreach ($c in $all) { $runs += @{ Name = $c; Filter = "FullyQualifiedName~BirkNext.Web.PlaywrightTests.Tests.Workflows.$c." } }
+        }
     }
     $failed = 0
     $summary = @()
     foreach ($run in $runs) {
-        Write-Step "Tests: $($run.Name)"
+        $freeGb = [math]::Round((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB, 1)
+        Write-Step "Tests: $($run.Name)  (free memory $freeGb GB)"
         $trx = "$($run.Name).trx"
         # Windows PowerShell turns a native tool's stderr into error records; a failing test must be reported, never stop the script.
         $previous = $ErrorActionPreference; $ErrorActionPreference = 'Continue'

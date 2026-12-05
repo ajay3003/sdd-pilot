@@ -502,7 +502,12 @@ Defects in BirkNext found and fixed on the way:
 .\scripts\run-workflow-tests.ps1                                  # all workflow tests except the three below
 .\scripts\run-workflow-tests.ps1 -M2lbArchive "$env:USERPROFILE\Downloads\M2LB (8).zip" -Performance -FrontendQuality   # the full set
 .\scripts\run-workflow-tests.ps1 -Filter "FullyQualifiedName~ApiQualityReviewWorkflowTests" -NoPublish  # one test, reuse the last publish
+.\scripts\run-workflow-tests.ps1 -NoPublish -Classes NavigationWorkflowTests, ManualTestingReloadTests  # only these classes (continue after an interruption)
 ```
+
+Each test class runs in its own test process, so its test host and browser end, and free their memory, before the next class starts; the
+free memory is printed before each class. In one process the full run grew until Windows ran short of memory. `-Together` runs the workflows
+in one process as before.
 
 What it does:
 

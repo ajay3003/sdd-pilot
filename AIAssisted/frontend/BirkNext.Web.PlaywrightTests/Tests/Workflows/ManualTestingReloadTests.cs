@@ -40,7 +40,7 @@ public sealed class ManualTestingReloadTests : IAsyncLifetime
         try
         {
             await SyntheticProjects.ImportAndUseAsync(page, project, SyntheticProjects.SpecificationArchive(project));
-            await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/test-plan-suggestions", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+            await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/test-plan-suggestions?advanced=1", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
             await ReadyAsync(page, "tps");
             await page.GetByTestId("tps-discover-run").ClickAsync();
             await MessageAsync(page, "candidates found");

@@ -55,13 +55,10 @@ public sealed class RealM2lbManualTestingTests : IAsyncLifetime
             // 1. Import, and the result leads to Manual Testing.
             await SyntheticProjects.ImportAndUseAsync(page, "M2LB", await File.ReadAllBytesAsync(archive));
 
-            // 2. A monorepo: the home asks for the specification first, and Discover says why (counts, no silent choice).
-            await GoAsync(page, "manual-testing", "mt");
-            await Assertions.Expect(page.GetByTestId("mt-next-action")).ToHaveTextAsync("Velg spesifikasjon");
-            await page.GetByTestId("mt-next-action").ClickAsync();
-            await ReadyAsync(page, "mtd");
-            await Assertions.Expect(page.GetByTestId("mtd-req-none")).ToHaveAttributeAsync("data-reason", "choose-specification");
-            await Assertions.Expect(page.GetByTestId("mtd-req-none")).ToContainTextAsync(new Regex(@"\d+ specifications in \d+ modules"));
+            // 2. A monorepo: Finn og forstå asks for the specification first and says why (counts, no silent choice). The home is the
+            //    «Testoversikt» dashboard (a6f64013) and no longer has a «Velg spesifikasjon» step.
+            await GoAsync(page, "manual-testing/discover", "mtd");
+            await Assertions.Expect(page.GetByTestId("mtd-req-none")).ToContainTextAsync(new Regex(@"\d+ specifications in \d+ modules and none is chosen yet"), new() { Timeout = 120000 });
 
             // 3. Choose the module (and its feature or specification when it has several) in Manual Testing's own lists.
             var picker = page.Locator("[data-testid=ssp][aria-busy=false]");
@@ -79,12 +76,11 @@ public sealed class RealM2lbManualTestingTests : IAsyncLifetime
 
             // 4. Discover & understand lists the chosen specification's requirements as plain statements, without leaving Manual Testing.
             await ReadyAsync(page, "mtd");
-            await Assertions.Expect(page.GetByTestId("mtd-req-summary")).ToContainTextAsync(new Regex(@"\d+ requirements?"), new() { Timeout = 120000 });
+            await Assertions.Expect(page.GetByTestId("mtd-req-summary")).ToContainTextAsync(new Regex(@"\d+ krav"), new() { Timeout = 120000 });
             (await page.GetByTestId("mtd-requirement").First.InnerTextAsync()).Should().NotContain("**", "requirement text is shown without Markdown");
 
             // 5. Discover scenarios: the specification now contributes business scenarios.
-            // Finn og forstå runs discovery in place: «Oppdag på nytt» beside the module and specification choice (2026-11-24).
-            await page.GetByTestId("mtd-discover").ClickAsync();
+            // Finn og forstå loads scenarios by itself after the choice (there is no discover button any more).
             await Assertions.Expect(page.GetByTestId("mtd-count-spec")).Not.ToHaveTextAsync("0", new() { Timeout = 300000 });
             // The rest of this workflow prepares in the advanced Plans & export page (kept with advanced=1), which discovers for the chosen specification.
             await GoAsync(page, "test-plan-suggestions?advanced=1&area=choose&discover=now", "tps");
@@ -147,10 +143,8 @@ public sealed class RealM2lbManualTestingTests : IAsyncLifetime
             var draftId = Regex.Match(page.Url, @"[?&]draft=([^&]+)").Groups[1].Value;
             draftId.Should().NotBeNullOrEmpty();
 
-            // 8. The home offers the export of the approved case.
-            await GoAsync(page, "manual-testing", "mt");
-            await Assertions.Expect(page.GetByTestId("mt-next-action")).ToHaveTextAsync("Overfør testplan");
-            await page.GetByTestId("mt-next-action").ClickAsync(); // the overview's next step opens «3. Testplaner» on this plan's transfer
+            // 8. «3. Testplaner» opens this testplan's transfer (the route the «Overfør testplan» links use; the home no longer offers it).
+            await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/manual-testing/plans?transfer={draftId}", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
 
             // 9. Export an XLSX for Azure DevOps Test Plans; the file carries the Norwegian step.
             await ReadyAsync(page, "adx");

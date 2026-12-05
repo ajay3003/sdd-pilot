@@ -142,7 +142,7 @@ public sealed class ScenarioCentricManualTestingWorkflowTests : IAsyncLifetime
             await SyntheticProjects.ImportAndUseAsync(page, project, Archive(project));
 
             // 1–5. Plan & prepare: discover and choose three scenarios.
-            await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/test-plan-suggestions", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+            await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/test-plan-suggestions?advanced=1", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
             await ReadyAsync(page, "tps");
             await SyntheticProjects.ExpectSelectedProjectAsync(page, project);
             await page.GetByTestId("tps-discover-run").ClickAsync();
@@ -312,7 +312,7 @@ public sealed class ScenarioCentricManualTestingWorkflowTests : IAsyncLifetime
         try
         {
             await SyntheticProjects.ImportAndUseAsync(page, project, Archive(project));
-            await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/test-plan-suggestions", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+            await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/test-plan-suggestions?advanced=1", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
             await ReadyAsync(page, "tps");
             await SyntheticProjects.ExpectSelectedProjectAsync(page, project);
             await page.GetByTestId("tps-discover-run").ClickAsync();
