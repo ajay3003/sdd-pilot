@@ -22,6 +22,16 @@ public sealed class ScopeSaveTracker
     /// <summary>Raised when <see cref="Pending"/> or <see cref="Warning"/> changes.</summary>
     public event Action? Changed;
 
+    /// <summary>
+    /// 2026-12-06 («show an empty module as default; Alle moduler takes long»): the tester chose «Alle moduler» in this browser session. The explorers
+    /// keep no module (null) both for «nothing chosen yet» and for «all modules», so Manual Testing starts on an empty «Velg modul» and loads
+    /// the whole project only after this explicit choice. Session only: a new session starts empty again.
+    /// </summary>
+    public bool AllModulesChosen { get; set; }
+
+    /// <summary>Manual Testing waits for a module: the project has modules, none is chosen, and «Alle moduler» was not chosen in this session.</summary>
+    public bool WaitsForModule(Explorers.ArtifactExplorerState? state) => state is { HasModules: true, Module: null } && !AllModulesChosen;
+
     public void Begin()
     {
         Interlocked.Increment(ref _pending);

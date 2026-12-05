@@ -21,8 +21,11 @@
         <div class="ssp-row">
             @if (s.HasModules)
             {
+                @* 2026-12-06: Manual Testing (ModuleFirst) starts on an empty «Velg modul»; «Alle moduler» reads the whole project and is an explicit choice. *@
+                var waiting = ModuleFirst && _tracker.WaitsForModule(s);
                 <label class="ssp-field"><span class="ssp-k">Modul</span>
-                    <select class="ssp-select" data-testid="ssp-module" disabled="@_busy" value="@(s.Module is { } current ? ModuleValue(current) : AllModulesValue)" @onchange="OnModule">
+                    <select class="ssp-select" data-testid="ssp-module" disabled="@_busy" value="@(s.Module is { } current ? ModuleValue(current) : waiting ? "" : AllModulesValue)" @onchange="OnModule">
+                        @if (waiting) { <option value="" data-testid="ssp-module-empty">Velg modul</option> }
                         <option value="@AllModulesValue">Alle moduler</option>
                         @foreach (var m in s.Modules!.Where(m => m.Candidates > 0))
                         {
@@ -69,7 +72,7 @@
             }
             else if (s.ModuleRequired)
             {
-                <span>Velg modulen du tester.</span>
+                <span>Velg modulen du tester.@(ModuleFirst && _tracker.WaitsForModule(s) ? " «Alle moduler» henter hele prosjektet og tar lengre tid." : "")</span>
             }
             else if (s.PackRequired)
             {
@@ -128,6 +131,12 @@ else if (Actions is not null)
     /// Testoversikt and Finn og forstå. Off by default: the other pages keep the one-line summary once a specification is in use.
     /// </summary>
     [Parameter] public bool ExpandedByDefault { get; set; }
+
+    /// <summary>
+    /// 2026-12-06 (Manual Testing): no module chosen shows an empty «Velg modul», not «Alle moduler»; the page loads nothing heavy until a module or
+    /// «Alle moduler» is chosen (<see cref="ScopeSaveTracker.WaitsForModule"/>). Off: no module shows «Alle moduler», as before.
+    /// </summary>
+    [Parameter] public bool ModuleFirst { get; set; }
 
     /// <summary>Runs discovery on this page (Plan &amp; prepare); without it, Discover now opens Plan &amp; prepare and runs it there.</summary>
     [Parameter] public EventCallback Discover { get; set; }
@@ -195,16 +204,19 @@ else if (Actions is not null)
     {
         AllModulesValue => ApplyAsync(async () =>
         {
+            _tracker.AllModulesChosen = true;
             await _explorer!.ClearSelectionAsync(WorkspaceArtifactType.Specification, keepEmptyChoice: false);
             await _explorer.SelectModuleAsync(null);
         }),
         ProjectLevelValue => ApplyAsync(async () =>
         {
+            _tracker.AllModulesChosen = false;
             await _explorer!.ClearSelectionAsync(WorkspaceArtifactType.Specification, ArtifactModules.ProjectLevel);
             await _explorer.SelectModuleAsync(ArtifactModules.ProjectLevel);
         }),
         { Length: > 0 } module => ApplyAsync(async () =>
         {
+            _tracker.AllModulesChosen = false;
             await _explorer!.ClearSelectionAsync(WorkspaceArtifactType.Specification, module);
             await _explorer.SelectModuleAsync(module);
         }),

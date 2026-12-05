@@ -418,4 +418,40 @@ public sealed class SpecificationScopePickerTests : BunitContext
         cut.Find("[data-testid=ssp-actions] [data-testid=page-action]").Should().NotBeNull();
         cut.FindAll("[data-testid=ssp-specification]").Should().BeEmpty();
     }
+
+    /// <summary>2026-12-06 («show an empty module as default; Alle moduler takes long»): Manual Testing starts on an empty «Velg modul»;
+    /// «Alle moduler» is an explicit choice, remembered for the session, and the empty option is then gone.</summary>
+    [Fact]
+    public void Module_first_starts_on_an_empty_module_and_Alle_moduler_is_an_explicit_choice()
+    {
+        var tracker = new ScopeSaveTracker();
+        Services.AddSingleton(tracker);
+        _state = State(ExplorerArtifactStatus.SelectionRequired);
+        _explorer.Setup(x => x.GetStateAsync(WorkspaceArtifactType.Specification, It.IsAny<CancellationToken>())).ReturnsAsync(() => _state);
+        _explorer.Setup(x => x.ClearSelectionAsync(It.IsAny<WorkspaceArtifactType>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        _save.Setup(x => x.FlushAsync()).ReturnsAsync(true);
+        Services.AddSingleton(_explorer.Object);
+        Services.AddSingleton(_save.Object);
+        var cut = Render<SpecificationScopePicker>(p => p.Add(x => x.ModuleFirst, true));
+
+        cut.Find("[data-testid=ssp-module]").GetAttribute("value").Should().Be("", "nothing is chosen: the empty option is shown, not «Alle moduler»");
+        cut.FindAll("[data-testid=ssp-module] option").Select(o => o.TextContent).Should().Equal("Velg modul", "Alle moduler", "HendelseAdapter — 4 funksjoner", "SkoleService — 2 spesifikasjoner");
+        cut.Find("[data-testid=ssp-current]").TextContent.Should().Contain("«Alle moduler» henter hele prosjektet og tar lengre tid");
+        tracker.WaitsForModule(_state).Should().BeTrue();
+
+        cut.Find("[data-testid=ssp-module]").Change("(all-modules)");
+
+        tracker.AllModulesChosen.Should().BeTrue();
+        tracker.WaitsForModule(_state).Should().BeFalse("«Alle moduler» was chosen");
+        cut.Find("[data-testid=ssp-module]").GetAttribute("value").Should().Be("(all-modules)");
+        cut.FindAll("[data-testid=ssp-module-empty]").Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Without_module_first_no_module_still_shows_Alle_moduler()
+    {
+        var cut = Open(State(ExplorerArtifactStatus.SelectionRequired));
+        cut.Find("[data-testid=ssp-module]").GetAttribute("value").Should().Be("(all-modules)");
+        cut.FindAll("[data-testid=ssp-module-empty]").Should().BeEmpty();
+    }
 }

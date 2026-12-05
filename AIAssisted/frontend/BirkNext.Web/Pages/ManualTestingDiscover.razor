@@ -31,7 +31,7 @@
 
     @if (_ws?.ProjectKey is not null)
     {
-        <BirkNext.Web.Components.SpecificationScopePicker Changed="OnScopeChangedAsync" ShowDiscoverLink="false" ExpandedByDefault="true">
+        <BirkNext.Web.Components.SpecificationScopePicker Changed="OnScopeChangedAsync" ShowDiscoverLink="false" ExpandedByDefault="true" ModuleFirst="true">
             <Actions>
                 @* Scenarios load by themselves for the chosen module and specification (2026-11-25): no «Oppdag» step for the tester. *@
                 @if (_discovering) { <InlineLoading Text="Henter scenarioer …" Class="mt-muted msb-small" TestId="mtd-discovering" /> }
@@ -41,6 +41,11 @@
     @if (_loading)
     {
         <div class="msb-skeleton" role="status" data-testid="mtd-loading"><span>@(_discovering ? "Henter scenarioer …" : "Laster scenarioer …")</span></div>
+    }
+    else if (_waitsForModule && _ws?.ProjectKey is not null)
+    {
+        @* 2026-12-06: no scenarios are read for the whole project until a module (or «Alle moduler») is chosen — it took long on a large project. *@
+        <p class="msb-empty" role="status" data-testid="mtd-choose-module">Velg en modul ovenfor for å se scenarioene. «Alle moduler» henter hele prosjektet og tar lengre tid.</p>
     }
     else if (_ws?.ProjectKey is null)
     {
@@ -1286,6 +1291,16 @@
 
 @code {
     private bool _loading = true, _discovering;
+    /// <summary>No module chosen yet (and not «Alle moduler»): the page waits instead of reading the whole project's scenarios.</summary>
+    private bool _waitsForModule;
+
+    private async Task<bool> WaitsForModuleAsync()
+    {
+        if (ServiceProvider.GetService(typeof(ScopeSaveTracker)) is not ScopeSaveTracker tracker
+            || ServiceProvider.GetService(typeof(BirkNext.Web.Services.Explorers.IArtifactExplorerContext)) is not BirkNext.Web.Services.Explorers.IArtifactExplorerContext explorer) return false;
+        try { return tracker.WaitsForModule(await explorer.GetStateAsync(WorkspaceArtifactType.Specification)); }
+        catch (Exception e) when (e is not OperationCanceledException) { return false; }
+    }
     private string? _discoverError;
     private ManualTestingWorkspace.Snapshot? _ws;
 
@@ -1456,10 +1471,15 @@
         _loading = true;
         try
         {
-            var ws = await new ManualTestingWorkspace(ServiceProvider).LoadAsync(known: justDiscovered);
+            // 2026-12-06: with no module chosen (and «Alle moduler» not chosen) no discovery is read or made for the whole project.
+            var waiting = await WaitsForModuleAsync();
+            if (generation != _loadGeneration) return;
+            var ws = await new ManualTestingWorkspace(ServiceProvider).LoadAsync(discovery: !waiting, known: justDiscovered);
             if (generation != _loadGeneration) return;
             _ws = ws;
             _trace = null;
+            _waitsForModule = waiting;
+            if (waiting) { _items = []; _workView = null; _workError = null; (_queueCounts, _allCount) = S.QueueCounts(_items, _filter); return; }
             var api = ServiceProvider.GetService(typeof(ITestPlanSuggestionsApiService)) as ITestPlanSuggestionsApiService;
             // Work queues and saved test cases per scenario: computed once on the server over every plan of the application (cases matched by
             // identity across imports). Unavailable → coverage is unknown (never shown as "no test case") and every scenario is listed.
