@@ -43,8 +43,8 @@
         {
             <p class="mt-alert" role="alert" data-testid="tt-error">@error <button type="button" class="btn btn-secondary btn-sm" @onclick="LoadAsync" data-testid="tt-retry">Prøv igjen</button></p>
         }
-        @* 2026-12-01: an informational environment notice is one short line; only a warning keeps the box. *@
-        @if (facts.EnvironmentNotice is { } envNotice) { <p class="@(facts.EnvironmentNoticeIsWarning ? "mt-note mt-note-warn" : "mt-muted msb-small tt-env-line")" role="status" data-testid="tt-environment-notice" data-warning="@(facts.EnvironmentNoticeIsWarning ? "true" : "false")">@envNotice <a href="admin/system-settings?section=target-environments">Target Environments</a></p> }
+        @* 2026-12-06: the environment prerequisite in Norwegian with its action — one line here (the overview shows it in full), a box when it blocks. *@
+        <BirkNext.Web.Components.TechnicalEnvironmentPrerequisite Facts="facts" Compact="true" />
         @if (string.Equals(Area, "e2e", StringComparison.OrdinalIgnoreCase))
         {
             @* An older deep link (?area=e2e): UI Test Automation is a module of its own since 2026-11-30 — said, and linked, never a dead end. *@
@@ -84,7 +84,7 @@
         <div class="mt-grid" data-testid="tt-areas">
             @foreach (var area in shown)
             {
-                <BirkNext.Web.Components.TechnicalAreaCard Area="area" Stage="@_stage.Id" TargetName="@facts.TargetName" TestDataAssets="_ws.TestDataAssets" />
+                <BirkNext.Web.Components.TechnicalAreaCard Area="area" Stage="@_stage.Id" TargetName="@facts.TargetName" TestDataAssets="_ws.TestDataAssets" Facts="facts" />
             }
         </div>
         @if (_area is null && _stage.Id != "assess" && facts.Areas.Where(a => !shown.Contains(a)).ToList() is { Count: > 0 } hidden)
@@ -125,9 +125,10 @@
 
     private string Lead => _stage.Id switch
     {
-        "assess" => "Hvilke tekniske områder gjelder prosjektet, og hva BirkNext fant i kilden for hvert område: kontraktoperasjoner, tilgangskontroller, sider, integrasjoner og ende-til-ende-flyter.",
-        "configure" => "Hva hvert områdes kontroller fortsatt trenger — målapplikasjon, autentisering, integrasjoner, scenarioer, flyter og testdata — og hvor det settes opp.",
-        _ => "Registrerte kjøringer per område med miljø, tid og identitet, og hva som må undersøkes.",
+        // 2026-12-06 (workflow correction): each stage says what it answers — coverage and evidence, prerequisites, actual results.
+        "assess" => "Per område: hva som finnes i kilden, hva automatiserte tester i kilden allerede navngir, hva som er verifisert ved kjøring — og hva som ikke er verifisert. Ikke alt som er funnet, må få en test.",
+        "configure" => "Hva som må være på plass før et område kan testes: testmiljø, kobling til prosjektet, oppsett, testdata og valgte tester. Hvert punkt sier hva som mangler og hvor det løses; «Klar» bare når regelen er oppfylt.",
+        _ => "Det som faktisk er kjørt og registrert i BirkNext, med miljø, tid og identitet, og hva som feilet. Tester som finnes i kilden, vises aldri som kjørt.",
     };
 
     protected override async Task OnInitializedAsync()

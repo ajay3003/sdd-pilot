@@ -52,30 +52,46 @@
            under «Vis flere detaljer». API operations are contract operations, never executable test cases. *@
         var inScopeCount = _discovered ? d.All.Count(w => D.InScope(w, _scope)) : (int?)null;
         int V(string key) => d.Find(key)?.Value ?? 0;
-        <div class="ttd-primary-row" data-testid="ttd-primary-row">
-            <div class="ttd-kpi ttd-primary" data-testid="ttd-primary" data-key="suggestions" data-value="@(inScopeCount?.ToString() ?? "")">
+        @*
+            2026-12-06 (workflow correction): five figures, each its own population, never one read as another — what is in the source (inventory, not
+            tests to be made), automated tests the source names (exist, not run here), planned technical cases, runs recorded in BirkNext (CI results
+            are not imported, so 0 here is not «no automated test ran»), and what has no known test (coverage unknown, not «uncovered»).
+        *@
+        <div class="ttd-primary-row ttd-primary-row-5" data-testid="ttd-primary-row">
+            <div class="ttd-kpi ttd-primary" data-testid="ttd-primary" data-key="suggestions" data-group="inventory" data-value="@(inScopeCount?.ToString() ?? "")">
+                <span class="ttd-group-k">Kildebeholdning</span>
                 @if (inScopeCount is { } n and > 0) { <a class="ttd-value ttd-open" href="@TechnicalTestingPresentation.AssessRoute" data-testid="ttd-primary-open">@n</a> }
                 else { <span class="ttd-value">@(inScopeCount?.ToString() ?? "–")</span> }
-                <span class="ttd-label">Tekniske scenarioforslag</span>
-                <span class="mt-muted ttd-detail">@(inScopeCount is null ? "ikke beregnet" : TestScopeReader.Describe(_scope))</span>
+                <span class="ttd-label">Tekniske elementer funnet i kilden</span>
+                <span class="mt-muted ttd-detail" data-testid="ttd-inventory-detail">@(inScopeCount is null ? "ikke beregnet" : $"{V(D.Api)} REST · {V(D.GraphQl)} GraphQL · {V(D.Pages)} sider · {V(D.Integration)} integrasjoner — ikke tester som må lages")</span>
             </div>
-            <div class="ttd-kpi ttd-primary" data-testid="ttd-primary" data-key="api-operations" data-value="@(_discovered ? (V(D.Api) + V(D.GraphQl)).ToString() : "")">
-                @if (_discovered && V(D.Api) + V(D.GraphQl) > 0) { <a class="ttd-value ttd-open" href="@D.Href(D.Api)" data-testid="ttd-primary-open">@(V(D.Api) + V(D.GraphQl))</a> }
+            <div class="ttd-kpi ttd-primary" data-testid="ttd-primary" data-key="automated" data-group="automation" data-value="@(_discovered ? V(D.Automated).ToString() : "")">
+                <span class="ttd-group-k">Automatisert i kilden</span>
+                @if (_discovered && V(D.Automated) > 0) { <a class="ttd-value ttd-open" href="@D.Href(D.Automated)" data-testid="ttd-primary-open">@V(D.Automated)</a> }
                 else { <span class="ttd-value">@(_discovered ? "0" : "–")</span> }
-                <span class="ttd-label">API-operasjoner</span>
-                <span class="mt-muted ttd-detail">@(_discovered ? $"{V(D.Api)} REST · {V(D.GraphQl)} GraphQL — kontraktoperasjoner, ikke testtilfeller" : "ikke beregnet")</span>
+                <span class="ttd-label">Har en test i kilden</span>
+                <span class="mt-muted ttd-detail">testen navngir elementet — ikke kjørt her, dekning ikke verifisert</span>
             </div>
-            <div class="ttd-kpi ttd-primary" data-testid="ttd-primary" data-key="prepared" data-value="@V(D.Prepared)">
+            <div class="ttd-kpi ttd-primary" data-testid="ttd-primary" data-key="prepared" data-group="planned" data-value="@V(D.Prepared)">
+                <span class="ttd-group-k">Planlagt</span>
                 @if (V(D.Prepared) > 0 && d.Find(D.Prepared) is { } prep) { <button type="button" class="ttd-value ttd-open" data-testid="ttd-primary-open" @onclick="() => OpenCasesAsync(prep)">@prep.Value</button> }
                 else { <span class="ttd-value">@V(D.Prepared)</span> }
-                <span class="ttd-label">Forberedte testtilfeller</span>
-                <span class="mt-muted ttd-detail">tekniske, lagret i testplanene</span>
+                <span class="ttd-label">Tekniske testtilfeller</span>
+                <span class="mt-muted ttd-detail">@V(D.Ready) klare · lagret i testplanene</span>
             </div>
-            <div class="ttd-kpi ttd-primary" data-testid="ttd-primary" data-key="executed" data-value="@V(D.Executed)">
+            <div class="ttd-kpi ttd-primary" data-testid="ttd-primary" data-key="executed" data-group="recorded" data-value="@V(D.Executed)">
+                <span class="ttd-group-k">Registrert kjøring</span>
                 @if (V(D.Executed) > 0 && d.Find(D.Executed) is { } ex) { <button type="button" class="ttd-value ttd-open" data-testid="ttd-primary-open" @onclick="() => OpenCasesAsync(ex)">@ex.Value</button> }
                 else { <span class="ttd-value">@V(D.Executed)</span> }
-                <span class="ttd-label">Gjennomførte tester</span>
-                <span class="mt-muted ttd-detail">registrerte kjøringer — ikke kildebevis</span>
+                <span class="ttd-label">Testtilfeller med resultat i BirkNext</span>
+                <span class="mt-muted ttd-detail">@(V(D.Executed) > 0 ? $"{V(D.Passed)} bestått · {V(D.Failed)} feilet · {V(D.Blocked)} blokkert" : "CI-resultater importeres ikke — 0 her betyr ikke at ingen tester er kjørt")</span>
+            </div>
+            <div class="ttd-kpi ttd-primary" data-testid="ttd-primary" data-key="no-known-test" data-group="unverified" data-value="@(_discovered ? V(D.NoKnownTest).ToString() : "")">
+                <span class="ttd-group-k">Ikke verifisert</span>
+                @if (_discovered && V(D.NoKnownTest) > 0) { <a class="ttd-value ttd-open" href="@D.Href(D.NoKnownTest)" data-testid="ttd-primary-open">@V(D.NoKnownTest)</a> }
+                else { <span class="ttd-value">@(_discovered ? "0" : "–")</span> }
+                <span class="ttd-label">Uten kjent test</span>
+                <span class="mt-muted ttd-detail">verken test i kilden eller testtilfelle — dekning ukjent</span>
             </div>
         </div>
         var next = D.Next(d, _discovered, inScopeCount ?? 0);

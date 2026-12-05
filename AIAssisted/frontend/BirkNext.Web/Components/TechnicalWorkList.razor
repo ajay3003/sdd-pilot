@@ -80,7 +80,8 @@
             _scope = read.Scope;
             var (overview, _) = await api.OverviewAsync(project);
             var ov = overview?.ProjectKey == project ? overview : new ManualTestingOverview { ProjectKey = project };
-            var figure = D.Build(candidates, [], D.Decisions(ov.MethodDecisions), _scope, ov.Specifications.Select(x => x.Path)).Find(Work);
+            // 2026-12-06: with the scope's cases, so «Uten kjent test» lists exactly what Teknisk testoversikt counted.
+            var figure = D.Build(candidates, BirkNext.Web.Services.ManualTestingOverviewPresentation.Of(ov, _scope).Cases, D.Decisions(ov.MethodDecisions), _scope, ov.Specifications.Select(x => x.Path)).Find(Work);
             _figure = figure is { OpensCases: false } ? figure : null;
         }
         catch (Exception e) when (e is not OperationCanceledException) { _figure = null; }

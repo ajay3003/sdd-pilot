@@ -62,18 +62,23 @@ public sealed class TechnicalTestingWorkspace(IServiceProvider services)
             await PerformanceAsync(profile, For(TechnicalArea.Performance), targetGaps, snapshotId, ct),
             // Critical E2E is not a Technical Testing area (product decision 2026-11-30); its module is read on its own pages only.
         };
-        if (await FoundAsync(key, ct) is { } found)
-            areas = [.. areas.Select(a => a with { Found = [.. TT.DiscoveredWork(a.Area).Select(w => new FoundWork(w.Key, w.Label, found.GetValueOrDefault(w.Key)))] })];
+        if (await FoundAsync(key, ct) is { } read)
+            areas = [.. areas.Select(a => a with
+            {
+                Found = [.. TT.DiscoveredWork(a.Area).Select(w => new FoundWork(w.Key, w.Label, read.Found.GetValueOrDefault(w.Key)))],
+                Coverage = read.Coverage.GetValueOrDefault(a.Area),
+            })];
         int? assets = null;
         if (Get<ITestDataApiService>() is { } testData)
             try { var (catalog, _) = await testData.CatalogAsync(ct); assets = catalog?.Assets.Count; } catch (Exception e) when (e is not OperationCanceledException) { }
         return new(new(key, name, profile?.Name, profile?.TargetUrl, basis, areas, applicabilityError, notice,
-            resolution.State == ProjectEnvironmentResolution.State.OtherProject), snapshotId, profile?.Id, assets);
+            resolution.State == ProjectEnvironmentResolution.State.OtherProject, resolution, targetGaps), snapshotId, profile?.Id, assets);
     }
 
     /// <summary>2026-12-01: Teknisk testoversikt's discovery figures for the project — the complete technical population, the same scope, decisions
     /// and rules as the list each figure opens (TechnicalWorkList), so a card's number is that list's length. Null when not readable.</summary>
-    private async Task<IReadOnlyDictionary<string, int>?> FoundAsync(string project, CancellationToken ct)
+    /// <remarks>2026-12-06: with the scope's cases, so each area also gets its coverage (automated tests in the source, technical cases, results).</remarks>
+    private async Task<(IReadOnlyDictionary<string, int> Found, IReadOnlyDictionary<TechnicalArea, AreaCoverage> Coverage)?> FoundAsync(string project, CancellationToken ct)
     {
         if (Get<ITestPlanSuggestionsApiService>() is not { } api) return null;
         try
@@ -85,8 +90,9 @@ public sealed class TechnicalTestingWorkspace(IServiceProvider services)
             var (overview, _) = await api.OverviewAsync(project, ct);
             var ov = overview?.ProjectKey == project ? overview : new ManualTestingOverview { ProjectKey = project };
             var scope = (await TestScopeReader.ReadAsync(services)).Scope;
-            var board = TechnicalTestingDashboard.Build(last.Candidates, [], TechnicalTestingDashboard.Decisions(ov.MethodDecisions), scope, ov.Specifications.Select(x => x.Path));
-            return board.Discovered.ToDictionary(f => f.Key, f => f.Value, StringComparer.Ordinal);
+            var board = TechnicalTestingDashboard.Build(last.Candidates, ManualTestingOverviewPresentation.Of(ov, scope).Cases, TechnicalTestingDashboard.Decisions(ov.MethodDecisions),
+                scope, ov.Specifications.Select(x => x.Path));
+            return (board.Discovered.ToDictionary(f => f.Key, f => f.Value, StringComparer.Ordinal), TT.CoverageByArea(board));
         }
         catch (Exception e) when (e is not OperationCanceledException) { return null; }
     }

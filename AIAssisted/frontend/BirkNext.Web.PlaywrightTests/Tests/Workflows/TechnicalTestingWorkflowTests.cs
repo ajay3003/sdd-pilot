@@ -5,14 +5,15 @@ using Microsoft.Playwright;
 namespace BirkNext.Web.PlaywrightTests.Tests.Workflows;
 
 /// <summary>
-/// Technical Testing on the test's own project: home → Discover &amp; assess (five areas, area filter keeps the stage) → Configure &amp; prepare →
+/// Technical Testing on the test's own project: home → Discover &amp; assess (four areas, area filter keeps the stage) → Configure &amp; prepare →
 /// a specialist module and Back to the same stage and area with the same project → Verify &amp; investigate. A project with no recorded runs must
 /// say so for every area — static evidence is never shown as a runtime result — and a reload keeps the stage.
 /// </summary>
 [Collection(BrowserServersCollection.Name)]
 public sealed class TechnicalTestingWorkflowTests : IAsyncLifetime
 {
-    private static readonly string[] Areas = ["frontend", "api", "integration", "performance", "e2e"];
+    // UI Test Automation is a module of its own since 2026-11-30, not a Technical Testing area.
+    private static readonly string[] Areas = ["frontend", "api", "integration", "performance"];
     private BirkNextWebApplicationFixture _fixture = null!;
 
     public async Task InitializeAsync()
@@ -41,12 +42,21 @@ public sealed class TechnicalTestingWorkflowTests : IAsyncLifetime
             await SyntheticProjects.ImportAndUseAsync(page, project, SyntheticProjects.SpecificationArchive(project));
             await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/technical-testing", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
             await SyntheticProjects.ExpectSelectedProjectAsync(page, project, 240000);
-            await Assertions.Expect(page.GetByTestId("tt-next-action")).ToHaveCountAsync(1);
+            // 2026-12-06 (workflow correction): the overview is a landing page — five separate populations, one next step, the three workflow steps
+            // with what is known and what blocks; no copy of the area cards.
+            await page.Locator("[data-testid=ttd-next-action], [data-testid=ttd-error], [data-testid=ttd-no-discovery]").First.WaitForAsync(new() { Timeout = 240000 });
+            await Assertions.Expect(page.GetByTestId("tt-flow-step")).ToHaveCountAsync(3);
+            await Assertions.Expect(page.GetByTestId("tt-area")).ToHaveCountAsync(0);
+            (await page.GetByTestId("tt-environment-notice").AllInnerTextsAsync()).Should().NotContain(t => t.Contains("Target Environment \""), "no raw English diagnostic");
+            await page.SetViewportSizeAsync(390, 844);
+            (await page.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= window.innerWidth + 1")).Should().BeTrue("no horizontal scroll at 390 px");
+            await page.SetViewportSizeAsync(1440, 900);
 
             await page.Locator("[data-testid=twh-stage][data-stage=assess]").ClickAsync();
             await StageReadyAsync(page, "assess");
             (await AreasAsync(page)).Should().Equal(Areas);
-            await Assertions.Expect(page.GetByTestId("tt-applicability")).ToHaveCountAsync(5);
+            await Assertions.Expect(page.GetByTestId("tt-coverage")).ToHaveCountAsync(4);
+            await Assertions.Expect(page.GetByTestId("tt-area-next")).ToHaveCountAsync(4);
             await page.Locator("[data-testid=tt-filter-area][data-area=integration]").ClickAsync();
             await StageReadyAsync(page, "assess");
             (await AreasAsync(page)).Should().Equal(["integration"]);
@@ -54,6 +64,8 @@ public sealed class TechnicalTestingWorkflowTests : IAsyncLifetime
 
             await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/technical-testing/configure?area=api", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
             await StageReadyAsync(page, "configure");
+            await Assertions.Expect(page.Locator("[data-testid=tt-check][data-check=binding]")).ToHaveCountAsync(1);
+            (await page.GetByTestId("tt-readiness").InnerTextAsync()).Should().NotBe("Satt opp");
             var specialist = page.Locator("[data-testid=tt-area-link][href='api-quality-review']");
             await Assertions.Expect(specialist).ToHaveCountAsync(1);
             await specialist.ClickAsync();
@@ -69,6 +81,7 @@ public sealed class TechnicalTestingWorkflowTests : IAsyncLifetime
             var verifyAreas = await AreasAsync(page);
             verifyAreas.Should().NotBeEmpty();
             await Assertions.Expect(page.GetByTestId("tt-runs-none")).ToHaveCountAsync(verifyAreas.Length);
+            await Assertions.Expect(page.GetByTestId("tt-source-tests")).ToHaveCountAsync(verifyAreas.Length);
             await page.ReloadAsync(new() { WaitUntil = WaitUntilState.DOMContentLoaded });
             await StageReadyAsync(page, "verify");
             pageErrors.Should().BeEmpty();

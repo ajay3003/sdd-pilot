@@ -1,0 +1,31 @@
+@using BirkNext.Web.Services
+@using T = BirkNext.Web.Services.TechnicalTestingPresentation
+
+@* 2026-12-06 (Technical Testing workflow correction): the active Target Environment's relation to the project as a Norwegian prerequisite with the
+   action that resolves it — the existing Target Environments › Project binding (nothing is bound automatically). Replaces the raw English
+   «Target Environment "QA" is not bound to a project» line that every page repeated. The overview shows it in full; a stage page shows one
+   line unless it blocks (an environment of another project). *@
+@if (T.EnvironmentPrerequisiteOf(Facts) is { } p)
+{
+    @if (Compact && !p.Blocking)
+    {
+        <p class="mt-muted msb-small tt-env-line" role="status" data-testid="tt-environment-notice" data-state="@p.State" data-warning="false">
+            @p.Text <a href="@p.Href" data-testid="tt-environment-action">@p.ActionLabel</a>
+        </p>
+    }
+    else
+    {
+        <section class="mt-note @(p.Blocking ? "mt-note-bad" : "mt-note-warn") tt-env-prereq" role="@(p.Blocking ? "alert" : "status")" data-testid="tt-environment-notice"
+                 data-state="@p.State" data-warning="@(p.Blocking ? "true" : "false")">
+            <strong class="tt-env-title">@(p.Blocking ? "Testmiljøet hører til et annet prosjekt" : p.State == "none" ? "Ingen testmiljø" : "Testmiljøet er ikke knyttet til prosjektet")</strong>
+            <span class="tt-env-text">@p.Text</span>
+            <a class="btn btn-secondary btn-sm" href="@p.Href" data-testid="tt-environment-action">@p.ActionLabel</a>
+        </section>
+    }
+}
+
+@code {
+    [Parameter, EditorRequired] public T.Facts Facts { get; set; } = default!;
+    /// <summary>One line instead of the box (stage pages), unless the environment blocks.</summary>
+    [Parameter] public bool Compact { get; set; }
+}

@@ -93,10 +93,16 @@ public sealed class TechnicalTestingPageTests : BunitContext
         var cut = Open<TechnicalTesting>("technical-testing");
         // UI review 2026-11-30: with a project the one next step comes from the testing status (TechnicalTestingDashboard.Next), not from an area.
         cut.FindAll("[data-testid=tt-next]").Should().BeEmpty();
-        cut.Find("[data-testid=tt-areas-details]").QuerySelector("[data-testid=tt-area][data-area=api]").Should().NotBeNull();
-        var api = cut.Find("[data-testid=tt-area][data-area=api]");
+        // 2026-12-06 (workflow correction): the overview shows progress and blockers, not the area cards — the failed result is the verify step's blocker.
+        cut.FindAll("[data-testid=tt-area]").Should().BeEmpty("the area cards belong to the stage pages");
+        var verifyStep = cut.Find("[data-testid=tt-flow-step][data-stage=verify]");
+        verifyStep.GetAttribute("data-blocked").Should().Be("true");
+        verifyStep.QuerySelector("[data-testid=tt-flow-blocker]")!.TextContent.Should().Contain("feilet eller blokkert");
+        var stage = Open<TechnicalTestingStage>("technical-testing/verify?area=api");
+        var api = stage.Find("[data-testid=tt-area][data-area=api]");
         api.GetAttribute("data-runtime").Should().Be("Failed");
         api.QuerySelector("[data-testid=tt-runtime]")!.TextContent.Should().Be("2 funn med høy alvorlighet");
+        api.QuerySelector("[data-testid=tt-area-next]")!.TextContent.Should().Contain("Undersøk siste kontroll");
 
     }
 
@@ -136,7 +142,9 @@ public sealed class TechnicalTestingPageTests : BunitContext
     {
         Setup();
         var cut = Open<TechnicalTestingStage>("technical-testing/verify?area=api");
-        cut.Find("[data-testid=tt-runs-none]").TextContent.Should().Contain("Det som er funnet i kilden, er ikke et kjøreresultat");
+        cut.Find("[data-testid=tt-runs-none]").TextContent.Should().Contain("Ingen registrert kjøring i BirkNext");
+        cut.Find("[data-testid=tt-run-tool]").GetAttribute("href").Should().Be("api-quality-review", "the empty state leads to the tool that runs the checks");
+        cut.Find("[data-testid=tt-source-tests]").TextContent.Should().NotContain("bestått", "a test found in the source is never shown as a result");
         cut.Find("[data-testid=tt-area]").GetAttribute("data-runtime").Should().Be("NotRun");
         cut.FindAll("[data-testid=tt-run]").Should().BeEmpty();
     }
@@ -158,7 +166,12 @@ public sealed class TechnicalTestingPageTests : BunitContext
         Setup(target: false);
         var cut = Open<TechnicalTestingStage>("technical-testing/configure?area=api");
         cut.Find("[data-testid=twh-project]").TextContent.Should().Contain("Ingen målapplikasjon");
-        cut.Find("[data-testid=tt-area]").TextContent.Should().Contain("Testmål: ingen aktiv");
+        // 2026-12-06: the target is a readiness check with its state, what is missing and where it is set.
+        var target = cut.Find("[data-testid=tt-check][data-check=target]");
+        target.GetAttribute("data-state").Should().Be("MissingSetup");
+        target.QuerySelector("[data-testid=tt-check-detail]")!.TextContent.Should().Be("Ingen testmiljø er aktivt.");
+        target.QuerySelector("[data-testid=tt-check-action]")!.GetAttribute("href").Should().Be(TechnicalTestingPresentation.TargetEnvironmentsRoute);
+        cut.Find("[data-testid=tt-readiness]").TextContent.Should().Be("Mangler oppsett", "never «Satt opp» while something is missing");
         cut.FindAll("[data-testid=tt-area-link]").Select(a => a.GetAttribute("href")).Should().Contain("api-quality-review");
     }
 
@@ -169,10 +182,12 @@ public sealed class TechnicalTestingPageTests : BunitContext
             [], ["No critical flow is defined yet."], []);
         var cut = Render<BirkNext.Web.Components.TechnicalAreaCard>(p => p.Add(c => c.Area, area).Add(c => c.Stage, "configure").Add(c => c.TargetName, "QA").Add(c => c.TestDataAssets, 3));
         cut.Find("[data-testid=tt-area]").GetAttribute("data-configuration").Should().Be("NeedsConfiguration");
-        cut.Find("[data-testid=tt-gap]").TextContent.Should().Be("No critical flow is defined yet.");
-        cut.Find("[data-testid=tt-configuration]").TextContent.Should().Be("Må settes opp");
+        var setup = cut.Find("[data-testid=tt-check][data-check=setup]");
+        setup.GetAttribute("data-state").Should().Be("MissingSetup");
+        setup.QuerySelector("[data-testid=tt-check-detail]")!.TextContent.Should().Be("No critical flow is defined yet.");
+        cut.Find("[data-testid=tt-readiness]").TextContent.Should().Be("Mangler oppsett");
+        cut.Find("[data-testid=tt-area]").GetAttribute("data-readiness").Should().Be("MissingSetup");
         cut.FindAll("[data-testid=tt-runtime]").Should().BeEmpty("a stage shows the state it is about; the home shows all three");
-        cut.Markup.Should().Contain("Testmål: QA · Testdata: 3 elementer");
     }
     [Fact]
     public void A_failed_read_is_shown_on_its_area_and_the_page_still_renders()
@@ -211,13 +226,13 @@ public sealed class TechnicalTestingPageTests : BunitContext
         Setup(perf: [new PerformanceTestRun { State = PerformanceRunState.Completed, Verdict = PerformanceQualityVerdict.Pass, FinishedAt = DateTimeOffset.UtcNow }]);
         var cut = Open<TechnicalTestingStage>("technical-testing/configure");
         Shows(cut, "configure", "Planlegg og klargjør");
-        cut.FindAll("[data-testid=tt-configured], [data-testid=tt-gap], [data-testid=tt-config-na]").Should().NotBeEmpty("Configure & prepare says what each area needs");
+        cut.FindAll("[data-testid=tt-check]").Should().NotBeEmpty("Configure & prepare lists each area's prerequisites");
         cut.FindAll("[data-testid=tt-runs-none], [data-testid=tt-run]").Should().BeEmpty();
 
         cut.Render(p => p.Add(c => c.StageSlug, "verify"));                       // what the router does when Verify & investigate is clicked
         Shows(cut, "verify", "Verifiser og undersøk");
         cut.FindAll("[data-testid=tt-run]").Should().NotBeEmpty("Verify & investigate lists the recorded runtime results");
-        cut.FindAll("[data-testid=tt-configured], [data-testid=tt-gap]").Should().BeEmpty("the configuration content of the previous stage is gone");
+        cut.FindAll("[data-testid=tt-check]").Should().BeEmpty("the readiness content of the previous stage is gone");
 
         cut.Render(p => p.Add(c => c.StageSlug, "assess"));
         Shows(cut, "assess", "Finn og analyser");

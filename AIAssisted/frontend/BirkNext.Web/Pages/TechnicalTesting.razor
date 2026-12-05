@@ -30,8 +30,8 @@
         {
             <p class="mt-alert" role="alert" data-testid="tt-error">@error <button type="button" class="btn btn-secondary btn-sm" @onclick="LoadAsync" data-testid="tt-retry">Prøv igjen</button></p>
         }
-        @* 2026-12-01: an informational environment notice is one short line; only a warning keeps the box. *@
-        @if (facts.EnvironmentNotice is { } envNotice) { <p class="@(facts.EnvironmentNoticeIsWarning ? "mt-note mt-note-warn" : "mt-muted msb-small tt-env-line")" role="status" data-testid="tt-environment-notice" data-warning="@(facts.EnvironmentNoticeIsWarning ? "true" : "false")">@envNotice <a href="admin/system-settings?section=target-environments">Target Environments</a></p> }
+        @* 2026-12-06: the environment prerequisite in Norwegian with the action that resolves it (Target Environments › Project). *@
+        <BirkNext.Web.Components.TechnicalEnvironmentPrerequisite Facts="facts" />
 
         @if (facts.ProjectKey is null)
         {
@@ -45,6 +45,34 @@
         @* With a project, the ONE next step comes from the testing status (TechnicalDashboard, TechnicalTestingDashboard.Next). *@
         @if (facts.ProjectKey is { } dashboardProject) { <BirkNext.Web.Components.TechnicalDashboard ProjectKey="@dashboardProject" /> }
 
+
+        @if (facts.ProjectKey is not null)
+        {
+            @*
+                2026-12-06 (workflow correction): the overview is the landing page — progress and blockers per step, never another copy of the area cards
+                (they belong to the stage pages, each with its own purpose). Each step: what is known, what blocks it, where to click next.
+            *@
+            <section class="tt-flow" aria-labelledby="tt-flow-title" data-testid="tt-flow">
+                <h2 id="tt-flow-title" class="mt-h">Arbeidsflyt</h2>
+                <ol class="tt-flow-steps">
+                    @foreach (var step in T.Workflow(facts, _ws.TestDataAssets))
+                    {
+                        <li class="tt-flow-step" data-testid="tt-flow-step" data-stage="@step.Id" data-blocked="@(step.Blocker is null ? "false" : "true")">
+                            <h3 class="tt-flow-title">@step.Title</h3>
+                            <p class="tt-flow-known" data-testid="tt-flow-known">@step.Known</p>
+                            @if (step.Blocker is { } blocker) { <p class="tt-flow-blocker" data-testid="tt-flow-blocker">@blocker</p> }
+                            <a class="btn btn-outline-secondary btn-sm" href="@step.Href" data-testid="tt-flow-action">@step.ActionLabel</a>
+                        </li>
+                    }
+                </ol>
+                @if (facts.Areas.Except(T.InScope(facts)).ToList() is { Count: > 0 } other)
+                {
+                    <p class="mt-muted msb-small" data-testid="tt-other-areas">Ikke støttet av prosjektets kildegrunnlag: @string.Join(", ", other.Select(a => $"{T.Title(a.Area)} ({T.EvidenceLabel(T.Evidence(a)).ToLowerInvariant()})")).
+                        <a href="@T.AssessRoute">Se hvorfor</a>.</p>
+                }
+                <p class="mt-muted mt-boundary" data-testid="tt-boundary">Kildegrunnlag og konfigurasjon kommer fra den analyserte kilden og spesialistmodulenes innstillinger. Et kjøringsresultat er bare det en kontroll faktisk registrerte mot et testmiljø; statisk analyse og tester som finnes i kilden, vises aldri som bestått.</p>
+            </section>
+        }
         @*
             2026-12-04 (Technical Testing audit): the tools technical testing is done with, visible on the overview. Before, API Quality Review and the
             others were small links inside the collapsed «Spesialistområder» panel. One card per tool: what it is for, and one button.
@@ -62,29 +90,6 @@
                 }
             </div>
         </section>
-
-        @if (facts.ProjectKey is not null)
-        {
-            var inScope = T.InScope(facts);
-            @* Technical Testing UI review (2026-11-30): the specialist areas are secondary information — available on demand, never crowding the
-               four primary figures and the one next step. The sidebar already holds the workflow; no repeated stage list. *@
-            <details class="tt-details" data-testid="tt-areas-details">
-                <summary>Spesialistområder (frontend, API, integrasjon, ytelse)</summary>
-            @* Five or six areas: three per row (3 + 2 / 3 + 3) instead of four and a lone card. *@
-            <div class="mt-grid tt-grid @(inScope.Count is 5 or 6 ? "tt-grid-3" : null)" data-testid="tt-areas">
-                @foreach (var area in inScope)
-                {
-                    <BirkNext.Web.Components.TechnicalAreaCard Area="area" Stage="home" TargetName="@facts.TargetName" />
-                }
-            </div>
-            @if (facts.Areas.Except(inScope).ToList() is { Count: > 0 } other)
-            {
-                <p class="mt-muted" data-testid="tt-other-areas">Ikke støttet av prosjektets kildegrunnlag: @string.Join(", ", other.Select(a => $"{T.Title(a.Area)} ({T.EvidenceLabel(T.Evidence(a)).ToLowerInvariant()})")).
-                    <a href="@T.AssessRoute">Se hvorfor</a>.</p>
-            }
-                <p class="mt-muted mt-boundary" data-testid="tt-boundary">Kildegrunnlag og konfigurasjon kommer fra den analyserte kilden og spesialistmodulenes innstillinger. Et kjøringsresultat er bare det en kontroll faktisk registrerte mot et testmiljø; statisk analyse vises aldri som bestått.</p>
-            </details>
-        }
     }
 </div>
 

@@ -1,24 +1,30 @@
 @using BirkNext.Web.Services
 @using T = BirkNext.Web.Services.TechnicalTestingPresentation
-@* One technical testing area on the Technical Testing home or a stage page. Three separate dimensions — evidence (does it apply), configuration,
-   latest runtime result — never merged into one verdict. Every link goes to the specialist module that owns the work. *@
+@* One technical testing area on a stage page. Three separate dimensions — evidence (does it apply), readiness, recorded runtime result — never merged
+   into one verdict. 2026-12-06 (workflow correction): each stage gives the area its own purpose instead of the same card three times —
+   Finn og analyser: what exists, what automation evidence exists, what is verified, what is not; Planlegg og klargjør: the prerequisites with explicit
+   states and the page that resolves each; Verifiser og undersøk: what was actually run and recorded, kept apart from source evidence. *@
 
-<section class="mt-card tta" aria-labelledby="@($"tta-{Slug}")" data-testid="tt-area" data-area="@Slug" data-evidence="@_evidence" data-configuration="@_configuration" data-runtime="@_runtime">
+<section class="mt-card tta" aria-labelledby="@($"tta-{Slug}")" data-testid="tt-area" data-area="@Slug" data-evidence="@_evidence" data-configuration="@_configuration"
+         data-runtime="@_runtime" data-readiness="@(Stage == "configure" ? _readiness.ToString() : null)">
     <h2 id="@($"tta-{Slug}")" class="mt-h">@T.Title(Area.Area)</h2>
     <p class="mt-muted tta-purpose">@T.Purpose(Area.Area)</p>
-    @* The home shows all three states side by side; a stage shows the one it is about, so each stage reads as its own page. *@
     <dl class="tta-dims">
         @if (Stage is "home" or "assess")
         {
             <div><dt>Grunnlag</dt><dd><span class="mt-chip mt-tone-@Tone(T.Tone(_evidence))" data-testid="tt-evidence">@T.EvidenceLabel(_evidence)</span></dd></div>
         }
-        @if (Stage is "home" or "configure")
+        @if (Stage == "home")
         {
             <div><dt>Oppsett</dt><dd><span class="mt-chip mt-tone-@Tone(T.Tone(_configuration))" data-testid="tt-configuration">@T.ConfigurationLabel(_configuration)</span></dd></div>
         }
+        @if (Stage == "configure")
+        {
+            <div><dt>Klar til testing</dt><dd><span class="mt-chip mt-tone-@Tone(T.Tone(_readiness))" data-testid="tt-readiness">@T.ReadinessLabel(_readiness)</span></dd></div>
+        }
         @if (Stage is "home" or "verify")
         {
-            <div><dt>Siste kjøring</dt><dd><span class="mt-chip mt-tone-@Tone(T.Tone(_runtime))" data-testid="tt-runtime">@T.RuntimeLabel(Area)</span></dd></div>
+            <div><dt>Siste kjøring i BirkNext</dt><dd><span class="mt-chip mt-tone-@Tone(T.Tone(_runtime))" data-testid="tt-runtime">@T.RuntimeLabel(Area)</span></dd></div>
         }
     </dl>
     @if (Area.ReadError is { } error)
@@ -29,63 +35,100 @@
     @switch (Stage)
     {
         case "assess":
-            @if (Area.Applicability is { } a)
-            {
-                <p data-testid="tt-applicability" title="@a.Reason">@T.EvidenceExplanation(Area)</p>
-            }
-            @* 2026-12-01: what scenario discovery found for this area, each figure opening exactly those scenarios (the same classification as
-               Teknisk testoversikt). Page checks belong to Frontend & UI; they are never Manual Testing work. *@
             var found = (Area.Found ?? []).Where(f => f.Count > 0).ToList();
-            @if (found.Count > 0)
-            {
-                <h3 class="tta-sub">Funnet i kilden</h3>
-                <ul class="mt-list tta-found" data-testid="tt-found">
-                    @foreach (var f in found)
-                    {
-                        <li data-testid="tt-found-item" data-work="@f.Key"><a href="@($"{T.AssessRoute}?work={f.Key}")">@f.Count @f.Label</a></li>
-                    }
-                </ul>
-            }
-            <h3 class="tta-sub">Teknologi i kilden</h3>
-            @if (Area.Static.Count == 0)
-            {
-                <p class="mt-muted" data-testid="tt-static-none">Ingen analysert kilde, kontrakt eller deklarasjon for dette området.</p>
-            }
-            else
-            {
-                <ul class="mt-list">
-                    @foreach (var s in Area.Static)
-                    {
-                        <li data-testid="tt-static">@if (s.Href is { } href) { <a href="@href">@s.Text</a> } else { @s.Text }</li>
-                    }
-                </ul>
-            }
+            var cov = Area.Coverage;
+            <dl class="tta-facts" data-testid="tt-coverage">
+                <div data-testid="tt-coverage-row" data-row="exists">
+                    <dt>Hva finnes</dt>
+                    <dd>
+                        @if (found.Count > 0)
+                        {
+                            <ul class="tta-inline" data-testid="tt-found">
+                                @foreach (var f in found)
+                                {
+                                    <li data-testid="tt-found-item" data-work="@f.Key"><a href="@($"{T.AssessRoute}?work={f.Key}")">@f.Count @f.Label</a></li>
+                                }
+                            </ul>
+                        }
+                        else if (Area.Static.Count > 0) { <span>Teknologi i kilden (se kildebevis nedenfor), ingen egne kildeelementer å teste.</span> }
+                        else { <span class="mt-muted">Ingenting funnet i kilden for dette området.</span> }
+                    </dd>
+                </div>
+                <div data-testid="tt-coverage-row" data-row="automated">
+                    <dt>Automatiserte tester i kilden</dt>
+                    <dd>@(cov is null ? "Ikke beregnet." : cov.Found == 0 ? "—" : cov.Automated == 0 ? "Ingen test i kilden navngir disse." : $"{cov.Automated} av {cov.Found} har en test i kilden som navngir dem. Testene er ikke kjørt her.")</dd>
+                </div>
+                <div data-testid="tt-coverage-row" data-row="verified">
+                    <dt>Verifisert</dt>
+                    <dd>@Verified(cov)</dd>
+                </div>
+                <div data-testid="tt-coverage-row" data-row="unverified">
+                    <dt>Ikke verifisert</dt>
+                    <dd>
+                        @if (cov is null) { <span>Dekning ikke verifisert (kunne ikke beregnes).</span> }
+                        else if (cov.Found == 0) { <span>—</span> }
+                        else if (cov.NoKnownTest > 0) { <span><strong data-testid="tt-no-known-test">@cov.NoKnownTest</strong> uten kjent test — verken test i kilden eller teknisk testtilfelle. Dekning ikke verifisert.</span> }
+                        else { <span>Alle har en test i kilden eller et testtilfelle, men en test som finnes, er ikke det samme som en test som er kjørt.</span> }
+                    </dd>
+                </div>
+                <div data-testid="tt-coverage-row" data-row="attention">
+                    <dt>Trenger oppmerksomhet</dt>
+                    <dd>@Attention(cov)</dd>
+                </div>
+            </dl>
+            var discoverNext = T.DiscoverNext(Area);
+            <p class="tta-next"><a class="btn btn-primary btn-sm" href="@discoverNext.Href" data-testid="tt-area-next">@discoverNext.Label</a></p>
+            <details class="tta-evidence" data-testid="tt-source-evidence">
+                <summary>Kildebevis</summary>
+                @if (Area.Applicability is { } a)
+                {
+                    <p data-testid="tt-applicability" title="@a.Reason">@T.EvidenceExplanation(Area)</p>
+                }
+                @if (Area.Static.Count == 0)
+                {
+                    <p class="mt-muted" data-testid="tt-static-none">Ingen analysert kilde, kontrakt eller deklarasjon for dette området.</p>
+                }
+                else
+                {
+                    <ul class="mt-list">
+                        @foreach (var s in Area.Static)
+                        {
+                            <li data-testid="tt-static">@if (s.Href is { } href) { <a href="@href">@s.Text</a> } else { @s.Text }</li>
+                        }
+                    </ul>
+                }
+            </details>
             break;
         case "configure":
-            @if (_configuration == AreaConfiguration.NeedsConfiguration)
+            <ul class="tta-checks" data-testid="tt-checks">
+                @foreach (var c in _checks)
+                {
+                    <li class="tta-check" data-testid="tt-check" data-check="@c.Key" data-state="@c.State">
+                        <span class="mt-chip mt-tone-@Tone(T.Tone(c.State))">@T.ReadinessLabel(c.State)</span>
+                        <span class="tta-check-label">@c.Label</span>
+                        <span class="mt-muted tta-check-detail" data-testid="tt-check-detail">@c.Detail</span>
+                        @if (c.ActionHref is { } href && c.State != AreaReadiness.Ready) { <a href="@href" class="tta-check-action" data-testid="tt-check-action">@c.ActionLabel</a> }
+                    </li>
+                }
+            </ul>
+            @if (T.FirstToResolve(_checks) is { } first)
             {
-                <ul class="mt-list">
-                    @foreach (var gap in Gaps)
-                    {
-                        <li data-testid="tt-gap">@gap</li>
-                    }
-                </ul>
+                <p class="tta-next"><a class="btn btn-primary btn-sm" href="@first.ActionHref" data-testid="tt-area-next">@first.ActionLabel</a> <span class="mt-muted msb-small">@first.Label: @T.ReadinessLabel(first.State).ToLowerInvariant()</span></p>
             }
-            else if (_configuration == AreaConfiguration.Configured)
+            else if (_readiness != AreaReadiness.NotRelevant)
             {
-                <p class="mt-muted" data-testid="tt-configured">BirkNext ser ikke at noe mangler. Spesialistmodulen kontrollerer egne forutsetninger før en kjøring.</p>
+                var (tool, toolHref) = T.AreaTool(Area.Area);
+                <p class="tta-next"><a class="btn btn-primary btn-sm" href="@toolHref" data-testid="tt-area-next">Kjør i @tool</a>
+                    <span class="mt-muted msb-small">Ingenting kjent mangler. @tool kontrollerer egen tilgang før kjøringen.</span></p>
             }
-            else
-            {
-                <p class="mt-muted" data-testid="tt-config-na">@(_configuration == AreaConfiguration.NotApplicable ? "Området gjelder ikke prosjektets grunnlag." : "Oppsettet kunne ikke leses.")</p>
-            }
-            <p class="mt-muted">Testmål: @(TargetName ?? "ingen aktiv")@(TestDataAssets is { } n ? $" · Testdata: {n} element{(n == 1 ? "" : "er")}" : "")</p>
             break;
         case "verify":
-            <h3 class="tta-sub">Kjøringer</h3>
+            var vc = Area.Coverage;
+            var (runTool, runHref) = T.AreaTool(Area.Area);
+            <h3 class="tta-sub">Registrerte kjøringer i BirkNext</h3>
             @if (Area.Runs.Count == 0)
             {
-                <p class="mt-muted" data-testid="tt-runs-none">Ingen registrert kjøring. Det som er funnet i kilden, er ikke et kjøreresultat.</p>
+                <p class="mt-muted" data-testid="tt-runs-none">Ingen registrert kjøring i BirkNext. <a href="@runHref" data-testid="tt-run-tool">Kjør kontrollene i @runTool</a>.</p>
             }
             else
             {
@@ -103,6 +146,20 @@
                         </li>
                     }
                 </ul>
+            }
+            <h3 class="tta-sub">Tekniske testtilfeller</h3>
+            <p data-testid="tt-case-results">
+                @if (vc is null) { <span class="mt-muted">Testplanene kunne ikke leses.</span> }
+                else if (vc.Executed == 0) { <span class="mt-muted">@(vc.Cases == 0 ? "Ingen tekniske testtilfeller for området." : $"{vc.Cases} testtilfelle{(vc.Cases == 1 ? "" : "r")}, ingen med registrert resultat.") <a href="@T.PlansRoute">Testplaner</a></span> }
+                else { <span>@vc.Executed med resultat: @vc.Passed bestått · @vc.Failed feilet · @vc.Blocked blokkert. <a href="@T.PlansRoute">Se resultatene i Testplaner</a></span> }
+            </p>
+            <h3 class="tta-sub">Automatiserte tester i kilden</h3>
+            <p class="mt-muted" data-testid="tt-source-tests">@(vc is null || vc.Automated == 0
+                ? "Ingen funnet som navngir områdets kildeelementer."
+                : $"{vc.Automated} funnet i kilden. De kjøres utenfor BirkNext (for eksempel i CI); de resultatene importeres ikke og vises derfor ikke her.")</p>
+            @if (VerifyAttention(vc) is { } investigate)
+            {
+                <p class="tta-next"><a class="btn btn-primary btn-sm" href="@investigate.Href" data-testid="tt-area-next">@investigate.Label</a></p>
             }
             break;
     }
@@ -129,10 +186,14 @@
     [Parameter] public string Stage { get; set; } = "home";
     [Parameter] public string? TargetName { get; set; }
     [Parameter] public int? TestDataAssets { get; set; }
+    /// <summary>The workspace facts (target, environment binding) the readiness checks of «Planlegg og klargjør» read.</summary>
+    [Parameter] public T.Facts? Facts { get; set; }
 
     private AreaEvidence _evidence;
     private AreaConfiguration _configuration;
     private AreaRuntime _runtime;
+    private IReadOnlyList<AreaReadinessCheck> _checks = [];
+    private AreaReadiness _readiness;
     private string Slug => T.Slug(Area.Area);
 
     [Inject] private IServiceProvider Services { get; set; } = default!;
@@ -150,10 +211,36 @@
         _evidence = T.Evidence(Area);
         _configuration = T.Configuration(Area);
         _runtime = T.Runtime(Area);
+        var facts = Facts ?? new T.Facts(null, null, TargetName, null, null, [Area]);
+        _checks = T.ReadinessChecks(Area, facts, TestDataAssets);
+        _readiness = T.Overall(_checks);
     }
 
-    private IEnumerable<string> Gaps => Area.ConfigurationGaps.Count > 0 ? Area.ConfigurationGaps
-        : [Area.Applicability?.Action ?? Area.Applicability?.Reason ?? "Må settes opp."];
+    /// <summary>Verified = a result recorded in BirkNext (a passing technical case, a passing latest module run). Source evidence never counts.</summary>
+    private string Verified(AreaCoverage? cov)
+    {
+        var parts = new List<string>();
+        if (cov is { Passed: > 0 }) parts.Add($"{cov.Passed} teknisk{(cov.Passed == 1 ? "" : "e")} testtilfelle{(cov.Passed == 1 ? "" : "r")} bestått i BirkNext");
+        if (Area.Latest is { State: AreaRuntime.Passed } run) parts.Add($"siste kontroll bestått {run.At.ToLocalTime():yyyy-MM-dd} ({run.Where})" + (run.Stale is null ? "" : " — kan være utdatert"));
+        return parts.Count == 0 ? "Ingen verifisert dekning ennå: ingenting er kjørt og registrert i BirkNext for området." : string.Join("; ", parts) + ".";
+    }
+
+    private string Attention(AreaCoverage? cov)
+    {
+        var parts = new List<string>();
+        if (cov is { Failed: > 0 } || cov is { Blocked: > 0 }) parts.Add($"{cov!.Failed} feilet og {cov.Blocked} blokkerte testtilfeller");
+        if (Area.Latest is { State: AreaRuntime.Failed or AreaRuntime.Blocked } bad) parts.Add($"siste kontroll: {bad.Verdict.ToLowerInvariant()}");
+        if (Area.Latest?.Stale is { } stale) parts.Add($"siste resultat kan være utdatert ({stale})");
+        if (_evidence == AreaEvidence.NeedsRefresh) parts.Add("kilden må analyseres på nytt");
+        return parts.Count == 0 ? "Ingenting registrert som trenger oppfølging." : string.Join("; ", parts) + ".";
+    }
+
+    private (string Label, string Href)? VerifyAttention(AreaCoverage? cov)
+    {
+        if (Area.Latest is { State: AreaRuntime.Failed or AreaRuntime.Blocked } bad && bad.Href.Length > 0) return ($"Undersøk siste kontroll ({bad.Verdict.ToLowerInvariant()})", bad.Href);
+        if (cov is { Failed: > 0 } || cov is { Blocked: > 0 }) return ("Undersøk feilede og blokkerte testtilfeller", T.PlansRoute);
+        return null;
+    }
 
     private static string Tone(string tone) => tone == "neutral" ? "muted" : tone;
 }

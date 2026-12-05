@@ -32,8 +32,10 @@ public sealed record StaticFact(string Text, string? Href = null);
 /// <param name="ReadError">Why part of this area could not be read; shown, never turned into "none".</param>
 /// <param name="Found">2026-12-01: what scenario discovery found in the project's source for this area (Teknisk testoversikt's figures, same
 /// classification and scope); null when discovery was not read.</param>
+/// <param name="Coverage">2026-12-06 (workflow correction): what is known about testing this area's source work — automated tests in the source, prepared
+/// technical cases and their recorded results, and what has no known test. Null when discovery or the plans could not be read.</param>
 public sealed record AreaFacts(TechnicalArea Area, ReviewApplicability? Applicability, IReadOnlyList<StaticFact> Static, IReadOnlyList<string> ConfigurationGaps,
-    IReadOnlyList<RuntimeResult> Runs, string? ReadError = null, IReadOnlyList<FoundWork>? Found = null)
+    IReadOnlyList<RuntimeResult> Runs, string? ReadError = null, IReadOnlyList<FoundWork>? Found = null, AreaCoverage? Coverage = null)
 {
     public RuntimeResult? Latest => Runs.Count == 0 ? null : Runs[0];
     public int FoundTotal => Found?.Sum(f => f.Count) ?? 0;
@@ -41,6 +43,26 @@ public sealed record AreaFacts(TechnicalArea Area, ReviewApplicability? Applicab
 
 /// <summary>One discovery figure of an area: its Teknisk testoversikt key (opens exactly those scenarios), label and count.</summary>
 public sealed record FoundWork(string Key, string Label, int Count);
+
+/// <summary>
+/// 2026-12-06 — the testing status of one area's source work, each figure with its own population (never mixed):
+/// <see cref="Found"/> distinct technical source items of the area; <see cref="Automated"/> those a test in the source names (a test exists — it is
+/// not run here and its coverage is not verified); <see cref="WithCases"/> those a saved technical case covers; <see cref="NoKnownTest"/> those with
+/// neither (coverage unknown, not «uncovered»). <see cref="Cases"/> and the result figures count the area's technical cases in the test plans and
+/// their latest result recorded in BirkNext (CI results are not imported).
+/// </summary>
+public sealed record AreaCoverage(int Found, int Automated, int WithCases, int NoKnownTest, int Cases, int Ready, int Executed, int Passed, int Failed, int Blocked);
+
+/// <summary>2026-12-06: the readiness states of «Planlegg og klargjør». Green (<see cref="Ready"/>) only when the check's rule is met; «nothing known to be
+/// missing» is <see cref="NotChecked"/>, never ready.</summary>
+public enum AreaReadiness { Ready, MissingSetup, Blocked, NotChecked, NotRelevant }
+
+/// <summary>One prerequisite of an area: what was checked, its state, what is known, and the existing page that resolves it.</summary>
+public sealed record AreaReadinessCheck(string Key, string Label, AreaReadiness State, string Detail, string? ActionLabel = null, string? ActionHref = null);
+
+/// <summary>2026-12-06: the active Target Environment's relation to the project as a Norwegian prerequisite with the action that resolves it (the
+/// existing Target Environments › Project binding; nothing is bound automatically).</summary>
+public sealed record EnvironmentPrerequisite(string State, string Text, string ActionLabel, string Href, bool Blocking);
 
 /// <summary>
 /// The Technical Testing workspace (home and its three stages) derived only from what the specialist modules already store: Technology
@@ -281,10 +303,229 @@ public static class TechnicalTestingPresentation
     /// <param name="TargetName">The active Target Environment's name; null = none configured.</param>
     /// <param name="EnvironmentNotice">How the active Target Environment relates to the project (shared <see cref="ProjectEnvironmentResolution"/>): set when it
     /// is unbound (results shown, unconfirmed) or bound to another project (its results are withheld).</param>
+    /// <param name="Environment">2026-12-06: the project ↔ environment resolution behind <paramref name="EnvironmentNotice"/> (for the Norwegian prerequisite).</param>
+    /// <param name="TargetGaps">The target gaps every runtime area shares (no environment, no URL, another project's environment); shown once as the
+    /// «Testmål» check, not again as the area's own setup.</param>
     public sealed record Facts(string? ProjectKey, string? ProjectName, string? TargetName, string? TargetUrl, string? SnapshotBasis, IReadOnlyList<AreaFacts> Areas,
-        string? Error = null, string? EnvironmentNotice = null, bool EnvironmentNoticeIsWarning = false)
+        string? Error = null, string? EnvironmentNotice = null, bool EnvironmentNoticeIsWarning = false,
+        ProjectEnvironmentResolution.Result? Environment = null, IReadOnlyList<string>? TargetGaps = null)
     {
         public AreaFacts For(TechnicalArea a) => Areas.FirstOrDefault(x => x.Area == a) ?? new(a, null, [], [], []);
+    }
+
+    // ---- workflow correction (2026-12-06) -----------------------------------------------------------------------------------------------
+
+    public const string BindEnvironmentRoute = TargetEnvironmentsRoute + "&tab=project";
+
+    /// <summary>The environment prerequisite in Norwegian (replaces the raw English diagnostic on the Technical Testing pages): unbound → results
+    /// cannot be confirmed as the project's; bound to another project → its results are withheld (blocking); no environment → runtime checks need one.</summary>
+    public static EnvironmentPrerequisite? EnvironmentPrerequisiteOf(Facts f)
+    {
+        if (f.ProjectKey is null || f.Environment is not { } e) return null;
+        var project = f.ProjectName ?? "prosjektet";
+        return e.State switch
+        {
+            ProjectEnvironmentResolution.State.Unbound => new("unbound",
+                $"Testmiljøet {e.EnvironmentName} er ikke knyttet til {project}. Resultater kan derfor ikke bekreftes som tilhørende dette prosjektet.",
+                "Knytt testmiljø til prosjekt", BindEnvironmentRoute, Blocking: false),
+            ProjectEnvironmentResolution.State.OtherProject => new("other-project",
+                $"Testmiljøet {e.EnvironmentName} er knyttet til {e.BoundProjectName}, ikke til {project}. Resultatene derfra vises ikke her."
+                + (e.BoundEnvironments.Count > 0 ? $" Testmiljøer knyttet til {project}: {string.Join(", ", e.BoundEnvironments)}." : $" Ingen testmiljø er knyttet til {project} ennå."),
+                "Velg eller knytt testmiljø", BindEnvironmentRoute, Blocking: true),
+            ProjectEnvironmentResolution.State.NoEnvironment => new("none",
+                "Ingen testmiljø er aktivt. Kontroller som kjører mot applikasjonen (frontend, API, ytelse) trenger et testmiljø.",
+                "Velg testmiljø", TargetEnvironmentsRoute, Blocking: false),
+            _ => null,
+        };
+    }
+
+    /// <summary>
+    /// The technical area of one piece of discovered work, by the same classification as <see cref="DiscoveredWork"/>: page checks → Frontend &amp; UI;
+    /// REST/GraphQL operations and authorization checks → APIs &amp; contracts; integrations and E2E flows → Integrations. Null for other technical
+    /// work (it is counted on the overview only). Performance has no discovered work.
+    /// </summary>
+    public static TechnicalArea? AreaOf(TechnicalTestingDashboard.Work w)
+    {
+        var c = w.Candidate;
+        if (c.CapabilityId == "ui-source" && c.Type == BirkNext.TestPlanning.ScenarioCandidateType.UiSmoke) return TechnicalArea.Frontend;
+        if (w.Classification.Category is BirkNext.TestPlanning.TestWorkCategory.TechnicalApi or BirkNext.TestPlanning.TestWorkCategory.TechnicalGraphQl
+            || c.Type == BirkNext.TestPlanning.ScenarioCandidateType.SecurityAuthorization) return TechnicalArea.Api;
+        if (w.Classification.Category == BirkNext.TestPlanning.TestWorkCategory.TechnicalIntegration
+            || w.Classification.E2E.Status is BirkNext.TestPlanning.E2EStatus.Confirmed or BirkNext.TestPlanning.E2EStatus.Candidate) return TechnicalArea.Integration;
+        return null;
+    }
+
+    /// <summary>The area coverage of a dashboard (built with the scope's cases): per area, its work and the technical cases of that work.</summary>
+    public static IReadOnlyDictionary<TechnicalArea, AreaCoverage> CoverageByArea(TechnicalTestingDashboard.Dashboard d)
+    {
+        var technical = d.All.Where(w => w.Classification.TechnicalDefault && d.InScopeIds.Contains(w.Candidate.CandidateId)).ToList();
+        var result = new Dictionary<TechnicalArea, AreaCoverage>();
+        foreach (var area in Areas)
+        {
+            var work = technical.Where(w => AreaOf(w) == area).ToList();
+            var ids = work.Select(w => w.Candidate.SourceIdentity).Where(i => i is { Length: > 0 }).ToHashSet(StringComparer.Ordinal);
+            var cases = d.TechnicalCases.Where(c => c.ScenarioIdentity is { } id && ids.Contains(id) || (c.AlsoCovers ?? []).Any(r => ids.Contains(r.Identity))).ToList();
+            var covered = cases.SelectMany(c => (c.AlsoCovers ?? []).Select(r => r.Identity).Prepend(c.ScenarioIdentity)).OfType<string>().ToHashSet(StringComparer.Ordinal);
+            var automated = work.Count(TechnicalTestingDashboard.HasAutomatedTest);
+            var withCases = work.Count(w => covered.Contains(w.Candidate.SourceIdentity));
+            var unknown = work.Count(w => !TechnicalTestingDashboard.HasAutomatedTest(w) && !covered.Contains(w.Candidate.SourceIdentity));
+            result[area] = new(work.Count, automated, withCases, unknown, cases.Count, cases.Count(c => c.Ready),
+                cases.Count(c => c.Execution is BirkNext.TestPlanning.ScenarioExecutionStatus.Passed or BirkNext.TestPlanning.ScenarioExecutionStatus.Failed or BirkNext.TestPlanning.ScenarioExecutionStatus.Blocked),
+                cases.Count(c => c.Execution == BirkNext.TestPlanning.ScenarioExecutionStatus.Passed), cases.Count(c => c.Execution == BirkNext.TestPlanning.ScenarioExecutionStatus.Failed),
+                cases.Count(c => c.Execution == BirkNext.TestPlanning.ScenarioExecutionStatus.Blocked));
+        }
+        return result;
+    }
+
+    public static string ReadinessLabel(AreaReadiness r) => r switch
+    {
+        AreaReadiness.Ready => "Klar", AreaReadiness.MissingSetup => "Mangler oppsett", AreaReadiness.Blocked => "Blokkert",
+        AreaReadiness.NotChecked => "Ikke kontrollert", _ => "Ikke relevant",
+    };
+
+    public static string Tone(AreaReadiness r) => r switch { AreaReadiness.Ready => "ok", AreaReadiness.MissingSetup => "warn", AreaReadiness.Blocked => "bad", _ => "neutral" };
+
+    /// <summary>The module that runs an area's checks and verifies its own access before a run.</summary>
+    public static (string Name, string Href) AreaTool(TechnicalArea a) => a switch
+    {
+        TechnicalArea.Frontend => ("Frontend Quality Review", "frontend-quality-review"),
+        TechnicalArea.Api => ("API Quality Review", ApiQualityReviewRoute),
+        TechnicalArea.Integration => ("Integrasjonstesting", IntegrationsRoute + "?stage=verify"),
+        _ => ("Performance Test Review", "performance-test-review"),
+    };
+
+    /// <summary>
+    /// The prerequisites of one area (2026-12-06, «Planlegg og klargjør»). Every check names its population and the existing page that resolves it:
+    /// target environment (frontend, API, performance), the environment's project binding, the area's own setup in its module, test data (API and
+    /// integrations) and the selected technical cases. A check is «Klar» only when its rule is met; «BirkNext sees nothing missing» is «Ikke kontrollert».
+    /// </summary>
+    public static IReadOnlyList<AreaReadinessCheck> ReadinessChecks(AreaFacts area, Facts facts, int? testDataAssets)
+    {
+        if (Configuration(area) == AreaConfiguration.NotApplicable)
+            return [new("area", "Området", AreaReadiness.NotRelevant, "Området gjelder ikke prosjektets kildegrunnlag.")];
+        var checks = new List<AreaReadinessCheck>();
+        var env = facts.Environment;
+        var runtimeArea = area.Area is TechnicalArea.Frontend or TechnicalArea.Api or TechnicalArea.Performance;
+        // 1. Target application.
+        if (env?.State == ProjectEnvironmentResolution.State.OtherProject)
+            checks.Add(new("target", "Testmål", AreaReadiness.Blocked, $"Testmiljøet {env.EnvironmentName} tilhører {env.BoundProjectName}. Resultater og kjøringer derfra gjelder ikke dette prosjektet.",
+                "Velg eller knytt testmiljø", BindEnvironmentRoute));
+        else if (facts.TargetName is null)
+            checks.Add(new("target", "Testmål", runtimeArea ? AreaReadiness.MissingSetup : AreaReadiness.NotChecked, "Ingen testmiljø er aktivt.", "Velg testmiljø", TargetEnvironmentsRoute));
+        else if (string.IsNullOrWhiteSpace(facts.TargetUrl))
+            checks.Add(new("target", "Testmål", runtimeArea ? AreaReadiness.MissingSetup : AreaReadiness.NotChecked, $"Testmiljøet {facts.TargetName} har ingen mål-URL.", "Legg inn mål-URL", TargetEnvironmentsRoute + "&tab=target"));
+        else
+            checks.Add(new("target", "Testmål", AreaReadiness.Ready, $"{facts.TargetName} · {facts.TargetUrl}"));
+        // 2. The environment's project binding (results must be confirmed as this project's).
+        if (env is { State: ProjectEnvironmentResolution.State.Bound })
+            checks.Add(new("binding", "Testmiljø knyttet til prosjektet", AreaReadiness.Ready, $"{env.EnvironmentName} er knyttet til {facts.ProjectName ?? "prosjektet"}."));
+        else if (env is { State: ProjectEnvironmentResolution.State.Unbound })
+            checks.Add(new("binding", "Testmiljø knyttet til prosjektet", AreaReadiness.MissingSetup, $"{env.EnvironmentName} er ikke knyttet til {facts.ProjectName ?? "prosjektet"}; resultater kan ikke bekreftes som prosjektets.",
+                "Knytt testmiljø til prosjekt", BindEnvironmentRoute));
+        else if (env is { State: ProjectEnvironmentResolution.State.OtherProject })
+            checks.Add(new("binding", "Testmiljø knyttet til prosjektet", AreaReadiness.Blocked, $"{env.EnvironmentName} er knyttet til et annet prosjekt.", "Velg eller knytt testmiljø", BindEnvironmentRoute));
+        else
+            checks.Add(new("binding", "Testmiljø knyttet til prosjektet", AreaReadiness.NotChecked, "Ingen testmiljø å kontrollere."));
+        // 3. The area's own setup in its module (authentication, integrations, scenarios), without the shared target gaps.
+        var shared = new HashSet<string>(facts.TargetGaps ?? [], StringComparer.Ordinal);
+        var own = area.ConfigurationGaps.Where(g => !shared.Contains(g)).ToList();
+        var (tool, toolHref) = AreaTool(area.Area);
+        var setupHref = Links(area.Area, "configure").FirstOrDefault().Href ?? toolHref;
+        if (area.ReadError is { } readError)
+            checks.Add(new("setup", "Oppsett i modulen", AreaReadiness.NotChecked, $"Kunne ikke leses: {readError}", $"Åpne {tool}", toolHref));
+        else if (own.Count > 0)
+            checks.Add(new("setup", "Oppsett i modulen", AreaReadiness.MissingSetup, string.Join(" ", own), "Sett opp", setupHref));
+        else if (area.Applicability?.Status == ApplicabilityStatus.NeedsConfiguration && facts.TargetName is not null)
+            checks.Add(new("setup", "Oppsett i modulen", AreaReadiness.MissingSetup, area.Applicability.Action ?? area.Applicability.Reason, "Sett opp", setupHref));
+        else
+            checks.Add(new("setup", "Oppsett i modulen", AreaReadiness.NotChecked, $"BirkNext ser ingen mangler. {tool} kontrollerer tilgang og egne forutsetninger når en kontroll startes.", $"Åpne {tool}", toolHref));
+        // 4. Test data (API and integration checks may need their own data; whether the registered data fits is not checked here).
+        if (area.Area is TechnicalArea.Api or TechnicalArea.Integration)
+            checks.Add(testDataAssets switch
+            {
+                null => new("test-data", "Testdata", AreaReadiness.NotChecked, "Testdata kunne ikke leses.", "Åpne Test Data", "test-data"),
+                0 => new("test-data", "Testdata", AreaReadiness.NotChecked, "Ingen testdata registrert. Trengs bare når testene bruker egne data.", "Registrer testdata", "test-data"),
+                var n => new("test-data", "Testdata", AreaReadiness.NotChecked, $"{n} testdataelement{(n == 1 ? "" : "er")} registrert. Om de passer for dette området, kontrolleres ikke her.", "Åpne Test Data", "test-data"),
+            });
+        // 5. Selected technical tests (cases in the test plans) — optional: the area's module also runs its own checks.
+        if (area.Coverage is not { } cov)
+            checks.Add(new("selection", "Valgte tekniske tester", AreaReadiness.NotChecked, "Testplanene kunne ikke leses.", "Åpne Testplaner", PlansRoute));
+        else if (cov.Cases == 0)
+            checks.Add(new("selection", "Valgte tekniske tester", AreaReadiness.NotChecked, $"Ingen tekniske testtilfeller for området i testplanene. {tool} kan likevel kjøre egne kontroller.", "Åpne Testplaner", PlansRoute));
+        else if (cov.Ready == 0)
+            checks.Add(new("selection", "Valgte tekniske tester", AreaReadiness.MissingSetup, $"{cov.Cases} teknisk{(cov.Cases == 1 ? "" : "e")} testtilfelle{(cov.Cases == 1 ? "" : "r")}, ingen klare til kjøring.", "Gjør klar i Testplaner", PlansRoute));
+        else
+            checks.Add(new("selection", "Valgte tekniske tester", AreaReadiness.Ready, $"{cov.Ready} av {cov.Cases} tekniske testtilfeller er klare til kjøring."));
+        return checks;
+    }
+
+    /// <summary>The area's overall readiness: the worst check (Blokkert, then Mangler oppsett, then Ikke kontrollert); «Klar» only when every relevant check is.</summary>
+    public static AreaReadiness Overall(IReadOnlyList<AreaReadinessCheck> checks)
+    {
+        var relevant = checks.Where(c => c.State != AreaReadiness.NotRelevant).ToList();
+        if (relevant.Count == 0) return AreaReadiness.NotRelevant;
+        if (relevant.Any(c => c.State == AreaReadiness.Blocked)) return AreaReadiness.Blocked;
+        if (relevant.Any(c => c.State == AreaReadiness.MissingSetup)) return AreaReadiness.MissingSetup;
+        return relevant.Any(c => c.State == AreaReadiness.NotChecked) ? AreaReadiness.NotChecked : AreaReadiness.Ready;
+    }
+
+    /// <summary>The first thing to resolve for an area: a blocking check, then a missing setup, with its action.</summary>
+    public static AreaReadinessCheck? FirstToResolve(IReadOnlyList<AreaReadinessCheck> checks) =>
+        checks.FirstOrDefault(c => c.State == AreaReadiness.Blocked && c.ActionHref is not null) ?? checks.FirstOrDefault(c => c.State == AreaReadiness.MissingSetup && c.ActionHref is not null);
+
+    /// <summary>One step of the workflow on Teknisk testoversikt: what is known, what blocks it (null when nothing does) and where to click next.</summary>
+    public sealed record StageSummary(string Id, string Title, string Known, string? Blocker, string ActionLabel, string Href);
+
+    /// <summary>
+    /// 2026-12-06 — the overview's workflow (progress and blockers; no copy of the stage pages): understand coverage → prepare → verify and follow up.
+    /// Every figure is the stage page's own: coverage from <see cref="AreaCoverage"/>, readiness from <see cref="ReadinessChecks"/>, results from the
+    /// recorded runs and technical cases.
+    /// </summary>
+    public static IReadOnlyList<StageSummary> Workflow(Facts f, int? testDataAssets)
+    {
+        var inScope = InScope(f);
+        var covs = inScope.Select(a => a.Coverage).OfType<AreaCoverage>().ToList();
+        string known1;
+        if (inScope.Count == 0) known1 = "Ingen tekniske områder gjelder prosjektets kildegrunnlag ennå.";
+        else if (covs.Count == 0) known1 = $"{inScope.Count} områder gjelder prosjektet. Dekningen kunne ikke beregnes.";
+        else
+        {
+            var found = covs.Sum(c => c.Found); var automated = covs.Sum(c => c.Automated); var unknown = covs.Sum(c => c.NoKnownTest);
+            known1 = $"{found} kildeelementer i {inScope.Count} områder · {automated} med automatisert test i kilden · {unknown} uten kjent test (dekning ikke verifisert).";
+        }
+        var assess = new StageSummary("assess", "1. Forstå dekningen", known1, null, "Finn og analyser", AssessRoute);
+
+        var checks = inScope.Select(a => (Area: a, Checks: ReadinessChecks(a, f, testDataAssets))).ToList();
+        var states = checks.Select(c => Overall(c.Checks)).ToList();
+        string Count(AreaReadiness r, string label) => states.Count(s => s == r) is var n and > 0 ? $"{n} {label}" : "";
+        var known2 = inScope.Count == 0 ? "Ingenting å klargjøre før et område gjelder prosjektet."
+            : string.Join(" · ", new[] { Count(AreaReadiness.Ready, "klare"), Count(AreaReadiness.MissingSetup, "mangler oppsett"), Count(AreaReadiness.Blocked, "blokkert"), Count(AreaReadiness.NotChecked, "ikke kontrollert") }.Where(x => x.Length > 0)) + ".";
+        var firstBlock = checks.Select(c => (c.Area, Check: FirstToResolve(c.Checks))).FirstOrDefault(c => c.Check is not null);
+        var prepare = new StageSummary("configure", "2. Velg og klargjør", known2,
+            firstBlock.Check is { } b ? $"{Title(firstBlock.Area.Area)} – {b.Label.ToLowerInvariant()}: {b.Detail}" : null,
+            firstBlock.Check is { } bb ? bb.ActionLabel! : "Planlegg og klargjør", firstBlock.Check is { } bh ? bh.ActionHref! : ConfigureRoute);
+
+        var withRuns = inScope.Count(a => a.Runs.Count > 0);
+        var executed = covs.Sum(c => c.Executed); var problems = covs.Sum(c => c.Failed + c.Blocked)
+            + inScope.Count(a => Runtime(a) is AreaRuntime.Failed or AreaRuntime.Blocked);
+        var known3 = withRuns == 0 && executed == 0
+            ? "Ingen registrerte kjøringer i BirkNext. Automatiserte tester i kilden kjøres utenfor BirkNext (CI); de resultatene importeres ikke."
+            : $"{withRuns} områder med registrerte kontroller · {executed} tekniske testtilfeller med resultat.";
+        var verify = new StageSummary("verify", "3. Kjør og følg opp", known3,
+            problems > 0 ? $"{problems} feilet eller blokkert – må undersøkes." : null, "Verifiser og undersøk", VerifyRoute);
+        return [assess, prepare, verify];
+    }
+
+    /// <summary>
+    /// «Finn og analyser»: the next relevant action for one area — known gaps first (work with no known test → choose tests in the plans), then the
+    /// module that tests the area.
+    /// </summary>
+    public static (string Label, string Href) DiscoverNext(AreaFacts area)
+    {
+        var (tool, href) = AreaTool(area.Area);
+        if (area.Coverage is { NoKnownTest: > 0 } cov)
+            return ($"Velg hva som skal testes ({cov.NoKnownTest} uten kjent test)", $"{ConfigureRoute}?area={Slug(area.Area)}");
+        return ($"Åpne {tool}", href);
     }
 
     public sealed record NextAction(string Label, string Href, string Why);

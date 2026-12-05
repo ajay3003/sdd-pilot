@@ -18,6 +18,14 @@ gives a checklist.
 Manual test cases are prepared in **Manual Testing → Plan & prepare** and exported to Azure DevOps Test Plans
 ([manual-testing-m2lb.md](manual-testing-m2lb.md)); the technical pages do not prepare manual test cases.
 
+**The Technical Testing workspace** (`/technical-testing`) ties these pages into one journey: **Teknisk testoversikt** keeps five
+figures apart (found in the source, automated test in the source, planned technical cases, results recorded in BirkNext, without a known
+test) and shows the workflow; **Finn og analyser** shows per area what exists, what has an automated test in the source, what is verified
+and what is not; **Planlegg og klargjør** gives a checklist per area (*Klar · Mangler oppsett · Blokkert · Ikke kontrollert · Ikke relevant*)
+with the page that resolves each missing item; **Verifiser og undersøk** separates BirkNext runs, technical case results and the source's own
+tests. CI results are not imported — «0 kjøringer» means none recorded in BirkNext. An unbound Target Environment shows
+«Knytt testmiljø til prosjekt»; BirkNext never binds it by itself.
+
 ---
 
 ## 1. Performance Test Review

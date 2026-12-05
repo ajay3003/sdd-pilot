@@ -15,7 +15,9 @@ public static class TechnicalTestingDashboard
     public const string E2E = "e2e", E2EFlowsKey = "e2e-flows", E2EConfirmed = "e2e-confirmed", E2ECandidate = "e2e-candidate", Api = "api", GraphQl = "graphql", Integration = "integration",
         Clarify = "clarify", Automated = "automated", Deviation = "deviation",
         // 2026-12-01: the area cards of Finn og analyser open these too (page checks → Frontend & UI; authorization checks → APIs & contracts).
-        Pages = "pages", AuthorizationChecks = "auth";
+        Pages = "pages", AuthorizationChecks = "auth",
+        // 2026-12-06: technical work with neither a test in the source that names it nor a technical case — coverage unknown (not «uncovered»).
+        NoKnownTest = "no-known-test";
     public const string Prepared = "prepared", Ready = "ready", Approved = "approved", SourceAffected = "source";
     public const string Executed = "executed", Passed = "passed", Failed = "failed", Blocked = "blocked";
     public const string ManualE2EFlows = "m-e2e-flows", ManualE2EConfirmed = "m-e2e-confirmed", ManualE2ECandidate = "m-e2e-candidate", ManualE2ECases = "m-e2e-cases", ManualE2EReady = "m-e2e-ready",
@@ -39,6 +41,8 @@ public static class TechnicalTestingDashboard
     public sealed record Dashboard(IReadOnlyList<Figure> Discovered, IReadOnlyList<Figure> Prepared, IReadOnlyList<Figure> Execution, IReadOnlyList<Work> All,
         IReadOnlyList<OverviewCase> TechnicalCases)
     {
+        /// <summary>The candidate ids of the work in the dashboard's scope (2026-12-06: per-area coverage uses the same scope as the figures).</summary>
+        public IReadOnlySet<string> InScopeIds { get; init; } = new HashSet<string>(StringComparer.Ordinal);
         public Figure? Find(string key) => Discovered.Concat(Prepared).Concat(Execution).FirstOrDefault(f => f.Key == key);
         /// <summary>DEF-DASH-04: work no source file places in a module (test-pack journeys, guide flows without file evidence): counted for the whole
         /// project only, so a module or document view says how many it does not include instead of silently showing fewer.</summary>
@@ -162,6 +166,9 @@ public static class TechnicalTestingDashboard
         return [.. technicalCases.Where(c => c.TestKind == ScenarioTestKind.Both || c.TestKind is null && c.ScenarioIdentity is { } id && both.Contains(id))];
     }
 
+    /// <summary>A test in the source names this scenario (a shared requirement is supporting evidence, never a link). A test exists — it is not run.</summary>
+    public static bool HasAutomatedTest(Work w) => w.Candidate.ExistingTests.Any(t => t.Origin == TestScenarioLinkOrigin.Scenario);
+
     private static bool Affected(OverviewCase c) => c.SourceState is CaseSourceState.Changed or CaseSourceState.Removed or CaseSourceState.NotCompared or CaseSourceState.SourceUnavailable;
 
     /// <param name="cases">The cases of the scope (the same slice Testoversikt uses: <see cref="O.Of"/>).</param>
@@ -175,6 +182,11 @@ public static class TechnicalTestingDashboard
     {
         var all = Classify(candidates, reviewed, knownSpecificationPaths);
         var inScope = scope is null ? all : [.. all.Where(w => InScope(w, scope))];
+        var caseList = cases.ToList();
+        IReadOnlyList<OverviewCase>? technicalCasesCache = null;
+        IReadOnlyList<OverviewCase> technicalCasesOf() => technicalCasesCache ??= TechnicalCases(caseList, all);
+        IReadOnlySet<string>? caseIdsCache = null;
+        IReadOnlySet<string> caseIds() => caseIdsCache ??= CaseIdentities(technicalCasesOf());
         var technical = inScope.Where(w => w.Classification.TechnicalDefault).ToList();
         Figure C(string key, string label, string detail, Func<Work, bool> match)
         {
@@ -194,12 +206,14 @@ public static class TechnicalTestingDashboard
             C(Pages, "Sidesjekker", "sider med egen rute i UI-kilden: åpner siden", w => w.Candidate.CapabilityId == "ui-source" && w.Candidate.Type == ScenarioCandidateType.UiSmoke),
             C(AuthorizationChecks, "Tilgangskontroller", "operasjoner der kontrakten krever tilgang", w => w.Candidate.Type == ScenarioCandidateType.SecurityAuthorization),
             // Only a test that names THIS scenario (a shared requirement is supporting evidence, never a link to the scenario).
-            C(Automated, "Automatisert test finnes", "i kilden – ikke kjørt", w => w.Candidate.ExistingTests.Any(t => t.Origin == TestScenarioLinkOrigin.Scenario)),
+            C(Automated, "Automatisert test finnes", "i kilden – ikke kjørt", HasAutomatedTest),
+            C(NoKnownTest, "Uten kjent test", "verken automatisert test i kilden eller teknisk testtilfelle – dekning ikke verifisert",
+                w => !HasAutomatedTest(w) && !caseIds().Contains(w.Candidate.SourceIdentity)),
             C(Clarify, "Må klassifiseres", "kilden avgjør ikke hvem som tester", w => w.Classification.Category == TestWorkCategory.NeedsClassification
                 || w.Classification.E2E.Status == E2EStatus.NeedsClarification),
             C(Deviation, "Valg avviker fra forslag", "personens valg gjelder", w => w.Classification.E2E.Deviates),
         };
-        var technicalCases = TechnicalCases(cases, all);
+        var technicalCases = technicalCasesOf();
         Figure K(string key, string label, string detail, Func<OverviewCase, bool> match)
         {
             var list = technicalCases.Where(match).ToList();
@@ -219,8 +233,12 @@ public static class TechnicalTestingDashboard
             K(Failed, "Feilet", "siste resultat", c => c.Execution == ScenarioExecutionStatus.Failed),
             K(Blocked, "Blokkert", "siste resultat", c => c.Execution == ScenarioExecutionStatus.Blocked),
         };
-        return new(discovered, prepared, execution, all, technicalCases);
+        return new(discovered, prepared, execution, all, technicalCases) { InScopeIds = inScope.Select(w => w.Candidate.CandidateId).ToHashSet(StringComparer.Ordinal) };
     }
+
+    /// <summary>The scenario identities these cases cover (their own scenario and the ones they also cover).</summary>
+    public static IReadOnlySet<string> CaseIdentities(IEnumerable<OverviewCase> cases) =>
+        cases.SelectMany(c => (c.AlsoCovers ?? []).Select(r => r.Identity).Prepend(c.ScenarioIdentity)).OfType<string>().ToHashSet(StringComparer.Ordinal);
 
     /// <summary>
     /// The manual E2E area of Testoversikt: end-to-end flows a person executes (manual or both), by certainty — confirmed flows never include
@@ -278,8 +296,18 @@ public static class TechnicalTestingDashboard
                 discovered ? "Ingen tekniske scenarioforslag i dette utvalget. Se hvilke kilder som er lest, og hva som mangler." : "Scenarioforslagene er ikke beregnet ennå.");
         if (V(Failed) + V(Blocked) is var problems and > 0)
             return new("investigate", "Undersøk feilede og blokkerte tester", TechnicalTestingPresentation.VerifyRoute, $"{problems} teknisk{(problems == 1 ? "" : "e")} test{(problems == 1 ? "" : "er")} feilet eller ble blokkert.");
+        // 2026-12-06 (workflow correction): not «analyse 1 842 suggestions» — the area with the most work without a known test, and why.
         if (V(Prepared) == 0)
-            return new("assess", "Finn og analyser", TechnicalTestingPresentation.AssessRoute, $"{suggestions} tekniske scenarioforslag, ingen forberedt ennå. Velg hva som skal testes.");
+        {
+            var coverage = TechnicalTestingPresentation.CoverageByArea(d);
+            if (coverage.Where(c => c.Value.NoKnownTest > 0).OrderByDescending(c => c.Value.NoKnownTest).Select(c => (TechnicalArea?)c.Key).FirstOrDefault() is { } area)
+            {
+                var title = TechnicalTestingPresentation.Title(area);
+                return new("assess", $"Se dekningen for {title}", $"{TechnicalTestingPresentation.AssessRoute}?area={TechnicalTestingPresentation.Slug(area)}",
+                    $"{coverage[area].NoKnownTest} av {coverage[area].Found} kildeelementer i {title} har verken automatisert test i kilden eller testtilfelle. Start med ett område og velg hva som skal testes — ikke alt som er funnet, må få en test.");
+            }
+            return new("assess", "Se dekningen", TechnicalTestingPresentation.AssessRoute, "Det som er funnet, har en kjent test i kilden eller et testtilfelle. Se dekningen og hva som er verifisert.");
+        }
         if (V(Ready) == 0)
             return new("configure", "Planlegg og klargjør", TechnicalTestingPresentation.ConfigureRoute, $"{V(Prepared)} forberedte testtilfeller, ingen klare til kjøring ennå.");
         if (V(Executed) == 0)

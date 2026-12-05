@@ -26,7 +26,9 @@ public sealed class TechnicalTestingUiReviewTests
         D.Next(Dash(), discovered: true, suggestions: 0).Key.Should().Be("coverage");
         var assess = D.Next(Dash(), discovered: true, suggestions: 502);
         (assess.Key, assess.Href).Should().Be(("assess", T.AssessRoute));
-        assess.Why.Should().Contain("502 tekniske scenarioforslag");
+        // 2026-12-06 (workflow correction): never «analyse 502 suggestions» — the area with work without a known test, or the coverage.
+        assess.Label.Should().StartWith("Se dekningen");
+        assess.Why.Should().NotContain("502 tekniske scenarioforslag");
         D.Next(Dash(prepared: 4), true, 502).Key.Should().Be("configure");
         D.Next(Dash(prepared: 4, ready: 3), true, 502).Key.Should().Be("verify");
         D.Next(Dash(prepared: 4, ready: 3, executed: 3), true, 502).Key.Should().Be("plans");

@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using D = BirkNext.Web.Services.TechnicalTestingDashboard;
 using O = BirkNext.Web.Services.ManualTestingOverviewPresentation;
+using T = BirkNext.Web.Services.TechnicalTestingPresentation;
 
 namespace BirkNext.Web.Tests.Services;
 
@@ -342,7 +343,7 @@ public sealed class TechnicalTestingSeparationTests : BunitContext
     {
         Api();
         var cut = Render<TechnicalDashboard>(p => p.Add(x => x.ProjectKey, "m2lb"));
-        cut.WaitForAssertion(() => cut.FindAll("[data-testid=ttd-kpi]").Should().HaveCount(19)); // V4: + logical E2E flows; 2026-12-01: + Sidesjekker, Tilgangskontroller
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=ttd-kpi]").Should().HaveCount(20)); // V4: + logical E2E flows; 2026-12-01: + Sidesjekker, Tilgangskontroller; 2026-12-06: + Uten kjent test
         cut.FindAll("[data-testid=ttd-group]").Select(g => g.GetAttribute("data-group")).Should().Equal("found", "prepared", "execution");
         var kpis = cut.FindAll("[data-testid=ttd-kpi]").ToDictionary(k => k.GetAttribute("data-key")!, k => k);
         kpis[D.E2EConfirmed].GetAttribute("data-value").Should().Be("2");
@@ -374,7 +375,7 @@ public sealed class TechnicalTestingSeparationTests : BunitContext
     {
         Api(population: new("technical-population-v1", 2261, 569, 1692, 0));
         var cut = Render<TechnicalDashboard>(p => p.Add(x => x.ProjectKey, "m2lb"));
-        cut.WaitForAssertion(() => cut.FindAll("[data-testid=ttd-kpi]").Should().HaveCount(19)); // V4: + logical E2E flows; 2026-12-01: + Sidesjekker, Tilgangskontroller
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=ttd-kpi]").Should().HaveCount(20)); // V4: + logical E2E flows; 2026-12-01: + Sidesjekker, Tilgangskontroller; 2026-12-06: + Uten kjent test
         cut.FindAll("[data-testid=ttd-partial]").Should().BeEmpty();
         var pop = cut.Find("[data-testid=ttd-population]");
         (pop.GetAttribute("data-stored"), pop.GetAttribute("data-included"), pop.GetAttribute("data-excluded")).Should().Be(("2261", "569", "1692"));
@@ -425,5 +426,42 @@ public sealed class TechnicalTestingSeparationTests : BunitContext
         group.Routes.Should().Contain(TechnicalTestingPresentation.VerifyRoute, "Verify & investigate stays reachable as a sub-workflow");
         var manual = WorkspaceViews.Of(WorkspaceView.ManualTesting).Groups!.Single(g => g.Id == "manual-workspace");
         manual.Links!.Select(l => l.Label).Should().Equal("Testoversikt", "Finn og forstå", "Planlegg og klargjør", "Testplaner");
+    }
+
+    // ── 2026-12-06 workflow correction: separate populations, coverage per area ─────────────────────────────────────────────────────────────
+
+    [Fact]
+    public void WC_no_known_test_is_work_with_neither_a_test_in_the_source_nor_a_technical_case_and_coverage_is_per_area()
+    {
+        var board = D.Build(Inventory, Cases, null, null, Known);
+        var noKnown = board.Find(D.NoKnownTest)!;
+        noKnown.Candidates.Should().NotContain(w => D.HasAutomatedTest(w), "a test in the source that names the work is known (not verified)");
+        var covered = D.CaseIdentities(board.TechnicalCases);
+        noKnown.Candidates.Should().NotContain(w => covered.Contains(w.Candidate.SourceIdentity), "a technical case covers it");
+
+        var cov = T.CoverageByArea(board);
+        cov[TechnicalArea.Api].Found.Should().Be(2, "the REST operation (two contract copies, one identity) and the GraphQL operation");
+        cov[TechnicalArea.Api].Automated.Should().Be(1, "the GraphQL operation is named by a test in the source");
+        foreach (var c in cov.Values)
+        {
+            (c.Automated + c.NoKnownTest).Should().BeLessThanOrEqualTo(c.Found);
+            (c.Passed + c.Failed + c.Blocked).Should().Be(c.Executed);
+        }
+        cov[TechnicalArea.Performance].Found.Should().Be(0, "performance has no discovered work");
+    }
+
+    [Fact]
+    public void WC_the_overview_shows_five_separate_populations_and_says_CI_results_are_not_imported()
+    {
+        Api(population: new("technical-population-v1", 2261, 569, 1692, 0));
+        var cut = Render<TechnicalDashboard>(p => p.Add(x => x.ProjectKey, "m2lb"));
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=ttd-primary]").Should().HaveCount(5));
+        cut.FindAll("[data-testid=ttd-primary]").Select(k => k.GetAttribute("data-group")).Should().Equal("inventory", "automation", "planned", "recorded", "unverified");
+        cut.Find("[data-testid=ttd-inventory-detail]").TextContent.Should().Contain("ikke tester som må lages");
+        var kpis = cut.FindAll("[data-testid=ttd-kpi]").ToDictionary(k => k.GetAttribute("data-key")!, k => k.GetAttribute("data-value"));
+        cut.Find("[data-testid=ttd-primary][data-key=no-known-test]").GetAttribute("data-value").Should().Be(kpis[D.NoKnownTest], "the same figure as under the details");
+        cut.Find("[data-testid=ttd-primary][data-key=automated]").GetAttribute("data-value").Should().Be(kpis[D.Automated]);
+        cut.Find("[data-testid=ttd-next]").GetAttribute("data-next").Should().NotBe("coverage");
+        cut.Find("[data-testid=ttd-next-why]").TextContent.Should().NotContain("tekniske scenarioforslag, ingen forberedt", "never «analyse every suggestion»");
     }
 }
