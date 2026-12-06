@@ -980,7 +980,9 @@ builder.Services.AddSingleton<BirkNext.Api.Services.TestData.ITestDataProvider>(
 // of the same catalog — approval, deprecation, matching and Delete/Reset go through the existing Test Data paths.
 builder.Services.AddSingleton<BirkNext.Api.Services.TestData.AuthoredTestDataStore>();
 builder.Services.AddSingleton<BirkNext.Api.Services.TestData.ITestDataProvider>(sp => new BirkNext.Api.Services.TestData.AuthoredTestDataProvider(sp.GetRequiredService<BirkNext.Api.Services.TestData.AuthoredTestDataStore>()));
-builder.Services.AddSingleton<BirkNext.Api.Services.TestData.ITestDataAssetEditor>(sp => new BirkNext.Api.Services.TestData.AuthoredTestDataEditor(sp.GetRequiredService<BirkNext.Api.Services.TestData.AuthoredTestDataStore>()));
+builder.Services.AddSingleton<BirkNext.Api.Services.TestData.AuthoredTestDataSeeds>();
+builder.Services.AddSingleton<BirkNext.Api.Services.TestData.ITestDataAssetEditor>(sp => new BirkNext.Api.Services.TestData.AuthoredTestDataEditor(sp.GetRequiredService<BirkNext.Api.Services.TestData.AuthoredTestDataStore>(),
+    sp.GetRequiredService<BirkNext.Api.Services.TestData.AuthoredTestDataSeeds>()));
 builder.Services.AddScoped(sp => new BirkNext.Api.Services.TestData.TestDataResourceService(sp.GetRequiredService<BirkNext.Api.Services.TestData.AuthoredTestDataStore>(),
     sp.GetRequiredService<BirkNext.Api.Services.TestData.TestDataCatalog>(), sp.GetService<BirkNext.Api.Services.SourceAnalysis.IReviewSourceEvidenceProvider>()));
 // Canonical fixtures Test Packs declare (protected by stable asset id once they resolve to exactly one registered fixture).
@@ -1158,6 +1160,9 @@ builder.Services
     .ConfigureSchema(b => b.ModifyOptions(o => o.UseXmlDocumentation = true));
 
 var app = builder.Build();
+// 2026-12-06: built-in Test Data seeds (Kode 6/7 children and case handlers …) that were never added are added now; edits and deletions are kept.
+try { app.Services.GetRequiredService<BirkNext.Api.Services.TestData.AuthoredTestDataSeeds>().EnsureSeeded(); }
+catch (Exception ex) { app.Logger.LogWarning(ex, "Built-in Test Data seeds were not added."); }
 
 // Local Tester Mode applies only while every listener is loopback: once Kestrel has bound its addresses, any other address (0.0.0.0, a host
 // name, a LAN IP) switches every local grant off for this run. Logged once, so a misconfigured listener is visible in the backend log.

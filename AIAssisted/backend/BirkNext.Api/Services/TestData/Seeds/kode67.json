@@ -1,0 +1,441 @@
+{
+  "key": "kode67",
+  "label": "Kode 6/7 (M01 – Gradert tilgang)",
+  "resources": [
+    {
+      "alias": "kode67-barn",
+      "label": "Kode 6/7 – syntetiske barn",
+      "description": "Fire syntetiske barn i serien B999-96xx: Kode 6, Kode 7, skjult adresse og ugradert. Uten fødselsnummer (søk og oppslag bruker BirkId og barnRegistreringId). Forventet synlighet per saksbehandler følger M2LB specs/004-search-barn-tiered-detail FR-005 og PersonService 001 FR-003/FR-004. Barna må finnes med samme id-er i målmiljøet (Person-registeret) før testene gir mening.",
+      "appliesTo": [
+        "m2lb",
+        "kode67",
+        "security-classification-review"
+      ],
+      "content": {
+        "kind": "Dataset",
+        "rows": [
+          {
+            "id": "kode6",
+            "values": [
+              {
+                "name": "birkId",
+                "type": "String",
+                "value": "B999-9606",
+                "required": true
+              },
+              {
+                "name": "navn",
+                "type": "String",
+                "value": "Testbarn Kode 6",
+                "required": true
+              },
+              {
+                "name": "barnRegistreringId",
+                "type": "Uuid",
+                "value": "c6c6c6c6-0b67-4c06-8a06-b999c6c69606",
+                "required": true
+              },
+              {
+                "name": "sikkerhetsnivaa",
+                "type": "Enum",
+                "value": "Kode6",
+                "required": true,
+                "enumValues": [
+                  "Ingen",
+                  "SkjultAdresse",
+                  "Kode7",
+                  "Kode6"
+                ]
+              },
+              {
+                "name": "sikkerhetsnivaaKode",
+                "type": "Int32",
+                "value": "3",
+                "required": true
+              },
+              {
+                "name": "forventetForSaksbehandlerA",
+                "type": "Enum",
+                "value": "Full",
+                "required": true,
+                "enumValues": [
+                  "Full",
+                  "Grunndata",
+                  "Skjult"
+                ]
+              },
+              {
+                "name": "forventetForSaksbehandlerB",
+                "type": "Enum",
+                "value": "Skjult",
+                "required": true,
+                "enumValues": [
+                  "Full",
+                  "Grunndata",
+                  "Skjult"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "kode7",
+            "values": [
+              {
+                "name": "birkId",
+                "type": "String",
+                "value": "B999-9607",
+                "required": true
+              },
+              {
+                "name": "navn",
+                "type": "String",
+                "value": "Testbarn Kode 7",
+                "required": true
+              },
+              {
+                "name": "barnRegistreringId",
+                "type": "Uuid",
+                "value": "c7c7c7c7-0b67-4c07-8a07-b999c7c79607",
+                "required": true
+              },
+              {
+                "name": "sikkerhetsnivaa",
+                "type": "Enum",
+                "value": "Kode7",
+                "required": true,
+                "enumValues": [
+                  "Ingen",
+                  "SkjultAdresse",
+                  "Kode7",
+                  "Kode6"
+                ]
+              },
+              {
+                "name": "sikkerhetsnivaaKode",
+                "type": "Int32",
+                "value": "2",
+                "required": true
+              },
+              {
+                "name": "forventetForSaksbehandlerA",
+                "type": "Enum",
+                "value": "Skjult",
+                "required": true,
+                "enumValues": [
+                  "Full",
+                  "Grunndata",
+                  "Skjult"
+                ]
+              },
+              {
+                "name": "forventetForSaksbehandlerB",
+                "type": "Enum",
+                "value": "Skjult",
+                "required": true,
+                "enumValues": [
+                  "Full",
+                  "Grunndata",
+                  "Skjult"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "skjult-adresse",
+            "values": [
+              {
+                "name": "birkId",
+                "type": "String",
+                "value": "B999-9601",
+                "required": true
+              },
+              {
+                "name": "navn",
+                "type": "String",
+                "value": "Testbarn skjult adresse",
+                "required": true
+              },
+              {
+                "name": "barnRegistreringId",
+                "type": "Uuid",
+                "value": "c1c1c1c1-0b67-4c01-8a01-b999c1c19601",
+                "required": true
+              },
+              {
+                "name": "sikkerhetsnivaa",
+                "type": "Enum",
+                "value": "SkjultAdresse",
+                "required": true,
+                "enumValues": [
+                  "Ingen",
+                  "SkjultAdresse",
+                  "Kode7",
+                  "Kode6"
+                ]
+              },
+              {
+                "name": "sikkerhetsnivaaKode",
+                "type": "Int32",
+                "value": "1",
+                "required": true
+              },
+              {
+                "name": "forventetForSaksbehandlerA",
+                "type": "Enum",
+                "value": "Full",
+                "required": true,
+                "enumValues": [
+                  "Full",
+                  "Grunndata",
+                  "Skjult"
+                ]
+              },
+              {
+                "name": "forventetForSaksbehandlerB",
+                "type": "Enum",
+                "value": "Grunndata",
+                "required": true,
+                "enumValues": [
+                  "Full",
+                  "Grunndata",
+                  "Skjult"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "ugradert",
+            "values": [
+              {
+                "name": "birkId",
+                "type": "String",
+                "value": "B999-9600",
+                "required": true
+              },
+              {
+                "name": "navn",
+                "type": "String",
+                "value": "Testbarn ugradert",
+                "required": true
+              },
+              {
+                "name": "barnRegistreringId",
+                "type": "Uuid",
+                "value": "c0c0c0c0-0b67-4c00-8a00-b999c0c09600",
+                "required": true
+              },
+              {
+                "name": "sikkerhetsnivaa",
+                "type": "Enum",
+                "value": "Ingen",
+                "required": true,
+                "enumValues": [
+                  "Ingen",
+                  "SkjultAdresse",
+                  "Kode7",
+                  "Kode6"
+                ]
+              },
+              {
+                "name": "sikkerhetsnivaaKode",
+                "type": "Int32",
+                "value": "0",
+                "required": true
+              },
+              {
+                "name": "forventetForSaksbehandlerA",
+                "type": "Enum",
+                "value": "Full",
+                "required": true,
+                "enumValues": [
+                  "Full",
+                  "Grunndata",
+                  "Skjult"
+                ]
+              },
+              {
+                "name": "forventetForSaksbehandlerB",
+                "type": "Enum",
+                "value": "Full",
+                "required": true,
+                "enumValues": [
+                  "Full",
+                  "Grunndata",
+                  "Skjult"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "alias": "kode67-saksbehandlere",
+      "label": "Kode 6/7 – saksbehandlere",
+      "description": "Tre testbrukere (Entra object id-er for lokalt M2LB-miljø, der Bearer-token er brukerens id). A har «Se gradert barn» kun for Kode 6-barnet; B har bare vanlig tilgang; C har «Administrer gradert barnetilgang» og tildeler tilgang i testen. Bytt id-ene til miljøets egne testbrukere ved behov.",
+      "appliesTo": [
+        "m2lb",
+        "kode67",
+        "security-classification-review"
+      ],
+      "content": {
+        "kind": "Dataset",
+        "rows": [
+          {
+            "id": "saksbehandler-a",
+            "values": [
+              {
+                "name": "navn",
+                "type": "String",
+                "value": "Saksbehandler A – gradert tilgang",
+                "required": true
+              },
+              {
+                "name": "brukerId",
+                "type": "Uuid",
+                "value": "aaaa9600-0b67-4a0a-8a0a-5a5a5a5a960a",
+                "required": true
+              },
+              {
+                "name": "operasjoner",
+                "type": "String",
+                "value": "PersonService:SearchBarn, PersonService:ViewBarnProfile, PersonService:ViewGradertBarn (kun Kode 6-barnet)",
+                "required": true
+              }
+            ]
+          },
+          {
+            "id": "saksbehandler-b",
+            "values": [
+              {
+                "name": "navn",
+                "type": "String",
+                "value": "Saksbehandler B – uten gradert tilgang",
+                "required": true
+              },
+              {
+                "name": "brukerId",
+                "type": "Uuid",
+                "value": "bbbb9600-0b67-4b0b-8b0b-5b5b5b5b960b",
+                "required": true
+              },
+              {
+                "name": "operasjoner",
+                "type": "String",
+                "value": "PersonService:SearchBarn, PersonService:ViewBarnProfile",
+                "required": true
+              }
+            ]
+          },
+          {
+            "id": "tilgangsforvalter-c",
+            "values": [
+              {
+                "name": "navn",
+                "type": "String",
+                "value": "Tilgangsforvalter C",
+                "required": true
+              },
+              {
+                "name": "brukerId",
+                "type": "Uuid",
+                "value": "cccc9600-0b67-4c0c-8c0c-5c5c5c5c960c",
+                "required": true
+              },
+              {
+                "name": "operasjoner",
+                "type": "String",
+                "value": "PersonService:SearchBarn, PersonService:ManageGradertBarntilgang",
+                "required": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "alias": "kode67-sok-testbarn",
+      "label": "Kode 6/7 – searchBarn på B999-96",
+      "description": "Variabler til searchBarn: delsøk på BirkId som treffer alle fire testbarna. Saksbehandler A skal se Kode 6, skjult adresse og ugradert; B skal ikke se Kode 6 eller Kode 7.",
+      "appliesTo": [
+        "m2lb",
+        "kode67",
+        "security-classification-review"
+      ],
+      "content": {
+        "kind": "GraphQlVariables",
+        "json": "{\"criteria\": {\"birkId\": \"B999-96\"}, \"page\": 1, \"pageSize\": 20}"
+      }
+    },
+    {
+      "alias": "kode67-hent-kode6-barn",
+      "label": "Kode 6/7 – getBarn for Kode 6-barnet",
+      "description": "Variabler til getBarn. A får profilen; B skal få nektet tilgang (ingen data).",
+      "appliesTo": [
+        "m2lb",
+        "kode67",
+        "security-classification-review"
+      ],
+      "content": {
+        "kind": "GraphQlVariables",
+        "json": "{\"barnRegistreringId\": \"c6c6c6c6-0b67-4c06-8a06-b999c6c69606\"}"
+      }
+    },
+    {
+      "alias": "kode67-hent-kode7-barn",
+      "label": "Kode 6/7 – getBarn for Kode 7-barnet",
+      "description": "Variabler til getBarn. Verken A eller B har gradert tilgang til Kode 7-barnet: begge skal nektes.",
+      "appliesTo": [
+        "m2lb",
+        "kode67",
+        "security-classification-review"
+      ],
+      "content": {
+        "kind": "GraphQlVariables",
+        "json": "{\"barnRegistreringId\": \"c7c7c7c7-0b67-4c07-8a07-b999c7c79607\"}"
+      }
+    },
+    {
+      "alias": "kode67-tilganger-kode7",
+      "label": "Kode 6/7 – getGradertBarntilgang for Kode 7-barnet",
+      "description": "Variabler til getGradertBarntilgang (tilgangsforvalter C). Etter tildelingen i kjøringen skal Saksbehandler B stå i listen med utløpstid.",
+      "appliesTo": [
+        "m2lb",
+        "kode67",
+        "security-classification-review"
+      ],
+      "content": {
+        "kind": "GraphQlVariables",
+        "json": "{\"barnRegistreringId\": \"c7c7c7c7-0b67-4c07-8a07-b999c7c79607\"}"
+      }
+    },
+    {
+      "alias": "kode67-tildel-tilgang-kode7",
+      "label": "Kode 6/7 – assignGradertBarntilgang (tidsbegrenset)",
+      "description": "Variabler til assignGradertBarntilgang: C gir B tilgang til Kode 7-barnet. validTo settes av kjøringen til 15 minutter fram i tid, så tilgangen utløper av seg selv (opprydding uten egen tilbaketrekking). Verdien her er bare en plassholder.",
+      "appliesTo": [
+        "m2lb",
+        "kode67",
+        "security-classification-review"
+      ],
+      "content": {
+        "kind": "GraphQlVariables",
+        "json": "{\"input\": {\"barnRegistreringId\": \"c7c7c7c7-0b67-4c07-8a07-b999c7c79607\", \"targetUserId\": \"bbbb9600-0b67-4b0b-8b0b-5b5b5b5b960b\", \"validTo\": \"2026-01-01T00:15:00Z\", \"reason\": \"BirkNext testkj\\u00f8ring (tidsbegrenset)\"}}"
+      }
+    },
+    {
+      "alias": "kode67-revisjonslogg-kode6",
+      "label": "Kode 6/7 – getAuditLog for Kode 6-barnet",
+      "description": "Variabler til getAuditLog: oppslagene i kjøringen skal være logget (PersonService 001 FR-007/FR-028).",
+      "appliesTo": [
+        "m2lb",
+        "kode67",
+        "security-classification-review"
+      ],
+      "content": {
+        "kind": "GraphQlVariables",
+        "json": "{\"barnRegistreringId\": \"c6c6c6c6-0b67-4c06-8a06-b999c6c69606\", \"page\": 1, \"pageSize\": 20}"
+      }
+    }
+  ]
+}

@@ -129,8 +129,11 @@ public sealed class TestDataResourceService(AuthoredTestDataStore store, TestDat
 }
 
 /// <summary>Delete and Reset Test Data for authored resources (through the lifecycle service like every other local asset).</summary>
-public sealed class AuthoredTestDataEditor(AuthoredTestDataStore store) : ITestDataAssetEditor
+public sealed class AuthoredTestDataEditor(AuthoredTestDataStore store, AuthoredTestDataSeeds? seeds = null) : ITestDataAssetEditor
 {
+    /// <summary>2026-12-06: a deleted built-in seed (Kode 6/7 children, case handlers …) is offered back by Restore built-in defaults.</summary>
+    public bool BuiltInDefaultsRemoved => seeds?.Missing().Count > 0;
+    public IReadOnlyList<string> RestoreBuiltInDefaults() => seeds?.Restore() ?? [];
     public string ProviderId => AuthoredTestDataProvider.ProviderId;
     public IReadOnlyList<string> RoleCapabilities => [];
     public string? Role(TestDataAsset asset) => null;
