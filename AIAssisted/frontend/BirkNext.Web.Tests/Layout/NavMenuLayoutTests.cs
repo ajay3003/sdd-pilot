@@ -354,7 +354,7 @@ public sealed class NavMenuLayoutTests : BunitContext
     {
         Services.GetRequiredService<FeatureVisibilityService>().ApplyLocalFlags(new FeatureVisibilityDto
         {
-            SpecificationExplorer = false, ConstitutionExplorer = false, DataModelExplorer = false, PlanExplorer = false, TaskExplorer = false,
+            SpecificationExplorer = false, ConstitutionExplorer = false, DpiaExplorer = false, DataModelExplorer = false, PlanExplorer = false, TaskExplorer = false,
         });
         var cut = Render<NavMenu>();
 
