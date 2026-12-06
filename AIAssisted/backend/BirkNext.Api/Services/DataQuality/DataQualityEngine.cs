@@ -396,27 +396,46 @@ public sealed class DataQualityEngine(Func<string, bool, CancellationToken, Task
     /// coverage, cases, plans and modules come from the reference calculation.</summary>
     public static List<DataQualityKpiExpectation> Kpis(R.Expected e, ManualTestingOverview api)
     {
-        var rows = api.Specifications.SelectMany(x => x.Scenarios.Select(sc => (Spec: x, Sc: sc))).ToList();
-        bool Covered((OverviewSpecification Spec, OverviewScenario Sc) r) => e.CoveredKeys.Contains(R.Key(r.Spec.Path, r.Sc.Identity));
+        // 2026-12-06 (user: «fix … so that it gives correct count»): the figures Manual Testing's Testoversikt SHOWS — its manual population
+        // (contract «manual.population»), with this code's own rule. Before, every case and every documented test was expected, while the board
+        // removes technical work: both stages agreed with each other and PASS could stand next to a different figure on the board.
+        var technical = api.MethodDecisions.Where(d => d.Kind == ScenarioTestKind.Technical && d.SourceIdentity is { Length: > 0 })
+            .Select(d => R.Key(d.SpecificationPath, d.SourceIdentity!)).ToHashSet(StringComparer.Ordinal);
+        var decided = new Dictionary<string, ScenarioTestKind>(StringComparer.Ordinal);
+        foreach (var d in api.MethodDecisions)
+            if (d.SourceIdentity is { Length: > 0 } id) decided.TryAdd(R.Key(d.SpecificationPath, id), d.Kind);
+        bool TechnicalRow(OverviewSpecification spec, OverviewScenario sc) => technical.Contains(R.Key(spec.Path, sc.Identity)) || sc.Standalone && sc.Level != ScenarioTestLevel.EndToEnd;
+        var hidden = api.Specifications.SelectMany(x => x.Scenarios.Where(sc => TechnicalRow(x, sc)).Select(sc => R.Key(x.Path, sc.Identity))).ToHashSet(StringComparer.Ordinal);
+        string? KindOf(R.Case c) => c.TestKind ?? (c.Identity is { } id && decided.TryGetValue(R.Key(c.SpecificationPath, id), out var k) && k is ScenarioTestKind.Manual or ScenarioTestKind.Technical ? k.ToString() : null);
+        var manualCases = e.Cases.Where(c => KindOf(c) != nameof(ScenarioTestKind.Technical)
+            && !(KindOf(c) is null && c.Identity is { } id && hidden.Contains(R.Key(c.SpecificationPath, id)))).ToList();
+        var covered = R.Covered(manualCases);
+        var rows = api.Specifications.SelectMany(x => x.Scenarios.Where(sc => !TechnicalRow(x, sc)).Select(sc => (Spec: x, Sc: sc))).ToList();
+        bool Covered((OverviewSpecification Spec, OverviewScenario Sc) r) => covered.Contains(R.Key(r.Spec.Path, r.Sc.Identity));
+        var documentedE2E = e.DocumentedTests.Where(d => d.DeclaredEndToEnd && !technical.Contains(R.Key(d.Path, d.Identity))).ToList();
+        var planIds = manualCases.Select(c => c.PlanId).ToHashSet();
+        var technicalCases = e.Cases.Where(c => KindOf(c) is nameof(ScenarioTestKind.Technical) or nameof(ScenarioTestKind.Both)).ToList();
         var list = new List<DataQualityKpiExpectation>
         {
-            new("metric.scenarios", "Scenarioforslag", "Prosjekt", e.Specs.Sum(x => x.Acceptance.Count + x.RequirementOnly.Count) + e.DocumentedTests.Count, R.Contracts["metric.scenarios"], []),
-            new("metric.testCases", "Testtilfeller", "Prosjekt", e.Cases.Count, R.Contracts["metric.testCases"], []),
-            new("metric.approved", "Godkjente", "Prosjekt", e.Cases.Count(c => c.Review == "Accepted"), R.Contracts["metric.approved"], []),
-            new("metric.ready", "Klar til testing", "Prosjekt", e.Cases.Count(c => c.Ready), R.Contracts["metric.ready"], []),
+            new("metric.scenarios", "Scenarioforslag", "Prosjekt", rows.Count, R.Contracts["metric.scenarios"] + " " + R.Contracts["manual.population"], []),
+            new("metric.testCases", "Testtilfeller", "Prosjekt", manualCases.Count, R.Contracts["metric.testCases"] + " " + R.Contracts["manual.population"], []),
+            new("metric.approved", "Godkjente", "Prosjekt", manualCases.Count(c => c.Review == "Accepted"), R.Contracts["metric.approved"], []),
+            new("metric.ready", "Klar til testing", "Prosjekt", manualCases.Count(c => c.Ready), R.Contracts["metric.ready"], []),
             new("metric.covered", "Med testtilfeller", "Prosjekt", rows.Count(Covered), R.Contracts["metric.covered"], [.. rows.Where(Covered).Select(r => r.Sc.Identity).Take(MaxRecordsPerCheck)]),
-            new("e2e.documented", "Dokumentert E2E", "Prosjekt", e.DocumentedTests.Count(d => d.DeclaredEndToEnd), R.Contracts["e2e.documented"],
-                [.. e.DocumentedTests.Where(d => d.DeclaredEndToEnd).Select(d => d.Identity)]),
+            new("e2e.documented", "Dokumentert E2E", "Prosjekt", documentedE2E.Count, R.Contracts["e2e.documented"], [.. documentedE2E.Select(d => d.Identity)]),
             new("e2e.candidates", "E2E-kandidater", "Prosjekt", e.E2ECandidates.Count, R.Contracts["e2eCandidates"], [.. e.E2ECandidates.Select(c => c.Identity).Take(MaxRecordsPerCheck)]),
-            new("plans", "Testplaner", "Prosjekt", e.Plans.Count, R.Contracts["plans"], [.. e.Plans.Select(p => p.Name)]),
+            new("plans", "Testplaner", "Prosjekt", e.Plans.Count(p => planIds.Contains(p.Id)), R.Contracts["plans"], [.. e.Plans.Where(p => planIds.Contains(p.Id)).Select(p => p.Name)]),
+            // 2026-12-06: Technical Testing's board — the cases tagged technical (own type, or the scenario's decision). Cases only the source
+            // classification makes technical depend on the discovery and are checked in Finn og analyser.
+            new("technical.cases", "Tekniske testtilfeller (merket)", "Prosjekt", technicalCases.Count, R.Contracts["technical.cases"], []),
         };
         foreach (var p in rows.Where(r => !Covered(r)).GroupBy(r => r.Sc.Priority ?? "Ikke prioritert").OrderBy(g => g.Key, StringComparer.Ordinal))
             list.Add(new($"gaps.{p.Key}", $"Uten testtilfeller – {p.Key}", "Prosjekt", p.Count(), R.Contracts["gaps.priority"], [.. p.Select(r => r.Sc.Identity).Take(MaxRecordsPerCheck)]));
-        foreach (var m in e.Specs.GroupBy(x => x.Module).OrderBy(g => g.Key, StringComparer.Ordinal))
+        // Per module (the reference's module rule over the manual rows): scenarios = acceptance scenarios and documented tests; requirements apart.
+        foreach (var m in rows.GroupBy(r => R.ModuleOf(e, r.Spec.Path) is var mod && mod != R.Unassigned ? mod : ModuleOfPath(e, r.Spec.Path)).OrderBy(g => g.Key, StringComparer.Ordinal))
         {
-            var documented = e.DocumentedTests.Count(d => e.Specs.All(x => x.Path != d.Path) && ModuleOfPath(e, d.Path) == m.Key);
-            list.Add(new($"module.scenarios.{m.Key}", $"Scenarioer – {m.Key}", m.Key, m.Sum(x => x.Acceptance.Count) + documented, R.Contracts["module.scenarios"], []));
-            list.Add(new($"module.requirements.{m.Key}", $"Krav uten scenario – {m.Key}", m.Key, m.Sum(x => x.RequirementOnly.Count), R.Contracts["module.requirements"], []));
+            list.Add(new($"module.scenarios.{m.Key}", $"Scenarioer – {m.Key}", m.Key, m.Count(r => !r.Sc.RequirementOnly), R.Contracts["module.scenarios"], []));
+            list.Add(new($"module.requirements.{m.Key}", $"Krav uten scenario – {m.Key}", m.Key, m.Count(r => r.Sc.RequirementOnly), R.Contracts["module.requirements"], []));
         }
         return list;
     }

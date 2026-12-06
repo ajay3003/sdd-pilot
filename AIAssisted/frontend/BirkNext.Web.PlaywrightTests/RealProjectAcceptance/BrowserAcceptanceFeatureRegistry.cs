@@ -67,5 +67,7 @@ public static class BrowserAcceptanceFeatureRegistry
         new NavigationPersistenceFeature(),
         new ResponsiveAccessibilityFeature(),
         new WorkspaceConsistencyFeature(),
+        // 2026-12-06: Testoversikt counts, end to end with System Settings → Data Quality.
+        new TestingBoardCountsFeature(),
     ];
 }

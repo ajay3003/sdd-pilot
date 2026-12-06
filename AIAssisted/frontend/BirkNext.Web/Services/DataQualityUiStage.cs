@@ -15,8 +15,11 @@ public static class DataQualityUiStage
 
     public static int? Actual(ManualTestingOverview overview, string id)
     {
-        var slice = O.Of(overview, O.Scope.Project);
-        var figures = O.Compute(slice, overview.Plans);
+        // 2026-12-06: exactly what Testoversikt shows — its manual population first (ForManual), as ManualTesting.razor does.
+        if (id == "technical.cases") return TechnicalTestingDashboard.TechnicalCases(overview.Cases, []).Count;
+        var manual = O.ForManual(overview);
+        var slice = O.Of(manual, O.Scope.Project);
+        var figures = O.Compute(slice, manual.Plans);
         switch (id)
         {
             case "metric.scenarios": return figures.Scenarios;
@@ -25,7 +28,7 @@ public static class DataQualityUiStage
             case "metric.ready": return figures.Ready;
             case "metric.covered": return figures.Covered;
             case "e2e.documented": return O.TileCount(slice, new DashboardKpiTile(DashboardKpiTiles.DefaultId, null, KpiTileDimension.TestLevel, nameof(ScenarioTestLevel.EndToEnd)));
-            case "plans": return overview.Plans.Count;
+            case "plans": return figures.Plans;
         }
         if (id.StartsWith("gaps.", StringComparison.Ordinal))
         {

@@ -194,4 +194,27 @@ public sealed class DataQualityCenterTests : BunitContext
         DataQualityUiStage.Actual(o, "gaps.P1").Should().Be(1);
         DataQualityUiStage.Actual(o, "e2e.candidates").Should().BeNull();
     }
+
+    /// <summary>2026-12-06 (user: «… gives correct count»): the browser stage counts what Testoversikt SHOWS — technical work removed (ForManual):
+    /// a case typed Teknisk, a scenario decided Teknisk and its untyped case. Technical Testing's tagged cases are their own figure.</summary>
+    [Fact]
+    public void DQ09_the_browser_stage_counts_the_manual_population_as_Testoversikt_shows_it()
+    {
+        var plan = Guid.NewGuid();
+        var o = Overview() with
+        {
+            Cases =
+            [
+                new OverviewCase { PlanId = plan, CaseId = "c1", SpecificationPath = "Library/specs/001-loans/spec.md", ScenarioIdentity = "s1", Review = TestCaseReviewState.Accepted },
+                new OverviewCase { PlanId = plan, CaseId = "c2", SpecificationPath = "Library/specs/001-loans/spec.md", ScenarioIdentity = "s1", TestKind = ScenarioTestKind.Technical },
+                new OverviewCase { PlanId = Guid.NewGuid(), CaseId = "c3", SpecificationPath = "Library/specs/001-loans/spec.md", ScenarioIdentity = "s2", InheritedTestKind = ScenarioTestKind.Technical },
+            ],
+            MethodDecisions = [new OverviewMethodDecision("Library/specs/001-loans/spec.md", "s2", "s2", ScenarioTestKind.Technical, "lead", DateTimeOffset.UtcNow)],
+        };
+        o = o with { Plans = [.. o.Cases.Select(c => c.PlanId).Distinct().Select(id => new OverviewPlan(id, "p", 0, 0, 0, 0, [], DateTimeOffset.UtcNow))] };
+        DataQualityUiStage.Actual(o, "metric.scenarios").Should().Be(2, "s2 is decided Teknisk");
+        DataQualityUiStage.Actual(o, "metric.testCases").Should().Be(1, "c2 is typed Teknisk; c3 is under the technical scenario");
+        DataQualityUiStage.Actual(o, "plans").Should().Be(1, "of two plans, only the one with a case on the board");
+        DataQualityUiStage.Actual(o, "technical.cases").Should().Be(2, "c2 typed Teknisk and c3 inheriting its scenario's decision (as the server sets it)");
+    }
 }

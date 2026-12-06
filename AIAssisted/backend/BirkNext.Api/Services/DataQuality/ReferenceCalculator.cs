@@ -16,13 +16,24 @@ public static class ReferenceCalculator
     public sealed record Spec(string Path, string Module, List<SpecScenario> Acceptance, List<string> RequirementOnly, List<string> DuplicateKeys);
     public sealed record DocumentedTest(string Identity, string Path, bool DeclaredEndToEnd, string Title);
     public sealed record Candidate(string Identity, string Capability, string Title);
-    public sealed record Case(Guid PlanId, string PlanName, string CaseId, string? Identity, string? SpecificationPath, string Review, bool Ready, bool Manual);
+    /// <param name="TestKind">The case's own type as stored («Manual», «Technical», «Both»; null = not set).</param>
+    /// <param name="AlsoCovers">2026-12-06: «path|identity» of each source scenario a hand-written case is linked to («Kildegrunnlag») and that counts
+    /// (found, not an unconfirmed guess) — the production board counts these as covered since 2026-12-03.</param>
+    public sealed record Case(Guid PlanId, string PlanName, string CaseId, string? Identity, string? SpecificationPath, string Review, bool Ready, bool Manual,
+        string? TestKind = null, List<string>? AlsoCovers = null);
     public sealed record Plan(Guid Id, string Name, int Suites, List<string> Occurrences, int PlannedOnly, int Passed, int Failed, int Blocked, int NotRun, bool OwnProject);
     public sealed record Expected(DataQualitySnapshot.CatalogRow? Baseline, List<Spec> Specs, List<DocumentedTest> DocumentedTests, List<Candidate> E2ECandidates,
         List<Case> Cases, List<Plan> Plans, List<string> Notes)
     {
         /// <summary>«path|identity» of every active case's scenario (the case's own specification path: a hand-written case under a scenario uses that scenario's case).</summary>
-        public HashSet<string> CoveredKeys { get; } = [.. Cases.Where(c => c.Identity is not null).Select(c => Key(c.SpecificationPath, c.Identity!))];
+        public HashSet<string> CoveredKeys { get; } = Covered(Cases);
+    }
+
+    /// <summary>«path|identity» covered by the given cases: each case's own scenario and the source scenarios it is linked to.</summary>
+    public static HashSet<string> Covered(IEnumerable<Case> cases)
+    {
+        var list = cases.ToList();
+        return [.. list.Where(c => c.Identity is not null).Select(c => Key(c.SpecificationPath, c.Identity!)), .. list.SelectMany(c => c.AlsoCovers ?? [])];
     }
 
     /// <summary>The written KPI contracts (counting entity, identity, scope, denominator, inclusion rules); shown in the UI and the report.</summary>
@@ -37,12 +48,14 @@ public static class ReferenceCalculator
         ["metric.testCases"] = "Testtilfeller: aktive testtilfeller (ikke Ekskludert/Erstattet) i prosjektets aktive testplaner og aktive testplaner fra andre importer av samme applikasjon.",
         ["metric.approved"] = "Godkjente: aktive testtilfeller med vurdering «Accepted».",
         ["metric.ready"] = "Klar til testing: aktive testtilfeller der lagret testbarhet sier klar. Godkjent er ikke det samme som klar.",
-        ["metric.covered"] = "Med testtilfeller: rader (spesifikasjon + kildeidentitet) som minst ett aktivt testtilfelle har samme spesifikasjonssti og kildeidentitet som. Aldri på visnings-ID alene.",
+        ["metric.covered"] = "Med testtilfeller: rader (spesifikasjon + kildeidentitet) som minst ett aktivt testtilfelle har samme spesifikasjonssti og kildeidentitet som, eller som et håndskrevet testtilfelle er koblet til i «Kildegrunnlag» (funnet, ikke usikker). Aldri på visnings-ID alene.",
+        ["manual.population"] = "Manuell testings utvalg (som Testoversikt viser): uten testtilfeller med typen Teknisk, uten scenarioer som er besluttet Teknisk (av en person eller klassifiseringsreglene, lest fra oversikts-API-et) og deres testtilfeller uten egen type, og uten dokumenterte modultester som ikke er ende-til-ende.",
+        ["technical.cases"] = "Tekniske testtilfeller merket: aktive testtilfeller med egen type Teknisk eller Begge, eller uten egen type der scenarioet er besluttet Teknisk. Tilfeller som bare kildeklassifiseringen gjør tekniske, kontrolleres i Finn og analyser.",
         ["module.scenarios"] = "Scenarioer per modul: akseptansescenarioer + dokumenterte tester i modulens dokumenter (beslutning 2026-11-27: krav uten scenario er egen kolonne).",
         ["module.requirements"] = "Krav uten scenario per modul.",
         ["module.rule"] = "Referansens modulregel: første mappe i stien er modul når prosjektet har en <mappe>/specs/-struktur; specs/ på rot = Prosjektnivå; ellers Uten modultilknytning.",
         ["e2e.documented"] = "E2E-flisen: dokumenterte tester med typen BusinessE2E, unike på kildeidentitet, i hele prosjektet.",
-        ["plans"] = "Testplaner: aktive planer (prosjektets egne + aktive planer fra andre importer av samme applikasjon).",
+        ["plans"] = "Testplaner: aktive planer (prosjektets egne + aktive planer fra andre importer av samme applikasjon) med minst ett testtilfelle i utvalget (som Testoversikts tall).",
         ["plan.occurrences"] = "Forekomster per plan: hvert scenario én gang (planlagt post eller testtilfellenes scenario), hvert håndskrevne testtilfelle uten scenario for seg. Ekskluderte/erstattede testtilfeller teller ikke.",
         ["plan.execution"] = "Gjennomføring per plan: nyeste registrerte resultat per forekomst (ManualTestRuns, «occ:»-nøkler); uten resultat = ikke kjørt.",
         ["gaps.priority"] = "Uten testtilfeller per prioritet: rader uten testtilfelle gruppert på historiens prioritet (P1 … P7); rader uten prioritet = Ikke prioritert.",
@@ -112,7 +125,10 @@ public static class ReferenceCalculator
 
     private static (List<DocumentedTest>, List<Candidate>) Discovery(DataQualitySnapshot s)
     {
-        var current = s.Discoveries.Where(d => d.BasisKind is null or "Current" or "DocumentsOnly").OrderByDescending(d => d.DiscoveredAt).FirstOrDefault();
+        var usable = s.Discoveries.Where(d => d.BasisKind is null or "Current" or "DocumentsOnly").OrderByDescending(d => d.DiscoveredAt).ToList();
+        // 2026-12-06: discovery is stored per module choice; the project's figures come from a whole-project discovery («Alle moduler»), never from
+        // whichever module was discovered last. Only when none exists is the newest used (and the report says so).
+        var current = usable.FirstOrDefault(d => WholeProject(d.ContentJson)) ?? usable.FirstOrDefault();
         if (current is null) return ([], []);
         var documented = new List<DocumentedTest>(); var candidates = new List<Candidate>();
         try
@@ -132,6 +148,18 @@ public static class ReferenceCalculator
         }
         catch (JsonException) { }
         return ([.. documented.DistinctBy(d => d.Identity, StringComparer.Ordinal)], [.. candidates.DistinctBy(c => c.Identity, StringComparer.Ordinal)]);
+    }
+
+    /// <summary>The discovery was made for the whole project: no selection scope, or one without a module («|…»).</summary>
+    internal static bool WholeProject(string json)
+    {
+        try
+        {
+            using var d = JsonDocument.Parse(json);
+            var scope = DataQualitySnapshotReader.Str(d.RootElement, "selectionScope");
+            return string.IsNullOrEmpty(scope) || scope.StartsWith('|');
+        }
+        catch (JsonException) { return false; }
     }
 
     private static (List<Case>, List<Plan>) Plans(DataQualitySnapshot s)
@@ -161,8 +189,11 @@ public static class ReferenceCalculator
                     var parent = manual && scenarioKey is not null && byScenario.TryGetValue(scenarioKey, out var p) ? p : c;
                     var generated = parent.TryGetProperty("generated", out var g) ? g : default;
                     var identity = generated.ValueKind == JsonValueKind.Object ? DataQualitySnapshotReader.Str(generated, "sourceIdentity") : null;
+                    var kind = c.TryGetProperty("edits", out var edits) && edits.ValueKind == JsonValueKind.Object ? DataQualitySnapshotReader.Str(edits, "testKind") : null;
+                    var also = Array(c, "sourceLinks").Where(l => DataQualitySnapshotReader.Str(l, "identity") is { Length: > 0 } && DataQualitySnapshotReader.Str(l, "match") != "uncertain")
+                        .Select(l => Key(DataQualitySnapshotReader.Str(l, "specificationPath"), DataQualitySnapshotReader.Str(l, "identity")!)).ToList();
                     cases.Add(new Case(row.Id, name, Source(c, "scenarioId") ?? "", identity, SpecPathOf(generated), DataQualitySnapshotReader.Str(c, "review") ?? "",
-                        c.TryGetProperty("testability", out var t) && DataQualitySnapshotReader.Str(t, "ready") is "true" or "True", manual));
+                        c.TryGetProperty("testability", out var t) && DataQualitySnapshotReader.Str(t, "ready") is "true" or "True", manual, kind, also.Count > 0 ? also : null));
                     var occurrence = manual ? scenarioKey is null ? "case:" + Source(c, "scenarioId") : "scenario:" + scenarioKey : "scenario:" + Source(c, "scenarioId");
                     if (!occurrences.Contains(occurrence)) occurrences.Add(occurrence);
                 }

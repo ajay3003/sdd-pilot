@@ -477,4 +477,60 @@ public sealed class DataQualityTests
             k.Contract.Should().NotBeNullOrWhiteSpace(k.Id);
         ReferenceCalculator.Contracts.Keys.Should().Contain(["metric.scenarios", "metric.covered", "e2e.documented", "e2eCandidates", "plan.occurrences", "module.scenarios"]);
     }
+
+    // ---- 2026-12-06: the figures the boards show (user: «fix … so that it gives correct count») ----
+
+    private static string Typed(string caseJson, string kind) => caseJson.Replace("\"review\":", $"\"edits\":{{\"testKind\":\"{kind}\"}},\"review\":");
+
+    [Fact]
+    public void DQ27_the_expected_figures_are_Manual_Testings_population_and_technical_cases_are_their_own_figure()
+    {
+        var s = Fixture(d => d.Add(Draft(Guid.NewGuid(), Project, "Teknisk plan", "\"suites\":[],\"cases\":[" +
+            Typed(Case("t1", "tss-a2", "Library/specs/001-loans/spec.md"), "Technical") + "," + Typed(Case("b1", "tss-a1", "Library/specs/001-loans/spec.md"), "Both") + "]")));
+        var kpis = DataQualityEngine.Kpis(ReferenceCalculator.Calculate(s), Agreeing(s)).ToDictionary(k => k.Id);
+        kpis["metric.testCases"].Expected.Should().Be(4, "c1, c2, m1 and the «Begge» case; the Teknisk case is not on Manual Testing's board");
+        kpis["plans"].Expected.Should().Be(2, "a plan counts when it has a case on the board");
+        kpis["technical.cases"].Expected.Should().Be(2, "Teknisk and Begge");
+    }
+
+    [Fact]
+    public void DQ28_a_scenario_decided_Teknisk_and_its_untyped_case_leave_the_manual_figures()
+    {
+        var s = Fixture();
+        var api = Agreeing(s);
+        var e = ReferenceCalculator.Calculate(s);
+        var before = DataQualityEngine.Kpis(e, api).ToDictionary(k => k.Id);
+        var c2 = e.Cases.Single(c => c.CaseId == "c2");
+        api = api with { MethodDecisions = [new OverviewMethodDecision(c2.SpecificationPath!, "x", c2.Identity, ScenarioTestKind.Technical, "lead", DateTimeOffset.UtcNow)] };
+        var after = DataQualityEngine.Kpis(e, api).ToDictionary(k => k.Id);
+        after["metric.testCases"].Expected.Should().Be(before["metric.testCases"].Expected - 1, "c2 has no type of its own and its scenario is Teknisk");
+        after["technical.cases"].Expected.Should().Be(1, "c2 inherits Teknisk");
+    }
+
+    [Fact]
+    public void DQ29_a_hand_written_case_linked_in_Kildegrunnlag_covers_its_scenarios_and_an_uncertain_link_does_not()
+    {
+        var link = "\"sourceLinks\":[{\"specificationPath\":\"Library/specs/002-search/spec.md\",\"identity\":\"tss-s1\",\"match\":\"exact\"}," +
+            "{\"specificationPath\":\"Library/specs/002-search/spec.md\",\"identity\":\"tss-s2\",\"match\":\"uncertain\"}],";
+        var s = Fixture(d => d.Add(Draft(Guid.NewGuid(), Project, "Håndskrevet", "\"suites\":[],\"cases\":[" + Case("h1", "", "", kind: "Manual").Replace("\"review\":", link + "\"review\":") + "]")));
+        var e = ReferenceCalculator.Calculate(s);
+        e.CoveredKeys.Should().Contain(ReferenceCalculator.Key("Library/specs/002-search/spec.md", "tss-s1")).And.NotContain(ReferenceCalculator.Key("Library/specs/002-search/spec.md", "tss-s2"));
+    }
+
+    [Fact]
+    public void DQ30_the_documented_tests_come_from_a_whole_project_discovery_not_the_module_discovered_last()
+    {
+        static string Discovery(string scope, string identity) =>
+            $"{{\"selectionScope\":\"{scope}\",\"candidates\":[{{\"capabilityId\":\"test-specification\",\"sourceIdentity\":\"{identity}\",\"type\":\"BusinessE2E\",\"canonicalKey\":\"testspec:Library/tests/e2e.md#1\",\"title\":\"t\"}}]}}";
+        var s = Fixture() with
+        {
+            Discoveries =
+            [
+                new("d-module", Project, "library", "Current", DateTimeOffset.Parse("2026-12-06T10:00:00Z"), Discovery("module search|*", "tss-module")),
+                new("d-all", Project, "library", "Current", DateTimeOffset.Parse("2026-12-05T10:00:00Z"), Discovery("|*", "tss-all")),
+            ],
+        };
+        ReferenceCalculator.Calculate(s).DocumentedTests.Select(d => d.Identity).Should().Equal("tss-all");
+        ReferenceCalculator.WholeProject("{}").Should().BeTrue("a discovery from before selection scopes was a whole-project discovery");
+    }
 }
