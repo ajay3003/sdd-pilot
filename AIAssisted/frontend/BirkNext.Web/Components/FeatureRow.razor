@@ -1,33 +1,21 @@
+@* 2026-12-06 (System Settings audit): always a switch (role="switch") — readable outside edit mode (locked, with the reason in its title), so
+   it matches «Flip a switch…» and the rule «settings use switches only». Before: a plain checkbox in edit mode, «Enabled/Disabled» badges otherwise. *@
 <div class="fv-row">
     <span class="fv-label">@Label</span>
-    @if (IsLocked)
-    {
-        <span class="fv-locked">
-            <svg class="fv-lock-icon" width="10" height="10" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-                <path d="M8 1a2 2 0 0 1 2 2v4H6V3a2 2 0 0 1 2-2zm3 6V3a3 3 0 0 0-6 0v4a2 2 0 0 0-2 2v5a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2z"/>
-            </svg>
-            Always Enabled
-        </span>
-    }
-    else if (IsEditMode)
-    {
-        <label class="fv-toggle" aria-label="@(Enabled ? "Disable" : "Enable") @Label">
-            <input type="checkbox" checked="@Enabled" @onchange="HandleToggle" />
-            <span class="fv-toggle-track"></span>
-        </label>
-    }
-    else if (Enabled)
-    {
-        <span class="fv-badge fv-badge-enabled">Enabled</span>
-    }
-    else
-    {
-        <span class="fv-badge fv-badge-disabled">Disabled</span>
-    }
+    @{ var locked = IsLocked || !IsEditMode; }
+    <label class="fv-switch @(locked ? "is-locked" : null)" title="@(IsLocked ? "Always on" : IsEditMode ? null : "Choose Edit to change this setting")">
+        <input type="checkbox" role="switch" checked="@(IsLocked || Enabled)" disabled="@locked" aria-label="@(string.IsNullOrWhiteSpace(Label) ? AriaLabel : Label)"
+               data-testid="@TestId" @onchange="HandleToggle" />
+        <span class="fv-switch-track" aria-hidden="true"></span>
+        <span class="fv-switch-text">@(IsLocked ? "Always on" : Enabled ? "On" : "Off")</span>
+    </label>
 </div>
 
 @code {
     [Parameter] public string Label { get; set; } = "";
+    /// <summary>The switch's accessible name when <see cref="Label"/> is empty (a row whose label is shown elsewhere).</summary>
+    [Parameter] public string AriaLabel { get; set; } = "Setting";
+    [Parameter] public string? TestId { get; set; }
     [Parameter] public bool Enabled { get; set; } = true;
     [Parameter] public bool IsLocked { get; set; }
     [Parameter] public bool IsEditMode { get; set; }

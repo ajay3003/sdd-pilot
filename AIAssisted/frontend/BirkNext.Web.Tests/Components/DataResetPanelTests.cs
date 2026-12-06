@@ -84,7 +84,7 @@ public sealed class DataResetPanelTests : BunitContext
         cut.Find("[data-testid=reset-scope-FullIncludingProtected] input").Change(true);
         cut.WaitForAssertion(() =>
         {
-            cut.Find("[data-testid=reset-run]").TextContent.Should().Be("Tilbakestill alt");
+            cut.Find("[data-testid=reset-run]").TextContent.Should().Be("Reset everything");
             cut.Find("[data-testid=reset-removed-details] summary").TextContent.Should().Contain("80");
             cut.Find("[data-testid=reset-preserved-details] summary").TextContent.Should().Contain("60");
             cut.Find("[data-testid=reset-consequences-details] summary").TextContent.Should().Contain("2");

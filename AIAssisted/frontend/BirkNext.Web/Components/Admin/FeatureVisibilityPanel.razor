@@ -69,6 +69,8 @@
     }
 
     @* 2026-12-04: Maintenance below the sidebar sections (above the search box it was taken for part of the search). *@
+    @* 2026-12-06: the page's other switches (diagnostics, manual test execution) come before Maintenance, which stays last. *@
+    @BeforeMaintenance
     @MaintenanceCard()
 
     <p class="fvp-note">
@@ -101,6 +103,8 @@
 
     /// <summary>«Switch Maintenance on …» outside edit mode: the page enters edit mode first (2026-12-04).</summary>
     [Parameter] public EventCallback OnRequestEdit { get; set; }
+    /// <summary>Content shown after the sidebar sections and before the Maintenance card.</summary>
+    [Parameter] public RenderFragment? BeforeMaintenance { get; set; }
     private ElementReference _wordInput;
 
     /// <summary>

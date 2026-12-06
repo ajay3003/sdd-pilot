@@ -132,7 +132,7 @@ public partial class SystemSettingsEnvironmentDiagnosticsTests : BunitContext
         FindButton(cut, "Explorer Text Coverage")!.Click();
         cut.Markup.Should().Contain("Run Explorer coverage diagnostics");
         cut.Markup.Should().Contain("Missing blocks are defects");
-        DocumentationCatalog.SettingsGroups.Single(g => g.Label == "Developer").Items.Select(i => i.Label)
+        DocumentationCatalog.SettingsGroups.Single(g => g.Label == DocumentationCatalog.DiagnosticsGroup).Items.Select(i => i.Label)
             .Should().ContainInOrder("Project Compatibility", "Content Integrity", "Explorer Text Coverage");
     }
 
@@ -270,7 +270,7 @@ public partial class SystemSettingsEnvironmentDiagnosticsTests : BunitContext
             .First(button => button.TextContent.Contains("System Diagnostics"))
             .Click();
 
-        cut.Markup.Should().Contain("Developer Diagnostics");
+        cut.Markup.Should().Contain("System Diagnostics");
         cut.Markup.Should().Contain("Checks Executed");
         cut.Markup.Should().Contain("Application");
         cut.Markup.Should().Contain("Frontend");
@@ -309,7 +309,7 @@ public partial class SystemSettingsEnvironmentDiagnosticsTests : BunitContext
     [InlineData("General", false)]
     [InlineData("Configuration Health", false)]
     [InlineData("Feature Visibility", true)]
-    [InlineData("Platform", false)]
+    [InlineData("Azure DevOps (Change Traceability)", false)]
     [InlineData("Target Environments", false)]
     [InlineData("Frontend Testing Capabilities", true)]
     [InlineData("AI", false)]

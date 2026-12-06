@@ -77,7 +77,7 @@
                                     <td data-label="Project">@(link.BirkNextProject ?? link.EnvironmentId)@(link.EnvironmentId == _environmentId ? " (active)" : "")</td>
                                     <td data-label="Branch">@(link.Branch.Length > 0 ? link.Branch : "—")</td>
                                     <td data-label="Last fetch"><span class="gss-dot gss-dot-@GitSourcesPresentation.FetchTone(link)" aria-hidden="true"></span>@GitSourcesPresentation.FetchText(link, Now)</td>
-                                    <td data-label="Last import">@(link.LastImport is { } last ? $"{last.CommitSha[..8]} · {GitSourcesPresentation.Ago(last.ImportedAt, Now)}" : "Not imported")</td>
+                                    <td data-label="Last import">@(link.LastImport is { } last ? $"{BirkNext.Web.Services.ShortHash.Of(last.CommitSha, 8)} · {GitSourcesPresentation.Ago(last.ImportedAt, Now)}" : "Not imported")</td>
                                 </tr>
                             }
                         </tbody>
@@ -241,12 +241,12 @@
                         @if (_branches.All(b => b.Name != link.Branch)) { <option value="@link.Branch">@(link.Branch.Length > 0 ? link.Branch : "—")</option> }
                         @foreach (var b in GitBranchSelection.Visible(link, _branches))
                         {
-                            <option value="@b.Name">@b.Name@(b.IsDefault ? " (default)" : "") · @b.CommitSha[..8]@(b.CommittedAt is { } d ? $" · {d.UtcDateTime:yyyy-MM-dd}" : "")</option>
+                            <option value="@b.Name">@b.Name@(b.IsDefault ? " (default)" : "") · @BirkNext.Web.Services.ShortHash.Of(b.CommitSha, 8)@(b.CommittedAt is { } d ? $" · {d.UtcDateTime:yyyy-MM-dd}" : "")</option>
                         }
                     </select>
                 </dd></div>
                 <div><dt>Last fetch</dt><dd data-testid="gss-fetch">@GitSourcesPresentation.FetchText(link, Now)</dd></div>
-                <div><dt>Imports</dt><dd data-testid="gss-imports">@(link.Imports.Count == 0 ? "none yet" : string.Join(" · ", link.Imports.TakeLast(3).Reverse().Select(i => $"{i.CommitSha[..8]} ({i.Branch}, {i.ImportedAt.UtcDateTime:yyyy-MM-dd})")))</dd></div>
+                <div><dt>Imports</dt><dd data-testid="gss-imports">@(link.Imports.Count == 0 ? "none yet" : string.Join(" · ", link.Imports.TakeLast(3).Reverse().Select(i => $"{BirkNext.Web.Services.ShortHash.Of(i.CommitSha, 8)} ({i.Branch}, {i.ImportedAt.UtcDateTime:yyyy-MM-dd})")))</dd></div>
             </dl>
             @if (link.EnvironmentId == _environmentId && FetchBlocked(link) is null && ImportBlocked(link) is { } importWhy)
             {

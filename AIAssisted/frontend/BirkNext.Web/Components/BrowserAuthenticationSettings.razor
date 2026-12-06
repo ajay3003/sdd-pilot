@@ -176,7 +176,7 @@
                     <label class="ba-field"><span>Submit button selector</span><input data-testid="ba-form-submit-selector" @bind="_submitSelector" /></label>
                 </details>
                 }
-                <label class="ba-check"><input type="checkbox" data-testid="ba-form-enabled" @bind="_enabled" /> Enabled — automated browser execution may use it</label>
+                <label class="ba-check"><input type="checkbox" role="switch" data-testid="ba-form-enabled" @bind="_enabled" /> Enabled — automated browser execution may use it</label>
                 <div class="ba-actions">
                     <button type="submit" class="btn-primary" data-testid="ba-form-save" disabled="@_busy">Save</button>
                     <button type="button" class="btn-secondary" data-testid="ba-form-cancel" @onclick="CloseEditor">Cancel</button>

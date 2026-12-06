@@ -108,3 +108,16 @@
     outline: 2px solid var(--clr-primary, #6366f1);
     outline-offset: 2px;
 }
+
+/* 2026-12-06: the row's switch (same look as Feature Visibility's switches). */
+.fv-switch { position: relative; display: inline-flex; align-items: center; gap: 0.45rem; cursor: pointer; flex-shrink: 0; }
+.fv-switch input { position: absolute; left: 0; top: 0; z-index: 1; opacity: 0; width: 2.3rem; height: 1.3rem; margin: 0; cursor: pointer; }
+.fv-switch-track { pointer-events: none; width: 2.3rem; height: 1.3rem; border-radius: 999px; background: var(--clr-border, #d0d7de); position: relative; transition: background 0.15s; }
+.fv-switch-track::after { content: ""; position: absolute; top: 0.15rem; left: 0.15rem; width: 1rem; height: 1rem; border-radius: 50%; background: #fff; transition: transform 0.15s; }
+.fv-switch input:checked + .fv-switch-track { background: var(--clr-success, #1a7f37); }
+.fv-switch input:checked + .fv-switch-track::after { transform: translateX(1rem); }
+.fv-switch input:focus-visible + .fv-switch-track { outline: 2px solid var(--clr-primary-focus, #0969da); outline-offset: 2px; }
+.fv-switch.is-locked, .fv-switch.is-locked input { cursor: not-allowed; }
+.fv-switch.is-locked .fv-switch-track { opacity: 0.6; }
+.fv-switch-text { font-size: 0.8rem; color: var(--clr-text-muted, #57606a); min-width: 3.6rem; }
+@media (prefers-reduced-motion: reduce) { .fv-switch-track, .fv-switch-track::after { transition: none; } }

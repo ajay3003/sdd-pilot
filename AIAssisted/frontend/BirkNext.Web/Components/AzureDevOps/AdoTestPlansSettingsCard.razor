@@ -155,8 +155,8 @@
                             <option value="Csv" selected="@(f.Format == AdoExportFormat.Csv)">CSV</option>
                         </select></div>
                 </div>
-                <label class="ats-radio"><input type="checkbox" checked="@f.IncludePriority" @onchange="e => _fields = f with { IncludePriority = e.Value is true }" data-testid="ats-f-priority" /> Include priority (Critical/High/Medium/Low → 1/2/3/4)</label>
-                <label class="ats-radio"><input type="checkbox" checked="@f.IncludeSourceReferences" @onchange="e => _fields = f with { IncludeSourceReferences = e.Value is true }" data-testid="ats-f-source-refs" /> Include where each test case comes from (specification, acceptance scenario, requirement) as Description</label>
+                <label class="ats-radio"><input type="checkbox" role="switch" checked="@f.IncludePriority" @onchange="e => _fields = f with { IncludePriority = e.Value is true }" data-testid="ats-f-priority" /> Include priority (Critical/High/Medium/Low → 1/2/3/4)</label>
+                <label class="ats-radio"><input type="checkbox" role="switch" checked="@f.IncludeSourceReferences" @onchange="e => _fields = f with { IncludeSourceReferences = e.Value is true }" data-testid="ats-f-source-refs" /> Include where each test case comes from (specification, acceptance scenario, requirement) as Description</label>
                 <div class="gar-actions">
                     <button type="button" class="btn-primary btn-sm" disabled="@(_busy || !_canWrite || f == _fieldsSaved)" title="@(!_canWrite ? "You do not have permission to change these settings." : null)" @onclick="SaveFieldsAsync" data-testid="ats-f-save">Save field defaults</button>
                     @if (f != _fieldsSaved) { <button type="button" class="btn-secondary btn-sm" disabled="@_busy" @onclick="() => _fields = _fieldsSaved" data-testid="ats-f-revert">Discard changes</button> }

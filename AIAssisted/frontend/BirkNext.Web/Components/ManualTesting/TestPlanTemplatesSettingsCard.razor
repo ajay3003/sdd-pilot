@@ -15,7 +15,7 @@
                 Changing or archiving a template never changes existing test plans. Names are in Norwegian, as testers see them.</p>
         </div>
         <div class="gsx-header-actions">
-            <label class="mtds-switch msb-small"><input type="checkbox" checked="@_showArchived" @onchange="ToggleArchivedAsync" data-testid="mtpt-show-archived" /> <span>Show archived</span></label>
+            <label class="mtds-switch msb-small"><input type="checkbox" role="switch" checked="@_showArchived" @onchange="ToggleArchivedAsync" data-testid="mtpt-show-archived" /> <span>Show archived</span></label>
             <button type="button" class="btn-secondary btn-sm" disabled="@_busy" @onclick="NewTemplate" data-testid="mtpt-new">New template</button>
         </div>
     </header>

@@ -124,7 +124,7 @@
         };
         if (b.BuildId is { } id) lines.Add($"Pipeline run: {id}{(b.BuildNumber is { } n ? $" ({n})" : "")}");
         if (_info?.Companion is { } c) lines.Add($"Edge Companion: bundled {c.BundledVersion ?? "unknown"}; connected {(c.Connected.Count == 0 ? "none" : string.Join(", ", c.Connected.Select(x => x.Version)))}");
-        try { await JS.InvokeVoidAsync("navigator.clipboard.writeText", string.Join("\n", lines)); _copied = true; } catch (JSException) { }
+        try { await JS.InvokeVoidAsync("navigator.clipboard.writeText", string.Join("\n", lines)); _copied = true; StateHasChanged(); await Task.Delay(2500); _copied = false; } catch (JSException) { }
     }
 
     private RenderFragment Pair(string label, string? value, string? cls = null) => __builder =>

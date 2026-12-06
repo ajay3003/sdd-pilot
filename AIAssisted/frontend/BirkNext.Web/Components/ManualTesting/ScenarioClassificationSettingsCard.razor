@@ -452,7 +452,7 @@
                     var matches = _preview?.RuleMatches.GetValueOrDefault(rule.Id);
                     <li class="scc-rule @(rule.Enabled ? null : "is-disabled") @(matches == 0 && rule.Enabled ? "is-dead" : null)" data-testid="scc-rule" data-rule="@rule.Id" data-origin="@origin">
                         <label class="scc-mini-switch" title="@(rule.Enabled ? "Switch the rule off" : "Switch the rule on")">
-                            <input type="checkbox" checked="@rule.Enabled" @onchange="e => ReplaceRuleAsync(rule, rule with { Enabled = e.Value is true })" data-testid="scc-rule-enabled" aria-label="Use the rule" />
+                            <input type="checkbox" role="switch" checked="@rule.Enabled" @onchange="e => ReplaceRuleAsync(rule, rule with { Enabled = e.Value is true })" data-testid="scc-rule-enabled" aria-label="Use the rule" />
                             <span aria-hidden="true"></span>
                         </label>
                         <div class="scc-rule-main">
@@ -545,7 +545,7 @@
                 </div></div>
             <label class="scc-field is-wide"><span>Why (shown on the scenario)</span>
                 <input value="@_newNote" placeholder="e.g. Adapter without a user interface" @oninput="e => _newNote = e.Value?.ToString() ?? string.Empty" data-testid="scc-add-note" /></label>
-            <label class="scc-check"><input type="checkbox" checked="@_newAllSources" @onchange="e => _newAllSources = e.Value is true" data-testid="scc-add-all-sources" />
+            <label class="scc-check"><input type="checkbox" role="switch" checked="@_newAllSources" @onchange="e => _newAllSources = e.Value is true" data-testid="scc-add-all-sources" />
                 Also suggestions read from source files in the folder (UI, API, flows)</label>
             <div class="scc-add-foot">
                 <span class="scc-muted" data-testid="scc-add-preview">@(pattern.Length == 0 ? "Choose what the rule covers." : $"Rule: {pattern}{(_newStory.Trim().Length > 0 ? " " + _newStory.Trim().ToUpperInvariant() : "")} → {KindName(_newKind).ToLowerInvariant()}")</span>
@@ -627,9 +627,9 @@
                                 @onclick="() => ChangeAsync(d with { UnclearText = ScenarioTestKind.Technical })" data-testid="scc-unclear-technical">Technical (hidden)</button>
                     </div>
                     <p class="scc-hint">A text with neither a technical nor an observable word.</p>
-                    <label class="scc-check"><input type="checkbox" checked="@d.ReadDeclarations" @onchange="e => ChangeAsync(d with { ReadDeclarations = e.Value is true })" data-testid="scc-declarations" />
+                    <label class="scc-check"><input type="checkbox" role="switch" checked="@d.ReadDeclarations" @onchange="e => ChangeAsync(d with { ReadDeclarations = e.Value is true })" data-testid="scc-declarations" />
                         Read «Testnivå: Teknisk» / «[Teknisk]» in the specification (wins over the rules)</label>
-                    <label class="scc-check"><input type="checkbox" checked="@d.ShowReasons" @onchange="e => ChangeAsync(d with { ShowReasons = e.Value is true })" data-testid="scc-show-reasons" />
+                    <label class="scc-check"><input type="checkbox" role="switch" checked="@d.ShowReasons" @onchange="e => ChangeAsync(d with { ShowReasons = e.Value is true })" data-testid="scc-show-reasons" />
                         Show why on each scenario in Finn og forstå</label>
                 </div>
             </div>
