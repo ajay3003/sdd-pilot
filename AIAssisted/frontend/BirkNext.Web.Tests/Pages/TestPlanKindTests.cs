@@ -119,11 +119,14 @@ public sealed class TestPlanKindTests : BunitContext
         offenders.Should().BeEmpty("a fixed Manual Testing link sends Technical Testing users to the other workspace");
     }
 
-    private static string FindFrontend()
+    private static string FindFrontend([System.Runtime.CompilerServices.CallerFilePath] string thisFile = "")
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
-            if (Directory.Exists(Path.Combine(dir.FullName, "BirkNext.Web", "Pages"))) return dir.FullName;
-            else if (Directory.Exists(Path.Combine(dir.FullName, "frontend", "BirkNext.Web", "Pages"))) return Path.Combine(dir.FullName, "frontend");
+            if (File.Exists(Path.Combine(dir.FullName, "BirkNext.Web", "BirkNext.Web.csproj"))) return dir.FullName;
+            else if (File.Exists(Path.Combine(dir.FullName, "frontend", "BirkNext.Web", "BirkNext.Web.csproj"))) return Path.Combine(dir.FullName, "frontend");
+        // Built under another --artifacts-path: find the sources from this file (frontend/BirkNext.Web.Tests/Pages/TestPlanKindTests.cs).
+        var fromSource = Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(thisFile)));
+        if (fromSource is not null && File.Exists(Path.Combine(fromSource, "BirkNext.Web", "BirkNext.Web.csproj"))) return fromSource;
         throw new DirectoryNotFoundException("frontend not found above " + AppContext.BaseDirectory);
     }
 

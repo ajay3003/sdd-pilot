@@ -110,7 +110,7 @@ public sealed class TestDataPageTests : BunitContext
         Show("assets");
         var empty = Render<TestDataPage>();
         empty.Find("[data-testid=td-empty]").TextContent.Should().Contain("No reusable Test Data assets yet");
-        empty.Find("[data-testid=td-safety]").TextContent.Should().Contain("never generates");
+        empty.Find("[data-testid=td-safety]").TextContent.Should().Contain("never uses real people").And.Contain("Built-in data is synthetic");
 
         _api.Hold = true;
         var loading = Render<TestDataPage>();

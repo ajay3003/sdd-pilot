@@ -145,7 +145,7 @@ else if (_settings is not null)
             @* ══ General ══════════════════════════════════════════════════════════════ *@
             @if (_activeSection == "general")
             {
-                <BirkNext.Web.Components.Admin.SettingsOverview ConfigIssueCount="_configHealthIssueCount" GitPrerequisites="_gitPrerequisites" OnOpenSection="SetSection" />
+                <BirkNext.Web.Components.Admin.SettingsOverview ConfigIssueCount="_configHealthIssueCount" GitPrerequisites="_gitPrerequisites" OnOpenSection="SetSection" OnRefresh="RefreshOverviewAsync" />
                 <BirkNext.Web.Components.Admin.ApplicationBuildCard />
                 <BirkNext.Web.Components.Admin.RuntimeEnvironmentCard />
                 <div class="settings-card settings-card-full-width ss-general" role="region" aria-label="General" data-testid="ss-general">
@@ -1649,14 +1649,7 @@ else if (_settings is not null)
         // Target Environments live in browser storage. Loading them here (idempotent) means a direct visit sees them too;
         // the browser automation diagnostic defaults to the active one.
         try { await FrontendAnalysisSettingsStore.LoadAsync(JS); } catch { /* the card then says none are configured */ }
-        // The local Git installation (never contacts a remote): the header's health uses the same prerequisite/failure split as the card.
-        if (ServiceProvider.GetService(typeof(IGitSourcesApiService)) is IGitSourcesApiService gitSources)
-            try
-            {
-                if ((await gitSources.StatusAsync()).Status is { } git)
-                    (_gitPrerequisites, _gitFailures) = (GitSourcesPresentation.Prerequisites(git).Count, GitSourcesPresentation.Failures(git).Count);
-            }
-            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { }
+        await LoadGitStatusAsync();
         try
         {
             var settingsTask  = AdminApi.GetSystemSettingsAsync();
@@ -1987,6 +1980,37 @@ else if (_settings is not null)
     }
 
     private void RetryConfigurationHealth() { _configHealthLoaded = false; _configHealthReport = null; StateHasChanged(); }
+
+    /// <summary>The local Git installation (never contacts a remote): the header's health uses the same prerequisite/failure split as the card.</summary>
+    private async Task LoadGitStatusAsync()
+    {
+        if (ServiceProvider.GetService(typeof(IGitSourcesApiService)) is not IGitSourcesApiService gitSources) return;
+        try
+        {
+            if ((await gitSources.StatusAsync()).Status is { } git)
+                (_gitPrerequisites, _gitFailures) = (GitSourcesPresentation.Prerequisites(git).Count, GitSourcesPresentation.Failures(git).Count);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { }
+    }
+
+    /// <summary>2026-12-06 (System Settings leftovers): the overview's Refresh read only the build and runtime tiles again; the Configuration tile
+    /// and the menu badges kept the figures from page open. Now it reads the settings, Git Sources and Configuration Health again and recomputes
+    /// Documentation Health (edit-mode values are left alone).</summary>
+    private async Task RefreshOverviewAsync()
+    {
+        var git = LoadGitStatusAsync();
+        var settings = AdminApi.GetSystemSettingsAsync();
+        var health = AdminApi.GetConfigurationHealthAsync();
+        await git;
+        try { if (await settings is { } s) _settings = s; }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { }
+        try { _configHealthReport = await health; }
+        catch { _configHealthReport = null; }
+        _configHealthLoaded = true;
+        _docHealthFindings = RunDocumentationHealthChecks();
+        _docHealthComputed = true;
+        StateHasChanged();
+    }
 
     /// <summary>2026-12-06: Maintenance switched itself off on the server (a completed reset or its time limit): the banner, the menu and the reset
     /// button follow without a reload.</summary>
@@ -2599,7 +2623,7 @@ else if (_settings is not null)
         var findings = DocumentationCatalog.Check(DocumentationCatalog.CurrentNavigation, DocumentationCatalog.Features,
                 DocumentationCatalog.DiscoverRoutes(typeof(BirkNext.Web.Pages.UserGuide).Assembly), anchors,
                 DocumentationCatalog.DocumentedSettingsSections, DocumentationCatalog.DocumentedTargetEnvironmentTabs, DocumentationCatalog.DocumentedSourceAnalysisDomains,
-                guideSource)
+                guideSource, DocumentationCatalog.DiscoverPages(typeof(BirkNext.Web.Pages.UserGuide).Assembly), DocumentationCatalog.InPagePages)
             .Select(f => new DocHealthFinding(f.Severity switch { "Fail" => "Error", "Pass" => "Pass", "Unavailable" => "Unavailable", _ => "Warning" }, f.Category, f.Message, f.RecommendedFix)).ToList();
         if (guideSource is null) findings.Add(new("Unavailable", "User Guide", "Embedded User Guide source could not be read, so anchor and legacy checks did not run.", "Verify that the User Guide resource is included in the application build."));
         return findings;

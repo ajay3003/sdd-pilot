@@ -67,6 +67,75 @@ public sealed class DocumentationCatalogTests
         Assert.Contains(findings, f => f.Category == "Anchors" && f.DocumentSection == "gone");
     }
 
+    // ── 2026-12-06 (System Settings leftovers): every routable page is documented; redirect-only addresses are not pages ──────────────────────
+
+    private static readonly System.Reflection.Assembly Web = typeof(BirkNext.Web.Pages.UserGuide).Assembly;
+
+    [Fact]
+    public void Every_routable_page_has_a_documentation_entry_and_every_settings_section_is_documented()
+    {
+        var findings = DocumentationCatalog.Check(DocumentationCatalog.CurrentNavigation, DocumentationCatalog.Features, DocumentationCatalog.DiscoverRoutes(Web), [],
+            DocumentationCatalog.DocumentedSettingsSections, DocumentationCatalog.DocumentedTargetEnvironmentTabs, DocumentationCatalog.DocumentedSourceAnalysisDomains,
+            null, DocumentationCatalog.DiscoverPages(Web), DocumentationCatalog.InPagePages);
+        Assert.Empty(findings.Where(f => f.Severity != "Pass" && f.Category is "Pages" or "System Settings" or "Orphan documentation").Select(f => f.Message));
+        Assert.Contains(findings, f => f.Category == "Pages" && f.Severity == "Pass");
+    }
+
+    [Theory]
+    [InlineData("/technical-testing/integrations")]
+    [InlineData("/release-readiness")]
+    [InlineData("/manual-testing/execute")]
+    [InlineData("/critical-e2e-regression")]
+    [InlineData("/getting-started")]
+    [InlineData("/technical-testing/assess")]
+    [InlineData("/project-scopes")]
+    [InlineData("/")]
+    public void A_redirect_only_page_is_not_a_page_to_document(string route)
+    {
+        Assert.DoesNotContain(DocumentationCatalog.DiscoverPages(Web), page => page.Contains(route));
+        Assert.Contains(route, DocumentationCatalog.DiscoverRoutes(Web));
+        Assert.DoesNotContain(DocumentationCatalog.InPagePages, p => p.Route == route);
+    }
+
+    [Fact]
+    public void An_undocumented_page_fails_an_alias_route_is_covered_and_an_in_page_entry_must_exist()
+    {
+        var findings = DocumentationCatalog.Check([Feature()], [Feature()], ["/alpha", "/alpha-old", "/beta"], ["alpha"], pages: [["/alpha", "/alpha-old"], ["/beta"]], pageDocs: []);
+        Assert.Contains(findings, f => f.Category == "Pages" && f.Severity == "Fail" && f.Route == "/beta");
+        Assert.DoesNotContain(findings, f => f.Category == "Pages" && f.Route == "/alpha"); // a page is documented through any of its routes
+
+        findings = DocumentationCatalog.Check([Feature()], [Feature()], ["/alpha", "/beta"], ["alpha"], pages: [["/alpha"], ["/beta"]],
+            pageDocs: [new("/beta", "Beta."), new("/gone", "Gone.")]);
+        Assert.DoesNotContain(findings, f => f.Category == "Pages" && f.Route == "/beta" && f.Severity == "Fail");
+        Assert.Contains(findings, f => f.Category == "Pages" && f.Route == "/gone" && f.Message.Contains("does not exist"));
+    }
+
+    [Fact]
+    public void A_documented_page_opened_from_other_pages_is_not_an_orphan()
+    {
+        var findings = Check([], [Feature("retired", "Retired", "/retired")]);
+        Assert.Contains(findings, f => f.Category == "Orphan documentation");
+        findings = DocumentationCatalog.Check([], [Feature("retired", "Retired", "/retired")], ["/retired"], ["retired"], pageDocs: [new("/retired", "Opened from another page.")]);
+        Assert.DoesNotContain(findings, f => f.Category == "Orphan documentation");
+    }
+
+    /// <summary>A page marked redirect-only must really only redirect, and every in-page entry has a real one-line description.</summary>
+    [Fact]
+    public void Redirect_only_pages_navigate_away_and_in_page_entries_are_described()
+    {
+        var root = BirkNext.Web.Tests.Pages.SystemSettingsQualityGuardTests.FrontendRoot();
+        var marked = Directory.GetFiles(Path.Combine(root, "BirkNext.Web"), "*.razor", SearchOption.AllDirectories)
+            .Where(f => File.ReadAllText(f).Contains("[BirkNext.Web.Services.RedirectOnlyPage]")).ToList();
+        Assert.True(marked.Count >= 10, "the retired addresses are marked");
+        foreach (var file in marked)
+        {
+            var text = File.ReadAllText(file);
+            Assert.True(text.Contains("NavigateTo(") && !text.Contains("<PageHeader"), $"{Path.GetFileName(file)} is marked redirect-only but does more than redirect");
+        }
+        foreach (var page in DocumentationCatalog.InPagePages)
+            Assert.True(page.Purpose.Length is > 30 and < 260 && page.Purpose.EndsWith('.'), $"{page.Route} needs a one-line description");
+    }
+
     private static IReadOnlyList<DocumentationFinding> Check(IEnumerable<DocumentationFeature> current,
         IEnumerable<DocumentationFeature> docs, IEnumerable<string>? routes = null, IEnumerable<string>? anchors = null,
         IEnumerable<string>? settingsDocs = null, IEnumerable<string>? targetTabDocs = null,

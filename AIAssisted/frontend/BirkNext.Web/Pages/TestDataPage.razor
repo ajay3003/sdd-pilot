@@ -14,14 +14,14 @@
 <div class="td-page" data-testid="td-page" aria-busy="@(_loading ? "true" : "false")">
     <PageHeader Title="Test Data" Description="Reusable approved test data assets, owned centrally and referenced by every consumer." />
     <ProjectContextStrip />
-    <p class="td-lead" data-testid="td-lead">Test Data owns reusable assets — values, payloads, files, entity references and expected results — with type, status, scope and provenance. Consumers reference assets; they never copy values.</p>
-    <p class="td-safety td-safety-compact" role="note" data-testid="td-safety">Sensitive values are never displayed; they stay in the backend and are used only when a test runs. BirkNext never generates identities or business data.</p>
+    <p class="td-safety td-safety-compact" role="note" data-testid="td-safety">BirkNext never uses real people. Built-in data is synthetic; sensitive values stay in the backend and are never displayed.</p>
 
     @if (_builtInsRemoved)
     {
-        @* After "Reset everything" the built-in defaults stay removed (also after restarts) until the tester brings them back here. *@
+        @* Shown while any built-in item is missing, whatever the cause (deleted, Reset Test Data only, Reset everything); re-read on every reload.
+           Removed built-ins stay removed (also after restarts) until the tester brings them back here. *@
         <div class="td-notice" role="status" data-testid="td-builtins-removed">
-            <span>The built-in Test Data defaults were removed by <strong>Reset everything</strong>. Tests that use them have no test data until you add your own or restore them.</span>
+            <span>Some built-in Test Data is missing (deleted or reset). Tests that use it have no data until you restore it or add your own.</span>
             <button type="button" class="btn-secondary btn-sm" disabled="@_busy" @onclick="RestoreBuiltInsAsync" data-testid="td-builtins-restore">Restore built-in defaults</button>
         </div>
     }
@@ -243,7 +243,7 @@
                                         <li data-testid="td-match" data-state="@m.State"><span class="td-mono">@m.Alias</span> · <strong>@TestDataCatalogRules.Label(m.State)</strong> <span class="td-note">— @m.Reason</span>
                                             @if (m.State is TestDataMatchState.Exact or TestDataMatchState.Compatible || m.State == TestDataMatchState.Possible && _confirmed == m.AssetId)
                                             {
-                                                <button type="button" class="btn-secondary btn-small" data-testid="td-bind" disabled="@_busy" @onclick="() => BindAsync(requirement, match)">Bind to this requirement</button>
+                                                <button type="button" class="btn-secondary btn-small" data-testid="td-bind" disabled="@_busy" @onclick="() => BindAsync(requirement, match)">Use for this requirement</button>
                                             }
                                             else if (m.State == TestDataMatchState.Possible)
                                             {
@@ -281,12 +281,12 @@
                 {
                     P.EmptyKind.ConfiguredButEmpty => "A source is configured, but it currently supplies no assets.",
                     P.EmptyKind.SourcesUnavailable => "No assets could be listed because a source is unavailable; its card under Sources & configuration says why.",
-                    _ => "Reusable assets appear here when you register a reviewed source candidate, configure the catalog, approve a local reference or register a Schema Studio fixture.",
+                    _ => "There is no test data yet. Choose Add data to create your own, or restore the built-in data if it was removed.",
                 })</p>
                 <div class="td-actions">
-                    <a class="btn-primary td-action" href="test-data?section=requests#td-candidates-heading" data-testid="td-empty-candidates">Review source candidates</a>
-                    <a class="btn-secondary td-action" href="@P.UserGuideHref" data-testid="td-empty-configure">Configure catalog</a>
-                    <a class="btn-secondary td-action" href="@P.UserGuideHref" data-testid="td-empty-local">Register approved local reference</a>
+                    <button type="button" class="btn-primary td-action" data-testid="td-empty-add" @onclick="OpenAddData">Add data</button>
+                    <a class="btn-secondary td-action" href="test-data?section=requests#td-candidates-heading" data-testid="td-empty-candidates">Review source candidates</a>
+                    <a class="btn-secondary td-action" href="@P.UserGuideHref" data-testid="td-empty-guide">How Test Data works</a>
                     @if (catalog.Sources.Any(source => source.Id == "schema-studio")) { <a class="btn-secondary td-action" href="@P.SchemaStudioHref" data-testid="td-empty-schema-studio">Open Schema Studio</a> }
                 </div>
             </section>
@@ -365,7 +365,7 @@
                                         }
                                         else
                                         {
-                                            <span class="td-protected-note" data-testid="td-not-deletable" title="@asset.WhyNotDeletable">@(asset.IsProtected ? "Protected" : "Not deletable")<span class="visually-hidden">: @asset.WhyNotDeletable</span></span>
+                                            <span class="td-protected-note" data-testid="td-not-deletable">@(asset.IsProtected ? "Protected" : "Not deletable")@if (asset.WhyNotDeletable is { Length: > 0 } notDeletableReason) {<span class="td-protected-why" data-testid="td-not-deletable-why">: @notDeletableReason</span>}</span>
                                         }
                                     </div></td>
                                 </tr>
@@ -510,7 +510,7 @@
                             </div>
                             <p class="td-source-count" data-testid="td-source-count">@source.AssetCount @(source.AssetCount == 1 ? "asset" : "assets")@(source.SetCount > 0 ? $" · {source.SetCount} data {(source.SetCount == 1 ? "set" : "sets")}" : "")</p>
                             @if (source.Id == "configured") { <p class="td-note">Optional configured asset source.</p> }
-                            @if (source.Problem is { } problem) { <p class="td-source-problem" role="alert" data-testid="td-source-problem">Source unavailable: @problem</p> }
+                            @if (source.Problem is { } problem) { <p class="td-source-problem" data-testid="td-source-problem">Source unavailable: @problem</p> }
                             <div class="td-source-actions">
                                 @if (action is { } a) { <a class="td-source-action btn-secondary btn-small" href="@a.Href" data-testid="td-source-action" aria-describedby="@($"td-source-{source.Id}")">@a.Label</a> }
                                 <ReviewDisclosure Text="View details" CollapseText="Hide details" TestId="@($"td-source-details-{source.Id}")" Class="disclosure-inline disclosure-small">
@@ -651,7 +651,6 @@
             _api = TestDataApiService.Resolve(Services);
             if (FocusAsset is { Length: > 0 and <= 64 } focus) _query = focus;
             await ReloadAsync(null);
-            _builtInsRemoved = await _api.BuiltInDefaultsRemovedAsync();
             if (Services.GetService(typeof(IFrontendAnalysisContextFactory)) is IFrontendAnalysisContextFactory contexts
                 && (await contexts.GetActiveContextAsync()).ActiveProfileOrNull is { } profile)
                 _scopes = [(profile.Id, $"{profile.Name} ({profile.EnvironmentType})")];
@@ -673,9 +672,12 @@
         {
             var (restored, error) = await _api.RestoreBuiltInDefaultsAsync();
             if (restored is null) { _builtInsMessage = error ?? "The built-in defaults could not be restored."; return; }
-            _builtInsRemoved = false;
-            _builtInsMessage = restored.Count == 0 ? "The built-in defaults already exist." : $"Restored: {string.Join(", ", restored)}.";
             await ReloadAsync(null);
+            // Labels from the reloaded catalog, not raw aliases (the alias is the fallback for an item without a label).
+            var labels = (_catalog?.Assets ?? []).GroupBy(a => a.Alias, StringComparer.Ordinal)
+                .ToDictionary(g => g.Key, g => g.First().Label, StringComparer.Ordinal);
+            _builtInsMessage = restored.Count == 0 ? "The built-in defaults already exist."
+                : $"Restored: {string.Join(", ", restored.Select(alias => labels.GetValueOrDefault(alias) is { Length: > 0 } label ? label : alias))}.";
         }
         finally { _busy = false; }
     }
@@ -701,6 +703,8 @@
         (_consumers, _) = await _api.ConsumersAsync();
         // Hosts and test doubles that do not provide the flags give none (never an error on this page).
         _reviewFlags = _api.ReviewFlagsAsync() is { } flags ? await flags ?? [] : [];
+        // Re-read on every reload, so deleting (or restoring) a built-in item shows (or hides) the notice without a page reload.
+        _builtInsRemoved = await _api.BuiltInDefaultsRemovedAsync();
     }
 
     // Assets a stored Source Change Impact run marked for review (MT-6). Shown as a reason to re-validate; nothing is changed or cleared here.

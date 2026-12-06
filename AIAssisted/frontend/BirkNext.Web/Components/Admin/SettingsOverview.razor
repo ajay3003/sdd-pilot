@@ -4,11 +4,12 @@
 
 @* System Settings overview: the installation's state in five tiles, each owned by one authoritative source and shown here only as a summary —
    Application (build identity), Runtime (profile), Database (connection + schema), Performance tests (k6 runner) and Configuration (health).
-   The details stay in their owning cards and sections; nothing is calculated twice. Values are read when the page opens (not live monitoring). *@
+   The details stay in their owning cards and sections; nothing is calculated twice. Values are read when the page opens and on Refresh (not live
+   monitoring). 2026-12-06: Refresh also asks the page to read its own health figures again (the Configuration tile and the menu badges). *@
 <section class="sov" aria-labelledby="sov-heading" data-testid="ss-overview" aria-busy="@(_loading ? "true" : "false")">
     <div class="sov-head">
         <h2 id="sov-heading" class="sov-title">Overview</h2>
-        <span class="sov-fresh" data-testid="ss-overview-fresh">@(_loading ? "Checking…" : $"Checked {_checkedAt:HH:mm:ss} · read when the page opened, not monitored live")</span>
+        <span class="sov-fresh" data-testid="ss-overview-fresh">@(_loading ? "Checking…" : $"Checked {_checkedAt:HH:mm:ss} · {(_refreshed ? "read on Refresh" : "read when the page opened")}, not monitored live")</span>
         <button type="button" class="sov-refresh" data-testid="ss-overview-refresh" disabled="@_loading" @onclick="RefreshAsync">Refresh</button>
     </div>
     <ul class="sov-tiles">
@@ -32,11 +33,13 @@
     /// <summary>Optional Git Sources setup steps not done (not a failure).</summary>
     [Parameter] public int GitPrerequisites { get; set; }
     [Parameter] public EventCallback<string> OnOpenSection { get; set; }
+    /// <summary>Refresh: the page reads its own figures again (Configuration Health, Git Sources, Documentation Health) while the tiles reload.</summary>
+    [Parameter] public EventCallback OnRefresh { get; set; }
 
     private BuildInfoResponse? _build;
     private RuntimeEnvironmentInfo? _runtime;
     private string? _buildError, _runtimeError;
-    private bool _loading = true;
+    private bool _loading = true, _refreshed;
     private DateTimeOffset _checkedAt;
 
     protected override Task OnInitializedAsync() => LoadAsync();
@@ -44,7 +47,8 @@
     private async Task RefreshAsync()
     {
         BuildInfoApiService.Invalidate();
-        await LoadAsync();
+        _refreshed = true;
+        await Task.WhenAll(LoadAsync(), OnRefresh.HasDelegate ? OnRefresh.InvokeAsync() : Task.CompletedTask);
     }
 
     private async Task LoadAsync()

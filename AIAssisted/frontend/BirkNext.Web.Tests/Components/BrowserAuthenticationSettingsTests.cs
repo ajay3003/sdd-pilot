@@ -35,7 +35,15 @@ public sealed class BrowserAuthenticationSettingsTests : BunitContext
         public List<SaveUnattendedLoginRequest> Saved { get; } = [];
         public UnattendedLoginOutcome NextOutcome { get; set; } = UnattendedLoginOutcome.Succeeded;
 
-        public Task<(UnattendedLoginView? View, string? Error)> GetAsync(CancellationToken ct = default) => Task.FromResult<(UnattendedLoginView?, string?)>((View, null));
+        /// <summary>The next reads fail with this error (then it is cleared).</summary>
+        public string? GetError { get; set; }
+        public int GetCalls { get; private set; }
+        public Task<(UnattendedLoginView? View, string? Error)> GetAsync(CancellationToken ct = default)
+        {
+            GetCalls++;
+            if (GetError is { } error) { GetError = null; return Task.FromResult<(UnattendedLoginView?, string?)>((null, error)); }
+            return Task.FromResult<(UnattendedLoginView?, string?)>((View, null));
+        }
         public Task<AutomatedBrowserExecutionReadiness?> AutomatedExecutionAsync(CancellationToken ct = default) =>
             Task.FromResult<AutomatedBrowserExecutionReadiness?>(View.State == UnattendedLoginState.Ready
                 ? new(true, "Available", "Unattended browser authentication is ready.", View.State, [])
@@ -165,7 +173,8 @@ public sealed class BrowserAuthenticationSettingsTests : BunitContext
         var page = Configure(Render<BrowserAuthenticationSettings>());
         var attendedBefore = page.Find("[data-testid=ba-attended]").InnerHtml;
 
-        page.Find("[data-testid=ba-toggle]").Click();
+        page.Find("[data-testid=ba-toggle]").GetAttribute("role").Should().Be("switch", "on/off is a switch in System Settings");
+        page.Find("[data-testid=ba-toggle]").Change(false);
         page.WaitForAssertion(() => page.Find("[data-testid=ba-unattended-status]").TextContent.Should().Be("Configured · Disabled"));
         page.Find("[data-testid=ba-identity]").TextContent.Should().Be("fake-automation-identity", "configuration is kept");
 
@@ -177,6 +186,21 @@ public sealed class BrowserAuthenticationSettingsTests : BunitContext
 
         page.WaitForAssertion(() => page.Find("[data-testid=ba-unattended-status]").TextContent.Should().Be("Not configured"));
         page.Find("[data-testid=ba-attended]").InnerHtml.Should().Be(attendedBefore);
+    }
+
+    /// <summary>2026-12-06 (System Settings leftovers): a failed read is a plain error with Retry that reads only this card again.</summary>
+    [Fact]
+    public void A_failed_read_shows_a_plain_error_and_Retry_reads_the_card_again()
+    {
+        _api.GetError = "HTTP 503";
+        var page = Render<BrowserAuthenticationSettings>();
+        page.WaitForAssertion(() => page.Find("[data-testid=ba-load-error]").TextContent.Should().Contain("could not be read").And.Contain("HTTP 503"));
+        page.Find("[data-testid=ba-load-error]").GetAttribute("role").Should().Be("alert");
+        page.Find("[data-testid=ba-retry]").Click();
+        page.WaitForAssertion(() => page.Find("[data-testid=ba-configure]"));
+        page.FindAll("[data-testid=ba-load-error]").Should().BeEmpty();
+        _api.GetCalls.Should().Be(2);
+        _api.ValidateCalls.Should().Be(0, "Retry reads metadata only; it never starts a login");
     }
 
     [Fact]

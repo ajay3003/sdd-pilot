@@ -565,6 +565,16 @@ public sealed class SecurityClassificationReviewTests : BunitContext
     }
 
     [Fact]
+    public void EditTestDataLinkOpensTheSeededKode67DataInTestData()
+    {
+        _api.Overview = new ClassificationOverview();
+        var cut = Page();
+
+        cut.WaitForAssertion(() => cut.Find("[data-testid='k67-edit-data']").GetAttribute("href").Should().Be("test-data?section=assets&asset=kode67-",
+            "the link lands on the Kode 6/7 data, not on the Altinn overview"));
+    }
+
+    [Fact]
     public void BeforeAnyReviewTheCardFollowsTheSetup()
     {
         _api.Overview = new ClassificationOverview();

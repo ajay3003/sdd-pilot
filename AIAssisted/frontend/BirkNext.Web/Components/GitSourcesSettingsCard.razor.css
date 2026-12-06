@@ -23,6 +23,9 @@
 .gss-branch { max-width: 34rem; border-radius: var(--radius-md); }
 .gss-actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; padding-top: .75rem; border-top: 1px solid var(--clr-border); }
 .gss-remove { margin-left: auto; }
+/* 2026-12-06: Remove asks first (the System Settings inline confirmation). */
+.gss-confirm { margin-left: auto; display: inline-flex; flex-wrap: wrap; align-items: center; gap: .5rem; font-size: .84rem; padding: .4rem .6rem; border-radius: 8px;
+    background: color-mix(in srgb, var(--clr-danger, #cf222e) 8%, transparent); border: 1px solid color-mix(in srgb, var(--clr-danger, #cf222e) 35%, transparent); }
 .gss-other { font-size: .85rem; }
 .gss-fetch-why { border-color: var(--clr-warning-border); background: var(--clr-warning-bg-light); }
 

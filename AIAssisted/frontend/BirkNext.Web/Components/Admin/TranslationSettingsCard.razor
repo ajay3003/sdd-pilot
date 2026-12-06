@@ -20,7 +20,12 @@
 
     @if (_view is null)
     {
-        <p class="trx-muted" role="status" data-testid="trx-loading">@(_error ?? "Reading the translation settings…")</p>
+        @if (_error is not null && !_busy)
+        {
+            <p class="trx-error" role="alert" data-testid="trx-loading">The translation settings could not be read. (@_error)
+                <button type="button" class="btn-secondary btn-sm" @onclick="ReloadAsync" data-testid="trx-retry">Retry</button></p>
+        }
+        else { <p class="trx-muted" role="status" data-testid="trx-loading">Reading the translation settings…</p> }
     }
     else
     {
@@ -247,7 +252,13 @@
                     </div>
                     <div class="trx-actions">
                         <button type="button" class="btn-secondary btn-sm" @onclick="AddTerm" data-testid="trx-gloss-add">Add term</button>
-                        <button type="button" class="btn-secondary btn-sm" @onclick="ResetGlossary" data-testid="trx-gloss-reset">Restore the starting terms</button>
+                        @if (_confirmGlossary)
+                        {
+                            <span class="trx-confirm" role="alert" data-testid="trx-gloss-reset-confirm">Replace all @_draft.Glossary.Count terms with the starting terms? Your own terms are removed when you save.
+                                <button type="button" class="btn-danger btn-sm" @onclick="ResetGlossary" data-testid="trx-gloss-reset-yes">Restore the starting terms</button>
+                                <button type="button" class="btn-secondary btn-sm" @onclick="() => _confirmGlossary = false" data-testid="trx-gloss-reset-no">Cancel</button></span>
+                        }
+                        else { <button type="button" class="btn-secondary btn-sm" @onclick="() => _confirmGlossary = true" data-testid="trx-gloss-reset">Restore the starting terms…</button> }
                     </div>
                 </fieldset>
 
@@ -261,7 +272,16 @@
                             <label class="trx-field"><span>Region</span><input value="@_draft.Region" @oninput="e => { _draft.Region = e.Value?.ToString(); Edited(); }" placeholder="e.g. norwayeast" data-testid="trx-azure-region" /></label>
                             <label class="trx-field"><span>Endpoint (optional)</span><input value="@_draft.Endpoint" @oninput="e => { _draft.Endpoint = e.Value?.ToString(); Edited(); }" placeholder="https://api.cognitive.microsofttranslator.com" data-testid="trx-azure-endpoint" /></label>
                         </div>
-                        @if (v.AzureKeySet) { <button type="button" class="btn-secondary btn-sm" @onclick="RemoveKey" data-testid="trx-azure-remove">Remove the saved key</button> }
+                        @if (v.AzureKeySet && !_removeKey)
+                        {
+                            @if (_confirmRemoveKey)
+                            {
+                                <span class="trx-confirm" role="alert" data-testid="trx-azure-remove-confirm">Remove the saved Azure key? Azure translation stops working until a new key is saved.
+                                    <button type="button" class="btn-danger btn-sm" @onclick="RemoveKey" data-testid="trx-azure-remove-yes">Remove the key</button>
+                                    <button type="button" class="btn-secondary btn-sm" @onclick="() => _confirmRemoveKey = false" data-testid="trx-azure-remove-no">Cancel</button></span>
+                            }
+                            else { <button type="button" class="btn-secondary btn-sm" @onclick="() => _confirmRemoveKey = true" data-testid="trx-azure-remove">Remove the saved key…</button> }
+                        }
                         <p class="trx-muted">The key is stored encrypted on this BirkNext server and never shown again. Scenario text is sent to Azure when a tester chooses Translate.</p>
                     </fieldset>
                 }
@@ -364,6 +384,8 @@
     private Draft _draft = new();
     private string _azureKey = "";
     private bool _removeKey;
+    /// <summary>2026-12-06: removing the saved key and replacing the glossary ask first (the System Settings inline confirmation).</summary>
+    private bool _confirmRemoveKey, _confirmGlossary;
     private bool _dirty;
     private bool _busy;
     private bool _checking;
@@ -412,7 +434,7 @@
         if (view is null) return;
         _draft = Draft.From(view.Settings);
         _advanced = !IsStandard(_draft.Provider);
-        _azureKey = ""; _removeKey = false; _dirty = false;
+        _azureKey = ""; _removeKey = false; _dirty = false; _confirmRemoveKey = _confirmGlossary = false;
         if (_draft.Provider == TranslationProviderKind.LibreTranslate) await RefreshLibreAsync();
         // Opening this page checks the packaged model for real (it starts it once and translates the probe sentence): "Ready" is never assumed.
         if (_draft.Provider == TranslationProviderKind.EmbeddedOffline && view.Offline.State is not ("NotInstalled" or "Damaged")) await CheckOfflineAsync(recheck: false);
@@ -467,9 +489,9 @@
 
     private void RemoveTerm(int index) { _draft.Glossary.RemoveAt(index); Edited(); }
     private void AddTerm() { _draft.Glossary.Add(new("", "")); Edited(); }
-    private void ResetGlossary() { _draft.Glossary = [.. TranslationGlossary.DefaultEnNb]; Edited(); }
+    private void ResetGlossary() { _confirmGlossary = false; _draft.Glossary = [.. TranslationGlossary.DefaultEnNb]; Edited(); }
 
-    private void RemoveKey() { _removeKey = true; _azureKey = ""; Edited(); _message = "The saved key is removed when you save."; }
+    private void RemoveKey() { _confirmRemoveKey = false; _removeKey = true; _azureKey = ""; Edited(); _message = "The saved key is removed when you save."; }
 
     private async Task SaveAsync()
     {

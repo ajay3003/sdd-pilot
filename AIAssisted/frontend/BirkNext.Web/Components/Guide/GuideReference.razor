@@ -125,6 +125,14 @@
             <li><strong>Optional</strong> switches are off by default because they depend on an optional integration; <strong>Legacy</strong> entries have a newer replacement, named in their details. Switches that no page read were <strong>retired</strong>: they are listed under Retired, cannot be changed, and their configured values are ignored.</li>
             <li>Not every page has its own entry: some entries are always shown, some are shown when one of several switches is on (Import Project), and aliases, redirects and detail pages are reached from other pages. <strong>Navigation</strong> compares sidebar entries, switches and pages by identity and lists any entry that opens no page, switch that gates nothing, or page that is neither in the sidebar nor classified.</li>
         </ul></article>
+    <article class="ug-card" id="settings-menu"><h3>The menu: groups and the diagnostics switch</h3>
+        <ul data-testid="guide-settings-menu">
+            <li><strong>Groups named for what they hold.</strong> The System Settings menu has these groups:
+                @foreach (var group in DocumentationCatalog.SettingsGroups) { <span data-testid="guide-settings-group"><strong>@group.Label</strong> (@string.Join(", ", group.Items.Where(i => !i.DeveloperOnly).Select(i => i.Label)))@(group == DocumentationCatalog.SettingsGroups[^1] ? "." : "; ")</span> }</li>
+            <li><strong>«Show Diagnostic Information»</strong> (in Feature Visibility) shows or hides the entries of the <strong>@DocumentationCatalog.DiagnosticsGroup</strong> group in the menu. It is on by default. Like the other switches there, change it with Edit and save.</li>
+            <li><strong>«Copy Diagnostics»</strong> is offered on General and on the diagnostics sections only. It copies a safe summary; sensitive values are never included.</li>
+            <li><strong>Maintenance</strong> stays in the menu while it is off, locked; its page says how to switch it on.</li>
+        </ul></article>
     <article class="ug-card" id="runtime-profiles"><h3>Runtime &amp; Environment: how this BirkNext runs</h3>
         <ul>
             <li>A <strong>runtime profile</strong> says where BirkNext's database and its k6 performance-test runner come from. It is not a user role: every profile has the same features, data model and rules.</li>

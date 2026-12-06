@@ -62,13 +62,14 @@ public static class UserGuideContent
             "implementation-review", "relationship-review", "reviewed-coverage"),
 
         new("target-environment", "Target Environment", TestSetup, "environment tabs general project target application authentication endpoint browser thresholds core web vitals validation"),
+        new("local-tester-trust", "Local Tester trust", TestSetup, "local tester trust trusted target environment local development dev qa test switch environment types loopback local tester mode production rc never configuration targetenvironments trusted active runs submission dry run"),
         new("connected-systems", "Connected Systems", TestSetup, "altinn system provider detect needs attention blocked review required manual automated readiness",
             "per-hop-authentication", "needs-attention", "detection-vs-configuration", "manual-vs-automated"),
         new("browser-authentication", "Browser authentication", TestSetup, "authentication attended unattended login mfa automation identity credential validate automated execution scheduled browser",
             "attended-login", "unattended-login"),
         new("integrations", "Integration Catalog and IQR", TestSetup, "integration catalog iqr integration quality review proposal technical relationship consumer mapping contract"),
         new("test-data", "Test Data", TestSetup, "asset reporter child identity xml fixture payload scalar alias mapping fodselsnummer provenance",
-            "reporter-vs-child", "asset-names", "xml-fixtures", "xml-field-mappings", "xml-provenance"),
+            "reporter-vs-child", "asset-names", "xml-fixtures", "xml-field-mappings", "xml-provenance", "test-data-built-in"),
         new("schema-studio", "Schema Studio", TestSetup, "xsd schema validation contract generate xml snapshot"),
         new("setup-library", "Setup Library", TestSetup, "setup package export import preflight portable sanitized version"),
 
@@ -77,7 +78,11 @@ public static class UserGuideContent
         new("performance-test-review", "Performance Test Review", Testing, "performance load k6 scenario workload thresholds readiness run results compare history baseline dynamic parameter graphql",
             "performance-scenario", "dynamic-parameters", "step-ordering", "rest-graphql", "performance-readiness", "performance-results", "performance-compare-history"),
         new("quality-reviews", "Quality reviews", Testing, "document quality review frontend api integration security fuzzing active tests", "integration-journeys"),
-        new("skolenaervaer", "Skolenærvær Testing", IntegrationE2E, "skolenaervaer altinn mu mm bufdata rapportmottak journey reporter child"),
+        new("aqr-testplans", "API Quality Review: testplans with real calls", Testing, "api quality review aqr testplan testplans real calls verktøy verktoy tools rest graphql operation query get head run resend changes endringer expected answer forventet svar status inneholder show real values hidden refused passed failed not assessed seeded iterasjon 14 kode 6/7 skolenærvær hent på nytt"),
+        new("skolenaervaer", "Skolenærvær Testing", IntegrationE2E, "skolenaervaer altinn mu mm bufdata rapportmottak journey reporter child one click kjør alle tester dry run tørrkjøring default setup standardoppsett rydd opp cleanup lås testperiode period lock local m2lb tt02",
+            "skolenaervaer-one-click"),
+        new("kode67", "Kode 6/7 with one click", IntegrationE2E, "kode 6 7 kode67 m01 gradert tilgang graded access security classification one click kjør alle tester godkjenn og kjør test children saksbehandler case handler token prosjektutvidelser project extension cards teknisk testoversikt",
+            "project-extension-cards"),
         new("test-coverage-review", "Test Coverage & Overlap", Testing, "test coverage overlap duplicate journeys qa scope"),
         new("code-risk-review", "Code Risk Review", Testing, "code risk deterministic rules findings"),
         new("contract-testing", "Contract Testing", Testing, "contract openapi swagger graphql schema version test revision assertion impact coverage archive retention"),
@@ -99,8 +104,8 @@ public static class UserGuideContent
         new("feature-availability", "Feature availability", Reference, "unavailable preview available azure not configured", "environment-analysis"),
         new("troubleshooting", "Troubleshooting", Reference, "problem fix missing empty blocked invalid tls baseline", "scenarios", "faq"),
         new("glossary", "Glossary", Reference, "terms definitions project package fixture contract baseline"),
-        new("system-settings", "System Settings", VersionsWorkspace, "admin settings diagnostics maintenance reset feature visibility hidden switch sidebar menu legacy optional runtime profile tester native developer container postgresql k6 environment",
-            "runtime-profiles", "settings-overview", "feature-visibility"),
+        new("system-settings", "System Settings", VersionsWorkspace, "admin settings diagnostics maintenance reset feature visibility hidden switch sidebar menu groups show diagnostic information copy diagnostics legacy optional runtime profile tester native developer container postgresql k6 environment",
+            "runtime-profiles", "settings-overview", "feature-visibility", "settings-menu"),
         new("versioning", "Versions: artifacts and BirkNext builds", VersionsWorkspace, "version versioning revision contract version test revision execution manifest historical pinned dependency build number commit ci application version release archive checksum companion version about",
             "artifact-versioning", "application-versioning"),
         new("whats-new", "What's new", VersionsWorkspace, "whats new release notes changes changelog version"),
@@ -120,7 +125,7 @@ public static class UserGuideContent
     };
 
     private static readonly HashSet<string> AdministrationTopics = new(StringComparer.Ordinal)
-        { "target-environment", "connected-systems", "browser-authentication", "integrations", "setup-library", "system-settings", "workspace-transfer" };
+        { "target-environment", "local-tester-trust", "connected-systems", "browser-authentication", "integrations", "setup-library", "system-settings", "workspace-transfer" };
     private static readonly HashSet<string> ReferenceTopics = new(StringComparer.Ordinal)
         { "status-reference", "glossary", "feature-matrix", "discovery", "about", "feature-availability" };
 
@@ -156,6 +161,9 @@ public static class UserGuideContent
         ["getting-started"] = ["source-analysis", "project-model", "recommended-workflow"],
         ["source-analysis"] = ["getting-started", "contract-testing", "documentation-drift"],
         ["target-environment"] = ["browser-authentication", "connected-systems", "test-data"],
+        ["local-tester-trust"] = ["target-environment", "aqr-testplans", "skolenaervaer"],
+        ["aqr-testplans"] = ["browser-endpoint-discovery", "quality-reviews", "kode67"],
+        ["kode67"] = ["aqr-testplans", "skolenaervaer", "technical-testing"],
         ["connected-systems"] = ["target-environment", "integration-suites", "integrations"],
         ["contract-testing"] = ["test-data", "execution-results", "versioning"],
         ["integration-suites"] = ["contract-testing", "connected-systems", "execution-results"],

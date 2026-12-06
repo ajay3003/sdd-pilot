@@ -103,6 +103,9 @@ fieldset:disabled .trx-chip { cursor: default; opacity: .75; }
 
 /* Actions: one bar, sticky while there is something to save. */
 .trx-actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+/* 2026-12-06: destructive choices ask first (the System Settings inline confirmation). */
+.trx-confirm { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .5rem; font-size: .84rem; padding: .4rem .6rem; border-radius: 8px;
+    background: var(--clr-danger-bg-light); border: 1px solid var(--clr-danger); }
 .trx-footer { position: sticky; bottom: 0; z-index: 1; margin: 0 -1.5rem -1.5rem; padding: .875rem 1.5rem; border-top: 1px solid var(--clr-border);
     background: var(--clr-surface-white); border-radius: 0 0 var(--radius-lg) var(--radius-lg); }
 .trx-footer.is-dirty { box-shadow: 0 -6px 16px -10px rgba(0, 0, 0, .25); }

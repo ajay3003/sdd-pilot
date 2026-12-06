@@ -77,7 +77,7 @@ public sealed class DataQualityCenterTests : BunitContext
         var cut = Open();
         cut.FindAll("[data-testid=dq-category]").Select(c => c.GetAttribute("data-category")).Should().Equal("Dashboard", "RequirementIdentity", "SourceImport");
         cut.Find("[data-testid=dq-baseline]").TextContent.Should().Contain("Revisjon 2");
-        cut.Find("[data-testid=dq-start]").TextContent.Should().Be("Start kontroll");
+        cut.Find("[data-testid=dq-start]").TextContent.Should().Be("Start check");
         _api.Verify(x => x.StartAsync(It.IsAny<DataQualityRunRequest>(), It.IsAny<CancellationToken>()), Times.Never, "an audit is only ever user-initiated");
     }
 
@@ -86,7 +86,7 @@ public sealed class DataQualityCenterTests : BunitContext
     {
         _api.Setup(x => x.ProjectsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(((List<DataQualityProjectOption>?)null, "nei", true));
         var cut = Open();
-        cut.Find("[data-testid=dq-forbidden]").TextContent.Should().Contain("Du har ikke tilgang");
+        cut.Find("[data-testid=dq-forbidden]").TextContent.Should().Contain("You do not have access");
         cut.FindAll("[data-testid=dq-start]").Should().BeEmpty();
     }
 
@@ -108,7 +108,7 @@ public sealed class DataQualityCenterTests : BunitContext
         fail.TextContent.Should().Contain("FAIL").And.Contain("3").And.Contain("2").And.Contain("-1");
         cut.Find("[data-testid=dq-check][data-id='source.archive']").TextContent.Should().Contain("NOT VERIFIED", "a check that could not run is never PASS");
         fail.QuerySelector("[data-testid=dq-check-toggle]")!.Click();
-        cut.Find("[data-testid=dq-check-detail]").TextContent.Should().Contain("feil aggregering").And.Contain("kontrakt");
+        cut.Find("[data-testid=dq-check-detail]").TextContent.Should().Contain("incorrect aggregation").And.Contain("kontrakt");
         cut.Find("[data-testid=dq-record]").TextContent.Should().Contain("Mangler i API").And.Contain("Library/specs/001-loans/spec.md#US1#3");
     }
 
@@ -143,7 +143,7 @@ public sealed class DataQualityCenterTests : BunitContext
         var cut = Render<DataQualityCenter>(p => p.Add(x => x.PollInterval, TimeSpan.FromMinutes(5)));
         cut.Find("[data-testid=dq-start]").Click();
 
-        cut.Find("[data-testid=dq-progress]").TextContent.Should().Contain("Kjører").And.Contain("Kravidentiteter").And.Contain("4 kontroller fullført").And.Contain("1 feilet").And.Contain(" s");
+        cut.Find("[data-testid=dq-progress]").TextContent.Should().Contain("Running").And.Contain("Kravidentiteter").And.Contain("4 checks completed").And.Contain("1 failed").And.Contain(" s");
         cut.Find("[data-testid=dq-start]").HasAttribute("disabled").Should().BeTrue("one run at a time");
         cut.Find("[data-testid=dq-cancel]").Click();
         cut.Find("[data-testid=dq-progress]").GetAttribute("data-state").Should().Be("Cancelled");
@@ -158,7 +158,7 @@ public sealed class DataQualityCenterTests : BunitContext
         var cut = Open();
         cut.Find("[data-testid=dq-recent-run] button").Click();
         cut.WaitForAssertion(() => cut.FindAll("[data-testid=dq-identity]").Should().HaveCount(2, "a requirement whose v1 identity is unique is not affected"));
-        cut.Find("[data-testid=dq-identity-count]").TextContent.Should().Contain("2 berørt").And.Contain("1 ikke berørt");
+        cut.Find("[data-testid=dq-identity-count]").TextContent.Should().Contain("2 affected").And.Contain("1 not affected");
         cut.Find("[data-testid=dq-filter-resolution]").Change(nameof(IdentityResolution.Ambiguous));
         cut.FindAll("[data-testid=dq-identity]").Should().ContainSingle().Which.TextContent.Should().Contain("AMBIGUOUS").And.Contain("tsr2-a");
     }
@@ -180,6 +180,31 @@ public sealed class DataQualityCenterTests : BunitContext
         cut.Find("[data-testid=dq-download-md]").Click();
         JSInterop.VerifyInvoke("downloadTextFile").Arguments.Should().Equal("birknext-data-quality-dq-1.md", "# BirkNext Data Quality", "text/markdown;charset=utf-8");
     }
+
+    /// <summary>2026-12-06 (System Settings leftovers): Data Quality is a System Settings section, so its texts are English (only the testing
+    /// workspaces, Skolenærvær and Kode 6/7 are Norwegian). Project data (names, baselines) is shown as it is.</summary>
+    [Fact]
+    public void DQ10_the_section_is_in_English_like_the_rest_of_System_Settings()
+    {
+        _api.Setup(x => x.RecentAsync(It.IsAny<CancellationToken>())).ReturnsAsync((new List<DataQualityRunSummary> { new("dq-1", Project, DataQualityRunState.Completed, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, 1, 1, 0, 0, 1, "") }, (string?)null));
+        _api.Setup(x => x.GetAsync("dq-1", It.IsAny<CancellationToken>())).ReturnsAsync((Completed(), (string?)null));
+        var cut = Open();
+        cut.Find(".dq-lead").TextContent.Should().StartWith("Checks an imported project without changing it");
+        cut.Find("label[for=dq-project]").TextContent.Should().Be("Project");
+        cut.Find("[data-testid=dq-workload]").TextContent.Should().StartWith("Workload:");
+        cut.Find("[data-testid=dq-recent] h3").TextContent.Should().Be("Recent checks");
+        cut.Find("[data-testid=dq-recent-run] button").Click();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=dq-identities]"));
+        cut.Find("[data-testid=dq-results] thead").TextContent.Should().Contain("Check").And.Contain("Stage").And.Contain("Expected").And.Contain("Actual");
+        cut.Find("[data-testid=dq-identities] h3").TextContent.Should().Be("Requirement identities (dry run — nothing is changed)");
+        cut.Find("[data-testid=dq-download-md]").TextContent.Should().Be("Download Markdown");
+
+        var source = File.ReadAllText(Path.Combine(FrontendRoot(), "BirkNext.Web", "Components", "DataQuality", "DataQualityCenter.razor"));
+        foreach (var norwegian in new[] { "Kontroll", "Prosjekt<", "Last ned", "Avbryt", "Vis flere", "Siste kontroller", "Kildegrunnlag", "berørt", "feilet" })
+            source.Should().NotContain(norwegian);
+    }
+
+    private static string FrontendRoot() => BirkNext.Web.Tests.Pages.SystemSettingsQualityGuardTests.FrontendRoot();
 
     [Fact]
     public void DQ08_the_browser_stage_maps_each_expected_figure_to_the_production_dashboard_value()

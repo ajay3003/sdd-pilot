@@ -61,13 +61,13 @@ public static class Kode67QuickRun
 
         var testChildren = Children(children);
         steps.Add(testChildren.Count == 0
-            ? new("barn", "Testbarn", StepState.Mangler, $"Fant ikke testdataene «{ChildrenAlias}». Gjenopprett standarddata i Test Data.")
+            ? new("barn", "Testbarn", StepState.Mangler, $"Fant ikke testdataene «{ChildrenAlias}». Gjenopprett dem i Test Data → «Restore built-in defaults».")
             : new("barn", "Testbarn", StepState.Klar, $"{testChildren.Count} syntetiske barn ({string.Join(", ", testChildren.OrderByDescending(c => c.Nivaa).Select(c => $"{LevelName(c.Nivaa)} {c.BirkId}"))})"));
 
         var authorizedId = HandlerId(caseHandlers, AuthorizedRow);
         var unauthorizedId = HandlerId(caseHandlers, UnauthorizedRow);
         steps.Add(authorizedId is null || unauthorizedId is null
-            ? new("saksbehandlere", "Saksbehandlere", StepState.Mangler, $"Fant ikke saksbehandler A og B i «{CaseHandlersAlias}». Gjenopprett standarddata i Test Data.")
+            ? new("saksbehandlere", "Saksbehandlere", StepState.Mangler, $"Fant ikke saksbehandler A og B i «{CaseHandlersAlias}». Gjenopprett dem i Test Data → «Restore built-in defaults».")
             : new("saksbehandlere", "Saksbehandlere", StepState.Klar, "A med gradert tilgang til begge graderte barn, B uten gradert tilgang"));
 
         var local = IsLocalDevelopment(profile, endpoint);

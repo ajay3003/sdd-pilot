@@ -60,6 +60,43 @@ public sealed class AdoFieldDefaultsSettingsTests : BunitContext
         cut.Find("[data-testid=ats-open-transfer]").GetAttribute("href").Should().Be("manual-testing/plans");
     }
 
+    /// <summary>2026-12-06 (System Settings leftovers): a failed read is a plain error with Retry, which reads only this card again.</summary>
+    [Fact]
+    public void A_failed_read_shows_a_plain_error_and_Retry_reads_the_card_again()
+    {
+        Setup();
+        _ado.SetupSequence(x => x.SettingsAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(((AdoTestPlanSettingsView?)null, "HTTP 503"))
+            .ReturnsAsync((new AdoTestPlanSettingsView { Connections = [] }, (string?)null));
+        var cut = Render<AdoTestPlansSettingsCard>();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=ats-loading]").GetAttribute("role").Should().Be("alert"));
+        cut.Find("[data-testid=ats-loading]").TextContent.Should().Contain("The settings could not be read.").And.Contain("HTTP 503");
+
+        cut.Find("[data-testid=ats-retry]").Click();
+
+        cut.WaitForAssertion(() => cut.Find("[data-testid=ats-connection]"));
+        cut.FindAll("[data-testid=ats-retry]").Should().BeEmpty();
+        _ado.Verify(x => x.SettingsAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
+    }
+
+    [Fact]
+    public void Field_defaults_that_fail_to_load_have_their_own_Retry()
+    {
+        Setup();
+        var stored = new AdoExportProfile { AreaPath = @"Library\Loans" };
+        _export.SetupSequence(x => x.ProfileAsync("library", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(((AdoExportProfile?)null, "timeout"))
+            .ReturnsAsync((stored, (string?)null));
+        var cut = Render<AdoTestPlansSettingsCard>();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=ats-fields-loading]").TextContent.Should().Contain("could not be read").And.Contain("timeout"));
+        cut.Find("[data-testid=ats-fields-loading]").GetAttribute("role").Should().Be("alert");
+
+        cut.Find("[data-testid=ats-fields-retry]").Click();
+
+        cut.WaitForAssertion(() => cut.Find("[data-testid=ats-f-area]").GetAttribute("value").Should().Be(@"Library\Loans"));
+        _ado.Verify(x => x.SettingsAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Once, "only the field defaults are read again");
+    }
+
     [Fact]
     public void Without_a_project_there_is_nothing_to_set()
     {

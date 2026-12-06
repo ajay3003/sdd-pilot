@@ -96,6 +96,7 @@ public static class FeatureVisibilityTaxonomy
         new("test-plan-suggestions", ContextualRouteKind.Contextual, "manual-testing/plan", "Advanced plan tools (2026-11-23): guide-mode plans, variants, JSON snapshots and delivery comparison, opened from Plan & prepare → Avanserte verktøy. Ordinary links redirect to Plan & prepare (or Discover & understand for choosing scenarios)."),
         new("critical-e2e-regression", ContextualRouteKind.Redirect, "ui-test-automation", "Renamed UI Test Automation (2026-12-04): browser-only, test plan driven."),
         new("release-readiness", ContextualRouteKind.Redirect, "dashboard", "Retired Release Readiness (2026-11-19); the release gate stays in UI Test Automation."),
+        new("technical-testing/integrations", ContextualRouteKind.Redirect, "technical-testing", "Retired Integrasjonstesting (2026-12-06); Technical Testing's Integration area links to the specialist pages."),
         new("project-scopes", ContextualRouteKind.Redirect, "project-import", "Retired Project Test Setup (2026-11-19); redirects to project selection, or Integration Topology for the systems and connections views."),
         new("quality/source", ContextualRouteKind.Redirect, "source-analysis", "Earlier source quality page; redirects to Source Analysis."),
         new("source-analysis/application-messaging", ContextualRouteKind.Contextual, "source-analysis", "Application messaging detail, opened from Source Analysis."),

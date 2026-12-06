@@ -79,14 +79,25 @@ public sealed class TestDataSourcesAndStatusTests : BunitContext
         var empty = page.Find("[data-testid=td-empty]");
         empty.GetAttribute("data-kind").Should().Be("NoSources");
         empty.QuerySelector("h2")!.TextContent.Should().Be("No reusable Test Data assets yet");
-        empty.TextContent.Should().Contain("register a reviewed source candidate").And.Contain("configure the catalog").And.Contain("Schema Studio fixture");
-        page.Find("[data-testid=td-safety]").TextContent.Should().Contain("never generates");
-        page.Find("[data-testid=td-empty-candidates]").ClassList.Should().Contain("btn-primary", "the first route is reviewing source candidates — Schema Studio is not the only one");
-        page.Find("[data-testid=td-empty-configure]").GetAttribute("href").Should().Be("user-guide#test-data");
+        empty.TextContent.Should().Contain("Choose Add data").And.NotContainAny("configure the catalog", "local reference", "Schema Studio fixture");
+        page.Find("[data-testid=td-safety]").TextContent.Should().Contain("never uses real people");
+        page.Find("[data-testid=td-empty-add]").ClassList.Should().Contain("btn-primary", "Add data is the one obvious next step");
+        page.Find("[data-testid=td-empty-candidates]").ClassList.Should().NotContain("btn-primary");
+        page.FindAll("[data-testid=td-empty] a[href='user-guide#test-data']").Should().ContainSingle("one User Guide link, not two buttons to the same anchor");
+        page.Find("[data-testid=td-empty-guide]").GetAttribute("href").Should().Be("user-guide#test-data");
         page.Find("[data-testid=td-empty-schema-studio]").GetAttribute("href").Should().Be("schema-studio");
         page.FindAll("[data-testid=td-filters]").Should().BeEmpty("filters are useless without assets");
         page.FindAll("[data-testid=td-assets]").Should().BeEmpty();
-        page.Find("[data-testid=td-safety]").TextContent.Should().Contain("Sensitive values are never displayed");
+        page.Find("[data-testid=td-safety]").TextContent.Should().Contain("sensitive values stay in the backend and are never displayed");
+    }
+
+    [Fact]
+    public void EmptyState_AddData_OpensTheAddDataEditor()
+    {
+        var page = Page(new([], [], [Configured, Local]));
+        page.Find("[data-testid=td-add-data]").GetAttribute("aria-expanded").Should().Be("false");
+        page.Find("[data-testid=td-empty-add]").Click();
+        page.WaitForAssertion(() => page.Find("[data-testid=td-add-data]").GetAttribute("aria-expanded").Should().Be("true"));
     }
 
     [Fact]
@@ -109,6 +120,7 @@ public sealed class TestDataSourcesAndStatusTests : BunitContext
         page.FindAll("[data-testid=td-asset]").Should().ContainSingle();
         Show("requests");
         page.Find("[data-testid=td-source][data-source=configured] [data-testid=td-source-problem]").TextContent.Should().Contain("Source unavailable").And.Contain("Other sources are unaffected");
+        page.Find("[data-testid=td-source-problem]").GetAttribute("role").Should().BeNull("a source problem is plain text in its card, not an alert announced on every load");
         page.Find("[data-testid=td-source][data-source=configured]").GetAttribute("data-status").Should().Be("Unavailable");
     }
 
@@ -135,7 +147,8 @@ public sealed class TestDataSourcesAndStatusTests : BunitContext
         local.QuerySelector("h3")!.TextContent.Should().Be("Approved local test data", "the provider names its approved local data in tester words");
         page.Find("[data-testid=td-source-details-altinn-local-toggle]").GetAttribute("aria-expanded").Should().Be("false");
         page.Find("[data-testid=td-source-details-altinn-local-body]").TextContent.Should().Contain("TestID");
-        page.Find("[data-testid=td-lead]").TextContent.Should().NotContainAny("Altinn", "TestID", "Skolenærvær", "reporter");
+        page.FindAll("[data-testid=td-lead]").Should().BeEmpty("the header description and one safety line are the whole intro");
+        page.Find("[data-testid=td-safety]").TextContent.Should().NotContainAny("Altinn", "TestID", "Skolenærvær", "reporter");
     }
 
     // ── Approval / validation / intent ────────────────────────────────────────────────────────────────────────────────────

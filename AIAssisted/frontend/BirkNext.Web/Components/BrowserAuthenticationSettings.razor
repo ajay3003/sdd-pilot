@@ -38,7 +38,11 @@
                 </div>
                 <p>@BrowserAuthenticationText.UnattendedPurpose</p>
                 @if (!_loaded) { <InlineLoading Text="Loading…" /> }
-                else if (_loadError is not null) { <p class="ba-error" role="alert">@_loadError</p> }
+                else if (_loadError is not null)
+                {
+                    <p class="ba-error" role="alert" data-testid="ba-load-error">The unattended login settings could not be read. (@_loadError)
+                        <button type="button" class="btn-secondary btn-sm" @onclick="LoadAsync" data-testid="ba-retry">Retry</button></p>
+                }
                 else if (_view is { Configured: false })
                 {
                     <p class="ba-muted" data-testid="ba-unattended-empty">Use a dedicated automation test identity for browser tests that can run without human interaction.</p>
@@ -88,7 +92,8 @@
                     <div class="ba-actions">
                         <button type="button" class="btn-primary" data-testid="ba-validate" disabled="@(_busy || !view.Enabled)" @onclick="Validate">Validate unattended login</button>
                         <button type="button" class="btn-secondary" data-testid="ba-edit" disabled="@_busy" @onclick="OpenEditor">Edit</button>
-                        <button type="button" class="btn-secondary" data-testid="ba-toggle" disabled="@_busy" @onclick="ToggleEnabled">@(view.Enabled ? "Disable" : "Enable")</button>
+                        <label class="ba-switch"><input type="checkbox" role="switch" checked="@view.Enabled" disabled="@_busy" @onchange="ToggleEnabled" aria-label="Unattended login enabled" data-testid="ba-toggle" />
+                            <span class="ba-track" aria-hidden="true"></span><span>@(view.Enabled ? "Enabled" : "Disabled")</span></label>
                         <button type="button" class="btn-link ba-danger" data-testid="ba-remove" disabled="@_busy" @onclick="AskRemove">Remove configuration</button>
                     </div>
                 }
@@ -247,9 +252,12 @@
     private UnattendedLoginProvider _provider = UnattendedLoginProvider.MicrosoftEntraId;
     private ElementReference _editorTitle, _errorSummary, _removeButton;
 
-    protected override async Task OnInitializedAsync()
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    /// <summary>Metadata only: no browser starts and no login is attempted when the page opens. Retry (2026-12-06) reads this card again.</summary>
+    private async Task LoadAsync()
     {
-        // Metadata only: no browser starts and no login is attempted when the page opens.
+        _loaded = false;
         var (view, error) = await Api.GetAsync();
         _view = view;
         _loadError = error;

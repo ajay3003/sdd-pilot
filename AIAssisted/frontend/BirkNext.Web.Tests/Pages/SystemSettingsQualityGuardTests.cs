@@ -10,12 +10,16 @@ namespace BirkNext.Web.Tests.Pages;
 /// </summary>
 public sealed class SystemSettingsQualityGuardTests
 {
-    private static string Web(params string[] parts)
+    private static string Web(params string[] parts) => Path.Combine([FrontendRoot(), "BirkNext.Web", .. parts]);
+
+    /// <summary>The frontend folder: up from the test binaries, or (a build with --artifacts-path runs outside the repository) from this file's path.</summary>
+    internal static string FrontendRoot([System.Runtime.CompilerServices.CallerFilePath] string source = "")
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "BirkNext.Web"))) dir = dir.Parent;
-        dir.Should().NotBeNull("the frontend sources are next to the test project");
-        return Path.Combine([dir!.FullName, "BirkNext.Web", .. parts]);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "BirkNext.Web", "BirkNext.Web.csproj"))) dir = dir.Parent;
+        var root = dir?.FullName ?? Path.GetFullPath(Path.Combine(Path.GetDirectoryName(source)!, "..", ".."));
+        File.Exists(Path.Combine(root, "BirkNext.Web", "BirkNext.Web.csproj")).Should().BeTrue("the frontend sources are next to the test project");
+        return root;
     }
 
     private static readonly string SettingsPage = Web("Pages", "Admin", "SystemSettings.razor");
@@ -32,7 +36,28 @@ public sealed class SystemSettingsQualityGuardTests
         Web("Components", "DataResetPanel.razor"),
         Web("Components", "FeatureRow.razor"),
         Web("Components", "FrontendQualityEngineSettings.razor"),
+        Web("Components", "DataQuality", "DataQualityCenter.razor"),
     ];
+
+    /// <summary>2026-12-06 (System Settings leftovers): each of these cards shows a failed read as an error with Retry, and asks before a
+    /// destructive action (the inline confirmation: a role="alert" question with a danger button and Cancel).</summary>
+    [Theory]
+    [InlineData("AzureDevOps/AdoTestPlansSettingsCard.razor", false)]
+    [InlineData("ManualTesting/ScenarioClassificationSettingsCard.razor", true)]
+    [InlineData("BrowserAuthenticationSettings.razor", true)]
+    [InlineData("GitSourcesSettingsCard.razor", true)]
+    [InlineData("Admin/TranslationSettingsCard.razor", true)]
+    [InlineData("ManualTesting/ProtectedPlanSharingSettingsCard.razor", true)]
+    public void Cards_offer_Retry_on_a_failed_read_and_confirm_destructive_actions(string card, bool hasDestructiveAction)
+    {
+        var text = File.ReadAllText(Web(["Components", .. card.Split('/')]));
+        text.Should().Contain(">Retry</button>", $"{card} needs Retry on a failed read");
+        if (hasDestructiveAction)
+        {
+            text.Should().Contain("class=\"btn-danger", $"{card} confirms with a danger button");
+            text.Should().MatchRegex("role=\"alert(dialog)?\"[^>]*data-testid=\"[a-z-]*(confirm|dialog)\"", $"{card} asks first");
+        }
+    }
 
     [Fact]
     public void No_mis_encoded_text_in_System_Settings()

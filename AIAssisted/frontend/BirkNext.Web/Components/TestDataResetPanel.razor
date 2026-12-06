@@ -5,56 +5,57 @@
 @* Test Data → Advanced reset options → Reset Test Data: scoped to Test Data only (not the full local data reset). A preview first (what is preserved, removed and
    affected), then an explicit confirmation. Protected defaults keep their current values; consumers are never deleted — references to removed
    assets are reported as requiring remapping. Source Analysis evidence is untouched, so candidates can be rediscovered. *@
-<section class="tdr" aria-labelledby="tdr-heading" data-testid="tdr">
-    <h3 id="tdr-heading" class="tdr-title">Reset Test Data</h3>
-    <p class="tdr-muted">Removes local Test Data only: registered, source-candidate and observed assets, session identities and generated XML fixtures.
+<section class="tdreset" aria-labelledby="tdreset-heading" data-testid="tdreset">
+    <h3 id="tdreset-heading" class="tdreset-title">Reset Test Data</h3>
+    <p class="tdreset-muted">Removes local Test Data only: data added in Test Data (including the built-in Kode 6/7 data), registered, source-candidate and
+        observed assets, session identities and generated XML fixtures. Bring the built-in data back afterwards with <strong>Restore built-in defaults</strong>.
         Protected defaults and canonical fixtures are preserved with their current values and content — reset never restores factory values and never
         regenerates a fixture. Source Analysis, projects and consumers are not touched.</p>
     @if (_result is { } result)
     {
-        <div role="status" data-testid="tdr-summary">
+        <div role="status" data-testid="tdreset-summary">
             <p><strong>Test Data reset complete</strong></p>
-            <ul class="tdr-list">
-                <li data-testid="tdr-preserved">@Count(result.Summary.ProtectedDefaultsPreserved + result.Summary.ProtectedFixturesPreserved, "protected asset") preserved (@Count(result.Summary.ProtectedDefaultsPreserved, "protected default"), @Count(result.Summary.ProtectedFixturesPreserved, "protected fixture"))</li>
-                <li data-testid="tdr-removed">@Count(result.Summary.AssetsRemoved, "Test Data asset") removed</li>
-                <li data-testid="tdr-fixtures">@Count(result.Summary.GeneratedFixturesRemoved, "generated fixture") removed</li>
-                <li data-testid="tdr-remap">@Count(result.ReferencesRequiringRemapping.Count + _xmlUnresolved, "consumer reference") @((result.ReferencesRequiringRemapping.Count + _xmlUnresolved) == 1 ? "requires" : "require") remapping</li>
+            <ul class="tdreset-list">
+                <li data-testid="tdreset-preserved">@Count(result.Summary.ProtectedDefaultsPreserved + result.Summary.ProtectedFixturesPreserved, "protected asset") preserved (@Count(result.Summary.ProtectedDefaultsPreserved, "protected default"), @Count(result.Summary.ProtectedFixturesPreserved, "protected fixture"))</li>
+                <li data-testid="tdreset-removed">@Count(result.Summary.AssetsRemoved, "Test Data asset") removed</li>
+                <li data-testid="tdreset-fixtures">@Count(result.Summary.GeneratedFixturesRemoved, "generated fixture") removed</li>
+                <li data-testid="tdreset-remap">@Count(result.ReferencesRequiringRemapping.Count + _xmlUnresolved, "consumer reference") @((result.ReferencesRequiringRemapping.Count + _xmlUnresolved) == 1 ? "requires" : "require") remapping</li>
                 @if (result.Summary.ConfigurationAssetsPreserved > 0) { <li>@Count(result.Summary.ConfigurationAssetsPreserved, "configuration-owned asset") kept (change the backend configuration to remove)</li> }
             </ul>
             @if (result.ReferencesRequiringRemapping.Count > 0)
             {
-                <ReviewDisclosure Text="View affected consumers" CollapseText="Hide affected consumers" TestId="tdr-affected" Class="disclosure-inline">
-                    <ul class="tdr-list">@foreach (var u in result.ReferencesRequiringRemapping) { <li data-testid="tdr-affected-item">@u.ConsumerType · @u.ConsumerName · @u.Location · Test Data reference missing (@u.Alias)</li> }</ul>
+                <ReviewDisclosure Text="View affected consumers" CollapseText="Hide affected consumers" TestId="tdreset-affected" Class="disclosure-inline">
+                    <ul class="tdreset-list">@foreach (var u in result.ReferencesRequiringRemapping) { <li data-testid="tdreset-affected-item">@u.ConsumerType · @u.ConsumerName · @u.Location · Test Data reference missing (@u.Alias)</li> }</ul>
                 </ReviewDisclosure>
             }
         </div>
     }
     @if (_preview is { } preview)
     {
-        <div class="tdr-preview" role="alertdialog" aria-modal="false" aria-labelledby="tdr-preview-heading" data-testid="tdr-preview">
-            <h4 id="tdr-preview-heading" tabindex="-1">Reset Test Data?</h4>
-            <dl class="tdr-facts">
-                <div><dt>Will preserve</dt><dd data-testid="tdr-will-preserve">@Count(preview.ProtectedDefaults.Count + preview.ProtectedFixtures.Count, "protected asset") (@string.Join(", ", preview.ProtectedDefaults.Concat(preview.ProtectedFixtures))) with their current values and content@(preview.ConfigurationAssets > 0 ? $"; {Count(preview.ConfigurationAssets, "configuration-owned asset")}" : "")</dd></div>
-                <div><dt>Will remove</dt><dd data-testid="tdr-will-remove">@Count(preview.AssetsToRemove.Count - preview.GeneratedFixturesToRemove, "asset") · @Count(preview.GeneratedFixturesToRemove, "XML fixture")</dd></div>
-                <div><dt>Will affect</dt><dd data-testid="tdr-will-affect">@Count(preview.AffectedReferences.Count + _xmlAffected, "consumer reference") (left unresolved, never deleted)</dd></div>
+        <div class="tdreset-preview" role="alertdialog" aria-modal="false" aria-labelledby="tdreset-preview-heading" data-testid="tdreset-preview">
+            <h4 id="tdreset-preview-heading" tabindex="-1">Reset Test Data?</h4>
+            <dl class="tdreset-facts">
+                <div><dt>Will preserve</dt><dd data-testid="tdreset-will-preserve">@Count(preview.ProtectedDefaults.Count + preview.ProtectedFixtures.Count, "protected asset") (@string.Join(", ", preview.ProtectedDefaults.Concat(preview.ProtectedFixtures))) with their current values and content@(preview.ConfigurationAssets > 0 ? $"; {Count(preview.ConfigurationAssets, "configuration-owned asset")}" : "")</dd></div>
+                <div><dt>Will remove</dt><dd data-testid="tdreset-will-remove">@Count(preview.AssetsToRemove.Count - preview.GeneratedFixturesToRemove, "asset") · @Count(preview.GeneratedFixturesToRemove, "XML fixture")</dd></div>
+                <div><dt>Will affect</dt><dd data-testid="tdreset-will-affect">@Count(preview.AffectedReferences.Count + _xmlAffected, "consumer reference") (left unresolved, never deleted)</dd></div>
             </dl>
             @if (preview.AssetsToRemove.Count > 0)
             {
-                <ReviewDisclosure Text="Show assets to remove" CollapseText="Hide assets to remove" TestId="tdr-remove-list" Class="disclosure-inline">
-                    <ul class="tdr-list">@foreach (var alias in preview.AssetsToRemove) { <li class="tdr-mono">@alias</li> }</ul>
+                <ReviewDisclosure Text="Show assets to remove" CollapseText="Hide assets to remove" TestId="tdreset-remove-list" Class="disclosure-inline">
+                    <ul class="tdreset-list">@foreach (var alias in preview.AssetsToRemove) { <li class="tdreset-mono">@alias</li> }</ul>
                 </ReviewDisclosure>
             }
-            <div class="tdr-actions">
-                <button type="button" class="btn-secondary" data-testid="tdr-cancel" disabled="@_busy" @onclick="() => _preview = null">Cancel</button>
-                <button type="button" class="btn-danger" data-testid="tdr-confirm" disabled="@_busy" @onclick="ResetAsync">@(_busy ? "Resetting…" : "Reset Test Data")</button>
+            <div class="tdreset-actions">
+                <button type="button" class="btn-secondary" data-testid="tdreset-cancel" disabled="@_busy" @onclick="() => _preview = null">Cancel</button>
+                <button type="button" class="btn-danger" data-testid="tdreset-confirm" disabled="@_busy" @onclick="ResetAsync">@(_busy ? "Resetting…" : "Reset Test Data")</button>
             </div>
         </div>
     }
     else
     {
-        <button type="button" class="tdr-open" data-testid="tdr-open" disabled="@(_busy || Disabled)" @onclick="PreviewAsync">Reset Test Data…</button>
+        <button type="button" class="tdreset-open" data-testid="tdreset-open" disabled="@(_busy || Disabled)" @onclick="PreviewAsync">Reset Test Data…</button>
     }
-    @if (_error is not null) { <p class="tdr-error" role="alert" data-testid="tdr-error">@_error</p> }
+    @if (_error is not null) { <p class="tdreset-error" role="alert" data-testid="tdreset-error">@_error</p> }
 </section>
 
 @code {

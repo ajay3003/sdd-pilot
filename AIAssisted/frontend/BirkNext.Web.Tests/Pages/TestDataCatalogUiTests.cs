@@ -132,6 +132,7 @@ public sealed class TestDataCatalogUiTests : BunitContext
         matches.Select(m => m.GetAttribute("data-state")).Should().BeEquivalentTo(["Compatible", "Conflict"]);
         matches.Single(m => m.GetAttribute("data-state") == "Conflict").QuerySelectorAll("[data-testid=td-bind]").Should().BeEmpty("an asset scoped to another environment is never offered for binding");
         _api.Bound.Should().BeEmpty("matching never binds");
+        page.Find("[data-testid=td-bind]").TextContent.Should().Be("Use for this requirement", "one verb for binding everywhere on the page");
 
         page.Find("[data-testid=td-bind]").Click();
         _api.Bound.Should().ContainSingle().Which.Should().Match<TestDataUsageReference>(u => u.AssetId == "configured:person-id" && u.RequirementId == "req-1" && u.Consumer.ConsumerType == "Quantum Review");

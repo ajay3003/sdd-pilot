@@ -24,7 +24,12 @@
 
     @if (_status is null)
     {
-        <p class="gsx-muted" role="status" data-testid="gss-loading">@(_statusError ?? "Reading the Git installation…")</p>
+        @if (_statusError is not null)
+        {
+            <p class="gsx-error" role="alert" data-testid="gss-loading">The Git installation could not be read. (@_statusError)
+                <button type="button" class="btn-secondary btn-sm" disabled="@_busy" @onclick="RetryAsync" data-testid="gss-retry">Retry</button></p>
+        }
+        else { <p class="gsx-muted" role="status" data-testid="gss-loading">Reading the Git installation…</p> }
     }
     else
     {
@@ -56,7 +61,12 @@
                 <h3 class="gsx-panel-title">Connected repositories</h3>
                 <span class="gsx-pill gsx-pill-neutral" data-testid="gss-count">@_links.Count</span>
             </div>
-            @if (_links.Count == 0)
+            @if (_linksError is not null)
+            {
+                <p class="gsx-error" role="alert" data-testid="gss-links-error">The connected repositories could not be read. (@_linksError)
+                    <button type="button" class="btn-secondary btn-sm" disabled="@_busy" @onclick="RetryAsync" data-testid="gss-links-retry">Retry</button></p>
+            }
+            else if (_links.Count == 0)
             {
                 <p class="gsx-muted" data-testid="gss-empty">No repository is connected yet. Add a local repository or a Git URL below.</p>
             }
@@ -112,7 +122,9 @@
     private IReadOnlyList<GitSourceLink> _links = [];
     private GitSourceLink? _selected;
     private IReadOnlyList<GitBranch> _branches = [];
-    private string? _statusError, _error, _notice, _environmentId, _projectName, _busyText;
+    private string? _statusError, _linksError, _error, _notice, _environmentId, _projectName, _busyText;
+    /// <summary>The repository whose Remove waits for confirmation (2026-12-06: Remove asked nothing).</summary>
+    private GitSourceLink? _confirmRemove;
     private string _search = "";
     private bool _busy;
     private static DateTimeOffset Now => DateTimeOffset.UtcNow;
@@ -133,10 +145,18 @@
         }
         catch (InvalidOperationException) { }
         (_status, _statusError) = await Git.StatusAsync();
-        if (_status is null) return;
+        if (_status is null) { _statusError ??= "No answer."; return; }
         var (items, error) = await Git.LinksAsync(null);
-        (_links, _error) = (items, error);
+        (_links, _linksError) = (items, error);
         if (_selected is { } selected) _selected = _links.FirstOrDefault(l => l.Id == selected.Id && l.EnvironmentId == selected.EnvironmentId);
+    }
+
+    /// <summary>2026-12-06: a failed read shows Retry, which reads this card again (Git status and repositories), nothing else.</summary>
+    private async Task RetryAsync()
+    {
+        (_statusError, _linksError) = (null, null);
+        if (_status is null) StateHasChanged();
+        await ReloadAsync();
     }
 
     private async Task SelectAsync(GitSourceLink link)
@@ -212,6 +232,7 @@
 
     private Task RemoveAsync(GitSourceLink link) => Act("Removing the repository…", async () =>
     {
+        _confirmRemove = null;
         if (await Git.UnlinkAsync(link.Id, link.EnvironmentId) is { } error) { _error = error; return; }
         _links = [.. _links.Where(l => !(l.Id == link.Id && l.EnvironmentId == link.EnvironmentId))];
         (_selected, _branches) = (null, []);
@@ -270,8 +291,17 @@
                     <span class="gsx-muted gss-other" data-testid="gss-other-project">Switch to @(link.BirkNextProject ?? "its project") to import.</span>
                 }
                 <a class="btn-secondary btn-sm" href="sources" data-testid="gss-open-sources">Open Source Management</a>
-                <button type="button" class="btn-secondary btn-sm gss-remove" disabled="@_busy" @onclick="() => RemoveAsync(link)" data-testid="gss-remove"
-                        title="Removes the connection only. Imported snapshots and reports stay.">Remove</button>
+                @if (_confirmRemove is { } pending && pending.Id == link.Id && pending.EnvironmentId == link.EnvironmentId)
+                {
+                    <span class="gss-confirm" role="alert" data-testid="gss-remove-confirm">Remove @link.Repository from BirkNext? Only the connection is removed: imported snapshots and reports stay, and the repository itself is not touched.
+                        <button type="button" class="btn-danger btn-sm" disabled="@_busy" @onclick="() => RemoveAsync(link)" data-testid="gss-remove-yes">Remove</button>
+                        <button type="button" class="btn-secondary btn-sm" @onclick="() => _confirmRemove = null" data-testid="gss-remove-no">Cancel</button></span>
+                }
+                else
+                {
+                    <button type="button" class="btn-secondary btn-sm gss-remove" disabled="@_busy" @onclick="() => _confirmRemove = link" data-testid="gss-remove"
+                            title="Removes the connection only. Imported snapshots and reports stay.">Remove…</button>
+                }
             </div>
         </div>
     };

@@ -15,8 +15,12 @@
 
     @if (_view is null)
     {
-        <p class="gsx-muted" role="status" data-testid="ppsh-loading">@(_error ?? "Reading the sharing settings…")</p>
-        @if (_error is not null) { <button type="button" class="btn-secondary btn-sm" @onclick="LoadAsync" data-testid="ppsh-retry">Retry</button> }
+        @if (_error is not null)
+        {
+            <p class="mt-alert msb-small" role="alert" data-testid="ppsh-loading">@_error
+                <button type="button" class="btn-secondary btn-sm" @onclick="LoadAsync" data-testid="ppsh-retry">Retry</button></p>
+        }
+        else { <p class="gsx-muted" role="status" data-testid="ppsh-loading">Reading the sharing settings…</p> }
     }
     else
     {
@@ -34,9 +38,21 @@
             <p class="gsx-muted msb-small" data-testid="ppsh-origin">@(view.Origin == "saved" ? $"Saved{(view.UpdatedBy is { } by ? " by " + by : "")}{(view.UpdatedAt is { } at ? " · " + at.ToLocalTime().ToString("dd.MM.yyyy HH:mm") : "")}." : "Default folder.") Default: @view.DefaultFolder. Used for protected and shared plans alike.@(view.FolderState == "ok" ? $" {view.Files.Count} plan file{(view.Files.Count == 1 ? "" : "s")} in the folder." : "")</p>
             @if (view.FolderProblem is { } problem) { <p class="mt-alert msb-small" role="status" data-testid="ppsh-problem">@problem</p> }
             <div class="mtpt-actions">
-                <button type="button" class="btn-primary btn-sm" disabled="@(_busy || _folder.Trim() == view.Folder)" @onclick="() => SaveAsync(_folder.Trim())" data-testid="ppsh-save">Save</button>
-                @if (view.Origin == "saved") { <button type="button" class="btn-secondary btn-sm" disabled="@_busy" @onclick="() => SaveAsync(null)" data-testid="ppsh-default">Use the default</button> }
-                <button type="button" class="btn-secondary btn-sm" disabled="@_busy" @onclick="LoadAsync" data-testid="ppsh-refresh">Check again</button>
+                @if (_confirm is { } confirm)
+                {
+                    @* 2026-12-06: turning sharing off and going back to the default folder ask first (the System Settings inline confirmation). *@
+                    <span class="ppsh-confirm" role="alert" data-testid="ppsh-confirm">@(confirm == "off"
+                        ? "Turn sharing off? Saving a protected or shared plan no longer writes a file. Files already in the folder stay."
+                        : $"Go back to the default folder {view.DefaultFolder}? Plans are written there from now on; files in {view.Folder} stay.")
+                        <button type="button" class="btn-danger btn-sm" disabled="@_busy" @onclick='() => SaveAsync(confirm == "off" ? "" : null)' data-testid="ppsh-confirm-yes">@(confirm == "off" ? "Turn sharing off" : "Use the default")</button>
+                        <button type="button" class="btn-secondary btn-sm" @onclick="() => _confirm = null" data-testid="ppsh-confirm-no">Cancel</button></span>
+                }
+                else
+                {
+                    <button type="button" class="btn-primary btn-sm" disabled="@(_busy || _folder.Trim() == view.Folder)" @onclick="SaveFolderAsync" data-testid="ppsh-save">Save</button>
+                    @if (view.Origin == "saved") { <button type="button" class="btn-secondary btn-sm" disabled="@_busy" @onclick='() => _confirm = "default"' data-testid="ppsh-default">Use the default…</button> }
+                    <button type="button" class="btn-secondary btn-sm" disabled="@_busy" @onclick="LoadAsync" data-testid="ppsh-refresh">Check again</button>
+                }
             </div>
             <p class="gsx-muted msb-small" data-testid="ppsh-import-link">Test plans are imported where the plans are: <a href="manual-testing/plans?create=import">Manuell testing → Testplaner → Importer testplan</a>.</p>
         </div>
@@ -49,6 +65,8 @@
     private string _folder = "";
     private bool _busy;
     private string? _error, _notice;
+    /// <summary>The choice waiting for confirmation: «off» (an empty folder) or «default».</summary>
+    private string? _confirm;
 
     protected override Task OnInitializedAsync() => LoadAsync();
 
@@ -62,10 +80,17 @@
         _folder = view.Folder;
     }
 
+    /// <summary>Save: an empty folder turns sharing off, which asks first.</summary>
+    private Task SaveFolderAsync()
+    {
+        if (_folder.Trim().Length == 0) { _confirm = "off"; return Task.CompletedTask; }
+        return SaveAsync(_folder.Trim());
+    }
+
     private async Task SaveAsync(string? folder)
     {
         if (Api is not { } api) return;
-        _busy = true; _error = null; _notice = null;
+        _busy = true; _error = null; _notice = null; _confirm = null;
         try
         {
             var (view, error) = await api.SaveProtectedPlanSharingAsync(new SaveProtectedPlanSharingRequest(folder));

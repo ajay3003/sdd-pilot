@@ -68,6 +68,8 @@ public sealed class TestDataAssetLifecycleUiTests : BunitContext
         child.QuerySelector("[data-testid=td-edit]").Should().NotBeNull();
         child.QuerySelector("[data-testid=td-delete]").Should().BeNull("a protected default is never deletable");
         child.QuerySelector("[data-testid=td-not-deletable]")!.TextContent.Should().Contain("Protected").And.Contain("cannot be deleted", "the reason is text, not colour");
+        child.QuerySelector("[data-testid=td-not-deletable] .visually-hidden").Should().BeNull("sighted keyboard users see the reason too, not only a tooltip");
+        child.QuerySelector("[data-testid=td-not-deletable-why]")!.TextContent.Should().Contain("cannot be deleted");
         child.QuerySelector("[data-testid=td-used-count]")!.TextContent.Should().Be(TestDataPresentation.UsedBy(0));
 
         var used = page.Find("[data-testid=td-asset][data-alias=observed-id-development]");
@@ -78,19 +80,63 @@ public sealed class TestDataAssetLifecycleUiTests : BunitContext
     }
 
     [Fact]
-    public void After_Reset_everything_the_removed_built_in_defaults_can_be_restored_explicitly()
+    public void Missing_built_in_defaults_show_a_neutral_notice_and_restore_names_them_by_label()
     {
-        _api.Setup(a => a.BuiltInDefaultsRemovedAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        var removed = true;
+        _api.Setup(a => a.BuiltInDefaultsRemovedAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => removed);
         _api.Setup(a => a.RestoreBuiltInDefaultsAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(((IReadOnlyList<string>?)["skolenaervaer-child-default", "skolenaervaer-reporter-default"], (string?)null));
+            .Callback(() => removed = false)
+            .ReturnsAsync(((IReadOnlyList<string>?)["skolenaervaer-child-default", "kode67-not-in-catalog"], (string?)null));
         var page = Render<TestDataPage>();
 
-        page.WaitForElement("[data-testid=td-builtins-removed]").TextContent.Should().Contain("Reset everything");
+        var notice = page.WaitForElement("[data-testid=td-builtins-removed]").TextContent;
+        notice.Should().Contain("Some built-in Test Data is missing (deleted or reset)").And.Contain("restore it or add your own");
+        notice.Should().NotContain("Reset everything", "the notice also shows after a tester deleted one item or after Reset Test Data only");
         page.Find("[data-testid=td-builtins-restore]").Click();
 
         page.WaitForAssertion(() => page.FindAll("[data-testid=td-builtins-removed]").Should().BeEmpty());
-        page.Find("[data-testid=td-builtins-message]").TextContent.Should().Contain("skolenaervaer-reporter-default");
+        page.Find("[data-testid=td-builtins-message]").TextContent.Should().Be("Restored: Skolenærvær default child, kode67-not-in-catalog.",
+            "labels from the reloaded catalog, the alias only when an item has no label");
         _api.Verify(a => a.RestoreBuiltInDefaultsAsync(It.IsAny<CancellationToken>()), Times.Once());
+    }
+
+    [Fact]
+    public void Deleting_a_built_in_item_shows_the_restore_notice_without_a_page_reload()
+    {
+        var removed = false;
+        _api.Setup(a => a.BuiltInDefaultsRemovedAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => removed);
+        _api.Setup(a => a.DeleteAsync("registered:observed-unused", false, It.IsAny<CancellationToken>()))
+            .Callback(() => removed = true)
+            .ReturnsAsync((new TestDataDeleteResult("registered:observed-unused", "observed-unused", true, "Deleted observed-unused.", []), (string?)null));
+        Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>().NavigateTo("test-data?section=assets");
+        var page = Render<TestDataPage>();
+        page.WaitForAssertion(() => page.Find("[data-testid=td-page]").GetAttribute("aria-busy").Should().Be("false"));
+        page.FindAll("[data-testid=td-builtins-removed]").Should().BeEmpty();
+
+        page.Find("[data-testid=td-asset][data-alias=observed-unused] [data-testid=td-delete]").Click();
+        page.WaitForElement("[data-testid=tda-delete]").Click();
+
+        page.WaitForAssertion(() => page.Find("[data-testid=td-builtins-removed]").TextContent.Should().Contain("Some built-in Test Data is missing"));
+        _api.Verify(a => a.RestoreBuiltInDefaultsAsync(It.IsAny<CancellationToken>()), Times.Never(), "nothing is restored by itself");
+    }
+
+    [Fact]
+    public void Reset_Test_Data_says_built_in_data_is_removed_and_how_to_bring_it_back()
+    {
+        var cut = Render<TestDataResetPanel>();
+        var text = cut.Find("[data-testid=tdreset]").TextContent;
+        text.Should().Contain("including the built-in Kode 6/7 data").And.Contain("Restore built-in defaults");
+        cut.Find("#tdreset-heading").TextContent.Should().Be("Reset Test Data");
+        cut.FindAll("[data-testid=tdr]").Should().BeEmpty("the reset panel no longer shares ids with the readiness component");
+    }
+
+    [Fact]
+    public void Readiness_without_an_Altinn_test_says_so_in_plain_words()
+    {
+        var page = Render<TestDataPage>();
+        page.WaitForAssertion(() => page.Find("[data-testid=td-tester-readiness-none]").TextContent
+            .Should().Be("No Altinn test is set up for this environment, so there is nothing to check here."));
+        page.Markup.Should().NotContain("test pack declares", "no developer vocabulary in the empty readiness state");
     }
 
     [Fact]
@@ -223,18 +269,18 @@ public sealed class TestDataAssetLifecycleUiTests : BunitContext
             new TestDataResetSummary { ProtectedDefaultsPreserved = 2, AssetsRemoved = 2, ReferencesRequiringRemapping = 1 }, [ScenarioUsage with { Unresolved = true }]), (string?)null));
         var cut = Render<TestDataResetPanel>();
 
-        cut.Find("[data-testid=tdr-open]").Click();
-        cut.WaitForAssertion(() => cut.Find("[data-testid=tdr-will-preserve]").TextContent.Should().Contain("2 protected assets").And.Contain("current values"));
-        cut.Find("[data-testid=tdr-will-remove]").TextContent.Should().Contain("2 assets").And.Contain("0 XML fixtures");
-        cut.Find("[data-testid=tdr-will-affect]").TextContent.Should().Contain("1 consumer reference");
+        cut.Find("[data-testid=tdreset-open]").Click();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=tdreset-will-preserve]").TextContent.Should().Contain("2 protected assets").And.Contain("current values"));
+        cut.Find("[data-testid=tdreset-will-remove]").TextContent.Should().Contain("2 assets").And.Contain("0 XML fixtures");
+        cut.Find("[data-testid=tdreset-will-affect]").TextContent.Should().Contain("1 consumer reference");
         _api.Verify(a => a.ResetAsync(It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never, "the preview never resets");
 
-        cut.Find("[data-testid=tdr-confirm]").Click();
+        cut.Find("[data-testid=tdreset-confirm]").Click();
 
-        cut.WaitForAssertion(() => cut.Find("[data-testid=tdr-summary]").TextContent.Should().Contain("Test Data reset complete"));
-        cut.Find("[data-testid=tdr-preserved]").TextContent.Should().Be("2 protected assets preserved (2 protected defaults, 0 protected fixtures)");
-        cut.Find("[data-testid=tdr-removed]").TextContent.Should().Be("2 Test Data assets removed");
-        cut.Find("[data-testid=tdr-remap]").TextContent.Should().Be("1 consumer reference requires remapping");
+        cut.WaitForAssertion(() => cut.Find("[data-testid=tdreset-summary]").TextContent.Should().Contain("Test Data reset complete"));
+        cut.Find("[data-testid=tdreset-preserved]").TextContent.Should().Be("2 protected assets preserved (2 protected defaults, 0 protected fixtures)");
+        cut.Find("[data-testid=tdreset-removed]").TextContent.Should().Be("2 Test Data assets removed");
+        cut.Find("[data-testid=tdreset-remap]").TextContent.Should().Be("1 consumer reference requires remapping");
     }
 
     [Fact]

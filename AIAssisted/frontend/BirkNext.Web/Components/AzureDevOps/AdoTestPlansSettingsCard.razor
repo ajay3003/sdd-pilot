@@ -28,8 +28,12 @@
 
     @if (_view is null)
     {
-        <p class="gsx-muted" role="status" data-testid="ats-loading">@(_loadError ?? "Reading the settings…")</p>
-        @if (_loadError is not null) { <button type="button" class="btn-secondary btn-sm" @onclick="LoadAsync" data-testid="ats-retry">Retry</button> }
+        @if (_loadError is not null)
+        {
+            <p class="gsx-error" role="alert" data-testid="ats-loading">@_loadError
+                <button type="button" class="btn-secondary btn-sm" @onclick="RetryAsync" data-testid="ats-retry">Retry</button></p>
+        }
+        else { <p class="gsx-muted" role="status" data-testid="ats-loading">Reading the settings…</p> }
     }
     else
     {
@@ -127,7 +131,12 @@
             }
             else if (_fields is not { } f)
             {
-                <p class="gsx-muted" role="status" data-testid="ats-fields-loading">@(_fieldsError ?? "Reading the field defaults…")</p>
+                @if (_fieldsError is not null)
+                {
+                    <p class="gsx-error" role="alert" data-testid="ats-fields-loading">@_fieldsError
+                        <button type="button" class="btn-secondary btn-sm" @onclick="LoadFieldsAsync" data-testid="ats-fields-retry">Retry</button></p>
+                }
+                else { <p class="gsx-muted" role="status" data-testid="ats-fields-loading">Reading the field defaults…</p> }
             }
             else
             {
@@ -218,9 +227,18 @@
         await LoadFieldsAsync();
     }
 
+    /// <summary>2026-12-06: Retry reads this card again (its settings and the field defaults), nothing else on the page.</summary>
+    private async Task RetryAsync()
+    {
+        _loadError = null;
+        await LoadAsync();
+        if (_fields is null) await LoadFieldsAsync();
+    }
+
     private async Task LoadFieldsAsync()
     {
         if (_projectKey is null || Services.GetService(typeof(IAdoExportApiService)) is not IAdoExportApiService export) return;
+        _fieldsError = null;
         var (profile, error) = await export.ProfileAsync(_projectKey);
         if (profile is null) { _fieldsError = "The field defaults could not be read." + (error is null ? "" : $" ({error})"); return; }
         _fields = _fieldsSaved = profile;

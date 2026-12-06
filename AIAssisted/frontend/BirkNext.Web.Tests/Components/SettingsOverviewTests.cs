@@ -108,6 +108,25 @@ public sealed class SettingsOverviewTests : BunitContext
         new[] { "application", "runtime", "database", "performance" }.Select(t => Tone(cut, t)).Should().NotContain("ok", "no backend-sourced tile is green without an answer (Configuration comes from the page's own evaluation, which needs the settings to load)");
     }
 
+    /// <summary>2026-12-06: Refresh reads the tiles again AND asks the page for its own figures (Configuration tile, menu badges).</summary>
+    [Fact]
+    public void Refresh_reads_the_tiles_again_and_asks_the_page_to_read_its_health_figures()
+    {
+        var api = new Api(Build(), Runtime());
+        Services.AddSingleton<IBuildInfoApiService>(api);
+        var pageRefreshes = 0;
+        var cut = Render<SettingsOverview>(p => p.Add(x => x.OnRefresh, () => { pageRefreshes++; }));
+        cut.WaitForAssertion(() => cut.Find("[data-testid=ss-overview]").GetAttribute("aria-busy").Should().Be("false"));
+        cut.Find("[data-testid=ss-overview-fresh]").TextContent.Should().Contain("read when the page opened");
+        var before = api.Calls;
+
+        cut.Find("[data-testid=ss-overview-refresh]").Click();
+
+        cut.WaitForAssertion(() => cut.Find("[data-testid=ss-overview-fresh]").TextContent.Should().Contain("read on Refresh").And.Contain("not monitored live"));
+        api.Calls.Should().BeGreaterThan(before, "the build-info tiles are read again");
+        pageRefreshes.Should().Be(1, "the page reads Configuration Health, Git Sources and Documentation Health again");
+    }
+
     [Theory]
     [InlineData(0, 0, "clear", "All clear")]
     [InlineData(0, 2, "setup", "No failures · Git Sources not set up")]

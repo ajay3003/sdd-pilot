@@ -363,7 +363,8 @@ public sealed class TestDataLifecycleService(TestDataCatalog catalog, TestDataRe
         };
     }
 
-    /// <summary>Built-in defaults removed by "Reset everything" (empty when none is removed): Test Data offers to restore them.</summary>
+    /// <summary>True while any built-in default is missing, whatever the cause (deleted by a tester, Reset Test Data only or Reset everything):
+    /// Test Data offers to restore them.</summary>
     public bool BuiltInDefaultsRemoved => _editors.Any(e => e.BuiltInDefaultsRemoved);
 
     /// <summary>Test Data → Restore built-in defaults (explicit): the product defaults exist again with their product values.</summary>

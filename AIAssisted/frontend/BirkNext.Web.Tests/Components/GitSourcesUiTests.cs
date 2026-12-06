@@ -59,6 +59,64 @@ public sealed class GitSourcesUiTests : BunitContext
         JSInterop.Mode = JSRuntimeMode.Loose;
     }
 
+    /// <summary>2026-12-06 (System Settings leftovers): Remove asked nothing; now it asks first (the System Settings inline confirmation).</summary>
+    [Fact]
+    public void Remove_asks_first_and_only_the_confirmation_removes_the_connection()
+    {
+        var link = Link("a", "dev", "LendoPlus");
+        _git.Setup(g => g.LinksAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>())).ReturnsAsync(((IReadOnlyList<GitSourceLink>)[link], (string?)null));
+        _git.Setup(g => g.UnlinkAsync("a", "dev", It.IsAny<CancellationToken>())).ReturnsAsync((string?)null);
+        var cut = Render<GitSourcesSettingsCard>();
+        cut.WaitForElement("[data-testid=gss-open]").Click();
+
+        cut.WaitForElement("[data-testid=gss-remove]").Click();
+        var confirm = cut.Find("[data-testid=gss-remove-confirm]");
+        confirm.GetAttribute("role").Should().Be("alert");
+        confirm.TextContent.Should().Contain("Remove Contracts from BirkNext?").And.Contain("imported snapshots and reports stay");
+        _git.Verify(g => g.UnlinkAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never, "asking removes nothing");
+
+        cut.Find("[data-testid=gss-remove-no]").Click();
+        cut.FindAll("[data-testid=gss-remove-confirm]").Should().BeEmpty();
+        cut.FindAll("[data-testid=gss-row]").Should().ContainSingle("Cancel keeps the repository");
+
+        cut.Find("[data-testid=gss-remove]").Click();
+        cut.Find("[data-testid=gss-remove-yes]").Click();
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=gss-row]").Should().BeEmpty());
+        _git.Verify(g => g.UnlinkAsync("a", "dev", It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public void A_failed_read_shows_a_plain_error_and_Retry_reads_the_card_again()
+    {
+        _git.SetupSequence(g => g.StatusAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(((GitConnectionStatus?)null, "The backend did not answer."))
+            .ReturnsAsync((Ready, (string?)null));
+        var cut = Render<GitSourcesSettingsCard>();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=gss-loading]").TextContent.Should().Contain("could not be read").And.Contain("did not answer"));
+        cut.Find("[data-testid=gss-loading]").GetAttribute("role").Should().Be("alert");
+
+        cut.Find("[data-testid=gss-retry]").Click();
+
+        cut.WaitForAssertion(() => cut.Find("[data-testid=gss-installation]"));
+        cut.FindAll("[data-testid=gss-retry]").Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Repositories_that_fail_to_load_say_so_with_Retry_instead_of_none_connected()
+    {
+        var link = Link("a", "dev", "LendoPlus");
+        _git.SetupSequence(g => g.LinksAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(((IReadOnlyList<GitSourceLink>)[], "HTTP 500"))
+            .ReturnsAsync(((IReadOnlyList<GitSourceLink>)[link], (string?)null));
+        var cut = Render<GitSourcesSettingsCard>();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=gss-links-error]").TextContent.Should().Contain("could not be read").And.Contain("HTTP 500"));
+        cut.FindAll("[data-testid=gss-empty]").Should().BeEmpty("a failed read is not «no repository is connected»");
+
+        cut.Find("[data-testid=gss-links-retry]").Click();
+
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=gss-row]").Should().ContainSingle());
+    }
+
     [Fact]
     public void Fetch_latest_is_disabled_with_its_reason_until_branches_are_chosen_and_the_picker_saves_the_choice()
     {

@@ -82,6 +82,8 @@ public sealed class Kode67QuickRunTests
         var noData = Kode67QuickRun.Build(Profile(FrontendEnvironmentType.QA, "https://m2lbqa.example.test/graphql"), null, null);
         noData.CanRun.Should().BeFalse();
         noData.Steps.Where(s => s.State == Kode67QuickRun.StepState.Mangler).Select(s => s.Key).Should().BeEquivalentTo(["barn", "saksbehandlere"]);
+        noData.Steps.Where(s => s.State == Kode67QuickRun.StepState.Mangler).Should().OnlyContain(s => s.Detail.Contains("Test Data → «Restore built-in defaults»"),
+            "the Norwegian text names the real English button");
         Kode67QuickRun.Build(null, Children(), Handlers()).CanRun.Should().BeFalse();
     }
 

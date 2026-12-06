@@ -54,6 +54,53 @@ public sealed class ProtectedPlanSharingSettingsCardTests : BunitContext
         cut.Find("[data-testid=ppsh-default]").Should().NotBeNull("a saved folder can go back to the default");
     }
 
+    /// <summary>2026-12-06 (System Settings leftovers): a failed read is a plain error with Retry; turning sharing off (an empty folder) and going
+    /// back to the default folder ask first (the System Settings inline confirmation).</summary>
+    [Fact]
+    public void A_failed_read_shows_a_plain_error_and_Retry_reads_the_card_again()
+    {
+        _api.SetupSequence(x => x.ProtectedPlanSharingAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(((ProtectedPlanSharingView?)null, "The sharing settings could not be read (HTTP 500)."))
+            .ReturnsAsync((View(), (string?)null));
+        Services.AddSingleton(_api.Object);
+        var cut = Render<ProtectedPlanSharingSettingsCard>();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=ppsh-loading]").TextContent.Should().Contain("could not be read"));
+        cut.Find("[data-testid=ppsh-loading]").GetAttribute("role").Should().Be("alert");
+
+        cut.Find("[data-testid=ppsh-retry]").Click();
+
+        cut.WaitForAssertion(() => cut.Find("[data-testid=ppsh-folder]").GetAttribute("value").Should().Be(Default));
+    }
+
+    [Fact]
+    public void Turning_sharing_off_and_using_the_default_ask_first()
+    {
+        var sent = new List<SaveProtectedPlanSharingRequest>();
+        _api.Setup(x => x.SaveProtectedPlanSharingAsync(It.IsAny<SaveProtectedPlanSharingRequest>(), It.IsAny<CancellationToken>()))
+            .Callback((SaveProtectedPlanSharingRequest r, CancellationToken _) => sent.Add(r))
+            .ReturnsAsync((SaveProtectedPlanSharingRequest r, CancellationToken _) => (r.Folder is null ? View() : View(r.Folder, r.Folder.Length == 0 ? "off" : "ok", "saved"), (string?)null));
+        var cut = Render(View(@"\\server\delt\M2LB", "ok", "saved"));
+
+        cut.Find("[data-testid=ppsh-folder]").Input("");
+        cut.Find("[data-testid=ppsh-save]").Click();
+        cut.Find("[data-testid=ppsh-confirm]").TextContent.Should().Contain("Turn sharing off?");
+        sent.Should().BeEmpty("asking saves nothing");
+        cut.Find("[data-testid=ppsh-confirm-no]").Click();
+        cut.FindAll("[data-testid=ppsh-confirm]").Should().BeEmpty();
+
+        cut.Find("[data-testid=ppsh-default]").Click();
+        cut.Find("[data-testid=ppsh-confirm]").TextContent.Should().Contain("Go back to the default folder").And.Contain(Default);
+        cut.Find("[data-testid=ppsh-confirm-yes]").Click();
+        cut.WaitForAssertion(() => sent.Should().ContainSingle().Which.Folder.Should().BeNull("null is the default folder"));
+
+        cut.Find("[data-testid=ppsh-folder]").Input("");
+        cut.Find("[data-testid=ppsh-save]").Click();
+        cut.Find("[data-testid=ppsh-confirm-yes]").Click();
+        cut.WaitForAssertion(() => sent.Should().HaveCount(2));
+        sent[1].Folder.Should().Be("", "an empty folder turns sharing off");
+        cut.Find("[data-testid=ppsh-notice]").TextContent.Should().Contain("Sharing is off");
+    }
+
     private IRenderedComponent<TestPlanImportPanel> RenderImport(ProtectedPlanSharingView view, string? currentProject = null)
     {
         _api.Setup(x => x.ProtectedPlanSharingAsync(It.IsAny<CancellationToken>())).ReturnsAsync((view, (string?)null));

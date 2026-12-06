@@ -238,4 +238,46 @@ public sealed class ScenarioClassificationSettingsCardTests : BunitContext
         var cut = Render<ScenarioClassificationSettingsCard>();
         cut.WaitForAssertion(() => cut.Find("[data-testid=scc-loading]").TextContent.Should().Contain("not available"));
     }
+
+    /// <summary>2026-12-06 (System Settings leftovers): a failed read was shown as «not available in this installation»; now it is a plain error
+    /// with Retry that reads only this card again. The figures have their own Retry.</summary>
+    [Fact]
+    public void A_failed_read_is_an_error_with_Retry_not_not_available()
+    {
+        Services.AddSingleton(WorkspaceSnapshots.Projection(WorkspaceSnapshots.Loaded("Imported", "library", "Library")).Object);
+        _api.SetupSequence(a => a.ClassificationAsync("library", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(((ScenarioClassificationSettings?)null, "HTTP 500"))
+            .ReturnsAsync((Settings(), (string?)null));
+        _api.Setup(a => a.ClassificationPreviewAsync(It.IsAny<ScenarioClassificationPreviewRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((ScenarioClassificationPreviewRequest r, CancellationToken _) => (Preview(r.Settings!), (string?)null));
+        Services.AddSingleton(_api.Object);
+        var cut = Render<ScenarioClassificationSettingsCard>();
+
+        cut.WaitForAssertion(() => cut.Find("[data-testid=scc-load-error]").TextContent.Should().Contain("could not be read").And.Contain("HTTP 500"));
+        cut.Find("[data-testid=scc-load-error]").GetAttribute("role").Should().Be("alert");
+        cut.FindAll("[data-testid=scc-loading]").Should().BeEmpty("a failed read is not «not available»");
+
+        cut.Find("[data-testid=scc-retry]").Click();
+
+        cut.WaitForAssertion(() => cut.Find("[data-testid=scc-figures]"));
+        cut.FindAll("[data-testid=scc-load-error]").Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Figures_that_fail_to_count_have_their_own_Retry()
+    {
+        Services.AddSingleton(WorkspaceSnapshots.Projection(WorkspaceSnapshots.Loaded("Imported", "library", "Library")).Object);
+        _api.Setup(a => a.ClassificationAsync("library", It.IsAny<CancellationToken>())).ReturnsAsync((Settings(), (string?)null));
+        var previews = 0;
+        _api.Setup(a => a.ClassificationPreviewAsync(It.IsAny<ScenarioClassificationPreviewRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((ScenarioClassificationPreviewRequest r, CancellationToken _) => ++previews == 1 ? ((ScenarioClassificationPreview?)null, "busy") : (Preview(r.Settings!), (string?)null));
+        Services.AddSingleton(_api.Object);
+        var cut = Render<ScenarioClassificationSettingsCard>();
+
+        cut.WaitForAssertion(() => cut.Find("[data-testid=scc-preview-missing]").TextContent.Should().Contain("could not be counted").And.Contain("busy"));
+        cut.Find("[data-testid=scc-preview-retry]").Click();
+
+        cut.WaitForAssertion(() => cut.Find("[data-testid=scc-figures]"));
+        _api.Verify(a => a.ClassificationAsync("library", It.IsAny<CancellationToken>()), Times.Once, "only the figures are counted again");
+    }
 }

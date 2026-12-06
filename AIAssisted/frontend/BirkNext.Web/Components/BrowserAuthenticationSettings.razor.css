@@ -55,3 +55,12 @@
 .ba-step-requiresinteraction .ba-step-status { color: #7a4b00; }
 .ba-step-notreached .ba-step-status, .ba-step-notapplicable .ba-step-status { color: var(--clr-text-muted); }
 .ba-inline { display: flex; flex-wrap: wrap; gap: .5rem; align-items: baseline; }
+/* 2026-12-06: on/off is a switch (System Settings rule), not an Enable/Disable button. */
+.ba-switch { position: relative; display: inline-flex; align-items: center; gap: .5rem; cursor: pointer; }
+.ba-switch input { position: absolute; left: 0; opacity: 0; width: 2.25rem; height: 1.25rem; margin: 0; cursor: pointer; }
+.ba-track { position: relative; width: 2.25rem; height: 1.25rem; border-radius: 999px; background: var(--clr-border, #8c959f); transition: background .15s; }
+.ba-track::after { content: ""; position: absolute; top: 2px; left: 2px; width: calc(1.25rem - 4px); height: calc(1.25rem - 4px); border-radius: 50%; background: #fff; transition: transform .15s; }
+.ba-switch input:checked + .ba-track { background: var(--clr-success, #1a7f37); }
+.ba-switch input:checked + .ba-track::after { transform: translateX(1rem); }
+.ba-switch input:focus-visible + .ba-track { outline: 2px solid var(--clr-primary-focus, #0969da); outline-offset: 2px; }
+.ba-switch input:disabled + .ba-track { opacity: .45; }

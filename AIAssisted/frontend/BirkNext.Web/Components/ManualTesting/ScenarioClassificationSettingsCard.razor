@@ -42,6 +42,11 @@
     {
         <p class="gsx-muted" data-testid="scc-no-project">@(_loading ? "Reading the project…" : "Choose a project above: the rules are set per project.")</p>
     }
+    else if (_draft is null && _loadError is not null)
+    {
+        <p class="mt-alert msb-small" role="alert" data-testid="scc-load-error">@_loadError
+            <button type="button" class="btn-secondary btn-sm" disabled="@_loading" @onclick="LoadAsync" data-testid="scc-retry">Retry</button></p>
+    }
     else if (_draft is not { } draft)
     {
         <p class="gsx-muted" role="status" data-testid="scc-loading">@(_loading ? "Reading the classification settings…" : "Classification rules are not available in this installation.")</p>
@@ -87,7 +92,7 @@
     private ScenarioClassificationSettings? _saved, _draft;
     private ScenarioClassificationPreview? _preview;
     private bool _loading = true, _busy, _confirmReset, _addOpen, _uncoveredOnly;
-    private string? _error, _notice, _previewError;
+    private string? _error, _notice, _previewError, _loadError;
     private int _previewGeneration;
 
     // «Add rule»
@@ -140,12 +145,13 @@
 
     private async Task LoadAsync()
     {
-        _loading = true; _error = null;
+        _loading = true; _error = null; _loadError = null;
         try
         {
             if (_project is not { } project || Api is not { } api) return;
             var (settings, error) = await api.ClassificationAsync(project.Key);
-            if (settings is null) { _error = error; return; }
+            // (null, null) is a host without the setting; (null, error) a failed read, shown with Retry (2026-12-06).
+            if (settings is null) { _loadError = error is null ? null : $"The classification settings could not be read. ({error})"; return; }
             _saved = settings; _draft = settings;
             await PreviewAsync();
         }
@@ -217,7 +223,12 @@
     {
         if (_preview is not { } p)
         {
-            <p class="gsx-muted" data-testid="scc-preview-missing">@(_previewError ?? "Counting the project's suggestions…")</p>
+            if (_previewError is not null)
+            {
+                <p class="mt-alert msb-small" role="alert" data-testid="scc-preview-missing">The figures could not be counted. (@_previewError)
+                    <button type="button" class="btn-secondary btn-sm" @onclick="PreviewAsync" data-testid="scc-preview-retry">Retry</button></p>
+            }
+            else { <p class="gsx-muted" data-testid="scc-preview-missing">Counting the project's suggestions…</p> }
             return;
         }
         if (!p.Available) { <p class="gsx-muted" data-testid="scc-preview-unavailable">@p.Reason</p>; return; }

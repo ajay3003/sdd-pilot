@@ -1,5 +1,4 @@
 .td-page { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
-.td-lead { margin: -1.1rem 0 0; color: var(--clr-text-body, #24292f); }
 .td-safety { margin: 0; padding: 0.55rem 0.8rem; border: 1px solid var(--clr-border, #d0d7de); border-left: 4px solid var(--clr-primary, #0969da); border-radius: 6px; background: var(--clr-surface, #f6f8fa); font-size: 0.92rem; }
 .td-card { border: 1px solid var(--clr-border, #d0d7de); border-radius: 8px; padding: 1rem; background: var(--clr-surface-white, #fff); min-width: 0; }
 .td-card h2 { font-size: 1.1rem; margin: 0 0 0.75rem; }
@@ -80,7 +79,7 @@
 .td-table tr[hidden] { display: none !important; }
 
 /* The sensitive-value note is a quiet note, not a banner. */
-.td-safety-compact { background: none; border: 0; padding: 0; margin: 0; color: #475467; font-size: .84rem; }
+.td-safety-compact { background: none; border: 0; padding: 0; margin: 0; color: var(--clr-text-muted, #475569); font-size: .84rem; }
 /* Overview, requested Test Data, matches, structure and usages. Statuses are words; colour only supports them. */
 .td-overview-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: .4rem .75rem; margin: 0; }
 .td-overview-list > div { border: 1px solid var(--clr-border, #ddd); border-radius: 6px; padding: .35rem .55rem; min-width: 0; }
@@ -109,10 +108,11 @@
 /* Row actions: Details · Edit · Delete (destructive, set apart) or the protected note. Wraps instead of widening the table. */
 .td-row-actions { display: inline-flex; flex-wrap: wrap; gap: .35rem; justify-content: flex-end; align-items: center; }
 .td-row-actions .td-delete { margin-left: .5rem; }
-.td-protected-note { font-size: .8rem; color: var(--clr-text-muted, #57606a); border: 1px dashed var(--clr-border, #d0d7de); border-radius: 999px; padding: 0 .5rem; }
+.td-protected-note { font-size: .8rem; color: var(--clr-text-muted, #57606a); border: 1px dashed var(--clr-border, #d0d7de); border-radius: 6px; padding: 0 .5rem; max-width: 18rem; }
+.td-protected-why { font-size: .75rem; }
 .td-table td[data-label="Scope"] { white-space: nowrap; }
 
-.td-pill-info { background: var(--clr-info-bg-light); color: var(--clr-info); border-color: var(--clr-info-border); }
+.td-pill-info { background: var(--clr-info-bg-light, #eff6ff); color: var(--clr-info, #1d4ed8); border-color: var(--clr-info-border, #bfdbfe); }
 
 /* ── Sections and next step (NEXT54) ─────────────────────────────────────────────────────────────────────────────── */
 .td-sections { display: flex; flex-wrap: wrap; gap: .25rem; margin: .75rem 0 1rem; border-bottom: 1px solid var(--clr-border-subtle, #e2e8f0); }
@@ -139,4 +139,4 @@
 
 /* After Reset everything: the built-in defaults are removed until the tester restores them. */
 .td-notice { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; justify-content: space-between; margin: .5rem 0; padding: .6rem .8rem; border: 1px solid var(--clr-warning, #d97706); border-radius: .5rem; background: var(--clr-warning-bg, #fffbeb); font-size: .875rem; }
-.td-muted { color: var(--clr-text-muted); font-size: .875rem; margin: .25rem 0; }
+.td-muted { color: var(--clr-text-muted, #475569); font-size: .875rem; margin: .25rem 0; }

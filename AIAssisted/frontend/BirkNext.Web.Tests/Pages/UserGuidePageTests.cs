@@ -250,6 +250,31 @@ public sealed class UserGuidePageTests : BunitContext
         findings.Should().NotContain(f => f.Category == "Legacy terminology");
     }
 
+    [Fact] // Content task 2026-12-06: Local Tester trust, AQR testplans with real calls, Skolenærvær and Kode 6/7 one click, System Settings menu
+    public void Guide_content_2026_12_06_trust_real_call_testplans_one_click_and_settings_menu()
+    {
+        var cut = Render<UserGuide>();
+
+        foreach (var (section, list) in new[] { ("local-tester-trust", "guide-local-tester-trust"), ("aqr-testplans", "guide-aqr-testplans"),
+                     ("skolenaervaer", "guide-snt-quickrun"), ("kode67", "guide-kode67-quickrun"), ("system-settings", "guide-settings-menu") })
+            cut.Find($"section#{section} [data-testid={list}]").QuerySelectorAll("li").Should().NotBeEmpty($"{section} lists its points");
+        cut.Find("section#kode67 [data-testid=guide-pex-cards]").TextContent.Should().Contain("Prosjektutvidelser – kjør med ett klikk");
+        cut.FindAll("[data-testid=guide-settings-group]").Should().HaveCount(DocumentationCatalog.SettingsGroups.Count);
+
+        var trust = Normalize(cut.Find("#local-tester-trust").TextContent);
+        trust.Should().Contain("Never Production or RC").And.Contain("TargetEnvironments:Trusted").And.Contain("trust never blocks it");
+        var aqr = Normalize(cut.Find("#aqr-testplans").TextContent);
+        aqr.Should().ContainAll("«Verktøy»", "«GraphQL searchBarn»", "«GET /api/path/{id}»", "?plan=", "REST GET and HEAD", "«Show real values»", "never with a request or response body", "«Hent på nytt fra BirkNext»");
+        Normalize(cut.Find("#skolenaervaer").TextContent).Should().ContainAll("«Kjør alle tester»", "«Rydd opp etter kjøring»", "«Lås testperiode lokalt»", "Nothing is sent");
+
+        UserGuideContent.TopicFor("skolenaervaer-one-click")!.Id.Should().Be("skolenaervaer");
+        UserGuideContent.TopicFor("project-extension-cards")!.Id.Should().Be("kode67");
+        UserGuideContent.TopicFor("settings-menu")!.Id.Should().Be("system-settings");
+        UserGuideContent.Search("verktøy").Select(t => t.Id).Should().Contain("aqr-testplans");
+        UserGuideContent.Search("local tester trust").First().Id.Should().Be("local-tester-trust");
+        Regex.IsMatch(Source, "«[Pp]lan»").Should().BeFalse("Norwegian text never says a bare «plan»");
+    }
+
     [Fact] // Content task 2026-11-13: product-origin credit, tester start-up guidance, MT-7 and Relationship Review are in the existing guide
     public void Guide_content_2026_11_13_story_tester_package_relationship_review_and_reviewed_coverage()
     {

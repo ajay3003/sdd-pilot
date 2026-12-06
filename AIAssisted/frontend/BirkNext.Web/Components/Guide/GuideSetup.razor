@@ -13,6 +13,20 @@
     <p>An environment with no URL, or with the example URL it was created with, is <em>Partial</em>. The Authentication tab keeps configuration, verification, verification prerequisites and the testing context apart — see <a href="@UserGuideContent.Href("testing")">Runtime testing</a>.</p>
 </section>
 
+<section id="local-tester-trust" class="ug-section ug-topic" data-topic="local-tester-trust" aria-labelledby="local-tester-trust-title">
+    <h2 id="local-tester-trust-title" class="ug-section-title" tabindex="-1">Local Tester trust</h2>
+    <GuideArticleMeta Topic="local-tester-trust" />
+    <p class="ug-lead"><a href="/admin/system-settings?section=target-environments">System Settings → Target Environments</a> starts with the <strong>Local Tester trust</strong> card. It lets BirkNext's own test runs (Skolenærvær submission, integration journeys, active events) run against your Local, Development and QA environments without a <code>TargetEnvironments:Trusted</code> entry in the backend configuration.</p>
+    <ul data-testid="guide-local-tester-trust">
+        <li><strong>Only in Local Tester Mode.</strong> The trust works only when BirkNext runs in Local Tester Mode and listens on this computer only. Otherwise the switch is locked and the card says why.</li>
+        <li><strong>One switch and the types it covers.</strong> The switch is on by default. It covers Local, Development and QA environments by default; you can also tick Test, or untick a type. Turning the switch off ends the trust at once. The environments already listed are kept, so turning it on again needs nothing more.</li>
+        <li><strong>Never Production or RC.</strong> A Production or RC environment is never trusted this way, and neither is an environment whose address carries a production marker.</li>
+        <li><strong>Which environments are listed.</strong> An environment appears on the card when a test page is opened with it selected. Each one shows <em>Trusted</em> or <em>Not trusted</em>. A trusted environment has every integration enabled for active runs. The backend decides each run; the badge only mirrors its rule.</li>
+        <li><strong>Configuration wins.</strong> An environment listed in <code>TargetEnvironments:Trusted</code> in the backend configuration is trusted as configured there. Local Tester trust is only checked after that.</li>
+        <li><strong>Not needed for real calls you make yourself or for dry runs.</strong> Checking the calls your application makes needs no trust: use <a href="@UserGuideContent.TargetEnvironmentTab("endpoint")">Endpoint Discovery → API calls</a> and <a href="@UserGuideContent.Href("aqr-testplans")">API Quality Review → Testplans with real calls</a>. A dry run sends nothing, so trust never blocks it — for example Skolenærvær's «Kjør alle tester» (<a href="@UserGuideContent.Href("skolenaervaer-one-click")">Skolenærvær with one click</a>).</li>
+    </ul>
+</section>
+
 <section id="browser-authentication" class="ug-section ug-topic" data-topic="browser-authentication" aria-labelledby="browser-authentication-title">
     <h2 id="browser-authentication-title" class="ug-section-title" tabindex="-1">Browser authentication</h2>
     <GuideArticleMeta Topic="browser-authentication" />
@@ -111,7 +125,10 @@
         <span class="ug-chip" role="listitem">Reporter identities</span><span class="ug-chip" role="listitem">Child identities</span><span class="ug-chip" role="listitem">Scalar/simple values</span>
         <span class="ug-chip" role="listitem">XML fixtures</span><span class="ug-chip" role="listitem">JSON payloads</span><span class="ug-chip" role="listitem">Files and expected results</span>
     </div>
-    <p>Each asset has a status (Draft → Needs review → Approved → Deprecated) and a scope (one environment or Shared). Sources and Schema Studio propose; approval is always explicit. Approval, validation and intent are separate: an approved negative fixture can be deliberately invalid. BirkNext never generates identities or business data.</p>
+    <p>Each asset has a status (Draft → Needs review → Approved → Deprecated) and a scope (one environment or Shared). Sources and Schema Studio propose; approval is always explicit. Approval, validation and intent are separate: an approved negative fixture can be deliberately invalid. BirkNext never uses real people: built-in data is synthetic, and sensitive values stay in the backend.</p>
+
+    <h3 id="test-data-built-in" class="ug-subtitle">Built-in data and Restore built-in defaults</h3>
+    <p>BirkNext ships some synthetic test data, for example the Kode 6/7 children and case handlers. Built-in data works like data you add yourself with <em>Add data</em>: you can edit, duplicate and delete it, and BirkNext never overwrites your changes. Each built-in item is added once; an item you delete stays deleted until you restore it. If built-in data is missing — because you deleted it or because Test Data was reset — Test Data shows a notice with <em>Restore built-in defaults</em>, which brings back the missing items and leaves your edited ones as they are.</p>
     <ReviewDisclosure Text="Advanced details: asset sources" CollapseText="Hide advanced details" TestId="ug-testdata-advanced">
         <p>Assets come from the configured catalog (the <code>TestData</code> configuration section — <code>TestData:Assets</code> and <code>TestData:Sets</code>, with files read only from <code>TestData:Root</code>), approved local test configuration, and XML explicitly registered as Test Data. Drafts, generated previews and unregistered XML never appear.</p>
     </ReviewDisclosure>

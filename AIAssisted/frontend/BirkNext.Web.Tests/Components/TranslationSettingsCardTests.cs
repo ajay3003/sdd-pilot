@@ -209,6 +209,55 @@ public sealed class TranslationSettingsCardTests : BunitContext
             .And.NotContain(TranslationGlossary.DefaultEnNb[0]);
     }
 
+    /// <summary>2026-12-06 (System Settings leftovers): a failed read is a plain error with Retry; removing the saved key and replacing the
+    /// glossary ask first (the System Settings inline confirmation).</summary>
+    [Fact]
+    public void A_failed_read_shows_a_plain_error_and_Retry_reads_the_card_again()
+    {
+        var reads = 0;
+        _api.Setup(a => a.GetAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => ++reads == 1 ? ((TranslationSettingsView?)null, "HTTP 502") : (View(), (string?)null));
+        _api.Setup(a => a.OfflineAsync(It.IsAny<bool>(), It.IsAny<bool>(), It.IsAny<CancellationToken>())).ReturnsAsync((Ready, (string?)null));
+        Services.AddSingleton(_api.Object);
+        var cut = Render<TranslationSettingsCard>();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=trx-loading]").TextContent.Should().Contain("could not be read").And.Contain("HTTP 502"));
+        cut.Find("[data-testid=trx-loading]").GetAttribute("role").Should().Be("alert");
+
+        cut.Find("[data-testid=trx-retry]").Click();
+
+        cut.WaitForAssertion(() => cut.Find("[data-testid=trx-settings]"));
+        reads.Should().Be(2);
+    }
+
+    [Fact]
+    public void Removing_the_saved_key_asks_first_and_Cancel_keeps_it()
+    {
+        var cut = Render(View(new TranslationSettings { Provider = TranslationProviderKind.AzureTranslator }, keySet: true));
+        cut.Find("[data-testid=trx-azure-remove]").Click();
+        cut.Find("[data-testid=trx-azure-remove-confirm]").TextContent.Should().Contain("Remove the saved Azure key?");
+        cut.Find("[data-testid=trx-azure-remove-no]").Click();
+        cut.FindAll("[data-testid=trx-azure-remove-confirm]").Should().BeEmpty();
+        cut.Find("[data-testid=trx-save]").HasAttribute("disabled").Should().BeTrue("Cancel changed nothing");
+
+        cut.Find("[data-testid=trx-azure-remove]").Click();
+        cut.Find("[data-testid=trx-azure-remove-yes]").Click();
+        cut.Find("[data-testid=trx-message]").TextContent.Should().Contain("removed when you save");
+        cut.Find("[data-testid=trx-save]").Click();
+        cut.WaitForAssertion(() => _saved.Should().NotBeNull());
+        _saved!.AzureKey.Should().Be("", "an empty key removes the stored one");
+    }
+
+    [Fact]
+    public void Restoring_the_starting_terms_asks_first()
+    {
+        var cut = Render(View(new TranslationSettings { Provider = TranslationProviderKind.EmbeddedOffline, Glossary = [new("municipality", "kommune")] }));
+        cut.FindAll("[data-testid=trx-gloss-row]").Should().ContainSingle();
+        cut.Find("[data-testid=trx-gloss-reset]").Click();
+        cut.Find("[data-testid=trx-gloss-reset-confirm]").TextContent.Should().Contain("Replace all 1 terms");
+        cut.FindAll("[data-testid=trx-gloss-row]").Should().ContainSingle("asking replaces nothing");
+        cut.Find("[data-testid=trx-gloss-reset-yes]").Click();
+        cut.FindAll("[data-testid=trx-gloss-row]").Should().HaveCount(TranslationGlossary.DefaultEnNb.Count);
+    }
+
     [Fact]
     public void Without_an_image_the_local_server_offers_only_the_download()
     {

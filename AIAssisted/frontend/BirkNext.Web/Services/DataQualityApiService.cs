@@ -29,11 +29,11 @@ public sealed class DataQualityApiService(HttpClient http) : IDataQualityApiServ
         try
         {
             using var response = await http.GetAsync($"{Base}/projects", ct);
-            if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized) return (null, "Du har ikke tilgang til datakvalitetskontroller.", true);
+            if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized) return (null, "You do not have access to data quality checks.", true);
             if (!response.IsSuccessStatusCode) return (null, $"Prosjektene kunne ikke hentes ({(int)response.StatusCode}).", false);
             return (await response.Content.ReadFromJsonAsync<List<DataQualityProjectOption>>(Json, ct), null, false);
         }
-        catch (Exception e) when (e is HttpRequestException or JsonException or NotSupportedException) { return (null, "Tjenesten svarte ikke.", false); }
+        catch (Exception e) when (e is HttpRequestException or JsonException or NotSupportedException) { return (null, "The service did not respond.", false); }
     }
 
     public Task<(DataQualityRun?, string?)> StartAsync(DataQualityRunRequest request, CancellationToken ct = default) =>
@@ -53,9 +53,9 @@ public sealed class DataQualityApiService(HttpClient http) : IDataQualityApiServ
         try
         {
             using var response = await http.GetAsync($"{Base}/runs/{Uri.EscapeDataString(runId)}/report.{format}", ct);
-            return response.IsSuccessStatusCode ? (await response.Content.ReadAsStringAsync(ct), null) : (null, $"Rapporten kunne ikke hentes ({(int)response.StatusCode}).");
+            return response.IsSuccessStatusCode ? (await response.Content.ReadAsStringAsync(ct), null) : (null, $"The report could not be loaded ({(int)response.StatusCode}).");
         }
-        catch (HttpRequestException) { return (null, "Tjenesten svarte ikke."); }
+        catch (HttpRequestException) { return (null, "The service did not respond."); }
     }
 
     private static async Task<(T? Value, string? Error)> Send<T>(Func<Task<HttpResponseMessage>> call, CancellationToken ct)
@@ -64,12 +64,12 @@ public sealed class DataQualityApiService(HttpClient http) : IDataQualityApiServ
         {
             using var response = await call();
             if (response.IsSuccessStatusCode) return (await response.Content.ReadFromJsonAsync<T>(Json, ct), null);
-            if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized) return (default, "Du har ikke tilgang til datakvalitetskontroller.");
+            if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized) return (default, "You do not have access to data quality checks.");
             string? message = null;
             try { if ((await response.Content.ReadFromJsonAsync<JsonElement>(Json, ct)).TryGetProperty("error", out var e)) message = e.GetString(); }
             catch (Exception ex) when (ex is JsonException or NotSupportedException) { }
-            return (default, message ?? $"Forespørselen feilet ({(int)response.StatusCode}).");
+            return (default, message ?? $"The request failed ({(int)response.StatusCode}).");
         }
-        catch (Exception e) when (e is HttpRequestException or JsonException or NotSupportedException) { return (default, "Tjenesten svarte ikke."); }
+        catch (Exception e) when (e is HttpRequestException or JsonException or NotSupportedException) { return (default, "The service did not respond."); }
     }
 }
