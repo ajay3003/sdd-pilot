@@ -160,7 +160,7 @@
         {
             <section class="msb-empty mtp-empty" data-testid="mtp-no-plan">
                 <p>Ingen testplan ennå. Velg scenarioer i <a href="@DiscoverRoute">Finn og forstå</a>, eller <a href="@($"{M.PlansRoute}?create=1")" data-testid="mtp-create-plan">opprett testplan</a>.</p>
-                @if (_archived.Count > 0) { <p class="mt-muted msb-small"><a href="@($"{M.PlansRoute}?plans=archived")">@_archived.Count arkivert@(_archived.Count == 1 ? "" : "e") testplan@(_archived.Count == 1 ? "" : "er")</a></p> }
+                @if (_archived.Count > 0) { <p class="mt-muted msb-small"><a href="@($"{PlansRoute}?plans=archived")">@_archived.Count arkivert@(_archived.Count == 1 ? "" : "e") testplan@(_archived.Count == 1 ? "" : "er")</a></p> }
             </section>
         }
         else if (_plan is null && !_loading && _plans.Count > 0 && _selection.Count == 0)
@@ -233,7 +233,7 @@
                     <button type="button" class="msb-status msb-tone-warn mtp-source-chip" title="@status.Message" @onclick='() => SetTool("changes")' data-testid="mtp-source-changed"><strong>Kildegrunnlaget er endret</strong> — se hva</button>
                 }
                 <span class="mtp-spacer"></span>
-                <a class="btn btn-outline-secondary btn-sm" href="@($"manual-testing/plan-execution?plan={plan.Id}")" data-testid="mtp-execute">Testgjennomføring</a>
+                <a class="btn btn-outline-secondary btn-sm" href="@($"{BirkNext.Web.Services.TestingWorkspaceRoutes.Execution(Technical)}?plan={plan.Id}")" data-testid="mtp-execute">Testgjennomføring</a>
                 @* 2026-12-02 (redesign): every other plan action in ONE menu (before: a primary «Overfør testplan», a link and «Arkiver testplan» spread
                    over the header, «Avanserte verktøy» in the tool row). *@
                 <BirkNext.Web.Components.ManualTesting.OverflowMenu TestId="mtp-plan-menu">
@@ -352,7 +352,7 @@
             }
             else
             {
-                var (rows, hidden) = P.Rows(plan, _showTechnical, _query, _caseSelection?.In(plan.Id), _states, _classification);
+                var (rows, hidden) = P.Rows(plan, ShowTechnical, _query, _caseSelection?.In(plan.Id), _states, _classification);
                 @if (_caseSelection is { } handed)
                 {
                     @* V12 (2026-11-27): a Testoversikt figure's exact case population; the other plans holding some of it are named, never merged in. *@
@@ -425,7 +425,8 @@
                         }
                         <div class="mtp-master-tools">
                             <input type="search" class="mtp-search" placeholder="Søk i scenarioer, krav …" aria-label="Søk" value="@_query" @oninput="e => _query = e.Value?.ToString() ?? string.Empty" data-testid="mtp-search" />
-                            <label class="mtp-toggle"><input type="checkbox" checked="@_showTechnical" @onchange="e => SetTechnicalAsync(e.Value is true)" data-testid="mtp-technical" /> Vis teknisk innhold</label>
+                            @* 2026-12-06: Technical Testing has no «Vis teknisk innhold»: its list is the technical one and shows every case of the plan. *@
+                            @if (!Technical) { <label class="mtp-toggle"><input type="checkbox" checked="@_showTechnical" @onchange="e => SetTechnicalAsync(e.Value is true)" data-testid="mtp-technical" /> Vis teknisk innhold</label> }
                             @* 2026-12-02 (redesign): the same scenarios grouped by test group (the plan's structure), functional area, module or end-to-end
                                flow — names read from the scenarios' sources, never invented. Only a view: the plan is unchanged. *@
                             <label class="mtp-grouping msb-small"><span>Gruppér etter</span>
@@ -440,13 +441,13 @@
                             {
                                 <button type="button" class="msb-link" disabled="@_busy" @onclick="() => OpenNewCaseAsync(null, null)" data-testid="mtp-new-case">+ Nytt testtilfelle</button>
                             }
-                            @if (!_showTechnical && Selected is { } openCase && P.TechnicalReason(openCase, _classification) is not null)
+                            @if (!ShowTechnical && Selected is { } openCase && P.TechnicalReason(openCase, _classification) is not null)
                             {
                                 @* BUG-003 (2026-11-27): the open case is never hidden without a word — it is technical, the list hides technical content. *@
                                 <p class="mt-alert msb-small" role="status" data-testid="mtp-open-hidden">Testtilfellet som er åpent, er teknisk og vises ikke i listen.
                                     <button type="button" class="msb-link" @onclick="() => SetTechnicalAsync(true)" data-testid="mtp-open-hidden-show">Vis teknisk innhold</button></p>
                             }
-                            @if (!_showTechnical && hidden > 0)
+                            @if (!ShowTechnical && hidden > 0)
                             {
                                 <span class="mt-muted msb-small" data-testid="mtp-hidden">@hidden teknisk@(hidden == 1 ? "" : "e") testtilfelle@(hidden == 1 ? "" : "r") skjult</span>
                             }
@@ -467,13 +468,13 @@
                                 @StructureToggle()
                                 @if (CanWrite && !ReadOnlyPlan)
                                 {
-                                    <a class="msb-link" href="@($"{M.PlansRoute}?structure={plan.Id}")" data-testid="mtp-edit-structure" title="Testgrupper (navn, rekkefølge, maler) redigeres i Testplaner">Testgrupper i Testplaner</a>
+                                    <a class="msb-link" href="@($"{PlansRoute}?structure={plan.Id}")" data-testid="mtp-edit-structure" title="Testgrupper (navn, rekkefølge, maler) redigeres i Testplaner">Testgrupper i Testplaner</a>
                                 }
                             </div>
                         }
                         else if (CanWrite && !ReadOnlyPlan && (plan.Suites.Count > 0 || PlanSuiteEditing.IsEmpty(plan)))
                         {
-                            <div class="mtp-suite-tools">@StructureToggle()<a class="msb-link" href="@($"{M.PlansRoute}?structure={plan.Id}")" data-testid="mtp-edit-structure" title="Testgrupper (navn, rekkefølge, maler) redigeres i Testplaner">Testgrupper i Testplaner</a></div>
+                            <div class="mtp-suite-tools">@StructureToggle()<a class="msb-link" href="@($"{PlansRoute}?structure={plan.Id}")" data-testid="mtp-edit-structure" title="Testgrupper (navn, rekkefølge, maler) redigeres i Testplaner">Testgrupper i Testplaner</a></div>
                         }
                         else if (CanWrite && !ReadOnlyPlan && rows.Count > 1)
                         {
@@ -488,7 +489,7 @@
                                 @if (CanWrite && !ReadOnlyPlan)
                                 {
                                     <div class="mtp-plan-empty-actions">
-                                        <a class="btn btn-outline-primary btn-sm" href="@($"{M.PlansRoute}?structure={plan.Id}")" data-testid="mtp-plan-empty-suite">Opprett testgruppe</a>
+                                        <a class="btn btn-outline-primary btn-sm" href="@($"{PlansRoute}?structure={plan.Id}")" data-testid="mtp-plan-empty-suite">Opprett testgruppe</a>
                                         <button type="button" class="btn btn-outline-primary btn-sm" disabled="@_busy" @onclick="() => OpenNewCaseAsync(null, null)" data-testid="mtp-plan-empty-case">Legg til testtilfelle</button>
                                     </div>
                                 }
@@ -496,7 +497,7 @@
                         }
                         else if (rows.Count == 0 && !PlanSuiteEditing.IsEmpty(plan))
                         {
-                            <p class="msb-empty" data-testid="mtp-rows-none">@(hidden > 0 && !_showTechnical ? "Alle testtilfellene i testplanen er tekniske. Slå på «Vis teknisk innhold» for å se dem." : "Ingen treff.")</p>
+                            <p class="msb-empty" data-testid="mtp-rows-none">@(hidden > 0 && !ShowTechnical ? "Alle testtilfellene i testplanen er tekniske. Slå på «Vis teknisk innhold» for å se dem." : "Ingen treff.")</p>
                         }
                         <ul class="mtp-scenarios">
                             @if (_grouping != TreeGrouping.Suite)
@@ -1203,7 +1204,7 @@
                                         @* V5 (2026-11-26): execution lives in Testplaner only — no «Start test» here. Earlier runs stay listed below (read-only). *@
                                         @if (_executionEnabled)
                                         {
-                                            <a class="msb-link msb-small" href="@($"manual-testing/plan-execution?plan={_plan!.Id}")" data-testid="mtp-run-in-plans">Gjennomføres i Testplaner</a>
+                                            <a class="msb-link msb-small" href="@($"{BirkNext.Web.Services.TestingWorkspaceRoutes.Execution(Technical)}?plan={_plan!.Id}")" data-testid="mtp-run-in-plans">Gjennomføres i Testplaner</a>
                                         }
                                         else
                                         {
@@ -1670,7 +1671,7 @@
     /// <summary>The case ids in the order the list shows them (test groups in tree order, then the cases outside a group) — for «Forrige/Neste».</summary>
     private List<string> CaseOrder(TestPlanDraft plan)
     {
-        var rows = P.Rows(plan, _showTechnical, _query, _caseSelection?.In(plan.Id), _states, _classification).Rows;
+        var rows = P.Rows(plan, ShowTechnical, _query, _caseSelection?.In(plan.Id), _states, _classification).Rows;
         if (!PlanSuiteEditing.ShowTree(plan)) return [.. rows.SelectMany(r => r.Cases).Select(P.IdOf)];
         var ordered = new List<P.ScenarioRow>();
         foreach (var (suite, _) in PlanStructure.Flatten(plan.Suites)) ordered.AddRange(rows.Where(r => r.Cases.FirstOrDefault()?.SuiteId == suite.Id));
@@ -1682,6 +1683,8 @@
     /// <summary>2026-12-06: Technical Testing → Planlegg og klargjør (this page at /technical-testing/plan): Technical Testing's header and stages, its
     /// plans (tagged Teknisk or Manuell og teknisk) and the per-area readiness checklist; the editor is the same.</summary>
     private bool Technical => Nav.ToBaseRelativePath(Nav.Uri).StartsWith("technical-testing", StringComparison.OrdinalIgnoreCase);
+    /// <summary>The list shows technical cases: always in Technical Testing, in Manual Testing when «Vis teknisk innhold» is on.</summary>
+    private bool ShowTechnical => Technical || _showTechnical;
     private string DiscoverRoute => Technical ? TT.DiscoverRoute : M.DiscoverRoute;
     private string PlanRoute => Technical ? TT.PlanRoute : M.PlanRoute;
     private string PlansRoute => Technical ? TT.PlansRoute : M.PlansRoute;
@@ -1783,7 +1786,7 @@
         await LoadPlanRunsAsync();
         await LoadAutomationAsync();
         if (_intent is not null) { ApplyIntent(draft); StartAutoTranslation(); return; }
-        var first = P.Rows(draft, _showTechnical, null, _caseSelection?.In(draft.Id), rules: _classification).Rows.SelectMany(r => r.Cases).FirstOrDefault()
+        var first = P.Rows(draft, ShowTechnical, null, _caseSelection?.In(draft.Id), rules: _classification).Rows.SelectMany(r => r.Cases).FirstOrDefault()
             ?? (_caseSelection is null ? draft.Cases.FirstOrDefault() : null);
         Open(_selectedId is { } keep && draft.Cases.Any(c => P.IdOf(c) == keep) ? keep : first is null ? null : P.IdOf(first));
         StartAutoTranslation();
@@ -2065,7 +2068,7 @@
                                                 aria-label="@(sameTitle ? c.EffectiveTitle : null)" @onclick="() => SelectAsync(id)" data-testid="mtp-case" data-case="@id">
                                             @if (sameTitle) { <span class="mtp-case-title is-same" data-testid="mtp-case-same">@(Dirty && id == _selectedId ? "● " : "")@P.SameTitleCaseLabel(c, row.Cases)</span> }
                                             else { <span class="mtp-case-title">@(Dirty && id == _selectedId ? "● " : "")@c.EffectiveTitle</span> }
-                                            @if (c.Edits.TestKind is { } savedKind) { <span class="mtw-kind-tag is-@savedKind.ToString().ToLowerInvariant()" data-testid="mtp-case-kind" data-kind="@savedKind">@P.CaseKindLabel(savedKind)</span> }
+                                            @* 2026-12-06 (user: «Dont show Manuell / Teknisk»): no type chip per case in the list; the type is chosen in the editor. *@
                                             <span class="msb-status msb-tone-@P.ReviewTone(c.Review)" data-testid="mtp-case-state">@P.ReviewLabel(c.Review)</span>
                                             @if (BirkNext.Web.Services.PlanAutomationPresentation.Of(_automation, BirkNext.CriticalE2E.AutomationTargetKind.TestCase, id) is { } caseAuto)
                                             {
@@ -3224,7 +3227,7 @@
             _selectedId = null;
             var added = draft.Cases.FirstOrDefault(c => add.Contains(c.Source.ScenarioId));
             if (added is not null && P.TechnicalReason(added, _classification) is not null) _showTechnical = true;
-            var focus = added ?? P.Rows(draft, _showTechnical, rules: _classification).Rows.SelectMany(r => r.Cases).FirstOrDefault();
+            var focus = added ?? P.Rows(draft, ShowTechnical, rules: _classification).Rows.SelectMany(r => r.Cases).FirstOrDefault();
             Open(focus is null ? null : P.IdOf(focus));
             _notice = $"{add.Count} scenario{(add.Count == 1 ? "" : "er")} lagt til i «{draft.PlanName}»."
                 + (already.Count > 0 ? $" {already.Count} fantes allerede i planen og ble ikke lagt til igjen." : "");

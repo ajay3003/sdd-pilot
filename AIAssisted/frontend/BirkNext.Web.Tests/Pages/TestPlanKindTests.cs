@@ -86,6 +86,47 @@ public sealed class TestPlanKindTests : BunitContext
         cut.Find("[data-testid=mt-plans-none]").TextContent.Should().Contain("Ingen testplan er merket Teknisk").And.Contain("Merk som Teknisk");
     }
 
+    /// <summary>
+    /// 2026-12-06 (blocker): «M2LB – Personverntest» opened from Technical Testing → Testplaner landed in Manual Testing → Planlegg og klargjør.
+    /// Every plan link in a workspace's list stays in that workspace.
+    /// </summary>
+    [Theory]
+    [InlineData("technical", "technical-testing/")]
+    [InlineData("manual", "manual-testing/")]
+    public void A_plan_opened_from_a_workspaces_list_stays_in_that_workspace(string audience, string prefix)
+    {
+        var cut = List(audience, new Mock<ITestPlanSuggestionsApiService>().Object);
+
+        var links = cut.FindAll("[data-testid=mt-plan] a[href*='draft='], [data-testid=mt-plan] a[href*='plan=']").Select(a => a.GetAttribute("href")!).ToList();
+        links.Should().NotBeEmpty();
+        links.Should().OnlyContain(h => h.StartsWith(prefix, StringComparison.Ordinal), "open and Testgjennomføring stay in the workspace the list is shown in");
+        cut.Find("[data-testid=mt-plan-open]").GetAttribute("href").Should().StartWith(TestingWorkspaceRoutes.Plan(audience == "technical") + "?draft=");
+    }
+
+    /// <summary>
+    /// The same kind of problem anywhere a page or component is shared by Manual Testing and Technical Testing: a link to a Manual Testing page with
+    /// a plan, case or execution in it is always chosen by the workspace (a ternary or <see cref="TestingWorkspaceRoutes"/>), never written fixed.
+    /// </summary>
+    [Fact]
+    public void Shared_pages_never_link_a_plan_or_case_to_Manual_Testing_alone()
+    {
+        var web = Path.Combine(FindFrontend(), "BirkNext.Web");
+        string[] shared = ["Pages/ManualTestingPlan.razor", "Pages/ManualTestingDiscover.razor", "Pages/ManualTestingPlanExecution.razor",
+            "Components/ManualTesting/SavedPlans.razor", "Components/ManualTesting/PlanExecution.razor"];
+        var fixedLink = new System.Text.RegularExpressions.Regex(@"\{M\.(PlanRoute|PlansRoute|DiscoverRoute)\}\?(draft|case|structure|plans|plan)=|""/?manual-testing/(plan|plan-execution|discover)\?(draft|case|plan|structure)=");
+        var offenders = shared.SelectMany(f => File.ReadAllLines(Path.Combine(web, f)).Select((l, i) => (f, i + 1, l)))
+            .Where(x => fixedLink.IsMatch(x.l)).Select(x => $"{x.f}:{x.Item2}").ToList();
+        offenders.Should().BeEmpty("a fixed Manual Testing link sends Technical Testing users to the other workspace");
+    }
+
+    private static string FindFrontend()
+    {
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+            if (Directory.Exists(Path.Combine(dir.FullName, "BirkNext.Web", "Pages"))) return dir.FullName;
+            else if (Directory.Exists(Path.Combine(dir.FullName, "frontend", "BirkNext.Web", "Pages"))) return Path.Combine(dir.FullName, "frontend");
+        throw new DirectoryNotFoundException("frontend not found above " + AppContext.BaseDirectory);
+    }
+
     [Fact]
     public void The_tag_rules_are_one_place()
     {

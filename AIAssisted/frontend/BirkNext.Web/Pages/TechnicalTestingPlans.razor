@@ -30,7 +30,7 @@
     }
     else if (_ws.Plans is { } workspace)
     {
-        <BirkNext.Web.Components.ManualTesting.SavedPlans Workspace="workspace" Api="Api" Audience="technical" Changed="LoadAsync" />
+        <BirkNext.Web.Components.ManualTesting.SavedPlans Workspace="workspace" Api="Api" Audience="technical" EditStructure="StructureQuery" ShowArchived="@(PlansQuery == "archived")" Changed="LoadAsync" />
     }
     @* 2026-12-06: most technical checks are run by the tools (API Quality Review, Contract Testing, Frontend Quality Review …), not case by case — their
        recorded results per area are shown here too, so «0 kjørt» in the plans never reads as «nothing was tested». (The former «Verifiser og undersøk».) *@
@@ -41,6 +41,10 @@
 </div>
 
 @code {
+    /// <summary>2026-12-06 (blocker: links from Technical Testing → Planlegg og klargjør went to Manual Testing): «archived» lists the archived plans.</summary>
+    [SupplyParameterFromQuery(Name = "plans")] public string? PlansQuery { get; set; }
+    /// <summary>«Testgrupper i Testplaner» from Planlegg og klargjør: the plan whose structure editor opens.</summary>
+    [SupplyParameterFromQuery(Name = "structure")] public Guid? StructureQuery { get; set; }
     private bool _loading = true;
     private ManualTestingWorkspace.Snapshot? _ws;
     private ICurrentWorkspaceProjection? _projection;

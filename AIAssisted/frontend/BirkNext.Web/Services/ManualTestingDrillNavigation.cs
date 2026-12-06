@@ -64,7 +64,7 @@ public static class ManualTestingDrillNavigation
         await TabDraftStore.WriteAsync(js, TabDraftStore.DiscoverFilterKey(projectKey), ScenarioBrowserPresentation.FromOverview(identities, label));
         // The open scenario of an earlier visit is not part of this selection: the first scenario of the selection opens.
         await TabDraftStore.WriteAsync(js, TabDraftStore.DiscoverContextKey(projectKey), new ScenarioWorkspacePresentation.WorkContext(null, null));
-        nav.NavigateTo(ManualTestingPresentation.DiscoverRoute);
+        nav.NavigateTo(TestingWorkspaceRoutes.Discover(TestingWorkspaceRoutes.IsTechnical(nav)));
         return null;
     }
 
@@ -77,7 +77,7 @@ public static class ManualTestingDrillNavigation
         if (cases.Count == 0) return "Ingen testtilfeller i utvalget.";
         await TabDraftStore.WriteAsync(js, TabDraftStore.PlanCaseSelectionKey(projectKey), new PlanPreparePresentation.CaseSelection(label, [.. cases]));
         // 2026-12-02: «cases=1» says THIS visit carries the case list (Planlegg ignores a stored list without it).
-        nav.NavigateTo($"{ManualTestingPresentation.PlanRoute}?draft={cases[0].PlanId}&cases=1");
+        nav.NavigateTo($"{TestingWorkspaceRoutes.Plan(TestingWorkspaceRoutes.IsTechnical(nav))}?draft={cases[0].PlanId}&cases=1");
         return null;
     }
 
@@ -87,7 +87,7 @@ public static class ManualTestingDrillNavigation
     {
         await TabDraftStore.WriteAsync(js, TabDraftStore.DiscoverFilterKey(projectKey), filter);
         await TabDraftStore.WriteAsync(js, TabDraftStore.DiscoverContextKey(projectKey), new ScenarioWorkspacePresentation.WorkContext(null, null));
-        nav.NavigateTo(ManualTestingPresentation.DiscoverRoute);
+        nav.NavigateTo(TestingWorkspaceRoutes.Discover(TestingWorkspaceRoutes.IsTechnical(nav)));
     }
 
     /// <summary>
@@ -101,7 +101,7 @@ public static class ManualTestingDrillNavigation
         var filter = new ScenarioBrowserPresentation.Filter(All: true, Story: storyKey, ImplementationStatus: storyKey is null ? status?.ToString() : null);
         await TabDraftStore.WriteAsync(js, TabDraftStore.DiscoverFilterKey(projectKey), filter);
         await TabDraftStore.WriteAsync(js, TabDraftStore.DiscoverContextKey(projectKey), new ScenarioWorkspacePresentation.WorkContext(storyKey, null));
-        nav.NavigateTo(ManualTestingPresentation.DiscoverRoute);
+        nav.NavigateTo(TestingWorkspaceRoutes.Discover(TestingWorkspaceRoutes.IsTechnical(nav)));
         return null;
     }
 }

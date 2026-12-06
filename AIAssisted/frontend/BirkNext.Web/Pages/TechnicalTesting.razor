@@ -8,7 +8,7 @@
    stored state of the specialist modules only. Nothing runs from here; the three stages are destinations, never gates. *@
 <PageTitle>Teknisk testoversikt</PageTitle>
 
-<div class="mt tt" data-testid="tt" aria-busy="@(_loading ? "true" : "false")">
+<div class="mt tt msb-page mto-page" data-testid="tt" aria-busy="@(_loading ? "true" : "false")">
     <BirkNext.Web.Components.TestingWorkspaceHeader Workspace="Technical Testing" HomeRoute="@T.HomeRoute" Stages="T.Stages" Current="@null" Title="Teknisk testoversikt"
         ProjectName="@_ws?.Facts.ProjectName" Context="@Context"
         Lead="Hva kan testes teknisk i prosjektet, hva er forberedt, hva er kjørt — og hva er neste steg.">

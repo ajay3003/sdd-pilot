@@ -97,7 +97,8 @@ public sealed partial class ManualTestingPlanTests
         // The list reads the case's own type: with «Vis teknisk innhold» off the case is counted as hidden, while the editor keeps it open.
         cut.Find("[data-testid=mtp-hidden]").TextContent.Should().StartWith("1 teknisk");
         cut.Find("[data-testid=mtp-technical]").Change(true);
-        cut.Find("[data-testid=mtp-case-kind]").TextContent.Should().Be("Teknisk");
+        cut.FindAll("[data-testid=mtp-case]").Should().ContainSingle();
+        cut.FindAll("[data-testid=mtp-case-kind]").Should().BeEmpty("2026-12-06: the list shows no Manuell / Teknisk chip");
     }
 
     [Fact]
@@ -131,7 +132,7 @@ public sealed partial class ManualTestingPlanTests
         var cut = Open();
         cut.FindAll("[data-testid=mtp-case]").Select(c => c.GetAttribute("data-case")).Should().Equal("api1");
         cut.Find("[data-testid=mtp-hidden]").TextContent.Should().StartWith("1 teknisk");
-        cut.Find("[data-testid=mtp-case-kind]").TextContent.Should().Be("Manuell");
+        cut.FindAll("[data-testid=mtp-case-kind]").Should().BeEmpty("2026-12-06: the list shows no Manuell / Teknisk chip");
         cut.Markup.Should().NotContain("Automatisert").And.NotContain("Bestått");
     }
 

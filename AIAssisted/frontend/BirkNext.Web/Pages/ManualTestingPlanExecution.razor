@@ -1,9 +1,11 @@
 @page "/manual-testing/plan-execution"
+@page "/technical-testing/plan-execution"
 @attribute [BirkNext.Web.Services.ReviewContextNotRead]
 @using BirkNext.TestPlanning
 @using BirkNext.Web.Services
 @using M = BirkNext.Web.Services.ManualTestingPresentation
 @inject IServiceProvider ServiceProvider
+@inject NavigationManager Nav
 @implements IDisposable
 
 @* Testgjennomføring as its own workspace (Testplaner v4, 2026-11-26): one plan's scenario occurrences, their current result and history, without
@@ -12,12 +14,12 @@
 
 <PageTitle>Testgjennomføring</PageTitle>
 <div class="mt msb-page mtx-page" data-testid="mtx-page">
-    <nav class="mtx-crumbs msb-small" aria-label="Brødsmuler"><a href="@M.PlansRoute" data-testid="mtx-back">← Testplaner</a>
-        @if (PlanId is { } id) { <span aria-hidden="true"> · </span><a href="@($"{M.PlanRoute}?draft={id}")" data-testid="mtx-open-plan">Åpne testplanen i Planlegg og klargjør</a> }</nav>
+    <nav class="mtx-crumbs msb-small" aria-label="Brødsmuler"><a href="@PlansRoute" data-testid="mtx-back">← Testplaner</a>
+        @if (PlanId is { } id) { <span aria-hidden="true"> · </span><a href="@($"{PlanRoute}?draft={id}")" data-testid="mtx-open-plan">Åpne testplanen i Planlegg og klargjør</a> }</nav>
     <h1 class="mtx-h">Testgjennomføring</h1>
     @if (PlanId is not { } planId)
     {
-        <p class="msb-empty" data-testid="mtx-no-plan">Ingen testplan er valgt. Velg en plan under <a href="@M.PlansRoute">Testplaner</a>.</p>
+        <p class="msb-empty" data-testid="mtx-no-plan">Ingen testplan er valgt. Velg en testplan under <a href="@PlansRoute">Testplaner</a>.</p>
     }
     else if (_loading)
     {
@@ -26,16 +28,20 @@
     else if (!PlanInProject(planId))
     {
         @* 2026-12-02 (cross-page audit): a bookmarked link, or a plan of the project selected before — never shown, and no result recorded, here. *@
-        <p class="msb-empty" role="alert" data-testid="mtx-other-project">Testplanen finnes ikke i det valgte prosjektet. Velg en plan under <a href="@M.PlansRoute">Testplaner</a>.</p>
+        <p class="msb-empty" role="alert" data-testid="mtx-other-project">Testplanen finnes ikke i det valgte prosjektet. Velg en testplan under <a href="@PlansRoute">Testplaner</a>.</p>
     }
     else
     {
         <p class="mt-muted msb-small mtx-note">Resultater registreres per scenario i denne testplanen (Ikke kjørt, Bestått, Feilet, Blokkert). Testtilfeller er valgfrie instruksjoner; klargjøring er veiledende og stopper ikke gjennomføring.</p>
-        <BirkNext.Web.Components.ManualTesting.PlanExecution @key="planId" PlanId="planId" Api="Api" CanWrite="CanWrite" />
+        <BirkNext.Web.Components.ManualTesting.PlanExecution @key="planId" PlanId="planId" Api="Api" CanWrite="CanWrite" Technical="Technical" />
     }
 </div>
 
 @code {
+    /// <summary>2026-12-06 (blocker): opened from Technical Testing → Testplaner, the page and its links stay in Technical Testing.</summary>
+    private bool Technical => BirkNext.Web.Services.TestingWorkspaceRoutes.IsTechnical(Nav);
+    private string PlansRoute => BirkNext.Web.Services.TestingWorkspaceRoutes.Plans(Technical);
+    private string PlanRoute => BirkNext.Web.Services.TestingWorkspaceRoutes.Plan(Technical);
     [SupplyParameterFromQuery(Name = "plan")] public string? PlanQuery { get; set; }
 
     private Guid? PlanId => Guid.TryParse(PlanQuery, out var id) ? id : null;

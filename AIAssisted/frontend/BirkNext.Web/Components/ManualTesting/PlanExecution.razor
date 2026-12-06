@@ -62,7 +62,7 @@
                                         else
                                         {
                                             <p class="msb-small" data-testid="mtx-cases">Tilhørende testtilfeller (instruksjoner, ingen egen gjennomføring):
-                                                @foreach (var cid in occ.CaseIds) { <a href="@($"{M.PlanRoute}?draft={v.PlanId}&case={Uri.EscapeDataString(cid)}")" data-testid="mtx-case">Åpne</a> }</p>
+                                                @foreach (var cid in occ.CaseIds) { <a href="@($"{BirkNext.Web.Services.TestingWorkspaceRoutes.Plan(Technical)}?draft={v.PlanId}&case={Uri.EscapeDataString(cid)}")" data-testid="mtx-case">Åpne</a> }</p>
                                         }
                                         @if (!v.Archived && CanWrite)
                                         {
@@ -125,6 +125,8 @@
     [Parameter] public ITestPlanSuggestionsApiService? Api { get; set; }
     [Inject] private IServiceProvider Services { get; set; } = default!;
     [Parameter] public bool CanWrite { get; set; }
+    /// <summary>2026-12-06: shown in Technical Testing (/technical-testing/plan-execution): «Åpne» opens the case there.</summary>
+    [Parameter] public bool Technical { get; set; }
 
     private PlanExecutionView? _view;
     private string? _error, _saveError, _notice, _open, _moveTo, _placeError;

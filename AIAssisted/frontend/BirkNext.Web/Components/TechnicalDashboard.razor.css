@@ -20,3 +20,20 @@
 @media (max-width: 480px) { .ttd-primary-row-5 { grid-template-columns: minmax(0, 1fr); } }
 .ttd-group-k { font-size: .7rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--clr-text-muted, #64748b); }
 .ttd-primary[data-group="unverified"] { border-style: dashed; }
+
+/* 2026-12-06: the Manual Testing board look (mto-* from manual-testing.css); five core cards instead of four, the rest unchanged. */
+.ttd { margin: .5rem 0 1rem; }
+.ttd-core.mto-kpis-core { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+@media (max-width: 1100px) { .ttd-core.mto-kpis-core { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 700px) { .ttd-core.mto-kpis-core { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 480px) { .ttd-core.mto-kpis-core { grid-template-columns: minmax(0, 1fr); } }
+.ttd-primary[data-group="unverified"] { border-style: dashed; }
+.mto-kpi-icon.is-auto::before { content: "⚙"; }
+.mto-kpi-icon.is-unverified::before { content: "?"; font-weight: 800; }
+.mto-kpi-icon.is-unverified { background: color-mix(in srgb, #b45309 14%, transparent); color: #b45309; }
+.ttd-open { background: none; border: 0; padding: 0; text-align: left; color: var(--link-color, #1d5fbf); cursor: pointer; text-decoration: underline; text-underline-offset: 0.15em; }
+.ttd-scope-line .ttd-about { display: inline-block; margin-left: .4rem; }
+.ttd-scope-line .ttd-about > summary { cursor: pointer; display: inline; }
+.ttd-scope-line .ttd-about p { margin: .3rem 0 0; }
+.ttd-more > summary { cursor: pointer; }
+.ttd-group { margin-top: .6rem; }

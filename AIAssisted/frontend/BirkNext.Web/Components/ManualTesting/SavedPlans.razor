@@ -40,7 +40,7 @@
             }
             else
             {
-                <p class="msb-empty" data-testid="mt-plans-none">Ingen testplan ennå. Velg «+ Ny testplan», eller <a href="@M.DiscoverRoute">velg scenarioer</a> i Finn og forstå.</p>
+                <p class="msb-empty" data-testid="mt-plans-none">Ingen testplan ennå. Velg «+ Ny testplan», eller <a href="@BirkNext.Web.Services.TestingWorkspaceRoutes.Discover(Technical)">velg scenarioer</a> i Finn og forstå.</p>
             }
         }
     }
@@ -56,7 +56,7 @@
                        Execution details fold under the row instead of filling it. *@
                     <div class="msb-plan-row">
                         <div class="msb-plan-main">
-                            <a href="@($"{M.PlanRoute}?draft={p.Id}")" class="msb-plan-name" title="@p.PlanName"><strong>@p.PlanName</strong></a>
+                            <a href="@($"{PlanRoute}?draft={p.Id}")" class="msb-plan-name" title="@p.PlanName"><strong>@p.PlanName</strong></a>
                             <span class="mt-muted msb-small" data-testid="mt-plan-facts">@(Application(p) is { } app ? $"{app} · " : "")@p.Scenarios scenario@(p.Scenarios == 1 ? "" : "er") · @p.Cases testtilfelle@(p.Cases == 1 ? "" : "r") · @p.Accepted godkjent@(p.NeedsClarification > 0 ? $" · {p.NeedsClarification} venter på svar" : "") · @(_archivedView && p.LifecycleChangedAt is { } at ? $"arkivert {at.ToLocalTime():yyyy-MM-dd HH:mm}{(p.LifecycleChangedBy is { } by ? $" av {by}" : "")}" : $"endret {p.UpdatedAt.ToLocalTime():yyyy-MM-dd HH:mm}")</span>
                             <span class="msb-plan-chips">
                                 @if (p.Cases > 0)
@@ -97,10 +97,10 @@
                             </span>
                         </div>
                         <div class="msb-plan-actions">
-                            <a class="btn @(_archivedView ? "btn-outline-secondary" : "btn-primary") btn-sm" href="@($"{M.PlanRoute}?draft={p.Id}")" data-testid="mt-plan-open">@(_archivedView ? "Vis" : "Åpne testplan")</a>
+                            <a class="btn @(_archivedView ? "btn-outline-secondary" : "btn-primary") btn-sm" href="@($"{PlanRoute}?draft={p.Id}")" data-testid="mt-plan-open">@(_archivedView ? "Vis" : "Åpne testplan")</a>
                             @if (!_archivedView)
                             {
-                                <a class="btn btn-outline-secondary btn-sm" href="@($"manual-testing/plan-execution?plan={p.Id}")" data-testid="mt-plan-execute">Testgjennomføring</a>
+                                <a class="btn btn-outline-secondary btn-sm" href="@($"{ExecutionRoute}?plan={p.Id}")" data-testid="mt-plan-execute">Testgjennomføring</a>
                                 @if (CanWrite && Api is not null && p.Scenarios == 0 && p.Cases == 0 && p.SharedBy is null)
                                 {
                                     <button type="button" class="btn btn-outline-primary btn-sm" disabled="@_busy" id="@($"mt-plan-add-{p.Id}")" @onclick="() => _adding = p.Id" data-testid="mt-plan-add-scenarios">Legg til scenarioer</button>
@@ -286,6 +286,9 @@
     [Parameter] public string Audience { get; set; } = "manual";
 
     private bool Technical => Audience == "technical";
+    /// <summary>2026-12-06 (blocker): a plan opened from Technical Testing → Testplaner stays in Technical Testing.</summary>
+    private string PlanRoute => BirkNext.Web.Services.TestingWorkspaceRoutes.Plan(Technical);
+    private string ExecutionRoute => BirkNext.Web.Services.TestingWorkspaceRoutes.Execution(Technical);
     private static readonly ScenarioTestKind[] Kinds = [ScenarioTestKind.Manual, ScenarioTestKind.Technical, ScenarioTestKind.Both];
     /// <summary>The tag the plan's cases suggest (their own tag, else the one inherited from the scenario), once the overview is read.</summary>
     private ScenarioTestKind? SuggestedKind(TestPlanDraftSummary p) =>
@@ -401,7 +404,7 @@
                                     <li data-testid="mt-plan-structure-item">@(o.StoryId is { } st && o.NumberInStory is { } n ? $"{st} · AC {n} — " : "")@WithoutGroup(o.Title, PlanStructure.SuiteDisplayName(suite.Name))
                                         @if (o.CaseIds.Count != 1) { @(" ")<span class="msb-tag@(o.CaseIds.Count == 0 ? " is-warn" : "")">@(o.CaseIds.Count == 0 ? "uten testtilfelle" : $"{o.CaseIds.Count} testtilfeller")</span> }</li>
                                 }
-                                @if (inSuite.Count > StructureRows) { <li class="mt-muted msb-small">… og @(inSuite.Count - StructureRows) til — <a href="@($"{M.PlanRoute}?draft={planId}")" data-testid="mt-plan-structure-open">åpne testplanen</a></li> }
+                                @if (inSuite.Count > StructureRows) { <li class="mt-muted msb-small">… og @(inSuite.Count - StructureRows) til — <a href="@($"{PlanRoute}?draft={planId}")" data-testid="mt-plan-structure-open">åpne testplanen</a></li> }
                             </ul>
                         }
                     </li>
