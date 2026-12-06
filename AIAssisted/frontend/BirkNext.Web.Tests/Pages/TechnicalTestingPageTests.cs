@@ -95,9 +95,9 @@ public sealed class TechnicalTestingPageTests : BunitContext
         cut.FindAll("[data-testid=tt-next]").Should().BeEmpty();
         // 2026-12-06 (workflow correction): the overview shows progress and blockers, not the area cards — the failed result is the verify step's blocker.
         cut.FindAll("[data-testid=tt-area]").Should().BeEmpty("the area cards belong to the stage pages");
-        var verifyStep = cut.Find("[data-testid=tt-flow-step][data-stage=verify]");
-        verifyStep.GetAttribute("data-blocked").Should().Be("true");
-        verifyStep.QuerySelector("[data-testid=tt-flow-blocker]")!.TextContent.Should().Contain("feilet eller blokkert");
+        // 2026-12-06 (user decision): no «Arbeidsflyt» or «Verktøy» section on the overview; the stages are the tabs, the tools are in the sidebar.
+        cut.FindAll("[data-testid=tt-flow]").Should().BeEmpty();
+        cut.FindAll("[data-testid=tt-tools]").Should().BeEmpty();
         var stage = Open<TechnicalTestingStage>("technical-testing/verify?area=api");
         var api = stage.Find("[data-testid=tt-area][data-area=api]");
         api.GetAttribute("data-runtime").Should().Be("Failed");

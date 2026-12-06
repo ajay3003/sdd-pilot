@@ -27,6 +27,18 @@ public sealed class ProjectEnvironmentResolutionTests
     }
 
     [Fact]
+    public void The_binding_is_read_from_the_saved_environment_when_the_active_copy_has_none()
+    {
+        // The active profile pages receive is a data-minimized copy without Project (FrontendAnalysisContextFactory); the saved one has it.
+        var saved = Env("qa", "QA", "imp-2", "M2LB");
+        var copy = Env("qa", "QA");
+
+        R.Resolve("import:imp-2", copy, [saved]).State.Should().Be(R.State.Bound);
+        R.Resolve("import:imp-1", copy, [saved]).State.Should().Be(R.State.OtherProject);
+        R.Resolve("import:imp-2", copy, [Env("dev", "DEV", "imp-2", "M2LB")]).State.Should().Be(R.State.Unbound, "another environment's binding is not this one's");
+    }
+
+    [Fact]
     public void An_unbound_environment_is_used_but_labelled_unconfirmed()
     {
         var r = R.Resolve("import:imp-1", Env("dev", "DEV"), []);

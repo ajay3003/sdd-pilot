@@ -41,6 +41,9 @@ public static class ProjectEnvironmentResolution
         };
     }
 
+    private static FrontendAnalysisProfile WithProject(FrontendAnalysisProfile active, EnvironmentProject project) =>
+        new() { Id = active.Id, Name = active.Name, TargetUrl = active.TargetUrl, Project = project };
+
     /// <summary>The import id of a project key (<c>import:{importId}</c>); other keys have none.</summary>
     public static string? ImportIdOf(string? projectKey) =>
         projectKey is { Length: > 7 } key && key.StartsWith("import:", StringComparison.Ordinal) ? key["import:".Length..] : null;
@@ -48,12 +51,16 @@ public static class ProjectEnvironmentResolution
     public static Result Resolve(string? projectKey, FrontendAnalysisProfile? active, IEnumerable<FrontendAnalysisProfile> profiles)
     {
         if (active is null || string.IsNullOrWhiteSpace(active.Id)) return new(State.NoEnvironment, null, null, null, []);
+        // 2026-12-06: the active profile handed to pages is a data-minimized copy without the project binding (FrontendAnalysisContextFactory.
+        // CreateSafeProfileSnapshot); the binding is read from the saved profile with the same id. Before, every bound environment read «Unbound».
+        var list = profiles as IReadOnlyCollection<FrontendAnalysisProfile> ?? [.. profiles];
+        if (active.Project is null && list.FirstOrDefault(p => string.Equals(p.Id, active.Id, StringComparison.Ordinal)) is { Project: { } saved }) active = WithProject(active, saved);
         if (string.IsNullOrWhiteSpace(projectKey)) return new(State.NoProject, active.Id, active.Name, active.Project?.ProjectName, []);
         var importId = ImportIdOf(projectKey);
         bool BoundToProject(FrontendAnalysisProfile p) => p.Project?.ProjectImportId is { Length: > 0 } id && importId is not null && string.Equals(id, importId, StringComparison.Ordinal);
         if (BoundToProject(active)) return new(State.Bound, active.Id, active.Name, active.Project!.ProjectName, []);
         if (active.Project is null) return new(State.Unbound, active.Id, active.Name, null, []);
-        var bound = profiles.Where(BoundToProject).Select(p => p.Name).Where(n => !string.IsNullOrWhiteSpace(n)).Distinct(StringComparer.Ordinal).ToList();
+        var bound = list.Where(BoundToProject).Select(p => p.Name).Where(n => !string.IsNullOrWhiteSpace(n)).Distinct(StringComparer.Ordinal).ToList();
         return new(State.OtherProject, active.Id, active.Name, string.IsNullOrWhiteSpace(active.Project.ProjectName) ? "another project" : active.Project.ProjectName, bound);
     }
 }

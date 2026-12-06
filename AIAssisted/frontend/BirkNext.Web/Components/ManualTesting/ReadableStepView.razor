@@ -1,0 +1,45 @@
+@using BirkNext.TestPlanning
+@*
+    One step as a tester reads it (2026-12-06, ReadableTestWriter): where to go, what to do, what to check — one line each — and the
+    technical details moved out of the sentences. Norwegian, like Manual Testing.
+*@
+<div class="@StepClass" data-testid="rt-step" data-step="@Step.Number">
+    @if (Step.IsEvidence) { <span class="rt-badge" data-testid="rt-evidence">Bevis i BirkNext</span> }
+    @if (Step.Where.Count > 0)
+    {
+        <nav class="rt-where" aria-label="Gå til" data-testid="rt-where">
+            <span class="rt-where-label">Gå til</span>
+            @for (var i = 0; i < Step.Where.Count; i++)
+            {
+                @if (i > 0) { <span class="rt-sep" aria-hidden="true">›</span> }
+                <span class="rt-crumb">@Step.Where[i]</span>
+            }
+        </nav>
+    }
+    <p class="rt-do" data-testid="rt-do"><span class="rt-label">Gjør</span> @Step.Do</p>
+    @if (Step.Checks.Count > 0)
+    {
+        <div class="rt-checks-wrap">
+            <span class="rt-label">Sjekk at</span>
+            <ul class="rt-checks" data-testid="rt-checks">
+                @foreach (var check in Step.Checks) { <li>@check</li> }
+            </ul>
+        </div>
+    }
+    else
+    {
+        <p class="rt-missing">Forventet resultat er ikke oppgitt — avklar før du vurderer steget.</p>
+    }
+    @if (Step.Details.Count > 0)
+    {
+        <details class="rt-details" data-testid="rt-details">
+            <summary>Teknisk detalj</summary>
+            <ul>@foreach (var d in Step.Details) { <li><code>@d</code></li> }</ul>
+        </details>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public ReadableStep Step { get; set; } = default!;
+    private string StepClass => Step.IsEvidence ? "rt-step is-evidence" : "rt-step";
+}

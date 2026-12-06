@@ -344,7 +344,10 @@
                 @if (c.EffectiveEnvironment is { Length: > 0 } needs) { <div data-testid="mte-start-env-needed"><dt>Miljø som trengs</dt><dd>@needs</dd></div> }
                 @if (c.TestData.Count > 0) { <div data-testid="mte-start-test-data"><dt>Testdata</dt><dd>@string.Join(", ", c.TestData.Select(d => string.IsNullOrWhiteSpace(d.Alias) ? d.AssetId : d.Alias))</dd></div> }
             </dl>
-            <ol>@foreach (var s in c.EffectiveSteps) { <li>@s</li> }</ol>
+            @* 2026-12-06: the steps as a tester reads them (ReadableTestWriter); the stored text is one click away and is what the run keeps. *@
+            <BirkNext.Web.Components.ManualTesting.ReadableTestCaseView Case="@ReadableTestWriter.Write(c)" ShowPrepare="false">
+                <Original><ol data-testid="mte-start-original">@foreach (var s in c.EffectiveSteps) { <li>@s</li> }</ol></Original>
+            </BirkNext.Web.Components.ManualTesting.ReadableTestCaseView>
             @if (open is not null)
             {
                 <p data-testid="mte-start-open">En kjøring av dette testtilfellet pågår allerede (startet @open.StartedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")).</p>
@@ -398,6 +401,16 @@
 
     // ── Runner ───────────────────────────────────────────────────────────────────────────────────────────────
 
+    private (Guid Id, ReadableTestCase Case)? _readable;
+    /// <summary>The run's steps as a tester reads them (ReadableTestWriter), computed once per run from the steps the run stored.</summary>
+    private ReadableTestCase ReadableOf(ManualTestRun run)
+    {
+        if (_readable is { } r && r.Id == run.Id) return r.Case;
+        var c = ReadableTestWriter.Write(run.Title, null, null, null, [.. run.Steps.OrderBy(x => x.Number).Select(x => (x.Action, x.Expected))]);
+        _readable = (run.Id, c);
+        return c;
+    }
+
     private ManualRunOutcome Preview => R.Rollup([.. _run!.Steps.Select(s => s with { Outcome = _steps.GetValueOrDefault(s.Number).Outcome })]);
 
     private RenderFragment Runner(ManualTestRun run) => __builder =>
@@ -414,6 +427,11 @@
             </p>
             @if (run.State == ManualRunState.Abandoned) { <p data-testid="mte-abandoned">Avbrutt: @run.AbandonReason. En avbrutt kjøring blir liggende i historikken, men teller aldri som en gjennomføring.</p> }
             @if (run.Preconditions is { Length: > 0 } pre) { <p><strong>Forutsetninger:</strong> <span style="white-space: pre-wrap">@pre</span></p> }
+            @if (ReadableOf(run).Terms is { Count: > 0 } terms)
+            {
+                <details class="rt-terms" data-testid="mte-run-terms"><summary>Ord du møter i denne testen <span class="rt-count">@terms.Count</span></summary>
+                    <dl>@foreach (var t in terms) { <dt>@t.Term</dt><dd>@t.Meaning</dd> }</dl></details>
+            }
             @if (run.RetestOf is { } retestOf) { <p class="mt-muted" data-testid="mte-retest-of">Ny test etter en tidligere feilet eller blokkert kjøring — <a href="@($"{MR.ExecuteRoute}?run={retestOf}")">åpne den kjøringen</a>.</p> }
             @if (run.Origin is { } origin)
             {
@@ -443,7 +461,17 @@
             <section class="mte-step" aria-labelledby="@($"mte-step-title-{n}")" data-testid="mte-step" data-step="@n" data-outcome="@(current.Outcome?.ToString() ?? "none")">
                 <div class="mte-step-head"><h3 id="@($"mte-step-title-{n}")">Steg @n</h3>
                     <span class="mt-chip @(current.Outcome switch { ManualStepOutcome.Pass => "mt-tone-ok", ManualStepOutcome.Fail => "mt-tone-bad", null => "mt-tone-muted", _ => "mt-tone-warn" })">@MR.StepLabel(current.Outcome)</span></div>
-                <dl class="mte-dl"><dt>Handling</dt><dd>@s.Action</dd><dt>Forventet resultat</dt><dd>@(s.Expected ?? "Ikke oppgitt — avklar før du vurderer")</dd></dl>
+                @if (ReadableOf(run).Steps.ElementAtOrDefault(n - 1) is { } readable)
+                {
+                    <BirkNext.Web.Components.ManualTesting.ReadableStepView Step="readable" />
+                    <details class="mte-original" data-testid="mte-step-original"><summary>Slik står steget i testplanen</summary>
+                        <dl class="mte-dl"><dt>Handling</dt><dd>@s.Action</dd><dt>Forventet resultat</dt><dd>@(s.Expected ?? "Ikke oppgitt — avklar før du vurderer")</dd></dl>
+                    </details>
+                }
+                else
+                {
+                    <dl class="mte-dl"><dt>Handling</dt><dd>@s.Action</dd><dt>Forventet resultat</dt><dd>@(s.Expected ?? "Ikke oppgitt — avklar før du vurderer")</dd></dl>
+                }
                 @if (editable)
                 {
                     <fieldset class="mte-outcomes">

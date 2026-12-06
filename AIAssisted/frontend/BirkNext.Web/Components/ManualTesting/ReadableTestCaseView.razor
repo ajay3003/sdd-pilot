@@ -1,0 +1,81 @@
+@using BirkNext.TestPlanning
+@*
+    A test case as a tester reads it (2026-12-06, ReadableTestWriter), with a switch back to the text exactly as the testplan stores it.
+    Nothing is changed in the testplan. Norwegian, like Manual Testing.
+*@
+<section class="rt-case" data-testid="rt-case" data-mode="@(_original ? "original" : "readable")">
+    <header class="rt-head">
+        <div class="rt-score" data-testid="rt-score">
+            @if (Case.Before.Level > Case.After.Level)
+            {
+                <span class="rt-level rt-level-@Case.Before.Level">@Case.Before.Label</span><span class="rt-arrow" aria-hidden="true">→</span>
+            }
+            <span class="rt-level rt-level-@Case.After.Level">@Case.After.Label</span>
+            <span class="rt-score-text">@ScoreText</span>
+        </div>
+        <div class="rt-toggle" role="group" aria-label="Visning">
+            <button type="button" class="@ToggleClass(false)" aria-pressed="@Pressed(false)" @onclick="ShowReadable" data-testid="rt-show-readable">Lettlest</button>
+            <button type="button" class="@ToggleClass(true)" aria-pressed="@Pressed(true)" @onclick="ShowOriginal" data-testid="rt-show-original">Slik det står i testplanen</button>
+        </div>
+    </header>
+
+    @if (_original)
+    {
+        @Original
+    }
+    else
+    {
+        @if (Case.Goal is { Length: > 0 } goal) { <p class="rt-goal" data-testid="rt-goal">@goal</p> }
+        @if (ShowPrepare && Case.Prepare.Count > 0)
+        {
+            <div class="rt-block" data-testid="rt-prepare">
+                <h4 class="rt-h">Før du starter</h4>
+                <ul class="rt-prepare">@foreach (var p in Case.Prepare) { <li>@p</li> }</ul>
+            </div>
+        }
+        @if (ShowSteps)
+        {
+            <ol class="rt-steps" data-testid="rt-steps">
+                @foreach (var s in Case.Steps) { <li><ReadableStepView Step="s" /></li> }
+            </ol>
+        }
+        @if (Case.Terms.Count > 0)
+        {
+            <details class="rt-terms" data-testid="rt-terms">
+                <summary>Ord du møter <span class="rt-count">@Case.Terms.Count</span></summary>
+                <dl>@foreach (var t in Case.Terms) { <dt>@t.Term</dt><dd>@t.Meaning</dd> }</dl>
+            </details>
+        }
+        @if (Case.Background.Count > 0)
+        {
+            <p class="rt-background">@string.Join(" ", Case.Background)</p>
+        }
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public ReadableTestCase Case { get; set; } = default!;
+    /// <summary>The text exactly as the testplan stores it (shown by «Slik det står i testplanen»).</summary>
+    [Parameter] public RenderFragment? Original { get; set; }
+    [Parameter] public bool ShowPrepare { get; set; } = true;
+    [Parameter] public bool ShowSteps { get; set; } = true;
+
+    private bool _original;
+    private void ShowReadable() => _original = false;
+    private void ShowOriginal() => _original = true;
+    private string ToggleClass(bool original) => _original == original ? "rt-tab is-active" : "rt-tab";
+    private string Pressed(bool original) => _original == original ? "true" : "false";
+
+    private string ScoreText
+    {
+        get
+        {
+            var terms = Case.Terms.Count;
+            var details = Case.Steps.Sum(s => s.Details.Count);
+            var parts = new List<string>();
+            if (terms > 0) parts.Add(terms == 1 ? "1 fagord forklart" : $"{terms} fagord forklart");
+            if (details > 0) parts.Add(details == 1 ? "1 teknisk detalj flyttet ut" : $"{details} tekniske detaljer flyttet ut");
+            return parts.Count == 0 ? "skrevet om fra testplanen, uten nye steg" : string.Join(" · ", parts);
+        }
+    }
+}

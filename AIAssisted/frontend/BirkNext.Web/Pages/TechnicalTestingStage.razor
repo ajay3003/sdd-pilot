@@ -74,7 +74,7 @@
         {
             @* A Teknisk testoversikt figure opened here (?work=…): the shared scope picker, then exactly its candidates, the areas below. *@
             <section class="mt-card" data-testid="tts-work">
-                <BirkNext.Web.Components.SpecificationScopePicker Changed="OnScopeChanged" ShowDiscoverLink="false" />
+                <BirkNext.Web.Components.SpecificationScopePicker Changed="OnScopeChanged" ShowDiscoverLink="false" ExpandedByDefault="true" ModuleFirst="true" />
                 <BirkNext.Web.Components.TechnicalWorkList @key="_scopeVersion" ProjectKey="@facts.ProjectKey" Work="@work" />
             </section>
         }

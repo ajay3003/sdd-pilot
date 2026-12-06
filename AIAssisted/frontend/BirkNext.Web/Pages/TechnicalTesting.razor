@@ -46,50 +46,20 @@
         @if (facts.ProjectKey is { } dashboardProject) { <BirkNext.Web.Components.TechnicalDashboard ProjectKey="@dashboardProject" /> }
 
 
+        @*
+            2026-12-06 (user decision): no «Arbeidsflyt» or «Verktøy» section on the overview. The three stages are the tabs at the top and the next
+            step is in the figures card; the tools are in the sidebar's «Verktøy» group. What is left: the areas the source does not support, and the
+            boundary of what a result means.
+        *@
         @if (facts.ProjectKey is not null)
         {
-            @*
-                2026-12-06 (workflow correction): the overview is the landing page — progress and blockers per step, never another copy of the area cards
-                (they belong to the stage pages, each with its own purpose). Each step: what is known, what blocks it, where to click next.
-            *@
-            <section class="tt-flow" aria-labelledby="tt-flow-title" data-testid="tt-flow">
-                <h2 id="tt-flow-title" class="mt-h">Arbeidsflyt</h2>
-                <ol class="tt-flow-steps">
-                    @foreach (var step in T.Workflow(facts, _ws.TestDataAssets))
-                    {
-                        <li class="tt-flow-step" data-testid="tt-flow-step" data-stage="@step.Id" data-blocked="@(step.Blocker is null ? "false" : "true")">
-                            <h3 class="tt-flow-title">@step.Title</h3>
-                            <p class="tt-flow-known" data-testid="tt-flow-known">@step.Known</p>
-                            @if (step.Blocker is { } blocker) { <p class="tt-flow-blocker" data-testid="tt-flow-blocker">@blocker</p> }
-                            <a class="btn btn-outline-secondary btn-sm" href="@step.Href" data-testid="tt-flow-action">@step.ActionLabel</a>
-                        </li>
-                    }
-                </ol>
-                @if (facts.Areas.Except(T.InScope(facts)).ToList() is { Count: > 0 } other)
-                {
-                    <p class="mt-muted msb-small" data-testid="tt-other-areas">Ikke støttet av prosjektets kildegrunnlag: @string.Join(", ", other.Select(a => $"{T.Title(a.Area)} ({T.EvidenceLabel(T.Evidence(a)).ToLowerInvariant()})")).
-                        <a href="@T.AssessRoute">Se hvorfor</a>.</p>
-                }
-                <p class="mt-muted mt-boundary" data-testid="tt-boundary">Kildegrunnlag og konfigurasjon kommer fra den analyserte kilden og spesialistmodulenes innstillinger. Et kjøringsresultat er bare det en kontroll faktisk registrerte mot et testmiljø; statisk analyse og tester som finnes i kilden, vises aldri som bestått.</p>
-            </section>
+            @if (facts.Areas.Except(T.InScope(facts)).ToList() is { Count: > 0 } other)
+            {
+                <p class="mt-muted msb-small" data-testid="tt-other-areas">Ikke støttet av prosjektets kildegrunnlag: @string.Join(", ", other.Select(a => $"{T.Title(a.Area)} ({T.EvidenceLabel(T.Evidence(a)).ToLowerInvariant()})")).
+                    <a href="@T.AssessRoute">Se hvorfor</a>.</p>
+            }
+            <p class="mt-muted mt-boundary" data-testid="tt-boundary">Kildegrunnlag og konfigurasjon kommer fra den analyserte kilden og spesialistmodulenes innstillinger. Et kjøringsresultat er bare det en kontroll faktisk registrerte mot et testmiljø; statisk analyse og tester som finnes i kilden, vises aldri som bestått.</p>
         }
-        @*
-            2026-12-04 (Technical Testing audit): the tools technical testing is done with, visible on the overview. Before, API Quality Review and the
-            others were small links inside the collapsed «Spesialistområder» panel. One card per tool: what it is for, and one button.
-        *@
-        <section class="tt-tools" aria-labelledby="tt-tools-title" data-testid="tt-tools">
-            <h2 id="tt-tools-title" class="mt-h">Verktøy</h2>
-            <div class="tt-tool-grid">
-                @foreach (var tool in T.Tools)
-                {
-                    <article class="tt-tool @(tool.Primary ? "tt-tool-primary" : null)" data-testid="tt-tool" data-tool="@tool.Key">
-                        <h3 class="tt-tool-title">@tool.Title</h3>
-                        <p class="tt-tool-text">@tool.Text</p>
-                        <a class="btn @(tool.Primary ? "btn-primary" : "btn-outline-secondary") btn-sm" href="@tool.Href" data-testid="tt-tool-open">@tool.Action</a>
-                    </article>
-                }
-            </div>
-        </section>
     }
 </div>
 

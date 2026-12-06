@@ -125,7 +125,7 @@ else if (_settings is not null)
             @if (MaintenanceOn)
             {
                 <div class="ss-maintenance-banner" role="status" data-testid="maintenance-banner">
-                    <span>🔓 <strong>Maintenance is on</strong>@(_settings?.FeatureVisibility.MaintenanceOpenUntil is { } until ? $" until {until.ToLocalTime():HH:mm}" : "") — data can be reset in System Settings → Maintenance. It switches itself off after a reset.</span>
+                    <span>🔓 <strong>Maintenance is on</strong> — data can be reset in System Settings → Maintenance. @MaintenanceOffLine</span>
                     <button type="button" class="btn-secondary btn-sm" disabled="@(_isEditMode || _switchingOff)" @onclick="SwitchMaintenanceOffAsync" data-testid="maintenance-switch-off">Switch off now</button>
                 </div>
             }
@@ -1241,6 +1241,11 @@ else if (_settings is not null)
 
 
 @code {
+    /// <summary>2026-12-06: when Maintenance switches itself off. Without an end time it runs in the Development environment (always open) or with
+    /// the time limit set to 0 — before, the banner said only «after a reset», which read as if the 60-minute limit was missing.</summary>
+    private string MaintenanceOffLine => _settings?.FeatureVisibility.MaintenanceOpenUntil is { } until
+        ? $"It switches itself off at {until.ToLocalTime():HH:mm} (after 60 minutes by default) or after a reset."
+        : "No time limit applies here (the Development environment keeps Maintenance open, or the time limit is set to 0); outside Development it switches itself off after 60 minutes or after a reset.";
     private SystemSettingsDto?      _settings;
     private EditableSettingsDto?    _editableSettings;
     /// <summary>SystemConfiguration.Write for this session (null = the backend did not say; it enforces on save regardless).</summary>

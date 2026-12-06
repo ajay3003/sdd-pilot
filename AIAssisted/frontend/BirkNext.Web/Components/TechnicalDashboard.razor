@@ -12,8 +12,14 @@
    exactly those cases. A test found in the source is never an executed test. *@
 <section class="mt-card ttd" data-testid="ttd" data-scope="@TestScopeReader.Describe(_scope)" aria-labelledby="ttd-h">
     <h2 class="mt-h" id="ttd-h">Teknisk testarbeid</h2>
-    <SpecificationScopePicker @key="_pickerKey" Changed="OnScopeChangedAsync" ShowDiscoverLink="false" />
-    @if (_loading)
+    @* 2026-12-06: like Manual Testing's Testoversikt — the module first, the picker open, and nothing read for the whole project until a module
+       (or «Alle moduler») is chosen. *@
+    <SpecificationScopePicker @key="_pickerKey" Changed="OnScopeChangedAsync" ShowDiscoverLink="false" ExpandedByDefault="true" ModuleFirst="true" />
+    @if (_waitsForModule && !_loading)
+    {
+        <p class="mt-muted mto-choose-module" role="status" data-testid="ttd-choose-module">Velg en modul ovenfor for å se den tekniske testoversikten. «Alle moduler» henter hele prosjektet og tar lengre tid.</p>
+    }
+    else if (_loading)
     {
         <p class="mt-muted" role="status" data-testid="ttd-loading">@(_computing ? "Leser scenarioforslagene i hele prosjektet første gang (kan ta litt tid) …" : "Henter scenarioforslag og testplaner …")</p>
     }
@@ -147,7 +153,7 @@
         </div>
     };
 
-    private bool _loading = true, _discovered, _invalid, _computing;
+    private bool _loading = true, _discovered, _invalid, _computing, _waitsForModule;
     private string? _error, _loadedFor, _discoverError;
     private bool _openSpecMissing;
     private int _pickerKey;
@@ -165,6 +171,15 @@
 
     private async Task OnScopeChangedAsync() => await LoadAsync();
 
+    /// <summary>The project has modules and none (nor «Alle moduler») is chosen yet (ScopeSaveTracker.WaitsForModule, as Manual Testing).</summary>
+    private async Task<bool> WaitsForModuleAsync()
+    {
+        if (ServiceProvider.GetService(typeof(ScopeSaveTracker)) is not ScopeSaveTracker tracker
+            || ServiceProvider.GetService(typeof(BirkNext.Web.Services.Explorers.IArtifactExplorerContext)) is not BirkNext.Web.Services.Explorers.IArtifactExplorerContext explorer) return false;
+        var state = await explorer.GetStateAsync(WorkspaceArtifactType.Specification);
+        return tracker.WaitsForModule(state);
+    }
+
     private async Task LoadAsync()
     {
         _loading = true; _error = null; _dashboard = null; _discovered = false; _invalid = false; _notSent = 0; _population = null; _discoverError = null; _openSpecMissing = false;
@@ -174,6 +189,8 @@
             var read = await TestScopeReader.ReadAsync(ServiceProvider);
             _scope = read.Scope;
             if (read.Error is { } scopeError) { _error = "Utvalget kunne ikke leses: " + scopeError; return; }
+            _waitsForModule = await WaitsForModuleAsync();
+            if (_waitsForModule) return;
             // DEF-DASH-01: the project's complete discovery is made once when none exists (straight after an import), never left to another page.
             _computing = true; StateHasChanged();
             (_, _discoverError) = await ProjectDiscoveryEnsurer.EnsureCompleteAsync(ServiceProvider, api, project);
