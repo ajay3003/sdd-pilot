@@ -363,7 +363,14 @@ public sealed partial class TestOverviewBrowserSession(IsolatedBrowserHost host,
     public async Task<int?> KpiAsync(string widget)
     {
         var value = page.Locator($"[data-testid=mto-kpi][data-widget='{widget}'] .mto-kpi-v");
-        if (await value.CountAsync() == 0) return null;
+        if (await value.CountAsync() == 0)
+        {
+            // Since 80678894 (2026-12-04) «Godkjente» and «Klar til testing» are figures inside the «Testtilfeller» card, not tiles of their own.
+            var part = widget switch { "metric.approved" => "mto-cases-approved", "metric.ready" => "mto-cases-ready", _ => null };
+            var figure = part is null ? null : page.Locator($"[data-widget='metric.testCases'] [data-testid={part}]");
+            if (figure is null || await figure.CountAsync() == 0) return null;
+            return int.TryParse(await figure.First.GetAttributeAsync("data-value"), out var v) ? v : null;
+        }
         var text = (await value.First.InnerTextAsync()).Replace(" ", "").Replace(" ", "").Trim();
         return int.TryParse(text, out var n) ? n : null;
     }
@@ -395,6 +402,13 @@ public sealed partial class TestOverviewBrowserSession(IsolatedBrowserHost host,
     }
 
     /// <summary>The value a chart shows for one bar, or null when the bar is not shown.</summary>
+    /// <summary>Whether «Manglende testdekning» says, in one line, that no scenario of the scope has a case yet (2026-12-03: no bars then).</summary>
+    public async Task<bool> NoneCoveredAsync()
+    {
+        var chart = page.Locator("[data-widget='chart.coverageGaps']");
+        return await chart.CountAsync() > 0 && (await chart.First.InnerTextAsync()).Contains("har testtilfelle ennå", StringComparison.Ordinal);
+    }
+
     public async Task<int?> BarValueAsync(string chart, string key)
     {
         var bar = page.Locator($"[data-widget='{chart}'] [data-testid=mto-bar][data-key='{key}']");

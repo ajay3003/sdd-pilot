@@ -63,7 +63,7 @@ public sealed partial class TestOverviewBrowserJourneys
         await page.GotoAsync(plansUrl, new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 120000 });
         await page.GetByTestId("mt-plans").WaitForAsync(new() { Timeout = 180000 });
         (await OpenPlanFormsAsync()).Should().BeEmpty("no creation form by default");
-        (await page.Locator("[data-testid=mt-create-action] button").CountAsync()).Should().Be(3);
+        (await page.Locator("[data-testid=mt-create-action] button").CountAsync()).Should().Be(4, "Ny, Foreslå, E2E and Importer testplan (import moved here 2026-12-04)");
         var active = int.Parse(await page.GetByTestId("mt-plans-counts").GetAttributeAsync("data-active") ?? "-1");
         (await page.GetByTestId("mt-plan").CountAsync()).Should().Be(Math.Min(active, 8), "the active plans are listed under the counts (8, then «Vis flere»)");
         evidence["default"] = new { active, archived = await page.GetByTestId("mt-plans-counts").GetAttributeAsync("data-archived") };

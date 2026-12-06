@@ -253,6 +253,23 @@ public sealed class TestPlanSuggestionsController(TestPlanSuggestionService serv
     /// a hash of the exact JSON sent, so a client holding that version gets 304 Not Modified and reuses what it already parsed; any change to the
     /// result changes the bytes and therefore the ETag. Cache-Control no-cache: always revalidated, never served stale.
     /// </remarks>
+    /// <summary>2026-12-06 (DPIA explorer): the DPIA and risk documents of the project's latest import, as choices (null list = never read).</summary>
+    [HttpGet("dpia")]
+    public ActionResult DpiaSources([FromQuery] string projectKey, [FromServices] DpiaSourceStore store)
+    {
+        var sources = store.Read(TestScenarioDiscoveryService.Key(projectKey));
+        return Ok(new DpiaSourceList(sources is not null, sources?.CapturedAt, sources?.Documents.Select(d => d.Summary()).ToList() ?? []));
+    }
+
+    /// <summary>2026-12-06: one DPIA or risk document, with the testplan cases that verify its findings.</summary>
+    [HttpGet("dpia/document")]
+    public ActionResult DpiaDocument([FromQuery] string projectKey, [FromQuery] string id, [FromServices] DpiaSourceStore store)
+    {
+        var doc = store.Read(TestScenarioDiscoveryService.Key(projectKey))?.Documents.FirstOrDefault(d => string.Equals(d.Id, id, StringComparison.Ordinal));
+        if (doc is null) return NotFound(new { code = "dpia-not-found", message = "Dokumentet finnes ikke i den siste importen." });
+        return Ok(doc with { Cases = DpiaSourceReader.CasesFor(doc, PermanentTestPlans.All) });
+    }
+
     [HttpGet("discover/last")]
     public Task<ActionResult> LastDiscovery([FromQuery] string projectKey, [FromQuery] Guid? snapshotId, [FromQuery] string? scope, [FromQuery] bool compact, [FromServices] TestScenarioDiscoveryService discovery,
         [FromQuery] string? focus,

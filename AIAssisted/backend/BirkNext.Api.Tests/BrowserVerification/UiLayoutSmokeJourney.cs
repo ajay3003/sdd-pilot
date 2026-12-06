@@ -207,7 +207,10 @@ public sealed class UiLayoutSmokeJourney(IsolatedBrowserHost host)
     private static readonly (string View, string[] Routes)[] Sidebars =
     [
         ("TechnicalTester", ["technical-testing", "technical-testing/discover", "technical-testing/plan", "technical-testing/plans",
-            "technical-testing/integrations", "all-modules", "admin/system-settings"]),
+            "technical-testing/integrations",
+            // 6f09842b (2026-12-04): the tools technical testing is done with («Verktøy»).
+            "api-quality-review", "frontend-quality-review", "api-quality-review/contracts", "integration-quality-review", "performance-test-review",
+            "all-modules", "admin/system-settings"]),
         ("ManualTesting", ["manual-testing", "manual-testing/discover", "manual-testing/plan", "manual-testing/plans", "all-modules", "admin/system-settings"]),
     ];
 

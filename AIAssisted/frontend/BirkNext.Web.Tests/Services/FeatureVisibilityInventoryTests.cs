@@ -70,7 +70,7 @@ public sealed class FeatureVisibilityInventoryTests
             "every configurable switch gates a sidebar entry, except Maintenance (a System Settings section with its own card)");
         inv.Switch("Maintenance")!.Should().Match<FeatureSwitch>(s => !s.On && !s.HasEffect, "Maintenance is off by default and gates no sidebar entry");
         inv.PlatformCount.Should().Be(4);
-        inv.Entries.Should().HaveCount(62, "sidebar rows (Plan & prepare editor replaced the Test Plan Suggestions row 2026-11-23; −3 retired 2026-11-19: Recommended Workflow, Execute & document, Release Readiness; −1 Project Test Setup, removed 2026-11-19), including deep links and shared entries (+3 Manual Testing workspace rows, +1 All modules, +1 Integration Journeys, +4 Technical Testing workspace rows, +1 Integration Testing)");
+        inv.Entries.Should().HaveCount(63, "sidebar rows (Plan & prepare editor replaced the Test Plan Suggestions row 2026-11-23; −3 retired 2026-11-19: Recommended Workflow, Execute & document, Release Readiness; −1 Project Test Setup, removed 2026-11-19), including deep links and shared entries (+3 Manual Testing workspace rows, +1 All modules, +1 Integration Journeys, +4 Technical Testing workspace rows, +1 Integration Testing, +1 DPIA Explorer 2026-12-06)");
         inv.Entries.Select(e => e.Route).Should().Contain(["manual-testing", "manual-testing/discover", "all-modules", "integration-journeys",
             "technical-testing", "technical-testing/discover", "technical-testing/plan", "technical-testing/plans", "technical-testing/integrations"]);
         inv.HiddenEntries.Should().Be(6);

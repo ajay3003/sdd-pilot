@@ -206,6 +206,11 @@ public interface ITestPlanSuggestionsApiService
     /// <summary>Confirms a linked source scenario as it now stands (POST drafts/{id}/source-links/confirm).</summary>
     Task<(TestPlanDraft? Draft, string? Error)> ConfirmSourceLinkAsync(Guid id, ConfirmSourceLinkRequest request, CancellationToken ct = default) =>
         Task.FromResult<(TestPlanDraft?, string?)>((null, NotAvailable));
+    // 2026-12-06: the DPIA explorer — the DPIA and risk documents of the project's latest import, and one of them.
+    Task<(DpiaSourceList? Sources, string? Error)> DpiaSourcesAsync(string projectKey, CancellationToken ct = default) =>
+        Task.FromResult<(DpiaSourceList?, string?)>((null, NotAvailable));
+    Task<(DpiaDocument? Document, string? Error)> DpiaDocumentAsync(string projectKey, string id, CancellationToken ct = default) =>
+        Task.FromResult<(DpiaDocument?, string?)>((null, NotAvailable));
     // 2026-12-03: screenshots and files on a plan's cases and on its execution (drafts/{id}/attachments).
     Task<(List<PlanAttachmentInfo>? Attachments, string? Error)> PlanAttachmentsAsync(Guid id, string kind, string target, CancellationToken ct = default) =>
         Task.FromResult<(List<PlanAttachmentInfo>?, string?)>((null, NotAvailable));
@@ -335,6 +340,12 @@ public sealed class TestPlanSuggestionsApiService(HttpClient http, LastDiscovery
             return (null, "Test Plan Suggestions is not reachable.");
         }
     }
+
+    public Task<(DpiaSourceList?, string?)> DpiaSourcesAsync(string projectKey, CancellationToken ct = default) =>
+        Send<DpiaSourceList>(() => http.GetAsync($"{Base}/dpia?projectKey={Uri.EscapeDataString(projectKey)}", ct), ct);
+
+    public Task<(DpiaDocument?, string?)> DpiaDocumentAsync(string projectKey, string id, CancellationToken ct = default) =>
+        Send<DpiaDocument>(() => http.GetAsync($"{Base}/dpia/document?projectKey={Uri.EscapeDataString(projectKey)}&id={Uri.EscapeDataString(id)}", ct), ct);
 
     public Task<(TestPlanDraft?, string?)> ConfirmSourceLinkAsync(Guid id, ConfirmSourceLinkRequest request, CancellationToken ct = default) =>
         Send<TestPlanDraft>(() => http.PostAsJsonAsync($"{Base}/drafts/{id}/source-links/confirm", request, Json, ct), ct);

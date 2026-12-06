@@ -27,7 +27,7 @@ public sealed partial class ProjectImportService(IqrSourceStore store, ProjectIm
     BirkNext.Api.Services.Specifications.SpecificationCatalogService? catalogs = null,
     BirkNext.Api.Services.SystemUnderstanding.SystemGuideService? guides = null, BirkNext.Api.Services.SourceAnalysis.SourceBaselineService? baselines = null,
     BirkNext.Api.Services.Specifications.SpecificationProcessingRouter? specificationRouter = null,
-    BirkNext.Api.Services.TestPlanning.SourcePassageStore? passages = null)
+    BirkNext.Api.Services.TestPlanning.SourcePassageStore? passages = null, BirkNext.Api.Services.TestPlanning.DpiaSourceStore? dpia = null)
 {
     /// <summary>The import identity: derived from the exact archive bytes, so the same archive always has the same identity.</summary>
     public static string ImportIdFor(string sha256) => "import-" + sha256[..Math.Min(16, sha256.Length)];
@@ -116,6 +116,7 @@ public sealed partial class ProjectImportService(IqrSourceStore store, ProjectIm
             var settled = !source.CanRetry;
             var gapEvaluationId = settled ? await ImplementationGapsAsync(staged, source, ct) : null;
             var specification = await SpecificationCatalogAsync(staged, source, ct, application?.ApplicationKey);
+            CaptureDpia(staged);
             if (settled && source.SnapshotId is { } sourceSnapshotId && guides is not null)
             {
                 // System Understanding generation is a durable job (2026-11-23): the snapshot and the captured specification are saved first; the job
@@ -151,6 +152,24 @@ public sealed partial class ProjectImportService(IqrSourceStore store, ProjectIm
 
     /// <summary>The server-held requirement catalog of this import's specification files, captured while the document text is in memory (the text
     /// itself is not kept: requirement id, file, wording and hashes are). Idempotent per content; never fails the import.</summary>
+    /// <summary>
+    /// 2026-12-06: the import's DPIA and risk documents (DPIA source JSON, DPIA reviews, ROS/risk analyses), read from the archive while it is in
+    /// memory and kept for the DPIA explorer. An import without any keeps an empty list (the explorer then says so). Never fails the import.
+    /// </summary>
+    private void CaptureDpia(StagedProjectImport staged)
+    {
+        if (dpia is null || staged.Bytes is not { Length: > 0 } bytes) return;
+        try
+        {
+            dpia.Save(new BirkNext.TestPlanning.DpiaProjectSources(BirkNext.Api.Services.Specifications.SpecificationCatalogService.ProjectKeyOf(staged.ImportId),
+                DateTimeOffset.UtcNow, BirkNext.Api.Services.TestPlanning.DpiaSourceReader.FromArchive(bytes)));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            logger.LogWarning(e, "DPIA documents of import {ImportId} could not be kept; the DPIA explorer shows none until the next import.", staged.ImportId);
+        }
+    }
+
     private async Task<ProjectImportSpecificationOutcome?> SpecificationCatalogAsync(StagedProjectImport staged, ProjectImportSourceResult source, CancellationToken ct, string? applicationKey = null)
     {
         if (catalogs is null || staged.Workspace.DocumentFiles is not { Count: > 0 } documents) return null;

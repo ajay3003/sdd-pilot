@@ -515,6 +515,7 @@ public class FeatureVisibilityDto
     [JsonPropertyName("enableExtractionReview")] public bool EnableExtractionReview { get; set; } = false;
     [JsonPropertyName("enableArchitectureView")] public bool EnableArchitectureView { get; set; } = false;
     [JsonPropertyName("constitutionExplorer")]  public bool ConstitutionExplorer  { get; set; } = true;
+    [JsonPropertyName("dpiaExplorer")]          public bool DpiaExplorer          { get; set; } = true;
     [JsonPropertyName("dataModelExplorer")]     public bool DataModelExplorer     { get; set; } = true;
     [JsonPropertyName("planExplorer")]              public bool PlanExplorer             { get; set; } = true;
     [JsonPropertyName("artifactTraceability")]        public bool ArtifactTraceability       { get; set; } = true;

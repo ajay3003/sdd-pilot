@@ -1,0 +1,600 @@
+@page "/dpia-explorer"
+@using System.Text.RegularExpressions
+@using BirkNext.TestPlanning
+@using BirkNext.Web.Components
+@using BirkNext.Web.Services
+@inject IServiceProvider ServiceProvider
+@inject NavigationManager Navigation
+
+<PageTitle>DPIA Explorer — BirkNext</PageTitle>
+
+@*
+    DPIA Explorer (2026-12-06), built on the Constitution Explorer's layout. It shows the DPIA and risk documents the latest import of the
+    project contains — a DPIA assembled from its source JSON (dpia-kilder/*.json), DPIA reviews and ROS/risk analyses in Markdown — chosen in
+    one box. Only what the documents say is shown: the risk matrix before and after the measures, risks by area, the review's findings with
+    the testplan cases that verify them, open questions, and the document itself. Nothing is inferred about the implementation.
+*@
+<div class="dx-page" data-testid="dpia-explorer">
+    <PageHeader ShowProjectSelector="true" Title="DPIA Explorer"
+                Description="The project's data protection impact assessments, reviews and risk analyses: risk matrix before and after measures, findings, open questions and the testplan cases that verify them." />
+
+    @if (_loading)
+    {
+        <div class="dx-skeleton" role="status" data-testid="dpia-loading"><span class="dx-shimmer"></span><span>Reading the project's DPIA documents …</span></div>
+    }
+    else if (_projectKey is null)
+    {
+        <div class="dx-empty" data-testid="dpia-no-project"><div class="dx-empty-icon" aria-hidden="true">🛡️</div><h3>No application chosen</h3><p><a href="project-import">Import or choose an application</a> to see its DPIA documents.</p></div>
+    }
+    else if (_error is not null)
+    {
+        <div class="dx-empty dx-empty-error" role="alert" data-testid="dpia-error"><h3>The DPIA documents could not be read</h3><p>@_error</p></div>
+    }
+    else if (_sources is { Captured: false })
+    {
+        <div class="dx-empty" data-testid="dpia-not-captured"><div class="dx-empty-icon" aria-hidden="true">🛡️</div><h3>Import the sources again</h3>
+            <p>This import was made before BirkNext read DPIA documents. Import the project's sources again, and its DPIAs, DPIA reviews and ROS/risk analyses appear here.</p></div>
+    }
+    else if (_sources is { Documents.Count: 0 })
+    {
+        <div class="dx-empty" data-testid="dpia-none"><div class="dx-empty-icon" aria-hidden="true">🛡️</div><h3>No DPIA or risk documents in this import</h3>
+            <p>BirkNext looks for the source JSON of a DPIA (any <code>.json</code> in a folder whose name contains <code>dpia</code>, such as <code>docs/analysis/dpia-kilder/</code>), and Markdown files whose name contains <em>dpia</em>, <em>ros</em>, <em>risiko</em> or <em>risk</em>. Skill templates under <code>.claude/</code> are not counted.</p></div>
+    }
+    else if (_sources is { } sources)
+    {
+        <div class="dx-picker" data-testid="dpia-picker">
+            <label class="dx-picker-label" for="dx-document">Document</label>
+            <div class="dx-select-wrap">
+                <select id="dx-document" class="dx-select" value="@_selectedId" @onchange="OnDocumentChanged" data-testid="dpia-document">
+                    @foreach (var group in sources.Documents.GroupBy(d => d.Kind).OrderBy(g => g.Key))
+                    {
+                        <optgroup label="@KindPlural(group.Key)">
+                            @foreach (var d in group)
+                            {
+                                <option value="@d.Id" data-kind="@d.Kind">@d.Title — @Counts(d)</option>
+                            }
+                        </optgroup>
+                    }
+                </select>
+            </div>
+            <span class="dx-picker-count" data-testid="dpia-document-count">@sources.Documents.Count @(sources.Documents.Count == 1 ? "document" : "documents") in the latest import</span>
+        </div>
+
+        @if (_docLoading)
+        {
+            <div class="dx-skeleton" role="status"><span class="dx-shimmer"></span><span>Opening the document …</span></div>
+        }
+        else if (_doc is { } doc)
+        {
+            <div class="dx-panel" data-testid="dpia-document-view" data-kind="@doc.Kind">
+                <header class="dx-header">
+                    <div class="dx-header-left">
+                        <span class="dx-kind dx-kind-@doc.Kind.ToString().ToLowerInvariant()">@KindLabel(doc.Kind)</span>
+                        <h2 class="dx-title" data-testid="dpia-title">@doc.Title</h2>
+                        @if (doc.Clarifications > 0) { <span class="dx-pill dx-pill-warn" title="Points the document itself marks [AVKLARES …]" data-testid="dpia-clarifications">@doc.Clarifications to clarify</span> }
+                    </div>
+                    <div class="dx-tabs" role="tablist" aria-label="DPIA views">
+                        @foreach (var (id, label, count) in Tabs(doc))
+                        {
+                            <button type="button" role="tab" class="dx-tab @(_tab == id ? "is-active" : "")" aria-selected="@(_tab == id ? "true" : "false")"
+                                    @onclick="() => SetTab(id)" data-testid="dpia-tab" data-tab="@id">@label @if (count is { } n) { <span class="dx-tab-n">@n</span> }</button>
+                        }
+                    </div>
+                </header>
+                <div class="dx-paths">@foreach (var p in doc.Paths) { <code>@p</code> }</div>
+
+                @if (_tab == "overview")
+                {
+                    <div class="dx-overview" data-testid="dpia-overview">
+                        @if (doc.Meta.Count > 0)
+                        {
+                            <div class="dx-meta">
+                                @foreach (var m in doc.Meta.Take(8))
+                                {
+                                    <div class="dx-meta-item"><div class="dx-meta-label">@m.Key</div><div class="dx-meta-value">@m.Value</div></div>
+                                }
+                            </div>
+                        }
+                        <div class="dx-kpis">
+                            @if (doc.Risks.Count > 0)
+                            {
+                                var before = LevelCounts(doc.Risks, "before"); var after = LevelCounts(doc.Risks, "after"); var checkedSource = doc.SourceFiles > 0;
+                                var evidence = LevelCounts(doc.Risks, "evidence");
+                                <div class="dx-kpi" data-testid="dpia-kpi-risks"><div class="dx-kpi-value">@doc.Risks.Count</div><div class="dx-kpi-label">Risks</div>
+                                    <div class="dx-kpi-sub">@doc.Risks.Select(r => r.Area).Distinct().Count() areas</div></div>
+                                <div class="dx-kpi dx-kpi-high" data-testid="dpia-kpi-high"><div class="dx-kpi-value">@before.High <span class="dx-arrow">→</span> @after.High@if (checkedSource) { <span class="dx-evidence-n" title="Evidence-adjusted"><span class="dx-arrow">→</span>@evidence.High</span> }</div><div class="dx-kpi-label">High</div><div class="dx-kpi-sub">@BasisLine(checkedSource)</div></div>
+                                <div class="dx-kpi dx-kpi-moderate"><div class="dx-kpi-value">@before.Moderate <span class="dx-arrow">→</span> @after.Moderate@if (checkedSource) { <span class="dx-evidence-n" title="Evidence-adjusted"><span class="dx-arrow">→</span>@evidence.Moderate</span> }</div><div class="dx-kpi-label">Moderate</div><div class="dx-kpi-sub">@BasisLine(checkedSource)</div></div>
+                                <div class="dx-kpi dx-kpi-low"><div class="dx-kpi-value">@before.Low <span class="dx-arrow">→</span> @after.Low@if (checkedSource) { <span class="dx-evidence-n" title="Evidence-adjusted"><span class="dx-arrow">→</span>@evidence.Low</span> }</div><div class="dx-kpi-label">Low</div><div class="dx-kpi-sub">@BasisLine(checkedSource)</div></div>
+                                @if (checkedSource)
+                                {
+                                    var supported = doc.Risks.Count(r => r.Evidence is { } e && e.S <= r.S2 && r.S2 < r.S);
+                                    var reducing = doc.Risks.Count(r => r.S2 < r.S);
+                                    <div class="dx-kpi dx-kpi-evidence" data-testid="dpia-kpi-evidence"><div class="dx-kpi-value">@supported <span class="dx-kpi-of">of @reducing</span></div><div class="dx-kpi-label">Reductions supported by source</div>
+                                        <div class="dx-kpi-sub">@doc.Risks.Count(r => r.Evidence?.Status == DpiaEvidenceStatus.Contradicts) contradicted · @doc.SourceFiles source files read</div></div>
+                                }
+                            }
+                            @if (doc.Findings.Count > 0)
+                            {
+                                <div class="dx-kpi" data-testid="dpia-kpi-findings"><div class="dx-kpi-value">@doc.Findings.Count</div><div class="dx-kpi-label">Findings</div>
+                                    <div class="dx-kpi-sub">@doc.Findings.Count(f => SeverityRank(f.Severity) >= 3) high</div></div>
+                                <div class="dx-kpi dx-kpi-tested" data-testid="dpia-kpi-tested"><div class="dx-kpi-value">@doc.Cases.Select(c => c.FindingId).Distinct().Count()</div><div class="dx-kpi-label">Verified by testplans</div>
+                                    <div class="dx-kpi-sub">@doc.Cases.Count test cases</div></div>
+                            }
+                            @if (doc.OpenQuestions.Count > 0)
+                            {
+                                <div class="dx-kpi dx-kpi-questions"><div class="dx-kpi-value">@doc.OpenQuestions.Count</div><div class="dx-kpi-label">Open questions</div><div class="dx-kpi-sub">@doc.OpenQuestions.Select(q => q.Part).Distinct().Count() parts</div></div>
+                            }
+                        </div>
+
+                        @if (doc.Risks.Count > 0)
+                        {
+                            <section class="dx-section" aria-labelledby="dx-matrix-h">
+                                <h3 class="dx-h" id="dx-matrix-h">Risk matrix</h3>
+                                <p class="dx-note">Probability (S) × consequence (K), Bufdir's acceptance criteria: 1–4 low, 5–10 moderate, 12 and above high. Choose a cell to see its risks.@if (doc.SourceFiles > 0) { <text> <strong>Evidence-adjusted</strong> credits a documented reduction only as far as the import's source supports the new measures.</text> }</p>
+                                <div class="dx-matrices">
+                                    @RenderMatrix(doc.Risks, "before")
+                                    @RenderMatrix(doc.Risks, "after")
+                                    @if (doc.SourceFiles > 0) { @RenderMatrix(doc.Risks, "evidence") }
+                                </div>
+                                @if (doc.ResidualRisk is { Length: > 0 } residual)
+                                {
+                                    <div class="dx-callout" data-testid="dpia-residual"><strong>Residual risk</strong><p>@residual</p></div>
+                                }
+                            </section>
+                            <section class="dx-section" aria-labelledby="dx-areas-h">
+                                <h3 class="dx-h" id="dx-areas-h">Risks by area</h3>
+                                <div class="dx-areas">
+                                    @foreach (var area in doc.Risks.GroupBy(r => r.Area).OrderByDescending(g => g.Max(r => r.S * r.K)))
+                                    {
+                                        <button type="button" class="dx-area" @onclick="() => FilterArea(area.Key)" data-testid="dpia-area" data-area="@area.Key">
+                                            <span class="dx-area-name">@area.Key</span>
+                                            <span class="dx-area-bars">
+                                                @foreach (var r in area.OrderByDescending(r => r.S * r.K))
+                                                {
+                                                    <span class="dx-dot dx-lvl-@DpiaRiskLevels.Of(r.S, r.K)" title="@DotTitle(r)"></span>
+                                                }
+                                            </span>
+                                            <span class="dx-area-n">@area.Count()</span>
+                                        </button>
+                                    }
+                                </div>
+                            </section>
+                        }
+                        @if (doc.Intro.Count > 0)
+                        {
+                            <section class="dx-section"><h3 class="dx-h">Summary</h3>@foreach (var p in doc.Intro) { <p class="dx-prose">@Marked(p)</p> }</section>
+                        }
+                    </div>
+                }
+                else if (_tab == "risks")
+                {
+                    <div class="dx-toolbar">
+                        <input type="search" class="dx-search" placeholder="Search risks …" value="@_search" @oninput="e => _search = e.Value?.ToString() ?? string.Empty" aria-label="Search risks" data-testid="dpia-search" />
+                        <div class="dx-chips" role="group" aria-label="Filter by level">
+                            @foreach (var (lvl, label) in new[] { ((string?)null, "All"), (DpiaRiskLevels.High, "High"), (DpiaRiskLevels.Moderate, "Moderate"), (DpiaRiskLevels.Low, "Low") })
+                            {
+                                <button type="button" class="dx-chip @(lvl is null ? "" : "dx-chip-" + lvl) @(_level == lvl ? "is-active" : "")" @onclick="() => _level = lvl" data-testid="dpia-level-filter" data-level="@(lvl ?? "all")">@label</button>
+                            }
+                            <span class="dx-chip-sep"></span>
+                            <button type="button" class="dx-chip @(_basis == "before" ? "is-active" : "")" @onclick="ShowBefore">Before measures</button>
+                            <button type="button" class="dx-chip @(_basis == "after" ? "is-active" : "")" @onclick="ShowAfter" data-testid="dpia-after">After measures</button>
+                            @if (doc.SourceFiles > 0) { <button type="button" class="dx-chip dx-chip-evidence @(_basis == "evidence" ? "is-active" : "")" @onclick="ShowEvidence" data-testid="dpia-evidence-basis">Evidence-adjusted</button> }
+                        </div>
+                        @if (_area is not null || _cell is not null)
+                        {
+                            <button type="button" class="dx-chip is-active dx-chip-clear" @onclick="ClearCellAndArea" data-testid="dpia-clear-filter">@(_area ?? $"S{_cell!.Value.S} × K{_cell.Value.K}") ✕</button>
+                        }
+                    </div>
+                    var risks = FilteredRisks(doc).ToList();
+                    <p class="dx-count" data-testid="dpia-risk-count">@risks.Count of @doc.Risks.Count risks</p>
+                    <div class="dx-cards">
+                        @foreach (var r in risks)
+                        {
+                            var open = _openRisk == r.Id;
+                            <article class="dx-card dx-risk dx-edge-@DpiaRiskLevels.Of(r.S, r.K)" data-testid="dpia-risk" data-id="@r.Id">
+                                <button type="button" class="dx-card-head" aria-expanded="@(open ? "true" : "false")" @onclick="() => _openRisk = open ? null : r.Id">
+                                    <span class="dx-id">@r.Id</span>
+                                    <span class="dx-area-chip">@r.Area</span>
+                                    <span class="dx-score-flow">
+                                        <span class="dx-score dx-lvl-@DpiaRiskLevels.Of(r.S, r.K)" title="Before measures">S@(r.S)×K@(r.K) = @(r.S * r.K)</span>
+                                        <span class="dx-arrow" aria-hidden="true">→</span>
+                                        <span class="dx-score dx-lvl-@DpiaRiskLevels.Of(r.S2, r.K2)" title="After measures" data-testid="dpia-risk-after">S@(r.S2)×K@(r.K2) = @(r.S2 * r.K2)</span>
+                                        @if (r.Evidence is { } ev)
+                                        {
+                                            <span class="dx-arrow" aria-hidden="true">→</span>
+                                            <span class="dx-score dx-score-evidence dx-lvl-@DpiaRiskLevels.Of(ev.S, ev.K)" title="Evidence-adjusted: @ev.Reason" data-testid="dpia-risk-evidence-score">S@(ev.S)×K@(ev.K) = @(ev.S * ev.K)</span>
+                                        }
+                                    </span>
+                                    @if (r.Evidence is { } evb) { <span class="dx-ev dx-ev-@EvidenceClass(evb.Status)" data-testid="dpia-risk-evidence" data-status="@evb.Status">@EvidenceLabel(evb.Status)</span> }
+                                    <span class="dx-chevron" aria-hidden="true">@(open ? "▾" : "▸")</span>
+                                </button>
+                                <p class="dx-scenario">@Marked(r.Scenario)</p>
+                                @if (open)
+                                {
+                                    <dl class="dx-details" data-testid="dpia-risk-details">
+                                        @Detail("Consequences for the person", r.Consequences)
+                                        @Detail("Details", r.Detail)
+                                        @Detail("Existing measures", r.ExistingMeasures)
+                                        @Detail("New measures", r.NewMeasures)
+                                        @Detail("Processing activities", r.Activities)
+                                        @Detail("Affected", r.Affected)
+                                        @Detail("Principles", r.Principles)
+                                    </dl>
+                                    @if (r.References.Count > 0) { <div class="dx-refs">@foreach (var x in r.References) { <span class="dx-ref">@x</span> }</div> }
+                                    @if (r.Evidence is { } evd) { @RenderEvidence(r, evd) }
+                                }
+                            </article>
+                        }
+                    </div>
+                }
+                else if (_tab == "findings")
+                {
+                    <div class="dx-toolbar">
+                        <input type="search" class="dx-search" placeholder="Search findings …" value="@_search" @oninput="e => _search = e.Value?.ToString() ?? string.Empty" aria-label="Search findings" data-testid="dpia-search" />
+                        <div class="dx-chips" role="group" aria-label="Filter findings">
+                            @foreach (var (key, label) in new[] { ("all", "All"), ("high", "High"), ("medium", "Medium"), ("low", "Low"), ("tested", "Verified by testplans"), ("untested", "Not in a testplan") })
+                            {
+                                <button type="button" class="dx-chip @(_findingFilter == key ? "is-active" : "")" @onclick="() => _findingFilter = key" data-testid="dpia-finding-filter" data-filter="@key">@label</button>
+                            }
+                        </div>
+                    </div>
+                    var findings = FilteredFindings(doc).ToList();
+                    <p class="dx-count" data-testid="dpia-finding-count">@findings.Count of @doc.Findings.Count findings</p>
+                    <div class="dx-cards dx-cards-grid">
+                        @foreach (var f in findings)
+                        {
+                            var cases = doc.Cases.Where(c => string.Equals(c.FindingId, f.Id, StringComparison.OrdinalIgnoreCase)).ToList();
+                            var open = _openFinding == f.Id;
+                            <article class="dx-card dx-finding dx-sev-@SeverityClass(f.Severity)" data-testid="dpia-finding" data-id="@f.Id">
+                                <div class="dx-finding-top">
+                                    <span class="dx-id">@f.Id</span>
+                                    @if (f.Severity is { } sev) { <span class="dx-sev dx-sev-@SeverityClass(sev)">@sev</span> }
+                                    @if (f.Status is { } st) { <span class="dx-status">@st</span> }
+                                </div>
+                                <h4 class="dx-finding-title">@f.Title</h4>
+                                @if (f.Summary is { Length: > 0 } sum) { <p class="dx-finding-sum">@sum</p> }
+                                @if (f.Action is { Length: > 0 } action) { <p class="dx-finding-action"><span>Action</span> @action</p> }
+                                @if (cases.Count > 0)
+                                {
+                                    <div class="dx-tested" data-testid="dpia-finding-cases">
+                                        <span class="dx-tested-label">Verified by</span>
+                                        @foreach (var c in cases) { <a class="dx-case" href="technical-testing/plans" title="@c.PlanName: @c.CaseTitle" data-testid="dpia-finding-case">@c.CaseId <span>@ShortPlan(c.PlanName)</span></a> }
+                                    </div>
+                                }
+                                else { <div class="dx-untested">Not in a testplan</div> }
+                                @{ var related = f.Risks.Where(x => doc.Risks.Any(r => r.Id == x)).ToList(); }
+                                @if (related.Count > 0) { <div class="dx-refs">@foreach (var x in related) { <button type="button" class="dx-ref dx-ref-link" @onclick="() => OpenRisk(x)">@x</button> }</div> }
+                                <button type="button" class="dx-more" aria-expanded="@(open ? "true" : "false")" @onclick="() => _openFinding = open ? null : f.Id" data-testid="dpia-finding-more">@(open ? "Hide the finding" : "Read the finding")</button>
+                                @if (open) { <div class="dx-finding-text">@f.Text</div> }
+                            </article>
+                        }
+                    </div>
+                }
+                else if (_tab == "questions")
+                {
+                    <div class="dx-questions" data-testid="dpia-questions">
+                        @foreach (var part in doc.OpenQuestions.GroupBy(q => q.Part))
+                        {
+                            <section class="dx-section"><h3 class="dx-h">@part.Key <span class="dx-tab-n">@part.Count()</span></h3>
+                                <ol class="dx-qlist">
+                                    @foreach (var q in part)
+                                    {
+                                        var (text, refs) = SplitReferences(q.Text);
+                                        <li class="dx-q" data-testid="dpia-question"><p>@Marked(text)</p>@if (refs.Count > 0) { <div class="dx-refs">@foreach (var x in refs) { <span class="dx-ref">@x</span> }</div> }</li>
+                                    }
+                                </ol>
+                            </section>
+                        }
+                    </div>
+                }
+                else if (_tab == "document")
+                {
+                    <div class="dx-doc" data-testid="dpia-sections">
+                        @foreach (var part in doc.Sections.GroupBy(s => s.Part))
+                        {
+                            <h3 class="dx-part">@part.Key</h3>
+                            @foreach (var s in part)
+                            {
+                                <details class="dx-sec dx-sec-l@(Math.Min(s.Level, 3))" data-testid="dpia-section">
+                                    <summary>@s.Heading @{ var n = ClarifyCount(s); } @if (n > 0) { <span class="dx-pill dx-pill-warn">@n to clarify</span> }</summary>
+                                    @foreach (var b in s.Blocks) { @RenderBlock(b) }
+                                </details>
+                            }
+                        }
+                    </div>
+                }
+            </div>
+        }
+    }
+</div>
+
+@code {
+    private static int ClarifyCount(DpiaSection s) =>
+        s.Blocks.Sum(b => Regex.Matches((b.Text ?? "") + " " + string.Join(" ", (b.Rows ?? []).SelectMany(r => r)), @"\[AVKLARES").Count);
+
+    private bool _loading = true, _docLoading;
+    /// <summary>Which score the Risks tab filters and sorts by: «before», «after» or «evidence» (evidence-adjusted).</summary>
+    private string _basis = "before";
+    private void ShowBefore() => _basis = "before";
+    private void ShowAfter() => _basis = "after";
+    private void ShowEvidence() => _basis = "evidence";
+    private static string DotTitle(DpiaRisk r) => $"{r.Id}: {Level(r.S, r.K)} before, {Level(r.S2, r.K2)} after" + (r.Evidence is { } e ? $", {Level(e.S, e.K)} evidence-adjusted" : "");
+    private string? _projectKey, _error, _selectedId, _level, _area, _openRisk, _openFinding;
+    private string _tab = "overview", _search = "", _findingFilter = "all";
+    private (int S, int K, string Basis)? _cell;
+    private DpiaSourceList? _sources;
+    private DpiaDocument? _doc;
+
+    private ITestPlanSuggestionsApiService? Api => ServiceProvider.GetService(typeof(ITestPlanSuggestionsApiService)) as ITestPlanSuggestionsApiService;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var ws = await new ManualTestingWorkspace(ServiceProvider).LoadAsync(discovery: false, requirements: false);
+            _projectKey = ws.ProjectKey;
+            if (_projectKey is null || Api is not { } api) return;
+            var (sources, error) = await api.DpiaSourcesAsync(_projectKey);
+            _sources = sources; _error = sources is null ? error ?? "No answer from BirkNext." : null;
+            var wanted = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(Navigation.ToAbsoluteUri(Navigation.Uri).Query).TryGetValue("doc", out var d) ? d.ToString() : null;
+            if (sources?.Documents is { Count: > 0 } docs)
+                await OpenAsync(docs.FirstOrDefault(x => x.Id == wanted)?.Id ?? docs.OrderBy(x => x.Kind).First().Id);
+        }
+        finally { _loading = false; }
+    }
+
+    private async Task OnDocumentChanged(ChangeEventArgs e)
+    {
+        if (e.Value?.ToString() is { Length: > 0 } id) await OpenAsync(id);
+    }
+
+    private async Task OpenAsync(string id)
+    {
+        if (_projectKey is null || Api is not { } api) return;
+        _selectedId = id; _docLoading = true; _doc = null;
+        _search = ""; _level = null; _area = null; _cell = null; _openRisk = null; _openFinding = null; _findingFilter = "all";
+        try
+        {
+            var (doc, error) = await api.DpiaDocumentAsync(_projectKey, id);
+            _doc = doc;
+            if (doc is null) _error = error ?? "The document could not be opened.";
+            else _tab = doc.Risks.Count > 0 || doc.Meta.Count > 0 ? "overview" : doc.Findings.Count > 0 ? "findings" : "overview";
+        }
+        finally { _docLoading = false; }
+    }
+
+    private void SetTab(string tab) { _tab = tab; _search = ""; }
+
+    private static IEnumerable<(string Id, string Label, int? Count)> Tabs(DpiaDocument d)
+    {
+        yield return ("overview", "Overview", null);
+        if (d.Risks.Count > 0) yield return ("risks", "Risks", d.Risks.Count);
+        if (d.Findings.Count > 0) yield return ("findings", "Findings", d.Findings.Count);
+        if (d.OpenQuestions.Count > 0) yield return ("questions", "Open questions", d.OpenQuestions.Count);
+        if (d.Sections.Count > 0) yield return ("document", "Document", d.Sections.Count);
+    }
+
+    private static string KindLabel(DpiaDocumentKind k) => k switch { DpiaDocumentKind.Assessment => "DPIA", DpiaDocumentKind.Review => "DPIA review", _ => "Risk analysis" };
+    private static string KindPlural(DpiaDocumentKind k) => k switch { DpiaDocumentKind.Assessment => "DPIAs", DpiaDocumentKind.Review => "DPIA reviews", _ => "ROS and risk analyses" };
+
+    private static string Counts(DpiaSourceSummary d) => string.Join(" · ", new[]
+    {
+        d.Risks > 0 ? $"{d.Risks} risks" : null, d.Findings > 0 ? $"{d.Findings} findings" : null, d.OpenQuestions > 0 ? $"{d.OpenQuestions} open questions" : null,
+    }.OfType<string>()) is { Length: > 0 } s ? s : string.Join(", ", d.Paths);
+
+    private static string Level(int s, int k) => DpiaRiskLevels.Of(s, k) switch { DpiaRiskLevels.High => "high", DpiaRiskLevels.Moderate => "moderate", DpiaRiskLevels.Low => "low", _ => "not scored" };
+
+    private static (int S, int K) Score(DpiaRisk r, string basis) => basis switch
+    {
+        "after" => (r.S2, r.K2),
+        "evidence" => r.Evidence is { } e ? (e.S, e.K) : (r.S2, r.K2),
+        _ => (r.S, r.K),
+    };
+
+    private static string BasisLine(bool evidence) => evidence ? "before → after → evidence-adjusted" : "before → after measures";
+
+    private static (int High, int Moderate, int Low) LevelCounts(IEnumerable<DpiaRisk> risks, string basis)
+    {
+        var levels = risks.Select(r => Score(r, basis)).Select(x => DpiaRiskLevels.Of(x.S, x.K)).ToList();
+        return (levels.Count(l => l == DpiaRiskLevels.High), levels.Count(l => l == DpiaRiskLevels.Moderate), levels.Count(l => l == DpiaRiskLevels.Low));
+    }
+
+    private static string BasisTitle(string basis) => basis switch { "after" => "After measures", "evidence" => "Evidence-adjusted", _ => "Before measures" };
+
+    private RenderFragment RenderMatrix(List<DpiaRisk> risks, string basis) => __builder =>
+    {
+        var caption = BasisTitle(basis);
+        var aria = "Risk matrix " + caption.ToLowerInvariant();
+        <figure class="dx-matrix dx-matrix-@basis" data-testid="dpia-matrix" data-basis="@basis">
+            <figcaption>@caption</figcaption>
+            <div class="dx-grid" role="grid" aria-label="@aria">
+                <span class="dx-axis-y" aria-hidden="true">Probability (S)</span>
+                @for (var s = 5; s >= 1; s--)
+                {
+                    var sv = s;
+                    <span class="dx-tick-y" aria-hidden="true">@sv</span>
+                    @for (var k = 1; k <= 5; k++)
+                    {
+                        var kv = k;
+                        var here = risks.Where(r => Score(r, basis) == (sv, kv)).Select(r => r.Id).ToList();
+                        var selected = _cell == (sv, kv, basis);
+                        var cellTitle = CellTitle(sv, kv, here);
+                        var cellClass = CellClass(sv, kv, here.Count > 0, selected);
+                        <button type="button" role="gridcell" class="@cellClass"
+                                title="@cellTitle" disabled="@(here.Count == 0)"
+                                @onclick="() => OpenCell(sv, kv, basis)" data-testid="dpia-cell" data-s="@sv" data-k="@kv" data-count="@here.Count">
+                            @if (here.Count > 0) { <span class="dx-cell-n">@here.Count</span> }
+                        </button>
+                    }
+                }
+                <span class="dx-corner" aria-hidden="true"></span>
+                @for (var x = 1; x <= 5; x++)
+                {
+                    <span class="dx-tick-x" aria-hidden="true">@x</span>
+                }
+                <span class="dx-axis-x" aria-hidden="true">Consequence (K)</span>
+            </div>
+        </figure>
+    };
+
+    private static string CellTitle(int s, int k, List<string> ids) => $"S{s} × K{k} = {s * k}" + (ids.Count > 0 ? ": " + string.Join(", ", ids) : "");
+    private static string CellClass(int s, int k, bool has, bool selected) => $"dx-cell dx-lvl-{DpiaRiskLevels.Of(s, k)}" + (has ? " has-risks" : "") + (selected ? " is-selected" : "");
+
+    private void OpenCell(int s, int k, string basis) { _cell = (s, k, basis); _area = null; _level = null; _basis = basis; _tab = "risks"; }
+    private void FilterArea(string area) { _area = area; _cell = null; _tab = "risks"; }
+    private void ClearCellAndArea() { _area = null; _cell = null; }
+    private void OpenRisk(string id) { _tab = "risks"; _area = null; _cell = null; _level = null; _search = ""; _openRisk = id; }
+
+    private IEnumerable<DpiaRisk> FilteredRisks(DpiaDocument d) => d.Risks
+        .Where(r => _cell is not { } c || Score(r, c.Basis) == (c.S, c.K))
+        .Where(r => _area is null || r.Area == _area)
+        .Where(r => _level is null || DpiaRiskLevels.Of(Score(r, _basis).S, Score(r, _basis).K) == _level)
+        .Where(r => _search.Length == 0 || $"{r.Id} {r.Scenario} {r.Area} {r.Detail} {r.Consequences} {r.NewMeasures}".Contains(_search, StringComparison.OrdinalIgnoreCase))
+        .OrderByDescending(r => Score(r, _basis).S * Score(r, _basis).K).ThenBy(r => r.Id, StringComparer.Ordinal);
+
+    private static string EvidenceLabel(DpiaEvidenceStatus s) => s switch
+    {
+        DpiaEvidenceStatus.Verified => "Verified",
+        DpiaEvidenceStatus.Partial => "Partial",
+        DpiaEvidenceStatus.NotFound => "Not found",
+        DpiaEvidenceStatus.Contradicts => "Contradicts",
+        _ => "Not checkable",
+    };
+
+    private static string EvidenceClass(DpiaEvidenceStatus s) => s switch
+    {
+        DpiaEvidenceStatus.Verified => "verified",
+        DpiaEvidenceStatus.Partial => "partial",
+        DpiaEvidenceStatus.NotFound => "notfound",
+        DpiaEvidenceStatus.Contradicts => "contradicts",
+        _ => "none",
+    };
+
+    private RenderFragment RenderEvidence(DpiaRisk r, DpiaRiskEvidence ev) => __builder =>
+    {
+        var checkable = ev.Measures.Where(m => m.Status != DpiaEvidenceStatus.NotCheckable).ToList();
+        var other = ev.Measures.Count - checkable.Count;
+        <section class="dx-evidence" data-testid="dpia-evidence">
+            <header class="dx-evidence-head">
+                <h4>Measures checked against the source</h4>
+                <span class="dx-ev dx-ev-@EvidenceClass(ev.Status)">@EvidenceLabel(ev.Status)</span>
+            </header>
+            <p class="dx-evidence-reason">@ev.Reason</p>
+            @foreach (var m in checkable)
+            {
+                <div class="dx-measure" data-testid="dpia-measure" data-status="@m.Status" data-origin="@m.Origin">
+                    <div class="dx-measure-top">
+                        <span class="dx-ev dx-ev-@EvidenceClass(m.Status)">@EvidenceLabel(m.Status)</span>
+                        <span class="dx-origin">@(m.Origin == "existing" ? (m.ClaimedBuilt ? "Existing · built" : "Existing") : "New")</span>
+                        <span class="dx-measure-text">@Marked(m.Statement)</span>
+                    </div>
+                    @foreach (var c in m.Controls)
+                    {
+                        <div class="dx-control" data-testid="dpia-control" data-control="@c.Control">
+                            <span class="dx-control-name">@c.Label</span>
+                            <span class="dx-ev dx-ev-sm dx-ev-@EvidenceClass(c.Status)">@EvidenceLabel(c.Status)</span>
+                            <span class="dx-control-reason">@c.Reason</span>
+                            @foreach (var (label, refs) in new[] { ("Against", c.Against), ("Code", c.Code), ("Tests", c.Tests) })
+                            {
+                                @if (refs.Count > 0)
+                                {
+                                    <ul class="dx-refs-list dx-refs-@label.ToLowerInvariant()" aria-label="@label">
+                                        @foreach (var x in refs) { <li><span class="dx-ref-kind">@label</span><code>@x.Path:@x.Line</code><span class="dx-ref-text">@x.Text</span></li> }
+                                    </ul>
+                                }
+                            }
+                        </div>
+                    }
+                </div>
+            }
+            @if (other > 0) { <p class="dx-note">@other @(other == 1 ? "measure is" : "measures are") organisational, still to decide ([AVKLARES …]) or name no technical control: the source cannot show them.</p> }
+        </section>
+    };
+
+    private IEnumerable<DpiaFinding> FilteredFindings(DpiaDocument d) => d.Findings
+        .Where(f => _findingFilter switch
+        {
+            "high" => SeverityRank(f.Severity) >= 3,
+            "medium" => SeverityRank(f.Severity) == 2,
+            "low" => SeverityRank(f.Severity) == 1,
+            "tested" => d.Cases.Any(c => string.Equals(c.FindingId, f.Id, StringComparison.OrdinalIgnoreCase)),
+            "untested" => d.Cases.All(c => !string.Equals(c.FindingId, f.Id, StringComparison.OrdinalIgnoreCase)),
+            _ => true,
+        })
+        .Where(f => _search.Length == 0 || $"{f.Id} {f.Title} {f.Summary} {f.Text}".Contains(_search, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>High = 3, medium = 2, low = 1, none = 0 (a range like «High–Medium» counts as its highest).</summary>
+    private static int SeverityRank(string? s) => s?.ToLowerInvariant() switch
+    {
+        null or "" => 0,
+        var x when x.Contains("high") || x.Contains("høy") || x.Contains("kritisk") || x.Contains("critical") => 3,
+        var x when x.Contains("medium") || x.Contains("moderat") || x.Contains("middels") => 2,
+        var x when x.Contains("low") || x.Contains("lav") => 1,
+        _ => 0,
+    };
+
+    private static string SeverityClass(string? s) => SeverityRank(s) switch { 3 => "high", 2 => "medium", 1 => "low", _ => "none" };
+
+    private static string ShortPlan(string plan) => plan.Replace("M2LB – ", "", StringComparison.Ordinal);
+
+    private static (string Text, List<string> Refs) SplitReferences(string text)
+    {
+        var at = text.IndexOf("Referanser:", StringComparison.OrdinalIgnoreCase);
+        if (at < 0) return (text, []);
+        var refs = Regex.Matches(text[at..], @"[A-ZÆØÅ]{2,5}-\d{1,4}").Select(m => m.Value).Distinct().ToList();
+        return (text[..at].Trim(), refs);
+    }
+
+    private static RenderFragment Detail(string label, string? text) => __builder =>
+    {
+        if (!string.IsNullOrWhiteSpace(text))
+        {
+            <dt>@label</dt>
+            <dd>@Marked(text)</dd>
+        }
+    };
+
+    /// <summary>The text with «[AVKLARES …]» marked (what the document itself says is not settled).</summary>
+    private static RenderFragment Marked(string? text) => __builder =>
+    {
+        if (string.IsNullOrEmpty(text)) return;
+        var at = 0;
+        foreach (Match m in Regex.Matches(text, @"\[AVKLARES[^\]]*\]", RegexOptions.IgnoreCase))
+        {
+            if (m.Index > at) { <text>@(text[at..m.Index])</text> }
+            <mark class="dx-clarify">@m.Value</mark>
+            at = m.Index + m.Length;
+        }
+        if (at < text.Length) { <text>@(text[at..])</text> }
+    };
+
+    private static RenderFragment RenderBlock(DpiaBlock b) => __builder =>
+    {
+        switch (b.Type)
+        {
+            case "note":
+                <div class="dx-callout dx-callout-note">@Marked(b.Text)</div>
+                break;
+            case "qa":
+                <dl class="dx-qa">
+                    @foreach (var row in b.Rows ?? [])
+                    {
+                        <dt>@row.ElementAtOrDefault(0)</dt>
+                        <dd>@Marked(string.Join("\n", row.Skip(1)))</dd>
+                    }
+                </dl>
+                break;
+            case "table":
+                <div class="dx-table-wrap" tabindex="0">
+                    <table class="dx-table">
+                        @if (b.Columns is { Count: > 0 } cols) { <thead><tr>@foreach (var c in cols) { <th scope="col">@c</th> }</tr></thead> }
+                        <tbody>@foreach (var row in b.Rows ?? []) { <tr>@foreach (var cell in row) { <td>@Marked(cell)</td> }</tr> }</tbody>
+                    </table>
+                </div>
+                break;
+            default:
+                <p class="dx-prose">@Marked(b.Text)</p>
+                break;
+        }
+    };
+}

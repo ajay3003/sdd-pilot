@@ -46,6 +46,7 @@ public class AdminService : BirkNext.Api.Services.LocalDataReset.ILocalDatabaseR
     [
         ("SpecificationExplorer",      "Specification Explorer"),
         ("ConstitutionExplorer",       "Constitution Explorer"),
+        ("DpiaExplorer",               "DPIA Explorer"),
         ("DataModelExplorer",          "Data Model Explorer"),
         ("PlanExplorer",               "Plan Explorer"),
         ("TaskExplorer",               "Task Explorer"),
@@ -339,6 +340,7 @@ public class AdminService : BirkNext.Api.Services.LocalDataReset.ILocalDatabaseR
             // Structured browsing of generated documentation; a configuration without the key shows it (enabled).
             GeneratedDocumentationExplorer = s.GetValue("GeneratedDocumentationExplorer", true),
             ConstitutionExplorer        = s.GetValue("ConstitutionExplorer",        true),
+            DpiaExplorer                = s.GetValue("DpiaExplorer",                true),
             DataModelExplorer           = s.GetValue("DataModelExplorer",           true),
             PlanExplorer                = s.GetValue("PlanExplorer",                true),
             ArtifactTraceability        = s.GetValue("ArtifactTraceability",        true),

@@ -86,11 +86,14 @@ public sealed partial class TestOverviewBrowserJourneys(IsolatedBrowserHost host
         (await _s.KpiAsync("metric.approved")).Should().Be(cases.Count(c => F.IsApproved(c.State)));
         (await _s.KpiAsync("metric.ready")).Should().Be(cases.Count(c => F.IsReady(c.State)), "approved is not ready");
         if (await _s.KpiAsync("metric.testPlans") is { } plans) plans.Should().Be(cases.Select(c => c.Plan).Distinct().Count(), "plans with cases in the scope");
+        var noneCovered = await _s.NoneCoveredAsync();
         foreach (var p in new[] { "P1", "P2", "P3" })
         {
             var shown = await _s.BarValueAsync("chart.priority", p);
             (shown ?? 0).Should().Be(F.Priority(app, scope, p), $"priority bar {p}");
-            ((await _s.BarValueAsync("chart.coverageGaps", p)) ?? 0).Should().Be(F.GapOf(app, scope, p), $"{p} without test cases");
+            // While no scenario has a case, the gaps chart says so in one line instead of repeating the priority bars (2026-12-03).
+            if (noneCovered) F.GapOf(app, scope, p).Should().Be(F.Priority(app, scope, p), $"the line says every {p} scenario lacks a case");
+            else ((await _s.BarValueAsync("chart.coverageGaps", p)) ?? 0).Should().Be(F.GapOf(app, scope, p), $"{p} without test cases");
         }
     }
 

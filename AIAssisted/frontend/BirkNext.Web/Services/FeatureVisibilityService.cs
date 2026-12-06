@@ -59,6 +59,7 @@ public class FeatureVisibilityService
     public bool BlazorWasmPerformanceReview => _flags.BlazorWasmPerformanceReview;
     public bool TaskExplorer         => _flags.TaskExplorer;
     public bool ConstitutionExplorer => _flags.ConstitutionExplorer;
+    public bool DpiaExplorer         => _flags.DpiaExplorer;
     public bool DataModelExplorer    => _flags.DataModelExplorer;
     public bool PlanExplorer           => _flags.PlanExplorer;
     public bool ArtifactTraceability     => _flags.ArtifactTraceability;

@@ -153,6 +153,7 @@ public class FeatureVisibilityInfo
     public bool GeneratedDocumentationHealth { get; set; } = true;
     public bool GeneratedDocumentationExplorer { get; set; } = true;
     public bool ConstitutionExplorer { get; set; } = true;
+    public bool DpiaExplorer { get; set; } = true;
     public bool DataModelExplorer    { get; set; } = true;
     public bool PlanExplorer { get; set; } = true;
     public bool ArtifactTraceability { get; set; } = true;

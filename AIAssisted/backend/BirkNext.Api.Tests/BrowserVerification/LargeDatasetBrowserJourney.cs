@@ -362,7 +362,8 @@ public sealed partial class LargeDatasetBrowserJourney(IsolatedBrowserHost host)
     {
         await page.GetByTestId("mtd").WaitForAsync(new() { Timeout = 240000 });
         await Assertions.Expect(page.GetByTestId("mtd-loading")).ToHaveCountAsync(0, new() { Timeout = 300000 });
-        await page.GetByTestId("mtd-search").WaitForAsync(new() { Timeout = 120000 });
+        // d970608a: Finn og forstå reads nothing until a module or «Alle moduler» is chosen.
+        await ModuleFirstSteps.WaitChoosingAllModulesAsync(page, page.GetByTestId("mtd-search"), 300000);
     }
 
     /// <summary>«Flere filtre» holds the plan-status, area, type … controls (the priority select is always visible, so it proves nothing).</summary>

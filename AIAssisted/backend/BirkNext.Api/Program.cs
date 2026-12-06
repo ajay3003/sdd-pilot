@@ -859,6 +859,9 @@ builder.Services.AddScoped<BirkNext.Api.Services.TestPlanning.UserStoryStatusSer
 builder.Services.AddSingleton(sp => new BirkNext.Api.Services.TestPlanning.TestPlanTemplateStore(
     BirkNext.Api.Services.TestPlanning.ManualTestingDashboardSettingsStore.DefaultDirectory(sp.GetRequiredService<IHostEnvironment>())));
 // 2026-12-06: success criteria and document sections of each project's latest import, which testplans follow for changes (App_Data).
+// 2026-12-06: the DPIA and risk documents of each project's latest import (DPIA explorer).
+builder.Services.AddSingleton(sp => new BirkNext.Api.Services.TestPlanning.DpiaSourceStore(
+    BirkNext.Api.Services.TestPlanning.DpiaSourceStore.DefaultDirectory(sp.GetRequiredService<IHostEnvironment>())));
 builder.Services.AddSingleton(sp => new BirkNext.Api.Services.TestPlanning.SourcePassageStore(
     BirkNext.Api.Services.TestPlanning.SourcePassageStore.DefaultDirectory(sp.GetRequiredService<IHostEnvironment>())));
 builder.Services.AddSingleton(sp => new BirkNext.Api.Services.TestPlanning.ScenarioClassificationStore(

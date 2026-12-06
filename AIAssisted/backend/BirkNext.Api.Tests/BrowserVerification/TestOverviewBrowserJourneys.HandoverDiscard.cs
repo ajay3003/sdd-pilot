@@ -20,7 +20,7 @@ public sealed partial class TestOverviewBrowserJourneys
         await page.GetByTestId("mtd").WaitForAsync(new() { Timeout = 180000 });
         await Assertions.Expect(page.GetByTestId("mtd-loading")).ToHaveCountAsync(0, new() { Timeout = 240000 });
         var expand = page.GetByTestId("mtd-groups-expand");
-        await expand.Or(page.GetByTestId("mtd-scenario")).First.WaitForAsync(new() { Timeout = 120000 });
+        await ModuleFirstSteps.WaitChoosingAllModulesAsync(page, expand.Or(page.GetByTestId("mtd-scenario")), 240000);
         if (await expand.CountAsync() > 0) await expand.First.ClickAsync();
         // A scenario that is in no plan yet (the seeded plans hold some of Aurora's scenarios): the last row.
         var row = page.GetByTestId("mtd-scenario").Last;
