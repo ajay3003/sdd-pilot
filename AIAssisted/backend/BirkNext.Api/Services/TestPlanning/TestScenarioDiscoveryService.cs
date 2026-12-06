@@ -221,7 +221,7 @@ public sealed class ScenarioDiscoveryCache
     /// <summary>Holds a result as the newest for its selection scope (module + specification) without making it the project's latest.</summary>
     public void RememberScoped(ScenarioDiscoveryResult result)
     {
-        if (result.SelectionScope is not { } scope || !result.IsCurrent) return;
+        if (result.SelectionScope is not { } scope || !result.IsCurrent || !DiscoveryModuleScope.Usable(result)) return;
         _byId[result.DiscoveryId] = result;
         var key = Scoped(result.ProjectKey, scope);
         if (Newer(key, result)) _latest[key] = result.DiscoveryId;
@@ -357,6 +357,8 @@ public sealed partial class TestScenarioDiscoveryService(IqrSourceStore sources,
         }
         var snapshotKey = primary?.Id.ToString() ?? "";
         var final = D.MarkModulesWithoutUi(D.Finalize(projectKey, snapshotKey, candidates, links, scenarioLinks), snapshots);
+        // 2026-12-06: a module's discovery holds only that module's scenarios (DiscoveryModuleScope); «Alle moduler» keeps every scenario.
+        final = DiscoveryModuleScope.Keep(final, DiscoveryModuleScope.ModuleOf(request.Workspace));
         // The complete population is kept and stored (2026-11-26); only what is sent to a client is windowed (D.Window, in the controller).
         var fingerprint = E.Sha(string.Join("\n", final.Select(c => c.CandidateId + ":" + c.Fingerprint)));
         // The selection it was computed for is part of its identity: two modules with the same scenarios are still two results.
@@ -364,7 +366,7 @@ public sealed partial class TestScenarioDiscoveryService(IqrSourceStore sources,
         var result = new ScenarioDiscoveryResult
         {
             DiscoveryId = E.Sha($"{projectKey}|{selectionScope}|{basis?.Fingerprint ?? snapshotKey}|{fingerprint}|{D.RuleVersion}")[..24], ProjectKey = projectKey, ProjectName = name,
-            SelectionScope = selectionScope,
+            SelectionScope = selectionScope, ModuleScopeRule = DiscoveryModuleScope.Rule,
             SnapshotKey = snapshotKey,
             TestsReadForScenarios = snapshots.Any(s => s.TestInventory is { ScenarioReferenceRules: >= 1, Definitions.Count: > 0 }),
             SnapshotLabel = primary is null ? null : $"{primary.Archive.FileName} · {primary.AnalyzedAt:yyyy-MM-dd HH:mm}",

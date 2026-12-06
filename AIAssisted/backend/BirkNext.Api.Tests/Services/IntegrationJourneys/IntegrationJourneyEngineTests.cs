@@ -229,7 +229,7 @@ public sealed class IntegrationJourneyEngineTests
     [Fact]
     public void GenericJourneyCore_HasNoDomainOrProjectNames()
     {
-        var root = Path.Combine(BirkNext.Api.Tests.Infrastructure.SourceTree.SearchStart, "..", "..", "..", "..", "BirkNext.Api", "Services", "IntegrationJourneys");
+        var root = BirkNext.Api.Tests.Infrastructure.SourceTree.Ai("backend", "BirkNext.Api", "Services", "IntegrationJourneys");
         if (!Directory.Exists(root)) return; // Source-level check runs where the repository sources are present.
         var core = Directory.GetFiles(root, "*.cs", SearchOption.TopDirectoryOnly);
         core.Should().NotBeEmpty();

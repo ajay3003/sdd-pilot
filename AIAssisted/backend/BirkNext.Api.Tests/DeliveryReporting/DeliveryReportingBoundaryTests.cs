@@ -13,7 +13,7 @@ namespace BirkNext.Api.Tests.DeliveryReporting;
 /// </summary>
 public sealed class DeliveryReportingBoundaryTests
 {
-    private static readonly string Api = Path.GetFullPath(Path.Combine(BirkNext.Api.Tests.Infrastructure.SourceTree.SearchStart, "../../../../BirkNext.Api"));
+    private static readonly string Api = BirkNext.Api.Tests.Infrastructure.SourceTree.Ai("backend", "BirkNext.Api");
 
     private static IEnumerable<(string Rel, string Text)> ReportingSources() =>
         new[] { "Services/DeliveryReporting", "Data/DeliveryReporting" }

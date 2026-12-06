@@ -158,11 +158,11 @@ public sealed partial class ProjectImportService(IqrSourceStore store, ProjectIm
     /// </summary>
     private void CaptureDpia(StagedProjectImport staged)
     {
-        if (dpia is null || staged.Bytes is not { Length: > 0 } bytes) return;
+        if (dpia is null || staged.Workspace is not { } workspace) return;
         try
         {
             dpia.Save(new BirkNext.TestPlanning.DpiaProjectSources(BirkNext.Api.Services.Specifications.SpecificationCatalogService.ProjectKeyOf(staged.ImportId),
-                DateTimeOffset.UtcNow, BirkNext.Api.Services.TestPlanning.DpiaSourceReader.FromArchive(bytes)));
+                DateTimeOffset.UtcNow, BirkNext.Api.Services.TestPlanning.DpiaSourceReader.FromWorkspace(workspace)));   // the canonical reader's files: the archive is not opened again
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
         {

@@ -99,10 +99,9 @@
                     @if (Modules.Count > 1 || _module.Length > 0)
                     {
                         <label class="do-field"><span>Module</span>
-                            <select data-testid="do-module" value="@_module" @onchange="OnModuleChanged">
-                                <option value="">All modules</option>
-                                @foreach (var m in Modules) { <option value="@m">@ModuleLabel(m)</option> }
-                            </select></label>
+                            @* The module is in the address (shareable links): the shared combobox, without following the workspace. *@
+                            <BirkNext.Web.Components.ModuleCombobox TestId="do-module" Modules="@([.. Modules.Select(m => new BirkNext.Web.Components.ModuleCombobox.Choice(m, ModuleLabel(m)))])" Value="@_module"
+                                ValueChanged="@(v => OnModuleChanged(new ChangeEventArgs { Value = v }))" /></label>
                     }
                     <label class="do-field"><span>Work type <span class="dd-info" tabindex="0" title="@WorkHelp" aria-label="@WorkHelp">ⓘ</span></span>
                         <select data-testid="do-work" value="@_work" @onchange="OnWorkChanged">

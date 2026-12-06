@@ -64,7 +64,30 @@ public static class ManualTestingDashboard
         new("display.hideEmpty", Display, "Skjul tomme grafer", "Grafer uten data vises ikke.", true),
     ];
 
-    public static bool IsKnown(string id) => Widgets.Any(w => w.Id == id);
+    /// <summary>2026-12-06 (user: «Testoversikt in manual and technical testing … should use same settings panel in system settings»): the parts of
+    /// Technical Testing's Testoversikt, stored in the same setup and switched in the same System Settings card. Ids start with «tt.».</summary>
+    public const string TechnicalPrefix = "tt.", TechnicalDetails = "Flere tall";
+    public static readonly IReadOnlyList<DashboardWidget> TechnicalWidgets =
+    [
+        new("tt.inventory", Metrics, "Kildebeholdning", "Tekniske elementer funnet i kilden (REST, GraphQL, sider, integrasjoner) — ikke tester som må lages.", true),
+        new("tt.automated", Metrics, "Automatisert i kilden", "Elementer som en test i kilden navngir — ikke kjørt her.", true),
+        new("tt.planned", Metrics, "Planlagt", "Tekniske testtilfeller lagret i testplanene, og hvor mange som er klare.", true),
+        new("tt.executed", Metrics, "Registrert kjøring", "Testtilfeller med resultat registrert i BirkNext (CI-resultater importeres ikke).", true),
+        new("tt.unverified", Metrics, "Ikke verifisert", "Elementer uten test i kilden og uten testtilfelle — dekning ukjent.", true),
+        new("tt.next", FollowUp, "Neste steg", "Ett anbefalt neste steg ut fra tallene.", true),
+        new("tt.e2ePlan", FollowUp, "Tekniske E2E-flyter", "Hvor mange tekniske E2E-flyter prosjektet har, med lenke for å lage en E2E-testplan.", true),
+        new("tt.more.found", TechnicalDetails, "Funnet i kilden", "Detaljtall for det som er funnet i kilden (under «Flere tall»).", true),
+        new("tt.more.prepared", TechnicalDetails, "Forberedt", "Detaljtall for lagrede testtilfeller (under «Flere tall»).", true),
+        new("tt.more.execution", TechnicalDetails, "Kjøring", "Detaljtall for registrerte resultater (under «Flere tall»).", true),
+        new("tt.explanations", Display, "Vis forklaring til nøkkeltall", "En kort forklaring under hvert nøkkeltall.", true),
+        new("tt.moreOpen", Display, "Vis «Flere tall» åpent", "«Flere tall» er åpent når oversikten vises.", false),
+    ];
+
+    /// <summary>Both boards' parts: what the setup stores and what the server accepts.</summary>
+    public static readonly IReadOnlyList<DashboardWidget> AllWidgets = [.. Widgets, .. TechnicalWidgets];
+
+    public static bool IsKnown(string id) => AllWidgets.Any(w => w.Id == id);
+    public static bool IsTechnical(string id) => id.StartsWith(TechnicalPrefix, StringComparison.Ordinal);
 
     /// <summary>The main KPI row's fixed cards (customisable KPI tiles sit among them, see <see cref="KpiSequence"/>).</summary>
     public static readonly IReadOnlyList<string> CoreKpis = ["metric.scenarios", "metric.testCases", "metric.approved", "metric.ready", "metric.e2e"];
@@ -173,7 +196,7 @@ public sealed record ManualTestingDashboardSettings
     public DateTimeOffset? UpdatedAt { get; init; }
     public string? UpdatedBy { get; init; }
 
-    public bool IsOn(string id) => Visible.TryGetValue(id, out var on) ? on : ManualTestingDashboard.Widgets.FirstOrDefault(w => w.Id == id)?.DefaultOn ?? false;
+    public bool IsOn(string id) => Visible.TryGetValue(id, out var on) ? on : ManualTestingDashboard.AllWidgets.FirstOrDefault(w => w.Id == id)?.DefaultOn ?? false;
     /// <summary>System Settings → Manuell testing → Testplanstruktur (2026-11-26): the grouping template proposed for NEW plans; null = the default.
     /// Existing plans keep their saved structure.</summary>
     public string? PlanStructure { get; init; }
@@ -190,8 +213,11 @@ public sealed record SaveManualTestingDashboardSettingsRequest(Dictionary<string
     /// <summary>The KPI row's order to store (null = keep).</summary>
     public List<string>? KpiOrder { get; init; }
     /// <summary>«Tilbakestill standardoppsett» from the customisation mode: visibility, tiles and order go back to the defaults BEFORE the request's own
-    /// changes are applied; the plan-structure setting is kept. Presentation only — never scenarios, cases, plans or results.</summary>
+    /// changes are applied; the plan-structure setting is kept. Presentation only — never scenarios, cases, plans or results.
+    /// 2026-12-06: Manual Testing's layout only — Technical Testing's parts are kept (see <see cref="ResetTechnicalLayout"/>).</summary>
     public bool ResetLayout { get; init; }
+    /// <summary>2026-12-06: Technical Testing's Testoversikt back to its defaults; Manual Testing's layout, tiles and grouping are kept.</summary>
+    public bool ResetTechnicalLayout { get; init; }
 }
 
 /// <summary>The project's saved test work and its specifications' scenarios, for Testoversikt (read-only; no discovery is run, nothing is written).</summary>

@@ -42,7 +42,7 @@
 
     @if (_ws?.ProjectKey is not null)
     {
-        <BirkNext.Web.Components.SpecificationScopePicker Changed="OnScopeChangedAsync" ShowDiscoverLink="false" ExpandedByDefault="true" ModuleFirst="true">
+        <BirkNext.Web.Components.SpecificationScopePicker Changed="OnScopeChangedAsync" ShowDiscoverLink="false" ExpandedByDefault="true" ModuleFirst="true" AllowCrossModule="true">
             <Actions>
                 @* Scenarios load by themselves for the chosen module and specification (2026-11-25): no «Oppdag» step for the tester. *@
                 @if (_discovering) { <InlineLoading Text="Henter scenarioer …" Class="mt-muted msb-small" TestId="mtd-discovering" /> }

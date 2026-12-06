@@ -150,7 +150,7 @@ public sealed class OpenApiConfigurationEvidenceTests
     [Fact]
     public void Configuration_evidence_code_has_no_network_access()
     {
-        var api = Path.Combine(BirkNext.Api.Tests.Infrastructure.SourceTree.SearchStart, "..", "..", "..", "..", "BirkNext.Api");
+        var api = BirkNext.Api.Tests.Infrastructure.SourceTree.Ai("backend", "BirkNext.Api");
         if (!Directory.Exists(api)) return;
         foreach (var file in new[] { "Services/SourceAnalysis/Evidence/OpenApiConfigurationReader.cs", "Services/SourceAnalysis/Evidence/SourceConfigurationValueCollector.cs",
             "Services/SourceAnalysis/SourceConfigurationGuidance.cs" })

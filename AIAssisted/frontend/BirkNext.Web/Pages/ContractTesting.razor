@@ -1852,10 +1852,8 @@
                 </div>
                 <div class="ct-filterbar">
                     <input type="search" class="form-control ct-search" placeholder="Search contracts" aria-label="Search contracts" data-testid="ct-pcov-search" @bind="_coverageSearch" @bind:event="oninput" />
-                    <select class="form-control ct-narrow-select" aria-label="Module" data-testid="ct-pcov-module" @bind="_coverageModule">
-                        <option value="">All modules</option>
-                        @foreach (var m in r.Contracts.Select(c => c.Module ?? "(no module)").Distinct().OrderBy(m => m)) { <option value="@m">@m</option> }
-                    </select>
+                    <BirkNext.Web.Components.ModuleCombobox CssClass="form-control ct-narrow-select" TestId="ct-pcov-module" FollowWorkspace="true"
+                        Modules="@(BirkNext.Web.Components.ModuleCombobox.Of(r.Contracts.Select(c => c.Module ?? "(no module)").Distinct().OrderBy(m => m)))" Value="@_coverageModule" ValueChanged="@(v => _coverageModule = v)" />
                     <select class="form-control ct-narrow-select" aria-label="Show" data-testid="ct-pcov-filter" @bind="_coverageFilter">
                         <option value="all">All contracts</option><option value="missing-tests">Missing tests</option><option value="not-executed">Not executed</option>
                         <option value="failed">Failed verification</option><option value="changed">Changed contract</option><option value="blocked">Blocked</option>

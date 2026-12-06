@@ -423,10 +423,8 @@
                 </select>
             </label>
             <label class="fqs-field"><span>Module</span>
-                <select data-testid="fqs-filter-module" @onchange="e => Filter = _filter with { Module = e.Value?.ToString() is { Length: > 0 } m ? m : null }">
-                    <option value="">All modules</option>
-                    @foreach (var m in modules) { <option value="@m" selected="@(_filter.Module == m)">@m</option> }
-                </select>
+                <BirkNext.Web.Components.ModuleCombobox TestId="fqs-filter-module" FollowWorkspace="true" SelectByAttribute="true" Modules="@(BirkNext.Web.Components.ModuleCombobox.Of(modules))" Value="@(_filter.Module ?? "")"
+                    ValueChanged="@(v => Filter = _filter with { Module = v is { Length: > 0 } m ? m : null })" />
             </label>
         </div>
         <details class="fqs-advanced" data-testid="fqs-advanced" open="@ScopeFilterState.AdvancedActive(_filter)">

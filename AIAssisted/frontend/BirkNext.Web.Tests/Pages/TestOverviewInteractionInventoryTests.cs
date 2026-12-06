@@ -20,8 +20,12 @@ public sealed class TestOverviewInteractionInventoryTests
             inventoriedSourceIds.UnionWith(expectedIds);
             var sourcePath = Path.Combine(root, relativePath.Replace('/', Path.DirectorySeparatorChar));
             var contents = File.ReadAllText(sourcePath);
+            // 2026-12-06: the shared ModuleCombobox takes its test ids as parameters (TestId, ChooseTestId) and renders them as data-testid.
+            var comboboxIds = Regex.Matches(contents, @"ModuleCombobox\b[\s\S]*?/>")
+                .SelectMany(tag => Regex.Matches(tag.Value, "\\b(?:TestId|ChooseTestId)=\\\"([^\\\"]+)\\\"").Select(m => m.Groups[1].Value));
             var actualIds = Regex.Matches(contents, "data-testid=\\\"([^\\\"]+)\\\"")
                 .Select(match => match.Groups[1].Value)
+                .Concat(comboboxIds)
                 .Distinct(StringComparer.Ordinal)
                 .Order(StringComparer.Ordinal)
                 .ToArray();

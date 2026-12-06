@@ -129,7 +129,7 @@ public sealed class JourneyReadinessTests
     [Fact]
     public void Generic_composition_code_names_no_domain()
     {
-        var api = Path.Combine(BirkNext.Api.Tests.Infrastructure.SourceTree.SearchStart, "..", "..", "..", "..", "BirkNext.Api");
+        var api = BirkNext.Api.Tests.Infrastructure.SourceTree.Ai("backend", "BirkNext.Api");
         var file = Path.Combine(api, "Services", "IntegrationJourneys", "JourneyReadinessComposer.cs");
         if (!File.Exists(file)) return; // Source-level check runs where the repository sources are present.
         Regex.IsMatch(File.ReadAllText(file), @"Skole|Utdanning|Rapportmottak|Periodeavslutning|Altinn|TT02|Bufdata|M2LB", RegexOptions.IgnoreCase).Should().BeFalse();

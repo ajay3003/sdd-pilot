@@ -1,0 +1,81 @@
+@* 2026-12-06 (user: «I think we should have shared combobox»): the one module combobox of BirkNext — the testing pages' scope picker, the explorers'
+   module bar and every page's module filter render this, so the choices read the same everywhere: «Velg modul» / «Choose module» until a choice is
+   made (where a page asks for it), «Alle moduler» / «All modules», «På tvers av moduler» / «Across modules» (where a page supports it), then the
+   modules. Manual and Technical Testing are Norwegian, System Settings and the explorers English (Language). The values are the caller's: this
+   component only renders and reports the choice — and, for a page's own filter (FollowWorkspace), starts on the module chosen for the workspace. *@
+@inject IServiceProvider Services
+<select class="@CssClass" data-testid="@TestId" aria-label="@(AriaLabel ?? (Norwegian ? "Modul" : "Module"))" id="@Id" disabled="@Disabled" value="@Value" @onchange="OnChangeAsync">
+    @if (ChooseFirst)
+    {
+        <option value="@ChooseValue" data-testid="@ChooseTestId">@(Norwegian ? "Velg modul" : "Choose module")</option>
+    }
+    @if (AllowAll)
+    {
+        <option value="@AllValue">@(AllText ?? (Norwegian ? "Alle moduler" : "All modules"))</option>
+    }
+    @if (AllowCrossModule)
+    {
+        <option value="@CrossModuleValue" data-testid="module-combobox-cross">@(Norwegian ? CrossModuleLabelNb : CrossModuleLabelEn)</option>
+    }
+    @foreach (var m in Modules)
+    {
+        <option value="@m.Value" selected="@(SelectByAttribute && string.Equals(m.Value, Value, StringComparison.Ordinal))">@m.Text</option>
+    }
+</select>
+
+@code {
+    /// <summary>One module choice: the value reported, the text shown.</summary>
+    public sealed record Choice(string Value, string Text);
+
+    public const string CrossModuleValue = "(cross-module)";
+    public const string CrossModuleLabelNb = "På tvers av moduler", CrossModuleLabelEn = "Across modules";
+
+    [Parameter] public IReadOnlyList<Choice> Modules { get; set; } = [];
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+    /// <summary>"nb" (Manual and Technical Testing) or "en" (System Settings, explorers, other pages).</summary>
+    [Parameter] public string Language { get; set; } = "en";
+    /// <summary>An empty «Velg modul» first (nothing heavy is read until a choice is made).</summary>
+    [Parameter] public bool ChooseFirst { get; set; }
+    [Parameter] public string ChooseValue { get; set; } = "";
+    [Parameter] public string? ChooseTestId { get; set; }
+    [Parameter] public bool AllowAll { get; set; } = true;
+    [Parameter] public string AllValue { get; set; } = "";
+    /// <summary>Overrides «Alle moduler»/«All modules» (a page whose «all» is a narrower set says so).</summary>
+    [Parameter] public string? AllText { get; set; }
+    /// <summary>«På tvers av moduler»: flows through more than one module, where the page supports the choice.</summary>
+    [Parameter] public bool AllowCrossModule { get; set; }
+    [Parameter] public string? TestId { get; set; }
+    [Parameter] public string? AriaLabel { get; set; }
+    [Parameter] public string? CssClass { get; set; }
+    [Parameter] public string? Id { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    /// <summary>Also mark the chosen option «selected» (pages that re-render the list without binding the value).</summary>
+    [Parameter] public bool SelectByAttribute { get; set; }
+
+    /// <summary>A page's own filter starts on the workspace's module (the one chosen in the explorers or the testing pages) when it is one of its
+    /// modules and the filter still shows «all»: once, on the first non-empty list; a later choice here stays this page's own.</summary>
+    [Parameter] public bool FollowWorkspace { get; set; }
+    private bool _followed;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!FollowWorkspace || _followed || Modules.Count == 0) return;
+        _followed = true;
+        if (!string.IsNullOrEmpty(Value) && Value != AllValue) return;
+        if (Services.GetService(typeof(BirkNext.Web.Services.Explorers.IArtifactExplorerContext)) is not BirkNext.Web.Services.Explorers.IArtifactExplorerContext explorer) return;
+        string? module;
+        try { module = (await explorer.GetStateAsync(BirkNext.Web.Services.WorkspaceArtifactType.Specification)).Module; }
+        catch (Exception e) when (e is not OperationCanceledException) { return; }
+        if (string.IsNullOrEmpty(module)) return;
+        if (Modules.FirstOrDefault(m => string.Equals(m.Value, module, StringComparison.OrdinalIgnoreCase) || string.Equals(m.Text, module, StringComparison.OrdinalIgnoreCase)) is { } match)
+            await ValueChanged.InvokeAsync(match.Value);
+    }
+
+    private bool Norwegian => Language.StartsWith("nb", StringComparison.OrdinalIgnoreCase) || Language.StartsWith("no", StringComparison.OrdinalIgnoreCase);
+
+    private Task OnChangeAsync(ChangeEventArgs e) => ValueChanged.InvokeAsync(e.Value?.ToString() ?? "");
+
+    /// <summary>Choices whose value is the text (most module filters).</summary>
+    public static IReadOnlyList<Choice> Of(IEnumerable<string> modules) => [.. modules.Select(m => new Choice(m, m))];
+}

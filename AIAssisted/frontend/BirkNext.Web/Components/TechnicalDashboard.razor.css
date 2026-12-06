@@ -37,3 +37,6 @@
 .ttd-scope-line .ttd-about p { margin: .3rem 0 0; }
 .ttd-more > summary { cursor: pointer; }
 .ttd-group { margin-top: .6rem; }
+
+/* 2026-12-06: «Vis forklaring til nøkkeltall» off in the shared setup — the one-line explanations are hidden. */
+.ttd.is-compact .mto-kpi-e { display: none; }

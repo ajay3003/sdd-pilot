@@ -93,4 +93,24 @@ public sealed class ManualTestingDashboardSettingsStoreTests : IDisposable
             "the layout returns to the defaults, then the request's own change applies");
         reset.PlanStructure.Should().Be(PlanStructureTemplates.TypeLevel, "the plan-structure setting is not part of the layout");
     }
+
+    /// <summary>2026-12-06 (user: «Testoversikt in manual and technical testing … should use same settings panel»): one setup for both boards; each
+    /// board's «Restore defaults» resets only its own parts.</summary>
+    [Fact]
+    public void Technical_testings_parts_share_the_setup_and_each_boards_reset_keeps_the_other_board()
+    {
+        var store = new ManualTestingDashboardSettingsStore(_dir);
+        store.Read().IsOn("tt.next").Should().BeTrue();
+        store.Read().IsOn("tt.moreOpen").Should().BeFalse();
+        store.Save(new SaveManualTestingDashboardSettingsRequest(new() { ["tt.next"] = false, ["chart.priority"] = false }), "lead", DateTimeOffset.UtcNow);
+
+        var manualReset = store.Save(new SaveManualTestingDashboardSettingsRequest(null) { ResetLayout = true }, "lead", DateTimeOffset.UtcNow);
+        manualReset.IsOn("chart.priority").Should().BeTrue("Manual Testing's layout is back to its defaults");
+        manualReset.IsOn("tt.next").Should().BeFalse("Technical Testing's parts are kept");
+
+        store.Save(new SaveManualTestingDashboardSettingsRequest(new() { ["chart.priority"] = false }), "lead", DateTimeOffset.UtcNow);
+        var technicalReset = store.Save(new SaveManualTestingDashboardSettingsRequest(null) { ResetTechnicalLayout = true }, "lead", DateTimeOffset.UtcNow);
+        technicalReset.IsOn("tt.next").Should().BeTrue();
+        technicalReset.IsOn("chart.priority").Should().BeFalse("Manual Testing's layout is kept");
+    }
 }

@@ -751,7 +751,7 @@
             if (ServiceProvider.GetService(typeof(IReviewContextProvider)) is IReviewContextProvider reviewContext) await reviewContext.WhenCurrentAsync();
             if (ServiceProvider.GetService(typeof(IWorkspaceSessionService)) is IWorkspaceSessionService session)
             {
-                var evidence = TestCoveragePresentation.WorkspaceEvidence(session, (ServiceProvider.GetService(typeof(IReviewContextProvider)) as IReviewContextProvider)?.GetCurrent(), _projectName, specification, tasks, featureDocuments);
+                var evidence = TestScopeReader.WithCrossModule(TestCoveragePresentation.WorkspaceEvidence(session, (ServiceProvider.GetService(typeof(IReviewContextProvider)) as IReviewContextProvider)?.GetCurrent(), _projectName, specification, tasks, featureDocuments), ServiceProvider, specification)!;
                 _stories = evidence.Stories;
                 return evidence;
             }
@@ -772,11 +772,19 @@
     // The specification changed after discovery: the discover bar says so and owns the one Discover button (the picker's own prompt is off here).
     private bool _specChanged;
 
+    private async Task<bool> WaitsForModuleAsync() =>
+        ServiceProvider.GetService(typeof(ScopeSaveTracker)) is ScopeSaveTracker tracker
+        && ServiceProvider.GetService(typeof(BirkNext.Web.Services.Explorers.IArtifactExplorerContext)) is BirkNext.Web.Services.Explorers.IArtifactExplorerContext explorer
+        && tracker.WaitsForModule(await explorer.GetStateAsync(WorkspaceArtifactType.Specification));
+
     private Task OnSpecificationChangedAsync() { _specChanged = _discovery is not null; return LoadRequirementsAsync(); }
 
     private async Task DiscoverAsync()
     {
         if (_projectKey is null) return;
+        // 2026-12-06: the same module-first picker as Manual and Technical Testing — nothing is discovered for the whole project until a module (or
+        // «Alle moduler») is chosen.
+        if (await WaitsForModuleAsync()) { Info("Choose a module first (or «Alle moduler» for the whole project, which takes longer)."); return; }
         _busy = true;
         _specChanged = false;
         Info("Discovering test scenarios… only the analyzers registered for this project's evidence run.");
@@ -817,7 +825,7 @@
             @DiscoverySummary()
             @if (!GuideMode)
             {
-                <BirkNext.Web.Components.SpecificationScopePicker Changed="OnSpecificationChangedAsync" ShowDiscoverLink="false" />
+                <BirkNext.Web.Components.SpecificationScopePicker Changed="OnSpecificationChangedAsync" ShowDiscoverLink="false" ExpandedByDefault="true" ModuleFirst="true" AllowCrossModule="true" />
                 <div class="tps-actionbar tps-actionbar-compact @(_specChanged ? "is-stale" : null)" data-testid="tps-discover-bar" role="@(_specChanged ? "status" : null)">
                     <button type="button" class="tps-btn @(_discovery is null || _specChanged ? null : "tps-btn-quiet")" disabled="@_busy" @onclick="DiscoverAsync" data-testid="tps-discover-run">@(_discovery is null ? "Discover test scenarios" : "Discover again")</button>
                     <span class="tps-muted tps-small" data-testid="tps-discover-note">@(_discovery is null ? "Reads the specification, source snapshot and contracts of this project. Nothing runs until you ask."

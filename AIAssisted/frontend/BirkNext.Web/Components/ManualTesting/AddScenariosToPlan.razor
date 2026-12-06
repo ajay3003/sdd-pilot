@@ -35,10 +35,8 @@
             <div class="asp-body">
                 <div class="asp-filters" role="search" aria-label="Filtrer scenarioer">
                     <input type="search" class="msb-search" placeholder="Søk i tittel, US/AC eller TEST-id" aria-label="Søk i scenarioer" value="@_query" @oninput="e => { _query = e.Value?.ToString() ?? string.Empty; _limit = Page; _ = SearchBeyondAsync(more: false); }" data-testid="asp-search" />
-                    <select class="msb-select" aria-label="Modul" @onchange="e => { _module = Blank(e.Value); _limit = Page; _ = SearchBeyondAsync(more: false); }" data-testid="asp-module">
-                        <option value="">Alle moduler</option>
-                        @foreach (var m in _modules) { <option value="@m" selected="@(_module == m)">@m</option> }
-                    </select>
+                    <BirkNext.Web.Components.ModuleCombobox CssClass="msb-select" Language="nb" TestId="asp-module" FollowWorkspace="true" SelectByAttribute="true" Modules="@(BirkNext.Web.Components.ModuleCombobox.Of(_modules))" Value="@(_module ?? "")"
+                        ValueChanged="@(v => { _module = Blank(v); _limit = Page; _ = SearchBeyondAsync(more: false); })" />
                     <select class="msb-select" aria-label="Testnivå" @onchange="e => { _level = Blank(e.Value); _limit = Page; _ = SearchBeyondAsync(more: false); }" data-testid="asp-level">
                         <option value="">Alle testnivåer</option>
                         @foreach (var l in TestLevelClassifier.Order) { <option value="@l" selected="@(_level == l.ToString())">@TestLevelClassifier.Label(l)</option> }

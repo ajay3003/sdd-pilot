@@ -83,7 +83,7 @@ public sealed class PipelineReviewTests
     [Fact]
     public void The_review_never_parses_YAML_or_reads_source_files()
     {
-        var dir = Path.GetFullPath(Path.Combine(BirkNext.Api.Tests.Infrastructure.SourceTree.SearchStart, "../../../../BirkNext.Api/Services/PipelineReview"));
+        var dir = BirkNext.Api.Tests.Infrastructure.SourceTree.Ai("backend", "BirkNext.Api/Services/PipelineReview");
         foreach (var file in Directory.GetFiles(dir, "*.cs"))
             Regex.IsMatch(File.ReadAllText(file), @"\bMiniYaml\b|\bYamlNode\b|\bHclReader\b|ZipArchive|IqrSourceArchiveReader|File\.Read|\bEvidenceFile\b")
                 .Should().BeFalse($"{Path.GetFileName(file)} must consume normalized Source Analysis evidence only");

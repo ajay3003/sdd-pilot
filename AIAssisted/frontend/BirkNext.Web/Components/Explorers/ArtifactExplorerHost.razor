@@ -60,13 +60,10 @@
             @* A monorepo: every role resolves within one module. The selector says which module this explorer (and every review) reads. *@
             <div class="axh-module-bar" data-testid="artifact-explorer-module-bar">
                 <label class="axh-select-label" for="@($"{_id}-module")">Module</label>
-                <select id="@($"{_id}-module")" class="axh-select" data-testid="artifact-explorer-module-selector"
-                        value="@_state.Module" @onchange="OnModuleChanged">
-                    @foreach (var module in _state.Modules!)
-                    {
-                        <option value="@module.Module">@ModuleOptionText(module)</option>
-                    }
-                </select>
+                @* 2026-12-06: the shared module combobox (English here; an explorer always reads one module, so no «All modules»). *@
+                <BirkNext.Web.Components.ModuleCombobox Id="@($"{_id}-module")" CssClass="axh-select" TestId="artifact-explorer-module-selector" AllowAll="false"
+                    Value="@_state.Module" Modules="@([.. _state.Modules!.Select(m => new BirkNext.Web.Components.ModuleCombobox.Choice(m.Module, ModuleOptionText(m)))])"
+                    ValueChanged="@(v => OnModuleChanged(new ChangeEventArgs { Value = v }))" />
                 <span class="axh-module-note">Choose a module to review its features.</span>
             </div>
         }

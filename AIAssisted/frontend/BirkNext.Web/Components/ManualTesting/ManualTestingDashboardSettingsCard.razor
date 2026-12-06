@@ -17,6 +17,12 @@
                     dialog. Existing test plans keep their suites. The names below are shown in Norwegian, as testers see them.
                     <a href="@UserGuideContent.Href("testplan-grouping-templates")" data-testid="mtds-guide">Grouping and templates (User Guide)</a></p>
             }
+            else if (Part == "technical")
+            {
+                <h2 id="mtds-title" class="gsx-title">Technical Testing — Testoversikt layout (Teknisk testoversikt)</h2>
+                <p class="gsx-subtitle">Choose which key figures and panels Technical Testing's Testoversikt shows. Same setup and switches as Manual Testing's
+                    dashboard; the figures and their definitions do not change. The names are shown in Norwegian, as testers see them.</p>
+            }
             else
             {
                 <h2 id="mtds-title" class="gsx-title">Manual Testing — Testoversikt default layout (Standardoppsett for Testoversikt)</h2>
@@ -32,11 +38,11 @@
     }
     else
     {
-        @if (ShowOverview)
+        @if (ShowOverview || Part == "technical")
         {
         @* 2026-12-04: the groups side by side (one long column before), each with how many parts are on and «All on / All off». *@
         <div class="mtds-groups" data-testid="mtds-groups">
-        @foreach (var group in ManualTestingDashboard.Widgets.GroupBy(w => w.Group))
+        @foreach (var group in BoardWidgets.GroupBy(w => w.Group))
         {
             var items = group.ToList();
             var on = items.Count(w => IsOn(w.Id));
@@ -135,7 +141,7 @@
             }
             else if (_confirmReset)
             {
-                <span class="gsx-muted">@(Part == "overview" ? "Restore the default Testoversikt layout? The grouping of generated test plans is kept." : "Restore the default dashboard and test plan grouping? Only this setup changes.")</span>
+                <span class="gsx-muted">@(Part switch { "overview" => "Restore the default Testoversikt layout? The grouping of generated test plans is kept.", "technical" => "Restore the default Technical Testing layout? Manual Testing's layout is kept.", _ => "Restore the default dashboard and test plan grouping? Only this setup changes." })</span>
                 <button type="button" class="btn-secondary btn-sm" disabled="@_busy" @onclick="ResetAsync" data-testid="mtds-reset-yes">Restore defaults</button>
                 <button type="button" class="btn-secondary btn-sm" @onclick="() => _confirmReset = false" data-testid="mtds-reset-no">Cancel</button>
             }
@@ -148,6 +154,12 @@
     /// <summary>2026-12-04: «overview» (dashboard parts and KPI tiles), «structure» (test plan structure) or «all» (both; the default).</summary>
     [Parameter] public string Part { get; set; } = "all";
     private bool ShowOverview => Part is "all" or "overview";
+    /// <summary>The switches this card shows: Technical Testing's parts on «technical», Manual Testing's otherwise.</summary>
+    private IEnumerable<DashboardWidget> BoardWidgets => Part switch
+    {
+        "technical" => ManualTestingDashboard.TechnicalWidgets,
+        _ => ManualTestingDashboard.Widgets,
+    };
     private bool ShowStructure => Part is "all" or "structure";
 
     /// <summary>«All on» / «All off» for one group (not saved until «Save changes»).</summary>
@@ -261,9 +273,12 @@
         try
         {
             // 2026-12-04: the Testoversikt tab restores only the layout (ResetLayout keeps the test plan grouping); «all» restores both.
-            var (settings, error) = await api.SaveDashboardSettingsAsync(Part == "overview"
-                ? new SaveManualTestingDashboardSettingsRequest(null) { ResetLayout = true }
-                : new SaveManualTestingDashboardSettingsRequest(null, ResetToDefaults: true));
+            var (settings, error) = await api.SaveDashboardSettingsAsync(Part switch
+            {
+                "overview" => new SaveManualTestingDashboardSettingsRequest(null) { ResetLayout = true },
+                "technical" => new SaveManualTestingDashboardSettingsRequest(null) { ResetTechnicalLayout = true },
+                _ => new SaveManualTestingDashboardSettingsRequest(null, ResetToDefaults: true),
+            });
             if (settings is null) { _error = error; return; }
             _saved = settings; _edits.Clear(); _structureEdit = null; _confirmReset = false; _notice = "The default dashboard is restored.";
         }

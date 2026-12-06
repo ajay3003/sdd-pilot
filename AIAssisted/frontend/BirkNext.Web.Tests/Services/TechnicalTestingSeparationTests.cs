@@ -153,7 +153,7 @@ public sealed class TechnicalTestingSeparationTests : BunitContext
     // ── Scope (T24–T28, T30) and cross-module flows (T10) ──────────────────────────────────────────────────────────────────────────────────
 
     [Fact]
-    public void T10_T24_T25_module_scope_includes_a_cross_module_flow_in_each_module_it_touches_and_marks_it()
+    public void T10_T24_T25_a_cross_module_flow_is_under_paa_tvers_av_moduler_and_a_modules_own_flows_stay_in_it()
     {
         var all = D.Classify(Inventory, null, Known);
         var journey = all.Single(w => w.Candidate.CandidateId == "jr");
@@ -161,8 +161,10 @@ public sealed class TechnicalTestingSeparationTests : BunitContext
         journey.Modules.Should().BeEquivalentTo(["Skole", "Hendelse"]);
         IReadOnlyList<string> In(O.Scope s) => [.. all.Where(w => D.InScope(w, s)).Select(w => w.Candidate.CandidateId).Order(StringComparer.Ordinal)];
         In(O.Scope.Project).Should().HaveCount(all.Count, "T24 project = everything");
-        In(new O.Scope(O.Level.Module, "Skole", null)).Should().Equal(["ac", "guide", "jr", "jr-x", "rest", "unknown"]);
-        In(new O.Scope(O.Level.Module, "Hendelse", null)).Should().Equal(["dev", "gql", "jr", "teste", "testi"]);
+        // 2026-12-06 (user: «cross module in module list»): a flow in two modules is listed once, under «På tvers av moduler»; flows in one module stay there.
+        In(new O.Scope(O.Level.Module, "Skole", null)).Should().Equal(["ac", "guide", "jr-x", "rest", "unknown"]);
+        In(new O.Scope(O.Level.Module, "Hendelse", null)).Should().Equal(["dev", "gql", "teste", "testi"]);
+        In(new O.Scope(O.Level.Module, BirkNext.TestPlanning.DiscoveryModuleScope.CrossModule, null)).Should().Equal(["jr"]);
     }
 
     [Fact]

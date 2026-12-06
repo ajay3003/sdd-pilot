@@ -359,6 +359,112 @@ public static class DiscoveryScope
         selectionScope is null || selectionScope.EndsWith("|" + AllSpecifications, StringComparison.Ordinal);
 }
 
+/// <summary>
+/// 2026-12-06 (user: «Finn og forstå» with AutorisasjonService listed other services' operations, «1156 av 2000»): a discovery for a chosen module
+/// holds only that module's scenarios. The specification provider already reads only the module's documents; every other capability (API
+/// operations, pages, integration flows, developer tests …) reads the whole source, so its scenarios are kept only when one of the files they
+/// cite lies in the module — by Testoversikt's module rule (<see cref="ModuleStructure.OverviewModule"/> over the module roots the discovery itself
+/// evidences: exactly what the Technical Testing board uses, so the board and «Finn og forstå» agree). A scenario that crosses modules (files in
+/// two or more modules, or an application-level end-to-end flow) has its own choice, «På tvers av moduler» (user, 2026-12-06), and is not listed
+/// in each module it touches. A scenario that cites no module file is only in «Alle moduler»; «Project-level» holds the project's own (specs/).
+/// </summary>
+public static class DiscoveryModuleScope
+{
+    /// <summary>The rule a stored module result was computed under; a module result without it (computed before) is never reused.</summary>
+    public const string Rule = "module-scope-2";
+
+    /// <summary>The «På tvers av moduler» choice, as the selection names it («Module (på tvers av moduler)»).</summary>
+    public const string CrossModule = "(på tvers av moduler)";
+
+    /// <summary>The project-level choice of the module picker (ArtifactModules.ProjectLevelLabel).</summary>
+    public const string ProjectLevelLabel = "Project-level";
+
+    /// <summary>The module the selection names («Module SkoleService» → «SkoleService»); null for «Alle moduler».</summary>
+    public static string? ModuleOf(BirkNext.TestCoverage.CoverageWorkspaceEvidence? workspace)
+    {
+        var scope = workspace?.ArtifactScope?.Trim();
+        if (string.IsNullOrEmpty(scope)) return null;
+        if (scope.StartsWith("Module ", StringComparison.OrdinalIgnoreCase)) scope = scope["Module ".Length..].Trim();
+        return scope.Length == 0 ? null : scope;
+    }
+
+    /// <summary>Every file a scenario cites (without «#…» and «:line»); a guide's «label:file:lines» evidence gives its file part.</summary>
+    public static IReadOnlyList<string> PathsOf(DiscoveredScenario c)
+    {
+        var list = new List<string>();
+        foreach (var e in c.Evidence)
+        {
+            if (e.Reference is not { Length: > 0 } r) continue;
+            if (e.Kind == "source-evidence")
+            {
+                if (r.Split(':').FirstOrDefault(p => p.Contains('/') && !p.Contains(".zip", StringComparison.OrdinalIgnoreCase) && !p.StartsWith("lines", StringComparison.Ordinal)) is { } file)
+                    list.Add(file.Trim().Replace('\\', '/'));
+                continue;
+            }
+            var path = r.IndexOf('#') is var h and > 0 ? r[..h] : r;
+            var colon = path.LastIndexOf(':');
+            if (colon > 1 && path[(colon + 1)..].All(char.IsDigit)) path = path[..colon];
+            if (path.Contains('/') || path.Contains('\\') || path.Contains('.')) list.Add(path.Replace('\\', '/'));
+        }
+        if (c.Story?.SpecificationPath is { Length: > 0 } spec) list.Add(spec.Replace('\\', '/'));
+        return [.. list.Distinct(StringComparer.OrdinalIgnoreCase)];
+    }
+
+    /// <summary>The module roots the scenarios evidence (strong Spec-Kit/OpenSpec structure), as the Technical Testing board reads them.</summary>
+    public static HashSet<string> RootsOf(IEnumerable<DiscoveredScenario> candidates) =>
+        new(ModuleStructure.RootsOf(candidates.SelectMany(PathsOf).Select(p => (string?)p)), StringComparer.Ordinal);
+
+    /// <summary>The modules of the files a scenario cites (Testoversikt names; «Prosjektnivå» for specs/, never «Uten modultilknytning»).</summary>
+    public static IReadOnlySet<string> ModulesOf(DiscoveredScenario c, IReadOnlySet<string> roots) =>
+        PathsOf(c).Select(p => ModuleOfPath(p, roots)).Where(m => m != ModuleStructure.Unassigned).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>A file's module: under a known module root (<see cref="ModuleStructure.OverviewModule"/>), else the canonical folder rule
+    /// (<see cref="ScenarioClassification.ModuleOfPath"/>) — so a file of a module whose root this discovery did not read still counts as that
+    /// module, and a flow through it is seen as crossing modules whichever module was chosen.</summary>
+    public static string ModuleOfPath(string path, IReadOnlySet<string> roots) =>
+        ModuleStructure.OverviewModule(path, roots) is var known && known != ModuleStructure.Unassigned ? known : ScenarioClassification.ModuleOfPath(path);
+
+    /// <summary>The real modules a module set names (not «Prosjektnivå», not «Uten modultilknytning»).</summary>
+    public static int RealModules(IEnumerable<string> modules) =>
+        modules.Count(m => m != ModuleStructure.ProjectWide && m != ModuleStructure.Unassigned && m.Length > 0);
+
+    /// <summary>A scenario that crosses modules: its files lie in two or more modules, or it is an application-level end-to-end flow that no module
+    /// owns. A flow whose files all lie in one module stays in that module (2026-12-06: a module's own guide and journeys are the module's work).</summary>
+    public static bool IsCrossModule(DiscoveredScenario c, IReadOnlySet<string> modules)
+    {
+        var real = RealModules(modules);
+        return real >= 2 || (real == 0 && PlanStructure.IsApplicationFlow(c));
+    }
+
+    /// <summary>Whether a scenario belongs to the chosen module (null = «Alle moduler»: every scenario).</summary>
+    public static bool InModule(DiscoveredScenario c, string? module, IReadOnlySet<string> roots)
+    {
+        if (module is null) return true;
+        var specification = c.CapabilityId is "specification" or "test-specification";
+        if (string.Equals(module, CrossModule, StringComparison.Ordinal)) return !specification && IsCrossModule(c, ModulesOf(c, roots));
+        // The documents read were the module's own: a specification scenario is the module's by construction.
+        if (specification) return true;
+        var modules = ModulesOf(c, roots);
+        if (IsCrossModule(c, modules)) return false;   // listed under «På tvers av moduler»
+        var wanted = string.Equals(module, ProjectLevelLabel, StringComparison.OrdinalIgnoreCase) ? ModuleStructure.ProjectWide : module;
+        return modules.Contains(wanted);
+    }
+
+    /// <summary>The scenarios of the chosen module, in their order (roots read from all of them first).</summary>
+    public static List<DiscoveredScenario> Keep(IReadOnlyList<DiscoveredScenario> candidates, string? module)
+    {
+        if (module is null) return [.. candidates];
+        var roots = RootsOf(candidates);
+        // The chosen module is a root even when none of its specifications is among the scenarios (its folder is still the module).
+        if (!string.Equals(module, ProjectLevelLabel, StringComparison.OrdinalIgnoreCase) && !string.Equals(module, CrossModule, StringComparison.Ordinal)) roots.Add(module.Replace('\\', '/').Trim('/'));
+        return [.. candidates.Where(c => InModule(c, module, roots))];
+    }
+
+    /// <summary>A stored result may be reused for its scope: a module result only when it was computed under <see cref="Rule"/>.</summary>
+    public static bool Usable(ScenarioDiscoveryResult result) =>
+        result.SelectionScope is not { } scope || scope.StartsWith('|') || string.Equals(result.ModuleScopeRule, Rule, StringComparison.Ordinal);
+}
+
 /// <summary>Filter values of a set of candidates (see <see cref="ScenarioDiscoveryResult.NotKeptFacets"/>).</summary>
 public sealed record ScenarioFacets(List<string> Areas, List<string> Types, List<string> RequirementIds, List<string> Priorities,
     List<BirkNext.TestCoverage.CoverageUserStory> Stories, bool AnyWithoutStory, bool AnyWithoutPriority)
@@ -384,6 +490,8 @@ public sealed record ScenarioDiscoveryResult
     /// <summary>The selection (<see cref="DiscoveryScope"/>) this result was computed for; null for results stored before 2026-11-25 (never shown
     /// for a scoped request, so they are recomputed once).</summary>
     public string? SelectionScope { get; init; }
+    /// <summary>2026-12-06: the module rule (<see cref="DiscoveryModuleScope.Rule"/>) a module result was computed under; null before.</summary>
+    public string? ModuleScopeRule { get; init; }
     /// <summary>Identity of this result: project + snapshot + evidence fingerprint + rule version.</summary>
     public string DiscoveryId { get; init; } = "";
     /// <summary>Whether the source's tests were read for scenario references (2026-11-25). False = no tests, or an older discovery: a scenario

@@ -140,7 +140,7 @@ public sealed class AzureReadOnlyBoundaryTests
         signedOut.Requests.Should().BeEmpty();
     }
 
-    private static readonly string Api = Path.GetFullPath(Path.Combine(BirkNext.Api.Tests.Infrastructure.SourceTree.SearchStart, "../../../../BirkNext.Api"));
+    private static readonly string Api = BirkNext.Api.Tests.Infrastructure.SourceTree.Ai("backend", "BirkNext.Api");
 
     private static IEnumerable<(string Rel, string Text)> AzureSources() => Directory.GetFiles(Path.Combine(Api, "Services/AzureEnvironment"), "*.cs")
         .Concat([Path.Combine(Api, "Controllers/AzureEnvironmentController.cs")])

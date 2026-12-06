@@ -1363,10 +1363,7 @@
                         <option value="open">Open differences</option><option value="potential">Potential drift</option><option value="review">Needs review / conflicts</option>
                         <option value="confirmed">Confirmed differences</option><option value="reviewed">Reviewed</option><option value="reopened">Reopened by new inputs</option><option value="consistent">Consistent</option><option value="all">All</option>
                     </select>
-                    <select aria-label="Module" data-testid="dq-finding-module" @bind="_findingModule">
-                        <option value="">All modules</option>
-                        @foreach (var m in all.Select(f => f.Module).Distinct().OrderBy(m => m)) { <option value="@m">@m</option> }
-                    </select>
+                    <BirkNext.Web.Components.ModuleCombobox TestId="dq-finding-module" FollowWorkspace="true" Modules="@(BirkNext.Web.Components.ModuleCombobox.Of(all.Select(f => f.Module).Distinct().OrderBy(m => m)))" Value="@_findingModule" ValueChanged="@(v => _findingModule = v)" />
                     <select aria-label="Severity" data-testid="dq-finding-severity" @bind="_findingSeverity">
                         <option value="">All severities</option>@foreach (var sev in Enum.GetNames<FindingSeverity>()) { <option value="@sev">@sev</option> }
                     </select>

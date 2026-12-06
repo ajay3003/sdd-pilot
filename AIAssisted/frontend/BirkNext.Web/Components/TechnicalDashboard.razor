@@ -12,11 +12,11 @@
    exactly those cases. A test found in the source is never an executed test. *@
 @* 2026-12-06 (user: «does not match the Manual Testing board»): the same board as Testoversikt: no card around it, the scope line, core figure
    cards (mto-kpi is-core), the «Neste steg» bar and the details as a band. Figures, calculations and test ids are unchanged. *@
-<section class="ttd" data-testid="ttd" data-scope="@TestScopeReader.Describe(_scope)" aria-labelledby="ttd-h">
+<section class="ttd @(On("tt.explanations") ? null : "is-compact")" data-testid="ttd" data-scope="@TestScopeReader.Describe(_scope)" aria-labelledby="ttd-h">
     <h2 class="visually-hidden" id="ttd-h">Teknisk testoversikt</h2>
     @* 2026-12-06: like Manual Testing's Testoversikt — the module first, the picker open, and nothing read for the whole project until a module
        (or «Alle moduler») is chosen. *@
-    <SpecificationScopePicker @key="_pickerKey" Changed="OnScopeChangedAsync" ShowDiscoverLink="false" ExpandedByDefault="true" ModuleFirst="true" />
+    <SpecificationScopePicker @key="_pickerKey" Changed="OnScopeChangedAsync" ShowDiscoverLink="false" ExpandedByDefault="true" ModuleFirst="true" AllowCrossModule="true" />
     @if (_waitsForModule && !_loading)
     {
         <p class="mt-muted mto-choose-module" role="status" data-testid="ttd-choose-module">Velg en modul ovenfor for å se den tekniske testoversikten. «Alle moduler» henter hele prosjektet og tar lengre tid.</p>
@@ -75,7 +75,9 @@
             tests to be made), automated tests the source names (exist, not run here), planned technical cases, runs recorded in BirkNext (CI results
             are not imported, so 0 here is not «no automated test ran»), and what has no known test (coverage unknown, not «uncovered»).
         *@
+        @* 2026-12-06: each part follows the shared Testoversikt setup (System Settings → Test Planning → Technical Testing dashboard). *@
         <section class="mto-kpis mto-kpis-core ttd-primary-row ttd-core" aria-label="Nøkkeltall" data-testid="ttd-primary-row">
+            @if (On("tt.inventory")) {
             <div class="mto-kpi is-core ttd-primary" data-testid="ttd-primary" data-key="suggestions" data-group="inventory" data-value="@(inScopeCount?.ToString() ?? "")">
                 <span class="mto-kpi-k"><span class="mto-kpi-icon is-scenarios" aria-hidden="true"></span>Kildebeholdning</span>
                 @if (inScopeCount is { } n and > 0) { <a class="mto-kpi-v ttd-open" href="@TechnicalTestingPresentation.AssessRoute" data-testid="ttd-primary-open">@n</a> }
@@ -83,6 +85,8 @@
                 <span class="ttd-label">Tekniske elementer funnet i kilden</span>
                 <span class="mto-kpi-e" data-testid="ttd-inventory-detail">@(inScopeCount is null ? "ikke beregnet" : $"{V(D.Api)} REST · {V(D.GraphQl)} GraphQL · {V(D.Pages)} sider · {V(D.Integration)} integrasjoner — ikke tester som må lages")</span>
             </div>
+            }
+            @if (On("tt.automated")) {
             <div class="mto-kpi is-core ttd-primary" data-testid="ttd-primary" data-key="automated" data-group="automation" data-value="@(_discovered ? V(D.Automated).ToString() : "")">
                 <span class="mto-kpi-k"><span class="mto-kpi-icon is-auto" aria-hidden="true"></span>Automatisert i kilden</span>
                 @if (_discovered && V(D.Automated) > 0) { <a class="mto-kpi-v ttd-open" href="@D.Href(D.Automated)" data-testid="ttd-primary-open">@V(D.Automated)</a> }
@@ -90,6 +94,8 @@
                 <span class="ttd-label">Har en test i kilden</span>
                 <span class="mto-kpi-e">testen navngir elementet — ikke kjørt her, dekning ikke verifisert</span>
             </div>
+            }
+            @if (On("tt.planned")) {
             <div class="mto-kpi is-core ttd-primary" data-testid="ttd-primary" data-key="prepared" data-group="planned" data-value="@V(D.Prepared)">
                 <span class="mto-kpi-k"><span class="mto-kpi-icon is-cases" aria-hidden="true"></span>Planlagt</span>
                 @if (V(D.Prepared) > 0 && d.Find(D.Prepared) is { } prep) { <button type="button" class="mto-kpi-v ttd-open" data-testid="ttd-primary-open" @onclick="() => OpenCasesAsync(prep)">@prep.Value</button> }
@@ -97,6 +103,8 @@
                 <span class="ttd-label">Tekniske testtilfeller</span>
                 <span class="mto-kpi-e">@V(D.Ready) klare · lagret i testplanene</span>
             </div>
+            }
+            @if (On("tt.executed")) {
             <div class="mto-kpi is-core ttd-primary" data-testid="ttd-primary" data-key="executed" data-group="recorded" data-value="@V(D.Executed)">
                 <span class="mto-kpi-k"><span class="mto-kpi-icon is-ready" aria-hidden="true"></span>Registrert kjøring</span>
                 @if (V(D.Executed) > 0 && d.Find(D.Executed) is { } ex) { <button type="button" class="mto-kpi-v ttd-open" data-testid="ttd-primary-open" @onclick="() => OpenCasesAsync(ex)">@ex.Value</button> }
@@ -104,6 +112,8 @@
                 <span class="ttd-label">Testtilfeller med resultat i BirkNext</span>
                 <span class="mto-kpi-e">@(V(D.Executed) > 0 ? $"{V(D.Passed)} bestått · {V(D.Failed)} feilet · {V(D.Blocked)} blokkert" : "CI-resultater importeres ikke — 0 her betyr ikke at ingen tester er kjørt")</span>
             </div>
+            }
+            @if (On("tt.unverified")) {
             <div class="mto-kpi is-core ttd-primary" data-testid="ttd-primary" data-key="no-known-test" data-group="unverified" data-value="@(_discovered ? V(D.NoKnownTest).ToString() : "")">
                 <span class="mto-kpi-k"><span class="mto-kpi-icon is-unverified" aria-hidden="true"></span>Ikke verifisert</span>
                 @if (_discovered && V(D.NoKnownTest) > 0) { <a class="mto-kpi-v ttd-open" href="@D.Href(D.NoKnownTest)" data-testid="ttd-primary-open">@V(D.NoKnownTest)</a> }
@@ -111,22 +121,28 @@
                 <span class="ttd-label">Uten kjent test</span>
                 <span class="mto-kpi-e">verken test i kilden eller testtilfelle — dekning ukjent</span>
             </div>
+            }
         </section>
         var next = D.Next(d, _discovered, inScopeCount ?? 0);
+        @if (On("tt.next")) {
         <section class="mto-next ttd-next" aria-label="Neste steg" data-testid="ttd-next" data-next="@next.Key">
             <span class="mto-next-k">Neste steg</span>
             <span class="mto-next-text" data-testid="ttd-next-why">@next.Why</span>
             <a class="btn btn-primary btn-sm" href="@next.Href" data-testid="ttd-next-action">@next.Label</a>
         </section>
+        }
         @* 2026-12-02: test plans live in Manuell testing → Testplaner; «Lag E2E-testplan» opens there with Teknisk E2E chosen (exact counts first). *@
-        @if (_discovered && d.Discovered.FirstOrDefault(f => f.Key == D.E2EFlowsKey) is { Value: > 0 } flows)
+        @if (On("tt.e2ePlan") && _discovered && d.Discovered.FirstOrDefault(f => f.Key == D.E2EFlowsKey) is { Value: > 0 } flows)
         {
             <p class="mt-muted msb-small ttd-e2e-plan" data-testid="ttd-e2e-plan">@flows.Value tekniske E2E-flyt@(flows.Value == 1 ? "" : "er") i prosjektet.
                 <a href="@($"{ManualTestingPresentation.PlansRoute}?create=e2e-technical")" data-testid="ttd-e2e-plan-link">Lag E2E-testplan for hele prosjektet</a> (Testplaner, Teknisk E2E valgt)</p>
         }
-        <details class="mto-band ttd-more" data-testid="ttd-more">
+        var groups = new[] { ("Funnet i kilden", d.Discovered, "found"), ("Forberedt", d.Prepared, "prepared"), ("Kjøring", d.Execution, "execution") }
+            .Where(g => On("tt.more." + g.Item3)).ToList();
+        @if (groups.Count > 0) {
+        <details class="mto-band ttd-more" data-testid="ttd-more" open="@On("tt.moreOpen")">
             <summary class="mto-band-h">Flere tall</summary>
-        @foreach (var (title, group, id) in new[] { ("Funnet i kilden", d.Discovered, "found"), ("Forberedt", d.Prepared, "prepared"), ("Kjøring", d.Execution, "execution") })
+        @foreach (var (title, group, id) in groups)
         {
             @* DEF-DASH-01: a figure that was not counted is not shown as 0 — without a discovery the source figures are «ikke beregnet». *@
             if (id == "found" && !_discovered) { continue; }
@@ -140,6 +156,7 @@
         }
         <p class="mt-muted mt-boundary" data-testid="ttd-boundary">«Funnet» og «automatisert test finnes» er kildebevis, ikke kjøringer. <a href="@TechnicalTestingPresentation.PlansRoute">Testplaner</a> · <a href="@TechnicalTestingPresentation.VerifyRoute">Verifiser og undersøk</a> · <a href="@TechnicalTestingPresentation.IntegrationsRoute">Integrasjonstesting</a></p>
         </details>
+        }
     }
 </section>
 
@@ -173,6 +190,9 @@
     private D.Dashboard? _dashboard;
     private int _notSent;
     private TechnicalPopulationFilter? _population;
+    /// <summary>The shared Testoversikt setup (null until read, or when it cannot be read: every part then uses its default).</summary>
+    private ManualTestingDashboardSettings? _settings;
+    private bool On(string id) => (_settings ?? new ManualTestingDashboardSettings()).IsOn(id);
 
     protected override async Task OnParametersSetAsync()
     {
@@ -198,6 +218,11 @@
         try
         {
             if (ProjectKey is not { Length: > 0 } project || ServiceProvider.GetService(typeof(ITestPlanSuggestionsApiService)) is not ITestPlanSuggestionsApiService api) return;
+            if (_settings is null)
+            {
+                try { (_settings, _) = await api.DashboardSettingsAsync(); }
+                catch (Exception e) when (e is not OperationCanceledException) { _settings = null; }
+            }
             var read = await TestScopeReader.ReadAsync(ServiceProvider);
             _scope = read.Scope;
             if (read.Error is { } scopeError) { _error = "Utvalget kunne ikke leses: " + scopeError; return; }

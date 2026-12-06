@@ -29,7 +29,9 @@ public static class TechnicalTestingDashboard
     {
         public IReadOnlyList<string> Paths { get; init; } = [];
         public IReadOnlyList<string> Modules { get; init; } = [];
-        public bool CrossModule => Modules.Count > 1;
+        /// <summary>2026-12-06: crosses modules by the shared rule (<see cref="DiscoveryModuleScope.IsCrossModule"/>: files in two or more modules, or
+        /// an application-level end-to-end flow) — listed under «På tvers av moduler», not in each module it touches; the server uses the same rule.</summary>
+        public bool CrossModule { get; init; }
     }
 
     /// <param name="Value">The count; equals <see cref="Candidates"/> or <see cref="Cases"/> count.</param>
@@ -119,14 +121,15 @@ public static class TechnicalTestingDashboard
             {
                 Paths = own,
                 Modules = own.Count == 0 ? [ModuleStructure.Unassigned] : [.. own.Select(ModuleFor).Distinct(StringComparer.Ordinal)],
+                CrossModule = DiscoveryModuleScope.IsCrossModule(c, DiscoveryModuleScope.ModulesOf(c, roots)),
             };
         })];
     }
 
     /// <summary>
     /// Scope membership of a candidate, with the same scope contract as Testoversikt (<see cref="O.Scope"/>): project = all; module = any of its
-    /// files lies in the module (a cross-module flow belongs to EVERY module it touches, is counted once per scope and is marked as cross-module —
-    /// never as owned by one module); specification pack = any file of that pack (in the module, when one is chosen); document = that file exactly.
+    /// files lies in the module — except a scenario that crosses modules, which is under «På tvers av moduler» (2026-12-06, the user's choice; before,
+    /// it was counted in every module it touches); specification pack = any file of that pack (in the module, when one is chosen); document = that file exactly.
     /// </summary>
     public static bool InScope(Work w, O.Scope scope)
     {
@@ -134,7 +137,8 @@ public static class TechnicalTestingDashboard
         bool InModule() => scope.Module is null || w.Modules.Contains(Name(scope.Module), StringComparer.Ordinal);
         return scope.Level switch
         {
-            O.Level.Module => w.Modules.Contains(Name(scope.Module), StringComparer.Ordinal),
+            O.Level.Module when scope.Module == DiscoveryModuleScope.CrossModule => w.CrossModule,
+            O.Level.Module => !w.CrossModule && w.Modules.Contains(Name(scope.Module), StringComparer.Ordinal),
             O.Level.Specification when scope.SpecificationPath is { } doc => InModule() && w.Paths.Any(p => ManualTestingDrillNavigation.SamePath(p, doc)),
             O.Level.Specification when scope.SpecificationPack is { } pack => InModule()
                 && w.Paths.Any(p => string.Equals(Explorers.ArtifactModules.FeatureOf(p), pack, StringComparison.OrdinalIgnoreCase)),

@@ -11,6 +11,11 @@
     {
         <p class="mt-muted" role="status" data-testid="twl-loading">Henter scenarioforslag …</p>
     }
+    else if (_waitsForModule)
+    {
+        @* 2026-12-06: the picker above starts on «Velg modul»; nothing is listed for the whole project until a module (or «Alle moduler») is chosen. *@
+        <p class="mt-muted" role="status" data-testid="twl-choose-module">Velg en modul ovenfor for å se scenarioene. «Alle moduler» henter hele prosjektet og tar lengre tid.</p>
+    }
     else if (_figure is null)
     {
         <p class="mt-muted" data-testid="twl-unknown">Ukjent utvalg. <a href="@TechnicalTestingPresentation.HomeRoute">Tilbake til Teknisk testoversikt</a></p>
@@ -60,15 +65,19 @@
     private int _shown = PageSize;
     private string? _loadedFor;
     private D.Figure? _figure;
+    private bool _waitsForModule;
     private BirkNext.Web.Services.ManualTestingOverviewPresentation.Scope _scope = BirkNext.Web.Services.ManualTestingOverviewPresentation.Scope.Project;
 
     protected override async Task OnParametersSetAsync()
     {
         var key = $"{ProjectKey}|{Work}";
         if (_loadedFor == key && !_loading) return;
-        _loadedFor = key; _loading = true; _figure = null; _shown = PageSize;
+        _loadedFor = key; _loading = true; _figure = null; _shown = PageSize; _waitsForModule = false;
         try
         {
+            if (ServiceProvider.GetService(typeof(ScopeSaveTracker)) is ScopeSaveTracker tracker
+                && ServiceProvider.GetService(typeof(BirkNext.Web.Services.Explorers.IArtifactExplorerContext)) is BirkNext.Web.Services.Explorers.IArtifactExplorerContext explorer
+                && tracker.WaitsForModule(await explorer.GetStateAsync(WorkspaceArtifactType.Specification))) { _waitsForModule = true; return; }
             if (ProjectKey is not { Length: > 0 } project || Work is null || ServiceProvider.GetService(typeof(ITestPlanSuggestionsApiService)) is not ITestPlanSuggestionsApiService api) return;
             var (snapshot, _) = ManualTestingWorkspace.ResolveSnapshot(ServiceProvider);
             // DEF-V3-01: the complete technical population (a server filter, no window), never the specification-first window.

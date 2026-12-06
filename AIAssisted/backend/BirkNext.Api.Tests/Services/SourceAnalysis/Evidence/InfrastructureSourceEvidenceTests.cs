@@ -564,7 +564,7 @@ public sealed class InfrastructureSourceEvidenceTests
     [Fact]
     public void Integration_topology_never_turns_utility_scripts_into_nodes()
     {
-        var api = Path.GetFullPath(Path.Combine(BirkNext.Api.Tests.Infrastructure.SourceTree.SearchStart, "../../../../BirkNext.Api/Services/IntegrationTopology"));
+        var api = BirkNext.Api.Tests.Infrastructure.SourceTree.Ai("backend", "BirkNext.Api/Services/IntegrationTopology");
         Directory.GetFiles(api, "*.cs").Where(f => Regex.IsMatch(File.ReadAllText(f), @"\.Scripts\b|ScriptInvocations|GeneratedArtifacts"))
             .Should().BeEmpty("topology nodes come from components, interfaces and declared resources; scripts may only annotate a declaration");
     }
@@ -572,7 +572,7 @@ public sealed class InfrastructureSourceEvidenceTests
     [Fact]
     public void No_consumer_reparses_scripts_and_no_provider_can_execute_anything()
     {
-        var api = Path.GetFullPath(Path.Combine(BirkNext.Api.Tests.Infrastructure.SourceTree.SearchStart, "../../../../BirkNext.Api"));
+        var api = BirkNext.Api.Tests.Infrastructure.SourceTree.Ai("backend", "BirkNext.Api");
         var files = Directory.GetFiles(api, "*.cs", SearchOption.AllDirectories)
             .Select(f => (Full: f, Rel: Path.GetRelativePath(api, f).Replace('\\', '/'))).Where(f => !f.Rel.StartsWith("obj/") && !f.Rel.StartsWith("bin/")).ToList();
         files.Where(f => !f.Rel.StartsWith("Services/SourceAnalysis/Evidence/") && Regex.IsMatch(File.ReadAllText(f.Full), @"\b(PythonStaticReader|ShellStaticReader|PowerShellStaticReader)\b"))

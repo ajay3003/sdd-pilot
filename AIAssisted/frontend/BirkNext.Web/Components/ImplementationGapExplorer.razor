@@ -47,10 +47,7 @@
     {
         <div class="ig-filters" role="group" aria-label="Filters">
             <label>Module
-                <select @bind="_module" @bind:after="ResetPaging" data-testid="ig-filter-module">
-                    <option value="">All modules</option>
-                    @foreach (var m in Modules(e)) { <option value="@m">@m</option> }
-                </select>
+                <BirkNext.Web.Components.ModuleCombobox TestId="ig-filter-module" FollowWorkspace="true" Modules="@(BirkNext.Web.Components.ModuleCombobox.Of(Modules(e)))" Value="@_module" ValueChanged="@(v => { _module = v; ResetPaging(); })" />
             </label>
             <label>Feature
                 <select @bind="_feature" @bind:after="ResetPaging" data-testid="ig-filter-feature">

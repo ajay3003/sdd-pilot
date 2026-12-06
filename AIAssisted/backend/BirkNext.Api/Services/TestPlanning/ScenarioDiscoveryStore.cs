@@ -99,7 +99,7 @@ public sealed partial class ScenarioDiscoveryStore(AppDbContext db, ScenarioDisc
         var rows = await db.ScenarioDiscoveryResults.AsNoTracking().Where(r => r.ProjectKey == projectKey && (r.BasisKind == null || r.BasisKind != Historical))
             .OrderByDescending(r => r.DiscoveredAt).Take(KeptPerProject + 1).ToListAsync(ct);
         foreach (var row in rows)
-            if (Read(row) is { } result && result.ProjectKey == projectKey && result.SelectionScope == scope)
+            if (Read(row) is { } result && result.ProjectKey == projectKey && result.SelectionScope == scope && DiscoveryModuleScope.Usable(result))
             {
                 cache.RememberScoped(result);
                 return result;

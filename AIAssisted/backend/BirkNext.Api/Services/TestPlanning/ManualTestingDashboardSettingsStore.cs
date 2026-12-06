@@ -40,7 +40,12 @@ public sealed class ManualTestingDashboardSettingsStore(string directory)
         lock (_gate)
         {
             var current = request.ResetToDefaults ? new ManualTestingDashboardSettings() : Read();
-            if (request.ResetLayout) current = new ManualTestingDashboardSettings { PlanStructure = current.PlanStructure };
+            // 2026-12-06: the two boards share one setup; each board's «Restore defaults» resets only its own parts.
+            var technical = current.Visible.Where(e => ManualTestingDashboard.IsTechnical(e.Key)).ToList();
+            if (request.ResetLayout)
+                current = new ManualTestingDashboardSettings { PlanStructure = current.PlanStructure, Visible = new(technical, StringComparer.Ordinal) };
+            if (request.ResetTechnicalLayout)
+                current = current with { Visible = new(current.Visible.Where(e => !ManualTestingDashboard.IsTechnical(e.Key)), StringComparer.Ordinal) };
             var visible = new Dictionary<string, bool>(current.Visible, StringComparer.Ordinal);
             foreach (var (id, on) in request.Visible ?? []) visible[id] = on;
             var saved = new ManualTestingDashboardSettings

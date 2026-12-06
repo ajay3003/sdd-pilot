@@ -29,8 +29,16 @@ public sealed class ScopeSaveTracker
     /// </summary>
     public bool AllModulesChosen { get; set; }
 
-    /// <summary>Manual Testing waits for a module: the project has modules, none is chosen, and «Alle moduler» was not chosen in this session.</summary>
-    public bool WaitsForModule(Explorers.ArtifactExplorerState? state) => state is { HasModules: true, Module: null } && !AllModulesChosen;
+    /// <summary>2026-12-06 (user: «cross module in module list»): the tester chose «På tvers av moduler» in this session — the explorers hold no module
+    /// (every module's documents), and the pages that support the choice show only scenarios that cross modules. Session only, like «Alle moduler».</summary>
+    public bool CrossModuleChosen { get; set; }
+
+    /// <summary>Manual Testing waits for a module: the project has modules, none is chosen, and neither «Alle moduler» nor «På tvers av moduler» was
+    /// chosen in this session.</summary>
+    public bool WaitsForModule(Explorers.ArtifactExplorerState? state) => state is { HasModules: true, Module: null } && !AllModulesChosen && !CrossModuleChosen;
+
+    /// <summary>«På tvers av moduler» is the current choice (no module held, the cross-module choice made).</summary>
+    public bool IsCrossModule(Explorers.ArtifactExplorerState? state) => state is { HasModules: true, Module: null } && CrossModuleChosen;
 
     public void Begin()
     {

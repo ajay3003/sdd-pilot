@@ -1,4 +1,3 @@
-using System.IO.Compression;
 using System.Text;
 using System.Text.RegularExpressions;
 using BirkNext.TestPlanning;
@@ -136,24 +135,11 @@ public static partial class DpiaRiskEngine
         return FileKind.Production;
     }
 
-    /// <summary>The source files of an archive (none when it is unreadable).</summary>
-    public static List<SourceFile> SourceOf(byte[] zip)
-    {
-        var files = new List<SourceFile>();
-        try
-        {
-            using var archive = new ZipArchive(new MemoryStream(zip, writable: false), ZipArchiveMode.Read);
-            foreach (var e in archive.Entries)
-            {
-                if (files.Count >= MaxFiles) break;
-                if (e.FullName.EndsWith('/') || e.Length > MaxFileBytes || !IsSource(e.FullName)) continue;
-                using var reader = new StreamReader(e.Open(), Encoding.UTF8);
-                files.Add(new SourceFile(Normal(e.FullName), KindOf(e.FullName), reader.ReadToEnd().Replace("\r\n", "\n").Split('\n')));
-            }
-        }
-        catch (Exception x) when (x is InvalidDataException or IOException or NotSupportedException) { return []; }
-        return files;
-    }
+    /// <summary>The source files of an archive (none when it is unreadable). 2026-12-06 (archive ownership rule): read by the canonical bounded
+    /// reader, never opened here.</summary>
+    public static List<SourceFile> SourceOf(byte[] zip) =>
+        BirkNext.Api.Services.Integrations.SourceEvidence.IqrSourceArchiveReader.ReadDetailed("import.zip", zip, captureDocuments: true) is { Workspace: { } ws }
+            ? SourceOf(DpiaSourceReader.FilesOf(ws).Where(f => f.Content.Length <= MaxFileBytes)) : [];
 
     /// <summary>The source files among (path, content) pairs.</summary>
     public static List<SourceFile> SourceOf(IEnumerable<(string Path, string Content)> files) =>

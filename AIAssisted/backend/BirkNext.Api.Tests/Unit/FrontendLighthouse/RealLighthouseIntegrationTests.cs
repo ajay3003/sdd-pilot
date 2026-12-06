@@ -22,7 +22,7 @@ public sealed class RealLighthouseIntegrationTests : IAsyncLifetime
     {
         _server = new LocalServer();
         await _server.StartAsync();
-        var runner = Path.GetFullPath(Path.Combine(BirkNext.Api.Tests.Infrastructure.SourceTree.SearchStart, "..", "..", "..", "..", "BirkNext.Api", "Tools", "LighthouseRunner", "run-lighthouse.mjs"));
+        var runner = Path.GetFullPath(BirkNext.Api.Tests.Infrastructure.SourceTree.Ai("backend", "BirkNext.Api", "Tools", "LighthouseRunner", "run-lighthouse.mjs"));
         _service = new FrontendLighthouseReviewService(
             NullLogger<FrontendLighthouseReviewService>.Instance,
             new BrowserTargetValidator(allowLoopback: true),

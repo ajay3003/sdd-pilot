@@ -124,7 +124,7 @@ public sealed class ManualTestingWorkspace(IServiceProvider services)
             var reviewContext = Get<IReviewContextProvider>();
             if (reviewContext is not null) await reviewContext.WhenCurrentAsync();
             if (Get<IWorkspaceSessionService>() is { } session)
-                return (TestCoveragePresentation.WorkspaceEvidence(session, reviewContext?.GetCurrent(), projectName, specification), specification);
+                return (TestScopeReader.WithCrossModule(TestCoveragePresentation.WorkspaceEvidence(session, reviewContext?.GetCurrent(), projectName, specification), services, specification), specification);
         }
         catch (Exception e) when (e is not OperationCanceledException) { }
         return (null, specification);

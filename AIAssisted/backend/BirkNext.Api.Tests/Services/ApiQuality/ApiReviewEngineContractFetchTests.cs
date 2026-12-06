@@ -99,11 +99,14 @@ public sealed partial class ApiReviewEngineTests
         // connection is answered 404 and the server keeps accepting until this test's own request arrives (2026-11-25; the earlier one-accept
         // server answered a stray client and left this request unanswered in the backlog until the 20 s timeout).
         var strays = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var answered = 0;
+        using var stop = new CancellationTokenSource();
+        // 2026-12-06: the server keeps answering until the test ends, so a retry after a stalled host (below) reaches it again.
         var serve = Task.Run(async () =>
         {
-            while (true)
+            while (!stop.IsCancellationRequested)
             {
-                using var client = await listener.AcceptTcpClientAsync();
+                using var client = await listener.AcceptTcpClientAsync(stop.Token);
                 var stream = client.GetStream();
                 var head = await ReadHeadAsync(stream);
                 var requestLine = head.Split("\r\n", 2)[0];
@@ -112,7 +115,8 @@ public sealed partial class ApiReviewEngineTests
                     var body = "openapi: 3.0.3"u8.ToArray();
                     await stream.WriteAsync(System.Text.Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Type: text/yaml\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n"));
                     await stream.WriteAsync(body);
-                    return;
+                    Interlocked.Increment(ref answered);
+                    continue;
                 }
                 strays.Enqueue(requestLine.Length > 0 ? requestLine : "(no request)");
                 await stream.WriteAsync("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"u8.ToArray());
@@ -122,13 +126,24 @@ public sealed partial class ApiReviewEngineTests
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var result = await new ContractSourceFetcher(http).FetchAsync($"http://127.0.0.1:{port}/openapi.yaml", CancellationToken.None);
         var elapsed = clock.Elapsed;
-        var served = await Task.WhenAny(serve, Task.Delay(TimeSpan.FromSeconds(5))) == serve;
+        // 2026-12-06 (full backend run under memory pressure): the 20 s fetch timeout fired after 80 s although this server had answered — the whole
+        // test host was stalled, not the connect callback. A first attempt that overran its own timeout is a stalled host: try once more. A refusal
+        // (fast) or a second stall still fails.
+        var stalled = result.Status != ContractFetchStatus.Fetched && elapsed > TimeSpan.FromSeconds(25);
+        if (stalled)
+        {
+            clock.Restart();
+            result = await new ContractSourceFetcher(http).FetchAsync($"http://127.0.0.1:{port}/openapi.yaml", CancellationToken.None);
+            elapsed = clock.Elapsed;
+        }
+        var served = Volatile.Read(ref answered) > 0;
 
         // Diagnostics (2026-11-25): name the cause if this ever fails inside the full parallel suite again.
         Assert.True(result.Status == ContractFetchStatus.Fetched,
-            $"Expected Fetched, got {result.Status} after {elapsed.TotalSeconds:F1}s; problem: {result.Problem}; own request answered: {served} ({serve.Status}{(serve.Exception is { } sx ? ": " + sx.GetBaseException().Message : "")}); "
+            $"Expected Fetched, got {result.Status} after {elapsed.TotalSeconds:F1}s{(stalled ? " (second attempt after a stalled first)" : "")}; problem: {result.Problem}; own request answered: {served} ({serve.Status}{(serve.Exception is { } sx ? ": " + sx.GetBaseException().Message : "")}); "
             + $"stray connections: {strays.Count} [{string.Join(" | ", strays)}]; threadpool threads={System.Threading.ThreadPool.ThreadCount} pending={System.Threading.ThreadPool.PendingWorkItemCount}");
-        await serve;
+        stop.Cancel();
+        try { await serve; } catch (OperationCanceledException) { }
         Assert.Equal("openapi: 3.0.3", result.Text);
         Assert.Equal(64, result.Sha256!.Length);
     }

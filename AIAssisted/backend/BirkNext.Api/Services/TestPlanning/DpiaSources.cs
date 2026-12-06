@@ -1,4 +1,3 @@
-using System.IO.Compression;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using BirkNext.TestPlanning;
@@ -55,28 +54,26 @@ public static partial class DpiaSourceReader
         return RiskName().IsMatch(System.IO.Path.GetFileNameWithoutExtension(lower));
     }
 
-    /// <summary>The DPIA and risk documents of a ZIP archive (unreadable archives and entries give none).</summary>
-    public static List<DpiaDocument> FromArchive(byte[] zip)
+    /// <summary>The DPIA and risk documents of a ZIP archive (unreadable archives give none). 2026-12-06 (archive ownership rule): the archive is
+    /// read by the canonical bounded reader (paths, symlinks, sizes validated), never opened here.</summary>
+    public static List<DpiaDocument> FromArchive(byte[] zip) =>
+        BirkNext.Api.Services.Integrations.SourceEvidence.IqrSourceArchiveReader.ReadDetailed("import.zip", zip, captureDocuments: true) is { Workspace: { } ws }
+            ? FromWorkspace(ws) : [];
+
+    /// <summary>The DPIA and risk documents of an import the canonical reader has read (its JSON, Markdown and source files).</summary>
+    public static List<DpiaDocument> FromWorkspace(BirkNext.Api.Services.Integrations.SourceEvidence.IqrSourceArchiveReader.Workspace ws)
     {
-        var files = new List<(string Path, string Content)>();
-        try
-        {
-            using var archive = new ZipArchive(new MemoryStream(zip, writable: false), ZipArchiveMode.Read);
-            foreach (var e in archive.Entries)
-            {
-                if (e.FullName.EndsWith('/')) continue;
-                var json = IsDpiaJson(e.FullName);
-                if (!json && !IsRiskMarkdown(e.FullName)) continue;
-                if (e.Length > (json ? MaxJsonBytes : MaxMarkdownBytes)) continue;
-                using var reader = new StreamReader(e.Open(), System.Text.Encoding.UTF8);
-                files.Add((Normal(e.FullName), reader.ReadToEnd()));
-            }
-        }
-        catch (Exception x) when (x is InvalidDataException or IOException or NotSupportedException) { return []; }
+        var all = FilesOf(ws);
+        var files = all.Where(f => IsDpiaJson(f.Path) ? f.Content.Length <= MaxJsonBytes : IsRiskMarkdown(f.Path) && f.Content.Length <= MaxMarkdownBytes).ToList();
         var documents = Read(files);
         // The risk engine (2026-12-06): the risks' measures checked against the same import's source.
-        return documents.Any(d => d.Risks.Count > 0) ? DpiaRiskEngine.Assess(documents, DpiaRiskEngine.SourceOf(zip)) : documents;
+        return documents.Any(d => d.Risks.Count > 0) ? DpiaRiskEngine.Assess(documents, DpiaRiskEngine.SourceOf(all)) : documents;
     }
+
+    /// <summary>Every text file the canonical reader kept (documents, JSON/YAML, source, evidence and UI files), once per path.</summary>
+    public static List<(string Path, string Content)> FilesOf(BirkNext.Api.Services.Integrations.SourceEvidence.IqrSourceArchiveReader.Workspace ws) =>
+        [.. new[] { ws.DocumentFiles, ws.ConfigurationFiles, ws.Files, ws.EvidenceFiles, ws.UiFiles }
+            .SelectMany(list => list ?? []).Select(f => (Path: Normal(f.Path), f.Content)).DistinctBy(f => f.Path, StringComparer.OrdinalIgnoreCase)];
 
     /// <summary>The DPIA and risk documents among the given files: the JSON parts of one folder make one DPIA; each Markdown file is one document.</summary>
     public static List<DpiaDocument> Read(IEnumerable<(string Path, string Content)> files)

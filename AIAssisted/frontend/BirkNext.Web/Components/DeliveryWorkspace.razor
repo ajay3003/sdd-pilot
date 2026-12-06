@@ -23,10 +23,7 @@
         <label class="dws-search"><span class="visually-hidden">Search by ID or title</span>
             <input type="search" placeholder="Search by ID or title" value="@_search" @oninput="e => Change(() => _search = e.Value?.ToString() ?? string.Empty)" data-testid="dws-search" /></label>
         <label><span class="visually-hidden">Module</span>
-            <select value="@_module" @onchange="e => Change(() => _module = e.Value?.ToString() ?? string.Empty)" data-testid="dws-module-filter">
-                <option value="">All modules</option>
-                @foreach (var m in Modules) { <option value="@m">@m</option> }
-            </select></label>
+            <BirkNext.Web.Components.ModuleCombobox TestId="dws-module-filter" FollowWorkspace="true" Modules="@(BirkNext.Web.Components.ModuleCombobox.Of(Modules))" Value="@_module" ValueChanged="@(v => Change(() => _module = v))" /></label>
         <label><span class="visually-hidden">Type</span>
             <select value="@_type" @onchange="e => Change(() => _type = e.Value?.ToString() ?? string.Empty)" data-testid="dws-type">
                 <option value="">All types</option><option value="Feature">Features</option><option value="Story">User stories / scenarios</option><option value="Group">Groups</option><option value="Task">Tasks</option>
