@@ -146,7 +146,8 @@ public static partial class ScenarioClassification
         var s = settings is { Enabled: true } ? settings : null;
         if (s is null || !InScope(c, s)) return Default(c);
         if (RuleApplies(c) && ParentRuleFor(SpecificationPathOf(c), ParentKeyOf(c), s) is { } parent)
-            return new(parent.Kind, ClassificationLayer.Parent, ParentReason(parent), parent.Id);
+            return new(parent.Kind, ClassificationLayer.Parent, IsRequirementOnly(c)
+                ? $"Kravet {parent.Story} er merket {Label(parent.Kind).ToLowerInvariant()} av en person." : ParentReason(parent), parent.Id);
         if (s.ReadDeclarations && Declared(c) is { } declared) return declared;
         if ((RuleApplies(c) ? RuleFor(SpecificationPathOf(c), ParentKeyOf(c), s) : RuleFor(SourcePathOf(c), null, s, sourcesOnly: true)) is { } rule)
             return new(rule.Kind, ClassificationLayer.Rule, RuleReason(rule), rule.Id);
@@ -245,10 +246,16 @@ public static partial class ScenarioClassification
     /// stories) the one requirement it is written under. A requirement merely NAMED in a Spec Kit story or scenario is never a parent: Spec Kit has no
     /// structural link between user stories and requirements, and such mentions can point at other documents.
     /// </summary>
+    /// <remarks>2026-12-06 (requirement tags): a requirement WITHOUT an acceptance scenario («Krav uten akseptansescenario», both formats) is its own
+    /// parent — a person's tag on the requirement replaces the fixed Manuell default of such a suggestion.</remarks>
     public static string? ParentKeyOf(DiscoveredScenario c) =>
         c.Story?.StoryId is { Length: > 0 } story ? story
-        : IsOpenSpec(c) && !c.CanonicalKey.StartsWith("requirement:", StringComparison.Ordinal) && c.RequirementIds.Count == 1 ? c.RequirementIds[0]
+        : IsRequirementOnly(c) ? c.RequirementIds.Count == 1 ? c.RequirementIds[0] : null
+        : IsOpenSpec(c) && c.RequirementIds.Count == 1 ? c.RequirementIds[0]
         : null;
+
+    /// <summary>A requirement without an acceptance scenario (its own suggestion), not a scenario.</summary>
+    public static bool IsRequirementOnly(DiscoveredScenario c) => c.CanonicalKey.StartsWith("requirement:", StringComparison.Ordinal);
 
     /// <summary>An OpenSpec scenario (its source identity is in OpenSpec's namespace).</summary>
     public static bool IsOpenSpec(DiscoveredScenario c) => c.SourceIdentity?.Contains("openspec/1|", StringComparison.Ordinal) == true;
@@ -288,6 +295,19 @@ public static partial class ScenarioClassification
             });
         return settings with { Rules = rules };
     }
+
+    /// <summary>
+    /// 2026-12-06: a person's tag on a requirement (specification + requirement id; one requirement id can exist in two feature packs), or null —
+    /// also null when the project's rules are off. In OpenSpec its scenarios inherit it (the requirement is their structural parent); in Spec Kit it
+    /// passes to nothing but the requirement's own «krav uten akseptansescenario» suggestion, and it sets the requirement's coverage rule
+    /// (<see cref="RequirementTagCoverage"/>).
+    /// </summary>
+    public static ScenarioClassificationRule? RequirementTagFor(string? specificationPath, string? requirementId, ScenarioClassificationSettings? settings) =>
+        settings is { Enabled: true } ? ParentRuleFor(specificationPath, requirementId, settings) : null;
+
+    /// <summary>The settings with a person's tag on one requirement set or removed (the same storage as a tag on a user story).</summary>
+    public static ScenarioClassificationSettings WithRequirementTag(ScenarioClassificationSettings settings, string specificationPath, string requirementId,
+        ScenarioTestKind? kind) => WithParentTag(settings, specificationPath, requirementId, openSpec: true, kind);
 
     // ── Rules ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -392,28 +412,44 @@ public static partial class ScenarioClassification
         foreach (var c in candidates)
         {
             if (c.SourceIdentity is not { Length: > 0 } id || result.ContainsKey(id) || !InScope(c, settings)) continue;
-            var r = Classify(c, settings);
-            var baseline = TestWorkClassifier.Classify(c);
-            var explicitly = r.Layer is ClassificationLayer.Declaration or ClassificationLayer.Rule or ClassificationLayer.Parent;
-            var add = r.Kind switch
-            {
-                ScenarioTestKind.Technical => baseline.ManualDefault,
-                ScenarioTestKind.Manual => explicitly && !baseline.ManualDefault,
-                _ => explicitly && baseline.Category != TestWorkCategory.Hybrid,
-            };
-            if (add) result[id] = (r.Kind, r.Reason, SpecificationPathOf(c));
+            if (RuleDecision(c, settings) is { } r) result[id] = (r.Kind, r.Reason, SpecificationPathOf(c));
         }
         return result;
+    }
+
+    /// <summary>
+    /// The rules' decision for ONE suggestion (the entry <see cref="RuleDecisions"/> holds for it), or null: what its cases inherit when no person
+    /// decided the scenario — the editor's «Arvet fra …» and the figures read this one definition. A person's tag on the structural parent always
+    /// counts (2026-12-06: before, a Manuell tag on a scenario that was already manual by its source was left out, so its cases showed «Forslag»).
+    /// </summary>
+    public static ClassificationResult? RuleDecision(DiscoveredScenario c, ScenarioClassificationSettings? settings)
+    {
+        if (settings is not { Enabled: true } || !InScope(c, settings)) return null;
+        var r = Classify(c, settings);
+        if (r.Layer == ClassificationLayer.Parent) return r;
+        var baseline = TestWorkClassifier.Classify(c);
+        var explicitly = r.Layer is ClassificationLayer.Declaration or ClassificationLayer.Rule;
+        var add = r.Kind switch
+        {
+            ScenarioTestKind.Technical => baseline.ManualDefault,
+            ScenarioTestKind.Manual => explicitly && !baseline.ManualDefault,
+            _ => explicitly && baseline.Category != TestWorkCategory.Hybrid,
+        };
+        return add ? r : null;
     }
 
     /// <summary>
     /// Why a functional requirement counts as technical (null = for manual testing): with the rules off exactly the earlier word rule; with them
     /// on, a rule for its document (a technical rule → technical, a manual rule → manual), otherwise the word rule with the project's words.
     /// </summary>
-    public static string? RequirementReason(string? title, string? specificationPath, ScenarioClassificationSettings? settings)
+    /// <param name="requirementId">2026-12-06: the requirement's id — a person's tag on it decides first (Teknisk → technical; Manuell or
+    /// «Manuell og teknisk» → for manual testing too).</param>
+    public static string? RequirementReason(string? title, string? specificationPath, ScenarioClassificationSettings? settings, string? requirementId = null)
     {
         if (settings is not { Enabled: true } || settings.Modules.Count > 0 && !settings.Modules.Contains(ModuleOfPath(specificationPath), StringComparer.OrdinalIgnoreCase))
             return ManualTestingRelevance.RequirementReason(title);
+        if (RequirementTagFor(specificationPath, requirementId, settings) is { } tag)
+            return tag.Kind == ScenarioTestKind.Technical ? $"Kravet {tag.Story} er merket teknisk av en person." : null;
         if (RuleFor(specificationPath, null, settings) is { } rule)
             return rule.Kind == ScenarioTestKind.Technical ? RuleReason(rule) : null;
         return ManualTestingRelevance.TechnicalReason(Words.Of(settings), title);
@@ -524,4 +560,82 @@ public sealed record ScenarioClassificationStatus
     /// <summary>Enabled rules that match no specification document (ids and texts).</summary>
     public List<string> RulesWithoutMatch { get; init; } = [];
     public bool NeedsAttention => Enabled && (NewModules.Any(m => !m.Covered) || DeletedModules.Count > 0 || RulesWithoutMatch.Count > 0);
+}
+// ── Requirement coverage by tag (2026-12-06) ───────────────────────────────────────────────────────────────────────────────────────────────
+
+/// <summary>Where a requirement stands against its tag.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum RequirementTagCoverageState
+{
+    /// <summary>No person tagged the requirement: only the counts are shown, no rule applies.</summary>
+    NotTagged,
+    /// <summary>No test case is linked to the requirement (by its own evidence or a tester). Never reported as a missing test: a missing link is not a missing test.</summary>
+    NotLinked,
+    /// <summary>The tag's demand is met (Manuell: a manual case; Teknisk: a technical case; Manuell og teknisk: one of each).</summary>
+    Covered,
+    MissingManual,
+    MissingTechnical,
+    MissingBoth,
+}
+
+/// <summary>The rule's outcome for one requirement, with the counts it rests on.</summary>
+public sealed record RequirementTagCoverageResult(RequirementTagCoverageState State, ScenarioTestKind? Tag, int Manual, int Technical, int WithoutTag)
+{
+    public int Linked => Manual + Technical + WithoutTag;
+}
+
+/// <summary>
+/// 2026-12-06 — the requirement coverage rule: a requirement tagged «Manuell og teknisk» needs at least one manual AND one technical test case, a
+/// «Teknisk» one a technical case, a «Manuell» one a manual case. Only links that really exist count — the case's own evidence or a tester's
+/// confirmed link (the same links as Requirements Traceability), never a text mention or a suggestion. A case counts by its own tag, else the tag
+/// it inherits from its scenario; a case with neither is «uten merking» and counts for neither side. No linked case → «Ikke koblet til
+/// testtilfeller», never «Mangler teknisk test».
+/// </summary>
+public static class RequirementTagCoverage
+{
+    public static RequirementTagCoverageResult Evaluate(ScenarioTestKind? tag, IEnumerable<ScenarioTestKind?> linkedCaseKinds)
+    {
+        int manual = 0, technical = 0, none = 0;
+        foreach (var k in linkedCaseKinds)
+        {
+            if (k == ScenarioTestKind.Manual) manual++;
+            else if (k == ScenarioTestKind.Technical) technical++;
+            else none++;
+        }
+        var linked = manual + technical + none;
+        var state = linked == 0 ? RequirementTagCoverageState.NotLinked
+            : tag is null ? RequirementTagCoverageState.NotTagged
+            : (needManual: tag is ScenarioTestKind.Manual or ScenarioTestKind.Both, needTechnical: tag is ScenarioTestKind.Technical or ScenarioTestKind.Both) switch
+            {
+                var (m, t) when m && manual == 0 && t && technical == 0 => RequirementTagCoverageState.MissingBoth,
+                var (m, _) when m && manual == 0 => RequirementTagCoverageState.MissingManual,
+                var (_, t) when t && technical == 0 => RequirementTagCoverageState.MissingTechnical,
+                _ => RequirementTagCoverageState.Covered,
+            };
+        return new(state, tag, manual, technical, none);
+    }
+
+    /// <summary>The state in words (Norwegian; Manual and Technical Testing).</summary>
+    public static string Text(RequirementTagCoverageResult r) => r.State switch
+    {
+        RequirementTagCoverageState.NotLinked => "Ikke koblet til testtilfeller",
+        RequirementTagCoverageState.Covered => "Dekket som merket",
+        RequirementTagCoverageState.MissingManual => "Mangler manuelt testtilfelle",
+        RequirementTagCoverageState.MissingTechnical => "Mangler teknisk testtilfelle",
+        RequirementTagCoverageState.MissingBoth => "Mangler manuelt og teknisk testtilfelle",
+        _ => "Ikke merket",
+    };
+
+    /// <summary>The counts in words: «1 manuelt · 0 teknisk · 2 uten merking».</summary>
+    public static string Counts(RequirementTagCoverageResult r) =>
+        r.Linked == 0 ? "ingen koblede testtilfeller"
+        : $"{r.Manual} manuelt · {r.Technical} teknisk{(r.WithoutTag > 0 ? $" · {r.WithoutTag} uten merking" : "")}";
+
+    /// <summary>The tone of the state chip.</summary>
+    public static string Tone(RequirementTagCoverageResult r) => r.State switch
+    {
+        RequirementTagCoverageState.Covered => "ok",
+        RequirementTagCoverageState.MissingManual or RequirementTagCoverageState.MissingTechnical or RequirementTagCoverageState.MissingBoth => "warn",
+        _ => "muted",
+    };
 }

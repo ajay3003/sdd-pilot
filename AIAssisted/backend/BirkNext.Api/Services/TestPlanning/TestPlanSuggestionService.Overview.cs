@@ -105,7 +105,8 @@ public sealed partial class TestPlanSuggestionService
                     var type = requirementOnly ? null : ScenarioTypeClassifier.Classify(c, decisions?.GetValueOrDefault(c.SourceIdentity), requirementTexts);
                     return new OverviewScenario(c.SourceIdentity, c.Story?.Key, c.Story?.StoryId, c.Story?.Title, c.NumberInStory, NormalPriority(c.Story?.Priority), c.Title,
                         type?.Type ?? ScenarioRequirementType.Unclassified, type is null ? null : [.. type.Qualities], requirementOnly)
-                        { Level = TestLevelClassifier.Of(c.Type).Level, Preparation = requirementOnly ? null : Readiness(c, preparationDecisions) };
+                        { Level = TestLevelClassifier.Of(c.Type).Level, Preparation = requirementOnly ? null : Readiness(c, preparationDecisions),
+                          RequirementId = requirementOnly && c.RequirementIds.Count == 1 ? c.RequirementIds[0] : null };
                 })
                 .ToList();
             var folder = System.IO.Path.GetFileName(System.IO.Path.GetDirectoryName(spec.Path.Replace('\\', '/')) ?? "");
@@ -247,6 +248,12 @@ public sealed partial class TestPlanSuggestionService
             foreach (var sc in spec.Scenarios)
             {
                 if (decided.Contains(Key(spec.Path, sc.Identity))) continue;
+                // 2026-12-06: a person's tag on the user story, or on a requirement without a scenario, decides the row whatever its kind.
+                if (ScenarioClassification.ParentRuleFor(spec.Path, sc.RequirementOnly ? sc.RequirementId : sc.StoryId, settings) is { } tag)
+                {
+                    result.Add(new OverviewMethodDecision(spec.Path, sc.Identity, sc.Identity, tag.Kind, ScenarioClassification.RuleActor, DateTimeOffset.MinValue));
+                    continue;
+                }
                 var rule = ScenarioClassification.RuleFor(spec.Path, sc.RequirementOnly ? null : sc.StoryId, settings);
                 if (rule?.Kind != ScenarioTestKind.Technical) continue;
                 result.Add(new OverviewMethodDecision(spec.Path, sc.Identity, sc.Identity, ScenarioTestKind.Technical, ScenarioClassification.RuleActor, DateTimeOffset.MinValue));

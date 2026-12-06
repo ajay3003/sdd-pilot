@@ -737,6 +737,14 @@
 .mtw-seg-btn[aria-checked="true"] { background: var(--clr-text, #1f2937); color: #fff; font-weight: 600; }
 .mtw-seg-btn.is-technical[aria-checked="true"] { background: var(--clr-warning, #b45309); }
 .mtw-seg-btn:disabled { cursor: default; opacity: 0.75; }
+/* 2026-12-06 — a person's tag on a user story or a requirement (ParentTagControl), and the requirement coverage rule. */
+.mtw-parent-tag { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.6rem; margin: 0.5rem 0 0.25rem; }
+.mtw-parent-tag .msb-small { flex-basis: 100%; }
+.mtw-parent-tag.is-compact { margin: 0; }
+.mtw-parent-tag.is-compact .mtw-seg-btn { padding: 0.15rem 0.55rem; font-size: 0.76rem; }
+.mtw-seg-btn.is-both[aria-checked="true"] { background: var(--clr-primary, #2563eb); }
+.mtw-tagcov { display: flex; flex-direction: column; gap: 0.3rem; align-items: flex-start; }
+.mtw-tagcov-counts { font-size: 0.74rem; color: var(--clr-text-muted, #57606a); }
 .mtw-seg-btn:focus-visible { outline: 2px solid var(--clr-info, #1d4ed8); outline-offset: 2px; }
 .mtw-seg-n { font-size: 0.72rem; opacity: 0.8; }
 .mtw-kind { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.6rem; margin: 0.35rem 0 0.6rem; }

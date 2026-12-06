@@ -237,6 +237,8 @@ public sealed record OverviewScenario(string Identity, string? StoryKey, string?
     public bool Standalone { get; init; }
     /// <summary>Adaptive readiness of this scenario (2026-11-26; the same engine as «Klargjør AC»); null for a requirement without a scenario.</summary>
     public PreparationStatus? Preparation { get; init; }
+    /// <summary>2026-12-06: the requirement's id when this row is a requirement without a scenario (its tag is keyed on it); otherwise null.</summary>
+    public string? RequirementId { get; init; }
     /// <summary>An acceptance scenario (not a requirement without one): only these are classified by type.</summary>
     public bool IsAcceptanceScenario => !RequirementOnly;
 }

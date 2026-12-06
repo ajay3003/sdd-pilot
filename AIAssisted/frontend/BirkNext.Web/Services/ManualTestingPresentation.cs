@@ -64,7 +64,7 @@ public static class ManualTestingPresentation
         var q = query?.Trim() ?? string.Empty;
         return [.. requirements.Where(r =>
         {
-            if (!showTechnical && ScenarioClassification.RequirementReason(r.Title, r.SpecificationPath, classification) is not null) return false;
+            if (!showTechnical && ScenarioClassification.RequirementReason(r.Title, r.SpecificationPath, classification, r.RequirementId) is not null) return false;
             var row = designed.GetValueOrDefault(r.RequirementId);
             var keep = filter switch
             {

@@ -6,8 +6,9 @@
    Finn og forstå. Its scenarios inherit it unless a scenario has its own choice; their cases inherit from the scenario. Saved as a user rule for
    this one specification and parent in the project's classification settings (System Settings → Test Planning → Manual vs technical rules), so
    the rules' preview, change log and on/off switch cover it. Only the tag is stored; what the scenarios and cases get is computed. *@
-<div class="mtw-parent-tag" data-testid="parent-tag" data-kind="@(Current?.Kind.ToString() ?? "")" data-parent="@ParentKey">
-    <span class="mtp-ctx-label">Merk hele @(OpenSpec ? "kravet" : "brukerhistorien")</span>
+<div class="mtw-parent-tag @(Compact ? "is-compact" : null)" data-testid="parent-tag" data-kind="@(Current?.Kind.ToString() ?? "")" data-parent="@ParentKey"
+     data-passes="@(PassesToScenarios ? "true" : "false")" title="@(Compact ? HintText : null)">
+    @if (!Compact) { <span class="mtp-ctx-label">@(PassesToScenarios ? $"Merk hele {(OpenSpec ? "kravet" : "brukerhistorien")}" : "Merk kravet")</span> }
     <div class="mtw-seg" role="radiogroup" aria-label="@($"Testtype for {ScenarioClassification.ParentLabel(ParentKey, OpenSpec)}")">
         @foreach (var (kind, label) in Options)
         {
@@ -17,24 +18,7 @@
                     disabled="@(_saving || !CanEdit)" @onclick="() => SetAsync(k)" data-testid="parent-tag-option" data-kind="@(k?.ToString() ?? "")">@label</button>
         }
     </div>
-    <span class="mt-muted msb-small" data-testid="parent-tag-hint">
-        @if (Settings is null)
-        {
-            <text>Klassifiseringsregler er ikke tilgjengelige her.</text>
-        }
-        else if (!Settings.Enabled)
-        {
-            <text>Klassifiseringsreglene er slått av for prosjektet, så merket brukes ikke før de slås på (System Settings → Test Planning).</text>
-        }
-        else if (Current is { } c)
-        {
-            <text>Scenarioene arver «@TestPlanKinds.Label(c.Kind)», unntatt de som har sitt eget valg. Testtilfellene arver fra scenarioet.</text>
-        }
-        else
-        {
-            <text>Ikke merket: hvert scenario følger reglene eller sitt eget valg.</text>
-        }
-    </span>
+    @if (!Compact) { <span class="mt-muted msb-small" data-testid="parent-tag-hint">@HintText</span> }
     @if (_error is { } error) { <span class="mt-alert msb-small" role="alert" data-testid="parent-tag-error">@error</span> }
 </div>
 
@@ -46,11 +30,32 @@
     /// <summary>The project's classification settings as the page read them; null = a host without them.</summary>
     [Parameter] public ScenarioClassificationSettings? Settings { get; set; }
     [Parameter] public bool CanEdit { get; set; } = true;
+    /// <summary>2026-12-06: false for a Spec Kit requirement — its tag passes to no scenario (Spec Kit has no structural requirement ↔ user story
+    /// link) and only sets the requirement's coverage rule and its own «krav uten akseptansescenario» suggestion.</summary>
+    [Parameter] public bool PassesToScenarios { get; set; } = true;
+    /// <summary>Only the switch (the hint in its tooltip): for a row in a table.</summary>
+    [Parameter] public bool Compact { get; set; }
     /// <summary>Called with the saved settings; the page applies them again (its scenarios follow the new tag).</summary>
     [Parameter] public EventCallback<ScenarioClassificationSettings> Changed { get; set; }
 
     private static readonly (ScenarioTestKind? Kind, string Label)[] Options =
         [(ScenarioTestKind.Manual, "Manuell"), (ScenarioTestKind.Technical, "Teknisk"), (ScenarioTestKind.Both, "Manuell og teknisk"), (null, "Fra reglene")];
+
+    private string HintText =>
+        Settings is null ? "Klassifiseringsregler er ikke tilgjengelige her."
+        : !Settings.Enabled ? "Klassifiseringsreglene er slått av for prosjektet, så merket brukes ikke før de slås på (System Settings → Test Planning)."
+        : Current is { } c
+            ? PassesToScenarios
+                ? $"{(OpenSpec ? "Scenarioene under kravet" : "Scenarioene")} arver «{TestPlanKinds.Label(c.Kind)}», unntatt de som har sitt eget valg. Testtilfellene arver fra scenarioet."
+                : $"Kravet skal dekkes av {CoverageDemand(c.Kind)}. Scenarioene arver ikke merket: Spec Kit knytter ikke krav til brukerhistorier."
+        : PassesToScenarios ? "Ikke merket: hvert scenario følger reglene eller sitt eget valg." : "Ikke merket: ingen dekningsregel for kravet.";
+
+    private static string CoverageDemand(ScenarioTestKind kind) => kind switch
+    {
+        ScenarioTestKind.Technical => "minst ett teknisk testtilfelle",
+        ScenarioTestKind.Both => "minst ett manuelt og ett teknisk testtilfelle",
+        _ => "minst ett manuelt testtilfelle",
+    };
 
     private bool _saving;
     private string? _error;

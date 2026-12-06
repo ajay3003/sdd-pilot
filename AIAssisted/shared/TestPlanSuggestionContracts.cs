@@ -1052,6 +1052,9 @@ public sealed record PreparedCaseTrace
     [JsonIgnore] public bool Executed => LatestRun is { } r && ManualRunRules.Executed(r.State, r.Outcome);
     [JsonIgnore] public bool Passed => LatestRun is { Outcome: ManualRunOutcome.Passed } && Executed;
     public List<PreparedCaseRequirementLink> Requirements { get; init; } = [];
+    /// <summary>2026-12-06: the tag a person chose for THIS case (Manuell or Teknisk); null = none (it may inherit its scenario's — computed by the
+    /// reader, never stored here). Read by the requirement coverage rule (<see cref="RequirementTagCoverage"/>).</summary>
+    public ScenarioTestKind? TestKind { get; init; }
     /// <summary>The specification acceptance scenario the case was prepared from (the same id Test Coverage lists as a QA test), if any.</summary>
     public string? SpecificationScenarioId { get; init; }
     /// <summary>UI automation flows the case comes from or a reviewer confirmed (their runs are the flow's, never this case's).</summary>

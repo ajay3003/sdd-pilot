@@ -240,6 +240,65 @@ public static partial class ScenarioWorkspacePresentation
         }).OrderBy(r => r.Id, RequirementIdComparer.Instance)];
     }
 
+    // ── Requirement tags and the coverage rule (2026-12-06) ──────────────────────────────────────────────────────────
+
+    /// <summary>Where a requirement's tag is kept and what it does: the specification it belongs to, and whether its scenarios inherit it (OpenSpec:
+    /// the requirement is their structural parent; Spec Kit: no structural link, the tag only sets the coverage rule).</summary>
+    public sealed record RequirementTagTarget(string SpecificationPath, bool OpenSpec);
+
+    /// <summary>
+    /// The specification a requirement's tag is keyed on — the same path the classification reads for its suggestions, so a tag set here is the tag
+    /// they find: its own «krav uten akseptansescenario» suggestion, else an OpenSpec scenario written under it, else the project's requirement list,
+    /// else a scenario naming it. Null when none says (no tag control then: a tag is never keyed on a guess).
+    /// </summary>
+    public static RequirementTagTarget? TagTarget(string requirementId, IReadOnlyList<S.Item> items, IReadOnlyCollection<ProjectRequirementOption>? catalog)
+    {
+        bool Is(string id) => string.Equals(id, requirementId, StringComparison.OrdinalIgnoreCase);
+        var own = items.FirstOrDefault(i => ScenarioClassification.IsRequirementOnly(i.Candidate) && i.Candidate.RequirementIds.Count == 1 && Is(i.Candidate.RequirementIds[0]));
+        var openSpec = items.FirstOrDefault(i => !ScenarioClassification.IsRequirementOnly(i.Candidate) && ScenarioClassification.IsOpenSpec(i.Candidate)
+            && ScenarioClassification.ParentKeyOf(i.Candidate) is { } key && Is(key));
+        if (own is not null && ScenarioClassification.SpecificationPathOf(own.Candidate) is { Length: > 0 } ownPath)
+            return new(ownPath, ScenarioClassification.IsOpenSpec(own.Candidate) || openSpec is not null);
+        if (openSpec is not null && ScenarioClassification.SpecificationPathOf(openSpec.Candidate) is { Length: > 0 } osPath) return new(osPath, true);
+        if (catalog?.FirstOrDefault(r => Is(r.RequirementId))?.SpecificationPath is { Length: > 0 } listed) return new(listed, false);
+        return items.FirstOrDefault(i => i.Candidate.RequirementIds.Any(Is))?.Candidate is { } naming && ScenarioClassification.SpecificationPathOf(naming) is { Length: > 0 } p
+            ? new(p, false) : null;
+    }
+
+    /// <summary>
+    /// A saved case's tag for the coverage rule: its own, else the one it inherits from its scenario — a person's choice on the scenario, else the
+    /// rules' decision (a tag on its user story or requirement, a declaration, a rule) — Manuell or Teknisk only; null = «uten merking».
+    /// </summary>
+    public static ScenarioTestKind? CaseKind(PreparedCaseTrace k, IReadOnlyDictionary<string, S.Item> byScenarioId, ScenarioClassificationSettings? settings)
+    {
+        if (k.TestKind is { } own) return own;
+        if (k.SpecificationScenarioId is not { } sid || !byScenarioId.TryGetValue(sid, out var item)) return null;
+        var kind = item.KindDecided ? S.KindOf(item.Relevance) : ScenarioClassification.RuleDecision(item.Candidate, settings)?.Kind;
+        return kind is ScenarioTestKind.Manual or ScenarioTestKind.Technical ? kind : null;
+    }
+
+    /// <summary>The scenarios by their specification scenario id (the key saved cases carry), first one wins.</summary>
+    public static Dictionary<string, S.Item> ByScenarioId(IEnumerable<S.Item> items)
+    {
+        var map = new Dictionary<string, S.Item>(StringComparer.Ordinal);
+        foreach (var i in items) if (SpecificationScenarioId(i.Candidate) is { } id) map.TryAdd(id, i);
+        return map;
+    }
+
+    /// <summary>The coverage rule for one requirement: its tag (a person's, keyed on its specification) against the active cases linked to it by
+    /// their own evidence or a tester (the traceability's counted links).</summary>
+    public static RequirementTagCoverageResult TagCoverage(string requirementId, RequirementTagTarget? target, PreparedCaseTraceView? trace,
+        IReadOnlyDictionary<string, S.Item> byScenarioId, ScenarioClassificationSettings? settings)
+    {
+        var tag = target is null ? null : ScenarioClassification.RequirementTagFor(target.SpecificationPath, requirementId, settings)?.Kind;
+        // One requirement id can exist in two feature packs: only the rows of the tagged requirement's own specification count.
+        var keys = (trace?.Requirements ?? []).Where(r => string.Equals(r.RequirementId, requirementId, StringComparison.OrdinalIgnoreCase)
+                && (target is null || r.SpecificationPath is null || BirkNext.Specifications.SpecificationCatalogRules.SamePath(r.SpecificationPath, target.SpecificationPath)))
+            .SelectMany(r => r.CaseKeys).ToHashSet(StringComparer.Ordinal);
+        var cases = trace is null ? [] : trace.CaseList.Where(c => keys.Contains(c.CaseKey)).ToList();
+        return RequirementTagCoverage.Evaluate(tag, cases.Select(c => CaseKind(c, byScenarioId, settings)));
+    }
+
     /// <summary>"scenario 1, scenario 2, scenario 4" → "scenario 1, 2, 4".</summary>
     private static string Compact(List<string> why)
     {

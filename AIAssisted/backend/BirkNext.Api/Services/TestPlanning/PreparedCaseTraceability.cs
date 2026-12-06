@@ -162,7 +162,7 @@ public static class PreparedCaseTraceability
         {
             CaseKey = $"{plan.Id:N}/{caseId}", DraftId = plan.Id, CaseId = caseId, PlanName = plan.PlanName, PlanRevision = plan.Revision, Title = c.EffectiveTitle,
             SourceKind = c.Source.Kind, Capability = c.Source.Kind == ScenarioSourceKind.Manual ? null : capability, Stage = stage, StageLabel = StageLabel(stage),
-            Requirements = links, SpecificationScenarioId = capability == TestScenarioDiscoveryEngine.Specification ? ScenarioIdOf(c.Generated.Evidence) : null,
+            Requirements = links, TestKind = c.Edits.TestKind, SpecificationScenarioId = capability == TestScenarioDiscoveryEngine.Specification ? ScenarioIdOf(c.Generated.Evidence) : null,
             CriticalE2EFlowIds = flows,
             Href = $"test-plan-suggestions?draft={plan.Id}&area=prepare&case={Uri.EscapeDataString(caseId)}",
         };

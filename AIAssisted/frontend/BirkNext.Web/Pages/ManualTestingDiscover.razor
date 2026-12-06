@@ -503,7 +503,7 @@
                     else if (_tab == W.Tabs.Coverage)
                     {
                         <section class="mtw-panel" aria-label="Krav og dekning" data-testid="mtd-coverage">
-                            @{ var rows = W.Coverage(currentStory?.Story, scope, _ws.Requirements, _trace); }
+                            @{ var rows = W.Coverage(currentStory?.Story, scope, _ws.Requirements, _trace); var byScenario = W.ByScenarioId(_items); }
                             @if (rows.Count == 0)
                             {
                                 <p class="msb-empty" data-testid="mtd-coverage-none">Ingen krav er nevnt av @(currentStory?.Story is null ? "disse scenarioene" : "brukerhistorien, oppgavene eller scenarioene") — det finnes ingen kravdekning å vise. Foreslåtte koblinger ser du per scenario.</p>
@@ -511,7 +511,7 @@
                             else
                             {
                                 <table class="mtw-coverage">
-                                    <thead><tr><th scope="col">Krav</th><th scope="col">Koblet via</th><th scope="col">Scenarioer</th><th scope="col">Testtilfeller</th><th scope="col">Kjøring</th></tr></thead>
+                                    <thead><tr><th scope="col">Krav</th><th scope="col">Koblet via</th><th scope="col">Scenarioer</th><th scope="col">Testtilfeller</th><th scope="col">Kjøring</th><th scope="col">Merking og dekning</th></tr></thead>
                                     <tbody>
                                         @foreach (var row in rows)
                                         {
@@ -522,11 +522,29 @@
                                                 <td>@row.Scenarios</td>
                                                 <td>@(row.Known ? row.PreparedCases == 0 ? "ingen" : $"{row.PreparedCases} ({row.ApprovedCases} godkjent)" : "ukjent")</td>
                                                 <td class="mt-muted msb-small">@W.ExecutionText(row.Execution)</td>
+                                                @* 2026-12-06: a person's tag on the requirement and the coverage rule it sets (only links that really exist count). *@
+                                                @{ var target = W.TagTarget(row.Id, _items, _ws.Requirements); var cov = W.TagCoverage(row.Id, target, _trace, byScenario, _classification); }
+                                                <td data-testid="mtd-tagcov" data-state="@cov.State" data-manual="@cov.Manual" data-technical="@cov.Technical">
+                                                    <div class="mtw-tagcov">
+                                                        @if (target is not null && _ws.ProjectKey is { } reqProject)
+                                                        {
+                                                            <BirkNext.Web.Components.ParentTagControl ProjectKey="@reqProject" SpecificationPath="@target.SpecificationPath" ParentKey="@row.Id"
+                                                                OpenSpec="true" PassesToScenarios="@target.OpenSpec" Compact="true" Settings="_classification"
+                                                                CanEdit="@(_ws.Plans?.CanWrite == true)" Changed="OnParentTagChangedAsync" />
+                                                        }
+                                                        @if (_trace is not null)
+                                                        {
+                                                            <span class="msb-status msb-tone-@BirkNext.TestPlanning.RequirementTagCoverage.Tone(cov)" data-testid="mtd-tagcov-state">@BirkNext.TestPlanning.RequirementTagCoverage.Text(cov)</span>
+                                                            <span class="mtw-tagcov-counts" data-testid="mtd-tagcov-counts">@BirkNext.TestPlanning.RequirementTagCoverage.Counts(cov)</span>
+                                                        }
+                                                    </div>
+                                                </td>
                                             </tr>
                                         }
                                     </tbody>
                                 </table>
-                                <p class="mt-muted msb-small">Dekning teller bare koblinger som står i kilden eller er bekreftet av en tester. Et testtilfelle er ikke kjørt eller bestått før kjøringen sier det.</p>
+                                <p class="mt-muted msb-small">Dekning teller bare koblinger som står i kilden eller er bekreftet av en tester. Et testtilfelle er ikke kjørt eller bestått før kjøringen sier det.
+                                    Et krav merket «Manuell og teknisk» trenger minst ett manuelt og ett teknisk testtilfelle; et testtilfelle teller med sin egen merking eller den det arver fra scenarioet.</p>
                             }
                             @if (currentStory?.Story is not null)
                             {
@@ -928,6 +946,16 @@
                             }
                             @if (_kindError is not null) { <span class="msb-small msb-tone-warn" role="alert" data-testid="mtd-kind-error">@_kindError</span> }
                         </div>
+                        @* 2026-12-06: the requirement above the scenario — OpenSpec: its structural parent (every scenario under it inherits the tag);
+                           a requirement without a scenario (both formats): the requirement itself (its tag replaces the fixed Manuell default). *@
+                        @if (_ws?.ProjectKey is { } reqTagProject && RequirementParentOf(active.Candidate) is { } reqParent && ScenarioClassification.SpecificationPathOf(active.Candidate) is { Length: > 0 } reqTagSpec)
+                        {
+                            <div data-testid="mtd-requirement-tag" data-requirement="@reqParent">
+                                <BirkNext.Web.Components.ParentTagControl ProjectKey="@reqTagProject" SpecificationPath="@reqTagSpec" ParentKey="@reqParent" OpenSpec="true"
+                                    PassesToScenarios="@ScenarioClassification.IsOpenSpec(active.Candidate)" Settings="_classification"
+                                    CanEdit="@(_ws?.Plans?.CanWrite == true)" Changed="OnParentTagChangedAsync" />
+                            </div>
+                        }
                         @{ var tech = TC.Of(c, TechDecisions, _ws?.Discovery?.TestsReadForScenarios ?? false); }
                         <section class="mtw-tech" aria-label="Hva er allerede kontrollert?" data-testid="mtd-tech" data-state="@tech.State">
                             <div class="mtw-tech-head">
@@ -1268,7 +1296,7 @@
                         <li data-testid="mtd-requirement" data-requirement="@r.RequirementId">
                             <button type="button" class="msb-req" @onclick="() => Set(new S.Filter(Requirement: r.RequirementId, All: true))" title="Vis scenarioer for kravet">@BirkNext.Specifications.SpecificationFormatMarker.DisplayRequirementId(r.RequirementId)</button>
                             <span class="msb-req-text">@r.Title</span>
-                            @if (BirkNext.TestPlanning.ScenarioClassification.RequirementReason(r.Title, r.SpecificationPath, _classification) is { } why) { <span class="msb-tag" title="@why" data-testid="mtd-req-technical">teknisk</span> }
+                            @if (BirkNext.TestPlanning.ScenarioClassification.RequirementReason(r.Title, r.SpecificationPath, _classification, r.RequirementId) is { } why) { <span class="msb-tag" title="@why" data-testid="mtd-req-technical">teknisk</span> }
                             <span class="mt-muted msb-small">@linked scenario@(linked == 1 ? "" : "er") · @(row is null ? "ingen testdesign" : row.ApprovedCases > 0 ? "godkjent testtilfelle" : "forberedt")</span>
                         </li>
                     }
@@ -1622,7 +1650,7 @@
 
     /// <summary>A requirement linked to a scenario stays visible as context; it is only marked when its wording is technical.</summary>
     private bool IsTechnicalRequirement(string id) => _ws?.Requirements?.FirstOrDefault(x => string.Equals(x.RequirementId, id, StringComparison.OrdinalIgnoreCase)) is { } r
-        && BirkNext.TestPlanning.ScenarioClassification.RequirementReason(r.Title, r.SpecificationPath, _classification) is not null;
+        && BirkNext.TestPlanning.ScenarioClassification.RequirementReason(r.Title, r.SpecificationPath, _classification, r.RequirementId) is not null;
 
     private static string? Opt(ChangeEventArgs e) => e.Value?.ToString() is { Length: > 0 } v ? v : null;
 
@@ -1648,6 +1676,11 @@
     /// <summary>2026-12-04: the project's classification settings (null = a host without them).</summary>
     private BirkNext.TestPlanning.ScenarioClassificationSettings? _classification;
     /// <summary>2026-12-06: a parent tag was saved — the scenarios are classified again with the saved settings (a full read, so every figure follows).</summary>
+    /// <summary>The requirement a scenario's tag can be set on here: an OpenSpec scenario's requirement, or a requirement without a scenario itself
+    /// (a Spec Kit scenario's parent is its user story, tagged on the story card).</summary>
+    private static string? RequirementParentOf(DiscoveredScenario c) =>
+        c.Story is null && (ScenarioClassification.IsOpenSpec(c) || ScenarioClassification.IsRequirementOnly(c)) ? ScenarioClassification.ParentKeyOf(c) : null;
+
     private async Task OnParentTagChangedAsync(BirkNext.TestPlanning.ScenarioClassificationSettings saved) { _classification = saved; await LoadAsync(); }
     private bool ShowReasons => _classification?.ShowReasons != false;
 

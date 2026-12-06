@@ -917,7 +917,8 @@
                                 @{ var caseSuggestion = P.SuggestKind(ScenarioCaseOf(current), ScenarioDecision(ScenarioCaseOf(current)));
                                    var classSuggestion = P.SuggestClassification(ScenarioCandidateOf(current), current, ScenarioDecision(ScenarioCaseOf(current)));
                                    var openSuggestions = (_form.TestKind is null && classSuggestion.Kind is not null) || (_form.TestLevel is null && classSuggestion.Level is not null)
-                                       || (_form.ScenarioType is null && classSuggestion.Type is not null); }
+                                       || (_form.ScenarioType is null && classSuggestion.Type is not null);
+                                   var inheritedTag = InheritedTag(current, caseSuggestion?.Reviewed); }
                                 <div class="mtw-kind mtp-case-kind" data-testid="mtp-kind" data-kind="@(_form.TestKind?.ToString() ?? "")">
                                     <span class="mtp-ctx-label">Testtype</span>
                                     <div class="mtw-seg" role="radiogroup" aria-label="Testtype for testtilfellet">
@@ -928,17 +929,18 @@
                                                     @onclick="() => _form.TestKind = kind" data-testid="mtp-kind-option" data-kind="@kind">@label</button>
                                         }
                                     </div>
-                                    @if (_form.TestKind is null && caseSuggestion?.Reviewed is { } inherited and (ScenarioTestKind.Manual or ScenarioTestKind.Technical))
+                                    @if (_form.TestKind is null && inheritedTag is { } inherited)
                                     {
-                                        @* 2026-12-06: no own choice — the case inherits its scenario's decision (shown, not stored; choosing above overrides it). *@
-                                        <span class="msb-status msb-tone-info" data-testid="mtp-kind-inherited" data-kind="@inherited">Arvet fra scenarioet: @P.CaseKindLabel(inherited)</span>
+                                        @* 2026-12-06: no own choice — the case inherits its scenario's decision: a person's choice on the scenario, else a tag on its
+                                           user story or requirement, a declaration or a rule (the same decision the figures count). Shown, not stored. *@
+                                        <span class="msb-status msb-tone-info" title="@inherited.Reason" data-testid="mtp-kind-inherited" data-kind="@inherited.Kind" data-source="@inherited.Source">@inherited.Label: @P.CaseKindLabel(inherited.Kind)</span>
                                     }
                                     else if (_form.TestKind is null && classSuggestion.Kind is { } sk)
                                     {
                                         <span class="msb-status msb-tone-info" title="@classSuggestion.KindBasis" data-testid="mtp-kind-suggested" data-kind="@sk">Forslag: @P.CaseKindLabel(sk)</span>
                                     }
                                     else if (_form.TestKind is null) { <span class="msb-status msb-tone-warn" data-testid="mtp-kind-unset">Ikke angitt</span> }
-                                    <span class="mt-muted msb-small" data-testid="mtp-kind-hint">@(_form.TestKind is null && classSuggestion.Kind is not null ? $"Forslag fordi {classSuggestion.KindBasis}." : _form.TestKind is null && caseSuggestion?.Reviewed is null ? $"{P.SuggestionText(caseSuggestion)} ({classSuggestion.KindBasis})" : P.SuggestionText(caseSuggestion))</span>
+                                    <span class="mt-muted msb-small" data-testid="mtp-kind-hint">@(_form.TestKind is null && inheritedTag is { Source: not "scenario" } fromParent ? $"{fromParent.Reason} Velg over for å overstyre det for dette testtilfellet." : _form.TestKind is null && classSuggestion.Kind is not null ? $"Forslag fordi {classSuggestion.KindBasis}." : _form.TestKind is null && caseSuggestion?.Reviewed is null ? $"{P.SuggestionText(caseSuggestion)} ({classSuggestion.KindBasis})" : P.SuggestionText(caseSuggestion))</span>
                                 </div>
                                 <div class="mtp-case-classes" data-testid="mtp-case-classes">
                                     @* 2026-12-03: the case's priority (its own, else its user story's), editable for every case. *@
@@ -2872,6 +2874,29 @@
 
     /// <summary>V4 round 5: the scenario's decision by its stable source identity first (the case's candidate id is the one of the discovery it was
     /// prepared from, which differs from a discovery of another selection), then by the candidate id.</summary>
+    /// <summary>What a case without its own tag inherits, and from where (2026-12-06).</summary>
+    private sealed record InheritedCaseTag(ScenarioTestKind Kind, string Source, string Label, string Reason);
+
+    /// <summary>
+    /// A person's choice on the scenario first («Arvet fra scenarioet»); otherwise the rules' decision for the scenario
+    /// (<see cref="BirkNext.TestPlanning.ScenarioClassification.RuleDecision"/> — the one the figures count): a tag on its user story or requirement,
+    /// the specification's declaration, or a rule. Manuell or Teknisk only; null = nothing to inherit (the editor shows its suggestion).
+    /// </summary>
+    private InheritedCaseTag? InheritedTag(TestCaseDraft c, ScenarioTestKind? reviewed)
+    {
+        if (reviewed is ScenarioTestKind.Manual or ScenarioTestKind.Technical)
+            return new(reviewed.Value, "scenario", "Arvet fra scenarioet", "Valgt for scenarioet i Finn og forstå.");
+        if (ScenarioCandidateOf(c) is not { } scenario || BirkNext.TestPlanning.ScenarioClassification.RuleDecision(scenario, _classification) is not { } r
+            || r.Kind is not (ScenarioTestKind.Manual or ScenarioTestKind.Technical)) return null;
+        return r.Layer switch
+        {
+            BirkNext.TestPlanning.ClassificationLayer.Parent when BirkNext.TestPlanning.ScenarioClassification.ParentKeyOf(scenario) is { } parent =>
+                new(r.Kind, "parent", scenario.Story is not null ? $"Arvet fra brukerhistorien {parent}" : $"Arvet fra kravet {parent}", r.Reason),
+            BirkNext.TestPlanning.ClassificationLayer.Declaration => new(r.Kind, "declaration", "Arvet fra spesifikasjonen", r.Reason),
+            _ => new(r.Kind, "rule", "Arvet fra klassifiseringsregelen", r.Reason),
+        };
+    }
+
     private ScenarioTestKindDecision? ScenarioDecision(TestCaseDraft? scenarioCase) =>
         scenarioCase?.Generated.Story?.SpecificationPath is { } spec && _scenarioDocs.TryGetValue(spec, out var doc)
             ? StoryGroupingEngine.TestKindDecision(doc, scenarioCase.Source.ScenarioId, scenarioCase.Generated.SourceIdentity) : null;
