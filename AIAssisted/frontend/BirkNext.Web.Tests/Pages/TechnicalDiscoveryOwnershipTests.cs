@@ -43,7 +43,7 @@ public sealed class TechnicalDiscoveryOwnershipTests : BunitContext
         var c = PageCheck("p1");
         var handoff = P.HandoffOf(c, ScenarioOwnership.Of(c));
 
-        handoff!.Href.Should().Be("technical-testing/assess?work=pages");
+        handoff!.Href.Should().Be("technical-testing/discover?work=pages");
         handoff.Label.Should().Be("Åpne i Teknisk testing");
     }
 
@@ -68,7 +68,7 @@ public sealed class TechnicalDiscoveryOwnershipTests : BunitContext
         var item = cut.Find("[data-testid=tt-found-item]");
         item.GetAttribute("data-work").Should().Be("pages");
         item.TextContent.Should().Contain("10 sidesjekker");
-        item.QuerySelector("a")!.GetAttribute("href").Should().Be("technical-testing/assess?work=pages");
+        item.QuerySelector("a")!.GetAttribute("href").Should().Be("technical-testing/discover?work=pages");
         cut.FindAll("[data-testid=tt-found-item]").Should().ContainSingle("REST operations belong to the API card");
     }
 
