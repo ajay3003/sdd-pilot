@@ -134,6 +134,8 @@ public sealed class AuthoredTestDataEditor(AuthoredTestDataStore store, Authored
     /// <summary>2026-12-06: a deleted built-in seed (Kode 6/7 children, case handlers …) is offered back by Restore built-in defaults.</summary>
     public bool BuiltInDefaultsRemoved => seeds?.Missing().Count > 0;
     public IReadOnlyList<string> RestoreBuiltInDefaults() => seeds?.Restore() ?? [];
+    public IReadOnlyList<TestDataBuiltInSet> BuiltInSets() => seeds?.Sets() ?? [];
+    public IReadOnlyList<string> RestoreBuiltInSet(string key) => seeds?.Restore(key) ?? [];
     public string ProviderId => AuthoredTestDataProvider.ProviderId;
     public IReadOnlyList<string> RoleCapabilities => [];
     public string? Role(TestDataAsset asset) => null;

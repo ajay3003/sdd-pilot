@@ -20,6 +20,8 @@ public sealed class DataQualityEngine(Func<string, bool, CancellationToken, Task
     Func<string, CancellationToken, Task<BirkNext.Specifications.OpenSpecReconciliationReport?>>? openSpec = null)
 {
     public const int MaxRecordsPerCheck = 200;
+    /// <summary>Testoversikt's key for scenarios without a priority (a production key, kept as is; the figure's name says «not prioritized»).</summary>
+    private const string NotPrioritized = "Ikke prioritert";
 
     public DataQualityEngine(DataQualitySnapshotReader reader, Func<string, CancellationToken, Task<ManualTestingOverview>> overview,
         Func<string, CancellationToken, Task<BirkNext.Specifications.OpenSpecReconciliationReport?>>? openSpec = null)
@@ -32,11 +34,11 @@ public sealed class DataQualityEngine(Func<string, bool, CancellationToken, Task
         void Phase(string name) => progress(new DataQualityProgress { Phase = name, ChecksCompleted = checks.Count, ChecksFailed = checks.Count(c => c.Status == DataQualityStatus.Fail), PhasesDone = [.. phases] });
         void Done(string name) { phases.Add(name); Phase(name); }
 
-        Phase("Leser et konsistent øyeblikksbilde (skrivebeskyttet)");
+        Phase("Reading a consistent snapshot (read-only)");
         var snapshot = await read(projectKey, categories.Contains(DataQualityCategory.SourceImport), ct);
         var expected = R.Calculate(snapshot);
         var baseline = Baseline(snapshot, expected);
-        Done("Øyeblikksbilde lest");
+        Done("Snapshot read");
         checks.Add(BaselineCheck(snapshot, expected, baseline));
 
         // OpenSpec (2026-11-27): the reference rules below are Spec Kit's (stories + numbers, FR ids, <module>/specs). For a catalog the OpenSpec route
@@ -48,55 +50,55 @@ public sealed class DataQualityEngine(Func<string, bool, CancellationToken, Task
             try { os = await openSpec(projectKey, ct); }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                checks.Add(Check("openspec.format", DataQualityCategory.SourceImport, DataQualityStage.SourceToStored, "Spesifikasjonsformat", projectKey, "", null, null,
-                    DataQualityStatus.NotVerified, DataQualityCause.SourceUnavailable, $"Spesifikasjonsformatet kunne ikke leses ({ex.GetType().Name}); kontrollene under bruker Spec Kit-reglene."));
+                checks.Add(Check("openspec.format", DataQualityCategory.SourceImport, DataQualityStage.SourceToStored, "Specification format", projectKey, "", null, null,
+                    DataQualityStatus.NotVerified, DataQualityCause.SourceUnavailable, $"The specification format could not be read ({ex.GetType().Name}); the checks below use the Spec Kit rules."));
             }
         }
         var openSpecCatalog = os is { CatalogFormat: BirkNext.Specifications.SpecificationFormat.OpenSpec or BirkNext.Specifications.SpecificationFormat.Mixed };
         if (openSpecCatalog)
         {
-            Phase("OpenSpec-avstemming");
+            Phase("OpenSpec reconciliation");
             checks.AddRange(OpenSpecChecks(os!, projectKey));
-            skipped.Add("Spec Kit-referansekontrollene (kilde og import, kravidentiteter, dashbordtall) gjelder ikke en OpenSpec-katalog og er erstattet av OpenSpec-avstemmingen.");
-            Done("OpenSpec-avstemming");
+            skipped.Add("The Spec Kit reference checks (source and import, requirement identities, dashboard figures) do not apply to an OpenSpec catalog; the OpenSpec reconciliation replaces them.");
+            Done("OpenSpec reconciliation");
         }
 
         List<IdentityDryRunRow> identities = [];
         if (!openSpecCatalog && categories.Contains(DataQualityCategory.SourceImport))
         {
             ct.ThrowIfCancellationRequested();
-            Phase("Kilde og import");
+            Phase("Source and import");
             checks.AddRange(SourceChecks(snapshot, expected));
-            Done("Kilde og import");
+            Done("Source and import");
         }
         if (!openSpecCatalog && categories.Contains(DataQualityCategory.RequirementIdentity))
         {
             ct.ThrowIfCancellationRequested();
-            Phase("Kravidentiteter (tørrkjøring, skriver ingenting)");
+            Phase("Requirement identities (dry run, writes nothing)");
             var dry = IdentityDryRun.Run(snapshot, expected);
             identities = dry.Rows;
             checks.AddRange(IdentityChecks(dry, expected));
-            Done("Kravidentiteter");
+            Done("Requirement identities");
         }
         List<DataQualityKpiExpectation> kpis = [];
         if (!openSpecCatalog && categories.Contains(DataQualityCategory.Dashboard))
         {
             ct.ThrowIfCancellationRequested();
-            Phase("Dashbord: lagrede data → API");
+            Phase("Dashboard: stored data → API");
             ManualTestingOverview? api = null;
             try { api = await overview(projectKey, ct); }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                checks.Add(Check("dashboard.api", DataQualityCategory.Dashboard, DataQualityStage.StoredToApi, "Oversikts-API", "Prosjekt", "", null, null, DataQualityStatus.NotVerified,
-                    DataQualityCause.None, $"Oversikts-API-et kunne ikke leses ({ex.GetType().Name}); dashbordtallene er ikke kontrollert."));
+                checks.Add(Check("dashboard.api", DataQualityCategory.Dashboard, DataQualityStage.StoredToApi, "Overview API", "Project", "", null, null, DataQualityStatus.NotVerified,
+                    DataQualityCause.None, $"The overview API could not be read ({ex.GetType().Name}); the dashboard figures were not checked."));
             }
             if (api is not null)
             {
                 checks.AddRange(DashboardChecks(expected, api));
                 kpis = Kpis(expected, api);
             }
-            else skipped.Add("Dashbord: API → UI ble ikke kontrollert fordi oversikts-API-et ikke svarte.");
-            Done("Dashbord");
+            else skipped.Add("Dashboard: API → display was not checked because the overview API did not respond.");
+            Done("Dashboard");
         }
 
         var after = await marker(projectKey, ct);
@@ -104,12 +106,12 @@ public sealed class DataQualityEngine(Func<string, bool, CancellationToken, Task
         if (!consistent)
         {
             checks = [.. checks.Select(c => c.Status == DataQualityStatus.Pass ? c with { Status = DataQualityStatus.Inconclusive, Cause = DataQualityCause.ConcurrentChange,
-                Explanation = c.Explanation + " Dataene ble endret mens kontrollen kjørte; resultatet kan ikke regnes som bestått." } : c)];
-            followUps.Add("Kjør kontrollen på nytt når ingen endrer prosjektet.");
+                Explanation = c.Explanation + " The data changed while the check was running; the result cannot count as passed." } : c)];
+            followUps.Add("Run the check again when nobody is changing the project.");
         }
-        if (!categories.Contains(DataQualityCategory.RequirementIdentity)) skipped.Add("Kravidentiteter ble ikke valgt.");
-        if (!categories.Contains(DataQualityCategory.SourceImport)) skipped.Add("Kilde og import ble ikke valgt.");
-        if (!categories.Contains(DataQualityCategory.Dashboard)) skipped.Add("Dashbord-tall ble ikke valgt.");
+        if (!categories.Contains(DataQualityCategory.RequirementIdentity)) skipped.Add("Requirement identities were not selected.");
+        if (!categories.Contains(DataQualityCategory.SourceImport)) skipped.Add("Source and import was not selected.");
+        if (!categories.Contains(DataQualityCategory.Dashboard)) skipped.Add("Dashboard figures were not selected.");
         followUps.AddRange(FollowUps(checks));
         return new DataQualityReport
         {
@@ -123,9 +125,9 @@ public sealed class DataQualityEngine(Func<string, bool, CancellationToken, Task
     /// <summary>The OpenSpec reconciliation's checks as Data Quality checks (status mapped one to one; NOT VERIFIED stays NOT VERIFIED).</summary>
     internal static IEnumerable<DataQualityCheck> OpenSpecChecks(BirkNext.Specifications.OpenSpecReconciliationReport report, string projectKey)
     {
-        yield return Check("openspec.format", DataQualityCategory.SourceImport, DataQualityStage.SourceToStored, "Spesifikasjonsformat", projectKey,
-            "Katalogen er produsert av OpenSpec-ruten (fingeravtrykk «os1-…»); gjeldende grunnlag = openspec/specs.", "OpenSpec", "OpenSpec",
-            DataQualityStatus.Pass, DataQualityCause.None, $"OpenSpec-katalog, revisjon {report.CatalogRevision?.ToString() ?? "–"}. Forslag og arkiv er telt separat.");
+        yield return Check("openspec.format", DataQualityCategory.SourceImport, DataQualityStage.SourceToStored, "Specification format", projectKey,
+            "The catalog was produced by the OpenSpec route (fingerprint «os1-…»); current baseline = openspec/specs.", "OpenSpec", "OpenSpec",
+            DataQualityStatus.Pass, DataQualityCause.None, $"OpenSpec catalog, revision {report.CatalogRevision?.ToString() ?? "–"}. Proposals and archive are counted separately.");
         foreach (var c in report.Checks)
         {
             var (category, stage) = c.Id switch
@@ -158,23 +160,23 @@ public sealed class DataQualityEngine(Func<string, bool, CancellationToken, Task
         {
             CatalogId = b.Id, CatalogProjectKey = b.ProjectKey, Revision = b.Revision, ArchiveSha256 = b.ArchiveSha256, CapturedAt = b.CapturedAt,
             Documents = DataQualitySnapshotReader.Documents(b.DocumentsJson).Count, Application = s.Application,
-            Label = $"{b.ProjectKey} · revisjon {b.Revision} · {b.CapturedAt:yyyy-MM-dd HH:mm}{(b.ArchiveSha256 is { Length: >= 12 } sha ? $" · arkiv {sha[..12]}" : "")}",
+            Label = $"{b.ProjectKey} · revision {b.Revision} · {b.CapturedAt:yyyy-MM-dd HH:mm}{(b.ArchiveSha256 is { Length: >= 12 } sha ? $" · archive {sha[..12]}" : "")}",
         }
-        : new DataQualityBaseline { Application = s.Application, Label = "Ingen spesifikasjonskatalog" };
+        : new DataQualityBaseline { Application = s.Application, Label = "No specification catalog" };
 
     private static DataQualityCheck BaselineCheck(DataQualitySnapshot s, R.Expected e, DataQualityBaseline b)
     {
         if (e.Baseline is null)
-            return Check("baseline", DataQualityCategory.Dashboard, DataQualityStage.SourceToStored, "Kildegrunnlag", s.ProjectKey, R.Contracts["baseline"], null, null,
-                DataQualityStatus.NotVerified, DataQualityCause.SourceUnavailable, "Prosjektet har ingen spesifikasjonskatalog med lagret parse. Scenarioer kan ikke kontrolleres.");
+            return Check("baseline", DataQualityCategory.Dashboard, DataQualityStage.SourceToStored, "Source baseline", s.ProjectKey, R.Contracts["baseline"], null, null,
+                DataQualityStatus.NotVerified, DataQualityCause.SourceUnavailable, "The project has no specification catalog with a stored parse. Scenarios cannot be checked.");
         var newer = s.ApplicationCatalogs.Where(c => c.CapturedAt > e.Baseline.CapturedAt && c.EvidenceJson is not null).OrderByDescending(c => c.CapturedAt).ToList();
         return newer.Count == 0
-            ? Check("baseline", DataQualityCategory.Dashboard, DataQualityStage.SourceToStored, "Kildegrunnlag", s.ProjectKey, R.Contracts["baseline"], b.Label, b.Label,
-                DataQualityStatus.Pass, DataQualityCause.None, s.Application is null ? "Ingen applikasjon er registrert; nyere importer kan ikke sammenlignes." : "Ingen nyere import av samme applikasjon.")
-            : Check("baseline", DataQualityCategory.Dashboard, DataQualityStage.SourceToStored, "Kildegrunnlag", s.ProjectKey, R.Contracts["baseline"], newer[0].ProjectKey, b.Label,
+            ? Check("baseline", DataQualityCategory.Dashboard, DataQualityStage.SourceToStored, "Source baseline", s.ProjectKey, R.Contracts["baseline"], b.Label, b.Label,
+                DataQualityStatus.Pass, DataQualityCause.None, s.Application is null ? "No application is registered; newer imports cannot be compared." : "No newer import of the same application.")
+            : Check("baseline", DataQualityCategory.Dashboard, DataQualityStage.SourceToStored, "Source baseline", s.ProjectKey, R.Contracts["baseline"], newer[0].ProjectKey, b.Label,
                 DataQualityStatus.Warning, DataQualityCause.StaleData,
-                $"Dashbordet for dette prosjektet bygger på katalogen fra {e.Baseline.CapturedAt:yyyy-MM-dd HH:mm}, men {newer.Count} nyere import(er) av samme applikasjon finnes. Velg den nyeste importen som prosjekt for å se gjeldende kilde.",
-                [.. newer.Select(n => new DataQualityRecord("Nyere grunnlag", n.ProjectKey, null, $"revisjon {n.Revision} · {n.CapturedAt:yyyy-MM-dd HH:mm}"))]);
+                $"This project's dashboard is built on the catalog from {e.Baseline.CapturedAt:yyyy-MM-dd HH:mm}, but {newer.Count} newer import(s) of the same application exist. Choose the newest import as the project to see the current source.",
+                [.. newer.Select(n => new DataQualityRecord("Newer baseline", n.ProjectKey, null, $"revision {n.Revision} · {n.CapturedAt:yyyy-MM-dd HH:mm}"))]);
     }
 
     // ---- source → stored ----
@@ -182,8 +184,8 @@ public sealed class DataQualityEngine(Func<string, bool, CancellationToken, Task
     private static IEnumerable<DataQualityCheck> SourceChecks(DataQualitySnapshot s, R.Expected e)
     {
         const DataQualityCategory C = DataQualityCategory.SourceImport; const DataQualityStage St = DataQualityStage.SourceToStored;
-        yield return Check("source.archive", C, St, "Opprinnelig arkiv", s.ProjectKey, "Arkivets bytes sammenlignet med importen.", null, null, DataQualityStatus.NotVerified,
-            DataQualityCause.SourceUnavailable, "SOURCE UNAVAILABLE: BirkNext beholder ikke det opplastede arkivet etter importen (bare dokumentteksten per innholdshash). Arkivnivået er ikke kontrollert.");
+        yield return Check("source.archive", C, St, "Original archive", s.ProjectKey, "The archive's bytes compared with the import.", null, null, DataQualityStatus.NotVerified,
+            DataQualityCause.SourceUnavailable, "SOURCE UNAVAILABLE: BirkNext does not keep the uploaded archive after the import (only the document text per content hash). The archive level was not checked.");
         if (e.Baseline is null) yield break;
         var docs = DataQualitySnapshotReader.Documents(e.Baseline.DocumentsJson);
         var missing = new List<DataQualityRecord>(); var tampered = new List<DataQualityRecord>();
@@ -193,45 +195,45 @@ public sealed class DataQualityEngine(Func<string, bool, CancellationToken, Task
         {
             var spec = e.Specs.FirstOrDefault(x => x.Path == path.Replace('\\', '/'));
             if (spec is null) continue; // a supporting document without a stored parse (plan.md, research.md …)
-            if (!s.Bodies.TryGetValue(sha, out var text)) { missing.Add(new("Kildetekst mangler", path, path, $"sha256 {Short(sha)} finnes ikke i dokumentlageret")); continue; }
-            if (!string.Equals(Sha(text), sha, StringComparison.OrdinalIgnoreCase)) { tampered.Add(new("Hash avviker", path, path, $"lagret {Short(sha)}, innhold {Short(Sha(text))}")); continue; }
+            if (!s.Bodies.TryGetValue(sha, out var text)) { missing.Add(new("Source text missing", path, path, $"sha256 {Short(sha)} is not in the document store")); continue; }
+            if (!string.Equals(Sha(text), sha, StringComparison.OrdinalIgnoreCase)) { tampered.Add(new("Hash differs", path, path, $"stored {Short(sha)}, content {Short(Sha(text))}")); continue; }
             compared++;
             var reading = ReferenceSpecParser.Read(text);
             refScenarios += reading.Scenarios.Count; storedScenarios += spec.Acceptance.Count;
             if (reading.Scenarios.Count != spec.Acceptance.Count)
-                scen.Add(new("Avvik", path, path, $"referanse {reading.Scenarios.Count}, lagret {spec.Acceptance.Count}"));
+                scen.Add(new("Difference", path, path, $"reference {reading.Scenarios.Count}, stored {spec.Acceptance.Count}"));
             var storedReq = e.Specs.First(x => x.Path == spec.Path);
             var refIds = reading.Requirements.ToHashSet(StringComparer.Ordinal);
             var storedIds = StoredRequirementIds(e.Baseline.EvidenceJson!, spec.Path).Select(ReferenceSpecParser.NormalizeRequirementId).ToHashSet(StringComparer.Ordinal);
-            foreach (var id in refIds.Except(storedIds)) req.Add(new("Mangler i lagret parse", $"{path}#{id}", path, id));
-            foreach (var id in storedIds.Except(refIds)) req.Add(new("Bare i lagret parse", $"{path}#{id}", path, id));
+            foreach (var id in refIds.Except(storedIds)) req.Add(new("Missing in stored parse", $"{path}#{id}", path, id));
+            foreach (var id in storedIds.Except(refIds)) req.Add(new("Only in stored parse", $"{path}#{id}", path, id));
             var storedOnly = storedReq.RequirementOnly.Select(ReferenceSpecParser.NormalizeRequirementId).ToHashSet(StringComparer.Ordinal);
             if (!storedOnly.SetEquals(reading.RequirementsWithoutScenario))
-                reqOnly.Add(new("Avvik", path, path, $"referanse {reading.RequirementsWithoutScenario.Count}, lagret {storedOnly.Count}"));
-            if (reading.GivenOutsideAcceptance > 0) outside.Add(new("Given utenfor akseptansescenarioer", path, path, $"{reading.GivenOutsideAcceptance} linje(r) — telles ikke som scenarioer"));
-            if (reading.WithdrawnScenarios > 0) withdrawn.Add(new("Trukket tilbake", path, path, $"{reading.WithdrawnScenarios} scenario(er) under fjernet brukerhistorie"));
+                reqOnly.Add(new("Difference", path, path, $"reference {reading.RequirementsWithoutScenario.Count}, stored {storedOnly.Count}"));
+            if (reading.GivenOutsideAcceptance > 0) outside.Add(new("Given outside acceptance scenarios", path, path, $"{reading.GivenOutsideAcceptance} line(s) — not counted as scenarios"));
+            if (reading.WithdrawnScenarios > 0) withdrawn.Add(new("Withdrawn", path, path, $"{reading.WithdrawnScenarios} scenario(s) under a removed user story"));
         }
         var specDocs = docs.Count(d => e.Specs.Any(x => x.Path == d.Path.Replace('\\', '/')));
         yield return missing.Count == 0
-            ? Check("source.text", C, St, "Kildetekst tilgjengelig", s.ProjectKey, "Hver spesifikasjon i grunnlaget har lagret tekst med samme SHA-256 som katalogen oppgir.", specDocs.ToString(), compared.ToString(),
+            ? Check("source.text", C, St, "Source text available", s.ProjectKey, "Every specification in the baseline has stored text with the SHA-256 the catalog states.", specDocs.ToString(), compared.ToString(),
                 tampered.Count == 0 ? DataQualityStatus.Pass : DataQualityStatus.Fail, tampered.Count == 0 ? DataQualityCause.None : DataQualityCause.IncorrectImport,
-                tampered.Count == 0 ? "All kildetekst finnes og stemmer med katalogens hash." : "Lagret tekst stemmer ikke med katalogens hash.", tampered)
-            : Check("source.text", C, St, "Kildetekst tilgjengelig", s.ProjectKey, "Hver spesifikasjon i grunnlaget har lagret tekst med samme SHA-256 som katalogen oppgir.", specDocs.ToString(), compared.ToString(),
-                DataQualityStatus.NotVerified, DataQualityCause.SourceUnavailable, $"SOURCE UNAVAILABLE for {missing.Count} dokument(er): de er ikke kontrollert mot importen.", [.. missing, .. tampered]);
+                tampered.Count == 0 ? "All source text exists and matches the catalog's hash." : "Stored text does not match the catalog's hash.", tampered)
+            : Check("source.text", C, St, "Source text available", s.ProjectKey, "Every specification in the baseline has stored text with the SHA-256 the catalog states.", specDocs.ToString(), compared.ToString(),
+                DataQualityStatus.NotVerified, DataQualityCause.SourceUnavailable, $"SOURCE UNAVAILABLE for {missing.Count} document(s): they were not checked against the import.", [.. missing, .. tampered]);
         if (compared == 0) yield break;
-        const string ruleNote = " Referanseleseren har egne, enklere regler; et avvik vises med begge tall og er ikke i seg selv bevis på feil import.";
-        yield return Check("source.scenarios", C, St, "Akseptansescenarioer i kilden", $"{compared} dokument(er)", "Nummererte punkter med Given i en «Acceptance Scenarios»-blokk under en brukerhistorie (referanseregel).",
+        const string ruleNote = " The reference reader has its own, simpler rules; a difference is shown with both figures and is not in itself proof of an incorrect import.";
+        yield return Check("source.scenarios", C, St, "Acceptance scenarios in the source", $"{compared} document(s)", "Numbered items with Given in an «Acceptance Scenarios» block under a user story (reference rule).",
             refScenarios.ToString(), storedScenarios.ToString(), scen.Count == 0 ? DataQualityStatus.Pass : DataQualityStatus.Warning,
-            scen.Count == 0 ? DataQualityCause.None : DataQualityCause.ParserRuleDifference, (scen.Count == 0 ? "Referanseleseren finner like mange scenarioer som importen." : $"{scen.Count} dokument(er) avviker.") + ruleNote, scen);
-        yield return Check("source.requirements", C, St, "Krav-ID-er i kilden", $"{compared} dokument(er)", "Listepunkter som starter med fet krav-ID (- **FR-001**), normalisert.", null, null,
+            scen.Count == 0 ? DataQualityCause.None : DataQualityCause.ParserRuleDifference, (scen.Count == 0 ? "The reference reader finds as many scenarios as the import." : $"{scen.Count} document(s) differ.") + ruleNote, scen);
+        yield return Check("source.requirements", C, St, "Requirement IDs in the source", $"{compared} document(s)", "List items that start with a bold requirement ID (- **FR-001**), normalized.", null, null,
             req.Count == 0 ? DataQualityStatus.Pass : DataQualityStatus.Warning, req.Count == 0 ? DataQualityCause.None : DataQualityCause.ParserRuleDifference,
-            (req.Count == 0 ? "Samme krav-ID-er i kilden og i lagret parse." : $"{req.Count} krav-ID-er finnes bare i den ene lesningen.") + ruleNote, req);
-        yield return Check("source.requirementOnly", C, St, "Krav uten scenario", $"{compared} dokument(er)", R.Contracts["spec.requirementOnly"], null, null,
+            (req.Count == 0 ? "The same requirement IDs in the source and in the stored parse." : $"{req.Count} requirement IDs are in only one of the readings.") + ruleNote, req);
+        yield return Check("source.requirementOnly", C, St, "Requirements without a scenario", $"{compared} document(s)", R.Contracts["spec.requirementOnly"], null, null,
             reqOnly.Count == 0 ? DataQualityStatus.Pass : DataQualityStatus.Warning, reqOnly.Count == 0 ? DataQualityCause.None : DataQualityCause.ParserRuleDifference,
-            (reqOnly.Count == 0 ? "Samme krav uten scenario i begge lesninger." : $"{reqOnly.Count} dokument(er) avviker.") + ruleNote, reqOnly);
-        yield return Check("source.givenOutside", C, St, "Given-markører utenfor akseptansescenarioer", $"{compared} dokument(er)", "Given-linjer i Edge Cases, notater o.l. er ikke scenarioer.",
+            (reqOnly.Count == 0 ? "The same requirements without a scenario in both readings." : $"{reqOnly.Count} document(s) differ.") + ruleNote, reqOnly);
+        yield return Check("source.givenOutside", C, St, "Given markers outside acceptance scenarios", $"{compared} document(s)", "Given lines in Edge Cases, notes and similar are not scenarios.",
             outside.Count.ToString(), null, DataQualityStatus.Pass, DataQualityCause.None,
-            outside.Count == 0 ? "Ingen Given-markører utenfor akseptanseblokker." : "Disse linjene telles ikke som scenarioer (informasjon, ikke avvik).", [.. outside, .. withdrawn]);
+            outside.Count == 0 ? "No Given markers outside acceptance blocks." : "These lines are not counted as scenarios (information, not a difference).", [.. outside, .. withdrawn]);
     }
 
     private static List<string> StoredRequirementIds(string evidenceJson, string path)
@@ -248,41 +250,41 @@ public sealed class DataQualityEngine(Func<string, bool, CancellationToken, Task
     private static IEnumerable<DataQualityCheck> IdentityChecks(IdentityDryRun.Result dry, R.Expected e)
     {
         const DataQualityCategory C = DataQualityCategory.RequirementIdentity; const DataQualityStage St = DataQualityStage.Identity;
-        yield return Check("identity.displayIds", C, St, "Samme visnings-ID i flere spesifikasjoner", "Grunnlaget", "Visnings-ID (FR-001 …) er aldri identitet; kravet identifiseres med spesifikasjon + ID.",
+        yield return Check("identity.displayIds", C, St, "Same display ID in several specifications", "The baseline", "A display ID (FR-001 …) is never an identity; a requirement is identified by specification + ID.",
             dry.RepeatedDisplayIds.Count.ToString(), null, DataQualityStatus.Pass, DataQualityCause.None,
-            dry.RepeatedDisplayIds.Count == 0 ? "Ingen krav-ID gjentas." : $"{dry.RepeatedDisplayIds.Count} krav-ID-er finnes i flere spesifikasjoner (informasjon; de holdes adskilt av stien).",
-            [.. dry.RepeatedDisplayIds.Select(kv => new DataQualityRecord("Gjentatt ID", kv.Key, null, string.Join(", ", kv.Value)))]);
-        yield return Check("identity.sharedV1", C, St, "Delte v1-kildeidentiteter", "Grunnlaget", "v1 = hash(«requirement:{modul}|{id}») uten filsti: krav med samme ID i flere dokumenter av samme modul får én identitet.",
+            dry.RepeatedDisplayIds.Count == 0 ? "No requirement ID is repeated." : $"{dry.RepeatedDisplayIds.Count} requirement IDs appear in several specifications (information; the path keeps them apart).",
+            [.. dry.RepeatedDisplayIds.Select(kv => new DataQualityRecord("Repeated ID", kv.Key, null, string.Join(", ", kv.Value)))]);
+        yield return Check("identity.sharedV1", C, St, "Shared v1 source identities", "The baseline", "v1 = hash(«requirement:{module}|{id}») without a file path: requirements with the same ID in several documents of the same module get one identity.",
             dry.SharedV1.Count.ToString(), "0", dry.SharedV1.Count == 0 ? DataQualityStatus.Pass : DataQualityStatus.Warning, dry.SharedV1.Count == 0 ? DataQualityCause.None : DataQualityCause.AmbiguousIdentity,
-            dry.SharedV1.Count == 0 ? "Ingen v1-identitet deles av flere dokumenter." : $"{dry.SharedV1.Count} v1-identiteter deles av flere dokumenter (opptil {dry.SharedV1.Values.Max(v => v.Count)}). v2 ville skille dem.",
-            [.. dry.SharedV1.Select(kv => new DataQualityRecord("Delt v1", kv.Key, null, string.Join(", ", kv.Value)))]);
+            dry.SharedV1.Count == 0 ? "No v1 identity is shared by several documents." : $"{dry.SharedV1.Count} v1 identities are shared by several documents (up to {dry.SharedV1.Values.Max(v => v.Count)}). v2 would tell them apart.",
+            [.. dry.SharedV1.Select(kv => new DataQualityRecord("Shared v1", kv.Key, null, string.Join(", ", kv.Value)))]);
         var ambiguous = dry.Rows.Where(r => r.Resolution == IdentityResolution.Ambiguous).ToList();
-        yield return Check("identity.ambiguous", C, St, "Tvetydige relasjoner", "Lagrede testtilfeller, planposter, vurderinger, gjennomføringer",
-            "En relasjon til en delt v1-identitet avgjøres bare av relasjonens egen spesifikasjonssti; uten sti er den tvetydig og løses aldri automatisk.",
+        yield return Check("identity.ambiguous", C, St, "Ambiguous relations", "Stored test cases, test plan items, readiness decisions, executions",
+            "A relation to a shared v1 identity is decided only by the relation's own specification path; without a path it is ambiguous and is never resolved automatically.",
             "0", ambiguous.Count.ToString(), ambiguous.Count == 0 ? DataQualityStatus.Pass : DataQualityStatus.Warning, ambiguous.Count == 0 ? DataQualityCause.None : DataQualityCause.AmbiguousIdentity,
-            ambiguous.Count == 0 ? "Ingen lagret relasjon er tvetydig." : $"{ambiguous.Count} krav har relasjoner som ikke kan avgjøres uten en person. De vises ikke som verifisert dekning.",
-            [.. ambiguous.Select(r => new DataQualityRecord("Må vurderes", r.V1, r.SpecificationPath, $"{r.RequirementId}: {r.TestCases.Count} testtilfelle(r), {r.PlanItems.Count} planpost(er), {r.Executions.Count} gjennomføring(er)"))]);
+            ambiguous.Count == 0 ? "No stored relation is ambiguous." : $"{ambiguous.Count} requirement(s) have relations that cannot be decided without a person. They are not shown as verified coverage.",
+            [.. ambiguous.Select(r => new DataQualityRecord("Needs review", r.V1, r.SpecificationPath, $"{r.RequirementId}: {r.TestCases.Count} test case(s), {r.PlanItems.Count} test plan item(s), {r.Executions.Count} execution(s)"))]);
         var unresolved = dry.Rows.Where(r => r.Resolution == IdentityResolution.Unresolved).ToList();
-        yield return Check("identity.unresolved", C, St, "Relasjoner uten krav i grunnlaget", "Lagrede relasjoner", "En lagret relasjon til en kravidentitet som ingen spesifikasjon i grunnlaget har.",
+        yield return Check("identity.unresolved", C, St, "Relations without a requirement in the baseline", "Stored relations", "A stored relation to a requirement identity that no specification in the baseline has.",
             "0", unresolved.Count.ToString(), unresolved.Count == 0 ? DataQualityStatus.Pass : DataQualityStatus.Warning, unresolved.Count == 0 ? DataQualityCause.None : DataQualityCause.AmbiguousIdentity,
-            unresolved.Count == 0 ? "Alle lagrede kravrelasjoner finner kravet i grunnlaget." : $"{unresolved.Count} v1-identitet(er) er ikke i grunnlaget.",
-            [.. unresolved.Select(r => new DataQualityRecord("Uløst", r.V1, r.SpecificationPath, string.Join("; ", r.TestCases.Concat(r.PlanItems).Take(5))))]);
-        yield return Check("identity.v1Variants", C, St, "Samme krav med flere v1-identiteter", "Grunnlaget og lagrede oppdagelser",
-            "v1 inneholder modulvalget da kravet ble lest: samme krav kan få ulik identitet i import og i nettleseren.", null, dry.V1Variants.Count.ToString(),
+            unresolved.Count == 0 ? "Every stored requirement relation finds its requirement in the baseline." : $"{unresolved.Count} v1 identity(ies) are not in the baseline.",
+            [.. unresolved.Select(r => new DataQualityRecord("Unresolved", r.V1, r.SpecificationPath, string.Join("; ", r.TestCases.Concat(r.PlanItems).Take(5))))]);
+        yield return Check("identity.v1Variants", C, St, "Same requirement with several v1 identities", "The baseline and stored discoveries",
+            "v1 contains the module selection at the time the requirement was read: the same requirement can get a different identity in the import and in the browser.", null, dry.V1Variants.Count.ToString(),
             dry.V1Variants.Count == 0 ? DataQualityStatus.Pass : DataQualityStatus.Warning, dry.V1Variants.Count == 0 ? DataQualityCause.None : DataQualityCause.AmbiguousIdentity,
-            dry.V1Variants.Count == 0 ? "Ingen krav er sett under mer enn én v1-identitet." : $"{dry.V1Variants.Count} krav er sett under flere v1-identiteter.",
-            [.. dry.V1Variants.Select(v => new DataQualityRecord("v1-variant", v))]);
-        yield return Check("identity.relocations", C, St, "Mulig flyttede krav", "Forrige og gjeldende katalogrevisjon", "Samme ID og samme kravtekst under en annen sti. Kobles aldri automatisk.",
+            dry.V1Variants.Count == 0 ? "No requirement has been seen under more than one v1 identity." : $"{dry.V1Variants.Count} requirement(s) have been seen under several v1 identities.",
+            [.. dry.V1Variants.Select(v => new DataQualityRecord("v1 variant", v))]);
+        yield return Check("identity.relocations", C, St, "Possibly moved requirements", "Previous and current catalog revision", "Same ID and same requirement text under another path. Never relinked automatically.",
             null, dry.Relocations.Count.ToString(), dry.Relocations.Count == 0 ? DataQualityStatus.Pass : DataQualityStatus.Warning, dry.Relocations.Count == 0 ? DataQualityCause.None : DataQualityCause.AmbiguousIdentity,
-            dry.Relocations.Count == 0 ? "Ingen krav ser ut til å være flyttet mellom revisjonene." : "Disse kravene ser ut til å være flyttet; v2 ville gi dem ny identitet, så de må bekreftes av en person.",
-            [.. dry.Relocations.Select(v => new DataQualityRecord("Flyttet?", v))]);
+            dry.Relocations.Count == 0 ? "No requirement appears to have moved between the revisions." : "These requirements appear to have moved; v2 would give them a new identity, so a person must confirm them.",
+            [.. dry.Relocations.Select(v => new DataQualityRecord("Moved?", v))]);
         var pathless = e.Cases.Where(c => c.Identity is not null && string.IsNullOrWhiteSpace(c.SpecificationPath)).ToList();
-        yield return Check("identity.coveredKeys", C, St, "Dekningsnøkler uten spesifikasjon", "Aktive testtilfeller", R.Contracts["metric.covered"], "0", pathless.Count.ToString(),
+        yield return Check("identity.coveredKeys", C, St, "Coverage keys without a specification", "Active test cases", R.Contracts["metric.covered"], "0", pathless.Count.ToString(),
             pathless.Count == 0 ? DataQualityStatus.Pass : DataQualityStatus.Warning, pathless.Count == 0 ? DataQualityCause.None : DataQualityCause.AmbiguousIdentity,
-            pathless.Count == 0 ? "Alle testtilfeller med kildeidentitet har en spesifikasjonssti." : $"{pathless.Count} testtilfelle(r) har ingen spesifikasjonssti: de dekker ingen rad (underteller, overteller aldri).",
-            [.. pathless.Select(c => new DataQualityRecord("Uten sti", c.CaseId, null, $"{c.PlanName} · {c.Identity}"))]);
-        yield return Check("identity.identity1", C, St, "identity/1-bekreftelser (kanonisk tolkning)", "Prosjektet", "En bekreftet identity/1 gjelder én prosjektbred krav-ID og dermed alle dokumenter med den ID-en.",
-            null, null, DataQualityStatus.NotVerified, DataQualityCause.None, "Ikke kontrollert i denne versjonen: identity/1-beslutninger ligger i den kanoniske tolkningens lager og leses ikke her.");
+            pathless.Count == 0 ? "Every test case with a source identity has a specification path." : $"{pathless.Count} test case(s) have no specification path: they cover no row (undercounts, never overcounts).",
+            [.. pathless.Select(c => new DataQualityRecord("No path", c.CaseId, null, $"{c.PlanName} · {c.Identity}"))]);
+        yield return Check("identity.identity1", C, St, "identity/1 confirmations (canonical interpretation)", "The project", "A confirmed identity/1 applies to one project-wide requirement ID and so to every document with that ID.",
+            null, null, DataQualityStatus.NotVerified, DataQualityCause.None, "Not checked in this version: identity/1 decisions are kept in the canonical interpretation's store and are not read here.");
     }
 
     // ---- stored → API ----
@@ -291,18 +293,18 @@ public sealed class DataQualityEngine(Func<string, bool, CancellationToken, Task
     {
         const DataQualityCategory C = DataQualityCategory.Dashboard; const DataQualityStage St = DataQualityStage.StoredToApi;
         var apiSpecs = api.Specifications.Where(x => !x.Scenarios.All(sc => sc.Standalone) || x.Scenarios.Count == 0).ToDictionary(x => x.Path.Replace('\\', '/'), x => x, StringComparer.Ordinal);
-        var missingSpecs = e.Specs.Where(x => !apiSpecs.ContainsKey(x.Path)).Select(x => new DataQualityRecord("Mangler i API", x.Path, x.Path)).ToList();
-        var extraSpecs = apiSpecs.Keys.Where(p => e.Specs.All(x => x.Path != p)).Select(p => new DataQualityRecord("Bare i API", p, p)).ToList();
-        yield return Check("dashboard.specifications", C, St, "Spesifikasjoner", "Prosjekt", R.Contracts["baseline"], e.Specs.Count.ToString(), apiSpecs.Count.ToString(),
+        var missingSpecs = e.Specs.Where(x => !apiSpecs.ContainsKey(x.Path)).Select(x => new DataQualityRecord("Missing in API", x.Path, x.Path)).ToList();
+        var extraSpecs = apiSpecs.Keys.Where(p => e.Specs.All(x => x.Path != p)).Select(p => new DataQualityRecord("Only in API", p, p)).ToList();
+        yield return Check("dashboard.specifications", C, St, "Specifications", "Project", R.Contracts["baseline"], e.Specs.Count.ToString(), apiSpecs.Count.ToString(),
             missingSpecs.Count + extraSpecs.Count == 0 ? DataQualityStatus.Pass : DataQualityStatus.Fail, missingSpecs.Count + extraSpecs.Count == 0 ? DataQualityCause.None : DataQualityCause.IncorrectAggregation,
-            missingSpecs.Count + extraSpecs.Count == 0 ? "Samme spesifikasjoner i referansen og API-et." : "Spesifikasjonene i API-et avviker fra katalogen.", [.. missingSpecs, .. extraSpecs]);
+            missingSpecs.Count + extraSpecs.Count == 0 ? "The same specifications in the reference and the API." : "The specifications in the API differ from the catalog.", [.. missingSpecs, .. extraSpecs]);
 
         var acc = new List<DataQualityRecord>(); var reqs = new List<DataQualityRecord>(); var dup = new List<DataQualityRecord>(); var modules = new List<DataQualityRecord>();
         int refAcc = 0, apiAcc = 0, refReq = 0, apiReq = 0;
         foreach (var spec in e.Specs)
         {
             refAcc += spec.Acceptance.Count; refReq += spec.RequirementOnly.Count;
-            foreach (var d in spec.DuplicateKeys) dup.Add(new("Duplikat-identitet", $"{spec.Path}#{d}", spec.Path, "to lagrede scenarioer har samme historie og nummer"));
+            foreach (var d in spec.DuplicateKeys) dup.Add(new("Duplicate identity", $"{spec.Path}#{d}", spec.Path, "two stored scenarios have the same story and number"));
             if (!apiSpecs.TryGetValue(spec.Path, out var a)) continue;
             // Scenarios under a user story are compared by story + number; scenarios without one (e.g. «Scenario N:» headings) have no shared key
             // between the stored parse and the API, so they are compared by count only.
@@ -311,70 +313,70 @@ public sealed class DataQualityEngine(Func<string, bool, CancellationToken, Task
             var apiAccKeys = apiAccAll.Where(sc => sc.StoryKey is not null && sc.Number is not null).Select(sc => $"{sc.StoryKey}#{sc.Number}").ToList();
             var refKeys = spec.Acceptance.Where(x => x.StoryKey is not null && x.Number is not null).Select(x => x.Key).ToList();
             var refLoose = spec.Acceptance.Count - refKeys.Count; var apiLoose = apiAccAll.Count - apiAccKeys.Count;
-            if (refLoose != apiLoose) acc.Add(new("Antall uten brukerhistorie", spec.Path, spec.Path, $"referanse {refLoose}, API {apiLoose}"));
-            foreach (var k in refKeys.Except(apiAccKeys, StringComparer.Ordinal)) acc.Add(new("Mangler i API", $"{spec.Path}#{k}", spec.Path, spec.Acceptance.First(x => x.Key == k).Title));
-            foreach (var k in apiAccKeys.Except(refKeys, StringComparer.Ordinal)) acc.Add(new("Bare i API", $"{spec.Path}#{k}", spec.Path));
-            if (refKeys.Count != apiAccKeys.Count && refKeys.ToHashSet().SetEquals(apiAccKeys)) acc.Add(new("Antall avviker", spec.Path, spec.Path, $"referanse {refKeys.Count}, API {apiAccKeys.Count} (samme nøkler)"));
+            if (refLoose != apiLoose) acc.Add(new("Count without a user story", spec.Path, spec.Path, $"reference {refLoose}, API {apiLoose}"));
+            foreach (var k in refKeys.Except(apiAccKeys, StringComparer.Ordinal)) acc.Add(new("Missing in API", $"{spec.Path}#{k}", spec.Path, spec.Acceptance.First(x => x.Key == k).Title));
+            foreach (var k in apiAccKeys.Except(refKeys, StringComparer.Ordinal)) acc.Add(new("Only in API", $"{spec.Path}#{k}", spec.Path));
+            if (refKeys.Count != apiAccKeys.Count && refKeys.ToHashSet().SetEquals(apiAccKeys)) acc.Add(new("Count differs", spec.Path, spec.Path, $"reference {refKeys.Count}, API {apiAccKeys.Count} (same keys)"));
             var apiReqIds = a.Scenarios.Where(sc => sc.RequirementOnly).Select(sc => sc.Title.Split(':')[0].Trim()).ToList();
             apiReq += apiReqIds.Count;
-            foreach (var id in spec.RequirementOnly.Except(apiReqIds, StringComparer.Ordinal)) reqs.Add(new("Mangler i API", $"{spec.Path}#{id}", spec.Path, id));
-            foreach (var id in apiReqIds.Except(spec.RequirementOnly, StringComparer.Ordinal)) reqs.Add(new("Bare i API", $"{spec.Path}#{id}", spec.Path, id));
-            if (!string.Equals(a.Module, spec.Module, StringComparison.Ordinal)) modules.Add(new("Ulik modul", spec.Path, spec.Path, $"referanse «{spec.Module}», API «{a.Module}»"));
+            foreach (var id in spec.RequirementOnly.Except(apiReqIds, StringComparer.Ordinal)) reqs.Add(new("Missing in API", $"{spec.Path}#{id}", spec.Path, id));
+            foreach (var id in apiReqIds.Except(spec.RequirementOnly, StringComparer.Ordinal)) reqs.Add(new("Only in API", $"{spec.Path}#{id}", spec.Path, id));
+            if (!string.Equals(a.Module, spec.Module, StringComparison.Ordinal)) modules.Add(new("Different module", spec.Path, spec.Path, $"reference «{spec.Module}», API «{a.Module}»"));
         }
         var accStatus = acc.Count == 0 ? DataQualityStatus.Pass : DataQualityStatus.Fail;
-        yield return Check("dashboard.acceptance", C, St, "Akseptansescenarioer", "Prosjekt", R.Contracts["spec.acceptance"], refAcc.ToString(), apiAcc.ToString(), accStatus,
+        yield return Check("dashboard.acceptance", C, St, "Acceptance scenarios", "Project", R.Contracts["spec.acceptance"], refAcc.ToString(), apiAcc.ToString(), accStatus,
             acc.Count == 0 ? DataQualityCause.None : DataQualityCause.IncorrectAggregation,
-            acc.Count == 0 ? "Hvert lagret akseptansescenario er i API-et, og ingen andre." : $"{acc.Count} avvik mellom lagrede scenarioer og API-et.", [.. acc, .. dup]);
-        yield return Check("dashboard.requirementOnly", C, St, "Krav uten scenario", "Prosjekt", R.Contracts["spec.requirementOnly"], refReq.ToString(), apiReq.ToString(),
+            acc.Count == 0 ? "Every stored acceptance scenario is in the API, and no others." : $"{acc.Count} difference(s) between stored scenarios and the API.", [.. acc, .. dup]);
+        yield return Check("dashboard.requirementOnly", C, St, "Requirements without a scenario", "Project", R.Contracts["spec.requirementOnly"], refReq.ToString(), apiReq.ToString(),
             reqs.Count == 0 ? DataQualityStatus.Pass : DataQualityStatus.Fail, reqs.Count == 0 ? DataQualityCause.None : DataQualityCause.IncorrectAggregation,
-            reqs.Count == 0 ? "Samme krav uten scenario i referansen og API-et." : $"{reqs.Count} avvik.", reqs);
-        yield return Check("dashboard.modules", C, St, "Modultilknytning", "Prosjekt", R.Contracts["module.rule"], null, null,
+            reqs.Count == 0 ? "The same requirements without a scenario in the reference and the API." : $"{reqs.Count} difference(s).", reqs);
+        yield return Check("dashboard.modules", C, St, "Module assignment", "Project", R.Contracts["module.rule"], null, null,
             modules.Count == 0 ? DataQualityStatus.Pass : DataQualityStatus.Warning, modules.Count == 0 ? DataQualityCause.None : DataQualityCause.ParserRuleDifference,
-            modules.Count == 0 ? "Referansens modulregel gir samme modul for alle spesifikasjoner." : $"{modules.Count} spesifikasjon(er) får ulik modul. Referansens regel er enklere (ingen nestede moduler); kontroller stien.", modules);
+            modules.Count == 0 ? "The reference's module rule gives the same module for every specification." : $"{modules.Count} specification(s) get a different module. The reference's rule is simpler (no nested modules); check the path.", modules);
 
         var apiDocumented = api.Specifications.SelectMany(x => x.Scenarios.Where(sc => sc.Standalone).Select(sc => sc.Identity)).ToHashSet(StringComparer.Ordinal);
         var refDocumented = e.DocumentedTests.Select(d => d.Identity).ToHashSet(StringComparer.Ordinal);
-        var docDiff = refDocumented.Except(apiDocumented).Select(i => new DataQualityRecord("Mangler i API", i, e.DocumentedTests.First(d => d.Identity == i).Path, e.DocumentedTests.First(d => d.Identity == i).Title))
-            .Concat(apiDocumented.Except(refDocumented).Select(i => new DataQualityRecord("Bare i API", i))).ToList();
-        yield return Check("dashboard.documented", C, St, "Dokumenterte tester", "Prosjekt", R.Contracts["documented"], refDocumented.Count.ToString(), apiDocumented.Count.ToString(),
+        var docDiff = refDocumented.Except(apiDocumented).Select(i => new DataQualityRecord("Missing in API", i, e.DocumentedTests.First(d => d.Identity == i).Path, e.DocumentedTests.First(d => d.Identity == i).Title))
+            .Concat(apiDocumented.Except(refDocumented).Select(i => new DataQualityRecord("Only in API", i))).ToList();
+        yield return Check("dashboard.documented", C, St, "Documented tests", "Project", R.Contracts["documented"], refDocumented.Count.ToString(), apiDocumented.Count.ToString(),
             docDiff.Count == 0 ? DataQualityStatus.Pass : DataQualityStatus.Fail, docDiff.Count == 0 ? DataQualityCause.None : DataQualityCause.IncorrectAggregation,
-            docDiff.Count == 0 ? "Samme dokumenterte tester." : $"{docDiff.Count} avvik.", docDiff);
+            docDiff.Count == 0 ? "The same documented tests." : $"{docDiff.Count} difference(s).", docDiff);
 
         var apiCases = api.Cases.Select(c => (c.PlanId, c.CaseId)).ToHashSet();
         var refCases = e.Cases.Select(c => (c.PlanId, c.CaseId)).ToHashSet();
-        var caseDiff = refCases.Except(apiCases).Select(c => new DataQualityRecord("Mangler i API", c.CaseId, null, e.Cases.First(x => (x.PlanId, x.CaseId) == c).PlanName))
-            .Concat(apiCases.Except(refCases).Select(c => new DataQualityRecord("Bare i API", c.CaseId, null, api.Cases.First(x => (x.PlanId, x.CaseId) == c).PlanName))).ToList();
-        yield return Count("dashboard.cases", "Testtilfeller", R.Contracts["metric.testCases"], refCases.Count, apiCases.Count, caseDiff);
-        yield return Count("dashboard.approved", "Godkjente", R.Contracts["metric.approved"], e.Cases.Count(c => c.Review == "Accepted"), api.Cases.Count(c => c.Review == TestCaseReviewState.Accepted),
+        var caseDiff = refCases.Except(apiCases).Select(c => new DataQualityRecord("Missing in API", c.CaseId, null, e.Cases.First(x => (x.PlanId, x.CaseId) == c).PlanName))
+            .Concat(apiCases.Except(refCases).Select(c => new DataQualityRecord("Only in API", c.CaseId, null, api.Cases.First(x => (x.PlanId, x.CaseId) == c).PlanName))).ToList();
+        yield return Count("dashboard.cases", "Test cases", R.Contracts["metric.testCases"], refCases.Count, apiCases.Count, caseDiff);
+        yield return Count("dashboard.approved", "Approved", R.Contracts["metric.approved"], e.Cases.Count(c => c.Review == "Accepted"), api.Cases.Count(c => c.Review == TestCaseReviewState.Accepted),
             Diff(e.Cases.Where(c => c.Review == "Accepted").Select(c => c.CaseId), api.Cases.Where(c => c.Review == TestCaseReviewState.Accepted).Select(c => c.CaseId)));
-        yield return Count("dashboard.ready", "Klar til testing", R.Contracts["metric.ready"], e.Cases.Count(c => c.Ready), api.Cases.Count(c => c.Ready),
+        yield return Count("dashboard.ready", "Ready for testing", R.Contracts["metric.ready"], e.Cases.Count(c => c.Ready), api.Cases.Count(c => c.Ready),
             Diff(e.Cases.Where(c => c.Ready).Select(c => c.CaseId), api.Cases.Where(c => c.Ready).Select(c => c.CaseId)));
         var linkDiff = e.Cases.Where(c => c.Identity is not null).Select(c => (c, a: api.Cases.FirstOrDefault(x => x.PlanId == c.PlanId && x.CaseId == c.CaseId)))
             .Where(t => t.a is not null && (t.a.ScenarioIdentity != t.c.Identity || !SamePath(t.a.SpecificationPath, t.c.SpecificationPath)))
-            .Select(t => new DataQualityRecord("Ulik kobling", t.c.CaseId, t.c.SpecificationPath, $"referanse {t.c.SpecificationPath}|{t.c.Identity}, API {t.a!.SpecificationPath}|{t.a.ScenarioIdentity}")).ToList();
-        yield return Check("dashboard.caseLinks", C, St, "Testtilfellenes scenariokobling", "Aktive testtilfeller", R.Contracts["metric.covered"], "0", linkDiff.Count.ToString(),
+            .Select(t => new DataQualityRecord("Different link", t.c.CaseId, t.c.SpecificationPath, $"reference {t.c.SpecificationPath}|{t.c.Identity}, API {t.a!.SpecificationPath}|{t.a.ScenarioIdentity}")).ToList();
+        yield return Check("dashboard.caseLinks", C, St, "Test case scenario links", "Active test cases", R.Contracts["metric.covered"], "0", linkDiff.Count.ToString(),
             linkDiff.Count == 0 ? DataQualityStatus.Pass : DataQualityStatus.Fail, linkDiff.Count == 0 ? DataQualityCause.None : DataQualityCause.IncorrectAggregation,
-            linkDiff.Count == 0 ? "Hvert testtilfelle har samme spesifikasjon og kildeidentitet i referansen og API-et." : $"{linkDiff.Count} testtilfelle(r) kobles ulikt.", linkDiff);
+            linkDiff.Count == 0 ? "Every test case has the same specification and source identity in the reference and the API." : $"{linkDiff.Count} test case(s) are linked differently.", linkDiff);
 
         var planDiff = new List<DataQualityRecord>();
         var apiPlans = api.Plans.ToDictionary(p => p.Id);
         foreach (var p in e.Plans)
         {
-            if (!apiPlans.TryGetValue(p.Id, out var a)) { planDiff.Add(new("Mangler i API", p.Id.ToString(), null, p.Name)); continue; }
-            if (a.Suites is { } suites && suites != p.Suites) planDiff.Add(new("Testgrupper", p.Name, null, $"referanse {p.Suites}, API {suites}"));
+            if (!apiPlans.TryGetValue(p.Id, out var a)) { planDiff.Add(new("Missing in API", p.Id.ToString(), null, p.Name)); continue; }
+            if (a.Suites is { } suites && suites != p.Suites) planDiff.Add(new("Test suites", p.Name, null, $"reference {p.Suites}, API {suites}"));
             if (a.Execution is { } x)
             {
-                if (x.Scenarios != p.Occurrences.Count) planDiff.Add(new("Forekomster", p.Name, null, $"referanse {p.Occurrences.Count}, API {x.Scenarios}"));
+                if (x.Scenarios != p.Occurrences.Count) planDiff.Add(new("Occurrences", p.Name, null, $"reference {p.Occurrences.Count}, API {x.Scenarios}"));
                 if ((x.Passed, x.Failed, x.Blocked, x.NotRun) != (p.Passed, p.Failed, p.Blocked, p.NotRun))
-                    planDiff.Add(new("Gjennomføring", p.Name, null, $"referanse {p.Passed}/{p.Failed}/{p.Blocked}/{p.NotRun}, API {x.Passed}/{x.Failed}/{x.Blocked}/{x.NotRun} (bestått/feilet/blokkert/ikke kjørt)"));
+                    planDiff.Add(new("Execution", p.Name, null, $"reference {p.Passed}/{p.Failed}/{p.Blocked}/{p.NotRun}, API {x.Passed}/{x.Failed}/{x.Blocked}/{x.NotRun} (passed/failed/blocked/not run)"));
             }
-            if (a.PlannedOnly is { } po && po != p.PlannedOnly) planDiff.Add(new("Planlagt uten testtilfelle", p.Name, null, $"referanse {p.PlannedOnly}, API {po}"));
+            if (a.PlannedOnly is { } po && po != p.PlannedOnly) planDiff.Add(new("Planned without a test case", p.Name, null, $"reference {p.PlannedOnly}, API {po}"));
         }
-        foreach (var a in api.Plans.Where(a => e.Plans.All(p => p.Id != a.Id))) planDiff.Add(new("Bare i API", a.Id.ToString(), null, a.Name));
-        yield return Check("dashboard.plans", C, St, "Testplaner, testgrupper, forekomster og gjennomføring", "Aktive testplaner",
+        foreach (var a in api.Plans.Where(a => e.Plans.All(p => p.Id != a.Id))) planDiff.Add(new("Only in API", a.Id.ToString(), null, a.Name));
+        yield return Check("dashboard.plans", C, St, "Test plans, test suites, occurrences and execution", "Active test plans",
             $"{R.Contracts["plans"]} {R.Contracts["plan.occurrences"]} {R.Contracts["plan.execution"]}", e.Plans.Count.ToString(), api.Plans.Count.ToString(),
             planDiff.Count == 0 ? DataQualityStatus.Pass : DataQualityStatus.Fail, planDiff.Count == 0 ? DataQualityCause.None : DataQualityCause.IncorrectAggregation,
-            planDiff.Count == 0 ? "Planene, testgruppene, forekomstene og resultatene stemmer." : $"{planDiff.Count} avvik.", planDiff);
+            planDiff.Count == 0 ? "The test plans, test suites, occurrences and results match." : $"{planDiff.Count} difference(s).", planDiff);
     }
 
     private static bool SamePath(string? a, string? b) => (a ?? "").Replace('\\', '/').Trim('/').Equals((b ?? "").Replace('\\', '/').Trim('/'), StringComparison.OrdinalIgnoreCase);
@@ -382,13 +384,13 @@ public sealed class DataQualityEngine(Func<string, bool, CancellationToken, Task
     private static List<DataQualityRecord> Diff(IEnumerable<string> expected, IEnumerable<string> actual)
     {
         var e = expected.ToList(); var a = actual.ToList();
-        return [.. e.Except(a, StringComparer.Ordinal).Select(x => new DataQualityRecord("Mangler i API", x)), .. a.Except(e, StringComparer.Ordinal).Select(x => new DataQualityRecord("Bare i API", x))];
+        return [.. e.Except(a, StringComparer.Ordinal).Select(x => new DataQualityRecord("Missing in API", x)), .. a.Except(e, StringComparer.Ordinal).Select(x => new DataQualityRecord("Only in API", x))];
     }
 
     private static DataQualityCheck Count(string id, string metric, string contract, int expected, int actual, List<DataQualityRecord> records) =>
-        Check(id, DataQualityCategory.Dashboard, DataQualityStage.StoredToApi, metric, "Prosjekt", contract, expected.ToString(), actual.ToString(),
+        Check(id, DataQualityCategory.Dashboard, DataQualityStage.StoredToApi, metric, "Project", contract, expected.ToString(), actual.ToString(),
             expected == actual && records.Count == 0 ? DataQualityStatus.Pass : DataQualityStatus.Fail, expected == actual && records.Count == 0 ? DataQualityCause.None : DataQualityCause.IncorrectAggregation,
-            expected == actual && records.Count == 0 ? "Referansen og API-et har de samme postene." : $"Differanse {actual - expected}; {records.Count} post(er) avviker.", records);
+            expected == actual && records.Count == 0 ? "The reference and the API have the same records." : $"Difference {actual - expected}; {records.Count} record(s) differ.", records);
 
     // ---- API → UI (expected figures for the browser) ----
 
@@ -417,25 +419,25 @@ public sealed class DataQualityEngine(Func<string, bool, CancellationToken, Task
         var technicalCases = e.Cases.Where(c => KindOf(c) is nameof(ScenarioTestKind.Technical) or nameof(ScenarioTestKind.Both)).ToList();
         var list = new List<DataQualityKpiExpectation>
         {
-            new("metric.scenarios", "Scenarioforslag", "Prosjekt", rows.Count, R.Contracts["metric.scenarios"] + " " + R.Contracts["manual.population"], []),
-            new("metric.testCases", "Testtilfeller", "Prosjekt", manualCases.Count, R.Contracts["metric.testCases"] + " " + R.Contracts["manual.population"], []),
-            new("metric.approved", "Godkjente", "Prosjekt", manualCases.Count(c => c.Review == "Accepted"), R.Contracts["metric.approved"], []),
-            new("metric.ready", "Klar til testing", "Prosjekt", manualCases.Count(c => c.Ready), R.Contracts["metric.ready"], []),
-            new("metric.covered", "Med testtilfeller", "Prosjekt", rows.Count(Covered), R.Contracts["metric.covered"], [.. rows.Where(Covered).Select(r => r.Sc.Identity).Take(MaxRecordsPerCheck)]),
-            new("e2e.documented", "Dokumentert E2E", "Prosjekt", documentedE2E.Count, R.Contracts["e2e.documented"], [.. documentedE2E.Select(d => d.Identity)]),
-            new("e2e.candidates", "E2E-kandidater", "Prosjekt", e.E2ECandidates.Count, R.Contracts["e2eCandidates"], [.. e.E2ECandidates.Select(c => c.Identity).Take(MaxRecordsPerCheck)]),
-            new("plans", "Testplaner", "Prosjekt", e.Plans.Count(p => planIds.Contains(p.Id)), R.Contracts["plans"], [.. e.Plans.Where(p => planIds.Contains(p.Id)).Select(p => p.Name)]),
+            new("metric.scenarios", "Scenario suggestions", "Project", rows.Count, R.Contracts["metric.scenarios"] + " " + R.Contracts["manual.population"], []),
+            new("metric.testCases", "Test cases", "Project", manualCases.Count, R.Contracts["metric.testCases"] + " " + R.Contracts["manual.population"], []),
+            new("metric.approved", "Approved", "Project", manualCases.Count(c => c.Review == "Accepted"), R.Contracts["metric.approved"], []),
+            new("metric.ready", "Ready for testing", "Project", manualCases.Count(c => c.Ready), R.Contracts["metric.ready"], []),
+            new("metric.covered", "With test cases", "Project", rows.Count(Covered), R.Contracts["metric.covered"], [.. rows.Where(Covered).Select(r => r.Sc.Identity).Take(MaxRecordsPerCheck)]),
+            new("e2e.documented", "Documented E2E", "Project", documentedE2E.Count, R.Contracts["e2e.documented"], [.. documentedE2E.Select(d => d.Identity)]),
+            new("e2e.candidates", "E2E candidates", "Project", e.E2ECandidates.Count, R.Contracts["e2eCandidates"], [.. e.E2ECandidates.Select(c => c.Identity).Take(MaxRecordsPerCheck)]),
+            new("plans", "Test plans", "Project", e.Plans.Count(p => planIds.Contains(p.Id)), R.Contracts["plans"], [.. e.Plans.Where(p => planIds.Contains(p.Id)).Select(p => p.Name)]),
             // 2026-12-06: Technical Testing's board — the cases tagged technical (own type, or the scenario's decision). Cases only the source
             // classification makes technical depend on the discovery and are checked in Finn og analyser.
-            new("technical.cases", "Tekniske testtilfeller (merket)", "Prosjekt", technicalCases.Count, R.Contracts["technical.cases"], []),
+            new("technical.cases", "Technical test cases (tagged)", "Project", technicalCases.Count, R.Contracts["technical.cases"], []),
         };
-        foreach (var p in rows.Where(r => !Covered(r)).GroupBy(r => r.Sc.Priority ?? "Ikke prioritert").OrderBy(g => g.Key, StringComparer.Ordinal))
-            list.Add(new($"gaps.{p.Key}", $"Uten testtilfeller – {p.Key}", "Prosjekt", p.Count(), R.Contracts["gaps.priority"], [.. p.Select(r => r.Sc.Identity).Take(MaxRecordsPerCheck)]));
+        foreach (var p in rows.Where(r => !Covered(r)).GroupBy(r => r.Sc.Priority ?? NotPrioritized).OrderBy(g => g.Key, StringComparer.Ordinal))
+            list.Add(new($"gaps.{p.Key}", $"Without test cases – {(p.Key == NotPrioritized ? "not prioritized" : p.Key)}", "Project", p.Count(), R.Contracts["gaps.priority"], [.. p.Select(r => r.Sc.Identity).Take(MaxRecordsPerCheck)]));
         // Per module (the reference's module rule over the manual rows): scenarios = acceptance scenarios and documented tests; requirements apart.
         foreach (var m in rows.GroupBy(r => R.ModuleOf(e, r.Spec.Path) is var mod && mod != R.Unassigned ? mod : ModuleOfPath(e, r.Spec.Path)).OrderBy(g => g.Key, StringComparer.Ordinal))
         {
-            list.Add(new($"module.scenarios.{m.Key}", $"Scenarioer – {m.Key}", m.Key, m.Count(r => !r.Sc.RequirementOnly), R.Contracts["module.scenarios"], []));
-            list.Add(new($"module.requirements.{m.Key}", $"Krav uten scenario – {m.Key}", m.Key, m.Count(r => r.Sc.RequirementOnly), R.Contracts["module.requirements"], []));
+            list.Add(new($"module.scenarios.{m.Key}", $"Scenarios – {m.Key}", m.Key, m.Count(r => !r.Sc.RequirementOnly), R.Contracts["module.scenarios"], []));
+            list.Add(new($"module.requirements.{m.Key}", $"Requirements without a scenario – {m.Key}", m.Key, m.Count(r => r.Sc.RequirementOnly), R.Contracts["module.requirements"], []));
         }
         return list;
     }
@@ -451,11 +453,11 @@ public sealed class DataQualityEngine(Func<string, bool, CancellationToken, Task
 
     private static IEnumerable<string> FollowUps(List<DataQualityCheck> checks)
     {
-        if (checks.Any(c => c.Cause == DataQualityCause.StaleData)) yield return "Åpne den nyeste importen av applikasjonen som prosjekt i Manual Testing, og kontroller dashbordet der.";
-        if (checks.Any(c => c.Cause == DataQualityCause.IncorrectAggregation)) yield return "Avvik mellom lagrede data og API-et: meld feilen med denne rapporten (JSON) vedlagt.";
-        if (checks.Any(c => c.Cause == DataQualityCause.AmbiguousIdentity)) yield return "Tvetydige kravrelasjoner: gå gjennom listen «Kravidentiteter» før en eventuell identitetsmigrering besluttes. Ingenting er endret.";
-        if (checks.Any(c => c.Cause == DataQualityCause.SourceUnavailable)) yield return "Kildetekst er ikke tilgjengelig for alle dokumenter: importer prosjektet på nytt i et isolert miljø for full kildekontroll.";
-        if (checks.Any(c => c.Cause == DataQualityCause.ParserRuleDifference)) yield return "Referanseleseren og importen leser noen dokumenter ulikt: kontroller de oppførte dokumentene manuelt.";
+        if (checks.Any(c => c.Cause == DataQualityCause.StaleData)) yield return "Open the newest import of the application as the project in Manual Testing and check the dashboard there.";
+        if (checks.Any(c => c.Cause == DataQualityCause.IncorrectAggregation)) yield return "Differences between stored data and the API: report the bug with this report (JSON) attached.";
+        if (checks.Any(c => c.Cause == DataQualityCause.AmbiguousIdentity)) yield return "Ambiguous requirement relations: go through the «Requirement identities» list before any identity migration is decided. Nothing has been changed.";
+        if (checks.Any(c => c.Cause == DataQualityCause.SourceUnavailable)) yield return "Source text is not available for every document: import the project again in an isolated environment for a full source check.";
+        if (checks.Any(c => c.Cause == DataQualityCause.ParserRuleDifference)) yield return "The reference reader and the import read some documents differently: check the listed documents by hand.";
     }
 
     internal static DataQualityCheck Check(string id, DataQualityCategory category, DataQualityStage stage, string metric, string scope, string contract, string? expected, string? actual,

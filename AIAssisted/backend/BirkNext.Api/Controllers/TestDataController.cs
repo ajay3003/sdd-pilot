@@ -22,13 +22,20 @@ public sealed class TestDataController(TestDataSchemaValidationService catalog, 
     public async Task<ActionResult<TestDataAssetDetail>> Asset(string id, CancellationToken ct) =>
         await catalog.DetailAsync(id, ct) is { } detail ? Ok(detail) : NotFound();
 
-    /// <summary>Whether "Reset everything" removed the built-in Test Data defaults (Test Data then offers Restore built-in defaults).</summary>
+    /// <summary>The built-in Test Data sets (key, label, provider, items with present/edited; counts derived) and whether any item is missing,
+    /// whatever the cause (deleted, Reset Test Data only, Reset everything). Test Data shows Restore per set from this, never from alias prefixes.</summary>
     [HttpGet("built-in-defaults")]
-    public ActionResult BuiltInDefaults([FromServices] TestDataLifecycleService lifecycle) => Ok(new { removed = lifecycle.BuiltInDefaultsRemoved });
+    public ActionResult<TestDataBuiltInDefaults> BuiltInDefaults([FromServices] TestDataLifecycleService lifecycle) =>
+        Ok(new TestDataBuiltInDefaults(lifecycle.BuiltInDefaultsRemoved, lifecycle.BuiltInSets()));
 
-    /// <summary>Test Data → Restore built-in defaults: the product defaults exist again with their product values (explicit action only).</summary>
+    /// <summary>Test Data → Restore (explicit action only): the missing built-in items of one set (<paramref name="set"/>), or of every set without
+    /// it, exist again with their product values. An existing item — also an edited one — is never overwritten. Unknown set: 404.</summary>
     [HttpPost("built-in-defaults/restore")]
-    public ActionResult RestoreBuiltInDefaults([FromServices] TestDataLifecycleService lifecycle) => Ok(new { restored = lifecycle.RestoreBuiltInDefaults() });
+    public ActionResult RestoreBuiltInDefaults([FromServices] TestDataLifecycleService lifecycle, [FromQuery] string? set = null)
+    {
+        if (set is not { Length: > 0 }) return Ok(new { restored = lifecycle.RestoreBuiltInDefaults() });
+        return lifecycle.RestoreBuiltInSet(set) is { } restored ? Ok(new { restored }) : NotFound(new { message = $"There is no built-in Test Data set '{set}'." });
+    }
 
     /// <summary>Structural candidates from one exact Source Analysis snapshot (shared contract and data model evidence). Candidates are never
     /// approved, stored or used by being listed; identity fields carry a controlled-reference placeholder, never a generated identity.</summary>

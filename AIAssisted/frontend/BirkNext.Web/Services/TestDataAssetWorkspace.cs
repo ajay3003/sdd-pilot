@@ -65,7 +65,7 @@ public static class TestDataAssetWorkspace
     {
         "Performance scenario" => $"performance-test-review?definition={Uri.EscapeDataString(usage.ConsumerId)}",
         "Critical E2E flow" => "ui-test-automation",
-        XmlMappingConsumer => "test-data#td-xml-fixtures",
+        XmlMappingConsumer => "test-data?section=messages#td-xml-fixtures",
         _ => null,
     };
 

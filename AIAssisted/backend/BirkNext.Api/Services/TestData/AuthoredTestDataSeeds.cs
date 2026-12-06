@@ -86,13 +86,29 @@ public sealed class AuthoredTestDataSeeds
         }
     }
 
-    /// <summary>Restore built-in defaults: the missing seed resources exist again with their product values. An existing (edited) one is kept.</summary>
-    public IReadOnlyList<string> Restore()
+    /// <summary>
+    /// The seed sets as Test Data shows them: one per seed file, each item present or missing and edited or not. "Edited" means the tester saved a
+    /// version after the seeded one (or the current version is no longer the seed's), so Restore leaves it alone.
+    /// </summary>
+    public IReadOnlyList<TestDataBuiltInSet> Sets()
+    {
+        lock (_gate)
+        {
+            return [.. _seeds.Select(seed => new TestDataBuiltInSet(seed.Key, seed.Label, AuthoredTestDataProvider.ProviderId,
+                [.. seed.Resources.Select(draft => _store.Find(draft.Alias) is { } resource
+                    ? new TestDataBuiltInItem(draft.Alias, resource.Current.Label ?? draft.Label, true, resource.Current.Version > 1 || resource.Current.ChangeNote != SeedNote)
+                    : new TestDataBuiltInItem(draft.Alias, draft.Label, false, false))]))];
+        }
+    }
+
+    /// <summary>Restore built-in defaults: the missing seed resources exist again with their product values. An existing (edited) one is kept.
+    /// <paramref name="key"/> restores one seed set only; null restores every set.</summary>
+    public IReadOnlyList<string> Restore(string? key = null)
     {
         lock (_gate)
         {
             var restored = new List<string>();
-            foreach (var draft in _seeds.SelectMany(s => s.Resources))
+            foreach (var draft in _seeds.Where(s => key is null || string.Equals(s.Key, key, StringComparison.Ordinal)).SelectMany(s => s.Resources))
                 if (_store.Find(draft.Alias) is null && TryCreate(draft)) restored.Add(draft.Alias);
             var added = ReadState();
             foreach (var alias in restored) added.Add(alias);

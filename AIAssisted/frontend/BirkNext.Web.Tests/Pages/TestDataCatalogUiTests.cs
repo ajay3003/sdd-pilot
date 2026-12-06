@@ -85,13 +85,13 @@ public sealed class TestDataCatalogUiTests : BunitContext
     {
         _api.Assets.Add(Scalar("person-id", TestDataAssetStatus.Approved, consumers: 2));
         _api.Assets.Add(Scalar("qa-person", TestDataAssetStatus.NeedsReview, environment: "QA"));
-        var page = Page("overview");
+        var page = Page("assets");
 
-        page.Find("[data-testid=td-overview-approved]").TextContent.Should().Be("1");
-        Services.GetRequiredService<NavigationManager>().NavigateTo("test-data?section=assets");
+        // The old Overview counts are the quick filters' counts now.
+        page.Find("[data-testid=td-quick]").TextContent.Should().Contain("Needs approval (1)").And.Contain("Approved (1)");
         var row = page.FindAll("[data-testid=td-asset]").Single(r => r.GetAttribute("data-alias") == "person-id");
         row.QuerySelector("[data-testid=td-status]")!.TextContent.Should().Be("Approved");
-        row.QuerySelector("[data-testid=td-scope]")!.TextContent.Should().Be("Shared");
+        row.NextElementSibling!.QuerySelector("[data-testid=td-scope]")!.TextContent.Should().Be("Shared");
         row.QuerySelector("[data-testid=td-data-type]")!.TextContent.Should().Be("Simple values / parameters");
         row.QuerySelector("[data-testid=td-consumers]")!.TextContent.Should().Contain("2");
         page.FindAll("[data-testid=td-asset]").Single(r => r.GetAttribute("data-alias") == "qa-person").QuerySelector("[data-testid=td-status]")!.TextContent.Should().Be("Needs review");
@@ -103,12 +103,14 @@ public sealed class TestDataCatalogUiTests : BunitContext
     {
         _api.Assets.Add(Scalar("draft-id", TestDataAssetStatus.Draft));
         var page = Page();
+        page.Find("[data-testid=td-row-approve]").GetAttribute("aria-label").Should().Be("Approve draft-id", "a draft is approved from its row");
         page.Find("[data-testid=td-toggle]").Click();
         page.WaitForAssertion(() => page.Find("[data-testid=td-approve]"));
+        page.FindAll("[data-testid=td-row-approve]").Should().BeEmpty("with the details open there is one Approve button, in the details");
         _api.Approved.Should().BeEmpty("opening an asset never approves it");
         page.Find("[data-testid=td-approve]").Click();
         _api.Approved.Should().Equal("configured:draft-id");
-        page.Find("[data-testid=td-action-status]").TextContent.Should().Contain("approved (this version");
+        page.Find("[data-testid=td-asset][data-alias=draft-id] [data-testid=td-row-status]").TextContent.Should().Contain("approved (this version", "the outcome is shown next to the row");
         page.Markup.Should().NotContain(Secret);
     }
 

@@ -1,4 +1,5 @@
 using BirkNext.Api.Services.TestData;
+using BirkNext.TestData;
 
 namespace BirkNext.Api.Services.AltinnTesting;
 
@@ -82,6 +83,24 @@ public sealed class AltinnTestDataEditor(AltinnSessionStore identities, Protecte
         return [.. options.UnattendedIdPortenTest.Reporters.Where(r => r.BuiltIn).Select(r => r.Alias)
             .Concat(options.SyntheticChildren.Where(c => c.BuiltIn).Select(c => c.Alias)).Where(a => !before.Contains(a)).Order(StringComparer.Ordinal)];
     }
+
+    public const string BuiltInSetKey = "skolenaervaer";
+    public const string BuiltInSetLabel = "Skolenærvær / Altinn default identities";
+
+    /// <summary>2026-12-06: the Skolenærvær default reporter and child as one built-in set (none when the built-in identities are switched off).</summary>
+    public IReadOnlyList<TestDataBuiltInSet> BuiltInSets()
+    {
+        if (!options.BuiltInSkolenaervaerIdentities) return [];
+        var reporter = options.UnattendedIdPortenTest.Reporters.FirstOrDefault(r => r.Alias == SkoleNaervaerTestIdentityDefaults.ReporterAlias);
+        var child = options.SyntheticChildren.FirstOrDefault(c => c.Alias == SkoleNaervaerTestIdentityDefaults.ChildAlias);
+        return [new(BuiltInSetKey, BuiltInSetLabel, ProviderId,
+        [
+            new(SkoleNaervaerTestIdentityDefaults.ReporterAlias, reporter?.Label ?? SkoleNaervaerTestIdentityDefaults.ReporterLabel, reporter is not null, reporter is { BuiltIn: true, ValueModified: true }),
+            new(SkoleNaervaerTestIdentityDefaults.ChildAlias, child?.Label ?? SkoleNaervaerTestIdentityDefaults.ChildLabel, child is not null, child is { BuiltIn: true, ValueModified: true }),
+        ])];
+    }
+
+    public IReadOnlyList<string> RestoreBuiltInSet(string key) => key == BuiltInSetKey ? RestoreBuiltInDefaults() : [];
 
     /// <summary>Only built-in identities are persisted (session identities stay memory-only, as they always were).</summary>
     private void Persist(string role, string alias, bool restored)

@@ -33,6 +33,10 @@ public interface ITestDataAssetEditor
     bool BuiltInDefaultsRemoved => false;
     /// <summary>Test Data → Restore built-in defaults. Returns the aliases that exist again.</summary>
     IReadOnlyList<string> RestoreBuiltInDefaults() => [];
+    /// <summary>The built-in sets this editor owns (key, label, items with present/edited), so Test Data never guesses them from aliases.</summary>
+    IReadOnlyList<TestDataBuiltInSet> BuiltInSets() => [];
+    /// <summary>Restores the missing items of one built-in set (an existing, possibly edited item is kept). Returns the aliases that exist again.</summary>
+    IReadOnlyList<string> RestoreBuiltInSet(string key) => [];
 }
 
 /// <summary>A consumer that references Test Data aliases (performance scenarios, release flows …): where, and how to re-point them.</summary>
@@ -369,6 +373,17 @@ public sealed class TestDataLifecycleService(TestDataCatalog catalog, TestDataRe
 
     /// <summary>Test Data → Restore built-in defaults (explicit): the product defaults exist again with their product values.</summary>
     public IReadOnlyList<string> RestoreBuiltInDefaults() => [.. _editors.SelectMany(e => e.RestoreBuiltInDefaults()).Order(StringComparer.Ordinal)];
+
+    /// <summary>Every built-in set of every editor (one per seed file or per built-in default group) with its items, present/missing and edited.</summary>
+    public IReadOnlyList<TestDataBuiltInSet> BuiltInSets() => [.. _editors.SelectMany(e => e.BuiltInSets())];
+
+    /// <summary>Test Data → Restore for one set (explicit): its missing items exist again; an existing (edited) item is never changed. Null when no
+    /// built-in set has this key.</summary>
+    public IReadOnlyList<string>? RestoreBuiltInSet(string key)
+    {
+        var owners = _editors.Where(e => e.BuiltInSets().Any(s => string.Equals(s.Key, key, StringComparison.Ordinal))).ToList();
+        return owners.Count == 0 ? null : [.. owners.SelectMany(e => e.RestoreBuiltInSet(key)).Order(StringComparer.Ordinal)];
+    }
 
     /// <summary>
     /// The Test Data part of the full Maintenance reset, after the database (consumers, generated fixtures, workspaces) was cleared. <paramref name="before"/>

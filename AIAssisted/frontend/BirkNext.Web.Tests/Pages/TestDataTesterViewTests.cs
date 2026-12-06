@@ -194,10 +194,10 @@ public sealed class TestDataTesterViewTests : BunitContext
         page.FindAll("[data-testid=td-used-count]").Select(c => c.TextContent).Should().OnlyContain(t => t != "Unused", "the defaults are used by a consumer that persisted them");
     }
 
-    // ── page order and collapsed sections ──────────────────────────────────────────────────────────────────────────────────
+    // ── page order and collapsed sections (Test Data redesign 2026-12-06) ─────────────────────────────────────────────────────
 
     [Fact]
-    public void The_page_follows_the_tester_workflow_and_keeps_technical_material_collapsed_but_available()
+    public void The_page_opens_on_the_data_library_and_keeps_altinn_maintenance_and_technical_material_on_their_own_tabs()
     {
         _catalog = new([.. Identities(), Fixture()], [],
         [
@@ -208,47 +208,49 @@ public sealed class TestDataTesterViewTests : BunitContext
         ]);
         var nav = Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>();
         var page = Render<TestDataPage>();
-        page.WaitForAssertion(() => page.Find("[data-testid=td-overview]"));
+        page.WaitForAssertion(() => page.Find("[data-testid=td-assets]"));
 
-        // Four sections; the Overview (readiness, next step, session identities) is the default — no long page of every section.
-        page.FindAll("[data-testid=td-sections] a").Select(a => a.TextContent.Trim()).Should().HaveCount(4).And.StartWith("Overview");
-        page.Find("[data-testid=td-section-overview]").GetAttribute("aria-current").Should().Be("page");
-        page.FindAll("[data-testid=td-session-identities]").Should().ContainSingle();
-        page.FindAll("[data-testid=td-assets], [data-testid=td-xml-fixtures], [data-testid=td-requested], [data-testid=td-docs]").Should().BeEmpty();
-        page.Find("[data-testid=td-overview-coverage]").TextContent.Should().Be("None registered");
+        // Data is the default tab; Requests is hidden while no consumer needs anything.
+        page.FindAll("[data-testid=td-sections] [role=tab]").Select(a => a.TextContent.Trim()).Should().Equal("Data (3)", "Messages & XML", "Maintenance");
+        page.Find("[data-testid=td-section-data]").GetAttribute("aria-selected").Should().Be("true");
+        page.FindAll("[data-testid=td-session-identities], [data-testid=td-xml-fixtures], [data-testid=td-requested], [data-testid=td-docs], [data-testid=td-overview]").Should().BeEmpty();
+        page.FindAll(".td-table thead th").Take(5).Select(th => th.TextContent).Should().Equal("Name", "Type", "Status", "Used by", "Actions");
+        page.FindAll("[data-testid=td-consumers]").Select(c => c.TextContent).Should().AllBe("Unused");
+        page.FindAll("[data-testid=td-detail-row]").Should().OnlyContain(r => r.HasAttribute("hidden"), "details are collapsed");
+
+        nav.NavigateTo("test-data?section=messages");
+        page.WaitForAssertion(() => page.Find("[data-testid=td-overview]"));
+        page.FindAll("[data-testid=td-session-identities], [data-testid=td-xml-fixtures]").Should().HaveCount(2, "readiness, identities and XML fixtures are one workflow");
         page.Find("[data-testid=sti-help]").TextContent.Should().Be("Approved Test Data identities used by applicable test journeys. Explicit session selections override defaults.");
 
-        nav.NavigateTo("test-data?section=assets");
-        page.WaitForAssertion(() => page.Find("#td-assets-heading").TextContent.Should().StartWith("Test Data assets"));
-        page.FindAll(".td-table thead th").Select(th => th.TextContent).Should().Equal("Name", "Type", "Role", "Applies to", "Status", "Scope", "Consumers", "Actions");
-        page.FindAll("[data-testid=td-consumers]").Select(c => c.TextContent).Should().AllBe("Unused");
-        page.FindAll("[data-testid=td-detail-row]").Should().OnlyContain(r => r.HasAttribute("hidden"), "asset details are collapsed");
-
-        nav.NavigateTo("test-data?section=requests");
+        nav.NavigateTo("test-data?section=maintenance");
         page.WaitForAssertion(() => page.Find("[data-testid=td-docs]"));
-        var order = new[] { "td-requested", "td-candidates-section", "td-sources", "td-docs" };
+        var order = new[] { "td-builtins", "td-sources", "td-advanced-reset", "td-docs" };
         var positions = order.Select(id => page.Markup.IndexOf($"data-testid=\"{id}\"", StringComparison.Ordinal)).ToList();
         positions.Should().OnlyContain(p => p >= 0).And.BeInAscendingOrder();
-        page.Find("[data-testid=td-requested-none]").TextContent.Should().Be("No open Test Data requirements.");
         page.FindAll("[data-testid=td-source-summary-item]").Select(i => i.TextContent.Trim()).Should().Equal(
             "Approved local test data2", "Schema Studio fixtures1", "Configured catalogNot configured (optional)", "Registered source assets0");
-        page.Find("[data-testid=td-sources-disclosure-body]").HasAttribute("hidden").Should().BeTrue("Sources & configuration is collapsed");
+        page.Find("[data-testid=td-sources-disclosure-body]").HasAttribute("hidden").Should().BeTrue("sources are collapsed");
         page.Find("[data-testid=td-source][data-source=configured] [data-testid=td-source-action]").TextContent.Should().Be("Configure catalog");
-        page.Find("[data-testid=td-candidates-body]").HasAttribute("hidden").Should().BeTrue();
         page.Find("[data-testid=td-documentation-body]").HasAttribute("hidden").Should().BeTrue("technical documentation is not in the default view");
         page.Find("[data-testid=td-documentation-toggle]").TextContent.Should().Contain("View technical documentation");
         page.Find("[data-testid=td-documentation-text]").TextContent.Should().Contain("skolenaervaer-valid-report", "the documentation is still available");
+
+        nav.NavigateTo("test-data?section=requests");
+        page.WaitForAssertion(() => page.Find("[data-testid=td-requested-none]").TextContent.Should().Be("No open Test Data requirements."));
+        page.Find("[data-testid=td-candidates-body]").HasAttribute("hidden").Should().BeTrue("candidates live with requests, collapsed");
         page.Markup.Should().NotContain(RawChild);
     }
 
     // ── NEXT54: the Overview names one next step from the shared readiness ──────────────────────────────────────────────────
 
     [Theory]
-    [InlineData(false, "Generate missing XML fixture", "section=fixtures&create=xml")]
-    [InlineData(true, "Open XML fixture", "section=fixtures")]
+    [InlineData(false, "Generate missing XML fixture", "section=messages&create=xml")]
+    [InlineData(true, "Open XML fixture", "section=messages#td-xml-fixtures")]
     public void The_overview_next_step_follows_the_shared_readiness(bool fixtureReady, string label, string href)
     {
         _catalog = new([.. Identities(), .. fixtureReady ? new[] { Fixture() } : []], [], []);
+        Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>().NavigateTo("test-data?section=messages");
         var page = Render<TestDataPage>();
 
         page.WaitForAssertion(() => page.Find("[data-testid=td-next-action]").TextContent.Should().Be(label));
@@ -260,6 +262,7 @@ public sealed class TestDataTesterViewTests : BunitContext
     public void A_missing_approved_identity_comes_before_the_xml_fixture()
     {
         _catalog = new([Identity("skolenaervaer-reporter-default", "reporter")], [], []);
+        Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>().NavigateTo("test-data?section=fixtures");
         var page = Render<TestDataPage>();
         page.WaitForAssertion(() => page.Find("[data-testid=td-next-action]").TextContent.Should().Be("Choose an approved child"));
     }
@@ -279,7 +282,7 @@ public sealed class TestDataTesterViewTests : BunitContext
         page.FindAll("[data-testid=td-empty]").Should().BeEmpty();
         fail = false;
         page.Find("[data-testid=td-error-retry]").Click();
-        page.WaitForAssertion(() => page.Find("[data-testid=td-overview]"));
+        page.WaitForAssertion(() => page.Find("[data-testid=td-assets]"));
     }
 
     // ── NEXT54 follow-up: the eight readiness parts ────────────────────────────────────────────────────────────────────────
@@ -288,8 +291,11 @@ public sealed class TestDataTesterViewTests : BunitContext
     public void The_overview_shows_eight_readiness_parts_and_never_calls_runtime_ready()
     {
         _catalog = new([.. Identities()], [], []);
+        Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>().NavigateTo("test-data?section=overview");
         var page = Render<TestDataPage>();
         page.WaitForAssertion(() => page.FindAll("[data-testid=tdr-dimension]").Should().HaveCount(8));
+        page.Find("[data-testid=tdr-dimensions-disclosure-body]").HasAttribute("hidden").Should().BeTrue("the eight parts are collapsed under the summary");
+        page.Find("[data-testid=tdr-dimensions-disclosure-toggle]").TextContent.Should().Contain("Readiness in detail (eight parts)");
         string State(string key) => page.Find($"[data-testid=tdr-dimension][data-key={key}]").GetAttribute("data-state")!;
         page.FindAll("[data-testid=tdr-dimension]").Select(d => d.GetAttribute("data-key")).Should()
             .Equal("identities", "contract", "mapping", "fixture", "xsd", "consumers", "environment", "runtime");
@@ -305,6 +311,7 @@ public sealed class TestDataTesterViewTests : BunitContext
     public void A_saved_approved_valid_fixture_is_ready_but_unbound_consumers_and_runtime_still_need_their_own_evidence()
     {
         _catalog = new([.. Identities(), Fixture()], [], []);
+        Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>().NavigateTo("test-data?section=messages");
         var page = Render<TestDataPage>();
         page.WaitForAssertion(() => page.FindAll("[data-testid=tdr-dimension]").Should().HaveCount(8));
         string State(string key) => page.Find($"[data-testid=tdr-dimension][data-key={key}]").GetAttribute("data-state")!;
@@ -320,6 +327,7 @@ public sealed class TestDataTesterViewTests : BunitContext
     public void Readiness_values_and_dimension_next_steps_render_as_separate_elements()
     {
         _catalog = new([.. Identities()], [], []);
+        Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>().NavigateTo("test-data?section=messages");
         var page = Render<TestDataPage>();
         page.WaitForAssertion(() => page.FindAll("[data-testid=tdr-dimension]").Should().HaveCount(8));
         page.Find("[data-testid=tdr-overall] dd").ClassList.Should().Contain("tdr-fields");

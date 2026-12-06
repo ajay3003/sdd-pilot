@@ -30,7 +30,7 @@ public sealed class DataQualityApiService(HttpClient http) : IDataQualityApiServ
         {
             using var response = await http.GetAsync($"{Base}/projects", ct);
             if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized) return (null, "You do not have access to data quality checks.", true);
-            if (!response.IsSuccessStatusCode) return (null, $"Prosjektene kunne ikke hentes ({(int)response.StatusCode}).", false);
+            if (!response.IsSuccessStatusCode) return (null, $"The projects could not be loaded ({(int)response.StatusCode}).", false);
             return (await response.Content.ReadFromJsonAsync<List<DataQualityProjectOption>>(Json, ct), null, false);
         }
         catch (Exception e) when (e is HttpRequestException or JsonException or NotSupportedException) { return (null, "The service did not respond.", false); }

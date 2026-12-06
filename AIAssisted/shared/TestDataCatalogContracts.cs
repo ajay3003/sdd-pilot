@@ -331,6 +331,26 @@ public sealed record TestDataReplaceRequest(string ReplacementAssetId);
 
 public sealed record TestDataReplaceResult(bool Replaced, string Message, int ReferencesUpdated, IReadOnlyList<TestDataAssetUsage> Updated);
 
+/// <summary>One item of a built-in Test Data set: its alias (the asset's alias in the catalog), its label, whether it exists now, and whether
+/// the tester changed it since it was added (a restore never overwrites an edited item).</summary>
+public sealed record TestDataBuiltInItem(string Alias, string? Label, bool Present, bool Edited);
+
+/// <summary>
+/// 2026-12-06 (Test Data redesign): a set of built-in Test Data that BirkNext adds (a seed file such as Kode 6/7, or the Skolenærvær default
+/// identities). Synthetic data only; editable and deletable like the tester's own data; Restore adds the missing items back and never changes an
+/// existing one. <see cref="SourceId"/> is the provider of the set's assets, so the page relates assets to a set without guessing from aliases.
+/// </summary>
+public sealed record TestDataBuiltInSet(string Key, string Label, string SourceId, IReadOnlyList<TestDataBuiltInItem> Items)
+{
+    public IReadOnlyList<string> Aliases => [.. Items.Select(i => i.Alias)];
+    public int Present => Items.Count(i => i.Present);
+    public int Missing => Items.Count(i => !i.Present);
+    public bool Contains(string sourceId, string alias) => Items.Any(i => i.Alias == alias) && (sourceId.Length == 0 || sourceId == SourceId);
+}
+
+/// <summary>GET api/test-data/built-in-defaults: whether any built-in item is missing, and every built-in set with its items.</summary>
+public sealed record TestDataBuiltInDefaults(bool Removed, IReadOnlyList<TestDataBuiltInSet> Sets);
+
 /// <summary>What a Maintenance reset did to Test Data. Counts only.</summary>
 public sealed record TestDataResetSummary
 {

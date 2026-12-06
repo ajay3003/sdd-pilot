@@ -35,7 +35,7 @@ public static class IdentityDryRun
     public static Result Run(DataQualitySnapshot s, ReferenceCalculator.Expected e)
     {
         var application = s.Application;
-        var version = e.Baseline is { } b ? $"katalog r{b.Revision} · {b.CapturedAt:yyyy-MM-dd HH:mm}{(b.ArchiveSha256 is { Length: >= 12 } sha ? $" · arkiv {sha[..12]}" : "")}" : null;
+        var version = e.Baseline is { } b ? $"catalog r{b.Revision} · {b.CapturedAt:yyyy-MM-dd HH:mm}{(b.ArchiveSha256 is { Length: >= 12 } sha ? $" · archive {sha[..12]}" : "")}" : null;
         var requirements = Requirements(e.Baseline?.EvidenceJson);
         var byV1 = requirements.GroupBy(r => r.V1, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
         var references = References(s, e);
@@ -50,7 +50,7 @@ public static class IdentityDryRun
             if (sameV1.Count == 1)
             {
                 resolution = IdentityResolution.NotAffected;
-                note = "Bare ett dokument har denne v1-identiteten: v2 endrer ikke hvilket krav relasjonene peker på.";
+                note = "Only one document has this v1 identity: v2 does not change which requirement the relations point to.";
             }
             else
             {
@@ -59,8 +59,8 @@ public static class IdentityDryRun
                 var unplaced = refs.Where(x => x.Path is null || !sameV1.Any(o => NormalizePath(o.Path) == NormalizePath(x.Path))).ToList();
                 resolution = unplaced.Count > 0 ? IdentityResolution.Ambiguous : IdentityResolution.Unique;
                 note = unplaced.Count > 0
-                    ? $"{sameV1.Count} dokumenter deler v1-identiteten. {unplaced.Count} lagret(e) relasjon(er) har ingen spesifikasjonssti som avgjør hvilket av dem de gjelder — må vurderes av en person."
-                    : $"{sameV1.Count} dokumenter deler v1-identiteten. {(mine.Count == 0 ? "Ingen lagrede relasjoner peker på kravet i dette dokumentet." : $"{mine.Count} relasjon(er) avgjøres entydig av sin egen spesifikasjonssti.")}";
+                    ? $"{sameV1.Count} documents share the v1 identity. {unplaced.Count} stored relation(s) have no specification path that decides which of them they belong to — a person must review them."
+                    : $"{sameV1.Count} documents share the v1 identity. {(mine.Count == 0 ? "No stored relations point to the requirement in this document." : $"{mine.Count} relation(s) are decided unambiguously by their own specification path.")}";
                 refs = [.. mine, .. unplaced];
             }
             rows.Add(Row(r, application, version, sameV1.Count, refs, resolution, note));
@@ -70,7 +70,7 @@ public static class IdentityDryRun
         var requirementIdentities = RequirementIdentitiesSeen(s);
         foreach (var g in references.Where(x => !v1Known.Contains(x.V1) && requirementIdentities.Contains(x.V1)).GroupBy(x => x.V1, StringComparer.Ordinal))
             rows.Add(Row(new Requirement(g.First().Path ?? "", "", g.Key, null), application, version, 0, [.. g], IdentityResolution.Unresolved,
-                "Lagrede relasjoner peker på en v1-identitet som ingen spesifikasjon i grunnlaget har (kravet er fjernet, eller identiteten ble laget i et annet modulvalg). Må vurderes."));
+                "Stored relations point to a v1 identity that no specification in the baseline has (the requirement was removed, or the identity was made under another module selection). Needs review."));
 
         var repeated = requirements.GroupBy(r => ReferenceSpecParser.NormalizeRequirementId(r.Id), StringComparer.Ordinal)
             .Where(g => g.Select(x => NormalizePath(x.Path)).Distinct().Count() > 1).ToDictionary(g => g.Key, g => g.Select(x => x.Path).Distinct().OrderBy(x => x, StringComparer.Ordinal).ToList(), StringComparer.Ordinal);
@@ -116,8 +116,8 @@ public static class IdentityDryRun
         {
             var label = $"{c.PlanName} · {c.CaseId}";
             refs.Add(new("case", label, c.Identity!, c.SpecificationPath));
-            refs.Add(new("coverage", $"{c.SpecificationPath ?? "(ingen sti)"} | {c.Identity}", c.Identity!, c.SpecificationPath));
-            if (c.Review == "Accepted") refs.Add(new("approval", $"{label} (godkjent)", c.Identity!, c.SpecificationPath));
+            refs.Add(new("coverage", $"{c.SpecificationPath ?? "(no path)"} | {c.Identity}", c.Identity!, c.SpecificationPath));
+            if (c.Review == "Accepted") refs.Add(new("approval", $"{label} (approved)", c.Identity!, c.SpecificationPath));
         }
         var outcomes = s.Runs.Where(r => r.CaseId.StartsWith("occ:scenario:", StringComparison.Ordinal)).GroupBy(r => (r.DraftId, Id: r.CaseId["occ:scenario:".Length..])).ToDictionary(g => g.Key, g => g.Count());
         foreach (var row in s.Drafts.Where(d => d.Lifecycle == "Active"))
@@ -131,12 +131,12 @@ public static class IdentityDryRun
                     {
                         var scenarioId = DataQualitySnapshotReader.Str(p, "scenarioId") ?? "";
                         refs.Add(new("plan-item", $"{name} · {scenarioId}", si, null));
-                        if (outcomes.TryGetValue((row.Id, scenarioId), out var n)) refs.Add(new("execution", $"{name} · {scenarioId} ({n} registrering(er))", si, null));
+                        if (outcomes.TryGetValue((row.Id, scenarioId), out var n)) refs.Add(new("execution", $"{name} · {scenarioId} ({n} recording(s))", si, null));
                     }
                 foreach (var c in ReferenceCalculator.Array(doc.RootElement, "cases"))
                     if (c.TryGetProperty("generated", out var g) && DataQualitySnapshotReader.Str(g, "sourceIdentity") is { Length: > 0 } si
                         && c.TryGetProperty("source", out var src) && DataQualitySnapshotReader.Str(src, "scenarioId") is { } sid && outcomes.TryGetValue((row.Id, sid), out var n))
-                        refs.Add(new("execution", $"{name} · {sid} ({n} registrering(er))", si, null));
+                        refs.Add(new("execution", $"{name} · {sid} ({n} recording(s))", si, null));
             }
             catch (JsonException) { }
         }
@@ -209,6 +209,6 @@ public static class IdentityDryRun
         var gone = before.Where(b => !now.Any(n => NormalizePath(n.Path) == NormalizePath(b.Path) && n.Id == b.Id)).ToList();
         return [.. gone.SelectMany(g => now.Where(n => n.Id == g.Id && Fp(n.Statement) == Fp(g.Statement) && Fp(n.Statement).Length > 0
             && !before.Any(b => NormalizePath(b.Path) == NormalizePath(n.Path) && b.Id == n.Id))
-            .Select(n => $"{g.Id}: {g.Path} → {n.Path} (samme kravtekst; må vurderes, kobles ikke automatisk)"))];
+            .Select(n => $"{g.Id}: {g.Path} → {n.Path} (same requirement text; needs review, not relinked automatically)"))];
     }
 }

@@ -49,10 +49,10 @@ public static class DataQualityUiStage
     [.. kpis.Select(k =>
     {
         var actual = Actual(overview, k.Id);
-        if (actual is null) return new Comparison(k, null, DataQualityStatus.NotVerified, "Dashbordet regner ikke ut dette tallet (vises i Finn og forstå); ikke kontrollert her.");
-        if (k.Expected is null) return new Comparison(k, actual, DataQualityStatus.NotVerified, "Referansen har ingen forventet verdi.");
+        if (actual is null) return new Comparison(k, null, DataQualityStatus.NotVerified, "The dashboard does not calculate this figure (it is shown in «Finn og forstå»); not checked here.");
+        if (k.Expected is null) return new Comparison(k, actual, DataQualityStatus.NotVerified, "The reference has no expected value.");
         return actual == k.Expected
-            ? new Comparison(k, actual, DataQualityStatus.Pass, "Dashbordet viser referansens verdi.")
-            : new Comparison(k, actual, DataQualityStatus.Fail, $"Dashbordet viser {actual}, referansen forventer {k.Expected} (differanse {actual - k.Expected:+0;-0}).");
+            ? new Comparison(k, actual, DataQualityStatus.Pass, "The dashboard shows the reference value.")
+            : new Comparison(k, actual, DataQualityStatus.Fail, $"The dashboard shows {actual}, the reference expects {k.Expected} (difference {actual - k.Expected:+0;-0}).");
     })];
 }

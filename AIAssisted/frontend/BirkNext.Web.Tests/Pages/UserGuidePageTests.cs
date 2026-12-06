@@ -82,6 +82,11 @@ public sealed class UserGuidePageTests : BunitContext
         cut.FindAll("[data-testid=ug-nav-group] summary").Select(s => s.TextContent).Should().Equal(UserGuideContent.Groups);
         cut.FindAll("[data-testid=ug-nav-link]").Should().HaveCount(UserGuideContent.Topics.Count);
         UserGuideContent.Groups.Should().OnlyContain(g => UserGuideContent.Topics.Count(t => t.Group == g) <= 10, "no group becomes a long ungrouped list");
+        // 2026-12-06: Testing was full; the static reviews of code, data files and pipelines have their own group, so both have room.
+        UserGuideContent.Groups.Should().ContainInOrder(UserGuideContent.Testing, UserGuideContent.Reviews, UserGuideContent.IntegrationE2E);
+        UserGuideContent.Topics.Where(t => t.Group == UserGuideContent.Reviews).Select(t => t.Id)
+            .Should().BeEquivalentTo(["test-coverage-review", "code-risk-review", "parquet-viewer", "pipeline"]);
+        UserGuideContent.Topics.Count(t => t.Group == UserGuideContent.Testing).Should().BeLessThan(10, "Testing keeps room for a new topic");
         cut.FindAll("[data-testid=ug-nav-link]").Should().OnlyContain(a => a.GetAttribute("href")!.StartsWith("/user-guide#"));
     }
 

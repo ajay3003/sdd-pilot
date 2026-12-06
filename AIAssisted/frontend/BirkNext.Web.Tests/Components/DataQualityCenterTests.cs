@@ -26,7 +26,7 @@ public sealed class DataQualityCenterTests : BunitContext
         Services.AddSingleton(_api.Object);
         Services.AddSingleton(_plans.Object);
         _api.Setup(x => x.ProjectsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(([new DataQualityProjectOption(Project, Project,
-            [new DataQualityBaseline { Revision = 2, Label = "Revisjon 2 · 2026-11-27 10:00" }])], (string?)null, false));
+            [new DataQualityBaseline { Revision = 2, Label = "Revision 2 · 2026-11-27 10:00" }])], (string?)null, false));
         _api.Setup(x => x.RecentAsync(It.IsAny<CancellationToken>())).ReturnsAsync((new List<DataQualityRunSummary>(), (string?)null));
     }
 
@@ -44,12 +44,12 @@ public sealed class DataQualityCenterTests : BunitContext
         Categories = [DataQualityCategory.Dashboard, DataQualityCategory.RequirementIdentity],
         Report = new DataQualityReport
         {
-            RunId = "dq-1", ProjectKey = Project, Baseline = new DataQualityBaseline { Label = "Revisjon 2" }, FinishedAt = DateTimeOffset.UtcNow,
+            RunId = "dq-1", ProjectKey = Project, Baseline = new DataQualityBaseline { Label = "Revision 2" }, FinishedAt = DateTimeOffset.UtcNow,
             Checks =
             [
                 new DataQualityCheck { Id = "dashboard.acceptance", Category = DataQualityCategory.Dashboard, Stage = DataQualityStage.StoredToApi, Metric = "Akseptansescenarioer", Expected = "3", Actual = "2",
                     Difference = "-1", Status = DataQualityStatus.Fail, Cause = DataQualityCause.IncorrectAggregation, Explanation = "1 avvik.", Contract = "kontrakt",
-                    Records = [new DataQualityRecord("Mangler i API", "Library/specs/001-loans/spec.md#US1#3", "Library/specs/001-loans/spec.md", "C")] },
+                    Records = [new DataQualityRecord("Missing in API", "Library/specs/001-loans/spec.md#US1#3", "Library/specs/001-loans/spec.md", "C")] },
                 new DataQualityCheck { Id = "source.archive", Category = DataQualityCategory.SourceImport, Stage = DataQualityStage.SourceToStored, Metric = "Opprinnelig arkiv",
                     Status = DataQualityStatus.NotVerified, Cause = DataQualityCause.SourceUnavailable, Explanation = "SOURCE UNAVAILABLE" },
                 new DataQualityCheck { Id = "dashboard.cases", Category = DataQualityCategory.Dashboard, Stage = DataQualityStage.StoredToApi, Metric = "Testtilfeller", Expected = "1", Actual = "1", Status = DataQualityStatus.Pass },
@@ -76,7 +76,7 @@ public sealed class DataQualityCenterTests : BunitContext
     {
         var cut = Open();
         cut.FindAll("[data-testid=dq-category]").Select(c => c.GetAttribute("data-category")).Should().Equal("Dashboard", "RequirementIdentity", "SourceImport");
-        cut.Find("[data-testid=dq-baseline]").TextContent.Should().Contain("Revisjon 2");
+        cut.Find("[data-testid=dq-baseline]").TextContent.Should().Contain("Revision 2");
         cut.Find("[data-testid=dq-start]").TextContent.Should().Be("Start check");
         _api.Verify(x => x.StartAsync(It.IsAny<DataQualityRunRequest>(), It.IsAny<CancellationToken>()), Times.Never, "an audit is only ever user-initiated");
     }
@@ -109,13 +109,13 @@ public sealed class DataQualityCenterTests : BunitContext
         cut.Find("[data-testid=dq-check][data-id='source.archive']").TextContent.Should().Contain("NOT VERIFIED", "a check that could not run is never PASS");
         fail.QuerySelector("[data-testid=dq-check-toggle]")!.Click();
         cut.Find("[data-testid=dq-check-detail]").TextContent.Should().Contain("incorrect aggregation").And.Contain("kontrakt");
-        cut.Find("[data-testid=dq-record]").TextContent.Should().Contain("Mangler i API").And.Contain("Library/specs/001-loans/spec.md#US1#3");
+        cut.Find("[data-testid=dq-record]").TextContent.Should().Contain("Missing in API").And.Contain("Library/specs/001-loans/spec.md#US1#3");
     }
 
     [Fact]
     public void DQ04_the_browser_stage_uses_the_production_dashboard_code_and_catches_a_count_wrong_in_API_and_display()
     {
-        _api.Setup(x => x.RecentAsync(It.IsAny<CancellationToken>())).ReturnsAsync((new List<DataQualityRunSummary> { new("dq-1", Project, DataQualityRunState.Completed, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, 1, 1, 0, 0, 1, "Revisjon 2") }, (string?)null));
+        _api.Setup(x => x.RecentAsync(It.IsAny<CancellationToken>())).ReturnsAsync((new List<DataQualityRunSummary> { new("dq-1", Project, DataQualityRunState.Completed, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, 1, 1, 0, 0, 1, "Revision 2") }, (string?)null));
         _api.Setup(x => x.GetAsync("dq-1", It.IsAny<CancellationToken>())).ReturnsAsync((Completed(), (string?)null));
         _plans.Setup(x => x.OverviewAsync(Project, It.IsAny<CancellationToken>())).ReturnsAsync((Overview(), (string?)null));
         List<DataQualityUiValue>? sent = null;
@@ -139,7 +139,7 @@ public sealed class DataQualityCenterTests : BunitContext
         var running = Completed() with { State = DataQualityRunState.Running, Report = null, FinishedAt = null, Progress = new DataQualityProgress { Phase = "Kravidentiteter", ChecksCompleted = 4, ChecksFailed = 1 } };
         _api.Setup(x => x.StartAsync(It.IsAny<DataQualityRunRequest>(), It.IsAny<CancellationToken>())).ReturnsAsync((running, (string?)null));
         _api.Setup(x => x.GetAsync("dq-1", It.IsAny<CancellationToken>())).ReturnsAsync((running, (string?)null));
-        _api.Setup(x => x.CancelAsync("dq-1", It.IsAny<CancellationToken>())).ReturnsAsync((running with { State = DataQualityRunState.Cancelled, Error = "Avbrutt av brukeren." }, (string?)null));
+        _api.Setup(x => x.CancelAsync("dq-1", It.IsAny<CancellationToken>())).ReturnsAsync((running with { State = DataQualityRunState.Cancelled, Error = "Cancelled by the user." }, (string?)null));
         var cut = Render<DataQualityCenter>(p => p.Add(x => x.PollInterval, TimeSpan.FromMinutes(5)));
         cut.Find("[data-testid=dq-start]").Click();
 

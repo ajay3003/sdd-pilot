@@ -11,7 +11,7 @@ namespace BirkNext.Web.Tests.Pages;
 /// <summary>The general Test Data page: typed assets of every kind as safe summaries, no sensitive value in the DOM, empty/loading/error states.</summary>
 public sealed class TestDataPageTests : BunitContext
 {
-    /// <summary>Opens one Test Data section (the page shows Overview, assets, XML fixtures or requests & configuration — one at a time).</summary>
+    /// <summary>Opens one Test Data tab (Data, Messages & XML, Requests or Maintenance — one at a time; old section names still map).</summary>
     private void Show(string section) => Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>().NavigateTo($"test-data?section={section}");
     private const string RawIdentifier = "01821512345";
     private readonly FakeApi _api = new();
@@ -69,11 +69,11 @@ public sealed class TestDataPageTests : BunitContext
         rows["expected-record"].QuerySelector("[data-testid=td-data-type]")!.TextContent.Should().Be("Expected result / reference data");
         rows["reporter-a"].QuerySelector("[data-testid=td-data-type]")!.TextContent.Should().Be("Simple values / parameters");
         rows["reporter-a"].QuerySelector("[data-testid=td-status]")!.TextContent.Should().Be("Approved");
-        rows["normal-report"].QuerySelector("[data-testid=td-scope]")!.TextContent.Should().Be("TT02");
-        rows["expected-record"].QuerySelector("[data-testid=td-scope]")!.TextContent.Should().Be("Shared");
+        details["normal-report"].QuerySelector("[data-testid=td-scope]")!.TextContent.Should().Be("TT02");
+        details["expected-record"].QuerySelector("[data-testid=td-scope]")!.TextContent.Should().Be("Shared");
         details["reporter-a"].QuerySelector("[data-testid=td-value]")!.TextContent.Should().Be("Available securely");
         page.Markup.Should().NotContain(RawIdentifier);
-        Show("requests");
+        Show("maintenance");
         page.FindAll("[data-testid=td-set]").Should().ContainSingle().Which.TextContent.Should().Contain("Reporter").And.Contain("reporter-a");
         page.FindAll("[data-testid=td-source]").Should().HaveCount(2);
     }
@@ -162,11 +162,11 @@ public sealed class TestDataPageTests : BunitContext
 
     // MT-6: the ReviewRequired / PotentiallyStale state set by Source Change Impact was rendered nowhere.
     [Fact]
-    public void Assets_a_source_change_marked_for_review_are_listed_on_the_overview_without_changing_their_approval()
+    public void Assets_a_source_change_marked_for_review_are_listed_above_the_data_without_changing_their_approval()
     {
         _api.Flags.Add(new TestDataReviewFlag("normal-report", "ReviewRequired", "schema skolenaervaer.xsd changed", Guid.NewGuid(), DateTimeOffset.Parse("2026-11-12T10:00:00Z"), "Skolenærvær"));
         _api.Flags.Add(new TestDataReviewFlag("expected-record", "PotentiallyStale", "entity Report changed", Guid.NewGuid(), DateTimeOffset.Parse("2026-11-12T10:00:00Z"), null));
-        Show("overview");
+        Show("data");
         var page = Render<TestDataPage>();
         var flags = page.Find("[data-testid=td-review-flags]");
         flags.TextContent.Should().Contain("Review required after a source change (2)").And.Contain("approval stays as it is");
@@ -176,9 +176,9 @@ public sealed class TestDataPageTests : BunitContext
     }
 
     [Fact]
-    public void Without_review_flags_the_overview_shows_no_review_card()
+    public void Without_review_flags_the_data_tab_shows_no_review_card()
     {
-        Show("overview");
+        Show("data");
         Render<TestDataPage>().FindAll("[data-testid=td-review-flags]").Should().BeEmpty();
     }
 

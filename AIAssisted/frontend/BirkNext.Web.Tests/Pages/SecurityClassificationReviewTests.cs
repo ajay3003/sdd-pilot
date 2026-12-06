@@ -570,8 +570,8 @@ public sealed class SecurityClassificationReviewTests : BunitContext
         _api.Overview = new ClassificationOverview();
         var cut = Page();
 
-        cut.WaitForAssertion(() => cut.Find("[data-testid='k67-edit-data']").GetAttribute("href").Should().Be("test-data?section=assets&asset=kode67-",
-            "the link lands on the Kode 6/7 data, not on the Altinn overview"));
+        cut.WaitForAssertion(() => cut.Find("[data-testid='k67-edit-data']").GetAttribute("href").Should().Be("test-data?set=kode67",
+            "the link lands on the Kode 6/7 built-in group on the Data tab, not on the Altinn tab"));
     }
 
     [Fact]

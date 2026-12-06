@@ -31,18 +31,18 @@ public sealed class DataQualityController(DataQualityRunCoordinator runs) : Cont
         {
             CatalogId = c.Id, CatalogProjectKey = c.ProjectKey, Revision = c.Revision, ArchiveSha256 = c.ArchiveSha256, CapturedAt = c.CapturedAt,
             Application = discovered.FirstOrDefault(d => d.ProjectKey == k && d.ApplicationKey is not null)?.ApplicationKey,
-            Label = $"Revisjon {c.Revision} · {c.CapturedAt:yyyy-MM-dd HH:mm}{(c.ArchiveSha256 is { Length: >= 12 } sha ? $" · arkiv {sha[..12]}" : "")}",
+            Label = $"Revision {c.Revision} · {c.CapturedAt:yyyy-MM-dd HH:mm}{(c.ArchiveSha256 is { Length: >= 12 } sha ? $" · archive {sha[..12]}" : "")}",
         })])).ToList();
     }
 
     [HttpPost("runs")]
     public ActionResult<DataQualityRun> Start([FromBody] DataQualityRunRequest request)
     {
-        if (string.IsNullOrWhiteSpace(request.ProjectKey) || request.ProjectKey.Length > 300) return BadRequest(new { error = "Velg et prosjekt." });
-        if (request.Categories is not { Count: > 0 }) return BadRequest(new { error = "Velg minst én kontrollkategori." });
+        if (string.IsNullOrWhiteSpace(request.ProjectKey) || request.ProjectKey.Length > 300) return BadRequest(new { error = "Choose a project." });
+        if (request.Categories is not { Count: > 0 }) return BadRequest(new { error = "Choose at least one check." });
         try
         {
-            var run = runs.Start(request with { ProjectKey = request.ProjectKey.Trim() }, User.Identity?.Name ?? "lokal bruker");
+            var run = runs.Start(request with { ProjectKey = request.ProjectKey.Trim() }, User.Identity?.Name ?? "local user");
             return Accepted($"api/data-quality/runs/{run.RunId}", run);
         }
         catch (DataQualityRunConflictException e) { return Conflict(new { error = e.Message }); }

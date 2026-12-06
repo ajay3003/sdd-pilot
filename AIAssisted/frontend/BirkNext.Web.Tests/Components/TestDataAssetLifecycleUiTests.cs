@@ -79,32 +79,42 @@ public sealed class TestDataAssetLifecycleUiTests : BunitContext
         page.Markup.Should().NotContain("SYNTHETIC", "no value is ever rendered in the table");
     }
 
+    /// <summary>The backend's built-in set list: one set whose second item is missing while <paramref name="missing"/>.</summary>
+    private static TestDataBuiltInDefaults BuiltIns(bool missing) => new(missing,
+    [
+        new("kode67", "Kode 6/7 (M01 – Gradert tilgang)", "authored",
+        [
+            new("kode67-barn", "Kode 6/7 – syntetiske barn", true, false),
+            new("kode67-not-in-catalog", null, !missing, false),
+        ]),
+    ]);
+
     [Fact]
     public void Missing_built_in_defaults_show_a_neutral_notice_and_restore_names_them_by_label()
     {
         var removed = true;
-        _api.Setup(a => a.BuiltInDefaultsRemovedAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => removed);
-        _api.Setup(a => a.RestoreBuiltInDefaultsAsync(It.IsAny<CancellationToken>()))
+        _api.Setup(a => a.BuiltInDefaultsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => BuiltIns(removed));
+        _api.Setup(a => a.RestoreBuiltInDefaultsAsync(null, It.IsAny<CancellationToken>()))
             .Callback(() => removed = false)
             .ReturnsAsync(((IReadOnlyList<string>?)["skolenaervaer-child-default", "kode67-not-in-catalog"], (string?)null));
         var page = Render<TestDataPage>();
 
         var notice = page.WaitForElement("[data-testid=td-builtins-removed]").TextContent;
-        notice.Should().Contain("Some built-in Test Data is missing (deleted or reset)").And.Contain("restore it or add your own");
+        notice.Should().Contain("Some built-in Test Data is missing (deleted or reset): 1 item in Kode 6/7 (M01 – Gradert tilgang)").And.Contain("restore it or add your own");
         notice.Should().NotContain("Reset everything", "the notice also shows after a tester deleted one item or after Reset Test Data only");
         page.Find("[data-testid=td-builtins-restore]").Click();
 
         page.WaitForAssertion(() => page.FindAll("[data-testid=td-builtins-removed]").Should().BeEmpty());
         page.Find("[data-testid=td-builtins-message]").TextContent.Should().Be("Restored: Skolenærvær default child, kode67-not-in-catalog.",
             "labels from the reloaded catalog, the alias only when an item has no label");
-        _api.Verify(a => a.RestoreBuiltInDefaultsAsync(It.IsAny<CancellationToken>()), Times.Once());
+        _api.Verify(a => a.RestoreBuiltInDefaultsAsync(null, It.IsAny<CancellationToken>()), Times.Once());
     }
 
     [Fact]
     public void Deleting_a_built_in_item_shows_the_restore_notice_without_a_page_reload()
     {
         var removed = false;
-        _api.Setup(a => a.BuiltInDefaultsRemovedAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => removed);
+        _api.Setup(a => a.BuiltInDefaultsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => BuiltIns(removed));
         _api.Setup(a => a.DeleteAsync("registered:observed-unused", false, It.IsAny<CancellationToken>()))
             .Callback(() => removed = true)
             .ReturnsAsync((new TestDataDeleteResult("registered:observed-unused", "observed-unused", true, "Deleted observed-unused.", []), (string?)null));
@@ -117,7 +127,7 @@ public sealed class TestDataAssetLifecycleUiTests : BunitContext
         page.WaitForElement("[data-testid=tda-delete]").Click();
 
         page.WaitForAssertion(() => page.Find("[data-testid=td-builtins-removed]").TextContent.Should().Contain("Some built-in Test Data is missing"));
-        _api.Verify(a => a.RestoreBuiltInDefaultsAsync(It.IsAny<CancellationToken>()), Times.Never(), "nothing is restored by itself");
+        _api.Verify(a => a.RestoreBuiltInDefaultsAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Never(), "nothing is restored by itself");
     }
 
     [Fact]
@@ -133,6 +143,7 @@ public sealed class TestDataAssetLifecycleUiTests : BunitContext
     [Fact]
     public void Readiness_without_an_Altinn_test_says_so_in_plain_words()
     {
+        Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>().NavigateTo("test-data?section=messages");
         var page = Render<TestDataPage>();
         page.WaitForAssertion(() => page.Find("[data-testid=td-tester-readiness-none]").TextContent
             .Should().Be("No Altinn test is set up for this environment, so there is nothing to check here."));

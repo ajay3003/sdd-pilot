@@ -13,13 +13,15 @@ public sealed class ReadableTestWriterTests
 {
     private static readonly string PlansFolder = FindPlans();
 
-    private static string FindPlans()
+    private static string FindPlans([System.Runtime.CompilerServices.CallerFilePath] string thisFile = "")
     {
-        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
-        {
-            var candidate = Path.Combine(dir.FullName, "backend", "BirkNext.Api", "Services", "TestPlanning", "PermanentPlans");
-            if (Directory.Exists(candidate)) return candidate;
-        }
+        // Built under another --artifacts-path the binaries are outside the repository: also walk up from this source file.
+        foreach (var start in new[] { AppContext.BaseDirectory, Path.GetDirectoryName(thisFile) ?? "" })
+            for (var dir = string.IsNullOrEmpty(start) ? null : new DirectoryInfo(start); dir is not null; dir = dir.Parent)
+            {
+                var candidate = Path.Combine(dir.FullName, "backend", "BirkNext.Api", "Services", "TestPlanning", "PermanentPlans");
+                if (Directory.Exists(candidate)) return candidate;
+            }
         throw new DirectoryNotFoundException("PermanentPlans not found above " + AppContext.BaseDirectory);
     }
 

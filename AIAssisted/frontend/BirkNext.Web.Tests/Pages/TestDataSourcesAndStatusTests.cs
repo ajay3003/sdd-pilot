@@ -13,7 +13,7 @@ namespace BirkNext.Web.Tests.Pages;
 /// </summary>
 public sealed class TestDataSourcesAndStatusTests : BunitContext
 {
-    /// <summary>Opens one Test Data section (the page shows Overview, assets, XML fixtures or requests & configuration — one at a time).</summary>
+    /// <summary>Opens one Test Data tab (Data, Messages & XML, Requests or Maintenance — one at a time; old section names still map).</summary>
     private void Show(string section) => Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>().NavigateTo($"test-data?section={section}");
     private TestDataCatalogView _catalog = new([], [], []);
 
@@ -95,9 +95,10 @@ public sealed class TestDataSourcesAndStatusTests : BunitContext
     public void EmptyState_AddData_OpensTheAddDataEditor()
     {
         var page = Page(new([], [], [Configured, Local]));
-        page.Find("[data-testid=td-add-data]").GetAttribute("aria-expanded").Should().Be("false");
+        page.Find("[data-testid=td-empty-add]").GetAttribute("aria-expanded").Should().Be("false");
         page.Find("[data-testid=td-empty-add]").Click();
-        page.WaitForAssertion(() => page.Find("[data-testid=td-add-data]").GetAttribute("aria-expanded").Should().Be("true"));
+        page.WaitForAssertion(() => page.Find("[data-testid=td-empty-add]").GetAttribute("aria-expanded").Should().Be("true"));
+        page.Find("[data-testid=td-empty] [data-testid=tdx]").Should().NotBeNull("the editor opens inside the empty card, under its heading");
     }
 
     [Fact]
@@ -107,7 +108,7 @@ public sealed class TestDataSourcesAndStatusTests : BunitContext
         page.Find("[data-testid=td-empty]").GetAttribute("data-kind").Should().Be("ConfiguredButEmpty");
         page.Find("[data-testid=td-empty] p").TextContent.Should().Be("A source is configured, but it currently supplies no assets.");
         page.FindAll("[data-testid=td-empty-schema-studio]").Should().BeEmpty("no Schema Studio source, so no Schema Studio action");
-        Show("requests");
+        Show("maintenance");
         page.Find("[data-testid=td-source][data-source=configured] [data-testid=td-source-status]").TextContent.Should().Contain("Configured catalog · 0 assets");
     }
 
@@ -118,7 +119,7 @@ public sealed class TestDataSourcesAndStatusTests : BunitContext
             [Configured with { Status = TestDataSourceStatus.Unavailable, Problem = "This source could not be read (IOException). Other sources are unaffected." },
              Studio with { AssetCount = 1, Status = TestDataSourceStatus.Available, StatusLabel = "Registered fixtures" }]));
         page.FindAll("[data-testid=td-asset]").Should().ContainSingle();
-        Show("requests");
+        Show("maintenance");
         page.Find("[data-testid=td-source][data-source=configured] [data-testid=td-source-problem]").TextContent.Should().Contain("Source unavailable").And.Contain("Other sources are unaffected");
         page.Find("[data-testid=td-source-problem]").GetAttribute("role").Should().BeNull("a source problem is plain text in its card, not an alert announced on every load");
         page.Find("[data-testid=td-source][data-source=configured]").GetAttribute("data-status").Should().Be("Unavailable");
@@ -131,7 +132,7 @@ public sealed class TestDataSourcesAndStatusTests : BunitContext
     {
         var page = Page(Populated());
         var assets = page.FindAll("[data-testid=td-asset]").Count;
-        Show("requests");
+        Show("maintenance");
         var cards = page.FindAll("[data-testid=td-source]");
         cards.Select(c => c.GetAttribute("data-source")).Should().Equal("configured", "altinn-local", "schema-studio");
         cards.Select(c => c.QuerySelector("[data-testid=td-source-count]")!.TextContent).Should().Equal("2 assets", "0 assets", "3 assets");
@@ -179,7 +180,7 @@ public sealed class TestDataSourcesAndStatusTests : BunitContext
         row.QuerySelector("[data-testid=td-status]")!.TextContent.Should().Be("Approved");
         detail.QuerySelector("[data-testid=td-intent-detail]")!.TextContent.Should().Contain("deliberately invalid");
         detail.QuerySelector("[data-testid=td-schema-detail]")!.TextContent.Should().Contain("StartDato");
-        detail.TextContent.Should().Contain("revalidation never changes approval");
+        detail.QuerySelector("[data-testid=td-tech]")!.Closest("[hidden]").Should().NotBeNull("approval, validation and intent are technical details, collapsed until asked for");
         Rows(page)["draft-report"].NextElementSibling!.QuerySelector("[data-testid=td-approval-detail]")!.TextContent.Should().Contain("draft");
     }
 

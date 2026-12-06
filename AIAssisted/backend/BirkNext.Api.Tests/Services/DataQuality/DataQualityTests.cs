@@ -154,7 +154,7 @@ public sealed class DataQualityTests
         var check = report.Checks.Single(c => c.Id == "dashboard.acceptance");
         check.Status.Should().Be(DataQualityStatus.Fail);
         check.Cause.Should().Be(DataQualityCause.IncorrectAggregation);
-        check.Records.Should().ContainSingle(r => r.Kind == "Mangler i API" && r.Path == "Library/specs/001-loans/spec.md");
+        check.Records.Should().ContainSingle(r => r.Kind == "Missing in API" && r.Path == "Library/specs/001-loans/spec.md");
     }
 
     [Fact]
@@ -166,7 +166,7 @@ public sealed class DataQualityTests
         api = api with { Cases = [.. api.Cases, new OverviewCase { PlanId = api.Plans[0].Id, CaseId = "ghost", Review = TestCaseReviewState.Accepted }] };
         var report = await RunAll(Engine(s, api));
         report.Checks.Single(c => c.Id == "dashboard.cases").Status.Should().Be(DataQualityStatus.Fail);
-        report.Checks.Single(c => c.Id == "dashboard.cases").Records.Should().ContainSingle(r => r.Key == "ghost" && r.Kind == "Bare i API");
+        report.Checks.Single(c => c.Id == "dashboard.cases").Records.Should().ContainSingle(r => r.Key == "ghost" && r.Kind == "Only in API");
         report.Kpis.Single(k => k.Id == "metric.testCases").Expected.Should().Be(3, "the expected UI value comes from the stored records, never from the API");
         report.Kpis.Single(k => k.Id == "metric.approved").Expected.Should().Be(1);
     }
@@ -179,7 +179,7 @@ public sealed class DataQualityTests
         api = api with { Plans = [api.Plans[0] with { Execution = new PlanExecutionCounts(2, 0, 1, 1, 0) }] };
         var check = (await RunAll(Engine(s, api))).Checks.Single(c => c.Id == "dashboard.plans");
         check.Status.Should().Be(DataQualityStatus.Fail);
-        check.Records.Select(r => r.Kind).Should().Contain(["Forekomster", "Gjennomføring"]);
+        check.Records.Select(r => r.Kind).Should().Contain(["Occurrences", "Execution"]);
     }
 
     // ---- 4./5. baseline (source version) and stale data ----
@@ -237,7 +237,7 @@ public sealed class DataQualityTests
         s = s with { Bodies = new(StringComparer.OrdinalIgnoreCase) { [Sha(SpecA)] = SpecA } };
         var check = (await RunAll(Engine(s, Agreeing(s)))).Checks.Single(c => c.Id == "source.text");
         check.Status.Should().Be(DataQualityStatus.NotVerified);
-        check.Records.Should().HaveCount(2).And.OnlyContain(r => r.Kind == "Kildetekst mangler");
+        check.Records.Should().HaveCount(2).And.OnlyContain(r => r.Kind == "Source text missing");
     }
 
     [Fact]
@@ -346,7 +346,7 @@ public sealed class DataQualityTests
         api = api with { Specifications = [api.Specifications[0] with { Scenarios = [.. api.Specifications[0].Scenarios.Skip(1)] }] };
         var check = (await RunAll(Engine(s, api))).Checks.Single(c => c.Id == "dashboard.acceptance");
         check.Status.Should().Be(DataQualityStatus.Fail);
-        check.Records.Should().ContainSingle(r => r.Kind == "Antall uten brukerhistorie");
+        check.Records.Should().ContainSingle(r => r.Kind == "Count without a user story");
     }
 
     [Fact]
@@ -460,8 +460,8 @@ public sealed class DataQualityTests
         var s = Fixture();
         var report = await RunAll(Engine(s, Agreeing(s)));
         var md = DataQualityMarkdown.Write(report);
-        md.Should().Contain("# BirkNext Data Quality").And.Contain("Kildegrunnlag:").And.Contain("NOT VERIFIED").And.Contain("SOURCE UNAVAILABLE")
-            .And.Contain("NOT VERIFIED (nettleseren har ikke sendt verdien)", "no UI value was sent, so the browser stage is not verified");
+        md.Should().Contain("# BirkNext Data Quality").And.Contain("Source baseline:").And.Contain("NOT VERIFIED").And.Contain("SOURCE UNAVAILABLE")
+            .And.Contain("NOT VERIFIED (the browser has not sent the value)", "no UI value was sent, so the browser stage is not verified");
         var json = JsonSerializer.Serialize(report, DataQualityRunStore.Json);
         var back = JsonSerializer.Deserialize<DataQualityReport>(json, DataQualityRunStore.Json)!;
         back.Schema.Should().Be(DataQualityReport.SchemaVersion);
@@ -532,5 +532,77 @@ public sealed class DataQualityTests
         };
         ReferenceCalculator.Calculate(s).DocumentedTests.Select(d => d.Identity).Should().Equal("tss-all");
         ReferenceCalculator.WholeProject("{}").Should().BeTrue("a discovery from before selection scopes was a whole-project discovery");
+    }
+
+    // ---- 2026-12-06: the System Settings screen is English, so is everything the engine writes into it ----
+
+    /// <summary>Names of Norwegian pages, tiles and module labels in Manual Testing (Norwegian by the UI language split) that the English text may quote.</summary>
+    private static readonly string[] QuotedNorwegianNames = ["Prosjektnivå", "Uten modultilknytning", "Finn og analyser", "Finn og forstå", "Ikke prioritert", "Kildegrunnlag", "Testoversikt"];
+
+    private static readonly System.Text.RegularExpressions.Regex NorwegianWord = new(
+        @"[æøåÆØÅ]|\b(og|ikke|mangler|ferdig|starter|er|på|med|av|til|som|fra|eller|uten|ingen|krav|avvik|kontroll|kontrollen|lagret|lagrede|dokument|gjeldende|ble|kjøring)\b",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    /// <summary>The texts that still contain a common Norwegian word once the quoted Manual Testing names are removed.</summary>
+    internal static List<string> Norwegian(IEnumerable<string?> texts) =>
+        [.. texts.OfType<string>().Where(t => NorwegianWord.IsMatch(QuotedNorwegianNames.Aggregate(t, (s, name) => s.Replace(name, "", StringComparison.Ordinal))))];
+
+    internal static IEnumerable<string?> Texts(DataQualityReport r) =>
+        r.Checks.SelectMany(c => new[] { c.Metric, c.Scope, c.Contract, c.Explanation }.Concat(c.Records.SelectMany(x => new[] { x.Kind, x.Text })))
+            .Concat(r.Kpis.SelectMany(k => new[] { k.Metric, k.Contract })).Concat(r.Identities.Select(i => i.Note)).Concat(r.Identities.Select(i => i.SourceVersion))
+            .Concat(r.Skipped).Concat(r.FollowUps).Append(r.Baseline.Label).Append(DataQualityMarkdown.Write(r));
+
+    [Fact]
+    public async Task DQ31_check_names_explanations_progress_follow_ups_and_the_Markdown_report_are_English()
+    {
+        var phases = new List<string>();
+        async Task<DataQualityReport> Run(DataQualityEngine engine, params DataQualityCategory[] categories) =>
+            await engine.RunAsync("dq-en", Project, categories.Length > 0 ? categories : [DataQualityCategory.Dashboard, DataQualityCategory.RequirementIdentity, DataQualityCategory.SourceImport],
+                p => phases.Add(p.Phase), CancellationToken.None);
+
+        // Differences everywhere: a newer import, a scenario missing from the API, an extra case, other execution counts, data changed during the run.
+        var s = Fixture() with { ApplicationCatalogs = [Catalog("import:import-newer00000001", 1, DateTimeOffset.Parse("2026-11-28T09:00:00Z"), ("Library/specs/001-loans/spec.md", SpecA))] };
+        var api = Agreeing(s);
+        var spec = api.Specifications.First(x => x.Path == "Library/specs/001-loans/spec.md");
+        api = api with
+        {
+            Specifications = [.. api.Specifications.Select(x => x == spec ? x with { Module = "Other", Scenarios = [.. x.Scenarios.Skip(1)] } : x)],
+            Cases = [.. api.Cases, new OverviewCase { PlanId = api.Plans[0].Id, CaseId = "ghost", Review = TestCaseReviewState.Accepted }],
+            Plans = [api.Plans[0] with { Execution = new PlanExecutionCounts(2, 0, 1, 1, 0) }],
+        };
+        var differences = await Run(Engine(s, api, markerAfter: "changed"));
+
+        // Ambiguous and shared identities, a moved requirement, missing source text.
+        var a = Spec("A", 1, "- **FR-009**: A."); var b = Spec("B", 1, "- **FR-009**: B.");
+        var shared = IdentityDryRun.V1(null, "FR-009");
+        var identities = Fixture() with
+        {
+            Catalogs = [Catalog(Project, 1, DateTimeOffset.Parse("2026-11-01T00:00:00Z"), ("M/specs/000-old/spec.md", b)),
+                        Catalog(Project, 2, DateTimeOffset.Parse("2026-11-02T00:00:00Z"), ("M/specs/001-a/spec.md", a), ("M/specs/002-b/spec.md", b))],
+            Drafts = [Draft(Guid.NewGuid(), Project, "P", $"\"suites\":[],\"cases\":[],\"plannedScenarios\":[{{\"scenarioId\":\"q1\",\"sourceIdentity\":\"{shared}\",\"suiteId\":\"\"}}]")],
+            Bodies = new(StringComparer.OrdinalIgnoreCase) { [Sha(a)] = a },
+        };
+        var ambiguous = await Run(Engine(identities, Agreeing(identities)));
+
+        // No catalog, an overview API that does not answer, a specification format that cannot be read, one category only.
+        var empty = new DataQualitySnapshot { ProjectKey = Project, Marker = "m1" };
+        var failing = await Run(new DataQualityEngine((_, _, _) => Task.FromResult(empty), (_, _) => Task.FromResult("m1"),
+            (_, _) => Task.FromException<ManualTestingOverview>(new HttpRequestException("down")),
+            (_, _) => Task.FromException<BirkNext.Specifications.OpenSpecReconciliationReport?>(new IOException("unreadable"))), DataQualityCategory.Dashboard);
+
+        differences.Checks.Should().Contain(c => c.Status == DataQualityStatus.Fail).And.Contain(c => c.Status == DataQualityStatus.Inconclusive);
+        ambiguous.Checks.Should().Contain(c => c.Id == "identity.ambiguous" && c.Status == DataQualityStatus.Warning);
+        ambiguous.Checks.Single(c => c.Id == "source.text").Status.Should().Be(DataQualityStatus.NotVerified);
+        failing.Checks.Should().Contain(c => c.Id == "dashboard.api").And.Contain(c => c.Id == "openspec.format");
+        failing.Skipped.Should().NotBeEmpty();
+        differences.FollowUps.Should().NotBeEmpty();
+
+        var texts = new[] { differences, ambiguous, failing }.SelectMany(Texts).Concat(phases).Concat(ReferenceCalculator.Contracts.Values).ToList();
+        Norwegian(texts).Should().BeEmpty("the Data Quality screen in System Settings is English");
+        differences.Checks.Single(c => c.Id == "dashboard.acceptance").Metric.Should().Be("Acceptance scenarios");
+        failing.Skipped.Should().Contain("Requirement identities were not selected.");
+        phases.Should().Contain("Snapshot read").And.Contain("Source and import").And.Contain("Dashboard");
+        DataQualityMarkdown.Write(differences).Should().Contain("## Checks").And.Contain("| Status | Check | Stage | Scope | Expected | Actual | Diff | Cause |").And.Contain("## Recommended follow-up");
+        Norwegian(["Kontrollen er ferdig og ingen avvik", "Starter", "dokument(er)"]).Should().HaveCount(3, "the guard recognises Norwegian text");
     }
 }

@@ -480,6 +480,7 @@ public sealed partial class SourceDrivenPlanningTests : IAsyncLifetime, IDisposa
     private static ScenarioDiscoveryResult Selected(string id, DateTimeOffset at, string spec, params DiscoveredScenario[] candidates) => Result(id, at, DiscoveryBasisKind.Current, candidates) with
     {
         SelectionScope = spec,
+        ModuleScopeRule = DiscoveryModuleScope.Rule, // fe4ba8c9: a scoped result is reused only when computed under the current module-scope rule
         Basis = new DiscoverySourceBasis { ApplicationKey = "app-m", Kind = DiscoveryBasisKind.Current, Fingerprint = "fp-" + spec, SpecificationOrigin = SpecificationOrigin.ImportedSnapshot,
             SpecificationReference = spec, Members = [new DiscoverySourceMember { RepositoryKey = "app-m", DisplayName = "M", SnapshotId = SameSnapshot, StateCode = "SINGLE_SNAPSHOT" }] },
     };

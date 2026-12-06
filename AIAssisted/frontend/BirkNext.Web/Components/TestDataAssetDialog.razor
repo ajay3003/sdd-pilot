@@ -49,6 +49,8 @@
     [Parameter] public IReadOnlyList<TestDataAssetSummary> Assets { get; set; } = [];
     /// <summary>Called when the dialog closes; the message (or null when cancelled) is announced by the page, which then reloads.</summary>
     [Parameter] public EventCallback<string?> OnClose { get; set; }
+    /// <summary>The label of the built-in set the asset belongs to (from the backend's set list), or null for the tester's own data.</summary>
+    [Parameter] public string? BuiltInSet { get; set; }
 
     private readonly string _titleId = $"tda-{Guid.NewGuid():N}", _descId = $"tda-d-{Guid.NewGuid():N}";
     private Mode _mode;
@@ -341,9 +343,14 @@
     private RenderFragment DeleteBody => __builder =>
     {
         var usages = Usages;
+        @* Built-in data (Test Data redesign 2026-12-06): the tester is told before deleting that Restore brings it back. *@
+        if (BuiltInSet is { Length: > 0 } builtInSet)
+        {
+            <p data-testid="tda-builtin-note">This is built-in data (@builtInSet). You can bring it back later with Restore missing on the Test Data page; your edits to it are not kept.</p>
+        }
         if (usages.Count == 0)
         {
-            <p data-testid="tda-delete-simple">This cannot be undone.</p>
+            <p data-testid="tda-delete-simple">@(BuiltInSet is { Length: > 0 } ? "Delete it now?" : "This cannot be undone.")</p>
             <div class="tda-actions">
                 <button type="button" class="btn-secondary" data-testid="tda-cancel" @onclick="CloseAsync">Cancel</button>
                 <button type="button" class="btn-danger" data-testid="tda-delete" disabled="@_busy" @onclick="() => DeleteAsync(leaveUnresolved: false)">Delete</button>

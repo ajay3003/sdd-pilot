@@ -7,90 +7,39 @@
 
 <PageTitle>Test Data</PageTitle>
 
-@* Test Data: the authoritative catalog of reusable test data — values, payloads, files, entity references, data sets and expected results.
-   Test Data owns the assets (type, status, scope, provenance, contract linkage); consumers own how they use them. Consumers are generic: a
-   type, a stable id and a display name — this page knows no list of them. Safe summaries only: a sensitive value never reaches the browser.
-   Order: what exists → what needs review → who needs Test Data → candidates → sources and configuration. *@
+@* Test Data (redesign 2026-12-06, docs/test-data-page-audit-2026-12-06.md): organised around what a tester comes to do. Data (default) is the
+   library: built-in sets grouped and labelled, the tester's own data, Approve in the row and technical facts collapsed. Messages & XML holds the
+   Altinn readiness, session identities and XML fixtures (one workflow). Requests appears only when a consumer needs something. Maintenance holds
+   Restore per built-in set, sources, the Test Data-only reset and technical documentation. Safe summaries only: a sensitive value never reaches
+   the browser. Code: TestDataPage.razor.cs. *@
 <div class="td-page" data-testid="td-page" aria-busy="@(_loading ? "true" : "false")">
-    <PageHeader Title="Test Data" Description="Reusable approved test data assets, owned centrally and referenced by every consumer." />
+    <PageHeader Title="Test Data" Description="Reusable test data for your tests: find it, check it is approved, change it or add your own." />
     <ProjectContextStrip />
     <p class="td-safety td-safety-compact" role="note" data-testid="td-safety">BirkNext never uses real people. Built-in data is synthetic; sensitive values stay in the backend and are never displayed.</p>
 
-    @if (_builtInsRemoved)
+    @if (_builtIns is { Removed: true } builtInState)
     {
         @* Shown while any built-in item is missing, whatever the cause (deleted, Reset Test Data only, Reset everything); re-read on every reload.
-           Removed built-ins stay removed (also after restarts) until the tester brings them back here. *@
+           Removed built-ins stay removed (also after restarts) until the tester brings them back. *@
         <div class="td-notice" role="status" data-testid="td-builtins-removed">
-            <span>Some built-in Test Data is missing (deleted or reset). Tests that use it have no data until you restore it or add your own.</span>
-            <button type="button" class="btn-secondary btn-sm" disabled="@_busy" @onclick="RestoreBuiltInsAsync" data-testid="td-builtins-restore">Restore built-in defaults</button>
+            <span>Some built-in Test Data is missing (deleted or reset)@MissingSummary(builtInState). Tests that use it have no data until you restore it or add your own.</span>
+            <button type="button" class="btn-secondary btn-sm" disabled="@_busy" @onclick="() => RestoreBuiltInsAsync(null)" data-testid="td-builtins-restore">Restore built-in defaults</button>
         </div>
     }
     @if (_builtInsMessage is { } builtInsMessage) { <p class="td-muted" role="status" data-testid="td-builtins-message">@builtInsMessage</p> }
 
-    @* Four sections instead of one long page (NEXT54): readiness and the next action first; the catalog, XML fixtures and the plumbing
-       (requests, candidates, sources, reset, documentation) on request. The section lives in the URL. *@
-    <nav class="td-sections" aria-label="Test Data sections" data-testid="td-sections">
-        @foreach (var (key, label) in SectionLabels)
+    @* Tabs (WAI-ARIA tabs pattern, automatic activation): the tab lives in the URL (?section=), so old links keep working (MapSection). *@
+    <div class="td-sections" role="tablist" aria-label="Test Data sections" data-testid="td-sections" @onkeydown="OnTabKeyAsync">
+        @foreach (var (key, label) in VisibleTabs)
         {
-            <a href="@SectionHref(key)" class="td-section-link @(key == "requests" ? "is-advanced" : "")" aria-current="@(Section == key ? "page" : null)" data-testid="@($"td-section-{key}")">@label@SectionCount(key)</a>
+            var selected = Section == key;
+            <button type="button" role="tab" id="@($"td-tab-{key}")" class="td-section-link @(key == "maintenance" ? "is-advanced" : "")"
+                    aria-selected="@(selected ? "true" : "false")" aria-controls="@($"td-panel-{key}")" tabindex="@(selected ? "0" : "-1")"
+                    data-testid="@($"td-section-{key}")" @onclick="() => SelectTab(key)">@label@TabCount(key)</button>
         }
-    </nav>
+    </div>
 
-    @if (Consumer is { Length: > 0 })
-    {
-        @* A consumer opened Test Data with an exact requirement. Matching is a suggestion only; binding is an explicit choice. *@
-        var requested = RequestedType;
-        <section class="td-card td-request" aria-labelledby="td-request-heading" data-testid="td-request" data-consumer="@Consumer">
-            <h2 id="td-request-heading">Requested by @ConsumerLabel</h2>
-            <dl class="td-request-facts">
-                @if (Operation is { Length: > 0 }) { <div><dt>Operation</dt><dd data-testid="td-request-operation">@Operation</dd></div> }
-                @if (Variable is { Length: > 0 }) { <div><dt>Needs</dt><dd data-testid="td-request-variable">@(In == "body" ? "request body" : "{" + Variable + "}")@(In is { Length: > 0 } ? $" ({In})" : "")</dd></div> }
-                @if (requested is { } t) { <div><dt>Data type</dt><dd data-testid="td-request-type">@TestDataDataTypes.Label(t)</dd></div> }
-                @if (ContentType is { Length: > 0 }) { <div><dt>Content type</dt><dd>@ContentType</dd></div> }
-                @if (Schema is { Length: > 0 }) { <div><dt>Schema</dt><dd>@Schema</dd></div> }
-                @if (RequestEnvironment is { Length: > 0 }) { <div><dt>Environment</dt><dd>@RequestEnvironment</dd></div> }
-            </dl>
-            @if (requested is not null && _catalog is { } requestCatalog && DeepLinkRequirement is { } deepLink)
-            {
-                @* Matching Test Data, computed with the shared deterministic matcher. Suggestions only: nothing is bound from here until a choice is made. *@
-                var matches = TestDataCatalogRules.Match(deepLink, requestCatalog.Assets);
-                <h3 class="td-subheading">Matching Test Data</h3>
-                    @if (matches.Count == 0)
-                    {
-                        <p data-testid="td-request-none"><strong>No @TestDataDataTypes.Label(requested.Value) asset matches yet.</strong> Register one from a source candidate or a configured source, approve it, then bind it here.</p>
-                    }
-                    else
-                    {
-                        <p class="td-note">Suggestions only — nothing is bound from here until you choose “Use for this requirement”, and @ConsumerLabel maps the asset to its own inputs.</p>
-                        <ul class="td-matches" data-testid="td-request-matches">
-                            @foreach (var m in matches)
-                            {
-                                var match = m;
-                                <li data-testid="td-request-match" data-state="@m.State">
-                                    <span class="td-mono">@m.Alias</span> · <strong>@TestDataCatalogRules.Label(m.State)</strong> <span class="td-note">— @m.Reason</span>
-                                    @if (m.State is TestDataMatchState.Exact or TestDataMatchState.Compatible or TestDataMatchState.Possible)
-                                    {
-                                        @if (m.State == TestDataMatchState.Possible && _confirmed != m.AssetId)
-                                        {
-                                            <button type="button" class="btn-link" data-testid="td-request-confirm" @onclick="() => _confirmed = match.AssetId">Confirm it fits</button>
-                                        }
-                                        else
-                                        {
-                                            <button type="button" class="btn-secondary btn-small" data-testid="td-request-bind" disabled="@_busy" @onclick="() => BindRequestAsync(match)">Use for this requirement</button>
-                                        }
-                                    }
-                                </li>
-                            }
-                        </ul>
-                    }
-                <div class="td-actions">
-                    <button type="button" class="btn-secondary td-action" data-testid="td-request-register" disabled="@_busy" @onclick="RegisterRequestAsync">Add to requested Test Data</button>
-                </div>
-                @if (_requestStatus is { } requestStatus) { <p role="status" class="td-note" data-testid="td-request-status">@requestStatus</p> }
-            }
-        </section>
-    }
-
+    <div class="td-panel" role="tabpanel" id="@($"td-panel-{Section}")" aria-labelledby="@($"td-tab-{Section}")" tabindex="0" data-testid="@($"td-panel-{Section}")">
     @if (_loading)
     {
         <InlineLoading Text="Loading test data…" TestId="td-loading" />
@@ -102,628 +51,600 @@
     else if (_catalog is { } catalog)
     {
         @if (_actionStatus is { } actionStatus) { <p role="status" class="td-note" data-testid="td-action-status">@actionStatus</p> }
+        @if (_reloadError is { } reloadError) { <p role="status" class="td-inline-error" data-testid="td-reload-error">The list could not be refreshed: @reloadError <button type="button" class="td-link-button" @onclick="() => ReloadAsync(null)">Try again</button></p> }
 
-        @if (Section == "overview")
+        @if (Section == "data")
         {
-        @* 1 · Test Data readiness: Reporter, Child, XML fixture and contract validation by the shared rule (also used by Setup Library preflight
-           and Skolenærvær Testing), then compact catalog counts. Test Data readiness only. *@
-        <section class="td-card td-overview" aria-labelledby="td-readiness-heading" data-testid="td-overview">
-            <h2 id="td-readiness-heading">Test Data readiness</h2>
-            <TestDataTesterReadiness Assets="catalog.Assets" Heading="Ready for testing?" TestId="td-tester-readiness" OnStatus="OnReadiness" ShowDimensions="true" />
-            @if (_consumers?.Overview is { } o)
-            {
-                <dl class="td-overview-list" aria-label="Test Data counts">
-                    <div><dt>Approved</dt><dd data-testid="td-overview-approved">@o.Approved</dd></div>
-                    <div><dt>Needs review</dt><dd data-testid="td-overview-review">@o.NeedsReview</dd></div>
-                    <div><dt>Draft</dt><dd>@o.Draft</dd></div>
-                    <div><dt>Deprecated</dt><dd>@o.Deprecated</dd></div>
-                    <div><dt>Open requirements</dt><dd data-testid="td-overview-open">@o.OpenRequirements</dd></div>
-                    <div><dt>Test requirements</dt><dd data-testid="td-overview-coverage">@P.Requirements(o.RequiredResolved, o.RequiredTotal)</dd></div>
-                    @if (o.EnvironmentMismatches > 0) { <div><dt>Environment mismatches</dt><dd>@o.EnvironmentMismatches</dd></div> }
-                    @if (o.ContractMismatches > 0) { <div><dt>Contract mismatches</dt><dd>@o.ContractMismatches</dd></div> }
-                </dl>
-            }
             @if (_reviewFlags.Count > 0)
             {
-                <div class="td-review-flags" role="status" data-testid="td-review-flags">
-                    <h3 class="td-review-flags-title">Review required after a source change (@_reviewFlags.Count)</h3>
-                    <p class="td-note">Source Change Impact found a changed schema or data-model entity behind these assets. Re-validate each one; nothing was changed, and approval stays as it is.</p>
+                @* Assets a stored Source Change Impact run marked for review (MT-6). Shown as a reason to re-validate; nothing is changed or cleared here. *@
+                <section class="td-review-flags" aria-labelledby="td-review-flags-heading" data-testid="td-review-flags">
+                    <h2 class="td-review-flags-title" id="td-review-flags-heading">Review required after a source change (@_reviewFlags.Count)</h2>
+                    <p class="td-note">Source Change Impact found a changed schema or data-model entity behind these items. Check each one; nothing was changed, and approval stays as it is.</p>
                     <ul>
                         @foreach (var flag in _reviewFlags)
                         {
                             <li data-testid="td-review-flag" data-alias="@flag.Alias">
                                 <strong>@flag.Alias</strong> · @(flag.State == "PotentiallyStale" ? "Potentially stale" : "Review required") — @flag.Reason
                                 <span class="td-note">(@(flag.Project is { } p ? $"{p}, " : "")@flag.FlaggedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm"))</span>
-                                <a href="test-data?asset=@Uri.EscapeDataString(flag.Alias)">Open asset</a> · <a href="impact-analysis">Source Change Impact</a>
+                                <a href="test-data?asset=@Uri.EscapeDataString(flag.Alias)">Open item</a> · <a href="impact-analysis">Source Change Impact</a>
                             </li>
                         }
                     </ul>
-                </div>
+                </section>
             }
-            @if (NextAction() is { } next)
-            {
-                <div class="td-next" data-testid="td-next">
-                    <span class="td-next-label">Next step</span>
-                    <a class="btn-primary td-action" href="@next.Href" data-testid="td-next-action">@next.Label</a>
-                    <span class="td-note" data-testid="td-next-why">@next.Why</span>
-                </div>
-            }
-        </section>
 
-        @* Session test identities: the approved synthetic reporter and child for Altinn runs, entered here instead of a terminal. *@
-        <section class="td-card" aria-labelledby="td-session-heading" data-testid="td-session-identities">
-            <h2 id="td-session-heading">Session test identities</h2>
-            @if (CreateRole is { Length: > 0 } createRole)
+            @if (catalog.Assets.Count == 0)
             {
-                <p class="td-note" data-testid="td-create-context">Create Test Data for a Connected System requirement: <strong>@TestDataSemanticRoles.Label(createRole)</strong>@(CreateAppliesTo is { Length: > 0 } applies ? $" · applies to {string.Join(", ", applies.Split(',').Select(TestDataContexts.Label))}" : ""). Nothing is bound until you apply it in Target Environment → Connected Systems.</p>
-            }
-            <SessionTestIdentitiesPanel OnChanged="ReloadAsync" Assets="@(_catalog?.Assets ?? [])" InitialRole="@(CreateRole?.ToLowerInvariant())" />
-        </section>
-        }
-
-        @* XML fixtures: reusable message payloads for a test pack's contract, created here from the identities above (generation and validation
-           reuse Schema Studio; values come from Test Data). *@
-        @if (Section == "fixtures")
-        {
-        <section class="td-card" id="td-xml-fixtures" aria-labelledby="td-xml-heading" data-testid="td-xml-fixtures">
-            <h2 id="td-xml-heading">XML fixtures</h2>
-            @if (Services.GetService(typeof(BirkNext.Web.Services.ProjectImport.ProjectImportSession)) is BirkNext.Web.Services.ProjectImport.ProjectImportSession import
-                 && import.AutoDrafts.Where(d => !d.Created && d.Kind is not (XmlFixtureAutoDraftKind.AlreadyCurrent or XmlFixtureAutoDraftKind.NotApplicable)).ToList() is { Count: > 0 } incomplete)
-            {
-                @* A successful import can leave the fixture incomplete: the reason stays visible here until the draft is created (Retry needs no reimport). *@
-                <div class="td-auto-draft" role="status" data-testid="td-auto-draft">
-                    <p><strong>After the last Project Import, no XML fixture draft was created.</strong></p>
-                    <ul>@foreach (var o in incomplete) { <li data-testid="td-auto-draft-reason" data-kind="@o.Kind"><strong>@XmlFixtureAutoDraftOutcome.Label(o.Kind)</strong> · @o.Context: @o.Message</li> }</ul>
-                    @if (incomplete.Any(o => o.Retryable) && import.AutoDraftSnapshot is { } snapshot)
+                var empty = P.Empty(catalog);
+                <section class="td-card td-empty" aria-labelledby="td-empty-heading" data-testid="td-empty" data-kind="@empty">
+                    <h2 id="td-empty-heading">@(empty == P.EmptyKind.SourcesUnavailable ? "Test data sources could not be read" : "No reusable Test Data assets yet")</h2>
+                    <p>@(empty switch
                     {
-                        <button type="button" class="btn btn-secondary btn-sm" data-testid="td-auto-draft-retry" disabled="@_autoDraftBusy" @onclick="() => RetryAutoDraftAsync(import, snapshot)">@(_autoDraftBusy ? "Retrying…" : "Retry XML fixture draft")</button>
+                        P.EmptyKind.ConfiguredButEmpty => "A source is configured, but it currently supplies no assets.",
+                        P.EmptyKind.SourcesUnavailable => "No data could be listed because a source is unavailable. The Maintenance tab shows which one and why.",
+                        _ => "There is no test data yet. Choose Add data to create your own, or restore the built-in data if it was removed.",
+                    })</p>
+                    <div class="td-actions">
+                        <button type="button" class="btn-primary td-action" data-testid="td-empty-add" aria-expanded="@(_editorOpen && _editorExisting is null ? "true" : "false")" @onclick="OpenAddData">Add data</button>
+                        @if (_builtIns is { Sets.Count: > 0 } emptyBuiltIns && emptyBuiltIns.Sets.Any(s => s.Missing > 0))
+                        {
+                            <button type="button" class="btn-secondary td-action" data-testid="td-empty-restore" disabled="@_busy" @onclick="() => RestoreBuiltInsAsync(null)">Restore built-in defaults</button>
+                        }
+                        <a class="btn-secondary td-action" href="test-data?section=requests#td-candidates-heading" data-testid="td-empty-candidates">Review source candidates</a>
+                        <a class="btn-secondary td-action" href="@P.UserGuideHref" data-testid="td-empty-guide">How Test Data works</a>
+                        @if (catalog.Sources.Any(source => source.Id == "schema-studio")) { <a class="btn-secondary td-action" href="@P.SchemaStudioHref" data-testid="td-empty-schema-studio">Open Schema Studio</a> }
+                    </div>
+                    @if (_editorOpen)
+                    {
+                        <TestDataResourceEditor @key="@(_editorExisting?.Alias ?? "new")" Existing="_editorExisting" KnownAliases="@(catalog.Assets.Select(a => a.Alias).ToList())"
+                                                Environments="@(_scopes.Select(s => s.Id).ToList())" OnClose="EditorClosedAsync" OnXmlRequested="OpenXmlEditor" />
                     }
-                </div>
-            }
-            <XmlFixturePanel Assets="@(_catalog?.Assets ?? [])" OnSaved="ReloadAsync" AutoOpen="@(Create == "xml")" />
-        </section>
-        }
-
-        @if (Section == "requests")
-        {
-
-        @* Inbound needs registered by consumers. Test Data shows whether each is resolved; it never decides whether the consumer can run. *@
-        <section class="td-card" aria-labelledby="td-requested-heading" data-testid="td-requested">
-            <h2 id="td-requested-heading">Requested Test Data</h2>
-            @if (_consumers is not { Requirements.Count: > 0 } consumerView)
-            {
-                <p class="td-note" data-testid="td-requested-none">No open Test Data requirements.</p>
-                <ReviewDisclosure Text="Details" CollapseText="Hide details" TestId="td-requested-details" Class="disclosure-inline disclosure-small">
-                    <p class="td-note">Consumers (reviews, test packs, journeys, flows, extensions) register what they need here, or open Test Data with their requirement. Test Data shows whether each is resolved; each consumer decides whether it can run.</p>
-                </ReviewDisclosure>
+                </section>
             }
             else
             {
-                var requirements = consumerView.Requirements.Where(r => _reqStatus.Length == 0 || r.Status.ToString() == _reqStatus)
-                    .Where(r => _reqConsumer.Length == 0 || P.Consumer(r.Consumer) == _reqConsumer).ToList();
-                <div class="td-filters" role="group" aria-label="Filter requested Test Data">
-                    @Filter("Status", "td-req-filter-status", _reqStatus, v => _reqStatus = v, consumerView.Requirements.Select(r => r.Status).Distinct().Order().Select(s => (s.ToString(), s == TestDataRequirementStatus.NeedsReview ? "Needs review" : s.ToString())))
-                    @Filter("Consumer", "td-req-filter-consumer", _reqConsumer, v => _reqConsumer = v, consumerView.Requirements.Select(r => P.Consumer(r.Consumer)).Distinct().Order().Select(c => (c, c)))
-                </div>
-                <ul class="td-requirements">
-                    @foreach (var r in requirements)
+                var usages = _consumers?.Usages ?? [];
+                var workspaceUsages = TestDataAssetWorkspace.XmlUsages(Services.GetService(typeof(IWorkspaceArtifactRepository)) as IWorkspaceArtifactRepository,
+                    catalog.Assets.Select(a => a.Alias).ToHashSet(StringComparer.Ordinal));
+                var shown = Filtered(catalog, usages, workspaceUsages);
+                <section class="td-card" aria-labelledby="td-assets-heading" data-testid="td-assets">
+                    <h2 id="td-assets-heading">Test data <span class="td-count" data-testid="td-count">(@shown.Count of @catalog.Assets.Count)</span></h2>
+                    <div class="td-toolbar" data-testid="td-add-bar">
+                        <label class="td-search">Search <input type="search" class="form-control" data-testid="td-search" placeholder="Name, alias, type, field, consumer" @bind="_query" @bind:event="oninput" /></label>
+                        <button type="button" class="btn-secondary td-filters-toggle" data-testid="td-filters-toggle" aria-expanded="@(_filtersOpen ? "true" : "false")" aria-controls="td-filters" @onclick="() => _filtersOpen = !_filtersOpen">Filters (@SelectFilterCount)</button>
+                        <button type="button" class="btn-primary" data-testid="td-add-data" aria-expanded="@(_editorOpen && _editorExisting is null ? "true" : "false")" @onclick="OpenAddData">Add data</button>
+                        @if (FiltersActive) { <button type="button" class="btn-secondary td-clear" data-testid="td-clear-filters" @onclick="ClearFilters">Clear filters</button> }
+                    </div>
+                    <fieldset class="td-quick" data-testid="td-quick">
+                        <legend>Show</legend>
+                        @foreach (var (value, label, count) in QuickFilters(catalog, workspaceUsages))
+                        {
+                            <label class="td-quick-option"><input type="radio" name="td-quick" value="@value" checked="@(_quick == value)" data-testid="@($"td-quick-{value}")" @onchange="() => _quick = value" /> @label@(count is { } n ? $" ({n})" : "")</label>
+                        }
+                    </fieldset>
+                    <div id="td-filters" class="td-filters" role="group" aria-label="More filters" data-testid="td-filters" hidden="@(!_filtersOpen)">
+                        @Filter("Data type", "td-filter-type", _type, v => _type = v, catalog.Assets.Select(P.DataType).Distinct().Order().Select(t => (t.ToString(), TestDataDataTypes.Label(t))))
+                        @Filter("Status", "td-filter-status", _status, v => _status = v, catalog.Assets.Select(P.Status).Distinct().Order().Select(s => (s.ToString(), TestDataCatalogRules.Label(s))))
+                        @Filter("Role", "td-filter-role", _role, v => _role = v, catalog.Assets.Select(a => a.SemanticRole ?? "").Distinct().Order().Select(r => (r.Length == 0 ? NoRole : r, TestDataSemanticRoles.Label(r))))
+                        @Filter("Applies to", "td-filter-applies", _applies, v => _applies = v, catalog.Assets.SelectMany(a => a.AppliesTo ?? []).Distinct().Order().Select(c => (c, TestDataContexts.Label(c))))
+                        @Filter("Scope", "td-filter-scope", _scope, v => _scope = v, catalog.Assets.Select(P.Scope).Distinct().Order().Select(s => (s, s)))
+                        @Filter("Source", "td-filter-source", _source, v => _source = v, catalog.Assets.Select(a => a.Source).Distinct().Order().Select(s => (s, s)))
+                        @Filter("Contract", "td-filter-contract", _contract, v => _contract = v, catalog.Assets.Select(P.ContractLabel).Distinct().Order().Select(c => (c, c)))
+                        @Filter("Usage", "td-filter-usage", _usage, v => _usage = v, [("used", "Used by a consumer"), ("unused", "Not used")])
+                        @Filter("Consumer", "td-filter-consumer", _consumer, v => _consumer = v, usages.Select(u => P.Consumer(u.Consumer)).Distinct().Order().Select(c => (c, c)))
+                    </div>
+                    @if (_editorOpen)
                     {
-                        var requirement = r;
-                        <li class="td-requirement" data-testid="td-requirement" data-status="@r.Status" data-consumer="@r.Consumer.Key">
-                            <div class="td-requirement-head">
-                                <strong>@P.Consumer(r.Consumer)</strong> <span class="td-note">· @r.Consumer.ConsumerType</span>
-                                @* An optional need that nothing provides is not an open request: it reads as optional, never as a missing requirement. *@
-                                @if (!r.Required && r.Status == TestDataRequirementStatus.Missing)
+                        <TestDataResourceEditor @key="@(_editorExisting?.Alias ?? "new")" Existing="_editorExisting" KnownAliases="@(catalog.Assets.Select(a => a.Alias).ToList())"
+                                                Environments="@(_scopes.Select(s => s.Id).ToList())" OnClose="EditorClosedAsync" OnXmlRequested="OpenXmlEditor" />
+                    }
+                    @if (_dialogFor is { } dialogAsset)
+                    {
+                        @* One lifecycle dialog at a time, above the list: focus moves to its heading; closing returns focus to the row's button. *@
+                        <TestDataAssetDialog @key="@($"{dialogAsset.Id}|{_dialogMode}")" Asset="dialogAsset" Initial="_dialogMode" Assets="catalog.Assets"
+                                             BuiltInSet="@SetOf(dialogAsset)?.Label" OnClose="DialogClosedAsync" />
+                    }
+                    @if (shown.Count == 0)
+                    {
+                        <p class="td-inline-empty" data-testid="td-no-match">No test data matches the selected filters. <button type="button" class="td-link-button" @onclick="ClearFilters">Clear filters</button></p>
+                    }
+                    @foreach (var group in Groups(shown))
+                    {
+                        var expanded = !_collapsed.Contains(group.Key);
+                        var bodyId = $"td-group-{group.Key}-body";
+                        var drafts = group.Assets.Where(a => P.Status(a) is TestDataAssetStatus.Draft or TestDataAssetStatus.NeedsReview).ToList();
+                        <section class="td-group" aria-labelledby="@($"td-group-{group.Key}-heading")" data-testid="td-group" data-group="@group.Key">
+                            <div class="td-group-head">
+                                <h3 class="td-group-title" id="@($"td-group-{group.Key}-heading")">
+                                    <button type="button" class="td-group-toggle" id="@($"td-group-{group.Key}-toggle")" aria-expanded="@(expanded ? "true" : "false")" aria-controls="@bodyId"
+                                            data-testid="td-group-toggle" @onclick="() => ToggleGroup(group.Key)"><span aria-hidden="true">@(expanded ? "▾" : "▸")</span> @group.Label</button>
+                                </h3>
+                                <span class="td-note" data-testid="td-group-summary">@GroupSummary(group, drafts.Count)</span>
+                                <span class="td-group-actions">
+                                    @if (drafts.Count > 1)
+                                    {
+                                        <button type="button" class="btn-secondary btn-small" data-testid="td-group-approve-all" disabled="@_busy" @onclick="() => ApproveAllAsync(group.Label, drafts)">Approve all drafts (@drafts.Count)</button>
+                                    }
+                                    @if (group.Set is { Missing: > 0 } missingSet)
+                                    {
+                                        <button type="button" class="btn-secondary btn-small" data-testid="td-group-restore" disabled="@_busy" aria-label="@($"Restore missing items of {missingSet.Label}")" @onclick="() => RestoreBuiltInsAsync(missingSet.Key)">Restore missing (@missingSet.Missing)</button>
+                                    }
+                                </span>
+                            </div>
+                            @if (group.Set is { } groupSet && _setMessage is { } setMessage && setMessage.Key == groupSet.Key) { <p class="td-note" role="status" data-testid="td-group-message">@setMessage.Text</p> }
+                            <div id="@bodyId" class="td-group-body" hidden="@(!expanded)">
+                                @if (group.Assets.Count == 0)
                                 {
-                                    <span class="td-pill td-pill-neutral" data-testid="td-requirement-status" data-optional="true">Optional · not provided</span>
+                                    <p class="td-inline-empty" data-testid="td-group-empty">@(group.Set is { } emptySet ? $"All {emptySet.Items.Count} items are missing. Choose Restore missing to bring them back." : "Nothing here.")</p>
                                 }
                                 else
                                 {
-                                    <span class="td-pill td-pill-@(r.Status == TestDataRequirementStatus.Resolved ? "ready" : "attention")" data-testid="td-requirement-status">@(r.Status == TestDataRequirementStatus.NeedsReview ? "Needs review" : r.Status.ToString())</span>
+                                    <table class="td-table" data-testid="td-asset-table">
+                                        <caption class="visually-hidden">@group.Label: name, type, status, usage and actions</caption>
+                                        <thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Status</th><th scope="col">Used by</th><th scope="col">Actions</th></tr></thead>
+                                        <tbody>
+                                            @foreach (var asset in group.Assets)
+                                            {
+                                                var open = _openId == asset.Id;
+                                                var detailId = $"td-detail-{Slug(asset.Id)}";
+                                                var status = P.Status(asset);
+                                                var assetUsages = usages.Where(u => u.AssetId == asset.Id).ToList();
+                                                var builtIn = ItemOf(asset);
+                                                var consumerCount = TestDataAssetWorkspace.Consumers(asset, workspaceUsages);
+                                                <tr class="td-asset @(asset.Alias == _highlight ? "is-new" : "")" data-testid="td-asset" data-alias="@asset.Alias" data-kind="@asset.Kind" data-status="@status"
+                                                    data-builtin="@(builtIn is not null ? "true" : null)" data-new="@(asset.Alias == _highlight ? "true" : null)">
+                                                    <th scope="row" data-label="Name"><span class="td-alias">@(asset.Label ?? asset.Alias)</span>@if (asset.Label is not null) { <span class="td-sub td-mono">@asset.Alias</span> }
+                                                        <span class="td-badges">
+                                                            @if (builtIn is not null) { <span class="td-pill td-pill-info" data-testid="td-builtin">Built-in</span> }
+                                                            @if (builtIn is { Edited: true }) { <span class="td-pill td-pill-neutral" data-testid="td-edited">Edited</span> }
+                                                            @if (asset.ProtectionLabel is { } protection) { <span class="td-pill td-pill-neutral" data-testid="td-protected" data-protection="@asset.ProtectionKind">@protection@(asset.ValueModified ? " · Modified" : "")</span> }
+                                                            @if (asset.Ownership == TestDataOwnership.Generated && TestDataValueVersions.Changed(asset, catalog.Assets).Count > 0) { <span class="td-pill td-pill-attention" data-testid="td-mapped-changed">Mapped Test Data changed</span> }
+                                                            @if (asset.DraftVersion is { } draftVersion) { <span class="td-pill td-pill-neutral" data-testid="td-draft">Draft update available (v@(draftVersion))</span> }
+                                                        </span>
+                                                        @if (_rowStatus is { } rowStatus && rowStatus.Alias == asset.Alias) { <span class="td-row-status" role="status" data-testid="td-row-status">@rowStatus.Text</span> }</th>
+                                                    <td data-label="Type" data-testid="td-data-type">@TestDataDataTypes.Label(P.DataType(asset))</td>
+                                                    <td data-label="Status"><span class="td-pill td-pill-@P.StatusTone(status)" data-testid="td-status">@TestDataCatalogRules.Label(status)</span></td>
+                                                    <td data-label="Used by" data-testid="td-consumers"><span data-testid="td-used-count">@P.UsedBy(consumerCount)</span>
+                                                        @if (consumerCount > 0) { <button type="button" class="td-link-button" data-testid="td-view-usages" aria-label="@($"View usages of {asset.Alias}")" @onclick="() => OpenDialog(asset, TestDataAssetDialog.Mode.Usages)">View usages</button> }</td>
+                                                    <td class="td-row-action"><div class="td-row-actions">
+                                                        @* Approve is the one action a draft needs, so it is in the row; with the details open it is in the details (one button). *@
+                                                        @if (!open && status is TestDataAssetStatus.Draft or TestDataAssetStatus.NeedsReview)
+                                                        {
+                                                            <button type="button" class="btn-primary" data-testid="td-row-approve" disabled="@_busy" aria-label="@($"Approve {asset.Alias}")" @onclick="() => ApproveAsync(asset)">Approve</button>
+                                                        }
+                                                        <button type="button" class="btn-secondary td-toggle" aria-expanded="@(open ? "true" : "false")" aria-controls="@detailId"
+                                                                aria-label="@($"{(open ? "Hide" : "Show")} details for {asset.Alias}")" data-testid="td-toggle" @onclick="() => ToggleAsync(asset)">@(open ? "Hide details" : "Details")</button>
+                                                        @* Configuration-owned assets are changed in the backend configuration, so Test Data offers no Edit for them. *@
+                                                        @if (asset.Ownership == TestDataOwnership.Authored)
+                                                        {
+                                                            <button type="button" class="btn-secondary" data-testid="td-edit-data" aria-label="@($"Edit data {asset.Alias}")" @onclick="() => OpenResourceEditor(asset.Alias)">Edit</button>
+                                                            <button type="button" class="btn-secondary" data-testid="td-duplicate" aria-label="@($"Duplicate {asset.Alias}")" @onclick="() => DuplicateAsync(asset.Alias)">Duplicate</button>
+                                                        }
+                                                        else if (asset.Ownership is not (TestDataOwnership.Configuration or TestDataOwnership.Unknown))
+                                                        {
+                                                            <button type="button" class="btn-secondary" id="@($"td-edit-{Slug(asset.Id)}")" data-testid="td-edit" aria-label="@($"Edit {asset.Alias}")" @onclick="() => OpenDialog(asset, TestDataAssetDialog.Mode.Edit)">Edit</button>
+                                                        }
+                                                        @if (asset.Deletable)
+                                                        {
+                                                            <button type="button" class="btn-danger td-delete" id="@($"td-delete-{Slug(asset.Id)}")" data-testid="td-delete" aria-label="@($"Delete {asset.Alias}")" @onclick="() => OpenDialog(asset, TestDataAssetDialog.Mode.Delete)">Delete</button>
+                                                        }
+                                                        else
+                                                        {
+                                                            <span class="td-protected-note" data-testid="td-not-deletable">@(asset.IsProtected ? "Protected" : "Not deletable")@if (asset.WhyNotDeletable is { Length: > 0 } notDeletableReason) {<span class="td-protected-why" data-testid="td-not-deletable-why">: @notDeletableReason</span>}</span>
+                                                        }
+                                                    </div></td>
+                                                </tr>
+                                                <tr class="td-detail-row" id="@detailId" hidden="@(!open)" data-testid="td-detail-row">
+                                                    <td colspan="5">
+                                                        <div class="td-detail" data-testid="td-detail">
+                                                            @* Plain facts first; the technical facts (version, provenance, schema, contract rules, capabilities, snapshot ids) are collapsed. *@
+                                                            <dl class="td-facts" aria-label="@($"Facts about {asset.Alias}")">
+                                                                <div><dt>Value</dt><dd data-testid="td-value">@P.ValueLabel(asset)</dd></div>
+                                                                <div><dt>Data type</dt><dd data-testid="td-type">@TestDataDataTypes.Label(P.DataType(asset)) · @P.TypeLabel(asset)</dd></div>
+                                                                <div><dt>Scope</dt><dd data-testid="td-scope">@P.Scope(asset)</dd></div>
+                                                                <div><dt>Applies to</dt><dd data-testid="td-applies-detail">@(asset.AppliesTo is { Count: > 0 } contexts ? string.Join(", ", contexts.Select(TestDataContexts.Label)) : "Not specified")</dd></div>
+                                                                @if (SetOf(asset) is { } assetSet)
+                                                                {
+                                                                    <div class="td-wide"><dt>Built-in</dt><dd data-testid="td-builtin-detail">Comes with BirkNext (@assetSet.Label). You can edit or delete it; Restore brings back a deleted item and never changes an edited one.</dd></div>
+                                                                }
+                                                            </dl>
+                                                            @if (open)
+                                                            {
+                                                                @if (_detail?.Asset.Id == asset.Id && _detail.Preview is { } preview)
+                                                                {
+                                                                    <pre class="td-preview" tabindex="0" aria-label="Value preview" data-testid="td-preview">@preview</pre>
+                                                                }
+                                                                <p class="td-note" role="status" data-testid="td-preview-note">@(_detail?.Asset.Id == asset.Id ? _detail.PreviewNote : _detailError ?? "Loading the value…")</p>
+                                                            }
+                                                            <section aria-label="@($"Who uses {asset.Alias}")" data-testid="td-used-by">
+                                                                <h4 class="td-subheading">Used by</h4>
+                                                                @if (assetUsages.Count == 0)
+                                                                {
+                                                                    <p class="td-note">No consumer references this yet.</p>
+                                                                }
+                                                                else
+                                                                {
+                                                                    @foreach (var usageGroup in assetUsages.GroupBy(u => u.Consumer.Parent ?? u.Consumer.ConsumerType))
+                                                                    {
+                                                                        <p class="td-note"><strong>@usageGroup.Key</strong></p>
+                                                                        <ul class="td-usages">@foreach (var u in usageGroup) { <li data-testid="td-usage">@u.Consumer.DisplayName → @u.Usage@(u.Mapping is { } mapping ? $" ({mapping})" : "")@(u.EnvironmentId is { } env ? $" · {env}" : "") · <span class="td-pill td-pill-@(u.Status == TestDataUsageStatus.Resolved ? "ready" : "attention")">@(u.Status == TestDataUsageStatus.Resolved ? "Resolved" : "Needs review")</span>@(u.StatusReason is { } reason ? $" — {reason}" : "")</li> }</ul>
+                                                                    }
+                                                                }
+                                                            </section>
+                                                            <div class="td-status-line" data-testid="td-lifecycle-actions">
+                                                                <p class="td-status-text" data-testid="td-status-detail"><strong>@TestDataCatalogRules.Label(status)</strong> — @StatusMeaning(status)@(asset.ApprovedAt is { } approvedAt && status == TestDataAssetStatus.Approved ? $" Approved {approvedAt.UtcDateTime:yyyy-MM-dd HH:mm} UTC." : "")</p>
+                                                                @if (status is TestDataAssetStatus.Draft or TestDataAssetStatus.NeedsReview)
+                                                                {
+                                                                    <button type="button" class="btn-primary btn-small" data-testid="td-approve" disabled="@_busy" aria-describedby="@($"{detailId}-approve-help")" @onclick="() => ApproveAsync(asset)">Approve @asset.Alias</button>
+                                                                    <span class="td-note" id="@($"{detailId}-approve-help")">Approves this version only (@TestDataDataTypes.Label(P.DataType(asset)) · scope @P.Scope(asset)).</span>
+                                                                }
+                                                                @if (status != TestDataAssetStatus.Deprecated)
+                                                                {
+                                                                    <button type="button" class="btn-secondary btn-small" data-testid="td-deprecate" disabled="@_busy" @onclick="() => DeprecateAsync(asset)">Deprecate</button>
+                                                                }
+                                                            </div>
+                                                            <ReviewDisclosure Text="Technical details" CollapseText="Hide technical details" TestId="@($"td-tech-{Slug(asset.Id)}")" Class="disclosure-inline disclosure-small">
+                                                                <div class="td-tech" data-testid="td-tech">
+                                                                    <dl class="td-facts">
+                                                                        <div><dt>Sensitivity</dt><dd data-testid="td-sensitivity">@asset.Sensitivity</dd></div>
+                                                                        <div><dt>Semantic role</dt><dd data-testid="td-role-detail">@P.Role(asset)@(asset.MetadataFixed ? " · declared by its source" : "")</dd></div>
+                                                                        @if (asset.EntityType is { } entity) { <div><dt>Refers to</dt><dd>@entity</dd></div> }
+                                                                        @if (TestDataCatalogRules.Version(asset) is { } version) { <div><dt>Version</dt><dd class="td-mono" data-testid="td-version">@(version.Length > 12 ? version[..12] + "…" : version)</dd></div> }
+                                                                        @if (asset.ExpiresAt is { } expires) { <div><dt>Expires</dt><dd>@expires.UtcDateTime.ToString("yyyy-MM-dd HH:mm") UTC</dd></div> }
+                                                                        @if (asset.IsDefault) { <div><dt>Default</dt><dd>Yes — chosen when several qualify</dd></div> }
+                                                                        @if (asset.Tags is { Count: > 0 } tags) { <div><dt>Tags</dt><dd>@string.Join(", ", tags)</dd></div> }
+                                                                        <div><dt>Approval</dt><dd data-testid="td-approval-detail"><span class="td-pill td-pill-@P.ApprovalTone(asset.Approval)" data-testid="td-approval">@P.ApprovalLabel(asset.Approval)</span>@(asset.ApprovalDetail is { } why ? $" — {why}" : "")</dd></div>
+                                                                        <div><dt>Validation</dt><dd data-testid="td-validation-detail"><span class="td-pill td-pill-@P.ValidationTone(asset)" data-testid="td-validation">@P.ValidationLabel(asset)</span>@(asset.ValidationDetail is { } detail ? $" — {detail}" : "")</dd></div>
+                                                                        <div><dt>Intent</dt><dd data-testid="td-intent-detail"><span data-testid="td-intent">@P.IntentLabel(asset)</span> — @P.IntentHelp(asset)</dd></div>
+                                                                        <div><dt>Contract</dt><dd data-testid="td-contract-detail">@P.ContractLabel(asset)@(asset.ContractNote is { } contractNote ? $" — {contractNote}" : "")</dd></div>
+                                                                        @if (asset.SchemaRef is { } schemaRef) { <div><dt>Contract / schema</dt><dd class="td-mono" data-testid="td-schema-ref">@schemaRef</dd></div> }
+                                                                        @if (asset.Schema is { } schema)
+                                                                        {
+                                                                            <div><dt>Schema</dt><dd data-testid="td-schema">@(schema.Label ?? schema.SchemaPath)@(asset.SchemaCheck?.SchemaVersion is { } schemaVersion ? $" {schemaVersion}" : "")</dd></div>
+                                                                            <div><dt>Schema validation</dt><dd data-testid="td-schema-status">@P.ValidationLabel(asset)</dd></div>
+                                                                        }
+                                                                        @if (asset.SchemaCheck is { } check)
+                                                                        {
+                                                                            <div class="td-wide"><dt>Schema detail</dt><dd data-testid="td-schema-detail">@check.Detail@if (check.Issues.Count > 0) { <ul class="td-schema-issues">@foreach (var issue in check.Issues) { <li>@issue</li> }</ul> }</dd></div>
+                                                                            @if (check.ContractRules is { } contractRules) { <div class="td-wide"><dt>Contract rules</dt><dd data-testid="td-contract-rules">@contractRules@if (check.SourceSnapshotId is { } ruleSnapshot && asset.Schema is { } ruleSchema && ruleSchema.SchemaPath.EndsWith(".xsd", StringComparison.OrdinalIgnoreCase)) { <text> · </text><a href="@($"schema-studio?snapshot={ruleSnapshot}&contract={Uri.EscapeDataString(ruleSchema.SchemaPath)}")" data-testid="td-view-contract">View contract</a> }</dd></div> }
+                                                                        }
+                                                                    </dl>
+                                                                    <p class="td-note">Approval is independent of validation: an approved negative fixture can be deliberately invalid, and revalidation never changes approval.</p>
+                                                                    @if (asset.Fields is { Count: > 0 } fields)
+                                                                    {
+                                                                        <section aria-label="Safe structure" data-testid="td-structure">
+                                                                            <h4 class="td-subheading">Structure</h4>
+                                                                            <ul class="td-structure">@foreach (var field in fields.Take(60)) { <li class="td-mono">@field</li> }</ul>
+                                                                            <p class="td-note">Field and parameter names only — never values.</p>
+                                                                        </section>
+                                                                    }
+                                                                    <section aria-label="Provenance" data-testid="td-provenance">
+                                                                        <h4 class="td-subheading">Provenance</h4>
+                                                                        <dl class="td-facts">
+                                                                            <div><dt>Source</dt><dd data-testid="td-provenance-source">@asset.Source</dd></div>
+                                                                            @foreach (var fact in asset.Provenance) { <div><dt>@fact.Label</dt><dd class="td-mono" data-testid="td-provenance-fact">@fact.Value</dd></div> }
+                                                                            @if (asset.SchemaCheck is { SourceSnapshotId: { } snapshot } schemaCheck)
+                                                                            {
+                                                                                <div><dt>Schema source</dt><dd class="td-mono" data-testid="td-schema-source">Source Analysis snapshot @snapshot.ToString("D")[..8]…@(schemaCheck.SchemaFingerprint is { } fp ? $" · XSD {fp[..Math.Min(12, fp.Length)]}…" : "")</dd></div>
+                                                                            }
+                                                                        </dl>
+                                                                        <p class="td-links">
+                                                                            @if (P.SourceAnalysisHref(asset.SchemaCheck?.SourceSnapshotId ?? asset.Schema?.SourceSnapshotId) is { } snapshotHref) { <a href="@snapshotHref" data-testid="td-open-snapshot">Open source snapshot</a> }
+                                                                            @if (asset.SourceId == "schema-studio") { <a href="@P.SchemaStudioHref" data-testid="td-open-schema-studio">Open Schema Studio</a> }
+                                                                        </p>
+                                                                    </section>
+                                                                    @if (asset.Capabilities.Count > 0)
+                                                                    {
+                                                                        <p class="td-capabilities" data-testid="td-capabilities"><span class="visually-hidden">Capabilities: </span>@foreach (var capability in asset.Capabilities) { <span class="td-tag">@capability</span> }</p>
+                                                                    }
+                                                                </div>
+                                                            </ReviewDisclosure>
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
                                 }
                             </div>
-                            <p class="td-note">Needs @TestDataDataTypes.Label(r.RequestedDataType) for @r.Usage@(r.RequestedFields.Count > 0 ? $" ({string.Join(", ", r.RequestedFields)})" : "") · @(r.Required ? "required" : "optional") · @TestDataCatalogRules.ScopeLabel(r.EnvironmentId)@(r.BoundAssetId is { } bound ? $" · bound to {bound}" : "")</p>
-                            @* The bindings of this requirement (asset + bound revision + state), each removable: removing a binding or the requirement is
-                               the consumer's explicit choice; the asset itself never changes. *@
-                            @foreach (var u in consumerView.Usages.Where(u => u.RequirementId == r.Id))
-                            {
-                                var usage = u;
-                                <p class="td-note" data-testid="td-requirement-usage" data-usage="@u.Id" data-asset="@u.AssetId" data-status="@u.Status">Bound: <span class="td-mono">@u.AssetId</span>@(u.AssetFingerprint is { Length: > 0 } fp ? $" · revision {(fp.Length > 12 ? fp[..12] + "…" : fp)}" : "") · @(u.Status == TestDataUsageStatus.Resolved ? "Resolved" : "Needs review")@(u.StatusReason is { } why ? $" — {why}" : "")
-                                    <button type="button" class="btn-link" data-testid="td-unbind" disabled="@_busy" @onclick="() => UnbindAsync(usage)">Remove binding<span class="visually-hidden"> of @u.AssetId from @P.Consumer(r.Consumer)</span></button></p>
-                            }
-                            <button type="button" class="btn-link" data-testid="td-requirement-remove" disabled="@_busy" @onclick="() => RemoveRequirementAsync(requirement)">Remove requirement<span class="visually-hidden"> of @P.Consumer(r.Consumer)</span></button>
-                            <button type="button" class="btn-secondary btn-small" data-testid="td-requirement-find" aria-expanded="@(_matchesFor == r.Id ? "true" : "false")" @onclick="() => FindMatchesAsync(requirement)">@(_matchesFor == r.Id ? "Hide matches" : "Find matching Test Data")</button>
-                            @if (_matchesFor == r.Id && _matches is { } found)
-                            {
-                                @if (found.Count == 0) { <p class="td-note" data-testid="td-requirement-no-match">No match. Register and approve an asset of this type.</p> }
-                                <ul class="td-matches">
-                                    @foreach (var m in found)
-                                    {
-                                        var match = m;
-                                        <li data-testid="td-match" data-state="@m.State"><span class="td-mono">@m.Alias</span> · <strong>@TestDataCatalogRules.Label(m.State)</strong> <span class="td-note">— @m.Reason</span>
-                                            @if (m.State is TestDataMatchState.Exact or TestDataMatchState.Compatible || m.State == TestDataMatchState.Possible && _confirmed == m.AssetId)
-                                            {
-                                                <button type="button" class="btn-secondary btn-small" data-testid="td-bind" disabled="@_busy" @onclick="() => BindAsync(requirement, match)">Use for this requirement</button>
-                                            }
-                                            else if (m.State == TestDataMatchState.Possible)
-                                            {
-                                                <button type="button" class="btn-link" data-testid="td-confirm" @onclick="() => _confirmed = match.AssetId">Confirm it fits</button>
-                                            }
-                                        </li>
-                                    }
-                                </ul>
-                            }
-                        </li>
+                        </section>
                     }
-                </ul>
+                </section>
             }
-        </section>
-
         }
 
-        @if (Section == "assets")
+        @if (Section == MessageTab)
         {
-        <div class="td-add-bar" data-testid="td-add-bar">
-            <button type="button" class="btn-primary" data-testid="td-add-data" aria-expanded="@(_editorOpen && _editorExisting is null ? "true" : "false")" @onclick="OpenAddData">Add data</button>
-            <span class="td-sub">Values, JSON, GraphQL variables, REST request templates, datasets and generators — saved as drafts.</span>
-        </div>
-        @if (_editorOpen)
-        {
-            <TestDataResourceEditor @key="@(_editorExisting?.Alias ?? "new")" Existing="_editorExisting" KnownAliases="@(catalog.Assets.Select(a => a.Alias).ToList())"
-                                    Environments="@(_scopes.Select(s => s.Id).ToList())" OnClose="EditorClosedAsync" OnXmlRequested="OpenXmlEditor" />
-        }
-        @if (catalog.Assets.Count == 0)
-        {
-            var empty = P.Empty(catalog);
-            <section class="td-card td-empty" aria-labelledby="td-empty-heading" data-testid="td-empty" data-kind="@empty">
-                <h2 id="td-empty-heading">@(empty == P.EmptyKind.SourcesUnavailable ? "Test data sources could not be read" : "No reusable Test Data assets yet")</h2>
-                <p>@(empty switch
+            @* Messages & XML: the Altinn readiness (shared rule, also used by Setup Library preflight and Skolenærvær Testing), the session identities and
+               the XML fixtures — one workflow, with one next step. *@
+            <section class="td-card td-overview" aria-labelledby="td-readiness-heading" data-testid="td-overview">
+                <h2 id="td-readiness-heading">@MessageReadinessHeading</h2>
+                <TestDataTesterReadiness Assets="catalog.Assets" ShowHeading="false" TestId="td-tester-readiness" OnStatus="OnReadiness" ShowDimensions="true" />
+                @if (NextAction() is { } next)
                 {
-                    P.EmptyKind.ConfiguredButEmpty => "A source is configured, but it currently supplies no assets.",
-                    P.EmptyKind.SourcesUnavailable => "No assets could be listed because a source is unavailable; its card under Sources & configuration says why.",
-                    _ => "There is no test data yet. Choose Add data to create your own, or restore the built-in data if it was removed.",
-                })</p>
-                <div class="td-actions">
-                    <button type="button" class="btn-primary td-action" data-testid="td-empty-add" @onclick="OpenAddData">Add data</button>
-                    <a class="btn-secondary td-action" href="test-data?section=requests#td-candidates-heading" data-testid="td-empty-candidates">Review source candidates</a>
-                    <a class="btn-secondary td-action" href="@P.UserGuideHref" data-testid="td-empty-guide">How Test Data works</a>
-                    @if (catalog.Sources.Any(source => source.Id == "schema-studio")) { <a class="btn-secondary td-action" href="@P.SchemaStudioHref" data-testid="td-empty-schema-studio">Open Schema Studio</a> }
-                </div>
-            </section>
-        }
-        else
-        {
-            var usages = _consumers?.Usages ?? [];
-            var workspaceUsages = TestDataAssetWorkspace.XmlUsages(Services.GetService(typeof(IWorkspaceArtifactRepository)) as IWorkspaceArtifactRepository,
-                catalog.Assets.Select(a => a.Alias).ToHashSet(StringComparer.Ordinal));
-            var shown = Filtered(catalog, usages, workspaceUsages);
-            <section class="td-card" aria-labelledby="td-assets-heading" data-testid="td-assets">
-                <h2 id="td-assets-heading">Test Data assets <span class="td-count" data-testid="td-count">(@shown.Count of @catalog.Assets.Count)</span></h2>
-                <div class="td-filters" role="group" aria-label="Filter assets" data-testid="td-filters">
-                    <label>Search <input type="search" class="form-control" data-testid="td-search" placeholder="Name, role, applies to, type, contract, consumer, field" @bind="_query" @bind:event="oninput" /></label>
-                    @Filter("Data type", "td-filter-type", _type, v => _type = v, catalog.Assets.Select(P.DataType).Distinct().Order().Select(t => (t.ToString(), TestDataDataTypes.Label(t))))
-                    @Filter("Role", "td-filter-role", _role, v => _role = v, catalog.Assets.Select(a => a.SemanticRole ?? "").Distinct().Order().Select(r => (r.Length == 0 ? NoRole : r, TestDataSemanticRoles.Label(r))))
-                    @Filter("Applies to", "td-filter-applies", _applies, v => _applies = v, catalog.Assets.SelectMany(a => a.AppliesTo ?? []).Distinct().Order().Select(c => (c, TestDataContexts.Label(c))))
-                    @Filter("Status", "td-filter-status", _status, v => _status = v, catalog.Assets.Select(P.Status).Distinct().Order().Select(s => (s.ToString(), TestDataCatalogRules.Label(s))))
-                    @Filter("Scope", "td-filter-scope", _scope, v => _scope = v, catalog.Assets.Select(P.Scope).Distinct().Order().Select(s => (s, s)))
-                    @Filter("Source", "td-filter-source", _source, v => _source = v, catalog.Assets.Select(a => a.Source).Distinct().Order().Select(s => (s, s)))
-                    @Filter("Contract", "td-filter-contract", _contract, v => _contract = v, catalog.Assets.Select(P.ContractLabel).Distinct().Order().Select(c => (c, c)))
-                    @Filter("Usage", "td-filter-usage", _usage, v => _usage = v, [("used", "Used by a consumer"), ("unused", "Not used")])
-                    @Filter("Consumer", "td-filter-consumer", _consumer, v => _consumer = v, usages.Select(u => P.Consumer(u.Consumer)).Distinct().Order().Select(c => (c, c)))
-                    @if (FiltersActive) { <button type="button" class="btn-secondary td-clear" data-testid="td-clear-filters" @onclick="ClearFilters">Clear filters</button> }
-                </div>
-                @if (_dialogFor is { } dialogAsset)
-                {
-                    @* One lifecycle dialog at a time, above the table: focus moves to its heading; closing returns focus to the row's button. *@
-                    <TestDataAssetDialog @key="@($"{dialogAsset.Id}|{_dialogMode}")" Asset="dialogAsset" Initial="_dialogMode" Assets="catalog.Assets" OnClose="DialogClosedAsync" />
-                }
-                @if (shown.Count == 0)
-                {
-                    <p class="td-inline-empty" data-testid="td-no-match">No test data matches the selected filters. <button type="button" class="td-link-button" @onclick="ClearFilters">Clear filters</button></p>
-                }
-                else
-                {
-                    <table class="td-table" data-testid="td-asset-table">
-                        <caption class="visually-hidden">Reusable Test Data assets with type, semantic role, applies to, status, scope and consumers</caption>
-                        <thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Role</th><th scope="col">Applies to</th><th scope="col">Status</th><th scope="col">Scope</th><th scope="col">Consumers</th><th scope="col">Actions</th></tr></thead>
-                        <tbody>
-                            @foreach (var asset in shown)
-                            {
-                                var open = _openId == asset.Id;
-                                var detailId = $"td-detail-{Slug(asset.Id)}";
-                                var status = P.Status(asset);
-                                var assetUsages = usages.Where(u => u.AssetId == asset.Id).ToList();
-                                <tr class="td-asset @(asset.Alias == _highlight ? "is-new" : "")" data-testid="td-asset" data-alias="@asset.Alias" data-kind="@asset.Kind" data-status="@status" data-new="@(asset.Alias == _highlight ? "true" : null)">
-                                    <th scope="row" data-label="Name"><span class="td-alias">@asset.Alias</span>@if (asset.Label is { } label) { <span class="td-sub">@label</span> }
-                                        @if (asset.ProtectionLabel is { } protection) { <span class="td-pill td-pill-neutral" data-testid="td-protected" data-protection="@asset.ProtectionKind" title="@asset.ProtectionReason">@protection@(asset.ValueModified ? " · Modified" : "")</span> }
-                                        @if (asset.Ownership == TestDataOwnership.Generated && TestDataValueVersions.Changed(asset, catalog.Assets).Count > 0) { <span class="td-pill td-pill-attention" data-testid="td-mapped-changed">Mapped Test Data changed</span> }
-                                        @if (asset.DraftVersion is { } draftVersion) { <span class="td-pill td-pill-neutral" data-testid="td-draft">Draft update available (v@(draftVersion))</span> }</th>
-                                    <td data-label="Type" data-testid="td-data-type">@TestDataDataTypes.Label(P.DataType(asset))</td>
-                                    <td data-label="Role" data-testid="td-role">@P.Role(asset)</td>
-                                    <td data-label="Applies to" data-testid="td-applies" title="@string.Join(", ", (asset.AppliesTo ?? []).Select(TestDataContexts.Label))">@P.AppliesTo(asset)</td>
-                                    <td data-label="Status"><span class="td-pill td-pill-@P.StatusTone(status)" data-testid="td-status">@TestDataCatalogRules.Label(status)</span></td>
-                                    <td data-label="Scope" data-testid="td-scope">@P.Scope(asset)</td>
-                                    @{ var consumerCount = TestDataAssetWorkspace.Consumers(asset, workspaceUsages); }
-                                    <td data-label="Consumers" data-testid="td-consumers"><span data-testid="td-used-count">@P.UsedBy(consumerCount)</span>
-                                        @if (consumerCount > 0) { <button type="button" class="td-link-button" data-testid="td-view-usages" aria-label="@($"View usages of {asset.Alias}")" @onclick="() => OpenDialog(asset, TestDataAssetDialog.Mode.Usages)">View usages</button> }</td>
-                                    <td class="td-row-action"><div class="td-row-actions">
-                                        <button type="button" class="btn-secondary td-toggle" aria-expanded="@(open ? "true" : "false")" aria-controls="@detailId"
-                                                aria-label="@($"{(open ? "Hide" : "Show")} details for {asset.Alias}")" data-testid="td-toggle" @onclick="() => ToggleAsync(asset)">@(open ? "Hide details" : "Details")</button>
-                                        @* Configuration-owned assets are changed in the backend configuration, so Test Data offers no Edit for them. *@
-                                        @if (asset.Ownership == TestDataOwnership.Authored)
-                                        {
-                                            <button type="button" class="btn-secondary" data-testid="td-edit-data" aria-label="@($"Edit data {asset.Alias}")" @onclick="() => OpenResourceEditor(asset.Alias)">Edit</button>
-                                            <button type="button" class="btn-secondary" data-testid="td-duplicate" aria-label="@($"Duplicate {asset.Alias}")" @onclick="() => DuplicateAsync(asset.Alias)">Duplicate</button>
-                                        }
-                                        else if (asset.Ownership is not (TestDataOwnership.Configuration or TestDataOwnership.Unknown))
-                                        {
-                                            <button type="button" class="btn-secondary" id="@($"td-edit-{Slug(asset.Id)}")" data-testid="td-edit" aria-label="@($"Edit {asset.Alias}")" @onclick="() => OpenDialog(asset, TestDataAssetDialog.Mode.Edit)">Edit</button>
-                                        }
-                                        @if (asset.Deletable)
-                                        {
-                                            <button type="button" class="btn-danger td-delete" id="@($"td-delete-{Slug(asset.Id)}")" data-testid="td-delete" aria-label="@($"Delete {asset.Alias}")" @onclick="() => OpenDialog(asset, TestDataAssetDialog.Mode.Delete)">Delete</button>
-                                        }
-                                        else
-                                        {
-                                            <span class="td-protected-note" data-testid="td-not-deletable">@(asset.IsProtected ? "Protected" : "Not deletable")@if (asset.WhyNotDeletable is { Length: > 0 } notDeletableReason) {<span class="td-protected-why" data-testid="td-not-deletable-why">: @notDeletableReason</span>}</span>
-                                        }
-                                    </div></td>
-                                </tr>
-                                <tr class="td-detail-row" id="@detailId" hidden="@(!open)" data-testid="td-detail-row">
-                                    <td colspan="8">
-                                        <div class="td-detail" data-testid="td-detail">
-                                            <section aria-label="Asset facts">
-                                                <dl class="td-facts">
-                                                    <div><dt>Data type</dt><dd data-testid="td-type">@TestDataDataTypes.Label(P.DataType(asset)) · @P.TypeLabel(asset)</dd></div>
-                                                    <div><dt>Value</dt><dd data-testid="td-value">@P.ValueLabel(asset)</dd></div>
-                                                    <div><dt>Sensitivity</dt><dd data-testid="td-sensitivity">@asset.Sensitivity</dd></div>
-                                                    <div><dt>Semantic role</dt><dd data-testid="td-role-detail">@P.Role(asset)@(asset.MetadataFixed ? " · declared by its source" : "")</dd></div>
-                                                    <div><dt>Applies to</dt><dd data-testid="td-applies-detail">@(asset.AppliesTo is { Count: > 0 } contexts ? string.Join(", ", contexts.Select(TestDataContexts.Label)) : "Not specified") — suggestion metadata; actual usage is listed under Consumers</dd></div>
-                                                    @if (asset.EntityType is { } entity) { <div><dt>Refers to</dt><dd>@entity</dd></div> }
-                                                    @if (TestDataCatalogRules.Version(asset) is { } version) { <div><dt>Version</dt><dd class="td-mono" data-testid="td-version">@version[..12]…</dd></div> }
-                                                    @if (asset.ExpiresAt is { } expires) { <div><dt>Expires</dt><dd>@expires.UtcDateTime.ToString("yyyy-MM-dd HH:mm") UTC</dd></div> }
-                                                    @if (asset.IsDefault) { <div><dt>Default</dt><dd>Yes — chosen when several qualify</dd></div> }
-                                                    @if (asset.Tags is { Count: > 0 } tags) { <div><dt>Tags</dt><dd>@string.Join(", ", tags)</dd></div> }
-                                                </dl>
-                                            </section>
-                                            <section aria-label="Status, approval and contract">
-                                                <dl class="td-facts td-status-facts">
-                                                    <div><dt>Status</dt><dd data-testid="td-status-detail">@TestDataCatalogRules.Label(status)@(asset.ApprovedAt is { } approvedAt ? $" · approved in Test Data {approvedAt.UtcDateTime:yyyy-MM-dd HH:mm} UTC" : "")</dd></div>
-                                                    <div><dt>Approval</dt><dd data-testid="td-approval-detail"><span class="td-pill td-pill-@P.ApprovalTone(asset.Approval)" data-testid="td-approval">@P.ApprovalLabel(asset.Approval)</span>@(asset.ApprovalDetail is { } why ? $" — {why}" : "")</dd></div>
-                                                    <div><dt>Validation</dt><dd data-testid="td-validation-detail"><span class="td-pill td-pill-@P.ValidationTone(asset)" data-testid="td-validation">@P.ValidationLabel(asset)</span>@(asset.ValidationDetail is { } detail ? $" — {detail}" : "")</dd></div>
-                                                    <div><dt>Intent</dt><dd data-testid="td-intent-detail"><span data-testid="td-intent">@P.IntentLabel(asset)</span> — @P.IntentHelp(asset)</dd></div>
-                                                    <div><dt>Contract</dt><dd data-testid="td-contract-detail">@P.ContractLabel(asset)@(asset.ContractNote is { } contractNote ? $" — {contractNote}" : "")</dd></div>
-                                                    @if (asset.SchemaRef is { } schemaRef) { <div><dt>Contract / schema</dt><dd class="td-mono" data-testid="td-schema-ref">@schemaRef</dd></div> }
-                                                    @if (asset.Schema is { } schema)
-                                                    {
-                                                        <div><dt>Schema</dt><dd data-testid="td-schema">@(schema.Label ?? schema.SchemaPath)@(asset.SchemaCheck?.SchemaVersion is { } schemaVersion ? $" {schemaVersion}" : "")</dd></div>
-                                                        <div><dt>Schema validation</dt><dd data-testid="td-schema-status">@P.ValidationLabel(asset)</dd></div>
-                                                    }
-                                                    @if (asset.SchemaCheck is { } check)
-                                                    {
-                                                        <div class="td-wide"><dt>Schema detail</dt><dd data-testid="td-schema-detail">@check.Detail@if (check.Issues.Count > 0) { <ul class="td-schema-issues">@foreach (var issue in check.Issues) { <li>@issue</li> }</ul> }</dd></div>
-                                                        @if (check.ContractRules is { } contractRules) { <div class="td-wide"><dt>Contract rules</dt><dd data-testid="td-contract-rules">@contractRules@if (check.SourceSnapshotId is { } ruleSnapshot && asset.Schema is { } ruleSchema && ruleSchema.SchemaPath.EndsWith(".xsd", StringComparison.OrdinalIgnoreCase)) { <text> · </text><a href="@($"schema-studio?snapshot={ruleSnapshot}&contract={Uri.EscapeDataString(ruleSchema.SchemaPath)}")" data-testid="td-view-contract">View contract</a> }</dd></div> }
-                                                    }
-                                                </dl>
-                                                <p class="td-note">Approval is independent: an approved negative fixture can be deliberately invalid, and revalidation never changes approval. Provenance is not approval either — approval is explicit and applies to this version; a changed asset needs review again.</p>
-                                                <div class="td-actions" data-testid="td-lifecycle-actions">
-                                                    @if (status is TestDataAssetStatus.Draft or TestDataAssetStatus.NeedsReview)
-                                                    {
-                                                        <button type="button" class="btn-primary btn-small" data-testid="td-approve" disabled="@_busy" aria-describedby="@($"{detailId}-approve-help")" @onclick="() => ApproveAsync(asset)">Approve @asset.Alias</button>
-                                                        <span class="td-note" id="@($"{detailId}-approve-help")">Approves @TestDataDataTypes.Label(P.DataType(asset)) · scope @P.Scope(asset) · source @asset.Source — the current version only.</span>
-                                                    }
-                                                    @if (status != TestDataAssetStatus.Deprecated)
-                                                    {
-                                                        <button type="button" class="btn-secondary btn-small" data-testid="td-deprecate" disabled="@_busy" @onclick="() => DeprecateAsync(asset)">Deprecate</button>
-                                                    }
-                                                </div>
-                                            </section>
-                                            @if (asset.Fields is { Count: > 0 } fields)
-                                            {
-                                                <section aria-label="Safe structure" data-testid="td-structure">
-                                                    <h3 class="td-subheading">Structure</h3>
-                                                    <ul class="td-structure">@foreach (var field in fields.Take(60)) { <li class="td-mono">@field</li> }</ul>
-                                                    <p class="td-note">Field and parameter names only — never values.</p>
-                                                </section>
-                                            }
-                                            <section aria-label="Used by" data-testid="td-used-by">
-                                                <h3 class="td-subheading">Used by</h3>
-                                                @if (assetUsages.Count == 0)
-                                                {
-                                                    <p class="td-note">No consumer references this asset yet.</p>
-                                                }
-                                                else
-                                                {
-                                                    @foreach (var group in assetUsages.GroupBy(u => u.Consumer.Parent ?? u.Consumer.ConsumerType))
-                                                    {
-                                                        <p class="td-note"><strong>@group.Key</strong></p>
-                                                        <ul class="td-usages">@foreach (var u in group) { <li data-testid="td-usage">@u.Consumer.DisplayName → @u.Usage@(u.Mapping is { } mapping ? $" ({mapping})" : "")@(u.EnvironmentId is { } env ? $" · {env}" : "") · <span class="td-pill td-pill-@(u.Status == TestDataUsageStatus.Resolved ? "ready" : "attention")">@(u.Status == TestDataUsageStatus.Resolved ? "Resolved" : "Needs review")</span>@(u.StatusReason is { } reason ? $" — {reason}" : "")</li> }</ul>
-                                                    }
-                                                }
-                                            </section>
-                                            <section aria-label="Provenance" data-testid="td-provenance">
-                                                <h3 class="td-subheading">Provenance</h3>
-                                                <dl class="td-facts">
-                                                    <div><dt>Source</dt><dd data-testid="td-provenance-source">@asset.Source</dd></div>
-                                                    @foreach (var fact in asset.Provenance) { <div><dt>@fact.Label</dt><dd class="td-mono" data-testid="td-provenance-fact">@fact.Value</dd></div> }
-                                                    @if (asset.SchemaCheck is { SourceSnapshotId: { } snapshot } schemaCheck)
-                                                    {
-                                                        <div><dt>Schema source</dt><dd class="td-mono" data-testid="td-schema-source">Source Analysis snapshot @snapshot.ToString("D")[..8]…@(schemaCheck.SchemaFingerprint is { } fp ? $" · XSD {fp[..Math.Min(12, fp.Length)]}…" : "")</dd></div>
-                                                    }
-                                                </dl>
-                                                <p class="td-links">
-                                                    @if (P.SourceAnalysisHref(asset.SchemaCheck?.SourceSnapshotId ?? asset.Schema?.SourceSnapshotId) is { } snapshotHref) { <a href="@snapshotHref" data-testid="td-open-snapshot">Open source snapshot</a> }
-                                                    @if (asset.SourceId == "schema-studio") { <a href="@P.SchemaStudioHref" data-testid="td-open-schema-studio">Open Schema Studio</a> }
-                                                </p>
-                                            </section>
-                                            @if (asset.Capabilities.Count > 0)
-                                            {
-                                                <p class="td-capabilities" data-testid="td-capabilities"><span class="visually-hidden">Capabilities: </span>@foreach (var capability in asset.Capabilities) { <span class="td-tag">@capability</span> }</p>
-                                            }
-                                            @if (open)
-                                            {
-                                                @if (_detail?.Asset.Id == asset.Id && _detail.Preview is { } preview)
-                                                {
-                                                    <pre class="td-preview" tabindex="0" aria-label="Value preview" data-testid="td-preview">@preview</pre>
-                                                }
-                                                <p class="td-note" data-testid="td-preview-note">@(_detail?.Asset.Id == asset.Id ? _detail.PreviewNote : _detailError ?? "Loading…")</p>
-                                            }
-                                        </div>
-                                    </td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
+                    <div class="td-next" data-testid="td-next">
+                        <span class="td-next-label">Next step</span>
+                        <a class="btn-primary td-action" href="@next.Href" data-testid="td-next-action">@next.Label</a>
+                        <span class="td-note" data-testid="td-next-why">@next.Why</span>
+                    </div>
                 }
             </section>
-        }
 
+            @* Session test identities: the approved synthetic reporter and child for Altinn runs, entered here instead of a terminal. *@
+            <section class="td-card" aria-labelledby="td-session-heading" data-testid="td-session-identities">
+                <h2 id="td-session-heading">Session test identities</h2>
+                @if (CreateRole is { Length: > 0 } createRole)
+                {
+                    <p class="td-note" data-testid="td-create-context">Create Test Data for a Connected System requirement: <strong>@TestDataSemanticRoles.Label(createRole)</strong>@(CreateAppliesTo is { Length: > 0 } applies ? $" · applies to {string.Join(", ", applies.Split(',').Select(TestDataContexts.Label))}" : ""). Nothing is bound until you apply it in Target Environment → Connected Systems.</p>
+                }
+                <SessionTestIdentitiesPanel OnChanged="ReloadAsync" Assets="@(_catalog?.Assets ?? [])" InitialRole="@(CreateRole?.ToLowerInvariant())" />
+            </section>
+
+            @* XML fixtures: reusable message payloads for a test pack's contract, created from the identities above (generation and validation reuse
+               Schema Studio; values come from Test Data). *@
+            <section class="td-card" id="td-xml-fixtures" aria-labelledby="td-xml-heading" data-testid="td-xml-fixtures">
+                <h2 id="td-xml-heading">XML fixtures</h2>
+                @if (Services.GetService(typeof(BirkNext.Web.Services.ProjectImport.ProjectImportSession)) is BirkNext.Web.Services.ProjectImport.ProjectImportSession import
+                     && import.AutoDrafts.Where(d => !d.Created && d.Kind is not (XmlFixtureAutoDraftKind.AlreadyCurrent or XmlFixtureAutoDraftKind.NotApplicable)).ToList() is { Count: > 0 } incomplete)
+                {
+                    @* A successful import can leave the fixture incomplete: the reason stays visible here until the draft is created (Retry needs no reimport). *@
+                    <div class="td-auto-draft" role="status" data-testid="td-auto-draft">
+                        <p><strong>After the last Project Import, no XML fixture draft was created.</strong></p>
+                        <ul>@foreach (var o in incomplete) { <li data-testid="td-auto-draft-reason" data-kind="@o.Kind"><strong>@XmlFixtureAutoDraftOutcome.Label(o.Kind)</strong> · @o.Context: @o.Message</li> }</ul>
+                        @if (incomplete.Any(o => o.Retryable) && import.AutoDraftSnapshot is { } snapshot)
+                        {
+                            <button type="button" class="btn btn-secondary btn-sm" data-testid="td-auto-draft-retry" disabled="@_autoDraftBusy" @onclick="() => RetryAutoDraftAsync(import, snapshot)">@(_autoDraftBusy ? "Retrying…" : "Retry XML fixture draft")</button>
+                        }
+                    </div>
+                }
+                <XmlFixturePanel Assets="@(_catalog?.Assets ?? [])" OnSaved="ReloadAsync" AutoOpen="@(Create == "xml")" />
+            </section>
         }
 
         @if (Section == "requests")
         {
-        <section class="td-card" aria-labelledby="td-candidates-heading" data-testid="td-candidates-section">
-            <h2 id="td-candidates-heading">Candidates from source evidence</h2>
-            <p class="td-note">Proposals from Source Analysis; approval stays explicit.</p>
-            <ReviewDisclosure Text="Review candidates" CollapseText="Hide candidates" TestId="td-candidates" Class="disclosure-inline">
-                <p class="td-note" data-testid="td-candidates-help">Proposed from a Source Analysis snapshot's contracts (OpenAPI, GraphQL, XSD, JSON Schema), enum reference data and data model — each with the reason it was proposed. Review → register as reusable Test Data → approve; a proposal never becomes approved automatically.</p>
-                <TestDataCandidatesPanel Scopes="_scopes" OnRegistered="ReloadAsync" />
-            </ReviewDisclosure>
-        </section>
-
-        @* Sources & configuration: where assets come from. Useful plumbing, not the primary goal of the page. *@
-        <section class="td-card" aria-labelledby="td-sources-heading" data-testid="td-sources">
-            <h2 id="td-sources-heading">Sources & configuration</h2>
-            <p class="td-note">Shows where Test Data assets come from and how reusable assets are registered.</p>
-            <dl class="td-source-summary" data-testid="td-source-summary">
-                @foreach (var (name, value) in P.SourceSummary(catalog)) { <div data-testid="td-source-summary-item"><dt>@name</dt><dd>@value</dd></div> }
-            </dl>
-            <ReviewDisclosure Text="View source details" CollapseText="Hide source details" TestId="td-sources-disclosure" Class="disclosure-inline">
-                <ul class="td-source-grid">
-                    @foreach (var source in catalog.Sources)
+            @if (Consumer is { Length: > 0 })
+            {
+                @* A consumer opened Test Data with an exact requirement. Matching is a suggestion only; binding is an explicit choice. *@
+                var requested = RequestedType;
+                <section class="td-card td-request" aria-labelledby="td-request-heading" data-testid="td-request" data-consumer="@Consumer">
+                    <h2 id="td-request-heading">Requested by @ConsumerLabel</h2>
+                    <dl class="td-request-facts">
+                        @if (Operation is { Length: > 0 }) { <div><dt>Operation</dt><dd data-testid="td-request-operation">@Operation</dd></div> }
+                        @if (Variable is { Length: > 0 }) { <div><dt>Needs</dt><dd data-testid="td-request-variable">@(In == "body" ? "request body" : "{" + Variable + "}")@(In is { Length: > 0 } ? $" ({In})" : "")</dd></div> }
+                        @if (requested is { } t) { <div><dt>Data type</dt><dd data-testid="td-request-type">@TestDataDataTypes.Label(t)</dd></div> }
+                        @if (ContentType is { Length: > 0 }) { <div><dt>Content type</dt><dd>@ContentType</dd></div> }
+                        @if (Schema is { Length: > 0 }) { <div><dt>Schema</dt><dd>@Schema</dd></div> }
+                        @if (RequestEnvironment is { Length: > 0 }) { <div><dt>Environment</dt><dd>@RequestEnvironment</dd></div> }
+                    </dl>
+                    @if (requested is not null && DeepLinkRequirement is { } deepLink)
                     {
-                        var action = P.SourceAction(source);
-                        <li class="td-source-card" data-testid="td-source" data-source="@source.Id" data-status="@source.Status">
-                            <div class="td-source-head">
-                                <h3 id="@($"td-source-{source.Id}")">@source.Label</h3>
-                                <span class="td-pill td-pill-@P.SourceTone(source)" data-testid="td-source-status"><span class="visually-hidden">Status: </span>@P.SourceStatusLabel(source)</span>
-                            </div>
-                            <p class="td-source-count" data-testid="td-source-count">@source.AssetCount @(source.AssetCount == 1 ? "asset" : "assets")@(source.SetCount > 0 ? $" · {source.SetCount} data {(source.SetCount == 1 ? "set" : "sets")}" : "")</p>
-                            @if (source.Id == "configured") { <p class="td-note">Optional configured asset source.</p> }
-                            @if (source.Problem is { } problem) { <p class="td-source-problem" data-testid="td-source-problem">Source unavailable: @problem</p> }
-                            <div class="td-source-actions">
-                                @if (action is { } a) { <a class="td-source-action btn-secondary btn-small" href="@a.Href" data-testid="td-source-action" aria-describedby="@($"td-source-{source.Id}")">@a.Label</a> }
-                                <ReviewDisclosure Text="View details" CollapseText="Hide details" TestId="@($"td-source-details-{source.Id}")" Class="disclosure-inline disclosure-small">
-                                    <p class="td-note">@source.Description</p>
-                                    @if (source.Detail is { } detail) { <p class="td-note" data-testid="td-source-detail">@detail</p> }
-                                </ReviewDisclosure>
-                            </div>
-                        </li>
-                    }
-                </ul>
-                @if (catalog.Sets.Count > 0)
-                {
-                    <h3 class="td-subheading" data-testid="td-sets">Data sets (@catalog.Sets.Count)</h3>
-                    <ul class="td-sets">
-                        @foreach (var set in catalog.Sets)
+                        @* Matching Test Data, computed with the shared deterministic matcher. Suggestions only: nothing is bound until a choice is made. *@
+                        var matches = TestDataCatalogRules.Match(deepLink, catalog.Assets);
+                        <h3 class="td-subheading">Matching Test Data</h3>
+                        @if (matches.Count == 0)
                         {
-                            <li class="td-set" data-testid="td-set">
-                                <div class="td-set-head"><span class="td-alias">@set.Alias</span><span class="td-pill td-pill-@P.ApprovalTone(set.Approval)">@P.ApprovalLabel(set.Approval)</span><span class="td-note">@set.Source</span></div>
-                                <p class="td-note">@(set.Environment ?? "Any environment") · @set.Bindings.Count @(set.Bindings.Count == 1 ? "asset" : "assets")@(set.Capabilities.Count > 0 ? $" · {string.Join(", ", set.Capabilities)}" : "")</p>
-                                <ul class="td-bindings">@foreach (var binding in set.Bindings) { <li><span>@binding.Role</span> → <span class="td-mono">@binding.AssetAlias</span></li> }</ul>
+                            <p data-testid="td-request-none"><strong>No @TestDataDataTypes.Label(requested.Value) data matches yet.</strong> Add it on the Data tab (or register a source candidate below), approve it, then come back to use it here.</p>
+                        }
+                        else
+                        {
+                            <p class="td-note">Suggestions only — nothing is used until you choose “Use for this requirement”, and @ConsumerLabel maps the data to its own inputs.</p>
+                            <ul class="td-matches" data-testid="td-request-matches">
+                                @foreach (var m in matches)
+                                {
+                                    var match = m;
+                                    <li data-testid="td-request-match" data-state="@m.State">
+                                        <span class="td-mono">@m.Alias</span> · <strong>@TestDataCatalogRules.Label(m.State)</strong> <span class="td-note">— @m.Reason</span>
+                                        @if (m.State is TestDataMatchState.Exact or TestDataMatchState.Compatible or TestDataMatchState.Possible)
+                                        {
+                                            @if (m.State == TestDataMatchState.Possible && _confirmed != m.AssetId)
+                                            {
+                                                <button type="button" class="btn-link" data-testid="td-request-confirm" @onclick="() => _confirmed = match.AssetId">Confirm it fits</button>
+                                            }
+                                            else
+                                            {
+                                                <button type="button" class="btn-secondary btn-small" data-testid="td-request-bind" disabled="@_busy" @onclick="() => BindRequestAsync(match)">Use for this requirement</button>
+                                            }
+                                        }
+                                    </li>
+                                }
+                            </ul>
+                        }
+                        <div class="td-actions">
+                            <button type="button" class="btn-secondary td-action" data-testid="td-request-register" disabled="@_busy" @onclick="RegisterRequestAsync">Keep as an open request</button>
+                        </div>
+                        @if (_requestStatus is { } requestStatus) { <p role="status" class="td-note" data-testid="td-request-status">@requestStatus</p> }
+                    }
+                </section>
+            }
+
+            @* Inbound needs registered by consumers. Test Data shows whether each is resolved; it never decides whether the consumer can run. *@
+            <section class="td-card" aria-labelledby="td-requested-heading" data-testid="td-requested">
+                <h2 id="td-requested-heading">Requested Test Data</h2>
+                @if (_consumers is not { Requirements.Count: > 0 } consumerView)
+                {
+                    <p class="td-note" data-testid="td-requested-none">No open Test Data requirements.</p>
+                    <ReviewDisclosure Text="Details" CollapseText="Hide details" TestId="td-requested-details" Class="disclosure-inline disclosure-small">
+                        <p class="td-note">Consumers (reviews, test packs, journeys, flows, extensions) register what they need here, or open Test Data with their requirement. Test Data shows whether each is resolved; each consumer decides whether it can run.</p>
+                    </ReviewDisclosure>
+                }
+                else
+                {
+                    var requirements = consumerView.Requirements.Where(r => _reqStatus.Length == 0 || r.Status.ToString() == _reqStatus)
+                        .Where(r => _reqConsumer.Length == 0 || P.Consumer(r.Consumer) == _reqConsumer).ToList();
+                    <div class="td-filters" role="group" aria-label="Filter requested Test Data">
+                        @Filter("Status", "td-req-filter-status", _reqStatus, v => _reqStatus = v, consumerView.Requirements.Select(r => r.Status).Distinct().Order().Select(s => (s.ToString(), s == TestDataRequirementStatus.NeedsReview ? "Needs review" : s.ToString())))
+                        @Filter("Consumer", "td-req-filter-consumer", _reqConsumer, v => _reqConsumer = v, consumerView.Requirements.Select(r => P.Consumer(r.Consumer)).Distinct().Order().Select(c => (c, c)))
+                    </div>
+                    <ul class="td-requirements">
+                        @foreach (var r in requirements)
+                        {
+                            var requirement = r;
+                            <li class="td-requirement" data-testid="td-requirement" data-status="@r.Status" data-consumer="@r.Consumer.Key">
+                                <div class="td-requirement-head">
+                                    <strong>@P.Consumer(r.Consumer)</strong> <span class="td-note">· @r.Consumer.ConsumerType</span>
+                                    @* An optional need that nothing provides is not an open request: it reads as optional, never as a missing requirement. *@
+                                    @if (!r.Required && r.Status == TestDataRequirementStatus.Missing)
+                                    {
+                                        <span class="td-pill td-pill-neutral" data-testid="td-requirement-status" data-optional="true">Optional · not provided</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="td-pill td-pill-@(r.Status == TestDataRequirementStatus.Resolved ? "ready" : "attention")" data-testid="td-requirement-status">@(r.Status == TestDataRequirementStatus.NeedsReview ? "Needs review" : r.Status.ToString())</span>
+                                    }
+                                </div>
+                                <p class="td-note">Needs @TestDataDataTypes.Label(r.RequestedDataType) for @r.Usage@(r.RequestedFields.Count > 0 ? $" ({string.Join(", ", r.RequestedFields)})" : "") · @(r.Required ? "required" : "optional") · @TestDataCatalogRules.ScopeLabel(r.EnvironmentId)@(r.BoundAssetId is { } bound ? $" · uses {bound}" : "")</p>
+                                @* The bindings of this requirement (asset + bound revision + state), each removable: removing a binding or the requirement is
+                                   the consumer's explicit choice; the asset itself never changes. *@
+                                @foreach (var u in consumerView.Usages.Where(u => u.RequirementId == r.Id))
+                                {
+                                    var usage = u;
+                                    <p class="td-note" data-testid="td-requirement-usage" data-usage="@u.Id" data-asset="@u.AssetId" data-status="@u.Status">Uses: <span class="td-mono">@u.AssetId</span>@(u.AssetFingerprint is { Length: > 0 } fp ? $" · revision {(fp.Length > 12 ? fp[..12] + "…" : fp)}" : "") · @(u.Status == TestDataUsageStatus.Resolved ? "Resolved" : "Needs review")@(u.StatusReason is { } why ? $" — {why}" : "")
+                                        <button type="button" class="btn-link" data-testid="td-unbind" disabled="@_busy" @onclick="() => UnbindAsync(usage)">Stop using<span class="visually-hidden"> @u.AssetId for @P.Consumer(r.Consumer)</span></button></p>
+                                }
+                                <button type="button" class="btn-link" data-testid="td-requirement-remove" disabled="@_busy" @onclick="() => RemoveRequirementAsync(requirement)">Remove requirement<span class="visually-hidden"> of @P.Consumer(r.Consumer)</span></button>
+                                <button type="button" class="btn-secondary btn-small" data-testid="td-requirement-find" aria-expanded="@(_matchesFor == r.Id ? "true" : "false")" @onclick="() => FindMatchesAsync(requirement)">@(_matchesFor == r.Id ? "Hide matches" : "Find matching Test Data")</button>
+                                @if (_matchesFor == r.Id && _matches is { } found)
+                                {
+                                    @if (found.Count == 0) { <p class="td-note" data-testid="td-requirement-no-match">No match. Add data of this type on the Data tab and approve it.</p> }
+                                    <ul class="td-matches">
+                                        @foreach (var m in found)
+                                        {
+                                            var match = m;
+                                            <li data-testid="td-match" data-state="@m.State"><span class="td-mono">@m.Alias</span> · <strong>@TestDataCatalogRules.Label(m.State)</strong> <span class="td-note">— @m.Reason</span>
+                                                @if (m.State is TestDataMatchState.Exact or TestDataMatchState.Compatible || m.State == TestDataMatchState.Possible && _confirmed == m.AssetId)
+                                                {
+                                                    <button type="button" class="btn-secondary btn-small" data-testid="td-bind" disabled="@_busy" @onclick="() => BindAsync(requirement, match)">Use for this requirement</button>
+                                                }
+                                                else if (m.State == TestDataMatchState.Possible)
+                                                {
+                                                    <button type="button" class="btn-link" data-testid="td-confirm" @onclick="() => _confirmed = match.AssetId">Confirm it fits</button>
+                                                }
+                                            </li>
+                                        }
+                                    </ul>
+                                }
                             </li>
                         }
                     </ul>
                 }
-                <p class="td-note" data-testid="td-how">How Test Data works: Test Data owns reusable assets (JSON payloads, simple values, XML payloads, file fixtures, expected/reference data) with an explicit status (Draft → Needs review → Approved → Deprecated) and scope (an environment or Shared). Source candidates and Schema Studio propose; approval is always explicit. Consumers register what they need and bind approved assets by reference; sensitive values stay in the backend. <a href="@P.UserGuideHref">User guide</a></p>
-            </ReviewDisclosure>
-        </section>
+            </section>
 
-        @* Advanced: a Test Data-only reset belongs to Test Data (System Settings → Maintenance owns the whole-application reset scopes). *@
-        <section class="td-card" aria-labelledby="td-advanced-heading" data-testid="td-advanced-reset">
-            <h2 id="td-advanced-heading">Advanced reset options</h2>
-            <ReviewDisclosure Text="Reset Test Data only" CollapseText="Hide Test Data reset" TestId="td-advanced-reset-disclosure" Class="disclosure-inline">
-                <TestDataResetPanel />
-            </ReviewDisclosure>
-        </section>
-
-        @* 8 · Technical documentation: the metadata inventory (no values) for maintainers, never in the tester's default view. *@
-        <section class="td-card" aria-labelledby="td-docs-heading" data-testid="td-docs">
-            <h2 id="td-docs-heading">Technical documentation</h2>
-            <p class="td-note"><a href="@P.UserGuideHref" data-testid="td-user-guide">User guide</a></p>
-            @if (catalog.Assets.Count > 0)
-            {
-                <ReviewDisclosure Text="View technical documentation" CollapseText="Hide technical documentation" TestId="td-documentation" Class="disclosure-inline">
-                    <pre class="td-preview" tabindex="0" aria-label="Test data documentation" data-testid="td-documentation-text">@TestDataLifecycle.Documentation(catalog.Assets)</pre>
+            @* Candidates are how a request gets resolved from source evidence; collapsed until asked for. *@
+            <section class="td-card" aria-labelledby="td-candidates-heading" data-testid="td-candidates-section">
+                <h2 id="td-candidates-heading">Candidates from source evidence</h2>
+                <p class="td-note">Proposals from Source Analysis; approval stays explicit.</p>
+                <ReviewDisclosure Text="Review candidates" CollapseText="Hide candidates" TestId="td-candidates" Class="disclosure-inline">
+                    <p class="td-note" data-testid="td-candidates-help">Proposed from a Source Analysis snapshot's contracts (OpenAPI, GraphQL, XSD, JSON Schema), reference data and data model — each with the reason it was proposed. Review → register → approve; a proposal is never approved automatically.</p>
+                    <TestDataCandidatesPanel Scopes="_scopes" OnRegistered="ReloadAsync" />
                 </ReviewDisclosure>
-            }
-        </section>
+            </section>
+        }
+
+        @if (Section == "maintenance")
+        {
+            @* Built-in defaults: one entry per set, from the backend's set list (never guessed from alias prefixes). Restore is always reachable here. *@
+            <section class="td-card" aria-labelledby="td-builtins-heading" data-testid="td-builtins">
+                <h2 id="td-builtins-heading">Built-in defaults</h2>
+                <p class="td-note">Data that comes with BirkNext. It is synthetic, and you can edit or delete it like your own. Restore adds back what is missing; it never changes an item you edited.</p>
+                @if (_builtIns is not { Sets.Count: > 0 } builtIns)
+                {
+                    <p class="td-note" data-testid="td-builtins-none">No built-in data is available here.</p>
+                }
+                else
+                {
+                    <ul class="td-builtin-sets">
+                        @foreach (var set in builtIns.Sets)
+                        {
+                            var edited = set.Items.Count(i => i.Edited);
+                            <li class="td-builtin-set" data-testid="td-builtin-set" data-set="@set.Key" data-missing="@set.Missing">
+                                <h3 id="@($"td-builtin-set-{set.Key}")">@set.Label</h3>
+                                <p class="td-builtin-state" data-testid="td-builtin-set-state">@(set.Missing == 0 ? $"Everything is present ({set.Present} of {set.Items.Count})." : $"{set.Missing} of {set.Items.Count} missing: {string.Join(", ", set.Items.Where(i => !i.Present).Select(i => i.Label ?? i.Alias))}.")</p>
+                                @if (edited > 0) { <p class="td-note" data-testid="td-builtin-set-edited">@edited edited by you — kept as they are when you restore.</p> }
+                                <div class="td-actions">
+                                    <button type="button" class="btn-secondary btn-small" data-testid="td-builtin-restore" disabled="@_busy" aria-describedby="@($"td-builtin-set-{set.Key}")" @onclick="() => RestoreBuiltInsAsync(set.Key)">Restore missing</button>
+                                    <a href="@($"test-data?set={Uri.EscapeDataString(set.Key)}")" data-testid="td-builtin-show" aria-describedby="@($"td-builtin-set-{set.Key}")">Show in Data</a>
+                                </div>
+                                @if (_setMessage is { } setMessage && setMessage.Key == set.Key) { <p class="td-note" role="status" data-testid="td-builtin-set-message">@setMessage.Text</p> }
+                            </li>
+                        }
+                    </ul>
+                }
+            </section>
+
+            @* Sources & data sets: where data comes from. Useful plumbing, collapsed. *@
+            <section class="td-card" aria-labelledby="td-sources-heading" data-testid="td-sources">
+                <h2 id="td-sources-heading">Sources and data sets</h2>
+                <p class="td-note">Where Test Data comes from.</p>
+                <dl class="td-source-summary" data-testid="td-source-summary">
+                    @foreach (var (name, value) in P.SourceSummary(catalog)) { <div data-testid="td-source-summary-item"><dt>@name</dt><dd>@value</dd></div> }
+                </dl>
+                <ReviewDisclosure Text="View source details" CollapseText="Hide source details" TestId="td-sources-disclosure" Class="disclosure-inline">
+                    <ul class="td-source-grid">
+                        @foreach (var source in catalog.Sources)
+                        {
+                            var action = P.SourceAction(source);
+                            <li class="td-source-card" data-testid="td-source" data-source="@source.Id" data-status="@source.Status">
+                                <div class="td-source-head">
+                                    <h3 id="@($"td-source-{source.Id}")">@source.Label</h3>
+                                    <span class="td-pill td-pill-@P.SourceTone(source)" data-testid="td-source-status"><span class="visually-hidden">Status: </span>@P.SourceStatusLabel(source)</span>
+                                </div>
+                                <p class="td-source-count" data-testid="td-source-count">@source.AssetCount @(source.AssetCount == 1 ? "asset" : "assets")@(source.SetCount > 0 ? $" · {source.SetCount} data {(source.SetCount == 1 ? "set" : "sets")}" : "")</p>
+                                @if (source.Id == "configured") { <p class="td-note">Optional configured asset source.</p> }
+                                @if (source.Problem is { } problem) { <p class="td-source-problem" data-testid="td-source-problem">Source unavailable: @problem</p> }
+                                <div class="td-source-actions">
+                                    @if (action is { } a) { <a class="td-source-action btn-secondary btn-small" href="@a.Href" data-testid="td-source-action" aria-describedby="@($"td-source-{source.Id}")">@a.Label</a> }
+                                    <ReviewDisclosure Text="View details" CollapseText="Hide details" TestId="@($"td-source-details-{source.Id}")" Class="disclosure-inline disclosure-small">
+                                        <p class="td-note">@source.Description</p>
+                                        @if (source.Detail is { } detail) { <p class="td-note" data-testid="td-source-detail">@detail</p> }
+                                    </ReviewDisclosure>
+                                </div>
+                            </li>
+                        }
+                    </ul>
+                    @if (catalog.Sets.Count > 0)
+                    {
+                        <h3 class="td-subheading" data-testid="td-sets">Data sets (@catalog.Sets.Count)</h3>
+                        <ul class="td-sets">
+                            @foreach (var set in catalog.Sets)
+                            {
+                                <li class="td-set" data-testid="td-set">
+                                    <div class="td-set-head"><span class="td-alias">@set.Alias</span><span class="td-pill td-pill-@P.ApprovalTone(set.Approval)">@P.ApprovalLabel(set.Approval)</span><span class="td-note">@set.Source</span></div>
+                                    <p class="td-note">@(set.Environment ?? "Any environment") · @set.Bindings.Count @(set.Bindings.Count == 1 ? "asset" : "assets")@(set.Capabilities.Count > 0 ? $" · {string.Join(", ", set.Capabilities)}" : "")</p>
+                                    <ul class="td-bindings">@foreach (var binding in set.Bindings) { <li><span>@binding.Role</span> → <span class="td-mono">@binding.AssetAlias</span></li> }</ul>
+                                </li>
+                            }
+                        </ul>
+                    }
+                </ReviewDisclosure>
+            </section>
+
+            @* A Test Data-only reset belongs to Test Data (System Settings → Maintenance owns the whole-application reset scopes). *@
+            <section class="td-card" aria-labelledby="td-advanced-heading" data-testid="td-advanced-reset">
+                <h2 id="td-advanced-heading">Reset</h2>
+                <ReviewDisclosure Text="Reset Test Data only" CollapseText="Hide Test Data reset" TestId="td-advanced-reset-disclosure" Class="disclosure-inline">
+                    <TestDataResetPanel />
+                </ReviewDisclosure>
+            </section>
+
+            @* Technical documentation: the metadata inventory (no values) for maintainers, never in the tester's default view. *@
+            <section class="td-card" aria-labelledby="td-docs-heading" data-testid="td-docs">
+                <h2 id="td-docs-heading">Technical documentation</h2>
+                <p class="td-note"><a href="@P.UserGuideHref" data-testid="td-user-guide">How Test Data works (User Guide)</a></p>
+                @if (catalog.Assets.Count > 0)
+                {
+                    <ReviewDisclosure Text="View technical documentation" CollapseText="Hide technical documentation" TestId="td-documentation" Class="disclosure-inline">
+                        <pre class="td-preview" tabindex="0" aria-label="Test data documentation" data-testid="td-documentation-text">@TestDataLifecycle.Documentation(catalog.Assets)</pre>
+                    </ReviewDisclosure>
+                }
+            </section>
         }
     }
+    </div>
 </div>
 
 @code {
-    // Consumer requirement context from a deep link (/test-data?consumer=…&variable=…&dataType=…). Generic: any consumer id and type.
-    [SupplyParameterFromQuery(Name = "consumer")] public string? Consumer { get; set; }
-    /// <summary>"Review Test Data" from a consumer (e.g. a Connected System binding): the asset alias to find (prefills the search, nothing else).</summary>
-    [SupplyParameterFromQuery(Name = "asset")] public string? FocusAsset { get; set; }
-    /// <summary>"Create Test Data" from a Connected System requirement: the semantic role and contexts to prefill (never saved by following the link).</summary>
-    [SupplyParameterFromQuery(Name = "role")] public string? CreateRole { get; set; }
-    [SupplyParameterFromQuery(Name = "appliesTo")] public string? CreateAppliesTo { get; set; }
-    [SupplyParameterFromQuery(Name = "consumerType")] public string? ConsumerType { get; set; }
-    [SupplyParameterFromQuery(Name = "consumerName")] public string? ConsumerName { get; set; }
-    [SupplyParameterFromQuery(Name = "operation")] public string? Operation { get; set; }
-    [SupplyParameterFromQuery(Name = "variable")] public string? Variable { get; set; }
-    [SupplyParameterFromQuery(Name = "in")] public string? In { get; set; }
-    [SupplyParameterFromQuery(Name = "dataType")] public string? DataType { get; set; }
-    [SupplyParameterFromQuery(Name = "contentType")] public string? ContentType { get; set; }
-    [SupplyParameterFromQuery(Name = "schema")] public string? Schema { get; set; }
-    [SupplyParameterFromQuery(Name = "environment")] public string? RequestEnvironment { get; set; }
-
-    // ── Sections (NEXT54) ─────────────────────────────────────────────────────────────────────────────────────────────
-
-    [SupplyParameterFromQuery(Name = "section")] public string? SectionQuery { get; set; }
-    /// <summary>"xml" opens the XML fixture builder directly (the Overview's next action).</summary>
-    [SupplyParameterFromQuery(Name = "create")] public string? Create { get; set; }
-
-    private static readonly (string Key, string Label)[] SectionLabels =
-        [("overview", "Overview"), ("assets", "Test Data assets"), ("fixtures", "XML fixtures"), ("requests", "Requests & configuration")];
-
-    /// <summary>The section in the URL; a deep link chooses its own (a consumer request → Requests, an asset to find → Assets).</summary>
-    private string Section => SectionQuery is { } s && SectionLabels.Any(x => x.Key == s) ? s
-        : Consumer is { Length: > 0 } ? "requests" : FocusAsset is { Length: > 0 } ? "assets" : "overview";
-
-    private string SectionHref(string key) => key == "overview" ? "test-data" : $"test-data?section={key}";
-
-    private string SectionCount(string key) => key switch
-    {
-        "assets" when _catalog is { } c => $" ({c.Assets.Count})",
-        "requests" when _consumers?.Overview is { OpenRequirements: > 0 } o => $" ({o.OpenRequirements} open)",
-        _ => "",
-    };
-
-    private TestDataTesterStatus? _readiness;
-    private Task OnReadiness(TestDataTesterStatus? status) { _readiness = status; return Task.CompletedTask; }
-
-    /// <summary>The Overview's next action, from the shared readiness and the catalog counts: one primary step, never several equal buttons.</summary>
-    private (string Label, string Href, string Why)? NextAction()
-    {
-        if (_readiness is { } r && r.Roles.FirstOrDefault(x => !x.Ready) is { } role)
-            return ($"Choose an approved {role.Role.ToLowerInvariant()}", "test-data#td-session-heading", $"{role.Role}: {role.Status}. An XML fixture needs approved test identities first.");
-        if (_readiness is { } x && x.Xml != TestDataXmlReadinessState.Ready)
-            return (x.Fixture is null ? "Generate missing XML fixture" : "Review the XML fixture", "test-data?section=fixtures&create=xml", $"XML fixture: {x.XmlText}.");
-        if (_readiness is { Xml: TestDataXmlReadinessState.Ready } ready)
-            return ("Open XML fixture", "test-data?section=fixtures", $"{ready.Fixture?.Label ?? ready.Fixture?.Alias} is saved, approved and valid against the XSD.");
-        if (_consumers?.Overview is { NeedsReview: > 0 } o) return ($"Review {o.NeedsReview} asset{(o.NeedsReview == 1 ? "" : "s")}", "test-data?section=assets", "Assets awaiting approval are not used by consumers.");
-        if (_consumers?.Overview is { OpenRequirements: > 0 } open) return ($"Resolve {open.OpenRequirements} request{(open.OpenRequirements == 1 ? "" : "s")}", "test-data?section=requests", "Consumers are waiting for Test Data.");
-        return null;
-    }
-
-    private async Task RetryAsync()
-    {
-        _error = null;
-        _api ??= TestDataApiService.Resolve(Services);
-        await ReloadAsync(null);
-    }
-
-    private TestDataDataType? RequestedType => Enum.TryParse<TestDataDataType>(DataType, out var t) ? t : null;
-    /// <summary>Generic: the consumer's own name, or its id as words ("performance-test-review" → "Performance test review"); Test Data keeps no consumer list.</summary>
-    private string ConsumerLabel => ConsumerName is { Length: > 0 } name ? name : Consumer is { Length: > 0 } c ? char.ToUpperInvariant(c[0]) + c[1..].Replace('-', ' ') : "a consumer";
-
-    private ITestDataApiService? _api;
-    private TestDataCatalogView? _catalog;
-    private TestDataConsumerView? _consumers;
-    private TestDataAssetDetail? _detail;
-    private List<TestDataMatch>? _matches;
-    private IReadOnlyList<(string Id, string Label)> _scopes = [];
-    private string? _error, _detailError, _openId, _matchesFor, _confirmed, _actionStatus, _requestStatus;
-    private bool _loading = true, _busy;
-    private string _query = "", _type = "", _status = "", _scope = "", _source = "", _contract = "", _usage = "", _consumer = "", _reqStatus = "", _reqConsumer = "", _role = "", _applies = "";
-    private const string NoRole = "(none)";
-
-    private bool FiltersActive => (_query + _type + _status + _scope + _source + _contract + _usage + _consumer + _role + _applies).Length > 0;
-    private void ClearFilters() { _query = _type = _status = _scope = _source = _contract = _usage = _consumer = _role = _applies = ""; }
-
-    protected override async Task OnInitializedAsync()
-    {
-        try
-        {
-            _api = TestDataApiService.Resolve(Services);
-            if (FocusAsset is { Length: > 0 and <= 64 } focus) _query = focus;
-            await ReloadAsync(null);
-            if (Services.GetService(typeof(IFrontendAnalysisContextFactory)) is IFrontendAnalysisContextFactory contexts
-                && (await contexts.GetActiveContextAsync()).ActiveProfileOrNull is { } profile)
-                _scopes = [(profile.Id, $"{profile.Name} ({profile.EnvironmentType})")];
-        }
-        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { _error = "The Test Data catalog could not be reached: the backend address is not configured."; }
-        finally { _loading = false; }
-    }
-
-    private bool _autoDraftBusy;
-    private bool _builtInsRemoved;
-    private string? _builtInsMessage;
-
-    /// <summary>Restore built-in defaults (explicit): the product reporter and child exist again with their product values.</summary>
-    private async Task RestoreBuiltInsAsync()
-    {
-        if (_api is null) return;
-        _busy = true;
-        try
-        {
-            var (restored, error) = await _api.RestoreBuiltInDefaultsAsync();
-            if (restored is null) { _builtInsMessage = error ?? "The built-in defaults could not be restored."; return; }
-            await ReloadAsync(null);
-            // Labels from the reloaded catalog, not raw aliases (the alias is the fallback for an item without a label).
-            var labels = (_catalog?.Assets ?? []).GroupBy(a => a.Alias, StringComparer.Ordinal)
-                .ToDictionary(g => g.Key, g => g.First().Label, StringComparer.Ordinal);
-            _builtInsMessage = restored.Count == 0 ? "The built-in defaults already exist."
-                : $"Restored: {string.Join(", ", restored.Select(alias => labels.GetValueOrDefault(alias) is { Length: > 0 } label ? label : alias))}.";
-        }
-        finally { _busy = false; }
-    }
-
-    /// <summary>Runs the import's automatic draft again for the same snapshot (no reimport), then reloads the catalog so the new draft is listed.</summary>
-    private async Task RetryAutoDraftAsync(BirkNext.Web.Services.ProjectImport.ProjectImportSession import, Guid snapshot)
-    {
-        _autoDraftBusy = true;
-        try
-        {
-            try { import.AutoDrafts = await XmlFixtureAutoDraft.RunAsync(Services, snapshot, import.Target == BirkNext.Web.Services.ProjectImport.ImportTarget.CurrentApplication); }
-            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException)
-            { import.AutoDrafts = [XmlFixtureAutoDraft.Failure($"The XML fixture draft could not run ({ex.GetType().Name}).")]; }
-            await ReloadAsync(null);
-        }
-        finally { _autoDraftBusy = false; }
-    }
-
-    private async Task ReloadAsync(string? _)
-    {
-        if (_api is null) return;
-        (_catalog, _error) = await _api.CatalogAsync();
-        (_consumers, _) = await _api.ConsumersAsync();
-        // Hosts and test doubles that do not provide the flags give none (never an error on this page).
-        _reviewFlags = _api.ReviewFlagsAsync() is { } flags ? await flags ?? [] : [];
-        // Re-read on every reload, so deleting (or restoring) a built-in item shows (or hides) the notice without a page reload.
-        _builtInsRemoved = await _api.BuiltInDefaultsRemovedAsync();
-    }
-
-    // Assets a stored Source Change Impact run marked for review (MT-6). Shown as a reason to re-validate; nothing is changed or cleared here.
-    private IReadOnlyList<TestDataReviewFlag> _reviewFlags = [];
-
-    private List<TestDataAssetSummary> Filtered(TestDataCatalogView catalog, IReadOnlyList<TestDataUsageReference> usages, IReadOnlyList<TestDataAssetUsage> workspaceUsages) => catalog.Assets
-        .Where(asset => P.Matches(asset, _query, usages))
-        .Where(asset => _type.Length == 0 || P.DataType(asset).ToString() == _type)
-        .Where(asset => _status.Length == 0 || P.Status(asset).ToString() == _status)
-        .Where(asset => _role.Length == 0 || (asset.SemanticRole ?? NoRole) == _role)
-        .Where(asset => _applies.Length == 0 || asset.AppliesTo?.Contains(_applies) == true)
-        .Where(asset => _scope.Length == 0 || P.Scope(asset) == _scope)
-        .Where(asset => _source.Length == 0 || asset.Source == _source)
-        .Where(asset => _contract.Length == 0 || P.ContractLabel(asset) == _contract)
-        .Where(asset => _usage.Length == 0 || (_usage == "used") == (TestDataAssetWorkspace.Consumers(asset, workspaceUsages) > 0))
-        .Where(asset => _consumer.Length == 0 || usages.Any(u => u.AssetId == asset.Id && P.Consumer(u.Consumer) == _consumer))
-        // Deprecated assets stay visible (history), after the rest.
-        .OrderBy(asset => P.Status(asset) == TestDataAssetStatus.Deprecated).ThenBy(asset => asset.Alias, StringComparer.Ordinal).ToList();
-
     /// <summary>One labelled filter; options are only the values that occur, so no filter can select nothing by construction.</summary>
     private RenderFragment Filter(string label, string testId, string value, Action<string> set, IEnumerable<(string Value, string Label)> options) => __builder =>
     {
@@ -734,200 +655,4 @@
             </select>
         </label>
     };
-
-    private async Task ToggleAsync(TestDataAssetSummary asset)
-    {
-        if (_openId == asset.Id) { _openId = null; return; }
-        _openId = asset.Id; _detail = null; _detailError = null;
-        if (_api is null) return;
-        var (detail, error) = await _api.AssetAsync(asset.Id);
-        _detail = detail; _detailError = error;
-    }
-
-    private async Task ApproveAsync(TestDataAssetSummary asset)
-    {
-        if (_api is null) return;
-        _busy = true;
-        try
-        {
-            var error = await _api.ApproveAsync(asset.Id);
-            _actionStatus = error ?? $"{asset.Alias} approved (this version, scope {P.Scope(asset)}).";
-            if (error is null) await ReloadAsync(null);
-        }
-        finally { _busy = false; }
-    }
-
-    private async Task DeprecateAsync(TestDataAssetSummary asset)
-    {
-        if (_api is null) return;
-        _busy = true;
-        try
-        {
-            var error = await _api.DeprecateAsync(asset.Id);
-            _actionStatus = error ?? $"{asset.Alias} deprecated: kept for history and existing references, no longer offered for new usage.";
-            if (error is null) await ReloadAsync(null);
-        }
-        finally { _busy = false; }
-    }
-
-    private async Task UnbindAsync(TestDataUsageReference usage)
-    {
-        if (_api is null) return;
-        _busy = true;
-        try
-        {
-            var error = await _api.UnbindAsync(usage.Id);
-            _actionStatus = error ?? $"Binding of {usage.AssetId} removed from {P.Consumer(usage.Consumer)}. The asset is unchanged; the requirement stays open.";
-            if (error is null) await ReloadAsync(null);
-        }
-        finally { _busy = false; }
-    }
-
-    private async Task RemoveRequirementAsync(ConsumerTestDataRequirement requirement)
-    {
-        if (_api is null) return;
-        _busy = true;
-        try
-        {
-            var error = await _api.RemoveRequirementAsync(requirement.Id);
-            _actionStatus = error ?? $"Requirement of {P.Consumer(requirement.Consumer)} removed. Bindings made for it stay until removed.";
-            if (error is null) await ReloadAsync(null);
-        }
-        finally { _busy = false; }
-    }
-
-    private async Task FindMatchesAsync(ConsumerTestDataRequirement requirement)
-    {
-        if (_matchesFor == requirement.Id) { _matchesFor = null; _matches = null; return; }
-        _matchesFor = requirement.Id; _confirmed = null;
-        // The shared deterministic matcher over the catalog on screen: side-effect free, nothing is bound.
-        _matches = TestDataCatalogRules.Match(requirement, _catalog?.Assets ?? []);
-        await Task.CompletedTask;
-    }
-
-    private async Task BindAsync(ConsumerTestDataRequirement requirement, TestDataMatch match)
-    {
-        if (_api is null) return;
-        _busy = true;
-        try
-        {
-            var (_, error) = await _api.BindAsync(new TestDataUsageReference { AssetId = match.AssetId, Consumer = requirement.Consumer, Usage = requirement.Usage, RequirementId = requirement.Id });
-            _actionStatus = error ?? $"{match.Alias} bound to {P.Consumer(requirement.Consumer)} ({requirement.Usage}). The consumer maps it to its own inputs.";
-            if (error is null) { _matchesFor = null; await ReloadAsync(null); }
-        }
-        finally { _busy = false; }
-    }
-
-    // ── Deep-link requirement from a consumer ─────────────────────────────────────────────────────────────────────────────────────────
-
-    private ConsumerTestDataRequirement? DeepLinkRequirement => RequestedType is { } type && Consumer is { Length: > 0 } consumer ? new()
-    {
-        Consumer = new TestDataConsumer { ConsumerType = ConsumerType is { Length: > 0 } ct ? ct : "Consumer", ConsumerId = consumer, DisplayName = ConsumerLabel },
-        EnvironmentId = RequestEnvironment is { Length: > 0 } env ? env : null,
-        Usage = In switch { "body" => "Request body", "path" => "Path parameter", "query" => "Query parameter", "variable" => "Variable", { Length: > 0 } other => other, _ => "Unspecified" },
-        RequestedDataType = type, SchemaRef = Schema is { Length: > 0 } s ? s : null,
-        RequestedFields = Variable is { Length: > 0 } v && In != "body" ? [v] : [],
-        Description = Operation,
-    } : null;
-
-    private async Task<ConsumerTestDataRequirement?> RegisterDeepLinkAsync()
-    {
-        if (_api is null || DeepLinkRequirement is not { } requirement) return null;
-        var (stored, error) = await _api.AddRequirementAsync(requirement);
-        _requestStatus = error;
-        return stored;
-    }
-
-    private async Task RegisterRequestAsync()
-    {
-        _busy = true;
-        try
-        {
-            if (await RegisterDeepLinkAsync() is { } stored) { _requestStatus = $"Added to requested Test Data for {P.Consumer(stored.Consumer)}."; await ReloadAsync(null); }
-        }
-        finally { _busy = false; }
-    }
-
-    private async Task BindRequestAsync(TestDataMatch match)
-    {
-        _busy = true;
-        try
-        {
-            if (await RegisterDeepLinkAsync() is not { } stored || _api is null) return;
-            var (_, error) = await _api.BindAsync(new TestDataUsageReference { AssetId = match.AssetId, Consumer = stored.Consumer, Usage = stored.Usage, RequirementId = stored.Id });
-            _requestStatus = error ?? $"{match.Alias} bound to this requirement. Map it to your inputs in {ConsumerLabel}.";
-            await ReloadAsync(null);
-        }
-        finally { _busy = false; }
-    }
-
-    private static string Slug(string id) => new(id.Select(c => char.IsLetterOrDigit(c) ? c : '-').ToArray());
-
-    // ── Asset lifecycle dialog (Edit, View usages, Delete, Replace references) ─────────────────────────────────────────────────────────
-
-    // ── Add data / Edit data (typed resources, saved as Draft versions) ─────────────────────────────────────────────────
-
-    private bool _editorOpen;
-    private TestDataResourceView? _editorExisting;
-    private string? _highlight;
-
-    private void OpenAddData() { _editorExisting = null; _editorOpen = true; _actionStatus = null; }
-
-    private async Task OpenResourceEditor(string alias)
-    {
-        if (_api is null) return;
-        var (resource, error) = await _api.ResourceAsync(alias);
-        if (resource is null) { _actionStatus = error ?? $"{alias} could not be read."; return; }
-        _editorExisting = resource; _editorOpen = true; _actionStatus = null;
-    }
-
-    /// <summary>Back to the catalog: a saved resource is shown (filters cleared) and highlighted.</summary>
-    private async Task EditorClosedAsync(string? alias)
-    {
-        var edited = _editorExisting is not null;
-        _editorOpen = false; _editorExisting = null;
-        if (alias is null) return;
-        _highlight = alias; ClearFilters();
-        _actionStatus = edited ? $"{alias}: new version saved as draft. The approved version (if any) stays in use until you approve this one." : $"{alias} saved as draft. Approve it before a consumer uses it.";
-        await ReloadAsync(null);
-    }
-
-    private async Task DuplicateAsync(string alias)
-    {
-        if (_api is null) return;
-        var copy = $"{alias}-copy";
-        for (var n = 2; _catalog?.Assets.Any(a => a.Alias == copy) == true && n < 100; n++) copy = $"{alias}-copy-{n}";
-        var (result, error) = await _api.DuplicateResourceAsync(alias, copy);
-        if (result is { Saved: true }) { _highlight = copy; ClearFilters(); _actionStatus = $"{alias} duplicated as {copy} (draft; approval is not copied)."; await ReloadAsync(null); }
-        else _actionStatus = result?.Message ?? error;
-    }
-
-    private void OpenXmlEditor()
-    {
-        _editorOpen = false;
-        (Services.GetService(typeof(NavigationManager)) as NavigationManager)?.NavigateTo("test-data?section=fixtures&create=xml");
-    }
-
-    private TestDataAssetSummary? _dialogFor;
-    private TestDataAssetDialog.Mode _dialogMode;
-    private string? _returnFocus;
-
-    private void OpenDialog(TestDataAssetSummary asset, TestDataAssetDialog.Mode mode)
-    {
-        _dialogFor = asset; _dialogMode = mode;
-        _returnFocus = mode == TestDataAssetDialog.Mode.Delete ? $"td-delete-{Slug(asset.Id)}" : $"td-edit-{Slug(asset.Id)}";
-    }
-
-    /// <summary>Closes the dialog, announces its outcome (null = cancelled), reloads the catalog and returns focus to the row (when it still exists).</summary>
-    private async Task DialogClosedAsync(string? message)
-    {
-        _dialogFor = null;
-        if (message is not null) { _actionStatus = message; await ReloadAsync(null); }
-        StateHasChanged();
-        if (_returnFocus is { } id)
-        {
-            try { await JS.InvokeVoidAsync("birknextFocusElement", message is not null && _catalog?.Assets.All(a => id != $"td-edit-{Slug(a.Id)}" && id != $"td-delete-{Slug(a.Id)}") == true ? "td-assets-heading" : id); }
-            catch (JSException) { } catch (InvalidOperationException) { }
-        }
-    }
 }

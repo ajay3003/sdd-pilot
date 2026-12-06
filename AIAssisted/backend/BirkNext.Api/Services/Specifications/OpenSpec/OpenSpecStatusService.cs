@@ -244,11 +244,11 @@ public sealed class OpenSpecStatusService(SpecificationCatalogService catalogs, 
     {
         var catalog = await catalogs.CurrentAsync(projectKey, ct);
         if (catalog is null)
-            return new() { ProjectKey = projectKey, ComputedAt = Now, Overall = ReconciliationStatus.NotApplicable, Notes = ["Prosjektet har ingen spesifikasjonskatalog."] };
+            return new() { ProjectKey = projectKey, ComputedAt = Now, Overall = ReconciliationStatus.NotApplicable, Notes = ["The project has no specification catalog."] };
         var format = SpecificationFormatMarker.FormatOf(catalog.Fingerprint);
         if (!SpecificationFormatMarker.ContainsOpenSpec(format))
             return new() { ProjectKey = projectKey, CatalogFormat = format, CatalogRevision = catalog.Revision, ComputedAt = Now, Overall = ReconciliationStatus.NotApplicable,
-                Notes = ["Katalogen er behandlet som Spec Kit. OpenSpec-avstemmingen gjelder ikke; Spec Kit-datakvalitet er uendret."] };
+                Notes = ["The catalog is treated as Spec Kit. The OpenSpec reconciliation does not apply; Spec Kit data quality is unchanged."] };
         var model = models.Find(projectKey, catalog.Fingerprint);
         var evidence = await catalogs.EvidenceOfAsync(catalog.Id, ct) ?? [];
         var stored = await catalogs.EvidenceAsync(null, projectKey, ct);
@@ -262,8 +262,8 @@ public sealed class OpenSpecStatusService(SpecificationCatalogService catalogs, 
         var report = Reconcile(model, openSpecPart, evidence);
         // Dashboard population: what Testoversikt reads (the project's newest catalog with evidence) must be this catalog's evidence.
         var dashboard = stored is { } s && s.Catalog.Id == catalog.Id
-            ? new ReconciliationCheck("D08", "Testoversikt leser denne katalogens evidens", ReconciliationStatus.Pass, catalog.Revision.ToString(), s.Catalog.Revision.ToString(), "Samme katalogrevisjon.")
-            : new ReconciliationCheck("D08", "Testoversikt leser denne katalogens evidens", ReconciliationStatus.Fail, catalog.Revision.ToString(), stored?.Catalog.Revision.ToString() ?? "ingen", "Testoversikt ville lest en annen revisjon.");
+            ? new ReconciliationCheck("D08", "Testoversikt reads this catalog's evidence", ReconciliationStatus.Pass, catalog.Revision.ToString(), s.Catalog.Revision.ToString(), "Same catalog revision.")
+            : new ReconciliationCheck("D08", "Testoversikt reads this catalog's evidence", ReconciliationStatus.Fail, catalog.Revision.ToString(), stored?.Catalog.Revision.ToString() ?? "none", "Testoversikt would read another revision.");
         var checks = report.Checks.Append(dashboard).ToList();
         return report with { ProjectKey = projectKey, ComputedAt = Now, Checks = checks, Overall = Overall(checks) };
     }
@@ -280,14 +280,14 @@ public sealed class OpenSpecStatusService(SpecificationCatalogService catalogs, 
             checks.Add(new(id, title, ok is null ? ReconciliationStatus.NotVerified : ok.Value ? ReconciliationStatus.Pass : ReconciliationStatus.Fail, expected.ToString() ?? "", observed.ToString() ?? "", detail));
         if (model is null)
         {
-            Check("D00", "OpenSpec-kildemodell tilgjengelig", null, "modell", "mangler", "Kildemodellen er ikke tilgjengelig; avstemming mot kilden kan ikke gjøres.");
+            Check("D00", "OpenSpec source model available", null, "model", "missing", "The source model is not available; reconciliation against the source cannot be done.");
             return new() { CatalogFormat = SpecificationFormat.OpenSpec, CatalogRevision = catalog.Revision, Checks = checks, Overall = Overall(checks) };
         }
         var inventory = Inventory(model);
         var bucketed = inventory.CurrentSpecifications + inventory.ActiveChangeDocuments + inventory.ActiveDeltaSpecifications + inventory.ArchivedChangeDocuments
             + inventory.SupportingDocuments + inventory.Configuration + inventory.NotOpenSpec + inventory.Unsupported;
-        Check("D01a", "Alle dokumenter er klassifisert i nøyaktig én kategori", bucketed == inventory.Discovered, inventory.Discovered, bucketed,
-            $"Gjeldende {inventory.CurrentSpecifications}, aktive endringsdokumenter {inventory.ActiveChangeDocuments}, aktive delta {inventory.ActiveDeltaSpecifications}, arkiv {inventory.ArchivedChangeDocuments}, støtte {inventory.SupportingDocuments}, konfigurasjon {inventory.Configuration}, utenfor OpenSpec {inventory.NotOpenSpec}, ikke støttet {inventory.Unsupported}.");
+        Check("D01a", "Every document is classified in exactly one category", bucketed == inventory.Discovered, inventory.Discovered, bucketed,
+            $"Current {inventory.CurrentSpecifications}, active change documents {inventory.ActiveChangeDocuments}, active deltas {inventory.ActiveDeltaSpecifications}, archive {inventory.ArchivedChangeDocuments}, supporting {inventory.SupportingDocuments}, configuration {inventory.Configuration}, outside OpenSpec {inventory.NotOpenSpec}, unsupported {inventory.Unsupported}.");
 
         // Independent reference scan (headings outside fenced code, per lifecycle bucket) of the stored original Markdown.
         var currentDocs = model.Documents.Where(d => d.Kind == OpenSpecDocumentKind.CurrentSpecification).ToList();
@@ -303,61 +303,61 @@ public sealed class OpenSpecStatusService(SpecificationCatalogService catalogs, 
         var refAllRequirements = refRequirements + reference.Sum(r => r.RequirementsUnderDeltaSections);
         var refAllScenarios = refScenarios + reference.Sum(r => r.ScenariosUnderDeltaSections);
         var verifiable = missingText.Count == 0 ? (bool?)true : null;
-        Check("D01", "Gjeldende krav: referansetelling = tolket + rapportert utelatt", verifiable is null ? null : refAllRequirements == parsedRequirements + excludedRequirements,
-            refAllRequirements, $"{parsedRequirements} tolket + {excludedRequirements} utelatt med diagnostikk",
-            missingText.Count == 0 ? "Uavhengig overskriftstelling («### Requirement:» utenfor kodeblokker) i gjeldende spesifikasjoner." : $"Originaltekst mangler for {missingText.Count} dokument(er): IKKE VERIFISERT.");
-        Check("D05", "Gjeldende scenarioer: referansetelling = tolket + rapportert utelatt", verifiable is null ? null : refAllScenarios == parsedScenarios + excludedScenarios,
-            refAllScenarios, $"{parsedScenarios} tolket + {excludedScenarios} utelatt med diagnostikk",
-            "Scenarioer under et krav. Krav uten scenarioer: " + model.CurrentRequirements.Count(r => r.Scenarios.Count == 0) + ".");
+        Check("D01", "Current requirements: reference count = parsed + reported as left out", verifiable is null ? null : refAllRequirements == parsedRequirements + excludedRequirements,
+            refAllRequirements, $"{parsedRequirements} parsed + {excludedRequirements} left out with diagnostics",
+            missingText.Count == 0 ? "Independent heading count («### Requirement:» outside code blocks) in the current specifications." : $"Original text is missing for {missingText.Count} document(s): NOT VERIFIED.");
+        Check("D05", "Current scenarios: reference count = parsed + reported as left out", verifiable is null ? null : refAllScenarios == parsedScenarios + excludedScenarios,
+            refAllScenarios, $"{parsedScenarios} parsed + {excludedScenarios} left out with diagnostics",
+            "Scenarios under a requirement. Requirements without scenarios: " + model.CurrentRequirements.Count(r => r.Scenarios.Count == 0) + ".");
         var orphans = reference.Sum(r => r.OrphanScenarios);
-        Check("D06", "Foreldreløse scenarioer er rapportert", verifiable is null ? null : orphans == model.Diagnostics.Count(d => d.Code == "ORPHAN_SCENARIO" && currentDocs.Any(c => c.Path == d.Path)),
-            orphans, model.Diagnostics.Count(d => d.Code == "ORPHAN_SCENARIO" && currentDocs.Any(c => c.Path == d.Path)), "Hvert foreldreløst scenario skal ha en ORPHAN_SCENARIO-diagnostikk.");
+        Check("D06", "Orphan scenarios are reported", verifiable is null ? null : orphans == model.Diagnostics.Count(d => d.Code == "ORPHAN_SCENARIO" && currentDocs.Any(c => c.Path == d.Path)),
+            orphans, model.Diagnostics.Count(d => d.Code == "ORPHAN_SCENARIO" && currentDocs.Any(c => c.Path == d.Path)), "Every orphan scenario must have an ORPHAN_SCENARIO diagnostic.");
 
         // Catalog and evidence = current baseline only.
         var evidenceRequirements = evidence.Sum(e => e.Evidence.Requirements.Count);
         var evidenceScenarios = evidence.Sum(e => e.Evidence.AcceptanceScenarios.Count);
-        Check("D01b", "Katalogens krav = gjeldende tolkede krav", catalog.Requirements.Count == Math.Min(parsedRequirements, OpenSpecLimits.MaxRequirements), parsedRequirements, catalog.Requirements.Count, "Katalogen holder bare gjeldende grunnlag.");
-        Check("D01c", "Evidensens krav og scenarioer = gjeldende tolkede", evidenceRequirements == parsedRequirements && evidenceScenarios == parsedScenarios,
-            $"{parsedRequirements} krav / {parsedScenarios} scenarioer", $"{evidenceRequirements} krav / {evidenceScenarios} scenarioer", "Discovery og Testoversikt leser denne evidensen.");
+        Check("D01b", "Catalog requirements = current parsed requirements", catalog.Requirements.Count == Math.Min(parsedRequirements, OpenSpecLimits.MaxRequirements), parsedRequirements, catalog.Requirements.Count, "The catalog holds only the current baseline.");
+        Check("D01c", "Evidence requirements and scenarios = current parsed", evidenceRequirements == parsedRequirements && evidenceScenarios == parsedScenarios,
+            $"{parsedRequirements} requirements / {parsedScenarios} scenarios", $"{evidenceRequirements} requirements / {evidenceScenarios} scenarios", "Discovery and Testoversikt read this evidence.");
         var proposalKeys = model.ActiveChanges.SelectMany(c => c.Deltas).Where(d => d.Operation == OpenSpecDeltaOperation.Added && d.Resolution == "NewRequirement").Select(d => d.Content?.Key).OfType<string>().ToHashSet(StringComparer.Ordinal);
         var evidenceIds = evidence.SelectMany(e => e.Evidence.Requirements.Select(r => r.Id)).ToHashSet(StringComparer.Ordinal);
         var nonCurrentPaths = evidence.Count(e => model.Documents.FirstOrDefault(d => SpecificationCatalogRules.SamePath(d.Path, e.Path))?.Kind != OpenSpecDocumentKind.CurrentSpecification);
-        Check("D02", "Forslag er telt separat og ikke i gjeldende populasjon", !proposalKeys.Overlaps(evidenceIds) && nonCurrentPaths == 0,
-            "0 forslag i evidens", $"{proposalKeys.Count(evidenceIds.Contains)} forslagskrav, {nonCurrentPaths} ikke-gjeldende dokumenter i evidens",
-            $"{model.ActiveChanges.Count} aktive endringer, {model.ActiveChanges.Sum(c => c.Deltas.Count)} operasjoner — vist som foreslåtte endringer.");
-        Check("D03", "Arkiv er kun historikk", !evidence.Any(e => e.Path.Contains("/changes/archive/", StringComparison.OrdinalIgnoreCase)),
-            "0 arkivdokumenter i evidens", evidence.Count(e => e.Path.Contains("/changes/archive/", StringComparison.OrdinalIgnoreCase)),
-            $"{model.ArchivedChanges.Count} arkiverte endringer, ikke anvendt på nytt.");
+        Check("D02", "Proposals are counted separately and not in the current population", !proposalKeys.Overlaps(evidenceIds) && nonCurrentPaths == 0,
+            "0 proposals in evidence", $"{proposalKeys.Count(evidenceIds.Contains)} proposal requirements, {nonCurrentPaths} non-current documents in evidence",
+            $"{model.ActiveChanges.Count} active changes, {model.ActiveChanges.Sum(c => c.Deltas.Count)} operations — shown as proposed changes.");
+        Check("D03", "The archive is history only", !evidence.Any(e => e.Path.Contains("/changes/archive/", StringComparison.OrdinalIgnoreCase)),
+            "0 archive documents in evidence", evidence.Count(e => e.Path.Contains("/changes/archive/", StringComparison.OrdinalIgnoreCase)),
+            $"{model.ArchivedChanges.Count} archived changes, not applied again.");
 
         // Identities through discovery's own mapping (what Testoversikt and Finn og forstå use).
         const string project = "reconcile";
         var candidates = evidence.SelectMany(e => D.FromSpecification(project, e.Evidence).Candidates).Where(c => c.CapabilityId == D.Specification).ToList();
         var expectedCandidates = parsedScenarios + model.CurrentRequirements.Count(r => r.Scenarios.Count == 0);
-        Check("D07a", "Kandidatpopulasjon = scenarioer + krav uten scenarioer", candidates.Count == expectedCandidates, expectedCandidates, candidates.Count,
-            "Referanseverdien er beregnet fra kildemodellen, uavhengig av dashboardaggregeringen.");
+        Check("D07a", "Candidate population = scenarios + requirements without scenarios", candidates.Count == expectedCandidates, expectedCandidates, candidates.Count,
+            "The reference value is calculated from the source model, independently of the dashboard aggregation.");
         var duplicateIdentities = candidates.GroupBy(c => c.SourceIdentity, StringComparer.Ordinal).Count(g => g.Count() > 1);
-        Check("D04", "Ingen dupliserte kanoniske identiteter", duplicateIdentities == 0, 0, duplicateIdentities, "Ulike capabilities med like kravnavn har ulike identiteter.");
+        Check("D04", "No duplicate canonical identities", duplicateIdentities == 0, 0, duplicateIdentities, "Different capabilities with the same requirement names have different identities.");
         var generatedOnly = candidates.All(c => c.RequirementIds.All(SpecificationFormatMarker.IsGeneratedOpenSpecKey));
-        Check("D04b", "Ingen kandidater bruker oppdiktede kildeidentifikatorer", generatedOnly, "bare os:-nøkler", generatedOnly ? "bare os:-nøkler" : "andre ID-er funnet",
-            "OpenSpec-krav har ingen FR-ID; BirkNext-nøkler er merket os:.");
+        Check("D04b", "No candidates use invented source identifiers", generatedOnly, "only os: keys", generatedOnly ? "only os: keys" : "other IDs found",
+            "OpenSpec requirements have no FR ID; BirkNext keys are marked os:.");
         var expectedIdentities = model.CurrentRequirements.SelectMany(r => r.Scenarios.Count == 0 ? [r.Key] : r.Scenarios.Select(s => s.Key))
             .Select(k => D.SourceIdentityOf(D.Specification, OpenSpecIdentity.SourceIdentityKey(k))).ToHashSet(StringComparer.Ordinal);
         var drill = candidates.Count(c => expectedIdentities.Contains(c.SourceIdentity));
-        Check("D08a", "Hvert scenario kan slås opp på sin identitet (drill-down)", drill == expectedIdentities.Count && candidates.Count == expectedIdentities.Count,
-            expectedIdentities.Count, drill, "Identitet = openspec/1|nøkkel; samme som lagrede testtilfeller bærer.");
-        Check("D07", "Modulgruppering: OpenSpec-capabilities er prosjektnivå/uten modul", true, ModuleStructure.Unassigned, ModuleStructure.Unassigned,
-            "Capability er ikke en BirkNext-modul; Testoversikt grupperer OpenSpec-spesifikasjoner som «Uten modultilknytning».");
+        Check("D08a", "Every scenario can be looked up by its identity (drill-down)", drill == expectedIdentities.Count && candidates.Count == expectedIdentities.Count,
+            expectedIdentities.Count, drill, "Identity = openspec/1|key; the same as stored test cases carry.");
+        Check("D07", "Module grouping: OpenSpec capabilities are project level / without a module", true, ModuleStructure.Unassigned, ModuleStructure.Unassigned,
+            "A capability is not a BirkNext module; Testoversikt groups OpenSpec specifications as «Uten modultilknytning».");
 
         // Lifecycle diagnostics (reported, never resolved).
         int Count(string code) => model.Diagnostics.Count(d => d.Code == code);
-        Check("L06", "Konflikter mellom aktive endringer er rapportert", true, "rapportert", Count("CONFLICTING_ACTIVE_CHANGES"), "Konflikter løses aldri automatisk.");
-        Check("L08", "Uavklarte delta-mål er rapportert", true, "rapportert", Count("UNRESOLVED_DELTA_TARGET") + Count("ADDED_TARGET_EXISTS"), "MODIFIED/REMOVED/RENAMED uten mål, ADDED som finnes.");
-        Check("D06b", "Ikke-støttede kilder er synlige", Count("UNSUPPORTED_DOCUMENT") == inventory.Unsupported, inventory.Unsupported, Count("UNSUPPORTED_DOCUMENT"), "Hvert ikke-støttet dokument har en diagnostikk.");
-        Check("S00", "Skjema verifisert", model.SchemaState == "BuiltIn" ? true : null, "innebygd spec-driven", model.SchemaName ?? "(ingen config)",
-            model.SchemaState == "BuiltIn" ? "Innebygd struktur." : "Egendefinert skjema: strukturen er IKKE VERIFISERT.");
-        Check("V01", "Kildeversjon konsistent", model.SnapshotId == catalog.SnapshotId && model.ArchiveSha256 == catalog.ArchiveSha256,
+        Check("L06", "Conflicts between active changes are reported", true, "reported", Count("CONFLICTING_ACTIVE_CHANGES"), "Conflicts are never resolved automatically.");
+        Check("L08", "Unresolved delta targets are reported", true, "reported", Count("UNRESOLVED_DELTA_TARGET") + Count("ADDED_TARGET_EXISTS"), "MODIFIED/REMOVED/RENAMED without a target, ADDED that already exists.");
+        Check("D06b", "Unsupported sources are visible", Count("UNSUPPORTED_DOCUMENT") == inventory.Unsupported, inventory.Unsupported, Count("UNSUPPORTED_DOCUMENT"), "Every unsupported document has a diagnostic.");
+        Check("S00", "Schema verified", model.SchemaState == "BuiltIn" ? true : null, "built-in spec-driven", model.SchemaName ?? "(no config)",
+            model.SchemaState == "BuiltIn" ? "Built-in structure." : "Custom schema: the structure is NOT VERIFIED.");
+        Check("V01", "Source version consistent", model.SnapshotId == catalog.SnapshotId && model.ArchiveSha256 == catalog.ArchiveSha256,
             $"{catalog.SnapshotId}/{catalog.ArchiveSha256?[..Math.Min(12, catalog.ArchiveSha256.Length)]}", $"{model.SnapshotId}/{model.ArchiveSha256?[..Math.Min(12, model.ArchiveSha256.Length)]}",
-            "Modellen og katalogen er fra samme import.");
+            "The model and the catalog are from the same import.");
         return new() { CatalogFormat = SpecificationFormat.OpenSpec, CatalogRevision = catalog.Revision, Checks = checks, Overall = Overall(checks) };
     }
 
@@ -404,11 +404,11 @@ public sealed class OpenSpecStatusService(SpecificationCatalogService catalogs, 
     public static string ToMarkdown(OpenSpecReconciliationReport r)
     {
         var sb = new System.Text.StringBuilder();
-        sb.AppendLine($"# OpenSpec-avstemming — {r.ProjectKey}").AppendLine();
-        sb.AppendLine($"- Katalogformat: {SpecificationFormatMarker.Label(r.CatalogFormat)}; revisjon: {r.CatalogRevision?.ToString() ?? "–"}");
-        sb.AppendLine($"- Beregnet: {r.ComputedAt:yyyy-MM-dd HH:mm:ss} UTC");
-        sb.AppendLine($"- Samlet: **{r.Overall}**").AppendLine();
-        sb.AppendLine("| ID | Kontroll | Status | Forventet | Observert | Detalj |").AppendLine("|---|---|---|---|---|---|");
+        sb.AppendLine($"# OpenSpec reconciliation — {r.ProjectKey}").AppendLine();
+        sb.AppendLine($"- Catalog format: {SpecificationFormatMarker.Label(r.CatalogFormat)}; revision: {r.CatalogRevision?.ToString() ?? "–"}");
+        sb.AppendLine($"- Computed: {r.ComputedAt:yyyy-MM-dd HH:mm:ss} UTC");
+        sb.AppendLine($"- Overall: **{r.Overall}**").AppendLine();
+        sb.AppendLine("| ID | Check | Status | Expected | Observed | Detail |").AppendLine("|---|---|---|---|---|---|");
         foreach (var c in r.Checks) sb.AppendLine($"| {c.Id} | {Cell(c.Title)} | {c.Status} | {Cell(c.Expected)} | {Cell(c.Observed)} | {Cell(c.Detail)} |");
         foreach (var n in r.Notes) sb.AppendLine().AppendLine($"> {n}");
         return sb.ToString();

@@ -32,9 +32,9 @@ public static class UserGuideContent
     public static string TargetEnvironmentTab(string tab) => $"/admin/system-settings?section=target-environments&tab={tab}";
 
     public const string GettingStarted = "Getting started", ProjectEvidence = "Project & evidence", TestSetup = "Test setup",
-        Testing = "Testing", IntegrationE2E = "Integration & E2E", Governance = "Review & governance", VersionsWorkspace = "Versions & workspace", Reference = "Reference";
+        Testing = "Testing", Reviews = "Code & data reviews", IntegrationE2E = "Integration & E2E", Governance = "Review & governance", VersionsWorkspace = "Versions & workspace", Reference = "Reference";
 
-    public static readonly IReadOnlyList<string> Groups = [GettingStarted, ProjectEvidence, TestSetup, Testing, IntegrationE2E, Governance, VersionsWorkspace, Reference];
+    public static readonly IReadOnlyList<string> Groups = [GettingStarted, ProjectEvidence, TestSetup, Testing, Reviews, IntegrationE2E, Governance, VersionsWorkspace, Reference];
 
     public static readonly IReadOnlyList<GuideTopic> Topics =
     [
@@ -68,8 +68,8 @@ public static class UserGuideContent
         new("browser-authentication", "Browser authentication", TestSetup, "authentication attended unattended login mfa automation identity credential validate automated execution scheduled browser",
             "attended-login", "unattended-login"),
         new("integrations", "Integration Catalog and IQR", TestSetup, "integration catalog iqr integration quality review proposal technical relationship consumer mapping contract"),
-        new("test-data", "Test Data", TestSetup, "asset reporter child identity xml fixture payload scalar alias mapping fodselsnummer provenance",
-            "reporter-vs-child", "asset-names", "xml-fixtures", "xml-field-mappings", "xml-provenance", "test-data-built-in"),
+        new("test-data", "Test Data", TestSetup, "asset reporter child identity xml fixture payload scalar alias mapping fodselsnummer provenance built-in restore approve kode67",
+            "test-data-page", "reporter-vs-child", "asset-names", "xml-fixtures", "xml-field-mappings", "xml-provenance", "test-data-built-in"),
         new("schema-studio", "Schema Studio", TestSetup, "xsd schema validation contract generate xml snapshot"),
         new("setup-library", "Setup Library", TestSetup, "setup package export import preflight portable sanitized version"),
 
@@ -83,16 +83,16 @@ public static class UserGuideContent
             "skolenaervaer-one-click"),
         new("kode67", "Kode 6/7 with one click", IntegrationE2E, "kode 6 7 kode67 m01 gradert tilgang graded access security classification one click kjør alle tester godkjenn og kjør test children saksbehandler case handler token prosjektutvidelser project extension cards teknisk testoversikt",
             "project-extension-cards"),
-        new("test-coverage-review", "Test Coverage & Overlap", Testing, "test coverage overlap duplicate journeys qa scope"),
-        new("code-risk-review", "Code Risk Review", Testing, "code risk deterministic rules findings"),
+        new("test-coverage-review", "Test Coverage & Overlap", Reviews, "test coverage overlap duplicate journeys qa scope"),
+        new("code-risk-review", "Code Risk Review", Reviews, "code risk deterministic rules findings"),
         new("contract-testing", "Contract Testing", Testing, "contract openapi swagger graphql schema version test revision assertion impact coverage archive retention"),
         new("integration-suites", "Integration Test Suites and multi-source E2E", IntegrationE2E, "integration suite composite source context multi-source end-to-end e2e stage altinn mu mm skolenaervaer bufdata subflow full e2e correlation readiness kode 6 7 schema namespace",
             "mu-mm-contract-risk"),
         new("suggested-e2e", "Suggested E2E tests and the Edge Companion", IntegrationE2E, "suggested tests critical e2e regression browser companion edge attended session pairing dom locator verification approve diagnostic flow route form razor search søk component radzen functional smoke manual test case expected result user action filter filtrer open result navigate test data placeholder alias approval ui test automation automate test plan testplan scenario test case planned in progress automated needs check mark automated create flow link flow archived deleted",
             "dom-verification", "companion-pairing", "automate-from-test-plan"),
         new("execution-results", "Test Execution & Evidence", Testing, "execution evidence results runs outcome passed failed not assessed partial run call attempt request response assertion graphql retry redacted export timeline traceability compare report retention journey performance parquet static assessment"),
-        new("parquet-viewer", "Parquet Quality Review", Testing, "parquet dataset data file bufdata validation rules profile compare baseline schema"),
-        new("pipeline", "Pipeline Review", Testing, "pipeline ci cd definitions needs refresh"),
+        new("parquet-viewer", "Parquet Quality Review", Reviews, "parquet dataset data file bufdata validation rules profile compare baseline schema"),
+        new("pipeline", "Pipeline Review", Reviews, "pipeline ci cd definitions needs refresh"),
 
         new("documentation-drift", "Documentation Drift", Governance, "drift compare changes overview authored generated lineage consistent difference conflict", "drift-statuses"),
         new("readiness", "Readiness and review decisions", Governance, "readiness blockers ownership next action review decision"),

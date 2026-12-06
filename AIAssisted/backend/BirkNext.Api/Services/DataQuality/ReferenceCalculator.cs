@@ -39,26 +39,26 @@ public static class ReferenceCalculator
     /// <summary>The written KPI contracts (counting entity, identity, scope, denominator, inclusion rules); shown in the UI and the report.</summary>
     public static readonly IReadOnlyDictionary<string, string> Contracts = new Dictionary<string, string>
     {
-        ["baseline"] = "Kildegrunnlag: prosjektets nyeste spesifikasjonskatalog (høyeste revisjon med lagret parse) for prosjektnøkkelen. En nyere katalog fra en annen import av samme applikasjon betyr at dashbordet viser et eldre grunnlag.",
-        ["spec.acceptance"] = "Akseptansescenarioer per spesifikasjon: hver lagret akseptansescenario-post i katalogens parse, identifisert ved brukerhistorie + nummer. To poster med samme historie og nummer er en duplikat-identitet.",
-        ["spec.requirementOnly"] = "Krav uten scenario per spesifikasjon: hvert krav-ID i katalogens parse som ingen akseptansescenario i samme dokument nevner. Telles aldri som scenario.",
-        ["documented"] = "Dokumenterte tester: kandidater fra testspesifikasjoner (test-specification) i prosjektets nyeste gjeldende oppdagelse, unike på kildeidentitet. Dokumentert E2E = typen BusinessE2E (nivået er oppgitt av dokumentet, ikke verifisert).",
-        ["e2eCandidates"] = "E2E-kandidater: andre kandidater av typen BusinessE2E i samme oppdagelse (forslag, ikke dokumenterte tester). Telles ikke i E2E-flisen.",
-        ["metric.scenarios"] = "Scenarioforslag: alle rader i Testoversikt — akseptansescenarioer + krav uten scenario + dokumenterte tester, unike per spesifikasjon.",
-        ["metric.testCases"] = "Testtilfeller: aktive testtilfeller (ikke Ekskludert/Erstattet) i prosjektets aktive testplaner og aktive testplaner fra andre importer av samme applikasjon.",
-        ["metric.approved"] = "Godkjente: aktive testtilfeller med vurdering «Accepted».",
-        ["metric.ready"] = "Klar til testing: aktive testtilfeller der lagret testbarhet sier klar. Godkjent er ikke det samme som klar.",
-        ["metric.covered"] = "Med testtilfeller: rader (spesifikasjon + kildeidentitet) som minst ett aktivt testtilfelle har samme spesifikasjonssti og kildeidentitet som, eller som et håndskrevet testtilfelle er koblet til i «Kildegrunnlag» (funnet, ikke usikker). Aldri på visnings-ID alene.",
-        ["manual.population"] = "Manuell testings utvalg (som Testoversikt viser): uten testtilfeller med typen Teknisk, uten scenarioer som er besluttet Teknisk (av en person eller klassifiseringsreglene, lest fra oversikts-API-et) og deres testtilfeller uten egen type, og uten dokumenterte modultester som ikke er ende-til-ende.",
-        ["technical.cases"] = "Tekniske testtilfeller merket: aktive testtilfeller med egen type Teknisk eller Begge, eller uten egen type der scenarioet er besluttet Teknisk. Tilfeller som bare kildeklassifiseringen gjør tekniske, kontrolleres i Finn og analyser.",
-        ["module.scenarios"] = "Scenarioer per modul: akseptansescenarioer + dokumenterte tester i modulens dokumenter (beslutning 2026-11-27: krav uten scenario er egen kolonne).",
-        ["module.requirements"] = "Krav uten scenario per modul.",
-        ["module.rule"] = "Referansens modulregel: første mappe i stien er modul når prosjektet har en <mappe>/specs/-struktur; specs/ på rot = Prosjektnivå; ellers Uten modultilknytning.",
-        ["e2e.documented"] = "E2E-flisen: dokumenterte tester med typen BusinessE2E, unike på kildeidentitet, i hele prosjektet.",
-        ["plans"] = "Testplaner: aktive planer (prosjektets egne + aktive planer fra andre importer av samme applikasjon) med minst ett testtilfelle i utvalget (som Testoversikts tall).",
-        ["plan.occurrences"] = "Forekomster per plan: hvert scenario én gang (planlagt post eller testtilfellenes scenario), hvert håndskrevne testtilfelle uten scenario for seg. Ekskluderte/erstattede testtilfeller teller ikke.",
-        ["plan.execution"] = "Gjennomføring per plan: nyeste registrerte resultat per forekomst (ManualTestRuns, «occ:»-nøkler); uten resultat = ikke kjørt.",
-        ["gaps.priority"] = "Uten testtilfeller per prioritet: rader uten testtilfelle gruppert på historiens prioritet (P1 … P7); rader uten prioritet = Ikke prioritert.",
+        ["baseline"] = "Source baseline: the project's newest specification catalog (highest revision with a stored parse) for the project key. A newer catalog from another import of the same application means the dashboard shows an older baseline.",
+        ["spec.acceptance"] = "Acceptance scenarios per specification: every stored acceptance scenario record in the catalog's parse, identified by user story + number. Two records with the same story and number are a duplicate identity.",
+        ["spec.requirementOnly"] = "Requirements without a scenario per specification: every requirement ID in the catalog's parse that no acceptance scenario in the same document names. Never counted as a scenario.",
+        ["documented"] = "Documented tests: candidates from test specifications (test-specification) in the project's newest current discovery, unique by source identity. Documented E2E = type BusinessE2E (the level is stated by the document, not verified).",
+        ["e2eCandidates"] = "E2E candidates: other candidates of type BusinessE2E in the same discovery (suggestions, not documented tests). Not counted in the E2E tile.",
+        ["metric.scenarios"] = "Scenario suggestions: every row in Testoversikt — acceptance scenarios + requirements without a scenario + documented tests, unique per specification.",
+        ["metric.testCases"] = "Test cases: active test cases (not Excluded/Superseded) in the project's active test plans and in active test plans from other imports of the same application.",
+        ["metric.approved"] = "Approved: active test cases with review «Accepted».",
+        ["metric.ready"] = "Ready for testing: active test cases whose stored testability says ready. Approved is not the same as ready.",
+        ["metric.covered"] = "With test cases: rows (specification + source identity) where at least one active test case has the same specification path and source identity, or that a hand-written test case is linked to in «Kildegrunnlag» (found, not uncertain). Never by display ID alone.",
+        ["manual.population"] = "Manual Testing's population (what Testoversikt shows): leaves out test cases of type Technical, scenarios decided Technical (by a person or the classification rules, read from the overview API) and their test cases that have no type of their own, and documented module tests that are not end-to-end.",
+        ["technical.cases"] = "Tagged technical test cases: active test cases with their own type Technical or Both, or with no type of their own where the scenario is decided Technical. Cases that only the source classification makes technical are checked in «Finn og analyser».",
+        ["module.scenarios"] = "Scenarios per module: acceptance scenarios + documented tests in the module's documents (decision 2026-11-27: requirements without a scenario are a separate column).",
+        ["module.requirements"] = "Requirements without a scenario per module.",
+        ["module.rule"] = "The reference's module rule: the first folder in the path is the module when the project has a <folder>/specs/ structure; specs/ at the root = «Prosjektnivå»; otherwise «Uten modultilknytning».",
+        ["e2e.documented"] = "The E2E tile: documented tests of type BusinessE2E, unique by source identity, in the whole project.",
+        ["plans"] = "Test plans: active test plans (the project's own + active test plans from other imports of the same application) with at least one test case in the population (like the Testoversikt figure).",
+        ["plan.occurrences"] = "Occurrences per test plan: each scenario once (planned item or the test cases' scenario), each hand-written test case without a scenario on its own. Excluded/superseded test cases do not count.",
+        ["plan.execution"] = "Execution per test plan: the newest recorded result per occurrence (ManualTestRuns, «occ:» keys); no result = not run.",
+        ["gaps.priority"] = "Without test cases per priority: rows without a test case grouped by the story's priority (P1 … P7); rows without a priority = «Ikke prioritert».",
     };
 
     public static string Key(string? path, string identity) => $"{(path ?? "").Replace('\\', '/').Trim('/').ToLowerInvariant()}|{identity}";
@@ -67,7 +67,7 @@ public static class ReferenceCalculator
     {
         var notes = new List<string>();
         var baseline = s.Catalogs.Where(c => c.EvidenceJson is not null).OrderByDescending(c => c.Revision).FirstOrDefault(c => EvidenceCount(c.EvidenceJson!) > 0);
-        if (baseline is null) notes.Add("Ingen spesifikasjonskatalog med lagret parse for prosjektet: scenarioer kan ikke kontrolleres.");
+        if (baseline is null) notes.Add("No specification catalog with a stored parse for the project: scenarios cannot be checked.");
         var specs = baseline is null ? [] : Specs(baseline.EvidenceJson!);
         var (documented, candidates) = Discovery(s);
         // The reference module rule (own implementation): roots are first folders with a specs/ folder below them.

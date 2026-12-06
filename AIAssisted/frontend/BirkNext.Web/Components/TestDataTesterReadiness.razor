@@ -8,8 +8,8 @@
    (XmlFixturePresentation.Tester over TestDataXmlReadiness, which Setup Library preflight also uses). Test Data readiness only, never runtime
    readiness. The same component is shown on Test Data and by consumers such as Skolenærvær Testing (with an owner link), so no consumer has a
    second definition. Read-only: nothing here changes Test Data. *@
-<section class="tdr" aria-labelledby="@($"{TestId}-heading")" data-testid="@TestId" data-overall="@_status?.Overall">
-    <h3 class="tdr-heading" id="@($"{TestId}-heading")">@Heading</h3>
+<section class="tdr" aria-labelledby="@(ShowHeading ? $"{TestId}-heading" : null)" aria-label="@(ShowHeading ? null : Heading)" data-testid="@TestId" data-overall="@_status?.Overall">
+    @if (ShowHeading) { <h3 class="tdr-heading" id="@($"{TestId}-heading")">@Heading</h3> }
     @if (_loading)
     {
         <InlineLoading Text="Loading Test Data readiness…" Class="tdr-muted" />
@@ -53,7 +53,8 @@
         @if (ShowDimensions)
         {
             @* The eight dimensions, each from its own evidence: preview ≠ saved, saved ≠ validated, XSD-valid ≠ runtime-ready. *@
-            <h4 class="tdr-dims-h">Readiness in eight parts</h4>
+            @* Test Data (redesign 2026-12-06): collapsed under one disclosure, so the summary above is the first thing a tester reads. *@
+            <ReviewDisclosure Text="Readiness in detail (eight parts)" CollapseText="Hide readiness detail" TestId="tdr-dimensions-disclosure" Class="disclosure-inline disclosure-small">
             <ol class="tdr-dims" data-testid="tdr-dimensions">
                 @foreach (var dim in TestDataReadinessModel.Dimensions(status, _context, Assets ?? _loaded, _environmentName, _environmentType))
                 {
@@ -74,9 +75,10 @@
                     </li>
                 }
             </ol>
+            </ReviewDisclosure>
         }
         <p class="tdr-muted tdr-scope">Test Data readiness only — covers this test context's roles and XML fixture; a journey may require more Test Data. Runtime and delivery are verified separately.</p>
-        @if (ShowOwnerLink) { <p class="tdr-owner">Owner: Test Data · <a href="test-data#td-session-heading" data-testid="tdr-open-test-data">Open Test Data</a></p> }
+        @if (ShowOwnerLink) { <p class="tdr-owner">Owner: Test Data · <a href="test-data?section=messages#td-session-heading" data-testid="tdr-open-test-data">Open Test Data</a></p> }
     }
 </section>
 
@@ -84,6 +86,8 @@
     /// <summary>The catalog's assets when the host already has them (Test Data); null loads the catalog here (consumers).</summary>
     [Parameter] public IReadOnlyList<TestDataAssetSummary>? Assets { get; set; }
     [Parameter] public string Heading { get; set; } = "Test Data readiness";
+    /// <summary>False when the host's own heading already names the card (Test Data → Messages & XML); <see cref="Heading"/> then labels the region.</summary>
+    [Parameter] public bool ShowHeading { get; set; } = true;
     [Parameter] public bool ShowOwnerLink { get; set; }
     [Parameter] public string TestId { get; set; } = "tdr";
     /// <summary>The test context (template key) to show; null = the first context that declares Test Data roles.</summary>

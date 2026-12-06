@@ -68,10 +68,11 @@ public interface ITestDataApiService
     Task<(TestDataResetPreview? Preview, string? Error)> ResetPreviewAsync(CancellationToken ct = default) => Task.FromResult<(TestDataResetPreview?, string?)>((null, Unavailable));
     Task<(TestDataResetResult? Result, string? Error)> ResetAsync(int generatedFixturesRemoved, CancellationToken ct = default) =>
         Task.FromResult<(TestDataResetResult?, string?)>((null, Unavailable));
-    /// <summary>Whether "Reset everything" removed the built-in defaults (Test Data then offers Restore built-in defaults).</summary>
-    Task<bool> BuiltInDefaultsRemovedAsync(CancellationToken ct = default) => Task.FromResult(false);
-    /// <summary>Test Data → Restore built-in defaults: the aliases that exist again, or an error.</summary>
-    Task<(IReadOnlyList<string>? Restored, string? Error)> RestoreBuiltInDefaultsAsync(CancellationToken ct = default) =>
+    /// <summary>The built-in Test Data sets (key, label, items present/missing/edited) and whether any item is missing; null when the host has none.</summary>
+    Task<TestDataBuiltInDefaults?> BuiltInDefaultsAsync(CancellationToken ct = default) => Task.FromResult<TestDataBuiltInDefaults?>(null);
+    /// <summary>Test Data → Restore: the missing items of one built-in set (<paramref name="set"/>), or of every set when null. Returns the
+    /// aliases that exist again, or an error. An existing (edited) item is never overwritten.</summary>
+    Task<(IReadOnlyList<string>? Restored, string? Error)> RestoreBuiltInDefaultsAsync(string? set = null, CancellationToken ct = default) =>
         Task.FromResult<(IReadOnlyList<string>?, string?)>((null, Unavailable));
 
     // Added data (typed resources): saved as Draft versions; never approved, bound or executed by these calls.
@@ -245,15 +246,15 @@ public sealed class TestDataApiService(HttpClient http) : ITestDataApiService
     public Task<(TestDataResetResult? Result, string? Error)> ResetAsync(int generatedFixturesRemoved, CancellationToken ct = default) =>
         SendAsync<TestDataResetResult>(HttpMethod.Post, $"api/test-data/reset?generatedFixturesRemoved={generatedFixturesRemoved}", new { }, ct);
 
-    private sealed record BuiltInDefaultsState(bool Removed);
     private sealed record BuiltInDefaultsRestored(List<string> Restored);
 
-    public async Task<bool> BuiltInDefaultsRemovedAsync(CancellationToken ct = default) =>
-        (await SendAsync<BuiltInDefaultsState>(HttpMethod.Get, "api/test-data/built-in-defaults", null, ct)).Body?.Removed == true;
+    public async Task<TestDataBuiltInDefaults?> BuiltInDefaultsAsync(CancellationToken ct = default) =>
+        (await SendAsync<TestDataBuiltInDefaults>(HttpMethod.Get, "api/test-data/built-in-defaults", null, ct)).Body;
 
-    public async Task<(IReadOnlyList<string>? Restored, string? Error)> RestoreBuiltInDefaultsAsync(CancellationToken ct = default)
+    public async Task<(IReadOnlyList<string>? Restored, string? Error)> RestoreBuiltInDefaultsAsync(string? set = null, CancellationToken ct = default)
     {
-        var (body, error) = await SendAsync<BuiltInDefaultsRestored>(HttpMethod.Post, "api/test-data/built-in-defaults/restore", new { }, ct);
+        var path = set is { Length: > 0 } ? $"api/test-data/built-in-defaults/restore?set={Uri.EscapeDataString(set)}" : "api/test-data/built-in-defaults/restore";
+        var (body, error) = await SendAsync<BuiltInDefaultsRestored>(HttpMethod.Post, path, new { }, ct);
         return (body?.Restored, error);
     }
 

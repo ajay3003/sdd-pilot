@@ -29,7 +29,7 @@ public sealed class DataQualityOpenSpecTests
         run.Checks.Should().Contain(c => c.Id == "openspec.format" && c.Status == DataQualityStatus.Pass);
         run.Checks.Where(c => c.Id.StartsWith("openspec.D", StringComparison.Ordinal)).Should().NotBeEmpty().And.OnlyContain(c => c.Status == DataQualityStatus.Pass);
         run.Checks.Should().NotContain(c => c.Id.StartsWith("source.", StringComparison.Ordinal) || c.Id.StartsWith("dashboard.", StringComparison.Ordinal));
-        run.Skipped.Should().Contain(s => s.Contains("erstattet av OpenSpec-avstemmingen"));
+        run.Skipped.Should().Contain(s => s.Contains("the OpenSpec reconciliation replaces them"));
     }
 
     [Fact]
@@ -51,5 +51,19 @@ public sealed class DataQualityOpenSpecTests
         withRoute.Checks.Should().NotContain(c => c.Id.StartsWith("openspec.", StringComparison.Ordinal));
         withRoute.Checks.Select(c => (c.Id, c.Status, c.Expected, c.Actual)).Should().Equal(without.Checks.Select(c => (c.Id, c.Status, c.Expected, c.Actual)));
         withRoute.Skipped.Should().Equal(without.Skipped);
+    }
+
+    [Fact]
+    public async Task The_OpenSpec_reconciliation_checks_and_their_Markdown_are_English()
+    {
+        var b = OpenSpecFixture.Build(OpenSpecFixture.Documents(config: "schema: research-first\n"));
+        var report = OpenSpecStatusService.Reconcile(b.Model, OpenSpecRouteTests.View(b), b.Evidence);
+        var noModel = OpenSpecStatusService.Reconcile(null, OpenSpecRouteTests.View(b), b.Evidence);
+        var run = await Engine(report).RunAsync("dq-os", Project, All, _ => { }, CancellationToken.None);
+        var texts = DataQualityTests.Texts(run)
+            .Concat(new[] { report, noModel }.SelectMany(r => r.Checks.SelectMany(c => new[] { c.Title, c.Expected, c.Observed, c.Detail })))
+            .Append(OpenSpecStatusService.ToMarkdown(report with { ProjectKey = Project }));
+        DataQualityTests.Norwegian(texts).Should().BeEmpty("the OpenSpec reconciliation is shown in the English System Settings");
+        run.Checks.Single(c => c.Id == "openspec.S00").Metric.Should().Be("Schema verified");
     }
 }
