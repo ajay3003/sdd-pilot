@@ -939,7 +939,7 @@ public sealed class IntegrationJourneyService(
     {
         if (context.TrustedEnvironment is not { } trusted) return context.TrustDetail;
         if (!trusted.ExecutionAllowed) return "Trusted, but active execution is not allowed for this environment.";
-        // 2026-12-06: a Local environment trusted by Local Tester trust may run journeys (a local M2LB); configured trust keeps the DEV/QA-only rule.
+        // 2026-12-06: a Local environment trusted by Local Tester trust may run journeys (a local application under test); configured trust keeps the DEV/QA-only rule.
         var localTester = trusted.TrustedBy is not null && string.Equals(trusted.EnvironmentType?.Trim(), "Local", StringComparison.OrdinalIgnoreCase);
         if (!localTester && ActiveEventPolicy.EnvironmentBlock(trusted.EnvironmentType) is { } blocked) return blocked;
         if (Uri.TryCreate(trusted.TargetUrl, UriKind.Absolute, out var url) && ActiveEventPolicy.LooksLikeProduction(url.Host))

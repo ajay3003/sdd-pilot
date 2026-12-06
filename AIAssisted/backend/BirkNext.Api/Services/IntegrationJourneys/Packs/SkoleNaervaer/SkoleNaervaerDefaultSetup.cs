@@ -8,8 +8,9 @@ namespace BirkNext.Api.Services.IntegrationJourneys.Packs.SkoleNaervaer;
 /// <summary>
 /// 2026-12-06 (user: «a default setup for skolenærvær … based on All terraform file + m2lb files + tiltak 2 files»; «Anything needed for settings
 /// should be auto-seeded»; «Make sure that we can change all seeded things»): the Skolenærvær default setup for one DEV/QA/Local Target
-/// Environment, applied when the Skolenærvær page is opened. Values come from the Meldingsutveksler Terraform (vars_samhandling_dev/qa.tfvars):
-/// Altinn TT02, app buf/skolenaervaer, app host https://buf.apps.tt02.altinn.no and the Meldingsutveksler webhook of that environment; the
+/// Environment, applied when the Skolenærvær page is opened. Values were taken once from the Meldingsutveksler Terraform variables (samhandling
+/// dev and qa; nothing is parsed here): Altinn TT02, app buf/skolenaervaer, the app host under the central TT02 apps domain
+/// (<see cref="BirkNext.Api.Services.AltinnTesting.AltinnEnvironmentEndpointOptions.Tt02AppsDomain"/>) and the Meldingsutveksler webhook of that environment; the
 /// report-intake integration is created from the pack's own template (Origin = Seed).
 /// Rules: never Production; EMPTY fields only (an existing value — the tester's — is kept); each item is applied once per environment, so a value
 /// a tester clears or a record a tester deletes is not put back (Reset applies the defaults again explicitly); never trust, secrets, identities or
@@ -17,7 +18,7 @@ namespace BirkNext.Api.Services.IntegrationJourneys.Packs.SkoleNaervaer;
 /// </summary>
 public sealed class SkoleNaervaerDefaultSetup
 {
-    public const string AppHost = "https://buf.apps.tt02.altinn.no";
+    public const string AppHost = "https://buf." + BirkNext.Api.Services.AltinnTesting.AltinnEnvironmentEndpointOptions.Tt02AppsDomain;
     public const string AppRoute = SkoleNaervaerAltinnReference.AppScope;
     /// <summary>The Meldingsutveksler webhook per environment type (Terraform altinn_webhook_subscription_endpoint).</summary>
     public static readonly IReadOnlyDictionary<string, string> Webhook = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
