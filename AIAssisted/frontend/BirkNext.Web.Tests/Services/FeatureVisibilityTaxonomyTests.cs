@@ -19,7 +19,7 @@ public sealed class FeatureVisibilityTaxonomyTests
     public void Sidebar_document_review_holds_the_explorers_and_every_document_assessment()
     {
         SidebarLabels("document-review").Should().Equal(
-            "Specification Explorer", "Constitution Explorer", "DPIA Explorer", "Change Review", "Data Model Explorer", "Plan Explorer", "Task Explorer",
+            "Specification Explorer", "Constitution Explorer", "Privacy Impact Explorer", "Change Review", "Data Model Explorer", "Plan Explorer", "Task Explorer",
             "Document Quality Review", "Task Alignment Review", "Documentation Drift");
     }
 

@@ -23,7 +23,7 @@
     @if (HiddenElsewhere is { Count: > 0 } elsewhere && !_archivedView)
     {
         @* 2026-12-04: plans tagged for the other workspace are listed there; say so, so a tester never thinks a plan is gone. *@
-        <p class="mt-muted msb-small" data-testid="mt-plans-elsewhere">@elsewhere.Count testplan@(elsewhere.Count == 1 ? " er" : "er er") merket @(Technical ? "Manuell" : "Teknisk") og vises under
+        <p class="mt-muted msb-small" data-testid="mt-plans-elsewhere">@elsewhere.Count testplan@(elsewhere.Count == 1 ? " er" : "er er") merket @(Technical ? "Manuell" : "Teknisk eller Manuell og teknisk") og vises under
             <a href="@(Technical ? M.PlansRoute : BirkNext.Web.Services.TechnicalTestingPresentation.PlansRoute)">@(Technical ? "Manuell testing → Testplaner" : "Teknisk testing → Testplaner")</a>.</p>
     }
     @if (plans.Count == 0)
@@ -304,7 +304,7 @@
     }, kind switch
     {
         ScenarioTestKind.Technical => $"«{p.PlanName}» er merket Teknisk og vises under Teknisk testing → Testplaner{(Technical ? "" : ", ikke lenger her")}.",
-        ScenarioTestKind.Both => $"«{p.PlanName}» er merket Manuell og teknisk og vises både under Manuell testing og Teknisk testing.",
+        ScenarioTestKind.Both => $"«{p.PlanName}» er merket Manuell og teknisk og vises under Teknisk testing → Testplaner{(Technical ? "" : ", ikke lenger her")}.",
         _ => $"«{p.PlanName}» er merket Manuell og vises under Manuell testing → Testplaner{(Technical ? ", ikke lenger her" : "")}.",
     });
 

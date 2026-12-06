@@ -249,7 +249,7 @@ public static class DocumentationCatalog
             ("constitution-explorer","Constitution Explorer","/constitution-explorer","explorers","Document Review",null,null),
             ("data-model-explorer","Data Model Explorer","/data-model-explorer","explorers","Document Review",null,null),
             ("plan-explorer","Plan Explorer","/plan-explorer","explorers","Document Review",null,null),
-            ("dpia-explorer","DPIA Explorer","/dpia-explorer","dpia-explorer","Document Review",null,null),
+            ("dpia-explorer","Privacy Impact Explorer","/dpia-explorer","dpia-explorer","Document Review",null,null),
             ("change-review","Change Review","/change-review","change-review","Document Review",null,null),
             ("task-explorer","Task Explorer","/task-explorer","task-explorer","Document Review",null,null),
             ("artifact-traceability","Requirements Traceability","/artifact-traceability","traceability","Traceability",null,null),

@@ -6,17 +6,17 @@
 @inject IServiceProvider ServiceProvider
 @inject NavigationManager Navigation
 
-<PageTitle>DPIA Explorer — BirkNext</PageTitle>
+<PageTitle>Privacy Impact Explorer — BirkNext</PageTitle>
 
 @*
-    DPIA Explorer (2026-12-06), built on the Constitution Explorer's layout. It shows the DPIA and risk documents the latest import of the
+    Privacy Impact Explorer (2026-12-06), built on the Constitution Explorer's layout. It shows the DPIA and risk documents the latest import of the
     project contains — a DPIA assembled from its source JSON (dpia-kilder/*.json), DPIA reviews and ROS/risk analyses in Markdown — chosen in
     one box. Only what the documents say is shown: the risk matrix before and after the measures, risks by area, the review's findings with
     the testplan cases that verify them, open questions, and the document itself. Nothing is inferred about the implementation.
 *@
 <div class="dx-page" data-testid="dpia-explorer">
-    <PageHeader ShowProjectSelector="true" Title="DPIA Explorer"
-                Description="The project's data protection impact assessments, reviews and risk analyses: risk matrix before and after measures, findings, open questions and the testplan cases that verify them." />
+    <PageHeader ShowProjectSelector="true" Title="Privacy Impact Explorer"
+                Description="DPIA — the project's data protection impact assessments, reviews and risk analyses: risk matrix before and after measures, findings, open questions and the testplan cases that verify them." />
 
     @if (_loading)
     {

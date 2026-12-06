@@ -37,10 +37,10 @@ public sealed class TestPlanKindTests : BunitContext
     public void Manual_Testing_lists_manual_and_both_and_says_where_the_technical_plan_is()
     {
         var cut = List("manual", new Mock<ITestPlanSuggestionsApiService>().Object);
-        Names(cut).Should().BeEquivalentTo("Regresjon M2LB", "Tilgangstest");
-        cut.Find("[data-testid=mt-plans-active]").TextContent.Should().Be("Aktive (2)");
+        Names(cut).Should().BeEquivalentTo(["Regresjon M2LB"], "2026-12-06: Manuell testing lists only plans tagged Manuell");
+        cut.Find("[data-testid=mt-plans-active]").TextContent.Should().Be("Aktive (1)");
         var elsewhere = cut.Find("[data-testid=mt-plans-elsewhere]");
-        elsewhere.TextContent.Should().Contain("1 testplan er merket Teknisk").And.Contain("Teknisk testing → Testplaner");
+        elsewhere.TextContent.Should().Contain("2 testplaner er merket Teknisk eller Manuell og teknisk").And.Contain("Teknisk testing → Testplaner");
         elsewhere.QuerySelector("a")!.GetAttribute("href").Should().Be(TechnicalTestingPresentation.PlansRoute);
     }
 
@@ -55,9 +55,9 @@ public sealed class TestPlanKindTests : BunitContext
     [Fact]
     public void Every_plan_shows_its_tag()
     {
-        var cut = List("manual", new Mock<ITestPlanSuggestionsApiService>().Object);
+        var cut = List("technical", new Mock<ITestPlanSuggestionsApiService>().Object);
         cut.FindAll("[data-testid=mt-plan-kind]").Select(k => (k.GetAttribute("data-kind"), k.TextContent)).Should().BeEquivalentTo(
-            [("Manual", "Manuell"), ("Both", "Manuell og teknisk")]);
+            [("Technical", "Teknisk"), ("Both", "Manuell og teknisk")]);
     }
 
     [Fact]
@@ -132,7 +132,7 @@ public sealed class TestPlanKindTests : BunitContext
     {
         TestPlanKinds.InManualTesting(null).Should().BeTrue("a plan never tagged is manual");
         TestPlanKinds.InTechnicalTesting(null).Should().BeFalse();
-        TestPlanKinds.InManualTesting(ScenarioTestKind.Both).Should().BeTrue();
+        TestPlanKinds.InManualTesting(ScenarioTestKind.Both).Should().BeFalse("2026-12-06: «Manuell og teknisk» is listed in Teknisk testing only");
         TestPlanKinds.InTechnicalTesting(ScenarioTestKind.Both).Should().BeTrue();
         TestPlanKinds.InManualTesting(ScenarioTestKind.Technical).Should().BeFalse();
         TestPlanKinds.Label(ScenarioTestKind.Technical).Should().Be("Teknisk");

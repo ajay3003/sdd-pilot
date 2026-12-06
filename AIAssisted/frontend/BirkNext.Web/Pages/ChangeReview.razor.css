@@ -1,4 +1,4 @@
-/* Change Review (2026-12-06): the DPIA Explorer's look (gradient summary bar, KPI tiles, chips, tabs, cards) with the Detect → Propose →
+/* Change Review (2026-12-06): the Privacy Impact Explorer's look (gradient summary bar, KPI tiles, chips, tabs, cards) with the Detect → Propose →
    Decide → Baseline stepper of Endpoint Discovery. Uses the app's design tokens with fallbacks. */
 .cr-page { display: flex; flex-direction: column; gap: 1rem; --cr-ink: var(--clr-text-heading, #0f172a); --cr-muted: var(--clr-text-muted, #64748b);
     --cr-border: var(--clr-border, #e2e8f0); --cr-surface: var(--clr-surface, #f8fafc); --cr-accent: var(--clr-accent, #4f46e5);

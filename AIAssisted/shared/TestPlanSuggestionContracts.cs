@@ -600,7 +600,9 @@ public sealed record TestPlanKindRequest(int BaseRevision, ScenarioTestKind Kind
 public static class TestPlanKinds
 {
     public static ScenarioTestKind Of(ScenarioTestKind? kind) => kind ?? ScenarioTestKind.Manual;
-    public static bool InManualTesting(ScenarioTestKind? kind) => Of(kind) is ScenarioTestKind.Manual or ScenarioTestKind.Both;
+    /// <summary>2026-12-06 (user: «Manual Testing > testplans only show Manual ones»): Manuell testing lists only plans tagged Manuell (and untagged ones);
+    /// «Manuell og teknisk» is listed in Teknisk testing.</summary>
+    public static bool InManualTesting(ScenarioTestKind? kind) => Of(kind) is ScenarioTestKind.Manual;
     public static bool InTechnicalTesting(ScenarioTestKind? kind) => Of(kind) is ScenarioTestKind.Technical or ScenarioTestKind.Both;
     /// <summary>
     /// 2026-12-06: the tag a plan's cases suggest — every known case tag (own or inherited) Manuell → Manuell, all Teknisk → Teknisk, both present →

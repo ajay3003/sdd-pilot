@@ -153,7 +153,8 @@ public static class TechnicalTestingDashboard
     {
         var technical = work.Where(w => w.Classification.TechnicalDefault && w.Candidate.SourceIdentity is { Length: > 0 })
             .Select(w => w.Candidate.SourceIdentity).ToHashSet(StringComparer.Ordinal);
-        return [.. cases.Where(c => c.EffectiveTestKind == ScenarioTestKind.Technical || c.EffectiveTestKind is null && c.ScenarioIdentity is { } id && technical.Contains(id))
+        // 2026-12-06 (filter review): «Manuell og teknisk» is technical work too (and manual work in Testoversikt); before, only «Teknisk» counted here.
+        return [.. cases.Where(c => c.EffectiveTestKind is ScenarioTestKind.Technical or ScenarioTestKind.Both || c.EffectiveTestKind is null && c.ScenarioIdentity is { } id && technical.Contains(id))
             .DistinctBy(c => (c.PlanId, c.CaseId))];
     }
 

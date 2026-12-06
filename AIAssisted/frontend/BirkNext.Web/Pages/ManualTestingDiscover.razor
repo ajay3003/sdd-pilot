@@ -906,7 +906,7 @@
                         <summary>Klassifisering, kilde og sporbarhet</summary>
                         @ScenarioTypeSection(active)
                         @if (!string.Equals(W.RowTitle(active), c.Title, StringComparison.Ordinal) && !string.Equals(active.Title, c.Title, StringComparison.Ordinal)) { <p class="msb-original" data-testid="mtd-detail-original">Opprinnelig tittel: @c.Title</p> }
-                        <p class="msb-chips"><span>@active.TypeLabel</span><span>@active.Area</span>@if (active.Relevance != S.Relevance.Manual) { <span>@(active.Relevance == S.Relevance.Both ? "Manuell + teknisk" : "Teknisk")</span> }</p>
+                        <p class="msb-chips"><span>@active.TypeLabel</span><span>@active.Area</span></p>@* 2026-12-06 (audit «Dont show Manuell / Teknisk»): the type is the Testtype control below, not a chip as well. *@
                         @if (ShowReasons && active.Classification is { } classified)
                         {
                             @* 2026-12-04: why the suggestion is manual or technical (the project's classification rules). *@
@@ -1501,6 +1501,14 @@
 
     /// <summary>2026-12-06: Technical Testing → Finn og forstå (this page at /technical-testing/discover).</summary>
     private bool Technical => Nav.ToBaseRelativePath(Nav.Uri).StartsWith("technical-testing", StringComparison.OrdinalIgnoreCase);
+    /// <summary>2026-12-06 (audit «Dont show Manuell / Teknisk»): a row names its test type only when it differs from the workspace's own — in
+    /// Technical Testing «manuell + teknisk» or «manuell», in Manual Testing «teknisk» or «manuell + teknisk»; a person's choice keeps «(valgt)».</summary>
+    private string KindMeta(S.Item i)
+    {
+        var own = Technical ? S.Relevance.Technical : S.Relevance.Manual;
+        var label = i.Relevance == own ? "" : i.Relevance switch { S.Relevance.Technical => " · teknisk", S.Relevance.Both => " · manuell + teknisk", _ => " · manuell" };
+        return i.KindDecided ? (label.Length > 0 ? label : " · " + S.KindLabel(i.Relevance).ToLowerInvariant()) + " (valgt)" : label;
+    }
     private string PlanRoute => Technical ? TT.PlanRoute : M.PlanRoute;
     /// <summary>The view a fresh visit starts with: «Teknisk» in Technical Testing, the manual default in Manual Testing.</summary>
     private S.Filter StartView => Technical ? S.WithView(S.DefaultView, S.KindView.Technical) : S.DefaultView;
@@ -2999,7 +3007,7 @@
                                     <span class="mtw-row-label" data-testid="mtd-scenario-label">@W.ScenarioLabel(i)@(_filter.Story is null ? $" · {W.StoryLabel(rs)}" : "")</span>
                                 }
                                 @{ var rowTitle = ManualTestingLanguage.ScenarioTitle(i, W.RowTitle(i), _language); }<span class="msb-row-title" data-testid="mtd-scenario-title" data-language="@(rowTitle.Translated ? "nb" : "original")" title="@rowTitle.Note">@rowTitle.Text</span>
-                                <span class="msb-row-meta">@i.Area@(i.Candidate.Story?.Priority is { } pri ? $" · {pri}" : "")@(i.Relevance switch { S.Relevance.Technical => " · teknisk", S.Relevance.Both => " · manuell + teknisk", _ => i.KindDecided ? " · manuell" : "" })@(i.KindDecided ? " (valgt)" : "")@if (i.Tech is { } techState && TC.ListTag(techState) is { } techTag) { <span class="mtw-tech-tag is-@(techState.ToString().ToLowerInvariant())" data-testid="mtd-scenario-tech"> · @techTag</span> }<span class="msb-approach" title="@string.Join(" ", i.Suitability.Approaches.Select(a => a.Reason))" data-testid="mtd-scenario-approach"> · Foreslått: @string.Join(" · ", i.Suitability.Approaches.Take(2).Select(a => TestDesignAdvisor.ApproachLabel(a.Approach)))</span></span>
+                                <span class="msb-row-meta">@i.Area@(i.Candidate.Story?.Priority is { } pri ? $" · {pri}" : "")@KindMeta(i)@if (i.Tech is { } techState && TC.ListTag(techState) is { } techTag) { <span class="mtw-tech-tag is-@(techState.ToString().ToLowerInvariant())" data-testid="mtd-scenario-tech"> · @techTag</span> }<span class="msb-approach" title="@string.Join(" ", i.Suitability.Approaches.Select(a => a.Reason))" data-testid="mtd-scenario-approach"> · Foreslått: @string.Join(" · ", i.Suitability.Approaches.Take(2).Select(a => TestDesignAdvisor.ApproachLabel(a.Approach)))</span></span>
                                 @if (i.TypeResult is { } rowType && ScenarioTypeClassifier.RowLabel(rowType) is { } typeLabel)
                                 {
                                     <span class="mtw-type-tag is-@rowType.Type.ToString().ToLowerInvariant()" data-testid="mtd-scenario-type" data-type="@rowType.Type">@typeLabel</span>

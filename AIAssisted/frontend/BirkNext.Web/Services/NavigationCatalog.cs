@@ -132,7 +132,7 @@ public static class NavigationCatalog
             new("specification-explorer", "Specification Explorer", "nav-icon-specification-explorer", f => f.SpecificationExplorer, Aliases: ["Spec Explorer", "Document Review"]),
             new("constitution-explorer", "Constitution Explorer", "nav-icon-constitution", f => f.ConstitutionExplorer),
             // 2026-12-06: the project's DPIAs, DPIA reviews and ROS/risk analyses (risk matrix before/after, findings, open questions).
-            new("dpia-explorer", "DPIA Explorer", "nav-icon-constitution", f => f.DpiaExplorer,
+            new("dpia-explorer", "Privacy Impact Explorer", "nav-icon-constitution", f => f.DpiaExplorer,
                 Hint: "the project's DPIAs, DPIA reviews and ROS/risk analyses: risk matrix before and after measures, findings and open questions",
                 Aliases: ["Personvernkonsekvensvurdering", "Risk analysis", "ROS", "Privacy"]),
             // 2026-12-06: what changed in the project's documents since the version last reviewed; the explorers only show documents.

@@ -46,7 +46,7 @@ public class AdminService : BirkNext.Api.Services.LocalDataReset.ILocalDatabaseR
     [
         ("SpecificationExplorer",      "Specification Explorer"),
         ("ConstitutionExplorer",       "Constitution Explorer"),
-        ("DpiaExplorer",               "DPIA Explorer"),
+        ("DpiaExplorer",               "Privacy Impact Explorer"),
         ("ChangeReview",               "Change Review"),
         ("DataModelExplorer",          "Data Model Explorer"),
         ("PlanExplorer",               "Plan Explorer"),

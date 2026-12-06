@@ -1,4 +1,4 @@
-/* DPIA Explorer (2026-12-06): the Constitution Explorer's layout (header bar, tabs, chips, meta grid, cards) with a risk palette from Bufdir's
+/* Privacy Impact Explorer (2026-12-06): the Constitution Explorer's layout (header bar, tabs, chips, meta grid, cards) with a risk palette from Bufdir's
    matrix: green low, amber moderate, red high. Uses the app's design tokens with fallbacks. */
 .dx-page { display: flex; flex-direction: column; gap: 1rem; --dx-low: #16a34a; --dx-low-bg: #dcfce7; --dx-mod: #d97706; --dx-mod-bg: #fef3c7;
     --dx-high: #dc2626; --dx-high-bg: #fee2e2; --dx-ink: var(--clr-text-heading, #0f172a); --dx-muted: var(--clr-text-muted, #64748b);

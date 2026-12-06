@@ -305,13 +305,15 @@ public static class ManualTestingOverviewPresentation
             ("notCompared", "Ikke sammenlignet ennå", s.Cases.Count(c => c.SourceState == CaseSourceState.NotCompared), DeliveryDashboardTone.Neutral),
         }.Where(x => x.Item3 > 0).Select(x => Bar(x.Item1, x.Item2, x.Item3, x.Item4, $"{x.Item3} testtilfeller"))];
 
-    /// <summary>Saved cases by their test type: chosen for the case, else inherited from its scenario (2026-12-06); «Ikke angitt» when neither.</summary>
+    /// <summary>Saved cases by their test type: chosen for the case, else inherited from its scenario (2026-12-06); «Ikke angitt» when neither.
+    /// 2026-12-06 (filter review): «Manuell og teknisk» is its own bar; before, it was counted as «Ikke angitt».</summary>
     public static IReadOnlyList<DeliveryBar> ManualTechnical(Slice s) =>
     [.. new[]
         {
             ("manual", "Manuell", s.Cases.Count(c => c.EffectiveTestKind == ScenarioTestKind.Manual)),
             ("technical", "Teknisk", s.Cases.Count(c => c.EffectiveTestKind == ScenarioTestKind.Technical)),
-            ("unset", "Ikke angitt", s.Cases.Count(c => c.EffectiveTestKind is null or ScenarioTestKind.Both)),
+            ("both", "Manuell og teknisk", s.Cases.Count(c => c.EffectiveTestKind == ScenarioTestKind.Both)),
+            ("unset", "Ikke angitt", s.Cases.Count(c => c.EffectiveTestKind is null)),
         }.Where(x => x.Item3 > 0).Select(x => Bar(x.Item1, x.Item2, x.Item3, DeliveryDashboardTone.Neutral, $"{x.Item3} testtilfeller"))];
 
     /// <summary>Saved and approved cases per module (counts, not a comparable percentage).</summary>
@@ -538,7 +540,8 @@ public static class ManualTestingOverviewPresentation
             ("chart.sourceChanges", "notCompared") => Cases("Testtilfeller som ikke er sammenlignet med gjeldende kildeversjon", x => x.SourceState == CaseSourceState.NotCompared),
             ("chart.manualTechnical", "manual") => Cases("Manuelle testtilfeller", x => x.EffectiveTestKind == ScenarioTestKind.Manual),
             ("chart.manualTechnical", "technical") => Cases("Tekniske testtilfeller", x => x.EffectiveTestKind == ScenarioTestKind.Technical),
-            ("chart.manualTechnical", "unset") => Cases("Testtilfeller uten valgt testtype", x => x.EffectiveTestKind is null or ScenarioTestKind.Both),
+            ("chart.manualTechnical", "both") => Cases("Testtilfeller som er både manuelle og tekniske", x => x.EffectiveTestKind == ScenarioTestKind.Both),
+            ("chart.manualTechnical", "unset") => Cases("Testtilfeller uten valgt testtype", x => x.EffectiveTestKind is null),
             ("chart.moduleApproval", _) => Cases($"{key}: godkjente testtilfeller", x => x.Module == key && x.Review == TestCaseReviewState.Accepted),
             ("panel.translationReview", "missing") => Cases("Testtilfeller som mangler norsk tekst", x => x.Translation == TranslationState.None),
             ("panel.translationReview", "machine") => Cases("Maskinoversatte testtilfeller som ikke er gjennomgått", x => x.Translation == TranslationState.Current && x.TranslationOrigin == TranslationOrigin.Machine),

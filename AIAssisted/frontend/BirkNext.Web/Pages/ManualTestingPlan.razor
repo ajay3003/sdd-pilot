@@ -1718,8 +1718,8 @@
             _ws = await new ManualTestingWorkspace(ServiceProvider).LoadAsync(requirements: true);
             _error = _ws.Error;
             // 2026-12-06: Technical Testing lists the plans tagged Teknisk or Manuell og teknisk (Manual Testing is unchanged).
-            _plans = [.. (_ws.Plans?.Drafts ?? []).Where(p => !Technical || TestPlanKinds.InTechnicalTesting(p.Kind)).OrderByDescending(p => p.UpdatedAt)];
-            _archived = [.. (_ws.Plans?.ArchivedDrafts ?? []).Where(p => !Technical || TestPlanKinds.InTechnicalTesting(p.Kind))];
+            _plans = [.. (_ws.Plans?.Drafts ?? []).Where(p => Technical ? TestPlanKinds.InTechnicalTesting(p.Kind) : TestPlanKinds.InManualTesting(p.Kind)).OrderByDescending(p => p.UpdatedAt)];
+            _archived = [.. (_ws.Plans?.ArchivedDrafts ?? []).Where(p => Technical ? TestPlanKinds.InTechnicalTesting(p.Kind) : TestPlanKinds.InManualTesting(p.Kind))];
             if (Api is { } api)
             {
                 try { var availability = await api.TranslationAsync(); _translationAvailable = availability?.Available ?? false; _translationReason = availability?.Reason; }
