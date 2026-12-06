@@ -127,7 +127,7 @@ public static class ScenarioOwnership
     {
         SpecialistArea.ContractTesting => "Contract Testing",
         SpecialistArea.ApiQualityReview => "API Quality Review",
-        SpecialistArea.IntegrationTesting => "Integration Testing",
+        SpecialistArea.IntegrationTesting => "Integration Journeys",
         SpecialistArea.TestPackJourney => "Integration journey (test pack)",
         SpecialistArea.FrontendQualityReview => "Frontend Quality Review",
         SpecialistArea.CriticalE2E => "UI Test Automation",

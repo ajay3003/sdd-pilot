@@ -5,9 +5,10 @@ using Microsoft.Playwright;
 namespace BirkNext.Web.PlaywrightTests.Tests.Workflows;
 
 /// <summary>
-/// Unified Integration Testing on the test's own project: Technical Testing hands off to it, the overview counts name their entities with one
-/// next step and four stages, discovery opens with its own content, and a journey defined from typed steps is saved with its exact (reordered)
-/// chain and is still there after a reload. No integration is executed.
+/// Integration testing after Technical Testing → Integrasjonstesting was retired (2026-12-06): the old address lands on the Technical Testing
+/// overview, Technical Testing's Integration area hands off to Integration Journeys, a journey defined from typed steps is saved with its exact
+/// (reordered) chain and is still there after a reload, and «Prepare test suite» opens Integration Test Suites with the journey selected and its
+/// requirements panel. No integration is executed.
 /// </summary>
 [Collection(BrowserServersCollection.Name)]
 public sealed class IntegrationTestingWorkflowTests : IAsyncLifetime
@@ -26,7 +27,7 @@ public sealed class IntegrationTestingWorkflowTests : IAsyncLifetime
         page.Locator($"[data-testid={testId}][aria-busy=false]").WaitForAsync(new() { Timeout = 240000 });
 
     [BrowserFact]
-    public async Task Handoff_overview_discovery_and_a_journey_saved_with_its_exact_chain()
+    public async Task Old_address_redirects_handoff_and_a_journey_saved_with_its_exact_chain_is_prepared_in_suites()
     {
         var page = await _fixture.Context.NewPageAsync();
         var pageErrors = new List<string>();
@@ -37,24 +38,17 @@ public sealed class IntegrationTestingWorkflowTests : IAsyncLifetime
         {
             await SyntheticProjects.ImportAndUseAsync(page, project, SyntheticProjects.SpecificationArchive(project));
 
+            await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/technical-testing/integrations?stage=define", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+            await page.WaitForURLAsync(url => new Uri(url).AbsolutePath.TrimEnd('/').EndsWith("/technical-testing", StringComparison.Ordinal), new() { Timeout = 60000 });
+
             await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/technical-testing/discover?area=integration", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
             await page.Locator("[data-testid=tts][aria-busy=false]").WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = 240000 });
-            await page.Locator("[data-testid=tt-area-link][href='technical-testing/integrations?stage=discover']").ClickAsync();
-            await ReadyAsync(page, "itx");
-            await Assertions.Expect(page.Locator("[data-testid=itx][data-stage=discover]")).ToHaveCountAsync(1);
-            await Assertions.Expect(page.GetByTestId("itx-discover")).ToHaveCountAsync(1);
-
-            await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/technical-testing/integrations", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
-            await ReadyAsync(page, "itx");
-            var counts = await page.GetByTestId("itx-count").EvaluateAllAsync<string[][]>("els => els.map(e => [e.getAttribute('data-entity'), e.querySelector('strong')?.textContent ?? ''])");
-            counts.Should().HaveCount(6).And.OnlyContain(c => !string.IsNullOrEmpty(c[0]) && c[1].All(char.IsDigit) && c[1].Length > 0);
-            await Assertions.Expect(page.GetByTestId("itx-next-action")).ToHaveCountAsync(1);
-            await Assertions.Expect(page.Locator("[data-testid=itx-stage] [data-testid=gsl-title-link]")).ToHaveCountAsync(4);
+            await Assertions.Expect(page.Locator("[data-testid=tt-area-link][href^='technical-testing/integrations']")).ToHaveCountAsync(0);
+            await page.Locator("[data-testid=tt-area-link][href='integration-journeys']").First.ClickAsync();
+            await ReadyAsync(page, "ijl-page");
 
             // Define a journey from typed steps, reorder, save, reload.
-            await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/technical-testing/integrations?stage=define", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
-            await ReadyAsync(page, "itx");
-            await page.Locator("[data-testid=itx-define] [data-testid=itx-create-journey]").ClickAsync();
+            await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/integration-journeys/declare", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
             await ReadyAsync(page, "ijd-page");
             await page.GetByTestId("ijd-components").FillAsync("Pw.Producer\npw-topic\nPw.Consumer");
             await Assertions.Expect(page.GetByTestId("ijd-step")).ToHaveCountAsync(3);
@@ -73,6 +67,14 @@ public sealed class IntegrationTestingWorkflowTests : IAsyncLifetime
             var persisted = page.Locator($"[data-testid=ijd-journey][data-id=\"{journeyId}\"]");
             await Assertions.Expect(persisted).ToHaveCountAsync(1);
             await Assertions.Expect(persisted.GetByTestId("ijd-journey-chain")).ToHaveTextAsync("pw-topic → Pw.Producer → Pw.Consumer");
+
+            // «Prepare test suite» opens Integration Test Suites with the journey selected, with the requirements it verifies.
+            await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/integration-journeys", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+            await ReadyAsync(page, "ijl-page");
+            await page.GetByTestId("ijl-journey").Filter(new() { HasText = journey }).GetByTestId("ijl-prepare").ClickAsync();
+            await ReadyAsync(page, "its-page");
+            await Assertions.Expect(page.GetByTestId("its-journey-context")).ToContainTextAsync(journey);
+            await page.Locator("[data-testid=itx-req][aria-busy=false]").WaitForAsync(new() { Timeout = 60000 });
             pageErrors.Should().BeEmpty();
         }
         finally { await page.CloseAsync(); }

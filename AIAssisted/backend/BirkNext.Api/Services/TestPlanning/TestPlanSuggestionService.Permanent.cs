@@ -98,6 +98,17 @@ public sealed record PermanentTestCase
     public TestCaseType? TestType { get; init; }
     /// <summary>2026-12-06: a performance case's workload, thresholds and their source, in the existing performance fields.</summary>
     public PerformanceCaseDetails? Performance { get; init; }
+    /// <summary>2026-12-06: technical template values without the «tech.» prefix — «tools» (Verktøy), «operation» (REST/GraphQL call), «api-changes»,
+    /// «api-expect» … (see TechnicalCaseTemplates, ApiCaseTesting). Seeded into the case's template values; editable like every other field.</summary>
+    public Dictionary<string, string>? Technical { get; init; }
+
+    private Dictionary<string, string> TemplateValuesWithTechnical()
+    {
+        var values = new Dictionary<string, string> { [StableIdKey] = Id };
+        foreach (var (key, value) in Technical ?? [])
+            if (!string.IsNullOrWhiteSpace(key) && !string.IsNullOrWhiteSpace(value)) values[TechnicalCaseTemplates.Prefix + key.Trim()] = value.Trim();
+        return values;
+    }
 
     /// <summary>The template-value key that holds the stable case id («MT-01», «ADM-01»): how a case of the definition is recognised in the plan.</summary>
     public const string StableIdKey = "Fast test-ID";
@@ -117,7 +128,7 @@ public sealed record PermanentTestCase
             SourceNote is { Length: > 0 } note ? "Kildeverifisering: " + note : null, Comments is { Length: > 0 } own ? own : null }.OfType<string>()) is { Length: > 0 } comments ? comments : null,
         TestLevel = TestLevel, ScenarioType = ScenarioType,
         Dependencies = Dependencies, Roles = Roles,
-        TemplateValues = new() { [StableIdKey] = Id },
+        TemplateValues = TemplateValuesWithTechnical(),
         Steps = [.. Steps.Select(s => s.Action)], StepExpected = [.. Steps.Select(s => (string?)s.Expected)],
         ExpectedResult = Steps.Count > 0 ? Steps[^1].Expected : null,
         ObservationMethod = Evidence.Length > 0 ? "Dokumentasjon: " + Evidence : null,

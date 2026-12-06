@@ -437,6 +437,10 @@ if (entra.Configured)
 var journeysClient = builder.Services.AddHttpClient<IIntegrationJourneysApiService, IntegrationJourneysApiService>(client => client.BaseAddress = backendBase);
 if (entra.Configured)
     journeysClient.AddHttpMessageHandler(sp => new OptionalBearerTokenHandler(sp.GetRequiredService<IAccessTokenProvider>(), backendBase, entra.ApiScopes));
+// 2026-12-06 Local Tester trust: System Settings switch + registration of the selected Target Environment from a test page.
+var localTesterTrustClient = builder.Services.AddHttpClient<ILocalTesterTrustApiService, LocalTesterTrustApiService>(client => client.BaseAddress = backendBase);
+if (entra.Configured)
+    localTesterTrustClient.AddHttpMessageHandler(sp => new OptionalBearerTokenHandler(sp.GetRequiredService<IAccessTokenProvider>(), backendBase, entra.ApiScopes));
 // Altinn app testing (Skolenærvær Rapportmottak): app contract + the tester's ID-porten TEST sign-in; same token pipeline, no token in the browser.
 var altinnTestingClient = builder.Services.AddHttpClient<IAltinnTestingApiService, AltinnTestingApiService>(client => client.BaseAddress = backendBase);
 if (entra.Configured)

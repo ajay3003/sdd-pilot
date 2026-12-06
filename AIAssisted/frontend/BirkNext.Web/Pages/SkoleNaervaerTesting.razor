@@ -67,6 +67,78 @@
         </div>
     }
 
+    @* 2026-12-06 Skolenærvær med ett klikk (Norwegian): stored dry run of every scenario, local period lock (local M2LB only) and cleanup. *@
+    @if (_initialized && _profile is not null)
+    {
+        <section class="snt-quickrun" aria-labelledby="snt-quickrun-heading" data-testid="snt-quickrun">
+            <div class="snt-quickrun-head">
+                <div>
+                    <h2 id="snt-quickrun-heading">Kjør alle Skolenærvær-tester</h2>
+                    <p class="snt-muted">Tørrkjøring – ingen innsending til TT02. Alle scenarioer kontrolleres, XML lages fra XSD-en for hver kjøring, og resultatet lagres. Du kan kjøre så ofte du vil.</p>
+                </div>
+                <div class="snt-quickrun-actions">
+                    <button type="button" class="btn-primary" data-testid="snt-run-all" disabled="@_quickBusy" @onclick="RunAllAsync">@(_quickBusy ? "Kjører …" : "Kjør alle tester")</button>
+                    <button type="button" class="btn-secondary" data-testid="snt-cleanup" disabled="@_quickBusy" @onclick="CleanupAsync">Rydd opp etter kjøring</button>
+                </div>
+            </div>
+            @if (_defaultSetup is { Applied.Count: > 0 } setup)
+            {
+                <p class="snt-quickrun-note" role="status" data-testid="snt-default-setup">Standardoppsett lagt inn for dette målmiljøet: @string.Join(", ", setup.Applied.Select(SkoleNaervaerQuickRun.DefaultSetupLabel)). Alt kan endres.</p>
+            }
+            @if (_quickMessage is { } message) { <p class="snt-quickrun-note" role="status" data-testid="snt-quickrun-message">@message</p> }
+            @if (_dryRuns.FirstOrDefault() is { } latest)
+            {
+                <div class="snt-quickrun-result" data-testid="snt-dry-run" data-ready="@latest.ReadyCount" data-blocked="@latest.BlockedCount">
+                    <p><strong>@SkoleNaervaerQuickRun.Summary(latest)</strong> <span class="snt-muted">@latest.At.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</span></p>
+                    <ul class="snt-quickrun-list">
+                        @foreach (var scenario in latest.Scenarios)
+                        {
+                            <li data-testid="snt-dry-run-scenario" data-ready="@(scenario.Ready ? "true" : "false")">
+                                <span class="snt-pill @(scenario.Ready ? "snt-pill-ok" : "snt-pill-warn")">@(scenario.Ready ? "Klar" : "Mangler")</span>
+                                @scenario.JourneyName – @scenario.ScenarioName@if (scenario.PayloadGenerated) { <span class="snt-muted"> · XML laget</span> }
+                                @if (scenario.Blockers.Count > 0) { <span class="snt-muted snt-quickrun-why">@string.Join(" ", scenario.Blockers)</span> }
+                            </li>
+                        }
+                    </ul>
+                    @if (latest.Scenarios.FirstOrDefault(s => s.RealSendNote is not null)?.RealSendNote is { } note) { <p class="snt-muted" data-testid="snt-real-send-note">@note</p> }
+                    @if (_dryRuns.Count > 1) { <p class="snt-muted" data-testid="snt-dry-run-count">@_dryRuns.Count lagrede kjøringer for dette målmiljøet.</p> }
+                </div>
+            }
+            <div class="snt-quickrun-real" data-testid="snt-real-calls">
+                <h3>Ekte kall mot M2LB</h3>
+                <p class="snt-muted">Logg inn i M2LB gjennom proxyen og bruk skolesidene. Testplanen «Skolenærvær – API-kall ende til ende» kjøres på de ekte kallene i API Quality Review.</p>
+                <p><a class="snt-inline-link" href="@ApiTestPlansPresentation.Href("m2lb-skolenaervaer-api-ende-til-ende")" data-testid="snt-real-calls-aqr">Test med ekte kall i API Quality Review</a></p>
+                @if (_trust is { } trust)
+                {
+                    <p class="snt-muted" data-testid="snt-trust" data-trusted="@(trust.Trusted ? "true" : "false")">@(trust.Trusted ? "Ekte innsending fra BirkNext er tillatt for dette målmiljøet (Local Tester trust)." : "Ekte innsending fra BirkNext er ikke tillatt for dette målmiljøet: " + trust.Detail)
+                        <a class="snt-inline-link" href="/admin/system-settings?section=target-environments">Innstillinger</a></p>
+                }
+            </div>
+            @if (SkoleNaervaerQuickRun.IsLocal(_profile.EnvironmentType))
+            {
+                <div class="snt-quickrun-lock" data-testid="snt-period-lock">
+                    <h3>Lås testperiode lokalt</h3>
+                    <p class="snt-muted">Bare mot lokal M2LB. Låsing kan ikke angres for en periode; låser du samme periode igjen, vises «Allerede låst», som ikke er en feil.</p>
+                    <div class="snt-quickrun-fields">
+                        <label>SkoleService-adresse <input type="url" data-testid="snt-lock-url" @bind="_lockUrl" /></label>
+                        <label>Periode (åååå-mm) <input type="text" data-testid="snt-lock-period" @bind="_lockPeriod" /></label>
+                        <button type="button" class="btn-secondary" data-testid="snt-lock-run" disabled="@_quickBusy" @onclick="LockPeriodAsync">Lås perioden</button>
+                    </div>
+                    @if (_locks.Count > 0)
+                    {
+                        <ul class="snt-quickrun-list" data-testid="snt-lock-history">
+                            @foreach (var run in _locks.Take(5))
+                            {
+                                <li data-testid="snt-lock-entry" data-outcome="@run.Outcome"><span class="snt-pill @(SkoleNaervaerQuickRun.LockOk(run.Outcome) ? "snt-pill-ok" : "snt-pill-warn")">@SkoleNaervaerQuickRun.LockLabel(run.Outcome)</span>
+                                    @run.Message <span class="snt-muted">@run.At.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</span></li>
+                            }
+                        </ul>
+                    }
+                </div>
+            }
+        </section>
+    }
+
     @if (CurrentView is { Kind: TestPackViewKind.Overview })
     {
         <section id="snt-overview" class="snt-panel" aria-labelledby="snt-overview-heading">
@@ -1084,6 +1156,11 @@
             return;
         }
 
+        if (Services.GetService<ILocalTesterTrustApiService>() is { } trustApi)
+        {
+            try { _trust = await trustApi.RegisterAsync(_profile, _disposed.Token); }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { }
+        }
         if (journeysApi is not null)
         {
             try { _pack = (await journeysApi.PacksAsync(_profile.Id, _disposed.Token)).Value?.FirstOrDefault(pack => pack.PackId == PackId); }
@@ -1091,6 +1168,7 @@
             try { if (journeysApi.SourceGuidanceAsync(_profile.Id, PackId, _disposed.Token) is { } guidance) _guidance = (await guidance)?.Value is { } loaded ? SourceGuidancePresentation.Resolved(loaded) : null; }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException) { }
         }
+        if (journeysApi is not null) await LoadQuickRunAsync(journeysApi);
         if (Services.GetService<IAltinnEnvironmentApiService>() is { } altinnApi)
         {
             try { _altinn = (await altinnApi.GetAsync(_profile.Id, _disposed.Token)).Value; }
@@ -1109,6 +1187,59 @@
             _sourceSummary = "Unavailable · open Integration Quality Review → Evidence";
         }
     }
+
+    // ── Skolenærvær med ett klikk ──
+    private LocalTesterTrustRegistration? _trust;
+    private SkoleNaervaerDefaultSetupResult? _defaultSetup;
+    private IReadOnlyList<SkoleNaervaerDryRun> _dryRuns = [];
+    private IReadOnlyList<LocalPeriodLockRun> _locks = [];
+    private bool _quickBusy;
+    private string? _quickMessage;
+    private string _lockUrl = SkoleNaervaerQuickRun.DefaultSkoleServiceUrl;
+    private string _lockPeriod = SkoleNaervaerQuickRun.DefaultPeriod(DateTimeOffset.Now);
+
+    private async Task LoadQuickRunAsync(IIntegrationJourneysApiService api)
+    {
+        if (_profile is null) return;
+        try
+        {
+            _defaultSetup = (await api.SkoleNaervaerDefaultSetupAsync(_profile.Id, _profile.EnvironmentType.ToString(), false, _disposed.Token))?.Value;
+            _dryRuns = (await api.SkoleNaervaerDryRunsAsync(_profile.Id, _disposed.Token))?.Value ?? [];
+            if (SkoleNaervaerQuickRun.IsLocal(_profile.EnvironmentType)) _locks = (await api.SkoleNaervaerLocalPeriodLocksAsync(_profile.Id, _disposed.Token))?.Value ?? [];
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or NullReferenceException) { }
+    }
+
+    private async Task QuickAsync(Func<IIntegrationJourneysApiService, Task> action)
+    {
+        if (_profile is null || Services.GetService<IIntegrationJourneysApiService>() is not { } api) return;
+        _quickBusy = true; _quickMessage = null;
+        try { await action(api); }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException) { _quickMessage = "BirkNext-backenden svarte ikke. Prøv igjen."; }
+        finally { _quickBusy = false; }
+    }
+
+    private Task RunAllAsync() => QuickAsync(async api =>
+    {
+        var result = await api.SkoleNaervaerDryRunAsync(_profile!.Id, _disposed.Token);
+        if (result.Value?.Run is not { } run) { _quickMessage = result.Value?.Refused ?? result.Error ?? "Kjøringen startet ikke."; return; }
+        var stored = (await api.SkoleNaervaerDryRunsAsync(_profile.Id, _disposed.Token)).Value;
+        _dryRuns = stored is { Count: > 0 } ? stored : [run];
+    });
+
+    private Task CleanupAsync() => QuickAsync(async api =>
+    {
+        var result = await api.SkoleNaervaerCleanupAsync(_profile!.Id, _disposed.Token);
+        _quickMessage = result.Value is { } done ? $"Ryddet: {done.DryRunsRemoved} tørrkjøringer og {done.PeriodLocksRemoved} periodelåsforsøk fjernet. {done.Note}" : result.Error;
+        if (result.Value is not null) { _dryRuns = []; _locks = []; }
+    });
+
+    private Task LockPeriodAsync() => QuickAsync(async api =>
+    {
+        var result = await api.SkoleNaervaerLocalPeriodLockAsync(new LocalPeriodLockRequest(_profile!.Id, _profile.EnvironmentType.ToString(), _lockUrl, _lockPeriod), _disposed.Token);
+        _quickMessage = result.Value?.Message ?? result.Error;
+        _locks = (await api.SkoleNaervaerLocalPeriodLocksAsync(_profile.Id, _disposed.Token)).Value ?? _locks;
+    });
 
     protected override async Task OnParametersSetAsync()
     {

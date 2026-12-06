@@ -58,6 +58,7 @@
                 <p class="mt-muted msb-small" data-testid="tt-other-areas">Ikke støttet av prosjektets kildegrunnlag: @string.Join(", ", other.Select(a => $"{T.Title(a.Area)} ({T.EvidenceLabel(T.Evidence(a)).ToLowerInvariant()})")).
                     <a href="@T.AssessRoute">Se hvorfor</a>.</p>
             }
+            <BirkNext.Web.Components.ProjectExtensionQuickRunCards />
             <p class="mt-muted mt-boundary" data-testid="tt-boundary">Kildegrunnlag og konfigurasjon kommer fra den analyserte kilden og spesialistmodulenes innstillinger. Et kjøringsresultat er bare det en kontroll faktisk registrerte mot et testmiljø; statisk analyse og tester som finnes i kilden, vises aldri som bestått.</p>
         }
     }

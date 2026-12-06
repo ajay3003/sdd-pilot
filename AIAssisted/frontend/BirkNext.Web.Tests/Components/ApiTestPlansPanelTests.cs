@@ -1,0 +1,260 @@
+using BirkNext.LocalHttpsProxy;
+using BirkNext.TestPlanning;
+using BirkNext.Web.Components;
+using BirkNext.Web.Services;
+using Bunit;
+using FluentAssertions;
+using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
+using Moq;
+using static BirkNext.Web.Tests.Services.ApiTestPlansPresentationTests;
+
+namespace BirkNext.Web.Tests.Components;
+
+/// <summary>
+/// 2026-12-06: API Quality Review → «Testplans with real calls». Lists the testplans with API Quality Review cases (all selected unless a link
+/// names one), shows why a case cannot run, sends the captured call with the case's changes and shows the judged answer.
+/// </summary>
+public sealed class ApiTestPlansPanelTests : BunitContext
+{
+    private const string Profile = "dev";
+    private const string Project = "m2lb";
+    private static readonly DateTimeOffset T0 = new(2026, 12, 6, 10, 0, 0, TimeSpan.Zero);
+
+    private readonly Mock<ITestPlanSuggestionsApiService> _plans = new();
+    private readonly Mock<ILocalHttpsProxyApiService> _proxy = new();
+    private List<ApiTestPlanView>? _planList = [];
+    private readonly ApiTestPlanView _kode67;
+    private readonly ApiTestPlanView _skole;
+
+    public ApiTestPlansPanelTests()
+    {
+        JSInterop.Mode = JSRuntimeMode.Loose;
+        _kode67 = Plan("Kode 6/7 – API-kall", "m2lb-kode67-api-ende-til-ende",
+            Case("k1", "GraphQL getBarn", stableId: "K67-01", changes: "criteria.birkId = B999-9606", expect: "status: 200; inneholder ikke: B999-9606"));
+        _skole = Plan("Skolenærvær – API-kall", "m2lb-skolenaervaer-api-ende-til-ende",
+            Case("s1", "GET /api/skole/{id}", stableId: "SN-01", expect: "status: 200"));
+        _plans.Setup(p => p.ApiTestPlansAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => (_planList, _planList is null ? "The backend refused." : null));
+        _proxy.Setup(p => p.ApiCaseRunsAsync(It.IsAny<string>(), It.IsAny<IReadOnlyList<string>?>())).ReturnsAsync([]);
+        Services.AddSingleton(_plans.Object);
+        Services.AddSingleton(_proxy.Object);
+    }
+
+    private void NoSession() =>
+        _proxy.Setup(p => p.GetRuntimeAsync()).ReturnsAsync(new LocalHttpsProxyStatus());
+
+    private void Session(bool showValues, params ObservedCall[] calls)
+    {
+        _proxy.Setup(p => p.GetRuntimeAsync()).ReturnsAsync(new LocalHttpsProxyStatus { SessionId = "session-1", ProfileId = Profile, ContextFingerprint = "fp-1" });
+        _proxy.Setup(p => p.AllObservedCallsAsync(It.IsAny<LocalHttpsProxySessionRequest>()))
+            .ReturnsAsync(new ObservedCallsSnapshot { SessionActive = true, ShowValues = showValues, Calls = [.. calls] });
+    }
+
+    private IRenderedComponent<ApiTestPlansPanel> Open(string? url = null)
+    {
+        if (url is not null) Services.GetRequiredService<NavigationManager>().NavigateTo(url);
+        var cut = Render<ApiTestPlansPanel>(p => p.Add(x => x.ProfileId, Profile).Add(x => x.ProjectKey, Project));
+        cut.WaitForAssertion(() => cut.Find("[data-testid=atp-refresh]").HasAttribute("disabled").Should().BeFalse());
+        return cut;
+    }
+
+    [Fact]
+    public void Without_API_cases_in_any_plan_it_says_how_to_add_one()
+    {
+        NoSession();
+        var cut = Open();
+        cut.Find("[data-testid=atp-none]").TextContent.Should().Contain("Verktøy");
+        cut.FindAll("[data-testid=atp-plan]").Should().BeEmpty();
+        _plans.Verify(p => p.ApiTestPlansAsync(Project, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public void A_refused_read_shows_the_backend_message()
+    {
+        _planList = null;
+        NoSession();
+        var cut = Open();
+        cut.Find("[data-testid=atp-error]").TextContent.Should().Be("The backend refused.");
+        cut.FindAll("[data-testid=atp-none]").Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Every_listed_plan_starts_checked_and_its_cases_are_grouped_per_call()
+    {
+        _planList = [_kode67, _skole];
+        NoSession();
+        var cut = Open();
+
+        var rows = cut.FindAll("[data-testid=atp-plan]");
+        rows.Select(r => r.GetAttribute("data-seed")).Should().Equal("m2lb-kode67-api-ende-til-ende", "m2lb-skolenaervaer-api-ende-til-ende");
+        cut.FindAll("[data-testid=atp-plan-toggle]").Should().OnlyContain(t => t.HasAttribute("checked"));
+        cut.FindAll("[data-testid=atp-group]").Select(g => g.GetAttribute("data-key")).Should().Equal("GET /api/skole/{id}", "GraphQL getBarn");
+        cut.FindAll("[data-testid=atp-case]").Select(c => c.GetAttribute("data-case")).Should().BeEquivalentTo(["k1", "s1"]);
+        cut.Find("[data-case=k1] [data-testid=atp-case-changes]").TextContent.Should().Contain("criteria.birkId = B999-9606");
+        cut.Find("[data-case=k1] [data-testid=atp-case-expect]").TextContent.Should().Contain("inneholder ikke: B999-9606");
+    }
+
+    [Fact]
+    public void A_link_naming_a_seed_key_selects_only_that_plan()
+    {
+        _planList = [_kode67, _skole];
+        NoSession();
+        var cut = Open(ApiTestPlansPresentation.Href("m2lb-skolenaervaer-api-ende-til-ende"));
+
+        cut.Find($"[data-plan='{_skole.PlanId}'] [data-testid=atp-plan-toggle]").HasAttribute("checked").Should().BeTrue();
+        cut.Find($"[data-plan='{_kode67.PlanId}'] [data-testid=atp-plan-toggle]").HasAttribute("checked").Should().BeFalse();
+        cut.FindAll("[data-testid=atp-case]").Select(c => c.GetAttribute("data-case")).Should().Equal("s1");
+    }
+
+    [Fact]
+    public void The_saved_choice_is_used_when_no_link_names_a_plan()
+    {
+        _planList = [_kode67, _skole];
+        NoSession();
+        JSInterop.Setup<string?>("localStorage.getItem", ApiTestPlansPresentation.StorageKey(Project)).SetResult($"[\"{_kode67.PlanId}\"]");
+        var cut = Open();
+        cut.FindAll("[data-testid=atp-case]").Select(c => c.GetAttribute("data-case")).Should().Equal("k1");
+    }
+
+    [Fact]
+    public void Without_a_proxy_session_nothing_can_run_and_it_points_to_Endpoint_Discovery()
+    {
+        _planList = [_kode67];
+        NoSession();
+        var cut = Open();
+
+        cut.Find("[data-testid=atp-no-session] [data-testid=atp-open-discovery]").GetAttribute("href").Should().Contain("tab=endpoint");
+        cut.Find("[data-testid=atp-run]").HasAttribute("disabled").Should().BeTrue();
+        cut.Find("[data-testid=atp-case-why]").TextContent.Should().Contain("Start the Local HTTPS proxy");
+        cut.FindAll("[data-testid=atp-run-all]").Should().BeEmpty();
+        _proxy.Verify(p => p.AllObservedCallsAsync(It.IsAny<LocalHttpsProxySessionRequest>()), Times.Never);
+    }
+
+    [Fact]
+    public void A_session_for_another_environment_is_not_used()
+    {
+        _planList = [_kode67];
+        _proxy.Setup(p => p.GetRuntimeAsync()).ReturnsAsync(new LocalHttpsProxyStatus { SessionId = "s", ProfileId = "other", ContextFingerprint = "fp" });
+        var cut = Open();
+        cut.FindAll("[data-testid=atp-no-session]").Should().ContainSingle();
+    }
+
+    [Fact]
+    public void With_a_session_but_no_captured_call_the_case_waits_for_one()
+    {
+        _planList = [_kode67];
+        Session(showValues: true, GraphQl("other", "searchBarn", T0));
+        var cut = Open();
+
+        cut.FindAll("[data-testid=atp-no-session]").Should().BeEmpty();
+        cut.Find("[data-testid=atp-run]").HasAttribute("disabled").Should().BeTrue();
+        cut.Find("[data-testid=atp-case-why]").TextContent.Should().StartWith("Not captured yet");
+        cut.Find("[data-testid=atp-plan-captured]").TextContent.Should().Be("1 API case · 0 with a real call");
+    }
+
+    [Fact]
+    public void Run_sends_the_captured_call_with_the_case_fields_and_shows_the_judged_answer()
+    {
+        _planList = [_kode67];
+        Session(showValues: true, GraphQl("call-7", "getBarn", T0), GraphQl("resent-8", "getBarn", T0.AddMinutes(1), resent: true));
+        ApiCaseRunRequest? sent = null;
+        _proxy.Setup(p => p.RunApiCaseAsync(It.IsAny<ApiCaseRunRequest>()))
+            .Callback<ApiCaseRunRequest>(r => sent = r)
+            .ReturnsAsync((ApiCaseRunRequest r) => new ApiCaseRunResult(Guid.NewGuid(), r.PlanId, r.PlanName, r.CaseId, r.CaseTitle, r.ProfileId, ApiCaseOutcome.Failed,
+                "1 of 2 checks failed.", 200,
+                [new("Status 200", true, "The answer was HTTP 200."), new("Does not contain «B999-9606»", false, "The text is in the answer.")], "resent-9", null, T0));
+        var cut = Open();
+
+        cut.Find("[data-testid=atp-plan-captured]").TextContent.Should().Be("1 API case · 1 with a real call");
+        cut.Find("[data-testid=atp-case]").GetAttribute("data-runnable").Should().Be("true");
+        var run = cut.Find("[data-testid=atp-run]");
+        run.HasAttribute("disabled").Should().BeFalse();
+        run.Click();
+
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=atp-case-result]").Should().ContainSingle());
+        sent.Should().NotBeNull();
+        sent!.SessionId.Should().Be("session-1");
+        sent.ProfileId.Should().Be(Profile);
+        sent.ContextFingerprint.Should().Be("fp-1");
+        sent.CallId.Should().Be("call-7", "the newest real call, never one BirkNext resent");
+        sent.PlanId.Should().Be(_kode67.PlanId.ToString());
+        sent.PlanName.Should().Be(_kode67.PlanName);
+        sent.CaseId.Should().Be("k1");
+        sent.CaseTitle.Should().Be("Case k1");
+        sent.Operation.Should().Be("GraphQL getBarn");
+        sent.Changes.Should().Be("criteria.birkId = B999-9606");
+        sent.Expect.Should().Be("status: 200; inneholder ikke: B999-9606");
+
+        var result = cut.Find("[data-testid=atp-case-result]");
+        result.GetAttribute("data-outcome").Should().Be("Failed");
+        result.QuerySelector(".atp-badge")!.TextContent.Should().Be("Failed");
+        result.QuerySelector(".atp-bad").Should().NotBeNull();
+        result.TextContent.Should().Contain("1 of 2 checks failed.");
+        cut.FindAll("[data-testid=atp-check]").Select(c => c.GetAttribute("data-passed")).Should().Equal("true", "false");
+        cut.Find("[data-testid=atp-case-seen]").GetAttribute("href").Should().Be("/api-quality-review?call=resent-9#seen-in-real-use");
+        cut.Find("[data-testid=atp-run]").TextContent.Should().Be("Run", "the run is over");
+    }
+
+    [Fact]
+    public void Stored_runs_of_the_plans_are_shown_on_load()
+    {
+        _planList = [_kode67];
+        Session(showValues: true, GraphQl("call-7", "getBarn", T0));
+        _proxy.Setup(p => p.ApiCaseRunsAsync(Profile, It.IsAny<IReadOnlyList<string>?>())).ReturnsAsync(
+            [new ApiCaseRunResult(Guid.NewGuid(), _kode67.PlanId.ToString(), _kode67.PlanName, "k1", "Case k1", Profile, ApiCaseOutcome.Passed, "All checks passed.", 200, [], null, null, T0)]);
+        var cut = Open();
+        cut.Find("[data-testid=atp-case-result]").GetAttribute("data-outcome").Should().Be("Passed");
+        cut.FindAll("[data-testid=atp-check]").Should().BeEmpty();
+        _proxy.Verify(p => p.ApiCaseRunsAsync(Profile, It.Is<IReadOnlyList<string>?>(ids => ids!.SequenceEqual(new[] { _kode67.PlanId.ToString() }))), Times.Once);
+    }
+
+    [Fact]
+    public void Run_all_runs_every_runnable_case()
+    {
+        _planList = [_kode67, _skole];
+        Session(showValues: true, GraphQl("g", "getBarn", T0), Rest("r", "GET", "/api/skole/12", T0));
+        var sent = new List<string>();
+        _proxy.Setup(p => p.RunApiCaseAsync(It.IsAny<ApiCaseRunRequest>())).Callback<ApiCaseRunRequest>(r => sent.Add(r.CallId))
+            .ReturnsAsync((ApiCaseRunResult?)null);
+        var cut = Open();
+
+        cut.Find("[data-testid=atp-run-all]").Click();
+
+        cut.WaitForAssertion(() => sent.Should().BeEquivalentTo(["g", "r"]));
+    }
+
+    [Fact]
+    public void Unchecking_a_plan_hides_its_cases_and_saves_the_choice()
+    {
+        _planList = [_kode67, _skole];
+        NoSession();
+        var cut = Open();
+
+        cut.Find($"[data-plan='{_kode67.PlanId}'] [data-testid=atp-plan-toggle]").Change(false);
+
+        cut.FindAll("[data-testid=atp-case]").Select(c => c.GetAttribute("data-case")).Should().Equal("s1");
+        cut.Find($"[data-plan='{_kode67.PlanId}']").ClassList.Should().NotContain("is-on");
+        var save = JSInterop.VerifyInvoke("localStorage.setItem");
+        save.Arguments[0].Should().Be(ApiTestPlansPresentation.StorageKey(Project));
+        System.Text.Json.JsonSerializer.Deserialize<string[]>((string)save.Arguments[1]!).Should().Equal(_skole.PlanId.ToString());
+    }
+
+    [Fact]
+    public void With_real_values_off_it_says_text_checks_stay_not_assessed()
+    {
+        _planList = [_kode67];
+        Session(showValues: false, GraphQl("call-7", "getBarn", T0));
+        var cut = Open();
+        cut.Find("[data-testid=atp-values-off]").TextContent.Should().Contain("Not assessed");
+        cut.Find("[data-testid=atp-run]").HasAttribute("disabled").Should().BeFalse("calls are still resent with values off");
+    }
+
+    [Fact]
+    public void With_real_values_on_there_is_no_values_note()
+    {
+        _planList = [_kode67];
+        Session(showValues: true, GraphQl("call-7", "getBarn", T0));
+        Open().FindAll("[data-testid=atp-values-off]").Should().BeEmpty();
+    }
+}

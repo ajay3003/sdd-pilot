@@ -66,7 +66,8 @@ public sealed class SystemSettingsQualityGuardTests
     [Fact]
     public void Settings_toggles_are_switches()
     {
-        string[] notSettings = ["sfx-confirm", "trx-target", "reset-", "drp-", "ba-ack", "dq-category"];
+        // ltt-type (2026-12-06): Local Tester trust's environment types are a multi-select under its own switch.
+        string[] notSettings = ["sfx-confirm", "trx-target", "reset-", "drp-", "ba-ack", "dq-category", "data-testid=\"ltt-type\""];
         foreach (var file in SettingsSources())
         {
             var text = File.ReadAllText(file);

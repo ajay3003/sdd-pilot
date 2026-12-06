@@ -40,8 +40,8 @@ public sealed class SecurityControlMatrixTests
         row.Static.Should().Be("Evidence found");
         row.Runtime.Should().Be("Not assessed");
         row.Result.Should().Be("Not assessed", "a CDC mapping in source is not verified propagation");
-        row.ResidualRisk.Should().Contain("Mechanism found in source").And.Contain("a mapping in source is not propagation");
-        row.NextAction.Should().StartWith("Runtime verification needed");
+        row.ResidualRisk.Should().Contain("Mekanisme funnet i kildekoden").And.Contain("en kobling i kildekoden er ikke videreføring");
+        row.NextAction.Should().StartWith("Kjøringskontroll trengs");
     }
 
     [Fact]
@@ -51,8 +51,8 @@ public sealed class SecurityControlMatrixTests
         var audit = Row(r, "SEC-06");
         audit.Static.Should().Be("No supporting evidence found");
         audit.Result.Should().Be("Not assessed");
-        audit.ResidualRisk.Should().StartWith("Missing source evidence").And.NotContain("defect");
-        audit.NextAction.Should().Contain("Bind source evidence");
+        audit.ResidualRisk.Should().StartWith("Mangler kildebevis").And.NotContain("feil");
+        audit.NextAction.Should().Contain("Knytt til kildebevis");
         Row(Result(), "SEC-01").Static.Should().Be("Not assessed", "no source was reviewed at all");
     }
 
@@ -62,7 +62,7 @@ public sealed class SecurityControlMatrixTests
         var row = Row(Result(Static("graphql-endpoint-auth", ClassificationArea.GraphQL, ClassificationState.IssueDetected)), "SEC-03");
         row.Static.Should().Be("Potential issue");
         row.Result.Should().Be("Not assessed");
-        row.ResidualRisk.Should().StartWith("Potential static concern (not a confirmed defect)");
+        row.ResidualRisk.Should().StartWith("Mulig statisk problem (ikke en bekreftet feil)");
     }
 
     [Fact]
@@ -71,7 +71,7 @@ public sealed class SecurityControlMatrixTests
         var passed = Row(Result(Static("access-child-specific", ClassificationArea.ChildAccess, ClassificationState.SourceVerified),
             Live("live-direct-unauthorized-1", ClassificationArea.DirectAccess, ClassificationState.Pass), Live("live-direct-authorized-1", ClassificationArea.DirectAccess, ClassificationState.Pass)), "SEC-03");
         passed.Result.Should().Be("Passed");
-        passed.ResidualRisk.Should().Be("Verified for the tested identities and surfaces only.");
+        passed.ResidualRisk.Should().Be("Bekreftet bare for identitetene og flatene som er testet.");
         var failed = Row(Result(Live("live-direct-unauthorized-1", ClassificationArea.DirectAccess, ClassificationState.Fail)), "SEC-03");
         failed.Runtime.Should().Be("Failed");
         failed.Result.Should().Be("Failed");
@@ -93,11 +93,11 @@ public sealed class SecurityControlMatrixTests
         var steps = SecurityReviewWorkflow.Derive(true, true, needed, false, "No approved DEV/QA test context is configured.", null);
         var stat = steps.Single(s => s.Id == "static");
         stat.State.Should().Be(GuidedStepState.Current);
-        stat.StatusLabel.Should().Be("Ready for static review");
-        stat.Explanation.Should().Contain("mechanism exists, not that Kode 6/7 access control is correct");
+        stat.StatusLabel.Should().Be("Klar for statisk vurdering");
+        stat.Explanation.Should().Contain("viser at en mekanisme finnes, ikke at tilgangskontrollen for Kode 6/7 er riktig");
         steps.Single(s => s.Id == "runtime-context").State.Should().Be(GuidedStepState.Blocked);
-        steps.Single(s => s.Id == "runtime-context").Explanation.Should().Contain("2 runtime item(s) missing").And.Contain("never blocks the static review");
-        steps.Single(s => s.Id == "runtime").StatusLabel.Should().Be("RUNTIME UNVERIFIED");
+        steps.Single(s => s.Id == "runtime-context").Explanation.Should().Contain("2 punkter for kjøring mangler").And.Contain("stopper aldri den statiske vurderingen");
+        steps.Single(s => s.Id == "runtime").StatusLabel.Should().Be("KJØRING IKKE BEKREFTET");
     }
 
     [Fact]
@@ -108,7 +108,7 @@ public sealed class SecurityControlMatrixTests
         var steps = SecurityReviewWorkflow.Derive(true, true, needed, false, "No approved DEV/QA test context is configured.", done);
         steps.Single(s => s.Id == "runtime").State.Should().Be(GuidedStepState.Blocked);
         steps.Single(s => s.Id == "matrix").State.Should().Be(GuidedStepState.Done);
-        steps.Single(s => s.Id == "matrix").StatusLabel.Should().Contain("0 passed");
+        steps.Single(s => s.Id == "matrix").StatusLabel.Should().Contain("0 bestått");
     }
 
     [Fact]
@@ -117,15 +117,15 @@ public sealed class SecurityControlMatrixTests
         var steps = SecurityReviewWorkflow.Derive(true, true, Needed((ClassificationMissingGroup.SourceEvidence, ClassificationReadiness.Ready, "Source")), true, "", null);
         var runtime = steps.Single(s => s.Id == "runtime");
         runtime.State.Should().Be(GuidedStepState.Waiting, "configured is not executed");
-        runtime.StatusLabel.Should().Be("Not run — start it explicitly");
+        runtime.StatusLabel.Should().Be("Ikke kjørt – start den selv");
     }
 
     [Fact]
     public void Static_review_with_partial_source_has_limitations_and_without_source_is_blocked()
     {
         var partial = Needed((ClassificationMissingGroup.SourceEvidence, ClassificationReadiness.Missing, "CDC pipeline source"));
-        SecurityReviewWorkflow.StaticReadiness(true, partial).Label.Should().Be("Ready with evidence limitations");
+        SecurityReviewWorkflow.StaticReadiness(true, partial).Label.Should().Be("Klar, men med begrensede bevis");
         SecurityReviewWorkflow.StaticReadiness(true, partial).Detail.Should().Contain("CDC pipeline source");
-        SecurityReviewWorkflow.StaticReadiness(false, partial).Label.Should().Be("Blocked — insufficient applicable source evidence");
+        SecurityReviewWorkflow.StaticReadiness(false, partial).Label.Should().Be("Blokkert – for lite relevant kildebevis");
     }
 }

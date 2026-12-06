@@ -1,0 +1,98 @@
+using BirkNext.LocalHttpsProxy;
+using BirkNext.TestPlanning;
+
+namespace BirkNext.Web.Services;
+
+/// <summary>
+/// 2026-12-06: API Quality Review → «Testplaner». Which testplans start selected, which captured call each API case starts from, how cases are
+/// grouped (one group per REST route or GraphQL operation; a case in several selected testplans is shown once) and the words for a run. Pure.
+/// </summary>
+public static class ApiTestPlansPresentation
+{
+    public const string ViewId = "testplaner";
+    public static string StorageKey(string? projectKey) => $"birknext.aqr.testplans.{projectKey ?? "all"}";
+
+    /// <summary>The link that opens the view with one testplan selected (by seed key or id).</summary>
+    public static string Href(string planKeyOrId) => $"/api-quality-review?view={ViewId}&plan={Uri.EscapeDataString(planKeyOrId)}#{ViewId}";
+
+    /// <summary>
+    /// The testplans that start selected: the one(s) the link names (seed key or id); else the tester's saved choice (still existing plans only);
+    /// else every listed testplan — every listed plan has API Quality Review cases, so all are relevant by default.
+    /// </summary>
+    public static IReadOnlySet<Guid> InitialSelection(IReadOnlyList<ApiTestPlanView> plans, string? linked, IReadOnlyCollection<string>? saved)
+    {
+        if (linked is { Length: > 0 })
+        {
+            var named = plans.Where(p => string.Equals(p.SeedKey, linked, StringComparison.OrdinalIgnoreCase) || p.PlanId.ToString() == linked).Select(p => p.PlanId).ToHashSet();
+            if (named.Count > 0) return named;
+        }
+        if (saved is { Count: > 0 })
+        {
+            var kept = plans.Where(p => saved.Contains(p.PlanId.ToString())).Select(p => p.PlanId).ToHashSet();
+            if (kept.Count > 0) return kept;
+        }
+        return plans.Select(p => p.PlanId).ToHashSet();
+    }
+
+    public sealed record CaseRow(ApiTestCaseView Case, IReadOnlyList<string> PlanNames, Guid PlanId, string PlanName, ObservedCall? Call);
+
+    public sealed record Group(string Key, string Title, ApiCallKind? Kind, IReadOnlyList<CaseRow> Rows);
+
+    /// <summary>The newest captured call of the application (never one BirkNext resent) that is the case's call; null when none is captured yet.</summary>
+    public static ObservedCall? NewestCall(ApiTestCaseView c, IReadOnlyList<ObservedCall> calls)
+    {
+        if (!c.Readable) return null;
+        var spec = ApiCaseSpec.Parse(c.Operation, c.Changes, c.Expect);
+        return spec is null ? null : calls.Where(call => !call.Resent && spec.Matches(call.Method, call.Path, call.GraphQlOperationName))
+            .OrderByDescending(call => call.ObservedAt).FirstOrDefault();
+    }
+
+    /// <summary>The selected plans' API cases grouped by call. Cases without a readable call come last («Uten API-kall»). A case that appears in two
+    /// selected plans (same stable id and call) is shown once with both plan names.</summary>
+    public static IReadOnlyList<Group> Groups(IReadOnlyList<ApiTestPlanView> plans, IReadOnlySet<Guid> selected, IReadOnlyList<ObservedCall> calls)
+    {
+        var rows = new List<CaseRow>();
+        foreach (var plan in plans.Where(p => selected.Contains(p.PlanId)))
+            foreach (var c in plan.Cases)
+            {
+                var same = rows.FindIndex(r => r.Case.StableId.Length > 0 && r.Case.StableId == c.StableId && r.Case.Display == c.Display);
+                if (same >= 0) { rows[same] = rows[same] with { PlanNames = [.. rows[same].PlanNames, plan.PlanName] }; continue; }
+                rows.Add(new(c, [plan.PlanName], plan.PlanId, plan.PlanName, NewestCall(c, calls)));
+            }
+        return [.. rows.GroupBy(r => r.Case.Readable ? r.Case.Display! : "")
+            .OrderBy(g => g.Key.Length == 0).ThenBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(g => new Group(g.Key, g.Key.Length == 0 ? "Without an API call (judged in Seen in real use only)" : g.Key, g.First().Case.Kind, [.. g]))];
+    }
+
+    /// <summary>«7 of 10 have a real call».</summary>
+    public static string Captured(ApiTestPlanView plan, IReadOnlyList<ObservedCall> calls)
+    {
+        var withCall = plan.Cases.Count(c => NewestCall(c, calls) is not null);
+        return $"{plan.Cases.Count} API case{(plan.Cases.Count == 1 ? "" : "s")} · {withCall} with a real call";
+    }
+
+    /// <summary>Why «Run» is not offered for a row, or null when it is.</summary>
+    public static string? CannotRun(CaseRow row, bool sessionActive)
+    {
+        if (!row.Case.Readable) return "This case names no REST route or GraphQL operation (set «REST-rute eller GraphQL-operasjon» in the testplan).";
+        if (!row.Case.ReadOnly) return $"A {row.Case.Method} call is never resent by BirkNext. Do the step in the application; the call is judged in Seen in real use.";
+        if (!sessionActive) return "Start the Local HTTPS proxy in Endpoint Discovery and sign in to the application through it.";
+        if (row.Call is null) return "Not captured yet: do the step in the application through the proxy, then refresh.";
+        return null;
+    }
+
+    public static string OutcomeLabel(ApiCaseOutcome outcome) => outcome switch
+    {
+        ApiCaseOutcome.Passed => "Passed",
+        ApiCaseOutcome.Failed => "Failed",
+        ApiCaseOutcome.NotAssessed => "Not assessed",
+        _ => "Not run",
+    };
+
+    public static string OutcomeTone(ApiCaseOutcome outcome) => outcome switch
+    {
+        ApiCaseOutcome.Passed => "ok",
+        ApiCaseOutcome.Failed => "bad",
+        _ => "warn",
+    };
+}

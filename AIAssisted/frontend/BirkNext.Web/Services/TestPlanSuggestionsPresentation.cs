@@ -533,9 +533,9 @@ public static partial class TestPlanSuggestionsPresentation
                 return new("Open Performance Test Review", "performance-test-review", project);
             case SpecialistArea.IntegrationTesting:
                 if (c.CapabilityId == ScenarioOwnership.IntegrationJourneys && ScenarioOwnership.JourneyParts(c) is { } declared)
-                    return new("Prepare in Integration Testing", IntegrationTestingPresentation.StageRoute("prepare", $"{declared.Pack}:{declared.Journey}"),
-                        $"{project} Opens the journey \"{c.Area ?? c.Title}\" in Integration Testing › Prepare test suite.");
-                return new("Open Integration Testing", IntegrationTestingPresentation.StageRoute("discover"), $"{project} Shows the integrations the systems of this scenario use.");
+                    return new("Prepare in Integration Test Suites", IntegrationLinks.SuitesForJourneyHref($"{declared.Pack}:{declared.Journey}"),
+                        $"{project} Opens Integration Test Suites with the journey \"{c.Area ?? c.Title}\" selected.");
+                return new("Open Integration Topology", "integration-topology", $"{project} Shows the integrations the systems of this scenario use.");
             case SpecialistArea.TestPackJourney:
                 if (ScenarioOwnership.JourneyParts(c) is { } pack && TestPackPages.Registered.TryGetValue(pack.Pack, out var page))
                     return new("Open the journey in its test pack", $"{page}?tab={Uri.EscapeDataString(pack.Journey)}", $"{project} Opens the journey \"{c.Area ?? pack.Journey}\" where its scenarios are prepared and run.");
@@ -553,7 +553,8 @@ public static partial class TestPlanSuggestionsPresentation
         SpecialistArea.FrontendQualityReview => "frontend-quality-review",
         SpecialistArea.CriticalE2E => "ui-test-automation",
         SpecialistArea.PerformanceTestReview => "performance-test-review",
-        SpecialistArea.IntegrationTesting or SpecialistArea.TestPackJourney => IntegrationTestingPresentation.HomeRoute,
+        SpecialistArea.IntegrationTesting => "integration-journeys",
+        SpecialistArea.TestPackJourney => "integration-quality-review",
         _ => "technical-testing/assess",
     };
 

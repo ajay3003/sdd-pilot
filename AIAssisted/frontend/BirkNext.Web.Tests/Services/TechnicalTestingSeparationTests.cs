@@ -312,6 +312,22 @@ public sealed class TechnicalTestingSeparationTests : BunitContext
         TechnicalCaseTemplates.For(TestWorkCategory.TechnicalGraphQl).Select(f => f.Key).Should().Contain("operation").And.NotContain("events");
     }
 
+    /// <summary>2026-12-06: «Verktøy» belongs to every template (once, last when the template does not name it); the API case fields only to API/GraphQL.</summary>
+    [Fact]
+    public void Every_template_ends_with_tools_and_only_API_templates_show_the_API_case_fields()
+    {
+        TechnicalCaseTemplates.Fields.Select(f => f.Key).Should().Contain(["tools", "api-changes", "api-expect"]).And.OnlyHaveUniqueItems();
+        foreach (var type in Enum.GetValues<TestWorkCategory>())
+        {
+            var keys = TechnicalCaseTemplates.For(type).Select(f => f.Key).ToList();
+            keys.Should().ContainSingle(k => k == "tools", $"{type} shows «Verktøy» once");
+            keys[^1].Should().Be("tools");
+            var api = type is TestWorkCategory.TechnicalApi or TestWorkCategory.TechnicalGraphQl;
+            keys.Contains("api-changes").Should().Be(api, $"{type}");
+            keys.Contains("api-expect").Should().Be(api, $"{type}");
+        }
+    }
+
     [Theory]
     [InlineData("Authorization: Bearer abcdefghijklmnopqrstuvwxyz", true)]
     [InlineData("eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U", true)]
@@ -408,8 +424,11 @@ public sealed class TechnicalTestingSeparationTests : BunitContext
     {
         var form = new PlanPreparePresentation.CaseForm { CaseId = "c1", TestKind = ScenarioTestKind.Technical };
         var cut = Render<TechnicalCaseDetails>(p => p.Add(x => x.Form, form).Add(x => x.Suggested, TestWorkCategory.TechnicalGraphQl));
-        cut.FindAll("[data-testid=tcd-field]").Take(8).Select(f => f.GetAttribute("data-key")).Should().Equal(TechnicalCaseTemplates.Templates[TestWorkCategory.TechnicalGraphQl]);
-        cut.Find("[data-testid=tcd-advanced]").QuerySelectorAll("[data-testid=tcd-field]").Should().HaveCount(TechnicalCaseTemplates.Fields.Count - 8);
+        // 2026-12-06: the GraphQL template also shows the API case fields and «Verktøy» (11 fields); every other field stays under advanced details.
+        var shown = TechnicalCaseTemplates.For(TestWorkCategory.TechnicalGraphQl).Select(f => f.Key).ToList();
+        shown.Should().Equal("objective", "system", "operation", "auth", "environment", "input", "response", "failure", "api-changes", "api-expect", "tools");
+        cut.FindAll("[data-testid=tcd-field]").Take(shown.Count).Select(f => f.GetAttribute("data-key")).Should().Equal(shown);
+        cut.Find("[data-testid=tcd-advanced]").QuerySelectorAll("[data-testid=tcd-field]").Should().HaveCount(TechnicalCaseTemplates.Fields.Count - shown.Count);
         cut.Find("textarea[data-key=objective]").Input("Barnet hentes");
         form.Technical["objective"].Should().Be("Barnet hentes");
         cut.Find("textarea[data-key=auth]").Input("token=abcdefghijklmnop");
@@ -422,8 +441,8 @@ public sealed class TechnicalTestingSeparationTests : BunitContext
     public void The_Technical_Testing_view_has_the_same_shape_as_Manual_Testing_and_no_duplicate_destination()
     {
         var group = WorkspaceViews.Of(WorkspaceView.TechnicalTester).Groups!.Single(g => g.Id == "tt-workspace");
-        // 2026-12-06: the same three stages as Manual Testing (Finn og forstå, Planlegg og klargjør, Testplaner), then Integrasjonstesting.
-        group.Links!.Select(l => l.Label).Should().Equal("Teknisk testoversikt", "Finn og forstå", "Planlegg og klargjør", "Testplaner", "Integrasjonstesting"); // 2026-12-04: Testplaner is back, for the plans tagged Teknisk. // 2026-12-01: the shared plans live in Manual Testing → Testplaner
+        // 2026-12-06: the same three stages as Manual Testing (Finn og forstå, Planlegg og klargjør, Testplaner); Integrasjonstesting was retired.
+        group.Links!.Select(l => l.Label).Should().Equal("Teknisk testoversikt", "Finn og forstå", "Planlegg og klargjør", "Testplaner"); // 2026-12-04: Testplaner is back, for the plans tagged Teknisk. // 2026-12-01: the shared plans live in Manual Testing → Testplaner
         group.Links!.Select(l => l.Route).Should().OnlyHaveUniqueItems();
         group.Routes.Should().Contain(TechnicalTestingPresentation.PlansRoute, "the tools' results are shown in Testplaner");
         var manual = WorkspaceViews.Of(WorkspaceView.ManualTesting).Groups!.Single(g => g.Id == "manual-workspace");

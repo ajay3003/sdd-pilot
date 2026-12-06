@@ -220,10 +220,6 @@ public static class NavigationCatalog
             new("technical-testing/plans", "Technical test plans", "nav-icon-task-alignment", Always, WrapLabel: true,
                 Hint: "the test plans tagged technical, and the tools' recorded results per area with environment, time and identity",
                 Aliases: ["Testplaner", "Technical results", "Investigate failures", "Verify & investigate"]),
-            // One entry for integration testing over Topology, Journeys, Test Suites and Integration Quality Review (each keeps its own page).
-            new("technical-testing/integrations", "Integration Testing", "nav-icon-source-analysis", Always, WrapLabel: true,
-                Hint: "understand integration paths, prepare tests and review verification results — topology, journeys, suites and quality review in one flow",
-                Aliases: ["Integrations", "Integration tests", "Integration journeys and suites"]),
         ], "nav-icon-workflow"),
         // Planning → preparation → target-bound runs. Source-only assessments (test inventory, code risk) say where to focus; Test Data
         // is the prerequisite of the runs that need test identities/assets (Performance, Critical E2E; readiness shown in API/Integration);
@@ -510,7 +506,7 @@ public static class WorkspaceViews
             // stay registered, enabled and reachable: through All Modules, the contextual links on the pages, search in the other workspaces and URL.
             new("tt-workspace", "Technical Testing", "nav-icon-workflow",
                 [TechnicalTestingPresentation.HomeRoute, TechnicalTestingPresentation.DiscoverRoute, TechnicalTestingPresentation.PlanRoute,
-                 TechnicalTestingPresentation.PlansRoute, TechnicalTestingPresentation.IntegrationsRoute],
+                 TechnicalTestingPresentation.PlansRoute],
                 [
                     // 2026-12-06: the same three stages as Manual Testing — Finn og forstå, Planlegg og klargjør, Testplaner — on the same pages in technical mode.
                     new(TechnicalTestingPresentation.HomeRoute, TechnicalTestingPresentation.HomeRoute, "Teknisk testoversikt", "technical scenarios, API operations, prepared and executed tests"),
@@ -518,7 +514,7 @@ public static class WorkspaceViews
                     new(TechnicalTestingPresentation.PlanRoute, TechnicalTestingPresentation.PlanRoute, "Planlegg og klargjør", "technical test cases, and what each area needs before it can be tested"),
                     // The plans tagged Teknisk (or Manuell og teknisk), with the tools' recorded results per area.
                     new(TechnicalTestingPresentation.PlansRoute, TechnicalTestingPresentation.PlansRoute, "Testplaner", "the test plans tagged technical and the tools' results"),
-                    new(TechnicalTestingPresentation.IntegrationsRoute, TechnicalTestingPresentation.IntegrationsRoute, "Integrasjonstesting", "topology, journeys, suites and integration quality review"),
+                    // 2026-12-06: Integrasjonstesting retired — integrations are in each stage's Integrations area and IQR under Verktøy.
                 ]),
             // 2026-12-04: the tools technical testing is done with, visible (before: only through contextual links and All Modules, so API Quality
             // Review was almost hidden).

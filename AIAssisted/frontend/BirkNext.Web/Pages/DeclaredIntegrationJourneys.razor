@@ -82,8 +82,8 @@
                             <ul class="ijd-steps">
                                 @foreach (var c in topology.Connections.OrderBy(c => c.Relationship is BirkNext.IntegrationTopology.TopologyRelationshipState.Candidate or BirkNext.IntegrationTopology.TopologyRelationshipState.ExpectedUnresolved).Take(15))
                                 {
-                                    var (from, to) = (IntegrationTestingPresentation.ComponentName(topology, c.ProducerComponentId), IntegrationTestingPresentation.ComponentName(topology, c.ConsumerComponentId));
-                                    <li data-testid="ijd-connection" data-state="@c.Relationship">@from → @to <span class="ijd-muted">@IntegrationTestingPresentation.RelationshipLabel(c.Relationship)</span>
+                                    var (from, to) = (IntegrationLinks.ComponentName(topology, c.ProducerComponentId), IntegrationLinks.ComponentName(topology, c.ConsumerComponentId));
+                                    <li data-testid="ijd-connection" data-state="@c.Relationship">@from → @to <span class="ijd-muted">@IntegrationLinks.RelationshipLabel(c.Relationship)</span>
                                         <button type="button" class="btn-secondary btn-small" data-testid="ijd-add-connection" @onclick="() => { AddStep(from); AddStep(to); }">Add both</button></li>
                                 }
                             </ul>

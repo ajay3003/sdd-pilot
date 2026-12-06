@@ -93,7 +93,6 @@ public static class TechnicalTestingPresentation
     public const string LegacyPlansRoute = PlansRoute;
     public const string ApiQualityReviewRoute = "api-quality-review";
     public const string EndpointDiscoveryRoute = "admin/system-settings?section=target-environments&tab=endpoint";
-    public const string IntegrationsRoute = "technical-testing/integrations";
     public const string TargetEnvironmentsRoute = "admin/system-settings?section=target-environments";
 
     /// <summary>One tool card on Teknisk testoversikt (2026-12-04): what the tool is for and where it opens.</summary>
@@ -112,7 +111,7 @@ public static class TechnicalTestingPresentation
         new("plans", "Testplaner", "Testplanene som er merket Teknisk: åpne, gjennomfør og registrer resultater.", "Åpne testplanene", PlansRoute),
         new("frontend-quality-review", "Frontend Quality Review", "Tilgjengelighet, ytelse og sikkerhet i nettleseren for sidene i appen.", "Åpne Frontend Quality Review", "frontend-quality-review"),
         new("contract-testing", "Contract Testing", "Sammenlign API-kontraktene (OpenAPI og GraphQL) med det API-ene faktisk gjør.", "Åpne Contract Testing", "api-quality-review/contracts"),
-        new("integrations", "Integrasjonstesting", "Integrasjoner, brukerreiser og testsett mellom tjenestene.", "Åpne Integrasjonstesting", IntegrationsRoute),
+        new("integrations", "Integration Quality Review", "Integrasjoner, integrasjonsreiser og testsett mellom tjenestene.", "Åpne Integration Quality Review", "integration-quality-review"),
         new("performance", "Ytelsestesting", "Last- og ytelsestester og resultatene av dem.", "Åpne ytelsestesting", "performance-test-review"),
     ];
 
@@ -196,10 +195,10 @@ public static class TechnicalTestingPresentation
             ("Endpoint discovery", TargetEnvironmentsRoute + "&tab=endpoint")],
         (TechnicalArea.Api, "configure") => [("API Quality Review setup", "api-quality-review"), ("Contract Testing", "api-quality-review/contracts?mode=configure")],
         (TechnicalArea.Api, _) => [("API Quality Review findings", "api-quality-review?tab=Findings"), ("Contract coverage", "api-quality-review/contracts?mode=coverage")],
-        (TechnicalArea.Integration, "assess") => [("Integrasjonstesting", "technical-testing/integrations?stage=discover"), ("Integration Quality Review", "integration-quality-review"),
-            ("Integration Journeys", "integration-journeys"), ("Integration topology", "integration-topology")],
-        (TechnicalArea.Integration, "configure") => [("Integrasjonstesting", "technical-testing/integrations?stage=prepare"), ("Integration setup", "integration-quality-review?view=setup-evidence")],
-        (TechnicalArea.Integration, _) => [("Integrasjonstesting", "technical-testing/integrations?stage=verify"), ("Integration review", "integration-quality-review?view=review")],
+        (TechnicalArea.Integration, "assess") => [("Integration Quality Review", "integration-quality-review"), ("Integration Journeys", "integration-journeys"),
+            ("Integration topology", "integration-topology")],
+        (TechnicalArea.Integration, "configure") => [("Integration setup", "integration-quality-review?view=setup-evidence"), ("Integration Test Suites", "integration-suites")],
+        (TechnicalArea.Integration, _) => [("Integration review", "integration-quality-review?view=review"), ("Test & verify", "integration-quality-review?view=test-verify")],
         (TechnicalArea.Performance, "assess") => [("Performance Test Review", "performance-test-review")],
         (TechnicalArea.Performance, "configure") => [("Performance scenarios and readiness", "performance-test-review")],
         (TechnicalArea.Performance, _) => [("Performance runs", "performance-test-review")],
@@ -398,7 +397,7 @@ public static class TechnicalTestingPresentation
     {
         TechnicalArea.Frontend => ("Frontend Quality Review", "frontend-quality-review"),
         TechnicalArea.Api => ("API Quality Review", ApiQualityReviewRoute),
-        TechnicalArea.Integration => ("Integrasjonstesting", IntegrationsRoute + "?stage=verify"),
+        TechnicalArea.Integration => ("Integration Quality Review", "integration-quality-review?view=review"),
         _ => ("Performance Test Review", "performance-test-review"),
     };
 

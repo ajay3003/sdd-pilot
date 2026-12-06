@@ -36,6 +36,10 @@ public interface ILocalHttpsProxyApiService
         Task.FromResult(new ObservedCallResendResult(false, "Resend is not available in this host."));
     /// <summary>Every captured call of the environment's running session, without bodies: the evidence for "Seen in real use".</summary>
     Task<ObservedCallsSnapshot> AllObservedCallsAsync(LocalHttpsProxySessionRequest request) => Task.FromResult(new ObservedCallsSnapshot());
+    /// <summary>2026-12-06: «Run» on a testplan's API case (API Quality Review → Testplaner), through the backend.</summary>
+    Task<BirkNext.TestPlanning.ApiCaseRunResult?> RunApiCaseAsync(BirkNext.TestPlanning.ApiCaseRunRequest request) => Task.FromResult<BirkNext.TestPlanning.ApiCaseRunResult?>(null);
+    Task<IReadOnlyList<BirkNext.TestPlanning.ApiCaseRunResult>> ApiCaseRunsAsync(string profileId, IReadOnlyList<string>? planIds) =>
+        Task.FromResult<IReadOnlyList<BirkNext.TestPlanning.ApiCaseRunResult>>([]);
 }
 
 public sealed class LocalHttpsProxyApiService(HttpClient http) : ILocalHttpsProxyApiService
@@ -70,6 +74,10 @@ public sealed class LocalHttpsProxyApiService(HttpClient http) : ILocalHttpsProx
         PostAsync<ObservedCallResendResult>("api/local-https-proxy/observed-calls/resend", request);
     public Task<ObservedCallsSnapshot> AllObservedCallsAsync(LocalHttpsProxySessionRequest request) =>
         PostAsync<ObservedCallsSnapshot>("api/local-https-proxy/observed-calls/all", request);
+    public async Task<BirkNext.TestPlanning.ApiCaseRunResult?> RunApiCaseAsync(BirkNext.TestPlanning.ApiCaseRunRequest request) =>
+        await PostAsync<BirkNext.TestPlanning.ApiCaseRunResult>("api/local-https-proxy/observed-calls/run-case", request);
+    public async Task<IReadOnlyList<BirkNext.TestPlanning.ApiCaseRunResult>> ApiCaseRunsAsync(string profileId, IReadOnlyList<string>? planIds) =>
+        await PostAsync<List<BirkNext.TestPlanning.ApiCaseRunResult>>("api/local-https-proxy/observed-calls/case-runs", new { profileId, planIds });
 }
 
 /// <summary>

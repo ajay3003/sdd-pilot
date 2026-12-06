@@ -905,6 +905,215 @@ public sealed class SkoleNaervaerTestingPageTests : BunitContext
             Calls.Add("history");
             return Task.FromResult(new ActiveEventApiResult<IReadOnlyList<IntegrationJourneyRunSummary>>([], null, HttpStatusCode.OK));
         }
+
+        // ── Skolenærvær med ett klikk (2026-12-06) ──
+        public SkoleNaervaerDefaultSetupResult? DefaultSetup { get; set; }
+        public SkoleNaervaerDryRunResult? DryRun { get; set; }
+        public List<SkoleNaervaerDryRun> StoredDryRuns { get; } = [];
+        public List<LocalPeriodLockRun> Locks { get; } = [];
+        public List<LocalPeriodLockRequest> LockRequests { get; } = [];
+        public SkoleNaervaerCleanupResult? Cleanup { get; set; }
+
+        public Task<ActiveEventApiResult<SkoleNaervaerDefaultSetupResult>> SkoleNaervaerDefaultSetupAsync(string environmentId, string? environmentType, bool again = false, CancellationToken ct = default)
+        {
+            Calls.Add($"sn-default-setup:{environmentType}");
+            return Task.FromResult(new ActiveEventApiResult<SkoleNaervaerDefaultSetupResult>(DefaultSetup, DefaultSetup is null ? "none" : null, HttpStatusCode.OK));
+        }
+
+        public Task<ActiveEventApiResult<SkoleNaervaerDryRunResult>> SkoleNaervaerDryRunAsync(string environmentId, CancellationToken ct = default)
+        {
+            Calls.Add($"sn-dry-run:{environmentId}");
+            if (DryRun?.Run is { } run) StoredDryRuns.Insert(0, run);
+            return Task.FromResult(new ActiveEventApiResult<SkoleNaervaerDryRunResult>(DryRun, DryRun is null ? "Not available." : null, HttpStatusCode.OK));
+        }
+
+        public Task<ActiveEventApiResult<IReadOnlyList<SkoleNaervaerDryRun>>> SkoleNaervaerDryRunsAsync(string environmentId, CancellationToken ct = default)
+        {
+            Calls.Add("sn-dry-runs");
+            return Task.FromResult(new ActiveEventApiResult<IReadOnlyList<SkoleNaervaerDryRun>>([.. StoredDryRuns], null, HttpStatusCode.OK));
+        }
+
+        public Task<ActiveEventApiResult<LocalPeriodLockRun>> SkoleNaervaerLocalPeriodLockAsync(LocalPeriodLockRequest request, CancellationToken ct = default)
+        {
+            LockRequests.Add(request);
+            var run = new LocalPeriodLockRun(Guid.NewGuid(), request.EnvironmentId, request.Period, LocalPeriodLockOutcome.AlreadyLocked, 409, $"Perioden {request.Period} er allerede låst.", DateTimeOffset.UnixEpoch);
+            Locks.Insert(0, run);
+            return Task.FromResult(new ActiveEventApiResult<LocalPeriodLockRun>(run, null, HttpStatusCode.OK));
+        }
+
+        public Task<ActiveEventApiResult<IReadOnlyList<LocalPeriodLockRun>>> SkoleNaervaerLocalPeriodLocksAsync(string environmentId, CancellationToken ct = default)
+        {
+            Calls.Add("sn-locks");
+            return Task.FromResult(new ActiveEventApiResult<IReadOnlyList<LocalPeriodLockRun>>([.. Locks], null, HttpStatusCode.OK));
+        }
+
+        public Task<ActiveEventApiResult<SkoleNaervaerCleanupResult>> SkoleNaervaerCleanupAsync(string environmentId, CancellationToken ct = default)
+        {
+            Calls.Add($"sn-cleanup:{environmentId}");
+            if (Cleanup is not null) { StoredDryRuns.Clear(); Locks.Clear(); }
+            return Task.FromResult(new ActiveEventApiResult<SkoleNaervaerCleanupResult>(Cleanup, Cleanup is null ? "Not available." : null, HttpStatusCode.OK));
+        }
+    }
+
+    // ── Skolenærvær med ett klikk (2026-12-06) ──────────────────────────────────────────────────────────────────────────
+
+    private static SkoleNaervaerDryRun DryRun(params SkoleNaervaerDryRunScenario[] scenarios) => new(Guid.NewGuid(), "dev", DateTimeOffset.UnixEpoch, scenarios);
+
+    private static SkoleNaervaerDryRunScenario DryScenario(string id, bool ready, string? note = null) =>
+        new("rapportmottak", "Rapportmottak", id, $"Scenario {id}", ready, ready, ready ? [] : ["Mangler Altinn-app."], note);
+
+    private void WithTargetOfType(FrontendEnvironmentType type)
+    {
+        WithTarget();
+        _context.ActiveProfile.EnvironmentType = type;
+    }
+
+    [Fact]
+    public void Without_a_Target_Environment_there_is_no_one_click_panel()
+    {
+        var page = Open();
+        page.WaitForAssertion(() => page.FindAll("[data-testid=snt-nav]").Should().ContainSingle());
+        page.FindAll("[data-testid=snt-quickrun]").Should().BeEmpty();
+        _journeys.Calls.Should().NotContain(c => c.StartsWith("sn-"), "nothing environment-scoped is read without an environment");
+    }
+
+    [Fact]
+    public void The_one_click_panel_shows_once_an_environment_is_active_and_links_to_the_real_call_testplan()
+    {
+        WithTargetOfType(FrontendEnvironmentType.Development);
+        var page = Open();
+
+        page.WaitForAssertion(() => page.FindAll("[data-testid=snt-quickrun]").Should().ContainSingle());
+        page.Find("[data-testid=snt-run-all]").TextContent.Should().Be("Kjør alle tester");
+        page.Find("[data-testid=snt-cleanup]").TextContent.Should().Be("Rydd opp etter kjøring");
+        page.FindAll("[data-testid=snt-dry-run]").Should().BeEmpty("nothing has run yet");
+        page.Find("[data-testid=snt-real-calls-aqr]").GetAttribute("href").Should().Be(ApiTestPlansPresentation.Href("m2lb-skolenaervaer-api-ende-til-ende"));
+        _journeys.Calls.Should().Contain("sn-default-setup:Development").And.Contain("sn-dry-runs");
+        _journeys.Calls.Should().NotContain("sn-locks", "period locks are read for a Local environment only");
+    }
+
+    [Fact]
+    public void A_default_setup_applied_now_is_listed_with_Norwegian_labels()
+    {
+        WithTargetOfType(FrontendEnvironmentType.Development);
+        _journeys.DefaultSetup = new SkoleNaervaerDefaultSetupResult("dev", ["altinn-environment", "integration:skolenaervaer-report-intake"], [], null);
+        var page = Open();
+
+        page.WaitForAssertion(() => page.Find("[data-testid=snt-default-setup]").TextContent.Should()
+            .Contain("Altinn-miljø (TT02), integrasjonen Rapportmottak"));
+    }
+
+    [Fact]
+    public void Run_all_starts_the_dry_run_and_shows_the_stored_scenarios()
+    {
+        WithTargetOfType(FrontendEnvironmentType.Development);
+        _journeys.DryRun = new SkoleNaervaerDryRunResult(DryRun(DryScenario("a", true, "Ekte innsending krever Local Tester trust."), DryScenario("b", false)), null);
+        var page = Open();
+        page.WaitForAssertion(() => page.FindAll("[data-testid=snt-run-all]").Should().ContainSingle());
+
+        page.Find("[data-testid=snt-run-all]").Click();
+
+        page.WaitForAssertion(() => page.FindAll("[data-testid=snt-dry-run]").Should().ContainSingle());
+        _journeys.Calls.Should().Contain("sn-dry-run:dev");
+        var run = page.Find("[data-testid=snt-dry-run]");
+        run.GetAttribute("data-ready").Should().Be("1");
+        run.GetAttribute("data-blocked").Should().Be("1");
+        run.TextContent.Should().Contain("1 av 2 scenarioer er klare – 1 mangler noe (se under).");
+        var scenarios = page.FindAll("[data-testid=snt-dry-run-scenario]");
+        scenarios.Select(s => s.GetAttribute("data-ready")).Should().Equal("true", "false");
+        scenarios[0].TextContent.Should().Contain("Rapportmottak – Scenario a").And.Contain("XML laget");
+        scenarios[1].TextContent.Should().Contain("Mangler Altinn-app.");
+        page.Find("[data-testid=snt-real-send-note]").TextContent.Should().Be("Ekte innsending krever Local Tester trust.");
+        page.FindAll("[data-testid=snt-dry-run-count]").Should().BeEmpty("one stored run");
+
+        page.Find("[data-testid=snt-run-all]").Click();
+        page.WaitForAssertion(() => page.Find("[data-testid=snt-dry-run-count]").TextContent.Should().StartWith("2 lagrede kjøringer"));
+    }
+
+    [Fact]
+    public void A_refused_run_says_why_and_stores_nothing()
+    {
+        WithTargetOfType(FrontendEnvironmentType.Development);
+        _journeys.DryRun = new SkoleNaervaerDryRunResult(null, "Skolenærvær-pakken gjelder ikke dette målmiljøet.");
+        var page = Open();
+        page.WaitForAssertion(() => page.FindAll("[data-testid=snt-run-all]").Should().ContainSingle());
+
+        page.Find("[data-testid=snt-run-all]").Click();
+
+        page.WaitForAssertion(() => page.Find("[data-testid=snt-quickrun-message]").TextContent.Should().Be("Skolenærvær-pakken gjelder ikke dette målmiljøet."));
+        page.FindAll("[data-testid=snt-dry-run]").Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Cleanup_removes_the_stored_runs_and_says_what_it_removed()
+    {
+        WithTargetOfType(FrontendEnvironmentType.Development);
+        _journeys.StoredDryRuns.Add(DryRun(DryScenario("a", true)));
+        _journeys.StoredDryRuns.Add(DryRun(DryScenario("a", true)));
+        _journeys.Cleanup = new SkoleNaervaerCleanupResult("dev", 2, 0, "En låst periode forblir låst.");
+        var page = Open();
+        page.WaitForAssertion(() => page.FindAll("[data-testid=snt-dry-run]").Should().ContainSingle("stored runs are read on load"));
+        page.Find("[data-testid=snt-dry-run-count]").TextContent.Should().StartWith("2 lagrede kjøringer");
+
+        page.Find("[data-testid=snt-cleanup]").Click();
+
+        page.WaitForAssertion(() => page.Find("[data-testid=snt-quickrun-message]").TextContent.Should()
+            .Be("Ryddet: 2 tørrkjøringer og 0 periodelåsforsøk fjernet. En låst periode forblir låst."));
+        _journeys.Calls.Should().Contain("sn-cleanup:dev");
+        page.FindAll("[data-testid=snt-dry-run]").Should().BeEmpty();
+    }
+
+    [Fact]
+    public void A_refused_cleanup_shows_the_error_and_keeps_the_runs()
+    {
+        WithTargetOfType(FrontendEnvironmentType.Development);
+        _journeys.StoredDryRuns.Add(DryRun(DryScenario("a", true)));
+        var page = Open();
+        page.WaitForAssertion(() => page.FindAll("[data-testid=snt-dry-run]").Should().ContainSingle());
+
+        page.Find("[data-testid=snt-cleanup]").Click();
+
+        page.WaitForAssertion(() => page.Find("[data-testid=snt-quickrun-message]").TextContent.Should().Be("Not available."));
+        page.FindAll("[data-testid=snt-dry-run]").Should().ContainSingle();
+    }
+
+    [Theory]
+    [InlineData(FrontendEnvironmentType.Development)]
+    [InlineData(FrontendEnvironmentType.Test)]
+    [InlineData(FrontendEnvironmentType.QA)]
+    [InlineData(FrontendEnvironmentType.Production)]
+    public void The_period_lock_is_not_offered_outside_a_Local_environment(FrontendEnvironmentType type)
+    {
+        WithTargetOfType(type);
+        var page = Open();
+        page.WaitForAssertion(() => page.FindAll("[data-testid=snt-quickrun]").Should().ContainSingle());
+        page.FindAll("[data-testid=snt-period-lock]").Should().BeEmpty();
+    }
+
+    [Fact]
+    public void A_Local_environment_offers_the_period_lock_and_an_existing_lock_is_not_a_failure()
+    {
+        WithTargetOfType(FrontendEnvironmentType.Local);
+        var page = Open();
+
+        page.WaitForAssertion(() => page.FindAll("[data-testid=snt-period-lock]").Should().ContainSingle());
+        _journeys.Calls.Should().Contain("sn-locks");
+        page.Find("[data-testid=snt-lock-url]").GetAttribute("value").Should().Be(SkoleNaervaerQuickRun.DefaultSkoleServiceUrl);
+        page.Find("[data-testid=snt-lock-period]").Change("2026-10");
+
+        page.Find("[data-testid=snt-lock-run]").Click();
+
+        page.WaitForAssertion(() => page.FindAll("[data-testid=snt-lock-entry]").Should().ContainSingle());
+        var request = _journeys.LockRequests.Should().ContainSingle().Subject;
+        request.EnvironmentId.Should().Be("dev");
+        request.EnvironmentType.Should().Be("Local");
+        request.SkoleServiceUrl.Should().Be(SkoleNaervaerQuickRun.DefaultSkoleServiceUrl);
+        request.Period.Should().Be("2026-10");
+        var entry = page.Find("[data-testid=snt-lock-entry]");
+        entry.GetAttribute("data-outcome").Should().Be("AlreadyLocked");
+        entry.QuerySelector(".snt-pill")!.ClassList.Should().Contain("snt-pill-ok");
+        entry.QuerySelector(".snt-pill")!.TextContent.Should().Be("Allerede låst");
+        page.Find("[data-testid=snt-quickrun-message]").TextContent.Should().Be("Perioden 2026-10 er allerede låst.");
     }
 
     [Fact]

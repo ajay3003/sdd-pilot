@@ -1,0 +1,11 @@
+@page "/technical-testing/integrations"
+@inject NavigationManager Navigation
+
+@* Technical Testing → Integrasjonstesting was retired on 2026-12-06: it repeated the specialist pages (Integration Topology, Integration
+   Journeys, Integration Test Suites, Integration Quality Review) under a second four-stage flow. Technical Testing's Integration area links to
+   those pages. Old links land on the Technical Testing overview; Back does not loop. *@
+
+@code {
+    protected override void OnInitialized() =>
+        Navigation.NavigateTo(BirkNext.Web.Services.TechnicalTestingPresentation.HomeRoute, replace: true);
+}

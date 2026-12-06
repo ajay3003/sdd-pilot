@@ -110,3 +110,21 @@
 [data-testid=sc-control-matrix] .sc-table th[scope=row] { font-weight: 400; }
 .sc-badge-warning { background: #fff7ed; border-color: #fed7aa; color: #9a3412; }
 .sc-block { display: block; margin-top: .15rem; }
+
+/* 2026-12-06: «Kjør alle Kode 6/7-tester» */
+.sc-quickrun { border: 1px solid var(--border-color, #d0d7de); border-radius: 12px; padding: 1.1rem 1.25rem; margin: 0.75rem 0 1.25rem;
+    background: linear-gradient(135deg, rgba(37, 99, 235, 0.06), rgba(16, 185, 129, 0.05)); box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06); }
+.sc-quickrun-head { display: flex; justify-content: space-between; gap: 1rem; align-items: flex-start; }
+.sc-quickrun-head h2 { font-size: 1.15rem; margin: 0 0 0.25rem; }
+.sc-quickrun-badge { white-space: nowrap; border-radius: 999px; padding: 0.2rem 0.7rem; font-size: 0.8rem; font-weight: 600; }
+.sc-quickrun-badge.is-ready { background: #dcfce7; color: #166534; }
+.sc-quickrun-badge.is-missing { background: #fef3c7; color: #92400e; }
+.sc-quickrun-steps { list-style: none; padding: 0; margin: 0.75rem 0; display: grid; gap: 0.35rem; }
+.sc-quickrun-step { display: flex; gap: 0.6rem; align-items: baseline; }
+.sc-quickrun-dot { display: inline-grid; place-items: center; width: 1.3rem; height: 1.3rem; border-radius: 50%; font-size: 0.75rem; font-weight: 700; flex: none; }
+.sc-quickrun-step.is-klar .sc-quickrun-dot { background: #dcfce7; color: #166534; }
+.sc-quickrun-step.is-mangler .sc-quickrun-dot { background: #fee2e2; color: #991b1b; }
+.sc-quickrun-step.is-kreverhandling .sc-quickrun-dot { background: #e0e7ff; color: #3730a3; }
+.sc-quickrun-tokens { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0.75rem; margin: 0.5rem 0; }
+.sc-quickrun-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; }
+.sc-quickrun-result { margin: 0.75rem 0 0; font-weight: 600; }

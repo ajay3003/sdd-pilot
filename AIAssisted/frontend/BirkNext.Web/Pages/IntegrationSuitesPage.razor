@@ -25,13 +25,15 @@
             <BirkNext.Web.Components.HelpLink Topic="integration-suites" Text="Guide: multi-source E2E" /></p>
         @if (_journey is { } journey)
         {
-            @* Handed over from Integration Testing (?journey=): the declared journey as context for choosing sources and scope. A suite generated
+            @* Handed over from Integration Journeys (?journey=): the declared journey as context for choosing sources and scope. A suite generated
                here records the journey (id + revision) so it stays identifiable; its snapshot, scope and tests are its own, and the journey's steps are
                not confirmed connections. *@
             <p class="its-note" role="status" data-testid="its-journey-context">Preparing for journey <strong>@journey.DisplayName</strong> (revision @journey.Revision):
                 @string.Join(" → ", journey.Components). Choose the sources and scope that cover these steps; a suite generated here records that it was prepared for this journey revision.
                 <a href="@($"integration-journeys/declare?journey={Uri.EscapeDataString(journey.JourneyId)}")">Review journey</a> ·
-                <a href="@($"technical-testing/integrations?stage=prepare&journey={Uri.EscapeDataString(journey.Id)}")">Back to Integration Testing</a></p>
+                <a href="integration-journeys">All integration journeys</a></p>
+            @* 2026-12-06: the requirements a journey verifies are linked here, where its suite is prepared (Integration Testing was retired). *@
+            <BirkNext.Web.Components.JourneyRequirementsPanel ProjectKey="@(_projectKey ?? "")" ProjectName="@_projectName" Journey="journey" Suites="@(_suites ?? [])" CanWrite="@(_projectKey is not null)" />
         }
         else if (_journeyUnknown)
         {
@@ -326,7 +328,7 @@
                     @if (suite.PreparedForJourneys.Count > 0)
                     {
                         <p class="its-note" data-testid="its-prepared-for">Prepared for: @foreach (var j in suite.PreparedForJourneys)
-                            { <a href="@($"technical-testing/integrations?stage=prepare&journey={Uri.EscapeDataString(j.JourneyId)}")" data-testid="its-prepared-for-journey">@j.Name (revision @j.Revision)</a><text> </text> }</p>
+                            { <a href="@IntegrationLinks.SuitesForJourneyHref(j.JourneyId)" data-testid="its-prepared-for-journey">@j.Name (revision @j.Revision)</a><text> </text> }</p>
                     }
                     @if (suite.Contracts.Where(c => c.ContractKey is { Length: > 0 }).Select(c => c.ContractKey!).Distinct().ToList() is { Count: > 0 } suiteKeys)
                     {

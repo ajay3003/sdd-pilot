@@ -37,6 +37,53 @@ public sealed class IntegrationJourneysController(IIntegrationJourneyService jou
     /// capabilities, history, navigation). Configuration metadata only; no environment is needed.</summary>
     /// <summary>The pack's source guidance: configuration values its IQR-bound source declares. Read-only; nothing is applied.</summary>
     [AllowAnonymous]
+    /// <summary>2026-12-06: the Skolenærvær default setup for this environment (empty fields and a missing record only; never Production; applied
+    /// once per item, so a tester's change or deletion stays). Called when the Skolenærvær page opens.</summary>
+    [HttpPost("packs/skolenaervaer/default-setup")]
+    public async Task<ActionResult<SkoleNaervaerDefaultSetupResult>> SkoleNaervaerDefaultSetup(
+        [FromQuery] string environmentId, [FromQuery] string? environmentType, [FromQuery] bool again,
+        [FromServices] BirkNext.Api.Services.IntegrationJourneys.Packs.SkoleNaervaer.SkoleNaervaerDefaultSetup setup,
+        [FromServices] IIntegrationJourneyPackRegistry registry, [FromServices] BirkNext.Api.Services.Integrations.IIntegrationCatalogService catalog, CancellationToken ct)
+    {
+        if (registry.Find(BirkNext.Api.Services.IntegrationJourneys.Packs.SkoleNaervaer.SkoleNaervaerJourneyPack.Id) is not { } pack) return NotFound();
+        if (again && !string.IsNullOrWhiteSpace(environmentId)) setup.Forget(environmentId);
+        return Ok(await setup.EnsureAsync(environmentId ?? "", environmentType, pack, catalog, ct));
+    }
+
+    /// <summary>2026-12-06: Periodeavslutning against a LOCAL M2LB only — locks one period through SkoleService's local lock-now endpoint and
+    /// records the attempt. Refused for every environment that is not Local with a SkoleService address on this computer.</summary>
+    [HttpPost("packs/skolenaervaer/local-period-lock")]
+    public async Task<ActionResult<LocalPeriodLockRun>> SkoleNaervaerLocalPeriodLock([FromBody] LocalPeriodLockRequest request,
+        [FromServices] BirkNext.Api.Services.IntegrationJourneys.Packs.SkoleNaervaer.SkoleNaervaerLocalPeriodLock locker, CancellationToken ct) => Ok(await locker.LockAsync(request, ct));
+
+    [HttpGet("packs/skolenaervaer/local-period-lock")]
+    public ActionResult<IReadOnlyList<LocalPeriodLockRun>> SkoleNaervaerLocalPeriodLocks([FromQuery] string environmentId, [FromServices] BirkNext.Api.Services.IntegrationJourneys.Packs.SkoleNaervaer.SkoleNaervaerLocalPeriodLock locker) =>
+        Ok(locker.History(environmentId ?? ""));
+
+    /// <summary>2026-12-06: «Kjør alle tester» — a STORED dry run of every runnable Skolenærvær scenario (validation + generated payload; nothing is sent).</summary>
+    [HttpPost("packs/skolenaervaer/dry-run")]
+    public async Task<ActionResult<SkoleNaervaerDryRunResult>> SkoleNaervaerDryRun([FromQuery] string environmentId, [FromServices] BirkNext.Api.Services.IntegrationJourneys.Packs.SkoleNaervaer.SkoleNaervaerDryRunner runner,
+        [FromServices] IIntegrationJourneyPackRegistry registry, CancellationToken ct)
+    {
+        if (registry.Find(BirkNext.Api.Services.IntegrationJourneys.Packs.SkoleNaervaer.SkoleNaervaerJourneyPack.Id) is not { } pack) return NotFound();
+        return Ok(await runner.RunAsync(environmentId ?? "", pack, journeys, ct));
+    }
+
+    [HttpGet("packs/skolenaervaer/dry-run")]
+    public ActionResult<IReadOnlyList<SkoleNaervaerDryRun>> SkoleNaervaerDryRuns([FromQuery] string environmentId, [FromServices] BirkNext.Api.Services.IntegrationJourneys.Packs.SkoleNaervaer.SkoleNaervaerDryRunner runner) =>
+        Ok(runner.History(environmentId ?? ""));
+
+    /// <summary>«Rydd opp etter kjøring»: removes BirkNext's own Skolenærvær records for the environment (dry runs and period-lock attempts) so the next run
+    /// starts clean. A period locked in SkoleService stays locked (irreversible); the next test uses another period or a fresh local M2LB.</summary>
+    [HttpDelete("packs/skolenaervaer/runs")]
+    public ActionResult<SkoleNaervaerCleanupResult> SkoleNaervaerCleanup([FromQuery] string environmentId, [FromServices] BirkNext.Api.Services.IntegrationJourneys.Packs.SkoleNaervaer.SkoleNaervaerDryRunner runner,
+        [FromServices] BirkNext.Api.Services.IntegrationJourneys.Packs.SkoleNaervaer.SkoleNaervaerLocalPeriodLock locker)
+    {
+        if (string.IsNullOrWhiteSpace(environmentId)) return BadRequest(new { message = "Velg et målmiljø." });
+        return Ok(new SkoleNaervaerCleanupResult(environmentId, runner.Forget(environmentId), locker.Forget(environmentId),
+            "BirkNext sine egne kjøringer er fjernet. En periode som er låst i SkoleService forblir låst – bruk en ny periode neste gang."));
+    }
+
     [HttpGet("packs/{packId}/source-guidance")]
     public async Task<ActionResult<TestPackSourceGuidance>> SourceGuidance(string packId, [FromQuery] string environmentId, CancellationToken ct)
     {

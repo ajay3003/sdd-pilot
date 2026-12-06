@@ -5,7 +5,7 @@
     {
       "alias": "kode67-barn",
       "label": "Kode 6/7 – syntetiske barn",
-      "description": "Fire syntetiske barn i serien B999-96xx: Kode 6, Kode 7, skjult adresse og ugradert. Uten fødselsnummer (søk og oppslag bruker BirkId og barnRegistreringId). Forventet synlighet per saksbehandler følger M2LB specs/004-search-barn-tiered-detail FR-005 og PersonService 001 FR-003/FR-004. Barna må finnes med samme id-er i målmiljøet (Person-registeret) før testene gir mening.",
+      "description": "Fire syntetiske barn i serien B999-96xx: Kode 6, Kode 7, skjult adresse og ugradert. Uten fødselsnummer (søk og oppslag bruker BirkId og barnRegistreringId). Forventet synlighet per saksbehandler (A har gradert tilgang til begge de graderte barna, B til ingen) følger M2LB specs/004-search-barn-tiered-detail FR-005 og PersonService 001 FR-003/FR-004. Barna må finnes med samme id-er i målmiljøet (Person-registeret) før testene gir mening.",
       "appliesTo": [
         "m2lb",
         "kode67",
@@ -119,7 +119,7 @@
               {
                 "name": "forventetForSaksbehandlerA",
                 "type": "Enum",
-                "value": "Skjult",
+                "value": "Full",
                 "required": true,
                 "enumValues": [
                   "Full",
@@ -272,7 +272,7 @@
     {
       "alias": "kode67-saksbehandlere",
       "label": "Kode 6/7 – saksbehandlere",
-      "description": "Tre testbrukere (Entra object id-er for lokalt M2LB-miljø, der Bearer-token er brukerens id). A har «Se gradert barn» kun for Kode 6-barnet; B har bare vanlig tilgang; C har «Administrer gradert barnetilgang» og tildeler tilgang i testen. Bytt id-ene til miljøets egne testbrukere ved behov.",
+      "description": "Tre testbrukere (Entra object id-er for lokalt M2LB-miljø, der Bearer-token er brukerens id). A har «Se gradert barn» for Kode 6- og Kode 7-barnet; B har bare vanlig tilgang; C har «Administrer gradert barnetilgang» og tildeler tidsbegrenset tilgang i testplanen. Bytt id-ene til miljøets egne testbrukere ved behov.",
       "appliesTo": [
         "m2lb",
         "kode67",
@@ -299,7 +299,7 @@
               {
                 "name": "operasjoner",
                 "type": "String",
-                "value": "PersonService:SearchBarn, PersonService:ViewBarnProfile, PersonService:ViewGradertBarn (kun Kode 6-barnet)",
+                "value": "PersonService:SearchBarn, PersonService:ViewBarnProfile, PersonService:ViewGradertBarn (Kode 6- og Kode 7-barnet), PersonService:ViewAuditLog",
                 "required": true
               }
             ]
@@ -356,7 +356,7 @@
     {
       "alias": "kode67-sok-testbarn",
       "label": "Kode 6/7 – searchBarn på B999-96",
-      "description": "Variabler til searchBarn: delsøk på BirkId som treffer alle fire testbarna. Saksbehandler A skal se Kode 6, skjult adresse og ugradert; B skal ikke se Kode 6 eller Kode 7.",
+      "description": "Variabler til searchBarn: delsøk på BirkId som treffer alle fire testbarna. A skal se alle fire; B skal se skjult adresse (grunndata) og ugradert, men verken Kode 6 eller Kode 7, og totalCount skal ikke telle dem.",
       "appliesTo": [
         "m2lb",
         "kode67",
@@ -384,7 +384,7 @@
     {
       "alias": "kode67-hent-kode7-barn",
       "label": "Kode 6/7 – getBarn for Kode 7-barnet",
-      "description": "Variabler til getBarn. Verken A eller B har gradert tilgang til Kode 7-barnet: begge skal nektes.",
+      "description": "Variabler til getBarn. A (gradert tilgang) får profilen; B skal nektes, med samme svar som for et barn som ikke finnes.",
       "appliesTo": [
         "m2lb",
         "kode67",

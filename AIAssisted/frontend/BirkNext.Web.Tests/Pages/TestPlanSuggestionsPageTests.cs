@@ -1093,7 +1093,7 @@ public sealed class TestPlanSuggestionsPageTests : BunitContext
 
         // Handoffs only use routes and parameters their destination reads.
         var declared = new DiscoveredScenario { CapabilityId = "integration-journeys", Type = ScenarioCandidateType.Integration, CanonicalKey = "journey:project.import:imp-1:loan-flow", Area = "Loan flow" };
-        P.HandoffOf(declared, ScenarioOwnership.Of(declared))!.Href.Should().Be("technical-testing/integrations?stage=prepare&journey=project.import%3Aimp-1%3Aloan-flow", "a project key may contain a colon");
+        P.HandoffOf(declared, ScenarioOwnership.Of(declared))!.Href.Should().Be("integration-suites?journey=project.import%3Aimp-1%3Aloan-flow", "a project key may contain a colon");
         var pack = new DiscoveredScenario { CapabilityId = "integration-journeys", Type = ScenarioCandidateType.Integration, CanonicalKey = "journey:skolenaervaer:rapportmottak:e2e-09" };
         P.HandoffOf(pack, ScenarioOwnership.Of(pack))!.Href.Should().Be("extensions/skolenaervaer?tab=rapportmottak");
         var otherPack = pack with { CanonicalKey = "journey:orders:intake:two-buyers" };

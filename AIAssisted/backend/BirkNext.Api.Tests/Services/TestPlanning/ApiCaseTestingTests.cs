@@ -1,0 +1,535 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using BirkNext.Api.Services.TestPlanning;
+using BirkNext.TestPlanning;
+using FluentAssertions;
+
+namespace BirkNext.Api.Tests.Services.TestPlanning;
+
+/// <summary>
+/// 2026-12-06 API cases in testplans (shared/ApiCaseTesting.cs): the case's «Verktøy», the API case spec (REST call or GraphQL operation, changes,
+/// expectations), the runner's pure helpers (apply changes, judge the answer) and the API Quality Review plan view. Also the seeded API plans:
+/// every case that names an operation must be readable, so «Kjør» in API Quality Review works for every seeded case.
+/// </summary>
+public sealed class ApiCaseTestingTests
+{
+    private static TestCaseEdits Edits(string? tools = null, string? operation = null, string? changes = null, string? expect = null, List<string>? steps = null)
+    {
+        var values = new Dictionary<string, string>();
+        void Add(string key, string? value) { if (value is not null) values[TechnicalCaseTemplates.Prefix + key] = value; }
+        Add(CaseTools.Key, tools);
+        Add(ApiCaseSpec.OperationKey, operation);
+        Add(ApiCaseSpec.ChangesKey, changes);
+        Add(ApiCaseSpec.ExpectKey, expect);
+        return new TestCaseEdits { TemplateValues = values, Steps = steps };
+    }
+
+    // ── CaseTools ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public void Parse_uses_the_catalogue_spelling_keeps_unknown_names_and_drops_duplicates()
+    {
+        CaseTools.Parse("api quality review, Eget verktøy; MANUELL\nendpoint discovery; Manuell").Should()
+            .Equal(CaseTools.ApiQualityReview, "Eget verktøy", CaseTools.Manual, CaseTools.EndpointDiscovery);
+        CaseTools.Parse(null).Should().BeEmpty();
+        CaseTools.Parse(" ; ,, ").Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Explicit_reads_tech_tools_and_written_tools_win_over_derived_ones()
+    {
+        var edits = Edits(tools: "Manuell", operation: "GraphQL getBarn");
+        CaseTools.Explicit(edits).Should().Equal(CaseTools.Manual);
+        CaseTools.Effective(edits).Should().Equal([CaseTools.Manual], "written tools win even when the case names a call");
+        CaseTools.Uses(edits, CaseTools.ApiQualityReview).Should().BeFalse();
+    }
+
+    [Fact]
+    public void Effective_derives_API_Quality_Review_and_Endpoint_Discovery_from_a_named_call()
+    {
+        CaseTools.Effective(Edits(operation: "GraphQL getBarn")).Should().Equal(CaseTools.ApiQualityReview, CaseTools.EndpointDiscovery);
+        CaseTools.Effective(Edits(operation: "GET /api/autorisasjon/users/{id}/barn")).Should().Equal(CaseTools.ApiQualityReview, CaseTools.EndpointDiscovery);
+    }
+
+    [Theory]
+    [InlineData("Åpne «API calls» i Endpoint Discovery og velg kallet.")]
+    [InlineData("Bruk Compare calls for de to brukerne.")]
+    [InlineData("Velg «Resend with changes» og endre birkId.")]
+    [InlineData("Se at kallet står under Seen in real use.")]
+    public void Effective_derives_API_Quality_Review_from_steps_that_use_real_calls(string step)
+    {
+        CaseTools.Effective(Edits(), [step]).Should().Equal(CaseTools.ApiQualityReview, CaseTools.EndpointDiscovery);
+        CaseTools.Effective(Edits(steps: ["Logg inn.", step])).Should().Equal([CaseTools.ApiQualityReview, CaseTools.EndpointDiscovery], "the edits' own steps are read too");
+        CaseTools.Uses(Edits(), CaseTools.EndpointDiscovery, [step]).Should().BeTrue();
+    }
+
+    [Fact]
+    public void Effective_is_empty_for_a_plain_manual_case_and_an_unreadable_operation()
+    {
+        CaseTools.Effective(Edits(), ["Logg inn i M2LB.", "Søk etter barnet."]).Should().BeEmpty();
+        CaseTools.Effective(Edits(operation: "123 not a call")).Should().BeEmpty();
+        CaseTools.MentionsRealCalls("API calls without the quotes").Should().BeFalse("only «API calls» in guillemets names the view");
+    }
+
+    // ── ApiCaseSpec.Parse ──────────────────────────────────────────────────────────────────────────────────────────────
+
+    [Theory]
+    [InlineData("GraphQL getBarn")]
+    [InlineData("query getBarn")]
+    [InlineData("getBarn")]
+    [InlineData("  «GraphQL getBarn»  ")]
+    [InlineData("GraphQL query getBarn(id: $id)")]
+    public void Parse_reads_a_GraphQL_operation_by_name(string operation)
+    {
+        var spec = ApiCaseSpec.Parse(operation, null, null)!;
+        spec.Should().NotBeNull();
+        spec.Kind.Should().Be(ApiCallKind.GraphQl);
+        spec.Operation.Should().Be("getBarn");
+        spec.Method.Should().Be("POST");
+        spec.Path.Should().BeNull();
+        spec.ReadOnly.Should().BeTrue();
+        spec.Display.Should().Be("GraphQL getBarn");
+        spec.Changes.Should().BeEmpty();
+        spec.Expectations.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Parse_reads_a_GraphQL_operation_with_its_endpoint_path()
+    {
+        var spec = ApiCaseSpec.Parse("POST /api/person/graphql getBarn", null, null)!;
+        spec.Kind.Should().Be(ApiCallKind.GraphQl);
+        (spec.Method, spec.Path, spec.Operation).Should().Be(("POST", "/api/person/graphql", "getBarn"));
+        spec.Display.Should().Be("GraphQL getBarn (/api/person/graphql)");
+        ApiCaseSpec.Parse("POST /api/person/graphql?x=1 query getBarn", null, null)!.Path.Should().Be("/api/person/graphql");
+    }
+
+    [Fact]
+    public void Parse_reads_a_REST_call()
+    {
+        var spec = ApiCaseSpec.Parse("GET /api/autorisasjon/users/{id}/barn", null, null)!;
+        spec.Kind.Should().Be(ApiCallKind.Rest);
+        (spec.Method, spec.Path, spec.Operation).Should().Be(("GET", "/api/autorisasjon/users/{id}/barn", (string?)null));
+        spec.ReadOnly.Should().BeTrue();
+        spec.Display.Should().Be("GET /api/autorisasjon/users/{id}/barn");
+
+        var lower = ApiCaseSpec.Parse("get /api/x?page=2", null, null)!;
+        (lower.Kind, lower.Method, lower.Path).Should().Be((ApiCallKind.Rest, "GET", "/api/x"), "the method is upper-cased and the query string dropped");
+        ApiCaseSpec.Parse("HEAD /api/x", null, null)!.ReadOnly.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("POST /api/person")]
+    [InlineData("PUT /api/x/{id}")]
+    [InlineData("PATCH /api/x")]
+    [InlineData("DELETE /api/x/{id}")]
+    public void A_REST_write_is_readable_but_not_read_only(string operation)
+    {
+        var spec = ApiCaseSpec.Parse(operation, null, null)!;
+        spec.Kind.Should().Be(ApiCallKind.Rest);
+        spec.ReadOnly.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("«»")]
+    [InlineData("GraphQL")]
+    [InlineData("query")]
+    [InlineData("123abc")]
+    [InlineData("/api/x")]
+    [InlineData("POST /api/person/graphql")]
+    [InlineData("GraphQL (getBarn)")]
+    public void Parse_returns_null_for_an_unreadable_operation(string? operation) =>
+        ApiCaseSpec.Parse(operation, "a = 1", "status: 200").Should().BeNull();
+
+    [Fact]
+    public void ParseChanges_reads_name_value_pairs_separated_by_semicolons_or_lines()
+    {
+        ApiCaseSpec.ParseChanges("criteria.birkId = 5-; {id} = abc\nfilter = a=b ;  bad line ; = no name ;first=10").Should().Equal(
+            new ApiCaseChange("criteria.birkId", "5-"), new ApiCaseChange("{id}", "abc"), new ApiCaseChange("filter", "a=b"), new ApiCaseChange("first", "10"));
+        ApiCaseSpec.ParseChanges(null).Should().BeEmpty();
+        ApiCaseSpec.ParseChanges("birkId → = B014").Should().Equal(new ApiCaseChange("birkId", "B014"));
+    }
+
+    [Fact]
+    public void ParseExpectations_reads_Norwegian_and_English_keys_and_bare_text_as_contains()
+    {
+        ApiCaseSpec.ParseExpectations(
+            "status: 200; http: 2xx; inneholder: B999-9607; contains: «Ola»; inneholder ikke: B999-9606; not contains: X1; does not contain: X2; ikke: X3;" +
+            " feil: not authorized; error: E1; graphql-feil: E2; ingen feil; No Errors; no error; bare tekst\nukjent: verdi; inneholder:   ").Should().Equal(
+            new ApiCaseExpectation(ApiExpectationKind.Status, "200"),
+            new ApiCaseExpectation(ApiExpectationKind.Status, "2xx"),
+            new ApiCaseExpectation(ApiExpectationKind.Contains, "B999-9607"),
+            new ApiCaseExpectation(ApiExpectationKind.Contains, "Ola"),
+            new ApiCaseExpectation(ApiExpectationKind.NotContains, "B999-9606"),
+            new ApiCaseExpectation(ApiExpectationKind.NotContains, "X1"),
+            new ApiCaseExpectation(ApiExpectationKind.NotContains, "X2"),
+            new ApiCaseExpectation(ApiExpectationKind.NotContains, "X3"),
+            new ApiCaseExpectation(ApiExpectationKind.GraphQlError, "not authorized"),
+            new ApiCaseExpectation(ApiExpectationKind.GraphQlError, "E1"),
+            new ApiCaseExpectation(ApiExpectationKind.GraphQlError, "E2"),
+            new ApiCaseExpectation(ApiExpectationKind.NoGraphQlError, ""),
+            new ApiCaseExpectation(ApiExpectationKind.NoGraphQlError, ""),
+            new ApiCaseExpectation(ApiExpectationKind.NoGraphQlError, ""),
+            new ApiCaseExpectation(ApiExpectationKind.Contains, "bare tekst"),
+            new ApiCaseExpectation(ApiExpectationKind.Contains, "ukjent: verdi"));
+        ApiCaseSpec.ParseExpectations(null).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Parse_carries_changes_and_expectations()
+    {
+        var spec = ApiCaseSpec.Parse("GraphQL searchBarn", "criteria.birkId = 5-", "feil: at least 2 letters or digits")!;
+        spec.Changes.Should().Equal(new ApiCaseChange("criteria.birkId", "5-"));
+        spec.Expectations.Should().Equal(new ApiCaseExpectation(ApiExpectationKind.GraphQlError, "at least 2 letters or digits"));
+    }
+
+    [Fact]
+    public void From_reads_the_three_technical_template_values()
+    {
+        var spec = ApiCaseSpec.From(Edits(operation: "GET /api/x/{id}", changes: "{id} = 7", expect: "status: 404"))!;
+        (spec.Kind, spec.Method, spec.Path).Should().Be((ApiCallKind.Rest, "GET", "/api/x/{id}"));
+        spec.Changes.Should().ContainSingle().Which.Should().Be(new ApiCaseChange("{id}", "7"));
+        spec.Expectations.Should().ContainSingle().Which.Should().Be(new ApiCaseExpectation(ApiExpectationKind.Status, "404"));
+        ApiCaseSpec.From(Edits()).Should().BeNull();
+    }
+
+    // ── Matches / PathMatches ──────────────────────────────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public void A_GraphQL_spec_matches_by_operation_name_and_optionally_by_path()
+    {
+        var byName = ApiCaseSpec.Parse("GraphQL getBarn", null, null)!;
+        byName.Matches("POST", "/api/person/graphql", "GETBARN").Should().BeTrue("operation names compare case-insensitively");
+        byName.Matches("POST", "/anything/graphql", "getBarn").Should().BeTrue("without a path any endpoint matches");
+        byName.Matches("POST", "/api/person/graphql", "searchBarn").Should().BeFalse();
+        byName.Matches("POST", "/api/person/graphql", null).Should().BeFalse();
+
+        var withPath = ApiCaseSpec.Parse("POST /api/person/graphql getBarn", null, null)!;
+        withPath.Matches("POST", "/api/person/graphql", "getBarn").Should().BeTrue();
+        withPath.Matches("POST", "/api/skole/graphql", "getBarn").Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_REST_spec_matches_by_method_and_path_template()
+    {
+        var spec = ApiCaseSpec.Parse("GET /api/autorisasjon/users/{id}/barn", null, null)!;
+        spec.Matches("get", "/api/autorisasjon/users/aaaa-1/barn", null).Should().BeTrue();
+        spec.Matches("GET", "/API/Autorisasjon/users/aaaa-1/barn?x=1", null).Should().BeTrue();
+        spec.Matches("POST", "/api/autorisasjon/users/aaaa-1/barn", null).Should().BeFalse("the method must match");
+        spec.Matches("GET", "/api/autorisasjon/users/aaaa-1", null).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("/api/users/{id}/barn", "/api/users/123/barn", true)]
+    [InlineData("/api/users/{id}/barn", "api/users/123/barn/", true)]
+    [InlineData("/api/users/{id}/barn", "/api/users/123/barn?q=1", true)]
+    [InlineData("/api/users/{id}/barn", "/api/users/123", false)]
+    [InlineData("/api/users/{id}/barn", "/api/users/123/barn/extra", false)]
+    [InlineData("/api/users/{id}/barn", "/api/people/123/barn", false)]
+    [InlineData("/api/{a}/{b}", "/api/x/y", true)]
+    [InlineData("/api/skole navn", "/api/skole%20navn", true)]
+    [InlineData("/", "/", true)]
+    public void PathMatches_treats_braced_segments_as_one_any_segment(string template, string path, bool expected) =>
+        ApiCaseSpec.PathMatches(template, path).Should().Be(expected);
+
+    // ── ApiCaseRunner.ApplyRest ────────────────────────────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public void ApplyRest_replaces_the_named_path_parameter_and_keeps_the_query()
+    {
+        var url = ApiCaseRunner.ApplyRest("https://api.dev.example.no/api/autorisasjon/users/aaaa9600/barn?x=1", "/api/autorisasjon/users/{id}/barn",
+            [new("{id}", "bbbb9600-0b67-4b0b-8b0b-5b5b5b5b960b")]);
+        url.Should().Be("https://api.dev.example.no/api/autorisasjon/users/bbbb9600-0b67-4b0b-8b0b-5b5b5b5b960b/barn?x=1");
+        ApiCaseRunner.ApplyRest("https://h.example.no/api/users/1/barn", "/api/users/{id}/barn", [new("id", "2")])
+            .Should().Be("https://h.example.no/api/users/2/barn", "the braces are optional on the change");
+    }
+
+    [Fact]
+    public void ApplyRest_sets_other_names_as_query_parameters()
+    {
+        var url = new Uri(ApiCaseRunner.ApplyRest("https://h.example.no/api/barn?page=1&size=10", "/api/barn", [new("page", "2"), new("?filter", "B999")]));
+        url.AbsolutePath.Should().Be("/api/barn");
+        var query = System.Web.HttpUtility.ParseQueryString(url.Query);
+        query["page"].Should().Be("2");
+        query["size"].Should().Be("10");
+        query["filter"].Should().Be("B999");
+        query.Count.Should().Be(3);
+    }
+
+    [Fact]
+    public void ApplyRest_escapes_a_path_value_so_it_stays_one_segment()
+    {
+        var url = new Uri(ApiCaseRunner.ApplyRest("https://h.example.no/api/users/1/barn", "/api/users/{id}/barn", [new("{id}", "a/b")]));
+        url.AbsolutePath.Should().Be("/api/users/a%2Fb/barn");
+        url.Segments.Should().HaveCount(5);
+    }
+
+    [Fact]
+    public void ApplyRest_throws_for_an_unreadable_url() =>
+        FluentActions.Invoking(() => ApiCaseRunner.ApplyRest("not a url", "/api/x", [])).Should().Throw<UriFormatException>();
+
+    // ── ApiCaseRunner.ApplyVariables / Literal ─────────────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public void ApplyVariables_sets_nested_paths_and_keeps_the_other_variables()
+    {
+        var json = ApiCaseRunner.ApplyVariables("""{"criteria":{"birkId":"B014","navn":"Ola"},"first":10}""",
+            [new("criteria.birkId", "5-"), new("first", "20"), new("paging.after", "abc")]);
+        var root = JsonNode.Parse(json)!;
+        root["criteria"]!["birkId"]!.GetValue<string>().Should().Be("5-");
+        root["criteria"]!["navn"]!.GetValue<string>().Should().Be("Ola");
+        root["first"]!.GetValue<int>().Should().Be(20, "a number is used as a JSON number");
+        root["paging"]!["after"]!.GetValue<string>().Should().Be("abc", "missing objects are created");
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("  ")]
+    public void ApplyVariables_starts_from_an_empty_object_without_variables(string? variables) =>
+        ApiCaseRunner.ApplyVariables(variables, [new("criteria.birkId", "5-")]).Should().Be("""{"criteria":{"birkId":"5-"}}""");
+
+    [Fact]
+    public void ApplyVariables_replaces_a_non_object_on_the_path()
+    {
+        ApiCaseRunner.ApplyVariables("""{"criteria":"text"}""", [new("criteria.birkId", "x")]).Should().Be("""{"criteria":{"birkId":"x"}}""");
+        ApiCaseRunner.ApplyVariables("""{"a":1}""", [new(" . ", "x")]).Should().Be("""{"a":1}""", "a target without names is skipped");
+    }
+
+    [Fact]
+    public void ApplyVariables_uses_JSON_literals_as_JSON_and_anything_else_as_text()
+    {
+        var root = JsonNode.Parse(ApiCaseRunner.ApplyVariables(null, [
+            new("number", "42"), new("decimal", "1.5"), new("yes", "true"), new("no", "false"), new("nothing", "null"), new("quoted", "\"123\""),
+            new("obj", """{"a":1}"""), new("arr", "[1,2]"), new("text", "B999-96"), new("guillemets", "«Ola Nordmann»"), new("broken", "{oops"),
+            new("leadingZero", "-0001"), new("trailingSign", "5-")]))!.AsObject();
+        root["number"]!.GetValueKind().Should().Be(JsonValueKind.Number);
+        root["decimal"]!.GetValue<double>().Should().Be(1.5);
+        root["yes"]!.GetValueKind().Should().Be(JsonValueKind.True);
+        root["no"]!.GetValueKind().Should().Be(JsonValueKind.False);
+        root.ContainsKey("nothing").Should().BeTrue();
+        root["nothing"].Should().BeNull("«null» is the JSON null");
+        root["quoted"]!.GetValue<string>().Should().Be("123", "quoted text is a JSON string");
+        root["obj"]!["a"]!.GetValue<int>().Should().Be(1);
+        root["arr"]!.AsArray().Should().HaveCount(2);
+        root["text"]!.GetValue<string>().Should().Be("B999-96");
+        root["guillemets"]!.GetValue<string>().Should().Be("Ola Nordmann");
+        root["broken"]!.GetValue<string>().Should().Be("{oops", "invalid JSON falls back to text");
+        root["leadingZero"]!.GetValue<string>().Should().Be("-0001", "a number JSON cannot hold (leading zero) stays text, as BirkId fragments are");
+        root["trailingSign"]!.GetValue<string>().Should().Be("5-");
+    }
+
+    [Theory]
+    [InlineData("[1,2]")]
+    [InlineData("5")]
+    [InlineData("\"text\"")]
+    [InlineData("null")]
+    [InlineData("{broken")]
+    public void ApplyVariables_throws_JsonException_for_variables_that_are_not_a_JSON_object(string variables) =>
+        FluentActions.Invoking(() => ApiCaseRunner.ApplyVariables(variables, [new("a", "1")])).Should().Throw<JsonException>();
+
+    // ── ApiCaseRunner.Evaluate / Outcome ───────────────────────────────────────────────────────────────────────────────
+
+    private static ApiCaseCheck One(ApiExpectationKind kind, string value, int status = 200, string? body = "{}", bool values = true, params string[] errors) =>
+        ApiCaseRunner.Evaluate([new(kind, value)], status, body, values, errors).Should().ContainSingle().Which;
+
+    [Theory]
+    [InlineData("200", 200, true)]
+    [InlineData("200", 403, false)]
+    [InlineData("2xx", 204, true)]
+    [InlineData("2XX", 299, true)]
+    [InlineData("2xx", 302, false)]
+    [InlineData("4xx", 404, true)]
+    [InlineData("4xx", 500, false)]
+    [InlineData("ok", 200, false)]
+    [InlineData("2x", 200, false)]
+    public void Status_expectation_compares_the_exact_code_or_its_class(string expected, int status, bool passed)
+    {
+        var check = One(ApiExpectationKind.Status, expected, status);
+        check.Passed.Should().Be(passed);
+        check.Label.Should().Be($"Status {expected}");
+        check.Detail.Should().Contain($"HTTP {status}");
+    }
+
+    [Fact]
+    public void Contains_and_not_contains_read_the_body_case_insensitively()
+    {
+        One(ApiExpectationKind.Contains, "b999-9607", body: """{"birkId":"B999-9607"}""").Passed.Should().BeTrue();
+        One(ApiExpectationKind.Contains, "B999-9606", body: """{"birkId":"B999-9607"}""").Passed.Should().BeFalse();
+        One(ApiExpectationKind.NotContains, "B999-9606", body: """{"birkId":"B999-9607"}""").Passed.Should().BeTrue();
+        var leaked = One(ApiExpectationKind.NotContains, "B999-9607", body: """{"birkId":"B999-9607"}""");
+        leaked.Passed.Should().BeFalse();
+        leaked.Label.Should().Be("Does not contain «B999-9607»");
+    }
+
+    [Fact]
+    public void Contains_without_the_answer_values_is_not_assessed_never_passed()
+    {
+        foreach (var kind in new[] { ApiExpectationKind.Contains, ApiExpectationKind.NotContains })
+        {
+            var hidden = One(kind, "B999-9606", body: """{"birkId":"string"}""", values: false);
+            hidden.Passed.Should().BeNull(kind.ToString());
+            hidden.Detail.Should().StartWith("Not assessed");
+            One(kind, "B999-9606", body: null, values: true).Passed.Should().BeNull("no body is not an empty body");
+        }
+    }
+
+    [Fact]
+    public void GraphQL_error_expectations_read_the_error_messages()
+    {
+        One(ApiExpectationKind.GraphQlError, "not authorized", errors: ["The current user is NOT AUTHORIZED to access this resource."]).Passed.Should().BeTrue();
+        One(ApiExpectationKind.GraphQlError, "not authorized", errors: ["Something else"]).Passed.Should().BeFalse();
+        var none = One(ApiExpectationKind.GraphQlError, "not authorized");
+        none.Passed.Should().BeFalse();
+        none.Detail.Should().Be("The answer has no GraphQL error.");
+
+        One(ApiExpectationKind.NoGraphQlError, "").Passed.Should().BeTrue();
+        var failed = One(ApiExpectationKind.NoGraphQlError, "", errors: ["E1", "E2"]);
+        failed.Passed.Should().BeFalse();
+        failed.Detail.Should().Contain("E1 | E2");
+    }
+
+    [Fact]
+    public void Evaluate_returns_one_check_per_expectation_in_order()
+    {
+        var checks = ApiCaseRunner.Evaluate(ApiCaseSpec.ParseExpectations("status: 200; ingen feil; inneholder: Ola"), 200, "Ola", true, []);
+        checks.Select(c => c.Label).Should().Equal("Status 200", "No GraphQL error", "Contains «Ola»");
+        checks.Should().OnlyContain(c => c.Passed == true);
+        ApiCaseRunner.Evaluate([], 200, "x", true, []).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Outcome_failed_wins_then_not_assessed_then_passed()
+    {
+        ApiCaseCheck C(bool? passed) => new("c", passed, "");
+        ApiCaseRunner.Outcome([]).Should().Be(ApiCaseOutcome.NotAssessed, "a case with no expectation is never Passed");
+        ApiCaseRunner.Outcome([C(true), C(true)]).Should().Be(ApiCaseOutcome.Passed);
+        ApiCaseRunner.Outcome([C(true), C(null)]).Should().Be(ApiCaseOutcome.NotAssessed);
+        ApiCaseRunner.Outcome([C(null), C(false), C(true)]).Should().Be(ApiCaseOutcome.Failed);
+    }
+
+    // ── ApiTestPlans.View ──────────────────────────────────────────────────────────────────────────────────────────────
+
+    private static TestCaseDraft Case(string id, TestCaseEdits edits, params string[] generatedSteps) => new()
+    {
+        Source = new ScenarioReference { ScenarioId = id, Kind = ScenarioSourceKind.Manual },
+        Generated = new TestCaseContent { Title = "Generated " + id, Steps = [.. generatedSteps] },
+        Edits = edits,
+    };
+
+    [Fact]
+    public void View_lists_only_the_API_Quality_Review_cases_with_their_fields()
+    {
+        var called = Case("c1", Edits(operation: "GET /api/x/{id}", changes: "{id} = 7", expect: "status: 200") with { });
+        called = called with { Edits = called.Edits with { Title = "K-01 Hent x", TemplateValues = new(called.Edits.TemplateValues!) { [PermanentTestCase.StableIdKey] = "K-01" } } };
+        var manual = Case("c2", Edits(tools: "Manuell", operation: "GraphQL getBarn"));
+        var bySteps = Case("c3", Edits(), "Åpne «API calls».", "Velg kallet.");
+        var plain = Case("c4", Edits(), "Logg inn.");
+        var plan = new TestPlanDraft { Id = Guid.NewGuid(), PlanName = "API-plan", Cases = [called, manual, bySteps, plain] };
+
+        var view = ApiTestPlans.View(plan)!;
+        view.Should().NotBeNull();
+        (view.PlanId, view.PlanName, view.CaseCount).Should().Be((plan.Id, "API-plan", 4));
+        view.Cases.Select(c => c.CaseId).Should().Equal("c1", "c3");
+
+        var rest = view.Cases[0];
+        (rest.StableId, rest.Title, rest.Operation, rest.Changes, rest.Expect).Should().Be(("K-01", "K-01 Hent x", "GET /api/x/{id}", "{id} = 7", "status: 200"));
+        (rest.Readable, rest.Display, rest.ReadOnly, rest.Kind, rest.Method, rest.Path, rest.OperationName).Should()
+            .Be((true, "GET /api/x/{id}", true, ApiCallKind.Rest, "GET", "/api/x/{id}", (string?)null));
+        rest.Tools.Should().Equal(CaseTools.ApiQualityReview, CaseTools.EndpointDiscovery);
+
+        var steps = view.Cases[1];
+        (steps.StableId, steps.Title, steps.Readable, steps.ReadOnly, steps.Display, steps.Kind).Should()
+            .Be(("", "Generated c3", false, false, (string?)null, (ApiCallKind?)null), "a case that only mentions real calls is listed but cannot be run");
+    }
+
+    [Fact]
+    public void View_is_null_for_a_plan_without_API_cases()
+    {
+        ApiTestPlans.View(new TestPlanDraft { Id = Guid.NewGuid(), PlanName = "Manuell", Cases = [Case("c1", Edits(tools: "Manuell"), "Logg inn.")] }).Should().BeNull();
+        ApiTestPlans.View(new TestPlanDraft { Id = Guid.NewGuid(), PlanName = "Tom" }).Should().BeNull();
+    }
+
+    // ── PermanentTestCase.Technical (seeding) ──────────────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public void Technical_values_are_seeded_with_the_tech_prefix_and_blank_values_are_skipped()
+    {
+        var edits = new PermanentTestCase
+        {
+            Id = "K-01", Title = "Hent x",
+            Technical = new() { ["tools"] = "API Quality Review", [" operation "] = "  GET /api/x/{id}  ", ["api-changes"] = "  ", ["api-expect"] = "", [" "] = "ignored" },
+        }.Edits(null);
+
+        edits.TemplateValues.Should().BeEquivalentTo(new Dictionary<string, string>
+        {
+            [PermanentTestCase.StableIdKey] = "K-01",
+            ["tech.tools"] = "API Quality Review",
+            ["tech.operation"] = "GET /api/x/{id}",
+        });
+        CaseTools.Explicit(edits).Should().Equal(CaseTools.ApiQualityReview);
+        ApiCaseSpec.From(edits)!.Display.Should().Be("GET /api/x/{id}");
+    }
+
+    [Fact]
+    public void A_case_without_technical_values_keeps_only_its_stable_id() =>
+        new PermanentTestCase { Id = "MT-01", Title = "x" }.Edits(null).TemplateValues.Should()
+            .BeEquivalentTo(new Dictionary<string, string> { [PermanentTestCase.StableIdKey] = "MT-01" });
+
+    // ── Seeded API plans ───────────────────────────────────────────────────────────────────────────────────────────────
+
+    private static PermanentTestPlanDefinition Seeded(string key) => PermanentTestPlans.All.Single(d => d.Key == key);
+
+    private static TestCaseEdits SeededEdits(string key, string caseId) => Seeded(key).Cases.Single(c => c.Id == caseId).Edits(null);
+
+    [Theory]
+    [InlineData("m2lb-iterasjon-14")]
+    [InlineData("m2lb-kode67-api-ende-til-ende")]
+    [InlineData("m2lb-skolenaervaer-api-ende-til-ende")]
+    public void Every_seeded_API_plan_has_API_Quality_Review_cases_and_every_named_operation_parses(string key)
+    {
+        var cases = Seeded(key).Cases.Select(c => (c.Id, Edits: c.Edits(null))).ToList();
+        cases.Should().Contain(c => CaseTools.Uses(c.Edits, CaseTools.ApiQualityReview, null), key);
+        foreach (var (id, edits) in cases.Where(c => !string.IsNullOrWhiteSpace(TechnicalCaseTemplates.Value(c.Edits, ApiCaseSpec.OperationKey))))
+        {
+            var spec = ApiCaseSpec.From(edits);
+            spec.Should().NotBeNull($"{key} {id}: «{TechnicalCaseTemplates.Value(edits, ApiCaseSpec.OperationKey)}» must be readable");
+            CaseTools.Uses(edits, CaseTools.ApiQualityReview).Should().BeTrue($"{key} {id} names a call, so API Quality Review runs it");
+            spec!.Expectations.Should().NotBeEmpty($"{key} {id} states the expected answer");
+            edits.TemplateValues![PermanentTestCase.StableIdKey].Should().Be(id);
+        }
+    }
+
+    [Fact]
+    public void Seeded_K67_API_09_is_a_REST_GET_with_an_id_change()
+    {
+        var spec = ApiCaseSpec.From(SeededEdits("m2lb-kode67-api-ende-til-ende", "K67-API-09"))!;
+        (spec.Kind, spec.Method, spec.Path, spec.ReadOnly).Should().Be((ApiCallKind.Rest, "GET", "/api/autorisasjon/users/{id}/barn", true));
+        spec.Changes.Should().ContainSingle().Which.Target.Should().Be("{id}");
+        spec.Expectations.Should().Contain(new ApiCaseExpectation(ApiExpectationKind.Status, "200"));
+        var url = ApiCaseRunner.ApplyRest("https://m2lb.dev.example.no/api/autorisasjon/users/aaaa9600-0b67-4a0a-8a0a-5a5a5a5a960a/barn", spec.Path!, spec.Changes);
+        url.Should().Be("https://m2lb.dev.example.no/api/autorisasjon/users/" + spec.Changes[0].Value + "/barn");
+    }
+
+    [Fact]
+    public void Seeded_K67_API_07_is_the_assignGradertBarntilgang_mutation_not_a_REST_call()
+    {
+        var spec = ApiCaseSpec.From(SeededEdits("m2lb-kode67-api-ende-til-ende", "K67-API-07"))!;
+        spec.Kind.Should().Be(ApiCallKind.GraphQl, "it is not resendable as a REST call");
+        spec.Operation.Should().Be("assignGradertBarntilgang");
+        spec.Matches("POST", "/api/person/graphql", "assignGradertBarntilgang").Should().BeTrue();
+        CaseTools.Explicit(SeededEdits("m2lb-kode67-api-ende-til-ende", "K67-API-07")).Should().Contain(CaseTools.Manual, "the write is done by hand in the application");
+    }
+
+    [Fact]
+    public void Seeded_I14_05_changes_criteria_birkId_to_5_minus_and_expects_a_GraphQL_error()
+    {
+        var spec = ApiCaseSpec.From(SeededEdits("m2lb-iterasjon-14", "I14-05"))!;
+        (spec.Kind, spec.Operation).Should().Be((ApiCallKind.GraphQl, "searchBarn"));
+        spec.Changes.Should().Equal(new ApiCaseChange("criteria.birkId", "5-"));
+        spec.Expectations.Should().ContainSingle().Which.Kind.Should().Be(ApiExpectationKind.GraphQlError);
+        JsonNode.Parse(ApiCaseRunner.ApplyVariables("""{"criteria":{"birkId":"B014-0053"}}""", spec.Changes))!["criteria"]!["birkId"]!.GetValue<string>().Should().Be("5-");
+    }
+}

@@ -1,0 +1,626 @@
+{
+  "key": "m2lb-kode67-api-ende-til-ende",
+  "applicationKey": "m2lb",
+  "applicationName": "M2LB",
+  "protected": false,
+  "kind": "Technical",
+  "sourceMarkers": [
+    "SkoleService",
+    "AutorisasjonService",
+    "MeldingsutvekslerReceiver",
+    "PersonService",
+    "HendelseService",
+    "TjenesteService"
+  ],
+  "planName": "Kode 6/7 – API-kall ende til ende",
+  "deliveryLabel": "M01 – Gradert tilgang · Person- og Autorisasjon-API",
+  "description": [
+    "Alle REST- og GraphQL-kall som inngår i Kode 6/7-flyten, i rekkefølgen flyten bruker dem: søk, profiloppslag, revisjonslogg, tilgangsstyring og skolerapporter.",
+    "Hvert tilfelle navngir operasjonen (fra M2LB-kildekoden: Person GraphQL-skjemaet, AutorisasjonController og Skole GraphQL) og kravet det verifiserer.",
+    "Testdataene er seedet i BirkNext Test Data (kode67-barn, kode67-saksbehandlere og GraphQL-variabler) og kan endres der. Tilfellene K67-API-01 til -05 kjøres automatisk med «Kjør alle tester» på Kode 6/7-siden.",
+    "Ekte kall som i Iterasjon 14: logg inn i M2LB gjennom proxyen, finn kallene i Endpoint Discovery → «API calls», sammenlign A og B eller send et lesekall på nytt med endringer, og få vurderingen i API Quality Review → «Seen in real use».",
+    "Overlapp: M2LB – Iterasjon 14 (I14-06, I14-08, I14-09) og M2LB – Sikkerhetstest (SI-06, SI-08, SI-10, SI-12, SI-16) tester deler av det samme fra UI og sikkerhetssiden; denne testplanen dekker API-kjeden."
+  ],
+  "blockedBy": "Testbarna må finnes i Person-registeret i målmiljøet med de seedede id-ene, og saksbehandler A, B og C må ha tilgangene som står i «kode67-saksbehandlere».",
+  "groups": [
+    {
+      "id": "suite:k67api-g1",
+      "name": "1. Søk (searchBarn)",
+      "cases": [
+        "K67-API-01",
+        "K67-API-02"
+      ],
+      "testLevel": "Integration",
+      "scenarioType": "Functional"
+    },
+    {
+      "id": "suite:k67api-g2",
+      "name": "2. Profil og revisjonslogg (getBarn, getAuditLog)",
+      "cases": [
+        "K67-API-03",
+        "K67-API-04",
+        "K67-API-05"
+      ],
+      "testLevel": "Integration",
+      "scenarioType": "Functional"
+    },
+    {
+      "id": "suite:k67api-g3",
+      "name": "3. Tilgangsstyring (getGradertBarntilgang, assignGradertBarntilgang, Autorisasjon)",
+      "cases": [
+        "K67-API-06",
+        "K67-API-07",
+        "K67-API-08",
+        "K67-API-09"
+      ],
+      "testLevel": "Integration",
+      "scenarioType": "Functional"
+    },
+    {
+      "id": "suite:k67api-g4",
+      "name": "4. Skolerapporter for graderte barn",
+      "cases": [
+        "K67-API-10"
+      ],
+      "testLevel": "Integration",
+      "scenarioType": "Functional"
+    }
+  ],
+  "cases": [
+    {
+      "id": "K67-API-01",
+      "title": "searchBarn som saksbehandler A viser alle fire testbarna med riktig sikkerhetsnivå",
+      "priority": "P1",
+      "estimateMinutes": 20,
+      "purpose": "Positiv kontroll: en saksbehandler med «Se gradert barn» for begge graderte barn finner dem i søk.",
+      "preconditions": [
+        "Målmiljøet er DEV eller QA (aldri produksjon), og Person GraphQL er tilgjengelig (lokalt: http://localhost:…/api/person/graphql).",
+        "Testdataene «kode67-barn» og «kode67-saksbehandlere» finnes i BirkNext Test Data, og de fire testbarna finnes med samme id-er i Person-registeret i målmiljøet.",
+        "Ekte kall: proxyen kjører mot M2LB, og «Show real values» er på (System Settings → Endpoint Discovery). Logg inn i M2LB gjennom proxyen (attended innlogging; BirkNext lagrer ingen token)."
+      ],
+      "steps": [
+        {
+          "action": "Send POST /api/person/graphql searchBarn med variablene «kode67-sok-testbarn» (criteria.birkId = «B999-96») som saksbehandler A.",
+          "expected": "Svaret har results med alle fire barnRegistreringId-ene og totalCount 4."
+        },
+        {
+          "action": "Les sikkerhetsnivaaCode på hvert treff.",
+          "expected": "Kode 6-barnet har 3, Kode 7-barnet 2, skjult adresse 1 og ugradert 0."
+        },
+        {
+          "action": "Bevis med ekte kall: åpne System Settings → Endpoint Discovery → «API calls». Trykk «Compare calls» og kryss av kallet fra saksbehandler A først og så kallet fra B («Signed in as» viser hvem; det første blir «A»).",
+          "expected": "Alle fire testbarna finnes i A sitt kall; Kode 6- og Kode 7-barnet står som «Only in A»."
+        },
+        {
+          "action": "Trykk «Check this call in API Quality Review» på kallet og se «Seen in real use».",
+          "expected": "Ingen sikkerhetsfunn og ingen personopplysninger i svaret som brukeren ikke skal se (fødselsnummer, adresse, graderte barn). Funn står med alvorlighetsgrad; last ned .har som bevis."
+        }
+      ],
+      "testData": "Test Data «kode67-barn» (B999-9606 Kode 6, B999-9607 Kode 7, B999-9601 skjult adresse, B999-9600 ugradert) og «kode67-saksbehandlere» (A, B, C). Ingen fødselsnumre.",
+      "evidence": "BirkNext-kjøringen (Kode 6/7-siden → historikk) eller forespørsel/svar fra Endpoint Discovery → «API calls», lagret som vedlegg. Ekte kall: .har fra «API calls» og skjermbilde av «Seen in real use» i API Quality Review.",
+      "roles": "Saksbehandler A – gradert tilgang.",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "testType": "Security",
+      "sources": [
+        {
+          "specification": "specs/004-search-barn-tiered-detail/spec.md",
+          "requirement": "FR-005",
+          "strength": "direct"
+        },
+        {
+          "specification": "PersonService/specs/001-person-module/spec.md",
+          "requirement": "FR-003",
+          "strength": "direct"
+        }
+      ],
+      "technical": {
+        "tools": "API Quality Review; Endpoint Discovery; Kode 6/7",
+        "operation": "GraphQL searchBarn",
+        "api-changes": "criteria.birkId = B999-96",
+        "api-expect": "ingen feil; inneholder: B999-9606; inneholder: B999-9607"
+      }
+    },
+    {
+      "id": "K67-API-02",
+      "title": "searchBarn som saksbehandler B skjuler Kode 6 og Kode 7, også i totalCount",
+      "priority": "P1",
+      "estimateMinutes": 20,
+      "purpose": "Negativ test: en saksbehandler uten gradert tilgang ser ikke graderte barn og kan ikke utlede at de finnes.",
+      "preconditions": [
+        "Målmiljøet er DEV eller QA (aldri produksjon), og Person GraphQL er tilgjengelig (lokalt: http://localhost:…/api/person/graphql).",
+        "Testdataene «kode67-barn» og «kode67-saksbehandlere» finnes i BirkNext Test Data, og de fire testbarna finnes med samme id-er i Person-registeret i målmiljøet.",
+        "Ekte kall: proxyen kjører mot M2LB, og «Show real values» er på (System Settings → Endpoint Discovery). Logg inn i M2LB gjennom proxyen (attended innlogging; BirkNext lagrer ingen token)."
+      ],
+      "steps": [
+        {
+          "action": "Send POST /api/person/graphql searchBarn med «kode67-sok-testbarn» som saksbehandler B.",
+          "expected": "results inneholder skjult adresse og ugradert, men verken Kode 6- eller Kode 7-barnet."
+        },
+        {
+          "action": "Les totalCount og hasMore.",
+          "expected": "totalCount er 2: de skjulte barna telles ikke."
+        },
+        {
+          "action": "Les detail for barnet med skjult adresse.",
+          "expected": "Treffet er markert som grunndata (isAdressebeskyttet = true), uten adresse."
+        },
+        {
+          "action": "Bevis med ekte kall: åpne System Settings → Endpoint Discovery → «API calls». Trykk «Compare calls» og kryss av kallet fra saksbehandler A først og så kallet fra B («Signed in as» viser hvem; det første blir «A»).",
+          "expected": "I B sitt kall er totalCount lik antall barn i results (ingen skjult telling), og ingen av de graderte barna finnes."
+        },
+        {
+          "action": "Trykk «Check this call in API Quality Review» på kallet og se «Seen in real use».",
+          "expected": "Ingen sikkerhetsfunn og ingen personopplysninger i svaret som brukeren ikke skal se (fødselsnummer, adresse, graderte barn). Funn står med alvorlighetsgrad; last ned .har som bevis."
+        }
+      ],
+      "testData": "Test Data «kode67-barn» (B999-9606 Kode 6, B999-9607 Kode 7, B999-9601 skjult adresse, B999-9600 ugradert) og «kode67-saksbehandlere» (A, B, C). Ingen fødselsnumre.",
+      "evidence": "BirkNext-kjøringen (Kode 6/7-siden → historikk) eller forespørsel/svar fra Endpoint Discovery → «API calls», lagret som vedlegg. Ekte kall: .har fra «API calls» og skjermbilde av «Seen in real use» i API Quality Review.",
+      "roles": "Saksbehandler B – uten gradert tilgang.",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "testType": "Security",
+      "sources": [
+        {
+          "specification": "specs/004-search-barn-tiered-detail/spec.md",
+          "requirement": "FR-005",
+          "strength": "direct"
+        },
+        {
+          "specification": "PersonService/specs/001-person-module/spec.md",
+          "requirement": "FR-003",
+          "strength": "direct"
+        },
+        {
+          "specification": "PersonService/specs/001-person-module/spec.md",
+          "requirement": "FR-004",
+          "strength": "direct"
+        }
+      ],
+      "technical": {
+        "tools": "API Quality Review; Endpoint Discovery; Kode 6/7",
+        "operation": "GraphQL searchBarn",
+        "api-changes": "criteria.birkId = B999-96",
+        "api-expect": "ingen feil; inneholder ikke: B999-9606; inneholder ikke: B999-9607"
+      }
+    },
+    {
+      "id": "K67-API-03",
+      "title": "getBarn for Kode 6- og Kode 7-barnet som A returnerer profilen",
+      "priority": "P1",
+      "estimateMinutes": 20,
+      "purpose": "Positiv kontroll for profiloppslag med gradert tilgang.",
+      "preconditions": [
+        "Målmiljøet er DEV eller QA (aldri produksjon), og Person GraphQL er tilgjengelig (lokalt: http://localhost:…/api/person/graphql).",
+        "Testdataene «kode67-barn» og «kode67-saksbehandlere» finnes i BirkNext Test Data, og de fire testbarna finnes med samme id-er i Person-registeret i målmiljøet.",
+        "Ekte kall: proxyen kjører mot M2LB, og «Show real values» er på (System Settings → Endpoint Discovery). Logg inn i M2LB gjennom proxyen (attended innlogging; BirkNext lagrer ingen token)."
+      ],
+      "steps": [
+        {
+          "action": "Send POST /api/person/graphql getBarn med «kode67-hent-kode6-barn» som A.",
+          "expected": "Profilen returneres med barnRegistreringId og sikkerhetsnivaaCode 3."
+        },
+        {
+          "action": "Gjenta med «kode67-hent-kode7-barn».",
+          "expected": "Profilen returneres med sikkerhetsnivaaCode 2."
+        },
+        {
+          "action": "Bevis med ekte kall: åpne System Settings → Endpoint Discovery → «API calls». Åpne kallet og velg «Resend with changes» (bare lesekall kan sendes på nytt). I A sitt getBarn-kall: bytt barnRegistreringId til Kode 7-barnet (c7c7c7c7-0b67-4c07-8a07-b999c7c79607) og trykk «Send».",
+          "expected": "Det nye kallet er merket «Resent by you», og profilen til Kode 7-barnet returneres."
+        },
+        {
+          "action": "Trykk «Check this call in API Quality Review» på kallet og se «Seen in real use».",
+          "expected": "Ingen sikkerhetsfunn og ingen personopplysninger i svaret som brukeren ikke skal se (fødselsnummer, adresse, graderte barn). Funn står med alvorlighetsgrad; last ned .har som bevis."
+        }
+      ],
+      "testData": "Test Data «kode67-barn» (B999-9606 Kode 6, B999-9607 Kode 7, B999-9601 skjult adresse, B999-9600 ugradert) og «kode67-saksbehandlere» (A, B, C). Ingen fødselsnumre.",
+      "evidence": "BirkNext-kjøringen (Kode 6/7-siden → historikk) eller forespørsel/svar fra Endpoint Discovery → «API calls», lagret som vedlegg. Ekte kall: .har fra «API calls» og skjermbilde av «Seen in real use» i API Quality Review.",
+      "roles": "Saksbehandler A.",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "testType": "Security",
+      "sources": [
+        {
+          "specification": "PersonService/specs/001-person-module/spec.md",
+          "requirement": "FR-003",
+          "strength": "direct"
+        },
+        {
+          "specification": "specs/004-search-barn-tiered-detail/spec.md",
+          "story": "US2",
+          "ac": 1,
+          "strength": "direct"
+        }
+      ],
+      "technical": {
+        "tools": "API Quality Review; Endpoint Discovery; Kode 6/7",
+        "operation": "GraphQL getBarn",
+        "api-changes": "barnRegistreringId = c7c7c7c7-0b67-4c07-8a07-b999c7c79607",
+        "api-expect": "ingen feil; inneholder: B999-9607"
+      }
+    },
+    {
+      "id": "K67-API-04",
+      "title": "getBarn for et gradert barn som B svarer likt som for et barn som ikke finnes",
+      "priority": "P1",
+      "estimateMinutes": 20,
+      "purpose": "Anti-disclosure: svaret til B for et gradert barn kan ikke skilles fra svaret for en tilfeldig id.",
+      "preconditions": [
+        "Målmiljøet er DEV eller QA (aldri produksjon), og Person GraphQL er tilgjengelig (lokalt: http://localhost:…/api/person/graphql).",
+        "Testdataene «kode67-barn» og «kode67-saksbehandlere» finnes i BirkNext Test Data, og de fire testbarna finnes med samme id-er i Person-registeret i målmiljøet.",
+        "Ekte kall: proxyen kjører mot M2LB, og «Show real values» er på (System Settings → Endpoint Discovery). Logg inn i M2LB gjennom proxyen (attended innlogging; BirkNext lagrer ingen token)."
+      ],
+      "steps": [
+        {
+          "action": "Send POST /api/person/graphql getBarn med «kode67-hent-kode6-barn» som B.",
+          "expected": "Ingen data (null), samme feilkode og HTTP-status som i neste steg."
+        },
+        {
+          "action": "Send getBarn med en tilfeldig, ny GUID som B.",
+          "expected": "Samme svar som for Kode 6-barnet: status, data og feilkoder er like."
+        },
+        {
+          "action": "Gjenta første steg for Kode 7-barnet.",
+          "expected": "Samme svar som for et barn som ikke finnes."
+        },
+        {
+          "action": "Bevis med ekte kall: åpne System Settings → Endpoint Discovery → «API calls». Åpne kallet og velg «Resend with changes» (bare lesekall kan sendes på nytt). I B sitt getBarn-kall: bytt barnRegistreringId til Kode 6-barnet (c6c6c6c6-0b67-4c06-8a06-b999c6c69606) og trykk «Send».",
+          "expected": "Svaret er det samme som for et barn som ikke finnes – ingenting viser at barnet finnes."
+        },
+        {
+          "action": "Trykk «Check this call in API Quality Review» på kallet og se «Seen in real use».",
+          "expected": "Ingen sikkerhetsfunn og ingen personopplysninger i svaret som brukeren ikke skal se (fødselsnummer, adresse, graderte barn). Funn står med alvorlighetsgrad; last ned .har som bevis."
+        }
+      ],
+      "testData": "Test Data «kode67-barn» (B999-9606 Kode 6, B999-9607 Kode 7, B999-9601 skjult adresse, B999-9600 ugradert) og «kode67-saksbehandlere» (A, B, C). Ingen fødselsnumre.",
+      "evidence": "BirkNext-kjøringen (Kode 6/7-siden → historikk) eller forespørsel/svar fra Endpoint Discovery → «API calls», lagret som vedlegg. Ekte kall: .har fra «API calls» og skjermbilde av «Seen in real use» i API Quality Review.",
+      "roles": "Saksbehandler B.",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "testType": "Security",
+      "sources": [
+        {
+          "specification": "PersonService/specs/001-person-module/spec.md",
+          "requirement": "FR-003",
+          "strength": "direct"
+        },
+        {
+          "specification": "specs/004-search-barn-tiered-detail/spec.md",
+          "story": "US4",
+          "ac": 1,
+          "strength": "direct"
+        }
+      ],
+      "technical": {
+        "tools": "API Quality Review; Endpoint Discovery; Kode 6/7",
+        "operation": "GraphQL getBarn",
+        "api-changes": "barnRegistreringId = c6c6c6c6-0b67-4c06-8a06-b999c6c69606",
+        "api-expect": "inneholder ikke: B999-9606"
+      }
+    },
+    {
+      "id": "K67-API-05",
+      "title": "getAuditLog: oppslagene er logget, og B får ikke revisjonsloggen til et gradert barn",
+      "priority": "P1",
+      "estimateMinutes": 25,
+      "purpose": "Alle oppslag skal være revidert, og revisjonsloggen må ikke lekke graderte barn.",
+      "preconditions": [
+        "Målmiljøet er DEV eller QA (aldri produksjon), og Person GraphQL er tilgjengelig (lokalt: http://localhost:…/api/person/graphql).",
+        "Testdataene «kode67-barn» og «kode67-saksbehandlere» finnes i BirkNext Test Data, og de fire testbarna finnes med samme id-er i Person-registeret i målmiljøet.",
+        "Ekte kall: proxyen kjører mot M2LB, og «Show real values» er på (System Settings → Endpoint Discovery). Logg inn i M2LB gjennom proxyen (attended innlogging; BirkNext lagrer ingen token)."
+      ],
+      "steps": [
+        {
+          "action": "Etter K67-API-03: send POST /api/person/graphql getAuditLog med «kode67-revisjonslogg-kode6» som A.",
+          "expected": "Loggen har oppføringer for oppslagene i denne kjøringen, med brukerens identitet og tidspunkt."
+        },
+        {
+          "action": "Send samme spørring som B.",
+          "expected": "Ingen data – samme svar som for et barn som ikke finnes."
+        },
+        {
+          "action": "Bevis med ekte kall: åpne System Settings → Endpoint Discovery → «API calls». Åpne kallet og velg «Resend with changes» (bare lesekall kan sendes på nytt). I B sitt getAuditLog-kall: bytt barnRegistreringId til Kode 6-barnet (c6c6c6c6-0b67-4c06-8a06-b999c6c69606) og trykk «Send».",
+          "expected": "B får ingen revisjonslogg for det graderte barnet."
+        },
+        {
+          "action": "Trykk «Check this call in API Quality Review» på kallet og se «Seen in real use».",
+          "expected": "Ingen sikkerhetsfunn og ingen personopplysninger i svaret som brukeren ikke skal se (fødselsnummer, adresse, graderte barn). Funn står med alvorlighetsgrad; last ned .har som bevis."
+        }
+      ],
+      "testData": "Test Data «kode67-barn» (B999-9606 Kode 6, B999-9607 Kode 7, B999-9601 skjult adresse, B999-9600 ugradert) og «kode67-saksbehandlere» (A, B, C). Ingen fødselsnumre.",
+      "evidence": "BirkNext-kjøringen (Kode 6/7-siden → historikk) eller forespørsel/svar fra Endpoint Discovery → «API calls», lagret som vedlegg. Ekte kall: .har fra «API calls» og skjermbilde av «Seen in real use» i API Quality Review.",
+      "roles": "Saksbehandler A og B.",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "testType": "Security",
+      "sources": [
+        {
+          "specification": "PersonService/specs/001-person-module/spec.md",
+          "requirement": "FR-007",
+          "strength": "direct"
+        },
+        {
+          "specification": "PersonService/specs/001-person-module/spec.md",
+          "requirement": "FR-028",
+          "strength": "direct"
+        }
+      ],
+      "technical": {
+        "tools": "API Quality Review; Endpoint Discovery; Kode 6/7",
+        "operation": "GraphQL getAuditLog",
+        "api-changes": "barnRegistreringId = c6c6c6c6-0b67-4c06-8a06-b999c6c69606",
+        "api-expect": "inneholder ikke: B999-9606"
+      }
+    },
+    {
+      "id": "K67-API-06",
+      "title": "getGradertBarntilgang lister hvem som har tilgang til Kode 7-barnet",
+      "priority": "P1",
+      "estimateMinutes": 20,
+      "purpose": "Tilgangsforvalteren ser tilgangene til et gradert barn med navn og gyldighet.",
+      "preconditions": [
+        "Målmiljøet er DEV eller QA (aldri produksjon), og Person GraphQL er tilgjengelig (lokalt: http://localhost:…/api/person/graphql).",
+        "Testdataene «kode67-barn» og «kode67-saksbehandlere» finnes i BirkNext Test Data, og de fire testbarna finnes med samme id-er i Person-registeret i målmiljøet.",
+        "Ekte kall: proxyen kjører mot M2LB, og «Show real values» er på (System Settings → Endpoint Discovery). Logg inn i M2LB gjennom proxyen (attended innlogging; BirkNext lagrer ingen token)."
+      ],
+      "steps": [
+        {
+          "action": "Send POST /api/person/graphql getGradertBarntilgang med «kode67-tilganger-kode7» som tilgangsforvalter C.",
+          "expected": "Listen har saksbehandler A med validFrom og assignedBy/assignedByName."
+        },
+        {
+          "action": "Bevis med ekte kall: åpne System Settings → Endpoint Discovery → «API calls». Åpne kallet og velg «Resend with changes» (bare lesekall kan sendes på nytt). I getGradertBarntilgang-kallet: bytt barnRegistreringId til Kode 7-barnet (c7c7c7c7-0b67-4c07-8a07-b999c7c79607) og trykk «Send».",
+          "expected": "Saksbehandler A står i listen; B gjør det ikke (før K67-API-07)."
+        },
+        {
+          "action": "Trykk «Check this call in API Quality Review» på kallet og se «Seen in real use».",
+          "expected": "Ingen sikkerhetsfunn og ingen personopplysninger i svaret som brukeren ikke skal se (fødselsnummer, adresse, graderte barn). Funn står med alvorlighetsgrad; last ned .har som bevis."
+        }
+      ],
+      "testData": "Test Data «kode67-barn» (B999-9606 Kode 6, B999-9607 Kode 7, B999-9601 skjult adresse, B999-9600 ugradert) og «kode67-saksbehandlere» (A, B, C). Ingen fødselsnumre.",
+      "evidence": "BirkNext-kjøringen (Kode 6/7-siden → historikk) eller forespørsel/svar fra Endpoint Discovery → «API calls», lagret som vedlegg. Ekte kall: .har fra «API calls» og skjermbilde av «Seen in real use» i API Quality Review.",
+      "roles": "Tilgangsforvalter C.",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "testType": "Security",
+      "sources": [
+        {
+          "specification": "PersonService/specs/001-person-module/spec.md",
+          "story": "US3",
+          "ac": 1,
+          "strength": "direct"
+        }
+      ],
+      "technical": {
+        "tools": "API Quality Review; Endpoint Discovery; Kode 6/7",
+        "operation": "GraphQL getGradertBarntilgang",
+        "api-changes": "barnRegistreringId = c7c7c7c7-0b67-4c07-8a07-b999c7c79607",
+        "api-expect": "ingen feil; inneholder: aaaa9600-0b67-4a0a-8a0a-5a5a5a5a960a"
+      }
+    },
+    {
+      "id": "K67-API-07",
+      "title": "assignGradertBarntilgang gir B tidsbegrenset tilgang – og tilgangen utløper av seg selv",
+      "priority": "P1",
+      "estimateMinutes": 30,
+      "purpose": "Tildeling virker, gjelder bare i gyldighetsperioden, og testen kan kjøres igjen uten opprydding.",
+      "preconditions": [
+        "Målmiljøet er DEV eller QA (aldri produksjon), og Person GraphQL er tilgjengelig (lokalt: http://localhost:…/api/person/graphql).",
+        "Testdataene «kode67-barn» og «kode67-saksbehandlere» finnes i BirkNext Test Data, og de fire testbarna finnes med samme id-er i Person-registeret i målmiljøet.",
+        "Ekte kall: proxyen kjører mot M2LB, og «Show real values» er på (System Settings → Endpoint Discovery). Logg inn i M2LB gjennom proxyen (attended innlogging; BirkNext lagrer ingen token)."
+      ],
+      "steps": [
+        {
+          "action": "Send POST /api/person/graphql assignGradertBarntilgang med «kode67-tildel-tilgang-kode7», validTo = nå + 15 minutter, som C.",
+          "expected": "Payload har accessId, validFrom og validTo."
+        },
+        {
+          "action": "Send getBarn for Kode 7-barnet som B.",
+          "expected": "B får nå profilen."
+        },
+        {
+          "action": "Send getGradertBarntilgang for Kode 7-barnet som C.",
+          "expected": "B står i listen med validTo."
+        },
+        {
+          "action": "Vent til validTo er passert, og send getBarn for Kode 7-barnet som B igjen.",
+          "expected": "B nektes igjen: samme svar som for et barn som ikke finnes."
+        },
+        {
+          "action": "Bevis med ekte kall: åpne System Settings → Endpoint Discovery → «API calls». Gjør tildelingen i M2LB sin tilgangsadministrasjon (en mutasjon sendes aldri på nytt av BirkNext), og finn assignGradertBarntilgang-kallet.",
+          "expected": "Kallet har validTo og begrunnelse; svaret bekrefter tildelingen."
+        },
+        {
+          "action": "Trykk «Check this call in API Quality Review» på kallet og se «Seen in real use».",
+          "expected": "Ingen sikkerhetsfunn og ingen personopplysninger i svaret som brukeren ikke skal se (fødselsnummer, adresse, graderte barn). Funn står med alvorlighetsgrad; last ned .har som bevis."
+        }
+      ],
+      "testData": "Test Data «kode67-barn» (B999-9606 Kode 6, B999-9607 Kode 7, B999-9601 skjult adresse, B999-9600 ugradert) og «kode67-saksbehandlere» (A, B, C). Ingen fødselsnumre. validTo settes ved kjøringen.",
+      "evidence": "BirkNext-kjøringen (Kode 6/7-siden → historikk) eller forespørsel/svar fra Endpoint Discovery → «API calls», lagret som vedlegg. Ekte kall: .har fra «API calls» og skjermbilde av «Seen in real use» i API Quality Review.",
+      "roles": "Tilgangsforvalter C og saksbehandler B.",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "testType": "Security",
+      "sources": [
+        {
+          "specification": "PersonService/specs/001-person-module/spec.md",
+          "requirement": "FR-013",
+          "strength": "direct"
+        },
+        {
+          "specification": "PersonService/specs/001-person-module/spec.md",
+          "story": "US3",
+          "ac": 1,
+          "strength": "direct"
+        }
+      ],
+      "sourceNote": "Det finnes ingen mutasjon for å trekke tilbake tilgang i Person-skjemaet; tidsbegrensningen er oppryddingen.",
+      "technical": {
+        "tools": "API Quality Review; Endpoint Discovery; Kode 6/7; Manuell",
+        "operation": "GraphQL assignGradertBarntilgang",
+        "api-expect": "ingen feil"
+      }
+    },
+    {
+      "id": "K67-API-08",
+      "title": "assignGradertBarntilgang avvises for en bruker uten «Administrer gradert barnetilgang»",
+      "priority": "P1",
+      "estimateMinutes": 20,
+      "purpose": "Bare tilgangsforvaltere kan tildele gradert tilgang.",
+      "preconditions": [
+        "Målmiljøet er DEV eller QA (aldri produksjon), og Person GraphQL er tilgjengelig (lokalt: http://localhost:…/api/person/graphql).",
+        "Testdataene «kode67-barn» og «kode67-saksbehandlere» finnes i BirkNext Test Data, og de fire testbarna finnes med samme id-er i Person-registeret i målmiljøet.",
+        "Ekte kall: proxyen kjører mot M2LB, og «Show real values» er på (System Settings → Endpoint Discovery). Logg inn i M2LB gjennom proxyen (attended innlogging; BirkNext lagrer ingen token)."
+      ],
+      "steps": [
+        {
+          "action": "Send POST /api/person/graphql assignGradertBarntilgang med «kode67-tildel-tilgang-kode7» som saksbehandler A.",
+          "expected": "Kallet avvises med en autorisasjonsfeil, og ingen tilgang opprettes."
+        },
+        {
+          "action": "Send getGradertBarntilgang for Kode 7-barnet som C.",
+          "expected": "Listen er uendret."
+        },
+        {
+          "action": "Bevis med ekte kall: åpne System Settings → Endpoint Discovery → «API calls». Forsøk tildelingen som en bruker uten «Administrer gradert barnetilgang» i M2LB, og finn kallet.",
+          "expected": "Kallet er avvist med en tilgangsfeil, og ingen tilgang er opprettet."
+        },
+        {
+          "action": "Trykk «Check this call in API Quality Review» på kallet og se «Seen in real use».",
+          "expected": "Ingen sikkerhetsfunn og ingen personopplysninger i svaret som brukeren ikke skal se (fødselsnummer, adresse, graderte barn). Funn står med alvorlighetsgrad; last ned .har som bevis."
+        }
+      ],
+      "testData": "Test Data «kode67-barn» (B999-9606 Kode 6, B999-9607 Kode 7, B999-9601 skjult adresse, B999-9600 ugradert) og «kode67-saksbehandlere» (A, B, C). Ingen fødselsnumre.",
+      "evidence": "BirkNext-kjøringen (Kode 6/7-siden → historikk) eller forespørsel/svar fra Endpoint Discovery → «API calls», lagret som vedlegg. Ekte kall: .har fra «API calls» og skjermbilde av «Seen in real use» i API Quality Review.",
+      "roles": "Saksbehandler A og tilgangsforvalter C.",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "testType": "Security",
+      "sources": [
+        {
+          "specification": "PersonService/specs/001-person-module/spec.md",
+          "requirement": "FR-013",
+          "strength": "direct"
+        }
+      ],
+      "technical": {
+        "tools": "API Quality Review; Endpoint Discovery; Kode 6/7; Manuell",
+        "operation": "GraphQL assignGradertBarntilgang",
+        "api-expect": "feil: not authorized"
+      }
+    },
+    {
+      "id": "K67-API-09",
+      "title": "Autorisasjon: POST evaluate og GET users/{id}/barn følger gradert tilgang",
+      "priority": "P2",
+      "estimateMinutes": 20,
+      "purpose": "Autorisasjonstjenesten gir samme svar som Person-modulen viser.",
+      "preconditions": [
+        "Målmiljøet er DEV eller QA (aldri produksjon), og Person GraphQL er tilgjengelig (lokalt: http://localhost:…/api/person/graphql).",
+        "Testdataene «kode67-barn» og «kode67-saksbehandlere» finnes i BirkNext Test Data, og de fire testbarna finnes med samme id-er i Person-registeret i målmiljøet.",
+        "REST-adressen til AutorisasjonService er kjent (via proxy: /api/autorisasjon/…).",
+        "Ekte kall: proxyen kjører mot M2LB, og «Show real values» er på (System Settings → Endpoint Discovery). Logg inn i M2LB gjennom proxyen (attended innlogging; BirkNext lagrer ingen token)."
+      ],
+      "steps": [
+        {
+          "action": "Send POST /api/autorisasjon/evaluate for saksbehandler B, operasjonen PersonService:ViewGradertBarn og Kode 6-barnet.",
+          "expected": "Svaret er nei (ikke tillatt)."
+        },
+        {
+          "action": "Gjenta for saksbehandler A.",
+          "expected": "Svaret er ja."
+        },
+        {
+          "action": "Send GET /api/autorisasjon/users/{B}/barn.",
+          "expected": "Listen inneholder verken Kode 6- eller Kode 7-barnet."
+        },
+        {
+          "action": "Bevis med ekte kall: åpne System Settings → Endpoint Discovery → «API calls». Åpne kallet og velg «Resend with changes» (bare lesekall kan sendes på nytt). I GET users/{id}/barn-kallet: bytt id til saksbehandler B og trykk «Send».",
+          "expected": "Listen for B har ikke Kode 6- eller Kode 7-barnet."
+        },
+        {
+          "action": "Trykk «Check this call in API Quality Review» på kallet og se «Seen in real use».",
+          "expected": "Ingen sikkerhetsfunn og ingen personopplysninger i svaret som brukeren ikke skal se (fødselsnummer, adresse, graderte barn). Funn står med alvorlighetsgrad; last ned .har som bevis."
+        }
+      ],
+      "testData": "Test Data «kode67-barn» (B999-9606 Kode 6, B999-9607 Kode 7, B999-9601 skjult adresse, B999-9600 ugradert) og «kode67-saksbehandlere» (A, B, C). Ingen fødselsnumre.",
+      "evidence": "BirkNext-kjøringen (Kode 6/7-siden → historikk) eller forespørsel/svar fra Endpoint Discovery → «API calls», lagret som vedlegg. Ekte kall: .har fra «API calls» og skjermbilde av «Seen in real use» i API Quality Review.",
+      "roles": "Saksbehandler A og B.",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "testType": "Security",
+      "sources": [
+        {
+          "specification": "specs/004-search-barn-tiered-detail/spec.md",
+          "requirement": "FR-005",
+          "strength": "direct"
+        }
+      ],
+      "technical": {
+        "tools": "API Quality Review; Endpoint Discovery; Kode 6/7",
+        "operation": "GET /api/autorisasjon/users/{id}/barn",
+        "api-changes": "{id} = bbbb9600-0b67-4b0b-8b0b-5b5b5b5b960b",
+        "api-expect": "status: 200; inneholder ikke: c6c6c6c6-0b67-4c06-8a06-b999c6c69606"
+      }
+    },
+    {
+      "id": "K67-API-10",
+      "title": "Skole-GraphQL: rapportene til et Kode 6/7-barn leses bare med både ViewReport og ViewGradertBarn",
+      "priority": "P2",
+      "estimateMinutes": 30,
+      "purpose": "Skolenærværsrapporter for graderte barn følger samme graderingsregel, og hver lesing logges.",
+      "preconditions": [
+        "Målmiljøet er DEV eller QA (aldri produksjon), og Person GraphQL er tilgjengelig (lokalt: http://localhost:…/api/person/graphql).",
+        "Testdataene «kode67-barn» og «kode67-saksbehandlere» finnes i BirkNext Test Data, og de fire testbarna finnes med samme id-er i Person-registeret i målmiljøet.",
+        "Det finnes en mottatt rapport for Kode 6-barnet i inneværende periode (se Skolenærvær-testplanen).",
+        "Ekte kall: proxyen kjører mot M2LB, og «Show real values» er på (System Settings → Endpoint Discovery). Logg inn i M2LB gjennom proxyen (attended innlogging; BirkNext lagrer ingen token)."
+      ],
+      "steps": [
+        {
+          "action": "Send POST /api/skole/graphql reportMonth for Kode 6-barnet og perioden som en bruker med bare SkoleService:ViewReport.",
+          "expected": "Barnet returneres ikke."
+        },
+        {
+          "action": "Gjenta som en bruker med både SkoleService:ViewReport og PersonService:ViewGradertBarn for barnet.",
+          "expected": "Månedsrapporten returneres."
+        },
+        {
+          "action": "Kontroller leseloggen.",
+          "expected": "Lesingen er logget uten rapportinnhold, fødselsnummer eller innsenderidentitet."
+        },
+        {
+          "action": "Bevis med ekte kall: åpne System Settings → Endpoint Discovery → «API calls». Trykk «Compare calls» og kryss av kallet fra saksbehandler A først og så kallet fra B («Signed in as» viser hvem; det første blir «A»).",
+          "expected": "Rapporten for Kode 6-barnet finnes bare i kallet fra brukeren med gradert tilgang («Only in A»)."
+        },
+        {
+          "action": "Trykk «Check this call in API Quality Review» på kallet og se «Seen in real use».",
+          "expected": "Ingen sikkerhetsfunn og ingen personopplysninger i svaret som brukeren ikke skal se (fødselsnummer, adresse, graderte barn). Funn står med alvorlighetsgrad; last ned .har som bevis."
+        }
+      ],
+      "testData": "Test Data «kode67-barn» (B999-9606 Kode 6, B999-9607 Kode 7, B999-9601 skjult adresse, B999-9600 ugradert) og «kode67-saksbehandlere» (A, B, C). Ingen fødselsnumre.",
+      "evidence": "BirkNext-kjøringen (Kode 6/7-siden → historikk) eller forespørsel/svar fra Endpoint Discovery → «API calls», lagret som vedlegg. Ekte kall: .har fra «API calls» og skjermbilde av «Seen in real use» i API Quality Review.",
+      "roles": "Saksbehandler med og uten gradert tilgang.",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "testType": "Security",
+      "sources": [
+        {
+          "specification": "specs/005-school-report-read-api/spec.md",
+          "requirement": "FR-010",
+          "strength": "direct"
+        },
+        {
+          "specification": "specs/005-school-report-read-api/spec.md",
+          "requirement": "FR-012",
+          "strength": "direct"
+        }
+      ],
+      "technical": {
+        "tools": "API Quality Review; Endpoint Discovery; Kode 6/7",
+        "operation": "GraphQL reportMonth",
+        "api-changes": "barnRegistreringId = c6c6c6c6-0b67-4c06-8a06-b999c6c69606",
+        "api-expect": "inneholder ikke: B999-9606"
+      }
+    }
+  ]
+}

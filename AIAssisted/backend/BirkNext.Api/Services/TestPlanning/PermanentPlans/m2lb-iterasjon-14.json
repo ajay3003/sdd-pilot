@@ -53,6 +53,11 @@
   "cases": [
     {
       "id": "I14-01",
+      "technical": {
+        "tools": "API Quality Review; Endpoint Discovery",
+        "operation": "GraphQL searchBarn",
+        "api-expect": "ingen feil"
+      },
       "title": "BirkId finnes med del av nummeret, uansett store eller små bokstaver",
       "priority": "P1",
       "estimateMinutes": 15,
@@ -82,6 +87,12 @@
     },
     {
       "id": "I14-02",
+      "technical": {
+        "tools": "API Quality Review; Endpoint Discovery",
+        "operation": "GraphQL searchBarn",
+        "api-changes": "criteria.birkId = -0001",
+        "api-expect": "ingen feil; inneholder: -0001"
+      },
       "title": "Søk på «-0001» gir bare BirkId-er som inneholder -0001",
       "priority": "P1",
       "estimateMinutes": 10,
@@ -106,6 +117,11 @@
     },
     {
       "id": "I14-03",
+      "technical": {
+        "tools": "API Quality Review; Endpoint Discovery",
+        "operation": "GraphQL searchBarn",
+        "api-expect": "ingen feil"
+      },
       "title": "Søketeksten leses som BirkId-søk eller navnesøk",
       "priority": "P1",
       "estimateMinutes": 20,
@@ -131,6 +147,9 @@
     },
     {
       "id": "I14-04",
+      "technical": {
+        "tools": "Manuell; Endpoint Discovery"
+      },
       "title": "For kort søketekst sender ingen forespørsel og viser «Skriv minst 2 tegn»",
       "priority": "P1",
       "estimateMinutes": 15,
@@ -156,6 +175,12 @@
     },
     {
       "id": "I14-05",
+      "technical": {
+        "tools": "API Quality Review; Endpoint Discovery",
+        "operation": "GraphQL searchBarn",
+        "api-changes": "criteria.birkId = 5-",
+        "api-expect": "feil: at least 2 letters or digits"
+      },
       "title": "Person-API-et avviser for kort søketekst med minimum 2",
       "priority": "P1",
       "estimateMinutes": 15,
@@ -181,6 +206,11 @@
     },
     {
       "id": "I14-06",
+      "technical": {
+        "tools": "API Quality Review; Endpoint Discovery",
+        "operation": "GraphQL searchBarn",
+        "api-expect": "ingen feil"
+      },
       "title": "Kode 6/7-barn avsløres ikke av søk på del av BirkId",
       "priority": "P1",
       "estimateMinutes": 20,
@@ -203,6 +233,11 @@
     },
     {
       "id": "I14-07",
+      "technical": {
+        "tools": "API Quality Review; Endpoint Discovery",
+        "operation": "GraphQL searchBarn",
+        "api-expect": "ingen feil"
+      },
       "title": "Bruker uten ViewBarnProfile får basisrad, og API-svaret holder tilbake BirkId, fødselsdato og person-id",
       "priority": "P1",
       "estimateMinutes": 25,
@@ -232,6 +267,9 @@
     },
     {
       "id": "I14-16",
+      "technical": {
+        "tools": "API Quality Review; Endpoint Discovery"
+      },
       "title": "Basisrader skilles fra fulle rader i søkelisten, og kan ikke åpnes",
       "priority": "P2",
       "estimateMinutes": 15,
@@ -260,6 +298,11 @@
     },
     {
       "id": "I14-08",
+      "technical": {
+        "tools": "API Quality Review; Endpoint Discovery",
+        "operation": "GraphQL searchBarn",
+        "api-expect": "ingen feil"
+      },
       "title": "Kode 6/7-barn er skjult for bruker uten ViewGradertBarn, også i antall",
       "priority": "P1",
       "estimateMinutes": 20,
@@ -286,6 +329,11 @@
     },
     {
       "id": "I14-09",
+      "technical": {
+        "tools": "API Quality Review; Endpoint Discovery",
+        "operation": "GraphQL searchBarn",
+        "api-expect": "ingen feil"
+      },
       "title": "Kode 6/7-barn vises bare for bruker med ViewGradertBarn for akkurat det barnet",
       "priority": "P1",
       "estimateMinutes": 20,
@@ -311,6 +359,9 @@
     },
     {
       "id": "I14-17",
+      "technical": {
+        "tools": "API Quality Review; Endpoint Discovery; Manuell"
+      },
       "title": "Sidevisning blander basisrader og fulle rader i navnerekkefølge, og tomt søk er ikke en feil",
       "priority": "P3",
       "estimateMinutes": 15,
@@ -333,6 +384,12 @@
     },
     {
       "id": "I14-10",
+      "technical": {
+        "tools": "API Quality Review; Endpoint Discovery",
+        "operation": "GraphQL searchBarn",
+        "api-changes": "criteria.birkId = B014-0053",
+        "api-expect": "ingen feil"
+      },
       "title": "Søk på hel Birk-ID finner barnet",
       "priority": "P1",
       "estimateMinutes": 15,
@@ -356,6 +413,11 @@
     },
     {
       "id": "I14-11",
+      "technical": {
+        "tools": "API Quality Review; Endpoint Discovery",
+        "operation": "GraphQL searchBarn",
+        "api-expect": "ingen feil"
+      },
       "title": "«Gjeldende tiltak / opphold» lastes på barnesiden",
       "priority": "P1",
       "estimateMinutes": 15,
@@ -374,6 +436,11 @@
     },
     {
       "id": "I14-12",
+      "technical": {
+        "tools": "API Quality Review; Endpoint Discovery",
+        "operation": "GraphQL searchBarn",
+        "api-expect": "ingen feil"
+      },
       "title": "En brannmur-blokkering kan dokumenteres for plattformteamet",
       "priority": "P2",
       "estimateMinutes": 15,
@@ -394,6 +461,9 @@
     },
     {
       "id": "I14-13",
+      "technical": {
+        "tools": "API Quality Review; Endpoint Discovery; Manuell"
+      },
       "title": "Admin-menyen vises bare for admin-roller",
       "priority": "P1",
       "estimateMinutes": 15,
@@ -418,6 +488,9 @@
     },
     {
       "id": "I14-14",
+      "technical": {
+        "tools": "Endpoint Discovery; API Quality Review"
+      },
       "title": "Admin-API-et avviser vanlig rolle (lesekall)",
       "priority": "P1",
       "estimateMinutes": 25,
@@ -442,6 +515,9 @@
     },
     {
       "id": "I14-15",
+      "technical": {
+        "tools": "Manuell"
+      },
       "title": "Skrivehandlinger i admin avvises for vanlig rolle",
       "priority": "P1",
       "estimateMinutes": 30,

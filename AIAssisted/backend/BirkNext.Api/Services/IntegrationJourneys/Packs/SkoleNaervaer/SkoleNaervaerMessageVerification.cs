@@ -322,7 +322,7 @@ public sealed class SkoleNaervaerMessageEvidence(IntegrationJourneyRunStore hist
             item.Consumer.DisplayName, item.Consumer.LogicalName, item.DestinationSystem, item.DisplayName)).ToArray();
         if (candidates.Length == 0)
             return (null, MessageEvidenceProviderState.NotConfigured, $"No enabled Integration Quality Review integration names {component} as producer or consumer in this environment.");
-        var enrolled = candidates.Where(item => environment.IntegrationIds.Contains(item.Id, StringComparer.Ordinal)).ToArray();
+        var enrolled = candidates.Where(item => environment.Enrolls(item.Id)).ToArray();
         if (enrolled.Length == 0)
             return (null, MessageEvidenceProviderState.Blocked,
                 $"Runtime evidence access is not enabled for the {component} integration in this environment, so its evidence is not approved for reading (technical: TargetEnvironments:Trusted IntegrationIds).");

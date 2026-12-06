@@ -34,6 +34,8 @@ public interface ILocalHttpsProxyService
         Task.FromResult(new ObservedCallValuesState(false, "Call inspection is not available in this host."));
     /// <summary>Every captured call of the environment's running session, without bodies (API Quality Review: "Seen in real use").</summary>
     ObservedCallsSnapshot ObservedCallsForProfile(string profileId, string contextFingerprint) => new();
+    /// <summary>One captured call of the running session, with bodies as the values switch allows; null when it is gone (2026-12-06, API cases).</summary>
+    Task<ObservedCall?> ObservedCallAsync(LocalHttpsProxySessionRequest session, string callId) => Task.FromResult<ObservedCall?>(null);
     /// <summary>Adds a call the tester resent to the running session's inspector (marked as resent, never counted as real use).</summary>
     Task<ObservedCall> RecordResentCallAsync(LocalHttpsProxySessionRequest session, InspectionExchange sent) =>
         throw new NotSupportedException("Resending calls is not supported in this host.");
@@ -164,6 +166,13 @@ public sealed class LocalHttpsProxyService(IOptions<LocalHttpsProxyOptions> opti
     {
         await _gate.WaitAsync();
         try { return Get(request).ObservedCookies; }
+        finally { _gate.Release(); }
+    }
+
+    public async Task<ObservedCall?> ObservedCallAsync(LocalHttpsProxySessionRequest session, string callId)
+    {
+        await _gate.WaitAsync();
+        try { return Get(session).AllCalls(includeBodies: true).FirstOrDefault(c => c.Id == callId); }
         finally { _gate.Release(); }
     }
 

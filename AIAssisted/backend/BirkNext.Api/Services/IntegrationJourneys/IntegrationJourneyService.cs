@@ -624,7 +624,7 @@ public sealed class IntegrationJourneyService(
         {
             var found = matches.Where(item => item.Requirement.Key == requirement.Key).Select(item => item.Integration!).ToArray();
             var enabled = found.Where(item => item.Enabled).ToArray();
-            var enrolled = context.TrustedEnvironment is { } trusted ? enabled.Where(item => trusted.IntegrationIds.Contains(item.Id, StringComparer.Ordinal)).ToArray() : [];
+            var enrolled = context.TrustedEnvironment is { } trusted ? enabled.Where(item => trusted.Enrolls(item.Id)).ToArray() : [];
             matched.AddRange(found.Length == 0
                 ? [new JourneyMatchedIntegration(requirement.Key, null, null, requirement.Kind, false, $"No configured {requirement.Kind} integration was found for {requirement.Label}.")]
                 : found.Select(item =>
@@ -632,7 +632,7 @@ public sealed class IntegrationJourneyService(
                     var match = pack.Match(requirement, item);
                     return new JourneyMatchedIntegration(requirement.Key, item.Id, item.DisplayName, item.Kind, item.Enabled,
                     !item.Enabled ? "Configured in Integration Quality Review but disabled."
-                    : context.TrustedEnvironment?.IntegrationIds.Contains(item.Id, StringComparer.Ordinal) == true ? "Configured · enabled for active runs in this environment."
+                    : context.TrustedEnvironment?.Enrolls(item.Id) == true ? "Configured · enabled for active runs in this environment."
                     : "Configured in Integration Quality Review · not enabled for active runs in this environment.")
                     { MatchState = match.State, MatchedOn = match.Matched, Unresolved = match.Unresolved };
                 }));
@@ -939,7 +939,9 @@ public sealed class IntegrationJourneyService(
     {
         if (context.TrustedEnvironment is not { } trusted) return context.TrustDetail;
         if (!trusted.ExecutionAllowed) return "Trusted, but active execution is not allowed for this environment.";
-        if (ActiveEventPolicy.EnvironmentBlock(trusted.EnvironmentType) is { } blocked) return blocked;
+        // 2026-12-06: a Local environment trusted by Local Tester trust may run journeys (a local M2LB); configured trust keeps the DEV/QA-only rule.
+        var localTester = trusted.TrustedBy is not null && string.Equals(trusted.EnvironmentType?.Trim(), "Local", StringComparison.OrdinalIgnoreCase);
+        if (!localTester && ActiveEventPolicy.EnvironmentBlock(trusted.EnvironmentType) is { } blocked) return blocked;
         if (Uri.TryCreate(trusted.TargetUrl, UriKind.Absolute, out var url) && ActiveEventPolicy.LooksLikeProduction(url.Host))
             return "The trusted environment's target host carries a production marker.";
         return null;

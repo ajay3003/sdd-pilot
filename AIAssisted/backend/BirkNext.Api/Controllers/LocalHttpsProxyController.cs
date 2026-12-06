@@ -72,6 +72,24 @@ public sealed class LocalHttpsProxyController(ILocalHttpsProxyService proxy, IAu
         catch (TaskCanceledException) { return Ok(new ObservedCallResendResult(false, "The server did not answer within 15 seconds.")); }
     }
 
+    /// <summary>2026-12-06: «Kjør» on a testplan's API case in API Quality Review — the case's changes applied to a captured read call, sent through
+    /// the backend with the tester's session, judged and stored (outcome and checks only).</summary>
+    [HttpPost("observed-calls/run-case")]
+    public async Task<IActionResult> RunApiCase([FromServices] ApiCaseRunService runner, BirkNext.TestPlanning.ApiCaseRunRequest request, CancellationToken ct)
+    {
+        Response.Headers.CacheControl = "no-store";
+        if (string.IsNullOrWhiteSpace(request.ProfileId) || string.IsNullOrWhiteSpace(request.CallId)) return BadRequest(new { message = "The environment and the captured call are required." });
+        return Ok(await runner.RunAsync(request, ct));
+    }
+
+    /// <summary>The stored API case runs of the environment, newest first; optionally only these testplans.</summary>
+    [HttpPost("observed-calls/case-runs")]
+    public IActionResult ApiCaseRuns([FromServices] ApiCaseRunStore store, ApiCaseRunsQuery query)
+    {
+        if (string.IsNullOrWhiteSpace(query.ProfileId)) return BadRequest(new { message = "The environment is required." });
+        return Ok(store.For(query.ProfileId, query.PlanIds));
+    }
+
     /// <summary>Every captured call of the environment's running session, without bodies (API Quality Review: "Seen in real use").</summary>
     [HttpPost("observed-calls/all")]
     public IActionResult AllObservedCalls(LocalHttpsProxySessionRequest request)

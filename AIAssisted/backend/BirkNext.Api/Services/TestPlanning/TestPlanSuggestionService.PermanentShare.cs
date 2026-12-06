@@ -128,6 +128,9 @@ public sealed partial class TestPlanSuggestionService
             TestLevel = c.Edits.TestLevel == group.TestLevel ? null : c.Edits.TestLevel,
             ScenarioType = c.Edits.ScenarioType == group.ScenarioType ? null : c.Edits.ScenarioType,
             Sources = defined?.Sources ?? SourcesOf(c),
+            // 2026-12-06: the case's technical values (Verktøy, API call, changes, expected answer) are written back with the plan.
+            Technical = (c.Edits.TemplateValues ?? []).Where(kv => kv.Key.StartsWith(TechnicalCaseTemplates.Prefix, StringComparison.Ordinal) && !string.IsNullOrWhiteSpace(kv.Value))
+                .ToDictionary(kv => kv.Key[TechnicalCaseTemplates.Prefix.Length..], kv => kv.Value, StringComparer.Ordinal) is { Count: > 0 } technical ? technical : null,
         };
     }
 

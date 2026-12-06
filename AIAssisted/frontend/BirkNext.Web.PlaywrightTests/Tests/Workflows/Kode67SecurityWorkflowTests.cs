@@ -55,11 +55,11 @@ public sealed class Kode67SecurityWorkflowTests(ITestOutputHelper output) : IAsy
         await page.GetByTestId("sc-token-unauthorized").FillAsync(Kode67StandIn.UnauthorizedToken);
         await page.GetByTestId("sc-token-authorized").FillAsync(Kode67StandIn.AuthorizedToken);
         await page.GetByTestId("sc-token-authorized").PressAsync("Tab");
-        await Assertions.Expect(page.GetByTestId("sc-live-readiness")).ToContainTextAsync("Available", new() { Timeout = 30000 });
+        await Assertions.Expect(page.GetByTestId("sc-live-readiness")).ToContainTextAsync("Tilgjengelig", new() { Timeout = 30000 });
         var run = page.GetByTestId("sc-run");
         await Assertions.Expect(run).ToHaveAttributeAsync("data-mode", "static-runtime", new() { Timeout = 30000 });
         await run.ClickAsync();
-        await Assertions.Expect(page.GetByTestId("sc-status")).ToContainTextAsync("Checked.", new() { Timeout = 120000 });
+        await Assertions.Expect(page.GetByTestId("sc-status")).ToContainTextAsync("Ferdig.", new() { Timeout = 120000 });
         await Assertions.Expect(page.GetByTestId("sc-token-unauthorized")).ToHaveValueAsync("");
     }
 
@@ -95,14 +95,14 @@ public sealed class Kode67SecurityWorkflowTests(ITestOutputHelper output) : IAsy
             await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/security-classification-review", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
             await Assertions.Expect(page.GetByTestId("sc-target-active")).ToContainTextAsync("Person stand-in", new() { Timeout = 120000 });
             var summary = page.GetByTestId("sc-source-summary");
-            await Assertions.Expect(summary).Not.ToContainTextAsync("Missing", new() { Timeout = 60000 });
+            await Assertions.Expect(summary).Not.ToContainTextAsync("Mangler", new() { Timeout = 60000 });
             if (!(await summary.InnerTextAsync()).Contains(archive))
             {
                 await page.GetByTestId("sc-advanced-source-toggle").ClickAsync();
                 await page.GetByTestId("sc-primary").SelectOptionAsync(snapshotId);
             }
-            await Assertions.Expect(summary).ToContainTextAsync($"Ready · {archive}", new() { Timeout = 60000 });
-            await Assertions.Expect(page.GetByTestId("sc-live-readiness")).ToContainTextAsync("Not run");
+            await Assertions.Expect(summary).ToContainTextAsync($"Klar · {archive}", new() { Timeout = 60000 });
+            await Assertions.Expect(page.GetByTestId("sc-live-readiness")).ToContainTextAsync("Ikke kjørt");
             await Assertions.Expect(page.GetByTestId("sc-run-runtime")).ToHaveCountAsync(0);
 
             // 3. The temporary DEV test context: endpoint, a synthetic child for levels 0, 2 and 3, two identity labels, approval.
@@ -119,8 +119,8 @@ public sealed class Kode67SecurityWorkflowTests(ITestOutputHelper output) : IAsy
             await page.GetByTestId("sc-context-authorized").FillAsync("Caseworker with graded access");
             await page.GetByTestId("sc-context-approved").CheckAsync();
             await page.GetByTestId("sc-context-save").ClickAsync();
-            await Assertions.Expect(page.GetByTestId("sc-context-status")).ToHaveTextAsync("Ready", new() { Timeout = 30000 });
-            (await page.Locator("[data-testid=sc-context-level]").EvaluateAllAsync<string[]>("ls => ls.map(l => l.dataset.level + ':' + l.innerText.includes('Configured'))"))
+            await Assertions.Expect(page.GetByTestId("sc-context-status")).ToHaveTextAsync("Klar", new() { Timeout = 30000 });
+            (await page.Locator("[data-testid=sc-context-level]").EvaluateAllAsync<string[]>("ls => ls.map(l => l.dataset.level + ':' + l.innerText.includes('Satt opp'))"))
                 .Should().Equal("0:true", "1:false", "2:true", "3:true");
             await Assertions.Expect(page.GetByTestId("sc-live-readiness")).ToContainTextAsync("token", new() { Timeout = 30000 }); // the context is ready; a run still needs a token
 
@@ -192,7 +192,7 @@ public sealed class Kode67SecurityWorkflowTests(ITestOutputHelper output) : IAsy
 
             // 8. The temporary context is cleared; the stored reviews stay.
             await page.GetByTestId("sc-context-clear").ClickAsync();
-            await Assertions.Expect(page.GetByTestId("sc-context-status")).ToHaveTextAsync("Not configured", new() { Timeout = 30000 });
+            await Assertions.Expect(page.GetByTestId("sc-context-status")).ToHaveTextAsync("Ikke satt opp", new() { Timeout = 30000 });
             await Assertions.Expect(page.GetByTestId("sc-run")).ToHaveAttributeAsync("data-mode", "static");
             pageErrors.Should().BeEmpty();
         }

@@ -586,6 +586,7 @@ else if (_settings is not null)
                     <p class="settings-card-note">
                         Configure the environments used for reviews. The active environment is used when a review runs. Select an environment below to inspect or edit it.
                     </p>
+                    <BirkNext.Web.Components.Admin.LocalTesterTrustCard />
                     <FrontendAnalysisSettings InitialTab="@_initialTab" InitialProfileId="@_initialProfileId" InitialFocus="@_initialFocus" ReturnHref="@_returnHref"
                                               OpenHeadlessAuthDiagnostic="@(_openPanel == "headless-auth")" />
                 </div>

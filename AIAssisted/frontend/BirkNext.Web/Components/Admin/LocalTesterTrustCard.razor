@@ -1,0 +1,93 @@
+@using BirkNext.Web.Services
+@inject IServiceProvider Services
+
+@* 2026-12-06 (user: «Keep it and add the switch in System Settings + AQR»): System Settings → Target Environments → Local Tester trust. English
+   (System Settings). One switch plus the environment types it covers; the backend decides (Local Tester Mode on a loopback-only BirkNext, never
+   Production/RC, no production marker in the address). Real calls without trust stay in Endpoint Discovery + API Quality Review. *@
+<section class="ltt-card" aria-labelledby="ltt-title" data-testid="ltt-card">
+    <div class="ltt-head">
+        <div>
+            <h3 id="ltt-title">Local Tester trust</h3>
+            <p class="ltt-note">Lets BirkNext's own test runs (Skolenærvær submission, integration journeys, active events) run against your Local, DEV and QA
+                environments without a <code>TargetEnvironments:Trusted</code> entry in the backend configuration. Works only in Local Tester Mode on a
+                BirkNext that listens on this computer only. Production and RC are never trusted this way.</p>
+            <p class="ltt-note">Checking real calls you make in the application yourself needs no trust: use
+                <a href="/admin/system-settings?section=target-environments&tab=endpoint" data-testid="ltt-endpoint-discovery">Endpoint Discovery → API calls</a> and
+                <a href="/api-quality-review#testplaner" data-testid="ltt-aqr">API Quality Review → Testplans with real calls</a>.</p>
+        </div>
+        @if (_settings is { } current)
+        {
+            var locked = !current.ModeActive || _busy;
+            <label class="ltt-switch @(locked ? "is-locked" : "")" title="@(current.ModeActive ? (current.Enabled ? "Turn Local Tester trust off" : "Turn Local Tester trust on") : current.ModeDescription)">
+                <input type="checkbox" role="switch" checked="@current.Enabled" disabled="@locked" aria-label="Local Tester trust" data-testid="ltt-toggle"
+                       @onchange="e => SaveAsync(e.Value is true, current.EnvironmentTypes)" />
+                <span class="ltt-track" aria-hidden="true"></span>
+            </label>
+        }
+    </div>
+    @if (_loaded && _settings is null)
+    {
+        <p class="ltt-note" role="status" data-testid="ltt-unavailable">The backend did not answer; Local Tester trust cannot be shown.</p>
+    }
+    else if (_settings is { } s)
+    {
+        @if (!s.ModeActive) { <p class="ltt-note ltt-warn" role="status" data-testid="ltt-mode-off">@s.ModeDescription</p> }
+        <fieldset class="ltt-types" disabled="@(!s.ModeActive || !s.Enabled || _busy)" data-testid="ltt-types">
+            <legend>Environment types it covers</legend>
+            @foreach (var type in LocalTesterTrustApiService.AllowedTypes)
+            {
+                var on = s.EnvironmentTypes.Contains(type, StringComparer.OrdinalIgnoreCase);
+                <label class="ltt-type"><input type="checkbox" checked="@on" data-testid="ltt-type" data-type="@type"
+                       @onchange="e => SaveAsync(s.Enabled, Toggle(s.EnvironmentTypes, type, e.Value is true))" /> @type</label>
+            }
+        </fieldset>
+        @if (s.Environments.Count > 0)
+        {
+            <ul class="ltt-envs" data-testid="ltt-environments">
+                @foreach (var env in s.Environments)
+                {
+                    var trusted = Trusted(s, env);
+                    <li data-testid="ltt-environment" data-trusted="@(trusted ? "true" : "false")"><span class="ltt-badge @(trusted ? "is-on" : "")">@(trusted ? "Trusted" : "Not trusted")</span>
+                        @env.DisplayName <span class="ltt-muted">(@env.EnvironmentType)</span></li>
+                }
+            </ul>
+        }
+        else
+        {
+            <p class="ltt-muted" data-testid="ltt-no-environments">An environment appears here when a test page is opened with it selected.</p>
+        }
+        @if (_error is { } error) { <p class="ltt-note ltt-warn" role="alert" data-testid="ltt-error">@error</p> }
+    }
+</section>
+
+@code {
+    private LocalTesterTrustSettings? _settings;
+    private bool _loaded, _busy;
+    private string? _error;
+
+    public static IReadOnlyList<string> Toggle(IReadOnlyList<string> types, string type, bool on) =>
+        on ? [.. types.Where(t => !string.Equals(t, type, StringComparison.OrdinalIgnoreCase)), type]
+           : [.. types.Where(t => !string.Equals(t, type, StringComparison.OrdinalIgnoreCase))];
+
+    /// <summary>Mirrors the backend rule for the list badge; the backend's own answer decides a run.</summary>
+    public static bool Trusted(LocalTesterTrustSettings s, LocalTesterTrustEnvironment env) =>
+        s.ModeActive && s.Enabled && s.EnvironmentTypes.Contains(env.EnvironmentType, StringComparer.OrdinalIgnoreCase);
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Services.GetService<ILocalTesterTrustApiService>() is { } api) _settings = await api.SettingsAsync();
+        _loaded = true;
+    }
+
+    private async Task SaveAsync(bool enabled, IReadOnlyList<string> types)
+    {
+        if (Services.GetService<ILocalTesterTrustApiService>() is not { } api) return;
+        _busy = true; _error = null;
+        try
+        {
+            var (settings, error) = await api.UpdateAsync(enabled, types);
+            if (settings is not null) _settings = settings; else _error = error;
+        }
+        finally { _busy = false; }
+    }
+}

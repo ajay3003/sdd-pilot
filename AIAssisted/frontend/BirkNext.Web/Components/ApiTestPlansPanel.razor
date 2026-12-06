@@ -1,0 +1,219 @@
+@using BirkNext.LocalHttpsProxy
+@using BirkNext.TestPlanning
+@using BirkNext.Web.Services
+@using Microsoft.JSInterop
+@using P = BirkNext.Web.Services.ApiTestPlansPresentation
+@inject IServiceProvider Services
+@inject IJSRuntime JS
+@inject NavigationManager Navigation
+
+@*
+    2026-12-06 (user: «in AQR we can select different testplans with real calls and run tests for each restapi / graphql … manipulate»; «AQR should be
+    automatically selected / seeded for relevant test plans»; «Make sure API calls work through APIs»; «both RestAPI and graphql»): API Quality Review →
+    Testplaner. Lists the project's testplans that have API Quality Review cases (all start selected; a link can name one), groups their cases per REST
+    route / GraphQL operation, shows the newest real call captured for each, and «Run» sends that call again with the case's changes through the
+    backend (read calls only) and judges the answer. English (API Quality Review); testplan content stays as written.
+*@
+<section id="@P.ViewId" class="atp" aria-labelledby="atp-heading" data-testid="aqr-testplans">
+    <div class="atp-head">
+        <div>
+            <h2 id="atp-heading">Testplans with real calls</h2>
+            <p class="atp-muted">Cases whose tool is API Quality Review. Use the application through the Local HTTPS proxy; each case then starts from the real
+                call it captured, changes it as the case says and checks the answer. Read calls only (REST GET/HEAD, GraphQL queries); writes are judged in Seen in real use.</p>
+        </div>
+        <button type="button" class="atp-btn" data-testid="atp-refresh" disabled="@_loading" @onclick="LoadAsync">@(_loading ? "Refreshing …" : "Refresh")</button>
+    </div>
+
+    @if (_error is { } error)
+    {
+        <p class="atp-note atp-warn" role="status" data-testid="atp-error">@error</p>
+    }
+    else if (_loaded && _plans.Count == 0)
+    {
+        <p class="atp-note" role="status" data-testid="atp-none">No testplan in this project has a case with the tool API Quality Review. Set «Verktøy» on a case in the testplan, or name its REST route / GraphQL operation.</p>
+    }
+    else if (_plans.Count > 0)
+    {
+        <fieldset class="atp-plans" data-testid="atp-plans">
+            <legend>Testplans</legend>
+            @foreach (var plan in _plans)
+            {
+                var on = _selected.Contains(plan.PlanId);
+                <label class="atp-plan @(on ? "is-on" : "")" data-testid="atp-plan" data-plan="@plan.PlanId" data-seed="@plan.SeedKey">
+                    <input type="checkbox" checked="@on" @onchange="e => ToggleAsync(plan.PlanId, e.Value is true)" data-testid="atp-plan-toggle" />
+                    <span class="atp-plan-name">@plan.PlanName</span>
+                    @if (plan.Kind is { } kind) { <span class="atp-tag">@(kind == "Technical" ? "Teknisk" : kind == "Both" ? "Begge" : "Manuell")</span> }
+                    <span class="atp-muted" data-testid="atp-plan-captured">@P.Captured(plan, _calls)</span>
+                </label>
+            }
+        </fieldset>
+
+        @if (!_sessionActive)
+        {
+            <p class="atp-note" role="status" data-testid="atp-no-session">The Local HTTPS proxy is not running for this environment, so no real call is captured.
+                <a href="/admin/system-settings?section=target-environments&tab=endpoint" data-testid="atp-open-discovery">Start it in Endpoint Discovery</a> and use the application through it.</p>
+        }
+        else if (!_showValues)
+        {
+            <p class="atp-note" role="status" data-testid="atp-values-off">Real values are off: calls are resent, but text checks stay Not assessed and GraphQL variables cannot be changed. Turn on «Show real values» in Endpoint Discovery.</p>
+        }
+
+        @foreach (var group in P.Groups(_plans, _selected, _calls))
+        {
+            <div class="atp-group" data-testid="atp-group" data-key="@group.Key">
+                <h3><span class="atp-kind">@(group.Kind == ApiCallKind.Rest ? "REST" : group.Kind == ApiCallKind.GraphQl ? "GraphQL" : "—")</span> @group.Title</h3>
+                <ul class="atp-cases">
+                    @foreach (var row in group.Rows)
+                    {
+                        var why = P.CannotRun(row, _sessionActive);
+                        var last = _runs.FirstOrDefault(r => r.CaseId == row.Case.CaseId && r.PlanId == row.PlanId.ToString());
+                        <li class="atp-case" data-testid="atp-case" data-case="@row.Case.CaseId" data-runnable="@(why is null ? "true" : "false")">
+                            <div class="atp-case-main">
+                                <strong>@row.Case.Title</strong>
+                                <span class="atp-muted">@string.Join(" · ", row.PlanNames)</span>
+                                @if (row.Case.Changes is { Length: > 0 } changes) { <span class="atp-line" data-testid="atp-case-changes">Changes: @changes</span> }
+                                @if (row.Case.Expect is { Length: > 0 } expect) { <span class="atp-line" data-testid="atp-case-expect">Expected: @expect</span> }
+                                @if (row.Call is { } call)
+                                {
+                                    <span class="atp-line atp-muted" data-testid="atp-case-call">Real call: HTTP @call.StatusCode · @call.ObservedAt.ToLocalTime().ToString("HH:mm:ss")@if (call.SignedInAs is { } who) { <text> · signed in as @who</text> }</span>
+                                }
+                                @if (why is not null) { <span class="atp-line atp-muted" data-testid="atp-case-why">@why</span> }
+                                @if (last is not null)
+                                {
+                                    <div class="atp-result" data-testid="atp-case-result" data-outcome="@last.Outcome">
+                                        <span class="atp-badge atp-@P.OutcomeTone(last.Outcome)">@P.OutcomeLabel(last.Outcome)</span> @last.Message
+                                        @if (last.Checks.Count > 0)
+                                        {
+                                            <ul class="atp-checks">
+                                                @foreach (var check in last.Checks)
+                                                {
+                                                    <li data-testid="atp-check" data-passed="@(check.Passed is null ? "unknown" : check.Passed.Value ? "true" : "false")">@(check.Passed is null ? "•" : check.Passed.Value ? "✓" : "✗") @check.Label — @check.Detail</li>
+                                                }
+                                            </ul>
+                                        }
+                                        @if (last.ResentCallId is { } resent) { <a class="atp-link" href="/api-quality-review?call=@Uri.EscapeDataString(resent)#seen-in-real-use" data-testid="atp-case-seen">Open the call</a> }
+                                    </div>
+                                }
+                            </div>
+                            <button type="button" class="atp-btn atp-run" data-testid="atp-run" disabled="@(why is not null || _running.Contains(row.Case.CaseId))"
+                                    title="@(why ?? "Send the captured call again with the case's changes and check the answer")" @onclick="() => RunAsync(row)">@(_running.Contains(row.Case.CaseId) ? "Running …" : "Run")</button>
+                        </li>
+                    }
+                </ul>
+            </div>
+        }
+        @if (P.Groups(_plans, _selected, _calls).Any(g => g.Rows.Any(r => P.CannotRun(r, _sessionActive) is null)))
+        {
+            <button type="button" class="atp-btn atp-primary" data-testid="atp-run-all" disabled="@(_running.Count > 0)" @onclick="RunAllAsync">Run all captured cases</button>
+        }
+    }
+</section>
+
+@code {
+    [Parameter] public string? ProfileId { get; set; }
+    /// <summary>The project whose testplans are listed; null = the selected project (every project when none is selected).</summary>
+    [Parameter] public string? ProjectKey { get; set; }
+    private string? _project;
+
+    private List<ApiTestPlanView> _plans = [];
+    private HashSet<Guid> _selected = [];
+    private IReadOnlyList<ObservedCall> _calls = [];
+    private IReadOnlyList<ApiCaseRunResult> _runs = [];
+    private readonly HashSet<string> _running = [];
+    private bool _loading, _loaded, _sessionActive, _showValues;
+    private string? _error, _loadedFor, _session, _fingerprint;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var key = $"{ProfileId}|{ProjectKey}";
+        if (key == _loadedFor) return;
+        _loadedFor = key;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true; _error = null;
+        try
+        {
+            if (Services.GetService<ITestPlanSuggestionsApiService>() is not { } plans) { _error = "Testplans are not available in this build."; return; }
+            _project = ProjectKey ?? await CurrentProjectAsync();
+            var (list, error) = await plans.ApiTestPlansAsync(_project);
+            if (list is null) { _error = error ?? "The testplans could not be read."; return; }
+            _plans = list;
+            string[]? saved = null;
+            try { if (await JS.InvokeAsync<string?>("localStorage.getItem", P.StorageKey(_project)) is { Length: > 0 } json) saved = System.Text.Json.JsonSerializer.Deserialize<string[]>(json); }
+            catch (Exception e) when (e is JSException or System.Text.Json.JsonException or InvalidOperationException) { }
+            var linked = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(new Uri(Navigation.Uri).Query).TryGetValue("plan", out var plan) ? plan.ToString() : null;
+            _selected = [.. P.InitialSelection(_plans, linked, saved)];
+            await LoadCallsAsync();
+        }
+        catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException or TaskCanceledException)
+        {
+            _error = "The testplans could not be read.";
+        }
+        finally { _loading = false; _loaded = true; }
+    }
+
+    private async Task<string?> CurrentProjectAsync()
+    {
+        if (Services.GetService<ICurrentWorkspaceProjection>() is not { } projection) return null;
+        try { return (await projection.GetAsync()).ProjectSlug is { Length: > 0 } slug ? slug : null; }
+        catch (InvalidOperationException) { return null; }
+    }
+
+    private async Task LoadCallsAsync()
+    {
+        _calls = []; _sessionActive = false; _runs = [];
+        if (Services.GetService<ILocalHttpsProxyApiService>() is not { } proxy || ProfileId is not { Length: > 0 } profile) return;
+        try
+        {
+            var runtime = await proxy.GetRuntimeAsync();
+            if (runtime.SessionId is { Length: > 0 } session && runtime.ProfileId == profile && runtime.ContextFingerprint is { Length: > 0 } fingerprint)
+            {
+                _session = session; _fingerprint = fingerprint;
+                var snapshot = await proxy.AllObservedCallsAsync(new LocalHttpsProxySessionRequest(session, profile, fingerprint));
+                _sessionActive = snapshot.SessionActive;
+                _showValues = snapshot.ShowValues;
+                _calls = snapshot.Calls;
+            }
+            _runs = await proxy.ApiCaseRunsAsync(profile, [.. _plans.Select(p => p.PlanId.ToString())]);
+        }
+        catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException or InvalidOperationException or TaskCanceledException) { }
+    }
+
+    private async Task ToggleAsync(Guid plan, bool on)
+    {
+        if (on) _selected.Add(plan); else _selected.Remove(plan);
+        try { await JS.InvokeVoidAsync("localStorage.setItem", P.StorageKey(_project), System.Text.Json.JsonSerializer.Serialize(_selected.Select(id => id.ToString()))); }
+        catch (Exception e) when (e is JSException or InvalidOperationException) { }
+    }
+
+    private async Task RunAsync(P.CaseRow row)
+    {
+        if (row.Call is null || _session is null || _fingerprint is null || ProfileId is null) return;
+        if (Services.GetService<ILocalHttpsProxyApiService>() is not { } proxy) return;
+        _running.Add(row.Case.CaseId);
+        try
+        {
+            var result = await proxy.RunApiCaseAsync(new ApiCaseRunRequest(_session, ProfileId, _fingerprint, row.PlanId.ToString(), row.PlanName, row.Case.CaseId,
+                row.Case.Title, row.Call.Id, row.Case.Operation ?? "", row.Case.Changes, row.Case.Expect));
+            if (result is not null) _runs = [result, .. _runs.Where(r => r.Id != result.Id)];
+        }
+        catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException or TaskCanceledException)
+        {
+            _runs = [new ApiCaseRunResult(Guid.NewGuid(), row.PlanId.ToString(), row.PlanName, row.Case.CaseId, row.Case.Title, ProfileId, ApiCaseOutcome.Refused,
+                "The backend could not be reached.", null, [], null, null, DateTimeOffset.UtcNow), .. _runs];
+        }
+        finally { _running.Remove(row.Case.CaseId); }
+    }
+
+    private async Task RunAllAsync()
+    {
+        foreach (var row in P.Groups(_plans, _selected, _calls).SelectMany(g => g.Rows).Where(r => P.CannotRun(r, _sessionActive) is null).ToList())
+        {
+            await RunAsync(row);
+            StateHasChanged();
+        }
+    }
+}

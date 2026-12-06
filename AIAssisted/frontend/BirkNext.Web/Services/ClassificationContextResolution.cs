@@ -20,7 +20,7 @@ public static class ClassificationContextResolution
     public sealed record Result(IReadOnlyList<Row> Rows, string? Environment, string? Endpoint, string? Unauthorized, string? Authorized, IReadOnlyDictionary<int, string> Children)
     {
         public string Summary =>
-            $"{Rows.Count(r => r.State == RowState.Ready)} resolved · {Rows.Count(r => r.State is RowState.Missing or RowState.NotAllowed)} missing · {Rows.Count(r => r.State == RowState.Conflict)} conflict · {Rows.Count(r => r.State == RowState.RequiresApproval)} requires approval";
+            $"{Rows.Count(r => r.State == RowState.Ready)} funnet · {Rows.Count(r => r.State is RowState.Missing or RowState.NotAllowed)} mangler · {Rows.Count(r => r.State == RowState.Conflict)} i konflikt · {Rows.Count(r => r.State == RowState.RequiresApproval)} krever godkjenning";
     }
 
     /// <summary>Test Data capabilities that mark an approved reference for this use (declared by the Test Data provider, never guessed from names).</summary>
@@ -30,11 +30,11 @@ public static class ClassificationContextResolution
 
     public static string Label(RowState state) => state switch
     {
-        RowState.Ready => "Ready",
-        RowState.Conflict => "Conflict · review required",
-        RowState.RequiresApproval => "Requires approval",
-        RowState.NotAllowed => "Not allowed",
-        _ => "Missing",
+        RowState.Ready => "Klar",
+        RowState.Conflict => "Konflikt · må vurderes",
+        RowState.RequiresApproval => "Krever godkjenning",
+        RowState.NotAllowed => "Ikke tillatt",
+        _ => "Mangler",
     };
 
     public static Result Resolve(FrontendAnalysisProfile profile, EndpointDiscoverySnapshot? discovery, IReadOnlyList<TestDataAssetSummary> assets, IReadOnlyList<int> levels)
@@ -46,8 +46,8 @@ public static class ClassificationContextResolution
             FrontendEnvironmentType.QA => "QA",
             _ => null,
         };
-        rows.Add(new("environment", "Environment", environment is null ? RowState.NotAllowed : RowState.Ready, environment ?? profile.EnvironmentType.ToString(),
-            environment is null ? "Target Environment · only DEV/QA can be tested; Production is never runnable" : $"Target Environment · {profile.Name}"));
+        rows.Add(new("environment", "Miljø", environment is null ? RowState.NotAllowed : RowState.Ready, environment ?? profile.EnvironmentType.ToString(),
+            environment is null ? "Målmiljø · bare DEV/QA kan testes; produksjon kjøres aldri" : $"Målmiljø · {profile.Name}"));
 
         // Endpoint: the configured GraphQL endpoint and every distinct observed GraphQL endpoint; several different values are a conflict.
         var configured = string.IsNullOrWhiteSpace(profile.GraphQlEndpoint) ? null : profile.GraphQlEndpoint.Trim().TrimEnd('/');
@@ -55,12 +55,12 @@ public static class ClassificationContextResolution
             .Select(endpoint => $"{endpoint.Scheme}://{endpoint.Host}{endpoint.Path}".TrimEnd('/')).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var candidates = new[] { configured }.OfType<string>().Concat(observed).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var endpointValue = candidates.Count == 1 ? candidates[0] : null;
-        rows.Add(new("endpoint", "Person GraphQL endpoint", candidates.Count switch { 0 => RowState.Missing, 1 => RowState.Ready, _ => RowState.Conflict },
+        rows.Add(new("endpoint", "Person GraphQL-endepunkt", candidates.Count switch { 0 => RowState.Missing, 1 => RowState.Ready, _ => RowState.Conflict },
             candidates.Count > 1 ? string.Join(" | ", candidates) : endpointValue,
-            candidates.Count == 0 ? "Not configured in Target Environment and not observed by Endpoint Discovery"
-            : configured is not null && observed.Contains(configured, StringComparer.OrdinalIgnoreCase) ? "Target Environment · confirmed by Endpoint Discovery"
-            : configured is not null && observed.Count == 0 ? "Target Environment"
-            : configured is null ? "Endpoint Discovery (this browser)" : "Target Environment and Endpoint Discovery disagree"));
+            candidates.Count == 0 ? "Ikke satt opp i målmiljøet og ikke sett av Endpoint Discovery"
+            : configured is not null && observed.Contains(configured, StringComparer.OrdinalIgnoreCase) ? "Målmiljø · bekreftet av Endpoint Discovery"
+            : configured is not null && observed.Count == 0 ? "Målmiljø"
+            : configured is null ? "Endpoint Discovery (denne nettleseren)" : "Målmiljø og Endpoint Discovery er uenige"));
 
         var approved = assets.Where(asset => asset.Approval == TestDataApproval.Approved
             && (asset.Environment is null || string.Equals(asset.Environment, profile.Name, StringComparison.OrdinalIgnoreCase) || string.Equals(asset.Environment, environment, StringComparison.OrdinalIgnoreCase))).ToList();
@@ -77,19 +77,19 @@ public static class ClassificationContextResolution
             // Only an opaque GUID reference is used; anything else stays for a person to enter.
             var id = asset?.DisplayValue is { } value && Guid.TryParse(value, out _) ? value : null;
             if (id is not null) children[level] = id;
-            rows.Add(new($"child-{level}", $"Level {level} test child", asset is not null && id is null ? RowState.Missing : state, asset is null ? null : $"{asset.Alias}{(id is null ? "" : $" · {id}")}",
-                asset is null ? state == RowState.Conflict ? "Several approved Test Data references — choose one" : "No approved Test Data reference with this capability"
-                : id is null ? "Approved Test Data reference without an opaque registration id" : $"Test Data · {asset.Source}"));
+            rows.Add(new($"child-{level}", $"Testbarn nivå {level}", asset is not null && id is null ? RowState.Missing : state, asset is null ? null : $"{asset.Alias}{(id is null ? "" : $" · {id}")}",
+                asset is null ? state == RowState.Conflict ? "Flere godkjente Test Data-referanser – velg én" : "Ingen godkjent Test Data-referanse med denne egenskapen"
+                : id is null ? "Godkjent Test Data-referanse uten anonym registrerings-id" : $"Test Data · {asset.Source}"));
         }
         string? Identity(string key, string label, string capability)
         {
             var asset = One(capability, out var state);
-            rows.Add(new(key, label, state, asset?.Alias, asset is null ? state == RowState.Conflict ? "Several approved identities — choose one" : "No approved Test Data identity alias" : $"Test Data · {asset.Source} (alias only; tokens are never stored)"));
+            rows.Add(new(key, label, state, asset?.Alias, asset is null ? state == RowState.Conflict ? "Flere godkjente identiteter – velg én" : "Ingen godkjent identitet i Test Data" : $"Test Data · {asset.Source} (bare alias; token lagres aldri)"));
             return asset?.Alias;
         }
-        var unauthorized = Identity("unauthorized", "Unauthorized identity", UnauthorizedCapability);
-        var authorized = Identity("authorized", "Authorized graded identity", AuthorizedCapability);
-        rows.Add(new("approval", "Test-lead approval", RowState.RequiresApproval, null, "Manual: a test lead approves this exact context; never imported or resolved"));
+        var unauthorized = Identity("unauthorized", "Saksbehandler uten gradert tilgang", UnauthorizedCapability);
+        var authorized = Identity("authorized", "Saksbehandler med gradert tilgang", AuthorizedCapability);
+        rows.Add(new("approval", "Godkjenning fra testleder", RowState.RequiresApproval, null, "Manuelt: en testleder godkjenner akkurat denne konteksten. Den hentes aldri automatisk."));
         return new Result(rows, environment, endpointValue, unauthorized, authorized, children);
     }
 

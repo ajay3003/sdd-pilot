@@ -43,9 +43,132 @@ public static class ClassificationPresentation
     public static string Tone(RepositoryTestCoverageState state) => state switch { RepositoryTestCoverageState.Present => "info", RepositoryTestCoverageState.UnitOnly => "attention", _ => "fail" };
 
     /// <summary>Label with the kind of pass: an unauthorized not-found is anti-disclosure behavior, not a generic Pass.</summary>
-    public static string Cell(ClassificationObservation? observation) => observation is null ? "Not tested"
+    public static string Cell(ClassificationObservation? observation) => observation is null ? "Ikke testet"
         : observation.State == ClassificationState.Pass && observation.Identity == ClassificationIdentity.Unauthorized && observation.Surface is ClassificationSurface.DirectProfile or ClassificationSurface.NonexistentComparison
-            ? "Pass — anti-disclosure" : ClassificationLabels.State(observation.State);
+            ? "Bestått – skjuler at barnet finnes" : State(observation.State);
+
+    // ── Norwegian labels for the M01 page (the shared ClassificationLabels stay English for the backend and other consumers) ──
+
+    public static string State(ClassificationState state) => state switch
+    {
+        ClassificationState.Pass => "Bestått",
+        ClassificationState.Fail => "Feilet",
+        ClassificationState.IssueDetected => "Problem funnet",
+        ClassificationState.Warning => "Advarsel",
+        ClassificationState.SourceVerified => "Bekreftet i kildekoden",
+        ClassificationState.Configured => "Satt opp",
+        ClassificationState.Observed => "Observert",
+        ClassificationState.Verified => "Bekreftet",
+        ClassificationState.Partial => "Delvis",
+        ClassificationState.NotTested => "Ikke testet",
+        ClassificationState.NotAvailable => "Ikke tilgjengelig",
+        ClassificationState.NeedsDecision => "Trenger beslutning",
+        ClassificationState.NotApplicable => "Ikke relevant",
+        ClassificationState.NoIndicatorsObserved => "Ingen tegn observert",
+        ClassificationState.DocumentedOnly => "Bare dokumentert",
+        ClassificationState.NotFound => "Ikke funnet",
+        ClassificationState.NotAssessedHere => "Ikke vurdert her",
+        _ => state.ToString(),
+    };
+
+    /// <summary>Help text for states whose meaning is easy to confuse.</summary>
+    public static string? StateHelp(ClassificationState state) => state switch
+    {
+        ClassificationState.NotAssessedHere => "Dette steget er viktig for hele flyten, men blir ikke vurdert her.",
+        ClassificationState.NotApplicable => "Denne sjekken gjelder ikke her.",
+        ClassificationState.NotAvailable => "Kilden ga ingen verdi. Det betyr ikke null.",
+        _ => null,
+    };
+
+    public static string Overall(ClassificationOverall overall) => overall switch
+    {
+        ClassificationOverall.Verified => "Bekreftet",
+        ClassificationOverall.Partial => "Delvis",
+        ClassificationOverall.IssueDetected => "Problem funnet",
+        _ => "Kan ikke testes",
+    };
+
+    public static string MissingGroup(ClassificationMissingGroup group) => group switch
+    {
+        ClassificationMissingGroup.SourceEvidence => "Kildebevis",
+        ClassificationMissingGroup.RequiredForLiveChecks => "Testkontekst for kjøring",
+        ClassificationMissingGroup.RuntimeEvidence => "Kjøringsbevis",
+        _ => "Valgfritt / sekundært",
+    };
+
+    public static string Readiness(ClassificationReadiness status) => status switch
+    {
+        ClassificationReadiness.Ready => "Klar",
+        ClassificationReadiness.Partial => "Delvis",
+        ClassificationReadiness.Missing => "Mangler",
+        ClassificationReadiness.NotAssessed => "Ikke vurdert",
+        ClassificationReadiness.NotAvailable => "Ikke tilgjengelig",
+        _ => "Slått av",
+    };
+
+    public static string TestType(ClassificationTestType type) => type switch
+    {
+        ClassificationTestType.Static => "Statisk sikkerhet",
+        ClassificationTestType.Functional => "Funksjonell sikkerhet",
+        ClassificationTestType.Negative => "Negativ sikkerhet",
+        ClassificationTestType.NonFunctional => "Ikke-funksjonell sikkerhet",
+        _ => "Datakonsistens",
+    };
+
+    public static string Area(ClassificationArea area) => area switch
+    {
+        ClassificationArea.Model => "Graderingsmodell",
+        ClassificationArea.Pipeline => "CDC-flyt",
+        ClassificationArea.Guard => "Sperre (guard)",
+        ClassificationArea.DirectAccess => "Beskyttelse av direkte oppslag",
+        ClassificationArea.Search => "Beskyttelse av søk",
+        ClassificationArea.GraphQL => "GraphQL-beskyttelse",
+        ClassificationArea.AuditAccess => "Tilgang til revisjonslogg",
+        ClassificationArea.ChildAccess => "Tilgangskontroll per barn",
+        ClassificationArea.Grants => "Gi / fjerne tilgang",
+        ClassificationArea.EmergencyAccess => "Nødtilgang",
+        ClassificationArea.ReadLogging => "Revisjon / logging av lesing",
+        ClassificationArea.Caching => "Mellomlagring",
+        ClassificationArea.Privacy => "Personvern i logging / telemetri",
+        ClassificationArea.Observability => "Overvåking",
+        ClassificationArea.Consistency => "Konsistent gradering",
+        _ => "Tester i repoet",
+    };
+
+    public static string Surface(ClassificationSurface surface) => surface switch
+    {
+        ClassificationSurface.DirectProfile => "Direkte profil (hentBarn)",
+        ClassificationSurface.Search => "Søk (soekBarn)",
+        ClassificationSurface.SearchTotalCount => "Søk totaltAntall",
+        ClassificationSurface.AuditLog => "Revisjonslogg (hentRevisjonslogg)",
+        _ => "Uten tilgang mot barn som ikke finnes",
+    };
+
+    public static string Identity(ClassificationIdentity identity) => identity == ClassificationIdentity.Unauthorized ? "Uten tilgang" : "Med tilgang";
+
+    public static string Severity(ClassificationSeverity severity) => severity switch
+    {
+        ClassificationSeverity.Critical => "Kritisk",
+        ClassificationSeverity.High => "Høy",
+        ClassificationSeverity.Medium => "Middels",
+        ClassificationSeverity.Low => "Lav",
+        _ => "Info",
+    };
+
+    public static string Coverage(RepositoryTestCoverageState state) => state switch
+    {
+        RepositoryTestCoverageState.UnitOnly => "Bare enhetstest (konstruert input)",
+        RepositoryTestCoverageState.Missing => "Mangler",
+        _ => "Finnes",
+    };
+
+    public static string Comparison(CountComparisonState state) => state switch
+    {
+        CountComparisonState.Match => "Like",
+        CountComparisonState.Mismatch => "Ulike",
+        CountComparisonState.NotComparable => "Kan ikke sammenlignes",
+        _ => "Ikke tilgjengelig",
+    };
 
     public static readonly (ClassificationIdentity Identity, ClassificationSurface Surface)[] MatrixColumns =
     [
@@ -59,7 +182,7 @@ public static class ClassificationPresentation
         result.Live.Observations.FirstOrDefault(o => o.Nivaa == level && o.Identity == identity && o.Surface == surface);
 
     public static string LevelName(ClassificationLevel level) =>
-        $"Level {level.Nivaa} — {level.Verdi}" + (level.BiRKKode is not null ? $" / {level.BiRKKode}" : "") + (level.ElementsKode is not null ? $" / {level.ElementsKode}" : "");
+        $"Nivå {level.Nivaa} — {level.Verdi}" + (level.BiRKKode is not null ? $" / {level.BiRKKode}" : "") + (level.ElementsKode is not null ? $" / {level.ElementsKode}" : "");
 
     /// <summary>
     /// "Source security review completed · 1 security concern · 3 evidence gaps · 2 review warnings · runtime: not tested · 0 live observations":
@@ -71,20 +194,27 @@ public static class ClassificationPresentation
         var counts = result.Findings.GroupBy(ClassificationFindingCategories.Of).ToDictionary(g => g.Key, g => g.Count());
         int Count(ClassificationFindingCategory category) => counts.GetValueOrDefault(category);
         static string N(int n, string one, string many) => $"{n} {(n == 1 ? one : many)}";
-        return $"{(live == 0 ? "Source security review completed" : "Security review completed")} · {N(Count(ClassificationFindingCategory.SecurityFinding), "security concern", "security concerns")}"
-            + $" · {N(Count(ClassificationFindingCategory.EvidenceGap), "evidence gap", "evidence gaps")} · {N(Count(ClassificationFindingCategory.ReviewWarning), "review warning", "review warnings")}"
-            + $" · runtime: {(live == 0 ? "not tested" : "tested on observed surfaces only")} · {N(live, "live observation", "live observations")}";
+        return $"{(live == 0 ? "Sikkerhetsvurdering av kildekoden fullført" : "Sikkerhetsvurdering fullført")} · {N(Count(ClassificationFindingCategory.SecurityFinding), "sikkerhetsproblem", "sikkerhetsproblemer")}"
+            + $" · {N(Count(ClassificationFindingCategory.EvidenceGap), "bevishull", "bevishull")} · {N(Count(ClassificationFindingCategory.ReviewWarning), "advarsel", "advarsler")}"
+            + $" · kjøring: {(live == 0 ? "ikke testet" : "testet bare på observerte flater")} · {N(live, "live-observasjon", "live-observasjoner")}";
     }
 
     /// <summary>The finding's normalized category label (shown beside its severity; never replacing it).</summary>
-    public static string Category(ClassificationFinding finding) => ClassificationFindingCategories.Label(ClassificationFindingCategories.Of(finding));
+    public static string Category(ClassificationFinding finding) => ClassificationFindingCategories.Of(finding) switch
+    {
+        ClassificationFindingCategory.SecurityFinding => "Sikkerhetsfunn",
+        ClassificationFindingCategory.EvidenceGap => "Bevishull",
+        ClassificationFindingCategory.ReviewWarning => "Advarsel",
+        ClassificationFindingCategory.RuntimeVerificationPending => "Venter på kjøringskontroll",
+        _ => "Til informasjon",
+    };
 
     /// <summary>Test-lead orientation line: findings, runtime checks and missing evidence (never merged into the finding count).</summary>
     public static string Orientation(ClassificationReviewResult result, int missing)
     {
         var high = result.Findings.Count(f => f.Severity is ClassificationSeverity.Critical or ClassificationSeverity.High);
         var runtime = result.Live.Observations.Count(o => ClassificationLabels.IsRuntimeResult(o.State));
-        return $"{result.Findings.Count} finding(s) · {high} high/critical · Runtime checks: {(runtime == 0 ? "Not run" : $"{runtime} observation(s)")} · Missing evidence: {missing}";
+        return $"{result.Findings.Count} funn · {high} høy/kritisk · Kjøringssjekker: {(runtime == 0 ? "Ikke kjørt" : $"{runtime} observasjoner")} · Manglende bevis: {missing}";
     }
 
     /// <summary>
@@ -143,21 +273,21 @@ public static class ClassificationPresentation
 
     /// <summary>A run's source as recorded: the exact Source Analysis scope, legacy uploaded archives, or none.</summary>
     public static string ScopeLine(ClassificationReviewResult result) => result.SourceScope is { } scope
-        ? $"Primary {scope.Primary.Repository} · {ShortFingerprint(scope.Primary.Fingerprint)}" + (scope.Related.Count > 0 ? $" · Related {string.Join(", ", scope.Related.Select(r => $"{r.Repository} · {ShortFingerprint(r.Fingerprint)}"))}" : " · No related source included")
-        : result.SourceArchives.Count > 0 ? $"Legacy source input: {string.Join(", ", result.SourceArchives.Select(a => $"{a.FileName} (sha256 {ShortFingerprint(a.Sha256)})"))} — uploaded before Source Analysis owned source; no snapshot id"
-        : "No source snapshot was selected for this review — source checks were not run.";
+        ? $"Hovedkilde {scope.Primary.Repository} · {ShortFingerprint(scope.Primary.Fingerprint)}" + (scope.Related.Count > 0 ? $" · Relatert {string.Join(", ", scope.Related.Select(r => $"{r.Repository} · {ShortFingerprint(r.Fingerprint)}"))}" : " · Ingen relatert kilde tatt med")
+        : result.SourceArchives.Count > 0 ? $"Eldre kildeopplasting: {string.Join(", ", result.SourceArchives.Select(a => $"{a.FileName} (sha256 {ShortFingerprint(a.Sha256)})"))} – lastet opp før Source Analysis eide kildekoden; ingen snapshot-id"
+        : "Ingen kildesnapshot ble valgt for denne vurderingen – kildesjekker ble ikke kjørt.";
 
     /// <summary>Groups for "View source evidence".</summary>
     public static string EvidenceGroup(ClassificationArea area) => area switch
     {
-        ClassificationArea.Model => "Classification model",
-        ClassificationArea.Pipeline or ClassificationArea.Guard => "Propagation path",
-        ClassificationArea.GraphQL => "GraphQL / access path",
-        ClassificationArea.Caching or ClassificationArea.Privacy or ClassificationArea.Observability => "Privacy and observability",
-        _ => "Authorization",
+        ClassificationArea.Model => "Graderingsmodell",
+        ClassificationArea.Pipeline or ClassificationArea.Guard => "Dataflyt (CDC)",
+        ClassificationArea.GraphQL => "GraphQL / tilgangsvei",
+        ClassificationArea.Caching or ClassificationArea.Privacy or ClassificationArea.Observability => "Personvern og overvåking",
+        _ => "Tilgangskontroll",
     };
 
-    public static readonly string[] EvidenceGroups = ["Classification model", "Propagation path", "Authorization", "GraphQL / access path", "Privacy and observability"];
+    public static readonly string[] EvidenceGroups = ["Graderingsmodell", "Dataflyt (CDC)", "Tilgangskontroll", "GraphQL / tilgangsvei", "Personvern og overvåking"];
 
     public const int MissingPreview = 6;
 
@@ -174,14 +304,14 @@ public static class ClassificationPresentation
     /// <summary>Mirrors the backend live gate for the pre-run message (the backend decides).</summary>
     public static (bool CanRun, string Reason) LiveReadiness(ClassificationTestContext context, string environmentType, bool hasToken)
     {
-        if (environmentType == "Production") return (false, "Production is never tested.");
+        if (environmentType == "Production") return (false, "Produksjon testes aldri.");
         var env = context.Environment?.ToUpperInvariant();
-        if (env is not ("DEV" or "QA")) return (false, "No approved DEV/QA test context is configured — the review runs source and configuration checks only.");
+        if (env is not ("DEV" or "QA")) return (false, "Ingen godkjent DEV/QA-testkontekst er satt opp. Vurderingen kjører bare kilde- og konfigurasjonssjekker.");
         var allowed = env == "DEV" ? new[] { "Local", "Development" } : ["QA", "Test"];
-        if (!allowed.Contains(environmentType)) return (false, $"The test context is for {env}, but the active Target Environment is {environmentType}.");
-        if (!context.ApprovedByTestLead) return (false, "The test context is not approved by the test lead.");
-        if (string.IsNullOrWhiteSpace(context.GraphQlEndpoint) || context.TestChildren.Count == 0) return (false, "The test context needs a GraphQL endpoint and at least one synthetic test child.");
-        if (!hasToken) return (false, "Enter at least one test identity token for this run (never stored).");
-        return (true, "Safe GraphQL queries for the configured test children only.");
+        if (!allowed.Contains(environmentType)) return (false, $"Testkonteksten gjelder {env}, men aktivt målmiljø er {environmentType}.");
+        if (!context.ApprovedByTestLead) return (false, "Testleder har ikke godkjent testkonteksten.");
+        if (string.IsNullOrWhiteSpace(context.GraphQlEndpoint) || context.TestChildren.Count == 0) return (false, "Testkonteksten trenger et GraphQL-endepunkt og minst ett syntetisk testbarn.");
+        if (!hasToken) return (false, "Skriv inn minst ett token for en testidentitet for denne kjøringen (lagres aldri).");
+        return (true, "Trygge GraphQL-spørringer, bare for testbarna som er satt opp.");
     }
 }

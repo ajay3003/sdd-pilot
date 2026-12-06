@@ -444,3 +444,26 @@
 .snt-light dd { margin: .15rem 0 0; font-size: .85rem; display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
 
 .snt-legend { margin: .25rem 0 .75rem; padding-left: 1.1rem; font-size: .85rem; }
+
+/* Skolenærvær med ett klikk */
+.snt-quickrun { margin: 1rem 0; padding: 1rem 1.25rem; border: 1px solid var(--clr-border, #d0d7de); border-radius: 10px; background: var(--clr-surface, #fff); box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+.snt-quickrun-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem; align-items: flex-start; }
+.snt-quickrun-head h2 { margin: 0 0 .25rem; font-size: 1.15rem; }
+.snt-quickrun-head p { margin: 0; max-width: 60ch; }
+.snt-quickrun-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.snt-quickrun-note { margin: .75rem 0 0; padding: .5rem .75rem; border-radius: 6px; background: var(--clr-surface-muted, #f6f8fa); font-size: .9rem; }
+.snt-quickrun-result { margin-top: .9rem; }
+.snt-quickrun-result > p { margin: 0 0 .4rem; }
+.snt-quickrun-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; font-size: .9rem; }
+.snt-quickrun-list li { display: flex; flex-wrap: wrap; gap: .4rem; align-items: baseline; overflow-wrap: anywhere; }
+.snt-quickrun-why { flex-basis: 100%; padding-left: .25rem; font-size: .82rem; }
+.snt-quickrun-real { margin-top: 1rem; padding-top: .9rem; border-top: 1px solid var(--clr-border, #d0d7de); }
+.snt-quickrun-real h3 { margin: 0 0 .25rem; font-size: 1rem; }
+.snt-quickrun-real p { margin: .2rem 0; }
+.snt-quickrun-lock { margin-top: 1rem; padding-top: .9rem; border-top: 1px solid var(--clr-border, #d0d7de); }
+.snt-quickrun-lock h3 { margin: 0 0 .25rem; font-size: 1rem; }
+.snt-quickrun-fields { display: flex; flex-wrap: wrap; gap: .75rem; align-items: flex-end; margin: .5rem 0; }
+.snt-quickrun-fields label { display: grid; gap: .2rem; font-size: .85rem; }
+.snt-quickrun-fields input { padding: .35rem .5rem; border: 1px solid var(--clr-border, #d0d7de); border-radius: 6px; min-width: 14rem; }
+.snt-pill-ok { background: #e6f4ea; color: #1e6b34; }
+.snt-pill-warn { background: #fff4e5; color: #8a4b00; }

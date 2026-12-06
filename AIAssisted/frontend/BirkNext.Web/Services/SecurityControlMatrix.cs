@@ -20,33 +20,47 @@ public static class SecurityControlMatrix
     }
 
     public static string VerificationMethod(int staticChecks, int runtimeChecks, int? analyzerVersion) =>
-        runtimeChecks > 0 ? $"Runtime probe with synthetic identities ({runtimeChecks} check{(runtimeChecks == 1 ? "" : "s")})" + (staticChecks > 0 ? $" + static source analysis{(analyzerVersion is { } v ? $" (analyzer v{v})" : "")}" : "")
-        : staticChecks > 0 ? $"Static source analysis{(analyzerVersion is { } a ? $" (analyzer v{a})" : "")} — no runtime verification"
-        : "Not verified by any method yet";
+        runtimeChecks > 0 ? $"Kjøringstest med syntetiske identiteter ({runtimeChecks} {(runtimeChecks == 1 ? "sjekk" : "sjekker")})" + (staticChecks > 0 ? $" + statisk kildeanalyse{(analyzerVersion is { } v ? $" (analysator v{v})" : "")}" : "")
+        : staticChecks > 0 ? $"Statisk kildeanalyse{(analyzerVersion is { } a ? $" (analysator v{a})" : "")} – ingen kjøringskontroll"
+        : "Ikke bekreftet med noen metode ennå";
+
+    /// <summary>Norwegian display text for a row label; the English label stays the logic and data-attribute key.</summary>
+    public static string Label(string label) => label switch
+    {
+        "Passed" => "Bestått",
+        "Failed" => "Feilet",
+        "Partial" => "Delvis",
+        "Evidence found" => "Bevis funnet",
+        "Partial evidence" => "Delvise bevis",
+        "Potential issue" => "Mulig problem",
+        "No supporting evidence found" => "Fant ingen støttende bevis",
+        "Not assessed" => "Ikke vurdert",
+        _ => label,
+    };
 
     private static IReadOnlySet<ClassificationArea> A(params ClassificationArea[] areas) => areas.ToHashSet();
     private static IReadOnlySet<string> C(params string[] ids) => ids.ToHashSet(StringComparer.Ordinal);
 
     public static readonly IReadOnlyList<Family> Families =
     [
-        new("SEC-01", "Code 6/7 classification", "Protected classifications are recognized and represented.", A(ClassificationArea.Model), C(),
-            "whether the classification is applied to real records", "runtime responses for synthetic children of each level"),
-        new("SEC-02", "Classification propagation", "The classification survives CDC/event propagation and integration transformations.", A(ClassificationArea.Pipeline, ClassificationArea.Guard), C("level-change"),
-            "whether the classification arrives intact at runtime (a mapping in source is not propagation)", "an observed message or record carrying the expected level"),
-        new("SEC-03", "Authorization enforcement", "Protected operations are guarded by authorization.",
+        new("SEC-01", "Kode 6/7-gradering", "Beskyttede graderinger blir gjenkjent og representert.", A(ClassificationArea.Model), C(),
+            "om graderingen brukes på ekte poster", "svar ved kjøring for syntetiske barn på hvert nivå"),
+        new("SEC-02", "Videreføring av gradering", "Graderingen overlever CDC-/hendelsesflyten og transformasjoner i integrasjoner.", A(ClassificationArea.Pipeline, ClassificationArea.Guard), C("level-change"),
+            "om graderingen kommer frem uendret ved kjøring (en kobling i kildekoden er ikke videreføring)", "en observert melding eller post med forventet nivå"),
+        new("SEC-03", "Håndheving av tilgangskontroll", "Beskyttede operasjoner er sperret med tilgangskontroll.",
             A(ClassificationArea.DirectAccess, ClassificationArea.Search, ClassificationArea.GraphQL, ClassificationArea.ChildAccess, ClassificationArea.Grants, ClassificationArea.EmergencyAccess), C("parallel-authorization"),
-            "whether the guard makes the correct decision for each identity (a guard in source is a mechanism, not a verified decision)", "authorized and unauthorized runtime requests with the expected allow/deny"),
-        new("SEC-04", "Protected data disclosure", "Protected fields and responses are withheld from unauthorized consumers.",
+            "om sperren tar riktig beslutning for hver identitet (en sperre i kildekoden er en mekanisme, ikke en bekreftet beslutning)", "forespørsler ved kjøring med og uten tilgang, med forventet tillat/avvis"),
+        new("SEC-04", "Lekkasje av beskyttede data", "Beskyttede felt og svar holdes tilbake for brukere uten tilgang.",
             A(ClassificationArea.Privacy, ClassificationArea.Caching), C("access-profile-antidisclosure", "search-count", "browser-storage"),
-            "whether protected data can leak through responses, counts, caches or the browser", "runtime responses and counts for an unauthorized identity"),
-        new("SEC-05", "Downstream protection", "Downstream services and integrations preserve the protection.", A(ClassificationArea.Consistency), C(),
-            "whether consumers of the data apply the same protection (no shared control exists; consuming reviews assess their own requirements)", "consumer-side evidence in the consuming review (e.g. Skolenærvær domain requirements)"),
-        new("SEC-06", "Audit and revision evidence", "Access and classification events are traceable without exposing protected data.",
+            "om beskyttede data kan lekke gjennom svar, antall, mellomlager eller nettleseren", "svar og antall ved kjøring for en identitet uten tilgang"),
+        new("SEC-05", "Beskyttelse i systemer videre", "Tjenester og integrasjoner videre beholder beskyttelsen.", A(ClassificationArea.Consistency), C(),
+            "om systemer som bruker dataene, gir samme beskyttelse (det finnes ingen felles kontroll; hver vurdering sjekker sine egne krav)", "bevis hos mottakeren, i vurderingen der (f.eks. domenekrav i Skolenærvær)"),
+        new("SEC-06", "Revisjon og sporbarhet", "Tilgang og endringer i gradering kan spores uten å vise beskyttede data.",
             A(ClassificationArea.AuditAccess, ClassificationArea.ReadLogging, ClassificationArea.Observability), C(),
-            "whether events are actually emitted and captured (logging configured is not an event recorded)", "captured audit records and telemetry for test requests"),
-        new("SEC-07", "Failure and recovery", "Protection holds during errors, missing data, retries and delayed events.", A(),
+            "om hendelser faktisk sendes og fanges opp (logging som er satt opp, er ikke en registrert hendelse)", "registrerte revisjonsposter og telemetri for testforespørsler"),
+        new("SEC-07", "Feil og gjenoppretting", "Beskyttelsen holder ved feil, manglende data, nye forsøk og forsinkede hendelser.", A(),
             C("access-authz-fail-closed", "access-policy-handler", "readlog-fail-closed", "cdc-unknown-level"),
-            "whether failure paths fail closed at runtime", "runtime behaviour under missing or unknown classification (no safe runtime check exists yet)"),
+            "om feilveier stenger tilgangen ved kjøring", "oppførsel ved kjøring når graderingen mangler eller er ukjent (det finnes ingen trygg kjøringssjekk for dette ennå)"),
     ];
 
     private static bool In(Family f, ClassificationCheck c) => f.CheckIds.Contains(c.CheckId) || f.Areas.Contains(c.Area);
@@ -77,20 +91,20 @@ public static class SecurityControlMatrix
             };
             var residual = runtimeLabel switch
             {
-                "Failed" => "Confirmed runtime failure: protection did not hold for a tested request.",
-                "Passed" => staticLabel == "Potential issue" ? "Runtime checks passed, but a potential source issue remains to be decided." : "Verified for the tested identities and surfaces only.",
+                "Failed" => "Bekreftet feil ved kjøring: beskyttelsen holdt ikke for en testet forespørsel.",
+                "Passed" => staticLabel == "Potential issue" ? "Kjøringssjekkene er bestått, men et mulig problem i kildekoden må fortsatt avgjøres." : "Bekreftet bare for identitetene og flatene som er testet.",
                 _ => staticLabel switch
                 {
-                    "Potential issue" => $"Potential static concern (not a confirmed defect); unknown: {f.Unknown}.",
-                    "Evidence found" or "Partial evidence" => $"Mechanism found in source; unknown: {f.Unknown}.",
-                    "No supporting evidence found" => $"Missing source evidence; unknown: {f.Unknown}.",
-                    _ => $"Not assessed; unknown: {f.Unknown}.",
+                    "Potential issue" => $"Mulig statisk problem (ikke en bekreftet feil); ukjent: {f.Unknown}.",
+                    "Evidence found" or "Partial evidence" => $"Mekanisme funnet i kildekoden; ukjent: {f.Unknown}.",
+                    "No supporting evidence found" => $"Mangler kildebevis; ukjent: {f.Unknown}.",
+                    _ => $"Ikke vurdert; ukjent: {f.Unknown}.",
                 },
             };
-            var next = runtimeLabel == "Failed" ? "Investigate the failed runtime check and record a decision."
-                : staticLabel is "Not assessed" or "No supporting evidence found" && f.Id != "SEC-05" ? "Bind source evidence that covers this family (Source evidence)."
-                : runtimeLabel == "Not assessed" ? $"Runtime verification needed: {f.Evidence}."
-                : "Record the manual security assessment for what runtime checks cannot cover.";
+            var next = runtimeLabel == "Failed" ? "Undersøk kjøringssjekken som feilet, og registrer en beslutning."
+                : staticLabel is "Not assessed" or "No supporting evidence found" && f.Id != "SEC-05" ? "Knytt til kildebevis som dekker denne familien (Kildebevis)."
+                : runtimeLabel == "Not assessed" ? $"Kjøringskontroll trengs: {f.Evidence}."
+                : "Registrer den manuelle sikkerhetsvurderingen for det kjøringssjekker ikke kan dekke.";
             return new Row(f, staticLabel, runtimeLabel, result_, residual, next, stat.Count, live.Count, [.. mine.Select(c => c.CheckId).Distinct()])
                 { Method = VerificationMethod(stat.Count, live.Count, result.AnalyzerVersion) };
         })];

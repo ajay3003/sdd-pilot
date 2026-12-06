@@ -51,17 +51,17 @@ public static class RequirementLinkProvenance
 
     public static string Label(string? basis) => basis switch
     {
-        ServerSpecification => "Kontrollert mot den importerte spesifikasjonen på serveren",
-        BrowserSpecification => "Kontrollert mot spesifikasjonen slik nettleseren leste den (ikke bekreftet på serveren)",
-        _ => "Registrert før koblinger ble kontrollert",
+        ServerSpecification => "Checked against the imported specification on the server",
+        BrowserSpecification => "Checked against the specification as the browser read it (not confirmed on the server)",
+        _ => "Recorded before links were checked",
     };
 
     public static string Label(RequirementSourceState state) => state switch
     {
-        RequirementSourceState.Current => "I gjeldende spesifikasjon",
-        RequirementSourceState.ChangedSinceLinked => "Teksten er endret siden koblingen",
-        RequirementSourceState.NotInCurrentSpecification => "Ikke i gjeldende spesifikasjon",
-        _ => "Ingen kopi av spesifikasjonen på serveren",
+        RequirementSourceState.Current => "In the current specification",
+        RequirementSourceState.ChangedSinceLinked => "Wording changed since the link",
+        RequirementSourceState.NotInCurrentSpecification => "Not in the current specification",
+        _ => "No copy of the specification on the server",
     };
 }
 

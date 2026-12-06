@@ -266,7 +266,7 @@ public sealed class ActiveEventLifecycleService(
         var integrationProblem = integration is null || !integration.Enabled ? "The selected integration is missing or disabled."
             : !string.Equals(integration.Kind.ToString(), descriptor.RequiredIntegrationType, StringComparison.OrdinalIgnoreCase) ? "The integration type does not satisfy the scenario."
             : platform is null ? "The integration has no configured platform."
-            : trusted is not null && !trusted.IntegrationIds.Contains(integration.Id, StringComparer.Ordinal)
+            : trusted is not null && !trusted.Enrolls(integration.Id)
                 ? "The integration is not enabled for active runs in this environment (technical: TargetEnvironments:Trusted:IntegrationIds)."
             : null;
         var resource = integration?.EndpointOrTopic?.Trim();

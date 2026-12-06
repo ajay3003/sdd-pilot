@@ -30,6 +30,23 @@ public sealed partial class TestPlanSuggestionService
         return list;
     }
 
+    /// <summary>2026-12-06: the active testplans of the project (all projects when none is given) that have API Quality Review cases, with those cases —
+    /// for API Quality Review's «Testplaner» view. Read-only.</summary>
+    public async Task<List<ApiTestPlanView>> ApiTestPlansAsync(string? projectKey, CancellationToken ct)
+    {
+        var key = string.IsNullOrWhiteSpace(projectKey) ? null : TestScenarioDiscoveryService.Key(projectKey);
+        var rows = await db.TestPlanDrafts.AsNoTracking()
+            .Where(d => d.Lifecycle == ActiveState && (key == null ? d.GuideKey.StartsWith("project:") : d.GuideKey == key))
+            .OrderBy(d => d.PlanName).ToListAsync(ct);
+        var list = new List<ApiTestPlanView>();
+        foreach (var row in rows)
+        {
+            try { if (Read(row) is { Purpose: null } plan && ApiTestPlans.View(plan) is { } view) list.Add(view); }
+            catch (System.Text.Json.JsonException) { }
+        }
+        return list;
+    }
+
     /// <summary>One plan as stored, in any lifecycle (a deleted plan's row stays; it is read so links to it can say so). Null when no such row exists
     /// or it cannot be read.</summary>
     public async Task<(TestPlanDraft Plan, TestPlanLifecycle Lifecycle)?> AutomationPlanAsync(Guid planId, CancellationToken ct)

@@ -1,0 +1,498 @@
+{
+  "key": "m2lb-skolenaervaer-api-ende-til-ende",
+  "applicationKey": "m2lb",
+  "applicationName": "M2LB",
+  "protected": false,
+  "kind": "Technical",
+  "sourceMarkers": [
+    "SkoleService",
+    "AutorisasjonService",
+    "MeldingsutvekslerReceiver",
+    "PersonService",
+    "HendelseService",
+    "TjenesteService"
+  ],
+  "planName": "Skolenærvær – API-kall ende til ende",
+  "deliveryLabel": "Skolenærvær · Altinn → Meldingsutveksler → SkoleService → Bufdata",
+  "description": [
+    "Alle REST-, GraphQL- og Service Bus-kall i Skolenærvær-flyten, i rekkefølge: innsending i Altinn TT02, Meldingsutveksler, SkoleService-mottak, hendelser, lese-API, oppfølging og periodelås.",
+    "Adresser og operasjoner er hentet fra M2LB-kildekoden (ReportIntakeEndpoint, LocalEndpoints, OperationsEndpoints, UtdanningEndpoints, Skole GraphQL-skjemaet) og Terraform (Altinn TT02, Service Bus-emner).",
+    "Lesekallene (SN-API-06, -07, -09) bevises med ekte kall som i Iterasjon 14: Endpoint Discovery → «API calls» → «Resend with changes» og API Quality Review → «Seen in real use».",
+    "Hver kjøring genererer ny rapport-XML fra XSD-en, så testplanen kan kjøres flere ganger. Periodelåsen kan bare kjøres én gang per periode; en ny lås gir 409 og regnes ikke som feil.",
+    "Overlapp: M03 – manuell integrasjonstest (MT-01, MT-02, MT-04, MT-05) dekker samme kjede manuelt."
+  ],
+  "blockedBy": "Ekte innsending i TT02 krever at målmiljøet er godkjent for aktiv kjøring – i Local Tester Mode gjøres det med Local Tester trust (System Settings) – og en ID-porten-innlogging (attended) eller klienthemmelighet for økten.",
+  "groups": [
+    {
+      "id": "suite:snapi-g1",
+      "name": "1. Innsending og mottak",
+      "cases": [
+        "SN-API-01",
+        "SN-API-02",
+        "SN-API-03",
+        "SN-API-04",
+        "SN-API-05"
+      ],
+      "testLevel": "Integration",
+      "scenarioType": "Functional"
+    },
+    {
+      "id": "suite:snapi-g2",
+      "name": "2. Lese-API og oppfølging",
+      "cases": [
+        "SN-API-06",
+        "SN-API-07"
+      ],
+      "testLevel": "Integration",
+      "scenarioType": "Functional"
+    },
+    {
+      "id": "suite:snapi-g3",
+      "name": "3. Periodelås og leveranse",
+      "cases": [
+        "SN-API-08",
+        "SN-API-10",
+        "SN-API-09"
+      ],
+      "testLevel": "Integration",
+      "scenarioType": "Functional"
+    }
+  ],
+  "cases": [
+    {
+      "id": "SN-API-01",
+      "title": "Altinn TT02: opprett instans og send inn rapporten",
+      "priority": "P1",
+      "estimateMinutes": 25,
+      "purpose": "Første kall i flyten: innsenderen sender skolenærværsrapporten i Altinn.",
+      "preconditions": [
+        "Målmiljøet er DEV eller QA; Altinn er TT02 (appen buf/skolenaervaer).",
+        "Testdataene for Skolenærvær (innsender og barn) finnes i BirkNext Test Data, og rapport-XML genereres fra XSD-en bufdir_barnevern_tiltak_skolenaervaer_v2_0_0_altinn.xsd for hver kjøring."
+      ],
+      "steps": [
+        {
+          "action": "Opprett en instans av buf/skolenaervaer i TT02 (Altinn App API: POST /buf/skolenaervaer/instances) som innsenderen.",
+          "expected": "Instansen opprettes med dataelementet bufdir_barnevern_tiltak_skolenaervaer_v2_0_0_altinn."
+        },
+        {
+          "action": "Last opp den genererte XML-en til dataelementet og fullfør prosessen (Task_1 → slutt).",
+          "expected": "Instansen er fullført (app.instance.process.completed)."
+        }
+      ],
+      "testData": "Innsender og barn fra Test Data (Skolenærvær default reporter/child); rapport-XML generert fra XSD v2.0.0 med nye id-er per kjøring.",
+      "evidence": "BirkNext-kjøringen (Kode 6/7-siden → historikk) eller forespørsel/svar fra Endpoint Discovery → «API calls», lagret som vedlegg.",
+      "roles": "Innsender (TestID-person med PRIV-rolle).",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "testType": "Integration",
+      "sources": [
+        {
+          "specification": "MeldingsutvekslerReceiver/specs/001-meldingsutveksler-receiver/spec.md",
+          "story": "US1",
+          "ac": 1,
+          "strength": "direct"
+        }
+      ],
+      "technical": {
+        "tools": "Skolenærvær; Manuell"
+      }
+    },
+    {
+      "id": "SN-API-02",
+      "title": "Meldingsutveksler mottar varselet og leverer til SkoleService",
+      "priority": "P1",
+      "estimateMinutes": 25,
+      "purpose": "Webhook/polling fra Altinn til Meldingsutveksler og videre til SkoleService.",
+      "preconditions": [
+        "Målmiljøet er DEV eller QA; Altinn er TT02 (appen buf/skolenaervaer).",
+        "Testdataene for Skolenærvær (innsender og barn) finnes i BirkNext Test Data, og rapport-XML genereres fra XSD-en bufdir_barnevern_tiltak_skolenaervaer_v2_0_0_altinn.xsd for hver kjøring."
+      ],
+      "steps": [
+        {
+          "action": "Kontroller at Meldingsutveksler mottar varselet (POST /api/altinn/webhook, kilde https://buf.apps.tt02.altinn.no/buf/skolenaervaer).",
+          "expected": "Varselet er mottatt og meldingen hentet fra Altinn."
+        },
+        {
+          "action": "Kontroller at meldingen leveres til SkoleService (POST /api/skole/v1/skolenaervaer/reports).",
+          "expected": "SkoleService svarer outcome «Received», og kvittering sendes etter meldingstypens kvitteringspolicy."
+        }
+      ],
+      "testData": "Innsender og barn fra Test Data (Skolenærvær default reporter/child); rapport-XML generert fra XSD v2.0.0 med nye id-er per kjøring.",
+      "evidence": "BirkNext-kjøringen (Kode 6/7-siden → historikk) eller forespørsel/svar fra Endpoint Discovery → «API calls», lagret som vedlegg.",
+      "roles": "Systemkall (ingen bruker).",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "testType": "Integration",
+      "sources": [
+        {
+          "specification": "MeldingsutvekslerReceiver/specs/001-meldingsutveksler-receiver/spec.md",
+          "requirement": "FR-012",
+          "strength": "direct"
+        },
+        {
+          "specification": "MeldingsutvekslerReceiver/specs/001-meldingsutveksler-receiver/spec.md",
+          "requirement": "FR-020",
+          "strength": "direct"
+        }
+      ],
+      "technical": {
+        "tools": "Skolenærvær"
+      }
+    },
+    {
+      "id": "SN-API-03",
+      "title": "Samme rapport to ganger gir ett mottak, ikke to",
+      "priority": "P2",
+      "estimateMinutes": 20,
+      "purpose": "Duplikater skal gjenkjennes; testen sender bevisst samme XML to ganger i samme kjøring.",
+      "preconditions": [
+        "Målmiljøet er DEV eller QA; Altinn er TT02 (appen buf/skolenaervaer).",
+        "Testdataene for Skolenærvær (innsender og barn) finnes i BirkNext Test Data, og rapport-XML genereres fra XSD-en bufdir_barnevern_tiltak_skolenaervaer_v2_0_0_altinn.xsd for hver kjøring."
+      ],
+      "steps": [
+        {
+          "action": "Send den samme XML-en en gang til gjennom samme flyt.",
+          "expected": "Den andre leveransen gir ikke en ny rapport; den gjenkjennes som duplikat."
+        }
+      ],
+      "testData": "Innsender og barn fra Test Data (Skolenærvær default reporter/child); rapport-XML generert fra XSD v2.0.0 med nye id-er per kjøring.",
+      "evidence": "BirkNext-kjøringen (Kode 6/7-siden → historikk) eller forespørsel/svar fra Endpoint Discovery → «API calls», lagret som vedlegg.",
+      "roles": "Innsender.",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "testType": "Integration",
+      "sources": [
+        {
+          "specification": "SkoleService/specs/001-skoleservice/spec.md",
+          "story": "US5",
+          "ac": 1,
+          "strength": "direct"
+        }
+      ],
+      "technical": {
+        "tools": "Skolenærvær"
+      }
+    },
+    {
+      "id": "SN-API-04",
+      "title": "Ugyldig XML avvises uten at meldingen mistes",
+      "priority": "P2",
+      "estimateMinutes": 20,
+      "purpose": "Strukturelt ugyldige meldinger avvises og spores.",
+      "preconditions": [
+        "Målmiljøet er DEV eller QA; Altinn er TT02 (appen buf/skolenaervaer).",
+        "Testdataene for Skolenærvær (innsender og barn) finnes i BirkNext Test Data, og rapport-XML genereres fra XSD-en bufdir_barnevern_tiltak_skolenaervaer_v2_0_0_altinn.xsd for hver kjøring."
+      ],
+      "steps": [
+        {
+          "action": "Send en XML som bryter XSD-en (generert «ugyldig» variant).",
+          "expected": "Meldingen avvises av Meldingsutveksler, legges til side (dead letter) og leveres ikke til SkoleService."
+        }
+      ],
+      "testData": "Innsender og barn fra Test Data (Skolenærvær default reporter/child); rapport-XML generert fra XSD v2.0.0 med nye id-er per kjøring.",
+      "evidence": "BirkNext-kjøringen (Kode 6/7-siden → historikk) eller forespørsel/svar fra Endpoint Discovery → «API calls», lagret som vedlegg.",
+      "roles": "Innsender.",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "testType": "Integration",
+      "sources": [
+        {
+          "specification": "MeldingsutvekslerReceiver/specs/001-meldingsutveksler-receiver/spec.md",
+          "story": "US2",
+          "ac": 1,
+          "strength": "direct"
+        }
+      ],
+      "technical": {
+        "tools": "Skolenærvær"
+      }
+    },
+    {
+      "id": "SN-API-05",
+      "title": "SkolenaervaerReportChanged publiseres på Service Bus",
+      "priority": "P2",
+      "estimateMinutes": 20,
+      "purpose": "Mottatt rapport varsles videre.",
+      "preconditions": [
+        "Målmiljøet er DEV eller QA; Altinn er TT02 (appen buf/skolenaervaer).",
+        "Testdataene for Skolenærvær (innsender og barn) finnes i BirkNext Test Data, og rapport-XML genereres fra XSD-en bufdir_barnevern_tiltak_skolenaervaer_v2_0_0_altinn.xsd for hver kjøring."
+      ],
+      "steps": [
+        {
+          "action": "Etter SN-API-02: les Service Bus-emnet for SkolenaervaerReportChanged (Terraform service_bus_topology).",
+          "expected": "Én hendelse for rapporten, uten fødselsnummer."
+        }
+      ],
+      "testData": "Innsender og barn fra Test Data (Skolenærvær default reporter/child); rapport-XML generert fra XSD v2.0.0 med nye id-er per kjøring.",
+      "evidence": "BirkNext-kjøringen (Kode 6/7-siden → historikk) eller forespørsel/svar fra Endpoint Discovery → «API calls», lagret som vedlegg.",
+      "roles": "Systemkall.",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "testType": "Integration",
+      "sources": [
+        {
+          "specification": "SkoleService/specs/001-skoleservice/spec.md",
+          "story": "US1",
+          "ac": 1,
+          "strength": "direct"
+        }
+      ],
+      "technical": {
+        "tools": "Skolenærvær"
+      }
+    },
+    {
+      "id": "SN-API-06",
+      "title": "Skole-GraphQL: reportOverview, reportMonth og reportHistory viser rapporten",
+      "priority": "P1",
+      "estimateMinutes": 20,
+      "purpose": "Lese-API-et viser den mottatte rapporten.",
+      "preconditions": [
+        "Målmiljøet er DEV eller QA; Altinn er TT02 (appen buf/skolenaervaer).",
+        "Testdataene for Skolenærvær (innsender og barn) finnes i BirkNext Test Data, og rapport-XML genereres fra XSD-en bufdir_barnevern_tiltak_skolenaervaer_v2_0_0_altinn.xsd for hver kjøring.",
+        "Ekte kall: proxyen kjører mot M2LB, og «Show real values» er på (System Settings → Endpoint Discovery). Logg inn i M2LB gjennom proxyen (attended innlogging; BirkNext lagrer ingen token)."
+      ],
+      "steps": [
+        {
+          "action": "Send POST /api/skole/graphql reportOverview for barnet og perioden.",
+          "expected": "Barnet har en mottatt rapport."
+        },
+        {
+          "action": "Send reportMonth for barnet og perioden.",
+          "expected": "Månedsrapporten med fraværsårsakene returneres."
+        },
+        {
+          "action": "Send reportHistory for barnet og året.",
+          "expected": "Rapporten står i årshistorikken."
+        },
+        {
+          "action": "Bevis med ekte kall: åpne System Settings → Endpoint Discovery → «API calls». Åpne kallet og velg «Resend with changes» (bare lesekall kan sendes på nytt). I reportMonth-kallet: bytt perioden til forrige måned og trykk «Send».",
+          "expected": "Rapportene for perioden returneres, og det nye kallet er merket «Resent by you»."
+        },
+        {
+          "action": "Trykk «Check this call in API Quality Review» på kallet og se «Seen in real use».",
+          "expected": "Ingen sikkerhetsfunn og ingen personopplysninger i svaret som brukeren ikke skal se (fødselsnummer, adresse, graderte barn). Funn står med alvorlighetsgrad; last ned .har som bevis."
+        }
+      ],
+      "testData": "Innsender og barn fra Test Data (Skolenærvær default reporter/child); rapport-XML generert fra XSD v2.0.0 med nye id-er per kjøring.",
+      "evidence": "BirkNext-kjøringen (Kode 6/7-siden → historikk) eller forespørsel/svar fra Endpoint Discovery → «API calls», lagret som vedlegg. Ekte kall: .har fra «API calls» og skjermbilde av «Seen in real use» i API Quality Review.",
+      "roles": "Saksbehandler med SkoleService:ViewReport.",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "testType": "Integration",
+      "sources": [
+        {
+          "specification": "specs/005-school-report-read-api/spec.md",
+          "story": "US1",
+          "ac": 1,
+          "strength": "direct"
+        },
+        {
+          "specification": "specs/005-school-report-read-api/spec.md",
+          "story": "US3",
+          "ac": 1,
+          "strength": "direct"
+        }
+      ],
+      "technical": {
+        "tools": "API Quality Review; Endpoint Discovery; Skolenærvær",
+        "operation": "GraphQL reportMonth",
+        "api-expect": "ingen feil"
+      }
+    },
+    {
+      "id": "SN-API-07",
+      "title": "followUpMissingReports og dekningStatistics",
+      "priority": "P2",
+      "estimateMinutes": 20,
+      "purpose": "Oppfølgingslister og dekning for perioden.",
+      "preconditions": [
+        "Målmiljøet er DEV eller QA; Altinn er TT02 (appen buf/skolenaervaer).",
+        "Testdataene for Skolenærvær (innsender og barn) finnes i BirkNext Test Data, og rapport-XML genereres fra XSD-en bufdir_barnevern_tiltak_skolenaervaer_v2_0_0_altinn.xsd for hver kjøring.",
+        "Ekte kall: proxyen kjører mot M2LB, og «Show real values» er på (System Settings → Endpoint Discovery). Logg inn i M2LB gjennom proxyen (attended innlogging; BirkNext lagrer ingen token)."
+      ],
+      "steps": [
+        {
+          "action": "Send POST /api/skole/graphql followUpMissingReports for perioden.",
+          "expected": "Barnet med mottatt rapport står ikke på listen over manglende rapporter."
+        },
+        {
+          "action": "Send dekningStatistics for perioden.",
+          "expected": "Dekningen teller rapporten."
+        },
+        {
+          "action": "Bevis med ekte kall: åpne System Settings → Endpoint Discovery → «API calls». Åpne kallet og velg «Resend with changes» (bare lesekall kan sendes på nytt). I followUpMissingReports-kallet: bytt perioden og trykk «Send».",
+          "expected": "Oppfølgingslisten for perioden returneres uten fødselsnummer."
+        },
+        {
+          "action": "Trykk «Check this call in API Quality Review» på kallet og se «Seen in real use».",
+          "expected": "Ingen sikkerhetsfunn og ingen personopplysninger i svaret som brukeren ikke skal se (fødselsnummer, adresse, graderte barn). Funn står med alvorlighetsgrad; last ned .har som bevis."
+        }
+      ],
+      "testData": "Innsender og barn fra Test Data (Skolenærvær default reporter/child); rapport-XML generert fra XSD v2.0.0 med nye id-er per kjøring.",
+      "evidence": "BirkNext-kjøringen (Kode 6/7-siden → historikk) eller forespørsel/svar fra Endpoint Discovery → «API calls», lagret som vedlegg. Ekte kall: .har fra «API calls» og skjermbilde av «Seen in real use» i API Quality Review.",
+      "roles": "Saksbehandler.",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "testType": "Integration",
+      "sources": [
+        {
+          "specification": "SkoleService/specs/001-skoleservice/spec.md",
+          "story": "US8",
+          "ac": 1,
+          "strength": "direct"
+        },
+        {
+          "specification": "SkoleService/specs/001-skoleservice/spec.md",
+          "story": "US6",
+          "ac": 1,
+          "strength": "direct"
+        }
+      ],
+      "technical": {
+        "tools": "API Quality Review; Endpoint Discovery; Skolenærvær",
+        "operation": "GraphQL followUpMissingReports",
+        "api-expect": "ingen feil"
+      }
+    },
+    {
+      "id": "SN-API-08",
+      "title": "Periodelås: SkolenaervaerPeriodClosed én gang, Kode 6/7 holdes utenfor leveransen",
+      "priority": "P2",
+      "estimateMinutes": 30,
+      "purpose": "Avslutning av perioden og leveransen til Bufdata.",
+      "preconditions": [
+        "Målmiljøet er DEV eller QA; Altinn er TT02 (appen buf/skolenaervaer).",
+        "Testdataene for Skolenærvær (innsender og barn) finnes i BirkNext Test Data, og rapport-XML genereres fra XSD-en bufdir_barnevern_tiltak_skolenaervaer_v2_0_0_altinn.xsd for hver kjøring.",
+        "Perioden kan låses (lokalt: POST /api/skole/v1/local/periods/{period}/lock-now; ellers PUT /api/skole/v1/operations/periods/{period}/lock-time)."
+      ],
+      "steps": [
+        {
+          "action": "Lås perioden.",
+          "expected": "Låsen gjennomføres; en ny lås for samme periode gir 409 LOCK_ALREADY_RUN (forventet ved gjentatt kjøring – ikke en feil)."
+        },
+        {
+          "action": "Les Service Bus.",
+          "expected": "SkolenaervaerPeriodClosed er publisert nøyaktig én gang."
+        },
+        {
+          "action": "Åpne leveransen (Parquet).",
+          "expected": "Én rad per rapport, og ingen rader for Kode 6/7-barn."
+        }
+      ],
+      "testData": "Innsender og barn fra Test Data (Skolenærvær default reporter/child); rapport-XML generert fra XSD v2.0.0 med nye id-er per kjøring.",
+      "evidence": "BirkNext-kjøringen (Kode 6/7-siden → historikk) eller forespørsel/svar fra Endpoint Discovery → «API calls», lagret som vedlegg.",
+      "roles": "Testleder.",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "testType": "Integration",
+      "sources": [
+        {
+          "specification": "SkoleService/specs/001-skoleservice/spec.md",
+          "requirement": "FR-037",
+          "strength": "direct"
+        },
+        {
+          "specification": "SkoleService/specs/001-skoleservice/spec.md",
+          "requirement": "FR-008b",
+          "strength": "direct"
+        }
+      ],
+      "technical": {
+        "tools": "Skolenærvær; Manuell"
+      }
+    },
+    {
+      "id": "SN-API-10",
+      "title": "Lås en testperiode lokalt med ett klikk (bare lokal M2LB)",
+      "priority": "P2",
+      "estimateMinutes": 15,
+      "purpose": "Periodeavslutning kan kjøres fra BirkNext mot en lokal M2LB og gjentas uten feil.",
+      "preconditions": [
+        "Målmiljøet er DEV eller QA; Altinn er TT02 (appen buf/skolenaervaer).",
+        "Testdataene for Skolenærvær (innsender og barn) finnes i BirkNext Test Data, og rapport-XML genereres fra XSD-en bufdir_barnevern_tiltak_skolenaervaer_v2_0_0_altinn.xsd for hver kjøring.",
+        "Målmiljøet er av typen Local, og SkoleService kjører på denne maskinen."
+      ],
+      "steps": [
+        {
+          "action": "Åpne Skolenærvær i BirkNext, skriv inn perioden og SkoleService-adressen, og klikk «Lås testperiode lokalt».",
+          "expected": "Resultatet er «Låst» med tidspunkt, og forsøket står i historikken."
+        },
+        {
+          "action": "Klikk «Lås testperiode lokalt» igjen for samme periode.",
+          "expected": "Resultatet er «Allerede låst» (409 LOCK_ALREADY_RUN) – registrert som forventet, ikke som feil."
+        },
+        {
+          "action": "Velg et målmiljø av typen DEV eller QA og prøv igjen.",
+          "expected": "BirkNext nekter: periodelås kjøres bare mot lokal M2LB."
+        }
+      ],
+      "testData": "Innsender og barn fra Test Data (Skolenærvær default reporter/child); rapport-XML generert fra XSD v2.0.0 med nye id-er per kjøring.",
+      "evidence": "BirkNext-kjøringen (Kode 6/7-siden → historikk) eller forespørsel/svar fra Endpoint Discovery → «API calls», lagret som vedlegg.",
+      "roles": "Testleder.",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "testType": "Integration",
+      "sources": [
+        {
+          "specification": "SkoleService/specs/001-skoleservice/spec.md",
+          "requirement": "FR-037",
+          "strength": "direct"
+        }
+      ],
+      "sourceNote": "BirkNext låser bare en periode mot en lokal M2LB (målmiljø Local og adresse på denne maskinen), og bare når testeren klikker.",
+      "technical": {
+        "tools": "Skolenærvær"
+      }
+    },
+    {
+      "id": "SN-API-09",
+      "title": "Utdanningsdata: code-lists og record-ids",
+      "priority": "P3",
+      "estimateMinutes": 10,
+      "purpose": "Grunndata for utdanning brukes av forventet populasjon.",
+      "preconditions": [
+        "Målmiljøet er DEV eller QA; Altinn er TT02 (appen buf/skolenaervaer).",
+        "Testdataene for Skolenærvær (innsender og barn) finnes i BirkNext Test Data, og rapport-XML genereres fra XSD-en bufdir_barnevern_tiltak_skolenaervaer_v2_0_0_altinn.xsd for hver kjøring.",
+        "Ekte kall: proxyen kjører mot M2LB, og «Show real values» er på (System Settings → Endpoint Discovery). Logg inn i M2LB gjennom proxyen (attended innlogging; BirkNext lagrer ingen token)."
+      ],
+      "steps": [
+        {
+          "action": "Send GET /api/skole/v1/utdanning/code-lists.",
+          "expected": "Kodelistene returneres."
+        },
+        {
+          "action": "Send GET /api/skole/v1/utdanning/record-ids.",
+          "expected": "Record-id-ene returneres."
+        },
+        {
+          "action": "Bevis med ekte kall: åpne System Settings → Endpoint Discovery → «API calls». Åpne kallet og velg «Resend with changes» (bare lesekall kan sendes på nytt). Send GET code-lists på nytt.",
+          "expected": "Kodelistene returneres, og svartiden står i kallet."
+        },
+        {
+          "action": "Trykk «Check this call in API Quality Review» på kallet og se «Seen in real use».",
+          "expected": "Ingen sikkerhetsfunn og ingen personopplysninger i svaret som brukeren ikke skal se (fødselsnummer, adresse, graderte barn). Funn står med alvorlighetsgrad; last ned .har som bevis."
+        }
+      ],
+      "testData": "Innsender og barn fra Test Data (Skolenærvær default reporter/child); rapport-XML generert fra XSD v2.0.0 med nye id-er per kjøring.",
+      "evidence": "BirkNext-kjøringen (Kode 6/7-siden → historikk) eller forespørsel/svar fra Endpoint Discovery → «API calls», lagret som vedlegg. Ekte kall: .har fra «API calls» og skjermbilde av «Seen in real use» i API Quality Review.",
+      "roles": "Saksbehandler.",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "testType": "Integration",
+      "sources": [
+        {
+          "specification": "SkoleService/specs/001-skoleservice/spec.md",
+          "story": "US7",
+          "ac": 1,
+          "strength": "direct"
+        }
+      ],
+      "technical": {
+        "tools": "API Quality Review; Endpoint Discovery; Skolenærvær",
+        "operation": "GET /api/skole/v1/utdanning/code-lists",
+        "api-expect": "status: 200"
+      }
+    }
+  ]
+}

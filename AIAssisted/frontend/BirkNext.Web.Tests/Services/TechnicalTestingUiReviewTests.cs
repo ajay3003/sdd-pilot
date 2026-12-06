@@ -45,7 +45,7 @@ public sealed class TechnicalTestingUiReviewTests
     }
 
     [Theory]
-    [InlineData(WorkspaceView.TechnicalTester, new[] { "technical-testing", "technical-testing/discover", "technical-testing/plan", "technical-testing/plans", "technical-testing/integrations" })]
+    [InlineData(WorkspaceView.TechnicalTester, new[] { "technical-testing", "technical-testing/discover", "technical-testing/plan", "technical-testing/plans" })]
     [InlineData(WorkspaceView.ManualTesting, new[] { "manual-testing", "manual-testing/discover", "manual-testing/plan", "manual-testing/plans" })]
     public void Both_testing_workspaces_list_their_primary_pages_then_All_Modules_and_System_Settings(WorkspaceView view, string[] primary)
     {

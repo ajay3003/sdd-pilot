@@ -45,6 +45,19 @@ public interface IIntegrationJourneysApiService
     Task<ActiveEventApiResult<IntegrationJourneyRun>> GetAsync(Guid runId, CancellationToken ct = default);
     Task<ActiveEventApiResult<IReadOnlyList<IntegrationJourneyRunSummary>>> HistoryAsync(string environmentId, string packId, string? journeyId, JourneyRunState? state, CancellationToken ct = default);
     /// <summary>A recorded run's Payload &amp; Mapping Flow, built by the backend from the run's stored, redacted evidence (Not found when the pack has none).</summary>
+    /// <summary>2026-12-06 Skolenærvær one-click: default setup (empty fields only, once per environment), stored dry run, local period lock, cleanup.</summary>
+    Task<ActiveEventApiResult<SkoleNaervaerDefaultSetupResult>> SkoleNaervaerDefaultSetupAsync(string environmentId, string? environmentType, bool again = false, CancellationToken ct = default) =>
+        Task.FromResult(new ActiveEventApiResult<SkoleNaervaerDefaultSetupResult>(null, "Not available in this build.", System.Net.HttpStatusCode.NotImplemented));
+    Task<ActiveEventApiResult<SkoleNaervaerDryRunResult>> SkoleNaervaerDryRunAsync(string environmentId, CancellationToken ct = default) =>
+        Task.FromResult(new ActiveEventApiResult<SkoleNaervaerDryRunResult>(null, "Not available in this build.", System.Net.HttpStatusCode.NotImplemented));
+    Task<ActiveEventApiResult<IReadOnlyList<SkoleNaervaerDryRun>>> SkoleNaervaerDryRunsAsync(string environmentId, CancellationToken ct = default) =>
+        Task.FromResult(new ActiveEventApiResult<IReadOnlyList<SkoleNaervaerDryRun>>([], null, System.Net.HttpStatusCode.OK));
+    Task<ActiveEventApiResult<LocalPeriodLockRun>> SkoleNaervaerLocalPeriodLockAsync(LocalPeriodLockRequest request, CancellationToken ct = default) =>
+        Task.FromResult(new ActiveEventApiResult<LocalPeriodLockRun>(null, "Not available in this build.", System.Net.HttpStatusCode.NotImplemented));
+    Task<ActiveEventApiResult<IReadOnlyList<LocalPeriodLockRun>>> SkoleNaervaerLocalPeriodLocksAsync(string environmentId, CancellationToken ct = default) =>
+        Task.FromResult(new ActiveEventApiResult<IReadOnlyList<LocalPeriodLockRun>>([], null, System.Net.HttpStatusCode.OK));
+    Task<ActiveEventApiResult<SkoleNaervaerCleanupResult>> SkoleNaervaerCleanupAsync(string environmentId, CancellationToken ct = default) =>
+        Task.FromResult(new ActiveEventApiResult<SkoleNaervaerCleanupResult>(null, "Not available in this build.", System.Net.HttpStatusCode.NotImplemented));
     Task<ActiveEventApiResult<PayloadFlowView>> PayloadFlowAsync(Guid runId, CancellationToken ct = default) =>
         Task.FromResult(new ActiveEventApiResult<PayloadFlowView>(null, "Payload & Mapping Flow is not available.", null));
 }
@@ -119,6 +132,38 @@ public sealed class IntegrationJourneysApiService(HttpClient http) : IIntegratio
         CancellationToken ct = default) =>
         List(await GetAsync<List<IntegrationJourneyRunSummary>>($"api/integration-journeys/runs?environmentId={E(environmentId)}&packId={E(packId)}" +
             (journeyId is { Length: > 0 } journey ? $"&journeyId={E(journey)}" : "") + (state is { } s ? $"&state={s}" : ""), ct));
+
+    private const string Skole = "api/integration-journeys/packs/skolenaervaer";
+
+    public async Task<ActiveEventApiResult<SkoleNaervaerDefaultSetupResult>> SkoleNaervaerDefaultSetupAsync(string environmentId, string? environmentType, bool again = false, CancellationToken ct = default)
+    {
+        using var response = await http.PostAsync($"{Skole}/default-setup?environmentId={E(environmentId)}&environmentType={E(environmentType ?? "")}&again={(again ? "true" : "false")}", null, ct);
+        return await ReadAsync<SkoleNaervaerDefaultSetupResult>(response, ct);
+    }
+
+    public async Task<ActiveEventApiResult<SkoleNaervaerDryRunResult>> SkoleNaervaerDryRunAsync(string environmentId, CancellationToken ct = default)
+    {
+        using var response = await http.PostAsync($"{Skole}/dry-run?environmentId={E(environmentId)}", null, ct);
+        return await ReadAsync<SkoleNaervaerDryRunResult>(response, ct);
+    }
+
+    public async Task<ActiveEventApiResult<IReadOnlyList<SkoleNaervaerDryRun>>> SkoleNaervaerDryRunsAsync(string environmentId, CancellationToken ct = default) =>
+        List(await GetAsync<List<SkoleNaervaerDryRun>>($"{Skole}/dry-run?environmentId={E(environmentId)}", ct));
+
+    public async Task<ActiveEventApiResult<LocalPeriodLockRun>> SkoleNaervaerLocalPeriodLockAsync(LocalPeriodLockRequest request, CancellationToken ct = default)
+    {
+        using var response = await http.PostAsJsonAsync($"{Skole}/local-period-lock", request, Json, ct);
+        return await ReadAsync<LocalPeriodLockRun>(response, ct);
+    }
+
+    public async Task<ActiveEventApiResult<IReadOnlyList<LocalPeriodLockRun>>> SkoleNaervaerLocalPeriodLocksAsync(string environmentId, CancellationToken ct = default) =>
+        List(await GetAsync<List<LocalPeriodLockRun>>($"{Skole}/local-period-lock?environmentId={E(environmentId)}", ct));
+
+    public async Task<ActiveEventApiResult<SkoleNaervaerCleanupResult>> SkoleNaervaerCleanupAsync(string environmentId, CancellationToken ct = default)
+    {
+        using var response = await http.DeleteAsync($"{Skole}/runs?environmentId={E(environmentId)}", ct);
+        return await ReadAsync<SkoleNaervaerCleanupResult>(response, ct);
+    }
 
     private async Task<ActiveEventApiResult<T>> GetAsync<T>(string url, CancellationToken ct)
     {

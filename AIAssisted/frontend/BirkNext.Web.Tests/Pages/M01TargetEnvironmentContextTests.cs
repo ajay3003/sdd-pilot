@@ -110,12 +110,12 @@ public sealed class M01TargetEnvironmentContextTests : BunitContext
         var cut = Page(Stored("dev", Profile("dev", "Development"), Profile("qa", "QA")));
 
         cut.WaitForAssertion(() => cut.Find("[data-testid=sc-target-active]"));
-        Text(cut, "sc-target-active").Should().StartWith("Target Environment: Development").And.Contain("Non-production");
+        Text(cut, "sc-target-active").Should().StartWith("Målmiljø: Development").And.Contain("Ikke produksjon");
         cut.FindAll("[data-testid=sc-no-target]").Should().BeEmpty("an active environment is never reported as missing");
-        cut.Find("[data-testid=sc-target-link]").TextContent.Should().Be("View Target Environment");
+        cut.Find("[data-testid=sc-target-link]").TextContent.Should().Be("Vis målmiljøet");
         cut.Find("[data-testid=sc-target-link]").GetAttribute("href").Should().EndWith("&profile=dev");
-        Text(cut, "sc-evidence-target").Should().Be("Development · configured (not a runtime result)");
-        Text(cut, "sc-evidence-runtime").Should().Be("Not assessed in this environment");
+        Text(cut, "sc-evidence-target").Should().Be("Development · satt opp (ikke et kjøringsresultat)");
+        Text(cut, "sc-evidence-runtime").Should().Be("Ikke vurdert i dette miljøet");
         cut.FindAll("[data-testid=sc-setup]").Should().ContainSingle();
         _api.Calls.Should().BeEquivalentTo(["overview:dev", "source-scope:dev"], "viewing reads; it never saves, clears or runs");
     }
@@ -126,11 +126,11 @@ public sealed class M01TargetEnvironmentContextTests : BunitContext
         var cut = Page(Stored(null, Profile("dev", "Development"), Profile("qa", "QA"), Profile("local", "Local", FrontendEnvironmentType.Local)));
 
         cut.WaitForAssertion(() => cut.Find("[data-testid=sc-no-target]"));
-        Text(cut, "sc-no-target").Should().Be("No Target Environment is currently selected.");
-        cut.Find("[data-testid=sc-target]").TextContent.Should().Contain("3 Target Environments are configured, but none is active").And.Contain("Set as Active");
-        Text(cut, "sc-target-link").Should().Be("Select Target Environment");
+        Text(cut, "sc-no-target").Should().Be("Ingen målmiljø er valgt.");
+        cut.Find("[data-testid=sc-target]").TextContent.Should().Contain("3 målmiljøer er satt opp, men ingen er aktivt").And.Contain("Set as Active");
+        Text(cut, "sc-target-link").Should().Be("Velg målmiljø");
         cut.FindAll("[data-testid=sc-source-evidence]").Should().ContainSingle("source evidence belongs to the snapshot, not to an environment");
-        Text(cut, "sc-evidence-runtime").Should().Be("Not assessed · no Target Environment");
+        Text(cut, "sc-evidence-runtime").Should().Be("Ikke vurdert · ingen målmiljø");
         cut.FindAll("[data-testid=sc-setup]").Should().BeEmpty("the runtime test context belongs to an environment");
         _api.Calls.Should().Equal("source-scope:");
     }
@@ -140,9 +140,9 @@ public sealed class M01TargetEnvironmentContextTests : BunitContext
     {
         var cut = Page(Stored(null));
         cut.WaitForAssertion(() => cut.Find("[data-testid=sc-no-target]"));
-        Text(cut, "sc-no-target").Should().Be("No Target Environment is configured.");
-        Text(cut, "sc-target-link").Should().Be("Configure Target Environment");
-        Text(cut, "sc-evidence-target").Should().Be("Not configured");
+        Text(cut, "sc-no-target").Should().Be("Ingen målmiljø er satt opp.");
+        Text(cut, "sc-target-link").Should().Be("Sett opp målmiljø");
+        Text(cut, "sc-evidence-target").Should().Be("Ikke satt opp");
     }
 
     [Fact]
@@ -151,8 +151,8 @@ public sealed class M01TargetEnvironmentContextTests : BunitContext
         var cut = Page(Stored("deleted-env", Profile("dev", "Development"), Profile("qa", "QA")));
 
         cut.WaitForAssertion(() => cut.Find("[data-testid=sc-target-unresolved]"));
-        Text(cut, "sc-target-unresolved").Should().Be("The selected Target Environment could not be resolved.");
-        Text(cut, "sc-target-detail").Should().Be("Selected Target Environment no longer exists. No other environment is used instead.");
+        Text(cut, "sc-target-unresolved").Should().Be("Fant ikke det valgte målmiljøet.");
+        Text(cut, "sc-target-detail").Should().Be("Selected Target Environment no longer exists. Ingen andre miljøer brukes i stedet.");
         cut.FindAll("[data-testid=sc-no-target]").Should().BeEmpty();
         _api.Calls.Should().NotContain(c => c.StartsWith("overview:"), "no environment's reviews are read for an unresolved selection");
     }
@@ -164,7 +164,7 @@ public sealed class M01TargetEnvironmentContextTests : BunitContext
         var cut = Page(Stored("dev", Profile("dev", "Development"), Profile("qa", "QA")));
 
         cut.WaitForAssertion(() => cut.Find("[data-testid=sc-evidence-runtime]"));
-        Text(cut, "sc-evidence-runtime").Should().Be("Not assessed in this environment");
+        Text(cut, "sc-evidence-runtime").Should().Be("Ikke vurdert i dette miljøet");
     }
 
     [Fact]

@@ -38,13 +38,17 @@ public static partial class TechnicalCaseTemplates
         new("cleanup", "Opprydding og gjenoppretting", "Hva som må ryddes etter testen.", Advanced: true),
         new("failure", "Feilsituasjon og retry", "Forventet oppførsel ved feil, tidsavbrudd eller ny forsøk.", Advanced: true),
         new("evidence", "Kildebevis", "Kontrakt, dokument eller test i kilden som testen bygger på.", Advanced: true),
+        // 2026-12-06: tools and API case fields (ApiCaseTesting.cs). «Verktøy» on every template; the API fields on API/GraphQL templates.
+        new("tools", "Verktøy", "Hvilke verktøy testen bruker, skilt med «;»: Manuell, API Quality Review, Endpoint Discovery, Kode 6/7, Skolenærvær … Tomt = foreslått ut fra innholdet."),
+        new("api-changes", "Endringer i kallet", "Hva som endres når kallet sendes på nytt, skilt med «;»: «barnRegistreringId = …», «criteria.birkId = 5-», «{id} = …»."),
+        new("api-expect", "Forventet svar (sjekk)", "Hva svaret skal være, skilt med «;»: «status: 200», «inneholder: B999», «inneholder ikke: B999-9606», «feil: tekst», «ingen feil»."),
     ];
 
     /// <summary>The test types and the fields each one shows first (the others stay available under advanced details).</summary>
     public static readonly IReadOnlyDictionary<TestWorkCategory, string[]> Templates = new Dictionary<TestWorkCategory, string[]>
     {
-        [TestWorkCategory.TechnicalApi] = ["objective", "system", "operation", "auth", "environment", "input", "response", "failure"],
-        [TestWorkCategory.TechnicalGraphQl] = ["objective", "system", "operation", "auth", "environment", "input", "response", "failure"],
+        [TestWorkCategory.TechnicalApi] = ["objective", "system", "operation", "auth", "environment", "input", "response", "failure", "api-changes", "api-expect", "tools"],
+        [TestWorkCategory.TechnicalGraphQl] = ["objective", "system", "operation", "auth", "environment", "input", "response", "failure", "api-changes", "api-expect", "tools"],
         [TestWorkCategory.TechnicalIntegration] = ["objective", "system", "entry", "events", "dependencies", "downstream", "observability", "failure"],
         [TestWorkCategory.TechnicalE2E] = ["objective", "entry", "dependencies", "environment", "testdata", "response", "downstream", "events", "correlation"],
         [TestWorkCategory.Hybrid] = ["objective", "entry", "environment", "testdata", "downstream", "events"],
@@ -54,7 +58,8 @@ public static partial class TechnicalCaseTemplates
     public static IReadOnlyList<Field> For(TestWorkCategory type)
     {
         var keys = Templates.TryGetValue(type, out var k) ? k : Templates[TestWorkCategory.TechnicalOther];
-        return [.. keys.Select(key => Fields.First(f => f.Key == key))];
+        // «Verktøy» belongs to every template (2026-12-06).
+        return [.. keys.Append(CaseTools.Key).Distinct().Select(key => Fields.First(f => f.Key == key))];
     }
 
     public static string? Value(TestCaseEdits edits, string key) => edits.TemplateValues?.GetValueOrDefault(Prefix + key);

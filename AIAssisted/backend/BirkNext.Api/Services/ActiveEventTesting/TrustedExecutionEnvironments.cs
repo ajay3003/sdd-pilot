@@ -18,6 +18,11 @@ public sealed record TrustedExecutionEnvironment(
 {
     /// <summary>The components (services) that run in this environment and where (configuration only; read by Integration Topology).</summary>
     public IReadOnlyList<TrustedComponent> Components { get; init; } = [];
+    /// <summary>Every integration of the environment is enabled for active runs (Local Tester trust); configured entries list exact ids.</summary>
+    public bool AllIntegrations { get; init; }
+    /// <summary>Who granted the trust: null = backend configuration (TargetEnvironments:Trusted).</summary>
+    public string? TrustedBy { get; init; }
+    public bool Enrolls(string integrationId) => AllIntegrations || IntegrationIds.Contains(integrationId, StringComparer.Ordinal);
 }
 
 /// <summary>

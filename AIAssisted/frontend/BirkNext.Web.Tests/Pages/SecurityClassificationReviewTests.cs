@@ -215,9 +215,9 @@ public sealed class SecurityClassificationReviewTests : BunitContext
         var cut = PageWithSource();
 
         cut.Find("[data-testid='sc-primary-summary']").TextContent.Should().Contain("M2LB _2_.zip").And.Contain("c850a1b2…").And.Contain("Partial");
-        cut.FindAll("[data-testid='sc-context-level']").Should().HaveCount(4).And.OnlyContain(l => l.TextContent.Contains("Missing"));
-        cut.Find("[data-testid='sc-mutation']").TextContent.Should().Be("Disabled");
-        cut.Find("[data-testid='sc-live-readiness']").TextContent.Should().Contain("Not run").And.Contain("source and configuration checks only");
+        cut.FindAll("[data-testid='sc-context-level']").Should().HaveCount(4).And.OnlyContain(l => l.TextContent.Contains("Mangler"));
+        cut.Find("[data-testid='sc-mutation']").TextContent.Should().Be("Slått av");
+        cut.Find("[data-testid='sc-live-readiness']").TextContent.Should().Contain("Ikke kjørt").And.Contain("bare kilde- og konfigurasjonssjekker");
     }
 
     [Fact]
@@ -228,8 +228,8 @@ public sealed class SecurityClassificationReviewTests : BunitContext
 
         var cut = Page();
 
-        cut.Find("[data-testid='sc-setup']").TextContent.Should().Contain("Production is never tested");
-        cut.Find("[data-testid='sc-live-readiness']").TextContent.Should().Contain("Not run").And.Contain("Production is never tested");
+        cut.Find("[data-testid='sc-setup']").TextContent.Should().Contain("Produksjon testes aldri");
+        cut.Find("[data-testid='sc-live-readiness']").TextContent.Should().Contain("Ikke kjørt").And.Contain("Produksjon testes aldri");
     }
 
     [Fact]
@@ -248,7 +248,7 @@ public sealed class SecurityClassificationReviewTests : BunitContext
         _api.LastRun.EnvironmentType.Should().Be("Development");
         cut.Find("[data-testid='sc-token-unauthorized']").GetAttribute("value").Should().BeNullOrEmpty();
         cut.Find("[data-testid='sc-token-unauthorized']").GetAttribute("type").Should().Be("password");
-        cut.Find("[data-testid='sc-overall']").TextContent.Should().Be("Issue detected");
+        cut.Find("[data-testid='sc-overall']").TextContent.Should().Be("Problem funnet");
     }
 
     [Fact]
@@ -258,12 +258,12 @@ public sealed class SecurityClassificationReviewTests : BunitContext
 
         var cut = Page();
 
-        cut.FindAll("[data-testid='sc-level']").Select(l => l.TextContent).Should().Contain(t => t.Contains("Level 2 — Kode7 / Kode 7 / K1") && t.Contains("requires graded access"));
+        cut.FindAll("[data-testid='sc-level']").Select(l => l.TextContent).Should().Contain(t => t.Contains("Nivå 2 — Kode7 / Kode 7 / K1") && t.Contains("krever gradert tilgang"));
         cut.FindAll("[data-testid='sc-stage']").Should().HaveCount(4);
-        cut.Find("[data-testid='sc-stage'][data-stage='GuardInput']").TextContent.Should().Contain("Issue detected").And.Contain("Runtime: Not tested").And.Contain("Source path: 0");
-        cut.Find("[data-testid='sc-stage'][data-stage='Guard']").TextContent.Should().Contain("Source verified");
-        cut.Find("[data-testid='sc-finding']").TextContent.Should().Contain("High").And.Contain("reset to a constant");
-        cut.Find("[data-testid='sc-summary']").TextContent.Should().NotContain("Pass");
+        cut.Find("[data-testid='sc-stage'][data-stage='GuardInput']").TextContent.Should().Contain("Problem funnet").And.Contain("Kjøring: Ikke testet").And.Contain("Source path: 0");
+        cut.Find("[data-testid='sc-stage'][data-stage='Guard']").TextContent.Should().Contain("Bekreftet i kildekoden");
+        cut.Find("[data-testid='sc-finding']").TextContent.Should().Contain("Høy").And.Contain("reset to a constant");
+        cut.Find("[data-testid='sc-summary']").TextContent.Should().NotContain("Bestått");
     }
 
     [Fact]
@@ -275,13 +275,13 @@ public sealed class SecurityClassificationReviewTests : BunitContext
 
         var row = cut.Find("[data-testid='sc-matrix-row'][data-level='2']");
         var cells = row.QuerySelectorAll("td").Select(c => c.TextContent.Trim()).ToList();
-        cells[0].Should().Be("Pass — anti-disclosure");
-        cells[1].Should().Be("Not tested");
-        cells[2].Should().Be("Pass");
-        cells[5].Should().Be("Fail");
-        cut.Find("[data-testid='sc-matrix-row'][data-level='3']").TextContent.Should().Contain("Not tested");
-        cut.Find("[data-testid='sc-browser']").TextContent.Should().Contain("Not tested").And.Contain("would not prove server authorization");
-        cut.FindAll("[data-testid='sc-matrix-table'] thead th").Select(h => h.TextContent).Should().Contain(h => h.StartsWith("Unauthorized")).And.Contain(h => h.StartsWith("Authorized"));
+        cells[0].Should().Be("Bestått – skjuler at barnet finnes");
+        cells[1].Should().Be("Ikke testet");
+        cells[2].Should().Be("Bestått");
+        cells[5].Should().Be("Feilet");
+        cut.Find("[data-testid='sc-matrix-row'][data-level='3']").TextContent.Should().Contain("Ikke testet");
+        cut.Find("[data-testid='sc-browser']").TextContent.Should().Contain("Ikke testet").And.Contain("ville ikke bevise tilgangskontroll på serveren");
+        cut.FindAll("[data-testid='sc-matrix-table'] thead th").Select(h => h.TextContent).Should().Contain(h => h.StartsWith("Uten tilgang")).And.Contain(h => h.StartsWith("Med tilgang"));
     }
 
     [Fact]
@@ -291,8 +291,8 @@ public sealed class SecurityClassificationReviewTests : BunitContext
 
         var cut = Page();
 
-        cut.FindAll("[data-testid='sc-count-row']").Should().HaveCount(2).And.OnlyContain(r => r.TextContent.Contains("Match"));
-        cut.Find("[data-testid='sc-count-note']").TextContent.Should().Be("Authorization result: not inferred from counts.");
+        cut.FindAll("[data-testid='sc-count-row']").Should().HaveCount(2).And.OnlyContain(r => r.TextContent.Contains("Like"));
+        cut.Find("[data-testid='sc-count-note']").TextContent.Should().Be("Resultat for tilgangskontroll: utledes ikke fra antall.");
         cut.Find("[data-testid='sc-consistency']").TextContent.Should().Contain("BiRK").And.Contain("M2LB");
     }
 
@@ -304,8 +304,8 @@ public sealed class SecurityClassificationReviewTests : BunitContext
         var cut = Page();
 
         cut.FindAll("[data-testid='sc-check-group']").Select(g => g.GetAttribute("data-type")).Should().Equal("Static", "NonFunctional", "DataConsistency");
-        cut.Find("[data-testid='sc-checks']").TextContent.Should().Contain("Static security").And.Contain("Non-functional security").And.Contain("Data consistency").And.Contain("not 0 rejections");
-        cut.FindAll("[data-testid='sc-coverage-item']").Select(i => i.TextContent).Should().Contain(t => t.Contains("Unit only")).And.Contain(t => t.Contains("Missing") && t.Contains("Raw Debezium"));
+        cut.Find("[data-testid='sc-checks']").TextContent.Should().Contain("Statisk sikkerhet").And.Contain("Ikke-funksjonell sikkerhet").And.Contain("Datakonsistens").And.Contain("not 0 rejections");
+        cut.FindAll("[data-testid='sc-coverage-item']").Select(i => i.TextContent).Should().Contain(t => t.Contains("Bare enhetstest")).And.Contain(t => t.Contains("Mangler") && t.Contains("Raw Debezium"));
         cut.Find("[data-testid='sc-proposed']").TextContent.Should().Contain("RawDebeziumLevel2_ReachesSecurityClassificationGuard");
     }
 
@@ -319,7 +319,7 @@ public sealed class SecurityClassificationReviewTests : BunitContext
         cut.FindAll("[data-testid='sc-context-environment'] option").Select(o => o.GetAttribute("value")).Should().Equal("", "DEV", "QA");
         cut.Find("[data-testid='sc-context-child-id-2']").Change("not-a-guid");
         cut.Find("[data-testid='sc-context-save']").Click();
-        cut.Find("[data-testid='sc-context-error']").TextContent.Should().Contain("not a GUID");
+        cut.Find("[data-testid='sc-context-error']").TextContent.Should().Contain("er ikke en GUID");
 
         var id = Guid.NewGuid();
         cut.Find("[data-testid='sc-context-child-id-2']").Change(id.ToString());
@@ -332,7 +332,7 @@ public sealed class SecurityClassificationReviewTests : BunitContext
         cut.Find("[data-testid='sc-context-save']").Click();
         _api.Saved!.TestChildren.Should().ContainSingle().Which.BarnRegistreringId.Should().Be(id);
         _api.Saved.Environment.Should().Be("DEV");
-        cut.Find("[data-testid='sc-context-level'][data-level='2']").TextContent.Should().Contain("Configured");
+        cut.Find("[data-testid='sc-context-level'][data-level='2']").TextContent.Should().Contain("Satt opp");
     }
 
     [Fact]
@@ -356,7 +356,7 @@ public sealed class SecurityClassificationReviewTests : BunitContext
 
         JSInterop.Invocations.Should().Contain(i => i.Identifier == "downloadHtmlFile");
         var html = new ReportExportService().ExportClassificationReview(Result());
-        html.Should().Contain("Classification model").And.Contain("change-capture pipeline").And.Contain("Authorization").And.Contain("Classification distribution").And.Contain("Missing evidence").And.Contain("Pass — anti-disclosure");
+        html.Should().Contain("Classification model").And.Contain("change-capture pipeline").And.Contain("Authorization").And.Contain("Classification distribution").And.Contain("Missing evidence").And.Contain("Bestått – skjuler at barnet finnes");
         html.Should().Contain("Source scope").And.Contain(App.Fingerprint).And.Contain("M2LB _2_.zip").And.Contain("No related source included").And.Contain("does not prove runtime enforcement");
         html.Should().Contain("M2LB c850a1b2…", "a source finding names its snapshot");
         html.Should().NotContainAny("tok-unauth", "Bearer ");
@@ -365,7 +365,7 @@ public sealed class SecurityClassificationReviewTests : BunitContext
     [Fact]
     public void PresentationRules()
     {
-        ClassificationPresentation.Cell(null).Should().Be("Not tested");
+        ClassificationPresentation.Cell(null).Should().Be("Ikke testet");
         ClassificationPresentation.Tone(ClassificationState.SourceVerified).Should().NotBe(ClassificationPresentation.Tone(ClassificationState.Pass));
         ClassificationPresentation.Tone(ClassificationState.NoIndicatorsObserved).Should().Be("muted");
         ClassificationPresentation.LiveReadiness(new ClassificationTestContext { Environment = "QA", ApprovedByTestLead = true, GraphQlEndpoint = "https://x", TestChildren = [new() { Nivaa = 2 }] }, "Development", true).CanRun.Should().BeFalse();
@@ -404,13 +404,13 @@ public sealed class SecurityClassificationReviewTests : BunitContext
         order.IndexOf("sc-needed").Should().BeLessThan(order.IndexOf("sc-model")).And.BeLessThan(order.IndexOf("sc-pipeline"));
         var card = cut.Find("[data-testid='sc-needed']");
         card.GetAttribute("data-count").Should().Be("10");
-        cut.Find("[data-testid='sc-needed-count']").TextContent.Should().Be("10 items");
-        cut.Find("[data-testid='sc-needed-lead']").TextContent.Should().Contain("cannot run yet").And.Contain("not security findings");
+        cut.Find("[data-testid='sc-needed-count']").TextContent.Should().Be("10 punkter");
+        cut.Find("[data-testid='sc-needed-lead']").TextContent.Should().Contain("kan ikke kjøres ennå").And.Contain("ikke sikkerhetsfunn");
         var missing = cut.FindAll("[data-testid='sc-needed-item'][data-status='Missing'], [data-testid='sc-needed-item'][data-status='NotAvailable']").Select(i => i.GetAttribute("data-item")).ToList();
         missing.Should().Equal("context-environment", "context-endpoint", "context-approval", "child-0", "child-1", "child-2", "child-3", "identity-unauthorized", "identity-authorized", "telemetry");
         card.TextContent.Should().Contain("Approved DEV/QA environment").And.Contain("Kode6 / Kode 6 / K2").And.NotContain("archive");
         cut.FindAll("[data-testid='sc-needed-group']").Select(g => g.GetAttribute("data-group")).Should().Equal("SourceEvidence", "RequiredForLiveChecks", "RuntimeEvidence", "Secondary");
-        cut.Find("[data-testid='sc-needed-configure']").TextContent.Should().Be("Configure test context");
+        cut.Find("[data-testid='sc-needed-configure']").TextContent.Should().Be("Sett opp testkontekst");
     }
 
     [Fact]
@@ -428,11 +428,11 @@ public sealed class SecurityClassificationReviewTests : BunitContext
         Status("context-environment").Should().Be("Missing");
         Status("counts").Should().Be("Ready", "the run supplied aligned counts");
         Status("telemetry").Should().Be("NotAvailable");
-        cut.Find("[data-item='telemetry']").TextContent.Should().Contain("Not available").And.Contain("never 0");
+        cut.Find("[data-item='telemetry']").TextContent.Should().Contain("Ikke tilgjengelig").And.Contain("never 0");
         Status("browser").Should().Be("NotAssessed");
-        cut.FindAll("[data-testid='sc-needed-item'] .sc-badge").Select(b => b.TextContent).Should().OnlyContain(s => new[] { "Ready", "Partial", "Missing", "Not assessed", "Not available", "Disabled" }.Contains(s),
+        cut.FindAll("[data-testid='sc-needed-item'] .sc-badge").Select(b => b.TextContent).Should().OnlyContain(s => new[] { "Klar", "Delvis", "Mangler", "Ikke vurdert", "Ikke tilgjengelig", "Slått av" }.Contains(s),
             "prerequisites are never Pass or Fail");
-        cut.Find("[data-testid='sc-needed-count']").TextContent.Should().Be("10 items", "secondary and ready rows are listed but not counted");
+        cut.Find("[data-testid='sc-needed-count']").TextContent.Should().Be("10 punkter", "secondary and ready rows are listed but not counted");
         cut.FindAll("[data-testid='sc-needed'] [role='region']").Should().HaveCount(4).And.OnlyContain(r => r.GetAttribute("tabindex") == "0");
     }
 
@@ -455,7 +455,7 @@ public sealed class SecurityClassificationReviewTests : BunitContext
 
         cut.Find("[data-testid='sc-needed']").GetAttribute("data-count").Should().Be("3");
         cut.FindAll("[data-testid='sc-needed-item'][data-status='Missing'], [data-testid='sc-needed-item'][data-status='NotAvailable']").Select(i => i.GetAttribute("data-item")).Should().Equal("child-0", "child-1", "telemetry");
-        cut.Find("[data-testid='sc-orientation']").TextContent.Should().Contain("Missing evidence: 3");
+        cut.Find("[data-testid='sc-orientation']").TextContent.Should().Contain("Manglende bevis: 3");
     }
 
     [Fact]
@@ -464,7 +464,7 @@ public sealed class SecurityClassificationReviewTests : BunitContext
         _api.Overview = new ClassificationOverview { Latest = Result() };
         var cut = Page();
 
-        cut.Find("[data-testid='sc-orientation']").TextContent.Should().Be("1 finding(s) · 1 high/critical · Runtime checks: 4 observation(s) · Missing evidence: 10");
+        cut.Find("[data-testid='sc-orientation']").TextContent.Should().Be("1 funn · 1 høy/kritisk · Kjøringssjekker: 4 observasjoner · Manglende bevis: 10");
         cut.FindAll("[data-testid='sc-finding']").Should().ContainSingle();
     }
 
@@ -483,7 +483,7 @@ public sealed class SecurityClassificationReviewTests : BunitContext
 
         var card = cut.Find("[data-testid='sc-needed']");
         card.GetAttribute("data-count").Should().Be("0");
-        card.TextContent.Should().Contain("Review prerequisites complete").And.NotContain("0 items");
+        card.TextContent.Should().Contain("Alt som trengs for vurderingen er på plass").And.NotContain("0 punkter");
         cut.FindAll("[data-testid='sc-needed-count']").Should().BeEmpty();
     }
 
@@ -503,7 +503,7 @@ public sealed class SecurityClassificationReviewTests : BunitContext
         cut.Find("[data-testid='sc-history']").Change(older.RunId.ToString());
 
         cut.Find("[data-testid='sc-needed']").GetAttribute("data-count").Should().Be("1");
-        cut.Find("[data-testid='sc-needed-recorded']").TextContent.Should().Contain("not recalculated against today's configuration");
+        cut.Find("[data-testid='sc-needed-recorded']").TextContent.Should().Contain("ikke regnet om etter dagens oppsett");
         cut.FindAll("[data-testid='sc-needed-item']").Select(i => i.GetAttribute("data-item")).Should().Equal("child-3");
         cut.FindAll("[data-testid='sc-needed-configure']").Should().BeEmpty();
     }
@@ -529,15 +529,15 @@ public sealed class SecurityClassificationReviewTests : BunitContext
         var cut = Page();
 
         var birk = cut.Find("[data-testid='sc-stage'][data-stage='BiRK']");
-        birk.QuerySelector("[data-testid='sc-stage-source']")!.TextContent.Should().Be("Source: Not assessed here");
-        birk.QuerySelector("[data-testid='sc-stage-source']")!.GetAttribute("title").Should().Be("This stage is relevant to the end-to-end flow but is not evaluated by this review.");
-        birk.QuerySelector("[data-testid='sc-stage-runtime']")!.TextContent.Should().Be("Runtime: Not tested");
-        birk.TextContent.Should().NotContain("Not applicable");
+        birk.QuerySelector("[data-testid='sc-stage-source']")!.TextContent.Should().Be("Kilde: Ikke vurdert her");
+        birk.QuerySelector("[data-testid='sc-stage-source']")!.GetAttribute("title").Should().Be("Dette steget er viktig for hele flyten, men blir ikke vurdert her.");
+        birk.QuerySelector("[data-testid='sc-stage-runtime']")!.TextContent.Should().Be("Kjøring: Ikke testet");
+        birk.TextContent.Should().NotContain("Ikke relevant");
         var hub = cut.Find("[data-testid='sc-stage'][data-stage='EventHub']");
-        hub.QuerySelector("[data-testid='sc-stage-source']")!.TextContent.Should().Be("Evidence: Not assessed here");
+        hub.QuerySelector("[data-testid='sc-stage-source']")!.TextContent.Should().Be("Bevis: Ikke vurdert her");
         var link = hub.QuerySelector("[data-testid='sc-eventhub-link']")!;
         link.GetAttribute("href").Should().Be("integration-quality-review");
-        link.GetAttribute("aria-label").Should().Be("View Event Hub evidence in Integration Quality Review");
+        link.GetAttribute("aria-label").Should().Be("Vis Event Hub-bevis i Integration Quality Review");
         cut.FindAll("[data-testid='sc-eventhub-link']").Should().ContainSingle();
     }
 
@@ -548,9 +548,9 @@ public sealed class SecurityClassificationReviewTests : BunitContext
         var cut = Page();
 
         var row = cut.Find("[data-testid='sc-summary-row'][data-area='Observability']");
-        row.TextContent.Should().Contain("Partial").And.NotContain("Configured").And.Contain("runtime telemetry evidence is unavailable");
-        cut.Find("[data-part='Metric definition']").TextContent.Should().Contain("Source verified");
-        cut.Find("[data-part='Runtime telemetry']").TextContent.Should().Contain("Not available").And.NotContain("0");
+        row.TextContent.Should().Contain("Delvis").And.NotContain("Satt opp").And.Contain("runtime telemetry evidence is unavailable");
+        cut.Find("[data-part='Metric definition']").TextContent.Should().Contain("Bekreftet i kildekoden");
+        cut.Find("[data-part='Runtime telemetry']").TextContent.Should().Contain("Ikke tilgjengelig").And.NotContain("0");
     }
 
     [Fact]
@@ -560,7 +560,7 @@ public sealed class SecurityClassificationReviewTests : BunitContext
         var cut = Page();
 
         cut.FindAll("[data-testid='sc-missing']").Should().BeEmpty();
-        cut.Find("[data-testid='sc-missing-pointer']").TextContent.Should().Contain("What’s needed to complete this review");
+        cut.Find("[data-testid='sc-missing-pointer']").TextContent.Should().Contain("Dette trengs for å fullføre vurderingen");
         cut.FindAll("[data-testid='sc-needed']").Should().ContainSingle();
     }
 
@@ -571,7 +571,7 @@ public sealed class SecurityClassificationReviewTests : BunitContext
         var cut = Page();
 
         var order = cut.FindAll("section[data-testid]").Select(e => e.GetAttribute("data-testid")).ToList();
-        order.Should().Equal("sc-target", "sc-readiness", "sc-source-evidence", "sc-setup", "sc-needed", "sc-run-card", "sc-consumers-section");
+        order.Should().Equal("k67-quickrun", "sc-target", "sc-readiness", "sc-source-evidence", "sc-setup", "sc-needed", "sc-run-card", "sc-consumers-section");
         cut.Find("[data-item='counts']").GetAttribute("data-status").Should().Be("Missing", "no run has provided count evidence yet");
     }
 
@@ -590,8 +590,8 @@ public sealed class SecurityClassificationReviewTests : BunitContext
         _api.Overview = new ClassificationOverview();
         var cut = Page();
 
-        cut.Find("[data-testid='sc-context-status']").TextContent.Should().Be("Not configured");
-        cut.Find("[data-testid='sc-context-memory']").TextContent.Should().Contain("In memory only — this data is not saved to the database");
+        cut.Find("[data-testid='sc-context-status']").TextContent.Should().Be("Ikke satt opp");
+        cut.Find("[data-testid='sc-context-memory']").TextContent.Should().Contain("Bare i minnet – disse dataene lagres ikke i databasen");
         cut.FindAll("[data-testid='sc-context-clear']").Should().BeEmpty();
     }
 
@@ -601,15 +601,15 @@ public sealed class SecurityClassificationReviewTests : BunitContext
         _api.Overview = new ClassificationOverview { Context = Ready() };
         var cut = Page();
 
-        cut.Find("[data-testid='sc-context-status']").TextContent.Should().Be("Ready");
+        cut.Find("[data-testid='sc-context-status']").TextContent.Should().Be("Klar");
         var card = cut.Find("[data-testid='sc-setup']").TextContent;
         card.Should().NotContain("IDENTITY-SENTINEL").And.NotContain("BIRK-SENTINEL").And.NotContain("5e0711e1");
 
         cut.Find("[data-testid='sc-context-clear']").Click();
 
         _api.Cleared.Should().Be(1);
-        cut.Find("[data-testid='sc-context-status']").TextContent.Should().Be("Not configured");
-        cut.Find("[data-testid='sc-status']").TextContent.Should().Contain("cleared from memory").And.Contain("Stored reviews are unchanged");
+        cut.Find("[data-testid='sc-context-status']").TextContent.Should().Be("Ikke satt opp");
+        cut.Find("[data-testid='sc-status']").TextContent.Should().Contain("tømt fra minnet").And.Contain("Lagrede vurderinger er ikke endret");
     }
 
     [Fact]
@@ -623,11 +623,11 @@ public sealed class SecurityClassificationReviewTests : BunitContext
         cut.Find("[data-testid='sc-context-child-id-2']").Change("5e0711e1-c41d-4a2b-9c3d-000000000002");
         cut.Find("[data-testid='sc-context-child-birk-2']").Change("BIRK-SENTINEL");
         cut.Find("[data-testid='sc-context-unauthorized']").Change("IDENTITY-SENTINEL");
-        cut.Find("[data-testid='sc-context-save']").TextContent.Should().Be("Keep in memory");
+        cut.Find("[data-testid='sc-context-save']").TextContent.Should().Be("Behold i minnet");
         cut.Find("[data-testid='sc-context-save']").Click();
 
-        cut.Find("[data-testid='sc-context-status']").TextContent.Should().Be("Ready");
-        cut.Find("[data-testid='sc-status']").TextContent.Should().Contain("not saved to the database");
+        cut.Find("[data-testid='sc-context-status']").TextContent.Should().Be("Klar");
+        cut.Find("[data-testid='sc-status']").TextContent.Should().Contain("ikke i databasen");
         JSInterop.Invocations.Should().NotContain(i => i.Identifier.Contains("localStorage") || i.Identifier.Contains("sessionStorage") || i.Identifier.Contains("indexedDB"));
         JSInterop.Invocations.SelectMany(i => i.Arguments).Select(a => a?.ToString() ?? "").Should().NotContain(a => a.Contains("SENTINEL") || a.Contains("5e0711e1"));
     }
@@ -642,8 +642,8 @@ public sealed class SecurityClassificationReviewTests : BunitContext
 
         cut.Find("[data-testid='sc-run']").Click();
 
-        cut.Find("[data-testid='sc-error']").TextContent.Should().Be("Test context is no longer available. Configure temporary test context again.");
-        cut.Find("[data-testid='sc-context-status']").TextContent.Should().Be("Not configured");
+        cut.Find("[data-testid='sc-error']").TextContent.Should().Be("Testkonteksten finnes ikke lenger. Sett opp den midlertidige testkonteksten på nytt.");
+        cut.Find("[data-testid='sc-context-status']").TextContent.Should().Be("Ikke satt opp");
     }
 
     [Fact]
@@ -675,7 +675,7 @@ public sealed class SecurityClassificationReviewTests : BunitContext
         cut.Find("[data-item='source-model']").GetAttribute("data-status").Should().Be("NotAssessed", "nothing to assess is not counted as missing");
         cut.Find("[data-testid='sc-configure']").Click();
         cut.Find("[data-testid='sc-context-form']").Should().NotBeNull("runtime context stays independently configurable");
-        cut.Find("[data-testid='sc-run-source']").TextContent.Should().Contain("Not run — no source snapshot selected");
+        cut.Find("[data-testid='sc-run-source']").TextContent.Should().Contain("Ikke kjørt – ingen kildesnapshot er valgt");
     }
 
     [Fact]
@@ -685,7 +685,7 @@ public sealed class SecurityClassificationReviewTests : BunitContext
 
         cut.Find("[data-testid='sc-source-state']").TextContent.Should().Be("Not selected");
         _api.ScopeRequests.Should().Equal(new ReviewSourceScopeRequest?[] { null }, "nothing is selected silently");
-        cut.Find("[data-testid='sc-source-decision']").TextContent.Should().Contain("2 imported sources hold security evidence").And.Contain("M2LB").And.Contain("Shared.Security");
+        cut.Find("[data-testid='sc-source-decision']").TextContent.Should().Contain("2 importerte kilder har sikkerhetsbevis").And.Contain("M2LB").And.Contain("Shared.Security");
         cut.FindAll("[data-testid='sc-current-snapshot']").Should().BeEmpty("the newest snapshot is never offered by date");
         cut.FindAll("[data-testid='sc-readiness-row']").Where(r => r.GetAttribute("data-row") != "runtime").Select(r => r.GetAttribute("data-state")).Should().OnlyContain(st => st == "Not assessed");
         cut.Find("[data-testid='sc-advanced-source-body']").HasAttribute("hidden").Should().BeTrue("the manual source binding is advanced");
@@ -700,7 +700,7 @@ public sealed class SecurityClassificationReviewTests : BunitContext
         model.GetAttribute("data-state").Should().Be("Ready");
         model.TextContent.Should().Contain("4 level(s)");
         cut.Find("[data-testid='sc-readiness-row'][data-row='runtime']").GetAttribute("data-state").Should().Be("Not verified", "an environment without live evidence is not verified, never Ready");
-        cut.FindAll("[data-testid='sc-readiness-state']").Select(b => b.TextContent).Should().NotContain(new[] { "Pass", "Fail", "Secure", "Protected", "Verified" });
+        cut.FindAll("[data-testid='sc-readiness-state']").Select(b => b.TextContent).Should().NotContain(new[] { "Bestått", "Feilet", "Sikker", "Beskyttet", "Bekreftet" });
     }
 
     [Fact]
@@ -712,7 +712,7 @@ public sealed class SecurityClassificationReviewTests : BunitContext
 
         cut.WaitForAssertion(() => _api.ScopeRequests.Last()!.PrimarySnapshotId.Should().Be(App.SnapshotId, "the only source whose analysis holds security evidence"));
         _api.ScopeRequests.Should().NotContain(r => r != null && r.PrimarySnapshotId == terraform.SnapshotId, "newest / current project is never the security source by date");
-        cut.Find("[data-testid='sc-source-summary']").TextContent.Should().Contain("M2LB _2_.zip").And.Contain("only imported source with security evidence");
+        cut.Find("[data-testid='sc-source-summary']").TextContent.Should().Contain("M2LB _2_.zip").And.Contain("eneste importerte kilde med sikkerhetsbevis");
         cut.Find("[data-testid='sc-readiness-row'][data-row='model'] [data-testid='sc-readiness-sources']").TextContent.Should().Contain("M2LB", "provenance per dimension");
     }
 
@@ -723,7 +723,7 @@ public sealed class SecurityClassificationReviewTests : BunitContext
         var cut = Page();
 
         _api.ScopeRequests.Should().Equal(new ReviewSourceScopeRequest?[] { null }, "an infrastructure-only snapshot is not the M01 source");
-        cut.Find("[data-testid='sc-source-missing']").TextContent.Should().Contain("cannot prove application logic");
+        cut.Find("[data-testid='sc-source-missing']").TextContent.Should().Contain("kan ikke bevise applikasjonslogikk");
         var model = cut.Find("[data-testid='sc-readiness-row'][data-row='model']");
         model.GetAttribute("data-state").Should().Be("Missing");
         model.QuerySelector("[data-testid='sc-readiness-action']")!.GetAttribute("href").Should().Be("project-import?import=source");
@@ -739,7 +739,7 @@ public sealed class SecurityClassificationReviewTests : BunitContext
         cut.WaitForAssertion(() => cut.Find("[data-testid='sc-readiness-row'][data-row='model']").GetAttribute("data-state").Should().Be("Ready", "source evidence does not need an environment"));
         var runtime = cut.Find("[data-testid='sc-readiness-row'][data-row='runtime']");
         runtime.GetAttribute("data-state").Should().Be("Not assessed");
-        runtime.QuerySelector("[data-testid='sc-readiness-action']")!.TextContent.Should().Be("Select target environment");
+        runtime.QuerySelector("[data-testid='sc-readiness-action']")!.TextContent.Should().Be("Velg målmiljø");
     }
 
     [Fact]
@@ -749,9 +749,9 @@ public sealed class SecurityClassificationReviewTests : BunitContext
 
         cut.Find("[data-testid='sc-source-details'] button").Click();
 
-        cut.FindAll("[data-testid='sc-source-group']").Select(g => g.GetAttribute("data-group")).Should().Equal("Classification model", "Propagation path", "Authorization", "GraphQL / access path");
-        cut.Find("[data-fact='cdc-deserializer']").TextContent.Should().Contain("Issue detected").And.Contain("Source: M2LB c850a1b2…").And.Contain("CdcProcessorWorker.cs:301");
-        cut.Find("[data-testid='sc-source-tests']").TextContent.Should().Contain("Unit only").And.Contain("M2LB");
+        cut.FindAll("[data-testid='sc-source-group']").Select(g => g.GetAttribute("data-group")).Should().Equal("Graderingsmodell", "Dataflyt (CDC)", "Tilgangskontroll", "GraphQL / tilgangsvei");
+        cut.Find("[data-fact='cdc-deserializer']").TextContent.Should().Contain("Problem funnet").And.Contain("Kilde: M2LB c850a1b2…").And.Contain("CdcProcessorWorker.cs:301");
+        cut.Find("[data-testid='sc-source-tests']").TextContent.Should().Contain("Bare enhetstest").And.Contain("M2LB");
         cut.Find("[data-testid='sc-source-limitations']").TextContent.Should().Contain("Syntax-only");
     }
 
@@ -862,7 +862,7 @@ public sealed class SecurityClassificationReviewTests : BunitContext
         cut.Find("[data-testid='sc-run']").Click();
 
         _api.LastRun!.SourceScope.Should().BeNull();
-        cut.Find("[data-testid='sc-result-scope']").TextContent.Should().Contain("No source snapshot was selected");
+        cut.Find("[data-testid='sc-result-scope']").TextContent.Should().Contain("Ingen kildesnapshot ble valgt");
     }
 
     [Fact]
@@ -875,7 +875,7 @@ public sealed class SecurityClassificationReviewTests : BunitContext
         cut.Find("[data-testid='sc-scope-error']").TextContent.Should().Contain("nothing is substituted");
         cut.Find("[data-testid='sc-source-state']").TextContent.Should().Be("Needs repair");
         cut.Find("[data-testid='sc-run']").HasAttribute("disabled").Should().BeTrue();
-        cut.Find("[data-testid='sc-run-blocked']").TextContent.Should().Contain("Repair the source scope");
+        cut.Find("[data-testid='sc-run-blocked']").TextContent.Should().Contain("Reparer kildeutvalget");
     }
 
     [Fact]
@@ -899,9 +899,9 @@ public sealed class SecurityClassificationReviewTests : BunitContext
         };
         var cut = Page();
 
-        cut.Find("[data-testid='sc-result-scope']").TextContent.Should().Contain("Primary M2LB · c850a1b2…").And.Contain("Related Shared.Security · a91c0000…");
+        cut.Find("[data-testid='sc-result-scope']").TextContent.Should().Contain("Hovedkilde M2LB · c850a1b2…").And.Contain("Relatert Shared.Security · a91c0000…");
         cut.Find("[data-testid='sc-result-scope-limitations']").TextContent.Should().Contain("Related source detected but not included");
-        cut.Find("[data-testid='sc-finding-source']").TextContent.Should().Contain("M2LB c850a1b2…").And.Contain("not an observed runtime breach");
+        cut.Find("[data-testid='sc-finding-source']").TextContent.Should().Contain("M2LB c850a1b2…").And.Contain("ikke et observert brudd ved kjøring");
     }
 
     [Fact]
@@ -914,10 +914,10 @@ public sealed class SecurityClassificationReviewTests : BunitContext
 
         cut.Find("[data-testid='sc-history']").Change(legacy.RunId.ToString());
 
-        cut.Find("[data-testid='sc-result-scope']").TextContent.Should().Contain("Legacy source input: M2LB (1).zip (sha256 eeeeeeee…)").And.Contain("no snapshot id");
+        cut.Find("[data-testid='sc-result-scope']").TextContent.Should().Contain("Eldre kildeopplasting: M2LB (1).zip (sha256 eeeeeeee…)").And.Contain("ingen snapshot-id");
         cut.FindAll("[data-testid='sc-finding-source']").Should().BeEmpty("no provenance is fabricated");
         cut.Find("[data-testid='sc-primary']").GetAttribute("value").Should().Be(App.SnapshotId.ToString(), "opening history does not change the scope for the next run");
-        new ReportExportService().ExportClassificationReview(legacy).Should().Contain("Legacy source input");
+        new ReportExportService().ExportClassificationReview(legacy).Should().Contain("Eldre kildeopplasting");
     }
 
     [Fact]
@@ -943,8 +943,8 @@ public sealed class SecurityClassificationReviewTests : BunitContext
 
         var source = cut.Find("[data-testid='sc-source-evidence']");
         var runtime = cut.Find("[data-testid='sc-setup']");
-        source.QuerySelector("h2")!.TextContent.Should().StartWith("Source evidence");
-        runtime.QuerySelector("h2")!.TextContent.Should().Be("Runtime test context");
+        source.QuerySelector("h2")!.TextContent.Should().StartWith("Kildebevis");
+        runtime.QuerySelector("h2")!.TextContent.Should().Be("Testkontekst for kjøring");
         source.QuerySelectorAll("[data-testid='sc-context-form'], [data-testid='sc-temp-context'], [data-testid='sc-token-unauthorized']").Should().BeEmpty();
         runtime.QuerySelectorAll("[data-testid='sc-primary'], [data-testid='sc-coverage-summary']").Should().BeEmpty();
         cut.Find("[data-testid='sc-primary']").ParentElement!.TagName.Should().Be("LABEL", "the snapshot selector has a visible label");
@@ -974,7 +974,7 @@ public sealed class SecurityClassificationReviewTests : BunitContext
         var cut = PageWithSource();
         cut.WaitForAssertion(() => cut.Find("[data-testid='sc-run-static']").HasAttribute("disabled").Should().BeFalse());
         cut.FindAll("[data-testid='sc-run-runtime']").Should().BeEmpty("runtime verification is offered only when its context is ready");
-        cut.Find("[data-testid='sc-run']").TextContent.Should().Be("Run review (static only — runtime stays unverified)", "a blocked runtime gate never reads as a combined run");
+        cut.Find("[data-testid='sc-run']").TextContent.Should().Be("Kjør vurdering (bare statisk – kjøring forblir ikke bekreftet)", "a blocked runtime gate never reads as a combined run");
         cut.Find("[data-testid='sc-run-static']").Click();
         cut.WaitForAssertion(() => _api.LastStatic.Should().NotBeNull());
         _api.LastStatic!.Value.EnvironmentId.Should().Be("dev");
@@ -982,8 +982,8 @@ public sealed class SecurityClassificationReviewTests : BunitContext
         _api.LastStatic.Value.Request.UnauthorizedToken.Should().BeNull("a static review never sends a token");
         _api.LastStatic.Value.Request.AuthorizedToken.Should().BeNull();
         _api.RuntimeCalls.Should().Be(0);
-        cut.Find("[data-testid='sc-status']").TextContent.Should().Contain("Runtime verification was not part of it");
-        cut.Find("[data-testid='sc-control-provenance']").TextContent.Should().Contain("Static review").And.Contain("analyzer v2");
+        cut.Find("[data-testid='sc-status']").TextContent.Should().Contain("Kjøringskontroll var ikke med");
+        cut.Find("[data-testid='sc-control-provenance']").TextContent.Should().Contain("Statisk vurdering").And.Contain("analysator v2");
     }
 
     [Fact]
@@ -992,7 +992,7 @@ public sealed class SecurityClassificationReviewTests : BunitContext
         var cut = Page();
         cut.WaitForAssertion(() => cut.Find("[data-testid='sc-run-static']"));
         cut.Find("[data-testid='sc-run-static']").HasAttribute("disabled").Should().BeTrue();
-        cut.Find("[data-testid='sc-run-static-why']").TextContent.Should().Contain("needs a Source Analysis snapshot");
+        cut.Find("[data-testid='sc-run-static-why']").TextContent.Should().Contain("trenger et snapshot fra Source Analysis");
         _api.LastStatic.Should().BeNull();
     }
 

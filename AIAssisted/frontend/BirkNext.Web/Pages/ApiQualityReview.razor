@@ -55,6 +55,8 @@
         <BirkNext.Web.Components.SeenInRealUsePanel ProfileId="@seenProfile.Id" ProjectName="@Workspace.ProjectName"
             SingleRequestThresholdMs="@seenProfile.Performance.MaxSingleRequestLatencyMs" AverageThresholdMs="@seenProfile.Performance.MaxAverageApiLatencyMs"
             FocusCallId="@_seenFocusCall" DiscoveryHref="@AuthorizationEvidenceHref(seenProfile.Id)" ReportChanged="r => _seen = r" />
+        @* 2026-12-06: testplans with API cases, run on the calls captured above (read-only resend through the backend). *@
+        <BirkNext.Web.Components.ApiTestPlansPanel ProfileId="@seenProfile.Id" />
     }
 
     @if (_report is null && !_evaluated)

@@ -465,6 +465,9 @@ builder.Services.AddSingleton<ILocalHttpsProxySessionAccess>(sp => sp.GetRequire
 builder.Services.AddSingleton<ILocalHttpsProxyStatusQuery>(sp => sp.GetRequiredService<LocalHttpsProxyService>());
 builder.Services.AddSingleton<IHostedService>(sp => sp.GetRequiredService<LocalHttpsProxyService>());
 builder.Services.AddSingleton<IAuthenticatedApiExecutionService, AuthenticatedApiExecutionService>();
+// 2026-12-06: API cases from testplans, run from API Quality Review on captured real calls (read-only resend through the backend).
+builder.Services.AddSingleton<BirkNext.Api.Services.LocalHttpsProxy.ApiCaseRunStore>();
+builder.Services.AddSingleton<BirkNext.Api.Services.LocalHttpsProxy.ApiCaseRunService>();
 builder.Services.AddSingleton<IAuthenticatedReviewGateway, AuthenticatedReviewGateway>();
 builder.Services.AddSingleton<BirkNext.Api.Services.FrontendQualityEngines.IFrontendAuthenticatedApiSurfaceService, BirkNext.Api.Services.FrontendQualityEngines.FrontendAuthenticatedApiSurfaceService>();
 builder.Services.AddSingleton(TimeProvider.System);
@@ -809,8 +812,12 @@ builder.Services.AddScoped<BirkNext.Api.Services.ManualReview.ManualReviewDecisi
 // ActiveEventTesting:Enabled; backend-owned trusted DEV/QA environments (TargetEnvironments:Trusted) and enrolled destinations only;
 // instance identity only. Providers are compiled extensions registered here; they cannot weaken any core check.
 builder.Services.AddSingleton(sp => new BirkNext.Api.Services.ActiveEventTesting.ActiveEventPolicy(BirkNext.Api.Services.ActiveEventTesting.ActiveEventOptions.From(sp.GetRequiredService<IConfiguration>())));
+// 2026-12-06: configured trust first, then Local Tester trust (loopback-only Local Tester Mode, switch in System Settings, Local/DEV by default).
+builder.Services.AddSingleton<BirkNext.Api.Services.ActiveEventTesting.LocalTesterTrust>();
 builder.Services.AddSingleton<BirkNext.Api.Services.ActiveEventTesting.ITrustedExecutionEnvironmentRegistry>(sp =>
-    BirkNext.Api.Services.ActiveEventTesting.TrustedExecutionEnvironmentRegistry.From(sp.GetRequiredService<IConfiguration>()));
+    new BirkNext.Api.Services.ActiveEventTesting.CompositeTrustedExecutionEnvironmentRegistry(
+        BirkNext.Api.Services.ActiveEventTesting.TrustedExecutionEnvironmentRegistry.From(sp.GetRequiredService<IConfiguration>()),
+        sp.GetRequiredService<BirkNext.Api.Services.ActiveEventTesting.LocalTesterTrust>()));
 builder.Services.AddSingleton<BirkNext.Api.Services.ActiveEventTesting.IEventHubTestProducerFactory, BirkNext.Api.Services.ActiveEventTesting.AzureEventHubTestProducerFactory>();
 builder.Services.AddSingleton<BirkNext.Api.Services.ActiveEventTesting.IEventHubTestSender, BirkNext.Api.Services.ActiveEventTesting.AzureEventHubTestSender>();
 builder.Services.AddSingleton<BirkNext.Api.Services.ActiveEventTesting.IActiveEventTransportProvider, BirkNext.Api.Services.ActiveEventTesting.EventHubActiveEventTransportProvider>();
@@ -835,6 +842,10 @@ builder.Services.AddScoped<BirkNext.Api.Services.ActiveEventTesting.IActiveEvent
 // Integration journeys: generic multi-boundary journeys (runner, readiness, history) with compiled domain packs. Packs reuse the IQR catalog,
 // trusted environments, Source Analysis and Active Event readiness; no step executor or observer is registered yet, so no journey can run.
 builder.Services.AddScoped<BirkNext.Api.Services.IntegrationJourneys.IIntegrationJourneyPack, BirkNext.Api.Services.IntegrationJourneys.Packs.SkoleNaervaer.SkoleNaervaerJourneyPack>();
+builder.Services.AddSingleton<BirkNext.Api.Services.IntegrationJourneys.Packs.SkoleNaervaer.SkoleNaervaerDefaultSetup>();
+builder.Services.AddSingleton<BirkNext.Api.Services.IntegrationJourneys.Packs.SkoleNaervaer.SkoleNaervaerDryRunner>();
+builder.Services.AddSingleton(sp => new BirkNext.Api.Services.IntegrationJourneys.Packs.SkoleNaervaer.SkoleNaervaerLocalPeriodLock(
+    sp.GetRequiredService<IHttpClientFactory>().CreateClient("skolenaervaer-local-period-lock"), sp.GetRequiredService<IHostEnvironment>()));
 // System Understanding: curated, versioned guides of a system under test (one generic service; each guide is a catalog entry with its seed).
 builder.Services.AddSingleton(new BirkNext.Api.Services.SystemUnderstanding.SystemGuideCatalogEntry("skolenaervaer", "SystemGuide.skolenaervaer.guide.json", BirkNext.Api.Services.IntegrationJourneys.Packs.SkoleNaervaer.SkoleNaervaerJourneyPack.Id));
 builder.Services.AddScoped<BirkNext.Api.Services.SystemUnderstanding.SystemGuideService>();

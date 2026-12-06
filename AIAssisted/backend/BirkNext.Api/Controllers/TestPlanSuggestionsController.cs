@@ -456,6 +456,10 @@ public sealed class TestPlanSuggestionsController(TestPlanSuggestionService serv
     public Task<ActionResult> FindingOrigins([FromQuery] string projectKey, CancellationToken ct) =>
         Run(async () => Ok(await service.FindingOriginsAsync(projectKey, ct)));
 
+    /// <summary>2026-12-06: the project's testplans with API Quality Review cases (API Quality Review → Testplaner). Read-only.</summary>
+    [HttpGet("api-test-plans")]
+    public Task<ActionResult> ApiTestPlans([FromQuery] string? projectKey, CancellationToken ct) => Run(async () => Ok(await service.ApiTestPlansAsync(projectKey, ct)));
+
     /// <summary>Testoversikt (2026-11-25): the project's saved test work and its specifications' scenarios, read-only (no discovery, no write).</summary>
     [HttpGet("project/overview")]
     public Task<ActionResult> Overview([FromQuery] string projectKey, [FromServices] BirkNext.Api.Services.TestPlanning.UserStoryStatusService stories, CancellationToken ct) => Run(async () =>

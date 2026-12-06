@@ -203,7 +203,7 @@ public sealed class BackendConnectivityPageTests : BunitContext
 
         cut.WaitForAssertion(() => cut.Find("[data-testid=sc-no-target]"));
         // This context has no environments configured: said as such, never as "none selected".
-        cut.Find("[data-testid=sc-no-target]").TextContent.Should().Be("No Target Environment is configured.");
+        cut.Find("[data-testid=sc-no-target]").TextContent.Should().Be("Ingen målmiljø er satt opp.");
         // Source evidence belongs to the snapshot and is still read; nothing environment-scoped (reviews, context, runs) is requested.
         _backend.Requests.Should().OnlyContain(r => r.Contains("api/security-classification/source-scope"), "only the environment-independent source scope is read");
         cut.Markup.Should().NotContainEquivalentOf("not reachable");

@@ -1,0 +1,30 @@
+.atp { margin: 1.25rem 0; padding: 1rem 1.25rem; border: 1px solid var(--clr-border, #d0d7de); border-radius: 12px; background: var(--clr-surface-white, #fff); }
+.atp-head { display: flex; justify-content: space-between; gap: 1rem; align-items: flex-start; }
+.atp-head h2 { margin: 0 0 .25rem; font-size: 1.15rem; }
+.atp-muted { color: var(--clr-text-muted, #5f6368); font-size: .85rem; }
+.atp-head p { margin: 0; max-width: 80ch; }
+.atp-note { margin: .75rem 0 0; padding: .5rem .75rem; border-radius: 8px; background: var(--clr-surface-muted, #f6f8fa); font-size: .9rem; }
+.atp-warn { background: #fff4e5; color: #8a4b00; }
+.atp-plans { display: grid; gap: .4rem; margin: .9rem 0 .5rem; padding: .6rem .8rem; border: 1px solid var(--clr-border, #d0d7de); border-radius: 10px; }
+.atp-plans legend { font-size: .8rem; padding: 0 .3rem; color: var(--clr-text-muted, #5f6368); }
+.atp-plan { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; padding: .35rem .5rem; border-radius: 8px; cursor: pointer; }
+.atp-plan.is-on { background: #eef6ff; }
+.atp-plan-name { font-weight: 600; }
+.atp-tag, .atp-kind { display: inline-block; padding: .05rem .5rem; border-radius: 999px; font-size: .75rem; background: #eef1f4; color: #3d4752; }
+.atp-group { margin-top: 1rem; }
+.atp-group h3 { margin: 0 0 .4rem; font-size: .98rem; font-family: var(--font-mono, ui-monospace, monospace); }
+.atp-cases { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
+.atp-case { display: flex; justify-content: space-between; gap: .75rem; padding: .6rem .8rem; border: 1px solid var(--clr-border, #e2e8f0); border-radius: 10px; }
+.atp-case-main { display: grid; gap: .2rem; min-width: 0; overflow-wrap: anywhere; }
+.atp-line { font-size: .85rem; }
+.atp-btn { padding: .35rem .8rem; border: 1px solid var(--clr-border, #d0d7de); border-radius: 8px; background: #fff; cursor: pointer; font-size: .85rem; align-self: flex-start; white-space: nowrap; }
+.atp-btn:disabled { cursor: not-allowed; opacity: .55; }
+.atp-primary { margin-top: .9rem; background: #0b5cad; border-color: #0b5cad; color: #fff; }
+.atp-run { min-width: 5.5rem; }
+.atp-result { margin-top: .3rem; font-size: .85rem; }
+.atp-badge { display: inline-block; padding: .05rem .5rem; border-radius: 999px; font-size: .75rem; margin-right: .3rem; }
+.atp-ok { background: #e6f4ea; color: #1e6b34; }
+.atp-bad { background: #fde7e9; color: #a1121d; }
+.atp-warn.atp-badge { background: #fff4e5; color: #8a4b00; }
+.atp-checks { margin: .25rem 0 0; padding-left: 1rem; font-size: .82rem; }
+.atp-link { font-size: .82rem; }

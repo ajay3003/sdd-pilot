@@ -108,13 +108,13 @@ public sealed class GuidedSetupAndSecurityContextTests : BunitContext
 
         Row(result, "environment").Should().Be((ClassificationContextResolution.RowState.Ready, "DEV"));
         Row(result, "endpoint").Should().Be((ClassificationContextResolution.RowState.Ready, "https://person.example.test/graphql"));
-        result.Rows.Single(r => r.Key == "endpoint").Source.Should().Be("Target Environment · confirmed by Endpoint Discovery");
+        result.Rows.Single(r => r.Key == "endpoint").Source.Should().Be("Målmiljø · bekreftet av Endpoint Discovery");
         Row(result, "child-0").State.Should().Be(ClassificationContextResolution.RowState.Missing, "an unapproved asset is never used");
         result.Children.Should().ContainSingle().Which.Should().Be(new KeyValuePair<int, string>(2, level2));
         Row(result, "child-3").State.Should().Be(ClassificationContextResolution.RowState.Missing, "a non-opaque value is never used");
         string.Join(" ", result.Rows.Select(r => r.Display)).Should().NotContain("12345678901");
         Row(result, "approval").State.Should().Be(ClassificationContextResolution.RowState.RequiresApproval);
-        result.Summary.Should().Be("4 resolved · 3 missing · 0 conflict · 1 requires approval");
+        result.Summary.Should().Be("4 funnet · 3 mangler · 0 i konflikt · 1 krever godkjenning");
 
         var production = ClassificationContextResolution.Resolve(new FrontendAnalysisProfile { Id = "prod", Name = "Production", EnvironmentType = FrontendEnvironmentType.Production }, null, [], []);
         Row(production, "environment").State.Should().Be(ClassificationContextResolution.RowState.NotAllowed, "Production is never runnable");
@@ -147,9 +147,9 @@ public sealed class GuidedSetupAndSecurityContextTests : BunitContext
             ],
         };
         ClassificationPresentation.Headline(result).Should().Be(
-            "Source security review completed · 1 security concern · 1 evidence gap · 1 review warning · runtime: not tested · 0 live observations");
-        ClassificationPresentation.Category(result.Findings[0]).Should().Be("Security finding", "a concrete source finding is never downgraded because runtime is not tested");
-        ClassificationPresentation.Headline(result).Should().NotContain("Issue detected");
+            "Sikkerhetsvurdering av kildekoden fullført · 1 sikkerhetsproblem · 1 bevishull · 1 advarsel · kjøring: ikke testet · 0 live-observasjoner");
+        ClassificationPresentation.Category(result.Findings[0]).Should().Be("Sikkerhetsfunn", "a concrete source finding is never downgraded because runtime is not tested");
+        ClassificationPresentation.Headline(result).Should().NotContain("Problem funnet");
     }
 
     [Fact]
