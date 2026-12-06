@@ -94,9 +94,13 @@ Test plans: no change to plans, tags (Manuell/Teknisk/Manuell og teknisk), histo
 
 ## 9. Browser evidence and remaining limitations
 
-* Browser run of `TechnicalTestingWorkflowTests` + `NavigationWorkflowTests` on a fresh isolated publish: result recorded in the commit message that follows this report (it was still running when the report was written).
+* Browser run (fresh isolated Release publish, empty database, `run-workflow-tests.ps1 -Classes TechnicalTestingWorkflowTests, NavigationWorkflowTests`):
+  * `TechnicalTestingWorkflowTests.Stages_keep_project_and_area_and_verify_never_reports_a_run_that_did_not_happen` — **passed** (45 s), including the 390 px check on the overview.
+  * `NavigationWorkflowTests.A_module_outside_the_workspace_opens_…` — **passed**.
+  * `NavigationWorkflowTests.All_modules_lists_every_module_once_…` — **failed**, not because of this change: Contract Testing (f0220c27) rendered a second `<main>` inside the layout's `<main>` (strict-mode violation on `Locator("main")`; also an accessibility fault). Fixed in the follow-up commit by making the inner element a `<div class="ct-main">` (the styling uses the class). Rerun after the fix (`-Classes NavigationWorkflowTests, ContractTestingWorkflowTests`): **3 passed, 0 failed** (both navigation tests and the Contract Testing REST + GraphQL workflow).
 * Limitations: per-area «Verifisert» only knows BirkNext-recorded results — CI results are not imported (said on the pages); test-data fitness per area is not checked (shown as *Ikke kontrollert*); `ProjectEnvironmentResolution`'s English notice remains for the System Settings pages (English by the language split).
 
 ## 10. Commits
 
-Local commits on `feature/openspec-isolated-route`; see `git log` (pushed to origin and ado at the user's later instruction, 2026-12-06).
+* `6889752a` — Technical Testing workflow correction (pushed to origin and ado, 2026-12-06).
+* Follow-up — Contract Testing nested `<main>` → `<div>`, browser results in this report.

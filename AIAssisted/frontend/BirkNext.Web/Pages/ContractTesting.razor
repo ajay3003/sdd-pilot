@@ -101,7 +101,7 @@
             </section>
         </aside>
 
-        <main class="ct-main">
+        <div class="ct-main">
             @if (ShowWorkspace && Mode == "configure") { @ConfigureView() }
             else if (ShowWorkspace && Mode == "coverage") { @ProjectCoverageView() }
             @if (ShowImport)
@@ -192,7 +192,7 @@
                 else if (View == "lifecycle") { @LifecycleView(d) }
                 else { @ChangesView(d) }
             }
-        </main>
+        </div>
     </div>
 </div>
 
