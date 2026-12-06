@@ -45,7 +45,7 @@ public sealed class CrossWorkspaceConsistencyJourney(IsolatedBrowserHost host)
     [
         ("Dashboard", "dashboard"), ("Project Import", "project-import"), ("Sources", "sources"), ("Source Analysis", "source-analysis"),
         ("Testoversikt", "manual-testing"), ("Finn og forstå", "manual-testing/discover"), ("Planlegg og klargjør", "manual-testing/plans"),
-        ("Test execution", "manual-testing/run"), ("Technical Testing", "technical-testing"), ("Technical verify", "technical-testing/verify"),
+        ("Test execution", "manual-testing/run"), ("Technical Testing", "technical-testing"), ("Technical plans", "technical-testing/plans"),
         ("Test Plan Suggestions", "test-plan-suggestions"), ("Target environments", "admin/system-settings?section=target-environments&tab=target"),
         ("Traceability", "traceability"), ("Relationship Review", "traceability/suggestions"), ("Change traceability", "change-traceability"),
         ("Impact analysis", "impact-analysis"), ("Test Data", "test-data"), ("Performance Review", "performance-test-review"),

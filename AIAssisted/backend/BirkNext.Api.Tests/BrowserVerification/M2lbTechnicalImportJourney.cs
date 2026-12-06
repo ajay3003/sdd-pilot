@@ -70,7 +70,7 @@ public sealed partial class M2lbTechnicalImportJourney(IsolatedBrowserHost host)
 
             // The project key the pages use.
             var request = await s.Page.RunAndWaitForRequestAsync(
-                () => s.Page.GotoAsync($"{host.WebUrl}/manual-testing", new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 120000 }),
+                () => ModuleFirstSteps.GotoChoosingAllModulesAsync(s.Page, $"{host.WebUrl}/manual-testing", new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 120000 }),
                 r => r.Url.Contains("/project/overview?projectKey=", StringComparison.Ordinal), new() { Timeout = 180000 });
             var key = Uri.UnescapeDataString(KeyRe().Match(request.Url).Groups[1].Value);
 

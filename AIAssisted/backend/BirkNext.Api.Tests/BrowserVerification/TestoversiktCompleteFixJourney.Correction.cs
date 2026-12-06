@@ -40,7 +40,7 @@ public sealed partial class TestoversiktCompleteFixJourney
             async Task<List<string>> GluedOnPage() => [.. Glued.Matches(await page.Locator("[data-testid=mt]").InnerTextAsync()).Select(m => m.Value).Distinct()];
 
             var request = await page.RunAndWaitForRequestAsync(
-                () => page.GotoAsync($"{host.WebUrl}/manual-testing", new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 120000 }),
+                () => ModuleFirstSteps.GotoChoosingAllModulesAsync(page, $"{host.WebUrl}/manual-testing", new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 120000 }),
                 r => r.Url.Contains("/project/overview?projectKey=", StringComparison.Ordinal), new() { Timeout = 180000 });
             var key = Uri.UnescapeDataString(Regex.Match(request.Url, @"projectKey=([^&]+)").Groups[1].Value);
             await s.WaitForFiguresAsync();

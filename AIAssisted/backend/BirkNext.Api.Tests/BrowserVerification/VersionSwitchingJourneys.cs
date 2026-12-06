@@ -103,7 +103,7 @@ public sealed partial class VersionSwitchingJourneys(IsolatedBrowserHost host)
     private async Task<string> ShownKeyAsync(IPage page)
     {
         var request = await page.RunAndWaitForRequestAsync(
-            () => page.GotoAsync($"{host.WebUrl}/manual-testing", new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 120000 }),
+            () => ModuleFirstSteps.GotoChoosingAllModulesAsync(page, $"{host.WebUrl}/manual-testing", new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 120000 }),
             r => r.Url.Contains("/project/overview?projectKey=", StringComparison.Ordinal), new() { Timeout = 180000 });
         return Uri.UnescapeDataString(KeyRe().Match(request.Url).Groups[1].Value);
     }

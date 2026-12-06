@@ -155,7 +155,7 @@ public sealed partial class M2lbTechnicalImportJourney
                 {
                     await TechnicalDashboardDetails.OpenAsync(page);
                     await page.Locator($"[data-testid=ttd-kpi][data-key={key}] [data-testid=ttd-open]").ClickAsync();
-                    await page.WaitForURLAsync(u => u.Contains("/technical-testing/assess", StringComparison.Ordinal) && u.Contains($"work={key}", StringComparison.Ordinal), new() { Timeout = 60000 });
+                    await page.WaitForURLAsync(u => u.Contains("/technical-testing/discover", StringComparison.Ordinal) && u.Contains($"work={key}", StringComparison.Ordinal), new() { Timeout = 60000 });
                     var (actual, pages) = await WorkListAsync(page);
                     var missing = set.Except(actual).Order(StringComparer.Ordinal).ToList();
                     var extra = actual.Except(set).Order(StringComparer.Ordinal).ToList();

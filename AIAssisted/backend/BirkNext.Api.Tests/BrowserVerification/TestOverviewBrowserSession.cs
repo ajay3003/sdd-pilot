@@ -278,7 +278,8 @@ public sealed partial class TestOverviewBrowserSession(IsolatedBrowserHost host,
     public async Task WaitForFiguresAsync()
     {
         var kpis = page.GetByTestId("mto-kpis").Or(page.GetByTestId("mto-scope-invalid")).Or(page.GetByTestId("mto-error")).Or(page.GetByTestId("mto-scope-error"));
-        await kpis.First.WaitForAsync(new() { Timeout = 180000 });
+        // 2026-12-06 (d970608a): with no module chosen the page waits; the journeys read the whole project, so «Alle moduler» is chosen.
+        await ModuleFirstSteps.WaitChoosingAllModulesAsync(page, kpis, 180000);
         await Assertions.Expect(page.GetByTestId("mto-loading")).ToHaveCountAsync(0, new() { Timeout = 120000 });
         await Assertions.Expect(page.GetByTestId("ssp-busy")).ToHaveCountAsync(0, new() { Timeout = 120000 });
         await Assertions.Expect(page.Locator("[data-testid=ssp][data-saving=true]")).ToHaveCountAsync(0, new() { Timeout = 120000 });

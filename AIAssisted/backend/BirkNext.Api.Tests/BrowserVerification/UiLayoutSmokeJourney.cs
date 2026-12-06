@@ -206,7 +206,7 @@ public sealed class UiLayoutSmokeJourney(IsolatedBrowserHost host)
     /// <summary>The sidebar rows each focused workspace must list: its own pages, then All Modules and System Settings (final sidebar 2026-11-30).</summary>
     private static readonly (string View, string[] Routes)[] Sidebars =
     [
-        ("TechnicalTester", ["technical-testing", "technical-testing/assess", "technical-testing/configure", "technical-testing/verify",
+        ("TechnicalTester", ["technical-testing", "technical-testing/discover", "technical-testing/plan", "technical-testing/plans",
             "technical-testing/integrations", "all-modules", "admin/system-settings"]),
         ("ManualTesting", ["manual-testing", "manual-testing/discover", "manual-testing/plan", "manual-testing/plans", "all-modules", "admin/system-settings"]),
     ];

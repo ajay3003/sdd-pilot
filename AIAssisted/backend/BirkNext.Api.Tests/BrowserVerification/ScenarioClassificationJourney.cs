@@ -52,7 +52,7 @@ public sealed partial class ScenarioClassificationJourney(IsolatedBrowserHost ho
         var s = await TestOverviewBrowserSession.OpenAsync(host, context);
         await s.ImportArchiveAsync("M2LB-rules", bytes, timeoutMs: 900000);
         var request = await s.Page.RunAndWaitForRequestAsync(
-            () => s.Page.GotoAsync($"{host.WebUrl}/manual-testing", new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 120000 }),
+            () => ModuleFirstSteps.GotoChoosingAllModulesAsync(s.Page, $"{host.WebUrl}/manual-testing", new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 120000 }),
             r => r.Url.Contains("/project/overview?projectKey=", StringComparison.Ordinal), new() { Timeout = 180000 });
         var key = Uri.UnescapeDataString(KeyRe().Match(request.Url).Groups[1].Value);
         var off = await ReadFiguresAsync(s.Page);

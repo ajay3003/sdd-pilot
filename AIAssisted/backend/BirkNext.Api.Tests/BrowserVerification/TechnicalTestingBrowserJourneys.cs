@@ -61,7 +61,7 @@ public sealed partial class TechnicalTestingBrowserJourneys(IsolatedBrowserHost 
                 await OpenDashboardAsync(page);
                 await TechnicalDashboardDetails.OpenAsync(page);
                 await page.Locator($"[data-testid=ttd-kpi][data-key={figure}] [data-testid=ttd-open]").ClickAsync();
-                await page.WaitForURLAsync(u => u.Contains("/technical-testing/assess", StringComparison.Ordinal) && u.Contains($"work={figure}", StringComparison.Ordinal), new() { Timeout = 60000 });
+                await page.WaitForURLAsync(u => u.Contains("/technical-testing/discover", StringComparison.Ordinal) && u.Contains($"work={figure}", StringComparison.Ordinal), new() { Timeout = 60000 });
                 var shown = await ItemsAsync(page);
                 shown.Should().BeEquivalentTo(expected, $"the {figure} figure opens exactly its operations");
                 Step($"TECH-B0{(figure == "api" ? 3 : 4)} drill {figure}", new { url = page.Url, shown });
@@ -202,6 +202,9 @@ public sealed partial class TechnicalTestingBrowserJourneys(IsolatedBrowserHost 
         var key = Uri.UnescapeDataString(KeyRe().Match(request.Url).Groups[1].Value);
         await page.GetByTestId("mtd").WaitForAsync(new() { Timeout = 300000 });
         await Assertions.Expect(page.GetByTestId("mtd-loading")).ToHaveCountAsync(0, new() { Timeout = 300000 });
+        // 2026-12-06 (d970608a): Finn og forstå discovers nothing until a module is chosen; this journey discovers the whole project.
+        if (await ModuleFirstSteps.ChooseAllModulesIfAskedAsync(page))
+            await Assertions.Expect(page.GetByTestId("mtd-loading")).ToHaveCountAsync(0, new() { Timeout = 300000 });
         for (var attempt = 0; attempt < 60; attempt++)
         {
             if (await LastAsync(page, key) is { Candidates.Count: > 0 }) return key;

@@ -310,7 +310,8 @@ public sealed class ScopePersistenceJourneys(IsolatedBrowserHost host)
             var reopened = await context.NewPageAsync();
             var serverModule = await ServerModuleFocusAsync(reopened);
             await reopened.GotoAsync(page.Url.Length > 0 ? new Uri(new Uri(page.Url), "/manual-testing").ToString() : "about:blank", new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 120000 });
-            await reopened.GetByTestId("mto-kpis").Or(reopened.GetByTestId("mto-scope-invalid")).First.WaitForAsync(new() { Timeout = 180000 });
+            // A module was chosen before the tab closed: the reopened page shows it (or, with no module on the server, asks for one — the check below says which).
+            await reopened.GetByTestId("mto-kpis").Or(reopened.GetByTestId("mto-scope-invalid")).Or(ModuleFirstSteps.ChooseModuleNotice(reopened)).First.WaitForAsync(new() { Timeout = 180000 });
             var toggle = reopened.Locator("summary", new() { HasTextString = "Velg modul og spesifikasjon" });
             if (!await reopened.GetByTestId("ssp-module").IsVisibleAsync() && await toggle.CountAsync() > 0) await toggle.First.ClickAsync();
             var afterClose = await reopened.GetByTestId("ssp-module").EvaluateAsync<string>("s => s.options[s.selectedIndex]?.textContent.trim() ?? ''");

@@ -497,7 +497,7 @@ public sealed partial class LargeDatasetBrowserJourney(IsolatedBrowserHost host)
     private async Task<string> ShownKeyAsync(IPage page)
     {
         var request = await page.RunAndWaitForRequestAsync(
-            () => page.GotoAsync($"{host.WebUrl}/manual-testing", new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 120000 }),
+            () => ModuleFirstSteps.GotoChoosingAllModulesAsync(page, $"{host.WebUrl}/manual-testing", new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 120000 }),
             r => r.Url.Contains("/project/overview?projectKey=", StringComparison.Ordinal), new() { Timeout = 240000 });
         return Uri.UnescapeDataString(Regex.Match(request.Url, @"projectKey=([^&]+)").Groups[1].Value);
     }
@@ -507,7 +507,7 @@ public sealed partial class LargeDatasetBrowserJourney(IsolatedBrowserHost host)
     {
         await page.GotoAsync($"{host.WebUrl}/manual-testing", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
         await page.GetByTestId("twh").WaitForAsync(new() { Timeout = 120000 });
-        await page.GetByTestId("mto-kpis").Or(page.GetByTestId("mto-error")).First.WaitForAsync(new() { Timeout = 240000 });
+        await ModuleFirstSteps.WaitChoosingAllModulesAsync(page, page.GetByTestId("mto-kpis").Or(page.GetByTestId("mto-error")), 240000);
         var conflict = page.GetByTestId("twh-version-conflict");
         if (await conflict.CountAsync() > 0)
             return ("conflict", await conflict.GetAttributeAsync("data-shown-import"), await conflict.GetAttributeAsync("data-environment-import"));

@@ -814,6 +814,9 @@ public sealed partial class TechnicalWorkflowJourneys(IsolatedBrowserHost host)
             if (key == previous) { await page.WaitForTimeoutAsync(3000); continue; } // the switch to the new import is still being saved
             await page.GetByTestId("mtd").WaitForAsync(new() { Timeout = 300000 });
             await Assertions.Expect(page.GetByTestId("mtd-loading")).ToHaveCountAsync(0, new() { Timeout = 300000 });
+            // 2026-12-06 (d970608a): nothing is discovered until a module is chosen; this journey discovers the whole project.
+            if (await ModuleFirstSteps.ChooseAllModulesIfAskedAsync(page))
+                await Assertions.Expect(page.GetByTestId("mtd-loading")).ToHaveCountAsync(0, new() { Timeout = 300000 });
             for (var i = 0; i < 60; i++)
             {
                 if (await LastAsync(page, key) is { Candidates.Count: > 0 } r && r.Candidates.Any(c => c.CapabilityId == TestScenarioDiscoveryEngineIds.Specification)) return key;

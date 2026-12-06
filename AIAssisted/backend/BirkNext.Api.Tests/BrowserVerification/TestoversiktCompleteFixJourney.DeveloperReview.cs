@@ -33,7 +33,7 @@ public sealed partial class TestoversiktCompleteFixJourney
             Directory.CreateDirectory(host.EvidenceDirectory);
             async Task Shot(string name) => await page.ScreenshotAsync(new() { Path = Path.Combine(host.EvidenceDirectory, $"dtr-{name}.png"), FullPage = false });
             var request = await page.RunAndWaitForRequestAsync(
-                () => page.GotoAsync($"{host.WebUrl}/manual-testing", new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 120000 }),
+                () => ModuleFirstSteps.GotoChoosingAllModulesAsync(page, $"{host.WebUrl}/manual-testing", new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 120000 }),
                 r => r.Url.Contains("/project/overview?projectKey=", StringComparison.Ordinal), new() { Timeout = 180000 });
             var key = Uri.UnescapeDataString(Regex.Match(request.Url, @"projectKey=([^&]+)").Groups[1].Value);
             await s.WaitForFiguresAsync();

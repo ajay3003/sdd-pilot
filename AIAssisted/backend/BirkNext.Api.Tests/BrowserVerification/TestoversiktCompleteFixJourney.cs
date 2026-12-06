@@ -89,7 +89,7 @@ public sealed partial class TestoversiktCompleteFixJourney(IsolatedBrowserHost h
 
             // J1: Testoversikt straight after the import, no specification chosen.
             var request = await s.Page.RunAndWaitForRequestAsync(
-                () => s.Page.GotoAsync($"{host.WebUrl}/manual-testing", new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 120000 }),
+                () => ModuleFirstSteps.GotoChoosingAllModulesAsync(s.Page, $"{host.WebUrl}/manual-testing", new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 120000 }),
                 r => r.Url.Contains("/project/overview?projectKey=", StringComparison.Ordinal), new() { Timeout = 180000 });
             var key = Uri.UnescapeDataString(Regex.Match(request.Url, @"projectKey=([^&]+)").Groups[1].Value);
             await s.WaitForFiguresAsync();
