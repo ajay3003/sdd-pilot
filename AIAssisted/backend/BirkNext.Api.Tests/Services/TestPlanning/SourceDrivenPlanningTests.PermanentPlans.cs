@@ -179,7 +179,9 @@ public sealed partial class SourceDrivenPlanningTests
         await x.Plans.ProjectWorkspaceAsync(project, null, true, default);
 
         var file = AdminFile();
-        workspace.Drafts.Where(d => d.Permanent).Select(d => d.PlanName).Should().BeEquivalentTo(["M03 – Manuell integrasjonstest", file.GetProperty("planName").GetString()]);
+        workspace.Drafts.Where(d => d.Permanent).Select(d => d.PlanName).Should().BeEquivalentTo(["M03 – Manuell integrasjonstest", file.GetProperty("planName").GetString(),
+            // 2026-12-06: the four M2LB quality plans are protected too.
+            "M2LB – Ytelsestest", "M2LB – Sikkerhetstest", "M2LB – Personverntest", "M2LB – Universell utforming (WCAG 2.1 AA)"]);
         var rows = await db.TestPlanDrafts.IgnoreQueryFilters().AsNoTracking().Where(r => r.ContentJson.Contains("m2lb-admin-manuell-tilgangstest")).ToListAsync();
         rows.Should().ContainSingle("no duplicate on a second read");
         var plan = await x.Plans.DraftAsync(rows[0].Id, default);
@@ -263,7 +265,8 @@ public sealed partial class SourceDrivenPlanningTests
         await using var db = Context();
         var x = Services(db);
         var first = await x.Plans.ProjectWorkspaceAsync(renamed, null, true, default);
-        first.Drafts.Where(d => d.Permanent).Select(d => d.PlanName).Should().BeEquivalentTo(["M03 – Manuell integrasjonstest", "M2LB – Admin – Manuell funksjons- og tilgangstest"]);
+        first.Drafts.Where(d => d.Permanent).Select(d => d.PlanName).Should().BeEquivalentTo(["M03 – Manuell integrasjonstest", "M2LB – Admin – Manuell funksjons- og tilgangstest",
+            "M2LB – Ytelsestest", "M2LB – Sikkerhetstest", "M2LB – Personverntest", "M2LB – Universell utforming (WCAG 2.1 AA)"]);
 
         // A later import named «M2LB.zip», and one wrapped in a folder under yet another name: the SAME plans are listed, none is created again.
         var named = await ImportApplicationAsync("import-m2lb-named", M2lb, "M2LB.zip");
@@ -271,7 +274,7 @@ public sealed partial class SourceDrivenPlanningTests
         var ids = first.Drafts.Where(d => d.Permanent).Select(d => d.Id).ToList();
         foreach (var project in new[] { named, wrapped })
             (await x.Plans.ProjectWorkspaceAsync(project, null, true, default)).Drafts.Where(d => d.Permanent).Select(d => d.Id).Should().BeEquivalentTo(ids);
-        (await db.TestPlanDrafts.IgnoreQueryFilters().CountAsync(r => r.ContentJson.Contains("permanentKey"))).Should().Be(2, "one plan per definition");
+        (await db.TestPlanDrafts.IgnoreQueryFilters().CountAsync(r => r.ContentJson.Contains("permanentKey"))).Should().Be(6, "one plan per definition (M03, Admin and the four quality plans)");
 
         // Content that lacks one of the services is not M2LB.
         var partial = await ImportApplicationAsync("import-partial", "annet", "Annet.zip", M2lbProjects().Skip(1).ToList());

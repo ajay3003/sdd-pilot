@@ -65,7 +65,8 @@ public static partial class SourcePassageReader
             {
                 var next = lines[j];
                 var t = next.Trim();
-                if (t.Length == 0 || Heading().IsMatch(next) || CriterionLine().IsMatch(next) || Regex.IsMatch(t, @"^[-*+]\s") || t.StartsWith("**", StringComparison.Ordinal)) break;
+                if (t.Length == 0 || Heading().IsMatch(next) || CriterionLine().IsMatch(next) || Regex.IsMatch(t, @"^[-*+]\s") || t.StartsWith("**", StringComparison.Ordinal)
+                    || t.StartsWith("~~", StringComparison.Ordinal) || t.StartsWith("```", StringComparison.Ordinal)) break;
                 text.Add(t);
             }
             var id = m.Groups["id"].Value.ToUpperInvariant();
