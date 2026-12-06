@@ -255,7 +255,7 @@ public sealed partial class ManualTestingWorkspaceTests : BunitContext
     }
 
     /// <summary>
-    /// Audit 2026-12-04 (System Settings → Manual Testing): every Testoversikt setting is real. With every part on, each part's marker
+    /// Audit 2026-12-04 (System Settings → Test Planning): every Testoversikt setting is real. With every part on, each part's marker
     /// (data-widget) is on the page; switching that ONE setting off removes it. «Skjul tomme grafer» and «Vis forklaring» are checked by what they
     /// change. A part that cannot be shown at all with this data fails the test, so no setting can silently do nothing.
     /// </summary>

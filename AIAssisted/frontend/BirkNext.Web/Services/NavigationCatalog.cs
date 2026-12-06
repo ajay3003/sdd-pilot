@@ -202,15 +202,16 @@ public static class NavigationCatalog
             new("technical-testing", "Technical Testing", "nav-icon-workflow", Always,
                 Hint: "the technical tester's home: which technical areas apply, what they need, what was verified and the next step",
                 Aliases: ["Technical tester", "Technical testing workspace"]),
-            new("technical-testing/assess", "Discover & assess", "nav-icon-system-understanding", Always, WrapLabel: true,
-                Hint: "which frontend, API, integration, performance and critical-flow areas apply, from analysed source, contracts, journeys and flows",
-                Aliases: ["Technical discovery", "What can be tested"]),
-            new("technical-testing/configure", "Configure & prepare", "nav-icon-workflow", Always, WrapLabel: true,
-                Hint: "what each area's checks still need — target, authentication, integrations, scenarios, flows, Test Data — and where to set it",
-                Aliases: ["Technical readiness", "Check prerequisites"]),
-            new("technical-testing/verify", "Verify & investigate", "nav-icon-task-alignment", Always, WrapLabel: true,
-                Hint: "recorded runtime results per area with environment, time and identity, kept apart from static review",
-                Aliases: ["Technical results", "Investigate failures"]),
+            // 2026-12-06: the same three stages as Manual Testing (the former assess / configure / verify addresses redirect to them).
+            new("technical-testing/discover", "Technical discover & understand", "nav-icon-system-understanding", Always, WrapLabel: true,
+                Hint: "technical scenarios and coverage per area: what exists, what has an automated test in the source, what is verified",
+                Aliases: ["Finn og forstå", "Technical discovery", "What can be tested", "Discover & assess"]),
+            new("technical-testing/plan", "Technical plan & prepare", "nav-icon-workflow", Always, WrapLabel: true,
+                Hint: "technical test cases of the chosen scenarios, and per area what still needs setting up — target, binding, authentication, Test Data",
+                Aliases: ["Planlegg og klargjør", "Technical readiness", "Check prerequisites", "Configure & prepare"]),
+            new("technical-testing/plans", "Technical test plans", "nav-icon-task-alignment", Always, WrapLabel: true,
+                Hint: "the test plans tagged technical, and the tools' recorded results per area with environment, time and identity",
+                Aliases: ["Testplaner", "Technical results", "Investigate failures", "Verify & investigate"]),
             // One entry for integration testing over Topology, Journeys, Test Suites and Integration Quality Review (each keeps its own page).
             new("technical-testing/integrations", "Integration Testing", "nav-icon-source-analysis", Always, WrapLabel: true,
                 Hint: "understand integration paths, prepare tests and review verification results — topology, journeys, suites and quality review in one flow",
@@ -500,16 +501,16 @@ public static class WorkspaceViews
             // a FOCUSED view like Manual Testing — exactly the five technical testing pages, then All Modules and System Settings. The specialist modules (FQR, AQR, IQR, Critical E2E, Performance, Schema Studio, Test Data …) and Project Extensions
             // stay registered, enabled and reachable: through All Modules, the contextual links on the pages, search in the other workspaces and URL.
             new("tt-workspace", "Technical Testing", "nav-icon-workflow",
-                [TechnicalTestingPresentation.HomeRoute, TechnicalTestingPresentation.AssessRoute, TechnicalTestingPresentation.ConfigureRoute,
-                 TechnicalTestingPresentation.VerifyRoute, TechnicalTestingPresentation.IntegrationsRoute],
+                [TechnicalTestingPresentation.HomeRoute, TechnicalTestingPresentation.DiscoverRoute, TechnicalTestingPresentation.PlanRoute,
+                 TechnicalTestingPresentation.PlansRoute, TechnicalTestingPresentation.IntegrationsRoute],
                 [
+                    // 2026-12-06: the same three stages as Manual Testing — Finn og forstå, Planlegg og klargjør, Testplaner — on the same pages in technical mode.
                     new(TechnicalTestingPresentation.HomeRoute, TechnicalTestingPresentation.HomeRoute, "Teknisk testoversikt", "technical scenarios, API operations, prepared and executed tests"),
-                    new(TechnicalTestingPresentation.AssessRoute, TechnicalTestingPresentation.AssessRoute, "Finn og analyser", "which flows, operations and integrations exist, from source evidence"),
-                    new(TechnicalTestingPresentation.ConfigureRoute, TechnicalTestingPresentation.ConfigureRoute, "Planlegg og klargjør", "environment, authentication, data and dependencies the technical tests need"),
-                    new(TechnicalTestingPresentation.VerifyRoute, TechnicalTestingPresentation.VerifyRoute, "Verifiser og undersøk", "recorded results and evidence of the technical checks"),
+                    new(TechnicalTestingPresentation.DiscoverRoute, TechnicalTestingPresentation.DiscoverRoute, "Finn og forstå", "technical scenarios, coverage per area and what is verified"),
+                    new(TechnicalTestingPresentation.PlanRoute, TechnicalTestingPresentation.PlanRoute, "Planlegg og klargjør", "technical test cases, and what each area needs before it can be tested"),
+                    // The plans tagged Teknisk (or Manuell og teknisk), with the tools' recorded results per area.
+                    new(TechnicalTestingPresentation.PlansRoute, TechnicalTestingPresentation.PlansRoute, "Testplaner", "the test plans tagged technical and the tools' results"),
                     new(TechnicalTestingPresentation.IntegrationsRoute, TechnicalTestingPresentation.IntegrationsRoute, "Integrasjonstesting", "topology, journeys, suites and integration quality review"),
-                    // 2026-12-04: the plans tagged Teknisk (or Manuell og teknisk), like Manual Testing → Testplaner.
-                    new(TechnicalTestingPresentation.PlansRoute, TechnicalTestingPresentation.HomeRoute, "Testplaner", "the test plans tagged technical: open, execute, change the tag"),
                 ]),
             // 2026-12-04: the tools technical testing is done with, visible (before: only through contextual links and All Modules, so API Quality
             // Review was almost hidden).

@@ -1,9 +1,11 @@
 @page "/manual-testing/discover"
+@page "/technical-testing/discover"
 @attribute [BirkNext.Web.Services.ReviewContextNotRead]
 @using BirkNext.TestPlanning
 @using BirkNext.Sdd
 @using BirkNext.Web.Services
 @using M = BirkNext.Web.Services.ManualTestingPresentation
+@using TT = BirkNext.Web.Services.TechnicalTestingPresentation
 @using S = BirkNext.Web.Services.ScenarioBrowserPresentation
 @using W = BirkNext.Web.Services.ScenarioWorkspacePresentation
 @using TC = BirkNext.Web.Services.TechnicalCoveragePresentation
@@ -22,12 +24,21 @@
    scenario. Earlier (2026-11-23): scenarios first. The stored discovery result of the project, browsed as test scenarios (search, filters, a
    compact list and a detail panel); user stories, requirements and evidence are context of a scenario, not the way in. Selecting scenarios
    hands them to Plan & prepare (the same per-tab selection that page restores). Read only: nothing is prepared, approved or changed here. *@
-<PageTitle>Finn og forstå — Manuell testing</PageTitle>
+@* 2026-12-06: the same page is Technical Testing → Finn og forstå (/technical-testing/discover): the technical view («Teknisk») first, Technical
+   Testing's header and stages, the per-area coverage folded above the scenarios, and «Forbered» leading to Technical Testing → Planlegg og klargjør.
+   A scenario's tag (Manuell / Teknisk / Manuell og teknisk) decides which workspace it is in; changing it moves it. *@
+<PageTitle>Finn og forstå — @(Technical ? "Teknisk testing" : "Manuell testing")</PageTitle>
 
 <div class="mt msb-page mtd-page" data-testid="mtd" aria-busy="@(_loading ? "true" : "false")" @ref="_page">
-    <BirkNext.Web.Components.TestingWorkspaceHeader Workspace="Manuell testing" HomeRoute="@M.HomeRoute" Stages="M.Stages" Current="discover" Title="Finn og forstå"
+    <BirkNext.Web.Components.TestingWorkspaceHeader Workspace="@(Technical ? "Teknisk testing" : "Manuell testing")" HomeRoute="@(Technical ? TT.HomeRoute : M.HomeRoute)"
+        Stages="@(Technical ? TT.Stages : M.Stages)" Current="discover" Title="Finn og forstå"
         ProjectName="@_ws?.ProjectName" Context="@_ws?.SnapshotBasis"
-        Lead="Hvilke scenarioer må testes? Søk, filtrer og velg scenarioer, og gå videre til å forberede testtilfeller." />
+        Lead="@(Technical ? "Hvilke tekniske scenarioer finnes, og hva er dekket? Søk, filtrer og velg scenarioer, og gå videre til å forberede tekniske testtilfeller." : "Hvilke scenarioer må testes? Søk, filtrer og velg scenarioer, og gå videre til å forberede testtilfeller.")" />
+    @if (Technical)
+    {
+        @* The per-area view kept from the 2026-12-06 workflow correction: what exists, what has an automated test in the source, what is verified. *@
+        <TechnicalTestingStage StageSlug="assess" Open="@AreaQuery" />
+    }
 
     @if (_ws?.ProjectKey is not null)
     {
@@ -253,6 +264,12 @@
                                 }
                             </div>
                             @if (us.Description is { Length: > 0 } lead) { <p class="mtw-story-lead" data-testid="mtd-story-description" title="@lead">@lead</p> }
+                            @* 2026-12-06: a person's tag on the whole user story — its scenarios inherit it (unless they have their own choice). *@
+                            @if (_ws?.ProjectKey is { } tagProject && us.SpecificationPath is { Length: > 0 } tagSpec && us.StoryId is { Length: > 0 } tagStory)
+                            {
+                                <BirkNext.Web.Components.ParentTagControl ProjectKey="@tagProject" SpecificationPath="@tagSpec" ParentKey="@tagStory"
+                                    Settings="_classification" CanEdit="@(_ws?.Plans?.CanWrite == true)" Changed="OnParentTagChangedAsync" />
+                            }
                             <div class="mtw-story-foot">
                                 <span class="mtw-story-meta" data-testid="mtd-story-scenarios">@W.ScenarioCountText(entryNow)@(entryNow.WithCases > 0 ? $" · {entryNow.WithCases} med testtilfeller" : "")</span>
                                 <button type="button" class="mtw-toggle" aria-expanded="@(_storyDetails ? "true" : "false")" @onclick="() => _storyDetails = !_storyDetails" data-testid="mtd-story-toggle">@(_storyDetails ? "Skjul detaljer" : "Detaljer")</button>
@@ -1429,7 +1446,7 @@
         return ("other", $"Scenarioene fra spesifikasjonen kommer fra {from}. «{name}» ga ingen egne testscenarioer.");
     }
 
-    private S.Filter DefaultFilter => _workView is null ? new S.Filter() : S.DefaultView;
+    private S.Filter DefaultFilter => Technical ? StartView : _workView is null ? new S.Filter() : S.DefaultView;
 
     /// <summary>Why the current view is empty, per queue (an empty recommended queue is a fact, not an error).</summary>
     private string EmptyText() => _filter.Queue switch
@@ -1454,8 +1471,27 @@
     private static readonly (string Key, string Label)[] ReqFilters =
         [(M.AllRequirements, "Alle"), (M.WithoutDesign, "Uten testdesign"), (M.PreparedOnly, "Forberedt"), (M.WithApproved, "Godkjent")];
 
+    /// <summary>2026-12-06: Technical Testing → Finn og forstå (this page at /technical-testing/discover).</summary>
+    private bool Technical => Nav.ToBaseRelativePath(Nav.Uri).StartsWith("technical-testing", StringComparison.OrdinalIgnoreCase);
+    private string PlanRoute => Technical ? TT.PlanRoute : M.PlanRoute;
+    /// <summary>The view a fresh visit starts with: «Teknisk» in Technical Testing, the manual default in Manual Testing.</summary>
+    private S.Filter StartView => Technical ? S.WithView(S.DefaultView, S.KindView.Technical) : S.DefaultView;
+    /// <summary>Each workspace remembers its own search and filters.</summary>
+    private string FilterKeyOf(string projectKey) => Technical ? $"technical|{projectKey}" : projectKey;
+    private bool? _modeTechnical;
+    /// <summary>Opened from an overview figure or an area link (?work=, ?area=): the per-area panel opens.</summary>
+    private bool AreaQuery => new Uri(Nav.Uri).Query is { Length: > 1 } q && (q.Contains("work=", StringComparison.Ordinal) || q.Contains("area=", StringComparison.Ordinal));
+
+    protected override void OnParametersSet()
+    {
+        // The router keeps this instance when moving between /manual-testing/discover and /technical-testing/discover: start the other workspace's view.
+        if (_modeTechnical is { } before && before != Technical) { _filter = StartView; _filterRestored = false; }
+        _modeTechnical = Technical;
+    }
+
     protected override async Task OnInitializedAsync()
     {
+        if (Technical) _filter = StartView;
         _projection = ServiceProvider.GetService(typeof(ICurrentWorkspaceProjection)) as ICurrentWorkspaceProjection;
         if (_projection is not null) _projection.Changed += OnProjectChanged;
         await LoadAsync();
@@ -1489,7 +1525,7 @@
                 work = await api.WorkQueuesAsync(projectKey, found.DiscoveryId);
             if (generation != _loadGeneration) return;
             (_workView, _workError) = work; _workRevision++;
-            // 2026-12-04: the project's classification settings (System Settings → Manual Testing → Scenario classification); null = a host
+            // 2026-12-04: the project's classification settings (System Settings → Test Planning → Scenario classification); null = a host
             // without them (the earlier suggestion). Every figure and filter below — and the server's complete counts — use them.
             if (api is not null && _ws.ProjectKey is { } classificationKey)
             {
@@ -1500,7 +1536,7 @@
             if (!_filterRestored && _ws.ProjectKey is { } restoreKey)
             {
                 _filterRestored = true;
-                if (await TabDraftStore.ReadAsync<S.Filter>(JS, TabDraftStore.DiscoverFilterKey(restoreKey)) is { } kept) _filter = kept;
+                if (await TabDraftStore.ReadAsync<S.Filter>(JS, TabDraftStore.DiscoverFilterKey(FilterKeyOf(restoreKey))) is { } kept) _filter = kept;
                 if (generation != _loadGeneration) return;
             }
             if (_workView is not null && _workView.DiscoveryId != _ws.Discovery?.DiscoveryId) { _workView = null; _workError = "Arbeidskøene hører til et annet oppdagelsesresultat."; }
@@ -1611,6 +1647,8 @@
 
     /// <summary>2026-12-04: the project's classification settings (null = a host without them).</summary>
     private BirkNext.TestPlanning.ScenarioClassificationSettings? _classification;
+    /// <summary>2026-12-06: a parent tag was saved — the scenarios are classified again with the saved settings (a full read, so every figure follows).</summary>
+    private async Task OnParentTagChangedAsync(BirkNext.TestPlanning.ScenarioClassificationSettings saved) { _classification = saved; await LoadAsync(); }
     private bool ShowReasons => _classification?.ShowReasons != false;
 
     /// <summary>
@@ -1681,7 +1719,7 @@
     {
         _filter = filter;
         _limit = S.PageSize;
-        if (_ws?.ProjectKey is { } filterKey) _ = TabDraftStore.WriteAsync(JS, TabDraftStore.DiscoverFilterKey(filterKey), filter);
+        if (_ws?.ProjectKey is { } filterKey) _ = TabDraftStore.WriteAsync(JS, TabDraftStore.DiscoverFilterKey(FilterKeyOf(filterKey)), filter);
         (_queueCounts, _allCount) = S.QueueCounts(_items, _filter);
         var shown = S.Apply(_items, _filter).Shown;
         _ = SearchBeyondAsync(more: false);
@@ -2825,9 +2863,9 @@
                     @foreach (var m in active)
                     {
                         <li data-testid="mtd-plans-item" data-plan="@m.PlanId">
-                            <a class="mtw-plan-name" href="@($"{M.PlanRoute}?draft={m.PlanId}")" title="@m.PlanName" data-testid="mtd-plans-plan">@m.PlanName</a>
+                            <a class="mtw-plan-name" href="@($"{PlanRoute}?draft={m.PlanId}")" title="@m.PlanName" data-testid="mtd-plans-plan">@m.PlanName</a>
                             <span class="mt-muted msb-small">@(m.SuitePath is { } sp ? $"{sp} · " : "")@m.CaseTitle · @ReviewLabel(m.Review)</span>
-                            <a class="msb-small" href="@($"{M.PlanRoute}?draft={m.PlanId}&case={Uri.EscapeDataString(m.CaseId)}")" data-testid="mtd-plans-case">Åpne testtilfelle</a>
+                            <a class="msb-small" href="@($"{PlanRoute}?draft={m.PlanId}&case={Uri.EscapeDataString(m.CaseId)}")" data-testid="mtd-plans-case">Åpne testtilfelle</a>
                         </li>
                     }
                 </ul>
@@ -2835,18 +2873,18 @@
             @if (archived.Count > 0)
             {
                 <details class="mtw-why" data-testid="mtd-plans-archived"><summary>Arkiverte testplaner (@archived.DistinctBy(m => m.PlanId).Count())</summary>
-                    <ul class="mtw-plan-list">@foreach (var m in archived) { <li><a href="@($"{M.PlanRoute}?draft={m.PlanId}")">@m.PlanName</a> <span class="mt-muted msb-small">@m.CaseTitle</span></li> }</ul>
+                    <ul class="mtw-plan-list">@foreach (var m in archived) { <li><a href="@($"{PlanRoute}?draft={m.PlanId}")">@m.PlanName</a> <span class="mt-muted msb-small">@m.CaseTitle</span></li> }</ul>
                 </details>
             }
             <div class="mtw-plans-actions">
                 @if (active.Count == 1)
                 {
                     var only = active[0];
-                    <a class="btn btn-outline-secondary btn-sm" href="@($"{M.PlanRoute}?draft={only.PlanId}&case={Uri.EscapeDataString(only.CaseId)}")" data-testid="mtd-plans-primary">Åpne testtilfelle</a>
+                    <a class="btn btn-outline-secondary btn-sm" href="@($"{PlanRoute}?draft={only.PlanId}&case={Uri.EscapeDataString(only.CaseId)}")" data-testid="mtd-plans-primary">Åpne testtilfelle</a>
                 }
                 else if (active.Count > 1)
                 {
-                    <a class="btn btn-outline-secondary btn-sm" href="@($"{M.PlanRoute}?draft={active[0].PlanId}&case={Uri.EscapeDataString(active[0].CaseId)}")" data-testid="mtd-plans-primary">Åpne første testtilfelle</a>
+                    <a class="btn btn-outline-secondary btn-sm" href="@($"{PlanRoute}?draft={active[0].PlanId}&case={Uri.EscapeDataString(active[0].CaseId)}")" data-testid="mtd-plans-primary">Åpne første testtilfelle</a>
                 }
                 @* V12 (MT-2): no second «Forbered testtilfelle» here: the panel has one primary action, at the top. *@
             </div>
@@ -2883,7 +2921,7 @@
             {
                 var first = active[0];
                 <span class="mtw-plan-icon" aria-hidden="true">▤</span>
-                <a class="mtw-plan-name" href="@($"{M.PlanRoute}?draft={first.PlanId}&case={Uri.EscapeDataString(first.CaseId)}")" title="@first.PlanName" @onclick:stopPropagation="true" data-testid="mtd-scenario-plan">@first.PlanName</a>
+                <a class="mtw-plan-name" href="@($"{PlanRoute}?draft={first.PlanId}&case={Uri.EscapeDataString(first.CaseId)}")" title="@first.PlanName" @onclick:stopPropagation="true" data-testid="mtd-scenario-plan">@first.PlanName</a>
                 <button type="button" class="msb-link mtw-plan-more" aria-expanded="@(open ? "true" : "false")" @onclick:stopPropagation="true" @onclick="() => _plansOpenFor = open ? null : i.Id" data-testid="mtd-scenario-plans-more">
                     @(active.Count > 1 ? $"+{active.Count - 1} plan{(active.Count == 2 ? "" : "er")}" : "Se testplaner")</button>
             }
@@ -2903,9 +2941,9 @@
                 @foreach (var m in all)
                 {
                     <span class="mtw-plan-pop-row @(m.Active ? null : "is-archived")" data-testid="mtd-plan-pop-row" data-plan="@m.PlanId" data-active="@(m.Active ? "true" : "false")">
-                        <a href="@($"{M.PlanRoute}?draft={m.PlanId}")" data-testid="mtd-plan-pop-plan">@m.PlanName</a>@(m.Active ? "" : " (arkivert)")
+                        <a href="@($"{PlanRoute}?draft={m.PlanId}")" data-testid="mtd-plan-pop-plan">@m.PlanName</a>@(m.Active ? "" : " (arkivert)")
                         <span class="mt-muted msb-small">@(m.SuitePath is { } sp ? $"Testgruppe: {sp} · " : "")@m.CaseTitle</span>
-                        <a class="msb-small" href="@($"{M.PlanRoute}?draft={m.PlanId}&case={Uri.EscapeDataString(m.CaseId)}")" data-testid="mtd-plan-pop-case">Åpne testtilfelle</a>
+                        <a class="msb-small" href="@($"{PlanRoute}?draft={m.PlanId}&case={Uri.EscapeDataString(m.CaseId)}")" data-testid="mtd-plan-pop-case">Åpne testtilfelle</a>
                     </span>
                 }
             </span>
@@ -2957,7 +2995,7 @@
         else await TabDraftStore.WriteAsync(JS, TabDraftStore.SelectionKey(key), _selected.Order(StringComparer.Ordinal).ToArray());
     }
 
-    private async Task PrepareAsync() { await KeepAsync(); Nav.NavigateTo(M.PlanRoute); }
+    private async Task PrepareAsync() { await KeepAsync(); Nav.NavigateTo(PlanRoute); }
 
     // ── V12 (MT-9): add the selection to a chosen plan and test group, here ──
     private Guid? _addPlanId;
@@ -2986,7 +3024,7 @@
     {
         var item = _items.FirstOrDefault(i => i.Id == id);
         var plan = item is null ? null : S.Memberships(item).FirstOrDefault(m => m.Active)?.PlanId;
-        Nav.NavigateTo($"{M.PlanRoute}?scenario={Uri.EscapeDataString(id)}{(plan is { } p ? $"&draft={p}" : "")}");
+        Nav.NavigateTo($"{PlanRoute}?scenario={Uri.EscapeDataString(id)}{(plan is { } p ? $"&draft={p}" : "")}");
         return Task.CompletedTask;
     }
 
@@ -3033,7 +3071,7 @@
     {
         var before = _ws?.ProjectKey;
         var key = (await new ManualTestingWorkspace(ServiceProvider).LoadAsync(discovery: false, requirements: false)).ProjectKey;
-        if (!string.Equals(before, key, StringComparison.Ordinal)) { _ws = null; _trace = null; _items = []; _selected.Clear(); _active = null; _filter = S.DefaultView; _missingScenario = null; _activeTitle = null; _tab = W.Tabs.Scenarios; (_groupMode, _groupModeChosen) = (G.Mode.Stories, false); _sourceOpenFor = null; }
+        if (!string.Equals(before, key, StringComparison.Ordinal)) { _ws = null; _trace = null; _items = []; _selected.Clear(); _active = null; _filter = StartView; _missingScenario = null; _activeTitle = null; _tab = W.Tabs.Scenarios; (_groupMode, _groupModeChosen) = (G.Mode.Stories, false); _sourceOpenFor = null; }
         await LoadAsync();
         StateHasChanged();
     });

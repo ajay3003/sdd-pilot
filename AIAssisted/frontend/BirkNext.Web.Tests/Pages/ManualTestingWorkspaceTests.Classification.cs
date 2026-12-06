@@ -26,7 +26,7 @@ public sealed partial class ManualTestingWorkspaceTests
     private static AngleSharp.Dom.IElement? RulesTile(IRenderedComponent<ManualTesting> cut) =>
         cut.FindAll("[data-testid=mto-kpi][data-widget='metric.classificationRules']").SingleOrDefault();
 
-    /// <summary>2026-12-04 («Too many tiles»): rules that need nothing are not a tile; their figures are in System Settings → Manual Testing.</summary>
+    /// <summary>2026-12-04 («Too many tiles»): rules that need nothing are not a tile; their figures are in System Settings → Test Planning.</summary>
     [Fact]
     public void Testoversikt_has_no_rules_tile_while_the_rules_need_no_attention()
     {

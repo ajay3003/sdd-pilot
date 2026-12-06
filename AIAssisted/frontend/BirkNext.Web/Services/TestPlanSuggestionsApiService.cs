@@ -123,7 +123,7 @@ public interface ITestPlanSuggestionsApiService
         Task.FromResult<(ManualTestingDashboardSettings?, string?)>((null, NotAvailable));
     Task<(ManualTestingDashboardSettings? Settings, string? Error)> SaveDashboardSettingsAsync(SaveManualTestingDashboardSettingsRequest request, CancellationToken ct = default) =>
         Task.FromResult<(ManualTestingDashboardSettings?, string?)>((null, NotAvailable));
-    /// <summary>System Settings → Manual Testing → Scenario classification (2026-12-04): the project's settings. Default (a host without them):
+    /// <summary>System Settings → Test Planning → Scenario classification (2026-12-04): the project's settings. Default (a host without them):
     /// none, so every page keeps the earlier behaviour.</summary>
     Task<(ScenarioClassificationSettings? Settings, string? Error)> ClassificationAsync(string projectKey, CancellationToken ct = default) =>
         Task.FromResult<(ScenarioClassificationSettings?, string?)>((null, null));
@@ -134,7 +134,7 @@ public interface ITestPlanSuggestionsApiService
         Task.FromResult<(ScenarioClassificationStatus?, string?)>((null, null));
     Task<(ScenarioClassificationPreview? Preview, string? Error)> ClassificationPreviewAsync(ScenarioClassificationPreviewRequest request, CancellationToken ct = default) =>
         Task.FromResult<(ScenarioClassificationPreview?, string?)>((null, NotAvailable));
-    /// <summary>System Settings → Manual Testing → Protected test plans (2026-12-04): the sharing folder and the plan files in it.</summary>
+    /// <summary>System Settings → Test Planning → Protected test plans (2026-12-04): the sharing folder and the plan files in it.</summary>
     Task<(ProtectedPlanSharingView? View, string? Error)> ProtectedPlanSharingAsync(CancellationToken ct = default) =>
         Task.FromResult<(ProtectedPlanSharingView?, string?)>((null, NotAvailable));
     Task<(ProtectedPlanSharingView? View, string? Error)> SaveProtectedPlanSharingAsync(SaveProtectedPlanSharingRequest request, CancellationToken ct = default) =>

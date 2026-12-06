@@ -5,7 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace BirkNext.Web.Tests.Pages;
 
-/// <summary>System Settings → Manual Testing has a fourth tab, «Scenario classification» (2026-12-04), reachable by its address (Testoversikt's
+/// <summary>System Settings → Test Planning has a fourth tab, «Scenario classification» (2026-12-04), reachable by its address (Testoversikt's
 /// «Klassifiseringsregler» tile links to it).</summary>
 public partial class SystemSettingsEnvironmentDiagnosticsTests
 {

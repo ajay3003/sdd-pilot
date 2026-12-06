@@ -854,7 +854,7 @@
                         <p>@emptyReason</p>
                         <p class="tps-inline-actions">
                             @if (_inventory.Technical > 0) { <button type="button" class="tps-btn" data-testid="tps-manual-empty-technical" @onclick="() => SetView(P.CandidateView.Technical)">Show technical candidates (@_inventory.Technical)</button> }
-                            <a class="tps-btn tps-btn-quiet" href="technical-testing/assess" data-testid="tps-manual-empty-open-technical">Open Technical Testing</a>
+                            <a class="tps-btn tps-btn-quiet" href="technical-testing/discover" data-testid="tps-manual-empty-open-technical">Open Technical Testing</a>
                             @if (_inventory.Unclassified > 0) { <button type="button" class="tps-btn tps-btn-quiet" @onclick="() => SetView(P.CandidateView.Attention)">Needs attention (@_inventory.Attention)</button> }
                         </p>
                     </div>

@@ -4,13 +4,15 @@ using System.Text.RegularExpressions;
 namespace BirkNext.TestPlanning;
 
 // ── Scenario classification rules (2026-12-04) ─────────────────────────────────────────────────────────────────────────────────────────────
-// System Settings → Manual Testing → Scenario classification. Per project: whether a suggestion is for manual testing or technical testing, decided
+// System Settings → Test Planning → Scenario classification. Per project: whether a suggestion is for manual testing or technical testing, decided
 // by rules a person can read and change, instead of only the built-in word rule. Seeded rules come from BirkNext's repository (like the protected
 // plans: recognised by the application key or its source folders); a person changes, switches off or removes any of them and adds their own.
 // «Use classification rules» off (Enabled = false) = exactly the behaviour before 2026-12-04. Nothing is deleted: a technical scenario is only
 // out of the manual views, plans and figures; every record, trace and saved case stays.
 //
-// Precedence (rules on): 1 a tester's choice in Finn og forstå (applied by the callers, never here) → 2 the specification's own declaration
+// Precedence (rules on): 1 a tester's choice in Finn og forstå (applied by the callers, never here) → 1b (2026-12-06) a person's tag on the
+// scenario's STRUCTURAL parent (Spec Kit: its user story; OpenSpec: its requirement — never a requirement merely named in the text), saved as a
+// user rule for that one specification and parent → 2 the specification's own declaration
 // («Testnivå: Teknisk», «[Teknisk]») → 3 a rule (story rule, then an exact specification, then a pattern) → 4 sources that disagree (Manual)
 // → 5 the word rule (built-in + this project's words) → 6 unclear text (setting) → 7 the source type's default (setting).
 
@@ -20,7 +22,7 @@ public enum ClassificationRuleOrigin { Seeded, User }
 
 /// <summary>Which step of the precedence decided a classification.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter))]
-public enum ClassificationLayer { Declaration, Rule, Conflict, Words, Unclear, SourceType }
+public enum ClassificationLayer { Declaration, Rule, Conflict, Words, Unclear, SourceType, Parent }
 
 /// <summary>
 /// One rule: the specification documents it applies to (<see cref="Pattern"/>, a path with <c>*</c> for any characters within one folder and <c>**</c>
@@ -143,8 +145,10 @@ public static partial class ScenarioClassification
     {
         var s = settings is { Enabled: true } ? settings : null;
         if (s is null || !InScope(c, s)) return Default(c);
+        if (RuleApplies(c) && ParentRuleFor(SpecificationPathOf(c), ParentKeyOf(c), s) is { } parent)
+            return new(parent.Kind, ClassificationLayer.Parent, ParentReason(parent), parent.Id);
         if (s.ReadDeclarations && Declared(c) is { } declared) return declared;
-        if ((RuleApplies(c) ? RuleFor(SpecificationPathOf(c), c.Story?.StoryId, s) : RuleFor(SourcePathOf(c), null, s, sourcesOnly: true)) is { } rule)
+        if ((RuleApplies(c) ? RuleFor(SpecificationPathOf(c), ParentKeyOf(c), s) : RuleFor(SourcePathOf(c), null, s, sourcesOnly: true)) is { } rule)
             return new(rule.Kind, ClassificationLayer.Rule, RuleReason(rule), rule.Id);
         if (c.Conflicts.Count > 0) return new(ScenarioTestKind.Manual, ClassificationLayer.Conflict, "Kildene er uenige, så en person må se på det.");
         var words = Words.Of(s);
@@ -230,6 +234,60 @@ public static partial class ScenarioClassification
 
     public static string RuleReason(ScenarioClassificationRule r) =>
         $"Regel: {r.Pattern}{(r.Story is { Length: > 0 } st ? " " + st : "")} → {Label(r.Kind).ToLowerInvariant()}{(r.Note is { Length: > 0 } n ? $" ({n})" : "")}.";
+
+    // ── Structural parent (2026-12-06) ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>The id prefix of a person's tag on a structural parent (a user rule for one specification and one parent).</summary>
+    public const string ParentRulePrefix = "parent:";
+
+    /// <summary>
+    /// The scenario's structural parent, the only thing a scenario inherits a tag from: in Spec Kit its user story («US3»); in OpenSpec (no user
+    /// stories) the one requirement it is written under. A requirement merely NAMED in a Spec Kit story or scenario is never a parent: Spec Kit has no
+    /// structural link between user stories and requirements, and such mentions can point at other documents.
+    /// </summary>
+    public static string? ParentKeyOf(DiscoveredScenario c) =>
+        c.Story?.StoryId is { Length: > 0 } story ? story
+        : IsOpenSpec(c) && !c.CanonicalKey.StartsWith("requirement:", StringComparison.Ordinal) && c.RequirementIds.Count == 1 ? c.RequirementIds[0]
+        : null;
+
+    /// <summary>An OpenSpec scenario (its source identity is in OpenSpec's namespace).</summary>
+    public static bool IsOpenSpec(DiscoveredScenario c) => c.SourceIdentity?.Contains("openspec/1|", StringComparison.Ordinal) == true;
+
+    /// <summary>What a parent is called to a tester: «brukerhistorien US3» or «kravet …».</summary>
+    public static string ParentLabel(string parentKey, bool openSpec) => openSpec ? $"kravet {parentKey}" : $"brukerhistorien {parentKey}";
+
+    private static string ParentReason(ScenarioClassificationRule r) =>
+        $"Arvet fra {(r.Note is { Length: > 0 } n && n.StartsWith("krav", StringComparison.Ordinal) ? "kravet" : "brukerhistorien")} {r.Story} (merket {Label(r.Kind).ToLowerInvariant()} av en person).";
+
+    /// <summary>The id of the parent tag for one specification and parent.</summary>
+    public static string ParentRuleId(string specificationPath, string parentKey) =>
+        $"{ParentRulePrefix}{Normalize(specificationPath)}#{parentKey.Trim()}";
+
+    /// <summary>A person's tag on this parent, when it is on and the rules are used.</summary>
+    public static ScenarioClassificationRule? ParentRuleFor(string? specificationPath, string? parentKey, ScenarioClassificationSettings settings)
+    {
+        if (string.IsNullOrWhiteSpace(specificationPath) || string.IsNullOrWhiteSpace(parentKey)) return null;
+        var id = ParentRuleId(specificationPath, parentKey);
+        return settings.Rules.LastOrDefault(r => r.Enabled && string.Equals(r.Id, id, StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// The settings with a person's tag on one parent set (<paramref name="kind"/>) or removed (null = back to the rules). Only that parent's rule
+    /// changes; nothing else in the settings, no scenario, case or plan. The server records who changed it (the settings' change log).
+    /// </summary>
+    public static ScenarioClassificationSettings WithParentTag(ScenarioClassificationSettings settings, string specificationPath, string parentKey, bool openSpec,
+        ScenarioTestKind? kind)
+    {
+        var id = ParentRuleId(specificationPath, parentKey);
+        var rules = settings.Rules.Where(r => !string.Equals(r.Id, id, StringComparison.Ordinal)).ToList();
+        if (kind is { } k)
+            rules.Add(new ScenarioClassificationRule
+            {
+                Id = id, Pattern = Normalize(specificationPath), Story = parentKey.Trim(), Kind = k, Origin = ClassificationRuleOrigin.User,
+                Note = openSpec ? "krav merket i Finn og forstå" : "brukerhistorie merket i Finn og forstå",
+            });
+        return settings with { Rules = rules };
+    }
 
     // ── Rules ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -336,7 +394,7 @@ public static partial class ScenarioClassification
             if (c.SourceIdentity is not { Length: > 0 } id || result.ContainsKey(id) || !InScope(c, settings)) continue;
             var r = Classify(c, settings);
             var baseline = TestWorkClassifier.Classify(c);
-            var explicitly = r.Layer is ClassificationLayer.Declaration or ClassificationLayer.Rule;
+            var explicitly = r.Layer is ClassificationLayer.Declaration or ClassificationLayer.Rule or ClassificationLayer.Parent;
             var add = r.Kind switch
             {
                 ScenarioTestKind.Technical => baseline.ManualDefault,
@@ -382,7 +440,7 @@ public static partial class ScenarioClassification
 /// <summary>Validation of settings a person saves (the server refuses what is invalid; nothing is written then).</summary>
 public static class ScenarioClassificationValidation
 {
-    public const int MaxRules = 300, MaxWords = 200, MaxPattern = 260, MaxNote = 300, MaxWord = 60;
+    public const int MaxRules = 300, MaxWords = 200, MaxPattern = 260, MaxNote = 300, MaxWord = 60, MaxStory = 160;
 
     public static string? Problem(ScenarioClassificationSettings s)
     {
@@ -392,7 +450,7 @@ public static class ScenarioClassificationValidation
             if (string.IsNullOrWhiteSpace(r.Pattern)) return "En regel mangler sti eller mønster.";
             if (r.Pattern.Length > MaxPattern) return $"Mønsteret «{r.Pattern[..40]}…» er for langt.";
             if (r.Pattern.IndexOfAny(['?', '[', ']', '{', '}', '|', '<', '>', '"']) >= 0) return $"Mønsteret «{r.Pattern}» kan bare bruke * og **.";
-            if (r.Story is { Length: > 20 }) return $"Brukerhistorien «{r.Story}» er for lang (skriv for eksempel US3).";
+            if (r.Story is { Length: > MaxStory }) return $"Brukerhistorien «{r.Story[..20]}…» er for lang (skriv for eksempel US3).";
             if (r.Note is { Length: > MaxNote }) return "En merknad er for lang.";
             if (string.IsNullOrWhiteSpace(r.Id)) return "En regel mangler id.";
         }

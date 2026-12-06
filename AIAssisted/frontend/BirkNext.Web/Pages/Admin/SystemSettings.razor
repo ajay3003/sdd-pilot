@@ -587,7 +587,7 @@ else if (_settings is not null)
             @if (_activeSection == "manual-testing")
             {
                 @* 2026-12-04: three tabs instead of one long page — the dashboard layout, how new plans are structured, and the sharing folder. *@
-                <div class="ss-subtabs" role="tablist" aria-label="Manual Testing settings" data-testid="mt-settings-tabs">
+                <div class="ss-subtabs" role="tablist" aria-label="Test Planning settings" data-testid="mt-settings-tabs">
                     @foreach (var (tabId, tabLabel) in ManualTestingSettingsTabs)
                     {
                         var id = tabId;
@@ -1424,9 +1424,9 @@ else if (_settings is not null)
 
     private string _activeSection = "general";
 
-    /// <summary>System Settings → Manual Testing's tabs (2026-12-04); «…&amp;tab=sharing» opens one directly.</summary>
+    /// <summary>System Settings → Test Planning's tabs (2026-12-04); «…&amp;tab=sharing» opens one directly.</summary>
     public static readonly IReadOnlyList<(string Id, string Label)> ManualTestingSettingsTabs =
-        [("overview", "Testoversikt dashboard"), ("plans", "Test plan grouping and templates"), ("sharing", "Shared and protected test plans"),
+        [("overview", "Manual Testing dashboard (Testoversikt)"), ("plans", "Test plan grouping and templates"), ("sharing", "Shared and protected test plans"),
          ("classification", "Manual vs technical rules")];
     private string? _mtTab;
     /// <summary>The word typed in Feature Visibility's Maintenance card to switch Maintenance on.</summary>

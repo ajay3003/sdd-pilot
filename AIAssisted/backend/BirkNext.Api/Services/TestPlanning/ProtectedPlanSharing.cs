@@ -6,7 +6,7 @@ using Path = System.IO.Path;
 namespace BirkNext.Api.Services.TestPlanning;
 
 /// <summary>
-/// The shared folder for protected test plans (2026-12-04; System Settings → Manual Testing → Protected test plans). Saving a protected plan writes
+/// The shared folder for protected test plans (2026-12-04; System Settings → Test Planning → Protected test plans). Saving a protected plan writes
 /// it there as a plan definition file (<see cref="PermanentTestPlanDefinition"/>), one file per plan and Windows user, so two testers saving at the
 /// same time never overwrite each other's file. The folder is one setting in App_Data (default <see cref="BuiltInDefaultFolder"/>, or the server
 /// configuration's <see cref="DefaultFolderSetting"/>). BirkNext never creates the folder: a folder that does not exist (a drive that is not

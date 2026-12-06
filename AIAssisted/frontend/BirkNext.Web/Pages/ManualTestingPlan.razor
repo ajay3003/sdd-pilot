@@ -1,10 +1,12 @@
 @page "/manual-testing/plan"
+@page "/technical-testing/plan"
 @attribute [BirkNext.Web.Services.ReviewContextNotRead]
 @using P2 = BirkNext.Web.Services.AdoTestPlansPresentation
 @using BirkNext.TestPlanning
 @using BirkNext.TestCoverage
 @using BirkNext.Web.Services
 @using M = BirkNext.Web.Services.ManualTestingPresentation
+@using TT = BirkNext.Web.Services.TechnicalTestingPresentation
 @using P = BirkNext.Web.Services.PlanPreparePresentation
 @using TC = BirkNext.Web.Services.TechnicalCoveragePresentation
 @using SC = BirkNext.Web.Services.SpecContextPresentation
@@ -24,11 +26,16 @@
 <NavigationLock ConfirmExternalNavigation="@Dirty" OnBeforeInternalNavigation="OnBeforeNavigation" />
 
 <div class="mt msb-page mtp" data-testid="mtp" aria-busy="@(_loading ? "true" : "false")">
-    <BirkNext.Web.Components.TestingWorkspaceHeader Workspace="Manuell testing" HomeRoute="@M.HomeRoute" Stages="M.Stages" Current="plan" Title="Planlegg og klargjør"
+    <BirkNext.Web.Components.TestingWorkspaceHeader Workspace="@(Technical ? "Teknisk testing" : "Manuell testing")" HomeRoute="@(Technical ? TT.HomeRoute : M.HomeRoute)" Stages="@(Technical ? TT.Stages : M.Stages)" Current="plan" Title="Planlegg og klargjør"
         ProjectName="@_ws?.ProjectName" Context="@_ws?.SnapshotBasis"
         Lead="Skriv og gjennomgå testtilfellene for scenarioene du valgte, oversett dem og eksporter dem til Azure DevOps Test Plans.">
-        <Help><BirkNext.Web.Components.HelpLink Topic="manual-testing" Text="Slik fungerer det" /></Help>
+        <Help><BirkNext.Web.Components.HelpLink Topic="@(Technical ? "technical-testing" : "manual-testing")" Text="Slik fungerer det" /></Help>
     </BirkNext.Web.Components.TestingWorkspaceHeader>
+    @if (Technical)
+    {
+        @* The per-area readiness checklist kept from the 2026-12-06 workflow correction: what must be in place before an area can be tested. *@
+        <TechnicalTestingStage StageSlug="configure" Open="@AreaQuery" />
+    }
 
     @if (_loading)
     {
@@ -118,7 +125,7 @@
                         }
                     </div>
                 }
-                <p class="msb-small"><a class="msb-link" href="@M.DiscoverRoute" data-testid="mtp-handover-change">Endre utvalget</a> ·
+                <p class="msb-small"><a class="msb-link" href="@DiscoverRoute" data-testid="mtp-handover-change">Endre utvalget</a> ·
                     <button type="button" class="msb-link msb-small" @onclick="ClearSelectionAsync" data-testid="mtp-handover-clear">Fjern utvalget</button></p>
             </section>
         }
@@ -142,7 +149,7 @@
                         {
                             <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@_busy" @onclick="() => FromSelectionAsync(notInPlan, null)" data-testid="mtp-selection-new">Ny testplan</button>
                         }
-                        <a class="msb-link msb-small" href="@M.DiscoverRoute">Endre</a>
+                        <a class="msb-link msb-small" href="@DiscoverRoute">Endre</a>
                         <button type="button" class="msb-link msb-small" @onclick="ClearSelectionAsync" data-testid="mtp-selection-clear">Fjern</button>
                     </span>
                 </section>
@@ -152,7 +159,7 @@
         @if (_plans.Count == 0 && _plan is null && _selection.Count == 0)
         {
             <section class="msb-empty mtp-empty" data-testid="mtp-no-plan">
-                <p>Ingen testplan ennå. Velg scenarioer i <a href="@M.DiscoverRoute">Finn og forstå</a>, eller <a href="@($"{M.PlansRoute}?create=1")" data-testid="mtp-create-plan">opprett testplan</a>.</p>
+                <p>Ingen testplan ennå. Velg scenarioer i <a href="@DiscoverRoute">Finn og forstå</a>, eller <a href="@($"{M.PlansRoute}?create=1")" data-testid="mtp-create-plan">opprett testplan</a>.</p>
                 @if (_archived.Count > 0) { <p class="mt-muted msb-small"><a href="@($"{M.PlansRoute}?plans=archived")">@_archived.Count arkivert@(_archived.Count == 1 ? "" : "e") testplan@(_archived.Count == 1 ? "" : "er")</a></p> }
             </section>
         }
@@ -164,7 +171,7 @@
                 <h2 class="mt-h">Hva vil du klargjøre?</h2>
                 <p class="mt-muted">Ingen scenarioer er valgt i Finn og forstå, og ingen testplan er åpnet.</p>
                 <p class="mtp-start-actions">
-                    <a class="btn btn-primary btn-sm" href="@M.DiscoverRoute" data-testid="mtp-start-discover">Velg scenarioer i Finn og forstå</a>
+                    <a class="btn btn-primary btn-sm" href="@DiscoverRoute" data-testid="mtp-start-discover">Velg scenarioer i Finn og forstå</a>
                     @if (CanWrite) { <a class="btn btn-outline-primary btn-sm" href="@($"{M.PlansRoute}?create=suggested")" data-testid="mtp-start-suggest">Foreslå testplan</a> }
                 </p>
                 <h3 class="mtp-start-sub">Eller fortsett i en testplan</h3>
@@ -178,7 +185,7 @@
                         </li>
                     }
                 </ul>
-                @if (_plans.Count > 8) { <p class="mt-muted msb-small"><a href="@M.PlansRoute">Alle @_plans.Count testplaner</a></p> }
+                @if (_plans.Count > 8) { <p class="mt-muted msb-small"><a href="@PlansRoute">Alle @_plans.Count testplaner</a></p> }
             </section>
         }
         else if (_plan is { } plan)
@@ -236,7 +243,7 @@
                         <button type="button" class="msb-menu-item" role="menuitem" disabled="@(_busy || Dirty)" title="@(Dirty ? "Lagre eller forkast endringene først." : null)"
                                 @onclick="() => { _renameDraft = plan.PlanName; _renameError = null; }" data-testid="mtp-rename" data-icon="✎">Endre navn …</button>
                     }
-                    <a class="msb-menu-item" role="menuitem" href="@M.PlansRoute" data-testid="mtp-manage-plans" data-icon="☰">Alle testplaner</a>
+                    <a class="msb-menu-item" role="menuitem" href="@PlansRoute" data-testid="mtp-manage-plans" data-icon="☰">Alle testplaner</a>
                     <a class="msb-menu-item" role="menuitem" href="@M.DeveloperReviewTabRoute" data-testid="mtp-devreview" data-icon="🔍">Foreslå utviklertestgjennomgang</a>
                     <a class="msb-menu-item" role="menuitem" href="@($"{M.LegacyPlanRoute}?draft={plan.Id}&advanced=1")" data-testid="mtp-advanced" data-icon="⚙">Avanserte verktøy</a>
                     @* 2026-12-04: share an ordinary plan with other testers (every save writes it to the shared folder), or stop sharing it. *@
@@ -307,7 +314,7 @@
             {
                 <p class="mtp-source-banner" role="status" data-testid="mtp-shared-copy">
                     <strong>Delt testplan fra @copyOf.Owner</strong> (versjon @copyOf.Revision, lagret @copyOf.PublishedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")). Den kan ikke endres her.
-                    Du kan gjennomføre testene, arkivere planen eller lage en kopi (<a href="@M.PlansRoute">Alle testplaner</a>) for å endre den.
+                    Du kan gjennomføre testene, arkivere planen eller lage en kopi (<a href="@PlansRoute">Alle testplaner</a>) for å endre den.
                     Nyere versjoner hentes under <a href="manual-testing/plans?create=import" data-testid="mtp-shared-update">Testplaner → Importer testplan</a>.
                 </p>
             }
@@ -598,8 +605,8 @@
                                     }
                                     <span class="mtp-empty-actions">
                                         @if (CanWrite && !ReadOnlyPlan) { <button type="button" id="mtp-add-scenarios" class="btn btn-primary btn-sm" @onclick="() => _addScenarios = true" data-testid="mtp-add-scenarios">Legg til scenarioer</button> }
-                                        <a class="btn btn-secondary btn-sm" href="@M.DiscoverRoute" data-testid="mtp-find-scenarios">Finn scenarioer</a>
-                                        <a class="msb-link" href="@M.PlansRoute" data-testid="mtp-go-plans">Gå til Testplaner</a>
+                                        <a class="btn btn-secondary btn-sm" href="@DiscoverRoute" data-testid="mtp-find-scenarios">Finn scenarioer</a>
+                                        <a class="msb-link" href="@PlansRoute" data-testid="mtp-go-plans">Gå til Testplaner</a>
                                     </span>
                                 </div>
                             }
@@ -921,7 +928,12 @@
                                                     @onclick="() => _form.TestKind = kind" data-testid="mtp-kind-option" data-kind="@kind">@label</button>
                                         }
                                     </div>
-                                    @if (_form.TestKind is null && classSuggestion.Kind is { } sk)
+                                    @if (_form.TestKind is null && caseSuggestion?.Reviewed is { } inherited and (ScenarioTestKind.Manual or ScenarioTestKind.Technical))
+                                    {
+                                        @* 2026-12-06: no own choice — the case inherits its scenario's decision (shown, not stored; choosing above overrides it). *@
+                                        <span class="msb-status msb-tone-info" data-testid="mtp-kind-inherited" data-kind="@inherited">Arvet fra scenarioet: @P.CaseKindLabel(inherited)</span>
+                                    }
+                                    else if (_form.TestKind is null && classSuggestion.Kind is { } sk)
                                     {
                                         <span class="msb-status msb-tone-info" title="@classSuggestion.KindBasis" data-testid="mtp-kind-suggested" data-kind="@sk">Forslag: @P.CaseKindLabel(sk)</span>
                                     }
@@ -1544,7 +1556,7 @@
             await TabDraftStore.WriteAsync(JS, TabDraftStore.DiscoverContextKey(key),
                 new ScenarioWorkspacePresentation.WorkContext(c.Generated.Story?.Key, scenarioId, ScenarioWorkspacePresentation.Tabs.Scenarios, c.EffectiveTitle));
         }
-        Nav.NavigateTo(M.DiscoverRoute);
+        Nav.NavigateTo(DiscoverRoute);
     }
 
     private static readonly (string Key, string Label)[] Tools = [("cases", "Testtilfeller"), ("versions", "Versjoner"), ("changes", "Kildeendringer")];
@@ -1622,6 +1634,23 @@
     }
     private static int ActiveCases(TestPlanDraft p) => p.Cases.Count(c => c.Review is not (TestCaseReviewState.Excluded or TestCaseReviewState.Superseded));
 
+    /// <summary>2026-12-06: Technical Testing → Planlegg og klargjør (this page at /technical-testing/plan): Technical Testing's header and stages, its
+    /// plans (tagged Teknisk or Manuell og teknisk) and the per-area readiness checklist; the editor is the same.</summary>
+    private bool Technical => Nav.ToBaseRelativePath(Nav.Uri).StartsWith("technical-testing", StringComparison.OrdinalIgnoreCase);
+    private string DiscoverRoute => Technical ? TT.DiscoverRoute : M.DiscoverRoute;
+    private string PlanRoute => Technical ? TT.PlanRoute : M.PlanRoute;
+    private string PlansRoute => Technical ? TT.PlansRoute : M.PlansRoute;
+    private bool? _modeTechnical;
+    /// <summary>Opened from an overview figure or an area link (?work=, ?area=): the per-area panel opens.</summary>
+    private bool AreaQuery => new Uri(Nav.Uri).Query is { Length: > 1 } q && (q.Contains("work=", StringComparison.Ordinal) || q.Contains("area=", StringComparison.Ordinal));
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // The router keeps this instance between /manual-testing/plan and /technical-testing/plan: read the other workspace's plans.
+        var before = _modeTechnical; _modeTechnical = Technical;
+        if (before is { } b && b != Technical) await LoadAsync();
+    }
+
     protected override async Task OnInitializedAsync()
     {
         _projection = ServiceProvider.GetService(typeof(ICurrentWorkspaceProjection)) as ICurrentWorkspaceProjection;
@@ -1640,8 +1669,9 @@
         {
             _ws = await new ManualTestingWorkspace(ServiceProvider).LoadAsync(requirements: true);
             _error = _ws.Error;
-            _plans = [.. (_ws.Plans?.Drafts ?? []).OrderByDescending(p => p.UpdatedAt)];
-            _archived = [.. _ws.Plans?.ArchivedDrafts ?? []];
+            // 2026-12-06: Technical Testing lists the plans tagged Teknisk or Manuell og teknisk (Manual Testing is unchanged).
+            _plans = [.. (_ws.Plans?.Drafts ?? []).Where(p => !Technical || TestPlanKinds.InTechnicalTesting(p.Kind)).OrderByDescending(p => p.UpdatedAt)];
+            _archived = [.. (_ws.Plans?.ArchivedDrafts ?? []).Where(p => !Technical || TestPlanKinds.InTechnicalTesting(p.Kind))];
             if (Api is { } api)
             {
                 try { var availability = await api.TranslationAsync(); _translationAvailable = availability?.Available ?? false; _translationReason = availability?.Reason; }
@@ -1889,7 +1919,7 @@
     private async Task StartWithPlanAsync(Guid id)
     {
         await OpenPlanAsync(id);
-        Nav.NavigateTo($"{M.PlanRoute}?draft={id}", new NavigationOptions { ReplaceHistoryEntry = true });
+        Nav.NavigateTo($"{PlanRoute}?draft={id}", new NavigationOptions { ReplaceHistoryEntry = true });
     }
 
     private async Task ClearCaseSelectionAsync()
@@ -1905,7 +1935,7 @@
         {
             _selectedId = null;
             await OpenPlanAsync(id);
-            Nav.NavigateTo($"{M.PlanRoute}?draft={id}", new NavigationOptions { ReplaceHistoryEntry = true });
+            Nav.NavigateTo($"{PlanRoute}?draft={id}", new NavigationOptions { ReplaceHistoryEntry = true });
         }
         if (Dirty) { _pending = Go; return Task.CompletedTask; }
         return Go();
@@ -3076,7 +3106,7 @@
                 var existing = _plan!.Cases.FirstOrDefault(c => candidateIds.Contains(c.Source.ScenarioId));
                 if (existing is not null) Open(P.IdOf(existing));
                 _notice = $"{(already.Count == 1 ? "Scenarioet" : "Scenarioene")} finnes allerede i «{_plan.PlanName}». Ingenting ble lagt til.";
-                Nav.NavigateTo($"{M.PlanRoute}?draft={_plan.Id}", new NavigationOptions { ReplaceHistoryEntry = true });
+                Nav.NavigateTo($"{PlanRoute}?draft={_plan.Id}", new NavigationOptions { ReplaceHistoryEntry = true });
                 return;
             }
             var (draft, error) = await api.CreateProjectAsync(new CreateProjectTestPlanRequest
@@ -3099,7 +3129,7 @@
             _notice = $"{add.Count} scenario{(add.Count == 1 ? "" : "er")} lagt til i «{draft.PlanName}»."
                 + (already.Count > 0 ? $" {already.Count} fantes allerede i planen og ble ikke lagt til igjen." : "");
             // A reload stays in the plan the scenarios went into.
-            Nav.NavigateTo($"{M.PlanRoute}?draft={draft.Id}", new NavigationOptions { ReplaceHistoryEntry = true });
+            Nav.NavigateTo($"{PlanRoute}?draft={draft.Id}", new NavigationOptions { ReplaceHistoryEntry = true });
         }
         finally { _busy = false; }
     }

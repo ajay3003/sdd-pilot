@@ -30,9 +30,9 @@ public sealed class TechnicalTestingPresentationTests
     public void Stages_are_the_three_technical_stages_with_existing_routes()
     {
         T.Stages.Select(s => (s.Id, s.Title, s.Route)).Should().Equal(
-            ("assess", "Finn og analyser", "technical-testing/assess"),
-            ("configure", "Planlegg og klargjør", "technical-testing/configure"),
-            ("verify", "Verifiser og undersøk", "technical-testing/verify"));
+            ("discover", "Finn og forstå", "technical-testing/discover"),
+            ("plan", "Planlegg og klargjør", "technical-testing/plan"),
+            ("plans", "Testplaner", "technical-testing/plans"));
         // Product decision 2026-11-30: Critical E2E Regression is a specialist module (All Modules), not a Technical Testing area.
         T.Areas.Select(T.Title).Should().Equal("Frontend & UI", "APIs & contracts", "Integrations", "Performance");
         T.Areas.Select(T.ReviewId).Should().Equal("frontend-quality-review", "api-quality-review", "integration-quality-review", "performance-test-review");
@@ -62,7 +62,7 @@ public sealed class TechnicalTestingPresentationTests
         T.SourceBacked(f).Should().BeFalse();
         T.EvidenceLabel(AreaEvidence.EnvironmentOnly).Should().Be("Miljø satt opp · ikke funnet i kilden");
         T.InScope(f).Should().Be(expected == AreaEvidence.EnvironmentOnly, "an environment-only area is listed (honestly labelled); one with no evidence is not");
-        T.Next(Facts(f)).Href.Should().NotBe("technical-testing/verify?area=frontend", "only a source-backed area is suggested as the next thing to verify");
+        T.Next(Facts(f)).Href.Should().NotBe("technical-testing/plans?area=frontend", "only a source-backed area is suggested as the next thing to verify");
     }
 
     [Fact]
@@ -126,18 +126,18 @@ public sealed class TechnicalTestingPresentationTests
             Area(TechnicalArea.Frontend, ApplicabilityStatus.NeedsConfiguration),
             Area(TechnicalArea.Api, ApplicabilityStatus.Applicable),
             Area(TechnicalArea.Performance, ApplicabilityStatus.Applicable, runs: [R(AreaRuntime.Failed)]));
-        T.Next(f).Should().Be(new T.NextAction("Investigate Performance", "technical-testing/verify?area=performance", "The latest Performance result is failed (Module)."));
+        T.Next(f).Should().Be(new T.NextAction("Investigate Performance", "technical-testing/plans?area=performance", "The latest Performance result is failed (Module)."));
     }
 
     [Fact]
     public void Next_then_configuration_then_unrun_then_stale_then_review()
     {
         T.Next(Facts(Area(TechnicalArea.Frontend, ApplicabilityStatus.NeedsConfiguration), Area(TechnicalArea.Api, ApplicabilityStatus.Applicable)))
-            .Href.Should().Be("technical-testing/configure?area=frontend");
+            .Href.Should().Be("technical-testing/plan?area=frontend");
         T.Next(Facts(Area(TechnicalArea.Api, ApplicabilityStatus.Applicable, runs: [R(AreaRuntime.Passed)]), Area(TechnicalArea.Integration, ApplicabilityStatus.Applicable)))
-            .Href.Should().Be("technical-testing/verify?area=integration");
+            .Href.Should().Be("technical-testing/plans?area=integration");
         T.Next(Facts(Area(TechnicalArea.Performance, ApplicabilityStatus.Applicable, runs: [R(AreaRuntime.Passed, stale: "older snapshot")])))
-            .Should().Be(new T.NextAction("Re-check Performance", "technical-testing/verify?area=performance", "older snapshot"));
+            .Should().Be(new T.NextAction("Re-check Performance", "technical-testing/plans?area=performance", "older snapshot"));
         T.Next(Facts(Area(TechnicalArea.Api, ApplicabilityStatus.Applicable, runs: [R(AreaRuntime.Passed)]))).Href.Should().Be(T.AssessRoute);
         T.Next(Facts(Area(TechnicalArea.Api, ApplicabilityStatus.NotApplicable))).Why.Should().Contain("No technical area is supported");
     }

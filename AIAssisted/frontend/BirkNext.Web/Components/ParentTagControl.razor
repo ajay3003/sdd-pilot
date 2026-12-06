@@ -1,0 +1,75 @@
+@using BirkNext.TestPlanning
+@using BirkNext.Web.Services
+@inject IServiceProvider ServiceProvider
+
+@* 2026-12-06 — a person's tag on a scenario's STRUCTURAL parent (Spec Kit: the user story; OpenSpec: the requirement), shown on the parent in
+   Finn og forstå. Its scenarios inherit it unless a scenario has its own choice; their cases inherit from the scenario. Saved as a user rule for
+   this one specification and parent in the project's classification settings (System Settings → Test Planning → Manual vs technical rules), so
+   the rules' preview, change log and on/off switch cover it. Only the tag is stored; what the scenarios and cases get is computed. *@
+<div class="mtw-parent-tag" data-testid="parent-tag" data-kind="@(Current?.Kind.ToString() ?? "")" data-parent="@ParentKey">
+    <span class="mtp-ctx-label">Merk hele @(OpenSpec ? "kravet" : "brukerhistorien")</span>
+    <div class="mtw-seg" role="radiogroup" aria-label="@($"Testtype for {ScenarioClassification.ParentLabel(ParentKey, OpenSpec)}")">
+        @foreach (var (kind, label) in Options)
+        {
+            var k = kind;
+            var on = Current?.Kind == k || Current is null && k is null;
+            <button type="button" role="radio" class="mtw-seg-btn is-@(k?.ToString().ToLowerInvariant() ?? "rules")" aria-checked="@(on ? "true" : "false")"
+                    disabled="@(_saving || !CanEdit)" @onclick="() => SetAsync(k)" data-testid="parent-tag-option" data-kind="@(k?.ToString() ?? "")">@label</button>
+        }
+    </div>
+    <span class="mt-muted msb-small" data-testid="parent-tag-hint">
+        @if (Settings is null)
+        {
+            <text>Klassifiseringsregler er ikke tilgjengelige her.</text>
+        }
+        else if (!Settings.Enabled)
+        {
+            <text>Klassifiseringsreglene er slått av for prosjektet, så merket brukes ikke før de slås på (System Settings → Test Planning).</text>
+        }
+        else if (Current is { } c)
+        {
+            <text>Scenarioene arver «@TestPlanKinds.Label(c.Kind)», unntatt de som har sitt eget valg. Testtilfellene arver fra scenarioet.</text>
+        }
+        else
+        {
+            <text>Ikke merket: hvert scenario følger reglene eller sitt eget valg.</text>
+        }
+    </span>
+    @if (_error is { } error) { <span class="mt-alert msb-small" role="alert" data-testid="parent-tag-error">@error</span> }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string ProjectKey { get; set; } = "";
+    [Parameter, EditorRequired] public string SpecificationPath { get; set; } = "";
+    [Parameter, EditorRequired] public string ParentKey { get; set; } = "";
+    [Parameter] public bool OpenSpec { get; set; }
+    /// <summary>The project's classification settings as the page read them; null = a host without them.</summary>
+    [Parameter] public ScenarioClassificationSettings? Settings { get; set; }
+    [Parameter] public bool CanEdit { get; set; } = true;
+    /// <summary>Called with the saved settings; the page applies them again (its scenarios follow the new tag).</summary>
+    [Parameter] public EventCallback<ScenarioClassificationSettings> Changed { get; set; }
+
+    private static readonly (ScenarioTestKind? Kind, string Label)[] Options =
+        [(ScenarioTestKind.Manual, "Manuell"), (ScenarioTestKind.Technical, "Teknisk"), (ScenarioTestKind.Both, "Manuell og teknisk"), (null, "Fra reglene")];
+
+    private bool _saving;
+    private string? _error;
+
+    private ScenarioClassificationRule? Current => Settings is null ? null
+        : Settings.Rules.LastOrDefault(r => string.Equals(r.Id, ScenarioClassification.ParentRuleId(SpecificationPath, ParentKey), StringComparison.Ordinal));
+
+    private async Task SetAsync(ScenarioTestKind? kind)
+    {
+        if (Settings is null || Current?.Kind == kind && (kind is not null || Current is null)) return;
+        if (ServiceProvider.GetService(typeof(ITestPlanSuggestionsApiService)) is not ITestPlanSuggestionsApiService api) return;
+        _saving = true; _error = null;
+        try
+        {
+            var next = ScenarioClassification.WithParentTag(Settings, SpecificationPath, ParentKey, OpenSpec, kind);
+            var (saved, error) = await api.SaveClassificationAsync(new SaveScenarioClassificationRequest(ProjectKey, next));
+            if (saved is null) { _error = error ?? "Merket kunne ikke lagres."; return; }
+            await Changed.InvokeAsync(saved);
+        }
+        finally { _saving = false; }
+    }
+}

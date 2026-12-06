@@ -35,7 +35,7 @@ public static class ManualTestingDashboard
         new("metric.sharedPlans", Metrics, "Delte testplaner", "Testplaner du deler med andre, og delte kopier du har importert (kan ikke endres her). Vises når prosjektet har delte testplaner.", false),
         new("metric.sharedUpdates", Metrics, "Ny versjon av delte testplaner", "Delte kopier der eieren har lagret en nyere versjon i delingsmappen.", true),
         new("metric.sharedMissing", Metrics, "Delte scenarioer som mangler her", "Scenarioer i delte kopier som ikke finnes i kildeversjonen til prosjektet ditt.", true),
-        // 2026-12-04: the project's classification rules (System Settings → Manual Testing → Scenario classification): what they count as technical,
+        // 2026-12-04: the project's classification rules (System Settings → Test Planning → Scenario classification): what they count as technical,
         // and new or deleted modules. Shown when the host has classification rules.
         new("metric.classificationRules", Metrics, "Klassifiseringsregler", "Hvor mange scenarioer klassifiseringsreglene regner som tekniske, og varsel om nye moduler uten regler, slettede moduler og regler som ikke treffer noe.", true),
 
@@ -269,7 +269,14 @@ public sealed record OverviewCase
     public bool Hindrance { get; init; }
     public bool MissingSteps { get; init; }
     public CaseSourceState? SourceState { get; init; }
+    /// <summary>The tag a person chose for THIS case (Manuell or Teknisk); null = none chosen.</summary>
     public ScenarioTestKind? TestKind { get; init; }
+    /// <summary>2026-12-06: the tag the case inherits from its scenario when it has none of its own — the scenario's decision (a person's choice, a
+    /// tag on its user story or requirement, or a classification rule), Manuell or Teknisk only («Manuell og teknisk» is a scenario decision: such a
+    /// case keeps «Ikke angitt» until a person chooses). Computed when read; never stored on the case.</summary>
+    public ScenarioTestKind? InheritedTestKind { get; init; }
+    /// <summary>The case's own tag, else the inherited one.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public ScenarioTestKind? EffectiveTestKind => TestKind ?? InheritedTestKind;
     /// <summary>Technical Testing V2 (2026-11-28): the latest recorded result that applies to THIS case in its plan — a result recorded for the case
     /// itself, or for its scenario occurrence as a whole; null = not run. Never inferred from source or code-test evidence.</summary>
     public ScenarioExecutionStatus? Execution { get; init; }

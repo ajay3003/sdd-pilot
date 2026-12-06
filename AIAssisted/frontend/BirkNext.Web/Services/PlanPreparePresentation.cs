@@ -76,7 +76,7 @@ public static partial class PlanPreparePresentation
     public static bool IsTechnicalRequirement(string? text) => ManualTestingRelevance.RequirementReason(text) is not null;
 
     /// <summary>Why a case counts as technical (null = shown by default). Never hides what needs a person's decision.</summary>
-    /// <param name="rules">2026-12-04: the project's classification settings (System Settings → Manual Testing → Scenario classification). Rules off
+    /// <param name="rules">2026-12-04: the project's classification settings (System Settings → Test Planning → Scenario classification). Rules off
     /// or null = exactly the earlier reasons; on = a rule for the case's specification document and story decides first, then the word rule with the
     /// project's words.</param>
     public static string? TechnicalReason(TestCaseDraft c, ScenarioClassificationSettings? rules = null)

@@ -1071,7 +1071,7 @@ public sealed class TestPlanSuggestionsPageTests : BunitContext
         SelectProject();
         var cut = Render(new Api(Workspace()) { Project = ProjectWorkspace(), Last = Discovery("library", Operation("op-1", "Svc/schema.graphql")) });
         cut.Find("[data-testid=tps-manual-empty]").TextContent.Should().Contain("No business-focused scenarios identified. You can prepare technical candidates manually or open Technical Testing.");
-        cut.Find("[data-testid=tps-manual-empty-open-technical]").GetAttribute("href").Should().Be("technical-testing/assess");
+        cut.Find("[data-testid=tps-manual-empty-open-technical]").GetAttribute("href").Should().Be("technical-testing/discover");
         cut.Find("[data-testid=tps-manual-empty-technical]").Click();
         cut.FindAll("li[data-testid^=tps-candidate-]").Select(e => e.GetAttribute("data-testid")).Should().Equal("tps-candidate-op-1");
         cut.Find("[data-testid=tps-select-op-1]").Change(true);

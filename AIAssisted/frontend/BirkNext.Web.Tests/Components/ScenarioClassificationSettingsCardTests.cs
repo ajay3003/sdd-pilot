@@ -10,7 +10,7 @@ using Moq;
 namespace BirkNext.Web.Tests.Components;
 
 /// <summary>
-/// System Settings → Manual Testing → Scenario classification (2026-12-04): the tab shows the project's rules (default rules seeded for its
+/// System Settings → Test Planning → Scenario classification (2026-12-04): the tab shows the project's rules (default rules seeded for its
 /// application), the before/after figures, what needs attention (new and deleted modules, rules matching nothing), one click per specification,
 /// rules a person adds, changes, restores or removes, «Restore default rules», and a source-based project (no specifications) differently.
 /// Every change is a draft until «Save».

@@ -153,7 +153,7 @@ public static class TechnicalTestingDashboard
     {
         var technical = work.Where(w => w.Classification.TechnicalDefault && w.Candidate.SourceIdentity is { Length: > 0 })
             .Select(w => w.Candidate.SourceIdentity).ToHashSet(StringComparer.Ordinal);
-        return [.. cases.Where(c => c.TestKind == ScenarioTestKind.Technical || c.TestKind is null && c.ScenarioIdentity is { } id && technical.Contains(id))
+        return [.. cases.Where(c => c.EffectiveTestKind == ScenarioTestKind.Technical || c.EffectiveTestKind is null && c.ScenarioIdentity is { } id && technical.Contains(id))
             .DistinctBy(c => (c.PlanId, c.CaseId))];
     }
 
@@ -311,7 +311,7 @@ public static class TechnicalTestingDashboard
         if (V(Ready) == 0)
             return new("configure", "Planlegg og klargjør", TechnicalTestingPresentation.ConfigureRoute, $"{V(Prepared)} forberedte testtilfeller, ingen klare til kjøring ennå.");
         if (V(Executed) == 0)
-            return new("verify", "Verifiser og undersøk", TechnicalTestingPresentation.VerifyRoute, $"{V(Ready)} testtilfeller er klare, ingen er kjørt ennå.");
+            return new("verify", "Se testplanene og verktøyene", TechnicalTestingPresentation.VerifyRoute, $"{V(Ready)} testtilfeller er klare, ingen er kjørt ennå.");
         return new("plans", "Se testplanene", TechnicalTestingPresentation.PlansRoute, $"{V(Executed)} tester er kjørt. Se resultatene per testplan.");
     }
 

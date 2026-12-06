@@ -8,7 +8,7 @@ using Moq;
 
 namespace BirkNext.Web.Tests.Components;
 
-/// <summary>System Settings → Manual Testing → Testoversikt (2026-11-25): grouped switches with defaults, save sends only changes, failures are said.</summary>
+/// <summary>System Settings → Test Planning → Testoversikt (2026-11-25): grouped switches with defaults, save sends only changes, failures are said.</summary>
 public sealed class ManualTestingDashboardSettingsCardTests : BunitContext
 {
     private readonly Mock<ITestPlanSuggestionsApiService> _api = new();

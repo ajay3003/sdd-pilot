@@ -71,7 +71,7 @@ public sealed class TechnicalTestingPageTests : BunitContext
         Setup();
         var cut = Open<TechnicalTesting>("technical-testing");
         cut.FindAll("[data-testid=twh-stage]").Select(a => a.GetAttribute("href")).Should().Equal(
-            "technical-testing", "technical-testing/assess", "technical-testing/configure", "technical-testing/verify");
+            "technical-testing", "technical-testing/discover", "technical-testing/plan", "technical-testing/plans");
         cut.Find("[data-testid=twh-title]").TextContent.Should().Be("Teknisk testoversikt");
         cut.Find("[data-testid=twh-project]").TextContent.Should().Contain("Library").And.Contain("Target: QA");
         cut.FindAll("[data-testid=tt-stage]").Should().BeEmpty("UI review 2026-11-30: the sidebar holds the workflow; no repeated stage list");
@@ -121,7 +121,7 @@ public sealed class TechnicalTestingPageTests : BunitContext
         r.GetAttribute("data-stale").Should().Be("true");
         cut.Find("[data-testid=tt-run-stale]").TextContent.Should().Contain("eldre kildeversjon");
         cut.Find("[data-testid=tt-runtime]").TextContent.Should().Contain("kan være utdatert");
-        cut.Find("[data-testid=twh-stage][data-stage=verify]").GetAttribute("aria-current").Should().Be("page");
+        cut.Find("[data-testid=tts-summary]").TextContent.Should().Contain("Resultater fra verktøyene", "2026-12-06: shown inside Testplaner");
     }
 
     [Fact]
@@ -155,7 +155,7 @@ public sealed class TechnicalTestingPageTests : BunitContext
         Setup();
         var cut = Open<TechnicalTestingStage>("technical-testing/assess");
         cut.FindAll("[data-testid=tt-area]").Select(a => a.GetAttribute("data-area")).Should().Equal("frontend", "api", "integration", "performance"); // Critical E2E: a module of its own (2026-11-30)
-        cut.FindAll("[data-testid=tt-filter-area]").Select(a => a.GetAttribute("href")).Should().Contain("technical-testing/assess?area=integration");
+        cut.FindAll("[data-testid=tt-filter-area]").Select(a => a.GetAttribute("href")).Should().Contain("technical-testing/discover?area=integration");
         cut.Find("[data-testid=tt-filter-all]").GetAttribute("aria-current").Should().Be("page");
         cut.FindAll("[data-testid=tt-applicability]").Should().HaveCount(4);
     }
@@ -165,7 +165,6 @@ public sealed class TechnicalTestingPageTests : BunitContext
     {
         Setup(target: false);
         var cut = Open<TechnicalTestingStage>("technical-testing/configure?area=api");
-        cut.Find("[data-testid=twh-project]").TextContent.Should().Contain("Ingen målapplikasjon");
         // 2026-12-06: the target is a readiness check with its state, what is missing and where it is set.
         var target = cut.Find("[data-testid=tt-check][data-check=target]");
         target.GetAttribute("data-state").Should().Be("MissingSetup");
@@ -204,20 +203,26 @@ public sealed class TechnicalTestingPageTests : BunitContext
     // stage routes reuses the instance and, with no parameter change, Blazor called nothing, so the address changed and the content did not.
 
     [Fact]
-    public void Each_stage_is_its_own_page_so_the_router_renders_every_stage_change()
+    public void The_former_stage_addresses_redirect_to_the_three_stages_and_keep_their_query()
     {
+        // 2026-12-06: Technical Testing's stages are Finn og forstå, Planlegg og klargjør and Testplaner (Manual Testing's pages in technical mode);
+        // the per-area views are a panel inside them, never a page of their own.
         static IEnumerable<string> Routes(Type page) => page.GetCustomAttributes(typeof(RouteAttribute), false).Cast<RouteAttribute>().Select(r => r.Template);
         Routes(typeof(TechnicalTestingAssess)).Should().Equal("/technical-testing/assess");
-        Routes(typeof(TechnicalTestingConfigure)).Should().Equal("/technical-testing/configure");
-        Routes(typeof(TechnicalTestingVerify)).Should().Equal("/technical-testing/verify");
-        Routes(typeof(TechnicalTestingStage)).Should().BeEmpty("one component serving three routes is what left the previous stage on screen");
+        Routes(typeof(TechnicalTestingStage)).Should().BeEmpty();
+        Routes(typeof(ManualTestingDiscover)).Should().Contain("/technical-testing/discover");
+        Routes(typeof(ManualTestingPlan)).Should().Contain("/technical-testing/plan");
+        Routes(typeof(TechnicalTestingPlans)).Should().Equal("/technical-testing/plans");
 
         Setup();
-        Services.GetRequiredService<NavigationManager>().NavigateTo("technical-testing/verify");
-        var verify = Render<TechnicalTestingVerify>();
-        verify.WaitForAssertion(() => verify.Find("[data-testid=tts]").GetAttribute("data-stage").Should().Be("verify"));
-        var configure = Render<TechnicalTestingConfigure>();
-        configure.WaitForAssertion(() => configure.Find("[data-testid=tts]").GetAttribute("data-stage").Should().Be("configure"));
+        var nav = Services.GetRequiredService<NavigationManager>();
+        foreach (var (page, from, to) in new[] { (typeof(TechnicalTestingAssess), "technical-testing/assess?area=api", "technical-testing/discover?area=api"),
+                     (typeof(TechnicalTestingConfigure), "technical-testing/configure", "technical-testing/plan"), (typeof(TechnicalTestingVerify), "technical-testing/verify?area=performance", "technical-testing/plans?area=performance") })
+        {
+            nav.NavigateTo(from);
+            Render(b => { b.OpenComponent(0, page); b.CloseComponent(); });
+            nav.Uri.Should().EndWith(to);
+        }
     }
 
     [Fact]
@@ -225,28 +230,27 @@ public sealed class TechnicalTestingPageTests : BunitContext
     {
         Setup(perf: [new PerformanceTestRun { State = PerformanceRunState.Completed, Verdict = PerformanceQualityVerdict.Pass, FinishedAt = DateTimeOffset.UtcNow }]);
         var cut = Open<TechnicalTestingStage>("technical-testing/configure");
-        Shows(cut, "configure", "Planlegg og klargjør");
+        Shows(cut, "configure", "Klar til å teste? Per område");
         cut.FindAll("[data-testid=tt-check]").Should().NotBeEmpty("Configure & prepare lists each area's prerequisites");
         cut.FindAll("[data-testid=tt-runs-none], [data-testid=tt-run]").Should().BeEmpty();
 
         cut.Render(p => p.Add(c => c.StageSlug, "verify"));                       // what the router does when Verify & investigate is clicked
-        Shows(cut, "verify", "Verifiser og undersøk");
+        Shows(cut, "verify", "Resultater fra verktøyene per område");
         cut.FindAll("[data-testid=tt-run]").Should().NotBeEmpty("Verify & investigate lists the recorded runtime results");
         cut.FindAll("[data-testid=tt-check]").Should().BeEmpty("the readiness content of the previous stage is gone");
 
         cut.Render(p => p.Add(c => c.StageSlug, "assess"));
-        Shows(cut, "assess", "Finn og analyser");
+        Shows(cut, "assess", "Teknisk dekning per område");
         cut.FindAll("[data-testid=tt-applicability]").Should().HaveCount(4, "Finn og analyser lists every area with its applicability (Critical E2E is a module of its own since 2026-11-30)");
         cut.FindAll("[data-testid=tt-run]").Should().BeEmpty();
 
         cut.Render(p => p.Add(c => c.StageSlug, "configure"));
-        Shows(cut, "configure", "Planlegg og klargjør");
+        Shows(cut, "configure", "Klar til å teste? Per område");
 
         static void Shows(IRenderedComponent<TechnicalTestingStage> cut, string stage, string title)
         {
             cut.Find("[data-testid=tts]").GetAttribute("data-stage").Should().Be(stage);
-            cut.Find("[data-testid=twh-title]").TextContent.Should().Be(title);
-            cut.FindAll("[data-testid=twh-stage][aria-current=page]").Select(a => a.GetAttribute("data-stage")).Should().Equal(stage);
+            cut.Find("[data-testid=tts-summary] strong").TextContent.Should().Be(title);
         }
     }
 
@@ -277,7 +281,7 @@ public sealed class TechnicalTestingPageTests : BunitContext
             cut.Render(p => p.Add(c => c.StageSlug, stage));
             cut.Find("[data-testid=tts]").GetAttribute("data-stage").Should().Be(stage);
             (cut.FindAll("[data-testid=tt-area]").Count > 0 || cut.FindAll("[data-testid=tt-none]").Count == 1).Should().BeTrue($"{stage} shows areas or says why there are none, with a next step");
-            cut.FindAll("a[href='technical-testing/assess']").Should().NotBeEmpty("there is always a way on");
+            cut.FindAll("a[href='technical-testing/discover']").Should().NotBeEmpty("there is always a way on");
         }
     }
 
@@ -287,7 +291,7 @@ public sealed class TechnicalTestingPageTests : BunitContext
         Setup();
         var cut = Open<TechnicalTestingStage>("technical-testing/elsewhere");
         cut.Find("[data-testid=tts-unknown]").QuerySelectorAll("a").Select(a => a.GetAttribute("href"))
-            .Should().Equal("technical-testing/assess", "technical-testing/configure", "technical-testing/verify");
+            .Should().Equal("technical-testing/discover", "technical-testing/plan", "technical-testing/plans");
     }
 
     [Fact]
@@ -298,7 +302,7 @@ public sealed class TechnicalTestingPageTests : BunitContext
         var cut = Open<TechnicalTesting>("technical-testing");
         cut.FindAll("[data-testid=tt-stages]").Should().BeEmpty();
         cut.FindAll("[data-testid=twh-stage]").Select(a => (a.GetAttribute("data-stage"), a.GetAttribute("href"), a.TextContent.Trim()))
-            .Select(x => (x.Item1, x.Item2)).Should().Equal(("home", "technical-testing"), ("assess", "technical-testing/assess"), ("configure", "technical-testing/configure"), ("verify", "technical-testing/verify"));
+            .Select(x => (x.Item1, x.Item2)).Should().Equal(("home", "technical-testing"), ("discover", "technical-testing/discover"), ("plan", "technical-testing/plan"), ("plans", "technical-testing/plans"));
     }
 
     [Fact]

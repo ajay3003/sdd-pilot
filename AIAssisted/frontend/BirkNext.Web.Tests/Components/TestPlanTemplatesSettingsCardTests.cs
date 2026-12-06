@@ -8,7 +8,7 @@ using Moq;
 
 namespace BirkNext.Web.Tests.Components;
 
-/// <summary>System Settings → Manual Testing → Test plan templates (2026-11-26): built-ins are read-only (Duplicate only), custom templates are
+/// <summary>System Settings → Test Planning → Test plan templates (2026-11-26): built-ins are read-only (Duplicate only), custom templates are
 /// edited, archived and restored; every change goes through the API and nothing touches a plan.</summary>
 public sealed class TestPlanTemplatesSettingsCardTests : BunitContext
 {

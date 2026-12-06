@@ -853,7 +853,7 @@ a.mto-kpi:hover, a.mto-kpi:focus-visible { border-color: var(--msb-accent); }
 .mto-table th:first-child, .mto-table td:first-child { text-align: left; }
 .mto-table thead th { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.03em; color: var(--clr-text-muted, #57606a); }
 .mtds-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.45rem; }
-/* 2026-12-04: System Settings → Manual Testing redesign — tabs, the groups side by side, a save bar that stays visible. */
+/* 2026-12-04: System Settings → Test Planning redesign — tabs, the groups side by side, a save bar that stays visible. */
 .ss-subtabs { display: flex; flex-wrap: wrap; gap: .25rem; margin: 0 0 1rem; border-bottom: 1px solid var(--clr-border, #d0d7de); }
 .ss-subtab { border: 0; background: none; padding: .5rem .9rem; font-weight: 600; color: var(--clr-text-muted, #57606a); border-bottom: 2px solid transparent; margin-bottom: -1px; cursor: pointer; }
 .ss-subtab:hover { color: var(--clr-text, #1f2328); }

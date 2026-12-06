@@ -4,15 +4,15 @@
 @implements IDisposable
 @inject IServiceProvider ServiceProvider
 
-@* 2026-12-04: Technical Testing → Testplaner. The project's test plans tagged «Teknisk» or «Manuell og teknisk» — the same list, actions and tag
+@* 2026-12-06: the third stage of Technical Testing (as in Manual Testing). 2026-12-04: Technical Testing → Testplaner. The project's test plans tagged «Teknisk» or «Manuell og teknisk» — the same list, actions and tag
    choice as Manual Testing → Testplaner, which lists «Manuell» and «Manuell og teknisk». A plan's tag is changed on its card in either list.
    (2026-12-01 to 2026-12-04 this address redirected to Manual Testing, when every plan lived there.) *@
 <PageTitle>Testplaner – Teknisk testing</PageTitle>
 
 <div class="mt tt" data-testid="ttp" aria-busy="@(_loading ? "true" : "false")">
-    <BirkNext.Web.Components.TestingWorkspaceHeader Workspace="Technical Testing" HomeRoute="@T.HomeRoute" Stages="T.Stages" Current="@null" Title="Testplaner"
+    <BirkNext.Web.Components.TestingWorkspaceHeader Workspace="Technical Testing" HomeRoute="@T.HomeRoute" Stages="T.Stages" Current="plans" Title="Testplaner"
         ProjectName="@_ws?.ProjectName"
-        Lead="Testplanene som er merket Teknisk. Åpne en testplan for å se testtilfellene, eller gjennomfør den. Merket endres i menyen til hver testplan.">
+        Lead="Testplanene som er merket Teknisk eller Manuell og teknisk, og resultatene fra verktøyene. Åpne en testplan for å se testtilfellene, eller gjennomfør den. Merket endres i menyen til hver testplan.">
         <Help><BirkNext.Web.Components.HelpLink Topic="technical-testing" Text="Slik fungerer det" /></Help>
     </BirkNext.Web.Components.TestingWorkspaceHeader>
 
@@ -31,6 +31,12 @@
     else if (_ws.Plans is { } workspace)
     {
         <BirkNext.Web.Components.ManualTesting.SavedPlans Workspace="workspace" Api="Api" Audience="technical" Changed="LoadAsync" />
+    }
+    @* 2026-12-06: most technical checks are run by the tools (API Quality Review, Contract Testing, Frontend Quality Review …), not case by case — their
+       recorded results per area are shown here too, so «0 kjørt» in the plans never reads as «nothing was tested». (The former «Verifiser og undersøk».) *@
+    @if (!_loading)
+    {
+        <TechnicalTestingStage StageSlug="verify" Open="true" />
     }
 </div>
 

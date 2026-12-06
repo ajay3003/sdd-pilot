@@ -18,13 +18,21 @@ gives a checklist.
 Manual test cases are prepared in **Manual Testing → Plan & prepare** and exported to Azure DevOps Test Plans
 ([manual-testing-m2lb.md](manual-testing-m2lb.md)); the technical pages do not prepare manual test cases.
 
-**The Technical Testing workspace** (`/technical-testing`) ties these pages into one journey: **Teknisk testoversikt** keeps five
-figures apart (found in the source, automated test in the source, planned technical cases, results recorded in BirkNext, without a known
-test) and shows the workflow; **Finn og analyser** shows per area what exists, what has an automated test in the source, what is verified
-and what is not; **Planlegg og klargjør** gives a checklist per area (*Klar · Mangler oppsett · Blokkert · Ikke kontrollert · Ikke relevant*)
-with the page that resolves each missing item; **Verifiser og undersøk** separates BirkNext runs, technical case results and the source's own
-tests. CI results are not imported — «0 kjøringer» means none recorded in BirkNext. An unbound Target Environment shows
-«Knytt testmiljø til prosjekt»; BirkNext never binds it by itself.
+**The Technical Testing workspace** (`/technical-testing`) has the same three stages as Manual Testing, on the same pages:
+**Finn og forstå** (`/technical-testing/discover`, the technical scenarios first, with the coverage per area folded above them), **Planlegg og
+klargjør** (`/technical-testing/plan`, the technical test cases, with each area's readiness checklist — *Klar · Mangler oppsett · Blokkert ·
+Ikke kontrollert · Ikke relevant*) and **Testplaner** (`/technical-testing/plans`, the plans tagged Teknisk or Manuell og teknisk, with the
+tools' recorded results per area). The former addresses `assess`, `configure` and `verify` redirect. **Teknisk testoversikt** keeps five figures
+apart (found in the source, automated test in the source, planned technical cases, results recorded in BirkNext, without a known test). CI
+results are not imported — «0 kjøringer» means none recorded in BirkNext. An unbound Target Environment shows «Knytt testmiljø til prosjekt»;
+BirkNext never binds it by itself.
+
+**Manuell / Teknisk / Manuell og teknisk.** A scenario's tag decides which workspace it is in; changing it moves it. Tag a whole user story
+(OpenSpec: a requirement) in Finn og forstå → «Merk hele brukerhistorien»: its scenarios inherit the tag unless they have their own choice, and
+a test case without its own tag inherits its scenario's (Manuell or Teknisk; shown as «Arvet fra scenarioet»). A requirement merely named in a
+Spec Kit story is never a parent — Spec Kit has no structural link between user stories and requirements. The tag is saved as a rule in
+System Settings → Test Planning → Manual vs technical rules (the preview, the change log and the on/off switch cover it). A plan's tag is only
+suggested from its cases («Testtilfellene tilsier …»); a person decides. Protected plans keep theirs.
 
 ---
 

@@ -1,4 +1,4 @@
-/* System Settings → Manual Testing → Scenario classification (2026-12-04): a hero card, figure tiles, module cards and rule rows. */
+/* System Settings → Test Planning → Scenario classification (2026-12-04): a hero card, figure tiles, module cards and rule rows. */
 .scc { --scc-manual: #2563eb; --scc-technical: #7c3aed; --scc-both: #0d9488; --scc-warn: #d97706; --scc-ok: #15803d;
     --scc-line: var(--clr-border, #d0d7de); --scc-soft: var(--clr-surface, #f6f8fa); --scc-card: var(--clr-surface-white, #fff);
     --scc-muted: var(--clr-text-muted, #57606a); gap: 1.1rem; }

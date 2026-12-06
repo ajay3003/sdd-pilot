@@ -42,8 +42,8 @@ public static class ReleaseEvidenceByOwner
                 $"{passed} passed · {failed} failed · {blocked} blocked · {cases.Count - run.Count} not run (of {cases.Count} case{S(cases.Count)}, latest result each)",
                 run.Max(c => c.ExecutedAt), null, href);
         }
-        return [Row("manual", "Manual test execution", "manual-testing", c => c.TestKind != ScenarioTestKind.Technical),
-                Row("technical", "Technical test execution", "technical-testing", c => c.TestKind == ScenarioTestKind.Technical)];
+        return [Row("manual", "Manual test execution", "manual-testing", c => c.EffectiveTestKind != ScenarioTestKind.Technical),
+                Row("technical", "Technical test execution", "technical-testing", c => c.EffectiveTestKind == ScenarioTestKind.Technical)];
     }
 
     /// <summary>API Quality Review: the newest stored run of this environment (findings by severity; «no findings» only when a run exists).</summary>

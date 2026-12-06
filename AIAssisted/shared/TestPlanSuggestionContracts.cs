@@ -512,7 +512,7 @@ public sealed record TestPlanDraft
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public List<string>? PermanentCases { get; init; }
     /// <summary>The definition cases whose requirement links were added (once; a link a tester removes is never added again).</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public List<string>? PermanentLinked { get; init; }
-    /// <summary>2026-12-04: what the save of a protected plan wrote to the shared folder (System Settings → Manual Testing → Protected test plans).
+    /// <summary>2026-12-04: what the save of a protected plan wrote to the shared folder (System Settings → Test Planning → Protected test plans).
     /// Set only on the plan a save returns; never stored with the plan.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public ProtectedPlanShareStatus? SharedExport { get; init; }
     /// <summary>2026-12-04: the owner shares this plan (every save writes it to the shared folder). Null for an unshared plan.</summary>
@@ -535,6 +535,15 @@ public static class TestPlanKinds
     public static ScenarioTestKind Of(ScenarioTestKind? kind) => kind ?? ScenarioTestKind.Manual;
     public static bool InManualTesting(ScenarioTestKind? kind) => Of(kind) is ScenarioTestKind.Manual or ScenarioTestKind.Both;
     public static bool InTechnicalTesting(ScenarioTestKind? kind) => Of(kind) is ScenarioTestKind.Technical or ScenarioTestKind.Both;
+    /// <summary>
+    /// 2026-12-06: the tag a plan's cases suggest — every known case tag (own or inherited) Manuell → Manuell, all Teknisk → Teknisk, both present →
+    /// Manuell og teknisk; null when no case has a known tag. Only a suggestion: a person decides, and a plan is never retagged by it.
+    /// </summary>
+    public static ScenarioTestKind? SuggestFrom(IEnumerable<ScenarioTestKind?> caseKinds)
+    {
+        var known = caseKinds.Where(k => k is ScenarioTestKind.Manual or ScenarioTestKind.Technical).Select(k => k!.Value).Distinct().ToList();
+        return known.Count switch { 0 => null, 1 => known[0], _ => ScenarioTestKind.Both };
+    }
     /// <summary>The tag as Manual Testing and Technical Testing show it (Norwegian, as both workspaces are).</summary>
     public static string Label(ScenarioTestKind? kind) => Of(kind) switch
     {

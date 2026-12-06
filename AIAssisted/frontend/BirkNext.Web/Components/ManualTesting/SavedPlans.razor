@@ -82,6 +82,13 @@
                                 }
                                 @if (_archivedView) { <span class="msb-status msb-tone-muted">Arkivert</span> }
                                 <span class="msb-kind msb-kind-@p.Kind.ToString().ToLowerInvariant()" title="Hvem testplanen er for. Endres i menyen «Flere handlinger» → «Merk som»." data-testid="mt-plan-kind" data-kind="@p.Kind">@TestPlanKinds.Label(p.Kind)</span>
+                                @* 2026-12-06: the tag the plan's cases suggest, when it differs — shown, one click to apply; never applied by itself (protected plans keep theirs). *@
+                                @if (!_archivedView && !p.Permanent && CanWrite && Api is not null && p.SharedBy is null && SuggestedKind(p) is { } suggested && suggested != p.Kind)
+                                {
+                                    var sp = p;
+                                    <span class="msb-small mt-muted" data-testid="mt-plan-kind-suggestion" data-kind="@suggested">Testtilfellene tilsier «@TestPlanKinds.Label(suggested)»
+                                        <button type="button" class="msb-link msb-small" disabled="@_busy" @onclick="() => SetKindAsync(sp, suggested)" data-testid="mt-plan-kind-suggestion-apply">Merk som @TestPlanKinds.Label(suggested)</button></span>
+                                }
                                 @if (p.Permanent) { <ProtectedPlanBadge TestId="mt-plan-permanent" /> }
                                 @if (p.Seeded) { <SeededPlanBadge TestId="mt-plan-seeded" /> }
                                 @if (p.SharedBy is { } sharedBy) { <SharedPlanBadge TestId="mt-plan-shared" Owner="@sharedBy" /> }
@@ -280,6 +287,9 @@
 
     private bool Technical => Audience == "technical";
     private static readonly ScenarioTestKind[] Kinds = [ScenarioTestKind.Manual, ScenarioTestKind.Technical, ScenarioTestKind.Both];
+    /// <summary>The tag the plan's cases suggest (their own tag, else the one inherited from the scenario), once the overview is read.</summary>
+    private ScenarioTestKind? SuggestedKind(TestPlanDraftSummary p) =>
+        _overview is null ? null : TestPlanKinds.SuggestFrom(_overview.Cases.Where(c => c.PlanId == p.Id).Select(c => c.EffectiveTestKind));
     private List<TestPlanDraftSummary> Listed(IEnumerable<TestPlanDraftSummary> plans) =>
         [.. plans.Where(p => Technical ? TestPlanKinds.InTechnicalTesting(p.Kind) : TestPlanKinds.InManualTesting(p.Kind))];
     private List<TestPlanDraftSummary> HiddenElsewhere => [.. Workspace.Drafts.Except(Listed(Workspace.Drafts))];

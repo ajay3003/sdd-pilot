@@ -347,7 +347,7 @@ public sealed class TechnicalTestingSeparationTests : BunitContext
         cut.FindAll("[data-testid=ttd-group]").Select(g => g.GetAttribute("data-group")).Should().Equal("found", "prepared", "execution");
         var kpis = cut.FindAll("[data-testid=ttd-kpi]").ToDictionary(k => k.GetAttribute("data-key")!, k => k);
         kpis[D.E2EConfirmed].GetAttribute("data-value").Should().Be("2");
-        kpis[D.Api].QuerySelector("[data-testid=ttd-open]")!.GetAttribute("href").Should().Be("technical-testing/assess?work=api");
+        kpis[D.Api].QuerySelector("[data-testid=ttd-open]")!.GetAttribute("href").Should().Be("technical-testing/discover?work=api");
         kpis[D.Blocked].QuerySelector("[data-testid=ttd-open]").Should().BeNull("an empty figure opens nothing");
         cut.Markup.Should().NotContain("Title rest", "no inline candidate list on the overview");
 
@@ -420,10 +420,10 @@ public sealed class TechnicalTestingSeparationTests : BunitContext
     public void The_Technical_Testing_view_has_the_same_shape_as_Manual_Testing_and_no_duplicate_destination()
     {
         var group = WorkspaceViews.Of(WorkspaceView.TechnicalTester).Groups!.Single(g => g.Id == "tt-workspace");
-        // Final sidebar 2026-11-30 (approved): six primary pages, «Verifiser og undersøk» included.
-        group.Links!.Select(l => l.Label).Should().Equal("Teknisk testoversikt", "Finn og analyser", "Planlegg og klargjør", "Verifiser og undersøk", "Integrasjonstesting", "Testplaner"); // 2026-12-04: Testplaner is back, for the plans tagged Teknisk. // 2026-12-01: the shared plans live in Manual Testing → Testplaner
+        // 2026-12-06: the same three stages as Manual Testing (Finn og forstå, Planlegg og klargjør, Testplaner), then Integrasjonstesting.
+        group.Links!.Select(l => l.Label).Should().Equal("Teknisk testoversikt", "Finn og forstå", "Planlegg og klargjør", "Testplaner", "Integrasjonstesting"); // 2026-12-04: Testplaner is back, for the plans tagged Teknisk. // 2026-12-01: the shared plans live in Manual Testing → Testplaner
         group.Links!.Select(l => l.Route).Should().OnlyHaveUniqueItems();
-        group.Routes.Should().Contain(TechnicalTestingPresentation.VerifyRoute, "Verify & investigate stays reachable as a sub-workflow");
+        group.Routes.Should().Contain(TechnicalTestingPresentation.PlansRoute, "the tools' results are shown in Testplaner");
         var manual = WorkspaceViews.Of(WorkspaceView.ManualTesting).Groups!.Single(g => g.Id == "manual-workspace");
         manual.Links!.Select(l => l.Label).Should().Equal("Testoversikt", "Finn og forstå", "Planlegg og klargjør", "Testplaner");
     }

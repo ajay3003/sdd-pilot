@@ -228,7 +228,7 @@ public static partial class ManualTestingRelevance
     public static bool IsTechnical(params string?[] texts) => TechnicalReason(texts) is not null;
 
     /// <summary>
-    /// The word rule with a project's own words (System Settings → Manual Testing → Scenario classification, 2026-12-04): its extra technical and
+    /// The word rule with a project's own words (System Settings → Test Planning → Scenario classification, 2026-12-04): its extra technical and
     /// observable words count like the built-in ones, and its ignored words (as they appear in a text) count as neither. With no project words this
     /// is exactly <see cref="TechnicalReason(string?[])"/>.
     /// </summary>

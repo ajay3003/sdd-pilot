@@ -4,20 +4,17 @@
 @inject IServiceProvider ServiceProvider
 @inject NavigationManager Navigation
 
-@* One Technical Testing stage over every area (or one, ?area=): Discover & assess shows applicability and static evidence; Configure & prepare
+@* 2026-12-06: embedded in the three stages (Finn og forstå → «assess», Planlegg og klargjør → «configure», Testplaner → «verify»): the per-area
+   coverage, readiness checklist and tool results, under the stage page's own header. Before, each was a stage page of its own.
+   One Technical Testing stage over every area (or one, ?area=): Discover & assess shows applicability and static evidence; Configure & prepare
    what each area's checks still need; Verify & investigate the recorded runtime results with their environment, time and identity. Each area
    links to the specialist module that owns the work; nothing is configured or run here.
    Each stage has its own small page (TechnicalTestingAssess/Configure/Verify) that renders this component with its stage, so moving between stages
    is a change of page the router always renders. (Before, this component served all three routes and read the stage from the address in
    OnParametersSet; Blazor reused the instance and called nothing when no parameter changed, so Configure → Verify changed the address but left
    the previous stage on screen.) *@
-<PageTitle>@_stage.Title · Technical Testing</PageTitle>
-
-<div class="mt tt" data-testid="tts" data-stage="@_stage.Id" aria-busy="@(_loading ? "true" : "false")">
-    <BirkNext.Web.Components.TestingWorkspaceHeader Workspace="Technical Testing" HomeRoute="@T.HomeRoute" Stages="T.Stages" Current="@_stage.Id" Title="@_stage.Title"
-        ProjectName="@_ws?.Facts.ProjectName" Context="@(_ws?.Facts.TargetName is { } t ? $"Testmål: {t}" : _ws is null ? null : "Ingen målapplikasjon")" Lead="@Lead">
-        <Help><BirkNext.Web.Components.HelpLink Topic="technical-testing" Text="Slik fungerer det" /></Help>
-    </BirkNext.Web.Components.TestingWorkspaceHeader>
+<details class="mt-card tts-panel" data-testid="tts" data-stage="@_stage.Id" aria-busy="@(_loading ? "true" : "false")" open="@Open">
+    <summary class="tts-panel-summary" data-testid="tts-summary"><strong>@_stage.Title</strong> <span class="mt-muted msb-small">@Lead</span></summary>
 
     @if (_loading)
     {
@@ -29,8 +26,8 @@
     }
     else if (_unknown)
     {
-        <p class="mt-muted" data-testid="tts-unknown">Teknisk testing har ikke steget «@StageSlug». Åpne <a href="@T.AssessRoute">Finn og analyser</a>,
-            <a href="@T.ConfigureRoute">Planlegg og klargjør</a> eller <a href="@T.VerifyRoute">Verifiser og undersøk</a>.</p>
+        <p class="mt-muted" data-testid="tts-unknown">Teknisk testing har ikke steget «@StageSlug». Åpne <a href="@T.DiscoverRoute">Finn og forstå</a>,
+            <a href="@T.PlanRoute">Planlegg og klargjør</a> eller <a href="@T.PlansRoute">Testplaner</a>.</p>
     }
     else if (_ws.Facts.ProjectKey is null)
     {
@@ -61,7 +58,7 @@
         IReadOnlyList<AreaFacts> shown = _area is { } only ? new[] { facts.For(only) } : _stage.Id == "assess" ? facts.Areas : T.InScope(facts);
         @if (shown.Count == 0)
         {
-            <p class="mt-muted" data-testid="tt-none">Ingen tekniske områder gjelder prosjektets grunnlag. <a href="@($"{T.AssessRoute}")">Finn og analyser</a> viser hva som ble funnet og hva som mangler.</p>
+            <p class="mt-muted" data-testid="tt-none">Ingen tekniske områder gjelder prosjektets grunnlag. <a href="@T.DiscoverRoute">Finn og forstå</a> viser hva som ble funnet og hva som mangler.</p>
         }
         @*
             2026-12-04 (Technical Testing audit): the stage pages no longer repeat Teknisk testoversikt's figure card. The figures live on the
@@ -90,7 +87,7 @@
         @if (_area is null && _stage.Id != "assess" && facts.Areas.Where(a => !shown.Contains(a)).ToList() is { Count: > 0 } hidden)
         {
             <p class="mt-muted msb-small" data-testid="tt-hidden-areas">Ikke vist fordi de ikke gjelder prosjektets grunnlag: @string.Join(", ", hidden.Select(a => $"{T.Title(a.Area)} ({T.EvidenceLabel(T.Evidence(a)).ToLowerInvariant()})")).
-                <a href="@T.AssessRoute">Se hvorfor i Finn og analyser</a>.</p>
+                <a href="@T.DiscoverRoute">Se hvorfor i Finn og forstå</a>.</p>
         }
         @* 2026-12-01: the separate «Technical candidates from scenario discovery» list is gone — its figures are on the area cards («Funnet i
            kilden»), each opening exactly its scenarios here (before, each line opened a specialist module's home that does not list them). *@
@@ -103,7 +100,7 @@
             <p class="mt-muted mt-boundary">Kjøringer startes i hver modul, som først kontrollerer egen tilgang og eget testmål. Resultatene beholder miljøet, tiden og identiteten de ble registrert med; et resultat fra et annet miljø eller en eldre kilde vises aldri som gjeldende.</p>
         }
     }
-</div>
+</details>
 
 @code {
     [SupplyParameterFromQuery(Name = "area")] public string? Area { get; set; }
@@ -119,7 +116,18 @@
     /// <summary>"assess", "configure" or "verify" (the last segment of the stage's route).</summary>
     [Parameter] public string? StageSlug { get; set; }
 
-    private WorkspaceStage _stage = T.Stages[0];
+    /// <summary>The per-area views and the stage page each is shown on (2026-12-06).</summary>
+    public static readonly IReadOnlyList<WorkspaceStage> AreaStages =
+    [
+        new("assess", "Teknisk dekning per område", "Hva finnes, hva er dekket?", T.DiscoverRoute),
+        new("configure", "Klar til å teste? Per område", "Hva mangler før et område kan testes?", T.PlanRoute),
+        new("verify", "Resultater fra verktøyene per område", "Hva er kjørt og registrert?", T.PlansRoute),
+    ];
+
+    /// <summary>Shown open (the stage's main content) or folded (beside the stage's own work).</summary>
+    [Parameter] public bool Open { get; set; } = true;
+
+    private WorkspaceStage _stage = AreaStages[0];
     private bool _unknown;
     private TechnicalArea? _area;
 
@@ -140,9 +148,9 @@
 
     protected override void OnParametersSet()
     {
-        var stage = T.Stages.FirstOrDefault(s => string.Equals(s.Id, StageSlug, StringComparison.OrdinalIgnoreCase));
+        var stage = AreaStages.FirstOrDefault(s => string.Equals(s.Id, StageSlug, StringComparison.OrdinalIgnoreCase));
         _unknown = stage is null;
-        _stage = stage ?? T.Stages[0];
+        _stage = stage ?? AreaStages[0];
         _area = T.FromSlug(Area);
     }
 

@@ -37,7 +37,7 @@ public sealed class IntegrationTestingWorkflowTests : IAsyncLifetime
         {
             await SyntheticProjects.ImportAndUseAsync(page, project, SyntheticProjects.SpecificationArchive(project));
 
-            await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/technical-testing/assess?area=integration", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+            await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/technical-testing/discover?area=integration", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
             await page.Locator("[data-testid=tts][aria-busy=false]").WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = 240000 });
             await page.Locator("[data-testid=tt-area-link][href='technical-testing/integrations?stage=discover']").ClickAsync();
             await ReadyAsync(page, "itx");

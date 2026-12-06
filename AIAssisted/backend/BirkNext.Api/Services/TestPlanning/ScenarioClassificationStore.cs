@@ -81,7 +81,7 @@ public static class ClassificationSeeds
 }
 
 /// <summary>
-/// System Settings → Manual Testing → Scenario classification (2026-12-04): one JSON file per project in App_Data/manual-testing/classification.
+/// System Settings → Test Planning → Scenario classification (2026-12-04): one JSON file per project in App_Data/manual-testing/classification.
 /// What is not saved comes from the seed: a project starts with the rules on and its application's seeded rules. A saved file keeps a person's
 /// changes; a seeded rule a person changed keeps the change, one they removed stays removed, and a seeded rule added in a later release appears.
 /// Saving never touches plans, cases or source data.

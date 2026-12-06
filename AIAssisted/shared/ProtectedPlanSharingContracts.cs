@@ -1,7 +1,7 @@
 namespace BirkNext.TestPlanning;
 
 // Protected test plans (M03, M2LB Admin) shared between BirkNext installations (2026-12-04). Saving a protected plan writes the whole plan, in the
-// same format as BirkNext's own plan definitions (PermanentPlans/*.json), to a folder chosen in System Settings → Manual Testing. The file is what
+// same format as BirkNext's own plan definitions (PermanentPlans/*.json), to a folder chosen in System Settings → Test Planning. The file is what
 // a reviewer commits to the repository (the next release then adds the new cases to every installation), and what another tester can import as a
 // fallback until then. An import only ADDS cases the plan has never had: nothing a tester wrote is overwritten, and a removed case stays removed.
 

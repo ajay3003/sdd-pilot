@@ -1,4 +1,14 @@
 @page "/technical-testing/configure"
+@inject NavigationManager Nav
 
-@* Technical Testing → Configure &amp; prepare: its own route and page, so the router renders it whenever this stage is opened (see TechnicalTestingStage). *@
-<TechnicalTestingStage StageSlug="configure" />
+@* 2026-12-06: the former stage address. Technical Testing's stages are now Finn og forstå, Planlegg og klargjør and Testplaner (the same pages as
+   Manual Testing in technical mode); this address opens Planlegg og klargjør, keeping its query (?area=, ?work=), so old links and bookmarks still work. *@
+<p class="mt-muted" role="status" data-testid="tt-moved">Åpner Planlegg og klargjør …</p>
+
+@code {
+    protected override void OnInitialized()
+    {
+        var query = new Uri(Nav.Uri).Query;
+        Nav.NavigateTo(BirkNext.Web.Services.TechnicalTestingPresentation.PlanRoute + query, replace: true);
+    }
+}

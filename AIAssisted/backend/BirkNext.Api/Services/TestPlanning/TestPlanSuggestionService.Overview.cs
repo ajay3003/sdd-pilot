@@ -209,9 +209,25 @@ public sealed partial class TestPlanSuggestionService
         return new ManualTestingOverview
         {
             MethodDecisions = methodDecisions,
-            ProjectKey = key, ComputedAt = Now, ScenariosAvailable = specifications.Count > 0, Specifications = specifications, Cases = cases, Plans = plans,
+            ProjectKey = key, ComputedAt = Now, ScenariosAvailable = specifications.Count > 0, Specifications = specifications, Cases = WithInheritedKinds(cases, methodDecisions), Plans = plans,
             RecentRevisions = [.. revisions.OrderByDescending(r => r.SavedAt).Take(10)],
         };
+    }
+
+    /// <summary>
+    /// 2026-12-06: a case without its own tag inherits its scenario's decision (a person's choice first — <paramref name="decisions"/> holds a
+    /// person's choices and, only where no person decided, the rules' — matched by specification and stable source identity). Manuell or Teknisk
+    /// only; «Manuell og teknisk» and a scenario nobody and no rule decided leave the case «Ikke angitt». The case's own tag is never changed.
+    /// </summary>
+    internal static List<OverviewCase> WithInheritedKinds(List<OverviewCase> cases, IReadOnlyList<OverviewMethodDecision> decisions)
+    {
+        static string Key(string? path, string identity) => $"{(path ?? "").Replace('\\', '/').Trim('/').ToLowerInvariant()}|{identity}";
+        var byScenario = new Dictionary<string, ScenarioTestKind>(StringComparer.Ordinal);
+        foreach (var d in decisions)
+            if (d.SourceIdentity is { Length: > 0 } id && !byScenario.ContainsKey(Key(d.SpecificationPath, id))) byScenario[Key(d.SpecificationPath, id)] = d.Kind;
+        return [.. cases.Select(c => c.TestKind is null && c.ScenarioIdentity is { Length: > 0 } identity
+            && byScenario.TryGetValue(Key(c.SpecificationPath, identity), out var kind) && kind is ScenarioTestKind.Manual or ScenarioTestKind.Technical
+            ? c with { InheritedTestKind = kind } : c)];
     }
 
     /// <summary>

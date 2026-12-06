@@ -40,7 +40,7 @@ public sealed class TestPlanSuggestionsController(TestPlanSuggestionService serv
     [Authorize(Policy = BirkNextPermissions.IntegrationConfigurationWritePolicy)]
     public Task<ActionResult> Save(Guid id, [FromBody] SaveTestPlanDraftRequest request, CancellationToken ct) => Run(async () => Ok(await service.SaveAndShareAsync(id, request, Actor, ct)));
 
-    /// <summary>System Settings → Manual Testing → Protected test plans: the sharing folder and the plan files in it.</summary>
+    /// <summary>System Settings → Test Planning → Protected test plans: the sharing folder and the plan files in it.</summary>
     [HttpGet("protected-plans/sharing")]
     public Task<ActionResult> SharingSettings([FromServices] ProtectedPlanSharing sharing, CancellationToken ct) => Run(async () => Ok(await service.SharingViewAsync(sharing, ct)));
 
@@ -485,7 +485,7 @@ public sealed class TestPlanSuggestionsController(TestPlanSuggestionService serv
         catch (IOException) { return StatusCode(500, new { code = "dashboard-settings-not-saved", message = "Kunne ikke lagre oppsettet." }); }
     }
 
-    /// <summary>System Settings → Manual Testing → Scenario classification (2026-12-04): the project's settings (saved, or seeded for its
+    /// <summary>System Settings → Test Planning → Scenario classification (2026-12-04): the project's settings (saved, or seeded for its
     /// application). Every Manual Testing page reads them; a host without the setting answers 204 (the earlier behaviour).</summary>
     [HttpGet("classification")]
     public Task<ActionResult> Classification([FromQuery] string projectKey, CancellationToken ct) => Run(async () =>

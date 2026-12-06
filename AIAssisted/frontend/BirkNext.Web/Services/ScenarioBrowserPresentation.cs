@@ -147,7 +147,7 @@ public static partial class ScenarioBrowserPresentation
     public static Relevance RelevanceOf(ScenarioTestKind kind) => kind switch { ScenarioTestKind.Technical => Relevance.Technical, ScenarioTestKind.Both => Relevance.Both, _ => Relevance.Manual };
 
     /// <summary>
-    /// 2026-12-04 (System Settings → Manual Testing → Scenario classification): the automatic suggestion of every item by the project's settings —
+    /// 2026-12-04 (System Settings → Test Planning → Scenario classification): the automatic suggestion of every item by the project's settings —
     /// the rules when they are on, exactly the earlier suggestion when they are off. Null settings (a host without them) leave the items as they
     /// are. Idempotent; a reviewer's choice is applied after this (<see cref="WithTestKinds"/>), so it always wins.
     /// </summary>

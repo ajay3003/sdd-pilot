@@ -10,7 +10,7 @@ using Moq;
 namespace BirkNext.Web.Tests.Components;
 
 /// <summary>
-/// System Settings → Manual Testing → Protected test plans (2026-12-04): the sharing folder (default I:\Direktoratet\LU\M2LB, changeable, off when
+/// System Settings → Test Planning → Protected test plans (2026-12-04): the sharing folder (default I:\Direktoratet\LU\M2LB, changeable, off when
 /// empty), its state, the plan files in it, and the import that shows what it adds before anything changes. Plus the plan page's save notice.
 /// </summary>
 public sealed class ProtectedPlanSharingSettingsCardTests : BunitContext

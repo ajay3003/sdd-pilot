@@ -1764,12 +1764,12 @@
     /// <summary>
     /// Testoversikt's «Klassifiseringsregler» tile (2026-12-04): rules on or off, how many scenarios they count as technical (out of the figures), and
     /// a warning for a module that is new since the rules were saved and has no rule, a module that is gone, and rules that match nothing. Opens the
-    /// rules (System Settings → Manual Testing → Scenario classification).
+    /// rules (System Settings → Test Planning → Scenario classification).
     /// </summary>
     private RenderFragment ClassificationTile() => __builder =>
     {
         if (_classificationStatus is not { Available: true } st || !On("metric.classificationRules")) return;
-        // 2026-12-04 («Too many tiles»): the tile shows only when the rules need attention; their figures are in System Settings → Manual Testing.
+        // 2026-12-04 («Too many tiles»): the tile shows only when the rules need attention; their figures are in System Settings → Test Planning.
         if (!st.NeedsAttention && _draft is null) return;
         var uncovered = st.NewModules.Where(m => !m.Covered).ToList();
         var covered = st.NewModules.Where(m => m.Covered).ToList();

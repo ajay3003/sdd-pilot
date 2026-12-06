@@ -45,7 +45,7 @@ public sealed class TechnicalTestingUiReviewTests
     }
 
     [Theory]
-    [InlineData(WorkspaceView.TechnicalTester, new[] { "technical-testing", "technical-testing/assess", "technical-testing/configure", "technical-testing/verify", "technical-testing/integrations" })]
+    [InlineData(WorkspaceView.TechnicalTester, new[] { "technical-testing", "technical-testing/discover", "technical-testing/plan", "technical-testing/plans", "technical-testing/integrations" })]
     [InlineData(WorkspaceView.ManualTesting, new[] { "manual-testing", "manual-testing/discover", "manual-testing/plan", "manual-testing/plans" })]
     public void Both_testing_workspaces_list_their_primary_pages_then_All_Modules_and_System_Settings(WorkspaceView view, string[] primary)
     {
@@ -56,8 +56,8 @@ public sealed class TechnicalTestingUiReviewTests
         var groups = definition.Groups!.Where(g => g.Id is not "tt-extensions" and not "tt-tools").ToList();
         groups.Should().HaveCount(2);
         groups[0].Routes.Should().Equal(primary);
-        // Technical Testing → Testplaner (2026-12-04) is a row of the workflow group; its page belongs to the home route.
-        string[] rows = view == WorkspaceView.TechnicalTester ? [.. primary, "technical-testing/plans"] : primary;
+        // 2026-12-06: Technical Testing → Testplaner is the third stage, one row like the others (Manual Testing's is unchanged).
+        string[] rows = primary;
         groups[0].Links!.Select(l => l.Route).Should().Equal(rows, "every primary page has its own row");
         groups[1].Routes.Should().Equal(NavigationCatalog.AllModulesRoute, "admin/system-settings");
         definition.Groups!.Last().Should().BeSameAs(groups[1], "Felles stays last");

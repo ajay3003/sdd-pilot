@@ -134,8 +134,8 @@ public static class ManualTestingOverviewPresentation
         return o with
         {
             Specifications = [.. o.Specifications.Select(spec => spec with { Scenarios = [.. spec.Scenarios.Where(sc => !TechnicalOnly(spec, sc))] })],
-            Cases = [.. o.Cases.Where(c => c.TestKind != ScenarioTestKind.Technical
-                && !(c.TestKind is null && c.ScenarioIdentity is { } id && hidden.Contains(Key(c.SpecificationPath, id))))],
+            Cases = [.. o.Cases.Where(c => c.EffectiveTestKind != ScenarioTestKind.Technical
+                && !(c.EffectiveTestKind is null && c.ScenarioIdentity is { } id && hidden.Contains(Key(c.SpecificationPath, id))))],
         };
     }
 
@@ -305,13 +305,13 @@ public static class ManualTestingOverviewPresentation
             ("notCompared", "Ikke sammenlignet ennå", s.Cases.Count(c => c.SourceState == CaseSourceState.NotCompared), DeliveryDashboardTone.Neutral),
         }.Where(x => x.Item3 > 0).Select(x => Bar(x.Item1, x.Item2, x.Item3, x.Item4, $"{x.Item3} testtilfeller"))];
 
-    /// <summary>Saved cases by their chosen test type (the persisted classification; «Ikke angitt» when none was chosen).</summary>
+    /// <summary>Saved cases by their test type: chosen for the case, else inherited from its scenario (2026-12-06); «Ikke angitt» when neither.</summary>
     public static IReadOnlyList<DeliveryBar> ManualTechnical(Slice s) =>
     [.. new[]
         {
-            ("manual", "Manuell", s.Cases.Count(c => c.TestKind == ScenarioTestKind.Manual)),
-            ("technical", "Teknisk", s.Cases.Count(c => c.TestKind == ScenarioTestKind.Technical)),
-            ("unset", "Ikke angitt", s.Cases.Count(c => c.TestKind is null or ScenarioTestKind.Both)),
+            ("manual", "Manuell", s.Cases.Count(c => c.EffectiveTestKind == ScenarioTestKind.Manual)),
+            ("technical", "Teknisk", s.Cases.Count(c => c.EffectiveTestKind == ScenarioTestKind.Technical)),
+            ("unset", "Ikke angitt", s.Cases.Count(c => c.EffectiveTestKind is null or ScenarioTestKind.Both)),
         }.Where(x => x.Item3 > 0).Select(x => Bar(x.Item1, x.Item2, x.Item3, DeliveryDashboardTone.Neutral, $"{x.Item3} testtilfeller"))];
 
     /// <summary>Saved and approved cases per module (counts, not a comparable percentage).</summary>
@@ -536,9 +536,9 @@ public static class ManualTestingOverviewPresentation
             ("chart.sourceChanges", "removed") => Cases("Testtilfeller der kilden er fjernet", x => x.SourceState == CaseSourceState.Removed),
             ("chart.sourceChanges", "unavailable") => Cases("Testtilfeller som ikke kunne sammenlignes", x => x.SourceState == CaseSourceState.SourceUnavailable),
             ("chart.sourceChanges", "notCompared") => Cases("Testtilfeller som ikke er sammenlignet med gjeldende kildeversjon", x => x.SourceState == CaseSourceState.NotCompared),
-            ("chart.manualTechnical", "manual") => Cases("Manuelle testtilfeller", x => x.TestKind == ScenarioTestKind.Manual),
-            ("chart.manualTechnical", "technical") => Cases("Tekniske testtilfeller", x => x.TestKind == ScenarioTestKind.Technical),
-            ("chart.manualTechnical", "unset") => Cases("Testtilfeller uten valgt testtype", x => x.TestKind is null or ScenarioTestKind.Both),
+            ("chart.manualTechnical", "manual") => Cases("Manuelle testtilfeller", x => x.EffectiveTestKind == ScenarioTestKind.Manual),
+            ("chart.manualTechnical", "technical") => Cases("Tekniske testtilfeller", x => x.EffectiveTestKind == ScenarioTestKind.Technical),
+            ("chart.manualTechnical", "unset") => Cases("Testtilfeller uten valgt testtype", x => x.EffectiveTestKind is null or ScenarioTestKind.Both),
             ("chart.moduleApproval", _) => Cases($"{key}: godkjente testtilfeller", x => x.Module == key && x.Review == TestCaseReviewState.Accepted),
             ("panel.translationReview", "missing") => Cases("Testtilfeller som mangler norsk tekst", x => x.Translation == TranslationState.None),
             ("panel.translationReview", "machine") => Cases("Maskinoversatte testtilfeller som ikke er gjennomgått", x => x.Translation == TranslationState.Current && x.TranslationOrigin == TranslationOrigin.Machine),

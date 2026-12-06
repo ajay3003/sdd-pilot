@@ -74,9 +74,17 @@ public sealed record EnvironmentPrerequisite(string State, string Text, string A
 public static class TechnicalTestingPresentation
 {
     public const string HomeRoute = "technical-testing";
-    public const string AssessRoute = "technical-testing/assess";
-    public const string ConfigureRoute = "technical-testing/configure";
-    public const string VerifyRoute = "technical-testing/verify";
+    /// <summary>
+    /// 2026-12-06: Technical Testing has the same three stages as Manual Testing — Finn og forstå, Planlegg og klargjør, Testplaner — on the same pages
+    /// (Manual Testing's pages in technical mode), with the per-area coverage, readiness checklist and tool results kept inside them. The former
+    /// stage addresses (assess, configure, verify) redirect; the names below keep pointing every existing link at the stage that now does the work.
+    /// </summary>
+    public const string DiscoverRoute = "technical-testing/discover";
+    public const string PlanRoute = "technical-testing/plan";
+    public const string AssessRoute = DiscoverRoute;
+    public const string ConfigureRoute = PlanRoute;
+    public const string VerifyRoute = PlansRoute;
+    public const string LegacyAssessRoute = "technical-testing/assess", LegacyConfigureRoute = "technical-testing/configure", LegacyVerifyRoute = "technical-testing/verify";
     /// <summary>
     /// 2026-12-04: Technical Testing → Testplaner lists the plans tagged Teknisk or Manuell og teknisk (the tag is changed on the plan's card in either
     /// list). Before, every plan was in Manual Testing → Testplaner only.
@@ -110,9 +118,9 @@ public static class TechnicalTestingPresentation
 
     public static readonly IReadOnlyList<WorkspaceStage> Stages =
     [
-        new("assess", "Finn og analyser", "Hvilke tekniske scenarioer finnes?", AssessRoute),
-        new("configure", "Planlegg og klargjør", "Hva trengs for å teste (miljø, tilgang, testdata)?", ConfigureRoute),
-        new("verify", "Verifiser og undersøk", "Hva skjedde da vi testet, og hva må undersøkes?", VerifyRoute),
+        new("discover", "Finn og forstå", "Hva finnes, og hva er dekket?", DiscoverRoute),
+        new("plan", "Planlegg og klargjør", "Hva skal testes, og hva trengs for å teste det?", PlanRoute),
+        new("plans", "Testplaner", "Hvilke tekniske testplaner har vi, og hva viser verktøyene?", PlansRoute),
     ];
 
     /// <summary>The areas Technical Testing presents. Product decision 2026-11-30: UI Test Automation is a separate specialist capability for
@@ -493,7 +501,7 @@ public static class TechnicalTestingPresentation
             var found = covs.Sum(c => c.Found); var automated = covs.Sum(c => c.Automated); var unknown = covs.Sum(c => c.NoKnownTest);
             known1 = $"{found} kildeelementer i {inScope.Count} områder · {automated} med automatisert test i kilden · {unknown} uten kjent test (dekning ikke verifisert).";
         }
-        var assess = new StageSummary("assess", "1. Forstå dekningen", known1, null, "Finn og analyser", AssessRoute);
+        var assess = new StageSummary("assess", "1. Forstå dekningen", known1, null, "Finn og forstå", AssessRoute);
 
         var checks = inScope.Select(a => (Area: a, Checks: ReadinessChecks(a, f, testDataAssets))).ToList();
         var states = checks.Select(c => Overall(c.Checks)).ToList();
@@ -512,7 +520,7 @@ public static class TechnicalTestingPresentation
             ? "Ingen registrerte kjøringer i BirkNext. Automatiserte tester i kilden kjøres utenfor BirkNext (CI); de resultatene importeres ikke."
             : $"{withRuns} områder med registrerte kontroller · {executed} tekniske testtilfeller med resultat.";
         var verify = new StageSummary("verify", "3. Kjør og følg opp", known3,
-            problems > 0 ? $"{problems} feilet eller blokkert – må undersøkes." : null, "Verifiser og undersøk", VerifyRoute);
+            problems > 0 ? $"{problems} feilet eller blokkert – må undersøkes." : null, "Testplaner", VerifyRoute);
         return [assess, prepare, verify];
     }
 

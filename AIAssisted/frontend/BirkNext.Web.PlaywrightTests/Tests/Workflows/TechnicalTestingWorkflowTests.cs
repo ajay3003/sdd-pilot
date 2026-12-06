@@ -52,17 +52,23 @@ public sealed class TechnicalTestingWorkflowTests : IAsyncLifetime
             (await page.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= window.innerWidth + 1")).Should().BeTrue("no horizontal scroll at 390 px");
             await page.SetViewportSizeAsync(1440, 900);
 
-            await page.Locator("[data-testid=twh-stage][data-stage=assess]").ClickAsync();
+            // 2026-12-06: the three stages are Manual Testing's pages in technical mode, with the per-area views as a panel inside each.
+            await page.Locator("[data-testid=twh-stage][data-stage=discover]").ClickAsync();
+            await page.WaitForURLAsync("**/technical-testing/discover", new() { Timeout = 60000 });
             await StageReadyAsync(page, "assess");
+            await Assertions.Expect(page.GetByTestId("twh-title")).ToHaveTextAsync("Finn og forstå");
+            await page.GetByTestId("tts-summary").ClickAsync();                       // the coverage panel is folded above the scenarios
             (await AreasAsync(page)).Should().Equal(Areas);
             await Assertions.Expect(page.GetByTestId("tt-coverage")).ToHaveCountAsync(4);
             await Assertions.Expect(page.GetByTestId("tt-area-next")).ToHaveCountAsync(4);
             await page.Locator("[data-testid=tt-filter-area][data-area=integration]").ClickAsync();
+            await page.WaitForURLAsync("**/technical-testing/discover?area=integration", new() { Timeout = 60000 });
             await StageReadyAsync(page, "assess");
             (await AreasAsync(page)).Should().Equal(["integration"]);
-            page.Url.Should().EndWith("technical-testing/assess?area=integration");
 
+            // The former address still works: it opens Planlegg og klargjør with its query, and the readiness checklist is open there.
             await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/technical-testing/configure?area=api", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+            await page.WaitForURLAsync("**/technical-testing/plan?area=api", new() { Timeout = 60000 });
             await StageReadyAsync(page, "configure");
             await Assertions.Expect(page.Locator("[data-testid=tt-check][data-check=binding]")).ToHaveCountAsync(1);
             (await page.GetByTestId("tt-readiness").InnerTextAsync()).Should().NotBe("Satt opp");
@@ -72,11 +78,13 @@ public sealed class TechnicalTestingWorkflowTests : IAsyncLifetime
             await page.WaitForURLAsync("**/api-quality-review", new() { Timeout = 60000 });
             await page.GoBackAsync();
             await StageReadyAsync(page, "configure");
-            page.Url.Should().EndWith("technical-testing/configure?area=api");
+            page.Url.Should().EndWith("technical-testing/plan?area=api");
             (await AreasAsync(page)).Should().Equal(["api"]);
             await SyntheticProjects.ExpectSelectedProjectAsync(page, project);
 
-            await page.Locator("[data-testid=twh-stage][data-stage=verify]").ClickAsync();
+            // Testplaner: the plans tagged Teknisk and, below them, the tools' results per area — «no run» is never a run.
+            await page.Locator("[data-testid=twh-stage][data-stage=plans]").ClickAsync();
+            await page.WaitForURLAsync("**/technical-testing/plans", new() { Timeout = 60000 });
             await StageReadyAsync(page, "verify");
             var verifyAreas = await AreasAsync(page);
             verifyAreas.Should().NotBeEmpty();

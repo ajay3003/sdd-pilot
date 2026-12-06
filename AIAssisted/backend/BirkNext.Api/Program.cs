@@ -866,7 +866,7 @@ builder.Services.AddSingleton(sp => new BirkNext.Api.Services.TestPlanning.Manua
 // 2026-12-04: System Settings → Maintenance is off by default (Feature Visibility), confirmed with MAINTENANCE, and switches itself off.
 builder.Services.AddSingleton(sp => new BirkNext.Api.Services.LocalDataReset.MaintenanceAccess(sp.GetRequiredService<IConfiguration>(),
     sp.GetRequiredService<IHostEnvironment>(), BirkNext.Api.Services.LocalDataReset.MaintenanceAccess.DefaultDirectory(sp.GetRequiredService<IHostEnvironment>())));
-// 2026-12-04: the shared folder protected test plans are written to on save (System Settings → Manual Testing; default I:\Direktoratet\LU\M2LB).
+// 2026-12-04: the shared folder protected test plans are written to on save (System Settings → Test Planning; default I:\Direktoratet\LU\M2LB).
 builder.Services.AddSingleton(sp => new BirkNext.Api.Services.TestPlanning.ProtectedPlanSharing(
     BirkNext.Api.Services.TestPlanning.ProtectedPlanSharing.DefaultDirectory(sp.GetRequiredService<IHostEnvironment>()),
     sp.GetRequiredService<IConfiguration>()[BirkNext.Api.Services.TestPlanning.ProtectedPlanSharing.DefaultFolderSetting]));
