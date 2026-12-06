@@ -75,7 +75,8 @@ public sealed class TestDataAssetLifecycleUiTests : BunitContext
         var used = page.Find("[data-testid=td-asset][data-alias=observed-id-development]");
         used.QuerySelector("[data-testid=td-used-count]")!.TextContent.Should().Be(TestDataPresentation.UsedBy(1));
         used.QuerySelector("[data-testid=td-view-usages]").Should().NotBeNull();
-        used.QuerySelector("[data-testid=td-delete]")!.ClassList.Should().Contain("btn-danger");
+        used.QuerySelector("[data-testid=td-delete]")!.ClassList.Should().Contain("is-danger", "Delete is the danger item of the row's «…» menu");
+        used.QuerySelector("[data-testid=td-delete]")!.GetAttribute("role").Should().Be("menuitem");
         page.Markup.Should().NotContain("SYNTHETIC", "no value is ever rendered in the table");
     }
 

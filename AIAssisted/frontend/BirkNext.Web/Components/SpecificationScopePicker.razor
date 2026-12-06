@@ -35,28 +35,25 @@
             @* V8: the specification (pack) is offered even when the module has only one — it is never chosen by itself (CdcReplay). *@
             @if (s.Packs is { Count: > 0 } && !s.ModuleRequired)
             {
-                <label class="ssp-field"><span class="ssp-k">Spesifikasjon</span>
-                    <select class="ssp-select" data-testid="ssp-feature" disabled="@_busy" value="@(s.PackRequired ? "" : s.Pack ?? "")" @onchange="OnFeature">
-                        <option value="">Alle spesifikasjoner</option>
-                        @foreach (var p in s.Packs!)
-                        {
-                            <option value="@p.Pack">@(p.DisplayName == p.Pack ? p.Pack : $"{p.DisplayName} ({p.Pack})")</option>
-                        }
-                    </select></label>
+                @* 2026-12-06: the shared specification combobox (the same choice as the explorers' «Feature»). A div, not a label: the combobox may
+                   add a search box, and a label would name that instead of the list; the list carries its own name. *@
+                <div class="ssp-field"><span class="ssp-k" aria-hidden="true">Spesifikasjon</span>
+                    <SpecificationCombobox TestId="ssp-feature" Language="nb" Disabled="@_busy" AllowAll="true"
+                        Value="@(s.PackRequired ? "" : s.Pack ?? "")"
+                        Items="@([.. s.Packs!.Select(p => new SpecificationCombobox.Choice(p.Pack, p.DisplayName == p.Pack ? p.Pack : $"{p.DisplayName} ({p.Pack})"))])"
+                        ValueChanged="@(v => OnFeature(new ChangeEventArgs { Value = v }))" /></div>
             }
             @* A choice is offered whenever one is needed: several documents, or one that is not chosen yet (V8: never chosen by itself). Without
                packs the documents ARE the specifications («Spesifikasjon»); inside a chosen pack they are its documents («Dokument»). *@
             @if (!s.ModuleRequired && !s.PackRequired && SpecificationChoices(s) is { Count: > 0 } choices)
             {
                 var documentsAreSpecs = s.Packs is not { Count: > 0 };
-                <label class="ssp-field"><span class="ssp-k">@(documentsAreSpecs ? "Spesifikasjon" : "Dokument")</span>
-                    <select @key="_renderKey" class="ssp-select" data-testid="ssp-specification" disabled="@_busy" value="@(s.Selected?.Id ?? "")" @onchange="OnSpecification">
-                        <option value="">@(documentsAreSpecs ? "Alle spesifikasjoner" : "Alle dokumenter")</option>
-                        @foreach (var a in choices)
-                        {
-                            <option value="@a.Id">@(a.DisplayName == a.FileName ? a.FileName : $"{a.DisplayName} ({a.SourcePath ?? a.FileName})")</option>
-                        }
-                    </select></label>
+                <div class="ssp-field"><span class="ssp-k" aria-hidden="true">@(documentsAreSpecs ? "Spesifikasjon" : "Dokument")</span>
+                    <SpecificationCombobox @key="_renderKey" TestId="ssp-specification" Language="nb" Disabled="@_busy" AllowAll="true"
+                        Kind="@(documentsAreSpecs ? SpecificationCombobox.Kinds.Specification : SpecificationCombobox.Kinds.Document)"
+                        Value="@(s.Selected?.Id ?? "")"
+                        Items="@([.. choices.Select(a => new SpecificationCombobox.Choice(a.Id, a.DisplayName == a.FileName ? a.FileName : $"{a.DisplayName} ({a.SourcePath ?? a.FileName})"))])"
+                        ValueChanged="@(v => OnSpecification(new ChangeEventArgs { Value = v }))" /></div>
             }
             @* A module / feature / specification change rebuilds the review context before the new choice is shown (2026-11-25: it could take seconds
                on a large workspace with no sign of life): say what is happening beside the dropdowns. *@

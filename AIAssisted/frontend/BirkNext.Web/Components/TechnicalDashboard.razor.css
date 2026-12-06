@@ -36,7 +36,11 @@
 .ttd-scope-line .ttd-about > summary { cursor: pointer; display: inline; }
 .ttd-scope-line .ttd-about p { margin: .3rem 0 0; }
 .ttd-more > summary { cursor: pointer; }
+/* 2026-12-06: the summary is a flex heading (mto-band-h), which drops the disclosure marker — «Flere tall» looked like an empty heading. */
+.ttd-more > summary::before { content: "▸"; font-size: .85em; }
+.ttd-more[open] > summary::before { content: "▾"; }
 .ttd-group { margin-top: .6rem; }
+.ttd-plans, .ttd-tool-results { margin: 1rem 0; }
 
 /* 2026-12-06: «Vis forklaring til nøkkeltall» off in the shared setup — the one-line explanations are hidden. */
 .ttd.is-compact .mto-kpi-e { display: none; }

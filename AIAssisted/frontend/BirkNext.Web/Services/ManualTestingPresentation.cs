@@ -16,9 +16,7 @@ public static class ManualTestingPresentation
     public const string PlanRoute = "manual-testing/plan";
     /// <summary>Testplaner (2026-11-25): create, open, archive and transfer the project's test plans — the third and last tab.</summary>
     public const string PlansRoute = "manual-testing/plans";
-    /// <summary>2026-12-03: Testplaner's second tab, «Utviklertestgjennomgang» (the review of the developer tests).</summary>
-    public const string DeveloperReviewTab = "utviklertester";
-    public const string DeveloperReviewTabRoute = PlansRoute + "?tab=" + DeveloperReviewTab;
+    // 2026-12-06: «Utviklertestgjennomgang» moved to Technical Testing → Testplaner (TechnicalTestingPresentation.DeveloperReviewTabRoute).
 
     /// <summary>The Testplaner tab opened on the transfer of one test plan.</summary>
     public static string TransferRoute(Guid planId) => $"{PlansRoute}?transfer={planId}";

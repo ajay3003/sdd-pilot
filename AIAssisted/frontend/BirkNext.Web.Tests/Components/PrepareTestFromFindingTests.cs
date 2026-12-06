@@ -92,7 +92,7 @@ public sealed class PrepareTestFromFindingTests : BunitContext
     {
         var plan = Guid.Parse("77777777-7777-7777-7777-777777777777");
         FindingTestPreparation.OriginHref(new TestCaseOrigin { Review = TestCaseOrigin.DeveloperTestReview, RunId = plan.ToString("N"), FindingKey = "dtr1-abc" })
-            .Should().Be($"manual-testing/developer-review?plan={plan}");
+            .Should().Be($"technical-testing/developer-review?plan={plan}");
         FindingTestPreparation.OriginHref(new TestCaseOrigin { Review = TestCaseOrigin.DeveloperTestReview, RunId = "not-a-plan", FindingKey = "dtr1-abc" }).Should().BeEmpty();
         TestCaseOrigin.ReviewLabel(TestCaseOrigin.DeveloperTestReview).Should().Be("Utviklertestgjennomgang");
     }

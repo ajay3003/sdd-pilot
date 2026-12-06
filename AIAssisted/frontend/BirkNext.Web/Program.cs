@@ -64,6 +64,8 @@ builder.Services.AddHttpClient<ITestPlanSuggestionsApiService, TestPlanSuggestio
 builder.Services.AddHttpClient<IDeveloperTestReviewApiService, DeveloperTestReviewApiService>(client => client.BaseAddress = backendBase);
 // Phase 2 / D3: «Prepare test from finding» (one read of the application's plans and prepared links per page, shared by every finding row).
 builder.Services.AddScoped<FindingTestPreparation>();
+// 2026-12-06: the shared «…» overflow menu keeps one menu open at a time across the page.
+builder.Services.AddScoped<OverflowMenuCoordinator>();
 // Automatic translation in Planlegg og klargjør: one request per plan revision for the browser session (shared across reopening and tab changes).
 builder.Services.AddSingleton<AutoTranslationRegistry>();
 // Testgjennomføring i BirkNext (optional, 2026-11-25): records what a tester did in a run; Azure DevOps Test Plans stays the default.
@@ -206,6 +208,8 @@ builder.Services.ConfigureHttpClientDefaults(http => http.AddHttpMessageHandler<
 builder.Services.AddHttpClient<LocalSessionApiService>(client => client.BaseAddress = backendBase);
 builder.Services.AddSingleton<IEndpointDiscoveryService, EndpointDiscoveryService>();
 builder.Services.AddSingleton<IApiReviewHistoryService, ApiReviewHistoryService>();
+// The stored contract version each API Quality Review service uses: chosen in Contract Testing, shown read-only in API Quality Review.
+builder.Services.AddSingleton<ApiReviewContractChoices>();
 builder.Services.AddSingleton<ITargetEnvironmentService, TargetEnvironmentService>();
 builder.Services.AddSingleton<ITargetEnvironmentHintExtractor, TargetEnvironmentHintExtractor>();
 builder.Services.AddSingleton<IIntegrationTargetRegistryService, IntegrationTargetRegistryService>();

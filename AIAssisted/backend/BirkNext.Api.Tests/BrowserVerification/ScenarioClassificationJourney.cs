@@ -123,7 +123,8 @@ public sealed partial class ScenarioClassificationJourney(IsolatedBrowserHost ho
         await page.Locator("[data-testid=mto-basis-part][data-key=acceptance]").WaitForAsync(new() { Timeout = 120000 });
         var shown = await tile.CountAsync() > 0;
         var state = shown ? await tile.GetAttributeAsync("data-state") : null;
-        int? technical = shown && await tile.GetByTestId("mto-rules-technical").CountAsync() > 0 ? Number(await tile.GetByTestId("mto-rules-technical").InnerTextAsync()) : null;
+        // 2026-12-06: the count is no longer shown in Manual Testing (no technical figures there); the tile keeps it as an attribute.
+        int? technical = shown && await tile.GetAttributeAsync("data-technical-by-rules") is { Length: > 0 } byRules ? int.Parse(byRules) : null;
         var acceptance = int.Parse((await page.Locator("[data-testid=mto-basis-part][data-key=acceptance]").GetAttributeAsync("data-value"))!);
         var requirements = int.Parse((await page.Locator("[data-testid=mto-basis-part][data-key=requirements]").GetAttributeAsync("data-value"))!);
 

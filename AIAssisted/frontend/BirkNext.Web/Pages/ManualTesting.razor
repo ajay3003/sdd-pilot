@@ -215,47 +215,8 @@
                         <div class="mto-grid mto-grid-insight">
                             @if (On("panel.testPlans") && ov.Plans.Count > 0)
                             {
-                                <section class="mto-card mto-plans-card is-wide" data-testid="mto-widget" data-widget="panel.testPlans" aria-label="Testplaner (hele prosjektet)">
-                                    @* 2026-12-04: one section per kind of plan (protected, shared, generated, other), at most 4 cards each. *@
-                                    @foreach (var group in OverviewPlanGroups.Of(ov.Plans))
-                                    {
-                                    <section class="mto-plan-group" data-testid="mto-plan-group" data-kind="@group.Kind" aria-label="@group.Title">
-                                    <h3 class="mto-plan-group-h" title="@group.Explanation" data-testid="mto-plan-group-h">@group.Title <span class="mto-count-pill">@group.Plans.Count</span></h3>
-                                    <ul class="mto-plan-cards">@foreach (var pl in group.Plans.Take(4))
-                                        {
-                                            <li class="mto-plan-card @(pl.Permanent ? "is-protected" : null)" data-testid="mto-plan-card" data-plan="@pl.Id" data-protected="@(pl.Permanent ? "true" : "false")">
-                                                <div class="mto-plan-card-head">
-                                                    @if (pl.Permanent) { <BirkNext.Web.Components.ManualTesting.ProtectedPlanBadge TestId="mto-plan-protected" /> }
-                                                    @if (pl.Seeded) { <BirkNext.Web.Components.ManualTesting.SeededPlanBadge TestId="mto-plan-seeded" /> }
-                                                    @if (pl.SharedBy is { } sharedBy) { <BirkNext.Web.Components.ManualTesting.SharedPlanBadge TestId="mto-plan-shared" Owner="@sharedBy" Revision="@pl.SharedRevision" /> }
-                                                    else if (pl.Published) { <BirkNext.Web.Components.ManualTesting.SharedPlanBadge TestId="mto-plan-shared" /> }
-                                                    <a class="mto-plan-name" href="@($"{M.PlanRoute}?draft={pl.Id}")" title="@pl.Name">@pl.Name</a>
-                                                    @if (pl.SprintLabel is { Length: > 0 } sprint) { <span class="mto-plan-sprint" title="@sprint" data-testid="mto-plan-sprint">@sprint</span> }
-                                                </div>
-                                                @* UX-108 (2026-11-27): preparation and execution in two labelled lines; approval is never mixed with execution. *@
-                                                <span class="mto-plan-facts mt-muted msb-small" data-testid="mto-plan-prep">Forberedelse: @pl.Cases testtilfeller · @pl.Approved godkjent@(pl.SourceAttention > 0 ? $" · {pl.SourceAttention} med kildeendring" : "") · endret @pl.UpdatedAt.ToLocalTime().ToString("dd.MM.yyyy")</span>
-                                                @if (pl.Execution is { Scenarios: > 0 } ex)
-                                                {
-                                                    <span class="mto-plan-exec-h msb-small" data-testid="mto-plan-exec-h">Gjennomføring:</span>
-                                                    @ExecutionBar(ex)
-                                                }
-                                                else if (pl.Execution is null)
-                                                {
-                                                    @* An API that predates scenario-level execution sends no counts: never shown as an empty plan (2026-11-26). *@
-                                                    <span class="mt-muted msb-small" data-testid="mto-plan-no-exec" data-reason="unavailable">Gjennomføringsstatus er ikke tilgjengelig fra serveren — åpne planen for å se scenarioene.</span>
-                                                }
-                                                else { <span class="mt-muted msb-small" data-testid="mto-plan-no-exec" data-reason="empty">Gjennomføring: ingen scenarioer i planen ennå</span> }
-                                                @if (pl.Suites is { } suites && pl.Execution is { } exs)
-                                                {
-                                                    <span class="mt-muted msb-small" data-testid="mto-plan-structure">@suites testgrupper · @exs.Scenarios planlagte scenarioer@(pl.PlannedOnly is > 0 ? $" ({pl.PlannedOnly} uten testtilfelle)" : "") · @pl.Cases testtilfeller</span>
-                                                }
-                                                <a class="btn btn-sm btn-outline-primary mto-plan-open" href="@($"{M.PlanRoute}?draft={pl.Id}")" data-testid="mto-plan-open">Åpne testplan</a>
-                                            </li>
-                                        }</ul>
-                                    @if (group.Plans.Count > 4) { <p class="msb-small mto-plan-group-more" data-testid="mto-plan-group-more"><a href="@M.PlansRoute">@(group.Plans.Count - 4) til — se alle testplaner</a></p> }
-                                    </section>
-                                    }
-                                    <p class="msb-small mto-card-links"><a href="@M.PlansRoute">Se alle testplaner →</a></p></section>
+                                @* 2026-12-06: the panel is shared with Teknisk testoversikt (OverviewPlansPanel); the cards, groups and test ids are unchanged. *@
+                                <BirkNext.Web.Components.ManualTesting.OverviewPlansPanel Plans="ov.Plans" PlanRoute="@M.PlanRoute" PlansRoute="@M.PlansRoute" />
                             }
                             @if (On("chart.scenarioReadiness"))
                             {
@@ -448,13 +409,12 @@
                     @DrillPanel(drill)
                 }
 
-                var moreWidgets = new[] { "chart.manualTechnical", "chart.usImplementation", "chart.scenarioTypes", "chart.nfrCategories", "chart.gapsByType", "chart.history", "panel.translationReview" };
+                var moreWidgets = new[] { "chart.usImplementation", "chart.scenarioTypes", "chart.nfrCategories", "chart.gapsByType", "chart.history", "panel.translationReview" };
                 @if (moreWidgets.Any(On))
                 {
                     <section class="mto-band" aria-labelledby="mto-band-more-h" data-testid="mto-band" data-band="more">
                         <h2 class="mto-band-h" id="mto-band-more-h">Detaljert analyse</h2>
                         <div class="mto-grid mto-grid-3">
-                            @Chart("chart.manualTechnical", "Manuelle og tekniske testtilfeller", O.ManualTechnical(slice), "Testtypen som er valgt for testtilfellet.", false)
                             @Chart("chart.usImplementation", "Implementeringsframdrift for brukerhistorier", O.StoryImplementation(slice),
                                 slice.StoriesAvailable ? "Fra oppgavene i tasks.md; hver brukerhistorie telles én gang. «US-oppgaver fullført» er ikke det samme som implementert." : "Ikke tilgjengelig: oppgavene i tasks.md er ikke lest for denne importen.", false)
                             @Chart("chart.scenarioTypes", "Scenarioer etter type", O.ScenarioTypes(slice), "Akseptansescenarioer; et blandet scenario telles bare som blandet.", false)
@@ -482,19 +442,8 @@
                 <span class="mt-muted msb-small" data-testid="mt-plans-counts" data-active="@(_ws.Plans?.Drafts.Count ?? 0)" data-archived="@(_ws.Plans?.ArchivedDrafts.Count ?? 0)">@(_ws.Plans?.Drafts.Count ?? 0) aktive · @(_ws.Plans?.ArchivedDrafts.Count ?? 0) arkiverte testplaner</span>
             </div>
 
-            @* 2026-12-03: two tabs in the Finn og forstå style — the test plans, and the review of the developer tests (a review, not a test plan; it
-               was a separate button under «Opprett testplan»). The tab is in the address (?tab=utviklertester), so a link and Back open it; a tab
-               stays rendered once opened (hidden when not shown), so each keeps its own choices when the tester switches. *@
-            <div class="mtw-tabs mt-plans-tabs" role="tablist" aria-label="Testplaner" data-testid="mt-plans-tabs">
-                @foreach (var (key, label) in PlansTabs)
-                {
-                    var current = PlansTab == key;
-                    <button type="button" role="tab" id="@($"mt-tab-{key}")" aria-controls="@($"mt-tabpanel-{key}")" class="mtw-tab @(current ? "is-current" : null)"
-                            aria-selected="@(current ? "true" : "false")" @onclick="() => SetPlansTab(key)" data-testid="mt-plans-tab" data-tab="@key">@label</button>
-                }
-            </div>
-
-            <div role="tabpanel" id="mt-tabpanel-testplaner" aria-labelledby="mt-tab-testplaner" hidden="@(PlansTab != PlansTabPlans)" data-testid="mt-tabpanel" data-tab="@PlansTabPlans">
+            @* 2026-12-06: the «Utviklertestgjennomgang» tab moved to Technical Testing → Testplaner (?tab=utviklertester here sends there). *@
+            <div data-testid="mt-plans-body">
 
             <section class="mt-create @(_mode != CreateMode.None ? "is-open" : null)" aria-labelledby="mt-create-h" data-testid="mt-plan-actions" data-mode="@_mode">
                 <h2 id="mt-create-h" class="msb-h">Opprett testplan</h2>
@@ -544,8 +493,6 @@
                 <BirkNext.Web.Components.ManualTesting.TestPlanImportPanel CurrentProjectKey="@_ws?.ProjectKey" Imported="LoadAsync" Closed="CloseMode" />
             }
 
-            <p class="mt-muted msb-small mt-plans-shared" data-testid="mt-plans-shared">Testplanene er felles for manuell og teknisk testing, og de finnes bare her: én plan kan ha
-                både manuelle og tekniske testtilfeller (testtypen velges per testtilfelle). Resultater for tekniske testtilfeller registreres i Testgjennomføring, som for de manuelle.</p>
 
             @if (_transfer is { } transferPlan)
             {
@@ -569,13 +516,6 @@
             }
             </div>
 
-            @if (_devReviewTabOpened)
-            {
-                <div role="tabpanel" id="mt-tabpanel-utviklertester" aria-labelledby="mt-tab-utviklertester" hidden="@(PlansTab != PlansTabDeveloperReview)" data-testid="mt-tabpanel" data-tab="@PlansTabDeveloperReview">
-                    <p class="mt-muted" data-testid="mt-devreview-lede">Se hva utviklerne har testet, vurder mulige mangler og registrer behov for ytterligere testing.</p>
-                    <ManualTestingDeveloperReview Embedded="true" />
-                </div>
-            }
 
         }
         else
@@ -594,21 +534,11 @@
     [SupplyParameterFromQuery(Name = "structure")] public Guid? StructureQuery { get; set; }
     /// <summary>A test plan id: open «Overfør testplan» for it.</summary>
     [SupplyParameterFromQuery(Name = "transfer")] public string? TransferQuery { get; set; }
-    /// <summary>2026-12-03: the Testplaner tab — absent (Testplaner) or "utviklertester" (Utviklertestgjennomgang).</summary>
+    /// <summary>2026-12-03 to 2026-12-06 the Testplaner tab ("utviklertester" = Utviklertestgjennomgang); that tab is now Technical Testing's, and an old
+    /// link is sent there.</summary>
     [SupplyParameterFromQuery(Name = "tab")] public string? TabQuery { get; set; }
-
-    private const string PlansTabPlans = "testplaner", PlansTabDeveloperReview = M.DeveloperReviewTab;
-    private static readonly (string Key, string Label)[] PlansTabs = [(PlansTabPlans, "Testplaner"), (PlansTabDeveloperReview, "Utviklertestgjennomgang")];
-    private string PlansTab => string.Equals(TabQuery, PlansTabDeveloperReview, StringComparison.OrdinalIgnoreCase) ? PlansTabDeveloperReview : PlansTabPlans;
-    /// <summary>The review tab is rendered from the first time it is shown (it reads the developer tests), then kept, hidden, so its choices stay.</summary>
-    private bool _devReviewTabOpened;
-
-    /// <summary>A new history entry: Back returns to the previous tab. The other query values (archived plans, an open form) are kept.</summary>
-    private void SetPlansTab(string key)
-    {
-        if (key == PlansTab) return;
-        Nav.NavigateTo(Nav.GetUriWithQueryParameter("tab", key == PlansTabPlans ? null : key));
-    }
+    private bool DeveloperReviewMoved => !IsHome && string.Equals(TabQuery, BirkNext.Web.Services.TechnicalTestingPresentation.DeveloperReviewTab, StringComparison.OrdinalIgnoreCase)
+        && Nav.ToBaseRelativePath(Nav.Uri).StartsWith("manual-testing", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Execution in BirkNext is switched on (System settings; off by default): results are then recorded in BirkNext too.</summary>
     private bool _executionEnabled;
@@ -1662,25 +1592,6 @@
         </section>
     };
 
-    /// <summary>A plan's scenario-level execution as one segmented SVG bar with a printed legend (never colour alone; never across plans).</summary>
-    private static RenderFragment ExecutionBar(PlanExecutionCounts ex) => __builder =>
-    {
-        var total = Math.Max(1, ex.Scenarios);
-        var segments = new[] { ("passed", ex.Passed, "bestått"), ("failed", ex.Failed, "feilet"), ("blocked", ex.Blocked, "blokkert"), ("notrun", ex.NotRun, "ikke kjørt") };
-        var x = 0.0;
-        <div class="mto-exec" data-testid="mto-plan-exec" data-notrun="@ex.NotRun" data-passed="@ex.Passed" data-failed="@ex.Failed" data-blocked="@ex.Blocked">
-            <svg class="mto-exec-bar" viewBox="0 0 100 6" preserveAspectRatio="none" role="img" aria-label="@($"Gjennomføring i denne planen: {ex.Passed} bestått, {ex.Failed} feilet, {ex.Blocked} blokkert, {ex.NotRun} ikke kjørt av {ex.Scenarios} scenarioer")">
-                @foreach (var (key, n, _) in segments.Where(sg => sg.Item2 > 0))
-                {
-                    var w = 100.0 * n / total;
-                    <rect class="mto-exec-seg is-@key" x="@x.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)" y="0" width="@w.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)" height="6" />
-                    x += w;
-                }
-            </svg>
-            <span class="mto-exec-legend">@foreach (var (key, n, label) in segments) { <span class="mto-exec-item is-@key"><span class="mto-exec-dot" aria-hidden="true"></span>@n @label</span> }</span>
-        </div>
-    };
-
     private string _sortCol = "name";
     private bool _sortDesc;
 
@@ -1774,7 +1685,7 @@
         var uncovered = st.NewModules.Where(m => !m.Covered).ToList();
         var covered = st.NewModules.Where(m => m.Covered).ToList();
         var state = !st.Enabled ? "off" : st.NeedsAttention ? "warn" : "on";
-        <a class="mto-kpi mto-rules-tile is-@state" href="admin/system-settings?section=manual-testing&tab=classification" data-testid="mto-kpi" data-widget="metric.classificationRules" data-state="@state"
+        <a class="mto-kpi mto-rules-tile is-@state" href="admin/system-settings?section=manual-testing&tab=classification" data-testid="mto-kpi" data-widget="metric.classificationRules" data-state="@state" data-technical-by-rules="@(st.Enabled ? st.TechnicalByRules : null)"
            title="Klassifiseringsreglene avgjør hvilke scenarioer som er for manuell testing. Åpne reglene i System Settings.">
             <span class="mto-kpi-k"><span class="mto-rules-icon" aria-hidden="true">@(st.NeedsAttention ? "⚠" : "⚙")</span>Klassifiserings&shy;regler</span>
             @if (!st.Enabled)
@@ -1784,8 +1695,10 @@
             }
             else
             {
-                <span class="mto-rules-figure"><span class="mto-kpi-v" data-testid="mto-rules-technical">@st.TechnicalByRules.ToString("N0", Nb)</span> <span class="mto-rules-unit">teknisk etter regel</span></span>
-                <span class="mto-kpi-e">@st.Rules regler@(st.Seed is { } seed ? $" · standardregler for {seed.ToUpperInvariant()}" : "") · ikke med i tallene</span>
+                @* 2026-12-06 (user: no technical KPIs in Manual Testing's Testoversikt): the tile counts the rules; how many scenarios they make technical is
+                   Technical Testing's figure (still on the tile as data-technical-by-rules, for the workflow test). *@
+                <span class="mto-rules-figure"><span class="mto-kpi-v" data-testid="mto-rules-count">@st.Rules.ToString("N0", Nb)</span> <span class="mto-rules-unit">@(st.Rules == 1 ? "regel" : "regler")</span></span>
+                <span class="mto-kpi-e">@(st.Seed is { } seed ? $"Standardregler for {seed.ToUpperInvariant()} · " : "")Scenarioer som reglene merker Teknisk, vises under Teknisk testing.</span>
                 @if (uncovered.Count + covered.Count + st.DeletedModules.Count + st.RulesWithoutMatch.Count > 0)
                 {
                     <ul class="mto-rules-notes">
@@ -1944,7 +1857,7 @@
     private async Task RouteChangedAsync()
     {
         _renderedHome = IsHome;
-        if (!IsHome && PlansTab == PlansTabDeveloperReview) _devReviewTabOpened = true;
+        if (DeveloperReviewMoved) { Nav.NavigateTo(BirkNext.Web.Services.TechnicalTestingPresentation.DeveloperReviewTabRoute, replace: true); return; }
         // 2026-12-01: plans may have changed on Testplaner (a new plan, «Lag E2E-testplan», archived or transferred plans): coming back to Testoversikt
         // in the same component reads the figures again instead of showing the ones read before (they stayed until a full reload).
         var cameHome = IsHome && _wasPlans;

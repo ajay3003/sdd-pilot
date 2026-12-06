@@ -481,6 +481,9 @@
 
 /* An 18rem basis makes the actions wrap below the title on narrow screens instead of squeezing the title into a sliver. */
 .page-header-left { flex: 1 1 18rem; min-width: 0; }
+/* The title with something beside it (PageHeader TitleContent, e.g. the "About this page" info icon). */
+.page-header-title { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.75rem; }
+.page-header-title > h1 { margin-bottom: 0; }
 
 .page-header-actions {
     display: flex;

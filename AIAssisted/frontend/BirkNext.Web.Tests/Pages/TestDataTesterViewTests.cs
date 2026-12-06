@@ -215,7 +215,7 @@ public sealed class TestDataTesterViewTests : BunitContext
         page.Find("[data-testid=td-section-data]").GetAttribute("aria-selected").Should().Be("true");
         page.FindAll("[data-testid=td-session-identities], [data-testid=td-xml-fixtures], [data-testid=td-requested], [data-testid=td-docs], [data-testid=td-overview]").Should().BeEmpty();
         page.FindAll(".td-table thead th").Take(5).Select(th => th.TextContent).Should().Equal("Name", "Type", "Status", "Used by", "Actions");
-        page.FindAll("[data-testid=td-consumers]").Select(c => c.TextContent).Should().AllBe("Unused");
+        page.FindAll("[data-testid=td-consumers]").Select(c => c.TextContent).Should().AllBe("No consumers", "without a selected project only consumers are counted, and the text says so");
         page.FindAll("[data-testid=td-detail-row]").Should().OnlyContain(r => r.HasAttribute("hidden"), "details are collapsed");
 
         nav.NavigateTo("test-data?section=messages");

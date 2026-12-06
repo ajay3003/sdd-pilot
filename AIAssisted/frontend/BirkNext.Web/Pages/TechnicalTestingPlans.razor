@@ -3,6 +3,7 @@
 @using T = BirkNext.Web.Services.TechnicalTestingPresentation
 @implements IDisposable
 @inject IServiceProvider ServiceProvider
+@inject NavigationManager Nav
 
 @* 2026-12-06: the third stage of Technical Testing (as in Manual Testing). 2026-12-04: Technical Testing → Testplaner. The project's test plans tagged «Teknisk» or «Manuell og teknisk» — the same list, actions and tag
    choice as Manual Testing → Testplaner, which lists «Manuell» and «Manuell og teknisk». A plan's tag is changed on its card in either list.
@@ -30,13 +31,29 @@
     }
     else if (_ws.Plans is { } workspace)
     {
-        <BirkNext.Web.Components.ManualTesting.SavedPlans Workspace="workspace" Api="Api" Audience="technical" EditStructure="StructureQuery" ShowArchived="@(PlansQuery == "archived")" Changed="LoadAsync" />
-    }
-    @* 2026-12-06: most technical checks are run by the tools (API Quality Review, Contract Testing, Frontend Quality Review …), not case by case — their
-       recorded results per area are shown here too, so «0 kjørt» in the plans never reads as «nothing was tested». (The former «Verifiser og undersøk».) *@
-    @if (!_loading)
-    {
-        <TechnicalTestingStage StageSlug="verify" Open="true" />
+        @* 2026-12-06 (user: «Utviklertestgjennomgang … should be in Technical Testing > Testplaner»): two tabs, as Manual Testing → Testplaner had
+           2026-12-03 to 2026-12-06 — the testplans, and the review of the developer tests (a review, not a testplan). The tab is in the address
+           (?tab=utviklertester), so a link and Back open it; the review tab stays rendered once opened (hidden when not shown) and keeps its choices. *@
+        <div class="mtw-tabs mt-plans-tabs" role="tablist" aria-label="Testplaner" data-testid="mt-plans-tabs">
+            @foreach (var (key, label) in PlansTabs)
+            {
+                var current = PlansTab == key;
+                <button type="button" role="tab" id="@($"mt-tab-{key}")" aria-controls="@($"mt-tabpanel-{key}")" class="mtw-tab @(current ? "is-current" : null)"
+                        aria-selected="@(current ? "true" : "false")" @onclick="() => SetPlansTab(key)" data-testid="mt-plans-tab" data-tab="@key">@label</button>
+            }
+        </div>
+        <div role="tabpanel" id="mt-tabpanel-testplaner" aria-labelledby="mt-tab-testplaner" hidden="@(PlansTab != PlansTabPlans)" data-testid="mt-tabpanel" data-tab="@PlansTabPlans">
+            <BirkNext.Web.Components.ManualTesting.SavedPlans Workspace="workspace" Api="Api" Audience="technical" EditStructure="StructureQuery" ShowArchived="@(PlansQuery == "archived")" Changed="LoadAsync" />
+            @* 2026-12-06 (user approved): «Resultater fra verktøyene per område» is no longer shown here — it was mostly «Ingen registrert kjøring» and
+               repeated the Verktøy pages; the tools' results are on Teknisk testoversikt (TechnicalTestingPresentation.VerifyRoute). *@
+        </div>
+        @if (_devReviewTabOpened || PlansTab == PlansTabDeveloperReview)
+        {
+            <div role="tabpanel" id="mt-tabpanel-utviklertester" aria-labelledby="mt-tab-utviklertester" hidden="@(PlansTab != PlansTabDeveloperReview)" data-testid="mt-tabpanel" data-tab="@PlansTabDeveloperReview">
+                <p class="mt-muted" data-testid="mt-devreview-lede">Se hva utviklerne har testet, vurder mulige mangler og registrer behov for ytterligere testing.</p>
+                <ManualTestingDeveloperReview Embedded="true" />
+            </div>
+        }
     }
 </div>
 
@@ -45,6 +62,20 @@
     [SupplyParameterFromQuery(Name = "plans")] public string? PlansQuery { get; set; }
     /// <summary>«Testgrupper i Testplaner» from Planlegg og klargjør: the plan whose structure editor opens.</summary>
     [SupplyParameterFromQuery(Name = "structure")] public Guid? StructureQuery { get; set; }
+    /// <summary>2026-12-06: the tab — absent (Testplaner) or "utviklertester" (Utviklertestgjennomgang).</summary>
+    [SupplyParameterFromQuery(Name = "tab")] public string? TabQuery { get; set; }
+    private const string PlansTabPlans = "testplaner", PlansTabDeveloperReview = T.DeveloperReviewTab;
+    private static readonly (string Key, string Label)[] PlansTabs = [(PlansTabPlans, "Testplaner"), (PlansTabDeveloperReview, "Utviklertestgjennomgang")];
+    private string PlansTab => string.Equals(TabQuery, PlansTabDeveloperReview, StringComparison.OrdinalIgnoreCase) ? PlansTabDeveloperReview : PlansTabPlans;
+    /// <summary>The review tab reads the developer tests the first time it is shown, then stays rendered (hidden) so its choices stay.</summary>
+    private bool _devReviewTabOpened;
+    protected override void OnParametersSet() { if (PlansTab == PlansTabDeveloperReview) _devReviewTabOpened = true; }
+    /// <summary>A new history entry: Back returns to the previous tab; the other query values are kept.</summary>
+    private void SetPlansTab(string key)
+    {
+        if (key == PlansTab) return;
+        Nav.NavigateTo(Nav.GetUriWithQueryParameter("tab", key == PlansTabPlans ? null : key));
+    }
     private bool _loading = true;
     private ManualTestingWorkspace.Snapshot? _ws;
     private ICurrentWorkspaceProjection? _projection;

@@ -564,7 +564,8 @@ public sealed class ApiQualityReviewWorkflowTests : BunitContext
     {
         var page = await Result();
 
-        var actions = page.Find(".page-header").QuerySelectorAll("button")
+        // The header actions (the "About API Quality Review" info icon beside the title is not an action).
+        var actions = page.Find(".page-header-actions").QuerySelectorAll("button")
             .Select(b => b.TextContent.Trim()).ToList();
 
         // 1, 7. Navigate first, then export — the same order the Frontend Quality Review result uses.

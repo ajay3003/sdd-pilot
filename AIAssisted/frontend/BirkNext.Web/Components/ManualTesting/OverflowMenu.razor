@@ -1,30 +1,106 @@
-@* «Flere handlinger» (2026-12-02): the ONE overflow menu of Manual Testing (Testplaner rows, the Planlegg og klargjør header). A button with
-   aria-haspopup/aria-expanded and a right-aligned list of left-aligned items (.msb-menu-item: buttons and links look the same, no underline).
-   It closes on a choice, on Escape and on a click outside (a transparent backdrop). The items stay in the page while closed (hidden), so a
-   choice's own state and test ids are the same open or closed. *@
+@using BirkNext.Web.Services
+@implements IDisposable
+@inject IJSRuntime JS
+@inject IServiceProvider Services
+
+@* «Flere handlinger» (2026-12-02): the ONE overflow menu of BirkNext — Manual Testing (Testplaner rows, the Planlegg og klargjør header) and,
+   since 2026-12-06, Test Data rows. A button with aria-haspopup="menu"/aria-expanded and a right-aligned list of left-aligned items
+   (.msb-menu-item with role="menuitem": buttons and links look the same, no underline). WAI-ARIA menu button: Enter, Space or ArrowDown opens
+   with focus on the first item (ArrowUp: the last); in the menu ArrowDown/ArrowUp move (wrapping) and Home/End jump — those keys never scroll
+   the page (pageFocus.js) and Enter/Space keep their native activation; Escape closes and returns focus to the button; Tab closes without
+   trapping focus. It closes on a choice and on a click outside (a transparent backdrop), and one menu is open at a time (OverflowMenuCoordinator).
+   The items stay in the page while closed (hidden), so a choice's own state and test ids are the same open or closed. The label is the caller's
+   language: Norwegian by default (Manual/Technical Testing), English in Test Data. *@
 <div class="msb-menu @(_open ? "is-open" : null) @Class" data-testid="@TestId" @onkeydown="KeyAsync">
-    <button type="button" class="msb-menu-btn" aria-haspopup="true" aria-expanded="@(_open ? "true" : "false")" aria-controls="@_id" aria-label="@Label"
-            title="@Label" disabled="@Disabled" @onclick="Toggle" data-testid="@($"{TestId}-toggle")">
+    <button type="button" class="msb-menu-btn" id="@ButtonElementId" aria-haspopup="menu" aria-expanded="@(_open ? "true" : "false")" aria-controls="@_id" aria-label="@Label"
+            title="@Label" disabled="@Disabled" @onclick="ToggleAsync" data-testid="@(ToggleTestId ?? $"{TestId}-toggle")">
         <span aria-hidden="true">⋯</span>@if (ShowLabel) { <span class="msb-menu-label">@Label</span> }
     </button>
-    @if (_open) { <button type="button" class="msb-menu-backdrop" tabindex="-1" aria-hidden="true" @onclick="Close"></button> }
-    <div id="@_id" class="msb-menu-list" role="menu" aria-label="@Label" hidden="@(!_open)" @onclick="Close">
+    @if (_open) { <button type="button" class="msb-menu-backdrop" tabindex="-1" aria-hidden="true" data-testid="@($"{TestId}-backdrop")" @onclick="() => CloseAsync(false)"></button> }
+    <div id="@_id" class="msb-menu-list" role="menu" aria-label="@Label" hidden="@(!_open)" @onclick="() => CloseAsync(false)">
         @ChildContent
     </div>
 </div>
 
 @code {
     [Parameter] public RenderFragment? ChildContent { get; set; }
+    /// <summary>The button's and the menu's accessible name, in the caller's language (default Norwegian, as Manual and Technical Testing are).</summary>
     [Parameter] public string Label { get; set; } = "Flere handlinger";
     [Parameter] public bool ShowLabel { get; set; }
     [Parameter] public bool Disabled { get; set; }
     [Parameter] public string? Class { get; set; }
     [Parameter] public string TestId { get; set; } = "msb-menu";
+    /// <summary>The button's test id (default "{TestId}-toggle").</summary>
+    [Parameter] public string? ToggleTestId { get; set; }
+    /// <summary>The button's element id, for a caller that returns focus to it (e.g. after a dialog an item opened). Default: generated.</summary>
+    [Parameter] public string? ButtonId { get; set; }
 
     private readonly string _id = "msb-menu-" + Guid.NewGuid().ToString("N")[..8];
+    private string ButtonElementId => ButtonId ?? $"{_id}-btn";
     private bool _open;
+    private string? _focusAfterOpen;
+    private OverflowMenuCoordinator? Coordinator => Services.GetService(typeof(OverflowMenuCoordinator)) as OverflowMenuCoordinator;
 
-    private void Toggle() => _open = !_open;
-    private void Close() => _open = false;
-    private void KeyAsync(KeyboardEventArgs e) { if (e.Key == "Escape") _open = false; }
+    private Task ToggleAsync() => _open ? CloseAsync(true) : OpenAsync("first");
+
+    private Task OpenAsync(string focus)
+    {
+        _focusAfterOpen = focus;
+        if (!_open)
+        {
+            _open = true;
+            Coordinator?.Opened(this, CloseFromOutside);
+        }
+        StateHasChanged();
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Another menu opened: this one closes (no focus change — focus is on the other menu).</summary>
+    private void CloseFromOutside()
+    {
+        if (!_open) return;
+        _open = false;
+        _focusAfterOpen = null;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private async Task CloseAsync(bool focusButton)
+    {
+        var wasOpen = _open;
+        _open = false;
+        _focusAfterOpen = null;
+        Coordinator?.Closed(this);
+        if (wasOpen && focusButton) await InvokeJsAsync("birknextFocusElement", ButtonElementId);
+    }
+
+    private async Task KeyAsync(KeyboardEventArgs e)
+    {
+        switch (e.Key)
+        {
+            case "Escape" when _open: await CloseAsync(true); break;
+            case "Tab" when _open: await CloseAsync(false); break;
+            // Enter and Space reach the button as a click (ToggleAsync) and an item as its own click: never handled here, so activation stays native.
+            case "ArrowDown" when !_open: await OpenAsync("first"); break;
+            case "ArrowUp" when !_open: await OpenAsync("last"); break;
+            case "ArrowDown" or "ArrowUp" or "Home" or "End" when _open:
+                await InvokeJsAsync("birknextMenuMove", _id, e.Key switch { "ArrowDown" => "next", "ArrowUp" => "previous", "Home" => "first", _ => "last" });
+                break;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_open || _focusAfterOpen is not { } where) return;
+        _focusAfterOpen = null;
+        await InvokeJsAsync("birknextMenuMove", _id, where);
+    }
+
+    private async Task InvokeJsAsync(string identifier, params object[] args)
+    {
+        // Focus is best effort: a host without the script (or a test renderer without JavaScript) keeps the menu working without it.
+        try { await JS.InvokeVoidAsync(identifier, args); }
+        catch (Exception e) when (e is not OutOfMemoryException) { }
+    }
+
+    public void Dispose() => Coordinator?.Closed(this);
 }

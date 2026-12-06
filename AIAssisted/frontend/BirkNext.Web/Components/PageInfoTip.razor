@@ -1,0 +1,53 @@
+@using BirkNext.Web.Services
+@namespace BirkNext.Web.Components
+
+@* "About this page" info icon next to a page title. A real button (Enter/Space activate it natively): click pins the panel open or closes it,
+   hover and keyboard focus show it, Escape closes it and returns focus to the button. Works on touch (tap = click). Not hover-only. *@
+<span class="pit" @onmouseenter="() => Show(pin: false)" @onmouseleave="HoverEnd" @onkeydown="OnKeyDown">
+    <button type="button" class="pit-button" aria-label="@Label" aria-expanded="@(_open ? "true" : "false")" aria-controls="@_panelId"
+            data-testid="@TestId" @ref="_button" @onclick="Toggle" @onfocus="() => Show(pin: false)" @onblur="FocusEnd"><span aria-hidden="true">i</span></button>
+    @if (_open)
+    {
+        <span class="pit-panel" id="@_panelId" role="region" aria-label="@Label" data-testid="@PanelTestId">
+            <span class="pit-text">@ChildContent</span>
+            @if (GuideTopic is { Length: > 0 } topic)
+            {
+                <a class="pit-guide" href="@UserGuideContent.Href(topic)" data-testid="@($"{TestId}-guide")">More in the User Guide</a>
+            }
+        </span>
+    }
+</span>
+
+@code {
+    /// <summary>Accessible name of the button and the panel, e.g. "About API Quality Review".</summary>
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    /// <summary>User Guide anchor for the "More in the User Guide" link (/user-guide#topic); none when empty.</summary>
+    [Parameter] public string? GuideTopic { get; set; }
+    [Parameter] public string TestId { get; set; } = "page-info";
+    [Parameter] public string PanelTestId { get; set; } = "page-info-panel";
+
+    private readonly string _panelId = $"pit-{Guid.NewGuid():N}";
+    private ElementReference _button;
+    private bool _open, _pinned;
+
+    private void Show(bool pin) { _open = true; _pinned |= pin; }
+
+    /// <summary>Click (or Enter/Space, or a tap): opens and pins; a second click on a pinned panel closes it.</summary>
+    private void Toggle()
+    {
+        if (_open && _pinned) { _open = false; _pinned = false; }
+        else Show(pin: true);
+    }
+
+    private void HoverEnd() { if (!_pinned) _open = false; }
+
+    private void FocusEnd() { if (!_pinned) _open = false; }
+
+    private async Task OnKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key is not ("Escape" or "Esc") || !_open) return;
+        _open = false; _pinned = false;
+        try { await _button.FocusAsync(); } catch (Microsoft.JSInterop.JSException) { } catch (InvalidOperationException) { }
+    }
+}

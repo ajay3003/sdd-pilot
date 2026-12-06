@@ -121,8 +121,11 @@ public static class ManualTestingOverviewPresentation
     /// <item>a scenario (and its cases without a type of their own) a tester decided «Teknisk» in Finn og forstå;</item>
     /// <item>a documented module test that does not declare end-to-end (technical by the E2E rules; a declared TEST-E stays — it is hybrid).</item>
     /// </list>
-    /// «Manuell», «Begge», hybrid flows and unclassified legacy records stay (they never vanish from both workspaces). Plans stay shared; a plan
-    /// card's own totals are the plan's. Nothing is deleted or moved: the filter is the view's.
+    /// «Manuell», «Begge», hybrid flows and unclassified legacy records stay (they never vanish from both workspaces). A plan card's own totals are
+    /// the plan's. Nothing is deleted or moved: the filter is the view's.
+    /// 2026-12-06 (bug: «Testoversikt in Manual Testing shows Technical testplans as well»): only the plans Manual Testing → Testplaner lists
+    /// (tagged Manuell or untagged) — their cards, figures, open plans and recent changes; the cases of a plan tagged Teknisk or Manuell og teknisk
+    /// belong to Technical Testing and are left out too.
     /// </summary>
     public static ManualTestingOverview ForManual(ManualTestingOverview o)
     {
@@ -131,10 +134,13 @@ public static class ManualTestingOverviewPresentation
         bool TechnicalOnly(OverviewSpecification spec, OverviewScenario sc) =>
             technical.Contains(Key(spec.Path, sc.Identity)) || sc.Standalone && sc.Level != ScenarioTestLevel.EndToEnd;
         var hidden = o.Specifications.SelectMany(spec => spec.Scenarios.Where(sc => TechnicalOnly(spec, sc)).Select(sc => Key(spec.Path, sc.Identity))).ToHashSet(StringComparer.Ordinal);
+        var technicalPlans = o.Plans.Where(p => !BirkNext.TestPlanning.TestPlanKinds.InManualTesting(p.Kind)).Select(p => p.Id).ToHashSet();
         return o with
         {
             Specifications = [.. o.Specifications.Select(spec => spec with { Scenarios = [.. spec.Scenarios.Where(sc => !TechnicalOnly(spec, sc))] })],
-            Cases = [.. o.Cases.Where(c => c.EffectiveTestKind != ScenarioTestKind.Technical
+            Plans = [.. o.Plans.Where(p => !technicalPlans.Contains(p.Id))],
+            RecentRevisions = [.. o.RecentRevisions.Where(r => !technicalPlans.Contains(r.PlanId))],
+            Cases = [.. o.Cases.Where(c => !technicalPlans.Contains(c.PlanId) && c.EffectiveTestKind != ScenarioTestKind.Technical
                 && !(c.EffectiveTestKind is null && c.ScenarioIdentity is { } id && hidden.Contains(Key(c.SpecificationPath, id))))],
         };
     }
@@ -304,17 +310,6 @@ public static class ManualTestingOverviewPresentation
             // DEF-V12-01 (2026-11-28): not compared with the current source version yet (a newer import nobody has compared the plan with).
             ("notCompared", "Ikke sammenlignet ennå", s.Cases.Count(c => c.SourceState == CaseSourceState.NotCompared), DeliveryDashboardTone.Neutral),
         }.Where(x => x.Item3 > 0).Select(x => Bar(x.Item1, x.Item2, x.Item3, x.Item4, $"{x.Item3} testtilfeller"))];
-
-    /// <summary>Saved cases by their test type: chosen for the case, else inherited from its scenario (2026-12-06); «Ikke angitt» when neither.
-    /// 2026-12-06 (filter review): «Manuell og teknisk» is its own bar; before, it was counted as «Ikke angitt».</summary>
-    public static IReadOnlyList<DeliveryBar> ManualTechnical(Slice s) =>
-    [.. new[]
-        {
-            ("manual", "Manuell", s.Cases.Count(c => c.EffectiveTestKind == ScenarioTestKind.Manual)),
-            ("technical", "Teknisk", s.Cases.Count(c => c.EffectiveTestKind == ScenarioTestKind.Technical)),
-            ("both", "Manuell og teknisk", s.Cases.Count(c => c.EffectiveTestKind == ScenarioTestKind.Both)),
-            ("unset", "Ikke angitt", s.Cases.Count(c => c.EffectiveTestKind is null)),
-        }.Where(x => x.Item3 > 0).Select(x => Bar(x.Item1, x.Item2, x.Item3, DeliveryDashboardTone.Neutral, $"{x.Item3} testtilfeller"))];
 
     /// <summary>Saved and approved cases per module (counts, not a comparable percentage).</summary>
     public static IReadOnlyList<DeliveryBar> ModuleApproval(Slice s) =>
@@ -538,10 +533,6 @@ public static class ManualTestingOverviewPresentation
             ("chart.sourceChanges", "removed") => Cases("Testtilfeller der kilden er fjernet", x => x.SourceState == CaseSourceState.Removed),
             ("chart.sourceChanges", "unavailable") => Cases("Testtilfeller som ikke kunne sammenlignes", x => x.SourceState == CaseSourceState.SourceUnavailable),
             ("chart.sourceChanges", "notCompared") => Cases("Testtilfeller som ikke er sammenlignet med gjeldende kildeversjon", x => x.SourceState == CaseSourceState.NotCompared),
-            ("chart.manualTechnical", "manual") => Cases("Manuelle testtilfeller", x => x.EffectiveTestKind == ScenarioTestKind.Manual),
-            ("chart.manualTechnical", "technical") => Cases("Tekniske testtilfeller", x => x.EffectiveTestKind == ScenarioTestKind.Technical),
-            ("chart.manualTechnical", "both") => Cases("Testtilfeller som er både manuelle og tekniske", x => x.EffectiveTestKind == ScenarioTestKind.Both),
-            ("chart.manualTechnical", "unset") => Cases("Testtilfeller uten valgt testtype", x => x.EffectiveTestKind is null),
             ("chart.moduleApproval", _) => Cases($"{key}: godkjente testtilfeller", x => x.Module == key && x.Review == TestCaseReviewState.Accepted),
             ("panel.translationReview", "missing") => Cases("Testtilfeller som mangler norsk tekst", x => x.Translation == TranslationState.None),
             ("panel.translationReview", "machine") => Cases("Maskinoversatte testtilfeller som ikke er gjennomgått", x => x.Translation == TranslationState.Current && x.TranslationOrigin == TranslationOrigin.Machine),

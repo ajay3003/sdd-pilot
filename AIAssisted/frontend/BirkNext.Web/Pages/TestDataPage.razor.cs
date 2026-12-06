@@ -178,7 +178,49 @@ public partial class TestDataPage
         _reviewFlags = _api.ReviewFlagsAsync() is { } flags ? await flags ?? [] : [];
         // Re-read on every reload, so deleting (or restoring) a built-in item shows (or hides) the notice without a page reload.
         _builtIns = _api.BuiltInDefaultsAsync() is { } builtIns ? await builtIns : null;
+        await LoadTestPlanUsagesAsync();
     }
+
+    // ── «Used by»: testplan cases that name an alias (read-only, for the selected project) ─────────────────────────────────────────────
+
+    private TestDataTestPlanUsages? _planUsages;
+    private string? _planUsagesError, _projectKey;
+    private bool _projectChecked;
+
+    /// <summary>The selected project (Target Environment → Project, as the workspace knows it); null when none is selected.</summary>
+    private async Task<string?> SelectedProjectAsync()
+    {
+        if (Services.GetService(typeof(ICurrentWorkspaceProjection)) is not ICurrentWorkspaceProjection projection) return null;
+        try { return projection.GetAsync() is { } read && (await read)?.ProjectSlug is { Length: > 0 } slug ? slug : null; }
+        catch (InvalidOperationException) { return null; }
+    }
+
+    private async Task LoadTestPlanUsagesAsync()
+    {
+        if (_api is null) return;
+        if (!_projectChecked) { _projectKey = await SelectedProjectAsync(); _projectChecked = true; }
+        if (_projectKey is not { } project) { _planUsages = null; _planUsagesError = null; return; }
+        if (_api.TestPlanUsagesAsync(project) is not { } call) return;
+        var (usages, error) = await call;
+        _planUsages = usages;
+        _planUsagesError = usages is null ? error ?? "The testplans could not be read." : null;
+    }
+
+    /// <summary>The testplan cases that name the asset's alias (one read per page load, counted per alias); null when no project is selected or
+    /// the testplans could not be read, so «Used by» then counts consumers only.</summary>
+    private int? PlanCaseCount(TestDataAssetSummary asset) =>
+        _planUsages is null ? null : _planUsages.Usages.Where(u => u.Alias == asset.Alias).Select(u => (u.PlanId, u.CaseId)).Distinct().Count();
+
+    /// <summary>Consumers plus testplan cases (consumers only without a project): what «Used by», «Not used» and the Usage filter count.</summary>
+    private int UsedTotal(TestDataAssetSummary asset, IReadOnlyList<TestDataAssetUsage> workspaceUsages) =>
+        TestDataAssetWorkspace.Consumers(asset, workspaceUsages) + (PlanCaseCount(asset) ?? 0);
+
+    private IReadOnlyList<TestDataTestPlanUsage> PlanUsagesOf(TestDataAssetSummary asset) =>
+        [.. (_planUsages?.Usages ?? []).Where(u => u.Alias == asset.Alias)];
+
+    /// <summary>The case in the workspace that lists the plan (Technical Testing for a technical plan, else Manual Testing).</summary>
+    private static string CaseHref(TestDataTestPlanUsage usage) =>
+        $"{TestingWorkspaceRoutes.Plan(BirkNext.TestPlanning.TestPlanKinds.InTechnicalTesting(usage.PlanKind))}?draft={usage.PlanId}&case={Uri.EscapeDataString(usage.CaseId)}";
 
     // Assets a stored Source Change Impact run marked for review (MT-6). Shown as a reason to re-validate; nothing is changed or cleared here.
     private IReadOnlyList<TestDataReviewFlag> _reviewFlags = [];
@@ -230,12 +272,12 @@ public partial class TestDataPage
 
     private static bool NeedsApproval(TestDataAssetSummary asset) => P.Status(asset) is TestDataAssetStatus.Draft or TestDataAssetStatus.NeedsReview;
 
-    private static IReadOnlyList<(string Value, string Label, int? Count)> QuickFilters(TestDataCatalogView catalog, IReadOnlyList<TestDataAssetUsage> workspaceUsages) =>
+    private IReadOnlyList<(string Value, string Label, int? Count)> QuickFilters(TestDataCatalogView catalog, IReadOnlyList<TestDataAssetUsage> workspaceUsages) =>
     [
         ("all", "All", null),
         ("approval", "Needs approval", catalog.Assets.Count(NeedsApproval)),
         ("approved", "Approved", catalog.Assets.Count(a => P.Status(a) == TestDataAssetStatus.Approved)),
-        ("unused", "Not used", catalog.Assets.Count(a => TestDataAssetWorkspace.Consumers(a, workspaceUsages) == 0)),
+        ("unused", "Not used", catalog.Assets.Count(a => UsedTotal(a, workspaceUsages) == 0)),
     ];
 
     /// <summary>Built-in sets first (each its own group, labelled), then the tester's own data, then deprecated items (collapsed, history).</summary>
@@ -279,7 +321,7 @@ public partial class TestDataPage
         {
             "approval" => NeedsApproval(asset),
             "approved" => P.Status(asset) == TestDataAssetStatus.Approved,
-            "unused" => TestDataAssetWorkspace.Consumers(asset, workspaceUsages) == 0,
+            "unused" => UsedTotal(asset, workspaceUsages) == 0,
             _ => true,
         })
         .Where(asset => _type.Length == 0 || P.DataType(asset).ToString() == _type)
@@ -289,7 +331,7 @@ public partial class TestDataPage
         .Where(asset => _scope.Length == 0 || P.Scope(asset) == _scope)
         .Where(asset => _source.Length == 0 || asset.Source == _source)
         .Where(asset => _contract.Length == 0 || P.ContractLabel(asset) == _contract)
-        .Where(asset => _usage.Length == 0 || (_usage == "used") == (TestDataAssetWorkspace.Consumers(asset, workspaceUsages) > 0))
+        .Where(asset => _usage.Length == 0 || (_usage == "used") == (UsedTotal(asset, workspaceUsages) > 0))
         .Where(asset => _consumer.Length == 0 || usages.Any(u => u.AssetId == asset.Id && P.Consumer(u.Consumer) == _consumer))
         .OrderBy(asset => asset.Alias, StringComparer.Ordinal).ToList();
 
@@ -514,7 +556,20 @@ public partial class TestDataPage
     private void OpenDialog(TestDataAssetSummary asset, TestDataAssetDialog.Mode mode)
     {
         _dialogFor = asset; _dialogMode = mode;
-        _returnFocus = mode == TestDataAssetDialog.Mode.Delete ? $"td-delete-{Slug(asset.Id)}" : $"td-edit-{Slug(asset.Id)}";
+        // Delete is chosen in the row's «…» menu, so focus returns to that menu's button.
+        _returnFocus = mode == TestDataAssetDialog.Mode.Delete ? MenuButtonId(asset) : $"td-edit-{Slug(asset.Id)}";
+    }
+
+    // ── Row «…» menu (Duplicate, Deprecate, Delete: the shared OverflowMenu) ─────────────────────────────────────────────────────────
+
+    private static string MenuButtonId(TestDataAssetSummary asset) => $"td-more-{Slug(asset.Id)}";
+
+    /// <summary>A menu choice that stays on the row (Duplicate, Deprecate): focus goes back to the row's menu button, then the action runs.</summary>
+    private async Task MenuChoiceAsync(TestDataAssetSummary asset, Func<Task> action)
+    {
+        try { await JS.InvokeVoidAsync("birknextFocusElement", MenuButtonId(asset)); }
+        catch (JSException) { } catch (InvalidOperationException) { }
+        await action();
     }
 
     /// <summary>Closes the dialog, announces its outcome (null = cancelled), reloads the catalog and returns focus to the row (when it still exists).</summary>
@@ -525,7 +580,7 @@ public partial class TestDataPage
         StateHasChanged();
         if (_returnFocus is { } id)
         {
-            try { await JS.InvokeVoidAsync("birknextFocusElement", message is not null && _catalog?.Assets.All(a => id != $"td-edit-{Slug(a.Id)}" && id != $"td-delete-{Slug(a.Id)}") == true ? "td-assets-heading" : id); }
+            try { await JS.InvokeVoidAsync("birknextFocusElement", message is not null && _catalog?.Assets.All(a => id != $"td-edit-{Slug(a.Id)}" && id != MenuButtonId(a)) == true ? "td-assets-heading" : id); }
             catch (JSException) { } catch (InvalidOperationException) { }
         }
     }

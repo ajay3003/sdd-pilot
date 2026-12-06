@@ -520,7 +520,7 @@ public sealed partial class ManualTestingWorkspaceTests : BunitContext
         {
             var s = O.Of(o, scope);
             foreach (var (chart, bars) in new[] { ("chart.preparation", O.Preparation(s)), ("chart.priority", O.Priority(s)), ("chart.coverageGaps", O.Gaps(s)), ("chart.blockers", O.Blockers(s)),
-                ("chart.sourceChanges", O.SourceChanges(s)), ("chart.manualTechnical", O.ManualTechnical(s)), ("chart.moduleApproval", O.ModuleApproval(s)), ("panel.translationReview", O.Translations(s)) })
+                ("chart.sourceChanges", O.SourceChanges(s)), ("chart.moduleApproval", O.ModuleApproval(s)), ("panel.translationReview", O.Translations(s)) })
                 foreach (var bar in bars) O.DrillDown(s, level, chart, bar.Key)!.Count.Should().Be(bar.Value, $"{chart}/{bar.Key} at {level}");
             // A coverage bar (a percentage) opens the scenarios of its group that still have no test case.
             foreach (var bar in O.Coverage(s, level))
@@ -938,7 +938,7 @@ public sealed partial class ManualTestingWorkspaceTests : BunitContext
         card.TextContent.Should().Contain("Sprint 12");
         var exec = card.QuerySelector("[data-testid=mto-plan-exec]")!;
         (exec.GetAttribute("data-passed"), exec.GetAttribute("data-failed"), exec.GetAttribute("data-notrun")).Should().Be(("2", "1", "1"));
-        exec.QuerySelector("svg")!.GetAttribute("aria-label").Should().Contain("i denne planen");
+        exec.QuerySelector("svg")!.GetAttribute("aria-label").Should().Contain("i denne testplanen");
         cut.Find("[data-testid=mto-widget][data-widget='panel.planExecution']").TextContent.Should().Contain("ikke kjørt i «Library – test plan»").And.Contain("1 feilet");
         cut.Find("[data-testid=mto-plan-card] a.mto-plan-name").GetAttribute("href").Should().Be($"{M.PlanRoute}?draft={PlanId}");
     }

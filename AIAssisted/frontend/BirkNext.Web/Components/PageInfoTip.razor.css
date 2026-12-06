@@ -1,0 +1,15 @@
+.pit { position: relative; display: inline-flex; align-items: center; vertical-align: middle; }
+.pit-button {
+    display: inline-flex; align-items: center; justify-content: center; width: 1.5rem; height: 1.5rem; min-width: 1.5rem; padding: 0;
+    border: 1px solid var(--clr-border, #8c959f); border-radius: 50%; background: var(--clr-surface, #fff); color: var(--clr-text, #1f2328);
+    font: italic 700 0.85rem/1 Georgia, "Times New Roman", serif; cursor: pointer;
+}
+.pit-button:hover, .pit-button[aria-expanded=true] { background: var(--clr-surface-muted, #f0f3f6); }
+.pit-button:focus-visible { outline: 2px solid var(--clr-focus, #0969da); outline-offset: 2px; }
+.pit-panel {
+    position: absolute; top: 100%; left: 0; z-index: 30; display: grid; gap: 0.4rem; width: min(26rem, calc(100vw - 2rem)); margin-top: 0.3rem; padding: 0.6rem 0.75rem;
+    border: 1px solid var(--clr-border, #d0d7de); border-radius: 6px; background: var(--clr-surface, #fff); color: var(--clr-text, #1f2328);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12); font-size: 0.875rem; font-weight: normal; line-height: 1.45; text-align: left; white-space: normal;
+}
+.pit-panel::before { content: ""; position: absolute; left: 0; right: 0; top: -0.4rem; height: 0.4rem; } /* keeps hover while the pointer crosses the gap */
+.pit-guide { font-weight: 600; }

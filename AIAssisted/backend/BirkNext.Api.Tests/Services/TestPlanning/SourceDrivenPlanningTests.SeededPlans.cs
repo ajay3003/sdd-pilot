@@ -47,6 +47,59 @@ public sealed partial class SourceDrivenPlanningTests
         PermanentTestPlans.All.Single(d => d.Key == "m2lb-renovate-skolenaervaer").Cases.Select(c => c.Id).Should().Equal("R52-01", "R52-02", "R52-03", "R52-07", "R52-04", "R52-05", "R52-06");
     }
 
+    /// <summary>2026-12-06 (user: «Are all of these really testplaner for Manual Testing?»): the Renovate plans check dependency updates, pipelines and
+    /// versioning — Technical Testing's work, so they are tagged Teknisk; and a case without its own type in a Teknisk plan is Teknisk (before, every
+    /// such case became Manuell, and the plan card said «Testtilfellene tilsier Manuell»).</summary>
+    [Fact]
+    public void The_Renovate_plans_are_Teknisk_and_untyped_cases_of_a_Teknisk_plan_are_Teknisk()
+    {
+        foreach (var key in new[] { "m2lb-common-renovate", "m2lb-renovate-skolenaervaer" })
+            PermanentTestPlans.All.Single(d => d.Key == key).Kind.Should().Be(ScenarioTestKind.Technical, key);
+        var i14 = PermanentTestPlans.All.Single(d => d.Key == "m2lb-iterasjon-14");
+        var untyped = i14.Cases.First(c => c.TestKind is null);
+        untyped.Edits(null, i14.Kind).TestKind.Should().Be(ScenarioTestKind.Technical);
+        untyped.KindIn(ScenarioTestKind.Manual).Should().Be(ScenarioTestKind.Manual);
+        untyped.KindIn(null).Should().Be(ScenarioTestKind.Manual, "an untagged plan's untyped case stays Manuell");
+    }
+
+    /// <summary>2026-12-06 (user chose to realign): a seeded case BirkNext created «Manuell» in a Teknisk plan before the fix is set to «Teknisk» on
+    /// the next read — only when nobody edited it; a case a person edited keeps its type, and the realignment is recorded in the case's history.</summary>
+    [Fact]
+    public async Task Seeded_cases_BirkNext_created_Manuell_in_a_Teknisk_plan_are_realigned_unless_a_person_edited_them()
+    {
+        var project = await ImportApplicationAsync("import-m2lb-seed-realign", M2lb, "M2LB.zip");
+        await using var db = Context();
+        var x = Services(db);
+        await x.Plans.ProjectWorkspaceAsync(project, null, true, default);
+        var i14 = await x.Plans.DraftAsync((await SeededPlansAsync(db)).Single(p => p.SeedKey == "m2lb-iterasjon-14").Id, default);
+        var untypedIds = PermanentTestPlans.All.Single(d => d.Key == "m2lb-iterasjon-14").Cases.Where(c => c.TestKind is null).Select(c => c.Id).ToHashSet();
+        var targets = i14.Cases.Where(c => untypedIds.Any(id => c.EffectiveTitle.StartsWith(id + " ", StringComparison.Ordinal))).Take(2).ToList();
+        targets.Should().HaveCount(2);
+        targets.Should().OnlyContain(c => c.Edits.TestKind == ScenarioTestKind.Technical, "new seeds take the plan's Teknisk");
+
+        // The state before the fix: BirkNext's own write made them «Manuell»; then a person edits the second one.
+        async Task<TestPlanDraft> SetManual(TestPlanDraft plan, TestCaseDraft c, string actor) =>
+            await x.Plans.SaveAsync(plan.Id, new SaveTestPlanDraftRequest
+            {
+                BaseRevision = plan.Revision, PlanName = plan.PlanName, DeliveryLabel = plan.DeliveryLabel, Suites = plan.Suites,
+                ScenarioIds = [.. plan.Cases.Select(k => k.Source.ScenarioId)],
+                Cases = [new TestCaseHumanPart { ScenarioId = c.Source.ScenarioId, SuiteId = c.SuiteId, Edits = c.Edits with { TestKind = ScenarioTestKind.Manual } }],
+            }, actor, default);
+        i14 = await SetManual(i14, targets[0], TestPlanSuggestionService.PermanentActor);
+        i14 = await SetManual(i14, i14.Cases.Single(c => c.Source.ScenarioId == targets[1].Source.ScenarioId), "tester");
+
+        await x.Plans.ProjectWorkspaceAsync(project, null, true, default);
+        var after = await x.Plans.DraftAsync(i14.Id, default);
+        var first = after.Cases.Single(c => c.Source.ScenarioId == targets[0].Source.ScenarioId);
+        first.Edits.TestKind.Should().Be(ScenarioTestKind.Technical, "BirkNext's own «Manuell» is realigned");
+        first.EditHistory.Last().Fields.Should().ContainSingle(f => f.Contains("Manuell → Teknisk"));
+        after.Cases.Single(c => c.Source.ScenarioId == targets[1].Source.ScenarioId).Edits.TestKind.Should().Be(ScenarioTestKind.Manual, "a person's edit is kept");
+
+        var revision = after.Revision;
+        await x.Plans.ProjectWorkspaceAsync(project, null, true, default);
+        (await x.Plans.DraftAsync(i14.Id, default)).Revision.Should().Be(revision, "nothing is written once aligned");
+    }
+
     /// <summary>
     /// Iteration 14 (2026-12-04): one seeded plan, in Norwegian, for every scenario of the iteration that was handed over — US 52582 (AC 1–7),
     /// US 52747, bugs 52361, 52363 and 52365 — each case with detailed steps and an expected result per step.
@@ -137,7 +190,7 @@ public sealed partial class SourceDrivenPlanningTests
     }
 
     /// <summary>
-    /// Testplan tags (2026-12-04): Iterasjon 14 starts tagged Teknisk (its definition says so), the Renovate plans are untagged (Manual). A tester
+    /// Testplan tags (2026-12-04): Iterasjon 14 starts tagged Teknisk (its definition says so), the Renovate plans too (2026-12-06; before, untagged = Manual). A tester
     /// changes the tag at the revision they saw, it is recorded, and seeding again never overwrites it.
     /// </summary>
     [Fact]
@@ -148,7 +201,7 @@ public sealed partial class SourceDrivenPlanningTests
         var x = Services(db);
         var ws = await x.Plans.ProjectWorkspaceAsync(project, null, true, default);
         ws.Drafts.Single(d => d.PlanName == "M2LB – Iterasjon 14").Kind.Should().Be(ScenarioTestKind.Technical);
-        ws.Drafts.Where(d => d.PlanName.Contains("Renovate")).Should().OnlyContain(d => d.Kind == ScenarioTestKind.Manual);
+        ws.Drafts.Where(d => d.PlanName.Contains("Renovate")).Should().OnlyContain(d => d.Kind == ScenarioTestKind.Technical, "2026-12-06: Renovate is Teknisk");
 
         var i14 = await x.Plans.DraftAsync((await SeededPlansAsync(db)).Single(p => p.SeedKey == "m2lb-iterasjon-14").Id, default);
         var stale = () => x.Plans.SetKindAsync(i14.Id, new TestPlanKindRequest(i14.Revision - 1, ScenarioTestKind.Both), "tester", default);

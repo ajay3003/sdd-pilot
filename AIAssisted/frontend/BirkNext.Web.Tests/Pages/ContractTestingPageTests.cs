@@ -1022,4 +1022,65 @@ public sealed class ContractTestingPageTests : BunitContext
         missing.WaitForAssertion(() => missing.Find("[data-testid=ct-message]").TextContent.Should().Contain("nowhere.yaml").And.Contain("not in the current analysis baseline"));
         missing.FindAll("[data-testid=ct-source-detail]").Should().BeEmpty("nothing is matched by name");
     }
+
+    /// <summary>2026-12-06: Contract Testing is the one place to choose the stored contract version each API Quality Review service uses
+    /// (?mode=review, the link from API Quality Review → Stored contract versions). The choice is what API Quality Review sends as ContractRef.</summary>
+    [Fact]
+    public void The_API_Quality_Review_mode_chooses_the_stored_contract_version_per_service()
+    {
+        var choices = new ApiReviewContractChoices();
+        choices.PublishTargets([
+            new BirkNext.ApiReview.ApiReviewTarget { TargetId = "rest-1", ApiType = BirkNext.ApiReview.ApiReviewTargetType.Rest, ServiceName = "Children REST", ContractSource = "https://api.example.test/swagger.json" },
+            new BirkNext.ApiReview.ApiReviewTarget { TargetId = "gql-1", ApiType = BirkNext.ApiReview.ApiReviewTargetType.GraphQl, ServiceName = "Children GraphQL" },
+        ]);
+        Services.AddSingleton(choices);
+        var page = Open("?mode=review");
+        page.Find("[data-testid=ct-mode-review]").GetAttribute("aria-current").Should().Be("page");
+        page.Find("[data-testid=ct-review] h2").TextContent.Should().Be("Contract version used by API Quality Review");
+        page.FindAll("[data-testid=ct-import]").Should().BeEmpty("the review mode replaces the import panel");
+        var selects = page.FindAll("[data-testid=ct-review-select]");
+        selects.Should().HaveCount(2);
+        selects[0].QuerySelectorAll("option").Select(o => o.GetAttribute("value")).Should().Equal("", "children-api@v2", "children-api@v1");
+        selects[0].QuerySelector("option")!.TextContent.Should().Be("Published OpenAPI URL", "the default keeps the configured URL; nothing is chosen automatically");
+        selects[1].QuerySelectorAll("option").Select(o => o.GetAttribute("value")).Should().Equal(new[] { "" }, "no GraphQL schema is stored; a REST contract is never offered for GraphQL");
+        choices.References.Should().BeEmpty();
+
+        selects[0].Change("children-api@v1");
+        choices.References.Should().Equal(new Dictionary<string, string> { ["rest-1"] = "children-api@v1" });
+        var applied = choices.Apply([new BirkNext.ApiReview.ApiReviewTarget { TargetId = "rest-1" }, new BirkNext.ApiReview.ApiReviewTarget { TargetId = "gql-1" }]);
+        applied.Select(t => t.ContractRef).Should().Equal("children-api@v1", null);
+        page.Find("[data-testid=ct-review-select]").Change("");
+        choices.References.Should().BeEmpty();
+        _api.Ran.Should().BeNull("choosing never sends a request");
+    }
+
+    [Fact]
+    public void The_API_Quality_Review_mode_explains_when_no_services_are_known_yet()
+    {
+        Services.AddSingleton(new ApiReviewContractChoices());
+        var page = Open("?mode=review");
+        page.Find("[data-testid=ct-review-no-services]").TextContent.Should().Contain("Open API Quality Review");
+        page.Find("[data-testid=ct-review-no-services] a").GetAttribute("href").Should().Be("api-quality-review");
+        page.FindAll("[data-testid=ct-review-select]").Should().BeEmpty();
+    }
+
+    [Fact]
+    public void The_which_page_line_and_the_info_icon_explain_Contract_Testing()
+    {
+        var page = Open("");
+        var line = page.Find("[data-testid=ct-which-page]");
+        line.TextContent.Should().Be("Testing that an API matches its contract (OpenAPI or GraphQL schema)? Stay here. To judge real calls and run testplans with real calls, use API Quality Review.");
+        line.QuerySelector("a")!.GetAttribute("href").Should().Be("api-quality-review");
+
+        var info = page.Find("[data-testid=ct-info]");
+        info.GetAttribute("aria-label").Should().Be("About Contract Testing");
+        info.GetAttribute("aria-expanded").Should().Be("false");
+        page.FindAll("[data-testid=ct-info-panel]").Should().BeEmpty();
+        info.Click();
+        var panel = page.Find("[data-testid=ct-info-panel]");
+        panel.TextContent.Should().Contain("Contract Testing starts from the API contract (OpenAPI or a GraphQL schema).").And.Contain("Choose the contract version here.")
+            .And.Contain("Use it to test that the API matches its contract.");
+        page.Find("[data-testid=ct-info-guide]").GetAttribute("href").Should().Be("/user-guide#contract-testing");
+        page.Find("[data-testid=ct-info]").GetAttribute("aria-expanded").Should().Be("true");
+    }
 }

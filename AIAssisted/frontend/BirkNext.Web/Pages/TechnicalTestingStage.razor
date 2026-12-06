@@ -4,7 +4,7 @@
 @inject IServiceProvider ServiceProvider
 @inject NavigationManager Navigation
 
-@* 2026-12-06: embedded in the three stages (Finn og forstå → «assess», Planlegg og klargjør → «configure», Testplaner → «verify»): the per-area
+@* 2026-12-06: embedded in the stages (Finn og forstå → «assess», Planlegg og klargjør → «configure»; «verify» on Teknisk testoversikt): the per-area
    coverage, readiness checklist and tool results, under the stage page's own header. Before, each was a stage page of its own.
    One Technical Testing stage over every area (or one, ?area=): Discover & assess shows applicability and static evidence; Configure & prepare
    what each area's checks still need; Verify & investigate the recorded runtime results with their environment, time and identity. Each area
@@ -121,7 +121,7 @@
     [
         new("assess", "Teknisk dekning per område", "Hva finnes, hva er dekket?", T.DiscoverRoute),
         new("configure", "Klar til å teste? Per område", "Hva mangler før et område kan testes?", T.PlanRoute),
-        new("verify", "Resultater fra verktøyene per område", "Hva er kjørt og registrert?", T.PlansRoute),
+        new("verify", "Resultater fra verktøyene per område", "Hva er kjørt og registrert?", T.VerifyRoute),
     ];
 
     /// <summary>Shown open (the stage's main content) or folded (beside the stage's own work).</summary>

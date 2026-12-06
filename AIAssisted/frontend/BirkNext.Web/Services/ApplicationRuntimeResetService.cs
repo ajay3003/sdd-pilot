@@ -96,6 +96,7 @@ public sealed class ApplicationRuntimeResetService
         // Per-environment stores: in memory first, then their localStorage keys.
         Get<IEndpointDiscoveryService>()?.ResetForLocalDataReset();
         Get<IApiReviewHistoryService>()?.ResetForLocalDataReset();
+        Get<ApiReviewContractChoices>()?.ResetForLocalDataReset();
         Get<FrontendQualityReviewHistory>()?.ResetForLocalDataReset();
         Get<IIntegrationTargetRegistryService>()?.ResetForLocalDataReset();
         await Step("Browser Companion", async () => { if (Get<BrowserCompanionRuntime>() is { } companion) await companion.FollowAsync(null); });

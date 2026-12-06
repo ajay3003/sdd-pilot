@@ -2,6 +2,7 @@
   "key": "m2lb-common-renovate",
   "applicationKey": "m2lb",
   "applicationName": "M2LB",
+  "kind": "Technical",
   "protected": false,
   "sourceMarkers": [
     "M2LB.Common",

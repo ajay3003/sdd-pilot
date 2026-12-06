@@ -3,7 +3,15 @@
 
 <div class="page-header">
     <div class="page-header-left">
-        <h1>@Title</h1>
+        @if (TitleContent is null)
+        {
+            <h1>@Title</h1>
+        }
+        else
+        {
+            @* Something beside the title (e.g. the PageInfoTip "About this page" icon), kept outside the h1 so the heading's name stays the title. *@
+            <div class="page-header-title"><h1>@Title</h1>@TitleContent</div>
+        }
         @if (!string.IsNullOrWhiteSpace(Description))
         {
             <p class="page-lead">@Description</p>
@@ -25,6 +33,7 @@
     [Parameter, EditorRequired] public string Title    { get; set; } = "";
     [Parameter]                 public string? Description { get; set; }
     [Parameter]                 public RenderFragment? ChildContent { get; set; }
+    [Parameter]                 public RenderFragment? TitleContent { get; set; }
     [Parameter]                 public bool ShowProjectSelector { get; set; }
     /// <summary>False when the page has its own Import Project prompt for the empty state (one prompt per page).</summary>
     [Parameter]                 public bool ProjectSelectorOffersImport { get; set; } = true;

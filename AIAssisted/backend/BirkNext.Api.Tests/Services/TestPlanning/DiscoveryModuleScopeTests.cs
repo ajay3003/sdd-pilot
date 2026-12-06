@@ -39,9 +39,37 @@ public sealed class DiscoveryModuleScopeTests
     [Fact]
     public void A_module_keeps_its_own_operations_and_not_other_modules_or_flows_that_cross_modules()
     {
-        Ids("AutorisasjonService").Should().BeEquivalentTo(["s-auth", "s-skole", "op-auth"],
-            "specification scenarios were read for the module only (kept as read); operations by their files; a cross-module flow has its own choice");
+        Ids("AutorisasjonService").Should().BeEquivalentTo(["s-auth", "op-auth"],
+            "specification scenarios by their own document (another module's specification is not this module's); operations by their files; a cross-module flow has its own choice");
         Ids("SkoleService").Should().Contain("op-skole").And.NotContain(["flow", "op-auth", "op-nested", "root-only", "no-file"]);
+    }
+
+    /// <summary>2026-12-06 (user: Technical Testing «Finn og forstå» for AutorisasjonService showed «1962 forslag», user stories from every module):
+    /// with «Alle spesifikasjoner» the server reads every specification of the import and every module's documented tests. A module keeps only the
+    /// scenarios of its own documents — acceptance scenarios, requirements without a scenario and documented tests alike.</summary>
+    [Fact]
+    public void All_specifications_of_a_module_keep_only_that_modules_documents()
+    {
+        var requirement = new DiscoveredScenario
+        {
+            CandidateId = "fr-skole", CapabilityId = "specification", RequirementIds = ["FR-001"],
+            Evidence = [new CandidateEvidenceRef("requirement", "SkoleService/specs/001-rapport/spec.md#FR-001")],
+        };
+        var ownRequirement = requirement with { CandidateId = "fr-auth", Evidence = [new CandidateEvidenceRef("requirement", "AutorisasjonService/specs/001-login/spec.md#FR-001")] };
+        var documentedTest = new DiscoveredScenario
+        {
+            CandidateId = "test-e", CapabilityId = "test-specification", Evidence = [new CandidateEvidenceRef("test-specification", "HendelseService/docs/Testspesifikasjon.md#TEST-E-01")],
+        };
+        var projectSpec = Spec("s-root", "specs/001-felles/spec.md");
+        var analysis = requirement with { CandidateId = "fr-docs", Evidence = [new CandidateEvidenceRef("requirement", "docs/analysis/DPIA.md#SK-FR-1")] };
+        var bare = Spec("s-bare", "spec.md");
+        List<DiscoveredScenario> all = [.. All, requirement, ownRequirement, documentedTest, projectSpec, analysis, bare];
+
+        DiscoveryModuleScope.Keep(all, "AutorisasjonService").Select(c => c.CandidateId).Should().BeEquivalentTo(["s-auth", "fr-auth", "op-auth", "s-bare"],
+            "another module's specification, documented test, the project's own specs/ and docs/ are not the module's; a bare file name cannot be placed and stays");
+        DiscoveryModuleScope.Keep(all, "HendelseService").Select(c => c.CandidateId).Should().Contain("test-e").And.NotContain(["s-auth", "s-skole", "fr-skole"]);
+        DiscoveryModuleScope.Keep(all, DiscoveryModuleScope.ProjectLevelLabel).Select(c => c.CandidateId).Should().Contain("s-root").And.NotContain(["s-auth", "s-skole", "fr-auth"]);
+        DiscoveryModuleScope.Keep(all, null).Should().HaveCount(all.Count, "«Alle moduler» keeps every scenario");
     }
 
     [Fact]
@@ -73,6 +101,8 @@ public sealed class DiscoveryModuleScopeTests
 
         DiscoveryModuleScope.Usable(new ScenarioDiscoveryResult { SelectionScope = "module skoleservice|*" }).Should().BeFalse("computed before the module rule");
         DiscoveryModuleScope.Usable(new ScenarioDiscoveryResult { SelectionScope = "module skoleservice|*", ModuleScopeRule = DiscoveryModuleScope.Rule }).Should().BeTrue();
+        DiscoveryModuleScope.Usable(new ScenarioDiscoveryResult { SelectionScope = "module skoleservice|*", ModuleScopeRule = "module-scope-2" }).Should()
+            .BeFalse("module-scope-2 kept every module's specification scenarios: a stored result from then is computed again");
         DiscoveryModuleScope.Usable(new ScenarioDiscoveryResult { SelectionScope = "|*" }).Should().BeTrue("«Alle moduler» never changed");
         DiscoveryModuleScope.Usable(new ScenarioDiscoveryResult()).Should().BeTrue();
     }

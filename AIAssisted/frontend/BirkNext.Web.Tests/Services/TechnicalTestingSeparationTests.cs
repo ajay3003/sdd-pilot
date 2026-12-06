@@ -273,6 +273,33 @@ public sealed class TechnicalTestingSeparationTests : BunitContext
         o.Cases.Should().HaveCount(7, "nothing is removed from the data");
     }
 
+    /// <summary>2026-12-06 (bug: «Testoversikt in Manual Testing shows Technical testplans as well»): Manual Testing's Testoversikt keeps only the
+    /// plans Manual Testing → Testplaner lists (Manuell or untagged) — cards, recent changes and the plans' cases; Teknisk and Manuell og teknisk
+    /// plans are Technical Testing's.</summary>
+    [Fact]
+    public void Manual_Testoversikt_leaves_out_plans_tagged_Teknisk_or_Manuell_og_teknisk_and_their_cases()
+    {
+        OverviewPlan P(string name, ScenarioTestKind? kind) => new(Guid.NewGuid(), name, 1, 0, 1, 0, ["Skole"], DateTimeOffset.UtcNow) { Kind = kind };
+        var manual = P("Manuell", ScenarioTestKind.Manual);
+        var untagged = P("Uten merke", null);
+        var technical = P("Teknisk", ScenarioTestKind.Technical);
+        var both = P("Begge", ScenarioTestKind.Both);
+        OverviewCase C(OverviewPlan p) => new() { PlanId = p.Id, PlanName = p.Name, CaseId = "c-" + p.Name, Title = p.Name, Module = "Skole", TestKind = ScenarioTestKind.Manual };
+        var o = new ManualTestingOverview
+        {
+            ProjectKey = "m2lb",
+            Plans = [manual, untagged, technical, both],
+            Cases = [C(manual), C(untagged), C(technical), C(both)],
+            RecentRevisions = [.. new[] { manual, technical, both }.Select(p => new OverviewRevision(p.Id, p.Name, 2, "Lagret", "anna", DateTimeOffset.UtcNow))],
+        };
+        var shown = O.ForManual(o);
+        shown.Plans.Select(p => p.Name).Should().Equal("Manuell", "Uten merke");
+        shown.Cases.Select(c => c.PlanName).Should().Equal("Manuell", "Uten merke");
+        shown.RecentRevisions.Select(r => r.PlanName).Should().Equal("Manuell");
+        O.Compute(O.Of(shown, O.Scope.Project), shown.Plans).Should().NotBeNull();
+        o.Plans.Should().HaveCount(4, "nothing is removed from the data");
+    }
+
     [Fact]
     public void Manual_E2E_figures_count_only_manual_or_both_flows_and_their_manual_cases()
     {
@@ -352,7 +379,9 @@ public sealed class TechnicalTestingSeparationTests : BunitContext
         api.Setup(a => a.TechnicalDiscoveryAsync(It.IsAny<string>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((result, (string?)null));
         api.Setup(a => a.OverviewAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((new ManualTestingOverview { ProjectKey = "m2lb", Cases = [.. Cases] }, (string?)null));
+            // 2026-12-06: Teknisk testoversikt counts only the cases of the testplans Technical Testing lists — the fixture's plan is tagged Teknisk.
+            .ReturnsAsync((new ManualTestingOverview { ProjectKey = "m2lb", Cases = [.. Cases],
+                Plans = [new OverviewPlan(Plan, "Teknisk testplan", Cases.Count, 0, 0, 0, ["Skole"], DateTimeOffset.UtcNow) { Kind = ScenarioTestKind.Technical }] }, (string?)null));
         Services.AddSingleton(api.Object);
     }
 

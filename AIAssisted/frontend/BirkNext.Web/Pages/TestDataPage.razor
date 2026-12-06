@@ -116,6 +116,10 @@
                         <button type="button" class="btn-primary" data-testid="td-add-data" aria-expanded="@(_editorOpen && _editorExisting is null ? "true" : "false")" @onclick="OpenAddData">Add data</button>
                         @if (FiltersActive) { <button type="button" class="btn-secondary td-clear" data-testid="td-clear-filters" @onclick="ClearFilters">Clear filters</button> }
                     </div>
+                    @if (_projectKey is null)
+                    {
+                        <p class="td-note" data-testid="td-used-by-note">«Used by» counts consumers only: no project is selected, so testplans are not checked.</p>
+                    }
                     <fieldset class="td-quick" data-testid="td-quick">
                         <legend>Show</legend>
                         @foreach (var (value, label, count) in QuickFilters(catalog, workspaceUsages))
@@ -205,7 +209,7 @@
                                                         @if (_rowStatus is { } rowStatus && rowStatus.Alias == asset.Alias) { <span class="td-row-status" role="status" data-testid="td-row-status">@rowStatus.Text</span> }</th>
                                                     <td data-label="Type" data-testid="td-data-type">@TestDataDataTypes.Label(P.DataType(asset))</td>
                                                     <td data-label="Status"><span class="td-pill td-pill-@P.StatusTone(status)" data-testid="td-status">@TestDataCatalogRules.Label(status)</span></td>
-                                                    <td data-label="Used by" data-testid="td-consumers"><span data-testid="td-used-count">@P.UsedBy(consumerCount)</span>
+                                                    <td data-label="Used by" data-testid="td-consumers"><span data-testid="td-used-count">@P.UsedBy(consumerCount, PlanCaseCount(asset))</span>
                                                         @if (consumerCount > 0) { <button type="button" class="td-link-button" data-testid="td-view-usages" aria-label="@($"View usages of {asset.Alias}")" @onclick="() => OpenDialog(asset, TestDataAssetDialog.Mode.Usages)">View usages</button> }</td>
                                                     <td class="td-row-action"><div class="td-row-actions">
                                                         @* Approve is the one action a draft needs, so it is in the row; with the details open it is in the details (one button). *@
@@ -219,19 +223,35 @@
                                                         @if (asset.Ownership == TestDataOwnership.Authored)
                                                         {
                                                             <button type="button" class="btn-secondary" data-testid="td-edit-data" aria-label="@($"Edit data {asset.Alias}")" @onclick="() => OpenResourceEditor(asset.Alias)">Edit</button>
-                                                            <button type="button" class="btn-secondary" data-testid="td-duplicate" aria-label="@($"Duplicate {asset.Alias}")" @onclick="() => DuplicateAsync(asset.Alias)">Duplicate</button>
                                                         }
                                                         else if (asset.Ownership is not (TestDataOwnership.Configuration or TestDataOwnership.Unknown))
                                                         {
                                                             <button type="button" class="btn-secondary" id="@($"td-edit-{Slug(asset.Id)}")" data-testid="td-edit" aria-label="@($"Edit {asset.Alias}")" @onclick="() => OpenDialog(asset, TestDataAssetDialog.Mode.Edit)">Edit</button>
                                                         }
-                                                        @if (asset.Deletable)
-                                                        {
-                                                            <button type="button" class="btn-danger td-delete" id="@($"td-delete-{Slug(asset.Id)}")" data-testid="td-delete" aria-label="@($"Delete {asset.Alias}")" @onclick="() => OpenDialog(asset, TestDataAssetDialog.Mode.Delete)">Delete</button>
-                                                        }
-                                                        else
+                                                        @if (!asset.Deletable)
                                                         {
                                                             <span class="td-protected-note" data-testid="td-not-deletable">@(asset.IsProtected ? "Protected" : "Not deletable")@if (asset.WhyNotDeletable is { Length: > 0 } notDeletableReason) {<span class="td-protected-why" data-testid="td-not-deletable-why">: @notDeletableReason</span>}</span>
+                                                        }
+                                                        @* Less frequent actions (Duplicate, Deprecate, Delete) are in the row's «…» menu: the shared overflow menu (one open at a time,
+                                                           arrow keys, Escape returns focus). A protected item has no Delete. *@
+                                                        @if (asset.Ownership == TestDataOwnership.Authored || status != TestDataAssetStatus.Deprecated || asset.Deletable)
+                                                        {
+                                                            <BirkNext.Web.Components.ManualTesting.OverflowMenu Label="@($"More actions for {asset.Label ?? asset.Alias}")" ButtonId="@MenuButtonId(asset)"
+                                                                                                                TestId="td-row-menu-wrap" ToggleTestId="td-row-menu">
+                                                                @if (asset.Ownership == TestDataOwnership.Authored)
+                                                                {
+                                                                    <button type="button" class="msb-menu-item" role="menuitem" data-testid="td-duplicate" aria-label="@($"Duplicate {asset.Alias}")" @onclick="() => MenuChoiceAsync(asset, () => DuplicateAsync(asset.Alias))">Duplicate</button>
+                                                                }
+                                                                @if (status != TestDataAssetStatus.Deprecated)
+                                                                {
+                                                                    <button type="button" class="msb-menu-item" role="menuitem" data-testid="td-row-deprecate" disabled="@_busy" aria-label="@($"Deprecate {asset.Alias}")" @onclick="() => MenuChoiceAsync(asset, () => DeprecateAsync(asset))">Deprecate</button>
+                                                                }
+                                                                @if (asset.Deletable)
+                                                                {
+                                                                    @* The dialog takes focus; closing it returns focus to this menu's button. *@
+                                                                    <button type="button" class="msb-menu-item is-danger td-delete" role="menuitem" data-testid="td-delete" aria-label="@($"Delete {asset.Alias}")" @onclick="() => OpenDialog(asset, TestDataAssetDialog.Mode.Delete)">Delete</button>
+                                                                }
+                                                            </BirkNext.Web.Components.ManualTesting.OverflowMenu>
                                                         }
                                                     </div></td>
                                                 </tr>
@@ -259,7 +279,8 @@
                                                             }
                                                             <section aria-label="@($"Who uses {asset.Alias}")" data-testid="td-used-by">
                                                                 <h4 class="td-subheading">Used by</h4>
-                                                                @if (assetUsages.Count == 0)
+                                                                @{ var planUsages = PlanUsagesOf(asset); }
+                                                                @if (assetUsages.Count == 0 && planUsages.Count == 0)
                                                                 {
                                                                     <p class="td-note">No consumer references this yet.</p>
                                                                 }
@@ -271,6 +292,32 @@
                                                                         <ul class="td-usages">@foreach (var u in usageGroup) { <li data-testid="td-usage">@u.Consumer.DisplayName → @u.Usage@(u.Mapping is { } mapping ? $" ({mapping})" : "")@(u.EnvironmentId is { } env ? $" · {env}" : "") · <span class="td-pill td-pill-@(u.Status == TestDataUsageStatus.Resolved ? "ready" : "attention")">@(u.Status == TestDataUsageStatus.Resolved ? "Resolved" : "Needs review")</span>@(u.StatusReason is { } reason ? $" — {reason}" : "")</li> }</ul>
                                                                     }
                                                                 }
+                                                                @* Testplans of the selected project whose cases name this alias exactly (backend read, word boundaries; protected and seeded
+                                                                   testplans included). Names and titles are shown as stored (often Norwegian). *@
+                                                                <div data-testid="td-used-by-testplans">
+                                                                    @if (_projectKey is null)
+                                                                    {
+                                                                        <p class="td-note" data-testid="td-testplan-usage-no-project">No project is selected, so testplans are not checked. Select a project to see which testplan cases use this data.</p>
+                                                                    }
+                                                                    else if (_planUsagesError is { } planError)
+                                                                    {
+                                                                        <p class="td-note" role="status" data-testid="td-testplan-usage-error">Testplans could not be checked: @planError</p>
+                                                                    }
+                                                                    else if (planUsages.Count > 0)
+                                                                    {
+                                                                        <ul class="td-usages">
+                                                                            @foreach (var pu in planUsages)
+                                                                            {
+                                                                                <li data-testid="td-testplan-usage" data-plan="@pu.PlanId" data-case="@pu.CaseId">Testplan «@pu.PlanName» – case <a href="@CaseHref(pu)" data-testid="td-testplan-usage-link">«@pu.CaseTitle»</a> <span class="td-note">(in @(string.Join(", ", pu.Fields).ToLowerInvariant()))</span></li>
+                                                                            }
+                                                                        </ul>
+                                                                        @if (_planUsages is { Truncated: true }) { <p class="td-note" data-testid="td-testplan-usage-truncated">Only the first @_planUsages.Usages.Count testplan references are listed.</p> }
+                                                                    }
+                                                                    else if (_planUsages is not null)
+                                                                    {
+                                                                        <p class="td-note" data-testid="td-testplan-usage-none">No testplan case in this project names @asset.Alias.</p>
+                                                                    }
+                                                                </div>
                                                             </section>
                                                             <div class="td-status-line" data-testid="td-lifecycle-actions">
                                                                 <p class="td-status-text" data-testid="td-status-detail"><strong>@TestDataCatalogRules.Label(status)</strong> — @StatusMeaning(status)@(asset.ApprovedAt is { } approvedAt && status == TestDataAssetStatus.Approved ? $" Approved {approvedAt.UtcDateTime:yyyy-MM-dd HH:mm} UTC." : "")</p>

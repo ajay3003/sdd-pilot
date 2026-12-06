@@ -47,11 +47,12 @@
     }
     else if (_profile is { } profile && _result is null)
     {
-        @* ── Pre-run ── Four views (?view=): Overview (the integration under review, its separate states, what needs attention, Run review),
-           Setup & Evidence (integration, mappings, source / contract-reference / runtime evidence; advanced detail collapsed), Review (what can be
-           reviewed now — capability-aware domains) and Test & Verify (active execution, test packs and their journeys, active tests, provider
-           configuration). Review readiness and active-test readiness are separate; older ?view= links are mapped to these views. Known values are
-           read from their owners (integration, binding, Test Pack reference) and never re-entered here. *@
+        @* ── Pre-run ── Three views (?view=): Review (default: the run landing — run decision, steps, the integration under review and its
+           separate states, what needs attention, Run review — then what can be reviewed now, capability-aware domains, and previous runs),
+           Setup & Evidence (integration, mappings, source / contract-reference / runtime evidence; advanced detail collapsed) and Test & Verify
+           (active execution, one line per test pack linking to its own page, active tests, provider configuration). Review readiness and
+           active-test readiness are separate; older ?view= links (overview, setup, coverage, …) are mapped to these views. Known values are read
+           from their owners (integration, binding, Test Pack reference) and never re-entered here. *@
         var subject = _readiness is { } loaded && !EnvironmentWide ? IntegrationReviewPrerunPresentation.Subject(loaded, _subjectId) : null;
         @if (_readiness is { Subjects.Count: > 1 } many)
         {
@@ -74,9 +75,10 @@
             <InlineLoading Text="Loading configured integrations…" Class="iqr-muted" TestId="iqr-integrations-loading" />
         }
 
-        @* ── Overview ── *@
-        <section class="iqr-group" aria-labelledby="iqr-group-overview-heading" data-testid="iqr-group-overview" hidden="@(CurrentView != IntegrationReviewPrerunPresentation.OverviewView)">
-            <h2 class="iqr-group-heading visually-hidden" id="iqr-group-overview-heading">Overview</h2>
+        @* ── Review ── Before a run: the run landing first, then what each review area can assess now. After a run the report replaces the views. *@
+        <section class="iqr-group" aria-labelledby="iqr-group-coverage-heading" data-testid="iqr-group-coverage" hidden="@(CurrentView != IntegrationReviewPrerunPresentation.ReviewView)">
+            <h2 class="iqr-group-heading visually-hidden" id="iqr-group-coverage-heading">Review</h2>
+            <div data-testid="iqr-review-landing">
             @RunDecision(profile)
             @if (_readiness is { } readiness)
             {
@@ -172,8 +174,14 @@
                             </ReviewDisclosure>
                         }
                     </section>
-                    <p class="iqr-muted" data-testid="iqr-coverage-link"><a class="iqr-link" href="@ViewHref(IntegrationReviewPrerunPresentation.ReviewView)">Review</a> shows what each review area can assess now; <a class="iqr-link" href="@ViewHref(IntegrationReviewPrerunPresentation.SetupView)">Setup &amp; Evidence</a> shows where each value comes from.</p>
+                    <p class="iqr-muted" data-testid="iqr-coverage-link"><a class="iqr-link" href="@ReviewAreasHref">What can be reviewed</a> (below) shows what each review area can assess now; <a class="iqr-link" href="@ViewHref(IntegrationReviewPrerunPresentation.SetupView)">Setup &amp; Evidence</a> shows where each value comes from.</p>
                 }
+            }
+            </div>
+            @if (_readiness is { } coverage)
+            {
+                <p class="iqr-review-scope" data-testid="iqr-review-scope" data-scope="@(coverage.ScopeIntegrationId ?? AllIntegrations)">@IntegrationReviewPrerunPresentation.ReviewScope(coverage)</p>
+                @DomainTable(coverage, profile)
                 @if (_history.Count > 0)
                 {
                     <ReviewDisclosure Text="Previous runs" CollapseText="Hide previous runs" Hint="@($"{_history.Count} run{(_history.Count == 1 ? "" : "s")}")" TestId="iqr-history" Class="iqr-detail-disclosure">
@@ -462,18 +470,6 @@
             }
         </section>
 
-        @* ── Review ── *@
-        <section class="iqr-group" aria-labelledby="iqr-group-coverage-heading" data-testid="iqr-group-coverage" hidden="@(CurrentView != IntegrationReviewPrerunPresentation.ReviewView)">
-            <h2 class="iqr-group-heading" id="iqr-group-coverage-heading">Review</h2>
-            @if (_readiness is { } coverage)
-            {
-                <p class="iqr-review-scope" data-testid="iqr-review-scope" data-scope="@(coverage.ScopeIntegrationId ?? AllIntegrations)">@IntegrationReviewPrerunPresentation.ReviewScope(coverage)</p>
-                @DomainTable(coverage, profile)
-                @RunBar(coverage, profile, "iqr-run-from-review")
-            }
-            else if (_error is null) { <InlineLoading Text="Loading review coverage…" Class="iqr-muted" /> }
-        </section>
-
         @* ── Test & Verify ── *@
         @if (CurrentView == IntegrationReviewPrerunPresentation.TestView)
         {
@@ -489,45 +485,40 @@
                     {
                         <ReviewDisclosure Text="Technical details" CollapseText="Hide technical details" TestId="iqr-execution-details" Class="disclosure-inline"><p class="iqr-muted">@detail</p></ReviewDisclosure>
                     }
-                    <p class="iqr-muted iqr-readiness-distinction" data-testid="iqr-active-test-readiness-note"><strong>Active-test readiness</strong> is separate from <strong>review readiness</strong> (<a class="iqr-link" href="@ViewHref(IntegrationReviewPrerunPresentation.OverviewView)">Overview</a>): their blockers are never merged.</p>
+                    <p class="iqr-muted iqr-readiness-distinction" data-testid="iqr-active-test-readiness-note"><strong>Active-test readiness</strong> is separate from <strong>review readiness</strong> (<a class="iqr-link" href="@ViewHref(IntegrationReviewPrerunPresentation.ReviewView)" data-testid="iqr-open-review">Review</a>): their blockers are never merged.</p>
                 </section>
                 @if (ScopeId is { } selectedId && _readiness?.Subjects.FirstOrDefault(s => s.IntegrationId == selectedId) is { } selectedSubject)
                 {
                     <section class="iqr-card" aria-labelledby="iqr-selected-heading" data-testid="iqr-test-selected">
                         <h3 id="iqr-selected-heading">Selected integration</h3>
                         <p><strong>@selectedSubject.DisplayName</strong> <span class="iqr-muted">· @IntegrationReviewPrerunPresentation.CapabilityLabel(selectedSubject.Capability)</span></p>
-                        <p class="iqr-muted" data-testid="iqr-test-selected-journeys">@(UsingJourneys(selectedId) is { Count: > 0 } users ? $"Used by: {string.Join(", ", users)}." : "No journey of the registered test packs uses this integration.") Test packs below are shown whole; journeys that use this integration are marked.</p>
+                        <p class="iqr-muted" data-testid="iqr-test-selected-journeys">@(UsingJourneys(selectedId) is { Count: > 0 } users ? $"Used by: {string.Join(", ", users)}." : "No journey of the registered test packs uses this integration.") Only test packs that use this integration are listed below.</p>
                     </section>
                 }
+                @* One line per test pack: name, journey count and where it is run. Journey details live on the pack's own page and on Integration
+                   Journeys — never repeated here. A pack without a page of its own runs in "Open integration journeys" below. *@
                 <section class="iqr-card" aria-labelledby="iqr-packs-heading" data-testid="iqr-test-packs">
                     <h3 id="iqr-packs-heading">@(ScopeId is null ? "Test packs" : "Test packs using this integration")</h3>
                     @if (_testPacks is null) { <p class="iqr-muted" role="status">@(_testPacksError ?? "Loading test packs…")</p> }
                     else if (_testPacks.Count == 0) { <p class="iqr-muted">No test pack is registered.</p> }
+                    else if (ShownTestPacks is { Count: 0 }) { <p class="iqr-muted" data-testid="iqr-test-packs-none">No registered test pack uses this integration.</p> }
                     else
                     {
-                        @foreach (var pack in _testPacks)
-                        {
-                            var href = TestPackPresentation.PageHref(pack.PackId);
-                            <article class="iqr-pack" data-testid="iqr-test-pack" data-pack="@pack.PackId">
-                                <h4>@pack.DisplayName</h4>
-                                @if (pack.Journeys.Count > 0)
-                                {
-                                    <ul class="iqr-pack-journeys" data-testid="iqr-test-pack-journeys" aria-label="@($"{pack.DisplayName} journeys")">
-                                        @foreach (var journey in pack.Journeys)
-                                        {
-                                            <li data-journey="@journey.JourneyId" data-uses-selected="@(UsesSelected(journey.JourneyId) ? "true" : "false")">@if (href is not null) { <a class="iqr-link" href="@($"{href}?tab={journey.JourneyId}")">@journey.DisplayName</a> } else { @journey.DisplayName } <span class="iqr-muted">· @journey.Flow</span>
-                                                @if (UsesSelected(journey.JourneyId)) { <span class="iqr-pill iqr-pill-ready" data-testid="iqr-journey-uses-selected">Uses this integration</span> }</li>
-                                        }
-                                    </ul>
-                                }
-                                @if (pack.VerificationViews.Count > 0) { <p class="iqr-muted">Verify: @string.Join(", ", pack.VerificationViews.Select(v => v.DisplayName)) · @pack.RuleIds.Count rule@(pack.RuleIds.Count == 1 ? "" : "s")</p> }
-                                @if (href is not null) { <a class="btn-secondary" href="@href" data-testid="iqr-test-pack-open">Open @pack.DisplayName</a> }
-                            </article>
-                        }
+                        <ul class="iqr-packs">
+                            @foreach (var pack in ShownTestPacks)
+                            {
+                                var href = TestPackPresentation.PageHref(pack.PackId);
+                                <li class="iqr-pack-line" data-testid="iqr-test-pack" data-pack="@pack.PackId">
+                                    <strong>@pack.DisplayName</strong> <span class="iqr-muted" data-testid="iqr-test-pack-count">· @PackCount(pack)</span>
+                                    @if (href is not null) { <a class="iqr-link" href="@href" data-testid="iqr-test-pack-open">Open @pack.DisplayName</a> }
+                                    else { <button type="button" class="iqr-link" aria-controls="iqr-journeys-summary" data-testid="iqr-test-pack-run-journeys" @onclick="() => _journeysOpen = true">Run in integration journeys below</button> }
+                                </li>
+                            }
+                        </ul>
                         <p class="iqr-muted">A test pack consumes this review's configured integrations and evidence bindings; it never configures them.</p>
                     }
                 </section>
-                <section class="iqr-card" aria-labelledby="iqr-journeys-summary-heading" data-testid="iqr-journeys-summary">
+                <section class="iqr-card" id="iqr-journeys-summary" aria-labelledby="iqr-journeys-summary-heading" data-testid="iqr-journeys-summary">
                     <h3 id="iqr-journeys-summary-heading">Journeys</h3>
                     @if (_journeySummary is { } journeys)
                     {
@@ -1138,10 +1129,12 @@
     private bool _running;
     private string _tab = "Overview";
 
-    /// <summary>The pre-run view (?view=): Overview, Setup &amp; Evidence, Review or Test &amp; Verify; older view names are mapped to them.</summary>
+    /// <summary>The pre-run view (?view=): Review (default), Setup &amp; Evidence or Test &amp; Verify; older view names are mapped to them.</summary>
     [SupplyParameterFromQuery(Name = "view")] public string? View { get; set; }
     private string CurrentView => IntegrationReviewPrerunPresentation.ResolveView(View);
-    private string ViewHref(string key) => Navigation.GetUriWithQueryParameter("view", key == IntegrationReviewPrerunPresentation.OverviewView ? null : key);
+    private string ViewHref(string key) => Navigation.GetUriWithQueryParameter("view", key == IntegrationReviewPrerunPresentation.DefaultView ? null : key);
+    /// <summary>Review → "What can be reviewed" (the review areas below the run landing), on the same view.</summary>
+    private string ReviewAreasHref => ViewHref(IntegrationReviewPrerunPresentation.ReviewView).Split('#')[0] + "#iqr-domains-heading";
 
     /// <summary>The integration the views describe and the review is scoped to (the only one, or the one chosen in the header selector).</summary>
     private string? _subjectId;
@@ -1230,12 +1223,26 @@
     {
         // An old Extensions link opens Test & Verify with the provider configuration it pointed at.
         if (string.Equals(View, IntegrationReviewPrerunPresentation.LegacyExtensionsView, StringComparison.Ordinal)) _providerOpen = true;
-        if (CurrentView is IntegrationReviewPrerunPresentation.OverviewView or IntegrationReviewPrerunPresentation.TestView or IntegrationReviewPrerunPresentation.SetupView) await LoadTestSummariesAsync();
+        // Every view reads the journey summary: Review (steps, active-test readiness), Setup & Evidence (journey setup), Test & Verify.
+        await LoadTestSummariesAsync();
         if (CurrentView == IntegrationReviewPrerunPresentation.TestView) await LoadTestPacksAsync();
     }
 
     private IReadOnlyList<TestPackDescriptor>? _testPacks;
     private string? _testPacksError;
+    /// <summary>The integrations each pack's journeys match in this environment (pack id → integration ids), from the journeys' readiness.</summary>
+    private Dictionary<string, HashSet<string>> _packIntegrations = [];
+    /// <summary>The packs Test &amp; Verify lists: all of them, or with an integration selected only the packs whose journeys use it.</summary>
+    private IReadOnlyList<TestPackDescriptor> ShownTestPacks => _testPacks is null ? []
+        : ScopeId is { } id ? [.. _testPacks.Where(pack => _packIntegrations.TryGetValue(pack.PackId, out var ids) && ids.Contains(id))] : _testPacks;
+    /// <summary>"3 journeys" — the short count of one pack line; with an integration selected also how many of them use it.</summary>
+    private string PackCount(TestPackDescriptor pack)
+    {
+        var count = pack.Journeys.Count;
+        var text = count == 0 ? "No journeys" : $"{count} journey{(count == 1 ? "" : "s")}";
+        var usedBy = ScopeId is null ? 0 : pack.Journeys.Count(journey => UsesSelected(journey.JourneyId));
+        return usedBy > 0 && usedBy < count ? $"{text} · {usedBy} use{(usedBy == 1 ? "s" : "")} this integration" : text;
+    }
     private async Task LoadTestPacksAsync()
     {
         if (_testPacks is not null) return;
@@ -1281,6 +1288,8 @@
                 _journeySummary = new(all.Count, all.Count(view => view.Readiness == JourneyReadinessState.Ready), all.Count(view => view.Readiness != JourneyReadinessState.Ready));
                 _journeyViews = all;
                 _journeyPacks = packs.SelectMany(pack => pack.Journeys.Select(view => (view.Journey.JourneyId, pack.PackId))).DistinctBy(item => item.JourneyId).ToDictionary(item => item.JourneyId, item => item.PackId);
+                _packIntegrations = packs.GroupBy(pack => pack.PackId).ToDictionary(group => group.Key,
+                    group => group.SelectMany(pack => pack.Journeys).SelectMany(view => view.MatchedIntegrations).Select(match => match.IntegrationId).ToHashSet(StringComparer.Ordinal));
             }
             else _testSummaryError = "Integration journeys are not available in this build.";
         }
@@ -1421,7 +1430,7 @@
             }
             @if (d.Decision == ReviewDecision.FailedToAssess) { <button type="button" class="btn-secondary" @onclick="LoadReadinessAsync" data-testid="iqr-decision-retry">Retry</button> }
             @if (d.ActionLabel is { } label && d.ActionHref is { } href) { <a class="iqr-link" href="@href" data-testid="iqr-decision-action">@label</a> }
-            <a class="iqr-link" href="@ViewHref(IntegrationReviewPrerunPresentation.ReviewView)" data-testid="iqr-decision-details">View readiness details</a>
+            <a class="iqr-link" href="@ReviewAreasHref" data-testid="iqr-decision-details">View readiness details</a>
         </section>
     };
 

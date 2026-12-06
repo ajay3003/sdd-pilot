@@ -70,7 +70,10 @@ public sealed class TestDataWorkflowTests(ITestOutputHelper output) : IAsyncLife
             await page.GetByTestId("tdx-save").ClickAsync(new() { Timeout = 30000 });
             await Assertions.Expect(Row(page, "kode67-saksbehandlere").GetByTestId("td-edited")).ToHaveTextAsync("Edited", new() { Timeout = 30000 });
 
-            // 3. Delete one built-in item: the dialog says it can be restored; the notice appears without a reload.
+            // 3. Delete one built-in item (in the row's «…» menu): the dialog says it can be restored; the notice appears without a reload.
+            var menu = Row(page, "kode67-sok-testbarn").GetByTestId("td-row-menu");
+            await menu.ClickAsync();
+            await Assertions.Expect(menu).ToHaveAttributeAsync("aria-expanded", "true");
             await Row(page, "kode67-sok-testbarn").GetByTestId("td-delete").ClickAsync();
             await Assertions.Expect(page.GetByTestId("tda-builtin-note")).ToContainTextAsync("This is built-in data", new() { Timeout = 30000 });
             await page.GetByTestId("tda-delete").Or(page.GetByTestId("tda-delete-unresolved")).ClickAsync();

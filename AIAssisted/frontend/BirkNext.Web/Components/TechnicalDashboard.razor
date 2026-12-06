@@ -68,7 +68,9 @@
         </div>
         @* Technical Testing UI review (2026-11-30): four primary figures and ONE next step first; every other figure (unchanged, same calculations)
            under «Vis flere detaljer». API operations are contract operations, never executable test cases. *@
-        var inScopeCount = _discovered ? d.All.Count(w => D.InScope(w, _scope)) : (int?)null;
+        @* 2026-12-06 (user: «Can we trust this board?»): «Kildebeholdning» counts the scope's technical work — the population every source figure
+           is a subset of — and names all its parts, so the headline equals what is under it. *@
+        var inScopeCount = _discovered ? d.Technical.Count : (int?)null;
         int V(string key) => d.Find(key)?.Value ?? 0;
         @*
             2026-12-06 (workflow correction): five figures, each its own population, never one read as another — what is in the source (inventory, not
@@ -83,7 +85,7 @@
                 @if (inScopeCount is { } n and > 0) { <a class="mto-kpi-v ttd-open" href="@TechnicalTestingPresentation.AssessRoute" data-testid="ttd-primary-open">@n</a> }
                 else { <span class="mto-kpi-v">@(inScopeCount?.ToString() ?? "–")</span> }
                 <span class="ttd-label">Tekniske elementer funnet i kilden</span>
-                <span class="mto-kpi-e" data-testid="ttd-inventory-detail">@(inScopeCount is null ? "ikke beregnet" : $"{V(D.Api)} REST · {V(D.GraphQl)} GraphQL · {V(D.Pages)} sider · {V(D.Integration)} integrasjoner — ikke tester som må lages")</span>
+                <span class="mto-kpi-e" data-testid="ttd-inventory-detail">@(inScopeCount is null ? "ikke beregnet" : string.Join(" · ", D.InventoryParts(d).Select(p => $"{p.Count} {p.Label}")) + " — ikke tester som må lages")</span>
             </div>
             }
             @if (On("tt.automated")) {
@@ -119,7 +121,9 @@
                 @if (_discovered && V(D.NoKnownTest) > 0) { <a class="mto-kpi-v ttd-open" href="@D.Href(D.NoKnownTest)" data-testid="ttd-primary-open">@V(D.NoKnownTest)</a> }
                 else { <span class="mto-kpi-v">@(_discovered ? "0" : "–")</span> }
                 <span class="ttd-label">Uten kjent test</span>
-                <span class="mto-kpi-e">verken test i kilden eller testtilfelle — dekning ukjent</span>
+                <span class="mto-kpi-e" data-testid="ttd-unverified-detail">@(inScopeCount is { } total && _discovered
+                    ? $"av {total}: {V(D.Automated)} har test i kilden, {total - V(D.Automated) - V(D.NoKnownTest)} har bare testtilfelle — dekning ukjent"
+                    : "verken test i kilden eller testtilfelle — dekning ukjent")</span>
             </div>
             }
         </section>
@@ -137,15 +141,25 @@
             <p class="mt-muted msb-small ttd-e2e-plan" data-testid="ttd-e2e-plan">@flows.Value tekniske E2E-flyt@(flows.Value == 1 ? "" : "er") i prosjektet.
                 <a href="@($"{ManualTestingPresentation.PlansRoute}?create=e2e-technical")" data-testid="ttd-e2e-plan-link">Lag E2E-testplan for hele prosjektet</a> (Testplaner, Teknisk E2E valgt)</p>
         }
+        @* 2026-12-06 (user: «Can't see testplans as tiles?»): the same «Testplaner» panel as Testoversikt, with the testplans Technical Testing lists;
+           a card opens the testplan in Technical Testing. *@
+        @if (On("tt.testPlans") && _plans.Count > 0)
+        {
+            <section class="mto-band ttd-plans" aria-labelledby="ttd-plans-h" data-testid="ttd-plans">
+                <h2 class="mto-band-h" id="ttd-plans-h">Testplaner <span class="mto-scope-chip" title="Testplanene gjelder hele prosjektet, uansett valgt modul.">Hele prosjektet</span></h2>
+                <BirkNext.Web.Components.ManualTesting.OverviewPlansPanel Plans="_plans" PlanRoute="@TechnicalTestingPresentation.PlanRoute" PlansRoute="@TechnicalTestingPresentation.PlansRoute"
+                                                                         Widget="tt.testPlans" Label="Testplaner i Teknisk testing (hele prosjektet)" />
+            </section>
+        }
+        @* DEF-DASH-01: a figure that was not counted is not shown as 0 — without a discovery the source figures are «ikke beregnet». 2026-12-06: a
+           group left out that way is not counted either, so «Flere tall» is never an empty heading. *@
         var groups = new[] { ("Funnet i kilden", d.Discovered, "found"), ("Forberedt", d.Prepared, "prepared"), ("Kjøring", d.Execution, "execution") }
-            .Where(g => On("tt.more." + g.Item3)).ToList();
+            .Where(g => On("tt.more." + g.Item3) && (g.Item3 != "found" || _discovered)).ToList();
         @if (groups.Count > 0) {
         <details class="mto-band ttd-more" data-testid="ttd-more" open="@On("tt.moreOpen")">
-            <summary class="mto-band-h">Flere tall</summary>
+            <summary class="mto-band-h">Flere tall <span class="mt-muted msb-small">(@string.Join(", ", groups.Select(g => g.Item1.ToLowerInvariant())))</span></summary>
         @foreach (var (title, group, id) in groups)
         {
-            @* DEF-DASH-01: a figure that was not counted is not shown as 0 — without a discovery the source figures are «ikke beregnet». *@
-            if (id == "found" && !_discovered) { continue; }
             <h3 class="mto-band-h ttd-group" data-testid="ttd-group" data-group="@id">@title</h3>
             <div class="mto-kpis mto-kpis-secondary ttd-kpis" data-testid="ttd-kpis" data-group="@id">
                 @foreach (var f in group)
@@ -154,8 +168,15 @@
                 }
             </div>
         }
-        <p class="mt-muted mt-boundary" data-testid="ttd-boundary">«Funnet» og «automatisert test finnes» er kildebevis, ikke kjøringer. <a href="@TechnicalTestingPresentation.PlansRoute">Testplaner</a> · <a href="@TechnicalTestingPresentation.VerifyRoute">Verifiser og undersøk</a></p>
+        <p class="mt-muted mt-boundary" data-testid="ttd-boundary">«Funnet» og «automatisert test finnes» er kildebevis, ikke kjøringer. <a href="@TechnicalTestingPresentation.PlansRoute">Testplaner</a></p>
         </details>
+        }
+        @* 2026-12-06: the tools' recorded results per area (moved here from Testplaner; ?area= opens it on one area). *@
+        @if (On("tt.toolResults"))
+        {
+            <div class="ttd-tool-results" data-testid="ttd-tool-results">
+                <BirkNext.Web.Pages.TechnicalTestingStage StageSlug="verify" Open="@AreaQuery" />
+            </div>
         }
     }
 </section>
@@ -190,6 +211,10 @@
     private D.Dashboard? _dashboard;
     private int _notSent;
     private TechnicalPopulationFilter? _population;
+    /// <summary>The testplans Technical Testing lists (<see cref="D.ForTechnical"/>), for the «Testplaner» panel.</summary>
+    private IReadOnlyList<OverviewPlan> _plans = [];
+    /// <summary>Opened from an area link (?area=, the former «Verifiser og undersøk» links): the tools' results open on that area.</summary>
+    private bool AreaQuery => new Uri(Nav.Uri).Query is { Length: > 1 } q && q.Contains("area=", StringComparison.Ordinal);
     /// <summary>The shared Testoversikt setup (null until read, or when it cannot be read: every part then uses its default).</summary>
     private ManualTestingDashboardSettings? _settings;
     private bool On(string id) => (_settings ?? new ManualTestingDashboardSettings()).IsOn(id);
@@ -214,7 +239,7 @@
 
     private async Task LoadAsync()
     {
-        _loading = true; _error = null; _dashboard = null; _discovered = false; _invalid = false; _notSent = 0; _population = null; _discoverError = null; _openSpecMissing = false;
+        _loading = true; _error = null; _dashboard = null; _discovered = false; _invalid = false; _notSent = 0; _population = null; _discoverError = null; _openSpecMissing = false; _plans = [];
         try
         {
             if (ProjectKey is not { Length: > 0 } project || ServiceProvider.GetService(typeof(ITestPlanSuggestionsApiService)) is not ITestPlanSuggestionsApiService api) return;
@@ -245,7 +270,9 @@
             _openSpecMissing = last?.ProjectKey == project && last.Limitations.Contains(BirkNext.Specifications.SpecificationFormatMarker.OpenSpecCatalogMissing);
             var (overview, overviewError) = await api.OverviewAsync(project);
             if (overview is null && overviewError is not null) { _error = "Testplanene kunne ikke leses: " + overviewError; return; }
-            var ov = overview?.ProjectKey == project ? overview : new ManualTestingOverview { ProjectKey = project };
+            // 2026-12-06: only the testplans Technical Testing lists (tagged Teknisk or Manuell og teknisk) — their cases and their cards.
+            var ov = D.ForTechnical(overview?.ProjectKey == project ? overview : new ManualTestingOverview { ProjectKey = project });
+            _plans = ov.Plans;
             var slice = O.Of(ov, _scope);
             var specPaths = ov.Specifications.Select(s => s.Path);
             _dashboard = D.Build(candidates, slice.Cases, D.Decisions(ov.MethodDecisions), _scope, specPaths);

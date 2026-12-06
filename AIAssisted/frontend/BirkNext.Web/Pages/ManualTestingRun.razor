@@ -151,7 +151,8 @@
                 else if (plan.Cases.FirstOrDefault(c => c.Source.ScenarioId == caseId) is not { } c) Fail("Det testtilfellet finnes ikke lenger i planen.");
                 else { _startPlan = plan; _startCase = c; _environment = _runList.Where(r => r.Environment is not null).Select(r => r.Environment!).FirstOrDefault() ?? ""; return; }
             }
-            foreach (var summary in _ws.Plans?.Drafts ?? [])
+            // 2026-12-06 (bug sweep): Manual Testing → Kjør lists the cases of Manual Testing's plans only (tagged Manuell or untagged).
+            foreach (var summary in (_ws.Plans?.Drafts ?? []).Where(p => TestPlanKinds.InManualTesting(p.Kind)))
                 if ((await _plans.DraftAsync(summary.Id)).Draft is { } d && d.ProjectKey == key) _drafts.Add(d);
             await LoadHistoryAsync(key, reset: true);
             await LoadDefectsAsync(key);

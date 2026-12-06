@@ -72,13 +72,10 @@
             @* Feature packs: every role resolves within the viewed pack (plus shared artifacts); siblings are never mixed. *@
             <div class="axh-module-bar axh-pack-bar" data-testid="artifact-explorer-pack-bar">
                 <label class="axh-select-label" for="@($"{_id}-pack")">Feature</label>
-                <select id="@($"{_id}-pack")" class="axh-select" data-testid="artifact-explorer-pack-selector"
-                        value="@_state.Pack" @onchange="OnPackChanged">
-                    @foreach (var pack in _state.Packs!)
-                    {
-                        <option value="@pack.Pack">@PackOptionText(pack)</option>
-                    }
-                </select>
+                @* 2026-12-06: the shared specification combobox (English here; a feature is always chosen, so no «All specifications»). *@
+                <BirkNext.Web.Components.SpecificationCombobox Id="@($"{_id}-pack")" TestId="artifact-explorer-pack-selector" Appearance="inline" AriaLabel="Feature"
+                    Value="@_state.Pack" Items="@([.. _state.Packs!.Select(pack => new BirkNext.Web.Components.SpecificationCombobox.Choice(pack.Pack, PackOptionText(pack)))])"
+                    ValueChanged="@(v => OnPackChanged(new ChangeEventArgs { Value = v }))" />
                 <span class="axh-module-note" title="Documents from other feature packs are never mixed automatically.">Reviews use this feature and its shared project documents.
                     <span class="visually-hidden">Documents from other feature packs are never mixed automatically.</span></span>
             </div>
@@ -466,15 +463,13 @@
                         <div class="axh-context-actions">
                             @if (_state.Artifacts.Count > 1)
                             {
-                                <label class="axh-select-label" for="@($"{_id}-select")">@_state.Artifacts.Count @Label artifacts@(_state.PackSummary is { } p ? $" for this feature" : _state.ModuleLabel is { } m ? $" in {m}" : "")</label>
-                                <select id="@($"{_id}-select")" class="axh-select" data-testid="artifact-explorer-selector"
-                                        value="@selected.Id" @onchange="OnSelectorChanged">
-                                    @foreach (var artifact in _state.Artifacts)
-                                    {
-                                        <option value="@artifact.Id"
-                                                data-birknext-document-id="@artifact.DocumentIdentity">@OptionText(artifact)</option>
-                                    }
-                                </select>
+                                var selectorLabel = $"{_state.Artifacts.Count} {Label} artifacts{(_state.PackSummary is not null ? " for this feature" : _state.ModuleLabel is { } m ? $" in {m}" : "")}";
+                                <label class="axh-select-label" for="@($"{_id}-select")">@selectorLabel</label>
+                                @* 2026-12-06: the shared specification combobox, listing this role's documents (Kind Document; English). *@
+                                <BirkNext.Web.Components.SpecificationCombobox Id="@($"{_id}-select")" TestId="artifact-explorer-selector" Appearance="inline" AriaLabel="@selectorLabel"
+                                    Kind="BirkNext.Web.Components.SpecificationCombobox.Kinds.Document" Value="@selected.Id"
+                                    Items="@([.. _state.Artifacts.Select(artifact => new BirkNext.Web.Components.SpecificationCombobox.Choice(artifact.Id, OptionText(artifact), artifact.DocumentIdentity))])"
+                                    ValueChanged="@(v => OnSelectorChanged(new ChangeEventArgs { Value = v }))" />
                             }
                             <button type="button" class="btn-secondary btn-small" aria-expanded="@(_importOpen ? "true" : "false")"
                                     data-testid="artifact-explorer-import-toggle" @onclick="ToggleImport">

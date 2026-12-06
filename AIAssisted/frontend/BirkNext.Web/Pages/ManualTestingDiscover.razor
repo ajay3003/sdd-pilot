@@ -88,7 +88,7 @@
             @if (discovery is not null)
             {
                 <p class="msb-facts-line mt-muted" data-testid="mtd-kpis">
-                    <span title="Alle scenarioer i siste oppdagelse — alle kilder i applikasjonen, også tekniske"><b data-testid="mtd-count-suggestions">@_items.Count</b> forslag totalt</span>
+                    <span title="Alle scenarioer i siste oppdagelse for valgt modul og spesifikasjon — manuelle og tekniske"><b data-testid="mtd-count-suggestions">@_items.Count</b> forslag totalt</span>
                     <span title="Scenarioer fra valgt spesifikasjon; resten kommer fra kode, kontrakter, grensesnitt og flyter for hele applikasjonen"><b data-testid="mtd-count-spec">@SpecificationCandidates</b> fra spesifikasjonen</span>
                     <span title="@(CoverageKnown ? "Gjeldende testtilfeller i aktive planer" : "Lagrede planer kunne ikke leses helt — antallet er ukjent")"><b data-testid="mtd-count-prepared">@(CoverageKnown ? preparedCases.ToString() : "ukjent")</b> testtilfeller</span>
                     @if (_workView is not null) { <span title="Scenarioer med testtilfeller laget fra en kilde som er endret"><b data-testid="mtd-count-changed">@_queueCounts.GetValueOrDefault(ScenarioWorkQueue.SourceChanged)</b> kildeendringer</span> }
@@ -158,7 +158,7 @@
                     <ul class="mtw-story-list">
                         <li><button type="button" class="mtw-story is-all @(_filter.Story is null ? "is-current" : null)" aria-pressed="@(_filter.Story is null ? "true" : "false")"
                                     @onclick="() => { _showAll = true; SelectAllScenarios(); }" data-testid="mtd-story" data-story="">
-                            <span class="mtw-story-title">Alle scenarioer</span><span class="mtw-story-meta" data-testid="mtd-story-all-count">@AllCardCount(showTechnical, allView.Shown.Count)@(Full(c => c.AllHiddenTechnical, allView.HiddenTechnical) is var allHidden && allHidden > 0 ? $" · {allHidden} tekniske skjult" : "") · søk på tvers av alt</span></button></li>
+                            <span class="mtw-story-title">Alle scenarioer</span><span class="mtw-story-meta" data-testid="mtd-story-all-count">@AllCardCount(showTechnical, allView.Shown.Count)@(Full(c => c.AllHiddenTechnical, allView.HiddenTechnical) is var allHidden && allHidden > 0 ? $" · {allHidden} tekniske skjult" : "") · søk i hele utvalget</span></button></li>
                         @if (_groupMode is G.Mode.Functional or G.Mode.Business && _groupInputs.Count > 0 && _groupError is null)
                         {
                             var tree = G.Tree(_groupMode, _profiles, _groupDoc, _sections);
@@ -734,7 +734,7 @@
                                     <option value="">Alle (testplanstatus)</option>
                                     @foreach (var (key, label) in S.PlanStatusFilters) { <option value="@key" selected="@(_filter.PlanStatus == key)" disabled="@(key is "inchosen" or "notinchosen" && _filter.Plan is null)">@label</option> }
                                 </select>
-                                @if ((_workView is { } completeWork ? S.ActivePlans(completeWork.Items) : S.ActivePlans(_items)) is { Count: > 0 } planChoices)
+                                @if (WorkspacePlanChoices(_workView is { } completeWork ? S.ActivePlans(completeWork.Items) : S.ActivePlans(_items)) is { Count: > 0 } planChoices)
                                 {
                                     <select class="msb-select" aria-label="Testplan" @onchange="SetPlanFilter" data-testid="mtd-filter-plan">
                                         <option value="">Velg testplan …</option>
@@ -3041,7 +3041,12 @@
     // ── V12 (MT-9): add the selection to a chosen plan and test group, here ──
     private Guid? _addPlanId;
     private bool _addOpen;
-    private List<TestPlanDraftSummary>? ActivePlans => _ws?.Plans?.Drafts.Where(d => d.Lifecycle == TestPlanLifecycle.Active).OrderByDescending(d => d.UpdatedAt).ToList();
+    // 2026-12-06 (bug sweep after «Testoversikt shows technical testplans»): only this workspace's plans — Manuell in Manual Testing, Teknisk and
+    // Manuell og teknisk in Technical Testing — as on its Testplaner page.
+    private List<TestPlanDraftSummary>? ActivePlans => _ws?.Plans?.Drafts.Where(d => d.Lifecycle == TestPlanLifecycle.Active && InThisWorkspace(d.Kind)).OrderByDescending(d => d.UpdatedAt).ToList();
+    private bool InThisWorkspace(ScenarioTestKind? kind) => Technical ? TestPlanKinds.InTechnicalTesting(kind) : TestPlanKinds.InManualTesting(kind);
+    private IReadOnlyList<(Guid Id, string Name)> WorkspacePlanChoices(IReadOnlyList<(Guid Id, string Name)> plans) =>
+        _ws?.Plans?.Drafts is { } drafts ? [.. plans.Where(p => drafts.FirstOrDefault(d => d.Id == p.Id) is not { } d || InThisWorkspace(d.Kind))] : plans;
     private ITestPlanSuggestionsApiService? Api => ServiceProvider.GetService(typeof(ITestPlanSuggestionsApiService)) as ITestPlanSuggestionsApiService;
 
     private async Task AddedToPlanAsync(TestPlanDraft plan)

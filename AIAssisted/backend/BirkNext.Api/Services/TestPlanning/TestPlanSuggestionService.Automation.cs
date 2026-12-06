@@ -35,13 +35,16 @@ public sealed partial class TestPlanSuggestionService
     public async Task<List<ApiTestPlanView>> ApiTestPlansAsync(string? projectKey, CancellationToken ct)
     {
         var key = string.IsNullOrWhiteSpace(projectKey) ? null : TestScenarioDiscoveryService.Key(projectKey);
+        // A project's plans are stored under the owner key «project:{key}» (ProjectOwner), never under the bare key: comparing with the bare key
+        // found no plan whenever a project was selected (fixed 2026-12-06).
+        var owner = key is null ? null : ProjectOwner(key);
         var rows = await db.TestPlanDrafts.AsNoTracking()
-            .Where(d => d.Lifecycle == ActiveState && (key == null ? d.GuideKey.StartsWith("project:") : d.GuideKey == key))
+            .Where(d => d.Lifecycle == ActiveState && (owner == null ? d.GuideKey.StartsWith("project:") : d.GuideKey == owner))
             .OrderBy(d => d.PlanName).ToListAsync(ct);
         var list = new List<ApiTestPlanView>();
         foreach (var row in rows)
         {
-            try { if (Read(row) is { Purpose: null } plan && ApiTestPlans.View(plan) is { } view) list.Add(view); }
+            try { if (Read(row) is { Purpose: null } plan && (key is null || plan.ProjectKey == key) && ApiTestPlans.View(plan) is { } view) list.Add(view); }
             catch (System.Text.Json.JsonException) { }
         }
         return list;

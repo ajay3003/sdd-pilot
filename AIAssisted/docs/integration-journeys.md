@@ -67,7 +67,9 @@ Periodeavslutning, Architecture Rules and History.
 - **The shared Integration Journey panel stays the execution engine.** It opens inside Rapportmottak (the run), Periodeavslutning (journey
   details) and History. Utdanningsdata uses the shared Active Event tests.
 
-**Integration Quality Review** has four views (`?view=`): Overview, Integrations, Evidence and Test Configuration. Test Configuration holds
+**Integration Quality Review** has three views (`?view=`): Review (default; the run landing before a run, then what each review area can
+assess), Setup & Evidence and Test & Verify. Older names (`overview`, `setup`, `coverage`, `integrations`, `evidence`, `active-tests`,
+`test-configuration`, `extensions`) open the matching view. Test & Verify lists one line per test pack linking to its own page, and holds
 the Active Event tests (summary first), the integration journey counts (the module opens on demand), the message flow review with Altinn
 readiness, and the Altinn Test Configuration. That configuration is grouped as Application, Authentication, Reporter & test data, Message
 transport, and Contracts & correlation. Low-frequency references are under *Advanced configuration*, and every value is saved as before.

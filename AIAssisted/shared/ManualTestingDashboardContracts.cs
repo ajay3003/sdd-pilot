@@ -37,7 +37,7 @@ public static class ManualTestingDashboard
         new("metric.sharedMissing", Metrics, "Delte scenarioer som mangler her", "Scenarioer i delte kopier som ikke finnes i kildeversjonen til prosjektet ditt.", true),
         // 2026-12-04: the project's classification rules (System Settings → Test Planning → Scenario classification): what they count as technical,
         // and new or deleted modules. Shown when the host has classification rules.
-        new("metric.classificationRules", Metrics, "Klassifiseringsregler", "Hvor mange scenarioer klassifiseringsreglene regner som tekniske, og varsel om nye moduler uten regler, slettede moduler og regler som ikke treffer noe.", true),
+        new("metric.classificationRules", Metrics, "Klassifiseringsregler", "Hvor mange klassifiseringsregler prosjektet har, og varsel om nye moduler uten regler, slettede moduler og regler som ikke treffer noe.", true),
 
         new("chart.preparation", Charts, "Testforberedelse", "Opprettet, godkjent og klar til testing — trinn som overlapper, ikke summeres.", true),
         new("chart.moduleCoverage", Charts, "Testdekning per modul (graf)", "Samme tall som «Oversikt per modul», som 0–100 %-graf. Av som standard (v3): tabellen viser dekningen.", false),
@@ -45,7 +45,7 @@ public static class ManualTestingDashboard
         new("chart.coverageGaps", Charts, "Manglende testdekning", "Scenarioer uten lagret testtilfelle, etter prioritet.", true),
         new("chart.blockers", Charts, "Testbarhet og blokkeringer", "Hva som mangler før testtilfellene kan gjennomføres.", true),
         new("chart.sourceChanges", Charts, "Kildeendringer", "Testtilfeller der kilden er endret, fjernet eller ikke kunne sammenlignes.", true),
-        new("chart.manualTechnical", Charts, "Manuelle og tekniske testtilfeller", "Testtilfeller etter valgt testtype.", false),
+        // 2026-12-06: «Manuelle og tekniske testtilfeller» removed — Manual Testing's Testoversikt shows no technical figures (user).
         new("chart.history", Charts, "Utvikling i testforberedelse", "Utvikling over tid — bare når historikken finnes.", false),
         new("chart.moduleApproval", Charts, "Godkjenning per modul", "Lagrede og godkjente testtilfeller per modul.", false),
         new("chart.usImplementation", Charts, "Implementeringsframdrift for brukerhistorier", "Brukerhistorier etter oppgavestatus i tasks.md (hver historie telles én gang).", false),
@@ -69,13 +69,16 @@ public static class ManualTestingDashboard
     public const string TechnicalPrefix = "tt.", TechnicalDetails = "Flere tall";
     public static readonly IReadOnlyList<DashboardWidget> TechnicalWidgets =
     [
-        new("tt.inventory", Metrics, "Kildebeholdning", "Tekniske elementer funnet i kilden (REST, GraphQL, sider, integrasjoner) — ikke tester som må lages.", true),
+        new("tt.inventory", Metrics, "Kildebeholdning", "Tekniske elementer funnet i kilden (REST, GraphQL, sider, integrasjoner, spesifikasjoner og øvrige) — ikke tester som må lages.", true),
         new("tt.automated", Metrics, "Automatisert i kilden", "Elementer som en test i kilden navngir — ikke kjørt her.", true),
         new("tt.planned", Metrics, "Planlagt", "Tekniske testtilfeller lagret i testplanene, og hvor mange som er klare.", true),
         new("tt.executed", Metrics, "Registrert kjøring", "Testtilfeller med resultat registrert i BirkNext (CI-resultater importeres ikke).", true),
         new("tt.unverified", Metrics, "Ikke verifisert", "Elementer uten test i kilden og uten testtilfelle — dekning ukjent.", true),
         new("tt.next", FollowUp, "Neste steg", "Ett anbefalt neste steg ut fra tallene.", true),
         new("tt.e2ePlan", FollowUp, "Tekniske E2E-flyter", "Hvor mange tekniske E2E-flyter prosjektet har, med lenke for å lage en E2E-testplan.", true),
+        // 2026-12-06 (user: «Can't see testplans as tiles?»): the same «Testplaner» panel as Testoversikt, with Technical Testing's testplans.
+        new("tt.testPlans", FollowUp, "Testplaner", "Kort status for testplanene Teknisk testing viser (merket Teknisk eller Manuell og teknisk).", true),
+        new("tt.toolResults", FollowUp, "Resultater fra verktøyene per område", "Registrerte resultater fra verktøyene (ytelse, sikkerhet, kontrakter …) per område, sammenfoldet.", true),
         new("tt.more.found", TechnicalDetails, "Funnet i kilden", "Detaljtall for det som er funnet i kilden (under «Flere tall»).", true),
         new("tt.more.prepared", TechnicalDetails, "Forberedt", "Detaljtall for lagrede testtilfeller (under «Flere tall»).", true),
         new("tt.more.execution", TechnicalDetails, "Kjøring", "Detaljtall for registrerte resultater (under «Flere tall»).", true),
@@ -338,6 +341,9 @@ public sealed record OverviewPlan(Guid Id, string Name, int Cases, int Approved,
     /// <summary>2026-12-04: made by BirkNext from discovered scenarios (Foreslå testplan, Lag E2E-testplan, scenarios chosen in Finn og forstå) —
     /// the plan records the discovery it was made from. Empty plans, plans from a template and protected plans are not.</summary>
     public bool Generated { get; init; }
+    /// <summary>2026-12-06: the plan's tag (null = untagged, listed as Manuell). Manual Testing's Testoversikt shows only the plans Manual Testing →
+    /// Testplaner lists (<see cref="BirkNext.TestPlanning.TestPlanKinds.InManualTesting"/>); before, it showed every plan, technical ones too.</summary>
+    public ScenarioTestKind? Kind { get; init; }
 }
 
 /// <summary>Testoversikt's plan sections (2026-12-04): protected, seeded, shared, generated, other — each plan in the first that applies.</summary>

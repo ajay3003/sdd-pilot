@@ -83,13 +83,20 @@ public static class TechnicalTestingPresentation
     public const string PlanRoute = "technical-testing/plan";
     public const string AssessRoute = DiscoverRoute;
     public const string ConfigureRoute = PlanRoute;
-    public const string VerifyRoute = PlansRoute;
+    // 2026-12-06: the tools' results per area moved from Testplaner to Teknisk testoversikt (user approved).
+    public const string VerifyRoute = HomeRoute;
     public const string LegacyAssessRoute = "technical-testing/assess", LegacyConfigureRoute = "technical-testing/configure", LegacyVerifyRoute = "technical-testing/verify";
     /// <summary>
     /// 2026-12-04: Technical Testing → Testplaner lists the plans tagged Teknisk or Manuell og teknisk (the tag is changed on the plan's card in either
     /// list). Before, every plan was in Manual Testing → Testplaner only.
     /// </summary>
     public const string PlansRoute = "technical-testing/plans";
+    /// <summary>2026-12-06 (user: «Utviklertestgjennomgang … should be in Technical Testing > Testplaner»): Testplaner's second tab, the review of the
+    /// developer tests (2026-12-03 to 2026-12-06 in Manual Testing → Testplaner, whose old address now sends here), and one review's page.</summary>
+    public const string DeveloperReviewTab = "utviklertester";
+    public const string DeveloperReviewTabRoute = PlansRoute + "?tab=" + DeveloperReviewTab;
+    public const string DeveloperReviewRoute = "technical-testing/developer-review";
+    public static string DeveloperReviewPlanRoute(Guid reviewId) => $"{DeveloperReviewRoute}?plan={reviewId}";
     public const string LegacyPlansRoute = PlansRoute;
     public const string ApiQualityReviewRoute = "api-quality-review";
     public const string EndpointDiscoveryRoute = "admin/system-settings?section=target-environments&tab=endpoint";
@@ -108,11 +115,11 @@ public static class TechnicalTestingPresentation
             "Åpne API Quality Review", ApiQualityReviewRoute, Primary: true),
         new("endpoint-discovery", "Endpoint Discovery", "Se kallene appen sendte (REST og GraphQL): forespørsel og svar side om side, sammenlign kall og send et lesekall på nytt.",
             "Se API-kallene", EndpointDiscoveryRoute),
-        new("plans", "Testplaner", "Testplanene som er merket Teknisk: åpne, gjennomfør og registrer resultater.", "Åpne testplanene", PlansRoute),
-        new("frontend-quality-review", "Frontend Quality Review", "Tilgjengelighet, ytelse og sikkerhet i nettleseren for sidene i appen.", "Åpne Frontend Quality Review", "frontend-quality-review"),
         new("contract-testing", "Contract Testing", "Sammenlign API-kontraktene (OpenAPI og GraphQL) med det API-ene faktisk gjør.", "Åpne Contract Testing", "api-quality-review/contracts"),
         new("integrations", "Integration Quality Review", "Integrasjoner, integrasjonsreiser og testsett mellom tjenestene.", "Åpne Integration Quality Review", "integration-quality-review"),
+        new("frontend-quality-review", "Frontend Quality Review", "Tilgjengelighet, ytelse og sikkerhet i nettleseren for sidene i appen.", "Åpne Frontend Quality Review", "frontend-quality-review"),
         new("performance", "Ytelsestesting", "Last- og ytelsestester og resultatene av dem.", "Åpne ytelsestesting", "performance-test-review"),
+        new("plans", "Testplaner", "Testplanene som er merket Teknisk: åpne, gjennomfør og registrer resultater.", "Åpne testplanene", PlansRoute),
     ];
 
     public static readonly IReadOnlyList<WorkspaceStage> Stages =
@@ -125,7 +132,8 @@ public static class TechnicalTestingPresentation
     /// <summary>The areas Technical Testing presents. Product decision 2026-11-30: UI Test Automation is a separate specialist capability for
     /// automated browser regression — not a step of the Technical Testing workflow — so it is not an area here (no card, no counter, no next step).
     /// It stays a module of its own (routes, configuration, engine, results, history, Release Readiness), reachable through All Modules.</summary>
-    public static readonly IReadOnlyList<TechnicalArea> Areas = [TechnicalArea.Frontend, TechnicalArea.Api, TechnicalArea.Integration, TechnicalArea.Performance];
+    // 2026-12-06: one order everywhere (sidebar «Verktøy», the tools cards, these filters): from the API outwards.
+    public static readonly IReadOnlyList<TechnicalArea> Areas = [TechnicalArea.Api, TechnicalArea.Integration, TechnicalArea.Frontend, TechnicalArea.Performance];
 
     /// <summary>The area's Technology Coverage review id (the applicability rules that already exist for it).</summary>
     public static string ReviewId(TechnicalArea a) => a switch

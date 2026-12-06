@@ -3,13 +3,13 @@
 @inject NavigationManager Nav
 
 @* 2026-12-06: the former stage address. Technical Testing's stages are now Finn og forstå, Planlegg og klargjør and Testplaner (the same pages as
-   Manual Testing in technical mode); this address opens Testplaner, keeping its query (?area=, ?work=), so old links and bookmarks still work. *@
-<p class="mt-muted" role="status" data-testid="tt-moved">Åpner Testplaner …</p>
+   Manual Testing in technical mode); this address opens Teknisk testoversikt (until later 2026-12-06: Testplaner), keeping its query (?area=, ?work=), so old links and bookmarks still work. *@
+<p class="mt-muted" role="status" data-testid="tt-moved">Åpner Teknisk testoversikt …</p>
 
 @code {
     protected override void OnInitialized()
     {
         var query = new Uri(Nav.Uri).Query;
-        Nav.NavigateTo(BirkNext.Web.Services.TechnicalTestingPresentation.PlansRoute + query, replace: true);
+        Nav.NavigateTo(BirkNext.Web.Services.TechnicalTestingPresentation.VerifyRoute + query, replace: true);
     }
 }

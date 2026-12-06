@@ -361,7 +361,8 @@ public static class DiscoveryScope
 
 /// <summary>
 /// 2026-12-06 (user: «Finn og forstå» with AutorisasjonService listed other services' operations, «1156 av 2000»): a discovery for a chosen module
-/// holds only that module's scenarios. The specification provider already reads only the module's documents; every other capability (API
+/// holds only that module's scenarios. A specification or documented-test scenario is kept when its own document lies in the module (module-scope-3:
+/// with «Alle spesifikasjoner» the server reads every module's specifications, <see cref="SpecificationInModule"/>); every other capability (API
 /// operations, pages, integration flows, developer tests …) reads the whole source, so its scenarios are kept only when one of the files they
 /// cite lies in the module — by Testoversikt's module rule (<see cref="ModuleStructure.OverviewModule"/> over the module roots the discovery itself
 /// evidences: exactly what the Technical Testing board uses, so the board and «Finn og forstå» agree). A scenario that crosses modules (files in
@@ -371,7 +372,7 @@ public static class DiscoveryScope
 public static class DiscoveryModuleScope
 {
     /// <summary>The rule a stored module result was computed under; a module result without it (computed before) is never reused.</summary>
-    public const string Rule = "module-scope-2";
+    public const string Rule = "module-scope-3";
 
     /// <summary>The «På tvers av moduler» choice, as the selection names it («Module (på tvers av moduler)»).</summary>
     public const string CrossModule = "(på tvers av moduler)";
@@ -442,12 +443,23 @@ public static class DiscoveryModuleScope
         if (module is null) return true;
         var specification = c.CapabilityId is "specification" or "test-specification";
         if (string.Equals(module, CrossModule, StringComparison.Ordinal)) return !specification && IsCrossModule(c, ModulesOf(c, roots));
-        // The documents read were the module's own: a specification scenario is the module's by construction.
-        if (specification) return true;
+        var wanted = string.Equals(module, ProjectLevelLabel, StringComparison.OrdinalIgnoreCase) ? ModuleStructure.ProjectWide : module;
+        // 2026-12-06 (user: Technical Testing «Finn og forstå» for AutorisasjonService listed 1962 scenarios from every module's specification):
+        // with «Alle spesifikasjoner» the server reads EVERY specification of the import, and documented tests come from every module's docs, so
+        // a specification scenario is not the module's by construction. It is kept when its own document lies in the chosen module; a document
+        // with no folder (nothing says where it lies) stays, as before.
+        if (specification) return SpecificationInModule(c, wanted, roots);
         var modules = ModulesOf(c, roots);
         if (IsCrossModule(c, modules)) return false;   // listed under «På tvers av moduler»
-        var wanted = string.Equals(module, ProjectLevelLabel, StringComparison.OrdinalIgnoreCase) ? ModuleStructure.ProjectWide : module;
         return modules.Contains(wanted);
+    }
+
+    /// <summary>Whether a specification (or documented-test) scenario's own document lies in <paramref name="wanted"/> (a module, or
+    /// <see cref="ModuleStructure.ProjectWide"/> for the project's own specs/). A document path without a folder cannot be placed and is kept.</summary>
+    public static bool SpecificationInModule(DiscoveredScenario c, string wanted, IReadOnlySet<string> roots)
+    {
+        if (ScenarioClassification.SpecificationPathOf(c) is not { } document || !document.Replace('\\', '/').Contains('/')) return true;
+        return string.Equals(ModuleOfPath(document.Replace('\\', '/'), roots), wanted, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>The scenarios of the chosen module, in their order (roots read from all of them first).</summary>

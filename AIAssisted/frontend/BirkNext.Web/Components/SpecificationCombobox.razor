@@ -1,0 +1,116 @@
+@* 2026-12-06 (user: «recommend a shared SpecificationCombobox … fix»): the one specification combobox of BirkNext, next to ProjectSelector and
+   ModuleCombobox. The testing pages' scope picker (its «Spesifikasjon» and «Dokument» choices) and the explorers (their «Feature» and document
+   choice) render this, so a specification is chosen the same way everywhere: «Alle spesifikasjoner» / «All specifications» (or documents) where a
+   page offers it, then the specifications. Manual and Technical Testing are Norwegian, the explorers English (Language).
+   The control is a native <select> — the browser's own combobox: its role, label, expanded state, arrow keys and type-ahead are the platform's, and
+   existing tests and Playwright choose with it as before. A long list adds a search box above it that narrows the options (Enter takes the only
+   match, Escape clears). The values are the caller's: this component only renders and reports the choice. *@
+<span class="spc spc-@Appearance @CssClass">
+    @if (Items.Count == 0 && !AllowAll)
+    {
+        <span class="spc-empty" role="status" data-testid="@(TestId is null ? null : TestId + "-empty")">@(EmptyText ?? (Norwegian ? (Documents ? "Ingen dokumenter å velge her." : "Ingen spesifikasjoner å velge her.") : (Documents ? "No documents to choose here." : "No specifications to choose here.")))</span>
+    }
+    else
+    {
+        @if (Searchable)
+        {
+            <input type="search" class="spc-search" data-testid="@(TestId is null ? null : TestId + "-search")" value="@_query" disabled="@Disabled"
+                   aria-label="@(Norwegian ? (Documents ? "Søk i dokumentene" : "Søk i spesifikasjonene") : (Documents ? "Search the documents" : "Search the specifications"))"
+                   aria-controls="@_selectId" placeholder="@(Norwegian ? "Søk …" : "Search…")" autocomplete="off"
+                   @oninput="OnSearch" @onkeydown="OnSearchKeyAsync" />
+        }
+        <select class="spc-select" id="@_selectId" data-testid="@TestId" aria-label="@(AriaLabel ?? DefaultLabel)" aria-describedby="@(NoMatch ? _selectId + "-nomatch" : null)"
+                disabled="@Disabled" value="@Value" @onchange="OnChangeAsync">
+            @if (ChooseFirst)
+            {
+                <option value="@ChooseValue" data-testid="@ChooseTestId">@(ChooseText ?? (Norwegian ? (Documents ? "Velg dokument" : "Velg spesifikasjon") : (Documents ? "Choose a document" : "Choose a specification")))</option>
+            }
+            @if (AllowAll)
+            {
+                <option value="@AllValue">@(AllText ?? (Norwegian ? (Documents ? "Alle dokumenter" : "Alle spesifikasjoner") : (Documents ? "All documents" : "All specifications")))</option>
+            }
+            @foreach (var item in Visible)
+            {
+                <option value="@item.Value" data-birknext-document-id="@item.DocumentId">@item.Text</option>
+            }
+        </select>
+        @if (NoMatch)
+        {
+            <span class="spc-nomatch" id="@(_selectId + "-nomatch")" role="status" data-testid="@(TestId is null ? null : TestId + "-nomatch")">@(Norwegian ? $"Ingen treff på «{_query}»." : $"Nothing matches “{_query}”.")</span>
+        }
+    }
+</span>
+
+@code {
+    /// <summary>One specification (or document) to choose: the value reported, the text shown and, for documents, the identity tests read.</summary>
+    public sealed record Choice(string Value, string Text, string? DocumentId = null);
+
+    /// <summary>What the list holds: specifications (a feature, or the documents when there are no features) or a specification's documents.</summary>
+    public enum Kinds { Specification, Document }
+
+    [Parameter] public IReadOnlyList<Choice> Items { get; set; } = [];
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+    /// <summary>"nb" (Manual and Technical Testing) or "en" (explorers, System Settings, other pages).</summary>
+    [Parameter] public string Language { get; set; } = "en";
+    [Parameter] public Kinds Kind { get; set; } = Kinds.Specification;
+    /// <summary>«Alle spesifikasjoner» / «All specifications» (or documents) first: the whole module or feature.</summary>
+    [Parameter] public bool AllowAll { get; set; }
+    [Parameter] public string AllValue { get; set; } = "";
+    [Parameter] public string? AllText { get; set; }
+    /// <summary>An empty «Velg spesifikasjon» / «Choose a specification» first (nothing is chosen automatically).</summary>
+    [Parameter] public bool ChooseFirst { get; set; }
+    [Parameter] public string ChooseValue { get; set; } = "";
+    [Parameter] public string? ChooseText { get; set; }
+    [Parameter] public string? ChooseTestId { get; set; }
+    /// <summary>Shown instead of the list when there is nothing to choose.</summary>
+    [Parameter] public string? EmptyText { get; set; }
+    /// <summary>The select's data-testid; the search box, empty note and no-match note use it as a prefix.</summary>
+    [Parameter] public string? TestId { get; set; }
+    /// <summary>Accessible name; by default «Spesifikasjon»/«Dokument» (nb) or «Specification»/«Document» (en). Give the visible label's text where
+    /// the page labels the list itself (a label's own words would otherwise be replaced).</summary>
+    [Parameter] public string? AriaLabel { get; set; }
+    /// <summary>The select's id (a page's &lt;label for&gt;).</summary>
+    [Parameter] public string? Id { get; set; }
+    [Parameter] public string? CssClass { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    /// <summary>"field" fills a form field (testing pages); "inline" sits in an explorer bar.</summary>
+    [Parameter] public string Appearance { get; set; } = "field";
+    /// <summary>The search box appears when the list has more choices than this.</summary>
+    [Parameter] public int SearchThreshold { get; set; } = 8;
+
+    private readonly string _generatedId = "spc-" + Guid.NewGuid().ToString("N")[..8];
+    private string _selectId => Id ?? _generatedId;
+    private string _query = "";
+
+    private bool Norwegian => Language.StartsWith("nb", StringComparison.OrdinalIgnoreCase) || Language.StartsWith("no", StringComparison.OrdinalIgnoreCase);
+    private bool Documents => Kind == Kinds.Document;
+    private string DefaultLabel => Norwegian ? (Documents ? "Dokument" : "Spesifikasjon") : (Documents ? "Document" : "Specification");
+    private bool Searchable => Items.Count > SearchThreshold;
+
+    private IEnumerable<Choice> Matches => _query.Length == 0 ? Items
+        : Items.Where(i => i.Text.Contains(_query, StringComparison.OrdinalIgnoreCase) || i.Value.Contains(_query, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>The matches, and always the chosen one: a search never hides (and so never drops) the specification in use.</summary>
+    private IEnumerable<Choice> Visible => _query.Length == 0 ? Items : Items.Where(i => string.Equals(i.Value, Value, StringComparison.Ordinal) || Matches.Contains(i));
+
+    private bool NoMatch => _query.Length > 0 && !Matches.Any();
+
+    private void OnSearch(ChangeEventArgs e) => _query = e.Value?.ToString()?.Trim() ?? "";
+
+    private async Task OnSearchKeyAsync(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") { _query = ""; return; }
+        if (e.Key == "Enter" && Matches.ToList() is [var only] && !string.Equals(only.Value, Value, StringComparison.Ordinal))
+        {
+            _query = "";
+            await ValueChanged.InvokeAsync(only.Value);
+        }
+    }
+
+    private async Task OnChangeAsync(ChangeEventArgs e)
+    {
+        _query = "";
+        await ValueChanged.InvokeAsync(e.Value?.ToString() ?? "");
+    }
+}

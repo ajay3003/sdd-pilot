@@ -6,6 +6,30 @@ window.birknextFocusElement = function (id) {
     element.focus({ preventScroll: true });
 };
 
+// The shared «…» overflow menu (Components/ManualTesting/OverflowMenu.razor): moves focus among the menu's enabled items. where = first | last |
+// next | previous (wrapping; from outside the items, next = first and previous = last).
+window.birknextMenuMove = function (menuId, where) {
+    const menu = document.getElementById(menuId);
+    if (!menu) return;
+    const items = Array.from(menu.querySelectorAll('[role="menuitem"]')).filter(el => !el.disabled && el.getAttribute("aria-disabled") !== "true");
+    if (items.length === 0) return;
+    const at = items.indexOf(document.activeElement);
+    const next = where === "first" ? 0
+        : where === "last" ? items.length - 1
+        : where === "next" ? (at < 0 ? 0 : (at + 1) % items.length)
+        : (at < 0 ? items.length - 1 : (at - 1 + items.length) % items.length);
+    items[next].focus();
+};
+
+// The overflow menu's arrow keys, Home and End move focus (handled by the component) and must not scroll the page. Only these keys are
+// prevented, and only on the menu's own button and list, so Enter/Space keep their native activation and Tab still leaves the menu.
+document.addEventListener("keydown", e => {
+    const target = e.target;
+    if (!(target instanceof Element)) return;
+    if (target.closest(".msb-menu-list") && ["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) e.preventDefault();
+    else if (target.matches(".msb-menu-btn") && (e.key === "ArrowDown" || e.key === "ArrowUp")) e.preventDefault();
+});
+
 // Brings a section heading to the top of the view and focuses it (a step or area action). Scrolls instantly (the page's smooth scrolling would
 // aim at a position that is stale once the newly shown section finishes rendering) and checks again after layout has settled.
 window.birknextRevealSection = function (id) {

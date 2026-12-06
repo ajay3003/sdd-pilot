@@ -1,9 +1,11 @@
+@page "/technical-testing/developer-review"
 @page "/manual-testing/developer-review"
 @attribute [BirkNext.Web.Services.ReviewContextNotRead]
 @using BirkNext.TestEvidence
 @using BirkNext.TestPlanning
 @using BirkNext.Web.Services
 @using M = BirkNext.Web.Services.ManualTestingPresentation
+@using TT = BirkNext.Web.Services.TechnicalTestingPresentation
 @using R = BirkNext.TestEvidence.DeveloperTestReviewEngine
 @inject IServiceProvider ServiceProvider
 @inject IDeveloperTestReviewApiService Api
@@ -15,7 +17,8 @@
    a test, changes an execution result or appears in Testgjennomføring; a finding becomes a test case only in an ordinary plan, as an unapproved draft. *@
 
 @* 2026-12-03: the start (a new review and the saved reviews) is Testplaner's «Utviklertestgjennomgang» tab, which embeds this component
-   (Embedded); this page itself opens one review (?plan=) and sends an address without one to the tab. *@
+   (Embedded); this page itself opens one review (?plan=) and sends an address without one to the tab. 2026-12-06: the tab and this page are
+   Technical Testing's (technical-testing/plans?tab=utviklertester, technical-testing/developer-review); the old manual-testing address sends here. *@
 @if (!Embedded)
 {
     <PageTitle>Utviklertestgjennomgang</PageTitle>
@@ -23,7 +26,7 @@
 <div class="@(Embedded ? "dtr-embedded" : "mt msb-page dtr-page")" data-testid="@(Embedded ? "dtr-embedded" : "dtr-page")">
     @if (!Embedded)
     {
-        <nav class="mtx-crumbs msb-small" aria-label="Brødsmuler"><a href="@M.DeveloperReviewTabRoute" data-testid="dtr-back">← Testplaner · Utviklertestgjennomgang</a></nav>
+        <nav class="mtx-crumbs msb-small" aria-label="Brødsmuler"><a href="@TT.DeveloperReviewTabRoute" data-testid="dtr-back">← Testplaner · Utviklertestgjennomgang</a></nav>
         <h1 class="mtx-h">Utviklertestgjennomgang</h1>
         <p class="mt-muted dtr-lede">Se hva utviklertestene kontrollerer, og avgjør om det trengs flere tester. Dette er en <strong>gjennomgang</strong>, ikke en testplan som kjøres:
             ingen resultater, ingen godkjente testtilfeller, ingen endring i Testgjennomføring.</p>
@@ -58,6 +61,9 @@
     [Parameter] public bool Embedded { get; set; }
     /// <summary>The review to open; none when embedded (the tab's address has no review).</summary>
     private Guid? Plan => Embedded ? null : PlanId;
+    /// <summary>A follow-up case opens in the workspace that lists its plan (by the plan's tag), so a link never leaves the plan's workspace.</summary>
+    private string FollowUpPlanRoute(Guid planId) =>
+        TestingWorkspaceRoutes.Plan(_ws?.Plans?.Drafts.FirstOrDefault(d => d.Id == planId) is { } d && TestPlanKinds.InTechnicalTesting(d.Kind));
     private bool _loadedOnce, _redirected;
 
     private ManualTestingWorkspace.Snapshot? _ws;
@@ -83,7 +89,13 @@
         // Once: the navigation can reach this component again before the router replaces it (a second redirect would recurse).
         if (!Embedded && PlanId is null)
         {
-            if (!_redirected) { _redirected = true; Navigation.NavigateTo(M.DeveloperReviewTabRoute, replace: true); }
+            if (!_redirected) { _redirected = true; Navigation.NavigateTo(TT.DeveloperReviewTabRoute, replace: true); }
+            return;
+        }
+        // 2026-12-06: the review moved to Technical Testing — an old manual-testing link to one review opens it there.
+        if (!Embedded && PlanId is { } moved && Navigation.ToBaseRelativePath(Navigation.Uri).StartsWith("manual-testing", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!_redirected) { _redirected = true; Navigation.NavigateTo(TT.DeveloperReviewPlanRoute(moved), replace: true); }
             return;
         }
         // Embedded: the tab's query changes (switching tabs) do not read the developer tests again; another project does (OnProjectChanged).
@@ -162,9 +174,9 @@
                     @foreach (var r in _plans)
                     {
                         <li class="msb-plan" data-testid="dtr-plan" data-plan="@r.PlanId"><div class="msb-plan-row"><div class="msb-plan-main">
-                            <a class="msb-plan-name" href="@($"manual-testing/developer-review?plan={r.PlanId}")"><strong>@r.PlanName</strong></a>
+                            <a class="msb-plan-name" href="@TT.DeveloperReviewPlanRoute(r.PlanId)"><strong>@r.PlanName</strong></a>
                             <span class="mt-muted msb-small">@r.Groups grupper · @r.Reviewed vurdert · @r.PossibleGaps mulige dekningshull · @r.OpenClarifications åpne avklaringer</span></div>
-                            <div class="msb-plan-actions"><a class="btn btn-primary btn-sm" href="@($"manual-testing/developer-review?plan={r.PlanId}")" data-testid="dtr-plan-open">Åpne gjennomgang</a></div></div></li>
+                            <div class="msb-plan-actions"><a class="btn btn-primary btn-sm" href="@TT.DeveloperReviewPlanRoute(r.PlanId)" data-testid="dtr-plan-open">Åpne gjennomgang</a></div></div></li>
                     }
                 </ul>
             </section>
@@ -177,7 +189,7 @@
         var (view, error) = await Api.CreateAsync(new CreateDevReviewPlanRequest(projectKey, snapshotId, [.. _modules], string.IsNullOrWhiteSpace(_name) ? null : _name));
         _busy = false;
         if (view is null) { _error = error; return; }
-        Navigation.NavigateTo($"manual-testing/developer-review?plan={view.PlanId}");
+        Navigation.NavigateTo(TT.DeveloperReviewPlanRoute(view.PlanId));
     }
 
     // ── Review ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -374,7 +386,7 @@
         <section class="dtr-section" data-testid="dtr-followups"><h3 class="dtr-h">Oppfølging</h3>
             @foreach (var f in g.FollowUps)
             {
-                <p class="msb-small" data-testid="dtr-followup"><a href="@($"{M.PlanRoute}?draft={f.PlanId}&case={Uri.EscapeDataString(f.CaseId)}")">@f.Title</a>
+                <p class="msb-small" data-testid="dtr-followup"><a href="@($"{FollowUpPlanRoute(f.PlanId)}?draft={f.PlanId}&case={Uri.EscapeDataString(f.CaseId)}")">@f.Title</a>
                     <span class="mt-muted">(@(f.Kind == "Linked" ? "koblet testtilfelle" : f.Kind == "Technical" ? "teknisk testtilfelle, utkast" : "manuelt testtilfelle, utkast") · @f.By)</span></p>
             }
             @if (!canFollowUp)
@@ -383,7 +395,7 @@
             }
             else if (plans.Count == 0)
             {
-                <p class="mt-muted msb-small" data-testid="dtr-followup-no-plan">Prosjektet har ingen vanlig testplan å legge testtilfellet i. Lag en under <a href="@M.PlansRoute">Testplaner</a>.</p>
+                <p class="mt-muted msb-small" data-testid="dtr-followup-no-plan">Prosjektet har ingen vanlig testplan å legge testtilfellet i. Lag en under <a href="@TT.PlansRoute">Testplaner</a>.</p>
             }
             else
             {

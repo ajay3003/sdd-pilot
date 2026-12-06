@@ -180,7 +180,16 @@ public static class TestDataPresentation
         string.IsNullOrWhiteSpace(consumer.Parent) ? consumer.DisplayName : $"{consumer.Parent} › {consumer.DisplayName}";
 
     /// <summary>No reference is not "unusable": a ready asset may simply not be referenced by a consumer yet.</summary>
-    public static string UsedBy(int consumers) => consumers switch { 0 => "Unused", _ => $"Used by {consumers}" };
+    /// <remarks>2026-12-06: the text says what is counted. <paramref name="testplanCases"/> null = no project is selected, so only consumers are
+    /// counted ("No consumers", "2 consumers"); otherwise consumers and testplan cases that name the alias ("1 consumer · 3 testplan cases"),
+    /// "Unused" when neither.</remarks>
+    public static string UsedBy(int consumers, int? testplanCases = null)
+    {
+        static string Consumers(int n) => n == 1 ? "1 consumer" : $"{n} consumers";
+        if (testplanCases is not { } cases) return consumers == 0 ? "No consumers" : Consumers(consumers);
+        if (consumers == 0 && cases == 0) return "Unused";
+        return string.Join(" · ", new[] { consumers > 0 ? Consumers(consumers) : null, cases > 0 ? (cases == 1 ? "1 testplan case" : $"{cases} testplan cases") : null }.OfType<string>());
+    }
 
     /// <summary>"Reporter", "Not specified".</summary>
     public static string Role(TestDataAssetSummary asset) => TestDataSemanticRoles.Label(asset.SemanticRole);

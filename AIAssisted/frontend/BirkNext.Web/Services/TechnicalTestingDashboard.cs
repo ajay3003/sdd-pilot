@@ -45,6 +45,9 @@ public static class TechnicalTestingDashboard
     {
         /// <summary>The candidate ids of the work in the dashboard's scope (2026-12-06: per-area coverage uses the same scope as the figures).</summary>
         public IReadOnlySet<string> InScopeIds { get; init; } = new HashSet<string>(StringComparer.Ordinal);
+        /// <summary>2026-12-06 (user: «Can we trust this board?»): the technical work of the scope — the population «Kildebeholdning» counts and
+        /// «Automatisert i kilden», «Ikke verifisert» and every «Funnet i kilden» figure are subsets of, so the figures add up.</summary>
+        public IReadOnlyList<Work> Technical { get; init; } = [];
         public Figure? Find(string key) => Discovered.Concat(Prepared).Concat(Execution).FirstOrDefault(f => f.Key == key);
         /// <summary>DEF-DASH-04: work no source file places in a module (test-pack journeys, guide flows without file evidence): counted for the whole
         /// project only, so a module or document view says how many it does not include instead of silently showing fewer.</summary>
@@ -238,7 +241,46 @@ public static class TechnicalTestingDashboard
             K(Failed, "Feilet", "siste resultat", c => c.Execution == ScenarioExecutionStatus.Failed),
             K(Blocked, "Blokkert", "siste resultat", c => c.Execution == ScenarioExecutionStatus.Blocked),
         };
-        return new(discovered, prepared, execution, all, technicalCases) { InScopeIds = inScope.Select(w => w.Candidate.CandidateId).ToHashSet(StringComparer.Ordinal) };
+        return new(discovered, prepared, execution, all, technicalCases) { InScopeIds = inScope.Select(w => w.Candidate.CandidateId).ToHashSet(StringComparer.Ordinal), Technical = technical };
+    }
+
+    /// <summary>One part of «Kildebeholdning»: a label and the work it counts (every technical element of the scope is in exactly one part).</summary>
+    public sealed record InventoryPart(string Key, string Label, int Count);
+
+    /// <summary>
+    /// 2026-12-06 (user: «1485 … 21 REST · 126 GraphQL · 0 sider · 0 integrasjoner» — the parts summed to 147): the parts of «Kildebeholdning» over
+    /// the same work it counts (<see cref="Dashboard.Technical"/>), first match wins, so they always sum to the headline. Before, only the contract,
+    /// page and integration parts were named; the specification scenarios classified Teknisk (the larger part) and the rest were not said.
+    /// Empty parts are left out except REST and GraphQL (named even at 0, as before).
+    /// </summary>
+    public static IReadOnlyList<InventoryPart> InventoryParts(Dashboard d)
+    {
+        var parts = new (string Key, string Label, Func<Work, bool> Match)[]
+        {
+            (Api, "REST", w => w.Classification.Category == TestWorkCategory.TechnicalApi),
+            (GraphQl, "GraphQL", w => w.Classification.Category == TestWorkCategory.TechnicalGraphQl),
+            (Pages, "sider", w => w.Candidate.CapabilityId == ScenarioOwnership.UiSource && w.Candidate.Type == ScenarioCandidateType.UiSmoke),
+            (Integration, "integrasjoner", w => w.Classification.Category == TestWorkCategory.TechnicalIntegration),
+            ("specification", "fra spesifikasjoner", w => w.Candidate.CapabilityId is ScenarioOwnership.Specification or E2ERules.TestSpecification),
+            ("other", "øvrige", _ => true),
+        };
+        var counts = new int[parts.Length];
+        foreach (var w in d.Technical) counts[Array.FindIndex(parts, p => p.Match(w))]++;
+        return [.. parts.Select((p, i) => new InventoryPart(p.Key, p.Label, counts[i])).Where(p => p.Count > 0 || p.Key is Api or GraphQl)];
+    }
+
+    /// <summary>The plans Technical Testing lists (tagged Teknisk or Manuell og teknisk, <see cref="TestPlanKinds.InTechnicalTesting"/>), their recent
+    /// changes and their cases — the mirror of <see cref="O.ForManual"/>'s plan filter, so Teknisk testoversikt never counts or shows a testplan of
+    /// Manual Testing (2026-12-06: «Planlagt 70» counted the technical cases of every testplan). Scenarios are left as they are.</summary>
+    public static ManualTestingOverview ForTechnical(ManualTestingOverview o)
+    {
+        var plans = o.Plans.Where(p => TestPlanKinds.InTechnicalTesting(p.Kind)).Select(p => p.Id).ToHashSet();
+        return o with
+        {
+            Plans = [.. o.Plans.Where(p => plans.Contains(p.Id))],
+            RecentRevisions = [.. o.RecentRevisions.Where(r => plans.Contains(r.PlanId))],
+            Cases = [.. o.Cases.Where(c => plans.Contains(c.PlanId))],
+        };
     }
 
     /// <summary>The scenario identities these cases cover (their own scenario and the ones they also cover).</summary>
@@ -316,7 +358,7 @@ public static class TechnicalTestingDashboard
         if (V(Ready) == 0)
             return new("configure", "Planlegg og klargjør", TechnicalTestingPresentation.ConfigureRoute, $"{V(Prepared)} forberedte testtilfeller, ingen klare til kjøring ennå.");
         if (V(Executed) == 0)
-            return new("verify", "Se testplanene og verktøyene", TechnicalTestingPresentation.VerifyRoute, $"{V(Ready)} testtilfeller er klare, ingen er kjørt ennå.");
+            return new("verify", "Åpne testplanene", TechnicalTestingPresentation.PlansRoute,$"{V(Ready)} testtilfeller er klare, ingen er kjørt ennå.");
         return new("plans", "Se testplanene", TechnicalTestingPresentation.PlansRoute, $"{V(Executed)} tester er kjørt. Se resultatene per testplan.");
     }
 

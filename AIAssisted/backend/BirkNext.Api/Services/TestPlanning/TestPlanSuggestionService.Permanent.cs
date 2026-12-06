@@ -116,8 +116,9 @@ public sealed record PermanentTestCase
     /// <summary>The case title as testers see it: its human id first («MT-01 …»), never an internal id.</summary>
     public string DisplayTitle => $"{Id} {Title}";
 
-    /// <summary>The human-owned content of the case, in the existing fields (nothing is generated).</summary>
-    public TestCaseEdits Edits(string? blockedBy) => new()
+    /// <summary>The human-owned content of the case, in the existing fields (nothing is generated), as a plan receives it. 2026-12-06: a case without its own type takes its plan's — Teknisk in a plan tagged
+    /// Teknisk (before, every such case became Manuell, so a technical seeded plan said «Testtilfellene tilsier Manuell»).</summary>
+    public TestCaseEdits Edits(string? blockedBy, ScenarioTestKind? planKind = null) => new()
     {
         Title = DisplayTitle, Purpose = Purpose, Priority = Priority, EstimateMinutes = EstimateMinutes > 0 ? EstimateMinutes : null,
         Preconditions = string.Join("\n", Preconditions.Select(p => "• " + p)
@@ -134,10 +135,13 @@ public sealed record PermanentTestCase
         ObservationMethod = Evidence.Length > 0 ? "Dokumentasjon: " + Evidence : null,
         EnvironmentPrerequisites = Environment,
         TestDataNeed = BirkNext.TestPlanning.TestDataNeed.Required,
-        TestKind = TestKind ?? ScenarioTestKind.Manual, ExecutionMethod = ExecutionMethod ?? TestExecutionMethod.Manual,
+        TestKind = KindIn(planKind), ExecutionMethod = ExecutionMethod ?? TestExecutionMethod.Manual,
         TestType = TestType, Performance = Performance,
         BlockedBy = blockedBy,
     };
+
+    /// <summary>The case's own type, else Teknisk in a plan tagged Teknisk, else Manuell.</summary>
+    public ScenarioTestKind KindIn(ScenarioTestKind? planKind) => TestKind ?? (planKind == ScenarioTestKind.Technical ? ScenarioTestKind.Technical : ScenarioTestKind.Manual);
 }
 
 /// <summary>The permanent plans embedded in the backend.</summary>
@@ -267,7 +271,7 @@ public sealed partial class TestPlanSuggestionService
     {
         var plan = await PermanentPlanAsync(d.Key, ct);
         // A seeded plan (2026-12-04) belongs to the testers once it exists: nothing is added to it or refreshed again, in any lifecycle.
-        if (!d.Protected && plan is { SeedKey: not null } && plan.PermanentCases is { Count: > 0 }) return await InitialKindAsync(d, plan, ct);
+        if (!d.Protected && plan is { SeedKey: not null } && plan.PermanentCases is { Count: > 0 }) return await RealignCaseKindsAsync(d, await InitialKindAsync(d, plan, ct), ct);
         if (plan is null)
         {
             // 1. «Ny testplan → Helt tom testplan»: the same create call (idempotent per creation id).
@@ -298,13 +302,38 @@ public sealed partial class TestPlanSuggestionService
             if (!present.IsSubsetOf(applied)) plan = await MarkAppliedAsync(plan, [.. applied, .. present], ct);
             plan = await RefreshPermanentSourcesAsync(d, plan, projectKey, ct);
             PermanentPlanErrors.TryRemove(d.Key, out _);
-            return plan;
+            return await RealignCaseKindsAsync(d, plan, ct);
         }
         (plan, _) = await AddDefinitionCasesAsync(d, plan, missing, PermanentActor, ct);
         plan = await MarkAppliedAsync(plan, [.. applied, .. present, .. missing.Select(x => x.Case.Id)], ct);
         plan = await RefreshPermanentSourcesAsync(d, plan, projectKey, ct);
         PermanentPlanErrors.TryRemove(d.Key, out _);
         return plan;
+    }
+
+    /// <summary>
+    /// 2026-12-06 (user chose «realign the seeded test cases that still have BirkNext's original Manuell and that nobody has edited»): before the fix
+    /// in <see cref="PermanentTestCase.KindIn"/>, a definition case without its own type was created «Manuell» even in a plan tagged Teknisk. Such a
+    /// case is set to «Teknisk» when ALL hold: the definition and the plan are both tagged Teknisk (a person who retagged the plan is followed), the
+    /// definition case has no type of its own, the case is still «Manuell», and no person ever edited the case (every edit-history entry is
+    /// BirkNext's). One write, recorded in the case's history; nothing else changes. Runs on every read, so it is a no-op once aligned.
+    /// </summary>
+    internal async Task<TestPlanDraft> RealignCaseKindsAsync(PermanentTestPlanDefinition d, TestPlanDraft plan, CancellationToken ct)
+    {
+        if (d.Kind != ScenarioTestKind.Technical || plan.Kind != ScenarioTestKind.Technical) return plan;
+        var untyped = d.Cases.Where(c => c.TestKind is null).Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
+        bool Stale(TestCaseDraft c) => StableId(c) is { } id && untyped.Contains(id) && c.Edits.TestKind == ScenarioTestKind.Manual
+            && c.EditHistory.All(e => e.Editor == PermanentActor);
+        if (!plan.Cases.Any(Stale)) return plan;
+        var row = await Row(plan.Id, ct);
+        var current = Read(row);
+        var cases = current.Cases.Select(c => Stale(c) ? c with
+        {
+            Edits = c.Edits with { TestKind = ScenarioTestKind.Technical },
+            EditHistory = [.. c.EditHistory.TakeLast(99), new TestCaseEditEvent(PermanentActor, Now, ["Testtype: Manuell → Teknisk (testplanen er merket Teknisk)"])],
+        } : c).ToList();
+        return await WriteAsync(row, current with { Cases = cases, Revision = row.Revision + 1, UpdatedBy = PermanentActor, UpdatedAt = Now }, ct,
+            "Testtype rettet til Teknisk for testtilfeller BirkNext opprettet som Manuell (fra BirkNext sin plandefinisjon)");
     }
 
     /// <summary>
@@ -341,7 +370,7 @@ public sealed partial class TestPlanSuggestionService
         foreach (var (group, c) in missing)
         {
             var before = plan.Cases.Select(x => x.Source.ScenarioId).ToHashSet(StringComparer.Ordinal);
-            plan = await AddManualCaseAsync(plan.Id, new AddManualTestCaseRequest(plan.Revision, c.DisplayTitle, c.Purpose, null, TestKind: c.TestKind ?? ScenarioTestKind.Manual, SuiteId: group.Id),
+            plan = await AddManualCaseAsync(plan.Id, new AddManualTestCaseRequest(plan.Revision, c.DisplayTitle, c.Purpose, null, TestKind: c.KindIn(d.Kind), SuiteId: group.Id),
                 actor, ct);
             ids[c.Id] = plan.Cases.Single(x => !before.Contains(x.Source.ScenarioId)).Source.ScenarioId;
         }
@@ -353,7 +382,7 @@ public sealed partial class TestPlanSuggestionService
         {
             BaseRevision = plan.Revision, PlanName = plan.PlanName, DeliveryLabel = plan.DeliveryLabel, Suites = plan.Suites,
             ScenarioIds = [.. existing, .. missing.Select(x => ids[x.Case.Id])],
-            Cases = [.. missing.Select(x => new TestCaseHumanPart { ScenarioId = ids[x.Case.Id], SuiteId = x.Group.Id, Edits = x.Case.Edits(d.BlockedBy) })],
+            Cases = [.. missing.Select(x => new TestCaseHumanPart { ScenarioId = ids[x.Case.Id], SuiteId = x.Group.Id, Edits = x.Case.Edits(d.BlockedBy, d.Kind) })],
         }, actor, ct);
         // 6. An open question starts the case as «Må avklares», through the normal review step (its reason is in the review history).
         foreach (var (_, c) in missing.Where(x => x.Case.Clarification is { Length: > 0 }))

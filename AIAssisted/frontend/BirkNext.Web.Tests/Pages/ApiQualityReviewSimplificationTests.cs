@@ -518,4 +518,87 @@ public sealed class ApiQualityReviewSimplificationTests : BunitContext
         page.FindAll("[data-testid=aqr-checks-table] > thead th").Select(th => th.TextContent).Should().Equal("Check", "Result", "Detail");
         page.FindAll("[data-testid=aqr-check-evidence]").Should().NotBeEmpty();
     }
+
+    // ── 2026-12-06: AQR and Contract Testing split — which page when, About this page, stored contract version chosen in Contract Testing ──
+
+    [Fact]
+    public void WhichPageLine_PointsContractTestingForContractConformance()
+    {
+        var page = Landing(authenticated: true);
+        var line = page.Find("[data-testid=aqr-which-page]");
+        line.TextContent.Should().Be("Testing your real calls and testplans? Stay here. To test that an API matches its contract, use Contract Testing.");
+        line.QuerySelector("a")!.GetAttribute("href").Should().Be("api-quality-review/contracts");
+    }
+
+    [Fact]
+    public async Task InfoIcon_ExplainsThePage_OpensOnClickAndKeyboardFocus_AndEscapeReturnsFocus()
+    {
+        var page = Landing(authenticated: true);
+        var info = page.Find("[data-testid=aqr-info]");
+        info.TagName.Should().Be("BUTTON", "a native button: Enter and Space activate it");
+        info.GetAttribute("type").Should().Be("button");
+        info.GetAttribute("aria-label").Should().Be("About API Quality Review");
+        info.GetAttribute("aria-expanded").Should().Be("false");
+        page.Find("h1").TextContent.Should().Be("API Quality Review", "the icon sits beside the heading, not inside its name");
+        page.FindAll("[data-testid=aqr-info-panel]").Should().BeEmpty();
+
+        await page.InvokeAsync(() => page.Find("[data-testid=aqr-info]").Focus());
+        page.Find("[data-testid=aqr-info]").GetAttribute("aria-expanded").Should().Be("true", "keyboard focus shows the explanation");
+        var panel = page.Find("[data-testid=aqr-info-panel]");
+        page.Find("[data-testid=aqr-info]").GetAttribute("aria-controls").Should().Be(panel.Id);
+        panel.TextContent.Should().Contain("API Quality Review checks how your API really behaves: security and access, error handling, performance and the calls you made in the app («Seen in real use»).")
+            .And.Contain("It also runs testplans with real calls: it resends read calls with the case's changes and judges the answer.").And.Contain("Use it to test real behaviour.");
+        page.Find("[data-testid=aqr-info-guide]").GetAttribute("href").Should().Be("/user-guide#aqr-testplans");
+        page.Find("[data-testid=aqr-info-guide]").TextContent.Should().Be("More in the User Guide");
+
+        await page.InvokeAsync(() => page.Find("[data-testid=aqr-info]").KeyDown(new Microsoft.AspNetCore.Components.Web.KeyboardEventArgs { Key = "Escape" }));
+        page.FindAll("[data-testid=aqr-info-panel]").Should().BeEmpty("Escape closes");
+        JSInterop.VerifyFocusAsyncInvoke().Arguments[0].Should().BeOfType<Microsoft.AspNetCore.Components.ElementReference>("focus returns to the button");
+
+        await page.InvokeAsync(() => page.Find("[data-testid=aqr-info]").Click());
+        page.Find("[data-testid=aqr-info]").GetAttribute("aria-expanded").Should().Be("true", "a click (or a tap) opens it");
+        await page.InvokeAsync(() => page.Find("[data-testid=aqr-info]").Blur());
+        page.FindAll("[data-testid=aqr-info-panel]").Should().ContainSingle("a clicked panel stays open when focus moves on (to its guide link)");
+        await page.InvokeAsync(() => page.Find("[data-testid=aqr-info]").Click());
+        page.FindAll("[data-testid=aqr-info-panel]").Should().BeEmpty("a second click closes it");
+    }
+
+    [Fact]
+    public async Task StoredContractVersions_AreReadOnly_ShowVersionAndProvenance_LinkToContractTesting_AndAreSentWithTheReview()
+    {
+        var choices = new ApiReviewContractChoices();
+        Services.AddSingleton(choices);
+        var contracts = new Mock<IContractTestingApiService>();
+        var summary = new BirkNext.ContractTesting.ApiContractSummary(Guid.NewGuid(), "children-api", "Children API", BirkNext.ContractTesting.ApiContractProtocol.Rest, 2, 3, 0, T0);
+        var v1 = new BirkNext.ContractTesting.ApiContractVersionInfo(1, new string('a', 64), BirkNext.ContractTesting.ContractVersionSource.SourceSnapshot, "openapi:Children/openapi.yaml", "yaml", T0, 3, "1.0",
+            BirkNext.SourceDomains.DomainSupport.Supported, []);
+        contracts.Setup(c => c.ContractAsync("children-api", 1, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(((BirkNext.ContractTesting.ApiContractDetail?)new BirkNext.ContractTesting.ApiContractDetail(summary, [v1], 1, new()), (string?)null));
+        Services.AddSingleton(contracts.Object);
+        var page = Landing(authenticated: true);
+        page.WaitForAssertion(() => page.Find("[data-testid=aqr-run]").HasAttribute("disabled").Should().BeFalse());
+        choices.Targets.Should().NotBeEmpty("API Quality Review publishes its services so Contract Testing can list them");
+
+        page.Find("[data-testid=aqr-stored-disclosure-toggle]").Click();
+        var rows = page.FindAll("[data-testid=aqr-stored-row]");
+        rows.Should().NotBeEmpty();
+        page.FindAll("[data-testid=aqr-stored-contracts] select").Should().BeEmpty("the version is chosen in Contract Testing only");
+        page.Find("[data-testid=aqr-stored-choose]").GetAttribute("href").Should().Be("api-quality-review/contracts?mode=review");
+        page.Find("[data-testid=aqr-stored-choose]").TextContent.Should().Be("Choose in Contract Testing");
+        var rest = choices.Targets.First(t => t.ApiType == ApiReviewTargetType.Rest);
+        page.Find($"[data-testid=aqr-stored-row][data-target-id='{rest.TargetId}'] [data-testid=aqr-stored-value]").TextContent.Should().NotContain("children-api");
+
+        await page.InvokeAsync(() => choices.Choose(rest.TargetId, "children-api@v1")); // as Contract Testing → ?mode=review does
+        page.WaitForAssertion(() => page.Find($"[data-testid=aqr-stored-row][data-target-id='{rest.TargetId}'] [data-testid=aqr-stored-provenance]").TextContent
+            .Should().Contain("From Source Analysis").And.Contain("openapi:Children/openapi.yaml"));
+        var value = page.Find($"[data-testid=aqr-stored-row][data-target-id='{rest.TargetId}'] [data-testid=aqr-stored-value]");
+        value.TextContent.Should().Contain("Children API");
+        value.QuerySelector("[data-testid=aqr-stored-version]")!.TextContent.Should().Be("v1");
+
+        await page.InvokeAsync(() => page.Find("[data-testid=aqr-run]").Click());
+        page.WaitForAssertion(() => page.Find("[data-testid=aqr-result-summary]"));
+        var request = (ApiReviewRunRequest)_review.Invocations.Last(i => i.Method.Name == nameof(IApiReviewService.RunAsync)).Arguments[0];
+        request.Targets.Single(t => t.TargetId == rest.TargetId).ContractRef.Should().Be("children-api@v1", "the review uses the version chosen in Contract Testing, as before");
+        request.Targets.Where(t => t.TargetId != rest.TargetId).Should().OnlyContain(t => t.ContractRef == null, "nothing is chosen automatically");
+    }
 }

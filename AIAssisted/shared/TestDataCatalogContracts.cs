@@ -351,6 +351,22 @@ public sealed record TestDataBuiltInSet(string Key, string Label, string SourceI
 /// <summary>GET api/test-data/built-in-defaults: whether any built-in item is missing, and every built-in set with its items.</summary>
 public sealed record TestDataBuiltInDefaults(bool Removed, IReadOnlyList<TestDataBuiltInSet> Sets);
 
+/// <summary>
+/// 2026-12-06: one testplan case that names a Test Data alias (exact alias on word boundaries, in the case's own text, technical fields or linked
+/// Test Data). <see cref="CaseTitle"/> is the case as testers see it (its stable id first when it has one), stored wording unchanged.
+/// <see cref="Fields"/> names where the alias was found (English field names). <see cref="PlanKind"/> decides which workspace links to it.
+/// </summary>
+public sealed record TestDataTestPlanUsage(string Alias, Guid PlanId, string PlanName, BirkNext.TestPlanning.ScenarioTestKind? PlanKind, string CaseId,
+    string CaseTitle, IReadOnlyList<string> Fields)
+{
+    /// <summary>The plan is a protected (permanent) or seeded plan from BirkNext's repository.</summary>
+    public bool FromBirkNext { get; init; }
+}
+
+/// <summary>GET api/test-data/testplan-usages?project=…: the project's active testplans' cases that name a Test Data alias. Read-only; bounded
+/// (<see cref="Truncated"/> when more were found than returned).</summary>
+public sealed record TestDataTestPlanUsages(string ProjectKey, int PlansRead, IReadOnlyList<TestDataTestPlanUsage> Usages, bool Truncated);
+
 /// <summary>What a Maintenance reset did to Test Data. Counts only.</summary>
 public sealed record TestDataResetSummary
 {

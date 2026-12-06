@@ -14,7 +14,7 @@ using Moq;
 namespace BirkNext.Web.Tests.Pages;
 
 /// <summary>
-/// The tester workflow of Integration Quality Review: four views, the integration under review first with its separate states (configured,
+/// The tester workflow of Integration Quality Review: three views (Review first), the integration under review first with its separate states (configured,
 /// mapping, source, contract/reference, runtime, active execution), contract evidence split into available vs not verified, read-only "Run
 /// review", active execution as Allowed / Not allowed, test packs under Test &amp; Verify, and known values shown with their owner, never re-entered.
 /// Pack names here are test data; the page itself names no pack.
@@ -153,7 +153,8 @@ public sealed class IntegrationQualityReviewWorkflowTests : BunitContext
         var cut = Open("review");
         cut.Find("[data-testid=iqr-review-scope]").TextContent.Should().Contain("HTTP/API");
         cut.FindAll("[data-testid=iqr-domain-status]").Select(s => s.TextContent).Should().Equal("Ready", "Reviewable with limitations", "Not verified at runtime");
-        cut.Find("[data-testid=iqr-run-from-review]").TextContent.Trim().Should().Be("Run review");
+        cut.Find("[data-testid=iqr-run]").TextContent.Trim().Should().Be("Run review");
+        cut.FindAll("[data-testid=iqr-group-coverage] [data-testid=iqr-run], [data-testid=iqr-run-from-review]").Should().ContainSingle("one Run review button in Review");
         cut.Find("[data-testid=iqr-group-coverage]").TextContent.Should().Contain("No messages are published, consumed or changed.");
     }
 
@@ -167,8 +168,106 @@ public sealed class IntegrationQualityReviewWorkflowTests : BunitContext
         cut.Find("[data-testid=iqr-manage-execution]").GetAttribute("href").Should().Be("/admin/system-settings?section=target-environments");
         cut.Find("[data-testid=iqr-execution-details-body]").HasAttribute("hidden").Should().BeTrue("configuration keys stay under Technical details");
         var pack = cut.Find("[data-testid=iqr-test-pack]");
-        pack.TextContent.Should().Contain("Demo Testing").And.Contain("Intake");
+        pack.TextContent.Should().Contain("Demo Testing").And.Contain("1 journey").And.NotContain("Intake", "journey details live on the pack page and Integration Journeys");
         cut.Markup.Should().NotContain("Trusted environment").And.NotContain("Environment not trusted");
+    }
+
+    // ── Review: the former Overview landing is the top of Review ────────────────────────────────────────────────────
+
+    [Fact]
+    public void ThreeViews_InOrder_ReviewIsTheDefault()
+    {
+        Arrange();
+        var cut = Open();
+        cut.FindAll("[data-testid=iqr-views] a").Select(a => (a.GetAttribute("data-testid"), a.TextContent))
+            .Should().Equal(("iqr-view-review", "Review"), ("iqr-view-setup-evidence", "Setup & Evidence"), ("iqr-view-test-verify", "Test & Verify"));
+        cut.Find("[data-testid=iqr-view-review]").GetAttribute("aria-current").Should().Be("page");
+        IntegrationReviewPrerunPresentation.Views.Select(v => v.Key).Should().Equal("review", "setup-evidence", "test-verify");
+        IntegrationReviewPrerunPresentation.DefaultView.Should().Be(IntegrationReviewPrerunPresentation.ReviewView);
+    }
+
+    [Theory]
+    [InlineData("overview")]
+    [InlineData("OVERVIEW")]
+    [InlineData("setup")]
+    [InlineData("coverage")]
+    [InlineData(null)]
+    public void OlderOverviewLinks_OpenReview(string? requested)
+    {
+        IntegrationReviewPrerunPresentation.ResolveView(requested).Should().Be(IntegrationReviewPrerunPresentation.ReviewView);
+        Arrange();
+        var cut = Open(requested);
+        cut.Find("[data-testid=iqr-view-review]").GetAttribute("aria-current").Should().Be("page");
+        cut.Find("[data-testid=iqr-group-coverage]").HasAttribute("hidden").Should().BeFalse();
+        cut.Find("[data-testid=iqr-group-coverage] [data-testid=iqr-subject-name]").TextContent.Should().Be("Portal – report intake");
+    }
+
+    [Fact]
+    public void BeforeARun_ReviewStartsWithTheLanding_ThenTheReviewAreas_AndAfterARunShowsTheReport()
+    {
+        Arrange();
+        var cut = Open();
+        var landing = cut.Find("[data-testid=iqr-group-coverage] [data-testid=iqr-review-landing]");
+        foreach (var id in new[] { "iqr-run-decision", "iqr-steps", "iqr-subject", "iqr-light", "iqr-readiness", "iqr-run" })
+            landing.QuerySelector($"[data-testid={id}]").Should().NotBeNull($"{id} (formerly on Overview) is part of the Review landing");
+        var ids = cut.FindAll("[data-testid=iqr-group-coverage] [data-testid]").Select(e => e.GetAttribute("data-testid")).ToList();
+        ids.IndexOf("iqr-review-landing").Should().BeLessThan(ids.IndexOf("iqr-domain-readiness"), "the landing comes first, the review areas below it");
+        cut.Find("[data-testid=iqr-decision-details]").GetAttribute("href").Should().EndWith("#iqr-domains-heading", "readiness details are on the same view");
+        cut.FindAll("[data-testid=iqr-result]").Should().BeEmpty();
+
+        cut.Find("[data-testid=iqr-run]").Click();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=iqr-result]").Should().NotBeNull());
+        cut.FindAll("[data-testid=iqr-review-landing]").Should().BeEmpty("after a run the report is shown");
+    }
+
+    [Fact]
+    public void TestAndVerify_ListsOneLinePerPack_WithALinkToItsPage_AndNoJourneyList()
+    {
+        Arrange();
+        IntegrationJourneyView Uses(string integrationId) => new() { MatchedIntegrations = [new JourneyMatchedIntegration("role", integrationId, "Some integration", IntegrationKind.HttpApi, true, "")] };
+        _journeys.Setup(j => j.PacksAsync("dev", It.IsAny<CancellationToken>())).ReturnsAsync(new ActiveEventApiResult<IReadOnlyList<IntegrationJourneyPackView>>(
+            [new IntegrationJourneyPackView { PackId = "skolenaervaer", Journeys = [Uses(IntakeId)] },
+             new IntegrationJourneyPackView { PackId = "demo.pack", Journeys = [Uses(IntakeId)] },
+             new IntegrationJourneyPackView { PackId = "other.pack", Journeys = [Uses("dev:other")] }], null, HttpStatusCode.OK));
+        TestPackJourney Journey(string id, string name) => new(id, name, "A → B", JourneyExecutionMode.JourneyRunner, null);
+        _journeys.Setup(j => j.TestPacksAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new ActiveEventApiResult<IReadOnlyList<TestPackDescriptor>>(
+            [new TestPackDescriptor { PackId = "skolenaervaer", DisplayName = "Skolenærvær Testing", Journeys = [Journey("utdanningsdata", "Utdanningsdata"), Journey("rapportmottak", "Rapportmottak"), Journey("periodeavslutning", "Periodeavslutning")] },
+             new TestPackDescriptor { PackId = "demo.pack", DisplayName = "Demo Testing", Journeys = [Journey("intake", "Intake")] },
+             new TestPackDescriptor { PackId = "other.pack", DisplayName = "Other Testing", Journeys = [Journey("other", "Other")] }], null, HttpStatusCode.OK));
+        var cut = Open("test-verify");
+
+        var packs = cut.Find("[data-testid=iqr-test-packs]");
+        packs.QuerySelector("h3")!.TextContent.Should().Be("Test packs using this integration");
+        cut.FindAll("[data-testid=iqr-test-pack]").Select(p => p.GetAttribute("data-pack")).Should().Equal(["skolenaervaer", "demo.pack"], "only packs whose journeys use the selected integration");
+        var skole = cut.Find("[data-testid=iqr-test-pack][data-pack=skolenaervaer]");
+        skole.QuerySelector("[data-testid=iqr-test-pack-count]")!.TextContent.Should().Be("· 3 journeys");
+        var open = skole.QuerySelector("[data-testid=iqr-test-pack-open]")!;
+        (open.GetAttribute("href"), open.TextContent).Should().Be((TestPackPresentation.PageHref("skolenaervaer"), "Open Skolenærvær Testing"));
+        skole.QuerySelector("[data-testid=iqr-test-pack-run-journeys]").Should().BeNull();
+
+        // A pack without a page of its own is run where it runs today: the integration journeys on this view.
+        var demo = cut.Find("[data-testid=iqr-test-pack][data-pack='demo.pack']");
+        demo.QuerySelector("[data-testid=iqr-test-pack-count]")!.TextContent.Should().Be("· 1 journey");
+        demo.QuerySelector("[data-testid=iqr-test-pack-open]").Should().BeNull();
+        cut.Find("[data-testid=iqr-open-journeys-toggle]").GetAttribute("aria-expanded").Should().Be("false");
+        demo.QuerySelector("[data-testid=iqr-test-pack-run-journeys]")!.Click();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=iqr-open-journeys-toggle]").GetAttribute("aria-expanded").Should().Be("true"));
+
+        // Journey details are never repeated here.
+        packs = cut.Find("[data-testid=iqr-test-packs]");
+        cut.FindAll("[data-testid=iqr-test-pack-journeys], [data-testid=iqr-journey-uses-selected]").Should().BeEmpty();
+        packs.QuerySelectorAll("[data-journey]").Should().BeEmpty();
+        packs.TextContent.Should().NotContain("Utdanningsdata").And.NotContain("Rapportmottak").And.NotContain("A → B");
+    }
+
+    [Fact]
+    public void TestAndVerify_EnvironmentWide_ListsEveryPack()
+    {
+        Arrange();
+        Services.GetRequiredService<NavigationManager>().NavigateTo("integration-quality-review?view=test-verify&integration=all");
+        var cut = Render<IntegrationQualityReview>();
+        cut.Find("[data-testid=iqr-test-packs] h3").TextContent.Should().Be("Test packs");
+        cut.FindAll("[data-testid=iqr-test-pack]").Select(p => p.GetAttribute("data-pack")).Should().Equal("demo.pack");
     }
 
     [Fact]

@@ -97,7 +97,7 @@ public sealed class ManualTestingDeveloperReviewTests : BunitContext
     {
         Setup();
         _api.Setup(x => x.CreateAsync(It.IsAny<CreateDevReviewPlanRequest>(), It.IsAny<CancellationToken>())).ReturnsAsync((View(State(Reports)), (string?)null));
-        Services.GetRequiredService<NavigationManager>().NavigateTo("manual-testing/plans?tab=utviklertester");
+        Services.GetRequiredService<NavigationManager>().NavigateTo("technical-testing/plans?tab=utviklertester");
         var cut = Render<ManualTestingDeveloperReview>(p => p.Add(x => x.Embedded, true)); // the start is Testplaner's second tab
         cut.WaitForAssertion(() => cut.FindAll("[data-testid=dtr-loading]").Should().BeEmpty());
         cut.Find("[data-testid=dtr-preview-summary]").TextContent.Should().Contain("24").And.Contain("2").And.Contain("grupper");
@@ -108,7 +108,7 @@ public sealed class ManualTestingDeveloperReviewTests : BunitContext
         cut.Find("[data-testid=dtr-preview-count]").TextContent.Should().Contain("1").And.Contain("grupper");
         cut.Find("[data-testid=dtr-create-submit]").Click();
         _api.Verify(x => x.CreateAsync(It.Is<CreateDevReviewPlanRequest>(r => r.ProjectKey == "library" && r.SnapshotId == Snapshot && r.Modules!.SequenceEqual(new[] { "Frontend" })), It.IsAny<CancellationToken>()));
-        Services.GetRequiredService<NavigationManager>().Uri.Should().EndWith($"developer-review?plan={ReviewId}");
+        Services.GetRequiredService<NavigationManager>().Uri.Should().EndWith($"technical-testing/developer-review?plan={ReviewId}");
     }
 
     [Fact]
@@ -199,40 +199,54 @@ public sealed class ManualTestingDeveloperReviewTests : BunitContext
     /// <summary>
     /// 2026-12-03: Testplaner has two tabs in the Finn og forstå style — «Testplaner» (default) and «Utviklertestgjennomgang». The review starts in
     /// the second tab (no separate button); the tab is in the address, a switch is a history entry, and each tab keeps its own choices.
+    /// 2026-12-06 (user): the tabs are Technical Testing → Testplaner's; Manual Testing → Testplaner has none, and its old address sends there.
     /// </summary>
     [Fact]
-    public void Testplaner_has_two_tabs_and_the_review_starts_in_the_second()
+    public void Manual_Testing_Testplaner_has_no_review_tab_and_its_old_address_opens_Technical_Testing()
     {
         Setup();
         var nav = Services.GetRequiredService<NavigationManager>();
         nav.NavigateTo("manual-testing/plans");
         var cut = Render<ManualTesting>();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=mt-plans-body]"));
+        cut.FindAll("[data-testid=mt-plans-tab]").Should().BeEmpty();
+        cut.Markup.Should().NotContain("Utviklertestgjennomgang");
+        nav.NavigateTo("manual-testing/plans?tab=utviklertester");
+        cut.WaitForAssertion(() => nav.Uri.Should().EndWith("technical-testing/plans?tab=utviklertester"));
+    }
+
+    [Fact]
+    public void Testplaner_has_two_tabs_and_the_review_starts_in_the_second()
+    {
+        Setup();
+        var nav = Services.GetRequiredService<NavigationManager>();
+        nav.NavigateTo("technical-testing/plans");
+        var cut = Render<TechnicalTestingPlans>();
         cut.WaitForAssertion(() => cut.FindAll("[data-testid=mt-plans-tab]").Should().HaveCount(2));
         cut.Find("[data-testid=mt-plans-tabs]").ClassList.Should().Contain("mtw-tabs", "the Finn og forstå tab style");
         cut.FindAll("[data-testid=mt-plans-tab]").Select(t => (t.GetAttribute("data-tab"), t.TextContent.Trim(), t.GetAttribute("aria-selected")))
             .Should().Equal(("testplaner", "Testplaner", "true"), ("utviklertester", "Utviklertestgjennomgang", "false"));
         cut.Markup.Should().NotContain("Gjennomgå utviklertester", "no second way into the review");
-        cut.Find("[data-testid=mt-tabpanel][data-tab=testplaner]").TextContent.Should().Contain("Testplanene er felles");
         cut.FindAll("[data-testid=mt-tabpanel][data-tab=utviklertester]").Should().BeEmpty("the developer tests are read only when the tab is opened");
         _api.Verify(x => x.PreviewAsync(It.IsAny<string>(), It.IsAny<Guid>(), It.IsAny<IReadOnlyCollection<string>?>(), It.IsAny<CancellationToken>()), Times.Never);
 
         cut.Find("[data-testid=mt-plans-tab][data-tab=utviklertester]").Click();
-        nav.Uri.Should().EndWith("manual-testing/plans?tab=utviklertester");
+        nav.Uri.Should().EndWith("technical-testing/plans?tab=utviklertester");
         cut.WaitForAssertion(() => cut.Find("[data-testid=dtr-create]"));
         var review = cut.Find("[data-testid=mt-tabpanel][data-tab=utviklertester]");
         review.HasAttribute("hidden").Should().BeFalse();
-        review.TextContent.Should().Contain("Se hva utviklerne har testet, vurder mulige mangler og registrer behov for ytterligere testing.").And.NotContain("Testplanene er felles");
+        review.TextContent.Should().Contain("Se hva utviklerne har testet, vurder mulige mangler og registrer behov for ytterligere testing.");
         review.QuerySelector("h1").Should().BeNull("the page has one heading");
         cut.Find("[data-testid=mt-tabpanel][data-tab=testplaner]").HasAttribute("hidden").Should().BeTrue();
         cut.Find("[data-testid=mt-plans-tab][data-tab=utviklertester]").GetAttribute("aria-selected").Should().Be("true");
         cut.Find("[data-testid=dtr-module][data-module=Frontend]").Change(true);
 
         cut.Find("[data-testid=mt-plans-tab][data-tab=testplaner]").Click();
-        nav.Uri.Should().EndWith("manual-testing/plans");
+        nav.Uri.Should().EndWith("technical-testing/plans");
         cut.WaitForAssertion(() => cut.Find("[data-testid=mt-tabpanel][data-tab=utviklertester]").HasAttribute("hidden").Should().BeTrue());
         cut.Find("[data-testid=mt-tabpanel][data-tab=testplaner]").HasAttribute("hidden").Should().BeFalse();
 
-        nav.NavigateTo("manual-testing/plans?tab=utviklertester"); // Back
+        nav.NavigateTo("technical-testing/plans?tab=utviklertester"); // Back
         cut.WaitForAssertion(() => cut.Find("[data-testid=mt-tabpanel][data-tab=utviklertester]").HasAttribute("hidden").Should().BeFalse());
         cut.Find("[data-testid=dtr-module][data-module=Frontend]").HasAttribute("checked").Should().BeTrue("the tab keeps its own choices");
         _api.Verify(x => x.PreviewAsync("library", Snapshot, null, It.IsAny<CancellationToken>()), Times.Once());
@@ -243,15 +257,20 @@ public sealed class ManualTestingDeveloperReviewTests : BunitContext
     {
         Setup(View(State(Reports)));
         var nav = Services.GetRequiredService<NavigationManager>();
-        nav.NavigateTo("manual-testing/developer-review");
+        nav.NavigateTo("technical-testing/developer-review");
         Render<ManualTestingDeveloperReview>();
-        nav.Uri.Should().EndWith("manual-testing/plans?tab=utviklertester");
+        nav.Uri.Should().EndWith("technical-testing/plans?tab=utviklertester");
 
-        var cut = Open($"manual-testing/developer-review?plan={ReviewId}");
-        cut.Find("[data-testid=dtr-back]").GetAttribute("href").Should().Be("manual-testing/plans?tab=utviklertester");
+        var cut = Open($"technical-testing/developer-review?plan={ReviewId}");
+        cut.Find("[data-testid=dtr-back]").GetAttribute("href").Should().Be("technical-testing/plans?tab=utviklertester");
         var planMenu = File.ReadAllText(Path.Combine(Repo(), "frontend", "BirkNext.Web", "Pages", "ManualTestingPlan.razor"));
-        planMenu.Should().Contain("href=\"@M.DeveloperReviewTabRoute\" data-testid=\"mtp-devreview\"", "Planlegg og klargjør's menu opens the same tab");
-        ManualTestingPresentation.DeveloperReviewTabRoute.Should().Be("manual-testing/plans?tab=utviklertester");
+        planMenu.Should().Contain("href=\"@BirkNext.Web.Services.TechnicalTestingPresentation.DeveloperReviewTabRoute\" data-testid=\"mtp-devreview\"", "Planlegg og klargjør's menu opens the same tab");
+        TechnicalTestingPresentation.DeveloperReviewTabRoute.Should().Be("technical-testing/plans?tab=utviklertester");
+
+        // 2026-12-06: an old manual-testing link to one review opens it in Technical Testing.
+        nav.NavigateTo($"manual-testing/developer-review?plan={ReviewId}");
+        Render<ManualTestingDeveloperReview>();
+        nav.Uri.Should().EndWith($"technical-testing/developer-review?plan={ReviewId}");
     }
 
     private static string Repo([System.Runtime.CompilerServices.CallerFilePath] string here = "")

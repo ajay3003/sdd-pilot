@@ -131,6 +131,18 @@ public sealed class TestDataController(TestDataSchemaValidationService catalog, 
     [HttpGet("consumers")]
     public async Task<ActionResult<TestDataConsumerView>> Consumers(CancellationToken ct) => Ok(await service.ConsumersAsync(ct));
 
+    /// <summary>2026-12-06: the selected project's active testplans (protected and seeded ones included) whose cases name a Test Data alias — exact
+    /// alias on word boundaries (<see cref="TestDataTestPlanReferences"/>). Read-only and bounded; a missing or invalid project is a 400.</summary>
+    [HttpGet("testplan-usages")]
+    public async Task<ActionResult<TestDataTestPlanUsages>> TestPlanUsages([FromServices] BirkNext.Api.Services.TestPlanning.TestPlanSuggestionService plans,
+        [FromServices] TestDataCatalog testData, [FromQuery] string? project, CancellationToken ct)
+    {
+        string key;
+        try { key = BirkNext.Api.Services.TestPlanning.TestScenarioDiscoveryService.Key(project); }
+        catch (BirkNext.Api.Services.TestPlanning.TestPlanException) { return BadRequest(new { message = "Select a project to see which testplans use Test Data." }); }
+        return Ok(TestDataTestPlanReferences.Find(key, await plans.ProjectDraftsAsync(key, ct), testData.Assets().Select(a => a.Alias)));
+    }
+
     [HttpPost("requirements")]
     public IActionResult AddRequirement([FromBody] ConsumerTestDataRequirement requirement)
     {

@@ -208,7 +208,7 @@ public sealed class UiLayoutSmokeJourney(IsolatedBrowserHost host)
     [
         ("TechnicalTester", ["technical-testing", "technical-testing/discover", "technical-testing/plan", "technical-testing/plans",
             // 6f09842b (2026-12-04): the tools technical testing is done with («Verktøy»).
-            "api-quality-review", "frontend-quality-review", "api-quality-review/contracts", "integration-quality-review", "performance-test-review",
+            "api-quality-review", "api-quality-review/contracts", "integration-quality-review", "frontend-quality-review", "performance-test-review",
             "all-modules", "admin/system-settings"]),
         ("ManualTesting", ["manual-testing", "manual-testing/discover", "manual-testing/plan", "manual-testing/plans", "all-modules", "admin/system-settings"]),
     ];

@@ -15,7 +15,13 @@
    tests, bind Test Data pinned by version, check readiness and run through Execution Evidence. Opening anything here never sends a request;
    only "Run selected" does, and only for tests that are Ready. State lives in the URL. *@
 <div class="ct" data-testid="ct-page" aria-busy="@(_loading ? "true" : "false")">
-    <PageHeader Title="Contract Testing" Description="Import the API contracts Source Analysis found, generate tests and synthetic test data in one step, check what is ready and run it. What was sent and received is saved in Execution Results."><BirkNext.Web.Components.HelpLink Topic="contract-testing" /></PageHeader>
+    <PageHeader Title="Contract Testing" Description="Import the API contracts Source Analysis found, generate tests and synthetic test data in one step, check what is ready and run it. What was sent and received is saved in Execution Results.">
+        <TitleContent>
+            <PageInfoTip Label="About Contract Testing" TestId="ct-info" PanelTestId="ct-info-panel" GuideTopic="contract-testing">Contract Testing starts from the API contract (OpenAPI or a GraphQL schema). It stores each contract version, generates tests and synthetic test data from it, binds Test Data, checks what is ready, runs the tests and shows how much of the contract is covered. Choose the contract version here. Use it to test that the API matches its contract.</PageInfoTip>
+        </TitleContent>
+        <ChildContent><BirkNext.Web.Components.HelpLink Topic="contract-testing" /></ChildContent>
+    </PageHeader>
+    <p class="page-lead" data-testid="ct-which-page">Testing that an API matches its contract (OpenAPI or GraphQL schema)? Stay here. To judge real calls and run testplans with real calls, use <a href="api-quality-review">API Quality Review</a>.</p>
     <p class="ct-back"><a href="api-quality-review">← API Quality Review</a> · <a href="execution-results">Execution Results</a> · <a href="test-data">Test Data</a> · <a href="integration-suites" data-testid="ct-suites-link">Integration suites</a></p>
 
     <nav class="ct-workspace" aria-label="Contract Testing workspace" data-testid="ct-workspace">
@@ -104,6 +110,7 @@
         <div class="ct-main">
             @if (ShowWorkspace && Mode == "configure") { @ConfigureView() }
             else if (ShowWorkspace && Mode == "coverage") { @ProjectCoverageView() }
+            else if (ShowWorkspace && Mode == "review") { @ReviewContractsView() }
             @if (ShowImport)
             {
             <section class="ct-card" aria-labelledby="ct-import-h" data-testid="ct-import">
@@ -213,10 +220,10 @@
     [SupplyParameterFromQuery(Name = "file")] public string? FileQuery { get; set; }
     [SupplyParameterFromQuery(Name = "operation")] public string? OperationQuery { get; set; }
 
-    private static readonly (string Key, string Label)[] Modes = [("import", "Import"), ("configure", "Configure environment"), ("coverage", "Project coverage")];
+    private static readonly (string Key, string Label)[] Modes = [("import", "Import"), ("configure", "Configure environment"), ("coverage", "Project coverage"), ("review", "API Quality Review")];
     /// <summary>The workspace (import, bulk configuration, project coverage) shows when no contract is open, or on request next to one.</summary>
     private bool ShowWorkspace => ContractKey is null || ImportQuery == true || ModeQuery is not null;
-    private string Mode => ModeQuery is "configure" or "coverage" ? ModeQuery : "import";
+    private string Mode => ModeQuery is "configure" or "coverage" or "review" ? ModeQuery : "import";
     private bool ShowImport => ShowWorkspace && Mode == "import";
     private string ImportLink => WorkspaceLink("import", Project);
     private IReadOnlyList<ContractProject>? _projects;
@@ -1679,6 +1686,17 @@
 
     private void ToggleConfigure(string key, bool on) { if (on) _configureSelected.Add(key); else _configureSelected.Remove(key); }
     private void ToggleSet(HashSet<string> set, string key, bool on) { if (on) set.Add(key); else set.Remove(key); }
+
+    /// <summary>?mode=review: the one place to choose the stored contract version each API Quality Review service uses (API Quality Review links
+    /// here from "Stored contract versions" and shows the choice read-only).</summary>
+    private RenderFragment ReviewContractsView() => __builder =>
+    {
+        <section class="ct-card" aria-labelledby="ct-review-h" data-testid="ct-review">
+            <h2 id="ct-review-h">Contract version used by API Quality Review</h2>
+            <p class="ct-muted">Choose which stored contract version each <a href="api-quality-review">API Quality Review</a> service is reviewed against. Choosing never sends a request.</p>
+            <ApiReviewStoredContractPicker />
+        </section>
+    };
 
     private RenderFragment ConfigureView() => __builder =>
     {

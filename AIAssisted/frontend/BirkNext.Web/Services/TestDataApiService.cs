@@ -94,6 +94,10 @@ public interface ITestDataApiService
     /// <summary>Assets a stored Source Change Impact run marked for review (GET api/test-data/review-flags). Read-only.</summary>
     Task<IReadOnlyList<TestDataReviewFlag>> ReviewFlagsAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<TestDataReviewFlag>>([]);
 
+    /// <summary>The project's testplan cases that name a Test Data alias (GET api/test-data/testplan-usages?project=…). Read-only.</summary>
+    Task<(TestDataTestPlanUsages? Usages, string? Error)> TestPlanUsagesAsync(string projectKey, CancellationToken ct = default) =>
+        Task.FromResult<(TestDataTestPlanUsages?, string?)>((null, Unavailable));
+
     const string Unavailable = "This Test Data action is not available in this host.";
 }
 
@@ -247,6 +251,9 @@ public sealed class TestDataApiService(HttpClient http) : ITestDataApiService
         SendAsync<TestDataResetResult>(HttpMethod.Post, $"api/test-data/reset?generatedFixturesRemoved={generatedFixturesRemoved}", new { }, ct);
 
     private sealed record BuiltInDefaultsRestored(List<string> Restored);
+
+    public Task<(TestDataTestPlanUsages? Usages, string? Error)> TestPlanUsagesAsync(string projectKey, CancellationToken ct = default) =>
+        SendAsync<TestDataTestPlanUsages>(HttpMethod.Get, $"api/test-data/testplan-usages?project={Uri.EscapeDataString(projectKey)}", null, ct);
 
     public async Task<TestDataBuiltInDefaults?> BuiltInDefaultsAsync(CancellationToken ct = default) =>
         (await SendAsync<TestDataBuiltInDefaults>(HttpMethod.Get, "api/test-data/built-in-defaults", null, ct)).Body;

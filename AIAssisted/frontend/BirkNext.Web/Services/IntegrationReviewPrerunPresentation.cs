@@ -11,24 +11,27 @@ public static class IntegrationReviewPrerunPresentation
 {
     // ── Views ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-    public const string OverviewView = "overview";
-    public const string SetupView = "setup-evidence";
     public const string ReviewView = "review";
+    public const string SetupView = "setup-evidence";
     public const string TestView = "test-verify";
     public const string LegacyExtensionsView = "extensions";
+    /// <summary>The former Overview view: its run landing is now the top of Review, so ?view=overview opens Review.</summary>
+    public const string LegacyOverviewView = "overview";
 
-    /// <summary>The four top-level views, in order.</summary>
+    /// <summary>The default view: Review (the run landing before a run, the review areas below it).</summary>
+    public const string DefaultView = ReviewView;
+
+    /// <summary>The three top-level views, in order: Review first.</summary>
     public static readonly (string Key, string Label)[] Views =
-        [(OverviewView, "Overview"), (SetupView, "Setup & Evidence"), (ReviewView, "Review"), (TestView, "Test & Verify")];
+        [(ReviewView, "Review"), (SetupView, "Setup & Evidence"), (TestView, "Test & Verify")];
 
-    /// <summary>A requested ?view= as one of the four views. Older names keep working: setup → Overview; integrations and evidence → Setup &amp;
-    /// Evidence; coverage → Review; active-tests, extensions and test-configuration → Test &amp; Verify. Anything else is Overview.</summary>
+    /// <summary>A requested ?view= as one of the three views. Older names keep working: overview, setup and coverage → Review; integrations and
+    /// evidence → Setup &amp; Evidence; active-tests, extensions and test-configuration → Test &amp; Verify. Anything else is Review.</summary>
     public static string ResolveView(string? requested) => requested?.Trim().ToLowerInvariant() switch
     {
         SetupView or "integrations" or "evidence" => SetupView,
-        ReviewView or "coverage" => ReviewView,
         TestView or "active-tests" or LegacyExtensionsView or "test-configuration" => TestView,
-        _ => OverviewView,
+        _ => ReviewView,
     };
 
     public static string CapabilityLabel(IntegrationReviewCapability capability) => capability switch

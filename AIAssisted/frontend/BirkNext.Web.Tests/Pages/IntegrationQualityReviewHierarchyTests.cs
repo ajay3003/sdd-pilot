@@ -12,7 +12,7 @@ using Moq;
 namespace BirkNext.Web.Tests.Pages;
 
 /// <summary>
-/// IQR pre-run information hierarchy: Review overview → Evidence → Integration areas → Active tests, summary-first. The semantic snapshot
+/// IQR pre-run information hierarchy: Review (run landing, then review areas) → Setup &amp; Evidence → Integration areas → Test &amp; Verify, summary-first. The semantic snapshot
 /// (every model-derived value the page states) was captured before the restructuring and must stay identical — presentation only.
 /// </summary>
 public sealed class IntegrationQualityReviewHierarchyTests : BunitContext
@@ -122,30 +122,31 @@ public sealed class IntegrationQualityReviewHierarchyTests : BunitContext
     }
 
     [Fact]
-    public void FourViews_OverviewFirst_EachGroupInItsOwnView_InTheSameOrder()
+    public void ThreeViews_ReviewFirstAndDefault_EachGroupInItsOwnView_InTheSameOrder()
     {
         var cut = Open();
-        cut.FindAll("[data-testid=iqr-views] a").Select(a => a.TextContent).Should().Equal("Overview", "Setup & Evidence", "Review", "Test & Verify");
-        cut.FindAll("[data-testid=iqr-views] a").Select(a => a.TextContent).Should().NotContain(["Extensions", "Review setup", "Review coverage"], "no technical or duplicate top-level views");
-        cut.Find("[data-testid=iqr-view-overview]").GetAttribute("aria-current").Should().Be("page");
+        cut.FindAll("[data-testid=iqr-views] a").Select(a => a.TextContent).Should().Equal("Review", "Setup & Evidence", "Test & Verify");
+        cut.FindAll("[data-testid=iqr-views] a").Select(a => a.TextContent).Should().NotContain(["Overview", "Extensions", "Review setup", "Review coverage"], "no technical or duplicate top-level views");
+        cut.FindAll("[data-testid=iqr-view-overview]").Should().BeEmpty("Overview is folded into Review");
+        cut.Find("[data-testid=iqr-view-review]").GetAttribute("aria-current").Should().Be("page", "Review is the default view");
         cut.FindAll("[data-testid=iqr-views] a[aria-current]").Should().ContainSingle("only the current view is marked");
-        cut.Find("[data-testid=iqr-group-overview]").HasAttribute("hidden").Should().BeFalse();
+        cut.FindAll("[data-testid=iqr-group-overview]").Should().BeEmpty();
+        cut.Find("[data-testid=iqr-group-coverage]").HasAttribute("hidden").Should().BeFalse();
         cut.Find("[data-testid=iqr-group-evidence]").HasAttribute("hidden").Should().BeTrue("one view at a time");
-        cut.Find("[data-testid=iqr-group-coverage]").HasAttribute("hidden").Should().BeTrue();
         var order = new[]
         {
-            "iqr-group-overview", "iqr-readiness",
+            "iqr-group-coverage", "iqr-review-landing", "iqr-run-decision", "iqr-readiness", "iqr-review-scope", "iqr-domain-readiness",
             "iqr-group-evidence", "iqr-evidence-stages", "iqr-source-evidence", "iqr-contracts", "iqr-evidence-sources",
             "iqr-setup-advanced", "iqr-systems", "iqr-servicebus", "iqr-scim", "iqr-messaging",
-            "iqr-group-coverage", "iqr-domain-readiness",
         }.Select(id => Position(cut, id)).ToList();
         order.Should().BeInAscendingOrder();
         cut.Find("[data-testid=iqr-readiness]").GetAttribute("data-state").Should().Be("Partially reviewable");
         cut.Find("[data-testid=iqr-review-readiness]").TextContent.Should().Be("Partially reviewable", "review-scoped wording, never \"Ready\"");
         cut.Find("[data-testid=iqr-active-tests-readiness]").Should().NotBeNull("active-test readiness is a separate answer");
-        cut.Find("[data-testid=iqr-run]").TextContent.Trim().Should().Be("Run review", "the run gate stays in the overview");
-        cut.Find("[data-testid=iqr-group-overview]").TextContent.Should().Contain("Read-only review. No messages are published, consumed or changed.");
-        cut.FindAll("[data-testid=iqr-group-overview] [data-testid=iqr-run]").Should().HaveCount(1);
+        cut.Find("[data-testid=iqr-run]").TextContent.Trim().Should().Be("Run review", "the run gate is at the top of Review");
+        cut.Find("[data-testid=iqr-group-coverage]").TextContent.Should().Contain("Read-only review. No messages are published, consumed or changed.");
+        cut.FindAll("[data-testid=iqr-group-coverage] [data-testid=iqr-run]").Should().HaveCount(1);
+        cut.FindAll("[data-testid=iqr-run-from-review]").Should().BeEmpty("one Run review button per view");
         cut.Find("[data-testid=iqr-setup-advanced-body]").HasAttribute("hidden").Should().BeTrue("systems, transports and provisioning detail is advanced");
         cut.FindAll("[data-testid=act-panel]").Should().BeEmpty("the test modules are not mounted, and load nothing, outside Test & Verify");
         cut.FindAll("[data-testid=mfr-panel]").Should().BeEmpty();
@@ -157,14 +158,16 @@ public sealed class IntegrationQualityReviewHierarchyTests : BunitContext
     [InlineData("evidence", "setup-evidence", "iqr-group-evidence")]
     [InlineData("review", "review", "iqr-group-coverage")]
     [InlineData("coverage", "review", "iqr-group-coverage")]
-    [InlineData("setup", "overview", "iqr-group-overview")]
+    [InlineData("overview", "review", "iqr-group-coverage")]
+    [InlineData("setup", "review", "iqr-group-coverage")]
+    [InlineData("something-else", "review", "iqr-group-coverage")]
     public void AViewLink_AndItsLegacyName_ShowOnlyThatView(string requested, string view, string group)
     {
         Services.GetRequiredService<NavigationManager>().NavigateTo($"integration-quality-review?view={requested}");
         var cut = Open();
         cut.Find($"[data-testid=iqr-view-{view}]").GetAttribute("aria-current").Should().Be("page");
         cut.Find($"[data-testid={group}]").HasAttribute("hidden").Should().BeFalse();
-        foreach (var other in new[] { "iqr-group-overview", "iqr-group-evidence", "iqr-group-coverage" }.Where(g => g != group))
+        foreach (var other in new[] { "iqr-group-evidence", "iqr-group-coverage" }.Where(g => g != group))
             cut.Find($"[data-testid={other}]").HasAttribute("hidden").Should().BeTrue();
     }
 
@@ -224,7 +227,8 @@ public sealed class IntegrationQualityReviewHierarchyTests : BunitContext
         cut.WaitForAssertion(() => cut.Find("[data-testid=iqr-view-setup-evidence]").GetAttribute("aria-current").Should().Be("page"));
         navigation.NavigateTo("integration-quality-review?view=review");
         cut.WaitForAssertion(() => cut.Find("[data-testid=iqr-group-coverage]").HasAttribute("hidden").Should().BeFalse("going back restores the earlier view"));
-        cut.Find("[data-testid=iqr-view-review]").GetAttribute("href").Should().EndWith("view=review", "each view is a real link, so history works");
+        cut.Find("[data-testid=iqr-view-setup-evidence]").GetAttribute("href").Should().EndWith("view=setup-evidence", "each view is a real link, so history works");
+        cut.Find("[data-testid=iqr-view-review]").GetAttribute("href").Should().NotContain("view=", "Review is the default view");
     }
 
     [Theory]
@@ -251,9 +255,9 @@ public sealed class IntegrationQualityReviewHierarchyTests : BunitContext
         cut.FindAll("[data-testid=iqr-source-setup] h2").Should().BeEmpty("the summary card carries the Source evidence heading");
         cut.FindAll("[data-testid=iqr-evidence-details-body] [data-testid=iqr-evidence-source]").Should().HaveCount(4);
         cut.FindAll("[data-testid=iqr-messaging-details-body] [data-testid=iqr-messaging-app]").Should().HaveCount(2);
-        cut.FindAll("[data-testid=iqr-group-overview] table").Should().BeEmpty("Review setup holds the run state only; the domain table is Review coverage");
+        cut.FindAll("[data-testid=iqr-review-landing] table").Should().BeEmpty("the run landing holds the run state only; the domain table follows it");
         cut.FindAll("[data-testid=iqr-group-coverage] table").Should().ContainSingle().Which.GetAttribute("data-testid").Should().Be("iqr-domain-table");
-        cut.FindAll("[data-testid=iqr-group-overview] [data-testid=iqr-evidence-detail-table]").Should().BeEmpty();
+        cut.FindAll("[data-testid=iqr-group-coverage] [data-testid=iqr-evidence-detail-table]").Should().BeEmpty();
     }
 
     [Fact]

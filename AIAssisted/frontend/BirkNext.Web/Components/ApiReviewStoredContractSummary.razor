@@ -1,0 +1,86 @@
+@using BirkNext.ApiReview
+@using BirkNext.ContractTesting
+@using BirkNext.Web.Services
+@namespace BirkNext.Web.Components
+@implements IDisposable
+
+@* API Quality Review: which stored contract version each selected service uses, read-only, with its version and provenance. The version is chosen
+   in Contract Testing (?mode=review), the one place to choose; the review sends it exactly as before (ApiReviewTarget.ContractRef). *@
+<div class="arss" data-testid="aqr-stored-contracts">
+    @if (Targets.Count == 0) { <p class="arss-muted">Select a service to see the contract it uses.</p> }
+    else
+    {
+        <table class="arss-table">
+            <caption class="visually-hidden">Stored contract per selected service</caption>
+            <thead><tr><th scope="col">Service</th><th scope="col">Contract used by the review</th></tr></thead>
+            <tbody>
+                @foreach (var t in Targets)
+                {
+                    var reference = Choices.For(t.TargetId);
+                    <tr data-testid="aqr-stored-row" data-target-id="@t.TargetId" data-contract-ref="@reference">
+                        <th scope="row">@(t.ServiceName is { Length: > 0 } name ? name : t.TargetId) <span class="arss-muted">@(t.ApiType == ApiReviewTargetType.GraphQl ? "GraphQL" : "REST")</span></th>
+                        <td data-testid="aqr-stored-value">
+                            @if (reference is null)
+                            {
+                                @(t.ApiType == ApiReviewTargetType.GraphQl ? "Runtime introspection / fallback schema" : t.ContractSource is null ? "No contract (structural review only)" : "Published OpenAPI URL")
+                            }
+                            else
+                            {
+                                var info = _details.GetValueOrDefault(reference);
+                                <strong>@(info?.Name ?? reference)</strong> <span data-testid="aqr-stored-version">@VersionLabel(reference)</span>
+                                @if (info?.Provenance is { } provenance) { <span class="arss-muted" data-testid="aqr-stored-provenance"> · @provenance</span> }
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+    <p class="arss-muted"><a href="@ChooseHref" data-testid="aqr-stored-choose">Choose in Contract Testing</a> — the contract version is chosen there; this review uses it as stored, never a fetched replacement.</p>
+</div>
+
+@code {
+    /// <summary>Contract Testing's existing workspace deep link: the "API Quality Review" mode lists every service with its stored-version choice.</summary>
+    public const string ChooseHref = "api-quality-review/contracts?mode=review";
+
+    [Parameter] public IReadOnlyList<ApiReviewTarget> Targets { get; set; } = [];
+    [Inject] private IServiceProvider Services { get; set; } = default!;
+    private ApiReviewContractChoices Choices => _choices ??= Services.GetService(typeof(ApiReviewContractChoices)) as ApiReviewContractChoices ?? new();
+    private ApiReviewContractChoices? _choices;
+    private readonly Dictionary<string, (string Name, string? Provenance)?> _details = new(StringComparer.Ordinal);
+
+    protected override void OnInitialized() => Choices.Changed += OnChanged;
+
+    protected override Task OnParametersSetAsync() => LoadDetailsAsync();
+
+    /// <summary>Name and provenance of every chosen version not read yet (one contract read per version).</summary>
+    private async Task LoadDetailsAsync()
+    {
+        if (Services.GetService(typeof(IContractTestingApiService)) is not IContractTestingApiService api) return;
+        foreach (var reference in Targets.Select(t => Choices.For(t.TargetId)).OfType<string>().Distinct().Where(r => !_details.ContainsKey(r)).ToList())
+        {
+            _details[reference] = null;
+            if (Parse(reference) is not { } parsed) continue;
+            var (detail, _) = await api.ContractAsync(parsed.Key, parsed.Version);
+            if (detail is null) continue;
+            var v = detail.Versions.FirstOrDefault(x => x.Version == parsed.Version);
+            _details[reference] = (detail.Contract.Name, v is null ? null : Provenance(v));
+        }
+    }
+
+    /// <summary>"key@vN" → (key, N).</summary>
+    public static (string Key, int Version)? Parse(string reference)
+    {
+        var at = reference.LastIndexOf("@v", StringComparison.Ordinal);
+        return at > 0 && int.TryParse(reference[(at + 2)..], out var version) ? (reference[..at], version) : null;
+    }
+
+    private static string VersionLabel(string reference) => Parse(reference) is { } p ? $"v{p.Version}" : "";
+
+    public static string Provenance(ApiContractVersionInfo v) =>
+        $"{(v.Source switch { ContractVersionSource.Url => "From URL", ContractVersionSource.SourceSnapshot => "From Source Analysis", _ => "Uploaded" })} · {v.SourceLabel} · imported {v.ImportedAt.ToLocalTime():yyyy-MM-dd HH:mm}";
+
+    private void OnChanged() => InvokeAsync(async () => { StateHasChanged(); await LoadDetailsAsync(); StateHasChanged(); });
+
+    public void Dispose() => Choices.Changed -= OnChanged;
+}

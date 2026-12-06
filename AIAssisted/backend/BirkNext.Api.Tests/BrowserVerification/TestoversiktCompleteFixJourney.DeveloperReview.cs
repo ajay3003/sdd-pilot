@@ -39,12 +39,12 @@ public sealed partial class TestoversiktCompleteFixJourney
             await s.WaitForFiguresAsync();
             var ordinary = await CreateE2EPlanAsync(s, key, "Technical"); // an ordinary plan to receive the follow-up
 
-            // 1. Testplaner's second tab «Utviklertestgjennomgang» (2026-12-03) starts the review; the tab is in the address; the preview counts the
+            // 1. Technical Testing → Testplaner's second tab «Utviklertestgjennomgang» (2026-12-03; moved from Manual Testing 2026-12-06) starts the review; the tab is in the address; the preview counts the
             //    developer tests and groups by module.
-            await page.GotoAsync($"{host.WebUrl}/manual-testing/plans", new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 120000 });
+            await page.GotoAsync($"{host.WebUrl}/technical-testing/plans", new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 120000 });
             Check(await page.GetByText("Gjennomgå utviklertester").CountAsync() == 0, "The separate review button is still shown.");
             await page.Locator("[data-testid=mt-plans-tab][data-tab=utviklertester]").ClickAsync();
-            await page.WaitForURLAsync(u => u.EndsWith("/manual-testing/plans?tab=utviklertester", StringComparison.Ordinal), new() { Timeout = 30000 });
+            await page.WaitForURLAsync(u => u.EndsWith("/technical-testing/plans?tab=utviklertester", StringComparison.Ordinal), new() { Timeout = 30000 });
             await page.GetByTestId("dtr-create").WaitForAsync(new() { Timeout = 300000 });
             evidence["1-tab-lede"] = await page.GetByTestId("mt-devreview-lede").InnerTextAsync();
             evidence["1-preview"] = await page.GetByTestId("dtr-preview-summary").InnerTextAsync();
@@ -116,7 +116,7 @@ public sealed partial class TestoversiktCompleteFixJourney
             Check(await kept.GetByTestId("dtr-history-item").CountAsync() >= 1, "The decision history is not shown.");
 
             // 6. The review is never an ordinary test plan; the draft case is in the ordinary plan, not approved.
-            await page.GotoAsync($"{host.WebUrl}/manual-testing/plans", new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 120000 });
+            await page.GotoAsync($"{host.WebUrl}/technical-testing/plans", new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 120000 });
             await page.Locator($"[data-testid=mt-plan][data-plan='{ordinary.Id}']").WaitForAsync(new() { Timeout = 180000 });
             var planNames = await page.GetByTestId("mt-plan").AllInnerTextsAsync();
             Check(!planNames.Any(n => n.Contains("Utviklertestgjennomgang", StringComparison.Ordinal)), "The review appears among the ordinary test plans.");

@@ -24,6 +24,10 @@
 <div class="aqr-page">
     <PageHeader Title="API Quality Review"
                 Description="Review discovered REST and GraphQL APIs for security, contract quality, robustness, error handling, and response timing. Read-only.">
+        <TitleContent>
+            <BirkNext.Web.Components.PageInfoTip Label="About API Quality Review" TestId="aqr-info" PanelTestId="aqr-info-panel" GuideTopic="aqr-testplans">API Quality Review checks how your API really behaves: security and access, error handling, performance and the calls you made in the app («Seen in real use»). It also runs testplans with real calls: it resends read calls with the case's changes and judges the answer. Use it to test real behaviour.</BirkNext.Web.Components.PageInfoTip>
+        </TitleContent>
+        <ChildContent>
         @if (_report is not null)
         {
             @* Same action pattern as the Frontend Quality Review result: return to the setup view first, then export.
@@ -34,7 +38,9 @@
         }
         @* Contract-driven tests live beside the review: import a contract, generate tests, bind Test Data, run with evidence. *@
         <a class="btn-secondary" href="api-quality-review/contracts" data-testid="aqr-contract-testing">Contract tests</a>
+        </ChildContent>
     </PageHeader>
+    <p class="page-lead" data-testid="aqr-which-page">Testing your real calls and testplans? Stay here. To test that an API matches its contract, use <a href="api-quality-review/contracts">Contract Testing</a>.</p>
 
     @{
         var access = ApiReviewPresentation.AccessPanel(_context, _capabilities, _targets, _selected);
@@ -395,8 +401,9 @@
                 <ReviewDisclosure Text="Contract/schema details" CollapseText="Hide contract/schema details" Hint="@ContractHint(contracts)" TestId="aqr-contracts-disclosure" Class="aqr-detail-disclosure">
                     <ApiReviewContractPanel Contracts="contracts" />
                 </ReviewDisclosure>
-                <ReviewDisclosure Text="Stored contract versions" CollapseText="Hide stored contract versions" Hint="@(_contractRefs.Count == 0 ? "Use a version from the contract store" : $"{_contractRefs.Count} service(s) use a stored version")" TestId="aqr-stored-disclosure" Class="aqr-detail-disclosure" @bind-Expanded="_storedContractsExpanded">
-                    @if (_storedContractsExpanded) { <BirkNext.Web.Components.ApiReviewStoredContractPicker Targets="@(_targets.Where(t => _selected.Contains(t.TargetId)).ToList())" ContractRefs="_contractRefs" Changed="StateHasChanged" /> }
+                @{ var storedCount = selectedTargets.Count(t => ContractChoices.For(t.TargetId) is not null); }
+                <ReviewDisclosure Text="Stored contract versions" CollapseText="Hide stored contract versions" Hint="@(storedCount == 0 ? "Chosen in Contract Testing" : $"{storedCount} service(s) use a stored version")" TestId="aqr-stored-disclosure" Class="aqr-detail-disclosure" @bind-Expanded="_storedContractsExpanded">
+                    @if (_storedContractsExpanded) { <BirkNext.Web.Components.ApiReviewStoredContractSummary Targets="selectedTargets" /> }
                 </ReviewDisclosure>
                 @{ var restSelected = _targets.Where(t => t.ApiType == ApiReviewTargetType.Rest && _selected.Contains(t.TargetId)).ToList(); }
                 <ReviewDisclosure Text="Runtime observations" CollapseText="Hide runtime observations" Hint="@RuntimeObservationsHint(restSelected)" TestId="aqr-runtime-observations" Class="aqr-detail-disclosure" @bind-Expanded="_runtimeObservationsExpanded">
@@ -1184,6 +1191,7 @@
                 || string.Equals(last.Environment.TargetUrl.TrimEnd('/'), context.TargetUrl?.TrimEnd('/'), StringComparison.OrdinalIgnoreCase)) ? last : null;
         _reportFromHistory = !fromSession && _report is not null;
         _targets = targets;
+        ContractChoices.PublishTargets(targets); // Contract Testing lists these services to choose their stored contract version
         _capabilities = capabilities;
         (_schemaArtifacts, _schemaArtifactsError) = schemas;
         _contractBindings = bindings;
@@ -1340,10 +1348,12 @@
         }
     }
 
-    /// <summary>Stored contract versions chosen per service (contract store); applied to the targets of the next review only.</summary>
-    private readonly Dictionary<string, string> _contractRefs = new(StringComparer.Ordinal);
+    /// <summary>Stored contract versions per service (contract store), chosen in Contract Testing (?mode=review); applied to the targets of the next review.</summary>
+    private BirkNext.Web.Services.ApiReviewContractChoices ContractChoices => _contractChoices ??=
+        ServiceProvider.GetService(typeof(BirkNext.Web.Services.ApiReviewContractChoices)) as BirkNext.Web.Services.ApiReviewContractChoices ?? new();
+    private BirkNext.Web.Services.ApiReviewContractChoices? _contractChoices;
     private bool _storedContractsExpanded;
-    private List<ApiReviewTarget> WithStoredContracts() => [.. _targets.Select(t => _contractRefs.TryGetValue(t.TargetId, out var reference) ? t with { ContractRef = reference } : t)];
+    private List<ApiReviewTarget> WithStoredContracts() => ContractChoices.Apply(_targets);
 
     private void ToggleTarget(string id, bool selected) { if (selected) _selected.Add(id); else _selected.Remove(id); }
 

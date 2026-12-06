@@ -121,7 +121,7 @@ public sealed class TechnicalTestingPageTests : BunitContext
         r.GetAttribute("data-stale").Should().Be("true");
         cut.Find("[data-testid=tt-run-stale]").TextContent.Should().Contain("eldre kildeversjon");
         cut.Find("[data-testid=tt-runtime]").TextContent.Should().Contain("kan være utdatert");
-        cut.Find("[data-testid=tts-summary]").TextContent.Should().Contain("Resultater fra verktøyene", "2026-12-06: shown inside Testplaner");
+        cut.Find("[data-testid=tts-summary]").TextContent.Should().Contain("Resultater fra verktøyene", "2026-12-06: shown on Teknisk testoversikt");
     }
 
     [Fact]
@@ -217,7 +217,7 @@ public sealed class TechnicalTestingPageTests : BunitContext
         Setup();
         var nav = Services.GetRequiredService<NavigationManager>();
         foreach (var (page, from, to) in new[] { (typeof(TechnicalTestingAssess), "technical-testing/assess?area=api", "technical-testing/discover?area=api"),
-                     (typeof(TechnicalTestingConfigure), "technical-testing/configure", "technical-testing/plan"), (typeof(TechnicalTestingVerify), "technical-testing/verify?area=performance", "technical-testing/plans?area=performance") })
+                     (typeof(TechnicalTestingConfigure), "technical-testing/configure", "technical-testing/plan"), (typeof(TechnicalTestingVerify), "technical-testing/verify?area=performance", "technical-testing?area=performance") })
         {
             nav.NavigateTo(from);
             Render(b => { b.OpenComponent(0, page); b.CloseComponent(); });

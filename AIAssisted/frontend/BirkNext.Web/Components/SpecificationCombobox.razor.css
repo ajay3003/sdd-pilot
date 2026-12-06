@@ -1,0 +1,22 @@
+/* The shared specification combobox: «field» fills a testing page's form field, «inline» sits in an explorer's bar. */
+.spc { display: flex; flex-direction: column; gap: 0.3rem; min-width: 0; max-width: 100%; }
+.spc-inline { display: inline-flex; max-width: min(26rem, 100%); }
+
+.spc-select,
+.spc-search { width: 100%; max-width: 100%; min-width: 0; font: inherit; color: inherit; text-overflow: ellipsis; }
+
+.spc-field .spc-select,
+.spc-field .spc-search { padding: 0.4rem 0.5rem; border: 1px solid var(--clr-border, #d0d7de); border-radius: 8px; background: var(--clr-bg, #fff); }
+
+.spc-inline .spc-select,
+.spc-inline .spc-search { padding: 0.45rem 0.6rem; font-size: 0.85rem; border: 1px solid var(--clr-border-input, #d0d7de); border-radius: var(--radius-md, 8px); background: var(--clr-surface-selected, #fff); }
+
+.spc-select:focus-visible,
+.spc-search:focus-visible { outline: 2px solid var(--clr-primary-focus, #0969da); outline-offset: 2px; }
+
+.spc-empty,
+.spc-nomatch { font-size: 0.85rem; color: var(--clr-text-muted, #57606a); }
+
+@media (max-width: 600px) {
+    .spc-inline { width: 100%; max-width: 100%; }
+}

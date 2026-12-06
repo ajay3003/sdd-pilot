@@ -2,6 +2,7 @@
   "key": "m2lb-renovate-skolenaervaer",
   "applicationKey": "m2lb",
   "applicationName": "M2LB",
+  "kind": "Technical",
   "protected": false,
   "sourceMarkers": [
     "SkoleService",

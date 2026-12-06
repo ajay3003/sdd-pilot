@@ -341,8 +341,7 @@ public sealed partial class ManualTestingTestplanerTabTests : BunitContext
             }, (string?)null));
         var cut = Open();
         cut.FindAll("[data-testid=mt-new-plan-form]").Should().BeEmpty("nothing is open before a choice");
-        cut.Find("[data-testid=mt-plans-shared]").TextContent.Should().Contain("felles for manuell og teknisk testing", "the page says the plans are shared");
-        cut.Find("[data-testid=mt-plans-shared]").TextContent.Should().Contain("finnes bare her", "2026-12-01: Technical Testing has no plans page of its own");
+        cut.FindAll("[data-testid=mt-plans-shared]").Should().BeEmpty("2026-12-06: the plans are no longer shared — a plan's tag decides its workspace");
 
         cut.Find("[data-testid=mt-suggest-plan]").Click();
 
