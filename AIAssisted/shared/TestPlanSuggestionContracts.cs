@@ -267,8 +267,63 @@ public sealed record CaseSourceLink(string SpecificationPath, string StoryId, in
     [JsonIgnore] public bool Counts => Found && !Uncertain;
 }
 
+/// <summary>What kind of source passage a <see cref="CaseDocumentLink"/> follows.</summary>
+public static class CaseDocumentLinkKind
+{
+    public const string Requirement = "requirement", Criterion = "criterion", Section = "section";
+
+    public static string Label(string kind) => kind switch { Requirement => "Krav", Criterion => "Suksesskriterium", _ => "Dokumentavsnitt" };
+}
+
+/// <summary>
+/// One source passage a case rests on (2026-12-06), compared with the version the case was written against. <see cref="Ref"/> identifies it
+/// («criterion|path|SC-010»). The current fields (<see cref="Text"/>, <see cref="Fingerprint"/>, <see cref="Found"/>, <see cref="Compared"/>)
+/// are filled in when the plan is read; the baseline is what the definition or a tester's confirmation recorded.
+/// </summary>
+public sealed record CaseDocumentLink
+{
+    public string Ref { get; init; } = "";
+    /// <summary><see cref="CaseDocumentLinkKind"/>.</summary>
+    public string Kind { get; init; } = CaseDocumentLinkKind.Criterion;
+    /// <summary>The document the passage is in (a spec.md, or another project document such as a DPIA review).</summary>
+    public string Path { get; init; } = "";
+    /// <summary>The passage's id: FR-001, SC-010, or a section's own id («DP-19») or heading.</summary>
+    public string Id { get; init; } = "";
+    /// <summary>«direct» (the case tests exactly this) or «partial».</summary>
+    public string Strength { get; init; } = "direct";
+    /// <summary>Where the link comes from: «definition» (a seeded/protected plan), «requirement-link» (the case's requirement links), «performance»
+    /// (the threshold source of a performance case).</summary>
+    public string Origin { get; init; } = "definition";
+    /// <summary>The passage as the current source states it (filled in when read).</summary>
+    public string? Text { get; init; }
+    public string? Fingerprint { get; init; }
+    /// <summary>True when the current source has the passage (filled in when read).</summary>
+    public bool Found { get; init; }
+    /// <summary>False when the passage could not be compared: the source has not been read for it (an import before 2026-12-06 — import the
+    /// sources again — or a document BirkNext did not keep). Never reported as changed or missing.</summary>
+    public bool Compared { get; init; }
+    public string? BaselineFingerprint { get; init; }
+    public string? BaselineText { get; init; }
+    public DateTimeOffset? ConfirmedAt { get; init; }
+    public string? ConfirmedBy { get; init; }
+
+    /// <summary>The passage changed since the case was written against it or last confirmed.</summary>
+    [JsonIgnore] public bool Changed => Compared && Found && BaselineFingerprint is not null && Fingerprint != BaselineFingerprint;
+    /// <summary>The passage was there when the case was linked and the current source no longer has it.</summary>
+    [JsonIgnore] public bool Gone => Compared && !Found && BaselineFingerprint is not null;
+    [JsonIgnore] public bool NeedsReview => Changed || Gone;
+    /// <summary>The fingerprint of a passage's text (case, quotes and spacing ignored).</summary>
+    public static string FingerprintOf(string? text) =>
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Comparable(text))))[..16].ToLowerInvariant();
+    public static string Comparable(string? text) => System.Text.RegularExpressions.Regex.Replace(
+        new string((text ?? "").Where(ch => ch is not ('«' or '»' or '"' or '\'' or '`' or '“' or '”' or '*')).ToArray()), @"\s+", " ").Trim().ToLowerInvariant();
+    public static string RefOf(string kind, string path, string id) => $"{kind}|{path.Replace('\\', '/').Trim('/').ToLowerInvariant()}|{id.Trim().ToUpperInvariant()}";
+}
+
 /// <summary>A tester confirms a linked source scenario as it now stands (a changed or uncertain link), at the revision they saw.</summary>
-public sealed record ConfirmSourceLinkRequest(int BaseRevision, string CaseId, string Ref);
+/// <summary>Confirms one source link; 2026-12-06: <c>Ref = "*"</c> decides every pending change of the case at once (the update flow), using
+/// BirkNext's proposal when <paramref name="ApplyProposal"/> is set.</summary>
+public sealed record ConfirmSourceLinkRequest(int BaseRevision, string CaseId, string Ref, bool ApplyProposal = false);
 
 public sealed record TestCaseReviewEvent(TestCaseReviewState State, string Reviewer, string? Rationale, DateTimeOffset At);
 
@@ -335,6 +390,18 @@ public sealed record TestCaseDraft
     /// current specification — never typed by a client. A scenario found here counts as covered by the case in Testoversikt. Null for every other case.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<CaseSourceLink>? SourceLinks { get; init; }
+    /// <summary>
+    /// 2026-12-06: the source passages the case rests on besides acceptance scenarios — requirement wording, success criteria (SC-…, where the
+    /// performance and security targets are) and sections of other project documents (a DPIA finding) — each with the version the case was written
+    /// against (its baseline). Stored: the baselines a definition or a tester's confirmation set. The current text and state are filled in by
+    /// BirkNext each time the plan is read (<see cref="CaseDocumentLink.Compared"/>); a change is shown and blocks approval until a tester
+    /// confirms it. Nothing in the case is rewritten.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<CaseDocumentLink>? DocumentLinks { get; init; }
+    /// <summary>2026-12-06: a seeded or protected plan's case: the fingerprint of BirkNext's definition the case was last aligned with, and a newer
+    /// definition waiting for a person's decision (<see cref="SourceChangeProposals"/>). Null for every other case.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? DefinitionFingerprint { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public PermanentCaseUpdate? DefinitionUpdate { get; init; }
     /// <summary>Stored form of <see cref="RequirementLinks"/>: omitted when empty, so a plan without links keeps its content fingerprint.</summary>
     [JsonPropertyName("requirementLinks")] public List<ManualRequirementLink>? StoredRequirementLinks { get; init; }
 
@@ -1222,3 +1289,170 @@ public enum SeededPlanLifecycle { Active, Archived, Deleted, Missing }
 
 /// <summary>One seeded plan definition that matches the project, and the state of its plan.</summary>
 public sealed record SeededPlanState(string Key, string PlanName, string? DeliveryLabel, int Cases, SeededPlanLifecycle State);
+
+// ── Source update flow (2026-12-06) ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+// One engine for every testplan, seeded and protected ones included: Detect (a scenario, requirement, success criterion, document section or the
+// plan definition changed) → Propose (the case's numbers the source changed, or the definition's new text) → Decide (a person uses the proposal or
+// keeps the text) → the new version becomes the case's baseline. Nothing is applied automatically; the flow exists only while a change is pending.
+
+/// <summary>A newer version of a seeded or protected plan's case in BirkNext's definition, waiting for a person to use it or keep the plan's text.</summary>
+public sealed record PermanentCaseUpdate
+{
+    public string Fingerprint { get; init; } = "";
+    public string Title { get; init; } = "";
+    public string Purpose { get; init; } = "";
+    public string? Preconditions { get; init; }
+    public List<string> Steps { get; init; } = [];
+    public List<string?> StepExpected { get; init; } = [];
+    public string? ExpectedResult { get; init; }
+    public PerformanceCaseDetails? Performance { get; init; }
+    public DateTimeOffset DetectedAt { get; init; }
+}
+
+/// <summary>One change the source made that the case rests on.</summary>
+public sealed record SourceChangeItem(string Ref, string Kind, string Label, string Id, string? Before, string? After, bool Gone);
+
+/// <summary>A number the source changed («5» → «3»), paired by position in the changed passage.</summary>
+public sealed record SourceChangeNumber(string Before, string After);
+
+/// <summary>A proposed new text for one field of the case.</summary>
+public sealed record SourceChangeProposal(string Field, string Label, string Before, string After);
+
+/// <summary>The pending changes of one case, and what BirkNext proposes.</summary>
+public sealed record SourceChangeReview(List<SourceChangeItem> Changes, List<SourceChangeNumber> Numbers, List<SourceChangeProposal> Proposals, bool Unpaired,
+    PermanentCaseUpdate? Definition)
+{
+    public bool Pending => Changes.Count > 0 || Definition is not null;
+    public bool CanApply => Proposals.Count > 0;
+}
+
+public static class SourceChangeProposals
+{
+    /// <summary>The «all pending changes of the case» reference for <see cref="ConfirmSourceLinkRequest"/>.</summary>
+    public const string AllRef = "*";
+
+    // A number: «10 000» (thousands with a space or no-break space), «2,5», «500». Not a part of an id («SC-010»), a label («p95») or a word.
+    private static readonly System.Text.RegularExpressions.Regex Number = new(
+        @"(?<![\w.,\-])(?:\d{1,3}(?:[  ]\d{3})+|\d+(?:[.,]\d+)?)(?![\w\-]|[.,]\d)", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    private static string Normal(string n) => n.Replace(" ", "").Replace(" ", "").Replace(',', '.');
+
+    /// <summary>The numbers a passage changed, paired by position; null when the passage gained or lost numbers (no safe pairing).</summary>
+    public static List<SourceChangeNumber>? NumberChanges(string? before, string? after)
+    {
+        var a = Number.Matches(before ?? "").Select(m => m.Value).ToList();
+        var b = Number.Matches(after ?? "").Select(m => m.Value).ToList();
+        if (a.Count != b.Count) return null;
+        return [.. a.Zip(b).Where(p => Normal(p.First) != Normal(p.Second)).Select(p => new SourceChangeNumber(p.First, p.Second))
+            .DistinctBy(p => Normal(p.Before))];
+    }
+
+    private static string Replace(string text, IReadOnlyList<SourceChangeNumber> numbers) =>
+        numbers.Count == 0 ? text : Number.Replace(text, m => numbers.FirstOrDefault(n => Normal(n.Before) == Normal(m.Value))?.After ?? m.Value);
+
+    /// <summary>The changes pending on a case: changed or uncertain scenarios, and changed or removed passages.</summary>
+    public static List<SourceChangeItem> Changes(TestCaseDraft c) =>
+    [
+        .. (c.SourceLinks ?? []).Where(l => l.NeedsReview).Select(l => new SourceChangeItem(l.Ref, "scenario", "Akseptansescenario", $"{l.StoryId} AC {l.Number}",
+            Join(l.BaselineTitle, l.BaselineThen), Join(l.Title, l.Then), !l.Found)),
+        .. (c.DocumentLinks ?? []).Where(l => l.NeedsReview).Select(l => new SourceChangeItem(l.Ref, l.Kind, CaseDocumentLinkKind.Label(l.Kind), l.Id,
+            l.BaselineText, l.Text, l.Gone)),
+    ];
+
+    private static string? Join(string? title, string? then) => string.Join(" — ", new[] { title, then }.Where(s => !string.IsNullOrWhiteSpace(s))) is { Length: > 0 } s ? s : null;
+
+    /// <summary>The case's pending changes and the proposal: a newer definition's text, else its numbers the source changed, field by field.</summary>
+    public static SourceChangeReview Review(TestCaseDraft c)
+    {
+        var changes = Changes(c);
+        var numbers = new List<SourceChangeNumber>();
+        var unpaired = false;
+        foreach (var ch in changes.Where(x => !x.Gone && x.Before is not null && x.After is not null))
+        {
+            if (NumberChanges(ch.Before, ch.After) is { } pairs) numbers.AddRange(pairs);
+            else unpaired = true;
+        }
+        // Two passages that move one number to different values cannot both be applied: such a number is left to the person.
+        var conflicting = numbers.GroupBy(n => Normal(n.Before)).Where(g => g.Select(x => Normal(x.After)).Distinct().Count() > 1).Select(g => g.Key).ToHashSet();
+        numbers = [.. numbers.Where(n => !conflicting.Contains(Normal(n.Before))).DistinctBy(n => Normal(n.Before))];
+        if (conflicting.Count > 0) unpaired = true;
+        var proposals = new List<SourceChangeProposal>();
+        if (c.DefinitionUpdate is { } d)
+        {
+            void Def(string field, string label, string? now, string? next)
+            {
+                if (!string.Equals((now ?? "").Trim(), (next ?? "").Trim(), StringComparison.Ordinal)) proposals.Add(new(field, label, now ?? "", next ?? ""));
+            }
+            Def("title", "Tittel", c.EffectiveTitle, d.Title);
+            Def("purpose", "Formål", c.EffectivePurpose, d.Purpose);
+            Def("preconditions", "Forutsetninger", c.EffectivePreconditions, d.Preconditions);
+            var steps = c.EffectiveSteps; var expected = c.EffectiveStepExpected;
+            for (var i = 0; i < Math.Max(steps.Count, d.Steps.Count); i++)
+            {
+                Def($"step:{i}", $"Steg {i + 1}", steps.ElementAtOrDefault(i), d.Steps.ElementAtOrDefault(i));
+                Def($"expected:{i}", $"Forventet resultat, steg {i + 1}", expected.ElementAtOrDefault(i), d.StepExpected.ElementAtOrDefault(i));
+            }
+            Def("perf:acceptance", "Akseptkriterier (ytelse)", c.Edits.Performance?.AcceptanceCriteria, d.Performance?.AcceptanceCriteria);
+            Def("perf:workload", "Last (ytelse)", c.Edits.Performance?.Workload, d.Performance?.Workload);
+        }
+        else if (numbers.Count > 0)
+        {
+            void Field(string field, string label, string? text)
+            {
+                if (string.IsNullOrEmpty(text)) return;
+                var after = Replace(text, numbers);
+                if (!string.Equals(after, text, StringComparison.Ordinal)) proposals.Add(new(field, label, text, after));
+            }
+            Field("title", "Tittel", c.EffectiveTitle);
+            Field("purpose", "Formål", c.EffectivePurpose);
+            Field("preconditions", "Forutsetninger", c.EffectivePreconditions);
+            var steps = c.EffectiveSteps; var expected = c.EffectiveStepExpected;
+            for (var i = 0; i < steps.Count; i++)
+            {
+                Field($"step:{i}", $"Steg {i + 1}", steps[i]);
+                Field($"expected:{i}", $"Forventet resultat, steg {i + 1}", expected.ElementAtOrDefault(i));
+            }
+            if (steps.Count == 0) Field("expected", "Forventet resultat", c.EffectiveExpected);
+            if (c.Edits.Performance is { } p)
+            {
+                Field("perf:acceptance", "Akseptkriterier (ytelse)", p.AcceptanceCriteria);
+                Field("perf:workload", "Last (ytelse)", p.Workload);
+                Field("perf:concurrency", "Samtidighet (ytelse)", p.Concurrency);
+                Field("perf:rate", "Ankomstrate (ytelse)", p.ArrivalRate);
+                Field("perf:volume", "Datamengde (ytelse)", p.DataVolume);
+            }
+        }
+        return new(changes, numbers, proposals, unpaired, c.DefinitionUpdate);
+    }
+
+    /// <summary>The case's edits with the proposal applied (a newer definition's text, or the changed numbers). Only text fields change.</summary>
+    public static TestCaseEdits Apply(TestCaseDraft c, SourceChangeReview review)
+    {
+        if (review.Definition is { } d)
+            return c.Edits with
+            {
+                Title = d.Title, Purpose = d.Purpose, Preconditions = d.Preconditions, Steps = [.. d.Steps], StepExpected = [.. d.StepExpected],
+                ExpectedResult = d.ExpectedResult, Performance = d.Performance ?? c.Edits.Performance,
+            };
+        if (review.Numbers.Count == 0) return c.Edits;
+        var n = review.Numbers;
+        string? R(string? s) => s is null ? null : Replace(s, n);
+        var steps = c.EffectiveSteps.Select(s => Replace(s, n)).ToList();
+        var expected = c.EffectiveStepExpected.Select(R).ToList();
+        var stepsChanged = !steps.SequenceEqual(c.EffectiveSteps) || !expected.SequenceEqual(c.EffectiveStepExpected);
+        return c.Edits with
+        {
+            Title = R(c.EffectiveTitle) is { } t && t != c.EffectiveTitle ? t : c.Edits.Title,
+            Purpose = R(c.EffectivePurpose) is { } p && p != c.EffectivePurpose ? p : c.Edits.Purpose,
+            Preconditions = R(c.EffectivePreconditions) is { } pre && pre != c.EffectivePreconditions ? pre : c.Edits.Preconditions,
+            ExpectedResult = R(c.EffectiveExpected) is { } e && e != c.EffectiveExpected ? e : c.Edits.ExpectedResult,
+            Steps = stepsChanged ? steps : c.Edits.Steps,
+            StepExpected = stepsChanged ? expected : c.Edits.StepExpected,
+            Performance = c.Edits.Performance is { } perf ? perf with
+            {
+                AcceptanceCriteria = R(perf.AcceptanceCriteria), Workload = R(perf.Workload), Concurrency = R(perf.Concurrency), ArrivalRate = R(perf.ArrivalRate),
+                DataVolume = R(perf.DataVolume),
+            } : null,
+        };
+    }
+}

@@ -91,6 +91,13 @@ public sealed record PermanentTestCase
     public string? Comments { get; init; }
     /// <summary>2026-12-04: the test users the case needs, by the plan's own names («Bruker A – full tilgang …») — the case's «Roller» field (optional).</summary>
     public string? Roles { get; init; }
+    /// <summary>2026-12-06: the case's tag (Manual or Technical; null = Manual, as every case before) and how it is carried out (null = Manual).</summary>
+    public ScenarioTestKind? TestKind { get; init; }
+    public TestExecutionMethod? ExecutionMethod { get; init; }
+    /// <summary>2026-12-06: the case's test type (Performance, Security …); null = not classified.</summary>
+    public TestCaseType? TestType { get; init; }
+    /// <summary>2026-12-06: a performance case's workload, thresholds and their source, in the existing performance fields.</summary>
+    public PerformanceCaseDetails? Performance { get; init; }
 
     /// <summary>The template-value key that holds the stable case id («MT-01», «ADM-01»): how a case of the definition is recognised in the plan.</summary>
     public const string StableIdKey = "Fast test-ID";
@@ -116,7 +123,8 @@ public sealed record PermanentTestCase
         ObservationMethod = Evidence.Length > 0 ? "Dokumentasjon: " + Evidence : null,
         EnvironmentPrerequisites = Environment,
         TestDataNeed = BirkNext.TestPlanning.TestDataNeed.Required,
-        TestKind = ScenarioTestKind.Manual, ExecutionMethod = TestExecutionMethod.Manual,
+        TestKind = TestKind ?? ScenarioTestKind.Manual, ExecutionMethod = ExecutionMethod ?? TestExecutionMethod.Manual,
+        TestType = TestType, Performance = Performance,
         BlockedBy = blockedBy,
     };
 }
@@ -164,6 +172,13 @@ public static class PermanentTestPlans
         foreach (var c in d.Cases)
             if (c.Title.Length == 0 || c.Purpose.Length == 0 || c.Steps.Count == 0 || c.Steps.Any(s => s.Action.Length == 0 || s.Expected.Length == 0) || c.EstimateMinutes < 0 || c.Priority.Length == 0 || c.TestData.Length == 0 || c.Evidence.Length == 0 || c.Preconditions.Count == 0)
                 problems.Add($"{c.Id}: title, purpose, priority, preconditions, test data, evidence and steps with expected results are required");
+        // 2026-12-06: every source is exactly one thing — an acceptance scenario (story + number), a requirement, a success criterion or a section.
+        foreach (var c in d.Cases)
+            foreach (var s in c.Sources)
+            {
+                var kinds = new[] { s.Story is { Length: > 0 } && s.Ac is not null, s.Requirement is { Length: > 0 }, s.Criterion is { Length: > 0 }, s.Section is { Length: > 0 } }.Count(x => x);
+                if (kinds != 1 || s.Specification.Length == 0) problems.Add($"{c.Id}: a source names its document and exactly one of story+ac, requirement, criterion or section");
+            }
         if (problems.Count > 0) throw new InvalidDataException($"Permanent test plan {source}: {string.Join("; ", problems)}.");
     }
 }
@@ -315,7 +330,7 @@ public sealed partial class TestPlanSuggestionService
         foreach (var (group, c) in missing)
         {
             var before = plan.Cases.Select(x => x.Source.ScenarioId).ToHashSet(StringComparer.Ordinal);
-            plan = await AddManualCaseAsync(plan.Id, new AddManualTestCaseRequest(plan.Revision, c.DisplayTitle, c.Purpose, null, TestKind: ScenarioTestKind.Manual, SuiteId: group.Id),
+            plan = await AddManualCaseAsync(plan.Id, new AddManualTestCaseRequest(plan.Revision, c.DisplayTitle, c.Purpose, null, TestKind: c.TestKind ?? ScenarioTestKind.Manual, SuiteId: group.Id),
                 actor, ct);
             ids[c.Id] = plan.Cases.Single(x => !before.Contains(x.Source.ScenarioId)).Source.ScenarioId;
         }

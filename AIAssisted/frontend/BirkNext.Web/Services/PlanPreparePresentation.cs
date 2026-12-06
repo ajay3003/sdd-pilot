@@ -648,6 +648,29 @@ public static partial class PlanPreparePresentation
         public bool Any => Kind is not null || Level is not null || Type is not null;
     }
 
+    // ── Source passages (2026-12-06) ──────────────────────────────────────────────────────────────────────────
+
+    /// <summary>A passage's state for tests and styling: changed, gone, current, new (no baseline yet) or not compared.</summary>
+    public static string PassageState(CaseDocumentLink l) =>
+        !l.Compared ? "not-compared" : l.Changed ? "changed" : l.Gone ? "gone" : !l.Found ? "missing" : l.BaselineFingerprint is null ? "new" : "current";
+
+    public static string PassageStateText(CaseDocumentLink l) => PassageState(l) switch
+    {
+        "not-compared" => "Ikke sammenlignet — importer kildene på nytt",
+        "changed" => "Endret i kilden — må gjennomgås",
+        "gone" => "Fjernet fra kilden — må gjennomgås",
+        "missing" => "Finnes ikke i gjeldende kilde",
+        "new" => "Følges fra neste lagring",
+        _ => "Uendret",
+    };
+
+    public static string PassageTone(CaseDocumentLink l) => PassageState(l) switch
+    {
+        "changed" or "gone" or "missing" => "warn",
+        "current" => "ok",
+        _ => "muted",
+    };
+
     public static ClassificationSuggestion SuggestClassification(DiscoveredScenario? scenario, TestCaseDraft c, ScenarioTestKindDecision? decision)
     {
         ScenarioTestKind? kind = null; string kindBasis;

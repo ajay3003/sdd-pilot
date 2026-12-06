@@ -10,6 +10,12 @@ public sealed record PermanentSourceRef
     public string? Story { get; init; }
     public int? Ac { get; init; }
     public string? Requirement { get; init; }
+    /// <summary>2026-12-06: a success criterion of the specification («SC-010»): followed for changes like a scenario (the performance, security,
+    /// privacy and accessibility targets are success criteria).</summary>
+    public string? Criterion { get; init; }
+    /// <summary>2026-12-06: a section of another project document (<see cref="Specification"/> is then that document's path), by the id its heading
+    /// starts with («DP-19») or its heading: followed for changes.</summary>
+    public string? Section { get; init; }
     /// <summary>The start of the acceptance scenario's Then text: found by its text first (a renumbered specification keeps the link), then by number.</summary>
     public string? Then { get; init; }
     /// <summary>«direct» (the case tests exactly this) or «partial».</summary>
@@ -103,7 +109,13 @@ public sealed partial class TestPlanSuggestionService
         if (row.Revision != request.BaseRevision) throw Stale(row);
         var current = Read(row);
         var target = current.Cases.FirstOrDefault(c => c.Source.ScenarioId == request.CaseId) ?? throw new TestPlanException(404, "case-not-found", "Testtilfellet finnes ikke i denne testplanen.");
-        var link = target.SourceLinks?.FirstOrDefault(l => l.Ref == request.Ref) ?? throw new TestPlanException(404, "source-link-not-found", "Kildescenarioet er ikke koblet til testtilfellet.");
+        // 2026-12-06: the update flow decides every pending change of the case at once (proposal used or text kept).
+        if (request.Ref == SourceChangeProposals.AllRef) return await DecideAllAsync(row, current, target, request.ApplyProposal, actor, ct);
+        // 2026-12-06: a requirement, success criterion or document section the case rests on is confirmed the same way.
+        if (target.SourceLinks?.Any(l => l.Ref == request.Ref) != true)
+            return await ConfirmDocumentLinkAsync(row, current, target, request.Ref, actor, ct)
+                ?? throw new TestPlanException(404, "source-link-not-found", "Kilden er ikke koblet til testtilfellet.");
+        var link = target.SourceLinks!.First(l => l.Ref == request.Ref);
         if (!link.Found) throw new TestPlanException(409, "source-link-missing", "Kildescenarioet finnes ikke i gjeldende spesifikasjon og kan ikke bekreftes.");
         var confirmed = link with
         {
@@ -124,6 +136,8 @@ public sealed partial class TestPlanSuggestionService
     /// <summary>Refreshes the stored source links of the plan's definition cases and adds their requirement links once. Returns the plan as saved.</summary>
     internal async Task<TestPlanDraft> RefreshPermanentSourcesAsync(PermanentTestPlanDefinition d, TestPlanDraft plan, string projectKey, CancellationToken ct)
     {
+        // 2026-12-06: a case whose definition BirkNext changed gets a proposal (the update flow); nothing is applied automatically.
+        plan = await CheckDefinitionUpdatesAsync(d, plan, ct);
         if (!d.Cases.Any(c => c.Sources.Count > 0)) return plan;
         var byId = d.Cases.ToDictionary(c => c.Id, StringComparer.Ordinal);
         var scenarios = await SpecificationScenariosAsync(projectKey, ct);
@@ -134,7 +148,7 @@ public sealed partial class TestPlanSuggestionService
             {
                 if (StableId(c) is not { } sid || !byId.TryGetValue(sid, out var def) || def.Sources.Count == 0) return c;
                 var links = ResolveSources(def.Sources, scenarios, c.SourceLinks);
-                if (c.SourceLinks is { } held && held.SequenceEqual(links)) return c;
+                if (c.SourceLinks is { } held && held.SequenceEqual(links) || c.SourceLinks is null && links.Count == 0) return c;
                 changed = true;
                 return c with { SourceLinks = links.Count > 0 ? links : null };
             }).ToList();
@@ -145,6 +159,24 @@ public sealed partial class TestPlanSuggestionService
                 var fresh = current.Cases.Select(c => cases.FirstOrDefault(x => x.Source.ScenarioId == c.Source.ScenarioId) is { } x ? c with { SourceLinks = x.SourceLinks } : c).ToList();
                 plan = await WriteAsync(row, current with { Cases = fresh, Revision = row.Revision + 1, UpdatedBy = PermanentActor, UpdatedAt = Now }, ct,
                     "Kildegrunnlag oppdatert fra gjeldende spesifikasjon");
+            }
+        }
+        // 2026-12-06: the definition's success criteria and document sections (performance, security, privacy, accessibility targets; DPIA
+        // findings), stored with the case and given their baseline when first found (StampBaselines, on write).
+        if (d.Cases.Any(c => c.Sources.Any(s => s.Criterion is { Length: > 0 } || s.Section is { Length: > 0 })))
+        {
+            var ctx = await DocumentContextAsync(projectKey, ct);
+            var withLinks = plan.Cases.Select(c => StableId(c) is { } sid && byId.TryGetValue(sid, out var def)
+                ? c with { DocumentLinks = WithDefinitionLinks(c.DocumentLinks, def.Sources) } : c).ToList();
+            var stamped = StampBaselines(plan with { Cases = withLinks }, ctx);
+            static string Key(IEnumerable<CaseDocumentLink>? l) => string.Join(";", (l ?? []).Select(x => $"{x.Ref}={x.BaselineFingerprint}"));
+            if (stamped.Cases.Zip(plan.Cases).Any(p => Key(p.First.DocumentLinks) != Key(p.Second.DocumentLinks)))
+            {
+                var row = await Mutable(plan.Id, ct);
+                var current = Read(row);
+                var fresh = current.Cases.Select(c => stamped.Cases.FirstOrDefault(x => x.Source.ScenarioId == c.Source.ScenarioId) is { } x ? c with { DocumentLinks = x.DocumentLinks } : c).ToList();
+                plan = await WriteAsync(row, current with { Cases = fresh, Revision = row.Revision + 1, UpdatedBy = PermanentActor, UpdatedAt = Now }, ct,
+                    "Kildegrunnlag: suksesskriterier og dokumentavsnitt fra plandefinisjonen");
             }
         }
         // Requirement links: once per case, only requirements the project's specification holds; a tester's later removal stands.

@@ -34,7 +34,7 @@ public sealed partial class TestPlanSuggestionService(AppDbContext db, SystemGui
     BirkNext.Api.Services.IntegrationSuites.IntegrationSuiteService? integrationSuites = null,
     BirkNext.Api.Services.Specifications.SpecificationCatalogService? specificationCatalogs = null, ScenarioSourceBasisResolver? basisResolver = null,
     BirkNext.Api.Services.Integrations.SourceEvidence.IqrSourceStore? sourceStore = null, ProtectedPlanSharing? sharing = null,
-    ScenarioClassificationStore? classification = null) : IScenarioReviewSource
+    ScenarioClassificationStore? classification = null, SourcePassageStore? passages = null) : IScenarioReviewSource
 {
     public const int MaxCases = 300;
     public const int MaxContentCharacters = 4_000_000;
@@ -225,6 +225,10 @@ public sealed partial class TestPlanSuggestionService(AppDbContext db, SystemGui
             throw new TestPlanException(409, "steps-incomplete", $"This case cannot be approved yet: {blocker}");
         if (request.State == TestCaseReviewState.Accepted && target.SourceLinks?.FirstOrDefault(l => l.NeedsReview) is { } open)
             throw new TestPlanException(409, "source-link-review", $"Kildescenarioet {open.StoryId} AC {open.Number} er {(open.Uncertain ? "usikkert koblet" : "endret i kilden")}. Se gjennom og bekreft det under «Kildegrunnlag» før du godkjenner.");
+        if (request.State == TestCaseReviewState.Accepted && target.DefinitionUpdate is not null)
+            throw new TestPlanException(409, "source-link-review", "BirkNext sin definisjon av testtilfellet er endret. Bruk forslaget eller behold teksten før du godkjenner.");
+        if (request.State == TestCaseReviewState.Accepted && target.DocumentLinks?.FirstOrDefault(l => l.NeedsReview) is { } passage)
+            throw new TestPlanException(409, "source-link-review", $"{CaseDocumentLinkKind.Label(passage.Kind)} {passage.Id} er {(passage.Gone ? "fjernet fra kilden" : "endret i kilden")}. Se gjennom og bekreft det under «Kildegrunnlag» før du godkjenner.");
         if (request.State == TestCaseReviewState.Accepted && target.HasUnresolvedConflict)
             throw new TestPlanException(409, "conflict-unresolved", E.ConflictReason + " Registrer avklaringen på testtilfellet først.");
         if (request.State == TestCaseReviewState.Accepted && target.SourceChanged)
@@ -1401,7 +1405,8 @@ public sealed partial class TestPlanSuggestionService(AppDbContext db, SystemGui
     {
         if (plan.ProjectKey is null) return WithSourceFlags(plan, await CurrentFingerprintsAsync(plan.GuideKey, ct));
         await RestoreCurrentAsync(plan, ct);
-        return FlagProject(plan);
+        // 2026-12-06: requirement wording, success criteria and document sections the cases rest on, compared with their baselines.
+        return await WithDocumentChecksAsync(FlagProject(plan), ct);
     }
 
     private static string? StoryKey(BirkNext.TestCoverage.CoverageUserStory? story) => story?.Key;
@@ -1645,6 +1650,8 @@ public sealed partial class TestPlanSuggestionService(AppDbContext db, SystemGui
 
     private async Task<TestPlanDraft> WriteAsync(TestPlanDraftRecord row, TestPlanDraft plan, CancellationToken ct, string reason = "Saved")
     {
+        // 2026-12-06: a performance case's threshold source (or a definition source) found for the first time gets its baseline before it is stored.
+        if (NeedsStamp(plan)) plan = StampBaselines(plan, await DocumentContextAsync(plan.ProjectKey, ct));
         Bound(plan);
         row.Revision = plan.Revision;
         row.PlanName = plan.PlanName;

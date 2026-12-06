@@ -26,7 +26,8 @@ public sealed partial class ProjectImportService(IqrSourceStore store, ProjectIm
     BirkNext.Api.Services.GitSources.IGitImportRecorder? gitImports = null, BirkNext.Api.Services.ImplementationGaps.ImplementationGapService? gaps = null,
     BirkNext.Api.Services.Specifications.SpecificationCatalogService? catalogs = null,
     BirkNext.Api.Services.SystemUnderstanding.SystemGuideService? guides = null, BirkNext.Api.Services.SourceAnalysis.SourceBaselineService? baselines = null,
-    BirkNext.Api.Services.Specifications.SpecificationProcessingRouter? specificationRouter = null)
+    BirkNext.Api.Services.Specifications.SpecificationProcessingRouter? specificationRouter = null,
+    BirkNext.Api.Services.TestPlanning.SourcePassageStore? passages = null)
 {
     /// <summary>The import identity: derived from the exact archive bytes, so the same archive always has the same identity.</summary>
     public static string ImportIdFor(string sha256) => "import-" + sha256[..Math.Min(16, sha256.Length)];
@@ -153,6 +154,20 @@ public sealed partial class ProjectImportService(IqrSourceStore store, ProjectIm
     private async Task<ProjectImportSpecificationOutcome?> SpecificationCatalogAsync(StagedProjectImport staged, ProjectImportSourceResult source, CancellationToken ct, string? applicationKey = null)
     {
         if (catalogs is null || staged.Workspace.DocumentFiles is not { Count: > 0 } documents) return null;
+        // 2026-12-06: the passages testplans follow besides acceptance scenarios — every spec.md's success criteria and the sections of the documents
+        // seeded plans name (a DPIA review) — kept while the text is in memory (the text itself is not kept). Never fails the import.
+        if (passages is not null)
+            try
+            {
+                var captured = BirkNext.Api.Services.TestPlanning.SourcePassageReader.Capture(documents.Select(d => (d.Path, d.Content)),
+                    BirkNext.Api.Services.TestPlanning.SourcePassageReader.TrackedDocuments(BirkNext.Api.Services.TestPlanning.PermanentTestPlans.All));
+                passages.Save(new BirkNext.Api.Services.TestPlanning.ProjectPassages(
+                    BirkNext.Api.Services.Specifications.SpecificationCatalogService.ProjectKeyOf(staged.ImportId), DateTimeOffset.UtcNow, captured));
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+            {
+                logger.LogWarning(e, "Source passages of import {ImportId} could not be kept; success criteria are «not compared» until the next import.", staged.ImportId);
+            }
         try
         {
             if (specificationRouter is null)

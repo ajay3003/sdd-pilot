@@ -1,0 +1,658 @@
+{
+  "key": "m2lb-ytelsestest",
+  "applicationKey": "m2lb",
+  "applicationName": "M2LB",
+  "kind": "Technical",
+  "sourceMarkers": [
+    "SkoleService",
+    "AutorisasjonService",
+    "MeldingsutvekslerReceiver",
+    "PersonService",
+    "HendelseService",
+    "TjenesteService"
+  ],
+  "planName": "M2LB – Ytelsestest",
+  "deliveryLabel": "Ytelse · SkoleService · MeldingsutvekslerReceiver · PersonService · HendelseService · TjenesteService · Frontend",
+  "description": [
+    "Teknisk testplan for M2LB sine målbare ytelseskrav: last, kapasitet og svartid for inntak, API-er, brukergrensesnitt og adaptere.",
+    "",
+    "Hvert testtilfelle har terskler, last og kilden for tersklene i ytelsesfeltene. Lasttester kjøres med verktøy (k6, Lighthouse), ikke manuelt.",
+    "",
+    "Ikke med: AutorisasjonService (p99 < 50 ms) og Proxy (< 10 ms p95) står bare i plan- og sjekklistedokumenter, ikke som suksesskriterier i en spesifikasjon.",
+    "",
+    "Testtilfellene er skrevet ut fra suksesskriteriene (SC-…) og kravene (FR-…) i M2LB-spesifikasjonene, M2LB-kildekoden (arkiv sha256 98c4c23c…). Forventede resultater og terskler er kildens egne; de er ikke kontrollert mot implementasjonen.",
+    "",
+    "Kildegrunnlag: hvert testtilfelle følger sine suksesskriterier, krav og dokumentavsnitt. Endrer kilden seg, merkes testtilfellet «Endret i kilden» og kan ikke godkjennes før en tester har sett på det. Ingenting skrives om automatisk.",
+    "",
+    "Beskyttet: Ja (kan ikke slettes eller arkiveres, og fjernes ikke ved tilbakestilling eller ny import)."
+  ],
+  "blockedBy": "Ikke bekreftet ennå: QA dimensjonert for last, lastverktøy (k6) og syntetiske data i riktig volum, og avtale med tjenesteeierne om lasttest i delt miljø.",
+  "groups": [
+    {
+      "id": "suite:r:yt-g1",
+      "name": "1. Meldingsinntak under last",
+      "cases": [
+        "YT-01",
+        "YT-02",
+        "YT-03"
+      ],
+      "testLevel": "Integration",
+      "scenarioType": "NonFunctional"
+    },
+    {
+      "id": "suite:r:yt-g2",
+      "name": "2. Svartid i API-ene",
+      "cases": [
+        "YT-04",
+        "YT-05",
+        "YT-06",
+        "YT-07",
+        "YT-08"
+      ],
+      "testLevel": "Integration",
+      "scenarioType": "NonFunctional"
+    },
+    {
+      "id": "suite:r:yt-g3",
+      "name": "3. Brukergrensesnitt",
+      "cases": [
+        "YT-09",
+        "YT-10"
+      ],
+      "testLevel": "EndToEnd",
+      "scenarioType": "NonFunctional"
+    },
+    {
+      "id": "suite:r:yt-g4",
+      "name": "4. Adaptere og gjennomstrømning",
+      "cases": [
+        "YT-11",
+        "YT-12"
+      ],
+      "testLevel": "Integration",
+      "scenarioType": "NonFunctional"
+    }
+  ],
+  "cases": [
+    {
+      "id": "YT-01",
+      "title": "Rapportinntak i SkoleService under last (10 000 rapporter, topp 2 000 per time)",
+      "priority": "P1",
+      "estimateMinutes": 240,
+      "purpose": "Verifisere at SkoleService svarer inntaket innen 5 sekunder for 95 % av rapportene ved dimensjonerende last, og at ingen rapport går tapt.",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig og avtalt med tjenesteeierne."
+      ],
+      "steps": [
+        {
+          "action": "Last inn 10 000 syntetiske skolenærværsrapporter for én periode i lastverktøyet (k6), fordelt slik at toppen er 2 000 per time.",
+          "expected": "Lastprofilen er klar og avtalt med tjenesteeieren."
+        },
+        {
+          "action": "Kjør lasttesten mot rapportinntaket i QA.",
+          "expected": "Testen kjører uten avbrudd."
+        },
+        {
+          "action": "Mål tiden fra hver rapport sendes til inntaket har svart (mottatt eller avvist).",
+          "expected": "95 % av rapportene er besvart innen 5 sekunder."
+        },
+        {
+          "action": "Tell rapportene i SkoleService etter kjøringen og sammenlign med det som ble sendt.",
+          "expected": "Alle 10 000 rapporter har et utfall; ingen er tapt."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "sources": [
+        {
+          "specification": "SkoleService/specs/001-skoleservice/spec.md",
+          "criterion": "SC-010",
+          "strength": "direct"
+        }
+      ],
+      "testType": "Performance",
+      "performance": {
+        "subtype": "Load",
+        "operationUnderTest": "Rapportinntak i SkoleService (fra MeldingsutvekslerReceiver)",
+        "workload": "10 000 rapporter for én periode",
+        "acceptanceCriteria": "95 % besvart innen 5 sekunder; ingen tapt (DEC-72)",
+        "thresholdSource": "SC-010 i SkoleService/specs/001-skoleservice/spec.md",
+        "targetEnvironment": "QA (dimensjonert som produksjon, avtalt)",
+        "measurements": "p95 og p99 svartid, feilrate, gjennomstrømning",
+        "monitoring": "Application Insights / Grafana for tjenesten og databasen",
+        "responsibleRole": "Ytelsestester",
+        "arrivalRate": "topp 2 000 per time",
+        "dataVolume": "10 000 rapporter"
+      }
+    },
+    {
+      "id": "YT-02",
+      "title": "Meldingsmottak i MeldingsutvekslerReceiver under last",
+      "priority": "P1",
+      "estimateMinutes": 180,
+      "purpose": "Verifisere at 95 % av meldingene får et endelig utfall innen 5 minutter ved 10 000 meldinger per periode med topp 2 000 per time og én aktiv lytter per kanal.",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig og avtalt med tjenesteeierne."
+      ],
+      "steps": [
+        {
+          "action": "Legg 10 000 syntetiske meldinger på MU-køen med topp 2 000 per time (MuSimulator eller tilsvarende).",
+          "expected": "Meldingene er tilgjengelige på køen."
+        },
+        {
+          "action": "La mottaket kjøre med én aktiv lytter per kanal.",
+          "expected": "Bare én instans lytter per kanal."
+        },
+        {
+          "action": "Mål tiden fra en melding er tilgjengelig til den har et endelig utfall (mottatt eller avvist). Tid i pause (FR-016a/b) telles ikke.",
+          "expected": "95 % av meldingene har et endelig utfall innen 5 minutter."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "sources": [
+        {
+          "specification": "MeldingsutvekslerReceiver/specs/001-meldingsutveksler-receiver/spec.md",
+          "criterion": "SC-005",
+          "strength": "direct"
+        }
+      ],
+      "testType": "Performance",
+      "performance": {
+        "subtype": "Load",
+        "operationUnderTest": "Meldingsmottak (MU → MeldingsutvekslerReceiver → SkoleService)",
+        "workload": "10 000 meldinger per periode",
+        "acceptanceCriteria": "95 % får endelig utfall innen 5 minutter",
+        "thresholdSource": "SC-005 i MeldingsutvekslerReceiver/specs/001-meldingsutveksler-receiver/spec.md",
+        "targetEnvironment": "QA (dimensjonert som produksjon, avtalt)",
+        "measurements": "p95 og p99 svartid, feilrate, gjennomstrømning",
+        "monitoring": "Application Insights / Grafana for tjenesten og databasen",
+        "responsibleRole": "Ytelsestester",
+        "concurrency": "én aktiv lytter per kanal",
+        "arrivalRate": "topp 2 000 per time"
+      }
+    },
+    {
+      "id": "YT-03",
+      "title": "Opphopning før første kjøring (go-live-kø) behandles i minst 2 000 per time",
+      "priority": "P2",
+      "estimateMinutes": 120,
+      "purpose": "Verifisere at meldinger som har hopet seg opp før mottaket kjører første gang, behandles i minst 2 000 per time og uten tap.",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig og avtalt med tjenesteeierne."
+      ],
+      "steps": [
+        {
+          "action": "Legg en opphopning av meldinger på køen før mottaket startes.",
+          "expected": "Køen har en kjent mengde meldinger."
+        },
+        {
+          "action": "Start mottaket og mål behandlingshastigheten.",
+          "expected": "Mottaket behandler minst 2 000 meldinger per time."
+        },
+        {
+          "action": "Tell utfallene når køen er tom.",
+          "expected": "Alle meldingene har et utfall; ingen er tapt."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "sources": [
+        {
+          "specification": "MeldingsutvekslerReceiver/specs/001-meldingsutveksler-receiver/spec.md",
+          "criterion": "SC-005a",
+          "strength": "direct"
+        }
+      ],
+      "testType": "Performance",
+      "performance": {
+        "subtype": "Capacity",
+        "operationUnderTest": "Behandling av go-live-køen",
+        "workload": "kjent opphopning før første kjøring",
+        "acceptanceCriteria": "minst 2 000 per time; ingen tapt",
+        "thresholdSource": "SC-005a i MeldingsutvekslerReceiver/specs/001-meldingsutveksler-receiver/spec.md",
+        "targetEnvironment": "QA (dimensjonert som produksjon, avtalt)",
+        "measurements": "p95 og p99 svartid, feilrate, gjennomstrømning",
+        "monitoring": "Application Insights / Grafana for tjenesten og databasen",
+        "responsibleRole": "Ytelsestester"
+      }
+    },
+    {
+      "id": "YT-04",
+      "title": "Søk i PersonService svarer innen p95 < 2 sekunder",
+      "priority": "P1",
+      "estimateMinutes": 120,
+      "purpose": "Verifisere at autoriserte søk via GraphQL-søket svarer innen 2 sekunder (95. persentil) for store datamengder.",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig og avtalt med tjenesteeierne."
+      ],
+      "steps": [
+        {
+          "action": "Last inn tusenvis av barn per organisasjonsenhet i QA.",
+          "expected": "Datamengden er på plass."
+        },
+        {
+          "action": "Kjør søk på navn og ID med forventet last som autorisert bruker.",
+          "expected": "Søkene lykkes."
+        },
+        {
+          "action": "Mål svartiden for søkene.",
+          "expected": "95. persentil er under 2 sekunder."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "sources": [
+        {
+          "specification": "PersonService/specs/001-person-module/spec.md",
+          "criterion": "SC-002",
+          "strength": "direct"
+        }
+      ],
+      "testType": "Performance",
+      "performance": {
+        "subtype": "Load",
+        "operationUnderTest": "GraphQL-søk i PersonService",
+        "workload": "søk på navn og ID ved forventet last",
+        "acceptanceCriteria": "p95 < 2 sekunder",
+        "thresholdSource": "SC-002 i PersonService/specs/001-person-module/spec.md",
+        "targetEnvironment": "QA (dimensjonert som produksjon, avtalt)",
+        "measurements": "p95 og p99 svartid, feilrate, gjennomstrømning",
+        "monitoring": "Application Insights / Grafana for tjenesten og databasen",
+        "responsibleRole": "Ytelsestester",
+        "dataVolume": "tusenvis av barn per organisasjonsenhet"
+      }
+    },
+    {
+      "id": "YT-05",
+      "title": "Hendelsestidslinjen svarer innen 2 sekunder ved 2 000 samtidige brukere",
+      "priority": "P1",
+      "estimateMinutes": 150,
+      "purpose": "Verifisere at en saksbehandler henter hendelsestidslinjen uten merkbar ventetid ved dimensjonerende antall samtidige brukere.",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig og avtalt med tjenesteeierne."
+      ],
+      "steps": [
+        {
+          "action": "Simuler 2 000 samtidige saksbehandlere som henter hendelser for barn.",
+          "expected": "Lasten er i gang."
+        },
+        {
+          "action": "Mål svartiden for henting av tidslinjen.",
+          "expected": "95. persentil er under 2 sekunder."
+        },
+        {
+          "action": "Følg feilraten under hele kjøringen.",
+          "expected": "Ingen degradering av ytelse eller økning i feil."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "sources": [
+        {
+          "specification": "HendelseService/specs/001-hendelsestjenesten/spec.md",
+          "section": "Success Criteria",
+          "strength": "direct"
+        }
+      ],
+      "testType": "Performance",
+      "performance": {
+        "subtype": "Load",
+        "operationUnderTest": "Henting av hendelsestidslinje (hentHendelserForBarn)",
+        "workload": "2 000 samtidige saksbehandlere",
+        "acceptanceCriteria": "p95 < 2 sekunder",
+        "thresholdSource": "Success Criteria i HendelseService/specs/001-hendelsestjenesten/spec.md",
+        "targetEnvironment": "QA (dimensjonert som produksjon, avtalt)",
+        "measurements": "p95 og p99 svartid, feilrate, gjennomstrømning",
+        "monitoring": "Application Insights / Grafana for tjenesten og databasen",
+        "responsibleRole": "Ytelsestester",
+        "concurrency": "2 000 samtidige brukere"
+      },
+      "sourceNote": "Kriteriet står i spesifikasjonens tabell «Success Criteria» (uten SC-nummer); hele avsnittet følges for endringer."
+    },
+    {
+      "id": "YT-06",
+      "title": "Plasseringshistorikk i TjenesteService svarer under 500 millisekunder",
+      "priority": "P2",
+      "estimateMinutes": 90,
+      "purpose": "Verifisere at hele plasseringshistorikken for et barn returneres under 500 millisekunder, uten manglende eller doble oppføringer.",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig og avtalt med tjenesteeierne."
+      ],
+      "steps": [
+        {
+          "action": "Velg barn med mange plasseringer i QA.",
+          "expected": "Testbarna er kjent."
+        },
+        {
+          "action": "Hent plasseringshistorikken som saksbehandler med tilgang, gjentatt under normal last.",
+          "expected": "Listen er komplett og sortert nyeste først."
+        },
+        {
+          "action": "Mål svartiden.",
+          "expected": "Hele svaret er returnert under 500 millisekunder."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "sources": [
+        {
+          "specification": "TjenesteService/specs/001-tjenestemodul-m01/spec.md",
+          "criterion": "SC-001",
+          "strength": "direct"
+        },
+        {
+          "specification": "TjenesteService/specs/001-tjenestemodul-m01/spec.md",
+          "requirement": "FR-001",
+          "strength": "direct"
+        }
+      ],
+      "testType": "Performance",
+      "performance": {
+        "subtype": "Baseline",
+        "operationUnderTest": "Spørring etter plasseringer for et barn",
+        "workload": "normal last",
+        "acceptanceCriteria": "under 500 millisekunder",
+        "thresholdSource": "SC-001 og FR-001 i TjenesteService/specs/001-tjenestemodul-m01/spec.md",
+        "targetEnvironment": "QA (dimensjonert som produksjon, avtalt)",
+        "measurements": "p95 og p99 svartid, feilrate, gjennomstrømning",
+        "monitoring": "Application Insights / Grafana for tjenesten og databasen",
+        "responsibleRole": "Ytelsestester"
+      }
+    },
+    {
+      "id": "YT-07",
+      "title": "Plasseringer for en periode: under 10 sekunder med 5 000 overlappende plasseringer",
+      "priority": "P2",
+      "estimateMinutes": 120,
+      "purpose": "Verifisere at henting for én kalendermåned fullføres under 10 sekunder med fem ganger forventet volum, og at hver plassering leveres nøyaktig én gang.",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig og avtalt med tjenesteeierne."
+      ],
+      "steps": [
+        {
+          "action": "Last inn 5 000 overlappende plasseringer for én måned.",
+          "expected": "Datamengden er på plass."
+        },
+        {
+          "action": "Hent perioden gjennom endepunktet, side for side.",
+          "expected": "Alle sider hentes."
+        },
+        {
+          "action": "Mål total tid og tell plasseringene.",
+          "expected": "Under 10 sekunder; hver plassering nøyaktig én gang."
+        },
+        {
+          "action": "Spør etter omtrent 1 000 navngitte barn.",
+          "expected": "Svaret kommer innen samme tid."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "sources": [
+        {
+          "specification": "TjenesteService/specs/004-child-placements-period/spec.md",
+          "criterion": "SC-002",
+          "strength": "direct"
+        }
+      ],
+      "testType": "Performance",
+      "performance": {
+        "subtype": "Capacity",
+        "operationUnderTest": "Plasseringer for en periode (SkoleService sin forventede populasjon)",
+        "workload": "én kalendermåned",
+        "acceptanceCriteria": "under 10 sekunder; hver plassering én gang",
+        "thresholdSource": "SC-002 i TjenesteService/specs/004-child-placements-period/spec.md",
+        "targetEnvironment": "QA (dimensjonert som produksjon, avtalt)",
+        "measurements": "p95 og p99 svartid, feilrate, gjennomstrømning",
+        "monitoring": "Application Insights / Grafana for tjenesten og databasen",
+        "responsibleRole": "Ytelsestester",
+        "dataVolume": "5 000 overlappende plasseringer"
+      }
+    },
+    {
+      "id": "YT-08",
+      "title": "Oversikten i lese-API-et for skolerapporter: 100 barn under 3 sekunder",
+      "priority": "P2",
+      "estimateMinutes": 60,
+      "purpose": "Verifisere at en bruker åpner oversikten for et relasjonssett på opptil 100 barn og ser resultatet under 3 sekunder ved normal last.",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig og avtalt med tjenesteeierne."
+      ],
+      "steps": [
+        {
+          "action": "Bruk en testbruker med relasjon til 100 barn med rapporter.",
+          "expected": "Brukeren er klar."
+        },
+        {
+          "action": "Åpne oversikten.",
+          "expected": "Oversikten vises."
+        },
+        {
+          "action": "Mål tiden til resultatet vises.",
+          "expected": "Under 3 sekunder ved normal last."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "sources": [
+        {
+          "specification": "specs/005-school-report-read-api/spec.md",
+          "criterion": "SC-006",
+          "strength": "direct"
+        }
+      ],
+      "testType": "Performance",
+      "performance": {
+        "subtype": "Baseline",
+        "operationUnderTest": "Oversikt over skolerapporter (lese-API)",
+        "workload": "relasjonssett på 100 barn, normal last",
+        "acceptanceCriteria": "under 3 sekunder",
+        "thresholdSource": "SC-006 i specs/005-school-report-read-api/spec.md",
+        "targetEnvironment": "QA (dimensjonert som produksjon, avtalt)",
+        "measurements": "p95 og p99 svartid, feilrate, gjennomstrømning",
+        "monitoring": "Application Insights / Grafana for tjenesten og databasen",
+        "responsibleRole": "Ytelsestester"
+      }
+    },
+    {
+      "id": "YT-09",
+      "title": "Forsiden er fullt interaktiv innen 3 sekunder",
+      "priority": "P2",
+      "estimateMinutes": 45,
+      "purpose": "Verifisere at forsiden viser alle tre widget-seksjoner og er klikkbar innen 3 sekunder under normale nettverksforhold.",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig og avtalt med tjenesteeierne."
+      ],
+      "steps": [
+        {
+          "action": "Åpne forsiden med tom nettleserbuffer under normale nettverksforhold (Lighthouse eller nettleserens ytelsesverktøy).",
+          "expected": "Siden laster."
+        },
+        {
+          "action": "Mål tiden fra siden begynner å laste til evaluerings-API-et har svart og alle widgets er synlige og klikkbare.",
+          "expected": "Innen 3 sekunder."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "sources": [
+        {
+          "specification": "Frontend/specs/001-initial-dashboard/spec.md",
+          "criterion": "SC-002",
+          "strength": "direct"
+        }
+      ],
+      "testType": "Performance",
+      "performance": {
+        "subtype": "Baseline",
+        "operationUnderTest": "Forsiden (Frontend)",
+        "workload": "én bruker, normalt nettverk",
+        "acceptanceCriteria": "fullt interaktiv innen 3 sekunder",
+        "thresholdSource": "SC-002 i Frontend/specs/001-initial-dashboard/spec.md",
+        "targetEnvironment": "QA (dimensjonert som produksjon, avtalt)",
+        "measurements": "tid til full interaktivitet",
+        "monitoring": "Nettleserens ytelsesverktøy / Lighthouse",
+        "responsibleRole": "Ytelsestester"
+      },
+      "testLevel": "EndToEnd"
+    },
+    {
+      "id": "YT-10",
+      "title": "Siden for et barns skolerapporter viser første innhold under 2 sekunder",
+      "priority": "P3",
+      "estimateMinutes": 30,
+      "purpose": "Verifisere at siden viser første innhold under 2 sekunder med testdataene.",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig og avtalt med tjenesteeierne."
+      ],
+      "steps": [
+        {
+          "action": "Åpne siden for et barns rapporter med tom buffer.",
+          "expected": "Siden laster."
+        },
+        {
+          "action": "Mål tiden til første innhold.",
+          "expected": "Under 2 sekunder."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "sources": [
+        {
+          "specification": "Frontend/specs/008-school-child-reports-page/spec.md",
+          "criterion": "SC-004",
+          "strength": "direct"
+        }
+      ],
+      "testType": "Performance",
+      "performance": {
+        "subtype": "Baseline",
+        "operationUnderTest": "Siden for et barns skolerapporter",
+        "workload": "én bruker",
+        "acceptanceCriteria": "første innhold under 2 sekunder",
+        "thresholdSource": "SC-004 i Frontend/specs/008-school-child-reports-page/spec.md",
+        "targetEnvironment": "QA (dimensjonert som produksjon, avtalt)",
+        "measurements": "tid til første innhold",
+        "monitoring": "Nettleserens ytelsesverktøy / Lighthouse",
+        "responsibleRole": "Ytelsestester"
+      },
+      "testLevel": "EndToEnd"
+    },
+    {
+      "id": "YT-11",
+      "title": "BiRK-hendelser leveres til Hendelsestjenesten innen 60 sekunder, og adapteren starter igjen innen 2 minutter",
+      "priority": "P2",
+      "estimateMinutes": 90,
+      "purpose": "Verifisere leveringstid og gjenstart for HendelseAdapter under normal drift.",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig og avtalt med tjenesteeierne."
+      ],
+      "steps": [
+        {
+          "action": "Opprett en hendelse i BiRK (QA) og noter tidspunktet den kommer i Event Hubs.",
+          "expected": "Hendelsen er i strømmen."
+        },
+        {
+          "action": "Mål når den er levert til Hendelsestjenesten.",
+          "expected": "Levert innen 60 sekunder."
+        },
+        {
+          "action": "Start adapteren på nytt mens nye hendelser kommer.",
+          "expected": "Adapteren er i gang igjen innen 2 minutter, uten doble eller hoppede hendelser."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "sources": [
+        {
+          "specification": "HendelseAdapter/specs/001-birk-hendelse-adapter/spec.md",
+          "criterion": "SC-001",
+          "strength": "direct"
+        },
+        {
+          "specification": "HendelseAdapter/specs/001-birk-hendelse-adapter/spec.md",
+          "criterion": "SC-004",
+          "strength": "partial"
+        }
+      ],
+      "testType": "Performance",
+      "performance": {
+        "subtype": "Baseline",
+        "operationUnderTest": "Levering BiRK → Event Hubs → HendelseAdapter → Hendelsestjenesten",
+        "workload": "normal drift (hundrevis per dag)",
+        "acceptanceCriteria": "levert innen 60 sekunder; gjenstart under 2 minutter",
+        "thresholdSource": "SC-001 og SC-004 i HendelseAdapter/specs/001-birk-hendelse-adapter/spec.md",
+        "targetEnvironment": "QA (dimensjonert som produksjon, avtalt)",
+        "measurements": "p95 og p99 svartid, feilrate, gjennomstrømning",
+        "monitoring": "Application Insights / Grafana for tjenesten og databasen",
+        "responsibleRole": "Ytelsestester"
+      }
+    },
+    {
+      "id": "YT-12",
+      "title": "PersonAdapter: gjennomstrømning ved høyt volum er bedre enn grunnlinjen",
+      "priority": "P3",
+      "estimateMinutes": 90,
+      "purpose": "Verifisere at innlesing ved en burst av endringer er målbart raskere enn den observerte grunnlinjen på om lag 33 600 poster på 20 minutter.",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig og avtalt med tjenesteeierne."
+      ],
+      "steps": [
+        {
+          "action": "Send en burst av endringsposter (fullsynk) til PersonAdapter.",
+          "expected": "Postene behandles i grupper."
+        },
+        {
+          "action": "Mål poster per minutt.",
+          "expected": "Målbart høyere enn grunnlinjen (om lag 1 680 per minutt)."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "sources": [
+        {
+          "specification": "PersonAdapter/specs/002-batch-cdc-self-heal/spec.md",
+          "criterion": "SC-002",
+          "strength": "direct"
+        }
+      ],
+      "testType": "Performance",
+      "performance": {
+        "subtype": "Load",
+        "operationUnderTest": "Innlesing i PersonAdapter (CDC-burst)",
+        "workload": "fullsynk-burst",
+        "acceptanceCriteria": "målbart bedre enn om lag 33 600 poster på 20 minutter",
+        "thresholdSource": "SC-002 i PersonAdapter/specs/002-batch-cdc-self-heal/spec.md",
+        "targetEnvironment": "QA (dimensjonert som produksjon, avtalt)",
+        "measurements": "poster per minutt",
+        "monitoring": "Application Insights / Grafana for tjenesten og databasen",
+        "responsibleRole": "Ytelsestester"
+      }
+    }
+  ]
+}

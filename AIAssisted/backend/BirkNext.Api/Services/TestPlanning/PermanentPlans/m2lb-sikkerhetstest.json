@@ -1,0 +1,681 @@
+{
+  "key": "m2lb-sikkerhetstest",
+  "applicationKey": "m2lb",
+  "applicationName": "M2LB",
+  "kind": "Technical",
+  "sourceMarkers": [
+    "SkoleService",
+    "AutorisasjonService",
+    "MeldingsutvekslerReceiver",
+    "PersonService",
+    "HendelseService",
+    "TjenesteService"
+  ],
+  "planName": "M2LB – Sikkerhetstest",
+  "deliveryLabel": "Sikkerhet · API-tilgang · graderte barn · meldingsinntak · DPIA",
+  "description": [
+    "Teknisk testplan for M2LB sine målbare sikkerhetskrav: tilgang til API-ene (401/403), graderte barn (kode 6/7), sikkert meldingsinntak (XSD, versjon, dekryptering), hemmeligheter, og sikkerhetsfunnene i DPIA-gjennomgangen.",
+    "",
+    "Personopplysninger i logger, sletting, oppbevaring og revisjonslogg er i «M2LB – Personverntest». Admin-sidene testes manuelt i «M2LB – Admin – Manuell funksjons- og tilgangstest».",
+    "",
+    "Ikke med: ingen spesifikasjon har målbare krav om CORS, CSRF, TLS, ratebegrensning eller injeksjon utover XSD-validering.",
+    "",
+    "Testtilfellene er skrevet ut fra suksesskriteriene (SC-…) og kravene (FR-…) i M2LB-spesifikasjonene, M2LB-kildekoden (arkiv sha256 98c4c23c…). Forventede resultater og terskler er kildens egne; de er ikke kontrollert mot implementasjonen.",
+    "",
+    "Kildegrunnlag: hvert testtilfelle følger sine suksesskriterier, krav og dokumentavsnitt. Endrer kilden seg, merkes testtilfellet «Endret i kilden» og kan ikke godkjennes før en tester har sett på det. Ingenting skrives om automatisk.",
+    "",
+    "Beskyttet: Ja (kan ikke slettes eller arkiveres, og fjernes ikke ved tilbakestilling eller ny import)."
+  ],
+  "blockedBy": "Ikke bekreftet ennå: testbrukere med og uten roller og gradert tilgang, mulighet til å stanse AutorisasjonService og Key Vault-tilgang i QA, og avtale med tjenesteeierne.",
+  "groups": [
+    {
+      "id": "suite:r:si-g1",
+      "name": "1. Tilgang til API-ene (401/403)",
+      "cases": [
+        "SI-01",
+        "SI-02",
+        "SI-03",
+        "SI-04",
+        "SI-05"
+      ],
+      "testLevel": "Integration",
+      "scenarioType": "NonFunctional"
+    },
+    {
+      "id": "suite:r:si-g2",
+      "name": "2. Graderte barn (kode 6/7)",
+      "cases": [
+        "SI-06",
+        "SI-07",
+        "SI-08",
+        "SI-09",
+        "SI-10",
+        "SI-11",
+        "SI-12"
+      ],
+      "testLevel": "Integration",
+      "scenarioType": "NonFunctional"
+    },
+    {
+      "id": "suite:r:si-g3",
+      "name": "3. Sikkert meldingsinntak og hemmeligheter",
+      "cases": [
+        "SI-13",
+        "SI-14",
+        "SI-15"
+      ],
+      "testLevel": "Integration",
+      "scenarioType": "NonFunctional"
+    },
+    {
+      "id": "suite:r:si-g4",
+      "name": "4. Sikkerhetsfunn i DPIA-gjennomgangen",
+      "cases": [
+        "SI-16",
+        "SI-17"
+      ],
+      "testLevel": "EndToEnd",
+      "scenarioType": "NonFunctional"
+    }
+  ],
+  "cases": [
+    {
+      "id": "SI-01",
+      "title": "Plasseringer for en periode: 401 uten token, 403 uten rolle eller uten kalleridentitet",
+      "priority": "P1",
+      "estimateMinutes": 60,
+      "purpose": "Verifisere at endepunktet avviser kall uten token, uten rollen Placement.Read og uten kalleridentitet, uten å returnere data, og at hver avvisning revideres.",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig og avtalt med tjenesteeierne."
+      ],
+      "steps": [
+        {
+          "action": "Kall endepunktet uten token.",
+          "expected": "401, ingen plasseringer i svaret."
+        },
+        {
+          "action": "Kall med token uten rollen Placement.Read.",
+          "expected": "403, ingen plasseringer."
+        },
+        {
+          "action": "Kall med rollen, men uten gyldig kalleridentitet (sub/oid).",
+          "expected": "403 CALLER_UNIDENTIFIED, ingen plasseringer."
+        },
+        {
+          "action": "Se i revisjonsloggen.",
+          "expected": "Hver avvisning har en revisjonspost."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "sources": [
+        {
+          "specification": "TjenesteService/specs/004-child-placements-period/spec.md",
+          "criterion": "SC-005",
+          "strength": "direct"
+        },
+        {
+          "specification": "TjenesteService/specs/004-child-placements-period/spec.md",
+          "requirement": "FR-016",
+          "strength": "direct"
+        }
+      ],
+      "testType": "Security"
+    },
+    {
+      "id": "SI-02",
+      "title": "Proxy avviser uautentiserte kall før de når en tjeneste",
+      "priority": "P1",
+      "estimateMinutes": 60,
+      "purpose": "Verifisere at alle kall uten gyldig token til autentiserte ruter avvises med 401 og aldri videresendes.",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig og avtalt med tjenesteeierne."
+      ],
+      "steps": [
+        {
+          "action": "Send kall uten token, med utløpt token, med feil audience og med feil signatur til hver proxy-rute.",
+          "expected": "401 hver gang."
+        },
+        {
+          "action": "Se i loggene til tjenestene bak proxyen.",
+          "expected": "Ingen av kallene er videresendt."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "sources": [
+        {
+          "specification": "Proxy/specs/001-proxy-initial-setup/spec.md",
+          "criterion": "SC-003",
+          "strength": "direct"
+        }
+      ],
+      "testType": "Security"
+    },
+    {
+      "id": "SI-03",
+      "title": "TjenesteService avviser uautoriserte kall på alle endepunkter",
+      "priority": "P1",
+      "estimateMinutes": 60,
+      "purpose": "Verifisere at uautentiserte brukere og brukere uten nødvendig operasjon avvises på alle saksbehandler- og interne endepunkter.",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig og avtalt med tjenesteeierne."
+      ],
+      "steps": [
+        {
+          "action": "Lag en matrise: hvert endepunkt × {uten token, gyldig token uten operasjon}.",
+          "expected": "Matrisen er komplett."
+        },
+        {
+          "action": "Kjør matrisen.",
+          "expected": "401/403 (eller GraphQL-autorisasjonsfeil) uten data i hvert tilfelle."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "sources": [
+        {
+          "specification": "TjenesteService/specs/001-tjenestemodul-m01/spec.md",
+          "criterion": "SC-007",
+          "strength": "direct"
+        }
+      ],
+      "testType": "Security"
+    },
+    {
+      "id": "SI-04",
+      "title": "SCIM-synkronisering avviser feil token og publiserer ingen hendelse",
+      "priority": "P2",
+      "estimateMinutes": 30,
+      "purpose": "Verifisere at SCIM-endepunktet svarer 401 på feil Bearer-token og ikke publiserer BrukerAktivert.",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig og avtalt med tjenesteeierne."
+      ],
+      "steps": [
+        {
+          "action": "Kall POST/PATCH /Users med feil Bearer-token.",
+          "expected": "401."
+        },
+        {
+          "action": "Se på emnet entra.brukere.",
+          "expected": "Ingen hendelse er publisert."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "sources": [
+        {
+          "specification": "AutorisasjonService/specs/004-scim-user-sync/spec.md",
+          "requirement": "FR-018",
+          "strength": "partial"
+        }
+      ],
+      "testType": "Security",
+      "sourceNote": "Akseptansescenario US1 AC3 i AutorisasjonService/specs/004-scim-user-sync/spec.md: «it responds HTTP 401 and publishes no event»."
+    },
+    {
+      "id": "SI-05",
+      "title": "Gamle operasjonsnavn gir ikke tilgang",
+      "priority": "P2",
+      "estimateMinutes": 45,
+      "purpose": "Verifisere at en tilgangssjekk lykkes under det nye navnet og avvises under det gamle, for alle 25 registrerte navn.",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig og avtalt med tjenesteeierne."
+      ],
+      "steps": [
+        {
+          "action": "Kjør tilgangsevaluering for hver operasjon under nytt navn for en bruker med tildeling.",
+          "expected": "Tillatt."
+        },
+        {
+          "action": "Gjenta med det gamle navnet.",
+          "expected": "Avvist for alle 25."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "sources": [
+        {
+          "specification": "specs/002-operation-display-name/spec.md",
+          "criterion": "SC-006",
+          "strength": "direct"
+        }
+      ],
+      "testType": "Security"
+    },
+    {
+      "id": "SI-06",
+      "title": "Søk viser eller teller aldri et barn med kode 6/7 uten ViewGradertBarn",
+      "priority": "P1",
+      "estimateMinutes": 45,
+      "purpose": "Verifisere at et gradert barn ikke listes eller telles for en bruker uten ViewGradertBarn, uansett søketekst og kriterier.",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig og avtalt med tjenesteeierne."
+      ],
+      "steps": [
+        {
+          "action": "Logg inn med ViewBarnProfile, men uten ViewGradertBarn for barnet.",
+          "expected": "Brukeren er klar."
+        },
+        {
+          "action": "Søk på navn, fødselsnummer, BirkId og med filtre.",
+          "expected": "Barnet er ikke i resultatet i noe nivå."
+        },
+        {
+          "action": "Se på totalantallet.",
+          "expected": "Antallet teller ikke barnet."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
+      "testKind": "Technical",
+      "executionMethod": "Manual",
+      "sources": [
+        {
+          "specification": "specs/004-search-barn-tiered-detail/spec.md",
+          "criterion": "SC-003",
+          "strength": "direct"
+        }
+      ],
+      "testType": "Security"
+    },
+    {
+      "id": "SI-07",
+      "title": "Søk feiler lukket når autorisasjonstjenesten er utilgjengelig",
+      "priority": "P1",
+      "estimateMinutes": 45,
+      "purpose": "Verifisere at søk feiler med en feilmelding og ikke lister barn når autorisasjon ikke svarer.",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig og avtalt med tjenesteeierne."
+      ],
+      "steps": [
+        {
+          "action": "Gjør AutorisasjonService utilgjengelig i testmiljøet.",
+          "expected": "Tjenesten svarer ikke."
+        },
+        {
+          "action": "Kjør et søk.",
+          "expected": "Søket feiler med feil; ingen barn listes."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "sources": [
+        {
+          "specification": "specs/004-search-barn-tiered-detail/spec.md",
+          "criterion": "SC-007",
+          "strength": "direct"
+        },
+        {
+          "specification": "specs/004-search-barn-tiered-detail/spec.md",
+          "requirement": "FR-010",
+          "strength": "direct"
+        }
+      ],
+      "testType": "Security"
+    },
+    {
+      "id": "SI-08",
+      "title": "Personprofil for et barn med kode 7 avslører ikke at barnet finnes",
+      "priority": "P1",
+      "estimateMinutes": 30,
+      "purpose": "Verifisere at profilen for et gradert barn uten tildeling gir samme svar som for en ID som ikke finnes.",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig og avtalt med tjenesteeierne."
+      ],
+      "steps": [
+        {
+          "action": "Åpne profilen til et barn med kode 7 uten tildeling.",
+          "expected": "Tilgang avvist."
+        },
+        {
+          "action": "Åpne profilen til en ID som ikke finnes.",
+          "expected": "Samme status og samme svarform; ingenting avslører at barnet finnes."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "sources": [
+        {
+          "specification": "PersonService/specs/001-person-module/spec.md",
+          "criterion": "SC-003",
+          "strength": "direct"
+        }
+      ],
+      "testType": "Security"
+    },
+    {
+      "id": "SI-09",
+      "title": "PersonService svarer 503 når autorisasjon feiler, og bufrer ingen beslutning",
+      "priority": "P1",
+      "estimateMinutes": 30,
+      "purpose": "Verifisere at forespørselen avvises med 503 og en nøytral melding når autorisasjon ikke svarer, og at et nytt kall etter gjenoppretting vurderes på nytt.",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig og avtalt med tjenesteeierne."
+      ],
+      "steps": [
+        {
+          "action": "Få autorisasjonskallet til å feile.",
+          "expected": "503 med en melding som ikke avslører noe."
+        },
+        {
+          "action": "Gjenopprett autorisasjon og gjenta kallet.",
+          "expected": "Kallet vurderes på nytt (ingen bufret beslutning)."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "sources": [
+        {
+          "specification": "PersonService/specs/001-person-module/spec.md",
+          "requirement": "FR-031",
+          "strength": "direct"
+        }
+      ],
+      "testType": "Security"
+    },
+    {
+      "id": "SI-10",
+      "title": "SkoleService viser eller teller aldri et gradert barn uten tilgang, og Bufdata får ingen rader for dem",
+      "priority": "P1",
+      "estimateMinutes": 60,
+      "purpose": "Verifisere at lister og oppslag skjuler barn med kode 6/7 for brukere uten Person:SeGradertBarn, og at låste perioder ikke leverer slike rader.",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig og avtalt med tjenesteeierne."
+      ],
+      "steps": [
+        {
+          "action": "Spør lister og oppslag som bruker med bare relasjon.",
+          "expected": "Barnet vises ikke, telles ikke, og et direkte oppslag svarer som om barnet ikke finnes."
+        },
+        {
+          "action": "Gjenta som bruker med relasjon og tildeling.",
+          "expected": "Barnet vises."
+        },
+        {
+          "action": "Lås perioden og se i Bufdata-datasettet.",
+          "expected": "Ingen rader for barn med kode 6/7."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "sources": [
+        {
+          "specification": "SkoleService/specs/001-skoleservice/spec.md",
+          "criterion": "SC-004",
+          "strength": "direct"
+        }
+      ],
+      "testType": "Security"
+    },
+    {
+      "id": "SI-11",
+      "title": "Lese-API-et for skolerapporter: ingen lekkasje i noen kombinasjon av tilganger",
+      "priority": "P1",
+      "estimateMinutes": 60,
+      "purpose": "Verifisere at et barn brukeren ikke kan lese, gir null rapportdata og aldri vises som «ingen rapporter».",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig og avtalt med tjenesteeierne."
+      ],
+      "steps": [
+        {
+          "action": "Kjør alle kombinasjoner av ViewReport × ViewGradertBarn × gradering mot lese-API-et.",
+          "expected": "Tilgang følger reglene."
+        },
+        {
+          "action": "Se på svarene for barn uten tilgang.",
+          "expected": "Null rapportdata; aldri «ingen rapporter»."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "sources": [
+        {
+          "specification": "specs/005-school-report-read-api/spec.md",
+          "criterion": "SC-002",
+          "strength": "direct"
+        },
+        {
+          "specification": "specs/005-school-report-read-api/spec.md",
+          "requirement": "FR-010",
+          "strength": "direct"
+        }
+      ],
+      "testType": "Security"
+    },
+    {
+      "id": "SI-12",
+      "title": "Delsøk på BirkId lekker ikke graderte barn",
+      "priority": "P2",
+      "estimateMinutes": 30,
+      "purpose": "Verifisere at fragmenter av et gradert barns BirkId ikke gir treff for en bruker uten tildeling.",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig og avtalt med tjenesteeierne."
+      ],
+      "steps": [
+        {
+          "action": "Søk på fragmenter (3–5 tegn) av BirkId-en til et barn med kode 6/7 uten tildeling.",
+          "expected": "Ingen treff."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
+      "testKind": "Technical",
+      "executionMethod": "Manual",
+      "sources": [
+        {
+          "specification": "specs/003-birkid-partial-search/spec.md",
+          "criterion": "SC-004",
+          "strength": "direct"
+        }
+      ],
+      "testType": "Security"
+    },
+    {
+      "id": "SI-13",
+      "title": "Mottaket stopper ugyldige og ikke-støttede meldinger",
+      "priority": "P1",
+      "estimateMinutes": 60,
+      "purpose": "Verifisere at skjemafeil og ikke-støttede versjoner aldri når SkoleService, og at avvisningen registreres uten innhold.",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig og avtalt med tjenesteeierne."
+      ],
+      "steps": [
+        {
+          "action": "Send en melding som bryter XSD-skjemaet.",
+          "expected": "Den videresendes ikke; avvisning registreres uten meldingsinnhold."
+        },
+        {
+          "action": "Send en melding i versjon 2.0.0 og en i 0.8.2.",
+          "expected": "Avvist som ikke-støttet versjon."
+        },
+        {
+          "action": "Send en for stor melding og en med XXE-forsøk.",
+          "expected": "Avvist; ingenting når SkoleService."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "sources": [
+        {
+          "specification": "MeldingsutvekslerReceiver/specs/001-meldingsutveksler-receiver/spec.md",
+          "criterion": "SC-004",
+          "strength": "direct"
+        }
+      ],
+      "testType": "Security"
+    },
+    {
+      "id": "SI-14",
+      "title": "Dekrypteringsfeil og manglende nøkkel håndteres uten tap",
+      "priority": "P1",
+      "estimateMinutes": 60,
+      "purpose": "Verifisere at en melding som ikke kan dekrypteres, går til dead letter med varsel, og at mottaket henter seg inn igjen når nøkkelen er tilbake.",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig og avtalt med tjenesteeierne."
+      ],
+      "steps": [
+        {
+          "action": "Send en melding kryptert med feil nøkkel.",
+          "expected": "Den fullføres ikke; den går til dead letter og det varsles."
+        },
+        {
+          "action": "Fjern tilgangen til nøkkelen i Key Vault.",
+          "expected": "Lytterne stopper og det varsles."
+        },
+        {
+          "action": "Gi tilgangen tilbake.",
+          "expected": "Mottaket fortsetter selv; berørte meldinger får et endelig utfall uten hjelp fra MU-teamet."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "sources": [
+        {
+          "specification": "MeldingsutvekslerReceiver/specs/001-meldingsutveksler-receiver/spec.md",
+          "criterion": "SC-006",
+          "strength": "direct"
+        }
+      ],
+      "testType": "Security"
+    },
+    {
+      "id": "SI-15",
+      "title": "Ingen lagrede hemmeligheter: bare plattformstyrt identitet",
+      "priority": "P2",
+      "estimateMinutes": 45,
+      "purpose": "Verifisere at alle koblinger til eksterne ressurser bruker managed identity, og at kode og konfigurasjon ikke har lagrede legitimasjoner.",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig og avtalt med tjenesteeierne."
+      ],
+      "steps": [
+        {
+          "action": "Skann kildekoden og konfigurasjonen til PersonAdapter etter hemmeligheter.",
+          "expected": "Ingen lagrede legitimasjoner."
+        },
+        {
+          "action": "Kontroller koblingene i miljøet.",
+          "expected": "Alle bruker managed identity."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "sources": [
+        {
+          "specification": "PersonAdapter/specs/001-birk-person-adapter/spec.md",
+          "criterion": "SC-009",
+          "strength": "direct"
+        }
+      ],
+      "testType": "Security"
+    },
+    {
+      "id": "SI-16",
+      "title": "DPIA: tilgang på felt- og radnivå og graderte barn",
+      "priority": "P1",
+      "estimateMinutes": 90,
+      "purpose": "Verifisere funnene i DPIA-gjennomgangen om tilgangskontroll på felt- og radnivå og at graderte barn ikke kan avsløres ved sammenligning.",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig og avtalt med tjenesteeierne."
+      ],
+      "steps": [
+        {
+          "action": "Les DP-19, DP-06 og DP-07 i DPIA-gjennomgangen.",
+          "expected": "Påstandene og funnene er kjent."
+        },
+        {
+          "action": "Kontroller tilgang på felt- og radnivå i SkoleService med brukere med og uten gradert tilgang.",
+          "expected": "Graderte felter og rader er skjult for brukere uten tilgang."
+        },
+        {
+          "action": "Sammenlign leveranser til Bufdata for perioder før og etter en gradering.",
+          "expected": "Et gradert barn kan ikke avsløres ved sammenligning."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
+      "testKind": "Technical",
+      "executionMethod": "Manual",
+      "sources": [
+        {
+          "specification": "docs/analysis/skolenaervaer-code-review-dpia.md",
+          "section": "DP-19",
+          "strength": "partial"
+        },
+        {
+          "specification": "docs/analysis/skolenaervaer-code-review-dpia.md",
+          "section": "DP-06",
+          "strength": "partial"
+        },
+        {
+          "specification": "docs/analysis/skolenaervaer-code-review-dpia.md",
+          "section": "DP-07",
+          "strength": "partial"
+        }
+      ],
+      "testType": "Security"
+    },
+    {
+      "id": "SI-17",
+      "title": "DPIA: kryptering finnes i løsningen, ikke bare som krav",
+      "priority": "P1",
+      "estimateMinutes": 60,
+      "purpose": "Verifisere funnet DP-22: at kryptering av holdte identifikatorer og data i ro faktisk er gjennomført.",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig og avtalt med tjenesteeierne."
+      ],
+      "steps": [
+        {
+          "action": "Les DP-22 i DPIA-gjennomgangen.",
+          "expected": "Funnet er kjent."
+        },
+        {
+          "action": "Kontroller lagringen av holdte identifikatorer i databasen.",
+          "expected": "De er kryptert."
+        },
+        {
+          "action": "Kontroller kryptering i ro for databaser og lagring i miljøet.",
+          "expected": "Kryptering er slått på og dokumentert."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
+      "testKind": "Technical",
+      "executionMethod": "Manual",
+      "sources": [
+        {
+          "specification": "docs/analysis/skolenaervaer-code-review-dpia.md",
+          "section": "DP-22",
+          "strength": "partial"
+        }
+      ],
+      "testType": "Security"
+    }
+  ]
+}

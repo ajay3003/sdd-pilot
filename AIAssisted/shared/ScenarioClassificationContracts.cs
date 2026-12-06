@@ -147,7 +147,7 @@ public static partial class ScenarioClassification
         if (s is null || !InScope(c, s)) return Default(c);
         if (RuleApplies(c) && ParentRuleFor(SpecificationPathOf(c), ParentKeyOf(c), s) is { } parent)
             return new(parent.Kind, ClassificationLayer.Parent, IsRequirementOnly(c)
-                ? $"Kravet {parent.Story} er merket {Label(parent.Kind).ToLowerInvariant()} av en person." : ParentReason(parent), parent.Id);
+                ? $"Kravet {parent.Story} er merket {TagWord(parent.Kind)} av en person." : ParentReason(parent), parent.Id);
         if (s.ReadDeclarations && Declared(c) is { } declared) return declared;
         if ((RuleApplies(c) ? RuleFor(SpecificationPathOf(c), ParentKeyOf(c), s) : RuleFor(SourcePathOf(c), null, s, sourcesOnly: true)) is { } rule)
             return new(rule.Kind, ClassificationLayer.Rule, RuleReason(rule), rule.Id);
@@ -264,7 +264,10 @@ public static partial class ScenarioClassification
     public static string ParentLabel(string parentKey, bool openSpec) => openSpec ? $"kravet {parentKey}" : $"brukerhistorien {parentKey}";
 
     private static string ParentReason(ScenarioClassificationRule r) =>
-        $"Arvet fra {(r.Note is { Length: > 0 } n && n.StartsWith("krav", StringComparison.Ordinal) ? "kravet" : "brukerhistorien")} {r.Story} (merket {Label(r.Kind).ToLowerInvariant()} av en person).";
+        $"Arvet fra {(r.Note is { Length: > 0 } n && n.StartsWith("krav", StringComparison.Ordinal) ? "kravet" : "brukerhistorien")} {r.Story} (merket {TagWord(r.Kind)} av en person).";
+
+    /// <summary>A tag in running text: «manuell», «teknisk», «manuell og teknisk».</summary>
+    public static string TagWord(ScenarioTestKind kind) => kind switch { ScenarioTestKind.Technical => "teknisk", ScenarioTestKind.Both => "manuell og teknisk", _ => "manuell" };
 
     /// <summary>The id of the parent tag for one specification and parent.</summary>
     public static string ParentRuleId(string specificationPath, string parentKey) =>

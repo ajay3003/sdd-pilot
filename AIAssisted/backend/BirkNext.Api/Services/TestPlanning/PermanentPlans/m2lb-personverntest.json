@@ -1,0 +1,730 @@
+{
+  "key": "m2lb-personverntest",
+  "applicationKey": "m2lb",
+  "applicationName": "M2LB",
+  "kind": "Technical",
+  "sourceMarkers": [
+    "SkoleService",
+    "AutorisasjonService",
+    "MeldingsutvekslerReceiver",
+    "PersonService",
+    "HendelseService",
+    "TjenesteService"
+  ],
+  "planName": "M2LB – Personverntest",
+  "deliveryLabel": "Personvern · dataminimering · sletting og oppbevaring · revisjonslogg · DPIA",
+  "description": [
+    "Teknisk testplan for M2LB sine personvernkrav: ingen personopplysninger i logger og svar, dataminimering, sletting og oppbevaring, revisjons- og leselogg, og personvernfunnene i DPIA-gjennomgangen (docs/analysis/skolenaervaer-code-review-dpia.md).",
+    "",
+    "Spesifikasjonene bruker ikke ordet «GDPR»; kravene er hentet fra suksesskriteriene om dataminimering, sletting og oppbevaring. DPIA-funn som bare gjelder dokumentasjonen (DP-01, -03, -04, -13, -14, -15) er ikke med. Sikkerhetsfunnene (DP-06, -07, -19, -22) er i «M2LB – Sikkerhetstest».",
+    "",
+    "Testtilfellene er skrevet ut fra suksesskriteriene (SC-…) og kravene (FR-…) i M2LB-spesifikasjonene, M2LB-kildekoden (arkiv sha256 98c4c23c…). Forventede resultater og terskler er kildens egne; de er ikke kontrollert mot implementasjonen.",
+    "",
+    "Kildegrunnlag: hvert testtilfelle følger sine suksesskriterier, krav og dokumentavsnitt. Endrer kilden seg, merkes testtilfellet «Endret i kilden» og kan ikke godkjennes før en tester har sett på det. Ingenting skrives om automatisk.",
+    "",
+    "Beskyttet: Ja (kan ikke slettes eller arkiveres, og fjernes ikke ved tilbakestilling eller ny import)."
+  ],
+  "blockedBy": "Ikke bekreftet ennå: syntetiske identitetsnumre godkjent for QA, lesetilgang til logger, sporing, databaser og blob-lagring, og en testklokke eller avtale for oppbevaringstester.",
+  "groups": [
+    {
+      "id": "suite:r:pv-g1",
+      "name": "1. Ingen personopplysninger i logger og svar",
+      "cases": [
+        "PV-01",
+        "PV-02",
+        "PV-03",
+        "PV-06",
+        "PV-07",
+        "PV-08"
+      ],
+      "testLevel": "Integration",
+      "scenarioType": "NonFunctional"
+    },
+    {
+      "id": "suite:r:pv-g2",
+      "name": "2. Sletting og oppbevaring",
+      "cases": [
+        "PV-04",
+        "PV-05",
+        "PV-12",
+        "PV-13",
+        "PV-14"
+      ],
+      "testLevel": "Integration",
+      "scenarioType": "NonFunctional"
+    },
+    {
+      "id": "suite:r:pv-g3",
+      "name": "3. Revisjons- og leselogg",
+      "cases": [
+        "PV-09",
+        "PV-10",
+        "PV-11"
+      ],
+      "testLevel": "Integration",
+      "scenarioType": "NonFunctional"
+    },
+    {
+      "id": "suite:r:pv-g4",
+      "name": "4. Personvernfunn i DPIA-gjennomgangen",
+      "cases": [
+        "PV-15",
+        "PV-16",
+        "PV-17",
+        "PV-18"
+      ],
+      "testLevel": "EndToEnd",
+      "scenarioType": "NonFunctional"
+    }
+  ],
+  "cases": [
+    {
+      "id": "PV-01",
+      "title": "Mottaket skriver ingen identifikatorer eller kontaktopplysninger i logger, sporing eller kvitteringer",
+      "priority": "P1",
+      "estimateMinutes": 60,
+      "purpose": "Verifisere at fødselsnummer, DUF-nummer, innmelderens identitet og kontaktopplysninger ikke finnes i noe mottaket produserer (unntatt mottakerfeltet i kvitteringen).",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig og avtalt med tjenesteeierne."
+      ],
+      "steps": [
+        {
+          "action": "Send meldinger med kjente syntetiske identifikatorer: gyldige, ugyldige og med dekrypteringsfeil.",
+          "expected": "Meldingene er behandlet."
+        },
+        {
+          "action": "Søk etter verdiene i logger, sporing, metrikker, avvisningsposter, varsler og kvitteringer.",
+          "expected": "Ingen treff, unntatt innmelderens identitet og navn i kvitteringens mottakerfelt."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "sources": [
+        {
+          "specification": "MeldingsutvekslerReceiver/specs/001-meldingsutveksler-receiver/spec.md",
+          "criterion": "SC-002",
+          "strength": "direct"
+        },
+        {
+          "specification": "MeldingsutvekslerReceiver/specs/001-meldingsutveksler-receiver/spec.md",
+          "requirement": "FR-023",
+          "strength": "direct"
+        }
+      ]
+    },
+    {
+      "id": "PV-02",
+      "title": "M2LB lagrer ikke rått meldingsinnhold",
+      "priority": "P1",
+      "estimateMinutes": 45,
+      "purpose": "Verifisere at rått meldingsinnhold ikke lagres noe sted.",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig og avtalt med tjenesteeierne."
+      ],
+      "steps": [
+        {
+          "action": "Send meldinger og søk i databaser, blob-lagring og logger etter meldingsinnholdet.",
+          "expected": "Ingen treff."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "sources": [
+        {
+          "specification": "MeldingsutvekslerReceiver/specs/001-meldingsutveksler-receiver/spec.md",
+          "criterion": "SC-003",
+          "strength": "direct"
+        }
+      ]
+    },
+    {
+      "id": "PV-03",
+      "title": "SkoleService lagrer ikke barns fødselsnummer eller DUF-nummer",
+      "priority": "P1",
+      "estimateMinutes": 60,
+      "purpose": "Verifisere at identitetsnumre ikke finnes i lagrede data, varsler, logger eller leveranser, unntatt krypterte holdte identifikatorer før perioden låses.",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig og avtalt med tjenesteeierne."
+      ],
+      "steps": [
+        {
+          "action": "Send rapporter med kjente syntetiske identitetsnumre.",
+          "expected": "Rapportene er mottatt."
+        },
+        {
+          "action": "Søk i database, hendelser, logger og Bufdata-leveransen.",
+          "expected": "Ingen treff utenom krypterte holdte identifikatorer."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "sources": [
+        {
+          "specification": "SkoleService/specs/001-skoleservice/spec.md",
+          "criterion": "SC-002",
+          "strength": "direct"
+        }
+      ]
+    },
+    {
+      "id": "PV-06",
+      "title": "Plasseringer: ingen personidentifikator i svar, revisjonsposter eller logger",
+      "priority": "P1",
+      "estimateMinutes": 45,
+      "purpose": "Verifisere at svar, revisjonsposter og logger ikke inneholder personidentifikator, gradering eller kildesystemnøkkel.",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig og avtalt med tjenesteeierne."
+      ],
+      "steps": [
+        {
+          "action": "Hent plasseringer for en periode.",
+          "expected": "Svaret er mottatt."
+        },
+        {
+          "action": "Kontroller svar-JSON, revisjonsposter og logger.",
+          "expected": "Ingen navn, fødselsnummer, adresser, gradering eller BiRK-nøkler."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "sources": [
+        {
+          "specification": "TjenesteService/specs/004-child-placements-period/spec.md",
+          "criterion": "SC-004",
+          "strength": "direct"
+        },
+        {
+          "specification": "TjenesteService/specs/004-child-placements-period/spec.md",
+          "requirement": "FR-018",
+          "strength": "direct"
+        }
+      ]
+    },
+    {
+      "id": "PV-07",
+      "title": "Proxy: én strukturert loggpost per kall, uten sensitive data",
+      "priority": "P2",
+      "estimateMinutes": 30,
+      "purpose": "Verifisere at hvert kall gir nøyaktig én loggpost med korrelasjons-ID, uten token eller personopplysninger.",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig og avtalt med tjenesteeierne."
+      ],
+      "steps": [
+        {
+          "action": "Send kall med Authorization-header og personopplysninger i spørrestrengen.",
+          "expected": "Kallene er sendt."
+        },
+        {
+          "action": "Se i loggen.",
+          "expected": "Én post per kall med correlation_id; ingen token og ingen personopplysninger."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "sources": [
+        {
+          "specification": "Proxy/specs/001-proxy-initial-setup/spec.md",
+          "criterion": "SC-004",
+          "strength": "direct"
+        }
+      ]
+    },
+    {
+      "id": "PV-08",
+      "title": "SCIM-hemmeligheten vises aldri i logger, metrikker eller helsesjekk",
+      "priority": "P2",
+      "estimateMinutes": 30,
+      "purpose": "Verifisere at provisjoneringshemmeligheten ikke kan leses ut.",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig og avtalt med tjenesteeierne."
+      ],
+      "steps": [
+        {
+          "action": "Søk etter hemmeligheten i helsesjekken, logger og metrikker.",
+          "expected": "Ingen treff."
+        },
+        {
+          "action": "Start tjenesten uten tilgang til Key Vault.",
+          "expected": "Ingen lytter på /Users."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "sources": [
+        {
+          "specification": "AutorisasjonService/specs/004-scim-user-sync/spec.md",
+          "requirement": "FR-018",
+          "strength": "direct"
+        }
+      ]
+    },
+    {
+      "id": "PV-04",
+      "title": "Holdte identifikatorer slettes når perioden låses",
+      "priority": "P1",
+      "estimateMinutes": 30,
+      "purpose": "Verifisere at ingen holdte identifikatorer er igjen etter at en periode er låst.",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig og avtalt med tjenesteeierne."
+      ],
+      "steps": [
+        {
+          "action": "Lås en periode med holdte identifikatorer.",
+          "expected": "Perioden er låst."
+        },
+        {
+          "action": "Se i tabellen for holdte identifikatorer.",
+          "expected": "Ingen for perioden."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "sources": [
+        {
+          "specification": "SkoleService/specs/001-skoleservice/spec.md",
+          "criterion": "SC-003",
+          "strength": "direct"
+        },
+        {
+          "specification": "docs/analysis/skolenaervaer-code-review-dpia.md",
+          "section": "DP-23",
+          "strength": "partial"
+        }
+      ]
+    },
+    {
+      "id": "PV-05",
+      "title": "Oppbevaring kan settes per datakategori",
+      "priority": "P2",
+      "estimateMinutes": 60,
+      "purpose": "Verifisere at oppbevaringstiden kan konfigureres per datakategori og at data eldre enn den slettes.",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig og avtalt med tjenesteeierne."
+      ],
+      "steps": [
+        {
+          "action": "Se konfigurasjonen for oppbevaring.",
+          "expected": "Hver datakategori har sin egen oppbevaringstid."
+        },
+        {
+          "action": "Kjør oppryddingen med testdata eldre enn oppbevaringstiden.",
+          "expected": "Dataene i kategorien slettes; andre kategorier er urørt."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "sources": [
+        {
+          "specification": "SkoleService/specs/001-skoleservice/spec.md",
+          "requirement": "FR-044",
+          "strength": "direct"
+        },
+        {
+          "specification": "docs/analysis/skolenaervaer-code-review-dpia.md",
+          "section": "DP-23",
+          "strength": "partial"
+        }
+      ]
+    },
+    {
+      "id": "PV-12",
+      "title": "Sletting av et barn i BiRK fjerner barnet fra alle tjenester",
+      "priority": "P1",
+      "estimateMinutes": 60,
+      "purpose": "Verifisere at sletting forplantes til alle tjenester, at revisjons- og leselogger er urørt.",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig og avtalt med tjenesteeierne."
+      ],
+      "steps": [
+        {
+          "action": "Slett et testbarn i BiRK.",
+          "expected": "Slettingen er forplantet."
+        },
+        {
+          "action": "Søk etter barnets ID i tjenestenes databaser, inkludert nødtilganger.",
+          "expected": "Null rader."
+        },
+        {
+          "action": "Se i revisjons- og leseloggene.",
+          "expected": "De er ikke endret."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "sources": [
+        {
+          "specification": "specs/006-birk-hard-delete-propagation/spec.md",
+          "criterion": "SC-005",
+          "strength": "direct"
+        },
+        {
+          "specification": "specs/006-birk-hard-delete-propagation/spec.md",
+          "criterion": "SC-009",
+          "strength": "direct"
+        },
+        {
+          "specification": "docs/analysis/skolenaervaer-code-review-dpia.md",
+          "section": "DP-23",
+          "strength": "partial"
+        }
+      ]
+    },
+    {
+      "id": "PV-13",
+      "title": "Hendelsesdata oppbevares i minst 10 år og slettes bare med lovhjemmel",
+      "priority": "P2",
+      "estimateMinutes": 30,
+      "purpose": "Verifisere at oppbevaringen for hendelsesdata er satt i tråd med lovkravet.",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig og avtalt med tjenesteeierne."
+      ],
+      "steps": [
+        {
+          "action": "Se oppbevaringsinnstillingene for Hendelsestjenesten.",
+          "expected": "Minimum 10 år; ingen automatisk sletting før."
+        },
+        {
+          "action": "Kontroller at sletting bare kan skje gjennom en dokumentert rutine.",
+          "expected": "Sletting krever dokumentert lovhjemmel."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
+      "testKind": "Technical",
+      "executionMethod": "Manual",
+      "sources": [
+        {
+          "specification": "HendelseService/specs/001-hendelsestjenesten/spec.md",
+          "section": "Success Criteria",
+          "strength": "partial"
+        }
+      ]
+    },
+    {
+      "id": "PV-14",
+      "title": "PersonAdapter: feilposter beholdes 30 dager og blir synlige for manuell vurdering",
+      "priority": "P3",
+      "estimateMinutes": 45,
+      "purpose": "Verifisere oppbevaringsvinduet for feilposter og at uløste poster ikke forsvinner stille.",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig og avtalt med tjenesteeierne."
+      ],
+      "steps": [
+        {
+          "action": "Lag en feilpost som ikke løser seg.",
+          "expected": "Posten finnes."
+        },
+        {
+          "action": "Følg posten etter 30 dager (eller med testklokke).",
+          "expected": "Posten er merket for manuell vurdering og er fortsatt synlig."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "sources": [
+        {
+          "specification": "PersonAdapter/specs/002-batch-cdc-self-heal/spec.md",
+          "requirement": "FR-005",
+          "strength": "direct"
+        },
+        {
+          "specification": "docs/analysis/skolenaervaer-code-review-dpia.md",
+          "section": "DP-24",
+          "strength": "partial"
+        }
+      ]
+    },
+    {
+      "id": "PV-09",
+      "title": "Lesing av skolerapporter gir nøyaktig én leselogg per barn, uten innhold",
+      "priority": "P1",
+      "estimateMinutes": 45,
+      "purpose": "Verifisere at hver lesing som returnerer et barns rapporter, gir én leselogg for barnet, uten rapportinnhold eller identitetsnummer.",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig og avtalt med tjenesteeierne."
+      ],
+      "steps": [
+        {
+          "action": "Les rapportene for N barn.",
+          "expected": "Rapportene vises."
+        },
+        {
+          "action": "Tell leselogghendelsene og se på feltene.",
+          "expected": "Nøyaktig N poster med bruker, barn, operasjonen SkoleService:ViewReport og korrelasjons-ID; ingen innhold eller identitetsnummer."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "sources": [
+        {
+          "specification": "specs/005-school-report-read-api/spec.md",
+          "criterion": "SC-003",
+          "strength": "direct"
+        },
+        {
+          "specification": "specs/005-school-report-read-api/spec.md",
+          "requirement": "FR-012",
+          "strength": "direct"
+        },
+        {
+          "specification": "docs/analysis/skolenaervaer-code-review-dpia.md",
+          "section": "DP-20",
+          "strength": "partial"
+        }
+      ]
+    },
+    {
+      "id": "PV-10",
+      "title": "Alle endringer i PersonService revideres, og revisjonsposter kan ikke endres",
+      "priority": "P1",
+      "estimateMinutes": 45,
+      "purpose": "Verifisere at hver endring gir en uforanderlig revisjonspost.",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig og avtalt med tjenesteeierne."
+      ],
+      "steps": [
+        {
+          "action": "Gjør et kjent antall endringer (for eksempel tildelinger).",
+          "expected": "Endringene er lagret."
+        },
+        {
+          "action": "Tell revisjonspostene.",
+          "expected": "Like mange poster som endringer, med hvem, mottaker, barn og tidspunkt."
+        },
+        {
+          "action": "Forsøk å endre eller slette en revisjonspost.",
+          "expected": "Avvist."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "sources": [
+        {
+          "specification": "PersonService/specs/001-person-module/spec.md",
+          "criterion": "SC-004",
+          "strength": "direct"
+        },
+        {
+          "specification": "docs/analysis/skolenaervaer-code-review-dpia.md",
+          "section": "DP-21",
+          "strength": "partial"
+        }
+      ]
+    },
+    {
+      "id": "PV-11",
+      "title": "Revisjonstjenesten: hver hendelse lagres én gang og kan ikke overskrives",
+      "priority": "P1",
+      "estimateMinutes": 60,
+      "purpose": "Verifisere at 100 hendelser gir nøyaktig 100 filer, at en dublett gir én fil, og at WORM hindrer overskriving.",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig og avtalt med tjenesteeierne."
+      ],
+      "steps": [
+        {
+          "action": "Publiser 100 revisjonshendelser.",
+          "expected": "Nøyaktig 100 filer med riktige stier og uendret innhold."
+        },
+        {
+          "action": "Publiser en dublett.",
+          "expected": "Fortsatt én fil for hendelsen."
+        },
+        {
+          "action": "Forsøk å overskrive eller slette en fil.",
+          "expected": "Avvist av WORM-regelen."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "sources": [
+        {
+          "specification": "RevisjonService/specs/001-revisjonstjenesten-m01/spec.md",
+          "criterion": "SC-002",
+          "strength": "direct"
+        },
+        {
+          "specification": "RevisjonService/specs/001-revisjonstjenesten-m01/spec.md",
+          "criterion": "SC-003",
+          "strength": "direct"
+        },
+        {
+          "specification": "RevisjonService/specs/001-revisjonstjenesten-m01/spec.md",
+          "criterion": "SC-006",
+          "strength": "direct"
+        }
+      ]
+    },
+    {
+      "id": "PV-15",
+      "title": "DPIA: innmelders identitet og fritekst i fraværskoden",
+      "priority": "P2",
+      "estimateMinutes": 45,
+      "purpose": "Verifisere funnene DP-05 og DP-09: at innmelderens identitet og fritekst behandles som DPIA-en sier.",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig og avtalt med tjenesteeierne."
+      ],
+      "steps": [
+        {
+          "action": "Les DP-05 og DP-09 i DPIA-gjennomgangen.",
+          "expected": "Funnene er kjent."
+        },
+        {
+          "action": "Kontroller hvor innmelderens identitet lagres og vises.",
+          "expected": "Bare der DPIA-en tillater det."
+        },
+        {
+          "action": "Kontroller fraværskoden.",
+          "expected": "Fritekst er begrenset eller vurdert slik DPIA-en sier."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
+      "testKind": "Technical",
+      "executionMethod": "Manual",
+      "sources": [
+        {
+          "specification": "docs/analysis/skolenaervaer-code-review-dpia.md",
+          "section": "DP-05",
+          "strength": "partial"
+        },
+        {
+          "specification": "docs/analysis/skolenaervaer-code-review-dpia.md",
+          "section": "DP-09",
+          "strength": "partial"
+        }
+      ]
+    },
+    {
+      "id": "PV-16",
+      "title": "DPIA: datafelter og lagringssteder stemmer med dataregisteret",
+      "priority": "P2",
+      "estimateMinutes": 90,
+      "purpose": "Verifisere funnene DP-16 og DP-12: at alle lagrede felter og lagringssteder står i DPIA-ens dataregister.",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig og avtalt med tjenesteeierne."
+      ],
+      "steps": [
+        {
+          "action": "Les DP-16 og DP-12.",
+          "expected": "Funnene er kjent."
+        },
+        {
+          "action": "Sammenlign tabellene og kolonnene i SkoleService, SkoleAdapter, MeldingsutvekslerReceiver og PersonAdapter med dataregisteret.",
+          "expected": "Hvert felt står i registeret."
+        },
+        {
+          "action": "List lagringsstedene (databaser, køer, blob, logger).",
+          "expected": "Alle er nevnt i DPIA-en."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
+      "testKind": "Technical",
+      "executionMethod": "Manual",
+      "sources": [
+        {
+          "specification": "docs/analysis/skolenaervaer-code-review-dpia.md",
+          "section": "DP-16",
+          "strength": "partial"
+        },
+        {
+          "specification": "docs/analysis/skolenaervaer-code-review-dpia.md",
+          "section": "DP-12",
+          "strength": "partial"
+        }
+      ]
+    },
+    {
+      "id": "PV-17",
+      "title": "DPIA: de registrertes rettigheter i praksis",
+      "priority": "P2",
+      "estimateMinutes": 90,
+      "purpose": "Verifisere funnet DP-18: at innsyn, retting og sletting kan gjennomføres.",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig og avtalt med tjenesteeierne."
+      ],
+      "steps": [
+        {
+          "action": "Les DP-18.",
+          "expected": "Funnet er kjent."
+        },
+        {
+          "action": "Gjennomfør en innsynsforespørsel for et testbarn.",
+          "expected": "Alle data om barnet kan hentes ut."
+        },
+        {
+          "action": "Gjennomfør retting og sletting.",
+          "expected": "Endringene får effekt i alle tjenester."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
+      "testKind": "Technical",
+      "executionMethod": "Manual",
+      "sources": [
+        {
+          "specification": "docs/analysis/skolenaervaer-code-review-dpia.md",
+          "section": "DP-18",
+          "strength": "partial"
+        }
+      ]
+    },
+    {
+      "id": "PV-18",
+      "title": "DPIA: særlige kategorier (art. 9) er beskyttet i datamodellen",
+      "priority": "P2",
+      "estimateMinutes": 60,
+      "purpose": "Verifisere funnet DP-26: at art. 9-opplysninger er beskyttet (tilgang, kryptering, logging).",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig og avtalt med tjenesteeierne."
+      ],
+      "steps": [
+        {
+          "action": "Les DP-26.",
+          "expected": "Funnet er kjent."
+        },
+        {
+          "action": "Finn art. 9-feltene i datamodellen og kontroller beskyttelsen.",
+          "expected": "Tilgang er begrenset, og lesing logges."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
+      "testKind": "Technical",
+      "executionMethod": "Manual",
+      "sources": [
+        {
+          "specification": "docs/analysis/skolenaervaer-code-review-dpia.md",
+          "section": "DP-26",
+          "strength": "partial"
+        }
+      ]
+    }
+  ]
+}

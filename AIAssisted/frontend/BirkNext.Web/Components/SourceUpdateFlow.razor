@@ -1,0 +1,157 @@
+@using BirkNext.TestPlanning
+@*
+    The update flow (2026-12-06), common to every testplan — seeded and protected ones included. Shown ONLY while a change is pending on the case:
+    1. Oppdaget  — what changed in the source (a scenario, requirement, success criterion, document section) or in BirkNext's plan definition.
+    2. Forslag   — what BirkNext proposes: the case's numbers the source changed, or the definition's new text, field by field.
+    3. Bestem    — the person uses the proposal or keeps the text. Nothing is applied automatically.
+    4. Ny grunnlinje — the version decided on becomes the case's baseline; the next change is detected from it.
+    Styled like the step list in Connected systems / Endpoint Discovery.
+*@
+@if (_review is { Pending: true } review)
+{
+    <section class="suf" data-testid="source-update-flow" aria-label="Endring i kilden">
+        <header class="suf-head">
+            <span class="suf-pulse" aria-hidden="true"></span>
+            <strong>Endring i kilden</strong>
+            <span class="suf-sub">@Summary(review)</span>
+        </header>
+        <ol class="suf-steps">
+            <li class="suf-step suf-done" data-testid="source-update-step" data-step="detect" data-state="done">
+                <span class="suf-n" aria-hidden="true">✓</span>
+                <div class="suf-body">
+                    <strong>Oppdaget</strong>
+                    <ul class="suf-changes">
+                        @if (review.Definition is { } def)
+                        {
+                            <li class="suf-change" data-testid="source-update-change" data-kind="definition">
+                                <span class="suf-chip suf-chip-definition">Plandefinisjon</span>
+                                <span>BirkNext sin definisjon av testtilfellet er oppdatert @def.DetectedAt.ToLocalTime().ToString("dd.MM.yyyy").</span>
+                            </li>
+                        }
+                        @foreach (var ch in review.Changes)
+                        {
+                            <li class="suf-change" data-testid="source-update-change" data-kind="@ch.Kind" data-id="@ch.Id">
+                                <span class="suf-chip suf-chip-@ch.Kind" title="@ch.Label">@ch.Id</span>
+                                @if (ch.Gone)
+                                {
+                                    <span class="suf-gone">Fjernet fra kilden. Rett kilden eller fjern koblingen; den kan ikke bekreftes.</span>
+                                }
+                                else
+                                {
+                                    <span class="suf-diff">
+                                        <span class="suf-was"><span class="suf-tag">Før</span>@Highlight(ch.Before, review.Numbers, before: true)</span>
+                                        <span class="suf-now"><span class="suf-tag">Nå</span>@Highlight(ch.After, review.Numbers, before: false)</span>
+                                    </span>
+                                }
+                            </li>
+                        }
+                    </ul>
+                </div>
+            </li>
+            <li class="suf-step @(review.CanApply ? "suf-done" : "suf-waiting")" data-testid="source-update-step" data-step="propose" data-state="@(review.CanApply ? "done" : "none")">
+                <span class="suf-n" aria-hidden="true">@(review.CanApply ? "✓" : "2")</span>
+                <div class="suf-body">
+                    <strong>Forslag</strong>
+                    @if (review.CanApply)
+                    {
+                        <ul class="suf-proposals">
+                            @foreach (var p in review.Proposals)
+                            {
+                                <li class="suf-proposal" data-testid="source-update-proposal" data-field="@p.Field">
+                                    <span class="suf-field">@p.Label</span>
+                                    <span class="suf-was">@Highlight(p.Before, review.Numbers, before: true)</span>
+                                    <span class="suf-arrow" aria-hidden="true">→</span>
+                                    <span class="suf-now">@Highlight(p.After, review.Numbers, before: false)</span>
+                                </li>
+                            }
+                        </ul>
+                        @if (review.Unpaired && review.Definition is null) { <p class="suf-note">Noe av endringen kan ikke oversettes til tall i testtilfellet. Les den over og rediger teksten selv om den må endres.</p> }
+                    }
+                    else
+                    {
+                        <p class="suf-note" data-testid="source-update-no-proposal">@(review.Numbers.Count > 0 ? "Testtilfellet bruker ikke tallene som er endret." : "Ingen tall å bytte automatisk.") Les endringen og rediger teksten selv hvis den må endres.</p>
+                    }
+                </div>
+            </li>
+            <li class="suf-step suf-current" aria-current="step" data-testid="source-update-step" data-step="decide" data-state="current">
+                <span class="suf-n" aria-hidden="true">3</span>
+                <div class="suf-body">
+                    <strong>Bestem</strong>
+                    @if (CanDecide)
+                    {
+                        <div class="suf-actions">
+                            @if (review.CanApply)
+                            {
+                                <button type="button" class="btn btn-primary btn-sm" disabled="@(Busy || Dirty)" title="@(Dirty ? "Lagre først." : "Bytter teksten som vist og lagrer kilden som ny grunnlinje.")"
+                                        @onclick="() => OnDecide.InvokeAsync(true)" data-testid="source-update-apply">Bruk forslaget</button>
+                            }
+                            <button type="button" class="btn btn-secondary btn-sm" disabled="@(Busy || Dirty || !CanKeep(review))" title="@(Dirty ? "Lagre først." : "Testtilfellet er riktig som det står; kilden lagres som ny grunnlinje.")"
+                                    @onclick="() => OnDecide.InvokeAsync(false)" data-testid="source-update-keep">Behold teksten</button>
+                        </div>
+                        @if (Dirty) { <p class="suf-note">Lagre endringene dine først.</p> }
+                    }
+                    else
+                    {
+                        <p class="suf-note">Bare den som kan redigere testplanen, kan ta stilling til endringen.</p>
+                    }
+                </div>
+            </li>
+            <li class="suf-step suf-waiting" data-testid="source-update-step" data-step="baseline" data-state="waiting">
+                <span class="suf-n" aria-hidden="true">4</span>
+                <div class="suf-body">
+                    <strong>Ny grunnlinje</strong>
+                    <p class="suf-note">@(review.Definition is not null || Permanent
+                        ? "Versjonen du velger blir testtilfellets nye grunnlinje mot kilden og plandefinisjonen. Neste endring oppdages fra den."
+                        : "Versjonen du velger blir testtilfellets nye grunnlinje mot kilden. Neste endring oppdages fra den.")</p>
+                </div>
+            </li>
+        </ol>
+    </section>
+}
+
+@code {
+    /// <summary>The case as read (its passages checked by the server).</summary>
+    [Parameter, EditorRequired] public TestCaseDraft Case { get; set; } = default!;
+    /// <summary>Whether the reader may decide (can write, plan not read-only).</summary>
+    [Parameter] public bool CanDecide { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    /// <summary>Unsaved edits in the editor: deciding waits until they are saved.</summary>
+    [Parameter] public bool Dirty { get; set; }
+    /// <summary>A seeded or protected plan (the baseline text mentions the definition).</summary>
+    [Parameter] public bool Permanent { get; set; }
+    /// <summary>true = use the proposal, false = keep the text.</summary>
+    [Parameter] public EventCallback<bool> OnDecide { get; set; }
+
+    private SourceChangeReview? _review;
+
+    protected override void OnParametersSet() => _review = SourceChangeProposals.Review(Case);
+
+    /// <summary>Something can be decided: a definition, or a change the source still has (a removed passage cannot be confirmed).</summary>
+    private static bool CanKeep(SourceChangeReview r) => r.Definition is not null || r.Changes.Any(c => !c.Gone);
+
+    private static string Summary(SourceChangeReview r)
+    {
+        var n = r.Changes.Count + (r.Definition is null ? 0 : 1);
+        return $"{n} {(n == 1 ? "endring" : "endringer")} venter på deg. Testtilfellet kan ikke godkjennes før du har bestemt deg.";
+    }
+
+    /// <summary>The text with the changed numbers marked (the old ones in «Før», the new ones in «Nå»).</summary>
+    private static RenderFragment Highlight(string? text, IReadOnlyList<SourceChangeNumber> numbers, bool before) => builder =>
+    {
+        if (string.IsNullOrEmpty(text)) { builder.AddContent(0, "—"); return; }
+        var marks = numbers.Select(n => before ? n.Before : n.After).Where(x => x.Length > 0).Distinct().OrderByDescending(x => x.Length).ToList();
+        if (marks.Count == 0) { builder.AddContent(0, text); return; }
+        var pattern = string.Join("|", marks.Select(System.Text.RegularExpressions.Regex.Escape));
+        var seq = 0; var at = 0;
+        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(text, $@"(?<![\w.,\-])(?:{pattern})(?![\w\-]|[.,]\d)"))
+        {
+            if (m.Index > at) builder.AddContent(seq++, text[at..m.Index]);
+            builder.OpenElement(seq++, "mark");
+            builder.AddAttribute(seq++, "class", before ? "suf-mark-was" : "suf-mark-now");
+            builder.AddContent(seq++, m.Value);
+            builder.CloseElement();
+            at = m.Index + m.Length;
+        }
+        if (at < text.Length) builder.AddContent(seq++, text[at..]);
+    };
+}

@@ -1,0 +1,425 @@
+{
+  "key": "m2lb-universell-utforming",
+  "applicationKey": "m2lb",
+  "applicationName": "M2LB",
+  "kind": "Both",
+  "sourceMarkers": [
+    "SkoleService",
+    "AutorisasjonService",
+    "MeldingsutvekslerReceiver",
+    "PersonService",
+    "HendelseService",
+    "TjenesteService"
+  ],
+  "planName": "M2LB – Universell utforming (WCAG 2.1 AA)",
+  "deliveryLabel": "Universell utforming · Frontend",
+  "description": [
+    "Testplan for M2LB sine krav om universell utforming (WCAG 2.1 AA) i Frontend: automatiserte revisjoner (Teknisk) og tastatur-, skjermleser- og kontrasttester (Manuell).",
+    "",
+    "Planen er merket «Manuell og teknisk» og vises både i Manuell testing og Teknisk testing; hvert testtilfelle er merket Manuell eller Teknisk.",
+    "",
+    "Testtilfellene er skrevet ut fra suksesskriteriene (SC-…) og kravene (FR-…) i M2LB-spesifikasjonene, M2LB-kildekoden (arkiv sha256 98c4c23c…). Forventede resultater og terskler er kildens egne; de er ikke kontrollert mot implementasjonen.",
+    "",
+    "Kildegrunnlag: hvert testtilfelle følger sine suksesskriterier, krav og dokumentavsnitt. Endrer kilden seg, merkes testtilfellet «Endret i kilden» og kan ikke godkjennes før en tester har sett på det. Ingenting skrives om automatisk.",
+    "",
+    "Beskyttet: Ja (kan ikke slettes eller arkiveres, og fjernes ikke ved tilbakestilling eller ny import)."
+  ],
+  "blockedBy": "Ikke bekreftet ennå: QA-tilgang til Frontend med testbrukere, skjermleser (NVDA eller VoiceOver) og axe eller tilsvarende skanner.",
+  "groups": [
+    {
+      "id": "suite:r:uu-g1",
+      "name": "1. Automatiserte revisjoner",
+      "cases": [
+        "UU-01",
+        "UU-04"
+      ],
+      "testLevel": "EndToEnd",
+      "scenarioType": "NonFunctional"
+    },
+    {
+      "id": "suite:r:uu-g2",
+      "name": "2. Tastatur, skjermleser og kontrast",
+      "cases": [
+        "UU-02",
+        "UU-03",
+        "UU-05"
+      ],
+      "testLevel": "EndToEnd",
+      "scenarioType": "NonFunctional"
+    },
+    {
+      "id": "suite:r:uu-g3",
+      "name": "3. Skolesidene",
+      "cases": [
+        "UU-06",
+        "UU-07",
+        "UU-08",
+        "UU-09",
+        "UU-10"
+      ],
+      "testLevel": "EndToEnd",
+      "scenarioType": "NonFunctional"
+    }
+  ],
+  "cases": [
+    {
+      "id": "UU-01",
+      "title": "Forsiden består automatisert WCAG 2.1 AA-revisjon",
+      "priority": "P1",
+      "estimateMinutes": 30,
+      "purpose": "Verifisere at forsiden ikke har WCAG 2.1 AA-feil i en automatisert revisjon.",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig og avtalt med tjenesteeierne."
+      ],
+      "steps": [
+        {
+          "action": "Kjør axe (eller tilsvarende) mot forsiden for hver rolle.",
+          "expected": "Revisjonen kjører."
+        },
+        {
+          "action": "Se på resultatet.",
+          "expected": "Ingen WCAG 2.1 AA-feil."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "axe-rapporten (JSON eller HTML) som vedlegg.",
+      "testKind": "Technical",
+      "executionMethod": "Automated",
+      "sources": [
+        {
+          "specification": "Frontend/specs/001-initial-dashboard/spec.md",
+          "criterion": "SC-007",
+          "strength": "direct"
+        },
+        {
+          "specification": "Frontend/specs/001-initial-dashboard/spec.md",
+          "requirement": "FR-011",
+          "strength": "direct"
+        }
+      ],
+      "testLevel": "EndToEnd"
+    },
+    {
+      "id": "UU-04",
+      "title": "Ingen nye tilgjengelighetsfeil etter designendringene",
+      "priority": "P3",
+      "estimateMinutes": 30,
+      "purpose": "Verifisere at designendringene ikke har gitt nye feil i en automatisert skanning.",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig og avtalt med tjenesteeierne."
+      ],
+      "steps": [
+        {
+          "action": "Kjør tilgjengelighetsskanneren på sidene som ble endret.",
+          "expected": "Skanningen kjører."
+        },
+        {
+          "action": "Sammenlign med forrige skanning.",
+          "expected": "Ingen nye feil."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "Skannerapportene før og etter.",
+      "testKind": "Technical",
+      "executionMethod": "Automated",
+      "sources": [
+        {
+          "specification": "Frontend/specs/003-designer-polish/spec.md",
+          "criterion": "SC-008",
+          "strength": "direct"
+        }
+      ],
+      "testLevel": "EndToEnd"
+    },
+    {
+      "id": "UU-02",
+      "title": "Barnesøk og profil: kontrast, tastatur og skjermleser",
+      "priority": "P1",
+      "estimateMinutes": 60,
+      "purpose": "Verifisere at alle interaktive komponenter har minst 4,5:1 kontrast, kan brukes med tastatur alene og fungerer med skjermleser.",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig og avtalt med tjenesteeierne."
+      ],
+      "steps": [
+        {
+          "action": "Mål kontrasten for vanlig tekst i søk og profil.",
+          "expected": "Minst 4,5:1."
+        },
+        {
+          "action": "Bruk søk og profil med bare tastatur.",
+          "expected": "Alt kan nås og brukes; fokus er synlig."
+        },
+        {
+          "action": "Bruk søk og profil med skjermleser (NVDA eller VoiceOver).",
+          "expected": "Alle elementer leses opp riktig."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "Kontrastmålinger og notater fra tastatur- og skjermlesertesten.",
+      "testKind": "Manual",
+      "executionMethod": "Manual",
+      "sources": [
+        {
+          "specification": "Frontend/specs/002-child-search-profile/spec.md",
+          "criterion": "SC-006",
+          "strength": "direct"
+        }
+      ],
+      "testLevel": "EndToEnd"
+    },
+    {
+      "id": "UU-03",
+      "title": "Hopp-til-innhold-lenken: synlig ved fokus, lest opp riktig, hovedinnhold innen to tastetrykk",
+      "priority": "P2",
+      "estimateMinutes": 30,
+      "purpose": "Verifisere lenken for å hoppe til hovedinnholdet (WCAG 2.4.1).",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig og avtalt med tjenesteeierne."
+      ],
+      "steps": [
+        {
+          "action": "Last en side og trykk Tab.",
+          "expected": "Lenken blir synlig når den får fokus."
+        },
+        {
+          "action": "Hør hvordan skjermleseren leser lenken.",
+          "expected": "Den leses opp riktig."
+        },
+        {
+          "action": "Aktiver lenken.",
+          "expected": "Hovedinnholdet nås innen to tastetrykk fra sidelasting."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "Notater og skjermbilde av lenken med fokus.",
+      "testKind": "Manual",
+      "executionMethod": "Manual",
+      "sources": [
+        {
+          "specification": "Frontend/specs/003-designer-polish/spec.md",
+          "requirement": "FR-010",
+          "strength": "direct"
+        },
+        {
+          "specification": "Frontend/specs/003-designer-polish/spec.md",
+          "requirement": "FR-012",
+          "strength": "direct"
+        },
+        {
+          "specification": "Frontend/specs/003-designer-polish/spec.md",
+          "criterion": "SC-005",
+          "strength": "direct"
+        },
+        {
+          "specification": "Frontend/specs/003-designer-polish/spec.md",
+          "criterion": "SC-006",
+          "strength": "direct"
+        }
+      ],
+      "testLevel": "EndToEnd"
+    },
+    {
+      "id": "UU-05",
+      "title": "Admin: fokus flyttes inn i dialoger og tilbake når de lukkes",
+      "priority": "P3",
+      "estimateMinutes": 20,
+      "purpose": "Verifisere fokushåndteringen i dialoger og sidepaneler i Admin.",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig og avtalt med tjenesteeierne."
+      ],
+      "steps": [
+        {
+          "action": "Åpne en dialog eller et detaljpanel med tastaturet.",
+          "expected": "Fokus flyttes inn i dialogen."
+        },
+        {
+          "action": "Lukk den.",
+          "expected": "Fokus går tilbake til elementet som åpnet den."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "Notater fra tastaturtesten.",
+      "testKind": "Manual",
+      "executionMethod": "Manual",
+      "sources": [
+        {
+          "specification": "Frontend/specs/005-access-admin-panel/spec.md",
+          "requirement": "FR-040",
+          "strength": "direct"
+        }
+      ],
+      "testLevel": "EndToEnd"
+    },
+    {
+      "id": "UU-06",
+      "title": "Et barns skolerapporter: fraværsnivå vises aldri bare med farge",
+      "priority": "P2",
+      "estimateMinutes": 20,
+      "purpose": "Verifisere at akseptert og ikke akseptert fravær kan skilles med tekst og ikon alene.",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig og avtalt med tjenesteeierne."
+      ],
+      "steps": [
+        {
+          "action": "Åpne et barns rapporter med flere måneder.",
+          "expected": "Fraværsnivået vises for hver måned."
+        },
+        {
+          "action": "Vis siden i gråtoner (eller med fargeblindsimulator).",
+          "expected": "Nivået kan leses av tekst og ikon i hver måned."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "Skjermbilde i gråtoner.",
+      "testKind": "Manual",
+      "executionMethod": "Manual",
+      "sources": [
+        {
+          "specification": "Frontend/specs/008-school-child-reports-page/spec.md",
+          "requirement": "FR-007",
+          "strength": "direct"
+        },
+        {
+          "specification": "Frontend/specs/008-school-child-reports-page/spec.md",
+          "criterion": "SC-003",
+          "strength": "direct"
+        }
+      ],
+      "testLevel": "EndToEnd"
+    },
+    {
+      "id": "UU-07",
+      "title": "Et barns skolerapporter: tastatur, skjermleser og 400 px bredde",
+      "priority": "P2",
+      "estimateMinutes": 30,
+      "purpose": "Verifisere at siden kan brukes med tastatur og skjermleser og fungerer på telefonbredde uten sideveis rulling.",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig og avtalt med tjenesteeierne."
+      ],
+      "steps": [
+        {
+          "action": "Bruk siden med bare tastatur og med skjermleser.",
+          "expected": "Alt kan nås og leses opp."
+        },
+        {
+          "action": "Sett vinduet til 400 px bredde.",
+          "expected": "Ingen sideveis rulling av siden."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "Skjermbilde ved 400 px og notater.",
+      "testKind": "Manual",
+      "executionMethod": "Manual",
+      "sources": [
+        {
+          "specification": "Frontend/specs/008-school-child-reports-page/spec.md",
+          "requirement": "FR-016",
+          "strength": "direct"
+        },
+        {
+          "specification": "Frontend/specs/008-school-child-reports-page/spec.md",
+          "criterion": "SC-006",
+          "strength": "direct"
+        }
+      ],
+      "testLevel": "EndToEnd"
+    },
+    {
+      "id": "UU-08",
+      "title": "Oversikten: antall-linjen leses opp når den endres",
+      "priority": "P3",
+      "estimateMinutes": 20,
+      "purpose": "Verifisere at linjen «Viser {n} barn · {x} mottatt · {y} manglende» følger filtrene og annonseres for skjermleser.",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig og avtalt med tjenesteeierne."
+      ],
+      "steps": [
+        {
+          "action": "Endre et filter på oversikten med skjermleser på.",
+          "expected": "Antall-linjen oppdateres."
+        },
+        {
+          "action": "Lytt.",
+          "expected": "Skjermleseren leser den nye linjen."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "Notater fra skjermlesertesten.",
+      "testKind": "Manual",
+      "executionMethod": "Manual",
+      "sources": [
+        {
+          "specification": "Frontend/specs/009-school-overview-page/spec.md",
+          "requirement": "FR-007",
+          "strength": "direct"
+        }
+      ],
+      "testLevel": "EndToEnd"
+    },
+    {
+      "id": "UU-09",
+      "title": "Oversikten: status og fraværsnivå kan skilles uten farge",
+      "priority": "P3",
+      "estimateMinutes": 15,
+      "purpose": "Verifisere at hver status og hvert fraværsnivå har tekst og ikon i alle rader.",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig og avtalt med tjenesteeierne."
+      ],
+      "steps": [
+        {
+          "action": "Vis oversikten i gråtoner.",
+          "expected": "Status og nivå kan leses i 100 % av radene."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "Skjermbilde i gråtoner.",
+      "testKind": "Manual",
+      "executionMethod": "Manual",
+      "sources": [
+        {
+          "specification": "Frontend/specs/009-school-overview-page/spec.md",
+          "criterion": "SC-005",
+          "strength": "direct"
+        }
+      ],
+      "testLevel": "EndToEnd"
+    },
+    {
+      "id": "UU-10",
+      "title": "Oversikten: tastatur, synlig fokus og 400 px bredde",
+      "priority": "P2",
+      "estimateMinutes": 30,
+      "purpose": "Verifisere at oversikten kan brukes med tastatur alene, med synlig fokus, og på 400 px bredde uten sideveis rulling.",
+      "preconditions": [
+        "Testmiljøet (QA) er tilgjengelig og avtalt med tjenesteeierne."
+      ],
+      "steps": [
+        {
+          "action": "Bruk oversikten med bare tastatur.",
+          "expected": "Alt kan nås; fokus er alltid synlig."
+        },
+        {
+          "action": "Sett vinduet til 400 px bredde.",
+          "expected": "Ingen sideveis rulling av siden."
+        }
+      ],
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "evidence": "Skjermbilde ved 400 px og notater.",
+      "testKind": "Manual",
+      "executionMethod": "Manual",
+      "sources": [
+        {
+          "specification": "Frontend/specs/009-school-overview-page/spec.md",
+          "requirement": "FR-019",
+          "strength": "direct"
+        },
+        {
+          "specification": "Frontend/specs/009-school-overview-page/spec.md",
+          "criterion": "SC-006",
+          "strength": "direct"
+        }
+      ],
+      "testLevel": "EndToEnd"
+    }
+  ]
+}

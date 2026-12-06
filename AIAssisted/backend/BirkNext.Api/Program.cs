@@ -858,6 +858,9 @@ builder.Services.AddSingleton<BirkNext.Api.Services.TestPlanning.TestCaseTransla
 builder.Services.AddScoped<BirkNext.Api.Services.TestPlanning.UserStoryStatusService>();
 builder.Services.AddSingleton(sp => new BirkNext.Api.Services.TestPlanning.TestPlanTemplateStore(
     BirkNext.Api.Services.TestPlanning.ManualTestingDashboardSettingsStore.DefaultDirectory(sp.GetRequiredService<IHostEnvironment>())));
+// 2026-12-06: success criteria and document sections of each project's latest import, which testplans follow for changes (App_Data).
+builder.Services.AddSingleton(sp => new BirkNext.Api.Services.TestPlanning.SourcePassageStore(
+    BirkNext.Api.Services.TestPlanning.SourcePassageStore.DefaultDirectory(sp.GetRequiredService<IHostEnvironment>())));
 builder.Services.AddSingleton(sp => new BirkNext.Api.Services.TestPlanning.ScenarioClassificationStore(
     BirkNext.Api.Services.TestPlanning.ScenarioClassificationStore.DefaultDirectory(sp.GetRequiredService<IHostEnvironment>()),
     builder.Configuration.GetValue("ManualTesting:Classification:DefaultEnabled", true)));

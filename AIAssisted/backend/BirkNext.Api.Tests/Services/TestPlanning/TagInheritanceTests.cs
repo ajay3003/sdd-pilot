@@ -115,4 +115,32 @@ public sealed class TagInheritanceTests
         TestPlanKinds.SuggestFrom([ScenarioTestKind.Manual, ScenarioTestKind.Technical]).Should().Be(ScenarioTestKind.Both);
         TestPlanKinds.SuggestFrom([null, null]).Should().BeNull("no known tag suggests nothing");
     }
+
+    [Fact]
+    public void A_person_s_Manuell_tag_on_the_parent_always_counts_as_the_scenario_s_decision()
+    {
+        // Before, a Manuell parent tag on a scenario already manual by its source was left out of the decisions, so its cases showed «Forslag».
+        var scenario = SpecKit("US3");
+        var settings = ScenarioClassification.WithParentTag(On(), Path, "US3", openSpec: false, ScenarioTestKind.Manual);
+        var decision = ScenarioClassification.RuleDecision(scenario, settings);
+        decision.Should().NotBeNull();
+        (decision!.Kind, decision.Layer).Should().Be((ScenarioTestKind.Manual, ClassificationLayer.Parent));
+        ScenarioClassification.RuleDecisions([scenario], settings).Should().ContainKey(scenario.SourceIdentity!);
+        ScenarioClassification.RuleDecision(scenario, settings with { Enabled = false }).Should().BeNull("rules off = as before");
+    }
+
+    [Fact]
+    public void Testoversikt_rows_take_a_person_s_story_and_requirement_tags_of_every_kind()
+    {
+        var spec = new OverviewSpecification(Path, "SkoleService", "001-skoleservice",
+        [
+            new OverviewScenario("s-us3", "US3", "US3", "A story", 1, null, "Caseworker sees the report"),
+            new OverviewScenario("r-fr7", null, null, null, null, null, "FR-007", RequirementOnly: true) { RequirementId = "FR-007" },
+            new OverviewScenario("s-us4", "US4", "US4", "Another", 1, null, "Untagged"),
+        ]);
+        var settings = ScenarioClassification.WithRequirementTag(
+            ScenarioClassification.WithParentTag(On(), Path, "US3", openSpec: false, ScenarioTestKind.Manual), Path, "FR-007", ScenarioTestKind.Both);
+        var rows = TestPlanSuggestionService.RowRuleDecisions([spec], [], settings);
+        rows.Select(r => (r.SourceIdentity, r.Kind)).Should().BeEquivalentTo([("s-us3", ScenarioTestKind.Manual), ("r-fr7", ScenarioTestKind.Both)]);
+    }
 }

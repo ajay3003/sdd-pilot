@@ -1,0 +1,44 @@
+/* The update flow (2026-12-06): a quiet card with the step list of Connected systems / Endpoint Discovery. Only rendered while a change is pending. */
+.suf { margin: .75rem 0 1rem; padding: .85rem 1rem 1rem; border: 1px solid #fcd34d; border-radius: 14px;
+    background: linear-gradient(180deg, #fffbeb 0%, #fff 70%); box-shadow: 0 1px 2px rgba(15, 23, 42, .05), 0 6px 18px -12px rgba(180, 83, 9, .35); }
+.suf-head { display: flex; align-items: center; gap: .55rem; flex-wrap: wrap; margin-bottom: .7rem; }
+.suf-head strong { font-size: 1rem; color: #78350f; }
+.suf-sub { color: #92400e; font-size: .85rem; }
+.suf-pulse { width: .6rem; height: .6rem; border-radius: 50%; background: #f59e0b; box-shadow: 0 0 0 0 rgba(245, 158, 11, .6); animation: suf-pulse 2s infinite; }
+@keyframes suf-pulse { 0% { box-shadow: 0 0 0 0 rgba(245, 158, 11, .55); } 70% { box-shadow: 0 0 0 .5rem rgba(245, 158, 11, 0); } 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); } }
+@media (prefers-reduced-motion: reduce) { .suf-pulse { animation: none; } }
+
+.suf-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: .5rem; }
+.suf-step { display: grid; grid-template-columns: 1.75rem minmax(0, 1fr); gap: .5rem; align-items: start; padding: .65rem .75rem;
+    border: 1px solid var(--clr-border-subtle, #e2e8f0); border-radius: 10px; background: #fff; min-width: 0; }
+.suf-step[aria-current=step] { border-color: var(--clr-accent, #4f46e5); box-shadow: 0 0 0 1px var(--clr-accent, #4f46e5) inset; }
+.suf-n { display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 50%; border: 1px solid #cbd5e1; font-size: .8rem; font-weight: 600; background: #fff; }
+.suf-done .suf-n { background: #dcfce7; border-color: #15803d; color: #15803d; }
+.suf-current .suf-n { background: var(--clr-accent, #4f46e5); border-color: var(--clr-accent, #4f46e5); color: #fff; }
+.suf-waiting { opacity: .75; }
+.suf-body { min-width: 0; }
+.suf-body > strong { display: block; margin-bottom: .25rem; }
+.suf-note { margin: .2rem 0 0; color: #475569; font-size: .85rem; }
+
+.suf-changes, .suf-proposals { list-style: none; margin: 0; padding: 0; display: grid; gap: .45rem; }
+.suf-change { display: grid; gap: .3rem; }
+.suf-chip { justify-self: start; display: inline-block; padding: .05rem .5rem; border-radius: 999px; font-size: .75rem; font-weight: 600;
+    background: #eef2ff; color: #3730a3; border: 1px solid #c7d2fe; }
+.suf-chip-criterion { background: #ecfeff; color: #155e75; border-color: #a5f3fc; }
+.suf-chip-section { background: #fdf4ff; color: #86198f; border-color: #f5d0fe; }
+.suf-chip-requirement { background: #f0fdf4; color: #166534; border-color: #bbf7d0; }
+.suf-chip-definition { background: #fff7ed; color: #9a3412; border-color: #fed7aa; }
+.suf-diff { display: grid; gap: .2rem; font-size: .85rem; }
+.suf-was, .suf-now { overflow-wrap: anywhere; }
+.suf-was { color: #64748b; }
+.suf-now { color: #0f172a; }
+.suf-tag { display: inline-block; min-width: 2rem; margin-right: .35rem; font-size: .7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: #94a3b8; }
+.suf-gone { font-size: .85rem; color: #b45309; }
+.suf-proposal { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: .1rem .5rem; align-items: start; font-size: .85rem;
+    padding-top: .35rem; border-top: 1px dashed #e2e8f0; }
+.suf-proposal:first-child { border-top: 0; padding-top: 0; }
+.suf-field { grid-column: 1 / -1; font-size: .75rem; font-weight: 600; color: #475569; }
+.suf-arrow { color: #94a3b8; }
+::deep .suf-mark-was { background: #fee2e2; color: #991b1b; text-decoration: line-through; padding: 0 .15rem; border-radius: 3px; }
+::deep .suf-mark-now { background: #dcfce7; color: #166534; font-weight: 600; padding: 0 .15rem; border-radius: 3px; }
+.suf-actions { display: flex; gap: .4rem; flex-wrap: wrap; margin-top: .2rem; }

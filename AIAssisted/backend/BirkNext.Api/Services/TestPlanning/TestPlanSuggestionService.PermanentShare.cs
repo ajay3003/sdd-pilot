@@ -171,6 +171,12 @@ public sealed partial class TestPlanSuggestionService
             Then = (l.BaselineThen ?? l.Then) is { Length: > 0 } then ? then[..Math.Min(then.Length, 160)] : null,
         }),
         .. c.RequirementLinks.Select(r => new PermanentSourceRef { Specification = r.SpecificationPath ?? "", Requirement = r.RequirementId }),
+        // 2026-12-06: the success criteria and document sections the case rests on (a requirement is already a requirement link).
+        .. (c.DocumentLinks ?? []).Where(l => l.Kind != CaseDocumentLinkKind.Requirement).Select(l => new PermanentSourceRef
+        {
+            Specification = l.Path, Strength = l.Strength,
+            Criterion = l.Kind == CaseDocumentLinkKind.Criterion ? l.Id : null, Section = l.Kind == CaseDocumentLinkKind.Section ? l.Id : null,
+        }),
     ];
 
     /// <summary>What a reviewer must complete before the file can go into BirkNext's repository (the start-up check's rules), per case.</summary>

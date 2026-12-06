@@ -843,6 +843,10 @@
                                 }
                             }
 
+                            @* 2026-12-06: the update flow (Detect → Propose → Decide → new baseline), common to every testplan. It renders nothing unless a
+                               scenario, requirement, success criterion, document section or the plan definition changed. *@
+                            <BirkNext.Web.Components.SourceUpdateFlow Case="current" CanDecide="@(CanWrite && !ReadOnlyPlan)" Busy="_busy" Dirty="Dirty"
+                                                                     Permanent="@(_plan?.PermanentKey is not null || _plan?.SeedKey is not null)" OnDecide="apply => DecideSourceChangesAsync(current, apply)" />
                             @if (current.SourceLinks?.Where(l => l.NeedsReview).ToList() is { Count: > 0 } toReview)
                             {
                                 <p class="mtp-source-banner" role="status" data-testid="mtp-source-review">Kildegrunnlaget er endret: @string.Join(", ", toReview.Select(l => $"{l.StoryId} AC {l.Number}")) @(toReview.Count == 1 ? "må" : "må") gjennomgås under «Kildegrunnlag» før testtilfellet kan godkjennes.
@@ -1465,6 +1469,45 @@
                                             }
                                         </ul>
                                         <span class="mt-muted msb-small">Scenarioene telles som dekket av dette testtilfellet i Testoversikt (en usikker kobling først når den er bekreftet). Et endret scenario må bekreftes før testtilfellet kan godkjennes. Godkjent er ikke utført; utført er ikke bestått.</span>
+                                    </div>
+                                }
+                                @* 2026-12-06: requirement wording, success criteria (performance, security, privacy and accessibility targets) and document sections
+                                   (a DPIA finding) the case rests on, compared with the version it was written against. Nothing is changed automatically. *@
+                                @if (current.DocumentLinks is { Count: > 0 } passageLinks)
+                                {
+                                    <div class="mtp-ctx mtp-ctx-wide" data-testid="mtp-ctx-passages">
+                                        <span class="mtp-ctx-label">Krav, suksesskriterier og dokumenter</span>
+                                        <ul class="mtp-reqs mtp-linked">
+                                            @foreach (var pl in passageLinks)
+                                            {
+                                                var passage = pl;
+                                                <li class="mtp-linked-req" data-testid="mtp-ctx-passage" data-kind="@passage.Kind" data-id="@passage.Id" data-state="@P.PassageState(passage)">
+                                                    <div class="mtp-linked-head">
+                                                        <span class="msb-req" title="@CaseDocumentLinkKind.Label(passage.Kind)">@passage.Id</span>
+                                                        <span class="mt-muted msb-small">@CaseDocumentLinkKind.Label(passage.Kind)</span>
+                                                        <span class="msb-status msb-tone-@P.PassageTone(passage)" data-testid="mtp-ctx-passage-state">@P.PassageStateText(passage)</span>
+                                                        @if (passage.ConfirmedAt is { } pat && !passage.NeedsReview) { <span class="mt-muted msb-small">Bekreftet @pat.ToLocalTime().ToString("dd.MM.yyyy") av @passage.ConfirmedBy</span> }
+                                                    </div>
+                                                    @if (passage.Changed && passage.BaselineText is { Length: > 0 } was)
+                                                    {
+                                                        <div class="mtp-source-diff" data-testid="mtp-ctx-passage-diff">
+                                                            <span><strong>Da testtilfellet ble skrevet:</strong> @was</span>
+                                                            <span><strong>Nå i kilden:</strong> @passage.Text</span>
+                                                        </div>
+                                                    }
+                                                    else if (passage.Text is { Length: > 0 } now) { <span class="mtp-req-title mtw-clamp" title="@now">@now</span> }
+                                                    @if (passage.NeedsReview && passage.Found && CanWrite && !ReadOnlyPlan)
+                                                    {
+                                                        <span class="mtp-req-actions">
+                                                            <button type="button" class="btn btn-secondary btn-sm" disabled="@(Dirty || _busy)" title="@(Dirty ? "Lagre først." : "Testtilfellet er gjennomgått mot kilden slik den står nå.")"
+                                                                    @onclick="() => ConfirmPassageAsync(current, passage)" data-testid="mtp-ctx-passage-confirm">Bekreft</button>
+                                                        </span>
+                                                    }
+                                                    <span class="mt-muted msb-small mtp-req-source"><code>@passage.Path</code></span>
+                                                </li>
+                                            }
+                                        </ul>
+                                        <span class="mt-muted msb-small">BirkNext sammenligner teksten med versjonen testtilfellet ble skrevet mot hver gang testplanen åpnes. En endring må bekreftes før testtilfellet kan godkjennes.</span>
                                     </div>
                                 }
                                 <div class="mtp-ctx" data-testid="mtp-ctx-why">
@@ -2647,6 +2690,38 @@
     };
 
     /// <summary>2026-12-03: a tester confirms a linked source scenario as it now stands (changed or uncertain), at the revision on screen.</summary>
+    /// <summary>2026-12-06: the update flow's decision for every pending change of the case: use BirkNext's proposal, or keep the text.</summary>
+    private async Task DecideSourceChangesAsync(TestCaseDraft c, bool apply)
+    {
+        if (_plan is null || Api is not { } api || Dirty) return;
+        _busy = true; _scenarioError = null;
+        try
+        {
+            var (draft, error) = await api.ConfirmSourceLinkAsync(_plan.Id, new ConfirmSourceLinkRequest(_plan.Revision, c.Source.ScenarioId, SourceChangeProposals.AllRef, apply));
+            if (draft is null) { _notice = P.Friendly(error, "Endringen kunne ikke lagres."); return; }
+            _plan = draft;
+            if (_selectedId is { } keep) Open(keep);
+            _notice = apply ? "Forslaget er brukt, og kilden er lagret som ny grunnlinje." : "Teksten er beholdt, og kilden er lagret som ny grunnlinje.";
+        }
+        finally { _busy = false; }
+    }
+
+    /// <summary>2026-12-06: confirms a changed requirement, success criterion or document section as the source states it now.</summary>
+    private async Task ConfirmPassageAsync(TestCaseDraft c, CaseDocumentLink link)
+    {
+        if (_plan is null || Api is not { } api || Dirty) return;
+        _busy = true; _scenarioError = null;
+        try
+        {
+            var (draft, error) = await api.ConfirmSourceLinkAsync(_plan.Id, new ConfirmSourceLinkRequest(_plan.Revision, c.Source.ScenarioId, link.Ref));
+            if (draft is null) { _notice = P.Friendly(error, "Kilden kunne ikke bekreftes."); return; }
+            _plan = draft;
+            if (_selectedId is { } keep) Open(keep);
+            _notice = $"{link.Id} er bekreftet slik det står i kilden nå.";
+        }
+        finally { _busy = false; }
+    }
+
     private async Task ConfirmSourceAsync(TestCaseDraft c, CaseSourceLink link)
     {
         if (_plan is null || Api is not { } api || Dirty) return;
