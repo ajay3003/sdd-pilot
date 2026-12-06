@@ -211,6 +211,17 @@ public interface ITestPlanSuggestionsApiService
         Task.FromResult<(DpiaSourceList?, string?)>((null, NotAvailable));
     Task<(DpiaDocument? Document, string? Error)> DpiaDocumentAsync(string projectKey, string id, CancellationToken ct = default) =>
         Task.FromResult<(DpiaDocument?, string?)>((null, NotAvailable));
+    // 2026-12-06: Change Review — reviewed document versions, the testplan cases that use a document, and the DPIA changes (api/change-review).
+    Task<(ChangeReviewBaselines? Baselines, string? Error)> ChangeReviewBaselinesAsync(string projectKey, CancellationToken ct = default) =>
+        Task.FromResult<(ChangeReviewBaselines?, string?)>((null, NotAvailable));
+    Task<(ChangeReviewBaselines? Baselines, string? Error)> AcceptReviewedAsync(AcceptDocumentRequest request, CancellationToken ct = default) =>
+        Task.FromResult<(ChangeReviewBaselines?, string?)>((null, NotAvailable));
+    Task<(List<ChangeReviewCase>? Cases, string? Error)> ChangeReviewCasesAsync(string projectKey, string path, CancellationToken ct = default) =>
+        Task.FromResult<(List<ChangeReviewCase>?, string?)>((null, NotAvailable));
+    Task<(List<DpiaDocumentChanges>? Changes, string? Error)> DpiaChangesAsync(string projectKey, CancellationToken ct = default) =>
+        Task.FromResult<(List<DpiaDocumentChanges>?, string?)>((null, NotAvailable));
+    Task<(List<DpiaDocumentChanges>? Changes, string? Error)> AcceptDpiaReviewedAsync(AcceptDpiaRequest request, CancellationToken ct = default) =>
+        Task.FromResult<(List<DpiaDocumentChanges>?, string?)>((null, NotAvailable));
     // 2026-12-03: screenshots and files on a plan's cases and on its execution (drafts/{id}/attachments).
     Task<(List<PlanAttachmentInfo>? Attachments, string? Error)> PlanAttachmentsAsync(Guid id, string kind, string target, CancellationToken ct = default) =>
         Task.FromResult<(List<PlanAttachmentInfo>?, string?)>((null, NotAvailable));
@@ -346,6 +357,23 @@ public sealed class TestPlanSuggestionsApiService(HttpClient http, LastDiscovery
 
     public Task<(DpiaDocument?, string?)> DpiaDocumentAsync(string projectKey, string id, CancellationToken ct = default) =>
         Send<DpiaDocument>(() => http.GetAsync($"{Base}/dpia/document?projectKey={Uri.EscapeDataString(projectKey)}&id={Uri.EscapeDataString(id)}", ct), ct);
+
+    private const string ChangeReviewBase = "api/change-review";
+
+    public Task<(ChangeReviewBaselines?, string?)> ChangeReviewBaselinesAsync(string projectKey, CancellationToken ct = default) =>
+        Send<ChangeReviewBaselines>(() => http.GetAsync($"{ChangeReviewBase}/baselines?projectKey={Uri.EscapeDataString(projectKey)}", ct), ct);
+
+    public Task<(ChangeReviewBaselines?, string?)> AcceptReviewedAsync(AcceptDocumentRequest request, CancellationToken ct = default) =>
+        Send<ChangeReviewBaselines>(() => http.PostAsJsonAsync($"{ChangeReviewBase}/accept", request, Json, ct), ct);
+
+    public Task<(List<ChangeReviewCase>?, string?)> ChangeReviewCasesAsync(string projectKey, string path, CancellationToken ct = default) =>
+        Send<List<ChangeReviewCase>>(() => http.GetAsync($"{ChangeReviewBase}/cases?projectKey={Uri.EscapeDataString(projectKey)}&path={Uri.EscapeDataString(path)}", ct), ct);
+
+    public Task<(List<DpiaDocumentChanges>?, string?)> DpiaChangesAsync(string projectKey, CancellationToken ct = default) =>
+        Send<List<DpiaDocumentChanges>>(() => http.GetAsync($"{ChangeReviewBase}/dpia?projectKey={Uri.EscapeDataString(projectKey)}", ct), ct);
+
+    public Task<(List<DpiaDocumentChanges>?, string?)> AcceptDpiaReviewedAsync(AcceptDpiaRequest request, CancellationToken ct = default) =>
+        Send<List<DpiaDocumentChanges>>(() => http.PostAsJsonAsync($"{ChangeReviewBase}/dpia/accept", request, Json, ct), ct);
 
     public Task<(TestPlanDraft?, string?)> ConfirmSourceLinkAsync(Guid id, ConfirmSourceLinkRequest request, CancellationToken ct = default) =>
         Send<TestPlanDraft>(() => http.PostAsJsonAsync($"{Base}/drafts/{id}/source-links/confirm", request, Json, ct), ct);

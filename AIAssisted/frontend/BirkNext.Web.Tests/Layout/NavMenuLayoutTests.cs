@@ -277,7 +277,7 @@ public sealed class NavMenuLayoutTests : BunitContext
     [Theory]
     [InlineData("getting-started", new[] { "dashboard", "all-modules", "system-understanding", "project-import", "sources", "demo-projects", NavigationCatalog.TargetEnvironmentsRoute })]
     [InlineData("delivery-reporting", new[] { NavigationCatalog.DeliverySnapshotsRoute, NavigationCatalog.DeliveryOverviewRoute, "delivery-reporting" })]
-    [InlineData("document-review", new[] { "specification-explorer", "constitution-explorer", "dpia-explorer", "data-model-explorer", "plan-explorer", "task-explorer", "quality/document", "task-alignment", "documentation-drift" })]
+    [InlineData("document-review", new[] { "specification-explorer", "constitution-explorer", "dpia-explorer", "change-review", "data-model-explorer", "plan-explorer", "task-explorer", "quality/document", "task-alignment", "documentation-drift" })]
     [InlineData("traceability", new[] { "artifact-traceability", "correlation-review", "snapshots" })] // Impact Analysis is optional and off by default
     [InlineData("source-review", new[] { "source-analysis", "schema-studio", "generated-documentation-explorer", "generated-documentation-health", "technology-coverage", "dependency-review", "pipeline-review", "azure-environment" })]
     // The Manual Testing workspace: home, then its three stages in the tester's order (Plan & prepare is Test Plan Suggestions, moved here).
@@ -354,7 +354,7 @@ public sealed class NavMenuLayoutTests : BunitContext
     {
         Services.GetRequiredService<FeatureVisibilityService>().ApplyLocalFlags(new FeatureVisibilityDto
         {
-            SpecificationExplorer = false, ConstitutionExplorer = false, DpiaExplorer = false, DataModelExplorer = false, PlanExplorer = false, TaskExplorer = false,
+            SpecificationExplorer = false, ConstitutionExplorer = false, DpiaExplorer = false, ChangeReview = false, DataModelExplorer = false, PlanExplorer = false, TaskExplorer = false,
         });
         var cut = Render<NavMenu>();
 

@@ -169,6 +169,7 @@
     <Compile Include="../../shared/ScenarioOwnershipContracts.cs" Link="Models/ScenarioOwnershipContracts.cs" />
     <Compile Include="../../shared/ScenarioClassificationContracts.cs" Link="Models/ScenarioClassificationContracts.cs" />
     <Compile Include="../../shared/DpiaContracts.cs" Link="Models/DpiaContracts.cs" />
+    <Compile Include="../../shared/ChangeReviewContracts.cs" Link="Models/ChangeReviewContracts.cs" />
     <Compile Include="../../shared/TestWorkClassification.cs" Link="Models/TestWorkClassification.cs" />
     <Compile Include="../../shared/SuggestedTestPlans.cs" Link="Models/SuggestedTestPlans.cs" />
     <Compile Include="../../shared/TechnicalCaseTemplates.cs" Link="Models/TechnicalCaseTemplates.cs" />

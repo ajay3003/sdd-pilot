@@ -60,6 +60,7 @@ public class FeatureVisibilityService
     public bool TaskExplorer         => _flags.TaskExplorer;
     public bool ConstitutionExplorer => _flags.ConstitutionExplorer;
     public bool DpiaExplorer         => _flags.DpiaExplorer;
+    public bool ChangeReview         => _flags.ChangeReview;
     public bool DataModelExplorer    => _flags.DataModelExplorer;
     public bool PlanExplorer           => _flags.PlanExplorer;
     public bool ArtifactTraceability     => _flags.ArtifactTraceability;

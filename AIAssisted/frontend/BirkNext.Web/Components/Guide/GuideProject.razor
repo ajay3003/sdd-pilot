@@ -83,7 +83,7 @@
 <section id="explorers" class="ug-section ug-topic" data-topic="explorers" aria-labelledby="explorers-title">
     <h2 id="explorers-title" class="ug-section-title" tabindex="-1">Explorers and documents</h2>
     <GuideArticleMeta Topic="explorers" />
-    <p class="ug-lead">The <a href="/specification-explorer">Specification Explorer</a>, <a href="/constitution-explorer">Constitution Explorer</a>, <a href="/dpia-explorer">DPIA Explorer</a>, <a href="/plan-explorer">Plan Explorer</a>, <a href="/task-explorer">Task Explorer</a> and <a href="/data-model-explorer">Data Model Explorer</a> read the documents of the logical Project. Documentation may come from a different package than the application source.</p>
+    <p class="ug-lead">The <a href="/specification-explorer">Specification Explorer</a>, <a href="/constitution-explorer">Constitution Explorer</a>, <a href="/dpia-explorer">DPIA Explorer</a>, <a href="/plan-explorer">Plan Explorer</a>, <a href="/task-explorer">Task Explorer</a> and <a href="/data-model-explorer">Data Model Explorer</a> read the documents of the logical Project. What changed between imports is reviewed on <a href="/user-guide#change-review">Change Review</a>. Documentation may come from a different package than the application source.</p>
     <ul class="ug-list">
         <li><strong>Where documents come from:</strong> a Demo Project, else the documentation bound on the Project tab, else the current import; plus documents imported into the workspace with an Explorer’s <em>Import</em> action. Each artifact shows the package it came from.</li>
         <li><strong>Which document opens:</strong> the one you selected, else the only Approved/Baseline artifact, else the only artifact. Otherwise the Explorer asks you to choose; it never opens the first file found and never merges documents.</li>
@@ -112,6 +112,15 @@
         <li><em>Evidence-adjusted</em> residual risk credits the documented reduction only as far as the source supports the new measures: verified keeps the documented after-score, partial gives half the reduction, not found or contradicted gives none. It never goes below the documented after-score or above the before-score.</li>
     </ul>
     <p>The explorer shows what the documents say and what the source shows; it is evidence for a review, not an approval of the DPIA.</p>
+    <h3 id="change-review" class="ug-subtitle">Change Review: what changed since the reviewed version</h3>
+    <p>The explorers only show documents. Reviewing what changed between imports happens on one page, <a href="/change-review">Change Review</a> (Specifications &amp; Planning, and Architecture → Governance &amp; environments). It covers the specification, plan, tasks, data model and constitution of the chosen application, and its DPIA documents.</p>
+    <ul class="ug-list">
+        <li><em>Detect</em>: a document is listed when its current version differs from the reviewed one. The first version of a document is its silent baseline, so a first import never asks for a review; only later changes do. Whitespace-only differences are ignored.</li>
+        <li><em>Propose</em>: <em>What changed</em> lists the changed sections (by heading) and ids (FR-001, US-02, SC-003, T014 …) with the removed and added lines, and counts the lines added and removed. <em>What to check</em> lists the testplan cases with a source passage in the document or written from a scenario in it; a case marked <em>Needs a decision</em> is waiting in its testplan, and the link opens it there. For a DPIA it lists risks added, removed or rescored, reworded measures, source evidence that weakened or strengthened, and changed findings and open questions.</li>
+        <li><em>Decide</em>: <em>Accept as reviewed</em> makes the current version the reviewed one. It needs permission to change configuration; without it the page is read-only.</li>
+        <li><em>Baseline</em>: the accepted version is what the next change is compared with. Accepting changes nothing in the documents or the testplans; a testplan case keeps its own source-change decision.</li>
+    </ul>
+    <p>Change Review is switched on and off in System Settings → Feature visibility (<em>Change Review</em>). It compares the document versions the session holds, so a document whose earlier version was imported before it was tracked has only one version and is not listed.</p>
     <p>Artifact governance covers revisions, fingerprints, authority, baselines and supersession; it is not a complete approval or sign-off system.</p>
 </section>
 

@@ -15,7 +15,7 @@ public static class FeatureVisibilityFixture
 
     public static readonly (string Key, string Label, bool Value)[] Core =
     [
-        ("SpecificationExplorer", "Specification Explorer", true), ("ConstitutionExplorer", "Constitution Explorer", true), ("DpiaExplorer", "DPIA Explorer", true),
+        ("SpecificationExplorer", "Specification Explorer", true), ("ConstitutionExplorer", "Constitution Explorer", true), ("DpiaExplorer", "DPIA Explorer", true), ("ChangeReview", "Change Review", true),
         ("DataModelExplorer", "Data Model Explorer", true), ("PlanExplorer", "Plan Explorer", true), ("TaskExplorer", "Task Explorer", true),
         ("SampleProjects", "Sample Projects", true),
         ("TraceabilityCoverage", "Traceability & Coverage", true), ("ArtifactTraceability", "Requirements Traceability", true),
@@ -65,12 +65,12 @@ public sealed class FeatureVisibilityInventoryTests
         var inv = Real();
 
         inv.Issues.Should().BeEmpty("every entry opens a page, every switch with an effect gates an entry, every page is in the sidebar or classified");
-        inv.SwitchCount.Should().Be(27, "20 core + 7 advanced configurable switches (platform keys excluded; 5 no-effect switches retired; Maintenance added 2026-12-04; DPIA Explorer added 2026-12-06)");
+        inv.SwitchCount.Should().Be(28, "21 core + 7 advanced configurable switches (platform keys excluded; 5 no-effect switches retired; Maintenance added 2026-12-04; DPIA Explorer and Change Review added 2026-12-06)");
         inv.Switches.Where(s => !s.Platform && !FeatureVisibilityTaxonomy.SettingsSwitches.Contains(s.Key)).Should().OnlyContain(s => s.HasEffect,
             "every configurable switch gates a sidebar entry, except Maintenance (a System Settings section with its own card)");
         inv.Switch("Maintenance")!.Should().Match<FeatureSwitch>(s => !s.On && !s.HasEffect, "Maintenance is off by default and gates no sidebar entry");
         inv.PlatformCount.Should().Be(4);
-        inv.Entries.Should().HaveCount(63, "sidebar rows (Plan & prepare editor replaced the Test Plan Suggestions row 2026-11-23; −3 retired 2026-11-19: Recommended Workflow, Execute & document, Release Readiness; −1 Project Test Setup, removed 2026-11-19), including deep links and shared entries (+3 Manual Testing workspace rows, +1 All modules, +1 Integration Journeys, +4 Technical Testing workspace rows, +1 Integration Testing, +1 DPIA Explorer 2026-12-06)");
+        inv.Entries.Should().HaveCount(64, "sidebar rows (Plan & prepare editor replaced the Test Plan Suggestions row 2026-11-23; −3 retired 2026-11-19: Recommended Workflow, Execute & document, Release Readiness; −1 Project Test Setup, removed 2026-11-19), including deep links and shared entries (+3 Manual Testing workspace rows, +1 All modules, +1 Integration Journeys, +4 Technical Testing workspace rows, +1 Integration Testing, +1 DPIA Explorer 2026-12-06)");
         inv.Entries.Select(e => e.Route).Should().Contain(["manual-testing", "manual-testing/discover", "all-modules", "integration-journeys",
             "technical-testing", "technical-testing/discover", "technical-testing/plan", "technical-testing/plans", "technical-testing/integrations"]);
         inv.HiddenEntries.Should().Be(6);

@@ -1,0 +1,465 @@
+@page "/change-review"
+@using BirkNext.TestPlanning
+@using BirkNext.Web.Components
+@using BirkNext.Web.Services
+@inject IServiceProvider ServiceProvider
+@inject IWorkspaceSessionService Artifacts
+
+<PageTitle>Change Review — BirkNext</PageTitle>
+
+@*
+    Change Review (2026-12-06): one page for what changed in the project's documents between imports. The explorers only show documents; here
+    a reader sees what changed since the version last reviewed (Detect), what to look at because of it — changed sections and ids, the
+    testplan cases that use the document (Propose) — and accepts the current version as reviewed (Decide), which becomes the new baseline.
+    The first version of a document is its silent baseline. Nothing is changed in the documents or the testplans.
+*@
+<div class="cr-page" data-testid="change-review">
+    <PageHeader ShowProjectSelector="true" Title="Change Review"
+                Description="What changed in the project's specification, plan, tasks, data model, constitution and DPIA documents since the version last reviewed — and what to check because of it." />
+
+    @if (_loading)
+    {
+        <div class="cr-skeleton" role="status" data-testid="change-review-loading"><span class="cr-shimmer"></span><span>Comparing the project's documents with the reviewed versions …</span></div>
+    }
+    else if (_projectKey is null)
+    {
+        <div class="cr-empty" data-testid="change-review-no-project"><div class="cr-empty-icon" aria-hidden="true">🔎</div><h3>No application chosen</h3><p><a href="project-import">Import or choose an application</a> to review what changed in its documents.</p></div>
+    }
+    else if (_error is not null)
+    {
+        <div class="cr-empty cr-empty-error" role="alert" data-testid="change-review-error"><h3>The changes could not be read</h3><p>@_error</p></div>
+    }
+    else
+    {
+        <div class="cr-summary" data-testid="change-review-summary">
+            <div class="cr-summary-text">
+                <div class="cr-summary-label">@(_projectName ?? _projectKey)</div>
+                <div class="cr-summary-title">@SummaryTitle</div>
+            </div>
+            <div class="cr-summary-kpis">
+                <div class="cr-skpi" data-testid="change-review-kpi-documents"><span class="cr-skpi-n">@ChangedItems.Count</span><span class="cr-skpi-l">documents changed</span></div>
+                <div class="cr-skpi" data-testid="change-review-kpi-dpia"><span class="cr-skpi-n">@_dpia.Count</span><span class="cr-skpi-l">DPIA documents changed</span></div>
+                <div class="cr-skpi"><span class="cr-skpi-n">@UpToDate.Count</span><span class="cr-skpi-l">up to date</span></div>
+            </div>
+        </div>
+
+        <ol class="cr-flow" aria-label="Review steps" data-testid="change-review-flow">
+            @foreach (var (n, title, text) in Steps)
+            {
+                <li class="cr-step @StepClass(n)" aria-current="@StepCurrent(n)" data-step="@n">
+                    <span class="cr-step-n" aria-hidden="true">@(StepDone(n) ? "✓" : n.ToString())</span>
+                    <div><strong>@title</strong><p>@text</p></div>
+                </li>
+            }
+        </ol>
+
+        @if (_message is not null)
+        {
+            <div class="cr-toast" role="status" data-testid="change-review-message"><span aria-hidden="true">✓</span> @_message</div>
+        }
+
+        @if (ChangedItems.Count == 0 && _dpia.Count == 0)
+        {
+            <div class="cr-empty cr-empty-ok" data-testid="change-review-none"><div class="cr-empty-icon" aria-hidden="true">✅</div><h3>Nothing to review</h3>
+                <p>Every document of this application is at its reviewed version. A later import that changes a document shows here, with what changed and the testplan cases that use it.</p></div>
+        }
+        else
+        {
+            <div class="cr-layout">
+                <nav class="cr-list" aria-label="Changed documents" data-testid="change-review-list">
+                    @if (ChangedItems.Count > 0)
+                    {
+                        <div class="cr-list-h">Documents <span class="cr-count">@ChangedItems.Count</span></div>
+                        @foreach (var doc in ChangedItems)
+                        {
+                            var id = DocId(doc);
+                            <button type="button" class="cr-item @ItemClass(id)" aria-pressed="@Pressed(id)" @onclick="() => OpenDocumentAsync(doc)" data-testid="change-review-item" data-key="@doc.Key">
+                                <span class="cr-role cr-role-@doc.History.Role.ToLowerInvariant()">@ChangeReviewPresentation.RoleLabel(doc.History.Role)</span>
+                                <span class="cr-item-name">@doc.Name</span>
+                                <span class="cr-item-path">@doc.Path</span>
+                                <span class="cr-item-meta"><span class="cr-version">@ChangeReviewPresentation.VersionLine(doc)</span> · @doc.Current.First.CapturedAt.ToLocalTime().ToString("d MMM yyyy")</span>
+                            </button>
+                        }
+                    }
+                    @if (_dpia.Count > 0)
+                    {
+                        <div class="cr-list-h">DPIA <span class="cr-count">@_dpia.Count</span></div>
+                        @foreach (var d in _dpia)
+                        {
+                            var id = "dpia:" + d.Id;
+                            <button type="button" class="cr-item @ItemClass(id)" aria-pressed="@Pressed(id)" @onclick="() => OpenDpia(d)" data-testid="change-review-dpia-item" data-id="@d.Id">
+                                <span class="cr-role cr-role-dpia">@DpiaKind(d.Kind)</span>
+                                <span class="cr-item-name">@d.Title</span>
+                                <span class="cr-item-meta">@d.Changes.Count @(d.Changes.Count == 1 ? "change" : "changes")@ReviewedLine(d.ReviewedAt)</span>
+                            </button>
+                        }
+                    }
+                </nav>
+
+                <section class="cr-detail" aria-live="polite" data-testid="change-review-detail">
+                    @if (SelectedItem is { } item)
+                    {
+                        <header class="cr-detail-head">
+                            <div class="cr-detail-title">
+                                <span class="cr-role cr-role-@item.History.Role.ToLowerInvariant()">@ChangeReviewPresentation.RoleLabel(item.History.Role)</span>
+                                <h2>@item.Name</h2>
+                                <span class="cr-pill">@ChangeReviewPresentation.VersionLine(item)</span>
+                            </div>
+                            <a class="cr-link" href="@ChangeReviewPresentation.ExplorerOf(item.History.Role)">Open in the explorer →</a>
+                        </header>
+                        <p class="cr-note">@BaselineLine(item)</p>
+                        <div class="cr-tabs" role="tablist" aria-label="Review">
+                            <button type="button" role="tab" class="cr-tab @TabClass("changes")" aria-selected="@TabSelected("changes")" @onclick="ShowChanges" data-testid="change-review-tab" data-tab="changes">What changed @if (_diff is { } tabDiff) { <span class="cr-tab-n">@(tabDiff.Sections.Count + tabDiff.Ids.Count)</span> }</button>
+                            <button type="button" role="tab" class="cr-tab @TabClass("check")" aria-selected="@TabSelected("check")" @onclick="ShowCheck" data-testid="change-review-tab" data-tab="check">What to check @if (_cases is { } caseList) { <span class="cr-tab-n">@caseList.Count</span> }</button>
+                        </div>
+
+                        @if (_tab == "changes")
+                        {
+                            @if (_bodiesLoading)
+                            {
+                                <div class="cr-skeleton" role="status"><span class="cr-shimmer"></span><span>Loading the two versions …</span></div>
+                            }
+                            else if (_diff is null)
+                            {
+                                <p class="cr-note" data-testid="change-review-no-bodies">The document bodies are not loaded in this session, so the versions cannot be compared here. Reload the page to try again.</p>
+                            }
+                            else
+                            {
+                                var diff = _diff;
+                                <div class="cr-kpis">
+                                    <div class="cr-kpi"><div class="cr-kpi-n">@diff.Sections.Count</div><div class="cr-kpi-l">sections</div></div>
+                                    <div class="cr-kpi"><div class="cr-kpi-n">@diff.Ids.Count</div><div class="cr-kpi-l">ids</div></div>
+                                    <div class="cr-kpi cr-kpi-add"><div class="cr-kpi-n">+@diff.LinesAdded</div><div class="cr-kpi-l">lines added</div></div>
+                                    <div class="cr-kpi cr-kpi-del"><div class="cr-kpi-n">−@diff.LinesRemoved</div><div class="cr-kpi-l">lines removed</div></div>
+                                </div>
+                                @if (diff.IsEmpty)
+                                {
+                                    <p class="cr-note">Only whitespace or line order differs between the two versions.</p>
+                                }
+                                @if (diff.Ids.Count > 0)
+                                {
+                                    <h3 class="cr-h">Ids</h3>
+                                    <div class="cr-ids" data-testid="change-review-ids">
+                                        @foreach (var c in diff.Ids)
+                                        {
+                                            <details class="cr-id cr-what-@c.What">
+                                                <summary><span class="cr-chip cr-chip-@c.What">@c.What</span> <code>@c.Id</code></summary>
+                                                @if (c.Before is { } b) { <div class="cr-line cr-line-del">@b</div> }
+                                                @if (c.After is { } a) { <div class="cr-line cr-line-add">@a</div> }
+                                            </details>
+                                        }
+                                    </div>
+                                }
+                                @if (diff.Sections.Count > 0)
+                                {
+                                    <h3 class="cr-h">Sections</h3>
+                                    <div class="cr-sections" data-testid="change-review-sections">
+                                        @foreach (var s in diff.Sections)
+                                        {
+                                            <details class="cr-section" open="@OpenSections(diff)">
+                                                <summary><span class="cr-chip cr-chip-@s.What">@s.What</span> <span class="cr-section-h">@s.Heading</span>
+                                                    <span class="cr-section-n">@LineCounts(s)</span></summary>
+                                                <div class="cr-diff">
+                                                    @foreach (var l in s.Removed) { <div class="cr-line cr-line-del">@l</div> }
+                                                    @foreach (var l in s.Added) { <div class="cr-line cr-line-add">@l</div> }
+                                                </div>
+                                            </details>
+                                        }
+                                    </div>
+                                }
+                            }
+                        }
+                        else
+                        {
+                            @if (_casesLoading)
+                            {
+                                <div class="cr-skeleton" role="status"><span class="cr-shimmer"></span><span>Finding the testplan cases that use this document …</span></div>
+                            }
+                            else if (_casesError is not null)
+                            {
+                                <p class="cr-note" role="alert">@_casesError</p>
+                            }
+                            else if (_cases is { Count: 0 })
+                            {
+                                <p class="cr-note" data-testid="change-review-no-cases">No testplan case uses this document. Nothing in the testplans needs a look because of this change.</p>
+                            }
+                            else if (_cases is { } cases)
+                            {
+                                <p class="cr-note">Testplan cases with a source passage in this document, or written from a scenario in it. A case marked <em>Needs a decision</em> is waiting in its testplan; decide it there.</p>
+                                <ul class="cr-cases" data-testid="change-review-cases">
+                                    @foreach (var c in cases)
+                                    {
+                                        <li class="cr-case @CaseClass(c)">
+                                            <div class="cr-case-main">
+                                                <code>@c.CaseId</code> <span class="cr-case-title">@c.Title</span>
+                                                @if (c.NeedsReview) { <span class="cr-chip cr-chip-changed">Needs a decision</span> }
+                                            </div>
+                                            <div class="cr-case-meta">@c.PlanName@PassageLine(c)</div>
+                                            <a class="cr-link" href="@CaseHref(c)">Open in the testplan →</a>
+                                        </li>
+                                    }
+                                </ul>
+                            }
+                        }
+
+                        <footer class="cr-decide" data-testid="change-review-decide">
+                            <div>
+                                <strong>Decide</strong>
+                                <p>Accepting makes v@(item.Current.Version) the reviewed version: the next change to this document is compared with it.</p>
+                            </div>
+                            @if (_canWrite)
+                            {
+                                <button type="button" class="cr-btn" disabled="@_busy" @onclick="() => AcceptDocumentAsync(item)" data-testid="change-review-accept">Accept as reviewed</button>
+                            }
+                            else
+                            {
+                                <span class="cr-note" data-testid="change-review-read-only">You can read the changes; accepting a version needs permission to change configuration.</span>
+                            }
+                        </footer>
+                    }
+                    else if (SelectedDpia is { } dpia)
+                    {
+                        <header class="cr-detail-head">
+                            <div class="cr-detail-title">
+                                <span class="cr-role cr-role-dpia">@DpiaKind(dpia.Kind)</span>
+                                <h2>@dpia.Title</h2>
+                                <span class="cr-pill">@dpia.Changes.Count @(dpia.Changes.Count == 1 ? "change" : "changes")</span>
+                            </div>
+                            <a class="cr-link" href="@DpiaHref(dpia)">Open in the DPIA Explorer →</a>
+                        </header>
+                        <p class="cr-note">@DpiaBaselineLine(dpia)</p>
+                        <div class="cr-kpis">
+                            @foreach (var g in dpia.Changes.GroupBy(c => c.Area))
+                            {
+                                <div class="cr-kpi"><div class="cr-kpi-n">@g.Count()</div><div class="cr-kpi-l">@AreaLabel(g.Key, g.Count())</div></div>
+                            }
+                        </div>
+                        <ul class="cr-dpia" data-testid="change-review-dpia-changes">
+                            @foreach (var c in dpia.Changes)
+                            {
+                                <li class="cr-dpia-change cr-what-@c.What">
+                                    <div class="cr-case-main"><span class="cr-chip cr-chip-@c.What">@c.What</span> <code>@c.Id</code> <span>@c.Summary</span></div>
+                                    @if (c.Before is { Length: > 0 } || c.After is { Length: > 0 })
+                                    {
+                                        <div class="cr-diff">
+                                            @if (c.Before is { Length: > 0 } b) { <div class="cr-line cr-line-del">@b</div> }
+                                            @if (c.After is { Length: > 0 } a) { <div class="cr-line cr-line-add">@a</div> }
+                                        </div>
+                                    }
+                                </li>
+                            }
+                        </ul>
+                        <footer class="cr-decide">
+                            <div><strong>Decide</strong><p>Accepting makes the current version the reviewed one. Risks whose source evidence weakened are worth a look in the DPIA Explorer first.</p></div>
+                            @if (_canWrite)
+                            {
+                                <button type="button" class="cr-btn" disabled="@_busy" @onclick="() => AcceptDpiaAsync(dpia)" data-testid="change-review-accept-dpia">Accept as reviewed</button>
+                            }
+                            else
+                            {
+                                <span class="cr-note">You can read the changes; accepting a version needs permission to change configuration.</span>
+                            }
+                        </footer>
+                    }
+                    else
+                    {
+                        <div class="cr-pick"><div class="cr-empty-icon" aria-hidden="true">👈</div><p>Choose a document to see what changed and what to check.</p></div>
+                    }
+                </section>
+            </div>
+        }
+
+        @if (UpToDate.Count > 0)
+        {
+            <details class="cr-uptodate" data-testid="change-review-up-to-date">
+                <summary>Up to date <span class="cr-count">@UpToDate.Count</span></summary>
+                <ul>
+                    @foreach (var i in UpToDate)
+                    {
+                        <li><span class="cr-role cr-role-@i.History.Role.ToLowerInvariant()">@ChangeReviewPresentation.RoleLabel(i.History.Role)</span> <code>@i.Path</code> <span class="cr-version">v@(i.Current.Version)</span>
+                            @if (i.Reviewed is { } r) { <span class="cr-muted">reviewed @r.ReviewedAt.ToLocalTime().ToString("d MMM yyyy") by @r.ReviewedBy</span> }</li>
+                    }
+                </ul>
+            </details>
+        }
+    }
+</div>
+
+@code {
+    private bool _loading = true, _bodiesLoading, _casesLoading, _busy, _canWrite;
+    private string? _projectKey, _projectName, _error, _selected, _message, _casesError;
+    private string _tab = "changes";
+    private IReadOnlyList<ChangeReviewItem> _items = [];
+    private ChangeReviewBaselines? _baselines;
+    private List<DpiaDocumentChanges> _dpia = [];
+    private DocumentDiff? _diff;
+    private List<ChangeReviewCase>? _cases;
+    private bool _accepted;
+
+    private ITestPlanSuggestionsApiService? Api => ServiceProvider.GetService(typeof(ITestPlanSuggestionsApiService)) as ITestPlanSuggestionsApiService;
+    private IWorkspaceDocumentHydration? Hydration => ServiceProvider.GetService(typeof(IWorkspaceDocumentHydration)) as IWorkspaceDocumentHydration;
+
+    private List<ChangeReviewItem> ChangedItems => [.. _items.Where(i => i.Changed)];
+    private List<ChangeReviewItem> UpToDate => [.. _items.Where(i => !i.Changed)];
+    private ChangeReviewItem? SelectedItem => _items.FirstOrDefault(i => DocId(i) == _selected);
+    private DpiaDocumentChanges? SelectedDpia => _dpia.FirstOrDefault(d => "dpia:" + d.Id == _selected);
+
+    private string SummaryTitle => (ChangedItems.Count + _dpia.Count) switch
+    {
+        0 => "Every document is at its reviewed version",
+        1 => "1 document changed since it was last reviewed",
+        var n => $"{n} documents changed since they were last reviewed",
+    };
+
+    private static readonly (int N, string Title, string Text)[] Steps =
+    [
+        (1, "Detect", "Documents whose current version differs from the reviewed one."),
+        (2, "Propose", "Changed sections and ids, and the testplan cases that use the document."),
+        (3, "Decide", "Accept the current version as reviewed."),
+        (4, "Baseline", "The accepted version is what the next change is compared with."),
+    ];
+
+    private int CurrentStep => _accepted ? 4 : _selected is null ? 1 : 2;
+    private bool StepDone(int n) => n < CurrentStep || (_accepted && n == 4);
+    private string StepClass(int n) => StepDone(n) ? "is-done" : n == CurrentStep ? "is-current" : "";
+    private string? StepCurrent(int n) => n == CurrentStep ? "step" : null;
+
+    private static string DocId(ChangeReviewItem i) => "doc:" + i.Key;
+    private string ItemClass(string id) => id == _selected ? "is-active" : "";
+    private string Pressed(string id) => id == _selected ? "true" : "false";
+    private string TabClass(string tab) => _tab == tab ? "is-active" : "";
+    private string TabSelected(string tab) => _tab == tab ? "true" : "false";
+    private void ShowChanges() => _tab = "changes";
+    private void ShowCheck() => _tab = "check";
+    private static string CaseClass(ChangeReviewCase c) => c.NeedsReview ? "needs-review" : "";
+    private static string CaseHref(ChangeReviewCase c) => $"test-plan-suggestions?draft={c.PlanId}&area=prepare&case={Uri.EscapeDataString(c.CaseId)}";
+    private static string DpiaHref(DpiaDocumentChanges d) => $"dpia-explorer?doc={Uri.EscapeDataString(d.Id)}";
+    private static string PassageLine(ChangeReviewCase c) => c.Passages.Count > 0 ? " · source passage " + string.Join(", ", c.Passages) : " · scenario from this document";
+    private static string ReviewedLine(DateTimeOffset? at) => at is { } t ? " · reviewed " + t.ToLocalTime().ToString("d MMM") : "";
+    private static string DpiaBaselineLine(DpiaDocumentChanges d) => d.ReviewedAt is { } at
+        ? $"Compared with the version reviewed {at.ToLocalTime():d MMM yyyy HH:mm}."
+        : "Compared with the version of the first import that read DPIA documents.";
+    private static bool OpenSections(DocumentDiff d) => d.Sections.Count < 4;
+    private static string DpiaKind(DpiaDocumentKind k) => k switch { DpiaDocumentKind.Assessment => "DPIA", DpiaDocumentKind.Review => "DPIA review", _ => "Risk analysis" };
+
+    private static string LineCounts(SectionChange s) => (s.Added.Count, s.Removed.Count) switch
+    {
+        (> 0, > 0) => $"+{s.Added.Count} −{s.Removed.Count}",
+        (> 0, _) => $"+{s.Added.Count}",
+        (_, > 0) => $"−{s.Removed.Count}",
+        _ => "",
+    };
+
+    private static string AreaLabel(string area, int n) => area switch
+    {
+        "risk" => n == 1 ? "risk" : "risks",
+        "measure" => n == 1 ? "measure" : "measures",
+        "evidence" => "source evidence",
+        "finding" => n == 1 ? "finding" : "findings",
+        "question" => n == 1 ? "open question" : "open questions",
+        _ => area,
+    };
+
+    private static string BaselineLine(ChangeReviewItem i) => i.Reviewed is { } r && string.Equals(r.Fingerprint, i.Baseline.Fingerprint, StringComparison.Ordinal)
+        ? $"Compared with v{i.Baseline.Version}, reviewed {r.ReviewedAt.ToLocalTime():d MMM yyyy HH:mm} by {r.ReviewedBy}."
+        : $"Compared with v{i.Baseline.Version}, the first version imported ({i.Baseline.First.CapturedAt.ToLocalTime():d MMM yyyy}). No version has been accepted as reviewed yet.";
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var ws = await new ManualTestingWorkspace(ServiceProvider).LoadAsync(discovery: false, requirements: false);
+            _projectKey = ws.ProjectKey;
+            _projectName = ws.ProjectName;
+            if (_projectKey is null || Api is not { } api) return;
+            var (baselines, error) = await api.ChangeReviewBaselinesAsync(_projectKey);
+            if (baselines is null) { _error = error ?? "No answer from BirkNext."; return; }
+            _baselines = baselines;
+            _canWrite = baselines.CanWrite;
+            var (dpia, _) = await api.DpiaChangesAsync(_projectKey);
+            _dpia = dpia ?? [];
+            Rebuild();
+            if (ChangedItems.FirstOrDefault() is { } first) await OpenDocumentAsync(first);
+            else if (_dpia.FirstOrDefault() is { } d) OpenDpia(d);
+        }
+        finally { _loading = false; }
+    }
+
+    private void Rebuild()
+    {
+        var state = Artifacts.SddLifecycle;
+        var name = _projectName;
+        if (name is null || !state.ProjectImports.Any(i => string.Equals(i.ProjectName, name, StringComparison.OrdinalIgnoreCase)))
+            name = state.ProjectImports.FirstOrDefault(i => string.Equals(i.ProjectName, _projectKey, StringComparison.OrdinalIgnoreCase))?.ProjectName ?? name ?? _projectKey;
+        _items = ChangeReviewPresentation.Items(state, name, _baselines);
+    }
+
+    private async Task OpenDocumentAsync(ChangeReviewItem item)
+    {
+        _selected = DocId(item); _accepted = false; _message = null; _tab = "changes";
+        _diff = null; _cases = null; _casesError = null;
+        var before = item.Baseline.First; var after = item.Current.Latest;
+        if ((!before.HasDocument || string.IsNullOrEmpty(before.Content) || string.IsNullOrEmpty(after.Content)) && Hydration is { } h)
+        {
+            _bodiesLoading = true; StateHasChanged();
+            try { await h.EnsureAsync(); } finally { _bodiesLoading = false; }
+        }
+        if (!string.IsNullOrEmpty(after.Content)) _diff = DocumentChangeDiff.Compare(before.Content, after.Content);
+        await LoadCasesAsync(item);
+    }
+
+    private async Task LoadCasesAsync(ChangeReviewItem item)
+    {
+        if (_projectKey is null || Api is not { } api) return;
+        _casesLoading = true;
+        try
+        {
+            var (cases, error) = await api.ChangeReviewCasesAsync(_projectKey, item.Path);
+            _cases = cases; _casesError = cases is null ? error ?? "The testplan cases could not be read." : null;
+        }
+        finally { _casesLoading = false; }
+    }
+
+    private void OpenDpia(DpiaDocumentChanges d)
+    {
+        _selected = "dpia:" + d.Id; _accepted = false; _message = null; _diff = null; _cases = null;
+    }
+
+    private async Task AcceptDocumentAsync(ChangeReviewItem item)
+    {
+        if (_projectKey is null || Api is not { } api || _busy) return;
+        _busy = true;
+        try
+        {
+            var (baselines, error) = await api.AcceptReviewedAsync(new AcceptDocumentRequest(_projectKey, item.Key, item.Current.Fingerprint));
+            if (baselines is null) { _message = null; _casesError = error ?? "The version could not be accepted."; return; }
+            _baselines = baselines;
+            Rebuild();
+            _accepted = true;
+            _message = $"{item.Name} v{item.Current.Version} is the reviewed version.";
+            if (ChangedItems.FirstOrDefault() is { } next) { await OpenDocumentAsync(next); _accepted = true; _message = $"{item.Name} v{item.Current.Version} is the reviewed version. Next: {next.Name}."; }
+            else if (_dpia.FirstOrDefault() is { } d) { OpenDpia(d); _accepted = true; _message = $"{item.Name} v{item.Current.Version} is the reviewed version."; }
+            else _selected = null;
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task AcceptDpiaAsync(DpiaDocumentChanges d)
+    {
+        if (_projectKey is null || Api is not { } api || _busy) return;
+        _busy = true;
+        try
+        {
+            var (changes, error) = await api.AcceptDpiaReviewedAsync(new AcceptDpiaRequest(_projectKey, d.Id));
+            if (changes is null) { _message = error ?? "The version could not be accepted."; return; }
+            _dpia = changes;
+            _message = $"{d.Title} is reviewed.";
+            _selected = null;
+            if (_dpia.FirstOrDefault() is { } next) OpenDpia(next);
+            else if (ChangedItems.FirstOrDefault() is { } item) await OpenDocumentAsync(item);
+            _accepted = true;
+            _message = $"{d.Title} is reviewed.";
+        }
+        finally { _busy = false; }
+    }
+}

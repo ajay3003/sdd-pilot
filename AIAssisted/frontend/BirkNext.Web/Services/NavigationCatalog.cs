@@ -135,6 +135,10 @@ public static class NavigationCatalog
             new("dpia-explorer", "DPIA Explorer", "nav-icon-constitution", f => f.DpiaExplorer,
                 Hint: "the project's DPIAs, DPIA reviews and ROS/risk analyses: risk matrix before and after measures, findings and open questions",
                 Aliases: ["Personvernkonsekvensvurdering", "Risk analysis", "ROS", "Privacy"]),
+            // 2026-12-06: what changed in the project's documents since the version last reviewed; the explorers only show documents.
+            new("change-review", "Change Review", "nav-icon-task-alignment", f => f.ChangeReview,
+                Hint: "what changed in the specification, plan, tasks, data model, constitution and DPIA since the reviewed version, and the testplan cases to check",
+                Aliases: ["Document changes", "Reimport changes", "Approve changes", "Reviewed baseline"]),
             new("data-model-explorer", "Data Model Explorer", "nav-icon-data-model-explorer", f => f.DataModelExplorer, Aliases: ["Data Models & Schemas"]),
             new("plan-explorer", "Plan Explorer", "nav-icon-plan-explorer", f => f.PlanExplorer, Aliases: ["Plan & Tasks"]),
             new("task-explorer", "Task Explorer", "nav-icon-task-explorer", f => f.TaskExplorer, Aliases: ["Plan & Tasks"]),
@@ -540,7 +544,7 @@ public static class WorkspaceViews
             new("arch-source", "Source & structure", "nav-icon-source-analysis",
                 ["sources", "source-analysis", "technology-coverage", "dependency-review", NavigationCatalog.GeneratedDocumentationExplorerRoute, NavigationCatalog.GeneratedDocumentationHealthRoute]),
             new("arch-data", "Data & contracts", "nav-icon-data-model-explorer", ["data-model-explorer", "schema-studio", "api-quality-review/contracts", "api-quality-review"]),
-            new("arch-governance", "Governance & environments", "nav-icon-constitution", ["constitution-explorer", "dpia-explorer", "artifact-traceability", "snapshots", "azure-environment"]),
+            new("arch-governance", "Governance & environments", "nav-icon-constitution", ["constitution-explorer", "dpia-explorer", "change-review", "artifact-traceability", "snapshots", "azure-environment"]),
             new("arch-follow-up", "Follow-up", "nav-icon-dashboard", ["dashboard", "user-guide"]),
         ]),
     ];

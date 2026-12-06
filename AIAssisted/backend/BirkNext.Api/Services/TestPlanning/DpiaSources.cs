@@ -318,35 +318,80 @@ public sealed class DpiaSourceStore(string directory)
 
     public static string DefaultDirectory(IHostEnvironment environment) => System.IO.Path.Combine(ManualTestingDashboardSettingsStore.DefaultDirectory(environment), "dpia");
 
-    private string FileOf(string projectKey)
+    private string FileOf(string projectKey, string suffix = "")
     {
         var safe = new string(projectKey.Trim().ToLowerInvariant().Select(ch => char.IsLetterOrDigit(ch) || ch is '-' or '_' or '.' ? ch : '_').ToArray()).Trim('.');
         if (safe.Length == 0) throw new ArgumentException("Prosjektet mangler.");
-        return System.IO.Path.Combine(directory, safe + ".json");
+        return System.IO.Path.Combine(directory, safe + suffix + ".json");
     }
 
-    public DpiaProjectSources? Read(string projectKey)
+    public DpiaProjectSources? Read(string projectKey) => ReadFile(projectKey, "");
+
+    /// <summary>Change Review (2026-12-06): the versions a reader accepted as reviewed (the first import's documents until someone accepts one).</summary>
+    public DpiaProjectSources? ReadReviewed(string projectKey) => ReadFile(projectKey, ".reviewed");
+
+    private DpiaProjectSources? ReadFile(string projectKey, string suffix)
     {
         lock (_gate)
         {
             try
             {
-                var file = FileOf(projectKey);
+                var file = FileOf(projectKey, suffix);
                 return File.Exists(file) ? JsonSerializer.Deserialize<DpiaProjectSources>(File.ReadAllText(file), Json) : null;
             }
             catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException or ArgumentException) { return null; }
         }
     }
 
+    /// <summary>Keeps the latest import's documents. The first time, they are also the reviewed baseline: nothing is reported as changed until a
+    /// later import differs (Change Review appears only when a change is detected).</summary>
     public void Save(DpiaProjectSources sources)
     {
         lock (_gate)
         {
-            Directory.CreateDirectory(directory);
-            var file = FileOf(sources.ProjectKey);
-            var temp = file + ".tmp";
-            File.WriteAllText(temp, JsonSerializer.Serialize(sources, Json));
-            File.Move(temp, file, overwrite: true);
+            WriteFile(sources, "");
+            if (!File.Exists(FileOf(sources.ProjectKey, ".reviewed"))) WriteFile(sources, ".reviewed");
         }
+    }
+
+    /// <summary>The documents whose current version differs from the reviewed one (a document removed since is one «removed» change).</summary>
+    public List<DpiaDocumentChanges> Changes(string projectKey)
+    {
+        if (Read(projectKey) is not { } current || ReadReviewed(projectKey) is not { } reviewed) return [];
+        var result = new List<DpiaDocumentChanges>();
+        foreach (var doc in current.Documents)
+        {
+            var before = reviewed.Documents.FirstOrDefault(d => d.Id == doc.Id);
+            var changes = DpiaChanges.Compare(before, doc);
+            if (changes.Count > 0) result.Add(new(doc.Id, doc.Title, doc.Kind, reviewed.CapturedAt, DpiaChanges.Fingerprint(doc), changes));
+        }
+        foreach (var gone in reviewed.Documents.Where(r => current.Documents.All(d => d.Id != r.Id)))
+            result.Add(new(gone.Id, gone.Title, gone.Kind, reviewed.CapturedAt, "", [new("document", gone.Id, "removed", $"Document no longer in the import: {gone.Title}")]));
+        return result;
+    }
+
+    /// <summary>Accepts the current version of one document as reviewed (a removed document leaves the baseline). False when there is nothing to accept.</summary>
+    public bool AcceptReviewed(string projectKey, string id)
+    {
+        lock (_gate)
+        {
+            if (Read(projectKey) is not { } current) return false;
+            var reviewed = ReadReviewed(projectKey) ?? new DpiaProjectSources(current.ProjectKey, DateTimeOffset.UtcNow, []);
+            var docs = reviewed.Documents.Where(d => d.Id != id).ToList();
+            var now = current.Documents.FirstOrDefault(d => d.Id == id);
+            if (now is null && docs.Count == reviewed.Documents.Count) return false;
+            if (now is not null) docs.Add(now);
+            WriteFile(new DpiaProjectSources(current.ProjectKey, DateTimeOffset.UtcNow, docs), ".reviewed");
+            return true;
+        }
+    }
+
+    private void WriteFile(DpiaProjectSources sources, string suffix)
+    {
+        Directory.CreateDirectory(directory);
+        var file = FileOf(sources.ProjectKey, suffix);
+        var temp = file + ".tmp";
+        File.WriteAllText(temp, JsonSerializer.Serialize(sources, Json));
+        File.Move(temp, file, overwrite: true);
     }
 }
