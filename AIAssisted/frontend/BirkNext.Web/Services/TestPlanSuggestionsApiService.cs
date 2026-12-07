@@ -107,6 +107,9 @@ public interface ITestPlanSuggestionsApiService
     Task<(ManualTestingOverview? Overview, string? Error)> OverviewAsync(string projectKey, CancellationToken ct = default) =>
         Task.FromResult<(ManualTestingOverview?, string?)>((null, NotAvailable));
     /// <summary>User story implementation status from tasks.md (2026-11-26): every story of the project, or of one specification. Read-only.</summary>
+    /// <summary>2026-12-07: one story with its task lists (the list from <see cref="StoryStatusAsync"/> is compact).</summary>
+    Task<(UserStoryStatusView? View, string? Error)> StoryDetailAsync(string projectKey, string? specificationPath, string storyKey, CancellationToken ct = default) =>
+        Task.FromResult<(UserStoryStatusView?, string?)>((null, "Story details are not available in this host."));
     Task<(UserStoryStatusView? View, string? Error)> StoryStatusAsync(string projectKey, string? specificationPath, CancellationToken ct = default) =>
         Task.FromResult<(UserStoryStatusView?, string?)>((null, NotAvailable));
     /// <summary>A person confirms (or withdraws) a story's implementation for the task evidence shown now.</summary>
@@ -489,8 +492,32 @@ public sealed class TestPlanSuggestionsApiService(HttpClient http, LastDiscovery
     public Task<(TestPlanDraft?, string?)> ExcludeScenarioAsync(Guid id, ExcludeScenarioRequest request, CancellationToken ct = default) =>
         Send<TestPlanDraft>(() => http.PostAsJsonAsync($"{Base}/drafts/{id}/exclude-scenario", request, Json, ct), ct);
 
-    public Task<(ManualTestingOverview?, string?)> OverviewAsync(string projectKey, CancellationToken ct = default) =>
-        Send<ManualTestingOverview>(() => http.GetAsync($"{Base}/project/overview?projectKey={Uri.EscapeDataString(projectKey)}", ct), ct);
+    /// <summary>
+    /// 2026-12-07 (perf: /technical-testing downloaded and parsed the same 1.3 MB overview three times, once per panel): callers that ask
+    /// while a request for the same project is running share it. Nothing is kept after it completes, so no caller ever sees stale numbers.
+    /// </summary>
+    public Task<(ManualTestingOverview?, string?)> OverviewAsync(string projectKey, CancellationToken ct = default)
+    {
+        Task<(ManualTestingOverview?, string?)> shared;
+        lock (_overviewInFlight)
+        {
+            if (!_overviewInFlight.TryGetValue(projectKey, out shared!) || shared.IsCompleted)
+            {
+                shared = Send<ManualTestingOverview>(() => http.GetAsync($"{Base}/project/overview?projectKey={Uri.EscapeDataString(projectKey)}", CancellationToken.None), CancellationToken.None);
+                _overviewInFlight[projectKey] = shared;
+                _ = shared.ContinueWith(_ => { lock (_overviewInFlight) { if (_overviewInFlight.TryGetValue(projectKey, out var t) && t == shared) _overviewInFlight.Remove(projectKey); } }, TaskScheduler.Default);
+            }
+        }
+        return ct.CanBeCanceled ? WaitShared(shared, ct) : shared;
+    }
+
+    // A caller that gives up gets what Send gave a cancelled request before; the shared request keeps going for the others.
+    private static async Task<(ManualTestingOverview?, string?)> WaitShared(Task<(ManualTestingOverview?, string?)> shared, CancellationToken ct)
+    {
+        try { return await shared.WaitAsync(ct); }
+        catch (OperationCanceledException) { return (default, "Test Plan Suggestions is not reachable."); }
+    }
+    private readonly Dictionary<string, Task<(ManualTestingOverview?, string?)>> _overviewInFlight = new(StringComparer.Ordinal);
 
     public Task<(SuggestedPlanPreview?, string?)> SuggestPlanAsync(SuggestPlanRequest request, CancellationToken ct = default) =>
         Send<SuggestedPlanPreview>(() => http.PostAsJsonAsync($"{Base}/project/suggest-plan", request, Json, ct), ct);
@@ -505,7 +532,11 @@ public sealed class TestPlanSuggestionsApiService(HttpClient http, LastDiscovery
         Send<List<FindingOriginLink>>(() => http.GetAsync($"{Base}/project/finding-origins?projectKey={Uri.EscapeDataString(projectKey)}", ct), ct);
 
     public Task<(UserStoryStatusView?, string?)> StoryStatusAsync(string projectKey, string? specificationPath, CancellationToken ct = default) =>
-        Send<UserStoryStatusView>(() => http.GetAsync($"{Base}/project/story-status?projectKey={Uri.EscapeDataString(projectKey)}"
+        Send<UserStoryStatusView>(() => http.GetAsync($"{Base}/project/story-status?projectKey={Uri.EscapeDataString(projectKey)}&compact=true"
+            + (string.IsNullOrWhiteSpace(specificationPath) ? "" : $"&specificationPath={Uri.EscapeDataString(specificationPath)}"), ct), ct);
+
+    public Task<(UserStoryStatusView?, string?)> StoryDetailAsync(string projectKey, string? specificationPath, string storyKey, CancellationToken ct = default) =>
+        Send<UserStoryStatusView>(() => http.GetAsync($"{Base}/project/story-status?projectKey={Uri.EscapeDataString(projectKey)}&storyKey={Uri.EscapeDataString(storyKey)}"
             + (string.IsNullOrWhiteSpace(specificationPath) ? "" : $"&specificationPath={Uri.EscapeDataString(specificationPath)}"), ct), ct);
 
     public Task<(UserStoryImplementationStatus?, string?)> ConfirmStoryAsync(ConfirmUserStoryRequest request, CancellationToken ct = default) =>

@@ -2227,6 +2227,23 @@
 
     private Task RetryStoryStatusAsync() { _storyStatusFor = null; _storyStatusView = null; return LoadStoryStatusAsync(); }
 
+    /// <summary>
+    /// 2026-12-07 (perf): the story list arrives without task lines; opening a story's «statusgrunnlag» fetches that one story's lists.
+    /// </summary>
+    private async Task ToggleStatusAsync(UserStoryImplementationStatus s, bool open)
+    {
+        _statusOpenFor = open ? null : s.StoryKey;
+        _confirmError = null;
+        if (open || !s.TasksOmitted || _ws?.ProjectKey is not { } key || ServiceProvider.GetService(typeof(ITestPlanSuggestionsApiService)) is not ITestPlanSuggestionsApiService api) return;
+        _storyDetailLoading = s.StoryKey;
+        StateHasChanged();
+        var (view, _) = await api.StoryDetailAsync(key, _groupSpecPath ?? SelectedSpecificationPath, s.StoryKey);
+        if (view?.Stories.FirstOrDefault(x => x.StoryKey == s.StoryKey) is { } full) _storyStatus[s.StoryKey] = full;
+        _storyDetailLoading = null;
+        StateHasChanged();
+    }
+    private string? _storyDetailLoading;
+
     /// <summary>The story's acceptance scenarios by type, counted once each (a mixed scenario only as mixed).</summary>
     private string TypeDistribution(string storyKey)
     {
@@ -2283,18 +2300,20 @@
             <span class="mtw-impl-confirm is-@s.Confirmation.ToString().ToLowerInvariant()" data-testid="mtd-us-confirmation">@UserStoryStatusText.Label(s.Confirmation)</span>
             @if (types.Length > 0) { <span class="mtw-impl-types" data-testid="mtd-us-ac-types">Akseptansescenarioer: @types</span> }
             <button type="button" class="mtw-toggle" aria-expanded="@(open ? "true" : "false")" aria-controls="mtd-us-status-details"
-                    @onclick="() => { _statusOpenFor = open ? null : s.StoryKey; _confirmError = null; }" data-testid="mtd-us-status-toggle">@(open ? "Skjul statusgrunnlag" : "Se statusgrunnlag")</button>
+                    @onclick="() => ToggleStatusAsync(s, open)" data-testid="mtd-us-status-toggle">@(open ? "Skjul statusgrunnlag" : "Se statusgrunnlag")</button>
         </div>
         @if (open) { @StatusDetails(s) }
     };
 
     private RenderFragment StatusDetails(UserStoryImplementationStatus s) => __builder =>
     {
+        s = StatusOf(s.StoryKey) ?? s;   // the full story once its lists have arrived
         var remaining = s.Tasks.Where(t => t.State is not (UserStoryTaskState.Complete or UserStoryTaskState.CancelledOrDeferred)).ToList();
         var done = s.Tasks.Where(t => t.State == UserStoryTaskState.Complete).ToList();
         var cancelled = s.Tasks.Where(t => t.State == UserStoryTaskState.CancelledOrDeferred).ToList();
         var typed = _items.Where(i => i.Candidate.Story?.Key == s.StoryKey && i.TypeResult is not null).ToList();
         <div class="mtw-impl-details" id="mtd-us-status-details" data-testid="mtd-us-status-details">
+            @if (_storyDetailLoading == s.StoryKey) { <InlineLoading Text="Henter oppgavene for brukerhistorien …" /> }
             <section class="mtw-block" data-testid="mtd-us-status-summary">
                 <h3 class="mtp-ctx-label">Implementeringsstatus</h3>
                 <p class="msb-small">@s.Explanation</p>

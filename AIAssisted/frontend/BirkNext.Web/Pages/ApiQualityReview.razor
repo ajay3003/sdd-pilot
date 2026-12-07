@@ -907,8 +907,11 @@
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or InvalidOperationException) { snapshots = []; }
         }
+        // 2026-12-07 (perf): parsing the snapshots and matching them are two steps, so the browser gets a breath between them.
+        await Task.Yield();
+        var facts = ApiReviewContractBindings.OpenApiFacts(snapshots);
         return targets.Where(t => t.ApiType == ApiReviewTargetType.Rest)
-            .ToDictionary(t => t.TargetId, t => ApiReviewContractBindings.Resolve(t, snapshots), StringComparer.Ordinal);
+            .ToDictionary(t => t.TargetId, t => ApiReviewContractBindings.ResolveFrom(t, facts), StringComparer.Ordinal);
     }
     private string? _schemaArtifactsError;
     private readonly HashSet<string> _selected = new(StringComparer.Ordinal);
@@ -952,10 +955,26 @@
         : _authorizationChecks.Ready == _authorizationChecks.Available ? "ready"
         : _authorizationChecks.Ready > 0 ? "ready" : "warning";
     private string FuzzingHint => $"{ApiFuzzingPresentation.LevelLabel(_fuzzingLevel)} · optional";
-    /// <summary>Configured and suggested authorization checks for the selected targets, with per-check readiness (recomputed on every render).</summary>
-    private AuthorizationCheckSummary _authorizationChecks => AuthorizationCheckCatalog.Build(
-        _context?.SecuritySettings.RuntimeSecurity, _targets.Where(t => _selected.Contains(t.TargetId)).ToList(),
-        _authorizationInputs.SourceEndpoints, _authorizationInputs.PackExpectations, _authorizationPermission.Permitted, _authorizationPermission.Reason);
+    /// <summary>
+    /// Configured and suggested authorization checks for the selected targets, with per-check readiness. 2026-12-07 (perf: it was rebuilt on every
+    /// render, and the page renders many times while loading): rebuilt only when one of its inputs changed.
+    /// </summary>
+    private AuthorizationCheckSummary _authorizationChecks
+    {
+        get
+        {
+            var security = _context?.SecuritySettings.RuntimeSecurity;
+            var selection = string.Join("", _targets.Where(t => _selected.Contains(t.TargetId)).Select(t => t.TargetId));
+            var permission = _authorizationPermission;
+            var key = ((object?)security, (object)_targets, selection, (object)_authorizationInputs, permission.Permitted, permission.Reason);
+            if (_authorizationChecksMemo is { } memo && Equals(memo.Key, key)) return memo.Value;
+            var value = AuthorizationCheckCatalog.Build(security, _targets.Where(t => _selected.Contains(t.TargetId)).ToList(),
+                _authorizationInputs.SourceEndpoints, _authorizationInputs.PackExpectations, permission.Permitted, permission.Reason);
+            _authorizationChecksMemo = (key, value);
+            return value;
+        }
+    }
+    private ((object? Security, object Targets, string Selection, object Inputs, bool? Permitted, string? Reason) Key, AuthorizationCheckSummary Value)? _authorizationChecksMemo;
     private AuthorizationCheckInputs _authorizationInputs = AuthorizationCheckInputs.Empty;
     private BirkNext.RuntimeSecurity.SecurityExecutionStatus? _securityExecution;
     private (bool? Permitted, string? Reason) _authorizationPermission => AuthorizationCheckInputsLoader.ExecutionPermission(_context, _securityExecution);

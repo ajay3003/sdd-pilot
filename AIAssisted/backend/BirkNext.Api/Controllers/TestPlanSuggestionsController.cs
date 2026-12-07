@@ -479,8 +479,16 @@ public sealed class TestPlanSuggestionsController(TestPlanSuggestionService serv
 
     /// <summary>User story implementation status (2026-11-26): every story of the project, or of one specification, from tasks.md (read-only).</summary>
     [HttpGet("project/story-status")]
+    /// 2026-12-07 (perf: «Denne siden svarer ikke»; the full list was 1.6 MB, parsed in one go on the browser's only thread): <paramref name="compact"/>
+    /// leaves each story's task lists out (counts stay); <paramref name="storyKey"/> returns that one story with its lists.
     public Task<ActionResult> StoryStatus([FromQuery] string projectKey, [FromQuery] string? specificationPath, [FromServices] BirkNext.Api.Services.TestPlanning.UserStoryStatusService stories,
-        CancellationToken ct) => Run(async () => Ok(await stories.StatusAsync(projectKey, specificationPath, ct)));
+        CancellationToken ct, [FromQuery] bool compact = false, [FromQuery] string? storyKey = null) => Run(async () =>
+    {
+        var view = await stories.StatusAsync(projectKey, specificationPath, ct);
+        if (!string.IsNullOrWhiteSpace(storyKey))
+            return Ok(view with { Stories = view.Stories.Where(s => string.Equals(s.StoryKey, storyKey, StringComparison.Ordinal)).ToList() });
+        return Ok(compact ? view with { Stories = view.Stories.Select(s => s with { Tasks = [], SharedOpen = [], TasksOmitted = true }).ToList() } : view);
+    });
 
     /// <summary>The confirmation history of one story (audit, newest first).</summary>
     [HttpGet("project/story-status/history")]

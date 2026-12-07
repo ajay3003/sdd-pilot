@@ -105,6 +105,11 @@ public sealed record UserStoryImplementationStatus
     public string Explanation { get; init; } = "";
     /// <summary>Fingerprint of the task evidence (the direct tasks' ids, markers and text): a confirmation applies to this fingerprint only.</summary>
     public string EvidenceFingerprint { get; init; } = "";
+    /// <summary>
+    /// 2026-12-07 (perf: the story list was 1.6 MB, 1.2 MB of it task lines nobody had opened): true when <see cref="Tasks"/> and
+    /// <see cref="SharedOpen"/> were left out of a compact list. The counts above are complete; the lists come with the story's own request.
+    /// </summary>
+    public bool TasksOmitted { get; init; }
 }
 
 /// <summary>Every story of a project (or one specification) with the source it was computed from.</summary>

@@ -67,17 +67,22 @@ public sealed record ApiReviewContractBinding(
 /// </summary>
 public static class ApiReviewContractBindings
 {
-    public static ApiReviewContractBinding Resolve(ApiReviewTarget target, IReadOnlyList<IqrSourceSnapshot> snapshots)
+    public static ApiReviewContractBinding Resolve(ApiReviewTarget target, IReadOnlyList<IqrSourceSnapshot> snapshots) => ResolveFrom(target, OpenApiFacts(snapshots));
+
+    /// <summary>
+    /// 2026-12-07 (perf: API Quality Review froze ~2 s on load): every snapshot's OpenAPI facts, read once for all targets instead of once per target.
+    /// </summary>
+    public static IReadOnlyList<(IqrSourceSnapshot Snapshot, List<ContractFact> Facts)> OpenApiFacts(IReadOnlyList<IqrSourceSnapshot> snapshots) => snapshots
+        .Where(s => s.EvidenceDomains?.Contracts is not null)
+        .Select(s => (Snapshot: s, Facts: ContractEvidenceQueries.GetContracts(new ContractEvidenceSource(s.Id, s.Archive.FileName, s.AnalyzedAt, s.EvidenceDomains!.Contracts!))
+            .Where(f => f.Contract.Type == SourceContractType.OpenApi).ToList()))
+        .Where(x => x.Facts.Count > 0)
+        .ToList();
+
+    public static ApiReviewContractBinding ResolveFrom(ApiReviewTarget target, IReadOnlyList<(IqrSourceSnapshot Snapshot, List<ContractFact> Facts)> bySnapshot)
     {
         if (!string.IsNullOrWhiteSpace(target.ContractSource))
             return new(ApiReviewContractBindingState.Configured, ContractName: target.ContractSource);
-
-        var bySnapshot = snapshots
-            .Where(s => s.EvidenceDomains?.Contracts is not null)
-            .Select(s => (Snapshot: s, Facts: ContractEvidenceQueries.GetContracts(new ContractEvidenceSource(s.Id, s.Archive.FileName, s.AnalyzedAt, s.EvidenceDomains!.Contracts!))
-                .Where(f => f.Contract.Type == SourceContractType.OpenApi).ToList()))
-            .Where(x => x.Facts.Count > 0)
-            .ToList();
         if (bySnapshot.Count == 0) return new(ApiReviewContractBindingState.NotAvailable);
 
         var matching = bySnapshot
