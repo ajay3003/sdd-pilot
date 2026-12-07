@@ -1387,7 +1387,7 @@
                                     }
                                     @if (current.Review != TestCaseReviewState.NeedsClarification)
                                     {
-                                        <button type="button" class="btn btn-outline-secondary" disabled="@(Dirty || _busy)" @onclick="() => ReviewAsync(TestCaseReviewState.NeedsClarification)" data-testid="mtp-clarify">Venter på svar</button>
+                                        <button type="button" class="btn btn-outline-secondary" disabled="@(Dirty || _busy)" @onclick="() => { _clarifyAsk = true; _excludeAsk = false; }" data-testid="mtp-clarify">Venter på svar …</button>
                                     }
                                     @if (current.Review != TestCaseReviewState.Accepted)
                                     {
@@ -1426,6 +1426,16 @@
                                         </div>
                                     }
                                 </div>
+                                @* 2026-12-07 (audit): «Venter på svar» needs the question (the server requires a reason; the button sent none and failed). *@
+                                @if (_clarifyAsk)
+                                {
+                                    <div class="mtp-confirm" role="group" aria-label="Venter på svar" data-testid="mtp-clarify-confirm">
+                                        <label class="mtp-field"><span>Hva er spørsmålet, og hvem skal svare?</span><input type="text" value="@_clarifyWhy" @oninput="e => _clarifyWhy = e.Value?.ToString() ?? string.Empty"
+                                               placeholder="For eksempel: Spesifikasjonen sier seks deler, appen viser sju. Hvilken er riktig? (PO)" data-testid="mtp-clarify-why" /></label>
+                                        <button type="button" class="btn btn-secondary btn-sm" disabled="@(_busy || string.IsNullOrWhiteSpace(_clarifyWhy))" @onclick="ClarifyAsync" data-testid="mtp-clarify-yes">Venter på svar</button>
+                                        <button type="button" class="msb-link" @onclick="() => _clarifyAsk = false">Avbryt</button>
+                                    </div>
+                                }
                                 @if (_excludeAsk)
                                 {
                                     <div class="mtp-confirm" role="group" aria-label="Utelat testtilfellet" data-testid="mtp-exclude-confirm">
@@ -2044,6 +2054,8 @@
         _lang = _form is null ? EditorLanguage.Original : _langPref ?? P.DefaultLanguage(_form);
         _excludeAsk = false;
         _excludeWhy = string.Empty;
+        _clarifyAsk = false;
+        _clarifyWhy = string.Empty;
         _conflictChoice = null;
         _conflictText = Selected?.Generated.ExpectedResult ?? string.Empty;
         _conflictWhy = string.Empty;
@@ -2644,6 +2656,15 @@
     }
 
     private Task ExcludeAsync() => ReviewAsync(TestCaseReviewState.Excluded, _excludeWhy.Trim());
+
+    private bool _clarifyAsk;
+    private string _clarifyWhy = string.Empty;
+
+    private async Task ClarifyAsync()
+    {
+        await ReviewAsync(TestCaseReviewState.NeedsClarification, _clarifyWhy.Trim());
+        if (_error is null) { _clarifyAsk = false; _clarifyWhy = string.Empty; }
+    }
 
     private async Task ResolveConflictAsync()
     {
@@ -3400,7 +3421,7 @@
                             }
                             @if (c.Review != TestCaseReviewState.NeedsClarification)
                             {
-                                <button type="button" role="menuitem" disabled="@Dirty" title="@dirtyWhy" @onclick="() => OnCaseAsync(id, () => ReviewAsync(TestCaseReviewState.NeedsClarification))" data-action="clarify">Venter på svar</button>
+                                <button type="button" role="menuitem" disabled="@Dirty" title="@dirtyWhy" @onclick="() => OnCaseAsync(id, () => { _clarifyAsk = true; return Task.CompletedTask; })" data-action="clarify">Venter på svar …</button>
                             }
                             @if (c.Review != TestCaseReviewState.Accepted)
                             {

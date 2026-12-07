@@ -119,6 +119,27 @@ public sealed partial class ManualTestingPlanTests
     }
 
     [Fact]
+    public void Venter_pa_svar_asks_the_question_first_and_sends_it_from_the_bar_and_the_case_menu()
+    {
+        Setup(Plan(Case("c1", "A"), Case("c2", "B")));
+        _api.Setup(x => x.ReviewAsync(PlanId, It.IsAny<ReviewTestCaseRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Guid _, ReviewTestCaseRequest r, CancellationToken _) => (Plan(Case("c1", "A", review: r.ScenarioId == "c1" ? r.State : TestCaseReviewState.Generated), Case("c2", "B", review: r.ScenarioId == "c2" ? r.State : TestCaseReviewState.Generated)) with { Revision = 4 }, (string?)null));
+        var cut = Open();
+
+        cut.Find("[data-testid=mtp-clarify]").Click();
+        _api.Verify(x => x.ReviewAsync(PlanId, It.IsAny<ReviewTestCaseRequest>(), It.IsAny<CancellationToken>()), Times.Never, "the server needs the question; the button alone failed");
+        cut.Find("[data-testid=mtp-clarify-yes]").HasAttribute("disabled").Should().BeTrue();
+        cut.Find("[data-testid=mtp-clarify-why]").Input("Seks eller sju deler? (PO)");
+        cut.Find("[data-testid=mtp-clarify-yes]").Click();
+        cut.WaitForAssertion(() => _api.Verify(x => x.ReviewAsync(PlanId, new ReviewTestCaseRequest(3, "c1", TestCaseReviewState.NeedsClarification, "Seks eller sju deler? (PO)"), It.IsAny<CancellationToken>()), Times.Once));
+        cut.FindAll("[data-testid=mtp-clarify-confirm]").Should().BeEmpty();
+
+        cut.Find("[data-testid=mtp-case-menu][data-case=c2]").Click();
+        cut.Find("[data-testid=mtp-case-menu-list] [data-action=clarify]").Click();
+        cut.Find("[data-testid=mtp-clarify-confirm]");
+    }
+
+    [Fact]
     public void Verktoy_offers_the_tool_menu_names()
     {
         CaseToolOptions.All.Should().StartWith(CaseTools.Manual).And.Contain(["API Quality Review", "Contract Testing", "Integration Quality Review", "Frontend Quality Review", "Performance Test Review", CaseTools.EndpointDiscovery]);
