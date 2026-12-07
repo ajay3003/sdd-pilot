@@ -143,6 +143,52 @@ public sealed class ScenarioClassificationTests : IDisposable
         ScenarioClassification.RuleDecisions([skole, adapter], settings with { Modules = ["SkoleService"] }).Should().BeEmpty("outside the scope = as before");
     }
 
+    /// <summary>2026-12-07 (Teknisk testoversikt 1485 vs Finn og forstå 1546): with the rules on, Finn og forstå's kind and the boards' placement
+    /// (the work classification with the rules' decisions handed over) are the same for every kind of source and every precedence step.</summary>
+    [Fact]
+    public void Finn_og_forsta_and_the_boards_place_every_scenario_the_same_with_the_rules_on()
+    {
+        var noUi = Spec("HendelseAdapter/specs/001/spec.md", "US1", "Caseworker sees the event") with { ModuleWithoutUi = true };
+        var conflicted = Source(ScenarioOwnership.ApiContract, ScenarioCandidateType.ApiContract, "Svc/openapi.yaml", "GET /conflict") with { Conflicts = [new ScenarioConflict()] };
+        var documented = new DiscoveredScenario
+        {
+            CandidateId = "d-1", CapabilityId = E2ERules.TestSpecification, CanonicalKey = "test:TEST-E-1", Title = "Documented test", Purpose = "Documented test",
+            SourceIdentity = "doc-1", Evidence = [new("test-specification", "SkoleService/specs/test-e.md#TEST-E-1")],
+        };
+        var cases = new[]
+        {
+            Spec("SkoleService/specs/001-skoleservice/spec.md", "US1", "Caseworker sees the report"),
+            Spec("AutorisasjonService/specs/005-translate-adr-029/spec.md", "US2", "Developers rename identifiers to English", storyTitle: "Developers read the code"),
+            Spec("CdcReplay/specs/001/spec.md", "US1", "The replayed wire does not change", expected: "Then every body equals the baseline"),
+            noUi, conflicted, documented,
+            Source(ScenarioOwnership.ApiContract, ScenarioCandidateType.ApiContract, "Svc/openapi.yaml", "GET /items"),
+            Source(ScenarioOwnership.ApiContract, ScenarioCandidateType.SecurityAuthorization, "Svc/openapi.yaml", "GET /secured") with { RequirementIds = ["FR-001"] },
+            Source(ScenarioOwnership.UiSource, ScenarioCandidateType.UiSmoke, "Web/Pages/Home.razor", "Home opens"),
+            Source(ScenarioOwnership.UiSource, ScenarioCandidateType.UiFunctional, "Web/Pages/Search.razor", "Search filters"),
+            Source(ScenarioOwnership.IntegrationJourneys, ScenarioCandidateType.Integration, "packs/p.json", "Message flows"),
+            Source(ScenarioOwnership.DeveloperTests, ScenarioCandidateType.Integration, "Svc.Tests/SendTests.cs", "Sends"),
+        };
+        var settingsList = new[]
+        {
+            On(),
+            On(Rule("*Adapter/specs/*", ScenarioTestKind.Manual), Rule("SkoleService/specs/*", ScenarioTestKind.Both)),
+            On() with { UnclearText = ScenarioTestKind.Technical, SourceTypes = new() { [ClassificationSourceTypes.ApiOperation] = ScenarioTestKind.Manual, [ClassificationSourceTypes.UiPageCheck] = ScenarioTestKind.Both } },
+        };
+        foreach (var settings in settingsList)
+        {
+            var decisions = ScenarioClassification.RuleDecisions(cases, settings);
+            foreach (var c in cases)
+            {
+                var finnOgForsta = ScenarioClassification.Classify(c, settings).Kind;
+                var board = TestWorkClassifier.Classify(c, decisions.TryGetValue(c.SourceIdentity, out var d) ? d.Kind : null, byRule: decisions.ContainsKey(c.SourceIdentity));
+                ScenarioClassification.WorkKindOf(board).Should().Be(finnOgForsta, $"«{c.Title}» ({c.CapabilityId}) must be placed alike");
+            }
+        }
+        ScenarioClassification.Classify(noUi, On()).Should().Match<ClassificationResult>(r => r.Kind == ScenarioTestKind.Technical && r.Reason.Contains("ingen sider"),
+            "a module without pages keeps the boards' technical proposal in Finn og forstå too");
+        ScenarioClassification.Classify(noUi, ScenarioClassificationSettings.Off()).Kind.Should().Be(ScenarioTestKind.Manual, "rules off = the suggestion before the rules");
+    }
+
     [Fact]
     public void Requirement_tags_follow_the_rules()
     {

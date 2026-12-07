@@ -132,6 +132,10 @@ public interface ITestPlanSuggestionsApiService
         Task.FromResult<(ScenarioClassificationSettings?, string?)>((null, null));
     Task<(ScenarioClassificationSettings? Settings, string? Error)> SaveClassificationAsync(SaveScenarioClassificationRequest request, CancellationToken ct = default) =>
         Task.FromResult<(ScenarioClassificationSettings?, string?)>((null, NotAvailable));
+    /// <summary>2026-12-07: the people's Manuell/Teknisk/Begge choices of the whole project per source identity (what the boards apply). Default:
+    /// none, so Finn og forstå applies only the open specification's choices (the earlier behaviour).</summary>
+    Task<Dictionary<string, ScenarioTestKind>> ProjectKindDecisionsAsync(string projectKey, CancellationToken ct = default) =>
+        Task.FromResult(new Dictionary<string, ScenarioTestKind>(StringComparer.Ordinal));
     /// <summary>Testoversikt's «Klassifiseringsregler» tile. Default: none (no tile).</summary>
     Task<(ScenarioClassificationStatus? Status, string? Error)> ClassificationStatusAsync(string projectKey, CancellationToken ct = default) =>
         Task.FromResult<(ScenarioClassificationStatus?, string?)>((null, null));
@@ -543,6 +547,13 @@ public sealed class TestPlanSuggestionsApiService(HttpClient http, LastDiscovery
 
     public Task<(ScenarioClassificationSettings?, string?)> SaveClassificationAsync(SaveScenarioClassificationRequest request, CancellationToken ct = default) =>
         Send<ScenarioClassificationSettings>(() => http.PutAsJsonAsync($"{Base}/classification", request, Json, ct), ct);
+
+    public async Task<Dictionary<string, ScenarioTestKind>> ProjectKindDecisionsAsync(string projectKey, CancellationToken ct = default)
+    {
+        // Unreachable or refused: none (the page then applies only the open specification's choices; the server's figures still apply them).
+        var (decisions, _) = await Send<Dictionary<string, ScenarioTestKind>>(() => http.GetAsync($"{Base}/classification/kind-decisions?projectKey={Uri.EscapeDataString(projectKey)}", ct), ct);
+        return decisions is null ? new(StringComparer.Ordinal) : new(decisions, StringComparer.Ordinal);
+    }
 
     public Task<(ScenarioClassificationStatus?, string?)> ClassificationStatusAsync(string projectKey, CancellationToken ct = default) =>
         Send<ScenarioClassificationStatus>(() => http.GetAsync($"{Base}/classification/status?projectKey={Uri.EscapeDataString(projectKey)}", ct), ct);

@@ -46,6 +46,12 @@ public sealed partial class TestPlanSuggestionService
         catch (IOException) { throw new TestPlanException(500, "classification-not-saved", "Innstillingene kunne ikke lagres."); }
     }
 
+    /// <summary>2026-12-07: the people's Manuell/Teknisk/Begge choices of the whole project per source identity — exactly the choices Testoversikt and
+    /// Teknisk testoversikt apply (every specification's, and those carried from earlier imports), without the rules' defaults (Finn og forstå
+    /// classifies with the rules itself). Finn og forstå applies them to every scenario its open specification does not decide. Read-only.</summary>
+    public async Task<Dictionary<string, ScenarioTestKind>> ProjectKindDecisionsAsync(string projectKey, CancellationToken ct) =>
+        new(TestScenarioDiscoveryEngine.DecisionsByIdentity(await MethodDecisionsAsync(TestScenarioDiscoveryService.Key(projectKey), ct, withRules: false)), StringComparer.Ordinal);
+
     /// <summary>The rules' default choices for the project's current population, as decisions (actor <see cref="ScenarioClassification.RuleActor"/>,
     /// the earliest time so a person's choice is always newer) — only for scenarios no person decided.</summary>
     private async Task<List<OverviewMethodDecision>> RuleDecisionsAsync(string key, IReadOnlyCollection<OverviewMethodDecision> explicitDecisions, CancellationToken ct)

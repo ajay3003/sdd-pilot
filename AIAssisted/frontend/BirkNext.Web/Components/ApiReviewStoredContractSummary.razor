@@ -49,7 +49,7 @@
     private ApiReviewContractChoices? _choices;
     private readonly Dictionary<string, (string Name, string? Provenance)?> _details = new(StringComparer.Ordinal);
 
-    protected override void OnInitialized() => Choices.Changed += OnChanged;
+    protected override async Task OnInitializedAsync() { Choices.Changed += OnChanged; await Choices.EnsureLoadedAsync(); }
 
     protected override Task OnParametersSetAsync() => LoadDetailsAsync();
 

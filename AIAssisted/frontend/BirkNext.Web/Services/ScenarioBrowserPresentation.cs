@@ -166,8 +166,10 @@ public static partial class ScenarioBrowserPresentation
     /// <param name="byIdentity">V4 round 5: the decisions per stable source identity (<see cref="StoryGroupingEngine.TestKindDecisionsByIdentity"/>).
     /// A scenario's decision is found by its identity first — its candidate id differs between discoveries of different selections — and by its
     /// candidate id only for decisions without an identity.</param>
+    /// <param name="project">2026-12-07: the project's choices per source identity (<see cref="Enrichment.ProjectKindDecisions"/>), for every scenario
+    /// the open specification's own choices do not cover.</param>
     public static List<Item> WithTestKinds(IReadOnlyList<Item> items, IReadOnlyDictionary<string, ScenarioTestKind> decided, string? specificationPath,
-        IReadOnlyDictionary<string, ScenarioTestKind?>? byIdentity = null) =>
+        IReadOnlyDictionary<string, ScenarioTestKind?>? byIdentity = null, IReadOnlyDictionary<string, ScenarioTestKind>? project = null) =>
         [.. items.Select(i =>
         {
             var auto = i.Suggested;
@@ -175,6 +177,8 @@ public static partial class ScenarioBrowserPresentation
             ScenarioTestKind? k = null;
             if (inScope && byIdentity is not null && i.Candidate.SourceIdentity is { Length: > 0 } sid && byIdentity.TryGetValue(sid, out var byId)) k = byId; // null = back to the suggestion
             else if (inScope && decided.TryGetValue(i.Id, out var byCandidate)) k = byCandidate;
+            // Not decided in the open specification's own document (or another specification): the project's choice, as the boards apply it.
+            else if (project is { Count: > 0 } && i.Candidate.SourceIdentity is { Length: > 0 } pid && project.TryGetValue(pid, out var byProject)) k = byProject;
             return k is not null
                 ? i with { Relevance = k switch { ScenarioTestKind.Technical => Relevance.Technical, ScenarioTestKind.Both => Relevance.Both, _ => Relevance.Manual }, AutomaticRelevance = auto }
                 : i with { Relevance = auto, AutomaticRelevance = null };
@@ -443,6 +447,10 @@ public static partial class ScenarioBrowserPresentation
         /// <summary>V4 round 5: the same decisions per stable source identity (found first; see <see cref="WithTestKinds"/>).</summary>
         public Dictionary<string, ScenarioTestKind?> KindDecisionsByIdentity { get; init; } = [];
         public string? KindSpecificationPath { get; init; }
+        /// <summary>2026-12-07: the people's Manuell/Teknisk/Begge choices of the WHOLE project per source identity (every specification's choices,
+        /// and choices carried from earlier imports) — what Testoversikt and Teknisk testoversikt apply. Used for every scenario the open
+        /// specification's own choices do not cover, so «Alle spesifikasjoner» counts the same as the boards. Empty = only the open specification's.</summary>
+        public Dictionary<string, ScenarioTestKind> ProjectKindDecisions { get; init; } = [];
         public Dictionary<string, ScenarioTypeDecision> TypeDecisions { get; init; } = [];
         public Dictionary<string, string> RequirementTexts { get; init; } = [];
         public Dictionary<string, UserStoryTaskStatus> StoryStatus { get; init; } = [];
@@ -455,7 +463,7 @@ public static partial class ScenarioBrowserPresentation
     /// <summary>The page's enrichment, in the page's order (the single definition the page and the server both run).</summary>
     public static List<Item> Enrich(IReadOnlyList<Item> items, Enrichment e)
     {
-        var r = WithTestKinds(WithClassification(items, e.Classification), e.KindDecisions, e.KindSpecificationPath, e.KindDecisionsByIdentity);
+        var r = WithTestKinds(WithClassification(items, e.Classification), e.KindDecisions, e.KindSpecificationPath, e.KindDecisionsByIdentity, e.ProjectKindDecisions);
         // The page matches requirement texts case-insensitively; a dictionary that crossed JSON has lost its comparer.
         r = WithScenarioTypes(r, e.TypeDecisions, new Dictionary<string, string>(e.RequirementTexts, StringComparer.OrdinalIgnoreCase));
         r = WithStoryStatus(r, e.StoryStatus);

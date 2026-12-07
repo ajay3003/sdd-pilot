@@ -1567,6 +1567,9 @@
             {
                 _classification = (await api.ClassificationAsync(classificationKey)).Settings;
                 if (generation != _loadGeneration) return;
+                // 2026-12-07: every specification's choices (what the boards apply), for scenarios the open specification does not decide.
+                _projectKinds = await api.ProjectKindDecisionsAsync(classificationKey);
+                if (generation != _loadGeneration) return;
             }
             // Coming back to the page (from Plan & prepare): the search, filters and queue this tab used for this project.
             if (!_filterRestored && _ws.ProjectKey is { } restoreKey)
@@ -1673,6 +1676,7 @@
         KindDecisions = StoryGroupingEngine.TestKindDecisions(_groupDoc),
         KindDecisionsByIdentity = StoryGroupingEngine.TestKindDecisionsByIdentity(_groupDoc),
         KindSpecificationPath = _groupSpecPath,
+        ProjectKindDecisions = _projectKinds,
         TypeDecisions = StoryGroupingEngine.ScenarioTypeDecisions(_groupDoc),
         RequirementTexts = new Dictionary<string, string>(RequirementTexts, StringComparer.OrdinalIgnoreCase),
         StoryStatus = _storyStatus.ToDictionary(kv => kv.Key, kv => kv.Value.Status, StringComparer.Ordinal),
@@ -1683,6 +1687,8 @@
 
     /// <summary>2026-12-04: the project's classification settings (null = a host without them).</summary>
     private BirkNext.TestPlanning.ScenarioClassificationSettings? _classification;
+    /// <summary>2026-12-07: the people's choices of the whole project per source identity (empty = only the open specification's).</summary>
+    private Dictionary<string, BirkNext.TestPlanning.ScenarioTestKind> _projectKinds = new(StringComparer.Ordinal);
     /// <summary>2026-12-06: a parent tag was saved — the scenarios are classified again with the saved settings (a full read, so every figure follows).</summary>
     /// <summary>The requirement a scenario's tag can be set on here: an OpenSpec scenario's requirement, or a requirement without a scenario itself
     /// (a Spec Kit scenario's parent is its user story, tagged on the story card).</summary>

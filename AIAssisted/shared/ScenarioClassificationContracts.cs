@@ -14,7 +14,8 @@ namespace BirkNext.TestPlanning;
 // scenario's STRUCTURAL parent (Spec Kit: its user story; OpenSpec: its requirement — never a requirement merely named in the text), saved as a
 // user rule for that one specification and parent → 2 the specification's own declaration
 // («Testnivå: Teknisk», «[Teknisk]») → 3 a rule (story rule, then an exact specification, then a pattern) → 4 sources that disagree (Manual)
-// → 5 the word rule (built-in + this project's words) → 6 unclear text (setting) → 7 the source type's default (setting).
+// → 5 the word rule (built-in + this project's words) → 6 unclear text (setting) → 7 the source type's default (setting; when the project chose
+// none, the work classification's proposal — the boards' default — since 2026-12-07).
 
 /// <summary>Where a rule came from: BirkNext's seed for the application, or a person.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter))]
@@ -158,12 +159,35 @@ public static partial class ScenarioClassification
         if (ManualTestingRelevance.TechnicalReason(words, c.Title, c.Purpose, c.ExpectedBehaviour) is { } text)
             return new(ScenarioTestKind.Technical, ClassificationLayer.Words, text + ".");
         var type = ClassificationSourceTypes.Of(c);
-        var byType = SourceTypeKind(c, type, s);
+        var chosen = s.SourceTypes.TryGetValue(type, out var chosenKind);
+        var (byType, why) = chosen ? (chosenKind, null) : SourceDefault(c, type);
         if (byType == ScenarioTestKind.Manual && s.UnclearText == ScenarioTestKind.Technical && IsTextual(c)
             && !ManualTestingRelevance.HasObservable(words, c.Title, c.Purpose, c.ExpectedBehaviour, c.Story?.Title))
             return new(ScenarioTestKind.Technical, ClassificationLayer.Unclear, "Teksten sier ikke noe en tester kan se (uklar tekst regnes som teknisk for dette prosjektet).");
-        return new(byType, ClassificationLayer.SourceType, SourceTypeReason(type, byType, s.SourceTypes.ContainsKey(type)));
+        return new(byType, ClassificationLayer.SourceType, why is null ? SourceTypeReason(type, byType, chosen)
+            : $"{ClassificationSourceTypes.Label(type)}: {Label(byType).ToLowerInvariant()}. {why}");
     }
+
+    /// <summary>
+    /// The source's own default with the rules on, when the project chose none for the source type (2026-12-07): the work classification's proposal
+    /// (<see cref="TestWorkClassifier"/>, what Teknisk testoversikt and Testoversikt count), so Finn og forstå and the boards read ONE default — before,
+    /// Finn og forstå used the source type's built-in default (a specification in a module without pages, a documented test or a technical journey was
+    /// «Manuell» here and technical on the board). API authorization and security checks keep their built-in rule (manual when a requirement names
+    /// it); <see cref="RuleDecision"/> hands that difference to the boards. The reason is the board's own when the two defaults differ.
+    /// </summary>
+    private static (ScenarioTestKind Kind, string? Why) SourceDefault(DiscoveredScenario c, string type)
+    {
+        var builtIn = BuiltInKind(c, type);
+        if (type is ClassificationSourceTypes.ApiAuthorization or ClassificationSourceTypes.Security) return (builtIn, null);
+        var work = TestWorkClassifier.Classify(c);
+        var kind = WorkKindOf(work);
+        return (kind, kind == builtIn ? null : work.E2E.Reasons.LastOrDefault());
+    }
+
+    /// <summary>The kind a work classification places a scenario under: «Manuell og teknisk» → Both, manual work → Manual, anything else (technical
+    /// work and work that still needs classification, which the boards count as technical) → Technical.</summary>
+    public static ScenarioTestKind WorkKindOf(TestWorkClassification work) =>
+        work.Category == TestWorkCategory.Hybrid ? ScenarioTestKind.Both : work.ManualDefault ? ScenarioTestKind.Manual : ScenarioTestKind.Technical;
 
     /// <summary>The suggestion before 2026-12-04 (rules off), with its reason.</summary>
     public static ClassificationResult Default(DiscoveredScenario c)
@@ -180,9 +204,6 @@ public static partial class ScenarioClassification
         type is ClassificationSourceTypes.ApiAuthorization or ClassificationSourceTypes.Security
             ? c.RequirementIds.Count > 0 ? ScenarioTestKind.Manual : ScenarioTestKind.Technical
             : ClassificationSourceTypes.All.First(t => t.Key == type).Default;
-
-    private static ScenarioTestKind SourceTypeKind(DiscoveredScenario c, string type, ScenarioClassificationSettings s) =>
-        s.SourceTypes.TryGetValue(type, out var chosen) ? chosen : BuiltInKind(c, type);
 
     private static string SourceTypeReason(string type, ScenarioTestKind kind, bool chosen) =>
         $"{ClassificationSourceTypes.Label(type)}: {Label(kind).ToLowerInvariant()}{(chosen ? " (valgt for prosjektet)" : "")}.";
@@ -430,15 +451,12 @@ public static partial class ScenarioClassification
         if (settings is not { Enabled: true } || !InScope(c, settings)) return null;
         var r = Classify(c, settings);
         if (r.Layer == ClassificationLayer.Parent) return r;
-        var baseline = TestWorkClassifier.Classify(c);
-        var explicitly = r.Layer is ClassificationLayer.Declaration or ClassificationLayer.Rule;
-        var add = r.Kind switch
-        {
-            ScenarioTestKind.Technical => baseline.ManualDefault,
-            ScenarioTestKind.Manual => explicitly && !baseline.ManualDefault,
-            _ => explicitly && baseline.Category != TestWorkCategory.Hybrid,
-        };
-        return add ? r : null;
+        // 2026-12-07 (user: «can we fix?» — Teknisk testoversikt 1485 vs Finn og forstå 1546): wherever the rules' kind differs from the work
+        // classification's own placement, the boards take the rules' kind, so every board and Finn og forstå count the same scenarios as Manuell,
+        // Teknisk and Begge. Before, a manual or «Begge» outcome was handed over only from a declaration or a rule, so a conflict, the source type
+        // or unclear text left the board on its own (often technical) proposal. The source default itself is now the board's proposal
+        // (<see cref="SourceDefault"/>), so «a module without pages keeps its technical proposal» still holds.
+        return r.Kind != WorkKindOf(TestWorkClassifier.Classify(c)) ? r : null;
     }
 
     /// <summary>

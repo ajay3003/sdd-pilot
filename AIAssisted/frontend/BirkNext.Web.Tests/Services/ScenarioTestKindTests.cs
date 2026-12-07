@@ -104,6 +104,26 @@ public sealed class ScenarioTestKindTests
             .Match<S.Item>(i => !i.KindDecided && i.Relevance == S.Relevance.Technical, "back to the suggestion restores it");
     }
 
+    /// <summary>2026-12-07: «Alle spesifikasjoner» (no open specification) and another specification's scenarios apply the project's choices per
+    /// identity, as the boards do; the open specification's own choice (also «back to the suggestion») stays first.</summary>
+    [Fact]
+    public void The_projects_choices_apply_to_every_scenario_the_open_specification_does_not_decide()
+    {
+        var items = Items().Select(i => i with { Candidate = i.Candidate with { SourceIdentity = "tss-" + i.Id } }).ToList();
+        var project = new Dictionary<string, ScenarioTestKind> { ["tss-US1-AS1"] = ScenarioTestKind.Technical, ["tss-US1-AS9"] = ScenarioTestKind.Both, ["tss-US1-AS2"] = ScenarioTestKind.Manual };
+
+        var all = S.WithTestKinds(items, new Dictionary<string, ScenarioTestKind>(), specificationPath: null, project: project);
+        all.Single(i => i.Id == "US1-AS1").Should().Match<S.Item>(i => i.KindDecided && i.Relevance == S.Relevance.Technical);
+        all.Single(i => i.Id == "US1-AS9").Should().Match<S.Item>(i => i.KindDecided && i.Relevance == S.Relevance.Both);
+
+        var own = Decide(Empty, "US1-AS2", ScenarioTestKind.Technical);
+        var open = S.WithTestKinds(items, StoryGroupingEngine.TestKindDecisions(own), Spec, StoryGroupingEngine.TestKindDecisionsByIdentity(own), project);
+        open.Single(i => i.Id == "US1-AS2").Relevance.Should().Be(S.Relevance.Technical, "the open specification's own choice wins");
+        open.Single(i => i.Id == "US1-AS9").Relevance.Should().Be(S.Relevance.Both, "another specification's scenario takes the project's choice");
+
+        S.WithTestKinds(items, new Dictionary<string, ScenarioTestKind>(), null).Should().OnlyContain(i => !i.KindDecided, "without the project's choices: as before");
+    }
+
     [Fact]
     public void Manuell_Teknisk_and_Alle_show_the_matching_scenarios_and_say_what_is_hidden()
     {

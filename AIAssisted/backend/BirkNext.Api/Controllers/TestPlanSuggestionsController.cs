@@ -351,6 +351,8 @@ public sealed class TestPlanSuggestionsController(TestPlanSuggestionService serv
         var items = work is { } view
             ? BirkNext.Web.Services.ScenarioBrowserPresentation.Items(candidates, view.Items.ToDictionary(w => w.CandidateId, StringComparer.Ordinal))
             : BirkNext.Web.Services.ScenarioBrowserPresentation.Items(candidates, new Dictionary<string, BirkNext.Web.Services.ScenarioBrowserPresentation.Prepared>());
+        // 2026-12-07: the project's own choices come from the server (the same list the boards apply), whatever the page sent.
+        enrichment = enrichment with { ProjectKindDecisions = await service.ProjectKindDecisionsAsync(projectKey, ct) };
         items = BirkNext.Web.Services.ScenarioBrowserPresentation.Enrich(items, enrichment);
         return (items, work is null && requested.Queue is not null ? requested with { Queue = null } : requested);
     }
@@ -511,6 +513,12 @@ public sealed class TestPlanSuggestionsController(TestPlanSuggestionService serv
     [HttpGet("classification")]
     public Task<ActionResult> Classification([FromQuery] string projectKey, CancellationToken ct) => Run(async () =>
         await service.ClassificationSettingsAsync(projectKey ?? "", ct) is { } settings ? Ok(settings) : NoContent());
+
+    /// <summary>2026-12-07: the people's Manuell/Teknisk/Begge choices of the whole project per source identity (what the boards apply), for
+    /// Finn og forstå's «Alle spesifikasjoner». Read-only.</summary>
+    [HttpGet("classification/kind-decisions")]
+    public Task<ActionResult> ProjectKindDecisions([FromQuery] string projectKey, CancellationToken ct) => Run(async () =>
+        Ok(await service.ProjectKindDecisionsAsync(projectKey ?? "", ct)));
 
     /// <summary>Saves the project's classification settings (settings write permission; invalid settings are refused, nothing is written).</summary>
     [HttpPut("classification")]

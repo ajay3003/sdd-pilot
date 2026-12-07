@@ -40,7 +40,7 @@
                 }
             </tbody>
         </table>
-        <p class="arsc-muted">A stored version is reviewed exactly as stored: its identity is shown in the API Quality Review result, and it is never replaced by a fetched document. The choice is kept while this browser tab is open.</p>
+        <p class="arsc-muted">A stored version is reviewed exactly as stored: its identity is shown in the API Quality Review result, and it is never replaced by a fetched document. The choice is kept in this browser, also after a reload, until you change it or run Local Data Reset.</p>
     }
 </div>
 
@@ -53,6 +53,7 @@
     protected override async Task OnInitializedAsync()
     {
         Choices.Changed += OnChanged;
+        await Choices.EnsureLoadedAsync();
         if (Services.GetService(typeof(IContractTestingApiService)) is not IContractTestingApiService api) { _contracts = []; return; }
         var (contracts, _) = await api.ContractsAsync();
         _contracts = contracts ?? [];

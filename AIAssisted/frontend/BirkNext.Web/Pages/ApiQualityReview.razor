@@ -1063,6 +1063,7 @@
 
     protected override async Task OnInitializedAsync()
     {
+        await ContractChoices.EnsureLoadedAsync(); // 2026-12-07: the stored contract versions chosen in Contract Testing survive a reload
         var query = QueryHelpers.ParseQuery(new Uri(Navigation.Uri).Query);
         if (query.TryGetValue("target", out var requested)) _requestedTargetId = requested.ToString();
         if (query.TryGetValue("targets", out var selection))
