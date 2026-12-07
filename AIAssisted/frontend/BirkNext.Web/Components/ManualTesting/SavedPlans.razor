@@ -54,10 +54,12 @@
                     @* 2026-12-02 (Testplaner redesign): one row per plan — what it is on the left, what to do on the right: «Åpne testplan» (primary;
                        before a faint btn-secondary that read as disabled), «Testgjennomføring», and every other action in ONE «Flere handlinger» menu.
                        Execution details fold under the row instead of filling it. *@
-                    <div class="msb-plan-row">
+                    @{ var rowRun = BirkNext.Web.Services.PlanRunPresentation.Of(_overview?.Plans.FirstOrDefault(x => x.Id == p.Id)?.Execution); }
+                    <div class="msb-plan-row @rowRun?.CardClass" data-run="@rowRun?.State">
                         <div class="msb-plan-main">
                             <a href="@($"{PlanRoute}?draft={p.Id}")" class="msb-plan-name" title="@p.PlanName"><strong>@p.PlanName</strong></a>
-                            <PlanReadinessBadge Readiness="@p.Readiness" TestId="mt-plan-readiness" />
+                            @if (rowRun is { Finished: true } rowDone) { <span class="msb-status msb-tone-@rowDone.Tone mto-plan-done" data-testid="mt-plan-done">✓ @rowDone.Label</span> }
+                            else { <PlanReadinessBadge Readiness="@p.Readiness" TestId="mt-plan-readiness" /> }
                             <span class="mt-muted msb-small" data-testid="mt-plan-facts">@(Application(p) is { } app ? $"{app} · " : "")@p.Scenarios scenario@(p.Scenarios == 1 ? "" : "er") · @p.Cases testtilfelle@(p.Cases == 1 ? "" : "r") · @p.Accepted godkjent@(p.NeedsClarification > 0 ? $" · {p.NeedsClarification} venter på svar" : "") · @(_archivedView && p.LifecycleChangedAt is { } at ? $"arkivert {at.ToLocalTime():yyyy-MM-dd HH:mm}{(p.LifecycleChangedBy is { } by ? $" av {by}" : "")}" : $"endret {p.UpdatedAt.ToLocalTime():yyyy-MM-dd HH:mm}")</span>
                             <span class="msb-plan-chips">
                                 @if (p.Cases > 0)

@@ -315,6 +315,47 @@ public sealed record ScenarioOccurrence
     public PreparationStatus? Preparation { get; init; }
     public ScenarioExecutionEvent? Latest { get; init; }
     public List<ScenarioExecutionEvent> History { get; init; } = [];
+    /// <summary>2026-12-07 (user: «See testcases»): the scenario's test cases as the tester runs them (Norwegian when translated), each with its own
+    /// result. The scenario's <see cref="Status"/> is rolled up from them (<see cref="ScenarioExecutionRollup"/>).</summary>
+    public List<CaseRun> Cases { get; init; } = [];
+}
+
+/// <summary>2026-12-07: one test case to run inside a scenario of a plan: what the tester reads, and its own latest result.</summary>
+public sealed record CaseRun
+{
+    public string CaseId { get; init; } = "";
+    public string Title { get; init; } = "";
+    public string? Purpose { get; init; }
+    public string? Preconditions { get; init; }
+    public string? TestData { get; init; }
+    public List<CaseRunStep> Steps { get; init; } = [];
+    public string? ExpectedResult { get; init; }
+    public bool Technical { get; init; }
+    public ScenarioExecutionStatus Status { get; init; }
+    public ScenarioExecutionEvent? Latest { get; init; }
+}
+
+public sealed record CaseRunStep(string Action, string? Expected);
+
+/// <summary>
+/// 2026-12-07: how case results make a scenario's result. A case's result is its latest event for itself or for the whole scenario. The scenario is
+/// Feilet when any case failed, else Blokkert when any is blocked, else Bestått when every case passed, else Ikke kjørt (not finished). A scenario
+/// without cases (or with only whole-scenario results) keeps its latest event.
+/// </summary>
+public static class ScenarioExecutionRollup
+{
+    public static ScenarioExecutionEvent? LatestForCase(IEnumerable<ScenarioExecutionEvent> newestFirst, string caseId) =>
+        newestFirst.FirstOrDefault(e => e.CaseId is null || string.Equals(e.CaseId, caseId, StringComparison.Ordinal));
+
+    public static ScenarioExecutionStatus Status(IReadOnlyList<ScenarioExecutionEvent> newestFirst, IReadOnlyCollection<string> caseIds)
+    {
+        if (caseIds.Count == 0 || newestFirst.All(e => e.CaseId is null)) return newestFirst.FirstOrDefault()?.Status ?? ScenarioExecutionStatus.NotRun;
+        var statuses = caseIds.Select(id => LatestForCase(newestFirst, id)?.Status ?? ScenarioExecutionStatus.NotRun).ToList();
+        return statuses.Contains(ScenarioExecutionStatus.Failed) ? ScenarioExecutionStatus.Failed
+            : statuses.Contains(ScenarioExecutionStatus.Blocked) ? ScenarioExecutionStatus.Blocked
+            : statuses.All(s => s == ScenarioExecutionStatus.Passed) ? ScenarioExecutionStatus.Passed
+            : ScenarioExecutionStatus.NotRun;
+    }
 }
 
 public sealed record PlanExecutionView

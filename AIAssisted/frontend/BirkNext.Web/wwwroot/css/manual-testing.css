@@ -2227,3 +2227,44 @@ details.mto-source > summary::-webkit-details-marker { display: none; }
 .mtp-group-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .4rem; margin: .3rem 0 .5rem; padding: .5rem .6rem; border: 1px solid var(--border, #d0d5dd); border-radius: .4rem; background: var(--surface, #fff); }
 .mtp-group-form .mtp-field { flex: 1 1 14rem; }
 .mtp-group-form .mt-alert { flex-basis: 100%; margin: 0; }
+
+/* 2026-12-07 (user: «When we are finished with running all testcases we should have a badge and Different look»): a plan's run state on its card
+   and its Testplaner row — a coloured left edge and a light tint; a finished plan is green (all passed), amber (blocked) or red (failed). */
+.mto-plan-card.is-run-passed, .msb-plan-row.is-run-passed { border-left: 4px solid #15803d; background: color-mix(in srgb, #15803d 7%, var(--msb-surface, #fff)); }
+.mto-plan-card.is-run-failed, .msb-plan-row.is-run-failed { border-left: 4px solid #b91c1c; background: color-mix(in srgb, #b91c1c 7%, var(--msb-surface, #fff)); }
+.mto-plan-card.is-run-blocked, .msb-plan-row.is-run-blocked { border-left: 4px solid #b45309; background: color-mix(in srgb, #b45309 7%, var(--msb-surface, #fff)); }
+.mto-plan-card.is-run-running, .msb-plan-row.is-run-running { border-left: 4px solid #2563eb; }
+.mto-plan-done { font-weight: 600; }
+
+/* Testgjennomføring per test case (2026-12-07, user: «See testcases»). */
+.mtx-summary { padding: .55rem .7rem; border-radius: 10px; border: 1px solid var(--msb-border); }
+.mtx-summary.is-ok { border-left: 5px solid #15803d; background: color-mix(in srgb, #15803d 6%, var(--msb-surface, #fff)); }
+.mtx-summary.is-bad { border-left: 5px solid #b91c1c; background: color-mix(in srgb, #b91c1c 6%, var(--msb-surface, #fff)); }
+.mtx-summary.is-warn { border-left: 5px solid #b45309; background: color-mix(in srgb, #b45309 6%, var(--msb-surface, #fff)); }
+.mtx-summary.is-info { border-left: 5px solid #2563eb; }
+.mtx-summary-head { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .7rem; flex-basis: 100%; }
+.mtx-plan-name { font-size: 1.05rem; }
+.mtx-run-badge { font-weight: 600; }
+.mtx-report-link { margin-left: auto; }
+.mtx-row.is-passed { border-left: 4px solid #15803d; } .mtx-row.is-failed { border-left: 4px solid #b91c1c; } .mtx-row.is-blocked { border-left: 4px solid #b45309; }
+.mtx-cases { list-style: none; margin: 0; padding: 0; display: grid; gap: .6rem; counter-reset: mtxcase; }
+.mtx-case { border: 1px solid var(--msb-border); border-radius: 10px; padding: .6rem .75rem; display: grid; gap: .35rem; background: var(--msb-surface, #fff); }
+.mtx-case.is-passed { border-left: 5px solid #15803d; } .mtx-case.is-failed { border-left: 5px solid #b91c1c; } .mtx-case.is-blocked { border-left: 5px solid #b45309; }
+.mtx-case-head { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .7rem; }
+.mtx-case-title { font-weight: 600; flex: 1 1 16rem; }
+.mtx-case p { margin: 0; }
+.mtx-steps { width: 100%; border-collapse: collapse; font-size: .88rem; }
+.mtx-steps th { text-align: left; font-weight: 600; color: var(--clr-text-muted, #57606a); border-bottom: 1px solid var(--msb-border); padding: .25rem .4rem; }
+.mtx-steps td { border-bottom: 1px solid color-mix(in srgb, var(--msb-border) 60%, transparent); padding: .3rem .4rem; vertical-align: top; }
+.mtx-steps td:first-child, .mtx-steps th:first-child { width: 2rem; color: var(--clr-text-muted, #57606a); }
+.mtx-choices { display: flex; flex-wrap: wrap; gap: .4rem; }
+.mtx-choice { display: inline-flex; align-items: center; gap: .35rem; padding: .3rem .8rem; border: 1px solid var(--msb-border); border-radius: 999px; cursor: pointer; font-weight: 600; }
+.mtx-choice input { position: absolute; opacity: 0; pointer-events: none; }
+.mtx-choice:focus-within { outline: 2px solid var(--msb-accent, #2563eb); outline-offset: 1px; }
+.mtx-choice.is-passed.is-on { background: #15803d; border-color: #15803d; color: #fff; }
+.mtx-choice.is-failed.is-on { background: #b91c1c; border-color: #b91c1c; color: #fff; }
+.mtx-choice.is-blocked.is-on { background: #b45309; border-color: #b45309; color: #fff; }
+.mtx-save-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.mtx .mtx-save { width: auto; }
+.mtx-scenario-expected { margin: 0; }
+.mtx-case-link { margin-right: .6rem; }

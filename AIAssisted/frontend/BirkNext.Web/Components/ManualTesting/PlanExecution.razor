@@ -1,11 +1,12 @@
 @using BirkNext.TestPlanning
 @using BirkNext.Web.Services
-@using M = BirkNext.Web.Services.ManualTestingPresentation
 @using P = BirkNext.Web.Services.PlanPreparePresentation
+@using R = BirkNext.Web.Services.PlanRunPresentation
 
-@* Testgjennomføring (2026-11-26): scenario-level execution INSIDE one test plan. One result per scenario occurrence in this plan (Ikke kjørt,
-   Bestått, Feilet, Blokkert) with an optional comment and defect reference; every saved result is a new event (history kept). Test cases are
-   optional instructions shown read-only — they have no execution of their own, and no step is executed. Viewing writes nothing. *@
+@* Testgjennomføring (2026-11-26; per test case 2026-12-07, user: «See testcases»): the tester runs the plan's TEST CASES. Each case shows what to do
+   (steps with their expected results) and gets its own result (Bestått, Feilet, Blokkert) with a comment, a link to the bug and screenshots. A
+   scenario's result is rolled up from its cases (any Feilet → Feilet, else any Blokkert → Blokkert, else all Bestått → Bestått); a scenario
+   without a case is run as a whole. Every saved result is a new event (history kept); viewing writes nothing. *@
 <section class="mtx" aria-label="Testgjennomføring" data-testid="mtx">
     @if (_view is null)
     {
@@ -15,18 +16,23 @@
     else
     {
         var v = _view;
-        <div class="mtx-summary" data-testid="mtx-summary">
-            <strong>@v.PlanName</strong>@(v.SprintLabel is { } sl ? $" · {sl}" : "")
-            <span class="mt-muted msb-small" data-testid="mtx-counts">@v.Total scenarioer · @v.Passed bestått · @v.Failed feilet · @v.Blocked blokkert · @v.NotRun ikke kjørt</span>
+        var run = R.Of(v);
+        <div class="mtx-summary is-@run.Tone" data-testid="mtx-summary" data-state="@run.State">
+            <div class="mtx-summary-head">
+                <strong class="mtx-plan-name">@v.PlanName</strong>@if (v.SprintLabel is { } sl) { <span class="mt-muted"> · @sl</span> }
+                <span class="msb-status msb-tone-@run.Tone mtx-run-badge" data-testid="mtx-run-badge">@(run.Finished ? "✓ " : "")@run.Label</span>
+                @if (v.Archived) { <span class="msb-status msb-tone-muted" data-testid="mtx-archived">Arkivert – kun visning</span> }
+                @if (ReportHref is { } report) { <a class="btn btn-sm btn-outline-primary mtx-report-link" href="@report" data-testid="mtx-report-link">Testrapport</a> }
+            </div>
+            <span class="mt-muted msb-small" data-testid="mtx-counts">@R.Count(v.Total, "scenario", "scenarioer") · @v.Passed bestått · @v.Failed feilet · @v.Blocked blokkert · @v.NotRun ikke kjørt</span>
             @if (v.Total > 0)
             {
                 <span class="mtx-bar" role="img" aria-label="@($"{v.Passed} bestått, {v.Failed} feilet, {v.Blocked} blokkert, {v.NotRun} ikke kjørt av {v.Total}")">
                     <span class="is-passed" style="width:@Pct(v.Passed, v.Total)%"></span><span class="is-failed" style="width:@Pct(v.Failed, v.Total)%"></span><span class="is-blocked" style="width:@Pct(v.Blocked, v.Total)%"></span>
                 </span>
-                @* V12 (2026-11-27): «x av y behandlet» instead of «Gjennomført: z %» — a blocked scenario is handled, never verified. *@
-                <span class="mt-muted msb-small" data-testid="mtx-executed">@(v.Passed + v.Failed + v.Blocked) av @v.Total behandlet · @v.Passed bestått@(v.Blocked > 0 ? $" · {v.Blocked} blokkert (ikke verifisert)" : "")</span>
+                @* V12 (2026-11-27): «x av y behandlet» — a blocked scenario is handled, never verified. *@
+                <span class="mt-muted msb-small" data-testid="mtx-executed">@(v.Passed + v.Failed + v.Blocked) av @v.Total behandlet@(v.Blocked > 0 ? $" · {v.Blocked} blokkert (ikke verifisert)" : "")@(run.Cases > 0 ? $" · testtilfeller: {run.CasesRun} av {run.Cases} kjørt" : "")</span>
             }
-            @if (v.Archived) { <span class="msb-status msb-tone-muted" data-testid="mtx-archived">Arkivert – kun visning</span> }
         </div>
         <label class="mtx-filter msb-small">Vis
             <select class="msb-select" @onchange="e => _statusFilter = Enum.TryParse<ScenarioExecutionStatus>(e.Value?.ToString(), out var st) ? st : null" data-testid="mtx-filter">
@@ -37,55 +43,90 @@
         <ul class="mtx-list">
             @foreach (var group in v.Occurrences.Where(o => _statusFilter is null || o.Status == _statusFilter).GroupBy(o => o.SuitePath ?? "Uten testgruppe"))
             {
-                @* V12 (2026-11-27, MT-4): Plan → Testgruppe (nested, shown as its path) → Scenarioforekomst → valgfritt testtilfelle. *@
-                var segments = group.Key.Split(" / ", StringSplitOptions.RemoveEmptyEntries);
+                @* V12 (2026-11-27, MT-4): Plan → Testgruppe (nested, shown as its path) → Scenario → its test cases. *@
+                var segments = group.Key.Split(" / ", StringSplitOptions.RemoveEmptyEntries).Select(R.GroupName).ToArray();
                 <li class="mtx-suite" style="--mtx-depth:@(Math.Max(0, segments.Length - 1))" data-depth="@(segments.Length - 1)">
-                    <span class="mtp-ctx-label mtx-suite-path" data-testid="mtx-suite">@string.Join(" › ", segments)</span>
-                    <span class="mt-muted msb-small" data-testid="mtx-suite-count">@group.Count() scenario@(group.Count() == 1 ? "" : "er")</span>
+                    <span class="mtp-ctx-label mtx-suite-path" title="@group.Key" data-testid="mtx-suite">@string.Join(" › ", segments)</span>
+                    <span class="mt-muted msb-small" data-testid="mtx-suite-count">@R.Count(group.Count(), "scenario", "scenarioer")</span>
                     <ul>
                         @foreach (var o in group)
                         {
                             var occ = o;
                             var open = _open == occ.Key;
+                            var ran = occ.Cases.Count(c => c.Status != ScenarioExecutionStatus.NotRun);
                             <li class="mtx-row is-@occ.Status.ToString().ToLowerInvariant()" data-testid="mtx-row" data-key="@occ.Key" data-status="@occ.Status">
                                 <button type="button" class="mtx-row-head" aria-expanded="@(open ? "true" : "false")" @onclick="() => Toggle(occ)" data-testid="mtx-row-open">
                                     <span class="mtx-title">@(occ.StoryId is { } sid && occ.NumberInStory is { } n2 ? $"{sid} · AC {n2} — " : "")@occ.Title</span>
-                                    <span class="msb-tag mtx-cases-tag" data-testid="mtx-case-count">@(occ.CaseIds.Count switch { 0 => "uten testtilfelle", 1 => "1 testtilfelle", var c => $"{c} testtilfeller" })</span>
+                                    <span class="msb-tag mtx-cases-tag" data-testid="mtx-case-count">@(occ.CaseIds.Count switch { 0 => "uten testtilfelle", 1 => "1 testtilfelle", var c => $"{c} testtilfeller" })@(occ.Cases.Count > 1 && ran > 0 && ran < occ.Cases.Count ? $" · {ran} kjørt" : "")</span>
                                     <span class="msb-status msb-tone-@Tone(occ.Status)" data-testid="mtx-status">@Label(occ.Status)</span>@if (occ.Preparation is { } prep) { <span class="msb-tag mtx-prep" title="Klargjøring er veiledende og stopper ikke gjennomføring." data-testid="mtx-prep" data-prep="@prep">Klargjøring: @BirkNext.TestPlanning.ScenarioPreparationEngine.Label(prep)</span> }
                                     @if (occ.Latest is { } last) { <span class="mt-muted msb-small">@last.At.ToLocalTime().ToString("dd.MM.yyyy HH:mm") · @last.By</span> }
                                 </button>
                                 @if (open)
                                 {
                                     <div class="mtx-detail" data-testid="mtx-detail">
-                                        <p><strong>Forventet resultat:</strong> @(occ.ExpectedBehaviour ?? "Ikke oppgitt i kilden – avklar før du registrerer et resultat.")</p>
-                                        @if (occ.CaseIds.Count == 0) { <p class="mt-muted msb-small" data-testid="mtx-no-case">Ingen testtilfelle er forberedt. Scenarioet kan likevel gjennomføres ut fra kilden.</p> }
+                                        @if (!string.IsNullOrWhiteSpace(occ.ExpectedBehaviour))
+                                        {
+                                            <p class="mtx-scenario-expected" data-testid="mtx-scenario-expected"><strong>Scenarioet skal gi:</strong> @occ.ExpectedBehaviour</p>
+                                        }
+                                        @if (occ.CaseIds.Count == 0)
+                                        {
+                                            <p class="mt-muted msb-small" data-testid="mtx-no-case">Ingen testtilfelle er forberedt. Scenarioet kan likevel gjennomføres ut fra kilden.</p>
+                                            @if (string.IsNullOrWhiteSpace(occ.ExpectedBehaviour)) { <p class="mt-alert msb-small" data-testid="mtx-no-expected">Kilden sier ikke hva som skal skje. Avklar det med fagansvarlig før du registrerer et resultat.</p> }
+                                            @ResultForm(v, occ, null, occ.Latest)
+                                            <PlanAttachments PlanId="@v.PlanId" Kind="@PlanAttachmentKinds.Execution" TargetKey="@occ.Key" CanWrite="@(!v.Archived && CanWrite)" Api="@Api" Title="Skjermbilder og dokumentasjon" />
+                                        }
+                                        else if (occ.Cases.Count == 0)
+                                        {
+                                            @* A server from before 2026-12-07 sends no case content: open the cases in the plan instead. *@
+                                            <p class="msb-small" data-testid="mtx-cases">Testtilfeller:
+                                                @foreach (var (cid, i) in occ.CaseIds.Select((x, i) => (x, i))) { <a class="mtx-case-link" href="@CaseHref(v, cid)" data-testid="mtx-case">Åpne testtilfelle @(i + 1)</a> }</p>
+                                            @ResultForm(v, occ, null, occ.Latest)
+                                        }
                                         else
                                         {
-                                            <p class="msb-small" data-testid="mtx-cases">Tilhørende testtilfeller (instruksjoner, ingen egen gjennomføring):
-                                                @foreach (var cid in occ.CaseIds) { <a href="@($"{BirkNext.Web.Services.TestingWorkspaceRoutes.Plan(Technical)}?draft={v.PlanId}&case={Uri.EscapeDataString(cid)}")" data-testid="mtx-case">Åpne</a> }</p>
-                                        }
-                                        @if (!v.Archived && CanWrite)
-                                        {
-                                            <fieldset class="mtx-result" data-testid="mtx-result">
-                                                <legend class="mtp-ctx-label">Resultat</legend>
-                                                @foreach (var st in new[] { ScenarioExecutionStatus.Passed, ScenarioExecutionStatus.Failed, ScenarioExecutionStatus.Blocked, ScenarioExecutionStatus.NotRun })
+                                            <ol class="mtx-cases" data-testid="mtx-cases">
+                                                @foreach (var cr in occ.Cases)
                                                 {
-                                                    var choice = st;
-                                                    <label class="adx-check"><input type="radio" name="@($"mtx-{occ.Key}")" checked="@(_choice == choice)" @onchange="() => _choice = choice" data-testid="mtx-choice" data-status="@choice" /> @Label(choice)</label>
+                                                    var c = cr;
+                                                    <li class="mtx-case is-@c.Status.ToString().ToLowerInvariant()" data-testid="mtx-case" data-case="@c.CaseId" data-status="@c.Status">
+                                                        <div class="mtx-case-head">
+                                                            <span class="mtx-case-title" data-testid="mtx-case-title">@c.Title</span>
+                                                            <span class="msb-status msb-tone-@Tone(c.Status)" data-testid="mtx-case-status">@Label(c.Status)</span>
+                                                            <a class="msb-link msb-small" href="@CaseHref(v, c.CaseId)" data-testid="mtx-case-open">Åpne i Planlegg og klargjør</a>
+                                                        </div>
+                                                        @if (c.Purpose is { } purpose) { <p class="msb-small mtx-case-purpose"><strong>Formål:</strong> @purpose</p> }
+                                                        @if (c.Preconditions is { } pre) { <p class="msb-small" data-testid="mtx-case-pre"><strong>Før du starter:</strong> @pre</p> }
+                                                        @if (c.TestData is { } data) { <p class="msb-small" data-testid="mtx-case-data"><strong>Testdata:</strong> @data</p> }
+                                                        @if (c.Steps.Count > 0)
+                                                        {
+                                                            <table class="mtx-steps" data-testid="mtx-steps">
+                                                                <thead><tr><th scope="col">#</th><th scope="col">Gjør dette</th><th scope="col">Du skal se</th></tr></thead>
+                                                                <tbody>
+                                                                    @foreach (var (s, i) in c.Steps.Select((s, i) => (s, i)))
+                                                                    {
+                                                                        <tr data-testid="mtx-step"><td>@(i + 1)</td><td>@s.Action</td><td>@(s.Expected ?? "—")</td></tr>
+                                                                    }
+                                                                </tbody>
+                                                            </table>
+                                                        }
+                                                        else { <p class="mt-muted msb-small" data-testid="mtx-no-steps">Testtilfellet har ingen steg. Følg formålet og forventet resultat.</p> }
+                                                        @if (c.ExpectedResult is { } exp) { <p class="msb-small" data-testid="mtx-case-expected"><strong>Forventet resultat:</strong> @exp</p> }
+                                                        @ResultForm(v, occ, c.CaseId, c.Latest)
+                                                        <PlanAttachments PlanId="@v.PlanId" Kind="@PlanAttachmentKinds.Execution" TargetKey="@(occ.Cases.Count == 1 ? occ.Key : $"{occ.Key}|{c.CaseId}")" CanWrite="@(!v.Archived && CanWrite)" Api="@Api" Title="Skjermbilder og dokumentasjon" />
+                                                        @if (occ.History.Where(h => h.CaseId is null || h.CaseId == c.CaseId).ToList() is { Count: > 0 } caseHistory)
+                                                        {
+                                                            <details class="mtw-why" data-testid="mtx-history"><summary>Historikk (@caseHistory.Count)</summary>
+                                                                <ul>@foreach (var h in caseHistory) { <li data-testid="mtx-history-item">@HistoryLine(h)</li> }</ul>
+                                                            </details>
+                                                        }
+                                                    </li>
                                                 }
-                                                <label class="mtp-field"><span>Kommentar</span><textarea rows="2" @bind="_comment" @bind:event="oninput" data-testid="mtx-comment"></textarea></label>
-                                                <label class="mtp-field"><span>Feilreferanse</span><input type="text" @bind="_defect" @bind:event="oninput" data-testid="mtx-defect" /></label>
-                                                <button type="button" class="btn btn-primary btn-sm" disabled="@(_busy || _choice is null)" @onclick="() => SaveAsync(occ)" data-testid="mtx-save">Lagre resultat</button>
-                                                @if (_saveError is { } se) { <p class="mt-alert msb-small" role="alert" data-testid="mtx-error">@se</p> }
-                                            </fieldset>
+                                            </ol>
                                         }
-                                        @* 2026-12-03: screenshots and files as evidence for this scenario's execution (paste or choose a file). *@
-                                        <PlanAttachments PlanId="@v.PlanId" Kind="@PlanAttachmentKinds.Execution" TargetKey="@occ.Key" CanWrite="@(!v.Archived && CanWrite)" Api="@Api"
-                                                         Title="Skjermbilder og dokumentasjon" />
                                         @if (!v.Archived && CanWrite && occ.ScenarioId is { } placeId && v.Suites.Count > 0)
                                         {
                                             @* Structure (2026-11-26): move this scenario (item and cases) to another suite, or remove a scenario-only item. *@
-                                            <details class="mtw-why" data-testid="mtx-place"><summary>Testgruppe: @(occ.SuitePath ?? "Uten testgruppe")</summary>
+                                            <details class="mtw-why" data-testid="mtx-place"><summary>Flytt eller fjern scenarioet</summary>
                                                 <label class="mtp-field"><span>Flytt til testgruppe</span>
                                                     <select class="msb-select" @onchange="e => _moveTo = e.Value?.ToString()" data-testid="mtx-move-to">
                                                         <option value="">Velg testgruppe …</option>
@@ -103,10 +144,10 @@
                                                 @if (_placeError is { } pe) { <p class="mt-alert msb-small" role="alert" data-testid="mtx-place-error">@pe</p> }
                                             </details>
                                         }
-                                        @if (occ.History.Count > 0)
+                                        @if (occ.Cases.Count == 0 && occ.History.Count > 0)
                                         {
                                             <details class="mtw-why" data-testid="mtx-history"><summary>Historikk (@occ.History.Count)</summary>
-                                                <ul>@foreach (var h in occ.History) { <li data-testid="mtx-history-item">@h.At.ToLocalTime().ToString("dd.MM.yyyy HH:mm") · @Label(h.Status) · @h.By@(h.Comment is { } c ? $" · {c}" : "")@(h.DefectReference is { } d ? $" · {d}" : "")</li> }</ul>
+                                                <ul>@foreach (var h in occ.History) { <li data-testid="mtx-history-item">@HistoryLine(h)</li> }</ul>
                                             </details>
                                         }
                                     </div>
@@ -125,13 +166,17 @@
     [Parameter] public ITestPlanSuggestionsApiService? Api { get; set; }
     [Inject] private IServiceProvider Services { get; set; } = default!;
     [Parameter] public bool CanWrite { get; set; }
-    /// <summary>2026-12-06: shown in Technical Testing (/technical-testing/plan-execution): «Åpne» opens the case there.</summary>
+    /// <summary>2026-12-06: shown in Technical Testing (/technical-testing/plan-execution): links open the case there.</summary>
     [Parameter] public bool Technical { get; set; }
+    /// <summary>2026-12-07: where «Testrapport» goes (null = no link).</summary>
+    [Parameter] public string? ReportHref { get; set; }
 
     private PlanExecutionView? _view;
     private string? _error, _saveError, _notice, _open, _moveTo, _placeError;
     private ScenarioExecutionStatus? _statusFilter, _choice;
     private string _comment = "", _defect = "";
+    /// <summary>The result form being filled in: the scenario key, plus «|case» for a case.</summary>
+    private string? _form;
     private bool _busy;
 
     protected override Task OnInitializedAsync() => LoadAsync();
@@ -145,11 +190,71 @@
         _view = view;
     }
 
+    private string CaseHref(PlanExecutionView v, string caseId) => $"{TestingWorkspaceRoutes.Plan(Technical)}?draft={v.PlanId}&case={Uri.EscapeDataString(caseId)}";
+
+    private static string FormKey(ScenarioOccurrence o, string? caseId) => caseId is null ? o.Key : $"{o.Key}|{caseId}";
+
     private void Toggle(ScenarioOccurrence o)
     {
         _open = _open == o.Key ? null : o.Key;
-        _choice = null; _saveError = null; _comment = ""; _defect = ""; _moveTo = null; _placeError = null;
+        ResetForm(null); _moveTo = null; _placeError = null;
     }
+
+    private void ResetForm(string? key) { _form = key; _choice = null; _saveError = null; _comment = ""; _defect = ""; }
+
+    /// <summary>Choosing a result in another case's form starts that form (the other form's text is not carried over).</summary>
+    private void Choose(string key, ScenarioExecutionStatus status)
+    {
+        if (_form != key) ResetForm(key);
+        _choice = status;
+    }
+
+    /// <summary>Why «Lagre resultat» cannot be pressed yet (null = it can).</summary>
+    private string? SaveBlocker(string key) =>
+        _form != key || _choice is null ? "Velg Bestått, Feilet eller Blokkert først."
+        : _choice is ScenarioExecutionStatus.Failed && string.IsNullOrWhiteSpace(_comment) ? "Skriv hva som skjedde før du lagrer."
+        : _choice is ScenarioExecutionStatus.Blocked && string.IsNullOrWhiteSpace(_comment) ? "Skriv hva som hindret testen før du lagrer."
+        : null;
+
+    /// <summary>The result form of a case (caseId) or of a scenario without cases (caseId null).</summary>
+    private RenderFragment ResultForm(PlanExecutionView v, ScenarioOccurrence occ, string? caseId, ScenarioExecutionEvent? latest) => __builder =>
+    {
+        if (v.Archived || !CanWrite) return;
+        var key = FormKey(occ, caseId);
+        var mine = _form == key;
+        var blocker = SaveBlocker(key);
+        <fieldset class="mtx-result" data-testid="mtx-result" data-form="@key">
+            <legend class="mtp-ctx-label">@(caseId is null ? "Resultat for scenarioet" : "Resultat")</legend>
+            <div class="mtx-choices" role="radiogroup">
+                @foreach (var st in new[] { ScenarioExecutionStatus.Passed, ScenarioExecutionStatus.Failed, ScenarioExecutionStatus.Blocked })
+                {
+                    var choice = st;
+                    <label class="mtx-choice is-@choice.ToString().ToLowerInvariant() @(mine && _choice == choice ? "is-on" : null)">
+                        <input type="radio" name="@($"mtx-{key}")" checked="@(mine && _choice == choice)" @onchange="() => Choose(key, choice)" data-testid="mtx-choice" data-status="@choice" />
+                        @ChoiceIcon(choice) @Label(choice)</label>
+                }
+            </div>
+            @if (mine && _choice is { } picked)
+            {
+                <label class="mtp-field"><span>@(picked switch { ScenarioExecutionStatus.Failed => "Hva skjedde? (påkrevd)", ScenarioExecutionStatus.Blocked => "Hva hindret testen? (påkrevd)", _ => "Kommentar (valgfri)" })</span>
+                    <textarea rows="2" @bind="_comment" @bind:event="oninput" data-testid="mtx-comment"></textarea></label>
+                @if (picked is ScenarioExecutionStatus.Failed or ScenarioExecutionStatus.Blocked)
+                {
+                    <label class="mtp-field"><span>Lenke eller nummer til feilen (valgfri)</span><input type="text" placeholder="For eksempel en Azure DevOps-bug" @bind="_defect" @bind:event="oninput" data-testid="mtx-defect" /></label>
+                }
+            }
+            <div class="mtx-save-row">
+                <button type="button" class="btn btn-primary btn-sm mtx-save" disabled="@(_busy || blocker is not null)" title="@blocker" @onclick="() => SaveAsync(occ, caseId, latest)" data-testid="mtx-save">Lagre resultat</button>
+                @if (blocker is not null && mine) { <span class="mt-muted msb-small" data-testid="mtx-save-why">@blocker</span> }
+            </div>
+            @if (mine && _saveError is { } se) { <p class="mt-alert msb-small" role="alert" data-testid="mtx-error">@se</p> }
+        </fieldset>
+    };
+
+    private static string ChoiceIcon(ScenarioExecutionStatus s) => s switch { ScenarioExecutionStatus.Passed => "✓", ScenarioExecutionStatus.Failed => "✕", _ => "⏸" };
+
+    private static string HistoryLine(ScenarioExecutionEvent h) =>
+        $"{h.At.ToLocalTime():dd.MM.yyyy HH:mm} · {Label(h.Status)} · {h.By}{(h.CaseId is null ? " · hele scenarioet" : "")}{(h.Comment is { } c ? $" · {c}" : "")}{(h.DefectReference is { } d ? $" · {d}" : "")}";
 
     /// <summary>Moves the scenario to the chosen suite, or removes a scenario-only item; checked against the revision this view was built from.
     /// A refusal (stale plan, cases, results) is shown and the view reloads.</summary>
@@ -169,16 +274,17 @@
         finally { _busy = false; }
     }
 
-    /// <summary>Saves one result for this occurrence. A newer result recorded meanwhile is a conflict: the comment is kept and the view reloads.</summary>
-    private async Task SaveAsync(ScenarioOccurrence o)
+    /// <summary>Saves one result for a case (or a scenario without cases). A newer result recorded meanwhile is a conflict: the comment is kept and
+    /// the view reloads.</summary>
+    private async Task SaveAsync(ScenarioOccurrence o, string? caseId, ScenarioExecutionEvent? latest)
     {
-        if (Api is null || _choice is not { } status) return;
+        if (Api is null || _choice is not { } status || SaveBlocker(FormKey(o, caseId)) is not null) return;
         _busy = true; _saveError = null;
         try
         {
             // V4 round 9: the server validates the result against the active environment's server-side binding (same application, same version).
             var environmentId = BirkNext.Web.Services.ExecutionEnvironment.ActiveId(Services);
-            var (view, error) = await Api.RecordResultAsync(PlanId, new RecordScenarioResultRequest(o.Key, status, _comment, _defect, o.Latest?.Id, EnvironmentId: environmentId));
+            var (view, error) = await Api.RecordResultAsync(PlanId, new RecordScenarioResultRequest(o.Key, status, _comment, _defect, latest?.Id, CaseId: caseId, EnvironmentId: environmentId));
             if (view is null)
             {
                 _saveError = P.Friendly(error, "Resultatet kunne ikke lagres.");
@@ -187,27 +293,17 @@
                 return;
             }
             _view = view;
-            _notice = $"Lagret: {Label(status)}.";
-            _choice = null; _comment = ""; _defect = "";
+            var title = caseId is null ? null : o.Cases.FirstOrDefault(c => c.CaseId == caseId)?.Title;
+            _notice = title is null ? $"Lagret: {Label(status)}." : $"Lagret: {Label(status)} for «{title}».";
+            ResetForm(null);
+            if (R.Of(view) is { Finished: true } done) _notice += $" {done.Label}.";
         }
         finally { _busy = false; }
     }
 
     private static int Pct(int part, int total) => total <= 0 ? 0 : (int)Math.Round(100.0 * part / total);
 
-    public static string Label(ScenarioExecutionStatus s) => s switch
-    {
-        ScenarioExecutionStatus.Passed => "Bestått",
-        ScenarioExecutionStatus.Failed => "Feilet",
-        ScenarioExecutionStatus.Blocked => "Blokkert",
-        _ => "Ikke kjørt",
-    };
+    public static string Label(ScenarioExecutionStatus s) => R.Label(s);
 
-    private static string Tone(ScenarioExecutionStatus s) => s switch
-    {
-        ScenarioExecutionStatus.Passed => "ok",
-        ScenarioExecutionStatus.Failed => "bad",
-        ScenarioExecutionStatus.Blocked => "warn",
-        _ => "muted",
-    };
+    private static string Tone(ScenarioExecutionStatus s) => R.Tone(s);
 }

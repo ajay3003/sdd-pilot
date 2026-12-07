@@ -431,13 +431,20 @@ public static class PlanOccurrences
                      .GroupBy(c => c.ParentScenario is { } sid ? "scenario:" + sid : "case:" + c.Source.ScenarioId, StringComparer.Ordinal))
         {
             var first = g.First();
+            // 2026-12-07 (user screenshot: a scenario named «Nytt testtilfelle: …»): the scenario's title and expected result come from the
+            // scenario's own case; a hand-written case under it only gives its stored scenario title.
+            var own = g.FirstOrDefault(c => c.Source.Kind != ScenarioSourceKind.Manual);
+            var scenarioTitle = own?.Generated.Title ?? g.Select(c => c.ScenarioTitle).FirstOrDefault(t => !string.IsNullOrWhiteSpace(t))
+                ?? (first.ParentScenario is { } pt && plannedItem.TryGetValue(pt, out var pti) ? pti.Title : null);
             var suiteId = first.ParentScenario is { } psid && plannedSuite.TryGetValue(psid, out var ps) && plan.Suites.Any(s => s.Id == ps) ? ps : first.SuiteId;
             result.Add(new ScenarioOccurrence
             {
-                Key = g.Key, ScenarioId = first.ParentScenario, Title = first.Source.Kind == ScenarioSourceKind.Manual && first.ParentScenario is null ? first.EffectiveTitle : first.Generated.Title,
+                Key = g.Key, ScenarioId = first.ParentScenario,
+                Title = first.Source.Kind == ScenarioSourceKind.Manual && first.ParentScenario is null ? first.EffectiveTitle : scenarioTitle ?? first.Generated.Title,
                 StoryId = first.Generated.Story?.StoryId ?? (first.ParentScenario is { } ps2 && plannedItem.TryGetValue(ps2, out var pi) ? pi.StoryId : null),
                 NumberInStory = first.Generated.NumberInStory ?? (first.ParentScenario is { } ps3 && plannedItem.TryGetValue(ps3, out var pj) ? pj.NumberInStory : null), ExpectedBehaviour = first.Generated.ExpectedResult ?? first.EffectiveExpected,
                 SuiteId = suiteId, SuitePath = Path(suiteId), CaseIds = [.. g.Select(c => c.Source.ScenarioId)],
+                Cases = [.. g.Select(CaseRunOf)],
             });
         }
         foreach (var item in plan.PlannedScenarios ?? [])
@@ -450,5 +457,30 @@ public static class PlanOccurrences
             });
         }
         return result;
+    }
+
+    /// <summary>2026-12-07: what the tester reads for one case when running it: the Norwegian text where it is translated (title, steps,
+    /// expected results), else the case's own text.</summary>
+    public static CaseRun CaseRunOf(TestCaseDraft c)
+    {
+        var nb = c.Translation(ScenarioPlanning.Norwegian);
+        static string? Pick(string? translated, string? own) => string.IsNullOrWhiteSpace(translated) ? (string.IsNullOrWhiteSpace(own) ? null : own) : translated;
+        var steps = c.EffectiveSteps;
+        var expected = c.EffectiveStepExpected;
+        var useNb = nb is not null && nb.Steps.Count == steps.Count && nb.Steps.Count > 0;
+        return new CaseRun
+        {
+            CaseId = c.Source.ScenarioId,
+            Title = Pick(nb?.Title, c.EffectiveTitle) ?? c.EffectiveTitle,
+            Purpose = Pick(nb?.Purpose, c.EffectivePurpose),
+            Preconditions = Pick(nb?.Preconditions, c.EffectivePreconditions),
+            TestData = string.IsNullOrWhiteSpace(c.Edits.TestDataDescription) ? null : c.Edits.TestDataDescription,
+            Steps = [.. steps.Select((s, i) => new CaseRunStep(
+                useNb && !string.IsNullOrWhiteSpace(nb!.Steps[i]) ? nb.Steps[i] : s,
+                useNb && i < nb!.StepExpected.Count && !string.IsNullOrWhiteSpace(nb.StepExpected[i]) ? nb.StepExpected[i] : (i < expected.Count ? expected[i] : null)))
+                .Where(s => !string.IsNullOrWhiteSpace(s.Action) || !string.IsNullOrWhiteSpace(s.Expected))],
+            ExpectedResult = Pick(nb?.ExpectedResult, c.EffectiveExpected),
+            Technical = c.Edits.TestKind == ScenarioTestKind.Technical,
+        };
     }
 }

@@ -157,9 +157,6 @@ public sealed partial class TestPlanSuggestionService
         // Scenario-level execution per plan (one query for every active plan; read-only).
         var draftIds = workspace.Drafts.Select(d => d.Id).ToList();
         var runRows = await db.ManualTestRuns.AsNoTracking().Where(r => draftIds.Contains(r.DraftId) && r.CaseId.StartsWith("occ:")).ToListAsync(ct);
-        var latestByPlan = runRows
-            .GroupBy(r => (r.DraftId, Key: r.CaseId[4..]))
-            .ToDictionary(g => g.Key, g => g.OrderByDescending(r => r.CompletedAt ?? r.StartedAt).ThenByDescending(r => r.Id).First().Outcome);
         // Technical Testing V2 (2026-11-28): the recorded events per occurrence, to give each case its own latest result (a result for the case, or
         // for the whole occurrence). Unreadable rows are skipped.
         var eventsByOccurrence = runRows
@@ -218,7 +215,7 @@ public sealed partial class TestPlanSuggestionService
                 Generated = plan.PermanentKey is null && !string.IsNullOrEmpty(plan.DiscoveryId), Kind = plan.Kind, Readiness = TestPlanReadiness.Of(plan.Cases),
                 NewerSharedRevision = plan.SharedFrom is { } from && NewerSharedRevision(from) is { } newer && newer > from.Revision ? newer : null,
                 SharedMissing = plan.SharedFrom is null || specifications.Count == 0 ? null : MissingHere(plan, specifications),
-                Execution = ExecutionCounts(plan, latestByPlan),
+                Execution = ExecutionCounts(plan, eventsByOccurrence),
                 Suites = plan.Suites.Count,
                 PlannedOnly = Occurrences(plan).Count(o => o.ScenarioOnly),
             });
@@ -341,10 +338,11 @@ public sealed partial class TestPlanSuggestionService
         return others.Count == 0 ? [] : await db.StoryGroupings.AsNoTracking().Where(r => others.Contains(r.ProjectKey)).Select(r => r.SpecificationPath).Distinct().ToListAsync(ct);
     }
 
-    private static PlanExecutionCounts ExecutionCounts(TestPlanDraft plan, IReadOnlyDictionary<(Guid, string), string> latest)
+    /// <summary>2026-12-07: each scenario's status rolled up from its cases' results (ScenarioExecutionRollup), as Testgjennomføring shows it.</summary>
+    private static PlanExecutionCounts ExecutionCounts(TestPlanDraft plan, IReadOnlyDictionary<(Guid, string), List<ScenarioExecutionEvent>> events)
     {
-        var statuses = Occurrences(plan).Select(o => latest.TryGetValue((plan.Id, o.Key), out var s) ? s : nameof(ScenarioExecutionStatus.NotRun)).ToList();
-        int N(ScenarioExecutionStatus s) => statuses.Count(x => x == s.ToString());
+        var statuses = Occurrences(plan).Select(o => ScenarioExecutionRollup.Status(events.TryGetValue((plan.Id, o.Key), out var h) ? h : [], o.CaseIds)).ToList();
+        int N(ScenarioExecutionStatus s) => statuses.Count(x => x == s);
         return new(statuses.Count, N(ScenarioExecutionStatus.NotRun), N(ScenarioExecutionStatus.Passed), N(ScenarioExecutionStatus.Failed), N(ScenarioExecutionStatus.Blocked));
     }
 

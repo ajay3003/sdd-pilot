@@ -8,8 +8,8 @@ using Moq;
 
 namespace BirkNext.Web.Tests.Components;
 
-/// <summary>Testgjennomføring in Testplaner (2026-11-26): one result per scenario in THIS plan (with or without a case), counts that add up, history,
-/// no step or case execution, and a conflict that keeps the tester's comment.</summary>
+/// <summary>Testgjennomføring in Testplaner (2026-11-26): counts that add up, history, and a conflict that keeps the tester's comment. Since
+/// 2026-12-07 cases are run one by one (PlanExecutionCaseTests); a scenario without a case, or from an older server, is run as a whole.</summary>
 public sealed class PlanExecutionTests : BunitContext
 {
     private static readonly Guid PlanId = Guid.Parse("12121212-0000-0000-0000-000000000012");
@@ -85,7 +85,7 @@ public sealed class PlanExecutionTests : BunitContext
     {
         var blocked = new ScenarioExecutionEvent(Guid.NewGuid(), ScenarioExecutionStatus.Blocked, "Miljøet mangler", null, "tester", DateTimeOffset.UtcNow);
         var cut = Render(View(ScenarioExecutionStatus.Blocked, blocked));
-        cut.WaitForAssertion(() => cut.Find("[data-testid=mtx-executed]").TextContent.Should().Be("1 av 2 behandlet · 0 bestått · 1 blokkert (ikke verifisert)"));
+        cut.WaitForAssertion(() => cut.Find("[data-testid=mtx-executed]").TextContent.Should().Be("1 av 2 behandlet · 1 blokkert (ikke verifisert)"));
         cut.Markup.Should().NotContain("Gjennomført:", "«50 % gjennomført» read as done when the only handled scenario was blocked");
     }
 

@@ -1,0 +1,250 @@
+using System.Globalization;
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using BirkNext.TestPlanning;
+
+namespace BirkNext.Web.Services;
+
+/// <summary>
+/// Testrapport (2026-12-07, user: «How will we get full testplan report?», «Testplan report should be in Norwegian», «Also support HTML format and
+/// json download», «Make it stylish with graphs etc.. colorful»): one plan's run as a report, built only from recorded results (never inferred).
+/// The unit is the test case; a scenario without a case counts as one item. Downloads: HTML (styled, with charts, printable to PDF), Markdown, JSON.
+/// </summary>
+public static class PlanReportBuilder
+{
+    public sealed record Item(string Group, string Scenario, string? Case, ScenarioExecutionStatus Status, string? By, DateTimeOffset? At,
+        string? Comment, string? Defect, string? Environment, int Steps);
+
+    public sealed record GroupTotals(string Group, int Total, int Passed, int Failed, int Blocked, int NotRun);
+
+    public sealed record Report(string PlanName, string? Sprint, DateTimeOffset GeneratedAt, string RunStatus, int Scenarios, int Total, int Passed,
+        int Failed, int Blocked, int NotRun, int PassRate, DateTimeOffset? FirstResult, DateTimeOffset? LastResult, List<string> Testers,
+        List<string> Environments, List<GroupTotals> Groups, List<Item> Items)
+    {
+        public int Run => Passed + Failed + Blocked;
+    }
+
+    private static readonly CultureInfo Nb = CultureInfo.GetCultureInfo("nb-NO");
+
+    public static Report Build(PlanExecutionView v, DateTimeOffset now)
+    {
+        var items = new List<Item>();
+        foreach (var o in v.Occurrences)
+        {
+            var group = string.Join(" › ", (o.SuitePath ?? "Uten testgruppe").Split(" / ", StringSplitOptions.RemoveEmptyEntries).Select(PlanRunPresentation.GroupName));
+            var scenario = (o.StoryId is { } sid && o.NumberInStory is { } n ? $"{sid} · AC {n} — " : "") + o.Title;
+            if (o.Cases.Count == 0)
+                items.Add(Of(group, scenario, null, o.Status, o.Latest, 0));
+            else
+                items.AddRange(o.Cases.Select(c => Of(group, scenario, c.Title, c.Status, c.Latest, c.Steps.Count)));
+        }
+        int N(ScenarioExecutionStatus s) => items.Count(i => i.Status == s);
+        var events = v.Occurrences.SelectMany(o => o.History).ToList();
+        var passed = N(ScenarioExecutionStatus.Passed);
+        var run = PlanRunPresentation.Of(v);
+        return new Report(v.PlanName, v.SprintLabel, now, run.Label, v.Total, items.Count, passed, N(ScenarioExecutionStatus.Failed), N(ScenarioExecutionStatus.Blocked),
+            N(ScenarioExecutionStatus.NotRun), items.Count == 0 ? 0 : (int)Math.Round(100.0 * passed / items.Count),
+            events.Count == 0 ? null : events.Min(e => e.At), events.Count == 0 ? null : events.Max(e => e.At),
+            [.. events.Select(e => e.By).Where(b => !string.IsNullOrWhiteSpace(b)).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.CurrentCultureIgnoreCase)],
+            [.. events.Select(e => e.Environment).OfType<string>().Where(e => e.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)],
+            [.. items.GroupBy(i => i.Group).Select(g => new GroupTotals(g.Key, g.Count(), g.Count(i => i.Status == ScenarioExecutionStatus.Passed),
+                g.Count(i => i.Status == ScenarioExecutionStatus.Failed), g.Count(i => i.Status == ScenarioExecutionStatus.Blocked), g.Count(i => i.Status == ScenarioExecutionStatus.NotRun)))],
+            items);
+    }
+
+    private static Item Of(string group, string scenario, string? caseTitle, ScenarioExecutionStatus status, ScenarioExecutionEvent? e, int steps) =>
+        new(group, scenario, caseTitle, status, e?.By, e?.At, e?.Comment, e?.DefectReference, e?.Environment, steps);
+
+    public static string FileName(Report r, string extension)
+    {
+        var safe = new string(r.PlanName.Select(ch => char.IsLetterOrDigit(ch) ? ch : '-').ToArray()).Trim('-');
+        while (safe.Contains("--")) safe = safe.Replace("--", "-");
+        return $"testrapport-{(safe.Length > 60 ? safe[..60] : safe)}-{r.GeneratedAt.ToLocalTime():yyyy-MM-dd}.{extension}";
+    }
+
+    private static string When(DateTimeOffset? at) => at is { } a ? a.ToLocalTime().ToString("dd.MM.yyyy HH:mm", Nb) : "—";
+
+    // ── JSON ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase, Converters = { new JsonStringEnumConverter() },
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+
+    public static string Json(Report r) => JsonSerializer.Serialize(new
+    {
+        rapport = "Testrapport",
+        testplan = r.PlanName, sprint = r.Sprint, laget = r.GeneratedAt, status = r.RunStatus,
+        oppsummering = new { scenarioer = r.Scenarios, testtilfeller = r.Total, bestatt = r.Passed, feilet = r.Failed, blokkert = r.Blocked, ikkeKjort = r.NotRun, bestattProsent = r.PassRate },
+        periode = new { forsteResultat = r.FirstResult, sisteResultat = r.LastResult },
+        testere = r.Testers, miljoer = r.Environments,
+        testgrupper = r.Groups.Select(g => new { navn = g.Group, totalt = g.Total, bestatt = g.Passed, feilet = g.Failed, blokkert = g.Blocked, ikkeKjort = g.NotRun }),
+        resultater = r.Items.Select(i => new
+        {
+            testgruppe = i.Group, scenario = i.Scenario, testtilfelle = i.Case, resultat = PlanRunPresentation.Label(i.Status), resultatKode = i.Status,
+            registrertAv = i.By, tidspunkt = i.At, kommentar = i.Comment, feil = i.Defect, miljo = i.Environment, steg = i.Steps,
+        }),
+    }, JsonOptions);
+
+    // ── Markdown ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    public static string Markdown(Report r)
+    {
+        static string Cell(string? s) => string.IsNullOrWhiteSpace(s) ? "—" : s.Replace("|", "\\|").Replace("\r", " ").Replace("\n", " ");
+        var sb = new StringBuilder();
+        sb.AppendLine($"# Testrapport – {r.PlanName}").AppendLine();
+        if (r.Sprint is { } sp) sb.AppendLine($"**Sprint:** {sp}  ");
+        sb.AppendLine($"**Status:** {r.RunStatus}  ");
+        sb.AppendLine($"**Laget:** {When(r.GeneratedAt)}  ");
+        sb.AppendLine($"**Periode:** {When(r.FirstResult)} – {When(r.LastResult)}  ");
+        sb.AppendLine($"**Testere:** {(r.Testers.Count == 0 ? "—" : string.Join(", ", r.Testers))}  ");
+        sb.AppendLine($"**Miljø:** {(r.Environments.Count == 0 ? "Ikke oppgitt" : string.Join(", ", r.Environments))}").AppendLine();
+        sb.AppendLine("## Oppsummering").AppendLine();
+        sb.AppendLine("| Testtilfeller | Bestått | Feilet | Blokkert | Ikke kjørt | Bestått-andel |").AppendLine("|---:|---:|---:|---:|---:|---:|");
+        sb.AppendLine($"| {r.Total} | {r.Passed} | {r.Failed} | {r.Blocked} | {r.NotRun} | {r.PassRate} % |").AppendLine();
+        sb.AppendLine("## Per testgruppe").AppendLine();
+        sb.AppendLine("| Testgruppe | Totalt | Bestått | Feilet | Blokkert | Ikke kjørt |").AppendLine("|---|---:|---:|---:|---:|---:|");
+        foreach (var g in r.Groups) sb.AppendLine($"| {Cell(g.Group)} | {g.Total} | {g.Passed} | {g.Failed} | {g.Blocked} | {g.NotRun} |");
+        sb.AppendLine();
+        var problems = r.Items.Where(i => i.Status is ScenarioExecutionStatus.Failed or ScenarioExecutionStatus.Blocked).ToList();
+        sb.AppendLine("## Feil og hindringer").AppendLine();
+        if (problems.Count == 0) sb.AppendLine("Ingen testtilfeller feilet eller ble blokkert.").AppendLine();
+        else foreach (var i in problems) sb.AppendLine($"- **{PlanRunPresentation.Label(i.Status)}:** {i.Case ?? i.Scenario} — {Cell(i.Comment)}{(i.Defect is { } d ? $" (feil: {d})" : "")}");
+        sb.AppendLine().AppendLine("## Alle resultater").AppendLine();
+        sb.AppendLine("| Testgruppe | Scenario | Testtilfelle | Resultat | Av | Tidspunkt | Kommentar | Feil |").AppendLine("|---|---|---|---|---|---|---|---|");
+        foreach (var i in r.Items)
+            sb.AppendLine($"| {Cell(i.Group)} | {Cell(i.Scenario)} | {Cell(i.Case)} | {PlanRunPresentation.Label(i.Status)} | {Cell(i.By)} | {When(i.At)} | {Cell(i.Comment)} | {Cell(i.Defect)} |");
+        return sb.ToString();
+    }
+
+    // ── HTML (styled, with charts) ─────────────────────────────────────────────────────────────────────────────────────
+
+    private const string Green = "#16a34a", Red = "#dc2626", Amber = "#d97706", Grey = "#94a3b8";
+
+    private static string Colour(ScenarioExecutionStatus s) => s switch
+    {
+        ScenarioExecutionStatus.Passed => Green, ScenarioExecutionStatus.Failed => Red, ScenarioExecutionStatus.Blocked => Amber, _ => Grey,
+    };
+
+    private static string E(string? s) => WebUtility.HtmlEncode(s ?? "");
+    private static string F(double d) => d.ToString("0.###", CultureInfo.InvariantCulture);
+
+    /// <summary>A donut of the results with the pass rate in the middle (SVG, no script).</summary>
+    public static string Donut(Report r)
+    {
+        var parts = new[] { (r.Passed, Green, "bestått"), (r.Failed, Red, "feilet"), (r.Blocked, Amber, "blokkert"), (r.NotRun, Grey, "ikke kjørt") };
+        var total = Math.Max(1, r.Total);
+        const double radius = 52, circumference = 2 * Math.PI * radius;
+        var sb = new StringBuilder();
+        sb.Append($"<svg class=\"donut\" viewBox=\"0 0 140 140\" role=\"img\" aria-label=\"{E($"{r.Passed} bestått, {r.Failed} feilet, {r.Blocked} blokkert, {r.NotRun} ikke kjørt av {r.Total}")}\">");
+        sb.Append($"<circle cx=\"70\" cy=\"70\" r=\"{F(radius)}\" fill=\"none\" stroke=\"#e2e8f0\" stroke-width=\"18\"/>");
+        var offset = 0.0;
+        foreach (var (n, colour, _) in parts.Where(p => p.Item1 > 0))
+        {
+            var length = circumference * n / total;
+            sb.Append($"<circle cx=\"70\" cy=\"70\" r=\"{F(radius)}\" fill=\"none\" stroke=\"{colour}\" stroke-width=\"18\" stroke-dasharray=\"{F(length)} {F(circumference - length)}\" stroke-dashoffset=\"{F(-offset)}\" transform=\"rotate(-90 70 70)\"/>");
+            offset += length;
+        }
+        sb.Append($"<text x=\"70\" y=\"68\" text-anchor=\"middle\" class=\"donut-big\">{r.PassRate} %</text><text x=\"70\" y=\"88\" text-anchor=\"middle\" class=\"donut-small\">bestått</text></svg>");
+        return sb.ToString();
+    }
+
+    /// <summary>One stacked bar per test group.</summary>
+    private static string GroupBars(Report r)
+    {
+        var sb = new StringBuilder("<div class=\"bars\">");
+        foreach (var g in r.Groups)
+        {
+            var total = Math.Max(1, g.Total);
+            sb.Append($"<div class=\"bar-row\"><div class=\"bar-label\">{E(g.Group)}</div><div class=\"bar\" role=\"img\" aria-label=\"{E($"{g.Group}: {g.Passed} bestått, {g.Failed} feilet, {g.Blocked} blokkert, {g.NotRun} ikke kjørt")}\">");
+            foreach (var (n, colour) in new[] { (g.Passed, Green), (g.Failed, Red), (g.Blocked, Amber), (g.NotRun, Grey) }.Where(x => x.Item1 > 0))
+                sb.Append($"<span style=\"width:{F(100.0 * n / total)}%;background:{colour}\"></span>");
+            sb.Append($"</div><div class=\"bar-count\">{g.Passed}/{g.Total}</div></div>");
+        }
+        return sb.Append("</div>").ToString();
+    }
+
+    /// <summary>The downloadable file: a whole HTML document around <see cref="Fragment"/>.</summary>
+    public static string Html(Report r) =>
+        "<!DOCTYPE html><html lang=\"nb\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
+        + $"<title>Testrapport – {E(r.PlanName)}</title><style>body{{margin:0;background:#f1f5f9}}</style></head><body>{Fragment(r)}</body></html>";
+
+    /// <summary>The report itself (its styles scoped to <c>.btr</c>): shown in the app and inside the downloaded file.</summary>
+    public static string Fragment(Report r)
+    {
+        var tone = r.Failed > 0 ? Red : r.NotRun > 0 ? "#2563eb" : r.Blocked > 0 ? Amber : Green;
+        var sb = new StringBuilder();
+        sb.Append($"<style>{Css(tone)}</style><div class=\"btr\"><main>");
+        sb.Append($"<header class=\"hero\"><div><p class=\"eyebrow\">Testrapport</p><h1>{E(r.PlanName)}</h1>");
+        sb.Append($"<p class=\"meta\">{(r.Sprint is { } sp ? $"{E(sp)} · " : "")}Laget {E(When(r.GeneratedAt))}</p></div>");
+        sb.Append($"<div class=\"status\">{E(r.RunStatus)}</div></header>");
+        sb.Append("<section class=\"kpis\">");
+        foreach (var (label, value, colour) in new[] { ("Testtilfeller", r.Total, "#334155"), ("Bestått", r.Passed, Green), ("Feilet", r.Failed, Red), ("Blokkert", r.Blocked, Amber), ("Ikke kjørt", r.NotRun, Grey) })
+            sb.Append($"<div class=\"kpi\" style=\"--c:{colour}\"><span class=\"kpi-value\">{value}</span><span class=\"kpi-label\">{label}</span></div>");
+        sb.Append("</section>");
+        sb.Append("<section class=\"grid\"><div class=\"card\"><h2>Resultater</h2><div class=\"donut-wrap\">").Append(Donut(r)).Append("<ul class=\"legend\">");
+        foreach (var (label, n, colour) in new[] { ("Bestått", r.Passed, Green), ("Feilet", r.Failed, Red), ("Blokkert", r.Blocked, Amber), ("Ikke kjørt", r.NotRun, Grey) })
+            sb.Append($"<li><span class=\"dot\" style=\"background:{colour}\"></span>{label} <b>{n}</b></li>");
+        sb.Append("</ul></div></div>");
+        sb.Append("<div class=\"card\"><h2>Om kjøringen</h2><dl>");
+        sb.Append($"<dt>Periode</dt><dd>{E(When(r.FirstResult))} – {E(When(r.LastResult))}</dd>");
+        sb.Append($"<dt>Testere</dt><dd>{(r.Testers.Count == 0 ? "—" : E(string.Join(", ", r.Testers)))}</dd>");
+        sb.Append($"<dt>Miljø</dt><dd>{(r.Environments.Count == 0 ? "Ikke oppgitt" : E(string.Join(", ", r.Environments)))}</dd>");
+        sb.Append($"<dt>Scenarioer</dt><dd>{r.Scenarios}</dd><dt>Kjørt</dt><dd>{r.Run} av {r.Total} testtilfeller</dd></dl></div></section>");
+        sb.Append("<section class=\"card\"><h2>Per testgruppe</h2>").Append(GroupBars(r)).Append("</section>");
+        var problems = r.Items.Where(i => i.Status is ScenarioExecutionStatus.Failed or ScenarioExecutionStatus.Blocked).ToList();
+        sb.Append("<section class=\"card\"><h2>Feil og hindringer</h2>");
+        if (problems.Count == 0) sb.Append("<p class=\"ok-note\">Ingen testtilfeller feilet eller ble blokkert.</p>");
+        else
+        {
+            sb.Append("<ul class=\"problems\">");
+            foreach (var i in problems)
+                sb.Append($"<li style=\"--c:{Colour(i.Status)}\"><span class=\"chip\" style=\"background:{Colour(i.Status)}\">{PlanRunPresentation.Label(i.Status)}</span> <b>{E(i.Case ?? i.Scenario)}</b>"
+                    + $"<div class=\"muted\">{E(i.Scenario)} · {E(i.By)} · {E(When(i.At))}</div><div>{E(i.Comment)}</div>{(i.Defect is { } d ? $"<div class=\"muted\">Feil: {E(d)}</div>" : "")}</li>");
+            sb.Append("</ul>");
+        }
+        sb.Append("</section>");
+        sb.Append("<section class=\"card\"><h2>Alle resultater</h2><table><thead><tr><th>Testgruppe</th><th>Scenario</th><th>Testtilfelle</th><th>Resultat</th><th>Av</th><th>Tidspunkt</th><th>Kommentar</th><th>Feil</th></tr></thead><tbody>");
+        foreach (var i in r.Items)
+            sb.Append($"<tr><td>{E(i.Group)}</td><td>{E(i.Scenario)}</td><td>{E(i.Case ?? "—")}</td><td><span class=\"chip\" style=\"background:{Colour(i.Status)}\">{PlanRunPresentation.Label(i.Status)}</span></td>"
+                + $"<td>{E(i.By ?? "—")}</td><td>{E(When(i.At))}</td><td>{E(i.Comment ?? "")}</td><td>{E(i.Defect ?? "")}</td></tr>");
+        sb.Append("</tbody></table></section>");
+        sb.Append("<footer>Laget av BirkNext fra registrerte resultater. Bestått-andelen regnes av alle testtilfeller i planen; blokkert er ikke verifisert.</footer>");
+        sb.Append("</main></div>");
+        return sb.ToString();
+    }
+
+    private static string Css(string tone) => """
+        .btr{--tone:TONE}.btr *{box-sizing:border-box}.btr{margin:0;font:15px/1.5 "Segoe UI",system-ui,sans-serif;color:#0f172a;background:#f1f5f9}
+        .btr main{max-width:1100px;margin:0 auto;padding:24px}
+        .btr .hero{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;padding:28px 32px;border-radius:18px;color:#fff;
+          background:linear-gradient(135deg,var(--tone),#1e3a8a);box-shadow:0 10px 30px rgba(15,23,42,.18)}
+        .btr .hero h1{margin:4px 0;font-size:28px}.btr .eyebrow{margin:0;text-transform:uppercase;letter-spacing:.12em;font-size:12px;opacity:.85}
+        .btr .meta{margin:0;opacity:.9}.btr .status{background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.4);padding:8px 14px;border-radius:999px;font-weight:600;white-space:nowrap}
+        .btr .kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin:18px 0}
+        .btr .kpi{background:#fff;border-radius:14px;padding:14px 16px;border-top:5px solid var(--c);box-shadow:0 2px 8px rgba(15,23,42,.06)}
+        .btr .kpi-value{display:block;font-size:30px;font-weight:700;color:var(--c)}.btr .kpi-label{color:#475569}
+        .btr .grid{display:grid;grid-template-columns:1.2fr 1fr;gap:16px}
+        .btr .card{background:#fff;border-radius:14px;padding:18px 20px;margin-bottom:16px;box-shadow:0 2px 8px rgba(15,23,42,.06)}
+        .btr .card h2{margin:0 0 12px;font-size:17px}
+        .btr .donut-wrap{display:flex;align-items:center;gap:20px}.btr .donut{width:170px;height:170px}
+        .btr .donut-big{font-size:24px;font-weight:700;fill:#0f172a}.btr .donut-small{font-size:11px;fill:#64748b}
+        .btr .legend{list-style:none;margin:0;padding:0;display:grid;gap:6px}.btr .dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px;vertical-align:-1px}
+        .btr dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0}.btr dt{color:#64748b}.btr dd{margin:0;font-weight:600}
+        .btr .bars{display:grid;gap:10px}.btr .bar-row{display:grid;grid-template-columns:minmax(120px,260px) 1fr 50px;gap:12px;align-items:center}
+        .btr .bar{display:flex;height:16px;border-radius:999px;overflow:hidden;background:#e2e8f0}.btr .bar span{display:block;height:100%}
+        .btr .bar-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.btr .bar-count{color:#475569;text-align:right}
+        .btr .problems{list-style:none;margin:0;padding:0;display:grid;gap:10px}.btr .problems li{border-left:5px solid var(--c);background:#f8fafc;border-radius:10px;padding:10px 14px}
+        .btr .chip{display:inline-block;color:#fff;border-radius:999px;padding:1px 10px;font-size:12px;font-weight:600}
+        .btr .muted{color:#64748b;font-size:13px}.btr .ok-note{color:#15803d;font-weight:600;margin:0}
+        .btr table{width:100%;border-collapse:collapse;font-size:13px}.btr th{text-align:left;color:#475569;border-bottom:2px solid #e2e8f0;padding:8px}
+        .btr td{border-bottom:1px solid #e2e8f0;padding:8px;vertical-align:top}.btr tbody tr:nth-child(even){background:#f8fafc}
+        .btr footer{color:#64748b;font-size:12px;text-align:center;margin:20px 0}
+        .btr @media (max-width:800px){.kpis{grid-template-columns:repeat(2,1fr)}.btr .grid{grid-template-columns:1fr}.btr }
+        @media print{body{background:#fff}.btr main{padding:0}.btr .card,.btr .kpi{box-shadow:none;border:1px solid #e2e8f0}.btr .hero{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+          .btr .kpi,.btr .chip,.btr .bar span,.btr .dot{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+        """.Replace("TONE", tone);
+}

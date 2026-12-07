@@ -1,0 +1,55 @@
+@using BirkNext.TestPlanning
+@using BirkNext.Web.Services
+@using P = BirkNext.Web.Services.PlanPreparePresentation
+@inject Microsoft.JSInterop.IJSRuntime JS
+
+@* Testrapport (2026-12-07, user: «How will we get full testplan report?», in Norwegian, HTML and JSON download, «stylish with graphs»): the plan's
+   recorded results as one report — status, totals, a donut, bars per test group, failures and hindrances, every result. Built from the same view as
+   Testgjennomføring (PlanReportBuilder); downloads as HTML (printable to PDF), Markdown and JSON. Viewing writes nothing. *@
+<section class="mtr" aria-label="Testrapport" data-testid="mtr">
+    @if (_report is null)
+    {
+        @if (_error is { } e) { <p class="mt-alert msb-small" role="alert" data-testid="mtr-error">@e</p> }
+        else { <InlineLoading Text="Lager testrapporten …" Class="mt-muted" TestId="mtr-loading" /> }
+    }
+    else
+    {
+        <div class="mtr-actions" data-testid="mtr-actions">
+            <button type="button" class="btn btn-primary btn-sm" @onclick="@(() => DownloadAsync("html"))" data-testid="mtr-download-html">Last ned HTML</button>
+            <button type="button" class="btn btn-outline-primary btn-sm" @onclick="@(() => DownloadAsync("json"))" data-testid="mtr-download-json">Last ned JSON</button>
+            <button type="button" class="btn btn-outline-primary btn-sm" @onclick="@(() => DownloadAsync("md"))" data-testid="mtr-download-md">Last ned Markdown</button>
+            <span class="mt-muted msb-small">Åpne HTML-filen og skriv ut for å lagre som PDF.</span>
+        </div>
+        <div class="mtr-body" data-testid="mtr-body">@((MarkupString)PlanReportBuilder.Fragment(_report))</div>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public Guid PlanId { get; set; }
+    [Parameter] public ITestPlanSuggestionsApiService? Api { get; set; }
+    /// <summary>The report's «laget» time (tests pass a fixed one).</summary>
+    [Parameter] public DateTimeOffset? Now { get; set; }
+
+    private PlanReportBuilder.Report? _report;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Api is null) { _error = "Tjenesten er ikke tilgjengelig."; return; }
+        var (view, error) = await Api.ExecutionAsync(PlanId);
+        if (view is null) { _error = P.Friendly(error, "Testrapporten kunne ikke lages."); return; }
+        _report = PlanReportBuilder.Build(view, Now ?? DateTimeOffset.Now);
+    }
+
+    private async Task DownloadAsync(string kind)
+    {
+        if (_report is not { } r) return;
+        var (content, mime) = kind switch
+        {
+            "json" => (PlanReportBuilder.Json(r), "application/json"),
+            "md" => (PlanReportBuilder.Markdown(r), "text/markdown"),
+            _ => (PlanReportBuilder.Html(r), "text/html"),
+        };
+        await JS.InvokeVoidAsync("downloadTextFile", PlanReportBuilder.FileName(r, kind), content, mime);
+    }
+}

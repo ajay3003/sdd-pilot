@@ -33,8 +33,10 @@ public sealed partial class TestPlanSuggestionService
             {
                 var history = events.GetValueOrDefault(o.Key) ?? [];
                 var latest = history.FirstOrDefault();
-                return o with { History = history, Latest = latest, Status = latest?.Status ?? ScenarioExecutionStatus.NotRun,
-                    Preparation = o.ScenarioId is { } sid ? readiness.GetValueOrDefault(sid) : null };
+                // 2026-12-07: each case has its own result; the scenario's is rolled up from them (ScenarioExecutionRollup).
+                return o with { History = history, Latest = latest, Status = ScenarioExecutionRollup.Status(history, o.CaseIds),
+                    Preparation = o.ScenarioId is { } sid ? readiness.GetValueOrDefault(sid) : null,
+                    Cases = [.. o.Cases.Select(c => ScenarioExecutionRollup.LatestForCase(history, c.CaseId) is { } cl ? c with { Latest = cl, Status = cl.Status } : c)] };
             })],
         };
     }
@@ -73,9 +75,13 @@ public sealed partial class TestPlanSuggestionService
         var evidence = request.Evidence?.Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()[..Math.Min(x.Trim().Length, 500)]).Take(20).ToList();
         if (new[] { request.Comment, request.Environment, request.Actual, request.Expected }.Concat(evidence ?? []).Any(TechnicalCaseTemplates.LooksLikeSecret))
             throw new TestPlanException(400, "secret-value", "Et felt ser ut som et passord, token eller en nøkkel. Oppgi en referanse (logg-ID, korrelasjons-ID) i stedet.");
-        var latest = (await EventsAsync(planId, ct)).GetValueOrDefault(request.OccurrenceKey)?.FirstOrDefault();
+        // 2026-12-07: a case's result is checked against the latest result for THAT case (another case's result is no conflict).
+        var history = (await EventsAsync(planId, ct)).GetValueOrDefault(request.OccurrenceKey) ?? [];
+        var latest = caseId is null ? history.FirstOrDefault() : ScenarioExecutionRollup.LatestForCase(history, caseId);
         if (latest?.Id != request.ExpectedLatestEventId)
-            throw new TestPlanException(409, "stale-result", "Et nyere resultat er registrert for scenarioet. Last inn på nytt; kommentaren din er beholdt.");
+            throw new TestPlanException(409, "stale-result", caseId is null
+                ? "Et nyere resultat er registrert for scenarioet. Last inn på nytt; kommentaren din er beholdt."
+                : "Et nyere resultat er registrert for testtilfellet. Last inn på nytt; kommentaren din er beholdt.");
         var comment = string.IsNullOrWhiteSpace(request.Comment) ? null : request.Comment.Trim()[..Math.Min(request.Comment.Trim().Length, 2000)];
         var defect = string.IsNullOrWhiteSpace(request.DefectReference) ? null : request.DefectReference.Trim()[..Math.Min(request.DefectReference.Trim().Length, 300)];
         static string? Cut(string? v, int max) => string.IsNullOrWhiteSpace(v) ? null : v.Trim()[..Math.Min(v.Trim().Length, max)];

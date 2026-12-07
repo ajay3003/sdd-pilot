@@ -10,7 +10,9 @@
     <h3 class="mto-plan-group-h" title="@group.Explanation" data-testid="mto-plan-group-h">@group.Title <span class="mto-count-pill">@group.Plans.Count</span></h3>
     <ul class="mto-plan-cards">@foreach (var pl in group.Plans.Take(4))
         {
-            <li class="mto-plan-card @(pl.Permanent ? "is-protected" : null)" data-testid="mto-plan-card" data-plan="@pl.Id" data-protected="@(pl.Permanent ? "true" : "false")">
+            var planRun = BirkNext.Web.Services.PlanRunPresentation.Of(pl.Execution);
+            @* 2026-12-07 (user): a plan whose every scenario has a result looks different (coloured edge and background, ✓ badge). *@
+            <li class="mto-plan-card @(pl.Permanent ? "is-protected" : null) @planRun?.CardClass" data-testid="mto-plan-card" data-run="@planRun?.State" data-plan="@pl.Id" data-protected="@(pl.Permanent ? "true" : "false")">
                 <div class="mto-plan-card-head">
                     @if (pl.Permanent) { <ProtectedPlanBadge TestId="mto-plan-protected" /> }
                     @if (pl.Seeded) { <SeededPlanBadge TestId="mto-plan-seeded" /> }
@@ -18,7 +20,8 @@
                     else if (pl.Published) { <SharedPlanBadge TestId="mto-plan-shared" /> }
                     <a class="mto-plan-name" href="@($"{PlanRoute}?draft={pl.Id}")" title="@pl.Name">@pl.Name</a>
                     @if (pl.SprintLabel is { Length: > 0 } sprint) { <span class="mto-plan-sprint" title="@sprint" data-testid="mto-plan-sprint">@ShortLabel(sprint)</span> }
-                    <PlanReadinessBadge Readiness="@pl.Readiness" TestId="mto-plan-readiness" />
+                    @if (planRun is { Finished: true } done) { <span class="msb-status msb-tone-@done.Tone mto-plan-done" data-testid="mto-plan-done">✓ @done.Label</span> }
+                    else { <PlanReadinessBadge Readiness="@pl.Readiness" TestId="mto-plan-readiness" /> }
                 </div>
                 @* UX-108 (2026-11-27): preparation and execution in two labelled lines; approval is never mixed with execution. *@
                 <span class="mto-plan-facts mt-muted msb-small" data-testid="mto-plan-prep">Forberedelse: @pl.Cases testtilfeller · @pl.Approved godkjent@(pl.SourceAttention > 0 ? $" · {pl.SourceAttention} med kildeendring" : "") · endret @pl.UpdatedAt.ToLocalTime().ToString("dd.MM.yyyy")</span>
