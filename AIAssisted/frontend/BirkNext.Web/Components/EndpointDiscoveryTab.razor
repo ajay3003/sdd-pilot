@@ -8,13 +8,17 @@
 @inject IServiceProvider Services
 
 <section class="ed" data-testid="endpoint-discovery" aria-label="Endpoint discovery">
-    <p class="ed-provider-note" role="note" data-testid="discovery-topology-provider">Runtime observations from this browser. They are one discovery source for
-        <a href="/integration-topology">Integration Topology</a>, the canonical inventory of components, interfaces and connections. Observed endpoints are evidence here, never configuration.</p>
+    @* 2026-12-07 (user: noise): one short line; the page intro already says what this is. *@
+    <p class="ed-provider-note" role="note" data-testid="discovery-topology-provider" title="Integration Topology is the canonical inventory of components, interfaces and connections. Observed endpoints are evidence here, never configuration.">Also feeds
+        <a href="/integration-topology">Integration Topology</a>.</p>
 
     @*
         The tester's path through this page, as steps (like Connected systems): start the proxy, use the app, open a call, judge it.
         Each step says whether it is done and offers the one action that moves it forward.
     *@
+    @* 2026-12-07 (noise): once the proxy runs and calls are captured, the four steps fold into one line. *@
+    <details class="ed-flow-wrap" open="@(!FlowSteps.Take(2).All(s => s.State == "done"))" data-testid="discovery-flow-wrap">
+    <summary class="ed-flow-summary">@string.Join(" · ", FlowSteps.Select(s => $"{(s.State == "done" ? "✓" : s.Number.ToString())} {s.Title}"))</summary>
     <ol class="ed-flow" data-testid="discovery-flow" aria-label="How to inspect the app's calls">
         @foreach (var step in FlowSteps)
         {
@@ -39,6 +43,7 @@
             </li>
         }
     </ol>
+    </details>
 
     <RuntimeAuthenticationCapability OperationKey="@BirkNext.RuntimeAuthentication.RuntimeAuthenticationCatalog.EndpointDiscovery" Profile="Profile" />
     <h4>Live discovery</h4>
@@ -47,7 +52,7 @@
         <div class="ed-ov-item" title="@AuthenticatedTrafficHelp"><span class="ed-ov-label">Authenticated traffic</span><span class="ed-ov-value" data-testid="discovery-auth-context">@Live.AuthenticatedTrafficState</span></div>
         <div class="ed-ov-item" title="@PageCorrelationHelp"><span class="ed-ov-label">Page correlation</span><span class="ed-ov-value" data-testid="discovery-network">@Live.PageCorrelationState</span></div>
         <div class="ed-ov-item"><span class="ed-ov-label">Last traffic</span><span class="ed-ov-value" data-testid="discovery-last-traffic">@(Live.LastTrafficAt is { } at ? Time(at) : "Unavailable")</span></div>
-        <div class="ed-ov-item" title="Recent means traffic captured within the last two minutes of the current running listener."><span class="ed-ov-label">Freshness</span><span class="ed-ov-value">@Live.TrafficFreshness</span></div>
+        <div class="ed-ov-item" title="Recent means traffic captured within the last two minutes of the current running listener."><span class="ed-ov-label">Freshness</span><span class="ed-ov-value">@(Live.TrafficFreshness != "Recent" && Live.LastTrafficAt is not null ? "None in the last 2 min" : Live.TrafficFreshness)</span></div>
     </div>
     @if (!Live.ObservationActive)
     {
@@ -71,6 +76,7 @@
         <p class="ed-note">@(_showValues
             ? "On: calls captured from now on keep their real values (search text, returned data) so you can check them. Kept in memory only and wiped when the proxy stops or you turn this off."
             : "Off: captured calls show their structure only (field names and types). Turn on to see real values.") Passwords, tokens and cookies are always hidden.</p>
+        @* 2026-12-07: the proxy's confirmation repeated the note above; only a problem is shown. *@
         @if (_valuesMessage is not null) { <p class="ed-note" role="status">@_valuesMessage</p> }
     </div>
     @if ((!Live.ObservationActive || !ProxyStatus.AuthenticatedCredentialAvailable) && OnOpenAuthentication.HasDelegate)
@@ -159,7 +165,6 @@
                                                    ValuesOn="_showValues" AqrHref="@AnalyzeHref(e)"
                                                    SingleRequestThresholdMs="@(Profile?.Performance.MaxSingleRequestLatencyMs ?? 1500)"
                                                    AverageThresholdMs="@(Profile?.Performance.MaxAverageApiLatencyMs ?? 500)" />
-                                    <p class="ed-note"><a class="ed-analyze-link" data-testid="discovery-call-aqr" href="@AnalyzeHref(e)">Review this API in API Quality Review →</a></p>
                                 </div>
                             }
                         </li>
@@ -334,7 +339,22 @@
                     <p class="ed-note" data-testid="discovery-shared-count-note">The Overview's Shared / background count (@Evidence.SharedBackgroundCount) covers requests not correlated to a single page, excluding probes and diagnostics. This explorer also includes technical evidence seen on application pages, discovery probes, BirkNext diagnostics and unknown-provenance history.</p>
                 }
             }
-            @RenderEndpointTable(VisibleEndpoints(SharedEvidence), "discovery-shared-table", SharedEvidence.Count == 0 ? "No shared, background or technical evidence retained yet." : "No shared, background or technical evidence matches these filters.")
+            @{
+                // 2026-12-07 (user: noise — 95 rows of _framework/*.wasm): many static files fold into one button; a short list stays as it is.
+                var sharedRows = VisibleEndpoints(SharedEvidence);
+                var staticRows = sharedRows.Count(e => e.Category == ObservedTrafficCategory.StaticAsset);
+                var foldStatic = staticRows > StaticFoldThreshold && !_showStatic && _categoryFilter != "static";
+                if (foldStatic) sharedRows = sharedRows.Where(e => e.Category != ObservedTrafficCategory.StaticAsset).ToList();
+            }
+            @if (foldStatic)
+            {
+                <button type="button" class="ed-link" data-testid="discovery-show-static" @onclick="() => _showStatic = true">Show @staticRows static files (framework, scripts, styles, images)</button>
+            }
+            else if (_showStatic && staticRows > StaticFoldThreshold)
+            {
+                <button type="button" class="ed-link" data-testid="discovery-hide-static" @onclick="() => _showStatic = false">Hide static files</button>
+            }
+            @RenderEndpointTable(sharedRows, "discovery-shared-table", SharedEvidence.Count == 0 ? "No shared, background or technical evidence retained yet." : "No shared, background or technical evidence matches these filters.")
         </div>
     }
     </div>
@@ -461,6 +481,9 @@
     private string? _valuesMessage;
     private string? _valuesProfile;
     private string? _valuesPushedTo;
+    private bool _showStatic;
+    internal const int StaticFoldThreshold = 10;
+    private DateTimeOffset _valuesPushedAt;
     private string ValuesKey => $"birknext.callInspector.showValues.{Profile?.Id}";
 
     private async Task SyncShowValuesAsync()
@@ -473,11 +496,14 @@
             try { _showValues = await JS.InvokeAsync<string?>("localStorage.getItem", ValuesKey) == "true"; }
             catch (Exception e) when (e is not OperationCanceledException) { _showValues = false; } // a preference that cannot be read is simply off
         }
-        // A new proxy session starts with values off; carry the tester's choice over once per session.
-        if (ProxyStatus.SessionId is { Length: > 0 } session && session != _valuesPushedTo && ProxyStatus.ProfileId == Profile.Id)
+        // 2026-12-07 (user: «real values are never shown»): push whenever the proxy's own state differs from the switch — not only once per
+        // session, so a restarted proxy or a push that failed is put right as soon as the status shows it. The server also remembers it.
+        if (ProxyStatus.SessionId is { Length: > 0 } session && ProxyStatus.ProfileId == Profile.Id && !_valuesBusy
+            && (session != _valuesPushedTo ? _showValues : ProxyStatus.ShowValues != _showValues && _valuesPushedAt < DateTimeOffset.UtcNow.AddSeconds(-5)))
         {
             _valuesPushedTo = session;
-            if (_showValues) await PushShowValuesAsync(true);
+            _valuesPushedAt = DateTimeOffset.UtcNow;
+            await PushShowValuesAsync(_showValues);
         }
     }
 
@@ -495,7 +521,7 @@
         if (Profile is null || ProxyStatus.SessionId is not { Length: > 0 } session || ProxyStatus.ContextFingerprint is not { Length: > 0 } fingerprint) return;
         if (Services.GetService<ILocalHttpsProxyApiService>() is not { } api) return;
         _valuesBusy = true;
-        try { _valuesMessage = (await api.SetObservedCallValuesAsync(new ObservedCallValuesRequest(session, Profile.Id, fingerprint, on))).Message; }
+        try { var answer = await api.SetObservedCallValuesAsync(new ObservedCallValuesRequest(session, Profile.Id, fingerprint, on)); _valuesMessage = answer.ShowValues == on ? null : answer.Message; }
         catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException or TaskCanceledException) { _valuesMessage = "The proxy could not be reached; the switch applies when it runs."; }
         finally { _valuesBusy = false; }
     }
@@ -589,7 +615,7 @@
                                     @if (NetworkEvidencePolicy.IsApiCandidate(e) && e.Category != ObservedTrafficCategory.WebSocket)
                                     {
                                         <CallInspector Endpoint="e" SessionId="@ProxyStatus.SessionId" ProfileId="@Profile?.Id" ContextFingerprint="@ProxyStatus.ContextFingerprint"
-                                                       ValuesOn="_showValues" AqrHref="@AnalyzeHref(e)"
+                                                       ValuesOn="_showValues"
                                                        SingleRequestThresholdMs="@(Profile?.Performance.MaxSingleRequestLatencyMs ?? 1500)"
                                                        AverageThresholdMs="@(Profile?.Performance.MaxAverageApiLatencyMs ?? 500)" />
                                     }

@@ -211,4 +211,22 @@ public sealed class EndpointDiscoverySharedTests : BunitContext
         cut.FindAll("[data-testid=discovery-shared-summary]").Should().BeEmpty();
         cut.Find("[data-testid=discovery-shared-panel] .ed-empty").TextContent.Should().Be("No shared, background or technical evidence retained yet.");
     }
+
+    // 2026-12-07 (user: noise — 95 rows of _framework/*.wasm in Shared / background).
+    [Fact]
+    public void Many_static_files_fold_into_one_button_and_a_short_list_stays_as_it_is()
+    {
+        var many = Enumerable.Range(1, 12).Select(n => Ep($"/_framework/lib{n}.wasm", ObservedTrafficCategory.StaticAsset, 1))
+            .Append(Ep("/appsettings.json", ObservedTrafficCategory.OtherHttp, 4)).ToArray();
+        var cut = Shared(many);
+        cut.FindAll("[data-testid=discovery-shared-table] [data-testid=discovery-endpoint-row]").Should().ContainSingle();
+        cut.Find("[data-testid=discovery-show-static]").TextContent.Should().Contain("Show 12 static files");
+        cut.Find("[data-testid=discovery-show-static]").Click();
+        cut.FindAll("[data-testid=discovery-shared-table] [data-testid=discovery-endpoint-row]").Should().HaveCount(13);
+        cut.FindAll("[data-testid=discovery-hide-static]").Should().ContainSingle();
+    }
+
+    [Fact]
+    public void A_short_static_list_is_not_folded() =>
+        Shared().FindAll("[data-testid=discovery-show-static]").Should().BeEmpty("two static rows are not noise");
 }

@@ -596,6 +596,22 @@ public sealed class LocalHttpsProxyServiceTests : IAsyncLifetime
         Assert.DoesNotContain("25-", JsonSerializer.Serialize(after));
     }
 
+    // 2026-12-07 (user: «real values are never shown»): a restarted proxy kept values off until the Endpoint Discovery tab pushed the
+    // switch again, so calls made before opening the tab were structure only while the switch read On.
+    [Fact]
+    public async Task A_new_proxy_session_starts_with_the_environments_Show_real_values_choice_and_the_status_reports_it()
+    {
+        await StartAsync(Scope());
+        await _service.SetObservedCallValuesAsync(new ObservedCallValuesRequest(_sessionId, "dev", Fp, true));
+        Assert.True((await _service.StatusAsync(Session())).ShowValues);
+        await _service.StopAsync(Session());
+
+        var port = await StartAsync(Scope());
+        Assert.True((await _service.StatusAsync(Session())).ShowValues);
+        await ProxyClient.InterceptedRequestAsync(port, ApiHost, $"GET /api/children?search=25- HTTP/1.1\r\nHost: {ApiHost}\r\nAuthorization: Bearer {Jwt(_now.AddHours(1))}\r\n\r\n");
+        Assert.True((await WaitForCallAsync("GET", "/api/children")).ValuesShown);
+    }
+
     [Fact]
     public async Task CapturedCallsEndWithTheSession_AndAreNeverPartOfThePolledStatus()
     {

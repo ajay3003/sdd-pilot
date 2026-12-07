@@ -14,7 +14,9 @@
     <header class="ci-head">
         <div>
             <h5 class="ci-title">Captured calls <span class="ci-count">@(_calls.Count == 0 ? "none yet" : $"newest {_calls.Count} of the last 10")</span></h5>
-            <p class="ci-sub">@(ValuesOn ? "Real values are shown for calls captured while “Show real values” was on." : "Structure only: values are replaced by their type. Turn on “Show real values” above to see them.") Secrets are always hidden.</p>
+            @* 2026-12-07 (noise: the values rule was said three times): said once at the switch. Here only the surprise — the switch is on, but
+               the selected call was captured before it was. *@
+            @if (ValuesOn && Selected is { ValuesShown: false }) { <p class="ci-sub" data-testid="ci-before-values">Captured before «Show real values» was on, so this call shows its structure only. Use the app again to capture one with values.</p> }
         </div>
         <div class="ci-actions">
             <button type="button" class="ci-btn" data-testid="ci-refresh" disabled="@_loading" @onclick="LoadAsync">@(_loading ? "Loading…" : "Refresh")</button>
@@ -68,7 +70,8 @@
                         @StatusPill(c.StatusCode)
                         <span class="ci-mono">@c.ObservedAt.ToLocalTime().ToString("HH:mm:ss")</span>
                         <span class="ci-muted">@Ms(c.Timing.TotalMs) · @Bytes(c.Sizes.ResponseBodyDecodedBytes ?? c.Sizes.ResponseBodyWireBytes)</span>
-                        @if (c.SignedInAs is { } who) { <span class="ci-chip" title="Signed in as: a one-way reference to the user, never a name or token">👤 @who</span> }
+                        @* 2026-12-07 (noise): the sign-in chip only when the calls were made by different sign-ins; one sign-in is said once, under the request. *@
+                        @if (c.SignedInAs is { } who && _calls.Select(x => x.SignedInAs).Distinct().Skip(1).Any()) { <span class="ci-chip" title="Signed in as: a one-way reference to the user, never a name or token">👤 @who</span> }
                         @if (c.Resent) { <span class="ci-chip ci-chip-info" data-testid="ci-resent">Resent by you</span> }
                         @if (c.AnsweredBy is not null) { <span class="ci-chip ci-chip-bad">Not the API</span> }
                         @if (!c.ValuesShown) { <span class="ci-chip ci-chip-muted">structure</span> }
@@ -145,7 +148,7 @@
                 {
                     <span class="ci-muted" title="Only read-only calls can be resent: REST GET/HEAD or a GraphQL query. Changes are never sent by BirkNext.">Resend: read-only calls only</span>
                 }
-                @if (AqrHref is { Length: > 0 }) { <a class="ci-link" data-testid="ci-check-aqr" href="@($"{AqrHref}{(AqrHref.Contains('?') ? '&' : '?')}call={Uri.EscapeDataString(call.Id)}#seen-in-real-use")">Check this call in API Quality Review →</a> }
+                @if (AqrHref is { Length: > 0 }) { <a class="ci-link" data-testid="discovery-call-aqr" href="@($"{AqrHref}{(AqrHref.Contains('?') ? '&' : '?')}call={Uri.EscapeDataString(call.Id)}#seen-in-real-use")">Check this call in API Quality Review →</a> }
                 @if (_toast is not null) { <span class="ci-toast" role="status">@_toast</span> }
             </footer>
 
@@ -363,12 +366,12 @@
                 @if (c.GraphQlVariables is { } vars) { <h6>Variables</h6>@Body(vars) }
                 else if (c.GraphQlQuery is null && c.RequestBody is { } body) { <h6>Body</h6>@Body(body) }
                 else if (c.GraphQlQuery is null) { <p class="ci-muted">No body.</p> }
-                @if (c.GraphQlQuery is { } q) { <details><summary>GraphQL query</summary><pre class="ci-code">@q</pre></details> }
+                @if (c.GraphQlQuery is { } q) { <details><summary>GraphQL query</summary><pre class="ci-code">@CallInspection.PrettyGraphQl(q)</pre></details> }
                 <p class="ci-muted">Sign-in sent: @(c.BearerSent ? "yes (masked)" : "no")@(c.SignedInAs is { } who ? $" · signed in as {who}" : "")</p>
             </section>
             <section class="ci-card ci-both-side" data-testid="ci-both-response">
                 <h6>Response</h6>
-                <p>@StatusPill(c.StatusCode) <strong>@c.ReasonPhrase</strong> <span class="ci-muted">@StatusMeaning(c.StatusCode)</span></p>
+                <p>@StatusPill(c.StatusCode) <strong>@c.ReasonPhrase</strong> <span class="ci-muted">@StatusMeaning(c.StatusCode, c.ReasonPhrase)</span></p>
                 @if (c.GraphQl is { } g)
                 {
                     <p data-testid="ci-both-graphql">@(g.HasData ? "Data returned." : "No data returned.") @if (g.ErrorCount > 0) { <span class="ci-chip ci-chip-bad">@g.ErrorCount error@(g.ErrorCount == 1 ? "" : "s")</span> } else { <span class="ci-chip ci-chip-good">No errors</span> }</p>
@@ -382,7 +385,6 @@
                     }
                 }
                 @if (c.ResponseBody is { } rb) { @Body(rb) } else { <p class="ci-muted">No body.</p> }
-                <p class="ci-muted">@Ms(c.Timing.TotalMs) · @Bytes(c.Sizes.ResponseBodyDecodedBytes ?? c.Sizes.ResponseBodyWireBytes)</p>
             </section>
         </div>
     };
@@ -412,7 +414,7 @@
         @Headers(c.RequestHeaders, "request")
         @if (c.GraphQlQuery is { } q)
         {
-            <section class="ci-card"><h6>GraphQL query</h6><pre class="ci-code" data-testid="ci-graphql-query">@q</pre></section>
+            <section class="ci-card"><h6>GraphQL query</h6><pre class="ci-code" data-testid="ci-graphql-query">@CallInspection.PrettyGraphQl(q)</pre></section>
             @if (c.GraphQlVariables is { } vars) { <section class="ci-card"><h6>Variables</h6>@Body(vars)</section> }
         }
         else if (c.RequestBody is { } body)
@@ -426,7 +428,7 @@
         var tone = StatusTone(c.StatusCode);
         <div class="ci-status ci-tone-@tone.ToString().ToLowerInvariant()" data-testid="ci-status">
             <span class="ci-status-code">@c.StatusCode</span>
-            <div><strong>@c.ReasonPhrase</strong><p>@StatusMeaning(c.StatusCode)</p></div>
+            <div><strong>@c.ReasonPhrase</strong><p>@StatusMeaning(c.StatusCode, c.ReasonPhrase)</p></div>
         </div>
         @if (c.GraphQl is { } g)
         {
@@ -623,7 +625,7 @@
         @if (body.Note is { } note) { <p class="ci-note">@note</p> }
         @if (body.Text is { Length: > 0 } text)
         {
-            <p class="ci-muted">@body.MediaType @(body.ValuesShown ? "· real values" : "· structure only") @(body.TopLevelCount is { } n ? $"· {n} top-level fields" : "") @(body.Truncated ? "· shortened" : "")</p>
+            <p class="ci-muted">@body.MediaType @(body.ValuesShown ? "· real values" : "· structure only") @(body.TopLevelCount is { } n ? $"· {n} top-level field{(n == 1 ? "" : "s")}" : "") @(body.Truncated ? "· shortened" : "")</p>
             <pre class="ci-code @(body.Kind == ObservedBodyKind.Json ? "ci-json" : "")">@if (body.Kind == ObservedBodyKind.Json) { @JsonHighlight(text) } else { @text }</pre>
         }
     };

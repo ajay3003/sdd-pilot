@@ -536,6 +536,8 @@ public sealed record DedicatedCompanionReadiness
 public sealed record LocalHttpsProxyStatus
 {
     public DedicatedCompanionReadiness Companion { get; init; } = new();
+    /// <summary>Whether the running session keeps real values for calls captured now (the proxy's truth, not the page's switch).</summary>
+    public bool ShowValues { get; init; }
     public string? RuntimeId { get; init; }
     public string? ProfileId { get; init; }
     public string? ContextFingerprint { get; init; }

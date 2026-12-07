@@ -74,6 +74,13 @@ public sealed class LocalHttpsProxyService(IOptions<LocalHttpsProxyOptions> opti
     /// <summary>Reads runtime evidence from the owned Edge process only. Absent means every runtime answer is "unknown".</summary>
     private readonly IOwnedEdgeProcessInspector _inspector = edgeInspector ?? new UnavailableOwnedEdgeProcessInspector();
     private readonly SemaphoreSlim _gate = new(1);
+    /// <summary>
+    /// 2026-12-07 (user: «real values are never shown»): the tester's «Show real values» choice per environment, for the life of the API
+    /// process. A new proxy session used to start with values off until the Endpoint Discovery tab pushed the choice, so every call made
+    /// before opening that tab (or after a proxy restart) was captured as structure only while the switch read On. Only the preference is
+    /// kept here; captured values stay in the session and are wiped with it.
+    /// </summary>
+    private readonly Dictionary<string, bool> _showValuesByProfile = new(StringComparer.Ordinal);
     private Session? _session;
     private volatile LocalHttpsProxyStatus _last = new() { State = LocalHttpsProxyState.Stopped };
     private volatile bool _shuttingDown;
@@ -122,6 +129,7 @@ public sealed class LocalHttpsProxyService(IOptions<LocalHttpsProxyOptions> opti
             if (!status.CanStart) return status with { State = LocalHttpsProxyState.Failed, FailureReason = status.FailureReason ?? PortsOccupiedReason };
             var hosts = ApprovedHostSet.Create(scope.TargetUrl, scope.ApprovedHosts);
             var session = new Session(scope, hosts, store, options.Value, _clock, logger, _inspector);
+            if (_showValuesByProfile.TryGetValue(scope.ProfileId, out var keepValues) && keepValues) session.ShowValues = true;
             _last = status with { RuntimeId = session.Id, ProfileId = scope.ProfileId, ContextFingerprint = scope.ContextFingerprint, RuntimeStatus = LocalHttpsProxyRuntimePhase.Starting, State = LocalHttpsProxyState.Starting, CanStart = false };
             try { authority.EnsureAuthority(); }
             catch (Exception ex) when (ex is CryptographicException or System.Security.SecurityException or PlatformNotSupportedException)
@@ -192,6 +200,7 @@ public sealed class LocalHttpsProxyService(IOptions<LocalHttpsProxyOptions> opti
             if (session.ShowValues != request.ShowValues)
                 logger?.LogInformation("ObservedCallValues {RuntimeId} {ProfileId} {ShowValues}", session.Id, session.Scope.ProfileId, request.ShowValues);
             session.ShowValues = request.ShowValues;
+            _showValuesByProfile[session.Scope.ProfileId] = request.ShowValues;
             return new ObservedCallValuesState(request.ShowValues, request.ShowValues
                 ? "Real values are kept for calls captured from now on, in memory only, until the proxy stops. Secrets stay hidden."
                 : "Values are hidden. Values already captured were wiped; only the structure of each call is kept.");
@@ -607,6 +616,7 @@ public sealed class LocalHttpsProxyService(IOptions<LocalHttpsProxyOptions> opti
         return status with
         {
             RuntimeId = session.Id, ProfileId = session.Scope.ProfileId, ContextFingerprint = session.Scope.ContextFingerprint,
+            ShowValues = session.ShowValues,
             RuntimeStatus = session.Stopped ? LocalHttpsProxyRuntimePhase.Stopped : session.Server?.Listening == true ? LocalHttpsProxyRuntimePhase.Running : LocalHttpsProxyRuntimePhase.Failed,
             ProxyListening = session.Server?.Listening == true, StartedAt = session.CreatedAt, LastHealthCheckAt = now,
             EdgeProcessId = session.Edge?.Id, EdgeRunning = session.Edge?.Running == true,

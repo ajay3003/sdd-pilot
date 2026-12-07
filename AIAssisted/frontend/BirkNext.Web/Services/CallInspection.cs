@@ -14,6 +14,60 @@ namespace BirkNext.Web.Services;
 /// </summary>
 public static class CallInspection
 {
+    // ── GraphQL query layout ──────────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// 2026-12-07 (user: Endpoint Discovery noise — the captured query was one endless line): indents a GraphQL document by its braces,
+    /// one selection per line. Arguments, strings and variables stay as written; a query that is already laid out is left alone.
+    /// </summary>
+    public static string PrettyGraphQl(string query)
+    {
+        if (string.IsNullOrWhiteSpace(query) || query.Count(c => c == '\n') >= 3) return query;
+        var lines = new List<string>();
+        var line = new StringBuilder();
+        var depth = 0; var paren = 0;
+        void Flush() { var t = line.ToString().Trim(); if (t.Length > 0) lines.Add(new string(' ', depth * 2) + t); line.Clear(); }
+        for (var i = 0; i < query.Length; i++)
+        {
+            var ch = query[i];
+            if (ch == '"')
+            {   // a string literal is copied unchanged, escapes included
+                var start = i++;
+                while (i < query.Length && query[i] != '"') { if (query[i] == '\\') i++; i++; }
+                line.Append(query, start, Math.Min(i, query.Length - 1) - start + 1);
+                continue;
+            }
+            if (paren > 0 || ch is '(' or ')')
+            {
+                if (ch == '(') paren++; else if (ch == ')') paren--;
+                if (char.IsWhiteSpace(ch)) { if (line.Length > 0 && line[^1] is not (' ' or '(')) line.Append(' '); }
+                else if (ch == ',') line.Append(", ");
+                else { if (line.Length > 1 && line[^1] == ' ' && line[^2] == ' ') line.Length--; line.Append(ch); }
+                continue;
+            }
+            switch (ch)
+            {
+                case '{': line.Append(line.Length > 0 && line[^1] != ' ' ? " {" : "{"); Flush(); depth++; break;
+                case '}': Flush(); depth = Math.Max(0, depth - 1); line.Append('}'); Flush(); break;
+                case ',': case '\r': case '\n': case '\t': case ' ':
+                    if (depth == 0) { if (line.Length > 0 && line[^1] != ' ') line.Append(' '); break; }
+                    // inside a selection set: a new field starts a new line, unless the next token belongs to this one («a: b», «@include», «on Type»)
+                    var k = i; while (k + 1 < query.Length && (char.IsWhiteSpace(query[k + 1]) || query[k + 1] == ',')) k++;
+                    var next = k + 1 < query.Length ? query[k + 1] : '\0';
+                    var last = line.Length > 0 ? line[^1] : '\0';
+                    i = k;
+                    if (next is '{' or '}' or '(' or '\0') break;
+                    if (next is ':' or '@' || last is ':' || line.ToString().TrimEnd() is "..." or "... on" || line.ToString().EndsWith(" on", StringComparison.Ordinal)
+                        || (next == 'o' && query.AsSpan(k + 1).StartsWith("on ") && line.ToString().TrimEnd() == "..."))
+                    { line.Append(' '); break; }
+                    Flush(); break;
+                default: line.Append(ch); break;
+            }
+        }
+        Flush();
+        return string.Join('\n', lines).Replace(" :", ":", StringComparison.Ordinal);
+    }
+
     // ── status ────────────────────────────────────────────────────────────────────────────────────────────────
 
     public enum Tone { Good, Info, Warn, Bad, Neutral }
@@ -27,6 +81,15 @@ public static class CallInspection
         >= 500 => Tone.Bad,
         _ => Tone.Neutral,
     };
+
+    /// <summary>2026-12-07 («OK OK: …»): the meaning without its own label when that label is the server's reason phrase already shown beside it.</summary>
+    public static string StatusMeaning(int status, string? reason)
+    {
+        var meaning = StatusMeaning(status);
+        var colon = meaning.IndexOf(": ", StringComparison.Ordinal);
+        return colon > 0 && !string.IsNullOrWhiteSpace(reason) && string.Equals(meaning[..colon], reason.Trim(), StringComparison.OrdinalIgnoreCase)
+            ? char.ToUpperInvariant(meaning[colon + 2]) + meaning[(colon + 3)..] : meaning;
+    }
 
     public static string StatusMeaning(int status) => status switch
     {
