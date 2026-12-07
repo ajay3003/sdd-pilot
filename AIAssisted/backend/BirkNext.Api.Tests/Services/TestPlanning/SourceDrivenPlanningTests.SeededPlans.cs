@@ -100,6 +100,18 @@ public sealed partial class SourceDrivenPlanningTests
         (await x.Plans.DraftAsync(i14.Id, default)).Revision.Should().Be(revision, "nothing is written once aligned");
     }
 
+    /// <summary>2026-12-07 (user: «what about this message: Hindring for testplanen: Testbarna og saksbehandlerne må finnes i målmiljøet …»):
+    /// test data and users the tester checks before starting are a prerequisite in the description, never a hindrance on every case.</summary>
+    [Theory]
+    [InlineData("m2lb-kode67-manuell")]
+    [InlineData("m2lb-kode67-api-ende-til-ende")]
+    public void The_Kode_6_7_plans_state_their_test_data_as_a_prerequisite_not_a_hindrance(string key)
+    {
+        var d = PermanentTestPlans.All.Single(p => p.Key == key);
+        d.BlockedBy.Should().BeNull();
+        string.Join(" ", d.Description).Should().Contain("Før du starter").And.Contain("kode67");
+    }
+
     /// <summary>
     /// Iteration 14 (2026-12-04): one seeded plan, in Norwegian, for every scenario of the iteration that was handed over — US 52582 (AC 1–7),
     /// US 52747, bugs 52361, 52363 and 52365 — each case with detailed steps and an expected result per step.

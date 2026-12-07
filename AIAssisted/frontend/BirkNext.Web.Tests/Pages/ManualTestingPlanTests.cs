@@ -302,7 +302,7 @@ public sealed partial class ManualTestingPlanTests : BunitContext
         cut.Find("[data-testid=mtp-hidden]").TextContent.Should().Contain("2 tekniske testtilfeller skjult");
         cut.Find("[data-testid=mtp-title]").GetAttribute("value").Should().Be("Submit a valid report");
         cut.FindAll("[data-testid=mtp-step]").Should().HaveCount(2);
-        cut.Find("[data-testid=mtp-detail-state]").TextContent.Should().Be("Utkast");
+        cut.Find("[data-testid=mtp-status] .mtp-status-text").TextContent.Should().Be("Status" + "Utkast");
         cut.Find("[data-testid=mtp-ctx-story]").TextContent.Should().Contain("US6");
         cut.Find("[data-testid=mtp-ctx-requirements]").TextContent.Should().Contain("FR-001");
         cut.Find("[data-testid=mtp-ctx-evidence]").TextContent.Should().Contain("Spesifikasjon");
@@ -422,12 +422,12 @@ public sealed partial class ManualTestingPlanTests : BunitContext
 
         cut.Find("[data-testid=mtp-ready]").Click();
         _api.Verify(x => x.ReviewAsync(PlanId, new ReviewTestCaseRequest(3, "c1", TestCaseReviewState.UnderReview, null), It.IsAny<CancellationToken>()));
-        cut.Find("[data-testid=mtp-detail-state]").TextContent.Should().Be("Klar for gjennomgang");
+        cut.Find("[data-testid=mtp-status] .mtp-status-text").TextContent.Should().Be("Status" + "Klar for gjennomgang");
         cut.Find("[data-testid=mtp-approve]").Click();
         // BUG-004 (2026-11-27): this fixture's steps carry step warnings, so approval is an explicit decision first.
         if (cut.FindAll("[data-testid=mtp-approve-anyway]") is { Count: > 0 } anyway) anyway[0].Click();
-        cut.Find("[data-testid=mtp-detail-state]").TextContent.Should().Be("Godkjent for kjøring");
-        cut.Find("[data-testid=mtp-detail-state]").GetAttribute("title").Should().Contain("sier ikke at testen er kjørt", "2026-12-07: a tester read «Godkjent» as run");
+        cut.Find("[data-testid=mtp-status] .mtp-status-text").TextContent.Should().Be("Status" + "Godkjent for kjøring");
+        cut.Find("[data-testid=mtp-status]").GetAttribute("title").Should().Contain("sier ikke at testen er kjørt", "2026-12-07: a tester read «Godkjent» as run");
 
         cut.Find("[data-testid=mtp-case][data-case=c2]").Click();
         cut.Find("[data-testid=mtp-status]").Click();
@@ -447,7 +447,7 @@ public sealed partial class ManualTestingPlanTests : BunitContext
         var cut = Open();
         cut.Find("[data-testid=mtp-title]").HasAttribute("disabled").Should().BeTrue();
         cut.FindAll("[data-testid=mtp-actions]").Should().BeEmpty();
-        cut.FindAll("[data-testid=mtp-add-case]").Should().BeEmpty();
+        cut.FindAll("[data-testid=mtp-scenario-menu]").Should().BeEmpty();
     }
 
     /// <summary>
@@ -548,7 +548,7 @@ public sealed partial class ManualTestingPlanTests : BunitContext
             .ReturnsAsync((Plan([.. Standard().Cases, Case("m2", "Nytt testtilfelle: Submit valid report", kind: ScenarioSourceKind.Manual, scenarioKey: "c1", steps: [])]) with { Revision = 4 }, (string?)null));
         var cut = Open();
 
-        cut.Find("[data-testid=mtp-add-case]").Click();
+        NewCaseInScenario(cut, 0);
         // 2026-11-25: a short form first — the type is chosen before the case exists.
         _api.Verify(x => x.AddManualCaseAsync(It.IsAny<Guid>(), It.IsAny<AddManualTestCaseRequest>(), It.IsAny<CancellationToken>()), Times.Never);
         cut.Find("[data-testid=mtp-new-kind-option][data-kind=Manual]").Click();
@@ -592,7 +592,7 @@ public sealed partial class ManualTestingPlanTests : BunitContext
         var cut = Open($"manual-testing/plan?draft={PlanId}");
         cut.Find("[data-testid=mtp-archived]").Should().NotBeNull();
         cut.Find("[data-testid=mtp-title]").HasAttribute("disabled").Should().BeTrue();
-        cut.FindAll("[data-testid=mtp-add-case]").Should().BeEmpty();
+        cut.FindAll("[data-testid=mtp-scenario-menu]").Should().BeEmpty();
         cut.FindAll("[data-testid=mtp-translate-all]").Should().BeEmpty();
     }
 

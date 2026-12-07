@@ -47,7 +47,8 @@ public sealed partial class ManualTestingPlanTests
 
         cut.FindAll("[data-testid=mtp-suite]").Select(s => s.GetAttribute("data-suite")).Should().Equal("t-e2e", "t-int");
         cut.FindAll("[data-testid=mtp-suite-empty]").Should().HaveCount(2);
-        cut.FindAll("[data-testid=mtp-suite][data-suite=t-int] [data-testid=mtp-suite-new-case]").Single().Click();
+        cut.Find("[data-testid=mtp-suite-menu][data-suite=t-int]").Click();
+        cut.Find("[data-testid=mtp-suite-new-case]").Click();
 
         cut.Find("[data-testid=mtp-new-suite]").QuerySelector("option[selected]")!.GetAttribute("value").Should().Be("t-int");
         cut.Find("[data-testid=mtp-new-level]").QuerySelector("option[selected]")!.GetAttribute("value").Should().Be("Integration", "the suite's level is proposed");

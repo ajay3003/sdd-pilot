@@ -105,18 +105,16 @@ public sealed partial class ManualTestingPlanTests
     }
 
     [Fact]
-    public void R5_structure_tools_show_only_in_structure_mode_and_the_header_keeps_one_menu()
+    public void R5_structure_tools_are_in_each_levels_menu_and_the_header_keeps_one_menu()
     {
         Setup(Standard());
         var cut = Open($"manual-testing/plan?draft={PlanId}");
         cut.WaitForAssertion(() => cut.Find("[data-testid=mtp-master]"));
 
-        cut.Find("[data-testid=mtp-master]").GetAttribute("data-structure").Should().Be("false");
-        cut.Find("[data-testid=mtp-structure-mode]").Click();
-        cut.Find("[data-testid=mtp-master]").GetAttribute("data-structure").Should().Be("true");
-        cut.Find("[data-testid=mtp-plan-menu] [data-testid=mtp-structure-mode]").TextContent.Should().Be("Ferdig med strukturen", "2026-12-07: in the plan's «⋯» menu");
-        cut.Find("[data-testid=mtp-structure-done]").Click();
-        cut.Find("[data-testid=mtp-master]").GetAttribute("data-structure").Should().Be("false");
+        // 2026-12-07 (user: «Do we need Endre struktur in Testplan ... menu»): no structure mode; each level has its own ⋯ menu, always shown.
+        cut.FindAll("[data-testid=mtp-structure-mode]").Should().BeEmpty();
+        cut.FindAll("[data-testid=mtp-scenario-menu]").Should().NotBeEmpty();
+        cut.Find("[data-testid=mtp-plan-menu] [data-testid=mtp-edit-structure]").Should().NotBeNull("drag and drop and new top-level groups stay in Testplaner");
 
         var bar = cut.Find("[data-testid=mtp-planbar]");
         bar.QuerySelector("[data-testid=mtp-plan-menu] [data-testid=mtp-transfer]").Should().NotBeNull("secondary actions are in «Flere handlinger»");

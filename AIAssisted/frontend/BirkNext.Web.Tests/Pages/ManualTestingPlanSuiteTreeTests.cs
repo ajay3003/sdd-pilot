@@ -33,10 +33,10 @@ public sealed partial class ManualTestingPlanTests
         var cut = Open();
         cut.FindAll("[data-testid=mtp-suite]").Select(s => (s.GetAttribute("data-suite"), s.GetAttribute("data-depth"))).Should().Equal(
             ("s-e2e", "0"), ("s-rapp", "1"), ("s-cdc", "1"), ("s-int", "0"), ("s-mott", "1"));
-        cut.Find("[data-testid=mtp-suite][data-suite=s-e2e] > [data-testid=mtp-suite-toggle] [data-testid=mtp-suite-count]").TextContent.Should().Be("2");
+        cut.Find("[data-testid=mtp-suite][data-suite=s-e2e] > .mtp-suite-row > [data-testid=mtp-suite-toggle] [data-testid=mtp-suite-count]").TextContent.Should().Be("2");
         cut.Find("[data-testid=mtp-suite][data-suite=s-cdc] [data-testid=mtp-suite-empty]").TextContent.Should().Be("0 testtilfeller", "an empty suite stays visible");
 
-        cut.Find("[data-testid=mtp-suite][data-suite=s-int] > [data-testid=mtp-suite-toggle]").Click();
+        cut.Find("[data-testid=mtp-suite][data-suite=s-int] > .mtp-suite-row > [data-testid=mtp-suite-toggle]").Click();
         cut.FindAll("[data-testid=mtp-suite][data-suite=s-mott]").Should().BeEmpty("collapsed");
         cut.Find("[data-testid=mtp-suites-open]").Change(true);
         cut.FindAll("[data-testid=mtp-suite][data-suite=s-mott]").Should().ContainSingle();

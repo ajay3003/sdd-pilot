@@ -13,8 +13,11 @@
    2026-12-07 (user, «go ahead - fix all»): ONE «Testtype» per case, chosen beside Testform (no second type list here). The type picks the section:
    Ytelse → the performance fields (PerformanceCaseDetails), API/kontrakt, Integrasjon, Sikkerhet, Universell utforming, Personvern → their own
    fields (CaseTypeSections), a technical functional case → the general technical fields. An earlier «tech.type» choice still picks its template. *@
-<details class="tcd" data-testid="tcd" data-section="@SectionType" open="@(_open ?? Filled > 0)" @ontoggle="Toggled">
-    <summary class="tcd-summary" data-testid="tcd-summary"><span class="mtp-ctx-label" data-testid="tcd-title">@Title</span>
+@* 2026-12-07 (user: «Its Forslag fra testtilfellets tekst that flickers»): Blazor alone owns «open». The summary click flips it and the browser's own
+   toggle is prevented. Before, a toggle-event handler flipped the state: setting «open» fires toggle, which flipped it back, which fired toggle again — the
+   section (and its «Forslag fra testtilfellets tekst») opened and closed without end when a case with filled-in fields opened. *@
+<details class="tcd" data-testid="tcd" data-section="@SectionType" open="@IsOpen">
+    <summary class="tcd-summary" @onclick="Toggled" @onclick:preventDefault="true" data-testid="tcd-summary"><span class="mtp-ctx-label" data-testid="tcd-title">@Title</span>
         <span class="mt-muted msb-small" data-testid="tcd-summary-text">@SummaryText</span></summary>
     @if (!Readonly && OpenSuggestions.Count > 0)
     {
@@ -137,7 +140,8 @@
     private static string SuggestionValue(CaseFillSuggestions.Suggestion s) =>
         s.Key == TypeKey && Enum.TryParse<TestWorkCategory>(s.Value, out var t) ? TestWorkClassifier.Label(t) : s.Value;
 
-    private void Toggled() => _open = !(_open ?? Filled > 0);
+    private bool IsOpen => _open ?? Filled > 0;
+    private void Toggled() => _open = !IsOpen;
 
     private async Task ApplySuggestions()
     {

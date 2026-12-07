@@ -2,6 +2,7 @@ using BirkNext.TestPlanning;
 using BirkNext.Web.Services;
 using Bunit;
 using FluentAssertions;
+using Moq;
 using P = BirkNext.Web.Services.PlanPreparePresentation;
 
 namespace BirkNext.Web.Tests.Pages;
@@ -85,6 +86,30 @@ public sealed partial class ManualTestingPlanTests
         cut.Find("[data-testid=mtp-plan-blocker]").TextContent.Should().Contain("QA er ikke dimensjonert for last").And.Contain("alle");
         cut.FindAll("[data-testid=mtp-detail-blocked]").Should().BeEmpty();
         cut.Find("[data-testid=mtp-blocked-by-plan]").Should().NotBeNull();
+    }
+
+    [Fact]
+    public void The_plans_hindrance_says_what_it_means_and_is_removed_from_every_case_in_one_click()
+    {
+        // 2026-12-07 (user: «The message is confusing»): plain words, and one click when it is solved (before: on every case, one by one).
+        TestCaseDraft Blocked(string id, string why) => Case(id, "Case " + id) with { Edits = new TestCaseEdits { BlockedBy = why } };
+        var plan = Plan(Blocked("c1", "Testbarna må finnes"), Blocked("c2", "Testbarna må finnes"), Blocked("c3", "Egen hindring"));
+        Setup(plan);
+        SaveTestPlanDraftRequest? saved = null;
+        _api.Setup(x => x.SaveAsync(PlanId, It.IsAny<SaveTestPlanDraftRequest>(), It.IsAny<CancellationToken>()))
+            .Callback((Guid _, SaveTestPlanDraftRequest r, CancellationToken _) => saved = r)
+            .ReturnsAsync((Plan(Case("c1", "Case c1"), Case("c2", "Case c2"), Blocked("c3", "Egen hindring")) with { Revision = 4 }, (string?)null));
+        var cut = Open();
+
+        cut.Find("[data-testid=mtp-plan-blocker]").TextContent.Should().Contain("Kan ikke kjøres ennå:").And.Contain("Testbarna må finnes");
+        cut.Find("[data-testid=mtp-plan-blocker-why]").TextContent.Should().Contain("2 av 3 testtilfellene").And.Contain("kan ikke godkjennes");
+        cut.Find("[data-testid=mtp-plan-blocker-clear]").Click();
+
+        cut.WaitForAssertion(() => saved.Should().NotBeNull());
+        saved!.Cases.Where(c => c.ScenarioId is "c1" or "c2").Select(c => c.Edits.BlockedBy).Should().AllBeEquivalentTo((string?)null);
+        saved.Cases.Single(c => c.ScenarioId == "c3").Edits.BlockedBy.Should().Be("Egen hindring", "a case's own hindrance is not touched");
+        cut.Find("[data-testid=mtp-notice]").TextContent.Should().Contain("fjernet fra 2 testtilfeller");
+        cut.FindAll("[data-testid=mtp-plan-blocker]").Should().BeEmpty();
     }
 
     [Fact]

@@ -66,6 +66,18 @@ public static partial class CaseFillSuggestions
 
     private static readonly CultureInfo Nb = CultureInfo.GetCultureInfo("nb-NO");
 
+    /// <summary>The short name a tester uses for an environment kind («QA», «DEV» …); null for a custom one.</summary>
+    public static string? KindLabel(BirkNext.Web.Models.FrontendEnvironmentType type) => type switch
+    {
+        BirkNext.Web.Models.FrontendEnvironmentType.Local => "Lokalt",
+        BirkNext.Web.Models.FrontendEnvironmentType.Development => "DEV",
+        BirkNext.Web.Models.FrontendEnvironmentType.QA => "QA",
+        BirkNext.Web.Models.FrontendEnvironmentType.Test => "TEST",
+        BirkNext.Web.Models.FrontendEnvironmentType.RC => "RC",
+        BirkNext.Web.Models.FrontendEnvironmentType.Production => "Produksjon",
+        _ => null,
+    };
+
     /// <summary>Every text of the case, labelled by where it is (original and Norwegian).</summary>
     public static IReadOnlyList<(string Where, string Text)> Texts(PlanPreparePresentation.CaseForm form)
     {
@@ -87,7 +99,9 @@ public static partial class CaseFillSuggestions
     /// <summary>Suggestions for the case's empty fields. A technical field is suggested only for a technical case.</summary>
     /// <param name="modules">The project's modules («System eller komponent» is chosen from them).</param>
     /// <param name="caseModule">The module the case's scenario belongs to.</param>
-    public static IReadOnlyList<Suggestion> For(PlanPreparePresentation.CaseForm form, string? planName, IReadOnlyList<string>? modules = null, string? caseModule = null)
+    /// <param name="activeEnvironment">The active Target Environment of System Settings: its name and kind («QA», «DEV» …; null for Custom).</param>
+    public static IReadOnlyList<Suggestion> For(PlanPreparePresentation.CaseForm form, string? planName, IReadOnlyList<string>? modules = null, string? caseModule = null,
+        (string Name, string? Kind)? activeEnvironment = null)
     {
         var texts = Texts(form);
         var result = new List<Suggestion>();
@@ -98,8 +112,18 @@ public static partial class CaseFillSuggestions
             result.Add(new(key, label, f.Value, basis ?? $"fra {f.Where}"));
         }
 
+        // 2026-12-07 (user: «Tilgang og miljø suggests Dev-miljø, but we have QA miljø activated in system settings»): the active Target Environment
+        // is the suggestion; a different environment the text names (often an old «dev» in a step) is only pointed out, never suggested over it.
         var environment = First(texts, Environment);
-        Offer(EnvironmentPrerequisitesKey, "Tilgang og miljø", environment is { } env ? ($"{env.Value}-miljøet", env.Where) : null);
+        if (activeEnvironment is { Name.Length: > 0 } active)
+        {
+            var value = active.Kind is { } k && !active.Name.Contains(k, StringComparison.OrdinalIgnoreCase) ? $"{k}-miljøet ({active.Name})"
+                : active.Kind is { } k2 ? $"{k2}-miljøet" : active.Name;
+            var other = environment is { } te && !string.Equals(te.Value, active.Kind, StringComparison.OrdinalIgnoreCase)
+                && !active.Name.Contains(te.Value, StringComparison.OrdinalIgnoreCase) ? $"; {te.Where} nevner {te.Value} – sjekk at teksten stemmer" : "";
+            Offer(EnvironmentPrerequisitesKey, "Tilgang og miljø", (value, ""), $"aktivt miljø i System Settings{other}");
+        }
+        else Offer(EnvironmentPrerequisitesKey, "Tilgang og miljø", environment is { } env ? ($"{env.Value}-miljøet", env.Where) : null);
         // 2026-12-07: a load test is suggested the type Ytelse (from its plan's name, or a rate and a response-time target in its text).
         if (form.TestType is null && form.DerivedType != TestCaseType.Performance)
         {

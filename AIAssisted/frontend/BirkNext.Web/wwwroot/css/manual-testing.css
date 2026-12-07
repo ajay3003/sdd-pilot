@@ -1787,8 +1787,6 @@ td .mtp-preview-og { display: block; margin-top: .15rem; }
 @media (max-width: 640px) { .msb-plan-actions { margin-left: 0; flex-wrap: wrap; } }
 
 /* ── Planlegg og klargjør redesign (2026-12-02): compact header, structure mode, translation status by the text ── */
-.mtp-master:not(.is-structure) .mtp-row-tools, .mtp-master:not(.is-structure) .mtp-case-tools,
-.mtp-master:not(.is-structure) .mtp-add-case, .mtp-master:not(.is-structure) .mtp-suite-add { display: none; }
 .mtp-structure-toggle[aria-pressed=true] { font-weight: 600; }
 .mtp-planbar { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .8rem; }
 .mtp-planbar .mtp-field select { max-width: min(34rem, 60vw); text-overflow: ellipsis; }
@@ -2221,3 +2219,11 @@ details.mto-source > summary::-webkit-details-marker { display: none; }
 /* 2026-12-07: what to do when the specification and the application disagree (status flow box). */
 .mtp-flow-mismatch { display: block; margin-top: .5rem; padding: .45rem .6rem; border-left: 3px solid var(--msb-warn, #b45309); background: color-mix(in srgb, var(--msb-warn, #b45309) 8%, transparent); border-radius: .3rem; font-size: .78rem; line-height: 1.4; }
 .mtp-flow-mismatch .mtp-flow-rule { display: block; margin-top: .15rem; }
+/* 2026-12-07: one ⋯ menu per level (testgruppe, scenario, case) and the small form a menu item opens under its row. */
+.mtp-suite-row { display: flex; align-items: center; gap: .25rem; }
+.mtp-suite-row > .mtp-suite-head { flex: 1; min-width: 0; }
+.mtp-group-menu .mtp-case-menu-btn { opacity: .7; }
+.mtp-suite-row:hover .mtp-case-menu-btn, .mtp-scenario-head:hover .mtp-case-menu-btn, .mtp-group-menu .mtp-case-menu-btn[aria-expanded=true] { opacity: 1; }
+.mtp-group-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .4rem; margin: .3rem 0 .5rem; padding: .5rem .6rem; border: 1px solid var(--border, #d0d5dd); border-radius: .4rem; background: var(--surface, #fff); }
+.mtp-group-form .mtp-field { flex: 1 1 14rem; }
+.mtp-group-form .mt-alert { flex-basis: 100%; margin: 0; }

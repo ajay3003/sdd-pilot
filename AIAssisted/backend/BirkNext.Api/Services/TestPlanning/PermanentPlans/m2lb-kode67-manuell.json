@@ -16,9 +16,9 @@
   "deliveryLabel": "M01 – Gradert tilgang · brukergrensesnitt",
   "description": [
     "Manuelle scenarioer for gradert tilgang slik saksbehandlere og tilgangsforvaltere opplever det i M2LB: søk, maskering, grunndata, tildeling, revisjonslogg, skolesider og leveranse.",
-    "Bruker de samme seedede testbarna og saksbehandlerne som «Kode 6/7 – API-kall ende til ende» (Teknisk testing), men tester fra brukergrensesnittet."
+    "Bruker de samme seedede testbarna og saksbehandlerne som «Kode 6/7 – API-kall ende til ende» (Teknisk testing), men tester fra brukergrensesnittet.",
+    "Før du starter: Testbarna og saksbehandlerne må finnes i målmiljøet (se Test Data «kode67-barn» og «kode67-saksbehandlere»)."
   ],
-  "blockedBy": "Testbarna og saksbehandlerne må finnes i målmiljøet (se Test Data «kode67-barn» og «kode67-saksbehandlere»).",
   "groups": [
     {
       "id": "suite:k67mt-g1",

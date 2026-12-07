@@ -58,12 +58,12 @@ public sealed partial class ManualTestingPlanTests
         AddReturns(Plan(Case("c1", "Submit a valid report", story: SpecStory), Case("c2", "Reject an invalid report", story: SpecStory)) with { Revision = 4 });
         var cut = Open();
 
-        cut.FindAll("[data-testid=mtp-add-case]")[0].Click(); // c1: no reviewed decision
+        NewCaseInScenario(cut, 0); // c1: no reviewed decision
         cut.FindAll("[data-testid=mtp-new-kind-option]").Should().OnlyContain(b => b.GetAttribute("aria-checked") == "false", "an unreviewed recommendation is never a choice");
         cut.Find("[data-testid=mtp-new-kind-hint]").TextContent.Should().StartWith("Anbefalt for scenarioet:");
         cut.Find("[data-testid=mtp-new-cancel]").Click();
 
-        cut.FindAll("[data-testid=mtp-add-case]")[1].Click(); // c2: reviewed Teknisk in Finn og forstå
+        NewCaseInScenario(cut, 1); // c2: reviewed Teknisk in Finn og forstå
         cut.Find("[data-testid=mtp-new-kind-option][data-kind=Technical]").GetAttribute("aria-checked").Should().Be("true");
         cut.Find("[data-testid=mtp-new-kind-hint]").TextContent.Should().Contain("vurdert som teknisk").And.Contain("anna").And.Contain("du velger");
         cut.Find("[data-testid=mtp-new-kind-option][data-kind=Manual]").Click();
@@ -157,7 +157,7 @@ public sealed partial class ManualTestingPlanTests
         _api.Setup(x => x.StoryGroupingAsync("library", "specs/001/spec.md", It.IsAny<CancellationToken>())).ReturnsAsync((Decided("c1", ScenarioTestKind.Both), (string?)null));
         var cut = Open();
 
-        cut.Find("[data-testid=mtp-add-case]").Click();
+        NewCaseInScenario(cut, 0);
         cut.FindAll("[data-testid=mtp-new-kind-option]").Should().OnlyContain(b => b.GetAttribute("aria-checked") == "false");
         cut.FindAll("[data-testid=mtp-new-kind-option]").Select(b => b.TextContent).Should().Equal("Manuell", "Teknisk");
         cut.Find("[data-testid=mtp-new-kind-hint]").TextContent.Should().Contain("både manuelt og teknisk").And.Contain("Velg testtype");

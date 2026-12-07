@@ -248,8 +248,8 @@
                     @* 2026-12-07 (user): «Endre struktur» and «Testgrupper i Testplaner» are plan actions, so they are in the plan's «⋯» menu (not above the list). *@
                     @if (CanWrite && !ReadOnlyPlan)
                     {
-                        <button type="button" class="msb-menu-item" role="menuitem" aria-pressed="@(_structureMode ? "true" : "false")" @onclick="() => _structureMode = !_structureMode"
-                                data-testid="mtp-structure-mode" data-icon="⇅">@(_structureMode ? "Ferdig med strukturen" : "Endre struktur")</button>
+                        @* 2026-12-07 (user: «Do we need Endre struktur in Testplan ... menu»): no. It only revealed tools that are now in the ⋯ menus of each
+                           Testgruppe, scenario and test case (always shown). Drag and drop and new top-level groups stay in «Testgrupper i Testplaner». *@
                         <a class="msb-menu-item" role="menuitem" href="@($"{PlansRoute}?structure={plan.Id}")" data-testid="mtp-edit-structure" data-icon="▤"
                            title="Testgrupper (navn, rekkefølge, maler) redigeres i Testplaner">Testgrupper i Testplaner</a>
                     }
@@ -283,10 +283,18 @@
             @* 2026-12-07 (user): the plan's own hindrance (the same «Hindring» on several cases) is said once here, not on every case. *@
             @if (P.PlanBlocker(plan) is { } planBlocker)
             {
-                <p class="mt-alert msb-small mtp-plan-blocker" role="status" data-testid="mtp-plan-blocker" data-cases="@planBlocker.Cases">
-                    <strong>Hindring for testplanen:</strong> @planBlocker.Text
-                    <span class="mt-muted"> · gjelder @(planBlocker.Cases == planBlocker.Total ? "alle" : $"{planBlocker.Cases} av {planBlocker.Total}") testtilfeller. Fjern den i «Før du starter → Hindring» når den er løst.</span>
-                </p>
+                @* 2026-12-07 (user: «The message is confusing»): what it means and what to do, in plain words, and one click when it is solved — before, the
+                   tester was sent to «Før du starter → Hindring» on every one of the cases. *@
+                <div class="mt-alert msb-small mtp-plan-blocker" role="status" data-testid="mtp-plan-blocker" data-cases="@planBlocker.Cases">
+                    <p><strong>Kan ikke kjøres ennå:</strong> @planBlocker.Text</p>
+                    <p class="mt-muted" data-testid="mtp-plan-blocker-why">Dette står som hindring på @(planBlocker.Cases == planBlocker.Total ? $"alle {planBlocker.Total}" : $"{planBlocker.Cases} av {planBlocker.Total}") testtilfellene,
+                        så de kan ikke godkjennes for kjøring før det er på plass.</p>
+                    @if (CanWrite && !ReadOnlyPlan)
+                    {
+                        <button type="button" class="btn btn-secondary btn-sm" disabled="@(_busy || Dirty)" title="@(Dirty ? "Lagre eller forkast endringene i testtilfellet først." : "Fjerner hindringen fra testtilfellene i én lagring. Den kan legges inn igjen under «Før du starter → Hindring».")"
+                                @onclick="() => ClearPlanBlockerAsync(planBlocker.Text)" data-testid="mtp-plan-blocker-clear">Det er på plass – fjern fra alle</button>
+                    }
+                </div>
             }
 
             @* 2026-12-03: what the plan covers and what must be in place first (the plan description), folded under the header; editable by a writer. *@
@@ -394,7 +402,7 @@
                 <div class="mtp-layout">
                     @* 2026-12-02 (redesign): ↑/↓/✕ and «+ Testtilfelle» are no longer repeated on every row — they show in «Endre struktur» mode only
                        (the buttons stay in the page, hidden, so their handlers and ids are unchanged). *@
-                    <nav class="mtp-master @(_structureMode ? "is-structure" : null)" aria-label="Scenarioer og testtilfeller" data-testid="mtp-master" data-structure="@(_structureMode ? "true" : "false")">
+                    <nav class="mtp-master" aria-label="Scenarioer og testtilfeller" data-testid="mtp-master">
                         @if (plan.PlannedScenarios is { Count: > 0 } plannedItems && PlannedOnly(plan) is { Count: > 0 } notPrepared)
                         {
                             @* Scenario-only plan items (2026-11-26): planned, not prepared. Preparing one creates its case through the normal flow (no duplicate item). *@
@@ -517,13 +525,12 @@
                         }
                         @* 2026-12-07 (user: «Skrevet for hånd is repeated under every group and every case carries the same badge»): what every row or case
                            shares is said once, above the list; the rows show only what differs. *@
-                        @{ var allCases = rows.SelectMany(r => r.Cases).ToList();
-                           _allHandWritten = rows.Count > 0 && rows.All(r => r.Title == P.HandWrittenTitle);
-                           _uniformState = allCases.Count > 1 && allCases.All(x => x.Review == allCases[0].Review) ? allCases[0].Review : null; }
-                        @if (_allHandWritten || _uniformState is not null and not (TestCaseReviewState.Accepted or TestCaseReviewState.NeedsClarification))
+                        @{ _allHandWritten = rows.Count > 0 && rows.All(r => r.Title == P.HandWrittenTitle); }
+                        @* 2026-12-07 (user: «We have Utkast sts … Maybe status should be shown in bottom and on testcases in left column??»): the status
+                           lives in two places only, on each case in this list and in the sticky bar; no «Alle har status» line, no badge in the case head. *@
+                        @if (_allHandWritten)
                         {
-                            <p class="mt-muted msb-small mtp-list-note" data-testid="mtp-list-note">@string.Join(" · ", new[] { _allHandWritten ? "Alle er skrevet for hånd" : null,
-                                _uniformState is { } us0 and not (TestCaseReviewState.Accepted or TestCaseReviewState.NeedsClarification) ? $"Alle har status «{P.ReviewLabel(us0)}»" : null }.OfType<string>())</p>
+                            <p class="mt-muted msb-small mtp-list-note" data-testid="mtp-list-note">Alle er skrevet for hånd</p>
                         }
                         <ul class="mtp-scenarios">
                             @if (_grouping != TreeGrouping.Suite)
@@ -649,9 +656,8 @@
                             var crumbScenario = current.ParentScenario is { } crumbKey ? _plan!.Cases.FirstOrDefault(x => x.Source.Kind != ScenarioSourceKind.Manual && x.Source.ScenarioId == crumbKey) : null;
                             @if (plan.Suites.Count > 1 || PlanSuiteEditing.Hierarchical(plan))
                             {
-                                @* 2026-12-02: moving a case is a structure action — the group is read as text; the move control shows in «Endre struktur». *@
-                                @if (!_structureMode) { <span class="mtp-case-suite-path mt-muted msb-small" data-testid="mtp-case-suite-path">Testgruppe: @PlanStructure.PathOf(plan.Suites, current.SuiteId)</span> }
-                                <label class="mtp-case-suite msb-small" hidden="@(!_structureMode)" data-testid="mtp-case-suite-label">Testgruppe
+                                @* 2026-12-02: moving a case is a structure action. 2026-12-07: the picker is always shown (no «Endre struktur» mode). *@
+                                <label class="mtp-case-suite msb-small" data-testid="mtp-case-suite-label">Testgruppe
                                     <select class="msb-select" disabled="@(_busy || !CanWrite || ReadOnlyPlan || Dirty)" title="@(Dirty ? "Lagre endringene i testtilfellet før du flytter det." : null)"
                                             value="@current.SuiteId" @onchange="e => MoveCaseAsync(current.Source.ScenarioId, e.Value?.ToString())" data-testid="mtp-case-suite">
                                         @foreach (var (sid, spath) in PlanSuiteEditing.Choices(plan)) { <option value="@sid" selected="@(current.SuiteId == sid)">@spath</option> }
@@ -679,7 +685,6 @@
                                 }
                             </nav>
                             <div class="mtp-detail-head">
-                                <span class="msb-status msb-tone-@P.ReviewTone(current.Review)" title="@P.ReviewTitle(current.Review)" data-testid="mtp-detail-state">@P.ReviewLabel(current.Review)</span>
                                 @if (P.SourceLabel(current) is { } src)
                                 {
                                     <span class="msb-status msb-tone-warn" title="@current.SourceStateReason" data-testid="mtp-detail-source">@src</span>
@@ -951,7 +956,7 @@
                                     </div>
                                 }
 
-                                @{ var caseFill = BirkNext.Web.Services.CaseFillSuggestions.For(_form, _plan?.PlanName, ProjectModules, ModuleOfCase(current)); }
+                                @{ var caseFill = BirkNext.Web.Services.CaseFillSuggestions.For(_form, _plan?.PlanName, ProjectModules, ModuleOfCase(current), _activeEnvironment); }
                                 @if (showO || showN)
                                 {
                                     @if (compare)
@@ -1841,7 +1846,23 @@
         // Old links (?panel=export) open the transfer on the Testplaner tab.
         if (PanelParameter == "export" && DraftParameter is { } exportDraft) { Nav.NavigateTo(M.TransferRoute(exportDraft), replace: true); return; }
         _langPref = await ManualTestingLanguage.ReadAsync(JS);
+        await ReadActiveEnvironmentAsync();
         await LoadAsync();
+    }
+
+    /// <summary>2026-12-07: the active Target Environment of System Settings, suggested for «Tilgang og miljø» (null without settings, e.g. in tests).</summary>
+    private (string Name, string? Kind)? _activeEnvironment;
+
+    private async Task ReadActiveEnvironmentAsync()
+    {
+        if (ServiceProvider.GetService(typeof(BirkNext.Web.Services.IFrontendAnalysisSettingsService)) is not BirkNext.Web.Services.IFrontendAnalysisSettingsService settings) return;
+        try
+        {
+            await settings.LoadAsync(JS);
+            if (settings.ActiveProfile is { } active)
+                _activeEnvironment = (string.IsNullOrWhiteSpace(active.Name) ? active.Id : active.Name, BirkNext.Web.Services.CaseFillSuggestions.KindLabel(active.EnvironmentType));
+        }
+        catch (Exception e) when (e is Microsoft.JSInterop.JSException or InvalidOperationException or System.Text.Json.JsonException) { }
     }
 
     /// <summary>2026-12-07: what the page load is doing (shown with the spinner).</summary>
@@ -2190,17 +2211,11 @@
                                 }
                                 @if (editable)
                                 {
-                                    <span class="mtp-row-tools" data-testid="mtp-row-tools">
-                                        <button type="button" class="mtp-icon" disabled="@(_busy || Dirty || position <= 0)" @onclick="() => MoveScenarioAsync(row.Key, siblings, position - 1)"
-                                                aria-label="@($"Flytt scenarioet {row.Title} opp")" title="Flytt opp" data-testid="mtp-scenario-up">↑</button>
-                                        <button type="button" class="mtp-icon" disabled="@(_busy || Dirty || position < 0 || position >= siblings.Count - 1)" @onclick="() => MoveScenarioAsync(row.Key, siblings, position + 1)"
-                                                aria-label="@($"Flytt scenarioet {row.Title} ned")" title="Flytt ned" data-testid="mtp-scenario-down">↓</button>
-                                        <button type="button" class="mtp-icon" disabled="@(_busy || Dirty)" @onclick="() => AskRemoveScenario(row.Key)"
-                                                aria-label="@($"Fjern scenarioet {row.Title} fra denne testplanen")" title="Fjern fra denne testplanen" data-testid="mtp-scenario-remove">✕</button>
-                                    </span>
+                                    <span class="mtp-row-tools" data-testid="mtp-row-tools">@ScenarioMenu(row, siblings, position)</span>
                                 }
                             </div>
                             @if (_removeKey == row.Key && _plan is { } rp) { @RemoveScenarioPanel(rp, row) }
+                            @if (_plan is { } fp) { @GroupFormPanel(fp, RowAnchor(row)) }
                             @* Scenario-first (2026-11-25): the scenario title once; a case whose title is the scenario's is shown by its type and status only.
                                Distinct case titles are always kept; three or more cases fold under a count and open when one of them is selected. *@
                             <details class="mtp-case-group" open="@(holdsSelected || (_caseGroupsOpen ?? !collapsible))" data-testid="mtp-case-group">
@@ -2218,11 +2233,8 @@
                                             @if (sameTitle) { <span class="mtp-case-title is-same" data-testid="mtp-case-same">@(Dirty && id == _selectedId ? "● " : "")@P.SameTitleCaseLabel(c, row.Cases)</span> }
                                             else { <span class="mtp-case-title">@(Dirty && id == _selectedId ? "● " : "")@c.EffectiveTitle</span> }
                                             @* 2026-12-06 (user: «Dont show Manuell / Teknisk»): no type chip per case in the list; the type is chosen in the editor. *@
-                                            @* 2026-12-07 (user): «Godkjent» and «Venter på svar» always mark the case; a status every case shares (e.g. «Utkast») is said once above. *@
-                                            @if (_uniformState is null || c.Review is TestCaseReviewState.Accepted or TestCaseReviewState.NeedsClarification)
-                                            {
-                                                <span class="msb-status msb-tone-@P.ReviewTone(c.Review)" title="@P.ReviewTitle(c.Review)" data-testid="mtp-case-state" data-state="@c.Review">@P.ReviewLabel(c.Review)</span>
-                                            }
+                                            @* 2026-12-07 (user): every case shows its status here; the sticky bar shows the selected case's. *@
+                                            <span class="msb-status msb-tone-@P.ReviewTone(c.Review)" title="@P.ReviewTitle(c.Review)" data-testid="mtp-case-state" data-state="@c.Review">@P.ReviewLabel(c.Review)</span>
                                             @if (BirkNext.Web.Services.PlanAutomationPresentation.Of(_automation, BirkNext.CriticalE2E.AutomationTargetKind.TestCase, id) is { } caseAuto)
                                             {
                                                 <span class="msb-status msb-tone-@BirkNext.Web.Services.PlanAutomationPresentation.Tone(caseAuto)" data-testid="mtp-case-automation" data-state="@caseAuto.State"
@@ -2232,23 +2244,10 @@
                                             else if (source is not null) { <span class="msb-status msb-tone-warn" data-testid="mtp-case-source">@source</span> }
                                         </button>
                                         @CaseMenu(c, row, casePosition, editable)
-                                        @if (editable && row.Cases.Count > 1)
-                                        {
-                                            <span class="mtp-case-tools">
-                                                <button type="button" class="mtp-icon" disabled="@(_busy || Dirty || casePosition <= 0)" @onclick="() => MoveCaseInScenarioAsync(row.Cases, casePosition, -1)"
-                                                        aria-label="@($"Flytt testtilfellet {c.EffectiveTitle} opp")" title="Flytt opp" data-testid="mtp-case-up">↑</button>
-                                                <button type="button" class="mtp-icon" disabled="@(_busy || Dirty || casePosition >= row.Cases.Count - 1)" @onclick="() => MoveCaseInScenarioAsync(row.Cases, casePosition, 1)"
-                                                        aria-label="@($"Flytt testtilfellet {c.EffectiveTitle} ned")" title="Flytt ned" data-testid="mtp-case-down">↓</button>
-                                            </span>
-                                        }
                                     </li>
                                 }
                             </ul>
                             </details>
-                            @if (CanWrite && !ReadOnlyPlan && row.Key.Length > 0)
-                            {
-                                <button type="button" class="msb-link mtp-add-case" disabled="@_busy" @onclick="() => OpenNewCaseAsync(row.Key, row.Title)" data-testid="mtp-add-case">+ Testtilfelle</button>
-                            }
                         </li>
     };
 
@@ -2434,18 +2433,21 @@
             var open = holdsSelected || !_collapsedSuites.Contains(id);
             if (_query.Length > 0 && mine.Count == 0 && !rows.Any(r => PlanSuiteEditing.IsDescendant(plan.Suites, r.Cases.FirstOrDefault()?.SuiteId, id))) continue;
             <li class="mtp-suite @(depth > 0 ? "is-child" : null)" data-testid="mtp-suite" data-suite="@id" data-depth="@depth">
+                <div class="mtp-suite-row">
                 <button type="button" class="mtp-suite-head" aria-expanded="@(open ? "true" : "false")" @onclick="() => ToggleSuite(id)" data-testid="mtp-suite-toggle">
                     <span class="mtp-suite-caret" aria-hidden="true">@(open ? "▾" : "▸")</span><span class="mtp-suite-name" title="@suite.Name">@BirkNext.TestPlanning.PlanStructure.SuiteDisplayName(suite.Name)</span>
                     <span class="mtp-suite-count" data-testid="mtp-suite-count">@count</span>
                     @if (suite.TestLevel is { } level && depth == 0 && suite.Name != TestLevelClassifier.Label(level)) { <span class="mtp-suite-level">@TestLevelClassifier.Label(level)</span> }
                 </button>
+                @if (CanWrite && !ReadOnlyPlan) { @SuiteMenu(plan, suite) }
+                </div>
+                @GroupFormPanel(plan, "s:" + id)
                 @if (open)
                 {
                     <ul class="mtp-scenarios is-nested">
                         @foreach (var row in mine) { @RowItem(row, mine) }
                         @SuiteTree(plan, rows, id, depth + 1)
                         @if (count == 0 && mine.Count == 0) { <li class="mt-muted msb-small mtp-suite-empty" data-testid="mtp-suite-empty">0 testtilfeller</li> }
-                        @if (CanWrite && !ReadOnlyPlan) { <li class="mtp-suite-add"><button type="button" class="msb-link" disabled="@_busy" @onclick="() => OpenNewCaseInSuiteAsync(suite)" data-testid="mtp-suite-new-case">+ Nytt testtilfelle</button></li> }
                     </ul>
                 }
             </li>
@@ -2526,16 +2528,11 @@
         }
     };
 
-    /// <summary>«Endre struktur» (2026-12-02): shows the order and remove tools of the list (hidden otherwise, so rows stay scannable).</summary>
-    private bool _structureMode;
+    /// <summary>Was «Endre struktur» (2026-12-02); since 2026-12-07 the tools are in each level's ⋯ menu and this renders nothing.</summary>
 
     private RenderFragment StructureToggle() => __builder =>
     {
         // 2026-12-07: started from the plan's «⋯» menu; while it is on, «Ferdig» ends it right above the list.
-        if (CanWrite && !ReadOnlyPlan && _structureMode)
-        {
-            <button type="button" class="btn btn-secondary btn-sm mtp-structure-toggle" @onclick="() => _structureMode = false" data-testid="mtp-structure-done">Ferdig</button>
-        }
     };
 
     private Task MoveCaseAsync(string caseId, string? suiteId) =>
@@ -2845,6 +2842,28 @@
             _plan = draft;
             _caseMenu = null;
             _notice = created ? $"«{title}» er flyttet til den nye testplanen «{twinName}» i {where}." : $"«{title}» er flyttet til «{twinName}» i {where}.";
+        }
+        finally { _busy = false; }
+    }
+
+    /// <summary>2026-12-07: the plan's hindrance is solved — removed from every active case that carries it, in one save (a revision, so it can be
+    /// undone in Versjoner). Other cases' own hindrances are not touched.</summary>
+    private async Task ClearPlanBlockerAsync(string text)
+    {
+        if (_plan is null || Api is not { } api || Dirty) return;
+        var cleared = _plan with
+        {
+            Cases = [.. _plan.Cases.Select(c => string.Equals(c.Edits.BlockedBy?.Trim(), text, StringComparison.Ordinal) ? c with { Edits = c.Edits with { BlockedBy = null } } : c)],
+        };
+        var count = _plan.Cases.Count(c => string.Equals(c.Edits.BlockedBy?.Trim(), text, StringComparison.Ordinal));
+        _busy = true; _error = null;
+        try
+        {
+            var (draft, error) = await api.SaveAsync(_plan.Id, TestPlanSuggestionsPresentation.ToSaveRequest(cleared));
+            if (draft is null) { _error = P.Friendly(error, "Hindringen kunne ikke fjernes."); return; }
+            _plan = draft;
+            if (_selectedId is { } keep) Open(keep);
+            _notice = $"Hindringen er fjernet fra {count} testtilfelle{(count == 1 ? "" : "r")}.";
         }
         finally { _busy = false; }
     }
@@ -3683,7 +3702,6 @@
     private readonly HashSet<string> _ownExpected = new(StringComparer.Ordinal);
     /// <summary>The list's shared facts, said once above it (set while the list renders).</summary>
     private bool _allHandWritten;
-    private TestCaseReviewState? _uniformState;
 
     // ── «⋯» per test case (2026-12-07, user: «a … menu for each testcase with all the allowed actions», and «delete testcase») ──
 
@@ -3725,9 +3743,9 @@
                             <button type="button" role="menuitem" disabled="@(_busy || Dirty || position <= 0)" title="@dirtyWhy" @onclick="() => MenuAsync(() => MoveCaseInScenarioAsync(row.Cases, position, -1))" data-action="up">Flytt opp</button>
                             <button type="button" role="menuitem" disabled="@(_busy || Dirty || position >= row.Cases.Count - 1)" title="@dirtyWhy" @onclick="() => MenuAsync(() => MoveCaseInScenarioAsync(row.Cases, position, 1))" data-action="down">Flytt ned</button>
                         }
-                        @if (editable)
+                        @if (write && active && _plan is { } mp && mp.Suites.Count > 1)
                         {
-                            <button type="button" role="menuitem" disabled="@(_busy || Dirty)" title="@dirtyWhy" @onclick="() => MenuAsync(() => OpenNewCaseAsync(row.Key, row.Title))" data-action="new">Nytt testtilfelle i samme scenario</button>
+                            <button type="button" role="menuitem" disabled="@(_busy || Dirty)" title="@dirtyWhy" @onclick="() => OpenGroupForm(GroupFormKind.MoveCases, RowAnchor(row), [id], c.SuiteId)" data-action="move-group">Flytt til testgruppe …</button>
                         }
                         @if (DiscoverScenarioId(c) is { } discoverId)
                         {
@@ -3749,7 +3767,171 @@
         </span>
     };
 
-    private void CloseMenuOnEscape(KeyboardEventArgs e) { if (e.Key == "Escape") _caseMenu = null; }
+    private void CloseMenuOnEscape(KeyboardEventArgs e) { if (e.Key == "Escape") { _caseMenu = null; _rowMenu = null; } }
+
+    // ── One ⋯ menu per level (2026-12-07, user: «Maybe Nytt tilfelle can be moved to a new meny for group and under groups like we did to test cases»):
+    //    Testgruppe ⋯ (new case here, subgroup, rename, up/down, delete), scenario ⋯ (new case in the scenario, up/down, move to a group, Finn og forstå,
+    //    remove from the plan) and case ⋯ (as before, plus move to a group). The actions belong to the level they change; each uses the existing suite
+    //    edits (PlanSuiteEditing), saved as one revision. Small forms (name, target group) open under the row, never in the menu.
+
+    private enum GroupFormKind { Rename, AddChild, RemoveSuite, MoveCases }
+    private sealed record GroupForm(GroupFormKind Kind, string Anchor, string? SuiteId, IReadOnlyList<string> CaseIds, string? FromSuite);
+    private GroupForm? _groupForm;
+    private string? _rowMenu;
+    private string _groupName = "";
+    private string? _groupTarget;
+
+    /// <summary>A scenario row's key for its menu and form: the scenario and its first case (rows of hand-written cases have no scenario).</summary>
+    private static string RowAnchor(P.ScenarioRow row) => $"r:{row.Key}:{(row.Cases.FirstOrDefault() is { } first ? P.IdOf(first) : "")}";
+
+    private void ToggleRowMenu(string key) { _rowMenu = _rowMenu == key ? null : key; _caseMenu = null; }
+
+    private async Task RowMenuAsync(Func<Task> action) { _rowMenu = null; await action(); }
+
+    private void OpenSuiteForm(GroupFormKind kind, TestSuiteDraft suite)
+    {
+        _rowMenu = null; _caseMenu = null; _suiteError = null; _groupTarget = null;
+        _groupName = kind == GroupFormKind.Rename ? suite.Name : "";
+        _groupForm = new(kind, "s:" + suite.Id, suite.Id, [], suite.Id);
+    }
+
+    private void OpenGroupForm(GroupFormKind kind, string anchor, IReadOnlyList<string> caseIds, string? fromSuite)
+    {
+        _rowMenu = null; _caseMenu = null; _suiteError = null; _groupTarget = null; _groupName = "";
+        _groupForm = new(kind, anchor, null, caseIds, fromSuite);
+    }
+
+    private async Task SubmitGroupFormAsync()
+    {
+        if (_plan is null || _groupForm is not { } f) return;
+        PlanSuiteEditing.Edit edit;
+        string notice;
+        switch (f.Kind)
+        {
+            case GroupFormKind.Rename: edit = PlanSuiteEditing.Rename(_plan, f.SuiteId!, _groupName); notice = "Testgruppen har fått nytt navn."; break;
+            case GroupFormKind.AddChild: edit = PlanSuiteEditing.Add(_plan, _groupName, f.SuiteId); notice = $"Undergruppen «{_groupName.Trim()}» er lagt til."; break;
+            case GroupFormKind.RemoveSuite: edit = PlanSuiteEditing.Remove(_plan, f.SuiteId!, _groupTarget); notice = "Testgruppen er slettet. Ingen testtilfeller er slettet."; break;
+            default:
+                if (_groupTarget is null) { _suiteError = "Velg en testgruppe."; return; }
+                edit = new PlanSuiteEditing.Edit(_plan, null);
+                foreach (var caseId in f.CaseIds) { edit = PlanSuiteEditing.MoveCase(edit.Plan, caseId, _groupTarget); if (edit.Error is not null) break; }
+                notice = f.CaseIds.Count == 1 ? "Testtilfellet er flyttet." : $"{f.CaseIds.Count} testtilfeller er flyttet.";
+                break;
+        }
+        if (await ApplySuiteAsync(edit, notice)) _groupForm = null;
+    }
+
+    private Task MoveSuiteAsync(TestPlanDraft plan, TestSuiteDraft suite, int delta)
+    {
+        _rowMenu = null;
+        var siblings = PlanStructure.Children(plan.Suites, suite.ParentId).ToList();
+        var at = siblings.FindIndex(s => s.Id == suite.Id);
+        return ApplySuiteAsync(PlanSuiteEditing.Place(plan, suite.Id, suite.ParentId, at + delta), "Testgruppen er flyttet.");
+    }
+
+    /// <summary>The ⋯ menu of a Testgruppe.</summary>
+    private RenderFragment SuiteMenu(TestPlanDraft plan, TestSuiteDraft suite) => __builder =>
+    {
+        var key = "s:" + suite.Id;
+        var open = _rowMenu == key;
+        var siblings = PlanStructure.Children(plan.Suites, suite.ParentId).ToList();
+        var at = siblings.FindIndex(s => s.Id == suite.Id);
+        var dirtyWhy = Dirty ? "Lagre eller forkast endringene i testtilfellet først." : null;
+        <span class="mtp-case-menu mtp-group-menu" data-testid="mtp-suite-menu-wrap">
+            <button type="button" class="mtp-icon mtp-case-menu-btn" aria-haspopup="menu" aria-expanded="@(open ? "true" : "false")" aria-label="@($"Handlinger for testgruppen {suite.Name}")"
+                    title="Handlinger for testgruppen" @onclick="() => ToggleRowMenu(key)" data-testid="mtp-suite-menu" data-suite="@suite.Id">⋯</button>
+            @if (open)
+            {
+                <span class="mtp-menu" role="menu" data-testid="mtp-suite-menu-list" @onkeydown="CloseMenuOnEscape">
+                    <button type="button" role="menuitem" disabled="@_busy" @onclick="() => RowMenuAsync(() => OpenNewCaseInSuiteAsync(suite))" data-action="new-case" data-testid="mtp-suite-new-case">Nytt testtilfelle i gruppen</button>
+                    <button type="button" role="menuitem" disabled="@(_busy || Dirty)" title="@dirtyWhy" @onclick="() => OpenSuiteForm(GroupFormKind.AddChild, suite)" data-action="add-child">Ny undergruppe …</button>
+                    <hr />
+                    <button type="button" role="menuitem" disabled="@(_busy || Dirty)" title="@dirtyWhy" @onclick="() => OpenSuiteForm(GroupFormKind.Rename, suite)" data-action="rename">Gi nytt navn …</button>
+                    @if (siblings.Count > 1)
+                    {
+                        <button type="button" role="menuitem" disabled="@(_busy || Dirty || at <= 0)" title="@dirtyWhy" @onclick="() => MoveSuiteAsync(plan, suite, -1)" data-action="up">Flytt opp</button>
+                        <button type="button" role="menuitem" disabled="@(_busy || Dirty || at >= siblings.Count - 1)" title="@dirtyWhy" @onclick="() => MoveSuiteAsync(plan, suite, 1)" data-action="down">Flytt ned</button>
+                    }
+                    <hr />
+                    <button type="button" role="menuitem" class="is-danger" disabled="@(_busy || Dirty || plan.Suites.Count <= 1 && plan.Cases.Count > 0)"
+                            title="@(dirtyWhy ?? (plan.Suites.Count <= 1 && plan.Cases.Count > 0 ? "Testplanen må ha minst én testgruppe." : "Testtilfellene flyttes til en gruppe du velger; ingen slettes."))"
+                            @onclick="() => OpenSuiteForm(GroupFormKind.RemoveSuite, suite)" data-action="remove">Slett testgruppen …</button>
+                </span>
+            }
+        </span>
+    };
+
+    /// <summary>The ⋯ menu of a scenario row (it holds the scenario's actions; before, ↑ ↓ ✕ icons and «Nytt testtilfelle i samme scenario» on each case).</summary>
+    private RenderFragment ScenarioMenu(P.ScenarioRow row, IReadOnlyList<P.ScenarioRow> siblings, int position) => __builder =>
+    {
+        var key = RowAnchor(row);
+        var open = _rowMenu == key;
+        var dirtyWhy = Dirty ? "Lagre eller forkast endringene i testtilfellet først." : null;
+        <span class="mtp-case-menu mtp-group-menu" data-testid="mtp-scenario-menu-wrap">
+            <button type="button" class="mtp-icon mtp-case-menu-btn" aria-haspopup="menu" aria-expanded="@(open ? "true" : "false")" aria-label="@($"Handlinger for scenarioet {row.Title}")"
+                    title="Handlinger for scenarioet" @onclick="() => ToggleRowMenu(key)" data-testid="mtp-scenario-menu" data-key="@row.Key">⋯</button>
+            @if (open)
+            {
+                <span class="mtp-menu" role="menu" data-testid="mtp-scenario-menu-list" @onkeydown="CloseMenuOnEscape">
+                    <button type="button" role="menuitem" disabled="@(_busy || Dirty)" title="@dirtyWhy" @onclick="() => RowMenuAsync(() => OpenNewCaseAsync(row.Key, row.Title))" data-action="new-case" data-testid="mtp-scenario-new-case">Nytt testtilfelle i scenarioet</button>
+                    @if (siblings.Count > 1)
+                    {
+                        <button type="button" role="menuitem" disabled="@(_busy || Dirty || position <= 0)" title="@dirtyWhy" @onclick="() => RowMenuAsync(() => MoveScenarioAsync(row.Key, siblings, position - 1))" data-action="up" data-testid="mtp-scenario-up">Flytt opp</button>
+                        <button type="button" role="menuitem" disabled="@(_busy || Dirty || position < 0 || position >= siblings.Count - 1)" title="@dirtyWhy" @onclick="() => RowMenuAsync(() => MoveScenarioAsync(row.Key, siblings, position + 1))" data-action="down" data-testid="mtp-scenario-down">Flytt ned</button>
+                    }
+                    @if (_plan is { } mp && mp.Suites.Count > 1)
+                    {
+                        <button type="button" role="menuitem" disabled="@(_busy || Dirty)" title="@dirtyWhy" @onclick="() => OpenGroupForm(GroupFormKind.MoveCases, key, row.Cases.Select(P.IdOf).ToList(), row.Cases.FirstOrDefault()?.SuiteId)" data-action="move-group">Flytt til testgruppe …</button>
+                    }
+                    @if (row.Cases.FirstOrDefault() is { } first && DiscoverScenarioId(first) is { } discoverId)
+                    {
+                        <button type="button" role="menuitem" @onclick="() => RowMenuAsync(() => ShowInDiscoverAsync(first, discoverId))" data-action="discover">Vis scenarioet i Finn og forstå</button>
+                    }
+                    <hr />
+                    <button type="button" role="menuitem" class="is-danger" disabled="@(_busy || Dirty)" title="@dirtyWhy" @onclick="() => { _rowMenu = null; AskRemoveScenario(row.Key); }" data-action="remove" data-testid="mtp-scenario-remove">Fjern fra denne testplanen …</button>
+                </span>
+            }
+        </span>
+    };
+
+    /// <summary>The small form a menu item opens (a name, or the target group), under the row it belongs to.</summary>
+    private RenderFragment GroupFormPanel(TestPlanDraft plan, string anchor) => __builder =>
+    {
+        if (_groupForm is not { } f || f.Anchor != anchor) return;
+        var suite = f.SuiteId is null ? null : plan.Suites.FirstOrDefault(s => s.Id == f.SuiteId);
+        var needsName = f.Kind is GroupFormKind.Rename or GroupFormKind.AddChild;
+        var casesInSuite = suite is null ? 0 : plan.Cases.Count(c => c.SuiteId == suite.Id);
+        var targets = PlanSuiteEditing.Choices(plan).Where(t => t.Id != f.FromSuite && (f.Kind != GroupFormKind.RemoveSuite || !PlanSuiteEditing.IsDescendant(plan.Suites, t.Id, f.SuiteId!))).ToList();
+        var label = f.Kind switch
+        {
+            GroupFormKind.Rename => "Nytt navn på testgruppen",
+            GroupFormKind.AddChild => $"Navn på undergruppen i «{suite?.Name}»",
+            GroupFormKind.RemoveSuite => casesInSuite > 0 ? $"«{suite?.Name}» har {casesInSuite} testtilfelle{(casesInSuite == 1 ? "" : "r")}. Flytt dem til" : $"Slette «{suite?.Name}»? Undergrupper flyttes ett nivå opp.",
+            _ => f.CaseIds.Count == 1 ? "Flytt testtilfellet til" : $"Flytt de {f.CaseIds.Count} testtilfellene til",
+        };
+        var action = f.Kind switch { GroupFormKind.Rename => "Lagre", GroupFormKind.AddChild => "Legg til", GroupFormKind.RemoveSuite => "Slett testgruppen", _ => "Flytt" };
+        var chooses = f.Kind == GroupFormKind.MoveCases || f.Kind == GroupFormKind.RemoveSuite && casesInSuite > 0;
+        <div class="mtp-group-form" role="group" aria-label="@label" data-testid="mtp-group-form" data-kind="@f.Kind">
+            <label class="mtp-field"><span>@label</span>
+                @if (needsName)
+                {
+                    <input type="text" value="@_groupName" @oninput="e => _groupName = e.Value?.ToString() ?? string.Empty"
+                           @onkeydown="e => ConfirmKeyAsync(e, SubmitGroupFormAsync, _groupName, () => _groupForm = null)" data-testid="mtp-group-name" />
+                }
+                else if (chooses)
+                {
+                    <select class="msb-select" value="@(_groupTarget ?? "")" @onchange="e => _groupTarget = e.Value?.ToString() is { Length: > 0 } v ? v : null" data-testid="mtp-group-target">
+                        <option value="">Velg testgruppe …</option>
+                        @foreach (var (tid, tpath) in targets) { <option value="@tid">@tpath</option> }
+                    </select>
+                }
+            </label>
+            <button type="button" class="btn @(f.Kind == GroupFormKind.RemoveSuite ? "btn-danger" : "btn-primary") btn-sm"
+                    disabled="@(_busy || needsName && string.IsNullOrWhiteSpace(_groupName) || chooses && _groupTarget is null)" @onclick="SubmitGroupFormAsync" data-testid="mtp-group-save">@action</button>
+            <button type="button" class="btn btn-secondary btn-sm" @onclick="() => _groupForm = null" data-testid="mtp-group-cancel">Avbryt</button>
+            @if (_suiteError is { } err) { <p class="mt-alert msb-small" role="alert" data-testid="mtp-group-error">@err</p> }
+        </div>
+    };
 
     private async Task MenuAsync(Func<Task> action) { _caseMenu = null; await action(); }
 

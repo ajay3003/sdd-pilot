@@ -61,12 +61,14 @@ public sealed partial class ManualTestingPlanTests
     }
 
     [Fact]
-    public void A_status_every_case_shares_is_said_once()
+    public void Status_is_shown_on_each_case_in_the_list_and_in_the_bar_only()
     {
         Setup(Plan(Case("c1", "A"), Case("c2", "B")));
         var cut = Open();
-        cut.Find("[data-testid=mtp-list-note]").TextContent.Should().Contain("«Utkast»");
-        cut.FindAll("[data-testid=mtp-case-state]").Should().BeEmpty();
+        cut.FindAll("[data-testid=mtp-case-state]").Select(s => s.TextContent.Trim()).Should().Equal("Utkast", "Utkast");
+        cut.FindAll("[data-testid=mtp-list-note]").Should().BeEmpty("no «Alle har status» line");
+        cut.FindAll("[data-testid=mtp-detail-state]").Should().BeEmpty("no status badge in the case head");
+        cut.Find("[data-testid=mtp-status]").TextContent.Should().Contain("Utkast");
     }
 
     [Fact]

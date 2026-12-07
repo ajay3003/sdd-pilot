@@ -449,6 +449,31 @@ public sealed class TechnicalTestingSeparationTests : BunitContext
     }
 
     [Fact]
+    public void Technical_details_open_and_close_only_on_the_summary_click_never_on_the_browsers_toggle_event()
+    {
+        // 2026-12-07 (user: «Its Forslag fra testtilfellets tekst that flickers»): an @ontoggle handler that flipped the state looped with the
+        // «open» attribute it set. Blazor owns «open»; the summary click flips it and the browser's own toggle is prevented.
+        var form = new PlanPreparePresentation.CaseForm { CaseId = "c1", TestKind = ScenarioTestKind.Technical };
+        form.Technical["objective"] = "Barnet hentes";
+        var cut = Render<TechnicalCaseDetails>(p => p.Add(x => x.Form, form).Add(x => x.Suggested, TestWorkCategory.TechnicalGraphQl));
+        var details = cut.Find("[data-testid=tcd]");
+        details.HasAttribute("open").Should().BeTrue("a section with something filled in opens");
+        details.HasAttribute("blazor:ontoggle").Should().BeFalse("no toggle handler: it fed back into «open»");
+        cut.Find("[data-testid=tcd-summary]").Click();
+        cut.Find("[data-testid=tcd]").HasAttribute("open").Should().BeFalse();
+        cut.Find("[data-testid=tcd-summary]").Click();
+        cut.Find("[data-testid=tcd]").HasAttribute("open").Should().BeTrue();
+        File.ReadAllText(Path.Combine(Root(), "frontend", "BirkNext.Web", "Components", "TechnicalCaseDetails.razor")).Should().NotContain("@ontoggle");
+    }
+
+    private static string Root([System.Runtime.CompilerServices.CallerFilePath] string here = "")
+    {
+        for (var dir = new DirectoryInfo(Path.GetDirectoryName(here)!); dir is not null; dir = dir.Parent)
+            if (Directory.Exists(Path.Combine(dir.FullName, "frontend", "BirkNext.Web"))) return dir.FullName;
+        throw new DirectoryNotFoundException();
+    }
+
+    [Fact]
     public void Technical_details_are_shown_only_for_a_technical_case_with_a_type_template_and_advanced_details()
     {
         var form = new PlanPreparePresentation.CaseForm { CaseId = "c1", TestKind = ScenarioTestKind.Technical };

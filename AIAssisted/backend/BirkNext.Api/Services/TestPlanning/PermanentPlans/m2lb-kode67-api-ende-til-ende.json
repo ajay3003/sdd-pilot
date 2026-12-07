@@ -19,9 +19,9 @@
     "Hvert tilfelle navngir operasjonen (fra M2LB-kildekoden: Person GraphQL-skjemaet, AutorisasjonController og Skole GraphQL) og kravet det verifiserer.",
     "Testdataene er seedet i BirkNext Test Data (kode67-barn, kode67-saksbehandlere og GraphQL-variabler) og kan endres der. Tilfellene K67-API-01 til -05 kjøres automatisk med «Kjør alle tester» på Kode 6/7-siden.",
     "Ekte kall som i Iterasjon 14: logg inn i M2LB gjennom proxyen, finn kallene i Endpoint Discovery → «API calls», sammenlign A og B eller send et lesekall på nytt med endringer, og få vurderingen i API Quality Review → «Seen in real use».",
-    "Overlapp: M2LB – Iterasjon 14 (I14-06, I14-08, I14-09) og M2LB – Sikkerhetstest (SI-06, SI-08, SI-10, SI-12, SI-16) tester deler av det samme fra UI og sikkerhetssiden; denne testplanen dekker API-kjeden."
+    "Overlapp: M2LB – Iterasjon 14 (I14-06, I14-08, I14-09) og M2LB – Sikkerhetstest (SI-06, SI-08, SI-10, SI-12, SI-16) tester deler av det samme fra UI og sikkerhetssiden; denne testplanen dekker API-kjeden.",
+    "Før du starter: Testbarna må finnes i Person-registeret i målmiljøet med de seedede id-ene, og saksbehandler A, B og C må ha tilgangene som står i «kode67-saksbehandlere»."
   ],
-  "blockedBy": "Testbarna må finnes i Person-registeret i målmiljøet med de seedede id-ene, og saksbehandler A, B og C må ha tilgangene som står i «kode67-saksbehandlere».",
   "groups": [
     {
       "id": "suite:k67api-g1",

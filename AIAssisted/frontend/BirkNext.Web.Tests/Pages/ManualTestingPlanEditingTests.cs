@@ -36,6 +36,13 @@ public sealed partial class ManualTestingPlanTests
     private static AngleSharp.Dom.IElement Row(IRenderedComponent<ManualTestingPlan> cut, string key) =>
         cut.FindAll("[data-testid=mtp-scenario]").Single(r => r.GetAttribute("data-key") == key);
 
+    /// <summary>2026-12-07: a scenario's actions are in its ⋯ menu; opens the menu and returns the item.</summary>
+    private static AngleSharp.Dom.IElement RowAction(IRenderedComponent<ManualTestingPlan> cut, string key, string testId)
+    {
+        if (Row(cut, key).QuerySelector("[data-testid=mtp-scenario-menu-list]") is null) Row(cut, key).QuerySelector("[data-testid=mtp-scenario-menu]")!.Click();
+        return Row(cut, key).QuerySelector($"[data-testid={testId}]")!;
+    }
+
     private static TestPlanDraft ThreeScenarios() => Plan(Case("c1", "Submit a valid report"), Case("c2", "Reject an empty report"), Case("c3", "Report a late month"));
 
     [Fact]
@@ -46,15 +53,15 @@ public sealed partial class ManualTestingPlanTests
         SavesApply(plan);
         var cut = Open();
 
-        Row(cut, "c1").QuerySelector("[data-testid=mtp-scenario-up]")!.HasAttribute("disabled").Should().BeTrue("the first scenario cannot move up");
-        Row(cut, "c1").QuerySelector("[data-testid=mtp-scenario-down]")!.Click();
+        RowAction(cut, "c1", "mtp-scenario-up").HasAttribute("disabled").Should().BeTrue("the first scenario cannot move up");
+        RowAction(cut, "c1", "mtp-scenario-down").Click();
 
         cut.WaitForAssertion(() => _saves.Should().ContainSingle());
         _saves[0].ScenarioIds.Should().Equal(["c2", "c1", "c3"]);
         _saves[0].ScenarioEdits.Should().BeNull("a move leaves the scenario edits as they are");
         cut.FindAll("[data-testid=mtp-scenario]").Select(r => r.GetAttribute("data-key")).Should().Equal(["c2", "c1", "c3"]);
 
-        Row(cut, "c3").QuerySelector("[data-testid=mtp-scenario-up]")!.Click();
+        RowAction(cut, "c3", "mtp-scenario-up").Click();
         cut.WaitForAssertion(() => _saves.Should().HaveCount(2));
         _saves[1].ScenarioIds.Should().Equal(["c2", "c3", "c1"]);
     }
@@ -68,13 +75,14 @@ public sealed partial class ManualTestingPlanTests
         SavesApply(plan);
         var cut = Open();
 
-        var downs = Row(cut, "c1").QuerySelectorAll("[data-testid=mtp-case-down]").ToList();
-        downs.Should().HaveCount(3);
-        downs[0].Click();
+        Row(cut, "c1").QuerySelectorAll("[data-testid=mtp-case-menu]").Should().HaveCount(3);
+        cut.Find("[data-testid=mtp-case-menu][data-case='c1']").Click();
+        cut.Find("[data-testid=mtp-case-menu-list] [data-action=down]").Click();
 
         cut.WaitForAssertion(() => _saves.Should().ContainSingle());
         _saves[0].ScenarioIds.Should().Equal(["m1", "c1", "m2", "c2"], "only the scenario's own cases change places");
-        Row(cut, "c2").QuerySelectorAll("[data-testid=mtp-case-down]").Should().BeEmpty("a scenario with one case has no case arrows");
+        cut.Find("[data-testid=mtp-case-menu][data-case='c2']").Click();
+        cut.FindAll("[data-testid=mtp-case-menu-list] [data-action=down]").Should().BeEmpty("a scenario with one case has nothing to move between");
     }
 
     [Fact]
@@ -85,7 +93,7 @@ public sealed partial class ManualTestingPlanTests
         SavesApply(plan);
         var cut = Open();
 
-        Row(cut, "c2").QuerySelector("[data-testid=mtp-scenario-remove]")!.Click();
+        RowAction(cut, "c2", "mtp-scenario-remove").Click();
         var panel = cut.Find("[data-testid=mtp-remove-scenario]");
         panel.GetAttribute("data-mode").Should().Be("remove");
         cut.Find("[data-testid=mtp-remove-scenario-why]").TextContent.Should().Contain("blir værende i prosjektet");
@@ -108,7 +116,7 @@ public sealed partial class ManualTestingPlanTests
             .ReturnsAsync((plan with { Revision = 4, Cases = [plan.Cases[0], plan.Cases[1] with { Review = TestCaseReviewState.Excluded }] }, (string?)null));
         var cut = Open();
 
-        Row(cut, "c2").QuerySelector("[data-testid=mtp-scenario-remove]")!.Click();
+        RowAction(cut, "c2", "mtp-scenario-remove").Click();
         cut.Find("[data-testid=mtp-remove-scenario]").GetAttribute("data-mode").Should().Be("exclude");
         cut.FindAll("[data-testid=mtp-remove-scenario-yes]").Should().BeEmpty("a reviewed case is never deleted");
         cut.Find("[data-testid=mtp-remove-scenario-exclude]").HasAttribute("disabled").Should().BeTrue("a reason is required");
@@ -126,7 +134,7 @@ public sealed partial class ManualTestingPlanTests
         Setup(plan);
         var cut = Open();
 
-        Row(cut, "c1").QuerySelector("[data-testid=mtp-scenario-remove]")!.Click();
+        RowAction(cut, "c1", "mtp-scenario-remove").Click();
 
         cut.Find("[data-testid=mtp-remove-scenario]").GetAttribute("data-mode").Should().Be("blocked");
         cut.Find("[data-testid=mtp-remove-scenario-why]").TextContent.Should().Contain("minst ett testtilfelle");
