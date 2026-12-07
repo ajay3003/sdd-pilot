@@ -149,10 +149,11 @@ public sealed partial class TestoversiktCompleteFixJourney
             Check(await tools.CountAsync() == 0 || !await tools.IsVisibleAsync(), "Row tools are visible outside «Endre struktur».");
             if (await page.GetByTestId("mtp-structure-mode").CountAsync() > 0)
             {
+                await page.GetByTestId("mtp-plan-menu-toggle").ClickAsync();
                 await page.GetByTestId("mtp-structure-mode").First.ClickAsync();
                 Check(await page.GetByTestId("mtp-row-tools").First.IsVisibleAsync(), "«Endre struktur» does not show the row tools.");
                 await Shot("5-structure-mode");
-                await page.GetByTestId("mtp-structure-mode").First.ClickAsync();
+                await page.GetByTestId("mtp-structure-done").ClickAsync();
             }
             foreach (var (w, h, name) in Viewports)
             {

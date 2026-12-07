@@ -38,7 +38,7 @@ public sealed partial class ManualTestingPlanTests
 
         cut.Find("[data-testid=mtp-suite][data-suite=s-int] > [data-testid=mtp-suite-toggle]").Click();
         cut.FindAll("[data-testid=mtp-suite][data-suite=s-mott]").Should().BeEmpty("collapsed");
-        cut.Find("[data-testid=mtp-suites-expand]").Click();
+        cut.Find("[data-testid=mtp-suites-open]").Change(true);
         cut.FindAll("[data-testid=mtp-suite][data-suite=s-mott]").Should().ContainSingle();
         _api.Verify(x => x.SaveAsync(It.IsAny<Guid>(), It.IsAny<SaveTestPlanDraftRequest>(), It.IsAny<CancellationToken>()), Times.Never, "folding is never saved");
     }

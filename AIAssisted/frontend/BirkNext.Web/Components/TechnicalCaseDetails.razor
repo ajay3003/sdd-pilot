@@ -9,9 +9,12 @@
    token or key (the server refuses one). Saved with the case (same save, revision and history).
    2026-12-07 (user): folded into a one-line summary until something is filled in (the case reads title → purpose → steps first); values the case
    already states elsewhere are offered for the empty fields («Bruk forslagene»); «Verktøy» is a choice of BirkNext's tools plus «Annet»; «Miljø» is a
-   choice of the Target Environments in System Settings, and empty means the active one. *@
-<details class="tcd" data-testid="tcd" open="@(_open ?? Filled > 0)" @ontoggle="Toggled">
-    <summary class="tcd-summary" data-testid="tcd-summary"><span class="mtp-ctx-label">Tekniske detaljer</span>
+   choice of the Target Environments in System Settings, and empty means the active one.
+   2026-12-07 (user, «go ahead - fix all»): ONE «Testtype» per case, chosen beside Testform (no second type list here). The type picks the section:
+   Ytelse → the performance fields (PerformanceCaseDetails), API/kontrakt, Integrasjon, Sikkerhet, Universell utforming, Personvern → their own
+   fields (CaseTypeSections), a technical functional case → the general technical fields. An earlier «tech.type» choice still picks its template. *@
+<details class="tcd" data-testid="tcd" data-section="@SectionType" open="@(_open ?? Filled > 0)" @ontoggle="Toggled">
+    <summary class="tcd-summary" data-testid="tcd-summary"><span class="mtp-ctx-label" data-testid="tcd-title">@Title</span>
         <span class="mt-muted msb-small" data-testid="tcd-summary-text">@SummaryText</span></summary>
     @if (!Readonly && OpenSuggestions.Count > 0)
     {
@@ -27,25 +30,43 @@
             <span class="mt-muted msb-small">Fyller bare tomme felt. Lagres med «Lagre».</span>
         </div>
     }
-    <label class="msb-small"><span class="mtp-ctx-label">Testtype</span>
-        <select class="msb-select" disabled="@Readonly" data-testid="tcd-type" @onchange="e => Set(TypeKey, e.Value?.ToString())">
-            <option value="" selected="@(Type is null)">Ikke valgt</option>
-            @foreach (var t in T.Templates.Keys)
-            {
-                <option value="@t" selected="@(Type == t)">@TestWorkClassifier.Label(t)</option>
-            }
-        </select></label>
+    @if (IsPerformance)
+    {
+        var p = Form.Performance ?? new PerformanceCaseDetails();
+        <label class="tcd-field" data-testid="tcd-field" data-key="perf.subtype"><span class="mtp-ctx-label">Type ytelsestest</span>
+            <select class="msb-select" disabled="@Readonly" data-testid="tcd-perf-subtype"
+                    @onchange="e => SetPerformance(x => x with { Subtype = Enum.TryParse<PerformanceTestSubtype>(e.Value?.ToString(), out var st) ? st : PerformanceTestSubtype.NotSet })">
+                @foreach (var st in Enum.GetValues<PerformanceTestSubtype>())
+                {
+                    <option value="@st" selected="@(p.Subtype == st)">@CaseTypeSections.SubtypeLabel(st)</option>
+                }
+            </select></label>
+        @foreach (var pf in CaseTypeSections.PerformanceFields.Where(f => CaseTypeSections.PerformancePrimary.Contains(f.Key)))
+        {
+            @PerformanceInput(pf)
+        }
+    }
     @foreach (var f in Primary)
     {
         @Field(f)
     }
-    <details class="tcd-advanced" data-testid="tcd-advanced">
-        <summary>Avanserte tekniske detaljer</summary>
-        @foreach (var f in Advanced)
-        {
-            @Field(f)
-        }
-    </details>
+    @if (IsPerformance || Advanced.Any())
+    {
+        <details class="tcd-advanced" data-testid="tcd-advanced">
+            <summary>@(IsPerformance ? "Flere felt" : "Avanserte tekniske detaljer")</summary>
+            @if (IsPerformance)
+            {
+                @foreach (var pf in CaseTypeSections.PerformanceFields.Where(f => !CaseTypeSections.PerformancePrimary.Contains(f.Key)))
+                {
+                    @PerformanceInput(pf)
+                }
+            }
+            @foreach (var f in Advanced)
+            {
+                @Field(f)
+            }
+        </details>
+    }
     @if (T.LooksLikeSecretAny(Form.Technical.Values))
     {
         <p class="mt-alert msb-small" role="alert" data-testid="tcd-secret">Et felt ser ut som et passord, token eller en nøkkel. Beskriv tilgangen i stedet; hemmeligheter lagres aldri.</p>
@@ -56,7 +77,7 @@
     private const string TypeKey = "type";
     [Parameter, EditorRequired] public BirkNext.Web.Services.PlanPreparePresentation.CaseForm Form { get; set; } = default!;
     [Parameter] public bool Readonly { get; set; }
-    /// <summary>The type the classification suggests for the case's scenario (pre-selects the template until a type is chosen).</summary>
+    /// <summary>The type the classification suggests for the case's scenario (pre-selects the template while the case has no Testtype of its own).</summary>
     [Parameter] public TestWorkCategory? Suggested { get; set; }
     /// <summary>Values the case states elsewhere, for its empty fields (<see cref="CaseFillSuggestions"/>).</summary>
     [Parameter] public IReadOnlyList<CaseFillSuggestions.Suggestion> Suggestions { get; set; } = [];
@@ -82,19 +103,35 @@
         }
         catch (Exception e) when (e is Microsoft.JSInterop.JSException or InvalidOperationException or System.Text.Json.JsonException) { }
     }
-    private TestWorkCategory? Type => Form.Technical.TryGetValue(TypeKey, out var v) && Enum.TryParse<TestWorkCategory>(v, out var t) ? t : Suggested is { } s && T.Templates.ContainsKey(s) ? s : null;
-    private IReadOnlyList<T.Field> Primary => T.For(Type ?? TestWorkCategory.TechnicalOther);
-    private IEnumerable<T.Field> Advanced => T.Fields.Where(f => Primary.All(p => p.Key != f.Key));
-    private int Filled => T.Fields.Count(f => !string.IsNullOrWhiteSpace(Form.Technical.GetValueOrDefault(f.Key)));
+    /// <summary>An earlier template choice («tech.type», 2026-11-28 .. 2026-12-07) or the classification's suggestion: used only while the case has
+    /// no Testtype of its own and its scenario gives none with a section.</summary>
+    private TestWorkCategory? Legacy => Form.Technical.TryGetValue(TypeKey, out var v) && Enum.TryParse<TestWorkCategory>(v, out var t) ? t : Suggested is { } s && T.Templates.ContainsKey(s) ? s : null;
+    private bool Technical => CaseFillSuggestions.Technical(Form);
+    /// <summary>The type whose section is shown.</summary>
+    private TestCaseType SectionType => Form.TestType is null && Form.EffectiveType is TestCaseType.NotClassified or TestCaseType.Functional
+        && CaseTypeSections.FromWorkCategory(Legacy) is { } legacy ? legacy : Form.EffectiveType;
+    private bool IsPerformance => SectionType == TestCaseType.Performance;
+    private string Title => CaseTypeSections.Title(SectionType, Technical);
+    private IReadOnlyList<T.Field> Primary =>
+        IsPerformance ? [.. new[] { "tools", "environment" }.Select(k => T.Fields.First(f => f.Key == k))]
+        : Form.TestType is null && Legacy is { } legacy && T.Templates.ContainsKey(legacy) ? T.For(legacy)
+        : CaseTypeSections.Fields(SectionType, Technical) ?? T.For(TestWorkCategory.TechnicalOther);
+    /// <summary>The other technical fields, for a technical case (a manual UU or personvern case keeps only its own).</summary>
+    private IEnumerable<T.Field> Advanced => Technical && !IsPerformance ? T.Fields.Where(f => Primary.All(p => p.Key != f.Key)) : [];
+    private int Filled => Primary.Count(f => !string.IsNullOrWhiteSpace(Form.Technical.GetValueOrDefault(f.Key)))
+        + (IsPerformance && Form.Performance is { } p ? CaseTypeSections.PerformanceFields.Count(f => !string.IsNullOrWhiteSpace(f.Get(p))) : 0);
+    private int Shown => Primary.Count + (IsPerformance ? CaseTypeSections.PerformancePrimary.Count : 0);
     private IReadOnlyList<CaseFillSuggestions.Suggestion> OpenSuggestions =>
-        [.. Suggestions.Where(s => s.Key != CaseFillSuggestions.EnvironmentPrerequisitesKey && string.IsNullOrWhiteSpace(Form.Technical.GetValueOrDefault(s.Key)))];
+        [.. Suggestions.Where(s => s.Key is not CaseFillSuggestions.EnvironmentPrerequisitesKey and not CaseFillSuggestions.TestTypeKey
+            && (IsPerformance ? s.Key.StartsWith(CaseFillSuggestions.PerformancePrefix, StringComparison.Ordinal) || Primary.Any(f => f.Key == s.Key) : !s.Key.StartsWith(CaseFillSuggestions.PerformancePrefix, StringComparison.Ordinal))
+            && string.IsNullOrWhiteSpace(CaseFillSuggestions.Current(Form, s.Key)))];
 
     private string SummaryText => (Filled, OpenSuggestions.Count) switch
     {
         (0, 0) => "Ingen fylt ut ennå",
         (0, var s) => $"Ingen fylt ut ennå · {s} forslag fra teksten",
-        (var f, 0) => $"{f} av {Primary.Count} fylt ut",
-        (var f, var s) => $"{f} av {Primary.Count} fylt ut · {s} forslag fra teksten",
+        (var f, 0) => $"{f} av {Shown} fylt ut",
+        (var f, var s) => $"{f} av {Shown} fylt ut · {s} forslag fra teksten",
     };
 
     private static string SuggestionValue(CaseFillSuggestions.Suggestion s) =>
@@ -104,7 +141,7 @@
 
     private async Task ApplySuggestions()
     {
-        foreach (var s in OpenSuggestions) Form.Technical[s.Key] = s.Value;
+        foreach (var s in OpenSuggestions) CaseFillSuggestions.Apply(Form, s);
         _open = true;
         await Changed.InvokeAsync();
     }
@@ -114,6 +151,18 @@
         if (string.IsNullOrWhiteSpace(value)) Form.Technical.Remove(key);
         else Form.Technical[key] = value;
     }
+
+    private void SetPerformance(Func<PerformanceCaseDetails, PerformanceCaseDetails> change) =>
+        Form.Performance = PlanPreparePresentation.CaseForm.PerformanceOrNull(change(Form.Performance ?? new PerformanceCaseDetails()));
+
+    private RenderFragment PerformanceInput(CaseTypeSections.PerformanceField f) => __builder =>
+    {
+        <label class="tcd-field" data-testid="tcd-field" data-key="@($"perf.{f.Key}")"><span class="mtp-ctx-label">@f.Label</span>
+            <textarea class="mtp-lcell mtp-auto" rows="1" disabled="@Readonly" value="@(Form.Performance is { } p ? f.Get(p) ?? "" : "")"
+                      @oninput="e => SetPerformance(x => f.Set(x, e.Value?.ToString()))" data-testid="tcd-perf-input" data-key="@f.Key"></textarea>
+            <span class="mt-muted msb-small">@f.Help</span>
+        </label>
+    };
 
     // ── «Verktøy» (2026-12-07, user): BirkNext's tools as a multiple choice, and «Annet» with a text field for any other tool ──
 

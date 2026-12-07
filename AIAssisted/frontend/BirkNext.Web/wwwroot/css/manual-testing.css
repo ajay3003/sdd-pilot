@@ -2032,7 +2032,15 @@ details.mto-source > summary { cursor: pointer; list-style: none; }
 details.mto-source > summary::-webkit-details-marker { display: none; }
 .mto-source-list { margin: .25rem 0 0 1rem; padding: 0; }
 
-/* «⋯» per test case (2026-12-07) */
+/* «⋯» per test case (2026-12-07): on the case's own line, right of its title; the list opens below it, right-aligned */
+.mtp-case-line { display: flex; align-items: center; gap: .25rem; }
+.mtp-case-line > .mtp-case { flex: 1 1 auto; min-width: 0; }
+.mtp-open-all { display: inline-flex; align-items: center; gap: .35rem; cursor: pointer; }
+.mtp-open-all input[role=switch] { appearance: none; width: 2rem; height: 1.1rem; border-radius: 999px; background: var(--msb-border, #d0d7de); position: relative; cursor: pointer; transition: background .15s; margin: 0; }
+.mtp-open-all input[role=switch]::after { content: ""; position: absolute; top: .15rem; left: .15rem; width: .8rem; height: .8rem; border-radius: 50%; background: #fff; transition: left .15s; }
+.mtp-open-all input[role=switch]:checked { background: var(--clr-primary, #2563eb); }
+.mtp-open-all input[role=switch]:checked::after { left: 1.05rem; }
+.mtp-open-all input[role=switch]:focus-visible { outline: 2px solid var(--clr-primary, #2563eb); outline-offset: 2px; }
 .mtp-case-menu { position: relative; display: inline-flex; }
 .mtp-case-menu-btn { font-weight: 700; letter-spacing: 0.05em; }
 .mtp-menu { position: absolute; right: 0; top: 100%; z-index: 30; display: flex; flex-direction: column; min-width: 15rem; background: var(--surface, #fff);

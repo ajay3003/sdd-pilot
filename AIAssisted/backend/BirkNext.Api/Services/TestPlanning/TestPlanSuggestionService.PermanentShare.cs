@@ -131,6 +131,11 @@ public sealed partial class TestPlanSuggestionService
             // 2026-12-06: the case's technical values (Verktøy, API call, changes, expected answer) are written back with the plan.
             Technical = (c.Edits.TemplateValues ?? []).Where(kv => kv.Key.StartsWith(TechnicalCaseTemplates.Prefix, StringComparison.Ordinal) && !string.IsNullOrWhiteSpace(kv.Value))
                 .ToDictionary(kv => kv.Key[TechnicalCaseTemplates.Prefix.Length..], kv => kv.Value, StringComparer.Ordinal) is { Count: > 0 } technical ? technical : null,
+            // 2026-12-07: the case's Testform, Utførelse, Testtype and performance fields are written back too (before, a shared file lost them and
+            // an import made every case Manuell and unclassified). The overall expected result only when it is more than the last step's.
+            TestKind = c.Edits.TestKind ?? defined?.TestKind, ExecutionMethod = c.Edits.ExecutionMethod ?? defined?.ExecutionMethod,
+            TestType = c.Edits.TestType ?? defined?.TestType, Performance = c.Edits.Performance ?? defined?.Performance,
+            ExpectedResult = c.Edits.ExpectedResult?.Trim() is { Length: > 0 } overall && (steps.Count == 0 || overall != steps[^1].Expected) ? overall : null,
         };
     }
 

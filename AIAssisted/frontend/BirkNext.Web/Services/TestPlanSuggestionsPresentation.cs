@@ -804,6 +804,8 @@ public static partial class TestPlanSuggestionsPresentation
         TestCaseType.Performance => "Performance",
         TestCaseType.Security => "Security",
         TestCaseType.ApiContract => "API / contract",
+        TestCaseType.Accessibility => "Accessibility",
+        TestCaseType.Privacy => "Privacy",
         _ => "Not classified yet",
     };
 

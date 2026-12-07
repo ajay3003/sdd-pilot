@@ -133,7 +133,8 @@ public sealed partial class ManualTestingPlanTests
         cut.FindAll("[data-testid=mtp-case]").Select(c => c.GetAttribute("data-case")).Should().Equal("api1");
         cut.Find("[data-testid=mtp-hidden]").TextContent.Should().StartWith("1 teknisk");
         cut.FindAll("[data-testid=mtp-case-kind]").Should().BeEmpty("2026-12-06: the list shows no Manuell / Teknisk chip");
-        cut.Markup.Should().NotContain("Automatisert").And.NotContain("Bestått");
+        // 2026-12-07: «Automatisert» is a choice of the editor's «Utførelse»; the LIST never says it.
+        cut.Find("[data-testid=mtp-master]").TextContent.Should().NotContain("Automatisert").And.NotContain("Bestått");
     }
 
     [Fact]

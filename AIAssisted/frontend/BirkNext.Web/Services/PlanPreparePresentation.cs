@@ -371,6 +371,16 @@ public static partial class PlanPreparePresentation
         /// <summary>Technical Testing V2 (2026-11-28): the technical details of a technical case («tech.*» template values, TechnicalCaseTemplates),
         /// key without prefix → value. Shown only for a case typed «Teknisk»; never required.</summary>
         public Dictionary<string, string> Technical { get; set; } = new(StringComparer.Ordinal);
+        /// <summary>2026-12-07: the case's one «Testtype» (null = the type its scenario gives, <see cref="TestCaseDraft.EffectiveType"/>); it picks the
+        /// type's detail section (<see cref="CaseTypeSections"/>). «Utførelse» (null = not decided), the performance fields, «Roller» and «Avhengigheter».</summary>
+        public TestCaseType? TestType { get; set; }
+        public TestExecutionMethod? ExecutionMethod { get; set; }
+        public PerformanceCaseDetails? Performance { get; set; }
+        public string Roles { get; set; } = "";
+        public string Dependencies { get; set; } = "";
+        /// <summary>The type the form shows: its own, else the scenario's (set by <see cref="From"/>).</summary>
+        public TestCaseType DerivedType { get; set; }
+        public TestCaseType EffectiveType => TestType ?? DerivedType;
         public List<StepRow> Steps { get; set; } = [];
         /// <summary>Linked Test Data assets (immutable asset ids; values are never copied).</summary>
         public List<string> TestDataAssetIds { get; set; } = [];
@@ -421,6 +431,12 @@ public static partial class PlanPreparePresentation
             Technical = (c.Edits.TemplateValues ?? []).Where(kv => kv.Key.StartsWith(TechnicalCaseTemplates.Prefix, StringComparison.Ordinal))
                 .ToDictionary(kv => kv.Key[TechnicalCaseTemplates.Prefix.Length..], kv => kv.Value, StringComparer.Ordinal),
             Steps = [.. c.EffectiveSteps.Select((s, i) => new StepRow { Action = s, Expected = c.EffectiveStepExpected.ElementAtOrDefault(i) ?? "" })],
+            TestType = c.Edits.TestType is TestCaseType.NotClassified ? null : c.Edits.TestType,
+            DerivedType = ScenarioCandidateTypes.ToTestCaseType(c.Generated.CandidateType),
+            ExecutionMethod = c.Edits.ExecutionMethod,
+            Performance = c.Edits.Performance,
+            Roles = c.Edits.Roles ?? "",
+            Dependencies = c.Edits.Dependencies ?? "",
         };
 
         /// <summary>The translation after this form, or the held one unchanged (same instance) when the reviewer changed nothing. The server
@@ -514,6 +530,11 @@ public static partial class PlanPreparePresentation
                 EnvironmentPrerequisites = Blank(EnvironmentPrerequisites),
                 BlockedBy = Blank(BlockedBy),
                 TemplateValues = WithTechnical(saved.Edits.TemplateValues, Technical),
+                TestType = TestType,
+                ExecutionMethod = ExecutionMethod,
+                Performance = PerformanceOrNull(Performance),
+                Roles = Blank(Roles),
+                Dependencies = Blank(Dependencies),
                 EstimateMinutes = EstimateMinutes is > 0 and <= 1440 ? EstimateMinutes : null,
                 TestDataDescription = Blank(TestDataDescription),
                 Comments = Blank(Comments),
@@ -530,6 +551,15 @@ public static partial class PlanPreparePresentation
                 .ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal);
             foreach (var (k, v) in technical) if (!string.IsNullOrWhiteSpace(v)) merged[TechnicalCaseTemplates.Prefix + k] = v.Trim();
             return merged.Count > 0 ? merged : null;
+        }
+
+        /// <summary>The performance fields with blanks as null; nothing filled in (and no subtype) = no performance details.</summary>
+        public static PerformanceCaseDetails? PerformanceOrNull(PerformanceCaseDetails? p)
+        {
+            if (p is null) return null;
+            var trimmed = CaseTypeSections.PerformanceFields.Aggregate(p, (x, f) => f.Set(x, Blank(f.Get(x))));
+            return trimmed.Subtype == PerformanceTestSubtype.NotSet && CaseTypeSections.PerformanceFields.All(f => f.Get(trimmed) is null)
+                && trimmed.PerformanceReviewReference is null ? null : trimmed;
         }
 
         private static string TechnicalKey(Dictionary<string, string> t) =>
@@ -555,10 +585,55 @@ public static partial class PlanPreparePresentation
                 || !string.Equals(EnvironmentPrerequisites.Trim(), now.EnvironmentPrerequisites.Trim(), StringComparison.Ordinal)
                 || !string.Equals(BlockedBy.Trim(), now.BlockedBy.Trim(), StringComparison.Ordinal)
                 || TechnicalKey(Technical) != TechnicalKey(now.Technical)
+                || TestType != now.TestType || ExecutionMethod != now.ExecutionMethod
+                || !Equals(PerformanceOrNull(Performance), PerformanceOrNull(now.Performance))
+                || !string.Equals(Roles.Trim(), now.Roles.Trim(), StringComparison.Ordinal)
+                || !string.Equals(Dependencies.Trim(), now.Dependencies.Trim(), StringComparison.Ordinal)
                 || !TestDataAssetIds.Order(StringComparer.Ordinal).SequenceEqual(now.TestDataAssetIds.Order(StringComparer.Ordinal))
                 || !Kept.Select(s => (s.Action.Trim(), s.Expected.Trim())).SequenceEqual(now.Kept.Select(s => (s.Action.Trim(), s.Expected.Trim())))
                 || !ReferenceEquals(ToTranslation(saved), saved.Translation(ScenarioPlanning.Norwegian));
         }
+    }
+
+    /// <summary>
+    /// 2026-12-07 (user): the plan's own hindrance — the same «Hindring» on at least two of the plan's active cases (a seeded plan gives every case
+    /// its plan's). Shown once as a banner over the plan, not as a status on every case. Null when no hindrance is shared.
+    /// </summary>
+    public static (string Text, int Cases, int Total)? PlanBlocker(TestPlanDraft plan)
+    {
+        var active = plan.Cases.Where(c => c.Review is not (TestCaseReviewState.Excluded or TestCaseReviewState.Superseded)).ToList();
+        var top = active.Select(c => c.Edits.BlockedBy?.Trim()).Where(b => !string.IsNullOrEmpty(b))
+            .GroupBy(b => b!, StringComparer.Ordinal).OrderByDescending(g => g.Count()).FirstOrDefault();
+        return top is { } g && g.Count() >= 2 ? (g.Key, g.Count(), active.Count) : null;
+    }
+
+    /// <summary>Whether a case's hindrance is the plan's (said once by the banner).</summary>
+    public static bool IsPlanBlocker(TestPlanDraft? plan, string? blockedBy) =>
+        plan is not null && !string.IsNullOrWhiteSpace(blockedBy) && PlanBlocker(plan) is { } p && string.Equals(p.Text, blockedBy.Trim(), StringComparison.Ordinal);
+
+    /// <summary>
+    /// 2026-12-07 (user): what a NEW case starts with — the plan's common Testtype, Utførelse, Verktøy and Miljø (each when at least 60 % of the
+    /// plan's active cases share it). Nothing is chosen when the plan has no common value. Labels say what was filled in.
+    /// </summary>
+    public static IReadOnlyList<string> ApplyPlanDefaults(TestPlanDraft plan, CaseForm form)
+    {
+        var active = plan.Cases.Where(c => c.Review is not (TestCaseReviewState.Excluded or TestCaseReviewState.Superseded)).ToList();
+        var filled = new List<string>();
+        if (active.Count == 0) return filled;
+        T? Common<T>(IEnumerable<T?> values) where T : class
+        {
+            var top = values.Where(v => v is not null).GroupBy(v => v!).OrderByDescending(g => g.Count()).FirstOrDefault();
+            return top is { } g && g.Count() * 10 >= active.Count * 6 ? g.Key : null;
+        }
+        if (form.TestType is null && Common(active.Select(c => c.Edits.TestType is { } t and not TestCaseType.NotClassified ? t.ToString() : null)) is { } type
+            && Enum.TryParse<TestCaseType>(type, out var tt)) { form.TestType = tt; filled.Add("testtype " + CaseTypeSections.Label(tt)); }
+        if (form.ExecutionMethod is null && Common(active.Select(c => c.Edits.ExecutionMethod is { } m and not TestExecutionMethod.NotDecided ? m.ToString() : null)) is { } method
+            && Enum.TryParse<TestExecutionMethod>(method, out var em)) { form.ExecutionMethod = em; filled.Add("utførelse " + CaseTypeSections.MethodLabel(em).ToLowerInvariant()); }
+        foreach (var (key, label) in new[] { (CaseTools.Key, "verktøy"), ("environment", "miljø") })
+            if (string.IsNullOrWhiteSpace(form.Technical.GetValueOrDefault(key))
+                && Common(active.Select(c => c.Edits.TemplateValues?.GetValueOrDefault(TechnicalCaseTemplates.Prefix + key) is { Length: > 0 } v ? v : null)) is { } value)
+            { form.Technical[key] = value; filled.Add($"{label} {value}"); }
+        return filled;
     }
 
     /// <summary>The save request with one case's form applied (all other cases sent as stored).</summary>
@@ -616,6 +691,8 @@ public static partial class PlanPreparePresentation
             TestCaseType.Performance => "Ytelsestest",
             TestCaseType.Security => "Sikkerhetstest",
             TestCaseType.ApiContract => "API-/kontraktstest",
+            TestCaseType.Accessibility => "UU-test",
+            TestCaseType.Privacy => "Personverntest",
             _ => "Testtilfelle",
         };
         return siblings.Count > 1 ? $"{label} {siblings.ToList().IndexOf(c) + 1}" : label;

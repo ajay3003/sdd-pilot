@@ -56,6 +56,9 @@ public static partial class AdoTestPlanExporter
                 : c.Review != TestCaseReviewState.Accepted && !request.IncludeNotApproved ? "Not approved yet — choose \"Include cases that are not approved\" to export it"
                 : null;
 
+            // 2026-12-07: roles and dependencies are their own fields in Plan & prepare (no longer a line inside the preconditions); Azure DevOps has
+            // no column for them, so they travel with the preconditions as before.
+            text = text with { Preconditions = WithRolesAndDependencies(text.Preconditions, c.Edits) };
             var steps = Steps(text.Steps, text.StepExpected, text.Preconditions, profile.Preconditions);
             if (excluded is null && !string.IsNullOrWhiteSpace(request.Language) && text.Note is { } languageNote)
                 // Both are warnings: a fallback to the original language and a translation made from an older original are never silent.
@@ -197,6 +200,16 @@ public static partial class AdoTestPlanExporter
     private static bool AreaPathForm(string path) =>
         path.Length <= 4000 && !path.StartsWith('\\') && !path.EndsWith('\\') && path.Split('\\').All(s => s.Trim().Length > 0 && s == s.Trim())
         && path.IndexOfAny(['/', ':', '*', '?', '"', '<', '>', '|', '\t', '\r', '\n']) < 0 && !path.Any(char.IsControl);
+
+    /// <summary>The preconditions with the case's «Roller» and «Avhengigheter» after them (a dependency line already there is not repeated).</summary>
+    internal static string? WithRolesAndDependencies(string? preconditions, TestCaseEdits edits)
+    {
+        var parts = new List<string>();
+        if (Text(preconditions) is { Length: > 0 } pre) parts.Add(preconditions!.Trim());
+        if (Text(edits.Roles) is { Length: > 0 } roles && !(preconditions ?? "").Contains("Roller:", StringComparison.Ordinal)) parts.Add("Roller: " + roles);
+        if (Text(edits.Dependencies) is { Length: > 0 } deps && !(preconditions ?? "").Contains("Avhengigheter:", StringComparison.Ordinal)) parts.Add("Avhengigheter: " + deps);
+        return parts.Count == 0 ? preconditions : string.Join("\n\n", parts);
+    }
 
     private static List<(string Action, string Expected)> Steps(List<string> actions, List<string?> expected, string? preconditions, AdoPreconditionsMode mode)
     {

@@ -101,6 +101,7 @@
       "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
       "testKind": "Technical",
       "executionMethod": "ToolAssisted",
+      "testType": "Privacy",
       "sources": [
         {
           "specification": "MeldingsutvekslerReceiver/specs/001-meldingsutveksler-receiver/spec.md",
@@ -133,6 +134,7 @@
       "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
       "testKind": "Technical",
       "executionMethod": "ToolAssisted",
+      "testType": "Privacy",
       "sources": [
         {
           "specification": "MeldingsutvekslerReceiver/specs/001-meldingsutveksler-receiver/spec.md",
@@ -164,6 +166,7 @@
       "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
       "testKind": "Technical",
       "executionMethod": "ToolAssisted",
+      "testType": "Privacy",
       "sources": [
         {
           "specification": "SkoleService/specs/001-skoleservice/spec.md",
@@ -195,6 +198,7 @@
       "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
       "testKind": "Technical",
       "executionMethod": "ToolAssisted",
+      "testType": "Privacy",
       "sources": [
         {
           "specification": "TjenesteService/specs/004-child-placements-period/spec.md",
@@ -231,6 +235,7 @@
       "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
       "testKind": "Technical",
       "executionMethod": "ToolAssisted",
+      "testType": "Privacy",
       "sources": [
         {
           "specification": "Proxy/specs/001-proxy-initial-setup/spec.md",
@@ -262,6 +267,7 @@
       "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
       "testKind": "Technical",
       "executionMethod": "ToolAssisted",
+      "testType": "Privacy",
       "sources": [
         {
           "specification": "AutorisasjonService/specs/004-scim-user-sync/spec.md",
@@ -293,6 +299,7 @@
       "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
       "testKind": "Technical",
       "executionMethod": "ToolAssisted",
+      "testType": "Privacy",
       "sources": [
         {
           "specification": "SkoleService/specs/001-skoleservice/spec.md",
@@ -329,6 +336,7 @@
       "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
       "testKind": "Technical",
       "executionMethod": "ToolAssisted",
+      "testType": "Privacy",
       "sources": [
         {
           "specification": "SkoleService/specs/001-skoleservice/spec.md",
@@ -369,6 +377,7 @@
       "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
       "testKind": "Technical",
       "executionMethod": "ToolAssisted",
+      "testType": "Privacy",
       "sources": [
         {
           "specification": "specs/006-birk-hard-delete-propagation/spec.md",
@@ -410,6 +419,7 @@
       "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
       "testKind": "Technical",
       "executionMethod": "Manual",
+      "testType": "Privacy",
       "sources": [
         {
           "specification": "HendelseService/specs/001-hendelsestjenesten/spec.md",
@@ -441,6 +451,7 @@
       "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
       "testKind": "Technical",
       "executionMethod": "ToolAssisted",
+      "testType": "Privacy",
       "sources": [
         {
           "specification": "PersonAdapter/specs/002-batch-cdc-self-heal/spec.md",
@@ -477,6 +488,7 @@
       "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
       "testKind": "Technical",
       "executionMethod": "ToolAssisted",
+      "testType": "Privacy",
       "sources": [
         {
           "specification": "specs/005-school-report-read-api/spec.md",
@@ -522,6 +534,7 @@
       "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
       "testKind": "Technical",
       "executionMethod": "ToolAssisted",
+      "testType": "Privacy",
       "sources": [
         {
           "specification": "PersonService/specs/001-person-module/spec.md",
@@ -562,6 +575,7 @@
       "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
       "testKind": "Technical",
       "executionMethod": "ToolAssisted",
+      "testType": "Privacy",
       "sources": [
         {
           "specification": "RevisjonService/specs/001-revisjonstjenesten-m01/spec.md",
@@ -607,6 +621,7 @@
       "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
       "testKind": "Technical",
       "executionMethod": "Manual",
+      "testType": "Privacy",
       "sources": [
         {
           "specification": "docs/analysis/skolenaervaer-code-review-dpia.md",
@@ -647,6 +662,7 @@
       "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
       "testKind": "Technical",
       "executionMethod": "Manual",
+      "testType": "Privacy",
       "sources": [
         {
           "specification": "docs/analysis/skolenaervaer-code-review-dpia.md",
@@ -687,6 +703,7 @@
       "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
       "testKind": "Technical",
       "executionMethod": "Manual",
+      "testType": "Privacy",
       "sources": [
         {
           "specification": "docs/analysis/skolenaervaer-code-review-dpia.md",
@@ -718,6 +735,7 @@
       "evidence": "Verktøyets rapport eller logger, lagret som vedlegg på testtilfellet.",
       "testKind": "Technical",
       "executionMethod": "Manual",
+      "testType": "Privacy",
       "sources": [
         {
           "specification": "docs/analysis/skolenaervaer-code-review-dpia.md",

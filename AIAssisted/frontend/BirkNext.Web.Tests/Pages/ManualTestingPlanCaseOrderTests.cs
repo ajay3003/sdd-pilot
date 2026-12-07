@@ -107,7 +107,7 @@ public sealed partial class ManualTestingPlanTests
         fill.Should().Contain(s => s.Key == "system" && s.Value == "SkoleService")
             .And.Contain(s => s.Key == "tools" && s.Value == "k6")
             .And.Contain(s => s.Key == "response" && s.Value == "95 % innen 5 sekunder")
-            .And.Contain(s => s.Key == "type" && s.Value == nameof(TestWorkCategory.TechnicalOther))
+            .And.Contain(s => s.Key == CaseFillSuggestions.TestTypeKey && s.Value == nameof(TestCaseType.Performance))
             .And.Contain(s => s.Key == CaseFillSuggestions.EnvironmentPrerequisitesKey && s.Value == "QA-miljøet");
         var load = CaseFillSuggestions.Load(form);
         (load.Total, load.PerHour, load.Percentile, load.WithinMs).Should().Be((10000L, 2000d, 95d, 5000d));
@@ -129,10 +129,11 @@ public sealed partial class ManualTestingPlanTests
     {
         Setup(Plan(Case("c1", "A", scenarioKey: "s1"), Case("c2", "B", scenarioKey: "s1"), Case("c3", "C", scenarioKey: "s1"), Case("d1", "D", scenarioKey: "s2"), Case("d2", "E", scenarioKey: "s2"), Case("d3", "F", scenarioKey: "s2")));
         var cut = Open();
-        cut.Find("[data-testid=mtp-suites-collapse]").TextContent.Should().Be("Lukk alle");
-        cut.Find("[data-testid=mtp-suites-expand]").Click();
+        cut.Find("[data-testid=mtp-suites-open]").GetAttribute("role").Should().Be("switch", "one switch, not two links");
+        cut.Find("[data-testid=mtp-suites-open]").Change(true);
         cut.FindAll("[data-testid=mtp-case-group]").Should().OnlyContain(g => g.HasAttribute("open"));
-        cut.Find("[data-testid=mtp-suites-collapse]").Click();
+        cut.Find("[data-testid=mtp-suites-open]").HasAttribute("checked").Should().BeTrue();
+        cut.Find("[data-testid=mtp-suites-open]").Change(false);
         cut.FindAll("[data-testid=mtp-case-group]").Count(g => g.HasAttribute("open")).Should().BeLessThanOrEqualTo(1, "only the list holding the open case stays open");
     }
 }

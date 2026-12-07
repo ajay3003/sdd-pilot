@@ -85,6 +85,7 @@
       "evidence": "axe-rapporten (JSON eller HTML) som vedlegg.",
       "testKind": "Technical",
       "executionMethod": "Automated",
+      "testType": "Accessibility",
       "sources": [
         {
           "specification": "Frontend/specs/001-initial-dashboard/spec.md",
@@ -122,6 +123,7 @@
       "evidence": "Skannerapportene før og etter.",
       "testKind": "Technical",
       "executionMethod": "Automated",
+      "testType": "Accessibility",
       "sources": [
         {
           "specification": "Frontend/specs/003-designer-polish/spec.md",
@@ -158,6 +160,7 @@
       "evidence": "Kontrastmålinger og notater fra tastatur- og skjermlesertesten.",
       "testKind": "Manual",
       "executionMethod": "Manual",
+      "testType": "Accessibility",
       "sources": [
         {
           "specification": "Frontend/specs/002-child-search-profile/spec.md",
@@ -194,6 +197,7 @@
       "evidence": "Notater og skjermbilde av lenken med fokus.",
       "testKind": "Manual",
       "executionMethod": "Manual",
+      "testType": "Accessibility",
       "sources": [
         {
           "specification": "Frontend/specs/003-designer-polish/spec.md",
@@ -241,6 +245,7 @@
       "evidence": "Notater fra tastaturtesten.",
       "testKind": "Manual",
       "executionMethod": "Manual",
+      "testType": "Accessibility",
       "sources": [
         {
           "specification": "Frontend/specs/005-access-admin-panel/spec.md",
@@ -273,6 +278,7 @@
       "evidence": "Skjermbilde i gråtoner.",
       "testKind": "Manual",
       "executionMethod": "Manual",
+      "testType": "Accessibility",
       "sources": [
         {
           "specification": "Frontend/specs/008-school-child-reports-page/spec.md",
@@ -310,6 +316,7 @@
       "evidence": "Skjermbilde ved 400 px og notater.",
       "testKind": "Manual",
       "executionMethod": "Manual",
+      "testType": "Accessibility",
       "sources": [
         {
           "specification": "Frontend/specs/008-school-child-reports-page/spec.md",
@@ -347,6 +354,7 @@
       "evidence": "Notater fra skjermlesertesten.",
       "testKind": "Manual",
       "executionMethod": "Manual",
+      "testType": "Accessibility",
       "sources": [
         {
           "specification": "Frontend/specs/009-school-overview-page/spec.md",
@@ -375,6 +383,7 @@
       "evidence": "Skjermbilde i gråtoner.",
       "testKind": "Manual",
       "executionMethod": "Manual",
+      "testType": "Accessibility",
       "sources": [
         {
           "specification": "Frontend/specs/009-school-overview-page/spec.md",
@@ -407,6 +416,7 @@
       "evidence": "Skjermbilde ved 400 px og notater.",
       "testKind": "Manual",
       "executionMethod": "Manual",
+      "testType": "Accessibility",
       "sources": [
         {
           "specification": "Frontend/specs/009-school-overview-page/spec.md",

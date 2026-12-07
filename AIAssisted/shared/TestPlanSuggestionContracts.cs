@@ -27,7 +27,9 @@ public enum TestCaseRisk { NotAssessed, Low, Medium, High }
 
 /// <summary>What a test case verifies. Independent of <see cref="TestExecutionMethod"/>: a performance case is not "automated" by type.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter))]
-public enum TestCaseType { NotClassified, Functional, Integration, EndToEnd, Performance, Security, ApiContract }
+public enum TestCaseType { NotClassified, Functional, Integration, EndToEnd, Performance, Security, ApiContract,
+    /// <summary>2026-12-07: universell utforming (WCAG) and personvern cases have their own type and detail section (CaseTypeSections).</summary>
+    Accessibility, Privacy }
 
 /// <summary>How a test case is carried out. Independent of <see cref="TestCaseType"/>.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter))]

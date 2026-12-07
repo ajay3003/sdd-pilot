@@ -300,6 +300,9 @@ public sealed partial class TestPlanSuggestionService
     }
 
     /// <summary>The fields of a case that differ between two versions (plain words for the preview).</summary>
+    private static List<KeyValuePair<string, string>> TechnicalValues(TestCaseDraft c) =>
+        [.. (c.Edits.TemplateValues ?? []).Where(kv => kv.Key.StartsWith(TechnicalCaseTemplates.Prefix, StringComparison.Ordinal)).OrderBy(kv => kv.Key, StringComparer.Ordinal)];
+
     private static List<string> ChangedFields(TestCaseDraft a, TestCaseDraft b)
     {
         var fields = new List<string>();
@@ -312,6 +315,13 @@ public sealed partial class TestPlanSuggestionService
         Check("prioritet", a.Edits.Priority, b.Edits.Priority);
         Check("testdata", (a.Edits.TestDataDescription, a.TestData.Select(d => d.AssetId)), (b.Edits.TestDataDescription, b.TestData.Select(d => d.AssetId)));
         Check("kommentarer", a.Edits.Comments, b.Edits.Comments);
+        // 2026-12-07: the case type and its section, roles, dependencies and the plan's hindrance are named too (not only «andre detaljer»).
+        Check("samlet forventet resultat", a.EffectiveExpected, b.EffectiveExpected);
+        Check("testtype", (a.EffectiveType, a.Edits.TestKind, a.EffectiveExecutionMethod), (b.EffectiveType, b.Edits.TestKind, b.EffectiveExecutionMethod));
+        Check("ytelse", a.Edits.Performance, b.Edits.Performance);
+        Check("roller og avhengigheter", (a.Edits.Roles, a.Edits.Dependencies), (b.Edits.Roles, b.Edits.Dependencies));
+        Check("detaljer for testtypen", TechnicalValues(a), TechnicalValues(b));
+        Check("hindring", a.Edits.BlockedBy, b.Edits.BlockedBy);
         Check("status", a.Review, b.Review);
         Check("testgruppe", a.SuiteId, b.SuiteId);
         Check("kildescenario", (a.Generated.SourceIdentity, a.Source.Fingerprint), (b.Generated.SourceIdentity, b.Source.Fingerprint));

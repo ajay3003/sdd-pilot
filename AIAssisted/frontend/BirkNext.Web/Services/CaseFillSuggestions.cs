@@ -12,7 +12,8 @@ namespace BirkNext.Web.Services;
 /// </summary>
 public static partial class CaseFillSuggestions
 {
-    /// <param name="Key">The technical field key («system», «environment» …), «type» for the test type, or <see cref="EnvironmentPrerequisitesKey"/>.</param>
+    /// <param name="Key">The technical field key («system», «environment» …), <see cref="TestTypeKey"/> for the case's Testtype, «perf.*» for a
+    /// performance field (<see cref="CaseTypeSections.PerformanceFields"/>), or <see cref="EnvironmentPrerequisitesKey"/>.</param>
     public sealed record Suggestion(string Key, string Label, string Value, string Basis);
 
     /// <summary>A load test's figures as the case states them. <see cref="PerHour"/> is the rate converted to per hour.</summary>
@@ -29,6 +30,39 @@ public static partial class CaseFillSuggestions
 
     /// <summary>The «Før du starter → Tilgang og miljø» field (not a technical field).</summary>
     public const string EnvironmentPrerequisitesKey = "before.environment";
+    /// <summary>2026-12-07: the case's one «Testtype» (<see cref="TestCaseType"/>), suggested next to the Testtype choice, not in a detail section.</summary>
+    public const string TestTypeKey = "testtype";
+    /// <summary>A performance field's suggestion key: «perf.» + <see cref="CaseTypeSections.PerformanceField.Key"/>.</summary>
+    public const string PerformancePrefix = "perf.";
+
+    /// <summary>The current value of a suggestion's field in the form.</summary>
+    public static string? Current(PlanPreparePresentation.CaseForm form, string key) =>
+        key == EnvironmentPrerequisitesKey ? form.EnvironmentPrerequisites
+        : key == TestTypeKey ? form.TestType?.ToString()
+        : key.StartsWith(PerformancePrefix, StringComparison.Ordinal)
+            ? CaseTypeSections.PerformanceFields.FirstOrDefault(f => f.Key == key[PerformancePrefix.Length..]) is { } pf && form.Performance is { } p ? pf.Get(p) : null
+        : form.Technical.GetValueOrDefault(key);
+
+    /// <summary>Puts a suggestion into the form (saved only with «Lagre»).</summary>
+    public static void Apply(PlanPreparePresentation.CaseForm form, Suggestion s)
+    {
+        if (s.Key == EnvironmentPrerequisitesKey) form.EnvironmentPrerequisites = s.Value;
+        else if (s.Key == TestTypeKey) { if (Enum.TryParse<TestCaseType>(s.Value, out var t)) form.TestType = t; }
+        else if (s.Key.StartsWith(PerformancePrefix, StringComparison.Ordinal))
+        {
+            if (CaseTypeSections.PerformanceFields.FirstOrDefault(f => f.Key == s.Key[PerformancePrefix.Length..]) is { } pf)
+                form.Performance = pf.Set(form.Performance ?? new PerformanceCaseDetails(), s.Value);
+        }
+        else form.Technical[s.Key] = s.Value;
+    }
+
+    /// <summary>Whether the case shows a detail section with technical fields (Verktøy, System …): a technical case, or a type that has one.</summary>
+    public static bool HasSection(PlanPreparePresentation.CaseForm form) => Technical(form)
+        || form.EffectiveType is TestCaseType.Performance or TestCaseType.Security or TestCaseType.ApiContract or TestCaseType.Integration or TestCaseType.Accessibility or TestCaseType.Privacy;
+
+    /// <summary>Testform Teknisk, or carried out with a tool or automated.</summary>
+    public static bool Technical(PlanPreparePresentation.CaseForm form) =>
+        form.TestKind == ScenarioTestKind.Technical || form.ExecutionMethod is TestExecutionMethod.ToolAssisted or TestExecutionMethod.Automated;
 
     private static readonly CultureInfo Nb = CultureInfo.GetCultureInfo("nb-NO");
 
@@ -57,21 +91,30 @@ public static partial class CaseFillSuggestions
     {
         var texts = Texts(form);
         var result = new List<Suggestion>();
-        var technical = form.TestKind == ScenarioTestKind.Technical;
         void Offer(string key, string label, (string Value, string Where)? found, string? basis = null)
         {
             if (found is not { } f || string.IsNullOrWhiteSpace(f.Value)) return;
-            var current = key == EnvironmentPrerequisitesKey ? form.EnvironmentPrerequisites : form.Technical.GetValueOrDefault(key);
-            if (!string.IsNullOrWhiteSpace(current)) return;
+            if (!string.IsNullOrWhiteSpace(Current(form, key))) return;
             result.Add(new(key, label, f.Value, basis ?? $"fra {f.Where}"));
         }
 
         var environment = First(texts, Environment);
         Offer(EnvironmentPrerequisitesKey, "Tilgang og miljø", environment is { } env ? ($"{env.Value}-miljøet", env.Where) : null);
-        if (!technical) return result;
-
-        if (!form.Technical.ContainsKey("type") && PerformancePlan(planName) is { } kind)
-            result.Add(new("type", "Testtype", kind.ToString(), $"fra testplanen «{planName}»"));
+        // 2026-12-07: a load test is suggested the type Ytelse (from its plan's name, or a rate and a response-time target in its text).
+        if (form.TestType is null && form.DerivedType != TestCaseType.Performance)
+        {
+            if (PerformancePlan(planName) is not null) result.Add(new(TestTypeKey, "Testtype", nameof(TestCaseType.Performance), $"fra testplanen «{planName}»"));
+            else if (IsPerformance(form, null)) result.Add(new(TestTypeKey, "Testtype", nameof(TestCaseType.Performance), "lastmål og svartidskrav i teksten"));
+        }
+        if (form.EffectiveType == TestCaseType.Performance)
+        {
+            // The performance fields from the figures the text states (the fields themselves are read first wherever figures are used).
+            var load = LoadFromText(form);
+            Offer(PerformancePrefix + "workload", "Arbeidsmengde", load.Total is { } total ? ($"{total.ToString("N0", Nb)} {load.TotalUnit}".Trim(), "teksten") : null);
+            Offer(PerformancePrefix + "arrivalRate", "Ankomstrate", load.RateText is { } rate ? (rate, "teksten") : null);
+            Offer(PerformancePrefix + "acceptanceCriteria", "Akseptansekriterier", load.TargetText is { } target ? (target, "teksten") : null);
+        }
+        if (!HasSection(form)) return result;
         // A system the text names is used in the module list's spelling when it is a module; else the scenario's own module; else the name as written.
         var named = First(texts, System);
         var asModule = named is { } n && modules?.FirstOrDefault(m => string.Equals(m, n.Value, StringComparison.OrdinalIgnoreCase)) is { } match ? (match, n.Where) : ((string, string)?)null;
@@ -91,13 +134,31 @@ public static partial class CaseFillSuggestions
     /// <summary>A load or performance test: named so in its plan or text, or stating a rate together with a response-time target.</summary>
     public static bool IsPerformance(PlanPreparePresentation.CaseForm form, string? planName)
     {
+        if (form.EffectiveType == TestCaseType.Performance) return true;
         var all = string.Join("\n", Texts(form).Select(t => t.Text));
         if (PerformancePlan(planName) is not null || PerformanceWords().IsMatch(all)) return Load(all).Any;
         var load = Load(all);
         return load.PerHour is not null && load.WithinMs is not null;
     }
 
-    public static LoadFigures Load(PlanPreparePresentation.CaseForm form) => Load(string.Join("\n", Texts(form).Select(t => t.Text)));
+    /// <summary>2026-12-07: a load test's figures from its performance fields first (Arbeidsmengde, Ankomstrate, Samtidige brukere,
+    /// Akseptansekriterier), each missing figure from the case's text.</summary>
+    public static LoadFigures Load(PlanPreparePresentation.CaseForm form)
+    {
+        var text = LoadFromText(form);
+        if (form.Performance is not { } p) return text;
+        var fields = Load(string.Join("\n", new[] { p.Workload, p.ArrivalRate, p.Concurrency, p.AcceptanceCriteria }.Where(v => !string.IsNullOrWhiteSpace(v))));
+        // A total stated only in the workload field («10 000 rapporter») still counts: the field is the total by its meaning.
+        var only = fields.Total is null && p.Workload is { Length: > 0 } w ? TotalOnly(w) : null;
+        return new(fields.Total ?? only?.N ?? text.Total, fields.Total is not null ? fields.TotalUnit : only is { } o ? o.Unit : text.TotalUnit,
+            fields.PerHour ?? text.PerHour, fields.RateText ?? text.RateText,
+            fields.WithinMs is not null ? fields.Percentile : text.Percentile, fields.WithinMs ?? text.WithinMs, fields.TargetText ?? text.TargetText);
+    }
+
+    private static (long N, string? Unit)? TotalOnly(string workload) =>
+        Regex.Match(workload, @"(?<n>\d[\d\s .]*\d|\d)\s*(?<u>\p{L}+)?") is { Success: true } m && Number(m.Groups["n"].Value) is { } n ? ((long)n, m.Groups["u"].Success ? m.Groups["u"].Value.ToLowerInvariant() : null) : null;
+
+    private static LoadFigures LoadFromText(PlanPreparePresentation.CaseForm form) => Load(string.Join("\n", Texts(form).Select(t => t.Text)));
 
     public static LoadFigures Load(string text)
     {

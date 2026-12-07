@@ -101,6 +101,8 @@ public sealed record PermanentTestCase
     /// <summary>2026-12-06: technical template values without the «tech.» prefix — «tools» (Verktøy), «operation» (REST/GraphQL call), «api-changes»,
     /// «api-expect» … (see TechnicalCaseTemplates, ApiCaseTesting). Seeded into the case's template values; editable like every other field.</summary>
     public Dictionary<string, string>? Technical { get; init; }
+    /// <summary>2026-12-07: the case's own overall expected result («Samlet forventet resultat»), when it says more than the steps do (optional).</summary>
+    public string? ExpectedResult { get; init; }
 
     private Dictionary<string, string> TemplateValuesWithTechnical()
     {
@@ -121,8 +123,8 @@ public sealed record PermanentTestCase
     public TestCaseEdits Edits(string? blockedBy, ScenarioTestKind? planKind = null) => new()
     {
         Title = DisplayTitle, Purpose = Purpose, Priority = Priority, EstimateMinutes = EstimateMinutes > 0 ? EstimateMinutes : null,
-        Preconditions = string.Join("\n", Preconditions.Select(p => "• " + p)
-            .Concat(Dependencies is { Length: > 0 } dep ? ["", "Avhengigheter: " + dep] : [])),
+        // 2026-12-07: the dependencies are their own field («Avhengigheter»), no longer a line appended to the preconditions.
+        Preconditions = string.Join("\n", Preconditions.Select(p => "• " + p)),
         // 2026-12-03: the test data in its own field; a known deviation and the source verification are comments on the case.
         TestDataDescription = TestData,
         Comments = string.Join("\n\n", new[] { KnownDeviation is { Length: > 0 } deviation ? "Kjent avvik: " + deviation : null,
@@ -131,7 +133,8 @@ public sealed record PermanentTestCase
         Dependencies = Dependencies, Roles = Roles,
         TemplateValues = TemplateValuesWithTechnical(),
         Steps = [.. Steps.Select(s => s.Action)], StepExpected = [.. Steps.Select(s => (string?)s.Expected)],
-        ExpectedResult = Steps.Count > 0 ? Steps[^1].Expected : null,
+        // 2026-12-07: only the case's own overall expected result; the last step's is no longer copied here (the field only repeated it).
+        ExpectedResult = ExpectedResult is { Length: > 0 } overall ? overall : null,
         ObservationMethod = Evidence.Length > 0 ? "Dokumentasjon: " + Evidence : null,
         EnvironmentPrerequisites = Environment,
         TestDataNeed = BirkNext.TestPlanning.TestDataNeed.Required,

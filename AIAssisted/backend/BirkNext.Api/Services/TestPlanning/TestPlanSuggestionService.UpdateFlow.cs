@@ -20,7 +20,11 @@ public sealed partial class TestPlanSuggestionService
     internal static string DefinitionFingerprintOf(PermanentTestCase def)
     {
         var e = def.Edits(null);
-        var text = string.Join("\u001f", new[] { e.Title, e.Purpose, e.Preconditions, e.ExpectedResult, e.Performance?.AcceptanceCriteria, e.Performance?.Workload }
+        // 2026-12-07: the fingerprint keeps the case's earlier shape (dependencies as a line after the preconditions, the last step's expected
+        // result as the overall one), so the loader no longer copying them does not flag every seeded case as changed by its definition.
+        var preconditions = e.Preconditions + (def.Dependencies is { Length: > 0 } dep ? (def.Preconditions.Count > 0 ? "\n\n" : "\n") + "Avhengigheter: " + dep : "");
+        var expected = e.ExpectedResult ?? (def.Steps.Count > 0 ? def.Steps[^1].Expected : null);
+        var text = string.Join("\u001f", new[] { e.Title, e.Purpose, preconditions, expected, e.Performance?.AcceptanceCriteria, e.Performance?.Workload }
             .Concat(e.Steps ?? []).Concat((e.StepExpected ?? []).Select(x => x ?? "")));
         return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)))[..16].ToLowerInvariant();
     }

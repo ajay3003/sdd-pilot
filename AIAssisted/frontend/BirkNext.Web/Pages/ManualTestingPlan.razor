@@ -244,6 +244,14 @@
                                 @onclick="() => { _renameDraft = plan.PlanName; _renameError = null; }" data-testid="mtp-rename" data-icon="✎">Endre navn …</button>
                     }
                     <a class="msb-menu-item" role="menuitem" href="@PlansRoute" data-testid="mtp-manage-plans" data-icon="☰">Alle testplaner</a>
+                    @* 2026-12-07 (user): «Endre struktur» and «Testgrupper i Testplaner» are plan actions, so they are in the plan's «⋯» menu (not above the list). *@
+                    @if (CanWrite && !ReadOnlyPlan)
+                    {
+                        <button type="button" class="msb-menu-item" role="menuitem" aria-pressed="@(_structureMode ? "true" : "false")" @onclick="() => _structureMode = !_structureMode"
+                                data-testid="mtp-structure-mode" data-icon="⇅">@(_structureMode ? "Ferdig med strukturen" : "Endre struktur")</button>
+                        <a class="msb-menu-item" role="menuitem" href="@($"{PlansRoute}?structure={plan.Id}")" data-testid="mtp-edit-structure" data-icon="▤"
+                           title="Testgrupper (navn, rekkefølge, maler) redigeres i Testplaner">Testgrupper i Testplaner</a>
+                    }
                     @if (Technical)
                     {
                         @* 2026-12-06: the developer-test review is Technical Testing's (Testplaner → Utviklertestgjennomgang). *@
@@ -270,6 +278,15 @@
                     }
                 </BirkNext.Web.Components.ManualTesting.OverflowMenu>
             </div>
+
+            @* 2026-12-07 (user): the plan's own hindrance (the same «Hindring» on several cases) is said once here, not on every case. *@
+            @if (P.PlanBlocker(plan) is { } planBlocker)
+            {
+                <p class="mt-alert msb-small mtp-plan-blocker" role="status" data-testid="mtp-plan-blocker" data-cases="@planBlocker.Cases">
+                    <strong>Hindring for testplanen:</strong> @planBlocker.Text
+                    <span class="mt-muted"> · gjelder @(planBlocker.Cases == planBlocker.Total ? "alle" : $"{planBlocker.Cases} av {planBlocker.Total}") testtilfeller. Fjern den i «Før du starter → Hindring» når den er løst.</span>
+                </p>
+            }
 
             @* 2026-12-03: what the plan covers and what must be in place first (the plan description), folded under the header; editable by a writer. *@
             @if (plan.Description is { Length: > 0 } || plan.DeliveryLabel is { Length: > 0 } || (CanWrite && !ReadOnlyPlan))
@@ -459,26 +476,20 @@
                         @if (_grouping != TreeGrouping.Suite)
                         {
                             <div class="mtp-suite-tools" data-testid="mtp-suite-tools">
-                                <button type="button" class="msb-link" @onclick="() => { _collapseAllGroups = false; _openGroups.Clear(); _collapsedGroups.Clear(); _caseGroupsOpen = true; }" data-testid="mtp-suites-expand">Åpne alle</button>
-                                <button type="button" class="msb-link" @onclick="() => { _collapseAllGroups = true; _openGroups.Clear(); _collapsedGroups.Clear(); _caseGroupsOpen = false; }" data-testid="mtp-suites-collapse">Lukk alle</button>
+                                @OpenAllSwitch(!_collapseAllGroups && _collapsedGroups.Count == 0 && _caseGroupsOpen != false, open => { _collapseAllGroups = !open; _openGroups.Clear(); _collapsedGroups.Clear(); _caseGroupsOpen = open; })
                                 @StructureToggle()
                             </div>
                         }
                         else if (PlanSuiteEditing.ShowTree(plan))
                         {
                             <div class="mtp-suite-tools" data-testid="mtp-suite-tools">
-                                <button type="button" class="msb-link" @onclick="() => { _collapsedSuites.Clear(); _caseGroupsOpen = true; }" data-testid="mtp-suites-expand">Åpne alle</button>
-                                <button type="button" class="msb-link" @onclick="() => { _collapsedSuites = [.. plan.Suites.Select(x => x.Id)]; _caseGroupsOpen = false; }" data-testid="mtp-suites-collapse">Lukk alle</button>
+                                @OpenAllSwitch(_collapsedSuites.Count == 0 && _caseGroupsOpen != false, open => { _collapsedSuites = open ? [] : [.. plan.Suites.Select(x => x.Id)]; _caseGroupsOpen = open; })
                                 @StructureToggle()
-                                @if (CanWrite && !ReadOnlyPlan)
-                                {
-                                    <a class="msb-link" href="@($"{PlansRoute}?structure={plan.Id}")" data-testid="mtp-edit-structure" title="Testgrupper (navn, rekkefølge, maler) redigeres i Testplaner">Testgrupper i Testplaner</a>
-                                }
                             </div>
                         }
                         else if (CanWrite && !ReadOnlyPlan && (plan.Suites.Count > 0 || PlanSuiteEditing.IsEmpty(plan)))
                         {
-                            <div class="mtp-suite-tools">@ExpandCollapseCases(rows)@StructureToggle()<a class="msb-link" href="@($"{PlansRoute}?structure={plan.Id}")" data-testid="mtp-edit-structure" title="Testgrupper (navn, rekkefølge, maler) redigeres i Testplaner">Testgrupper i Testplaner</a></div>
+                            <div class="mtp-suite-tools">@ExpandCollapseCases(rows)@StructureToggle()</div>
                         }
                         else if (rows.Count > 1)
                         {
@@ -674,7 +685,8 @@
                                 }
                                 @* 2026-12-07 (user): a Hindring is a status at the top (it was only inside «Før du starter»). «Testtype er Teknisk» and «Skrevet av en
                                    person» are gone from this line: Testform below and the list say them; the badges stay on one line. *@
-                                @if (!string.IsNullOrWhiteSpace(_form?.BlockedBy)) { <span class="msb-status msb-tone-bad" title="@_form!.BlockedBy" data-testid="mtp-detail-blocked">Hindring: testen kan ikke starte</span> }
+                                @* 2026-12-07: the plan's own hindrance is said once, by the banner over the plan (not on every case). *@
+                                @if (!string.IsNullOrWhiteSpace(_form?.BlockedBy) && !P.IsPlanBlocker(_plan, _form!.BlockedBy)) { <span class="msb-status msb-tone-bad" title="@_form!.BlockedBy" data-testid="mtp-detail-blocked">Hindring: testen kan ikke starte</span> }
                             </div>
                             @if (current.SourceStateReason is { Length: > 0 } reason && current.SourceState is not null and not CaseSourceState.Current)
                             {
@@ -971,11 +983,12 @@
 
                                 @* «Før du starter» (2026-12-07, user: «Preconditions are split across four places»): Forutsetninger, Tilgang og miljø, Testdata, how the
                                    result is seen and a Hindring are one section, open, between the purpose and the steps. Saved with the case like every other field. *@
-                                @{ var beforeFilled = new[] { _form.Preconditions + _form.TranslatedPreconditions, _form.EnvironmentPrerequisites, _form.TestDataDescription + (_form.TestDataAssetIds.Count > 0 ? "x" : ""), _form.ObservationMethod }.Count(v => !string.IsNullOrWhiteSpace(v));
+                                @{ var beforeFilled = new[] { _form.Preconditions + _form.TranslatedPreconditions, _form.EnvironmentPrerequisites, _form.TestDataDescription + (_form.TestDataAssetIds.Count > 0 ? "x" : ""), _form.ObservationMethod, _form.Roles, _form.Dependencies }.Count(v => !string.IsNullOrWhiteSpace(v));
                                    var hindered = !string.IsNullOrWhiteSpace(_form.BlockedBy);
+                                   var planHindrance = hindered && P.IsPlanBlocker(_plan, _form.BlockedBy);
                                    var envFill = caseFill.FirstOrDefault(f => f.Key == BirkNext.Web.Services.CaseFillSuggestions.EnvironmentPrerequisitesKey); }
                                 <details class="mtp-before" open data-testid="mtp-before">
-                                    <summary><span class="mtp-ctx-label">Før du starter</span> <span class="mt-muted msb-small" data-testid="mtp-before-summary">@(hindered ? "Hindring registrert — testen kan ikke starte" : $"{beforeFilled} av 4 fylt ut · ingen hindring")</span></summary>
+                                    <summary><span class="mtp-ctx-label">Før du starter</span> <span class="mt-muted msb-small" data-testid="mtp-before-summary">@(planHindrance ? $"{beforeFilled} av 6 fylt ut · testplanens hindring (se øverst)" : hindered ? "Hindring registrert — testen kan ikke starte" : $"{beforeFilled} av 6 fylt ut · ingen hindring")</span></summary>
                                     @if (showO || showN)
                                     {
                                     <div class="mtp-lrow" data-field="preconditions">
@@ -999,6 +1012,17 @@
                                             <span class="msb-small" data-testid="mtp-environment-suggestion"><span class="msb-status msb-tone-info">Forslag: @envFill.Value</span> <span class="mt-muted">(@envFill.Basis)</span>
                                                 <button type="button" class="msb-link" @onclick="() => _form.EnvironmentPrerequisites = envFill.Value" data-testid="mtp-environment-apply">Bruk</button></span>
                                         }
+                                    </label>
+                                    @* 2026-12-07 (user): «Roller» and «Avhengigheter» are their own fields (a seeded plan wrote the dependencies into the preconditions). *@
+                                    <label class="mtp-field">
+                                        <span>Roller</span>
+                                        <textarea class="mtp-lcell mtp-auto" rows="1" value="@_form.Roles" @oninput="e => _form.Roles = e.Value?.ToString() ?? string.Empty" disabled="@readonlyCase"
+                                                  placeholder="Testbrukerne testen trenger, for eksempel «Rapportør i barnehage» eller «Saksbehandler med lesetilgang»" data-testid="mtp-roles"></textarea>
+                                    </label>
+                                    <label class="mtp-field">
+                                        <span>Avhengigheter</span>
+                                        <textarea class="mtp-lcell mtp-auto" rows="1" value="@_form.Dependencies" @oninput="e => _form.Dependencies = e.Value?.ToString() ?? string.Empty" disabled="@readonlyCase"
+                                                  placeholder="Tjenester, team og data testen er avhengig av" data-testid="mtp-dependencies"></textarea>
                                     </label>
                                     <div class="mtp-field">
                                     <span>Testdata</span>
@@ -1045,6 +1069,7 @@
                                     </label>
                                     <label class="mtp-field">
                                         <span>Hindring (stopper testen nå)</span>
+                                        @if (planHindrance) { <span class="mt-muted msb-small" data-testid="mtp-blocked-by-plan">Testplanens hindring — vises én gang øverst i testplanen.</span> }
                                         <textarea class="mtp-lcell mtp-auto" rows="2" value="@_form.BlockedBy" @oninput="e => _form.BlockedBy = e.Value?.ToString() ?? string.Empty" disabled="@readonlyCase"
                                                   placeholder="Tom = ingen kjent hindring. Skriv hva som mangler, hvem som eier det og eventuelt dato." data-testid="mtp-blocked-by"></textarea>
                                     </label>
@@ -1180,6 +1205,28 @@
                                     else if (_form.TestKind is null) { <span class="msb-status msb-tone-warn" data-testid="mtp-kind-unset">Ikke angitt</span> }
                                     <span class="mt-muted msb-small" data-testid="mtp-kind-hint">@(_form.TestKind is null && inheritedTag is { Source: not "scenario" } fromParent ? $"{fromParent.Reason} Velg over for å overstyre det for dette testtilfellet." : _form.TestKind is null && classSuggestion.Kind is not null ? $"Forslag fordi {classSuggestion.KindBasis}." : _form.TestKind is null && caseSuggestion?.Reviewed is null ? $"{P.SuggestionText(caseSuggestion)} ({classSuggestion.KindBasis})" : P.SuggestionText(caseSuggestion))</span>
                                 </div>
+                                @* 2026-12-07 (user): ONE «Testtype» per case beside Testform and «Utførelse»; the type picks the detail section below (Ytelse →
+                                   the performance fields, Sikkerhet, API/kontrakt, Universell utforming, Personvern → their own). Empty = the type its scenario gives. *@
+                                @{ var typeFill = caseFill.FirstOrDefault(f => f.Key == BirkNext.Web.Services.CaseFillSuggestions.TestTypeKey); }
+                                <div class="mtp-case-classes mtp-case-typing" data-testid="mtp-case-typing">
+                                    <label class="msb-small"><span class="mtp-ctx-label">Testtype</span>
+                                        <select class="msb-select" disabled="@readonlyCase" data-testid="mtp-testtype"
+                                                @onchange="e => _form.TestType = Enum.TryParse<TestCaseType>(e.Value?.ToString(), out var chosenType) ? chosenType : null">
+                                            <option value="" selected="@(_form.TestType is null)">@(_form.DerivedType is TestCaseType.NotClassified ? "Ikke valgt" : $"Fra scenarioet ({BirkNext.TestPlanning.CaseTypeSections.Label(_form.DerivedType)})")</option>
+                                            @foreach (var tt in BirkNext.TestPlanning.CaseTypeSections.Order) { <option value="@tt" selected="@(_form.TestType == tt)">@BirkNext.TestPlanning.CaseTypeSections.Label(tt)</option> }
+                                        </select></label>
+                                    <label class="msb-small"><span class="mtp-ctx-label">Utførelse</span>
+                                        <select class="msb-select" disabled="@readonlyCase" data-testid="mtp-execution"
+                                                @onchange="e => _form.ExecutionMethod = Enum.TryParse<TestExecutionMethod>(e.Value?.ToString(), out var chosenMethod) && chosenMethod != TestExecutionMethod.NotDecided ? chosenMethod : null">
+                                            <option value="" selected="@(_form.ExecutionMethod is null or TestExecutionMethod.NotDecided)">Ikke bestemt</option>
+                                            @foreach (var method in new[] { TestExecutionMethod.Manual, TestExecutionMethod.ToolAssisted, TestExecutionMethod.Automated }) { <option value="@method" selected="@(_form.ExecutionMethod == method)">@BirkNext.TestPlanning.CaseTypeSections.MethodLabel(method)</option> }
+                                        </select></label>
+                                    @if (typeFill is not null && !readonlyCase)
+                                    {
+                                        <span class="msb-small" data-testid="mtp-testtype-suggestion"><span class="msb-status msb-tone-info">Forslag: @BirkNext.TestPlanning.CaseTypeSections.Label(Enum.Parse<TestCaseType>(typeFill.Value))</span> <span class="mt-muted">(@typeFill.Basis)</span>
+                                            <button type="button" class="msb-link" @onclick="() => BirkNext.Web.Services.CaseFillSuggestions.Apply(_form, typeFill)" data-testid="mtp-testtype-apply">Bruk</button></span>
+                                    }
+                                </div>
                                 <div class="mtp-case-classes" data-testid="mtp-case-classes">
                                     @* 2026-12-03: the case's priority (its own, else its user story's), editable for every case. *@
                                     <label class="msb-small"><span class="mtp-ctx-label">Prioritet</span>
@@ -1212,9 +1259,10 @@
                                         <button type="button" class="msb-link msb-small" @onclick="() => ApplySuggestions(classSuggestion)" data-testid="mtp-apply-suggestions">Bruk forslagene</button>
                                     }
                                 </div>
-                                @if (_form.TestKind == ScenarioTestKind.Technical)
+                                @if (BirkNext.Web.Services.CaseFillSuggestions.HasSection(_form))
                                 {
-                                    @* Technical Testing V2: technical details only for a technical case; a manual case never sees them. *@
+                                    @* Technical Testing V2: technical details only for a technical case. 2026-12-07: also the section of a type that has one
+                                       (Ytelse, Sikkerhet, API/kontrakt, Integrasjon, Universell utforming, Personvern), whatever the Testform. *@
                                     <BirkNext.Web.Components.TechnicalCaseDetails Form="_form" Readonly="readonlyCase" Suggestions="caseFill" Modules="ProjectModules" Changed="StateHasChanged" />
                                 }
 
@@ -2137,7 +2185,7 @@
                                     var source = P.SourceLabel(c);
                                     var sameTitle = P.SameAsScenario(c.EffectiveTitle, row.Title);
                                     var casePosition = row.Cases.IndexOf(c);
-                                    <li class="@(editable && row.Cases.Count > 1 ? "mtp-case-movable" : null)">
+                                    <li class="mtp-case-line @(editable && row.Cases.Count > 1 ? "mtp-case-movable" : null)">
                                         <button type="button" class="mtp-case @(id == _selectedId ? "is-selected" : null) @(sameTitle ? "is-same-title" : null)" aria-current="@(id == _selectedId ? "true" : null)"
                                                 aria-label="@(sameTitle ? c.EffectiveTitle : null)" @onclick="() => SelectAsync(id)" data-testid="mtp-case" data-case="@id">
                                             @if (sameTitle) { <span class="mtp-case-title is-same" data-testid="mtp-case-same">@(Dirty && id == _selectedId ? "● " : "")@P.SameTitleCaseLabel(c, row.Cases)</span> }
@@ -2388,11 +2436,13 @@
     /// <summary>«Åpne alle» / «Lukk alle» for a list without groups or suites: the scenarios' case lists.</summary>
     private RenderFragment ExpandCollapseCases(List<P.ScenarioRow> rows) => __builder =>
     {
-        if (rows.Count > 0)
-        {
-            <button type="button" class="msb-link" @onclick="() => _caseGroupsOpen = true" data-testid="mtp-suites-expand">Åpne alle</button>
-            <button type="button" class="msb-link" @onclick="() => _caseGroupsOpen = false" data-testid="mtp-suites-collapse">Lukk alle</button>
-        }
+        if (rows.Count > 0) { @OpenAllSwitch(_caseGroupsOpen == true, open => _caseGroupsOpen = open) }
+    };
+
+    /// <summary>2026-12-07 (user: «Åpne alle og Lukk alle should be some kind of switch»): one switch, on = every list open.</summary>
+    private RenderFragment OpenAllSwitch(bool on, Action<bool> set) => __builder =>
+    {
+        <label class="mtp-open-all msb-small"><input type="checkbox" role="switch" checked="@on" @onchange="e => set(e.Value is true)" aria-label="Åpne alle lister" data-testid="mtp-suites-open" /> Åpne alle</label>
     };
     private readonly HashSet<string> _openGroups = new(StringComparer.Ordinal), _collapsedGroups = new(StringComparer.Ordinal);
 
@@ -2453,10 +2503,10 @@
 
     private RenderFragment StructureToggle() => __builder =>
     {
-        if (CanWrite && !ReadOnlyPlan)
+        // 2026-12-07: started from the plan's «⋯» menu; while it is on, «Ferdig» ends it right above the list.
+        if (CanWrite && !ReadOnlyPlan && _structureMode)
         {
-            <button type="button" class="msb-link mtp-structure-toggle" aria-pressed="@(_structureMode ? "true" : "false")" @onclick="() => _structureMode = !_structureMode"
-                    data-testid="mtp-structure-mode">@(_structureMode ? "Ferdig" : "Endre struktur")</button>
+            <button type="button" class="btn btn-secondary btn-sm mtp-structure-toggle" @onclick="() => _structureMode = false" data-testid="mtp-structure-done">Ferdig</button>
         }
     };
 
@@ -2556,9 +2606,11 @@
     {
         if (_form is null) return [];
         var list = new List<string>();
-        if (!string.IsNullOrWhiteSpace(_form.BlockedBy)) list.Add($"Hindring registrert — testen kan ikke starte: {_form.BlockedBy.Trim()}");
-        if (_form.TestKind == ScenarioTestKind.Technical && BirkNext.TestPlanning.TechnicalCaseTemplates.Fields.All(f => string.IsNullOrWhiteSpace(_form.Technical.GetValueOrDefault(f.Key))))
-            list.Add("Tekniske detaljer er ikke fylt ut.");
+        if (!string.IsNullOrWhiteSpace(_form.BlockedBy))
+            list.Add(P.IsPlanBlocker(_plan, _form.BlockedBy) ? $"Testplanens hindring gjelder også dette testtilfellet: {_form.BlockedBy.Trim()}" : $"Hindring registrert — testen kan ikke starte: {_form.BlockedBy.Trim()}");
+        if (_form.TestKind == ScenarioTestKind.Technical && BirkNext.TestPlanning.TechnicalCaseTemplates.Fields.All(f => string.IsNullOrWhiteSpace(_form.Technical.GetValueOrDefault(f.Key)))
+            && P.CaseForm.PerformanceOrNull(_form.Performance) is null)
+            list.Add(_form.EffectiveType == TestCaseType.Performance ? "Ytelsesfeltene er ikke fylt ut." : "Tekniske detaljer er ikke fylt ut.");
         list.AddRange(_form.Steps.Select((s, i) => P.StepWarning(s.Action, s.Expected) is { } w ? $"Steg {i + 1}: {string.Join(" ", w)}" : null).OfType<string>());
         return list;
     }
@@ -3140,9 +3192,14 @@
                 SuiteId: suiteId, TestLevel: level, ScenarioType: type));
             if (draft is null) { _error = P.Friendly(error, "Testtilfellet kunne ikke legges til."); return; }
             _plan = draft;
-            Open(draft.Cases.Select(P.IdOf).FirstOrDefault(id => !before.Contains(id)) ?? _selectedId);
+            var newId = draft.Cases.Select(P.IdOf).FirstOrDefault(id => !before.Contains(id));
+            Open(newId ?? _selectedId);
             _newCase = null;
             _notice = $"Nytt testtilfelle lagt til ({P.CaseKindLabel(kind).ToLowerInvariant()}). Skriv teststegene og lagre.";
+            // 2026-12-07 (user): a new case starts with the plan's common Testtype, Utførelse, Verktøy and Miljø (in the form; saved with «Lagre»).
+            if (newId is not null && _form is { } form && form.CaseId == newId
+                && P.ApplyPlanDefaults(draft with { Cases = [.. draft.Cases.Where(c => P.IdOf(c) != newId)] }, form) is { Count: > 0 } defaults)
+                _notice += $" Fra testplanen: {string.Join(", ", defaults)} — lagres med «Lagre».";
         }
         finally { _busy = false; }
     }

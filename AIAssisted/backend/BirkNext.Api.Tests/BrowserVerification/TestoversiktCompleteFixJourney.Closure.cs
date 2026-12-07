@@ -79,7 +79,7 @@ public sealed partial class TestoversiktCompleteFixJourney
                 await page.GetByTestId("mtp-search").FillAsync(ReadOnlyScenario);
                 var row = page.Locator("[data-testid=mtp-scenario]").Filter(new() { HasText = ReadOnlyScenario }).First;
                 try { await row.WaitForAsync(new() { Timeout = 15000 }); }
-                catch (TimeoutException) { await page.GetByTestId("mtp-suites-expand").First.ClickAsync(); await row.WaitForAsync(new() { Timeout = 60000 }); }
+                catch (TimeoutException) { await page.GetByTestId("mtp-suites-open").First.CheckAsync(); await row.WaitForAsync(new() { Timeout = 60000 }); }
                 await row.GetByTestId("mtp-case").First.ClickAsync();
                 await page.GetByTestId("mtp-editor").WaitForAsync(new() { Timeout = 120000 });
                 return row;

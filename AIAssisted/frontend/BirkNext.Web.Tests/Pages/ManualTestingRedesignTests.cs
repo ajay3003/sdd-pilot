@@ -114,7 +114,9 @@ public sealed partial class ManualTestingPlanTests
         cut.Find("[data-testid=mtp-master]").GetAttribute("data-structure").Should().Be("false");
         cut.Find("[data-testid=mtp-structure-mode]").Click();
         cut.Find("[data-testid=mtp-master]").GetAttribute("data-structure").Should().Be("true");
-        cut.Find("[data-testid=mtp-structure-mode]").TextContent.Should().Be("Ferdig");
+        cut.Find("[data-testid=mtp-plan-menu] [data-testid=mtp-structure-mode]").TextContent.Should().Be("Ferdig med strukturen", "2026-12-07: in the plan's «⋯» menu");
+        cut.Find("[data-testid=mtp-structure-done]").Click();
+        cut.Find("[data-testid=mtp-master]").GetAttribute("data-structure").Should().Be("false");
 
         var bar = cut.Find("[data-testid=mtp-planbar]");
         bar.QuerySelector("[data-testid=mtp-plan-menu] [data-testid=mtp-transfer]").Should().NotBeNull("secondary actions are in «Flere handlinger»");
