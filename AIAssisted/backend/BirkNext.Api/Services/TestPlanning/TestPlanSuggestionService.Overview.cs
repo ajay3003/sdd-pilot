@@ -75,6 +75,28 @@ public sealed partial class TestPlanSuggestionService
             })]))];
     }
 
+    /// <summary>
+    /// 2026-12-07 (component as module): the project's specifications as its complete discovery read them — with components (another source line in
+    /// the discovery's basis), every member's catalog, each component's under its component folder (the same reader as discovery, so the rows have
+    /// the scenarios' paths and identities); otherwise the project's newest catalog, as before.
+    /// </summary>
+    private async Task<(BirkNext.Specifications.SpecificationCatalogView Catalog, List<BirkNext.Api.Services.Specifications.StoredSpecificationEvidence> Evidence)?> ProjectSpecificationsAsync(
+        string key, CancellationToken ct)
+    {
+        if (discoveryStore is not null)
+            try { await discoveryStore.RestoreAsync(key, null, ct); } catch (Exception e) when (e is not OperationCanceledException) { }
+        var basis = discoveries?.ProjectPopulation(key)?.Basis;
+        var components = ScenarioSourceBasisResolver.Components(basis);
+        if (basis is not null && components.Values.Any(c => c is not null))
+        {
+            var sources = basis.Members.Where(m => m.SnapshotId is not null).OrderBy(m => m.RepositoryKey == basis.ApplicationKey ? 0 : 1)
+                .Select(m => new BirkNext.Api.Services.Specifications.SpecificationCatalogService.ProjectSpecificationSource(m.SnapshotId, m.ImportId, components[m.SnapshotId!.Value]))
+                .ToList();
+            if (await specificationCatalogs!.ProjectEvidenceAsync(sources, ct) is { } all) return all;
+        }
+        return await specificationCatalogs!.EvidenceAsync(null, key, ct);
+    }
+
     public async Task<ManualTestingOverview> OverviewAsync(string projectKey, CancellationToken ct)
     {
         var key = TestScenarioDiscoveryService.Key(projectKey);
@@ -82,7 +104,7 @@ public sealed partial class TestPlanSuggestionService
 
         // Scenarios per specification, from the stored evidence of the project's newest specification catalog.
         var specifications = new List<OverviewSpecification>();
-        var stored = specificationCatalogs is null ? null : await specificationCatalogs.EvidenceAsync(null, key, ct);
+        var stored = specificationCatalogs is null ? null : await ProjectSpecificationsAsync(key, ct);
         // Reviewers' scenario-type decisions of every specification of the project (one query; 2026-11-26).
         var (typeDecisions, preparationDecisions) = await GroupingDecisionsAsync(key, ct);
         foreach (var spec in stored?.Evidence ?? [])

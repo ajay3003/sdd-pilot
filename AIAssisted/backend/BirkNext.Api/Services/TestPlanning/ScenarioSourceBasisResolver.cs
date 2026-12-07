@@ -88,6 +88,7 @@ public sealed class ScenarioSourceBasisResolver(SourceBaselineService baselines,
             {
                 RepositoryKey = key, DisplayName = identity.DisplayName, SnapshotId = used?.Id, ArchiveName = used?.Archive.FileName, AnalyzedAt = used?.AnalyzedAt,
                 ContentFingerprint = used is null ? null : SourceBaselineService.ContentOf(used), StateCode = state, NewerSnapshotId = newer?.Id, NewerArchiveName = newer?.Archive.FileName,
+                ImportId = used?.ProjectImport?.ImportId,
             });
             if (used is not null) resolvedIds.Add(used.Id);
         }
@@ -116,8 +117,12 @@ public sealed class ScenarioSourceBasisResolver(SourceBaselineService baselines,
         (BirkNext.Specifications.SpecificationCatalogView Catalog, List<StoredSpecificationEvidence> Evidence)? imported = null;
         if (catalogs is not null && !useWorkingSpecification)
         {
-            foreach (var snapshot in full)
-                if ((imported = await catalogs.EvidenceAsync(snapshot.Id, null, ct, snapshot.ProjectImport?.ImportId)) is not null) break;
+            // 2026-12-07 (component as module): every member's specification, the main application's first and as stored, each component's under
+            // its component folder. Before, the first member holding a catalog was read and every other one ignored.
+            var names = members.ToDictionary(m => m.RepositoryKey, m => m.DisplayName, StringComparer.Ordinal);
+            imported = await catalogs.ProjectEvidenceAsync([.. full.OrderBy(x => SourceBaselineService.KeyOf(x) == primaryKey ? 0 : 1)
+                .Select(x => new SpecificationCatalogService.ProjectSpecificationSource(x.Id, x.ProjectImport?.ImportId,
+                    ComponentOf(SourceBaselineService.KeyOf(x), primaryKey, names)))], ct);
             if (imported is null && resolvedIds.Count == 0) imported = await catalogs.EvidenceAsync(null, projectKey, ct);
         }
         if (useWorkingSpecification && browser is not null)
@@ -189,6 +194,26 @@ public sealed class ScenarioSourceBasisResolver(SourceBaselineService baselines,
         // Primary first: the source the project was opened for (its application source).
         var ordered = full.OrderBy(x => SourceBaselineService.KeyOf(x) == primaryKey ? 0 : 1).ToList();
         return new Resolution(basis, ordered, specifications, limitations);
+    }
+
+    /// <summary>
+    /// 2026-12-07 (component as module): the component name of a source of the basis — its source line's display name for every source other than
+    /// the project's main application (<paramref name="primaryKey"/>), null for the main application. The one rule discovery, Testoversikt and the
+    /// explorers (the import's recorded source line name) use, so a component's paths are the same everywhere.
+    /// </summary>
+    public static string? ComponentOf(string repositoryKey, string? primaryKey, IReadOnlyDictionary<string, string> displayNames) =>
+        primaryKey is null || repositoryKey == primaryKey ? null
+            : displayNames.TryGetValue(repositoryKey, out var name) && !string.IsNullOrWhiteSpace(name) ? name : repositoryKey;
+
+    /// <summary>The component of each source snapshot of <paramref name="basis"/> (null = the main application), by snapshot id.</summary>
+    public static Dictionary<Guid, string?> Components(DiscoverySourceBasis? basis)
+    {
+        var result = new Dictionary<Guid, string?>();
+        if (basis is null) return result;
+        var names = basis.Members.GroupBy(m => m.RepositoryKey, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First().DisplayName, StringComparer.Ordinal);
+        foreach (var m in basis.Members)
+            if (m.SnapshotId is { } id) result[id] = ComponentOf(m.RepositoryKey, basis.ApplicationKey, names);
+        return result;
     }
 
     /// <summary>

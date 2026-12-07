@@ -54,6 +54,37 @@ public static class ModuleStructure
     public static string[] Segments(string path) =>
         path.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
+    // ── Components (2026-12-07, user: «treat component also like module») ─────────────────────────────────────────────────────────────────
+    // A project can hold several imports: its main application and components (another source line, e.g. Tiltak 2 or a Terraform repository).
+    // Every import keeps its own paths, so a component's root «specs/» was mixed into the main project's «Prosjektnivå» and a folder with the same
+    // name merged with the main project's module. Wherever imports are combined (discovery, Testoversikt, the explorers), a component's paths are
+    // placed under one first folder «[Component name]/…»; that folder is the component's module root, and the component's own module folders are
+    // modules under it («[Tiltak 2]/PersonAdapter»). The main import's paths are never changed.
+
+    /// <summary>True for a component folder «[name]» (the first segment of a component's path).</summary>
+    public static bool IsComponentSegment(string? segment) => segment is { Length: > 2 } s && s[0] == '[' && s[^1] == ']';
+
+    /// <summary>The component folder «[name]» a path lies in, or null for the main import's paths.</summary>
+    public static string? ComponentRoot(string? path) =>
+        string.IsNullOrWhiteSpace(path) ? null : Segments(path) is { Length: > 0 } s && IsComponentSegment(s[0]) ? s[0] : null;
+
+    /// <summary>The component folder of a component name: «[Tiltak 2]» (brackets in the name are removed).</summary>
+    public static string ComponentFolder(string component) => $"[{component.Replace("[", "").Replace("]", "").Replace('/', '-').Replace('\\', '-').Trim()}]";
+
+    /// <summary>
+    /// <paramref name="path"/> as a path of <paramref name="component"/> («[Tiltak 2]/specs/001-x/spec.md»); unchanged for the main import
+    /// (no component) and for a path that already lies in a component. The ONE rule every reader that combines imports uses.
+    /// </summary>
+    public static string WithComponent(string? component, string path)
+    {
+        if (string.IsNullOrWhiteSpace(component) || string.IsNullOrEmpty(path) || ComponentRoot(path) is not null) return path;
+        return ComponentFolder(component) + "/" + path.Replace('\\', '/').TrimStart('/');
+    }
+
+    /// <summary>A module key for people: «[Tiltak 2]/PersonAdapter» → «Tiltak 2 / PersonAdapter»; any other key unchanged.</summary>
+    public static string DisplayName(string module) =>
+        ComponentRoot(module) is { } root ? string.Join(" / ", [root[1..^1], .. Segments(module)[1..]]) : module;
+
     /// <summary>The module root this one path proves on its own (strong evidence), or null. The project root is "".</summary>
     public static string? StrongRoot(string? path)
     {
@@ -69,7 +100,8 @@ public static class ModuleStructure
         var specs = Array.FindLastIndex(folders, f => f.Equals("specs", StringComparison.OrdinalIgnoreCase));
         if (specs >= 0 && specs == folders.Length - 2 && SpecKitDocuments.Contains(System.IO.Path.GetFileNameWithoutExtension(segments[^1])))
             return string.Join('/', folders[..specs]);
-        return null;
+        // A component's folder is its module root whatever lies in it (its sources too): nothing of a component is the main project's level.
+        return folders.Length > 0 && IsComponentSegment(folders[0]) ? folders[0] : null;
     }
 
     /// <summary>The module roots evidenced by <paramref name="paths"/> (strong Spec-Kit structure only). The project root is "".</summary>
@@ -87,7 +119,7 @@ public static class ModuleStructure
         if (string.IsNullOrWhiteSpace(path)) return ProjectLevel;
         var normalized = string.Join('/', Segments(path));
         return roots.Where(r => r.Length > 0 && normalized.StartsWith(r + "/", StringComparison.Ordinal))
-            .OrderByDescending(r => r.Length).FirstOrDefault() ?? ProjectLevel;
+            .OrderByDescending(r => r.Length).FirstOrDefault() ?? ComponentRoot(normalized) ?? ProjectLevel;
     }
 
     /// <summary>
@@ -109,6 +141,8 @@ public static class ModuleStructure
         ProjectWide when IsOpenSpecPath(path) => "Prosjektets OpenSpec-spesifikasjoner i openspec/ på rotnivå: en capability gjelder hele prosjektet, ikke én modul.",
         ProjectWide => "Prosjektets egne spesifikasjoner i specs/ på rotnivå: gjelder hele prosjektet, ikke én modul.",
         Unassigned => "Dokumentet ligger utenfor alle modulmapper (ingen Spec-Kit-modul over det).",
+        var c when ComponentRoot(c) == c => $"Dokument fra komponenten {DisplayName(c)} (en egen import i prosjektet).",
+        var c when ComponentRoot(c) is not null => $"Dokument i modulen {DisplayName(c)} i komponenten {ComponentRoot(c)![1..^1]}.",
         var m => StrongRoot(path) == m ? $"Spesifikasjon i modulen {m}." : $"Dokument under modulmappen {m}.",
     };
 }

@@ -174,6 +174,31 @@ public sealed class SpecificationCatalogService(AppDbContext db, TimeProvider? c
         return null;
     }
 
+    /// <summary>One import whose specification a project reads (<see cref="ProjectEvidenceAsync"/>): its source snapshot and import, and its
+    /// component name (null = the project's main application, whose paths are never changed).</summary>
+    public sealed record ProjectSpecificationSource(Guid? SnapshotId, string? ImportId, string? Component);
+
+    /// <summary>
+    /// 2026-12-07 (component as module): the specification of EVERY import of a project — the main application's as stored, each component's under
+    /// its component folder (<see cref="SpecificationEvidenceBuilder.UnderComponent"/>) — in the given order (main first). Before, a reader stopped at
+    /// the first import holding a catalog, so a component's specifications were never read while the main application had one. The catalog view
+    /// returned is the first one found (the main application's when it has one). Null when no import holds specification evidence.
+    /// </summary>
+    public async Task<(SpecificationCatalogView Catalog, List<StoredSpecificationEvidence> Evidence)?> ProjectEvidenceAsync(IReadOnlyList<ProjectSpecificationSource> sources,
+        CancellationToken ct)
+    {
+        SpecificationCatalogView? first = null;
+        var read = new HashSet<Guid>();
+        var evidence = new List<StoredSpecificationEvidence>();
+        foreach (var source in sources)
+        {
+            if (await EvidenceAsync(source.SnapshotId, null, ct, source.ImportId) is not { } held || !read.Add(held.Catalog.Id)) continue;
+            first ??= held.Catalog;
+            evidence.AddRange(held.Evidence.Select(e => SpecificationEvidenceBuilder.UnderComponent(e, source.Component)));
+        }
+        return first is null ? null : (first, [.. evidence.DistinctBy(e => SpecificationCatalogRules.NormalizePath(e.Path), StringComparer.Ordinal)]);
+    }
+
     public async Task<List<SpecificationCatalogView>> RevisionsAsync(string projectKey, CancellationToken ct) =>
         [.. (await db.SpecificationCatalogs.AsNoTracking().Where(c => c.ProjectKey == projectKey).OrderByDescending(c => c.Revision).Take(50).ToListAsync(ct)).Select(View)];
 

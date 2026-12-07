@@ -228,6 +228,10 @@ public sealed record DiscoveredScenario
     /// <summary>PD-3 (2026-11-30): true for a specification scenario of a module that has no page in the analysed UI source (a backend worker,
     /// adapter or service), so the rules propose Teknisk; null when it is unknown (no UI analysis) or not a module specification.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? ModuleWithoutUi { get; init; }
+    /// <summary>2026-12-07: the component (another import of the project: its source line's name, «Tiltak 2») a SOURCE scenario was read from;
+    /// null for the main import. Its files are placed under «[Tiltak 2]/…» for modules (<see cref="ModuleStructure.WithComponent"/>). A component's
+    /// specification scenarios carry the component folder in their paths already. Not part of the fingerprint or the identity.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Component { get; init; }
 }
 
 public sealed record DiscoveryCapability
@@ -291,6 +295,9 @@ public sealed record DiscoverySourceMember
     /// <summary>A newer import of this source that is not the version used (shown as "Ny kildeversjon"); null when none.</summary>
     public Guid? NewerSnapshotId { get; init; }
     public string? NewerArchiveName { get; init; }
+    /// <summary>2026-12-07: the import the used snapshot came from, so a reader of the project's specification (Testoversikt) finds the same
+    /// import's catalog as discovery did. Null for an older discovery.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? ImportId { get; init; }
     [JsonIgnore] public bool Resolved => SnapshotId is not null;
 }
 
@@ -408,7 +415,8 @@ public static class DiscoveryModuleScope
             if (path.Contains('/') || path.Contains('\\') || path.Contains('.')) list.Add(path.Replace('\\', '/'));
         }
         if (c.Story?.SpecificationPath is { Length: > 0 } spec) list.Add(spec.Replace('\\', '/'));
-        return [.. list.Distinct(StringComparer.OrdinalIgnoreCase)];
+        // 2026-12-07: a component's files are its module's files («[Tiltak 2]/…»).
+        return [.. list.Select(p => ModuleStructure.WithComponent(c.Component, p)).Distinct(StringComparer.OrdinalIgnoreCase)];
     }
 
     /// <summary>The module roots the scenarios evidence (strong Spec-Kit/OpenSpec structure), as the Technical Testing board reads them.</summary>

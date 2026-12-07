@@ -19,7 +19,7 @@
     }
     @foreach (var m in Modules)
     {
-        <option value="@m.Value" selected="@(SelectByAttribute && string.Equals(m.Value, Value, StringComparison.Ordinal))">@m.Text</option>
+        <option value="@m.Value" selected="@(SelectByAttribute && string.Equals(m.Value, Value, StringComparison.Ordinal))">@BirkNext.TestPlanning.ModuleStructure.DisplayName(m.Text)</option>
     }
 </select>
 

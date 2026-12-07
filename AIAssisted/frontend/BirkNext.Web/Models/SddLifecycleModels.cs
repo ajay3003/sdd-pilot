@@ -245,6 +245,9 @@ public sealed class SddProjectImportRecord
     /// <summary>The source line the server recorded the import under (its application key: the chosen application for a new version, the
     /// archive's own identity for a new application). Null when unknown.</summary>
     public string? SourceLineKey { get; set; }
+    /// <summary>2026-12-07: the source line's name as the server states it (the component's name, «Tiltak 2»): a component's documents are read under
+    /// «[Tiltak 2]/…» in the project, the same name discovery and Testoversikt use. Null for an import recorded before.</summary>
+    public string? SourceLineName { get; set; }
     /// <summary>For <see cref="ImportRelation.NewVersion"/>: the earlier import of the same source line this one replaces; null when that
     /// earlier import is not known (then nothing is replaced).</summary>
     public string? SupersedesImportId { get; set; }

@@ -28,6 +28,7 @@ public static class ImportVersioning
         // choice declares). Recording it decides nothing: the first import of a line (no choice is asked) keeps an unknown relation and replaces
         // nothing; it only lets a later EXPLICIT «Ny versjon» of that line find the version it replaces.
         record.SourceLineKey = o.ApplicationKey.Trim();
+        if (!string.IsNullOrWhiteSpace(o.ApplicationName)) record.SourceLineName = o.ApplicationName.Trim();
         if (!o.Explicit) return;
         if (o.Mode == ProjectImportApplicationMode.NewVersion)
         {

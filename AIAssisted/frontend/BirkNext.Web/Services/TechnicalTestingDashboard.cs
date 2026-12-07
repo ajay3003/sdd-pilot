@@ -103,7 +103,8 @@ public static class TechnicalTestingDashboard
             if (colon > 1 && path[(colon + 1)..].All(char.IsDigit)) path = path[..colon];
             if (path.Contains('/') || path.Contains('.')) list.Add(path.Replace('\\', '/'));
         }
-        return [.. list.Distinct(StringComparer.OrdinalIgnoreCase)];
+        // 2026-12-07: a component's files are its module's files («[Tiltak 2]/…»).
+        return [.. list.Select(p => ModuleStructure.WithComponent(c.Component, p)).Distinct(StringComparer.OrdinalIgnoreCase)];
     }
 
     /// <summary>One entry per scenario identity (the same operation in two contract files is one piece of work), classified with the person's choice,

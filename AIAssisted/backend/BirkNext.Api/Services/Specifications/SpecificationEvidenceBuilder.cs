@@ -19,6 +19,44 @@ public sealed record StoredSpecificationEvidence(string Path, string ContentSha2
 /// </summary>
 public static class SpecificationEvidenceBuilder
 {
+    /// <summary>
+    /// 2026-12-07 (component as module): the evidence of a COMPONENT's specification as it is read in the project — every path it holds placed
+    /// under the component's folder («[Tiltak 2]/specs/001-x/spec.md»: the document, its user stories' keys and paths, the tasks it cites, the
+    /// scenarios' story keys) and a format route's own stable keys qualified by the component. A component's scenario so never shares a path or an
+    /// identity with the main application's («specs/001-x/spec.md» in both), and every module rule places it in the component. Null component = as is.
+    /// </summary>
+    public static StoredSpecificationEvidence UnderComponent(StoredSpecificationEvidence stored, string? component)
+    {
+        if (string.IsNullOrWhiteSpace(component)) return stored;
+        string P(string path) => BirkNext.TestPlanning.ModuleStructure.WithComponent(component, path);
+        string? Key(string? key) => key is { Length: > 0 } k ? $"{BirkNext.TestPlanning.ModuleStructure.ComponentFolder(component)}|{k}" : key;
+        var e = stored.Evidence;
+        var storyKeys = e.Stories.Select(s => s.Key).Where(k => k.Length > 0).ToHashSet(StringComparer.Ordinal);
+        string Id(string id) => storyKeys.Contains(id) ? P(id) : id;
+        return stored with
+        {
+            Path = P(stored.Path),
+            Evidence = e with
+            {
+                ArtifactScope = e.ArtifactScope is { Length: > 0 } scope ? P(scope) : e.ArtifactScope,
+                SpecificationArtifacts = [.. e.SpecificationArtifacts.Select(a => a with { ArtifactId = P(a.ArtifactId), Path = P(a.Path) })],
+                Stories = [.. e.Stories.Select(s => s with
+                {
+                    Key = s.Key.Length > 0 ? P(s.Key) : s.Key,
+                    SpecificationPath = s.SpecificationPath is { Length: > 0 } sp ? P(sp) : s.SpecificationPath,
+                    TaskRequirements = [.. s.TaskRequirements.Select(t => t with { TasksPath = P(t.TasksPath) })],
+                })],
+                AcceptanceScenarios = [.. e.AcceptanceScenarios.Select(s => s with
+                {
+                    StoryKey = s.StoryKey is { Length: > 0 } k ? P(k) : s.StoryKey,
+                    SourceIdentityKey = Key(s.SourceIdentityKey),
+                })],
+                Requirements = [.. e.Requirements.Select(r => r with { SourceIdentityKey = Key(r.SourceIdentityKey) })],
+                Clarifications = [.. e.Clarifications.Select(c => c with { AffectedIds = [.. c.AffectedIds.Select(Id)] })],
+            },
+        };
+    }
+
     /// <summary>The evidence of one specification file. <paramref name="module"/> is the browser's artifact scope ("Module X") when one is selected;
     /// <paramref name="featureDocuments"/> are the import's other documents (plan.md / quickstart.md in the same folder relate stories to requirements).</summary>
     public static CoverageWorkspaceEvidence Build(string path, string content, string? module = null, IReadOnlyList<(string Path, string Text)>? featureDocuments = null)

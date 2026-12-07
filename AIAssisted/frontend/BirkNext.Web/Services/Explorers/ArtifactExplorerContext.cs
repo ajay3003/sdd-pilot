@@ -558,7 +558,17 @@ public sealed class ArtifactExplorerContext : IArtifactExplorerContext, IDisposa
     }
 
     /// <summary>One artifact-revision scope the explorers read, with its provenance. Only the primary scope's id format is unprefixed.</summary>
-    private sealed record EvidenceScope(string? Scope, ExplorerEvidenceSource? Source, bool Primary, bool ManualOnly);
+    /// <param name="Component">2026-12-07 (component as module): the component an import of the project belongs to (another source line than the
+    /// main import's: its name, «Tiltak 2»), or null. Its documents are read under «[Tiltak 2]/…» (<see cref="BirkNext.TestPlanning.ModuleStructure.WithComponent"/>), so
+    /// every explorer, the specification picker and the discovery the page asks for place them in the component's module.</param>
+    private sealed record EvidenceScope(string? Scope, ExplorerEvidenceSource? Source, bool Primary, bool ManualOnly, string? Component = null);
+
+    /// <summary>The component of <paramref name="record"/> in a project whose main import is <paramref name="main"/>: its source line's name when its
+    /// source line differs from the main import's (both stated by the server), else null (the main application, or not known).</summary>
+    internal static string? ComponentOf(SddProjectImportRecord record, SddProjectImportRecord main) =>
+        record.ImportId != main.ImportId && record.SourceLineKey is { Length: > 0 } line && main.SourceLineKey is { Length: > 0 } mainLine
+            && !string.Equals(line, mainLine, StringComparison.Ordinal)
+            ? (record.SourceLineName is { Length: > 0 } name ? name : line) : null;
 
     /// <summary>
     /// The scopes whose revisions make up <paramref name="scope"/>'s documents. With a Target Environment Project: the documentation role's bound
@@ -576,7 +586,7 @@ public sealed class ArtifactExplorerContext : IArtifactExplorerContext, IDisposa
         var scopes = new List<EvidenceScope> { new(scope, Source(bound.Main, true, associations[bound.Main.ImportId]), true, false) };
         foreach (var (importId, association) in associations.Where(a => a.Key != bound.Main.ImportId).OrderBy(a => a.Value))
             if (lifecycle.ProjectImports.FirstOrDefault(i => i.ImportId == importId) is { } record)
-                scopes.Add(new(ProjectImportScope.For(importId), Source(record, false, association), false, false));
+                scopes.Add(new(ProjectImportScope.For(importId), Source(record, false, association), false, false, ComponentOf(record, bound.Main)));
         return scopes;
     }
 
@@ -1103,8 +1113,8 @@ public sealed class ArtifactExplorerContext : IArtifactExplorerContext, IDisposa
         // import and for Demo Projects. A stray specs/ folder among unclassified documents does not create a module.
         var evidenceScopes = EvidenceScopes(scope);
         paths.AddRange(roles.Values.SelectMany(l => l).Select(e => e.Artifact.SourcePath ?? e.Artifact.FileName));
-        paths.AddRange(_workspace.SddLifecycle.Revisions.Where(r => evidenceScopes.Any(s => s.Scope == r.WorkspaceScope && (!s.ManualOnly || r.Origin != ProjectImportOrigin)))
-            .Select(r => r.SourceReference ?? r.FileName));
+        paths.AddRange(_workspace.SddLifecycle.Revisions.Select(r => (Revision: r, Evidence: evidenceScopes.FirstOrDefault(s => s.Scope == r.WorkspaceScope && (!s.ManualOnly || r.Origin != ProjectImportOrigin))))
+            .Where(x => x.Evidence is not null).Select(x => BirkNext.TestPlanning.ModuleStructure.WithComponent(x.Evidence!.Component, x.Revision.SourceReference ?? x.Revision.FileName)));
 
         var roots = ArtifactModules.RootsOf(paths);
         foreach (var role in SampleArtifactClassifier.RoleOrder)
@@ -1339,7 +1349,8 @@ public sealed class ArtifactExplorerContext : IArtifactExplorerContext, IDisposa
                 var (displayName, identity) = RevisionMeta(revision, g.Key);
                 var source = evidence.Source;
                 var artifact = new ExplorerArtifact(
-                    evidence.Primary ? WorkspacePrefix + g.Key : $"{WorkspacePrefix}@{source!.ImportId}/{g.Key}", role, displayName, g.Key, revision.SourceReference,
+                    evidence.Primary ? WorkspacePrefix + g.Key : $"{WorkspacePrefix}@{source!.ImportId}/{g.Key}", role, displayName, g.Key,
+                    evidence.Component is null ? revision.SourceReference : BirkNext.TestPlanning.ModuleStructure.WithComponent(evidence.Component, revision.SourceReference ?? g.Key),
                     ExplorerArtifactSource.Workspace, revision.Origin, revision.Revision, g.Count(),
                     string.IsNullOrWhiteSpace(revision.Authority) ? "Unknown" : revision.Authority, CurrentnessOf(revision), revision.CapturedAt,
                     identity, EvidenceSource: source?.ArchiveFileName, EvidenceImportId: source?.ImportId,

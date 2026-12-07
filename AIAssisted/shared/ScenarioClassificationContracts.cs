@@ -225,7 +225,7 @@ public static partial class ScenarioClassification
             var file = r.IndexOf('#') is var h and > 0 ? r[..h] : r;
             var colon = file.LastIndexOf(':');
             if (colon > 1 && int.TryParse(file[(colon + 1)..], out _)) file = file[..colon];
-            if (file.Contains('/') || file.Contains('\\') || file.Contains('.')) return file;
+            if (file.Contains('/') || file.Contains('\\') || file.Contains('.')) return ModuleStructure.WithComponent(c.Component, file);
         }
         return null;
     }

@@ -324,6 +324,8 @@ public sealed partial class TestScenarioDiscoveryService(IqrSourceStore sources,
 
         var primary = snapshots.FirstOrDefault();
         var name = request.ProjectName?.Trim();
+        // 2026-12-07 (component as module): the component each source snapshot belongs to (null = the main application).
+        var components = ScenarioSourceBasisResolver.Components(basis);
         var capabilities = new List<DiscoveryCapability>();
         var candidates = new List<DiscoveredScenario>();
         var links = new List<RequirementTestLink>();
@@ -343,7 +345,9 @@ public sealed partial class TestScenarioDiscoveryService(IqrSourceStore sources,
                     var output = await provider.DiscoverAsync(context, ct);
                     outputs.Add(output.Capability);
                     var origin = provider.CapabilityId == D.Specification ? basis?.SpecificationReference ?? "" : context.Snapshot?.Id.ToString() ?? "";
-                    candidates.AddRange(output.Candidates.Select(c => c.SnapshotKey.Length > 0 ? c : c with { SnapshotKey = origin }));
+                    var component = provider.CapabilityId != D.Specification && context.Snapshot is { } read ? components.GetValueOrDefault(read.Id) : null;
+                    candidates.AddRange(output.Candidates.Select(c => (c.SnapshotKey.Length > 0 ? c : c with { SnapshotKey = origin }) is var keyed && component is not null
+                        ? keyed with { Component = component } : keyed));
                     if (output.TestLinks is { } l) links.AddRange(l);
                     if (output.ScenarioLinks is { } sl) scenarioLinks.AddRange(sl);
                 }
