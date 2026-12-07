@@ -344,6 +344,8 @@ public sealed record OverviewPlan(Guid Id, string Name, int Cases, int Approved,
     /// <summary>2026-12-06: the plan's tag (null = untagged, listed as Manuell). Manual Testing's Testoversikt shows only the plans Manual Testing →
     /// Testplaner lists (<see cref="BirkNext.TestPlanning.TestPlanKinds.InManualTesting"/>); before, it showed every plan, technical ones too.</summary>
     public ScenarioTestKind? Kind { get; init; }
+    /// <summary>2026-12-07: the plan's status derived from its cases (null from an older server).</summary>
+    public TestPlanReadiness? Readiness { get; init; }
 }
 
 /// <summary>Testoversikt's plan sections (2026-12-04): protected, seeded, shared, generated, other — each plan in the first that applies.</summary>

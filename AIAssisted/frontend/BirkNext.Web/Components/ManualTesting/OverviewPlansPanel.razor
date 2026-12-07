@@ -18,6 +18,7 @@
                     else if (pl.Published) { <SharedPlanBadge TestId="mto-plan-shared" /> }
                     <a class="mto-plan-name" href="@($"{PlanRoute}?draft={pl.Id}")" title="@pl.Name">@pl.Name</a>
                     @if (pl.SprintLabel is { Length: > 0 } sprint) { <span class="mto-plan-sprint" title="@sprint" data-testid="mto-plan-sprint">@ShortLabel(sprint)</span> }
+                    <PlanReadinessBadge Readiness="@pl.Readiness" TestId="mto-plan-readiness" />
                 </div>
                 @* UX-108 (2026-11-27): preparation and execution in two labelled lines; approval is never mixed with execution. *@
                 <span class="mto-plan-facts mt-muted msb-small" data-testid="mto-plan-prep">Forberedelse: @pl.Cases testtilfeller · @pl.Approved godkjent@(pl.SourceAttention > 0 ? $" · {pl.SourceAttention} med kildeendring" : "") · endret @pl.UpdatedAt.ToLocalTime().ToString("dd.MM.yyyy")</span>

@@ -109,12 +109,14 @@ public static partial class PlanPreparePresentation
         var a = (action ?? "").Trim();
         var e = (expected ?? "").Trim();
         if (a.Length == 0 && e.Length == 0) return null;
-        if (a.Length == 0) reasons.Add("Mangler handling: hva gjør testeren?");
-        else if (GenericAction().IsMatch(a)) reasons.Add("Handlingen er generell: angi hva som utløser hendelsen og hvor.");
-        else if (OpenAction().IsMatch(a)) reasons.Add("Kilden sier ikke hvordan dette utløses i testmiljøet — avklar før gjennomføring.");
-        if (e.Length == 0) reasons.Add("Mangler forventet resultat for steget.");
+        // 2026-12-07 (user: «Teststeget bør konkretiseres. Forventet resultat er ikke observerbart … Testers get confused»): plain words that say
+        // what to write, each with an example; no «konkretiseres», «observerbart» or «utløses».
+        if (a.Length == 0) reasons.Add("Skriv hva testeren gjør i dette steget.");
+        else if (GenericAction().IsMatch(a)) reasons.Add("Skriv nøyaktig hva testeren gjør, og hvor. Eksempel: «Klikk «Send inn» på siden Rapporter».");
+        else if (OpenAction().IsMatch(a)) reasons.Add("Spesifikasjonen sier ikke hvordan testeren får dette til å skje i testmiljøet. Spør utvikleren eller fagansvarlig før testen kjøres.");
+        if (e.Length == 0) reasons.Add("Skriv hva testeren skal se når steget er gjort.");
         else if (Vague().IsMatch(e) || !Observable().IsMatch(e) && e.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length < 4)
-            reasons.Add("Forventet resultat er ikke observerbart: hva ser testeren, og hvor?");
+            reasons.Add("«Forventet resultat» sier ikke hva testeren skal se. Skriv hva som vises, og hvor. Eksempel: «Meldingen «Rapporten er sendt» vises øverst på siden».");
         return reasons.Count == 0 ? null : reasons;
     }
 

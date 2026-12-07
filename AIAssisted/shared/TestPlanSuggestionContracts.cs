@@ -725,6 +725,8 @@ public sealed record TestPlanDraftSummary(Guid Id, string GuideKey, string PlanN
     public bool Published { get; init; }
     /// <summary>The plan's tag (<see cref="TestPlanDraft.Kind"/>); Manual when never tagged.</summary>
     public ScenarioTestKind Kind { get; init; } = ScenarioTestKind.Manual;
+    /// <summary>2026-12-07: the plan's status derived from its cases (null from an older server).</summary>
+    public TestPlanReadiness? Readiness { get; init; }
 }
 
 /// <summary>

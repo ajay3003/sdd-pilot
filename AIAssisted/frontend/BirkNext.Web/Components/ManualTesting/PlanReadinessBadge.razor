@@ -1,0 +1,12 @@
+@using BirkNext.TestPlanning
+@using BirkNext.Web.Services
+@* 2026-12-07: a plan's status, derived from its cases (PlanReadinessPresentation); nothing when the server does not send it. *@
+@if (Readiness is { } r)
+{
+    <span class="msb-status msb-tone-@PlanReadinessPresentation.Tone(r)" title="@PlanReadinessPresentation.Title(r)" data-testid="@TestId" data-state="@r.State">@PlanReadinessPresentation.Label(r)</span>
+}
+
+@code {
+    [Parameter] public TestPlanReadiness? Readiness { get; set; }
+    [Parameter] public string TestId { get; set; } = "plan-readiness";
+}

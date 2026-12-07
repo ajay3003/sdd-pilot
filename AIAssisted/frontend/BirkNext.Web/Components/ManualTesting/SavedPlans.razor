@@ -57,6 +57,7 @@
                     <div class="msb-plan-row">
                         <div class="msb-plan-main">
                             <a href="@($"{PlanRoute}?draft={p.Id}")" class="msb-plan-name" title="@p.PlanName"><strong>@p.PlanName</strong></a>
+                            <PlanReadinessBadge Readiness="@p.Readiness" TestId="mt-plan-readiness" />
                             <span class="mt-muted msb-small" data-testid="mt-plan-facts">@(Application(p) is { } app ? $"{app} · " : "")@p.Scenarios scenario@(p.Scenarios == 1 ? "" : "er") · @p.Cases testtilfelle@(p.Cases == 1 ? "" : "r") · @p.Accepted godkjent@(p.NeedsClarification > 0 ? $" · {p.NeedsClarification} venter på svar" : "") · @(_archivedView && p.LifecycleChangedAt is { } at ? $"arkivert {at.ToLocalTime():yyyy-MM-dd HH:mm}{(p.LifecycleChangedBy is { } by ? $" av {by}" : "")}" : $"endret {p.UpdatedAt.ToLocalTime():yyyy-MM-dd HH:mm}")</span>
                             <span class="msb-plan-chips">
                                 @if (p.Cases > 0)

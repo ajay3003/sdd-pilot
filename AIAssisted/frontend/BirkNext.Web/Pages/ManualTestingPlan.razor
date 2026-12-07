@@ -212,6 +212,8 @@
                 }
                 @{ var activeCases = ActiveCases(plan); var approved = plan.Cases.Count(c => c.Review == TestCaseReviewState.Accepted); }
                 <span class="mt-muted msb-small" data-testid="mtp-plan-counts">@P.ScenarioCount(plan) scenario@(P.ScenarioCount(plan) == 1 ? "" : "er") · @activeCases testtilfelle@(activeCases == 1 ? "" : "r")</span>
+                @* 2026-12-07: the plan's status, worked out from its cases (never set by hand). *@
+                <BirkNext.Web.Components.ManualTesting.PlanReadinessBadge Readiness="@TestPlanReadiness.Of(plan.Cases)" TestId="mtp-plan-readiness" />
                 @* 2026-12-03: the plan's estimated test effort (the cases' own estimates; says how many are estimated when not all are). *@
                 @if (P.Estimate(plan) is { Minutes: > 0 } estimate)
                 {
@@ -1009,6 +1011,11 @@
                                         }
                                     </div>
                                     }
+                                    @* 2026-12-07: a state the source lists as test data («at brukeren er innlogget») is a precondition. *@
+                                    @if (P.SourceTestData(current.Generated.RequiredTestData, _form.Preconditions + " " + _form.TranslatedPreconditions).Precondition is { } statePre)
+                                    {
+                                        <span class="mt-muted msb-small" data-testid="mtp-precondition-source">Kilden sier at dette må være på plass: @statePre</span>
+                                    }
                                     <label class="mtp-field">
                                         <span>Tilgang og miljø</span>
                                         <textarea class="mtp-lcell mtp-auto" rows="2" value="@_form.EnvironmentPrerequisites" @oninput="e => _form.EnvironmentPrerequisites = e.Value?.ToString() ?? string.Empty" disabled="@readonlyCase"
@@ -1061,7 +1068,7 @@
                                     @* 2026-12-03: the test data the case needs, in the tester's words (besides the need and the registered test data). *@
                                     <textarea class="mtp-lcell mtp-auto mtp-testdata-text" rows="2" value="@_form.TestDataDescription" @oninput="e => _form.TestDataDescription = e.Value?.ToString() ?? string.Empty" disabled="@readonlyCase"
                                               aria-label="Testdata (beskrivelse)" placeholder="Beskriv testdataene testtilfellet trenger, for eksempel testbarn, periode, rapportør eller testbruker." data-testid="mtp-testdata-text"></textarea>
-                                    @if (current.Generated.RequiredTestData is { Length: > 0 } required) { <span class="mt-muted msb-small" data-testid="mtp-testdata-source">Kilden sier: @required</span> }
+                                    @if (P.SourceTestData(current.Generated.RequiredTestData, null).TestData is { } required) { <span class="mt-muted msb-small" data-testid="mtp-testdata-source">Kilden sier: @required</span> }
                                     @if (!readonlyCase && TestDataOptions.Count == 0)
                                     {
                                         <span class="mt-muted msb-small" data-testid="mtp-testdata-none">Ingen testdata er registrert for prosjektet ennå. <a href="test-data">Registrer testdata</a></span>
@@ -1120,7 +1127,7 @@
                                                     @if (P.StepWarning(step.Action, step.Expected) is { } stepWarn)
                                                     {
                                                         <span class="mtp-step-warn" role="note" data-testid="mtp-step-warning">
-                                                            <strong>Teststeget bør konkretiseres.</strong> @string.Join(" ", stepWarn)
+                                                            <strong>Tips før testen kjøres:</strong> @string.Join(" ", stepWarn)
                                                         </span>
                                                     }
                                                     @if (!readonlyCase && !Technical && _form.TestKind is not (ScenarioTestKind.Technical or ScenarioTestKind.Both) && P.IsTechnicalStep(step.Action, step.Expected))
@@ -2625,7 +2632,7 @@
     // -- BUG-004 (2026-11-27): approval with step warnings is a conscious, recorded decision --
     private bool _approveAsk, _focusApproveAnyway;
 
-    /// <summary>The open case's warnings before approval: a hindrance, empty technical details, and step warnings («Teststeget bør konkretiseres»).
+    /// <summary>The open case's warnings before approval: a hindrance, empty technical details, and step warnings («Tips før testen kjøres»).
     /// 2026-12-07 (user: «Godkjenn stays active while a Hindring is registered and the technical fields are empty»): both are warnings too.</summary>
     private List<string> ApprovalWarnings()
     {
