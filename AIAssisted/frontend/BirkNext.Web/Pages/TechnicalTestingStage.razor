@@ -164,6 +164,7 @@
         try { _ws = await new TechnicalTestingWorkspace(ServiceProvider).LoadAsync(steps: steps); }
         catch (Exception e) when (e is not OperationCanceledException) { _ws = null; }
         finally { steps.Done(); _loading = false; }
+        if (_refreshAgain) _ = InvokeAsync(RefreshQuietlyAsync);
     }
 
 
@@ -173,7 +174,35 @@
 
     /// <summary>2026-12-07: only another project (or workspace) reads the page again; other workspace changes made it flicker.</summary>
     private BirkNext.Web.Services.WorkspaceProjectGuard? _projectGuard;
-    private void OnProjectChanged() => _ = InvokeAsync(async () => { if (_projectGuard is { } guard && !await guard.OtherProjectAsync()) return; _ws = null; await LoadAsync(); StateHasChanged(); });
+    private void OnProjectChanged() => _ = InvokeAsync(async () =>
+    {
+        if (_projectGuard is { } guard && !await guard.OtherProjectAsync()) { await RefreshQuietlyAsync(); return; }
+        _ws = null; await LoadAsync(); StateHasChanged();
+    });
+
+    /// <summary>
+    /// 2026-12-07 (TechnicalTestingWorkflowTests: «Resultater fra verktøyene» empty): the same project's workspace changed — most often its documents
+    /// finished loading after the page opened, and which areas apply depends on them (a specification or plan present). The page reads the project
+    /// again in the background and swaps the result in, without the spinner: before, it ignored the change and kept the first, incomplete answer.
+    /// A change during a load or a refresh is remembered and read once more afterwards.
+    /// </summary>
+    private bool _refreshing, _refreshAgain;
+    private async Task RefreshQuietlyAsync()
+    {
+        if (_loading || _refreshing) { _refreshAgain = true; return; }
+        _refreshing = true;
+        try
+        {
+            do
+            {
+                _refreshAgain = false;
+                try { if (await new TechnicalTestingWorkspace(ServiceProvider).LoadAsync() is { } ws) _ws = ws; }
+                catch (Exception e) when (e is not OperationCanceledException) { } // keep what is shown; the next change or a reload reads it again
+            } while (_refreshAgain);
+        }
+        finally { _refreshing = false; }
+        StateHasChanged();
+    }
 
     public void Dispose() { if (_projection is not null) _projection.Changed -= OnProjectChanged; }
 }

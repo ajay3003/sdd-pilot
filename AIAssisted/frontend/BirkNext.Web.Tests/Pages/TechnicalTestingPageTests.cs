@@ -286,6 +286,28 @@ public sealed class TechnicalTestingPageTests : BunitContext
     }
 
     [Fact]
+    public void A_change_of_the_same_projects_workspace_reads_the_areas_again_without_the_spinner()
+    {
+        // 2026-12-07 (TechnicalTestingWorkflowTests: verify listed no area): the project's documents finish loading after the page opened, and which
+        // areas apply depends on them. The flicker guard made the page ignore that change and keep its first, incomplete answer.
+        Setup();
+        var projection = BirkNext.Web.Tests.Services.WorkspaceSnapshots.Projection(
+            BirkNext.Web.Tests.Services.WorkspaceSnapshots.Loaded("Imported", "library", "Library"));
+        Services.AddSingleton(projection.Object);
+        int Reads() => projection.Invocations.Count(i => i.Method.Name == nameof(ICurrentWorkspaceProjection.GetRolePresenceAsync));
+        var cut = Open<TechnicalTestingStage>("technical-testing/verify");
+        cut.WaitForAssertion(() => Reads().Should().BeGreaterThan(0));
+        var before = Reads();
+
+        projection.Setup(p => p.GetAsync()).ReturnsAsync(BirkNext.Web.Tests.Services.WorkspaceSnapshots.Loaded("Imported", "library", "Library", WorkspaceArtifactType.Specification));
+        cut.InvokeAsync(() => projection.Raise(p => p.Changed += null));
+
+        cut.WaitForAssertion(() => Reads().Should().BeGreaterThan(before, "the same project's changed workspace is read again"));
+        cut.FindAll("[data-testid=tt-loading]").Should().BeEmpty("a quiet refresh keeps the page and never blanks it to the spinner");
+        cut.Find("[data-testid=tts]").GetAttribute("aria-busy").Should().Be("false");
+    }
+
+    [Fact]
     public void An_unknown_stage_explains_and_links_the_three_stages()
     {
         Setup();
