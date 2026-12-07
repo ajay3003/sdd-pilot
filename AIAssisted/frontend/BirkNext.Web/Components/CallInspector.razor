@@ -16,7 +16,7 @@
             <h5 class="ci-title">Captured calls <span class="ci-count">@(_calls.Count == 0 ? "none yet" : $"newest {_calls.Count} of the last 10")</span></h5>
             @* 2026-12-07 (noise: the values rule was said three times): said once at the switch. Here only the surprise — the switch is on, but
                the selected call was captured before it was. *@
-            @if (ValuesOn && Selected is { ValuesShown: false }) { <p class="ci-sub" data-testid="ci-before-values">Captured before «Show real values» was on, so this call shows its structure only. Use the app again to capture one with values.</p> }
+            @if (ValuesOn && Selected is { ValuesShown: false }) { <p class="ci-sub" data-testid="ci-before-values">Captured before «Show real values» was on, so this call shows its structure only. Do the action again in the proxy browser (the Edge window BirkNext opened): the new call opens here with its values.</p> }
         </div>
         <div class="ci-actions">
             <button type="button" class="ci-btn" data-testid="ci-refresh" disabled="@_loading" @onclick="LoadAsync">@(_loading ? "Loading…" : "Refresh")</button>
@@ -227,6 +227,8 @@
         if (key == _loadedFor) return;
         _loadedFor = key;
         await LoadAsync();
+        // 2026-12-07 (user: «Real values still dont work»): with values on and only structure-only calls here, wait for the next call by itself.
+        if (ValuesOn && _calls.Count > 0 && _calls.All(c => !c.ValuesShown) && _watchingSince is null) StartWatching();
     }
 
     private ObservedCallQuery Query() => new(SessionId!, ProfileId!, ContextFingerprint!, Endpoint.Host, Endpoint.Port, Endpoint.Method, Endpoint.Path,
@@ -241,6 +243,9 @@
             _calls = (await Api.ObservedCallsAsync(Query())).ToList();
             _error = null;
             if (_selectedId is null || _calls.All(c => c.Id != _selectedId)) _selectedId = _calls.FirstOrDefault()?.Id;
+            // 2026-12-07: a call captured WITH values replaces a selected structure-only one (before, the old call stayed selected, so the new
+            // call's values were never seen).
+            else if (PreferNewer(_calls, _selectedId) is { } newer) { _selectedId = newer; _resend = null; }
         }
         catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException or TaskCanceledException)
         {
@@ -251,6 +256,13 @@
     }
 
     private void Select(string id) { _selectedId = id; _resend = null; }
+
+    /// <summary>The newest call with values when the selected one shows its structure only and is older; null = keep the selection.</summary>
+    public static string? PreferNewer(IReadOnlyList<ObservedCall> calls, string? selectedId)
+    {
+        if (calls.FirstOrDefault(c => c.Id == selectedId) is not { ValuesShown: false } selected) return null;
+        return calls.Where(c => c.ValuesShown && c.ObservedAt > selected.ObservedAt).OrderByDescending(c => c.ObservedAt).FirstOrDefault()?.Id;
+    }
 
     // ── watching ────────────────────────────────────────────────────────────────────────────────────────────
 
