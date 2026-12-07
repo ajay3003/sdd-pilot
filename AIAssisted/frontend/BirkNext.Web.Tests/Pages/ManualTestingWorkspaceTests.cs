@@ -1251,7 +1251,7 @@ public sealed partial class ManualTestingWorkspaceTests : BunitContext
         var cut = Open<ManualTesting>("manual-testing");
         cut.WaitForAssertion(() => cut.FindAll("[data-testid=mto-plan-card]").Should().HaveCount(3));
         var cards = cut.FindAll("[data-testid=mto-plan-card]");
-        cards[0].QuerySelector("[data-testid=mto-plan-structure]")!.TextContent.Should().Be("3 testgrupper · 4 planlagte scenarioer (1 uten testtilfelle) · 7 testtilfeller");
+        cards[0].QuerySelector("[data-testid=mto-plan-structure]")!.TextContent.Should().Be("3 testgrupper · 4 planlagte scenarioer (1 uten testtilfelle)", "the case count is on the preparation line already");
         cards[0].QuerySelector("[data-testid=mto-plan-no-exec]").Should().BeNull();
         cards[1].QuerySelector("[data-testid=mto-plan-no-exec]")!.GetAttribute("data-reason").Should().Be("unavailable", "missing counts are not an empty plan");
         cards[2].QuerySelector("[data-testid=mto-plan-no-exec]")!.GetAttribute("data-reason").Should().Be("empty");

@@ -74,6 +74,16 @@ public sealed class ComponentModuleTests
     }
 
     [Fact]
+    public void A_module_with_files_but_no_scenarios_is_not_reported_as_gone()
+    {
+        // 2026-12-07: Testoversikt warned «Modul finnes ikke lenger» for modules listed in its own module table.
+        var present = TestPlanSuggestionService.PresentModules(["PersonService/specs/001-person/spec.md", "AutorisasjonService/src/Api/Program.cs",
+            "specs/001-platform/spec.md", "[Tiltak 2]/specs/001-x/spec.md#us-1"]);
+        present.Should().Contain(["PersonService", "AutorisasjonService", ModuleStructure.ProjectWide, "[Tiltak 2]"]);
+        present.Should().NotContain("CdcReplay", "a module with no file left is gone");
+    }
+
+    [Fact]
     public void The_basis_names_every_source_other_than_the_main_application_as_a_component()
     {
         var a = Guid.NewGuid(); var b = Guid.NewGuid(); var c = Guid.NewGuid();

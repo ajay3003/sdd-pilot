@@ -2009,3 +2009,12 @@ a.mto-kpi.mto-rules-tile:hover .mto-rules-go, a.mto-kpi.mto-rules-tile:focus-vis
 .pex-list { list-style: none; margin: .5rem 0 0; padding: 0; display: grid; gap: .6rem; }
 .pex-card { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .75rem; padding: .7rem .9rem; border: 1px solid var(--clr-border, #e2e8f0); border-radius: 10px; }
 .pex-card p { margin: .2rem 0 0; max-width: 62ch; }
+
+/* 2026-12-07 (Testoversikt noise): zero parts hidden, separators only between the parts that show; an empty E2E tile is muted; one-line source. */
+.mto-parts .mto-part.is-zero { display: none; }
+.mto-parts .mto-part:not(.is-zero) ~ .mto-part:not(.is-zero)::before { content: " · "; }
+.mto-kpi.is-empty { background: var(--clr-surface, #fff); border-color: var(--clr-border, #d0d7de); box-shadow: none; }
+.mto-kpi.is-empty .mto-kpi-v, .mto-kpi.is-empty .mto-kpi-k { color: var(--clr-text-muted, #57606a); }
+details.mto-source > summary { cursor: pointer; list-style: none; }
+details.mto-source > summary::-webkit-details-marker { display: none; }
+.mto-source-list { margin: .25rem 0 0 1rem; padding: 0; }

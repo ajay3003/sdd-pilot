@@ -268,7 +268,9 @@ public sealed partial class ManualTestingWorkspaceTests
     {
         var cut = OpenWith(SkoleShape());
 
-        cut.Find("[data-testid=mto-scope-line]").TextContent.Should().Contain("Tallene gjelder valgt utvalg: Alle moduler").And.Contain("hele prosjektet");
+        var line = cut.Find("[data-testid=mto-scope-line]");
+        line.TextContent.Should().Be("Utvalg: Alle moduler");
+        line.GetAttribute("title").Should().Contain("hele prosjektet", "the explanation is the tooltip (2026-12-07)");
     }
 
     /// <summary>

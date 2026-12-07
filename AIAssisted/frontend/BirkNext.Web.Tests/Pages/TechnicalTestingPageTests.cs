@@ -73,7 +73,7 @@ public sealed class TechnicalTestingPageTests : BunitContext
         cut.FindAll("[data-testid=twh-stage]").Select(a => a.GetAttribute("href")).Should().Equal(
             "technical-testing", "technical-testing/discover", "technical-testing/plan", "technical-testing/plans");
         cut.Find("[data-testid=twh-title]").TextContent.Should().Be("Teknisk testoversikt");
-        cut.Find("[data-testid=twh-project]").TextContent.Should().Contain("Library").And.Contain("Target: QA");
+        cut.Find("[data-testid=twh-project]").TextContent.Should().Contain("Library").And.Contain("Testmiljø: QA");
         cut.FindAll("[data-testid=tt-stage]").Should().BeEmpty("UI review 2026-11-30: the sidebar holds the workflow; no repeated stage list");
     }
 

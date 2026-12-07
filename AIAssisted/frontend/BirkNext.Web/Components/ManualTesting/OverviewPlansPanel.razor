@@ -34,12 +34,14 @@
                 else { <span class="mt-muted msb-small" data-testid="mto-plan-no-exec" data-reason="empty">Gjennomføring: ingen scenarioer i testplanen ennå</span> }
                 @if (pl.Suites is { } suites && pl.Execution is { } exs)
                 {
-                    <span class="mt-muted msb-small" data-testid="mto-plan-structure">@suites testgrupper · @exs.Scenarios planlagte scenarioer@(pl.PlannedOnly is > 0 ? $" ({pl.PlannedOnly} uten testtilfelle)" : "") · @pl.Cases testtilfeller</span>
+                    @* 2026-12-07 (Testoversikt noise): the same number was printed three times per card (24 testtilfeller / 24 ikke kjørt / 24 planlagte
+                       scenarioer · 24 testtilfeller). The structure line says only what the other lines do not: the suites, and the scenarios when they differ. *@
+                    <span class="mt-muted msb-small" data-testid="mto-plan-structure">@suites @(suites == 1 ? "testgruppe" : "testgrupper")@(exs.Scenarios != pl.Cases || pl.PlannedOnly is > 0 ? $" · {exs.Scenarios} planlagte scenarioer" : "")@(pl.PlannedOnly is > 0 ? $" ({pl.PlannedOnly} uten testtilfelle)" : "")</span>
                 }
                 <a class="btn btn-sm btn-outline-primary mto-plan-open" href="@($"{PlanRoute}?draft={pl.Id}")" data-testid="mto-plan-open">Åpne testplan</a>
             </li>
         }</ul>
-    @if (group.Plans.Count > 4) { <p class="msb-small mto-plan-group-more" data-testid="mto-plan-group-more"><a href="@PlansRoute">@(group.Plans.Count - 4) til — se alle testplaner</a></p> }
+    @if (group.Plans.Count > 4) { <p class="msb-small mto-plan-group-more" data-testid="mto-plan-group-more"><a href="@PlansRoute">+ @(group.Plans.Count - 4) til</a></p> }
     </section>
     }
     <p class="msb-small mto-card-links"><a href="@PlansRoute" data-testid="mto-plans-all">Se alle testplaner →</a></p></section>
@@ -70,7 +72,9 @@
                     x += w;
                 }
             </svg>
-            <span class="mto-exec-legend">@foreach (var (key, n, label) in segments) { <span class="mto-exec-item is-@key"><span class="mto-exec-dot" aria-hidden="true"></span>@n @label</span> }</span>
+            @* 2026-12-07: only the outcomes that happened («0 bestått · 0 feilet · 0 blokkert» on every unrun plan was noise). *@
+            <span class="mto-exec-legend">@if (ex.NotRun == ex.Scenarios) { <span class="mto-exec-item is-notrun"><span class="mto-exec-dot" aria-hidden="true"></span>Ikke kjørt ennå</span> }
+                else { @foreach (var (key, n, label) in segments.Where(sg => sg.Item2 > 0)) { <span class="mto-exec-item is-@key"><span class="mto-exec-dot" aria-hidden="true"></span>@n @label</span> } }</span>
         </div>
     };
 }

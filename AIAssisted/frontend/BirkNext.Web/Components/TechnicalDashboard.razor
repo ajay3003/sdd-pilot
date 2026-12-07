@@ -52,7 +52,7 @@
         @* One «Om tallene» (it was two identical summaries), next to the scope line as in Testoversikt. *@
         var aboutPopulation = _notSent == 0 ? _population : null;
         var aboutAppLevel = _scope.Level != O.Level.Project && d.ApplicationLevel > 0;
-        <div class="mt-muted msb-small mto-scope-line ttd-scope-line" data-testid="ttd-scope-line">Tallene gjelder valgt utvalg: <strong>@O.ScopeName(_scope)</strong>.
+        <div class="mt-muted msb-small mto-scope-line ttd-scope-line" data-testid="ttd-scope-line">Utvalg: <strong>@O.ScopeName(_scope)</strong>
             @if (aboutPopulation is not null || aboutAppLevel)
             {
                 <details class="ttd-about" data-testid="ttd-about"><summary>Om tallene</summary>
@@ -90,12 +90,14 @@
             </div>
             }
             @if (On("tt.automated")) {
-            <div class="mto-kpi is-core ttd-primary" data-testid="ttd-primary" data-key="automated" data-group="automation" data-value="@(_discovered ? V(D.Automated).ToString() : "")">
+            @* 2026-12-07 (noise): a 0 tile is muted and says it in a few words; the caveat is its tooltip. *@
+            <div class="mto-kpi is-core ttd-primary @(_discovered && V(D.Automated) == 0 ? "is-empty" : null)" data-testid="ttd-primary" data-key="automated" data-group="automation" data-value="@(_discovered ? V(D.Automated).ToString() : "")"
+                 title="Testen navngir elementet — den er ikke kjørt her, og dekningen er ikke verifisert.">
                 <span class="mto-kpi-k"><span class="mto-kpi-icon is-auto" aria-hidden="true"></span>Automatisert i kilden</span>
                 @if (_discovered && V(D.Automated) > 0) { <a class="mto-kpi-v ttd-open" href="@D.Href(D.Automated)" data-testid="ttd-primary-open">@V(D.Automated)</a> }
                 else { <span class="mto-kpi-v">@(_discovered ? "0" : "–")</span> }
                 <span class="ttd-label">Har en test i kilden</span>
-                <span class="mto-kpi-e">testen navngir elementet — ikke kjørt her, dekning ikke verifisert</span>
+                <span class="mto-kpi-e">@(_discovered && V(D.Automated) == 0 ? "ingen test i kilden navngir elementene" : "ikke kjørt her, dekning ikke verifisert")</span>
             </div>
             }
             @if (On("tt.planned")) {
@@ -108,12 +110,13 @@
             </div>
             }
             @if (On("tt.executed")) {
-            <div class="mto-kpi is-core ttd-primary" data-testid="ttd-primary" data-key="executed" data-group="recorded" data-value="@V(D.Executed)">
+            <div class="mto-kpi is-core ttd-primary @(V(D.Executed) == 0 ? "is-empty" : null)" data-testid="ttd-primary" data-key="executed" data-group="recorded" data-value="@V(D.Executed)"
+                 title="CI-resultater importeres ikke: 0 her betyr ikke at ingen tester er kjørt.">
                 <span class="mto-kpi-k"><span class="mto-kpi-icon is-ready" aria-hidden="true"></span>Registrert kjøring</span>
                 @if (V(D.Executed) > 0 && d.Find(D.Executed) is { } ex) { <button type="button" class="mto-kpi-v ttd-open" data-testid="ttd-primary-open" @onclick="() => OpenCasesAsync(ex)">@ex.Value</button> }
                 else { <span class="mto-kpi-v">@V(D.Executed)</span> }
                 <span class="ttd-label">Testtilfeller med resultat i BirkNext</span>
-                <span class="mto-kpi-e">@(V(D.Executed) > 0 ? $"{V(D.Passed)} bestått · {V(D.Failed)} feilet · {V(D.Blocked)} blokkert" : "CI-resultater importeres ikke — 0 her betyr ikke at ingen tester er kjørt")</span>
+                <span class="mto-kpi-e">@(V(D.Executed) > 0 ? $"{V(D.Passed)} bestått · {V(D.Failed)} feilet · {V(D.Blocked)} blokkert" : "ingen kjøring registrert i BirkNext ennå")</span>
             </div>
             }
             @if (On("tt.unverified")) {

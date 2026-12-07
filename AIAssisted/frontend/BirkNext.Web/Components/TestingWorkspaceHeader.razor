@@ -24,7 +24,7 @@
             else if (ProjectName is { Length: > 0 } project) { <span>Prosjekt: <strong>@project</strong></span> }
             else if (Restoring) { <InlineLoading Text="Henter valgt prosjekt …" Inline="true" TestId="twh-project-restoring" /> }
             else { <span>Ingen prosjekt valgt — <a href="project-import">importer eller velg et prosjekt</a>.</span> }
-            @if (Context is { Length: > 0 } context) { <span class="twh-sep" aria-hidden="true">·</span><span data-testid="twh-context">@context</span> }
+            @if (VisibleContext is { Length: > 0 } context) { <span class="twh-sep" aria-hidden="true">·</span><span data-testid="twh-context">@context</span> }
         </div>
         @if (BoundElsewhere is { } other)
         {
@@ -84,6 +84,13 @@
     private bool HasSelector => HeaderServices.GetService(typeof(BirkNext.Web.Services.ProjectImport.ProjectSelection)) is not null;
     /// <summary>Extra context after the project (source snapshot, plan), shown as plain text.</summary>
     [Parameter] public string? Context { get; set; }
+
+    /// <summary>2026-12-07 (Testoversikt noise): «Importert pakke M2LB» next to the project picker showing M2LB only repeated it — the parts of the
+    /// context that name the selected project are left out; anything else (the test environment, another package) is still said.</summary>
+    private string? VisibleContext => Context is null ? null : string.Join(" · ", Context.Split(" · ").Where(part => !RepeatsProject(part)));
+
+    private bool RepeatsProject(string part) => ProjectName is { Length: > 0 } project
+        && (part == $"Importert pakke {project}" || part == $"Prosjektkilde: {project}");
     /// <summary>False when the page shows its own project context bar (so the project is not repeated).</summary>
     [Parameter] public bool ShowProject { get; set; } = true;
     /// <summary>Optional help link in the eyebrow.</summary>

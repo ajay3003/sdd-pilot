@@ -59,7 +59,8 @@
                     <a href="@T.AssessRoute">Se hvorfor</a>.</p>
             }
             <BirkNext.Web.Components.ProjectExtensionQuickRunCards />
-            <p class="mt-muted mt-boundary" data-testid="tt-boundary">Kildegrunnlag og konfigurasjon kommer fra den analyserte kilden og spesialistmodulenes innstillinger. Et kjøringsresultat er bare det en kontroll faktisk registrerte mot et testmiljø; statisk analyse og tester som finnes i kilden, vises aldri som bestått.</p>
+            @* 2026-12-07 (noise): the boundary statement is behind «Om tallene» instead of a paragraph under the page. *@
+            <details class="mt-muted msb-small mt-boundary" data-testid="tt-boundary"><summary>Om tallene</summary>Kildegrunnlag og konfigurasjon kommer fra den analyserte kilden og spesialistmodulenes innstillinger. Et kjøringsresultat er bare det en kontroll faktisk registrerte mot et testmiljø; statisk analyse og tester som finnes i kilden, vises aldri som bestått.</details>
         }
     }
 </div>
@@ -70,7 +71,7 @@
     private ICurrentWorkspaceProjection? _projection;
 
     private string? Context => _ws is null ? null
-        : string.Join(" · ", new[] { _ws.Facts.TargetName is { } t ? $"Target: {t}" : "No target application", _ws.Facts.SnapshotBasis }.Where(x => x is not null));
+        : string.Join(" · ", new[] { _ws.Facts.TargetName is { } t ? $"Testmiljø: {t}" : "Ingen testmiljø", _ws.Facts.SnapshotBasis }.Where(x => x is not null));
 
     protected override async Task OnInitializedAsync()
     {

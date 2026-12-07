@@ -20,8 +20,14 @@ public static class ManualTestingSourceBaseline
     /// <summary>One component in use and the newer versions of it (newest first).</summary>
     public sealed record Component(SddProjectImportRecord InUse, IReadOnlyList<SddProjectImportRecord> Newer)
     {
-        public string Text => $"{InUse.ArchiveFileName} · importert {InUse.ImportedAt.ToLocalTime():dd.MM.yyyy HH:mm}" +
+        /// <summary>The short form for the one-line source (2026-12-07): the archive and the import date.</summary>
+        public string Text => $"{InUse.ArchiveFileName} · importert {InUse.ImportedAt.ToLocalTime():dd.MM.yyyy}";
+
+        /// <summary>The detail under «Vis kilder»: the archive, the import time and the start of its fingerprint.</summary>
+        public string Detail => $"{InUse.ArchiveFileName} · importert {InUse.ImportedAt.ToLocalTime():dd.MM.yyyy HH:mm}" +
             (InUse.ArchiveSha256.Length >= 12 ? $" · SHA-256 {InUse.ArchiveSha256[..12]}" : "");
+
+        public string? Fingerprint => InUse.ArchiveSha256.Length > 0 ? $"SHA-256 {InUse.ArchiveSha256}" : null;
 
         public string? Warning => Newer.Count == 0 ? null
             : $"En nyere versjon av {InUse.ArchiveFileName} finnes: {Newer[0].ArchiveFileName} (importert {Newer[0].ImportedAt.ToLocalTime():dd.MM.yyyy HH:mm})" +

@@ -126,15 +126,40 @@ public sealed partial class TestPlanSuggestionService
         var enabledRules = settings.Rules.Where(r => r.Enabled && (hasDocuments || r.AllSources)).ToList();
         bool Covered(string path) => enabledRules.Any(r => ScenarioClassification.Matches(r.Pattern, path));
         var people = await MethodDecisionsAsync(key, ct, withRules: false);
+        // 2026-12-07 (Testoversikt showed «Modul finnes ikke lenger» for PersonService, SkoleService … which are in the module table): a module is gone
+        // only when none of the project's files are in it any more — a module whose specifications have no scenarios (or only source) still exists.
+        var present = await PresentModulesAsync(key, population.Candidates, ct);
         return new ScenarioClassificationStatus
         {
             Available = true, Enabled = settings.Enabled, Seed = settings.Seed, Rules = enabledRules.Count,
             TechnicalByRules = settings.Enabled ? (await RuleDecisionsAsync(key, people, ct)).Count(d => d.Kind == ScenarioTestKind.Technical) : 0,
             NewModules = known.Count == 0 ? [] : [.. modules.Where(m => !known.Contains(m.Key))
                 .Select(m => new ClassificationModuleState(m.Key, m.Count(), m.Sum(d => d.Count), m.Any(d => Covered(d.Path)))).OrderBy(m => m.Module, StringComparer.OrdinalIgnoreCase)],
-            DeletedModules = [.. known.Where(k => !modules.Any(m => string.Equals(m.Key, k, StringComparison.OrdinalIgnoreCase))).Order(StringComparer.OrdinalIgnoreCase)],
+            DeletedModules = [.. known.Where(k => !modules.Any(m => string.Equals(m.Key, k, StringComparison.OrdinalIgnoreCase)) && !present.Contains(k)).Order(StringComparer.OrdinalIgnoreCase)],
             RulesWithoutMatch = [.. enabledRules.Where(r => !documents.Any(d => ScenarioClassification.Matches(r.Pattern, d.Path))).Select(ScenarioClassification.RuleReason)],
         };
+    }
+
+    /// <summary>The modules the project still has files in: its specification documents' modules and the first folder of every path its scenarios
+    /// were read from (sources, contracts, tests).</summary>
+    private async Task<HashSet<string>> PresentModulesAsync(string key, IReadOnlyList<DiscoveredScenario> candidates, CancellationToken ct)
+    {
+        var paths = new List<string>(candidates.SelectMany(DiscoveryModuleScope.PathsOf));
+        if (specificationCatalogs is not null)
+            try { if (await ProjectSpecificationsAsync(key, ct) is { } stored) paths.AddRange(stored.Evidence.Select(e => e.Path)); }
+            catch (Exception e) when (e is not OperationCanceledException) { }
+        return PresentModules(paths);
+    }
+
+    internal static HashSet<string> PresentModules(IEnumerable<string> paths)
+    {
+        var present = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var path in paths)
+        {
+            present.Add(ScenarioClassification.ModuleOfPath(path));
+            if (ModuleStructure.Segments(path.Split('#')[0]) is { Length: >= 2 } parts) present.Add(parts[0]);
+        }
+        return present;
     }
 
     /// <summary>

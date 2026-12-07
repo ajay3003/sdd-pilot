@@ -36,7 +36,8 @@ public sealed class ManualTestingSourceBaselineTests
     {
         var b = ManualTestingSourceBaseline.Of("import:import-m2lb", Lifecycle(M2lb))!;
         b.Current.ArchiveFileName.Should().Be("M2LB.zip");
-        b.Text.Should().StartWith("M2LB.zip · importert ").And.EndWith("SHA-256 bbc3ec2b1fe0");
+        b.Text.Should().StartWith("M2LB.zip · importert ").And.NotContain("SHA-256", "the one-line source is for testers (2026-12-07)");
+        b.Main.Detail.Should().EndWith("SHA-256 bbc3ec2b1fe0", "the fingerprint is under «Vis kilder»");
         b.Warning.Should().BeNull("no newer version exists");
     }
 

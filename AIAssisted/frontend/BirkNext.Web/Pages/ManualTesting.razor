@@ -72,13 +72,22 @@
                 @* SRC-001 (2026-11-27): which import the numbers come from, and a warning when a newer import of the same application exists. *@
                 @if (SourceBaseline is { } sb)
                 {
-                    <p class="mt-muted msb-small mto-source" data-testid="mto-source">Kilde: <span data-testid="mto-source-text">@sb.Text</span></p>
+                    @* 2026-12-07 (user: noise — 7 lines of file names, import times and SHA-256 at the top): one line; the components, their import
+                       times and fingerprints are behind «Vis kilder». A warning for a newer version is still shown at once (it changes the figures). *@
+                    <details class="mt-muted msb-small mto-source" data-testid="mto-source">
+                        <summary>Kilde: <span data-testid="mto-source-text">@sb.Text</span>@(sb.Components.Count > 0 ? $" + {sb.Components.Count} {(sb.Components.Count == 1 ? "komponent" : "komponenter")}" : "") · <span class="msb-link">Vis kilder</span></summary>
+                        <ul class="mto-source-list">
+                            <li title="@sb.Main.Fingerprint">@sb.Main.Detail</li>
+                            @foreach (var component in sb.Components)
+                            {
+                                <li data-testid="mto-source-component" data-import="@component.InUse.ImportId" title="@component.Fingerprint">Komponent: <span>@component.Detail</span></li>
+                            }
+                        </ul>
+                    </details>
                     @if (sb.Warning is { } stale) { <p class="mt-alert msb-small mto-source-stale" role="status" data-testid="mto-source-stale">@stale</p> }
-                    @* Per component (2026-12-01): every other component the figures read, with its own version and a warning only for a newer version
-                       of THAT component (adding a component never makes another one «older»). *@
+                    @* Per component (2026-12-01): a warning only for a newer version of THAT component (adding a component never makes another one «older»). *@
                     @foreach (var component in sb.Components)
                     {
-                        <p class="mt-muted msb-small mto-source" data-testid="mto-source-component" data-import="@component.InUse.ImportId">Komponent: <span>@component.Text</span></p>
                         @if (component.Warning is { } componentStale) { <p class="mt-alert msb-small mto-source-stale" role="status" data-testid="mto-source-component-stale" data-import="@component.InUse.ImportId">@componentStale</p> }
                     }
                 }
@@ -127,8 +136,8 @@
                 var kpis = ManualTestingDashboard.KpiSequence(View).Where(KpiShown).Where(id => !(foldCases && id is "metric.approved" or "metric.ready")).ToList();
                 @* 2026-12-03: which population the figures are for — the selection, while a card marked «hele prosjektet» (Testplaner, the E2E plan
                    action) is the whole project. Different scopes are legitimate; they are said, never silently mixed. *@
-                <p class="mt-muted msb-small mto-scope-line" data-testid="mto-scope-line">Tallene gjelder valgt utvalg: <strong>@O.ScopeName(CurrentScope)</strong>.
-                    Det som er merket «hele prosjektet», gjelder @(_ws?.ProjectName ?? ov.ProjectKey).</p>
+                @* 2026-12-07 (noise): the explanation of «hele prosjektet» is the line's tooltip; the line says only the selection. *@
+                <p class="mt-muted msb-small mto-scope-line" data-testid="mto-scope-line" title="@($"Det som er merket «hele prosjektet», gjelder {_ws?.ProjectName ?? ov.ProjectKey}.")">Utvalg: <strong>@O.ScopeName(CurrentScope)</strong></p>
                 <section class="mto-kpis mto-kpis-core" aria-label="Nøkkeltall" data-count="@kpis.Count" data-testid="mto-kpis">
                     @foreach (var kpiId in kpis)
                     {
@@ -350,7 +359,9 @@
                                 </tr></thead>
                                 <tbody>
                                     @{ var sorted = SortRows(rows).ToList(); if (_level == O.Level.Project) sorted = [.. sorted.OrderBy(x => O.OutsideModulesRank(x.Module))];
-                                       sorted = [.. sorted.OrderBy(x => x.Documentation)]; var outsideShown = false; var documentationShown = false; }
+                                       sorted = [.. sorted.OrderBy(x => x.Documentation)]; var outsideShown = false; var documentationShown = false;
+                                       // 2026-12-07 (noise: 8 of 15 M2LB modules were all zeros and «Ikke relevant»): rows with nothing in them are behind a toggle.
+                                       if (!_showEmptyRows) sorted = [.. sorted.Where(x => !IsEmptyRow(x))]; }
                                     @foreach (var row in sorted)
                                     {
                                         var r = row;
@@ -392,6 +403,12 @@
                                 </tbody>
                             </table>
                             </div>
+                            @{ var hiddenEmpty = rows.Count(IsEmptyRow); }
+                            @if (hiddenEmpty > 0)
+                            {
+                                <button type="button" class="msb-link msb-small mto-empty-rows" @onclick="() => _showEmptyRows = !_showEmptyRows" data-testid="mto-empty-rows" aria-pressed="@(_showEmptyRows ? "true" : "false")">
+                                    @(_showEmptyRows ? $"Skjul {hiddenEmpty} {(hiddenEmpty == 1 ? "rad" : "rader")} uten scenarioer, krav eller testtilfeller" : $"Vis {hiddenEmpty} {(hiddenEmpty == 1 ? "rad" : "rader")} uten scenarioer, krav eller testtilfeller")</button>
+                            }
                             </details>
                         </section>
                     }
@@ -1165,7 +1182,9 @@
                     @* 2026-12-02: «Testtilfeller» says what the prepared cases are ready for, from the stored cases of the active plans only. *@
                     var executed = slice.Cases.Count(c => c.Execution is ScenarioExecutionStatus.Passed or ScenarioExecutionStatus.Failed or ScenarioExecutionStatus.Blocked);
                     <a class="mto-kpi is-core" href="@M.PlanRoute" data-testid="mto-kpi" data-widget="metric.testCases"><span class="mto-kpi-k"><span class="mto-kpi-icon is-cases" aria-hidden="true"></span>Testtilfeller</span><span class="mto-kpi-v">@fig.Cases.ToString("N0", Nb)</span>
-                        <span class="mto-kpi-e" data-testid="mto-cases-parts">@if (foldCases && On("metric.approved")) { <span data-testid="mto-cases-approved" data-value="@fig.Approved">@fig.Approved.ToString("N0", Nb) godkjent</span><span aria-hidden="true"> · </span> }@if (!foldCases || On("metric.ready")) { <span data-testid="mto-cases-ready" data-value="@fig.Ready">@fig.Ready.ToString("N0", Nb) klare til kjøring</span><span aria-hidden="true"> · </span> }<span data-testid="mto-cases-clarify" data-value="@fig.NeedsClarification">@fig.NeedsClarification.ToString("N0", Nb) venter på svar</span><span aria-hidden="true"> · </span><span data-testid="mto-cases-executed" data-value="@executed">@executed.ToString("N0", Nb) kjørt</span></span>
+                        @* 2026-12-07 (noise: «0 godkjent · 0 klare til kjøring · 0 venter på svar · 0 kjørt»): a part that is 0 is not shown (kept in the
+                           page for its figure value; the separators come from CSS between the parts that show). Nothing yet → one plain sentence. *@
+                        <span class="mto-kpi-e mto-parts" data-testid="mto-cases-parts">@if (foldCases && On("metric.approved")) { <span class="mto-part @Zero(fig.Approved)" data-testid="mto-cases-approved" data-value="@fig.Approved">@fig.Approved.ToString("N0", Nb) godkjent</span> }@if (!foldCases || On("metric.ready")) { <span class="mto-part @Zero(fig.Ready)" data-testid="mto-cases-ready" data-value="@fig.Ready">@fig.Ready.ToString("N0", Nb) klare til kjøring</span> }<span class="mto-part @Zero(fig.NeedsClarification)" data-testid="mto-cases-clarify" data-value="@fig.NeedsClarification">@fig.NeedsClarification.ToString("N0", Nb) venter på svar</span><span class="mto-part @Zero(executed)" data-testid="mto-cases-executed" data-value="@executed">@executed.ToString("N0", Nb) kjørt</span>@if (fig.Cases > 0 && fig.Approved == 0 && fig.Ready == 0 && fig.NeedsClarification == 0 && executed == 0) { <span class="mto-part" data-testid="mto-cases-none-yet">Ingen er godkjent eller kjørt ennå</span> }</span>
                         @if (explain) { <span class="mto-kpi-e" data-explain="true">Forberedte testtilfeller i aktive testplaner. «Kjørt» er siste registrerte resultat.</span> }</a>
                 }
                 break;
@@ -1382,7 +1401,7 @@
         TechnicalTestingDashboard.Figure? F(string key) => e2e?.FirstOrDefault(f => f.Key == key);
         var flows = F(TechnicalTestingDashboard.ManualE2EFlows);
         var cases = F(TechnicalTestingDashboard.ManualE2ECases);
-        <div class="mto-kpi is-core mto-kpi-e2e" data-testid="mto-kpi" data-widget="metric.e2e">
+        <div class="mto-kpi is-core mto-kpi-e2e @(F(TechnicalTestingDashboard.ManualE2EFlows) is { Value: 0 } ? "is-empty" : null)" data-testid="mto-kpi" data-widget="metric.e2e">
             <span class="mto-kpi-k"><span class="mto-kpi-icon is-scenarios" aria-hidden="true"></span>Manuell ende-til-ende-testing (E2E)</span>
             @if (e2e is null)
             {
@@ -1705,10 +1724,13 @@
                 <span class="mto-kpi-e">@(st.Seed is { } seed ? $"Standardregler for {seed.ToUpperInvariant()} · " : "")Scenarioer som reglene merker Teknisk, vises under Teknisk testing.</span>
                 @if (uncovered.Count + covered.Count + st.DeletedModules.Count + st.RulesWithoutMatch.Count > 0)
                 {
+                    @* 2026-12-07 (noise: a narrow tile with ten warnings): at most three notes, the rest counted; all of them are in System Settings. *@
+                    var notesShown = 0;
                     <ul class="mto-rules-notes">
-                        @foreach (var m in uncovered) { <li class="is-warn" data-testid="mto-rules-new-module" data-module="@m.Module">Ny modul uten regler: <strong>@m.Module</strong> (@m.Suggestions forslag regnes som manuelle)</li> }
-                        @foreach (var m in covered) { <li data-testid="mto-rules-new-module-covered" data-module="@m.Module">Ny modul: <strong>@m.Module</strong> (dekket av en regel)</li> }
-                        @foreach (var m in st.DeletedModules) { <li class="is-warn" data-testid="mto-rules-deleted-module" data-module="@m">Modul finnes ikke lenger: <strong>@m</strong></li> }
+                        @foreach (var m in uncovered) { if (notesShown++ >= 3) continue; <li class="is-warn" data-testid="mto-rules-new-module" data-module="@m.Module">Ny modul uten regler: <strong>@m.Module</strong> (@m.Suggestions forslag regnes som manuelle)</li> }
+                        @foreach (var m in covered) { if (notesShown++ >= 3) continue; <li data-testid="mto-rules-new-module-covered" data-module="@m.Module">Ny modul: <strong>@m.Module</strong> (dekket av en regel)</li> }
+                        @foreach (var m in st.DeletedModules) { if (notesShown++ >= 3) continue; <li class="is-warn" data-testid="mto-rules-deleted-module" data-module="@m">Modul finnes ikke lenger: <strong>@m</strong></li> }
+                        @if (notesShown > 3) { <li data-testid="mto-rules-more">og @(notesShown - 3) til</li> }
                         @if (st.RulesWithoutMatch.Count > 0) { <li class="is-warn" data-testid="mto-rules-no-match" title="@string.Join("\n", st.RulesWithoutMatch)">@(st.RulesWithoutMatch.Count == 1 ? "1 regel" : $"{st.RulesWithoutMatch.Count} regler") treffer ingen spesifikasjon</li> }
                     </ul>
                 }
@@ -1716,6 +1738,14 @@
             <span class="mto-rules-go">@(st.NeedsAttention ? "Gå gjennom reglene" : "Se reglene") →</span>
         </a>
     };
+    /// <summary>2026-12-07: whether the module table shows the rows with nothing in them.</summary>
+    private bool _showEmptyRows;
+
+    private static bool IsEmptyRow(O.Row r) => r.Scenarios is 0 or null && (r.Requirements ?? 0) == 0 && r.Cases == 0 && r.Approved == 0 && r.FollowUp == 0 && r.Covered is 0 or null;
+
+    /// <summary>A figure part that is 0 is hidden (2026-12-07).</summary>
+    private static string? Zero(int value) => value == 0 ? "is-zero" : null;
+
     private ScenarioDiscoveryResult? _manualE2E;
     /// <summary>2026-12-04: the «Klassifiseringsregler» tile (null = a host without classification rules: no tile).</summary>
     private ScenarioClassificationStatus? _classificationStatus;
