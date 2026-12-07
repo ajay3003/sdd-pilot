@@ -36,7 +36,7 @@
         {
             @* 2026-12-07: the plan's Testrapport (same page, ?view=rapport). *@
             <p class="msb-small"><a href="@($"{ExecutionRoute}?plan={planId}")" data-testid="mtr-back">← Tilbake til testgjennomføringen</a></p>
-            <BirkNext.Web.Components.ManualTesting.PlanReport @key="planId" PlanId="planId" Api="Api" />
+            <BirkNext.Web.Components.ManualTesting.PlanReport @key="planId" PlanId="planId" Api="Api" Round="@(int.TryParse(RoundQuery, out var rq) ? rq : null)" />
         }
         else
         {
@@ -55,6 +55,7 @@
     private string PlanRoute => BirkNext.Web.Services.TestingWorkspaceRoutes.Plan(Technical);
     [SupplyParameterFromQuery(Name = "plan")] public string? PlanQuery { get; set; }
     [SupplyParameterFromQuery(Name = "view")] public string? ViewQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "round")] public string? RoundQuery { get; set; }
     private bool Report => string.Equals(ViewQuery, "rapport", StringComparison.OrdinalIgnoreCase);
     private string ExecutionRoute => Technical ? BirkNext.Web.Services.TestingWorkspaceRoutes.TechnicalExecutionRoute : BirkNext.Web.Services.TestingWorkspaceRoutes.ManualExecutionRoute;
 

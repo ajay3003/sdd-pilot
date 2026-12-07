@@ -23,6 +23,10 @@ public static class PlanReportBuilder
         int Failed, int Blocked, int NotRun, int PassRate, DateTimeOffset? FirstResult, DateTimeOffset? LastResult, List<string> Testers,
         List<string> Environments, List<GroupTotals> Groups, List<Item> Items)
     {
+        /// <summary>2026-12-07: the test round reported («Testrunde 2»), and how many rounds the plan has.</summary>
+        public string RoundName { get; init; } = "Testrunde 1";
+        public int Round { get; init; } = 1;
+        public int Rounds { get; init; } = 1;
         public int Run => Passed + Failed + Blocked;
     }
 
@@ -51,7 +55,11 @@ public static class PlanReportBuilder
             [.. events.Select(e => e.Environment).OfType<string>().Where(e => e.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)],
             [.. items.GroupBy(i => i.Group).Select(g => new GroupTotals(g.Key, g.Count(), g.Count(i => i.Status == ScenarioExecutionStatus.Passed),
                 g.Count(i => i.Status == ScenarioExecutionStatus.Failed), g.Count(i => i.Status == ScenarioExecutionStatus.Blocked), g.Count(i => i.Status == ScenarioExecutionStatus.NotRun)))],
-            items);
+            items)
+        {
+            Round = v.Round, Rounds = Math.Max(1, v.CurrentRound),
+            RoundName = v.Rounds.FirstOrDefault(x => x.Number == v.Round)?.Name ?? $"Testrunde {v.Round}",
+        };
     }
 
     private static Item Of(string group, string scenario, string? caseTitle, ScenarioExecutionStatus status, ScenarioExecutionEvent? e, int steps) =>
@@ -77,7 +85,7 @@ public static class PlanReportBuilder
     public static string Json(Report r) => JsonSerializer.Serialize(new
     {
         rapport = "Testrapport",
-        testplan = r.PlanName, sprint = r.Sprint, laget = r.GeneratedAt, status = r.RunStatus,
+        testplan = r.PlanName, sprint = r.Sprint, testrunde = new { nummer = r.Round, navn = r.RoundName, antallRunder = r.Rounds }, laget = r.GeneratedAt, status = r.RunStatus,
         oppsummering = new { scenarioer = r.Scenarios, testtilfeller = r.Total, bestatt = r.Passed, feilet = r.Failed, blokkert = r.Blocked, ikkeKjort = r.NotRun, bestattProsent = r.PassRate },
         periode = new { forsteResultat = r.FirstResult, sisteResultat = r.LastResult },
         testere = r.Testers, miljoer = r.Environments,
@@ -97,6 +105,7 @@ public static class PlanReportBuilder
         var sb = new StringBuilder();
         sb.AppendLine($"# Testrapport – {r.PlanName}").AppendLine();
         if (r.Sprint is { } sp) sb.AppendLine($"**Sprint:** {sp}  ");
+        sb.AppendLine($"**Testrunde:** {r.RoundName}{(r.Rounds > 1 ? $" (av {r.Rounds})" : "")}  ");
         sb.AppendLine($"**Status:** {r.RunStatus}  ");
         sb.AppendLine($"**Laget:** {When(r.GeneratedAt)}  ");
         sb.AppendLine($"**Periode:** {When(r.FirstResult)} – {When(r.LastResult)}  ");
@@ -179,7 +188,7 @@ public static class PlanReportBuilder
         var sb = new StringBuilder();
         sb.Append($"<style>{Css(tone)}</style><div class=\"btr\"><main>");
         sb.Append($"<header class=\"hero\"><div><p class=\"eyebrow\">Testrapport</p><h1>{E(r.PlanName)}</h1>");
-        sb.Append($"<p class=\"meta\">{(r.Sprint is { } sp ? $"{E(sp)} · " : "")}Laget {E(When(r.GeneratedAt))}</p></div>");
+        sb.Append($"<p class=\"meta\">{(r.Sprint is { } sp ? $"{E(sp)} · " : "")}{E(r.RoundName)}{(r.Rounds > 1 ? $" av {r.Rounds}" : "")} · Laget {E(When(r.GeneratedAt))}</p></div>");
         sb.Append($"<div class=\"status\">{E(r.RunStatus)}</div></header>");
         sb.Append("<section class=\"kpis\">");
         foreach (var (label, value, colour) in new[] { ("Testtilfeller", r.Total, "#334155"), ("Bestått", r.Passed, Green), ("Feilet", r.Failed, Red), ("Blokkert", r.Blocked, Amber), ("Ikke kjørt", r.NotRun, Grey) })

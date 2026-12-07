@@ -55,4 +55,36 @@ public sealed partial class SourceDrivenPlanningTests
         var overview = await x.Plans.OverviewAsync("import:m", default);
         overview.Plans.Single(p => p.Id == plan.Id).Execution.Should().Be(new PlanExecutionCounts(1, 0, 1, 0, 0));
     }
+
+    [Fact]
+    public async Task A_new_test_round_starts_every_case_not_run_and_keeps_the_earlier_rounds_results()
+    {
+        await using var db = Context();
+        var x = Services(db);
+        var ac1 = InSpec("a1", SkoleSpec, "US1", "f1") with { Title = "Barn registreres senere", Type = ScenarioCandidateType.BusinessE2E, Area = "Rapportering" };
+        _discoveries.Store(Selected("d-rounds", DateTimeOffset.UtcNow, SkoleSpec, ac1));
+        var plan = await x.Plans.CreateProjectAsync(new CreateProjectTestPlanRequest { ProjectKey = "import:m", DiscoveryId = "d-rounds", CandidateIds = ["a1"],
+            PlanName = "Sprint 15", CreationRequestId = "s15" }, "anna", default);
+        var occ = (await x.Plans.ExecutionAsync(plan.Id, default)).Occurrences.Single();
+        var caseId = occ.CaseIds.Single();
+
+        var empty = () => x.Plans.StartRoundAsync(plan.Id, new StartTestRoundRequest(1), "anna", default);
+        (await empty.Should().ThrowAsync<TestPlanException>()).Which.Code.Should().Be("round-empty", "an empty round is never left behind");
+
+        await x.Plans.RecordResultAsync(plan.Id, new RecordScenarioResultRequest(occ.Key, ScenarioExecutionStatus.Failed, "Feil", null, null, CaseId: caseId), "tester", default);
+        var view = await x.Plans.StartRoundAsync(plan.Id, new StartTestRoundRequest(1, "Regresjon etter fiks"), "anna", default);
+        (view.Round, view.CurrentRound).Should().Be((2, 2));
+        view.Occurrences.Single().Status.Should().Be(ScenarioExecutionStatus.NotRun, "a new round starts every case «Ikke kjørt»");
+        view.Occurrences.Single().History.Should().BeEmpty();
+        view.Rounds.Select(r => (r.Number, r.Name, r.Failed, r.NotRun)).Should().Equal((1, "Testrunde 1", 1, 0), (2, "Regresjon etter fiks", 0, 1));
+        var stale = () => x.Plans.StartRoundAsync(plan.Id, new StartTestRoundRequest(1), "other", default);
+        (await stale.Should().ThrowAsync<TestPlanException>()).Which.Code.Should().Be("stale-round");
+
+        await x.Plans.RecordResultAsync(plan.Id, new RecordScenarioResultRequest(occ.Key, ScenarioExecutionStatus.Passed, null, null, null, CaseId: caseId), "tester", default);
+        (await x.Plans.ExecutionAsync(plan.Id, default)).Occurrences.Single().Status.Should().Be(ScenarioExecutionStatus.Passed, "round 1's failure is not this round's");
+        var first = await x.Plans.ExecutionAsync(plan.Id, 1, default);
+        first.Occurrences.Single().Status.Should().Be(ScenarioExecutionStatus.Failed, "round 1 keeps its result");
+        first.EarlierRound.Should().BeTrue();
+        (await x.Plans.OverviewAsync("import:m", default)).Plans.Single(p => p.Id == plan.Id).Execution.Should().Be(new PlanExecutionCounts(1, 0, 1, 0, 0), "the plan's counts are the current round's");
+    }
 }

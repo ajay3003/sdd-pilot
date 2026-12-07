@@ -22,8 +22,37 @@
                 <strong class="mtx-plan-name">@v.PlanName</strong>@if (v.SprintLabel is { } sl) { <span class="mt-muted"> · @sl</span> }
                 <span class="msb-status msb-tone-@run.Tone mtx-run-badge" data-testid="mtx-run-badge">@(run.Finished ? "✓ " : "")@run.Label</span>
                 @if (v.Archived) { <span class="msb-status msb-tone-muted" data-testid="mtx-archived">Arkivert – kun visning</span> }
-                @if (ReportHref is { } report) { <a class="btn btn-sm btn-outline-primary mtx-report-link" href="@report" data-testid="mtx-report-link">Testrapport</a> }
+                @if (ReportHref is { } report) { <a class="btn btn-sm btn-outline-primary mtx-report-link" href="@($"{report}&round={v.Round}")" data-testid="mtx-report-link">Testrapport</a> }
             </div>
+            @* 2026-12-07: test rounds — one pass through the cases each; earlier rounds are read-only. *@
+            <div class="mtx-round-bar" data-testid="mtx-round-bar">
+                @if (v.Rounds.Count > 1)
+                {
+                    <label class="msb-small">Testrunde
+                        <select class="msb-select" value="@v.Round" @onchange="e => ShowRoundAsync(int.TryParse(e.Value?.ToString(), out var r) ? r : v.CurrentRound)" data-testid="mtx-round">
+                            @foreach (var r in v.Rounds) { <option value="@r.Number" selected="@(r.Number == v.Round)">@RoundOption(r, v.CurrentRound)</option> }
+                        </select></label>
+                }
+                else { <span class="msb-tag" data-testid="mtx-round-label">@RoundName(v)</span> }
+                @if (!v.Archived && CanWrite && !v.EarlierRound && v.Passed + v.Failed + v.Blocked + run.CasesRun > 0 && !_roundForm)
+                {
+                    <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@_busy" @onclick="OpenRoundForm" data-testid="mtx-new-round">Start ny testrunde</button>
+                }
+            </div>
+            @if (v.EarlierRound)
+            {
+                <p class="mt-muted msb-small mtx-earlier" role="status" data-testid="mtx-earlier-round">Du ser @RoundName(v), en tidligere testrunde. Resultatene kan ikke endres her. <button type="button" class="msb-link" @onclick="() => ShowRoundAsync(v.CurrentRound)" data-testid="mtx-current-round">Gå til testrunde @v.CurrentRound</button></p>
+            }
+            @if (_roundForm)
+            {
+                <div class="mtx-round-form" role="group" aria-label="Start ny testrunde" data-testid="mtx-round-form">
+                    <p class="msb-small">Alle testtilfellene blir «Ikke kjørt» i den nye testrunden. Resultatene fra @RoundName(v) beholdes og kan ses i historikken og i testrapporten.</p>
+                    <label class="mtp-field"><span>Navn på testrunden</span><input type="text" @bind="_roundName" @bind:event="oninput" data-testid="mtx-round-name" /></label>
+                    <span><button type="button" class="btn btn-primary btn-sm" disabled="@_busy" @onclick="StartRoundAsync" data-testid="mtx-round-start">Start testrunde @(v.CurrentRound + 1)</button>
+                        <button type="button" class="btn btn-secondary btn-sm" @onclick="() => _roundForm = false" data-testid="mtx-round-cancel">Avbryt</button></span>
+                    @if (_roundError is { } re) { <p class="mt-alert msb-small" role="alert" data-testid="mtx-round-error">@re</p> }
+                </div>
+            }
             <span class="mt-muted msb-small" data-testid="mtx-counts">@R.Count(v.Total, "scenario", "scenarioer") · @v.Passed bestått · @v.Failed feilet · @v.Blocked blokkert · @v.NotRun ikke kjørt</span>
             @if (v.Total > 0)
             {
@@ -177,15 +206,54 @@
     private string _comment = "", _defect = "";
     /// <summary>The result form being filled in: the scenario key, plus «|case» for a case.</summary>
     private string? _form;
-    private bool _busy;
+    private bool _busy, _roundForm;
+    private string _roundName = "";
+    private string? _roundError;
 
     protected override Task OnInitializedAsync() => LoadAsync();
+
+    private static string RoundName(PlanExecutionView v) => v.Rounds.FirstOrDefault(r => r.Number == v.Round)?.Name ?? $"Testrunde {v.Round}";
+
+    private static string RoundOption(TestRoundSummary r, int current) =>
+        $"{r.Name}{(r.StartedAt is { } at ? $" · {at.ToLocalTime():dd.MM.yyyy}" : "")} · {r.Passed} bestått, {r.Failed} feilet{(r.Number == current ? " (nå)" : "")}";
+
+    private void OpenRoundForm() { _roundForm = true; _roundError = null; _roundName = $"Testrunde {(_view?.CurrentRound ?? 1) + 1}"; }
+
+    /// <summary>Shows another round (an earlier one is read-only).</summary>
+    private async Task ShowRoundAsync(int round)
+    {
+        if (Api is null || _view is null) return;
+        var (view, error) = round == _view.CurrentRound ? await Api.ExecutionAsync(PlanId) : await Api.ExecutionRoundAsync(PlanId, round);
+        if (view is null) { _notice = P.Friendly(error, "Testrunden kunne ikke hentes."); return; }
+        _view = view; _open = null; ResetForm(null); _roundForm = false;
+    }
+
+    /// <summary>Starts the next round. Another tester's newer round is a conflict: the view reloads.</summary>
+    private async Task StartRoundAsync()
+    {
+        if (Api is null || _view is not { } v) return;
+        _busy = true; _roundError = null;
+        try
+        {
+            var (view, error) = await Api.StartRoundAsync(PlanId, new StartTestRoundRequest(v.CurrentRound, _roundName));
+            if (view is null)
+            {
+                _roundError = P.Friendly(error, "Testrunden kunne ikke startes.");
+                var (fresh, _) = await Api.ExecutionAsync(PlanId);
+                if (fresh is not null) _view = fresh;
+                return;
+            }
+            _view = view; _roundForm = false; _open = null; ResetForm(null);
+            _notice = $"{RoundName(view)} er startet. Alle testtilfeller er «Ikke kjørt».";
+        }
+        finally { _busy = false; }
+    }
 
     private async Task LoadAsync()
     {
         _error = null;
         if (Api is null) { _error = "Tjenesten er ikke tilgjengelig."; return; }
-        var (view, error) = await Api.ExecutionAsync(PlanId);
+        var (view, error) = _view is { EarlierRound: true } shown ? await Api.ExecutionRoundAsync(PlanId, shown.Round) : await Api.ExecutionAsync(PlanId);
         if (view is null) { _error = P.Friendly(error, "Testgjennomføringen kunne ikke hentes."); return; }
         _view = view;
     }
@@ -219,7 +287,7 @@
     /// <summary>The result form of a case (caseId) or of a scenario without cases (caseId null).</summary>
     private RenderFragment ResultForm(PlanExecutionView v, ScenarioOccurrence occ, string? caseId, ScenarioExecutionEvent? latest) => __builder =>
     {
-        if (v.Archived || !CanWrite) return;
+        if (v.Archived || !CanWrite || v.EarlierRound) return;
         var key = FormKey(occ, caseId);
         var mine = _form == key;
         var blocker = SaveBlocker(key);

@@ -15,19 +15,39 @@ public sealed partial class TestPlanSuggestionService
 {
     private const string OccurrencePrefix = "occ:";
 
-    /// <summary>The plan's scenario occurrences with their current status and history (read-only; writes nothing).</summary>
-    public async Task<PlanExecutionView> ExecutionAsync(Guid planId, CancellationToken ct)
+    private const string RoundPrefix = "round:";
+
+    /// <summary>The plan's scenario occurrences with their status and history in one round (default: the current round; read-only; writes nothing).</summary>
+    public async Task<PlanExecutionView> ExecutionAsync(Guid planId, CancellationToken ct) => await ExecutionAsync(planId, null, ct);
+
+    public async Task<PlanExecutionView> ExecutionAsync(Guid planId, int? round, CancellationToken ct)
     {
         var row = await Row(planId, ct);
         var plan = Read(row);
-        var events = await EventsAsync(planId, ct);
+        var rounds = await RoundsAsync(planId, ct);
+        var current = CurrentRound(rounds);
+        var shown = round is { } r && r >= 1 && r <= current ? r : current;
+        var all = await EventsAsync(planId, ct);
+        // 2026-12-07: a round's status and history are its own results only.
+        var events = InRound(all, shown);
         // Preparation per occurrence (same engine as «Klargjør AC»): the scenario from the project's latest discovery and the testers' decisions
         // in its document. Read-only; a scenario that is not in the discovery has none.
         var readiness = await OccurrenceReadinessAsync(plan, ct);
+        var occurrences = Occurrences(plan);
         return new PlanExecutionView
         {
             PlanId = plan.Id, PlanName = plan.PlanName, SprintLabel = plan.DeliveryLabel, Archived = row.Lifecycle != ActiveState,
-            Revision = row.Revision,
+            Revision = row.Revision, Round = shown, CurrentRound = current,
+            Rounds = [.. Enumerable.Range(1, current).Select(n =>
+            {
+                var marker = rounds.FirstOrDefault(x => x.Number == n);
+                var inRound = InRound(all, n);
+                var statuses = occurrences.Select(o => ScenarioExecutionRollup.Status(inRound.GetValueOrDefault(o.Key) ?? [], o.CaseIds)).ToList();
+                var first = inRound.Values.SelectMany(x => x).OrderBy(e => e.At).FirstOrDefault();
+                return new TestRoundSummary(n, marker?.Name ?? $"Testrunde {n}", marker?.StartedBy ?? first?.By, marker?.StartedAt ?? first?.At, statuses.Count,
+                    statuses.Count(s => s == ScenarioExecutionStatus.NotRun), statuses.Count(s => s == ScenarioExecutionStatus.Passed),
+                    statuses.Count(s => s == ScenarioExecutionStatus.Failed), statuses.Count(s => s == ScenarioExecutionStatus.Blocked));
+            })],
             Suites = [.. PlanStructure.Flatten(plan.Suites).Select(x => new PlanSuiteChoice(x.Item1.Id, PlanStructure.PathOf(plan.Suites, x.Item1.Id)))],
             Occurrences = [.. Occurrences(plan).Select(o =>
             {
@@ -75,8 +95,10 @@ public sealed partial class TestPlanSuggestionService
         var evidence = request.Evidence?.Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()[..Math.Min(x.Trim().Length, 500)]).Take(20).ToList();
         if (new[] { request.Comment, request.Environment, request.Actual, request.Expected }.Concat(evidence ?? []).Any(TechnicalCaseTemplates.LooksLikeSecret))
             throw new TestPlanException(400, "secret-value", "Et felt ser ut som et passord, token eller en nøkkel. Oppgi en referanse (logg-ID, korrelasjons-ID) i stedet.");
-        // 2026-12-07: a case's result is checked against the latest result for THAT case (another case's result is no conflict).
-        var history = (await EventsAsync(planId, ct)).GetValueOrDefault(request.OccurrenceKey) ?? [];
+        // 2026-12-07: a result belongs to the plan's current round; a case's result is checked against the latest result for THAT case in it
+        // (another case's result is no conflict).
+        var round = CurrentRound(await RoundsAsync(planId, ct));
+        var history = InRound(await EventsAsync(planId, ct), round).GetValueOrDefault(request.OccurrenceKey) ?? [];
         var latest = caseId is null ? history.FirstOrDefault() : ScenarioExecutionRollup.LatestForCase(history, caseId);
         if (latest?.Id != request.ExpectedLatestEventId)
             throw new TestPlanException(409, "stale-result", caseId is null
@@ -86,7 +108,7 @@ public sealed partial class TestPlanSuggestionService
         var defect = string.IsNullOrWhiteSpace(request.DefectReference) ? null : request.DefectReference.Trim()[..Math.Min(request.DefectReference.Trim().Length, 300)];
         static string? Cut(string? v, int max) => string.IsNullOrWhiteSpace(v) ? null : v.Trim()[..Math.Min(v.Trim().Length, max)];
         var e = new ScenarioExecutionEvent(Guid.NewGuid(), request.Status, comment, defect, actor, Now, caseId, Cut(request.Environment, 200), row.Revision,
-            Cut(request.Expected, 4000), Cut(request.Actual, 4000), evidence is { Count: > 0 } ? evidence : null);
+            Cut(request.Expected, 4000), Cut(request.Actual, 4000), evidence is { Count: > 0 } ? evidence : null, round);
         db.ManualTestRuns.Add(new ManualTestRunRecord
         {
             Id = e.Id, ProjectKey = plan.ProjectKey ?? plan.GuideKey, DraftId = planId, CaseId = OccurrencePrefix + request.OccurrenceKey,
@@ -96,6 +118,45 @@ public sealed partial class TestPlanSuggestionService
         await db.SaveChangesAsync(ct);
         return await ExecutionAsync(planId, ct);
     }
+
+    /// <summary>
+    /// 2026-12-07: starts the plan's next test round. Refused for an archived plan, when another round was started since the tester looked (409), and
+    /// while the current round has no result (an empty round is never left behind). Earlier rounds keep their results; nothing is deleted.
+    /// </summary>
+    public async Task<PlanExecutionView> StartRoundAsync(Guid planId, StartTestRoundRequest request, string actor, CancellationToken ct)
+    {
+        var row = await Row(planId, ct);
+        if (row.Lifecycle != ActiveState) throw new TestPlanException(409, "plan-archived", "Testplanen er arkivert. Gjenopprett den for å starte en ny testrunde.");
+        var plan = Read(row);
+        var current = CurrentRound(await RoundsAsync(planId, ct));
+        if (request.ExpectedRound != current)
+            throw new TestPlanException(409, "stale-round", $"Testrunde {current} er allerede startet av noen andre. Last inn på nytt.");
+        if (InRound(await EventsAsync(planId, ct), current).Count == 0)
+            throw new TestPlanException(409, "round-empty", $"Testrunde {current} har ingen resultater ennå. Kjør testtilfellene i den før du starter en ny.");
+        var next = current + 1;
+        var name = string.IsNullOrWhiteSpace(request.Name) ? $"Testrunde {next}" : request.Name.Trim()[..Math.Min(request.Name.Trim().Length, 120)];
+        var marker = new TestRound(next, name, actor, Now);
+        db.ManualTestRuns.Add(new ManualTestRunRecord
+        {
+            Id = Guid.NewGuid(), ProjectKey = plan.ProjectKey ?? plan.GuideKey, DraftId = planId, CaseId = RoundPrefix + next,
+            State = nameof(ManualRunState.Completed), Outcome = "Round", Revision = 1, ContentJson = JsonSerializer.Serialize(marker, E.Json),
+            Tester = actor, StartedAt = marker.StartedAt, CompletedAt = marker.StartedAt, UpdatedAt = marker.StartedAt,
+        });
+        await db.SaveChangesAsync(ct);
+        return await ExecutionAsync(planId, null, ct);
+    }
+
+    /// <summary>The plan's started rounds (round 1 has no marker).</summary>
+    private async Task<List<TestRound>> RoundsAsync(Guid planId, CancellationToken ct) =>
+        [.. (await db.ManualTestRuns.AsNoTracking().Where(r => r.DraftId == planId && r.CaseId.StartsWith(RoundPrefix)).Select(r => r.ContentJson).ToListAsync(ct))
+            .Select(json => { try { return JsonSerializer.Deserialize<TestRound>(json, E.Json); } catch (JsonException) { return null; } }).OfType<TestRound>()];
+
+    internal static int CurrentRound(IEnumerable<TestRound> rounds) => Math.Max(1, rounds.Select(r => r.Number).DefaultIfEmpty(1).Max());
+
+    /// <summary>The events of one round per occurrence (newest first); occurrences without a result in it are left out.</summary>
+    internal static Dictionary<string, List<ScenarioExecutionEvent>> InRound(Dictionary<string, List<ScenarioExecutionEvent>> events, int round) =>
+        events.Select(kv => (kv.Key, List: kv.Value.Where(e => e.RoundNumber == round).ToList())).Where(x => x.List.Count > 0)
+            .ToDictionary(x => x.Key, x => x.List, StringComparer.Ordinal);
 
     /// <summary>Events per occurrence key, newest first.</summary>
     private async Task<Dictionary<string, List<ScenarioExecutionEvent>>> EventsAsync(Guid planId, CancellationToken ct) =>

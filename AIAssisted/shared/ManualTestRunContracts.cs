@@ -291,8 +291,26 @@ public enum ScenarioExecutionStatus { NotRun, Passed, Failed, Blocked }
 /// <param name="Expected">The expected result as the tester saw it.</param>
 /// <param name="Actual">The actual result.</param>
 /// <param name="Evidence">References to evidence (log ids, correlation ids, file names) — never tokens or secrets.</param>
+/// <param name="Round">2026-12-07: the plan's test round the result belongs to (<see cref="TestRound"/>); null = round 1 (results from before rounds).</param>
 public sealed record ScenarioExecutionEvent(Guid Id, ScenarioExecutionStatus Status, string? Comment, string? DefectReference, string By, DateTimeOffset At,
-    string? CaseId = null, string? Environment = null, int? PlanRevision = null, string? Expected = null, string? Actual = null, List<string>? Evidence = null);
+    string? CaseId = null, string? Environment = null, int? PlanRevision = null, string? Expected = null, string? Actual = null, List<string>? Evidence = null,
+    int? Round = null)
+{
+    [JsonIgnore] public int RoundNumber => Round ?? 1;
+}
+
+/// <summary>
+/// 2026-12-07 (open item: «there is no test run object»): a test round («testrunde») of one plan — one pass through its cases. Round 1 is implicit
+/// (every plan has it); «Start ny testrunde» starts the next: every case is «Ikke kjørt» again in it, and earlier rounds keep their results (read-only,
+/// in the history and the report). Stored as a marker row next to the results; a round is never deleted.
+/// </summary>
+public sealed record TestRound(int Number, string Name, string StartedBy, DateTimeOffset StartedAt);
+
+/// <summary>A round with its scenario counts (rolled up from the cases), for the round list and the report.</summary>
+public sealed record TestRoundSummary(int Number, string Name, string? StartedBy, DateTimeOffset? StartedAt, int Scenarios, int NotRun, int Passed, int Failed, int Blocked);
+
+/// <summary>Starts the plan's next round. <see cref="ExpectedRound"/> is the round the tester saw as current (another tester may have started one).</summary>
+public sealed record StartTestRoundRequest(int ExpectedRound, string? Name = null);
 
 /// <summary>One scenario of a plan to execute: its key in the plan (scenario:{id} or case:{id} for a hand-written case without a scenario), what to
 /// test, the optional cases, and its own execution status and history in THIS plan.</summary>
@@ -369,6 +387,11 @@ public sealed record PlanExecutionView
     /// <summary>The plan's suites in tree order with their paths (target of «Flytt til testgruppe»).</summary>
     public List<PlanSuiteChoice> Suites { get; init; } = [];
     public List<ScenarioOccurrence> Occurrences { get; init; } = [];
+    /// <summary>2026-12-07: the round shown (its results and history) and the plan's current round; an earlier round is read-only.</summary>
+    public int Round { get; init; } = 1;
+    public int CurrentRound { get; init; } = 1;
+    public List<TestRoundSummary> Rounds { get; init; } = [];
+    [JsonIgnore] public bool EarlierRound => Round != CurrentRound;
     public int Total => Occurrences.Count;
     public int NotRun => Occurrences.Count(o => o.Status == ScenarioExecutionStatus.NotRun);
     public int Passed => Occurrences.Count(o => o.Status == ScenarioExecutionStatus.Passed);

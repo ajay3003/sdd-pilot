@@ -186,6 +186,12 @@ public interface ITestPlanSuggestionsApiService
         Task.FromResult<(PlanExecutionView?, string?)>((null, NotAvailable));
     Task<(PlanExecutionView? View, string? Error)> RecordResultAsync(Guid id, RecordScenarioResultRequest request, CancellationToken ct = default) =>
         Task.FromResult<(PlanExecutionView?, string?)>((null, NotAvailable));
+    /// <summary>2026-12-07: one test round of the plan (an earlier round is read-only).</summary>
+    Task<(PlanExecutionView? View, string? Error)> ExecutionRoundAsync(Guid id, int round, CancellationToken ct = default) =>
+        Task.FromResult<(PlanExecutionView?, string?)>((null, NotAvailable));
+    /// <summary>2026-12-07: starts the plan's next test round (POST drafts/{id}/execution/rounds).</summary>
+    Task<(PlanExecutionView? View, string? Error)> StartRoundAsync(Guid id, StartTestRoundRequest request, CancellationToken ct = default) =>
+        Task.FromResult<(PlanExecutionView?, string?)>((null, NotAvailable));
     /// <summary>Moves a planned scenario to another suite, or removes a scenario-only item (POST drafts/{id}/place-scenario).</summary>
     Task<(TestPlanDraft? Plan, string? Error)> PlaceScenarioAsync(Guid id, PlaceScenarioRequest request, CancellationToken ct = default) =>
         Task.FromResult<(TestPlanDraft?, string?)>((null, NotAvailable));
@@ -424,6 +430,12 @@ public sealed class TestPlanSuggestionsApiService(HttpClient http, LastDiscovery
 
     public Task<(PlanExecutionView?, string?)> RecordResultAsync(Guid id, RecordScenarioResultRequest request, CancellationToken ct = default) =>
         Send<PlanExecutionView>(() => http.PostAsJsonAsync($"{Base}/drafts/{id}/execution", request, Json, ct), ct);
+
+    public Task<(PlanExecutionView?, string?)> ExecutionRoundAsync(Guid id, int round, CancellationToken ct = default) =>
+        Send<PlanExecutionView>(() => http.GetAsync($"{Base}/drafts/{id}/execution?round={round}", ct), ct);
+
+    public Task<(PlanExecutionView?, string?)> StartRoundAsync(Guid id, StartTestRoundRequest request, CancellationToken ct = default) =>
+        Send<PlanExecutionView>(() => http.PostAsJsonAsync($"{Base}/drafts/{id}/execution/rounds", request, Json, ct), ct);
 
     public Task<(TestPlanDraft?, string?)> PlaceScenarioAsync(Guid id, PlaceScenarioRequest request, CancellationToken ct = default) =>
         Send<TestPlanDraft>(() => http.PostAsJsonAsync($"{Base}/drafts/{id}/place-scenario", request, Json, ct), ct);

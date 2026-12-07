@@ -29,6 +29,8 @@
     [Parameter] public ITestPlanSuggestionsApiService? Api { get; set; }
     /// <summary>The report's «laget» time (tests pass a fixed one).</summary>
     [Parameter] public DateTimeOffset? Now { get; set; }
+    /// <summary>2026-12-07: the test round to report (null = the current round).</summary>
+    [Parameter] public int? Round { get; set; }
 
     private PlanReportBuilder.Report? _report;
     private string? _error;
@@ -36,7 +38,7 @@
     protected override async Task OnInitializedAsync()
     {
         if (Api is null) { _error = "Tjenesten er ikke tilgjengelig."; return; }
-        var (view, error) = await Api.ExecutionAsync(PlanId);
+        var (view, error) = Round is { } r ? await Api.ExecutionRoundAsync(PlanId, r) : await Api.ExecutionAsync(PlanId);
         if (view is null) { _error = P.Friendly(error, "Testrapporten kunne ikke lages."); return; }
         _report = PlanReportBuilder.Build(view, Now ?? DateTimeOffset.Now);
     }

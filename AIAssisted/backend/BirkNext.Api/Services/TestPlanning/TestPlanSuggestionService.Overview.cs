@@ -157,11 +157,14 @@ public sealed partial class TestPlanSuggestionService
         // Scenario-level execution per plan (one query for every active plan; read-only).
         var draftIds = workspace.Drafts.Select(d => d.Id).ToList();
         var runRows = await db.ManualTestRuns.AsNoTracking().Where(r => draftIds.Contains(r.DraftId) && r.CaseId.StartsWith("occ:")).ToListAsync(ct);
+        // 2026-12-07: each plan's current test round (round 1 when none was started); its counts and case results are that round's.
+        var currentRound = (await db.ManualTestRuns.AsNoTracking().Where(r => draftIds.Contains(r.DraftId) && r.CaseId.StartsWith("round:")).Select(r => new { r.DraftId, r.CaseId }).ToListAsync(ct))
+            .GroupBy(r => r.DraftId).ToDictionary(g => g.Key, g => g.Select(r => int.TryParse(r.CaseId[6..], out var n) ? n : 1).Max());
         // Technical Testing V2 (2026-11-28): the recorded events per occurrence, to give each case its own latest result (a result for the case, or
         // for the whole occurrence). Unreadable rows are skipped.
         var eventsByOccurrence = runRows
             .Select(r => { try { return (r.DraftId, Key: r.CaseId[4..], Event: System.Text.Json.JsonSerializer.Deserialize<ScenarioExecutionEvent>(r.ContentJson, BirkNext.Api.Services.TestPlanning.TestPlanSuggestionEngine.Json)); } catch (System.Text.Json.JsonException) { return (r.DraftId, Key: r.CaseId[4..], Event: (ScenarioExecutionEvent?)null); } })
-            .Where(x => x.Event is not null)
+            .Where(x => x.Event is not null && x.Event.RoundNumber == currentRound.GetValueOrDefault(x.DraftId, 1))
             .GroupBy(x => (x.DraftId, x.Key))
             .ToDictionary(g => g.Key, g => g.Select(x => x.Event!).OrderByDescending(x => x.At).ThenByDescending(x => x.Id).ToList());
         foreach (var summary in workspace.Drafts)

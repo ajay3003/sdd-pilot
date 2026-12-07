@@ -91,7 +91,13 @@ public sealed class TestPlanSuggestionsController(TestPlanSuggestionService serv
 
     /// <summary>The plan's scenarios with their execution status and history in THIS plan (read-only).</summary>
     [HttpGet("drafts/{id:guid}/execution")]
-    public Task<ActionResult> Execution(Guid id, CancellationToken ct) => Run(async () => Ok(await service.ExecutionAsync(id, ct)));
+    public Task<ActionResult> Execution(Guid id, [FromQuery] int? round, CancellationToken ct) => Run(async () => Ok(await service.ExecutionAsync(id, round, ct)));
+
+    /// <summary>2026-12-07: starts the plan's next test round (every case «Ikke kjørt» again; earlier rounds keep their results).</summary>
+    [HttpPost("drafts/{id:guid}/execution/rounds")]
+    [Authorize(Policy = BirkNextPermissions.IntegrationConfigurationWritePolicy)]
+    public Task<ActionResult> StartRound(Guid id, [FromBody] StartTestRoundRequest request, CancellationToken ct) =>
+        Run(async () => Ok(await service.StartRoundAsync(id, request, Actor, ct)));
 
     /// <summary>Records one scenario result in the plan (a new event; 409 when a newer result was recorded meanwhile).</summary>
     [HttpPost("drafts/{id:guid}/execution")]

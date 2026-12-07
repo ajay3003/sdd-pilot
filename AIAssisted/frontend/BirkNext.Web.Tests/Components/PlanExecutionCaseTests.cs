@@ -113,7 +113,7 @@ public sealed class PlanExecutionCaseTests : BunitContext
         cut.Find("[data-testid=mtx-run-badge]").TextContent.Should().Be("✓ Gjennomført · alle bestått");
         cut.Find("[data-testid=mtx-summary]").ClassList.Should().Contain("is-ok");
         cut.Find("[data-testid=mtx-notice]").TextContent.Should().EndWith("Gjennomført · alle bestått.");
-        cut.Find("[data-testid=mtx-report-link]").GetAttribute("href").Should().Be("manual-testing/plan-execution?plan=x&view=rapport");
+        cut.Find("[data-testid=mtx-report-link]").GetAttribute("href").Should().Be("manual-testing/plan-execution?plan=x&view=rapport&round=1");
     }
 
     [Fact]
@@ -227,5 +227,68 @@ public sealed class PlanExecutionCaseTests : BunitContext
         var nb = occ.Cases.Single(c => c.CaseId == "s1");
         nb.Title.Should().Be("Forsiden lastes");
         nb.Steps.Should().Equal(new CaseRunStep("Åpne siden", "Siden lastes"));
+    }
+
+    [Fact]
+    public void A_new_test_round_starts_after_results_and_names_itself()
+    {
+        StartTestRoundRequest? sent = null;
+        var round2 = View(Case("c1", "A"), Case("c2", "B")) with
+        {
+            Round = 2, CurrentRound = 2,
+            Rounds = [new TestRoundSummary(1, "Testrunde 1", "anna", DateTimeOffset.UtcNow.AddDays(-1), 1, 0, 1, 0, 0), new TestRoundSummary(2, "Regresjon etter fiks", "anna", DateTimeOffset.UtcNow, 1, 1, 0, 0, 0)],
+        };
+        _api.Setup(x => x.StartRoundAsync(PlanId, It.IsAny<StartTestRoundRequest>(), It.IsAny<CancellationToken>()))
+            .Callback((Guid _, StartTestRoundRequest r, CancellationToken _) => sent = r).ReturnsAsync((round2, (string?)null));
+        var none = Open(View(Case("c1", "A"), Case("c2", "B")));
+        none.FindAll("[data-testid=mtx-new-round]").Should().BeEmpty("nothing has run in round 1 yet");
+        none.Find("[data-testid=mtx-round-label]").TextContent.Should().Be("Testrunde 1");
+
+        var cut = Open(View(Case("c1", "A", ScenarioExecutionStatus.Passed, Event(ScenarioExecutionStatus.Passed, "c1")), Case("c2", "B", ScenarioExecutionStatus.Passed, Event(ScenarioExecutionStatus.Passed, "c2"))));
+        cut.Find("[data-testid=mtx-new-round]").Click();
+        cut.Find("[data-testid=mtx-round-form]").TextContent.Should().Contain("Alle testtilfellene blir «Ikke kjørt»").And.Contain("beholdes");
+        cut.Find("[data-testid=mtx-round-name]").GetAttribute("value").Should().Be("Testrunde 2");
+        cut.Find("[data-testid=mtx-round-name]").Input("Regresjon etter fiks");
+        cut.Find("[data-testid=mtx-round-start]").Click();
+
+        sent.Should().Be(new StartTestRoundRequest(1, "Regresjon etter fiks"));
+        cut.Find("[data-testid=mtx-notice]").TextContent.Should().Be("Regresjon etter fiks er startet. Alle testtilfeller er «Ikke kjørt».");
+        cut.FindAll("[data-testid=mtx-round] option").Select(o => o.GetAttribute("value")).Should().Equal("1", "2");
+        cut.Find("[data-testid=mtx-report-link]").GetAttribute("href").Should().EndWith("&round=2");
+    }
+
+    [Fact]
+    public void An_earlier_round_is_read_only_and_links_back_to_the_current_one()
+    {
+        var earlier = View(Case("c1", "A", ScenarioExecutionStatus.Failed, Event(ScenarioExecutionStatus.Failed, "c1", "Feil"))) with
+        {
+            Round = 1, CurrentRound = 2,
+            Rounds = [new TestRoundSummary(1, "Testrunde 1", "anna", null, 1, 0, 0, 1, 0), new TestRoundSummary(2, "Testrunde 2", "anna", null, 1, 1, 0, 0, 0)],
+        };
+        _api.Setup(x => x.ExecutionRoundAsync(PlanId, 1, It.IsAny<CancellationToken>())).ReturnsAsync((earlier, (string?)null));
+        var current = earlier with { Round = 2, Occurrences = [.. View(Case("c1", "A")).Occurrences] };
+        var cut = Open(current);
+        cut.Find("[data-testid=mtx-round]").Change("1");
+
+        cut.Find("[data-testid=mtx-earlier-round]").TextContent.Should().Contain("Testrunde 1, en tidligere testrunde");
+        cut.Find("[data-testid=mtx-row-open]").Click();
+        cut.FindAll("[data-testid=mtx-result]").Should().BeEmpty("an earlier round's results cannot be changed");
+        cut.FindAll("[data-testid=mtx-new-round]").Should().BeEmpty();
+        cut.Find("[data-testid=mtx-case]").GetAttribute("data-status").Should().Be("Failed");
+    }
+
+    [Fact]
+    public void The_report_names_its_test_round()
+    {
+        var v = View(Case("c1", "A", ScenarioExecutionStatus.Passed, Event(ScenarioExecutionStatus.Passed, "c1"))) with
+        {
+            Round = 2, CurrentRound = 2, Rounds = [new TestRoundSummary(1, "Testrunde 1", null, null, 1, 0, 1, 0, 0), new TestRoundSummary(2, "Regresjon", null, null, 1, 0, 1, 0, 0)],
+        };
+        var r = PlanReportBuilder.Build(v, DateTimeOffset.UtcNow);
+        (r.Round, r.RoundName, r.Rounds).Should().Be((2, "Regresjon", 2));
+        PlanReportBuilder.Html(r).Should().Contain("Regresjon av 2");
+        PlanReportBuilder.Markdown(r).Should().Contain("**Testrunde:** Regresjon (av 2)");
+        using var json = JsonDocument.Parse(PlanReportBuilder.Json(r));
+        json.RootElement.GetProperty("testrunde").GetProperty("nummer").GetInt32().Should().Be(2);
     }
 }

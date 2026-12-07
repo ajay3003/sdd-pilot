@@ -2268,3 +2268,7 @@ details.mto-source > summary::-webkit-details-marker { display: none; }
 .mtx .mtx-save { width: auto; }
 .mtx-scenario-expected { margin: 0; }
 .mtx-case-link { margin-right: .6rem; }
+.mtx-round-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .7rem; flex-basis: 100%; }
+.mtx-round-form { flex-basis: 100%; border: 1px dashed var(--msb-border); border-radius: 8px; padding: .5rem .7rem; display: grid; gap: .35rem; background: var(--msb-surface, #fff); }
+.mtx-round-form p { margin: 0; }
+.mtx-earlier { flex-basis: 100%; margin: 0; }
