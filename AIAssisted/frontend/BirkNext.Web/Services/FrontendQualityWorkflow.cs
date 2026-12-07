@@ -21,9 +21,9 @@ public static class FrontendQualityWorkflow
     /// <summary>Why the selected scope includes signed-in pages but no engine will sign in (null when they agree).</summary>
     public static string? ScopeAuthenticationMismatch(FrontendReviewAccessScope scope, RuntimeAuthenticationResolution? authentication) =>
         scope != FrontendReviewAccessScope.PublicOnly && authentication is { Effective: RuntimeAuthenticationMode.None } a
-            ? (a.Requested == RuntimeAuthenticationMode.Auto ? $"Auto chose None ({a.Reason.TrimEnd('.')})." : "Authentication None is selected.")
+            ? (a.Requested == RuntimeAuthenticationMode.Auto ? $"The default is None ({a.Reason.TrimEnd('.')})." : "Authentication None is selected.")
               + $" The review scope is {ScopeLabel(scope)}, but with None no engine signs in, so only public pages are reviewed in this run; signed-in pages are reported as not assessed, never passed."
-              + " Select Attended to review signed-in pages. Authenticated API traffic captured by the proxy is not signed-in page content."
+              + " Select Attended to review signed-in pages (set up sign-in under System Settings → Target Environments → Authentication to make Attended the default). Authenticated API traffic captured by the proxy is not signed-in page content."
             : null;
 
     public static IReadOnlyList<GuidedStep> Derive(string? targetUrl, FrontendReviewAccessScope scope, WcagAssessmentProfile? wcag, RuntimeAuthenticationResolution? authentication,

@@ -1914,7 +1914,7 @@
             Nav.NavigateTo(M.PlansRoute + query, replace: true); // same component: loading continues below with the same query
         }
         _projection = ServiceProvider.GetService(typeof(ICurrentWorkspaceProjection)) as ICurrentWorkspaceProjection;
-        if (_projection is not null) _projection.Changed += OnProjectChanged;
+        if (_projection is not null) { _projection.Changed += OnProjectChanged; _projectGuard = new(_projection); _ = _projectGuard.RememberAsync(); }
         Nav.LocationChanged += OnLocationChanged;
         await LoadAsync();
         await ApplyCreateQueryAsync();
@@ -2342,8 +2342,11 @@
     private void CloseTransfer() { _transfer = null; Nav.NavigateTo(M.PlansRoute, replace: true); }
 
     /// <summary>Another project was selected: everything is read again for it (nothing of the previous project stays).</summary>
+    /// <summary>2026-12-07: only another project (or workspace) reads the page again; other workspace changes made it flicker.</summary>
+    private BirkNext.Web.Services.WorkspaceProjectGuard? _projectGuard;
     private void OnProjectChanged() => _ = InvokeAsync(async () =>
     {
+        if (_projectGuard is { } guard && !await guard.OtherProjectAsync()) return;
         _ws = null; _overview = null; _overviewError = null; _module = null; _specPath = null; _pack = null; _level = O.Level.Project;
         _follow = new(); _followToggled.Clear(); _followLimit.Clear(); _followGroupPage = 0; _followRestored = false;
         _new = null; _suggest = null; _mode = CreateMode.None; CloseE2E(); _created = null; _e2eResult = null; _transfer = null; _selection = [];

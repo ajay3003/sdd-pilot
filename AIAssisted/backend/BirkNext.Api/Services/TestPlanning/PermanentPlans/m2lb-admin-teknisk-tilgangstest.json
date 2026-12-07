@@ -1,0 +1,71 @@
+{
+  "key": "m2lb-admin-teknisk-tilgangstest",
+  "applicationKey": "m2lb",
+  "applicationName": "M2LB",
+  "kind": "Technical",
+  "sourceMarkers": [
+    "SkoleService",
+    "AutorisasjonService",
+    "MeldingsutvekslerReceiver",
+    "PersonService",
+    "HendelseService",
+    "TjenesteService"
+  ],
+  "planName": "M2LB – Admin – Teknisk funksjons- og tilgangstest",
+  "deliveryLabel": "Admin (Frontend) · AutorisasjonService",
+  "description": [
+    "Permanent teknisk testplan for M2LB Admin: den tekniske tvillingen til «M2LB – Admin – Manuell funksjons- og tilgangstest».",
+    "",
+    "Her ligger kontrollene som krever et verktøy (API-kall med og uten token). Den manuelle planen beholder det en tester gjør i brukergrensesnittet.",
+    "",
+    "Testmetode: Verktøystøttet · Opprinnelse: Flyttet fra ADM-02 i den manuelle planen (2026-12-07) · Beskyttet: Ja (kan ikke slettes eller arkiveres, og fjernes ikke ved tilbakestilling av data eller ny import)."
+  ],
+  "groups": [
+    {
+      "id": "suite:r:admt-g1",
+      "name": "1. Navigasjon og tilgang",
+      "cases": [
+        "ADMT-01"
+      ],
+      "testLevel": "Integration",
+      "scenarioType": "NonFunctional"
+    }
+  ],
+  "cases": [
+    {
+      "id": "ADMT-01",
+      "title": "Admin-API-et avviser kall uten Admin-autorisasjon",
+      "priority": "P1",
+      "estimateMinutes": 30,
+      "purpose": "Verifisere at AutorisasjonService sitt Admin-API (GraphQL) avviser kall uten token og kall fra en bruker uten Admin-operasjoner, uten å returnere data eller endre noe. Den manuelle delen (skjult navigasjon og nektet side) er ADM-02 i «M2LB – Admin – Manuell funksjons- og tilgangstest».",
+      "preconditions": [
+        "Testbruker B (uten Admin-operasjoner) har et gyldig token i QA.",
+        "En godkjent måte å sende en testforespørsel mot API-et på i QA."
+      ],
+      "steps": [
+        {
+          "action": "Send en Admin-spørring (GraphQL) mot AutorisasjonService uten token.",
+          "expected": "HTTP 401, ingen data i svaret."
+        },
+        {
+          "action": "Send samme spørring med tokenet til testbruker B.",
+          "expected": "GraphQL-feil AUTH_NOT_AUTHORIZED, ingen Admin-data i svaret."
+        }
+      ],
+      "testData": "Testbruker B uten Admin-operasjoner.",
+      "evidence": "Avvist API-svar (verktøyets rapport eller logg), lagret som vedlegg på testtilfellet.",
+      "dependencies": "AutorisasjonService GraphQL-API.",
+      "sourceNote": "Alle Admin-felter i API-et krever operasjonspolicy på serveren (AdminPolicies.cs, AdminEnforcementTests). Unntak: ActivateEmergencyAccess er åpen for alle påloggede brukere (spec 006).",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "testType": "Security",
+      "sources": [
+        {
+          "specification": "Frontend/specs/005-access-admin-panel/spec.md",
+          "requirement": "FR-001",
+          "strength": "partial"
+        }
+      ]
+    }
+  ]
+}

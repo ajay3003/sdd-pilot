@@ -132,7 +132,7 @@ public static class ApiReviewPresentation
         var why = mode == BirkNext.RuntimeAuthentication.RuntimeAuthenticationMode.Unattended
             ? "Unattended authentication cannot be used for API requests in this review."
             : resolution.Requested == BirkNext.RuntimeAuthentication.RuntimeAuthenticationMode.Auto
-                ? $"Auto chose None ({resolution.Reason.TrimEnd('.')}): the frontend needs no sign-in, but the API is a separate question."
+                ? $"The default is None ({resolution.Reason.TrimEnd('.')}), but the API is a separate question."
                 : "Authentication None is selected.";
         return $"{why} {targets} authentication, so {(protectedCount == 1 ? "it is" : "they are")} blocked before execution — reported as blocked, never passed.{session} Nothing is transferred automatically.";
     }

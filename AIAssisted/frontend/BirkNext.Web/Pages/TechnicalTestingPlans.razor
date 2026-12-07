@@ -1,4 +1,5 @@
 @page "/technical-testing/plans"
+@using BirkNext.TestPlanning
 @using BirkNext.Web.Services
 @using T = BirkNext.Web.Services.TechnicalTestingPresentation
 @implements IDisposable
@@ -43,6 +44,20 @@
             }
         </div>
         <div role="tabpanel" id="mt-tabpanel-testplaner" aria-labelledby="mt-tab-testplaner" hidden="@(PlansTab != PlansTabPlans)" data-testid="mt-tabpanel" data-tab="@PlansTabPlans">
+            @* 2026-12-07 (audit): «Overfør testplan» of a technical plan opens here (before, it went to Manual Testing → Testplaner). *@
+            @if (_transfer is { } transferPlan)
+            {
+                <section class="mt-transfer" aria-label="Overfør testplan" data-testid="mt-transfer-panel">
+                    <label class="mtp-field mtp-inline"><span>Testplan</span>
+                        <select value="@transferPlan.Id" @onchange="e => OpenTransfer(Guid.TryParse(e.Value?.ToString(), out var id) ? id : transferPlan.Id)" data-testid="mt-transfer-plan">
+                            @foreach (var p in workspace.Drafts.Where(d => d.Lifecycle == TestPlanLifecycle.Active && TestPlanKinds.InTechnicalTesting(d.Kind))) { <option value="@p.Id">@p.PlanName</option> }
+                        </select></label>
+                    <button type="button" class="msb-link" @onclick="CloseTransfer" data-testid="mt-transfer-close">Lukk</button>
+                    <BirkNext.Web.Components.ManualTesting.AdoTransferPanel @key="transferPlan.Id" Draft="transferPlan" ProjectKey="@(_ws.ProjectKey!)" CanWrite="workspace.CanWrite" />
+                </section>
+            }
+            else if (_transferLoading) { <InlineLoading Text="Henter testplanen …" Class="mt-muted" TestId="mt-transfer-loading" /> }
+            else if (_transferError is { } te) { <p class="mt-alert" role="alert" data-testid="mt-transfer-error">@te</p> }
             <BirkNext.Web.Components.ManualTesting.SavedPlans Workspace="workspace" Api="Api" Audience="technical" EditStructure="StructureQuery" ShowArchived="@(PlansQuery == "archived")" Changed="LoadAsync" />
             @* 2026-12-06 (user approved): «Resultater fra verktøyene per område» is no longer shown here — it was mostly «Ingen registrert kjøring» and
                repeated the Verktøy pages; the tools' results are on Teknisk testoversikt (TechnicalTestingPresentation.VerifyRoute). *@
@@ -64,12 +79,41 @@
     [SupplyParameterFromQuery(Name = "structure")] public Guid? StructureQuery { get; set; }
     /// <summary>2026-12-06: the tab — absent (Testplaner) or "utviklertester" (Utviklertestgjennomgang).</summary>
     [SupplyParameterFromQuery(Name = "tab")] public string? TabQuery { get; set; }
+    /// <summary>2026-12-07: «Overfør testplan» — the plan whose transfer (file or Azure DevOps) opens on this page.</summary>
+    [SupplyParameterFromQuery(Name = "transfer")] public string? TransferQuery { get; set; }
+    private TestPlanDraft? _transfer;
+    private bool _transferLoading;
+    private string? _transferError, _appliedTransfer;
+
+    private async Task ApplyTransferQueryAsync()
+    {
+        if (TransferQuery == _appliedTransfer) return;
+        _appliedTransfer = TransferQuery;
+        (_transfer, _transferError) = (null, null);
+        if (!Guid.TryParse(TransferQuery, out var id) || Api is not { } api) return;
+        _transferLoading = true;
+        try
+        {
+            var (draft, error) = await api.DraftAsync(id);
+            if (draft is null || (draft.ProjectKey is { } owner && owner != _ws?.ProjectKey))
+                _transferError = error is null ? "Testplanen finnes ikke i denne applikasjonen." : PlanPreparePresentation.Friendly(error, "Testplanen kunne ikke hentes.");
+            else _transfer = draft;
+        }
+        finally { _transferLoading = false; }
+    }
+
+    private void OpenTransfer(Guid id) => Nav.NavigateTo(BirkNext.Web.Services.TestingWorkspaceRoutes.Transfer(true, id), replace: true);
+    private void CloseTransfer() { _transfer = null; Nav.NavigateTo(Nav.GetUriWithQueryParameter("transfer", (string?)null), replace: true); }
     private const string PlansTabPlans = "testplaner", PlansTabDeveloperReview = T.DeveloperReviewTab;
     private static readonly (string Key, string Label)[] PlansTabs = [(PlansTabPlans, "Testplaner"), (PlansTabDeveloperReview, "Utviklertestgjennomgang")];
     private string PlansTab => string.Equals(TabQuery, PlansTabDeveloperReview, StringComparison.OrdinalIgnoreCase) ? PlansTabDeveloperReview : PlansTabPlans;
     /// <summary>The review tab reads the developer tests the first time it is shown, then stays rendered (hidden) so its choices stay.</summary>
     private bool _devReviewTabOpened;
-    protected override void OnParametersSet() { if (PlansTab == PlansTabDeveloperReview) _devReviewTabOpened = true; }
+    protected override async Task OnParametersSetAsync()
+    {
+        if (PlansTab == PlansTabDeveloperReview) _devReviewTabOpened = true;
+        if (!_loading) await ApplyTransferQueryAsync();
+    }
     /// <summary>A new history entry: Back returns to the previous tab; the other query values are kept.</summary>
     private void SetPlansTab(string key)
     {
@@ -84,7 +128,7 @@
     protected override async Task OnInitializedAsync()
     {
         _projection = ServiceProvider.GetService(typeof(ICurrentWorkspaceProjection)) as ICurrentWorkspaceProjection;
-        if (_projection is not null) _projection.Changed += OnProjectChanged;
+        if (_projection is not null) { _projection.Changed += OnProjectChanged; _projectGuard = new(_projection); _ = _projectGuard.RememberAsync(); }
         await LoadAsync();
     }
 
@@ -99,9 +143,13 @@
         try { _ws = await new ManualTestingWorkspace(ServiceProvider).LoadAsync(discovery: false, requirements: false, steps: steps); }
         catch (Exception e) when (e is not OperationCanceledException) { _ws = null; }
         finally { steps.Done(); _loading = false; }
+        _appliedTransfer = null;
+        await ApplyTransferQueryAsync();
     }
 
-    private void OnProjectChanged() => _ = InvokeAsync(async () => { _ws = null; await LoadAsync(); StateHasChanged(); });
+    /// <summary>2026-12-07: only another project (or workspace) reads the page again; other workspace changes made it flicker.</summary>
+    private BirkNext.Web.Services.WorkspaceProjectGuard? _projectGuard;
+    private void OnProjectChanged() => _ = InvokeAsync(async () => { if (_projectGuard is { } guard && !await guard.OtherProjectAsync()) return; _ws = null; await LoadAsync(); StateHasChanged(); });
 
     public void Dispose() { if (_projection is not null) _projection.Changed -= OnProjectChanged; }
 }

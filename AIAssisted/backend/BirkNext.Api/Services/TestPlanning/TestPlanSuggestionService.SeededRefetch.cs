@@ -41,7 +41,7 @@ public sealed partial class TestPlanSuggestionService
         var key = TestScenarioDiscoveryService.Key(projectKey);
         var d = PermanentTestPlans.All.FirstOrDefault(x => x.Key == definitionKey)
             ?? throw new TestPlanException(404, "seed-unknown", "BirkNext har ingen seedet testplan med denne nøkkelen.");
-        if (d.Protected) throw new TestPlanException(409, "seed-protected", "Beskyttede testplaner kan ikke slettes, så de hentes aldri på nytt.");
+        if (d.Protected) throw new TestPlanException(409, "seed-protected", "Felles testplaner fra BirkNext kan ikke slettes, så de hentes aldri på nytt.");
         var facts = await ImportFactsAsync(key, ct);
         if (!d.Matches(facts.Application, facts.Paths))
             throw new TestPlanException(409, "seed-other-application", $"«{d.PlanName}» gjelder {d.ApplicationName}, ikke dette prosjektet.");

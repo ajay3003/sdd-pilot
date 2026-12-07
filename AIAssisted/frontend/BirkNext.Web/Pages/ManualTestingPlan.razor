@@ -58,7 +58,8 @@
         }
         @if (_notice is { } notice)
         {
-            <p class="mtp-notice" role="status" data-testid="mtp-notice">@notice</p>
+            <p class="mtp-notice" role="status" data-testid="mtp-notice">@notice@if (_movedTo is { } moved && notice.Contains(moved.Name, StringComparison.Ordinal))
+                { <text> </text><a href="@($"{TT.PlanRoute}?draft={moved.Id}")" data-testid="mtp-moved-open">Åpne den tekniske testplanen</a> }</p>
         }
 
         @if (_intent is { } intendedId)
@@ -1117,6 +1118,17 @@
                                                             <strong>Teststeget bør konkretiseres.</strong> @string.Join(" ", stepWarn)
                                                         </span>
                                                     }
+                                                    @if (!readonlyCase && !Technical && _form.TestKind is not (ScenarioTestKind.Technical or ScenarioTestKind.Both) && P.IsTechnicalStep(step.Action, step.Expected))
+                                                    {
+                                                        @* 2026-12-07 (user: an API call inside a manual ADM case): the step needs a tool. One click moves it to the plan's
+                                                           technical twin in Teknisk testing (created the first time, reused after that). *@
+                                                        var twinName = P.TechnicalTwinName(_plan!.PlanName);
+                                                        <span class="mtp-step-warn is-technical" role="note" data-testid="mtp-step-technical">
+                                                            <strong>Teknisk steg i et manuelt testtilfelle.</strong> Steget trenger et verktøy (for eksempel et API-kall) og hører hjemme i Teknisk testing.
+                                                            <button type="button" class="msb-link" disabled="@_busy" title="@($"Flytter steget til testplanen «{twinName}» i Teknisk testing (opprettes hvis den ikke finnes) og lagrer dette testtilfellet.")"
+                                                                    @onclick="() => MoveStepToTechnicalAsync(index)" data-testid="mtp-step-move-technical">Flytt til teknisk testplan</button>
+                                                        </span>
+                                                    }
                                                     @if (!readonlyCase)
                                                     {
                                                         <span class="mtp-step-tools">
@@ -1272,8 +1284,11 @@
                                 @* 2026-12-03: the estimate for one execution of the case (planning only, never a result). *@
                                 <label class="mtp-field mtp-estimate">
                                     <span>Estimert tid (minutter)</span>
-                                    <input type="number" min="1" max="1440" step="5" class="mtp-lcell" value="@_form.EstimateMinutes" disabled="@readonlyCase"
-                                           @oninput="e => _form.EstimateMinutes = int.TryParse(e.Value?.ToString(), out var m) && m > 0 ? m : null" data-testid="mtp-estimate" />
+                                    @* 2026-12-07 (tester: «1 min er vel i overkant lite … vi bare lager 5 min intervall»): 5 minutes and up, in steps of 5; a typed value is
+                                       rounded to the nearest 5 when the field is left. *@
+                                    <input type="number" min="5" max="1440" step="5" class="mtp-lcell" value="@_form.EstimateMinutes" disabled="@readonlyCase" placeholder="5, 10, 15 …"
+                                           @oninput="e => _form.EstimateMinutes = int.TryParse(e.Value?.ToString(), out var m) && m > 0 ? m : null"
+                                           @onchange="e => _form.EstimateMinutes = P.EstimateStep(e.Value?.ToString())" data-testid="mtp-estimate" />
                                     @if (_form.EstimateMinutes is > 0 and var em) { <span class="mt-muted msb-small" data-testid="mtp-estimate-text">@P.Duration(em)</span> }
                                 </label>
 
@@ -1811,7 +1826,7 @@
     protected override async Task OnInitializedAsync()
     {
         _projection = ServiceProvider.GetService(typeof(ICurrentWorkspaceProjection)) as ICurrentWorkspaceProjection;
-        if (_projection is not null) _projection.Changed += OnProjectChanged;
+        if (_projection is not null) { _projection.Changed += OnProjectChanged; _projectGuard = new(_projection); _ = _projectGuard.RememberAsync(); }
         if (PanelParameter is { } panel && Tools.Any(t => t.Key == panel)) _tool = panel;
         // Old links (?panel=export) open the transfer on the Testplaner tab.
         if (PanelParameter == "export" && DraftParameter is { } exportDraft) { Nav.NavigateTo(M.TransferRoute(exportDraft), replace: true); return; }
@@ -2064,8 +2079,9 @@
     /// <summary>Opens «Overfør testplan» on the Testplaner tab. Unsaved edits ask first, like any other switch.</summary>
     private void GoTransfer(Guid planId)
     {
-        if (Dirty) { _pending = () => { Discard(); Nav.NavigateTo(M.TransferRoute(planId)); return Task.CompletedTask; }; return; }
-        Nav.NavigateTo(M.TransferRoute(planId));
+        var route = BirkNext.Web.Services.TestingWorkspaceRoutes.Transfer(Technical, planId);
+        if (Dirty) { _pending = () => { Discard(); Nav.NavigateTo(route); return Task.CompletedTask; }; return; }
+        Nav.NavigateTo(route);
     }
 
     private void SetTool(string key)
@@ -2645,6 +2661,83 @@
     }
 
     private Task ExcludeAsync() => ReviewAsync(TestCaseReviewState.Excluded, _excludeWhy.Trim());
+
+    /// <summary>Where the last «Flytt til teknisk testplan» went (for the notice's link).</summary>
+    private (Guid Id, string Name)? _movedTo;
+
+    /// <summary>
+    /// 2026-12-07 (user): moves a technical step of a manual case to the plan's technical twin in Teknisk testing in one click. The twin is the active
+    /// Teknisk plan with <see cref="P.TechnicalTwinName"/>'s name (a protected one too); it is created and tagged Teknisk only when none exists, so the
+    /// next step found in the same plan goes to the same twin. In the twin, the same source case always lands in the same technical case
+    /// («… – teknisk»): a new case the first time, the step appended after that. The manual case loses the step and says where it went, then is saved.
+    /// </summary>
+    private async Task MoveStepToTechnicalAsync(int index)
+    {
+        if (_plan is null || _form is null || Api is not { } api || _ws?.ProjectKey is not { } key || index < 0 || index >= _form.Steps.Count) return;
+        var step = _form.Steps[index];
+        var twinName = P.TechnicalTwinName(_plan.PlanName);
+        var caseTitle = P.TechnicalCaseTitle(_form.Title);
+        _busy = true; _error = null; _notice = null; _movedTo = null;
+        try
+        {
+            TestPlanDraft? twin = null; string? error = null; var created = false;
+            var existing = (_ws.Plans?.Drafts ?? []).Where(d => d.Lifecycle == TestPlanLifecycle.Active && TestPlanKinds.InTechnicalTesting(d.Kind)
+                && string.Equals(d.PlanName.Trim(), twinName, StringComparison.OrdinalIgnoreCase)).OrderByDescending(d => d.UpdatedAt).FirstOrDefault();
+            if (existing is not null) (twin, error) = await api.DraftAsync(existing.Id);
+            else
+            {
+                (twin, error) = await api.CreateProjectAsync(new CreateProjectTestPlanRequest
+                {
+                    ProjectKey = key, ProjectName = _ws.ProjectName, PlanName = twinName, DiscoveryId = "", AllowEmpty = true,
+                    CreationRequestId = $"twin-{_plan.Id:N}",
+                });
+                if (twin is not null)
+                {
+                    var (tagged, kindError) = await api.SetKindAsync(twin.Id, new TestPlanKindRequest(twin.Revision, ScenarioTestKind.Technical));
+                    if (tagged is null) { _error = P.Friendly(kindError, "Den tekniske testplanen ble opprettet, men kunne ikke merkes «Teknisk»."); return; }
+                    (twin, error) = await api.DraftAsync(twin.Id);
+                    created = true;
+                }
+            }
+            if (twin is null) { _error = P.Friendly(error, "Den tekniske testplanen kunne ikke åpnes eller opprettes. Steget er ikke flyttet."); return; }
+
+            var target = twin.Cases.FirstOrDefault(c => string.Equals(c.EffectiveTitle.Trim(), caseTitle, StringComparison.OrdinalIgnoreCase)
+                && c.Review is not (TestCaseReviewState.Excluded or TestCaseReviewState.Superseded));
+            if (target is null)
+            {
+                var before = twin.Cases.Select(P.IdOf).ToHashSet(StringComparer.Ordinal);
+                (twin, error) = await api.AddManualCaseAsync(twin.Id, new AddManualTestCaseRequest(twin.Revision, caseTitle, _form.Purpose, null, TestKind: ScenarioTestKind.Technical));
+                if (twin is null) { _error = P.Friendly(error, "Testtilfellet kunne ikke legges til i den tekniske testplanen. Steget er ikke flyttet."); return; }
+                target = twin.Cases.FirstOrDefault(c => !before.Contains(P.IdOf(c)));
+                if (target is null) { _error = "Testtilfellet ble ikke funnet i den tekniske testplanen. Steget er ikke flyttet."; return; }
+            }
+            var form = P.CaseForm.From(target);
+            var fresh = form.Steps.Count == 0 || form.Steps.All(r => string.IsNullOrWhiteSpace(r.Action) && string.IsNullOrWhiteSpace(r.Expected));
+            if (fresh)
+            {
+                form.Steps = [];
+                form.Preconditions = _form.Preconditions;
+                form.Priority = _form.Priority;
+                form.TestKind = ScenarioTestKind.Technical;
+                form.ExecutionMethod = TestExecutionMethod.ToolAssisted;
+            }
+            form.Steps.Add(new P.StepRow { Action = step.Action, Expected = step.Expected });
+            var origin = $"Steg flyttet fra «{_plan.PlanName}» – «{_form.Title.Trim()}» (Manuell testing).";
+            if (!form.Comments.Contains(origin, StringComparison.Ordinal)) form.Comments = string.IsNullOrWhiteSpace(form.Comments) ? origin : $"{form.Comments.TrimEnd()}\n{origin}";
+            var (saved, saveError) = await api.SaveAsync(twin.Id, P.SaveWith(twin, form));
+            if (saved is null) { _error = P.Friendly(saveError, "Steget kunne ikke lagres i den tekniske testplanen. Det er ikke flyttet."); return; }
+
+            _form.RemoveStep(index);
+            var note = $"Et teknisk steg («{(step.Action.Trim().Length > 80 ? step.Action.Trim()[..80].TrimEnd() + "…" : step.Action.Trim())}») er flyttet til «{twinName}» i Teknisk testing.";
+            _form.Comments = string.IsNullOrWhiteSpace(_form.Comments) ? note : $"{_form.Comments.TrimEnd()}\n{note}";
+            _busy = false;
+            if (!await SaveAsync()) { _error = $"Steget er lagt til i «{twinName}», men dette testtilfellet kunne ikke lagres. Fjern steget her og lagre."; return; }
+            _movedTo = (twin.Id, twinName);
+            _notice = created ? $"Steget er flyttet til den nye tekniske testplanen «{twinName}»." : $"Steget er flyttet til «{twinName}».";
+
+        }
+        finally { _busy = false; }
+    }
 
     private bool _statusMenu, _statusHelp;
 
@@ -3678,7 +3771,9 @@
         finally { _busy = false; }
     }
 
-    private void OnProjectChanged() => _ = InvokeAsync(async () => { _ws = null; _plan = null; _form = null; _formBase = null; _selectedId = null; _pending = null; await LoadAsync(); StateHasChanged(); });
+    /// <summary>2026-12-07: only another project (or workspace) reads the page again; other workspace changes made it flicker.</summary>
+    private BirkNext.Web.Services.WorkspaceProjectGuard? _projectGuard;
+    private void OnProjectChanged() => _ = InvokeAsync(async () => { if (_projectGuard is { } guard && !await guard.OtherProjectAsync()) return; _ws = null; _plan = null; _form = null; _formBase = null; _selectedId = null; _pending = null; await LoadAsync(); StateHasChanged(); });
 
     public void Dispose() { _disposed = true; if (_projection is not null) _projection.Changed -= OnProjectChanged; }
 }

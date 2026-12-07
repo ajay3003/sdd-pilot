@@ -110,7 +110,7 @@ public sealed class ApiReviewAuthenticationOutcomeTests
     public void Auto_resolving_to_None_explains_why_and_names_the_explicit_choice()
     {
         var note = ApiReviewPresentation.AuthenticationModeNote(Auth(RuntimeAuthenticationMode.None), [Target("svc")], Session(true));
-        note.Should().Contain("Auto chose None (The environment does not require sign-in)").And.Contain("the API is a separate question")
+        note.Should().Contain("The default is None (The environment does not require sign-in)").And.Contain("the API is a separate question")
             .And.Contain("blocked before execution — reported as blocked, never passed").And.Contain("select Attended to use it").And.Contain("Nothing is transferred automatically");
         ApiReviewPresentation.AuthenticationModeNote(Auth(RuntimeAuthenticationMode.None), [Target("svc")], Session(false))!.Should().Contain("sign in through Target Environment → Authentication");
         ApiReviewPresentation.AuthenticationModeNote(Auth(RuntimeAuthenticationMode.Attended), [Target("svc")], Session(true)).Should().BeNull();

@@ -20,10 +20,13 @@
     else
     {
         <div class="rta-options" role="@(ReadOnly ? "list" : "radiogroup")" aria-label="Authentication mode">
-            @foreach (var option in Options)
+            @* 2026-12-07 (user: «I dont know what Auto does.. do we really need it?»): no separate «Auto» choice. The default — from the environment's
+               sign-in setup — is shown as the checked mode with «Default»; picking another mode is the tester's own choice, «Use the default» undoes it. *@
+            @foreach (var option in Options.Where(o => o.Mode != RuntimeAuthenticationMode.Auto))
             {
                 var supported = option.Support == RuntimeAuthenticationSupport.Supported;
-                var selected = _mode == option.Mode;
+                var isDefault = _resolution is { } dr && DefaultMode(dr) == option.Mode;
+                var selected = _mode == option.Mode || (_mode == RuntimeAuthenticationMode.Auto && isDefault);
                 @if (ReadOnly)
                 {
                     <div class="rta-option rta-readonly @(supported ? "" : "rta-off")" role="listitem" data-testid="rta-option" data-mode="@option.Mode" data-support="@option.Support">
@@ -37,7 +40,7 @@
                     <label class="rta-option @(supported ? "" : "rta-off") @(selected ? "rta-selected" : "")" data-testid="rta-option" data-mode="@option.Mode" data-support="@option.Support">
                         <input type="radio" name="@($"rta-{_id}")" value="@option.Mode" checked="@selected" disabled="@(!supported)"
                                data-testid="@($"rta-mode-{option.Mode.ToString().ToLowerInvariant()}")" @onchange="() => SelectAsync(option.Mode)" />
-                        <span class="rta-name">@RuntimeAuthenticationPolicy.ModeLabel(option.Mode)</span>
+                        <span class="rta-name">@RuntimeAuthenticationPolicy.ModeLabel(option.Mode)@if (isDefault) { <span class="rta-default" data-testid="rta-default"> · Default</span> }</span>
                         <span class="rta-badge rta-@Tone(option.State)" data-testid="rta-option-state">@SupportLabel(option)</span>
                         <span class="rta-muted rta-detail">@option.Detail</span>
                     </label>
@@ -58,7 +61,12 @@
                         <span class="rta-badge rta-@Tone(r.State)">@RuntimeAuthenticationPolicy.StateLabel(r.State)</span>
                         @if (r.Identity is { } who) { <span class="rta-muted" data-testid="rta-identity"> · as @who</span> }
                     </p>
-                    @if (r.AutoReason is { } auto) { <p class="rta-muted" data-testid="rta-auto-reason">Auto: @auto</p> }
+                    @if (r.AutoReason is { } auto) { <p class="rta-muted" data-testid="rta-auto-reason">Default: @auto</p> }
+                    else if (_mode != RuntimeAuthenticationMode.Auto)
+                    {
+                        <p class="rta-muted" data-testid="rta-own-choice">Your choice for this tool and environment.
+                            <button type="button" class="rta-link" @onclick="() => SelectAsync(RuntimeAuthenticationMode.Auto)" data-testid="rta-use-default">Use the default</button></p>
+                    }
                     <p class="rta-muted" data-testid="rta-reason">@r.Reason</p>
                     @if (!r.CanStart && r.Effective != RuntimeAuthenticationMode.None)
                     {
@@ -146,8 +154,19 @@
         if (!ReferenceEquals(profile, Profile)) return; // the environment changed while resolving; that resolution is used instead
         _resolution = result?.FirstOrDefault(r => r.OperationKey == OperationKey && r.EnvironmentId == profile.Id);
         _unavailable = _resolution is null;
+        if (_resolution is { Requested: RuntimeAuthenticationMode.Auto } auto) _defaultMode = auto.Effective;
+        else if (_resolution is not null && _mode != RuntimeAuthenticationMode.Auto)
+        {
+            // Which mode the default would pick, to mark it while the tester's own choice is selected (same facts, no extra state).
+            var probe = await api.ResolveAsync([RuntimeAuthenticationRequests.For(profile, OperationKey, RuntimeAuthenticationMode.Auto, settings?.GetDetectionSnapshot(profile.Id))]);
+            _defaultMode = probe?.FirstOrDefault(r => r.OperationKey == OperationKey && r.EnvironmentId == profile.Id)?.Effective;
+        }
         await ResolutionChanged.InvokeAsync(_resolution);
     }
+
+    /// <summary>The mode the default picks for this environment and operation (the resolution of «Auto»).</summary>
+    private RuntimeAuthenticationMode? _defaultMode;
+    private RuntimeAuthenticationMode? DefaultMode(RuntimeAuthenticationResolution r) => r.Requested == RuntimeAuthenticationMode.Auto ? r.Effective : _defaultMode;
 
     private static string SupportLabel(RuntimeAuthenticationModeOption option) => option.Support switch
     {

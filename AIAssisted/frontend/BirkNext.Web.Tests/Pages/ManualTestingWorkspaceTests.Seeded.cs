@@ -33,7 +33,7 @@ public sealed partial class ManualTestingWorkspaceTests
         OverviewPlan P(string name) => new(Guid.NewGuid(), name, 1, 0, 1, 0, [], DateTimeOffset.UtcNow);
         var groups = OverviewPlanGroups.Of([P("Annen"), P("M03") with { Permanent = true }, P("M2LB – Iterasjon 14") with { Seeded = true, Published = true }]);
         groups.Select(g => g.Kind).Should().Equal("protected", "seeded", "other");
-        groups.Single(g => g.Kind == "seeded").Title.Should().Be("Seedede testplaner");
+        groups.Single(g => g.Kind == "seeded").Title.Should().Be("Testplaner fra BirkNext");
         groups.Single(g => g.Kind == "seeded").Plans.Select(p => p.Name).Should().Equal("M2LB – Iterasjon 14");
     }
 }

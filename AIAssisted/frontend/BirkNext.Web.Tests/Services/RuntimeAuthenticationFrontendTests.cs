@@ -218,7 +218,7 @@ public sealed class RuntimeAuthenticationFrontendTests : BunitContext
         RuntimeAuthenticationResolution? seen = null;
         var cut = Render<RuntimeAuthenticationSelector>(p => p.Add(x => x.OperationKey, RuntimeAuthenticationCatalog.ApiAuthenticatedChecks).Add(x => x.Profile, Profile("dev"))
             .Add(x => x.ResolutionChanged, r => seen = r).Add(x => x.StateKey, "False|None"));
-        cut.WaitForAssertion(() => seen!.Effective.Should().Be(RuntimeAuthenticationMode.None));
+        cut.WaitForAssertion(() => seen!.Effective.Should().Be(RuntimeAuthenticationMode.Attended, "2026-12-07 (user): sign-in is set up for the environment, so the default is Attended — not None because the frontend is open"));
 
         api.Facts = api.Facts with { Attended = RuntimeAuthenticationState.Authenticated, AttendedReason = "A credential was observed." };
         cut.Render(p => p.Add(x => x.StateKey, "True|Available"));

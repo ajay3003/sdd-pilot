@@ -39,7 +39,7 @@ public sealed class FrontendQualityWorkflowTests
         var auth = Step(steps, "authentication");
         auth.State.Should().Be(GuidedStepState.Current);
         auth.StatusLabel.Should().Be("Signed-in pages not reviewed");
-        auth.Explanation.Should().Contain("Auto chose None (The environment does not require sign-in)")
+        auth.Explanation.Should().Contain("The default is None (The environment does not require sign-in)")
             .And.Contain("only public pages are reviewed").And.Contain("not assessed, never passed").And.Contain("Select Attended")
             .And.Contain("Authenticated API traffic captured by the proxy is not signed-in page content");
         Step(steps, "run").State.Should().Be(GuidedStepState.Waiting, "one current step; the run itself stays possible below");

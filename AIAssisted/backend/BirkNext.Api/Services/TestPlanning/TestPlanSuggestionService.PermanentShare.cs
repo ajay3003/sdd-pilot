@@ -92,7 +92,7 @@ public sealed partial class TestPlanSuggestionService
             definedGroups.TryGetValue(id, out var known);
             var group = new PermanentTestGroup(id, name, [.. list.Select(m => m.Id!)]) { TestLevel = known?.TestLevel ?? level, ScenarioType = known?.ScenarioType };
             groups.Add(group);
-            exported.AddRange(list.Select(m => ToCase(m.Case, m.Id!, group, defined.GetValueOrDefault(m.Id!))));
+            exported.AddRange(list.Select(m => ToCase(m.Case, m.Id!, group, defined.GetValueOrDefault(m.Id!), plan.Kind ?? d.Kind)));
         }
         foreach (var s in ordered) AddGroup(s.Id, s.Name, s.TestLevel, cases.Where(x => x.Case.SuiteId == s.Id));
         var suiteIds = plan.Suites.Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
@@ -105,7 +105,7 @@ public sealed partial class TestPlanSuggestionService
         };
     }
 
-    private static PermanentTestCase ToCase(TestCaseDraft c, string id, PermanentTestGroup group, PermanentTestCase? defined)
+    private static PermanentTestCase ToCase(TestCaseDraft c, string id, PermanentTestGroup group, PermanentTestCase? defined, ScenarioTestKind? planKind = null)
     {
         var (preconditions, dependencies) = SplitPreconditions(c.EffectivePreconditions);
         var (deviation, note, comments) = SplitComments(c.Edits.Comments);
@@ -133,7 +133,10 @@ public sealed partial class TestPlanSuggestionService
                 .ToDictionary(kv => kv.Key[TechnicalCaseTemplates.Prefix.Length..], kv => kv.Value, StringComparer.Ordinal) is { Count: > 0 } technical ? technical : null,
             // 2026-12-07: the case's Testform, Utførelse, Testtype and performance fields are written back too (before, a shared file lost them and
             // an import made every case Manuell and unclassified). The overall expected result only when it is more than the last step's.
-            TestKind = c.Edits.TestKind ?? defined?.TestKind, ExecutionMethod = c.Edits.ExecutionMethod ?? defined?.ExecutionMethod,
+            // A value the definition left out and the plan filled in with its default (Testform from the plan's kind, Utførelse Manuell) stays out,
+            // so an untouched case is written exactly as the repository's definition has it and a diff shows only real changes.
+            TestKind = defined is { TestKind: null } && c.Edits.TestKind == defined.KindIn(planKind) ? null : c.Edits.TestKind ?? defined?.TestKind,
+            ExecutionMethod = defined is { ExecutionMethod: null } && c.Edits.ExecutionMethod is null or TestExecutionMethod.Manual ? null : c.Edits.ExecutionMethod ?? defined?.ExecutionMethod,
             TestType = c.Edits.TestType ?? defined?.TestType, Performance = c.Edits.Performance ?? defined?.Performance,
             ExpectedResult = c.Edits.ExpectedResult?.Trim() is { Length: > 0 } overall && (steps.Count == 0 || overall != steps[^1].Expected) ? overall : null,
         };

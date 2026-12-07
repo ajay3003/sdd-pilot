@@ -37,7 +37,7 @@ public sealed partial class TestPlanSuggestionService
         if (row.Revision != request.BaseRevision) throw Stale(row);
         var plan = Read(row);
         if (plan.PermanentKey is not null)
-            throw new TestPlanException(409, "plan-permanent-shared", "Beskyttede testplaner deles allerede hver gang de lagres (Systeminnstillinger → Manual Testing).");
+            throw new TestPlanException(409, "plan-permanent-shared", "Felles testplaner fra BirkNext deles allerede hver gang de lagres (Systeminnstillinger → Manual Testing).");
         if (plan.ProjectKey is null || plan.Purpose is not null) throw new TestPlanException(400, "plan-not-shareable", "Bare prosjektets testplaner kan deles.");
         if (request.Share)
         {

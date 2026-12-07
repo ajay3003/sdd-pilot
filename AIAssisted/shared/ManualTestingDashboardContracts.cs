@@ -320,9 +320,9 @@ public sealed record OverviewPlan(Guid Id, string Name, int Cases, int Approved,
 {
     /// <summary>The plan's sprint label (its delivery label), when set.</summary>
     public string? SprintLabel { get; init; }
-    /// <summary>2026-12-03: a permanent, protected plan (never deleted or archived); shown first and marked «Beskyttet».</summary>
+    /// <summary>2026-12-03: a permanent, protected plan (never deleted or archived); shown first and marked «Fra BirkNext · felles» (2026-12-07; was «Beskyttet»).</summary>
     public bool Permanent { get; init; }
-    /// <summary>2026-12-04: a seeded plan (created by BirkNext from a definition, otherwise ordinary): the «Seedet» badge.</summary>
+    /// <summary>2026-12-04: a seeded plan (created by BirkNext from a definition, otherwise ordinary): the «Fra BirkNext» badge (2026-12-07; was «Seedet»).</summary>
     public bool Seeded { get; init; }
     /// <summary>Scenario-level execution in THIS plan (2026-11-26): its scenario occurrences by current status. Never a global scenario result;
     /// never a case or step count.</summary>
@@ -360,8 +360,10 @@ public static class OverviewPlanGroups
         var list = plans.ToList();
         (string, string, string)[] sections =
         [
-            (Protected, "Beskyttede testplaner", "Faste testplaner i BirkNext (M03, M2LB Admin): opprettes automatisk for prosjekter med M2LB-tjenestene, kan ikke slettes, og deles hver gang de lagres."),
-            (Seeded, "Seedede testplaner", "Testplaner BirkNext har laget ferdig for en leveranse (f.eks. M2LB – Iterasjon 14, Renovate): opprettes én gang, og kan deretter endres, arkiveres, slettes og deles som vanlige testplaner."),
+            // 2026-12-07 (user: «we have changed seeded and protected testplans display — display correctly everywhere»): the section titles say
+            // what the badges say («Fra BirkNext · felles» / «Fra BirkNext»), not the old «Beskyttede» / «Seedede».
+            (Protected, "Felles testplaner fra BirkNext", "Teamets felles testplaner fra BirkNext (f.eks. M03, M2LB Admin og kvalitetstestplanene): opprettes automatisk for prosjekter med M2LB-tjenestene, alle kan endre dem, de kan ikke slettes, og de deles hver gang de lagres."),
+            (Seeded, "Testplaner fra BirkNext", "Testplaner BirkNext har laget ferdig for en leveranse (f.eks. M2LB – Iterasjon 14, Renovate): opprettes én gang, og er deretter dine – de kan endres, arkiveres, slettes og deles som vanlige testplaner."),
             (Shared, "Delte testplaner", "Testplaner du deler med andre, og kopier av andres testplaner som du har importert (kan ikke endres her)."),
             (Generated, "Genererte testplaner", "Laget av BirkNext fra scenarioer: «Foreslå testplan», «Lag E2E-testplan» eller scenarioer valgt i Finn og forstå."),
             (Other, "Andre testplaner", "Tomme testplaner, testplaner fra mal og håndskrevne testplaner."),

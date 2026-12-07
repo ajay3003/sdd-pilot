@@ -16,7 +16,23 @@
             <h5 class="ci-title">Captured calls <span class="ci-count">@(_calls.Count == 0 ? "none yet" : $"newest {_calls.Count} of the last 10")</span></h5>
             @* 2026-12-07 (noise: the values rule was said three times): said once at the switch. Here only the surprise — the switch is on, but
                the selected call was captured before it was. *@
-            @if (ValuesOn && Selected is { ValuesShown: false }) { <p class="ci-sub" data-testid="ci-before-values">Captured before «Show real values» was on, so this call shows its structure only. Do the action again in the proxy browser (the Edge window BirkNext opened): the new call opens here with its values.</p> }
+            @if (ValuesOn && Selected is { ValuesShown: false } before)
+            {
+                @* 2026-12-07 (user, again: «Show real values still does not work»): the calls on screen were captured before the switch, and their values
+                   are gone for good. A read-only call that needs nothing filled in is fetched again in one click, with values; otherwise: repeat the action. *@
+                <p class="ci-sub" data-testid="ci-before-values">Captured before «Show real values» was on, so this call shows its structure only — its values were never kept.
+                    @if (CanRefetchWithValues(before) && HasSession)
+                    {
+                        <span> </span><button type="button" class="ci-btn ci-btn-primary" disabled="@_sending" @onclick="() => RefetchWithValuesAsync(before)" data-testid="ci-refetch-values">@(_sending ? "Getting values …" : "Get the real values now")</button>
+                        <span class="ci-muted"> sends the same read-only call again with your sign-in.</span>
+                    }
+                    else
+                    {
+                        <span> Do the action again in the proxy browser (the Edge window BirkNext opened): the new call opens here with its values.</span>
+                    }
+                </p>
+                @if (_refetchMessage is { } rm) { <p class="ci-note" role="status" data-testid="ci-refetch-message">@rm</p> }
+            }
         </div>
         <div class="ci-actions">
             <button type="button" class="ci-btn" data-testid="ci-refresh" disabled="@_loading" @onclick="LoadAsync">@(_loading ? "Loading…" : "Refresh")</button>
@@ -684,6 +700,39 @@
     private static bool IsResendable(ObservedCall c) =>
         c.GraphQlOperationType == GraphQlOperationType.Query && c.GraphQlQuery is not null
         || c.GraphQlOperationType == GraphQlOperationType.None && c.Method is "GET" or "HEAD";
+
+    /// <summary>A structure-only call that can be sent again exactly: read-only, and nothing in it was replaced by a placeholder (no query string,
+    /// no GraphQL variables).</summary>
+    internal static bool CanRefetchWithValues(ObservedCall c) =>
+        IsResendable(c) && !c.Url.Contains('?') && !c.Url.Contains("‹hidden›", StringComparison.Ordinal) && !(c.GraphQlQuery?.Contains("‹hidden›", StringComparison.Ordinal) ?? false)
+        && (c.GraphQlOperationType != GraphQlOperationType.Query || string.IsNullOrWhiteSpace(c.GraphQlVariables?.Text) || c.GraphQlVariables!.Text!.Trim() is "{}" or "null");
+
+    private string? _refetchMessage;
+
+    private async Task RefetchWithValuesAsync(ObservedCall c)
+    {
+        if (Api is null || !HasSession) return;
+        _sending = true; _refetchMessage = null;
+        try
+        {
+            var gql = c.GraphQlOperationType == GraphQlOperationType.Query;
+            var result = await Api.ResendObservedCallAsync(new ObservedCallResendRequest(SessionId!, ProfileId!, ContextFingerprint!, gql ? "POST" : c.Method, c.Url,
+                gql ? c.GraphQlQuery : null, null, c.GraphQlOperationName));
+            if (result.Call is { } call)
+            {
+                _calls.RemoveAll(x => x.Id == call.Id);
+                _calls.Insert(0, call);
+                _selectedId = call.Id;
+                _refetchMessage = call.ValuesShown ? null : "The call was sent again, but the proxy did not keep its values: turn «Show real values» off and on, then try again.";
+            }
+            else _refetchMessage = result.Message;
+        }
+        catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException or TaskCanceledException)
+        {
+            _refetchMessage = "BirkNext could not send the call. Check that the proxy is still running.";
+        }
+        finally { _sending = false; }
+    }
 
     private void OpenResend(ObservedCall c)
     {

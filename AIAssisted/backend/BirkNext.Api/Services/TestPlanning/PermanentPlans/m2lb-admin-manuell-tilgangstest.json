@@ -198,10 +198,9 @@
       "id": "ADM-02",
       "title": "Uautorisert bruker nektes Admin-tilgang",
       "priority": "P1",
-      "purpose": "Verifisere at en bruker uten Admin-rettigheter ikke kan se eller utføre administrative funksjoner, verken i brukergrensesnittet eller via API.",
+      "purpose": "Verifisere at en bruker uten Admin-rettigheter ikke kan se eller utføre administrative funksjoner i brukergrensesnittet. Kontrollen av Admin-API-et er et teknisk testtilfelle: ADMT-01 i «M2LB – Admin – Teknisk funksjons- og tilgangstest» (Teknisk testing).",
       "preconditions": [
-        "Testbruker B (uten Admin-rettigheter) er tilgjengelig.",
-        "En godkjent måte å sende en testforespørsel mot API-et på i QA."
+        "Testbruker B (uten Admin-rettigheter) er tilgjengelig."
       ],
       "steps": [
         {
@@ -215,15 +214,11 @@
         {
           "action": "Åpne en kjent Admin-URL direkte (for eksempel /admin/general-roles).",
           "expected": "Tilgang nektes («Du har ikke tilgang til denne siden.»), og ingen Admin-data vises."
-        },
-        {
-          "action": "Send en tillatt testforespørsel mot Admin-API-et uten Admin-autorisasjon.",
-          "expected": "Ingen administrativ operasjon lykkes (uten token: HTTP 401; med token uten operasjon: GraphQL-feil AUTH_NOT_AUTHORIZED)."
         }
       ],
       "testData": "Testbruker B uten Admin-operasjoner.",
-      "evidence": "Skjermbilde av nektet side og avvist API-svar.",
-      "dependencies": "AutorisasjonService GraphQL-API, Frontend.",
+      "evidence": "Skjermbilde av nektet side.",
+      "dependencies": "Frontend (PageAccessGate), AutorisasjonService.",
       "sourceNote": "Direkte URL kontrolleres i nettleseren (PageAccessGate) – ingen 403 eller omdirigering; alle Admin-felter i API-et krever operasjonspolicy på serveren (AdminPolicies.cs, AdminEnforcementTests). Unntak: ActivateEmergencyAccess er åpen for alle påloggede brukere (spec 006).",
       "sources": [
         {

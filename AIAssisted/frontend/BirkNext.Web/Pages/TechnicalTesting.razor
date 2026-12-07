@@ -76,7 +76,7 @@
     protected override async Task OnInitializedAsync()
     {
         _projection = ServiceProvider.GetService(typeof(ICurrentWorkspaceProjection)) as ICurrentWorkspaceProjection;
-        if (_projection is not null) _projection.Changed += OnProjectChanged;
+        if (_projection is not null) { _projection.Changed += OnProjectChanged; _projectGuard = new(_projection); _ = _projectGuard.RememberAsync(); }
         await LoadAsync();
     }
 
@@ -93,7 +93,9 @@
     }
 
     /// <summary>Another project was selected: everything is read again for it (nothing of the previous project stays).</summary>
-    private void OnProjectChanged() => _ = InvokeAsync(async () => { _ws = null; await LoadAsync(); StateHasChanged(); });
+    /// <summary>2026-12-07: only another project (or workspace) reads the page again; other workspace changes made it flicker.</summary>
+    private BirkNext.Web.Services.WorkspaceProjectGuard? _projectGuard;
+    private void OnProjectChanged() => _ = InvokeAsync(async () => { if (_projectGuard is { } guard && !await guard.OtherProjectAsync()) return; _ws = null; await LoadAsync(); StateHasChanged(); });
 
     public void Dispose() { if (_projection is not null) _projection.Changed -= OnProjectChanged; }
 }

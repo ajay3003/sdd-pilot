@@ -59,7 +59,7 @@
     {
         // 2026-12-02 (cross-page audit): another project selected → read again (the plan check above then applies to it).
         _projection = ServiceProvider.GetService(typeof(ICurrentWorkspaceProjection)) as ICurrentWorkspaceProjection;
-        if (_projection is not null) _projection.Changed += OnProjectChanged;
+        if (_projection is not null) { _projection.Changed += OnProjectChanged; _projectGuard = new(_projection); _ = _projectGuard.RememberAsync(); }
         await LoadAsync();
     }
 
@@ -76,7 +76,9 @@
         finally { steps.Done(); _loading = false; }
     }
 
-    private void OnProjectChanged() => _ = InvokeAsync(async () => { await LoadAsync(); StateHasChanged(); });
+    /// <summary>2026-12-07: only another project (or workspace) reads the page again; other workspace changes made it flicker.</summary>
+    private BirkNext.Web.Services.WorkspaceProjectGuard? _projectGuard;
+    private void OnProjectChanged() => _ = InvokeAsync(async () => { if (_projectGuard is { } guard && !await guard.OtherProjectAsync()) return; await LoadAsync(); StateHasChanged(); });
 
     public void Dispose() { if (_projection is not null) _projection.Changed -= OnProjectChanged; }
 }

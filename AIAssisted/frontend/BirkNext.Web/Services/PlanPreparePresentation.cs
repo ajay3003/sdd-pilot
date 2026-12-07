@@ -56,6 +56,34 @@ public static partial class PlanPreparePresentation
     public static readonly StatusMove MoveWithdraw = new("withdraw", TestCaseReviewState.UnderReview, "Trekk tilbake godkjenning", "Testtilfellet må endres eller sjekkes på nytt før det kjøres. Det går tilbake til «Klar for gjennomgang».", "mtp-withdraw");
     public static readonly StatusMove MoveInclude = new("include", TestCaseReviewState.UnderReview, "Ta med igjen", "Testtilfellet skal likevel testes. Det går tilbake til «Klar for gjennomgang».", "mtp-include");
 
+    // 2026-12-07 (user: an API call inside a manual ADM case): a step that needs a tool, in a manual case, is said on the step, and one click moves it
+    // to the plan's technical twin in Teknisk testing.
+    private static readonly System.Text.RegularExpressions.Regex TechnicalAction = new(
+        @"\bAPI\b|\bHTTP\b|https?://|\btoken\b|\bcurl\b|\bPostman\b|\bGraphQL\b|\bREST\b|\bendepunkt|\bendpoint|\bstatuskode|\bforespørsel(?:en)? mot\b|\bkall(?:et)? mot\b",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    private static readonly System.Text.RegularExpressions.Regex StatusCode = new(@"\bHTTP\s*[1-5]\d\d\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    /// <summary>Whether a step needs a tool rather than the application's screens: the action names an API call, HTTP, a token, an endpoint or a
+    /// tool, or the expected result is an HTTP status code. A note in the expected result («API: SELF_ASSIGNMENT_FORBIDDEN») is not enough.</summary>
+    public static bool IsTechnicalStep(string? action, string? expected) =>
+        TechnicalAction.IsMatch(action ?? "") || StatusCode.IsMatch(expected ?? "");
+
+    /// <summary>The technical twin of a manual plan in Teknisk testing: the same name, «Manuell» read as «Teknisk» when the name says it.</summary>
+    public static string TechnicalTwinName(string planName)
+    {
+        var name = planName.Trim();
+        var twin = System.Text.RegularExpressions.Regex.Replace(name, @"\bManuell\b", "Teknisk");
+        twin = System.Text.RegularExpressions.Regex.Replace(twin, @"\bmanuell\b", "teknisk");
+        return twin;
+    }
+
+    /// <summary>The title of the technical case a step of <paramref name="caseTitle"/> moves to (the same title again = the same case, steps appended).</summary>
+    public static string TechnicalCaseTitle(string caseTitle) => $"{caseTitle.Trim()} – teknisk";
+
+    /// <summary>Estimert tid in 5-minute steps (2026-12-07, tester): at least 5, rounded to the nearest 5, at most a day; empty or 0 = not given.</summary>
+    public static int? EstimateStep(string? typed) =>
+        int.TryParse(typed, out var m) && m > 0 ? Math.Clamp((int)Math.Round(m / 5.0, MidpointRounding.AwayFromZero) * 5, 5, 1440) : null;
+
     /// <summary>The usual next step from a status (the one primary button), or null when the next step is not a status change (Godkjent: run it).</summary>
     public static StatusMove? NextMove(TestCaseReviewState from) => from switch
     {

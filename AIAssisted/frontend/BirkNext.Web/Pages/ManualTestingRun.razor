@@ -99,7 +99,7 @@
         _runs = ServiceProvider.GetService(typeof(IManualTestRunsApiService)) as IManualTestRunsApiService;
         _plans = ServiceProvider.GetService(typeof(ITestPlanSuggestionsApiService)) as ITestPlanSuggestionsApiService;
         _projection = ServiceProvider.GetService(typeof(ICurrentWorkspaceProjection)) as ICurrentWorkspaceProjection;
-        if (_projection is not null) _projection.Changed += OnProjectChanged;
+        if (_projection is not null) { _projection.Changed += OnProjectChanged; _projectGuard = new(_projection); _ = _projectGuard.RememberAsync(); }
     }
 
     /// <summary>First load, and Back / Forward or in-page links that change ?run / ?draft / ?case: load what the address names.</summary>
@@ -117,7 +117,9 @@
         if (_projection is not null) _projection.Changed -= OnProjectChanged;
     }
 
-    private void OnProjectChanged() => _ = InvokeAsync(async () => { _run = null; _startCase = null; _dirty = false; await LoadAsync(); StateHasChanged(); });
+    /// <summary>2026-12-07: only another project (or workspace) reads the page again; other workspace changes made it flicker.</summary>
+    private BirkNext.Web.Services.WorkspaceProjectGuard? _projectGuard;
+    private void OnProjectChanged() => _ = InvokeAsync(async () => { if (_projectGuard is { } guard && !await guard.OtherProjectAsync()) return; _run = null; _startCase = null; _dirty = false; await LoadAsync(); StateHasChanged(); });
 
     /// <summary>The project's runs (read through the run API; never on the shared workspace snapshot).</summary>
     private List<ManualRunSummary> _runList = [];

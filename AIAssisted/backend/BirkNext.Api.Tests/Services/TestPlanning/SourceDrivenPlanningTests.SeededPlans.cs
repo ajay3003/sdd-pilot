@@ -39,7 +39,7 @@ public sealed partial class SourceDrivenPlanningTests
             definition.ApplicationKey.Should().Be(M2lb);
             PlanFile(key).GetProperty("protected").GetBoolean().Should().BeFalse();
         }
-        PermanentTestPlans.All.Where(d => d.Protected).Select(d => d.Key).Should().BeEquivalentTo(["m03-manuell-integrasjonstest", "m2lb-admin-manuell-tilgangstest",
+        PermanentTestPlans.All.Where(d => d.Protected).Select(d => d.Key).Should().BeEquivalentTo(["m03-manuell-integrasjonstest", "m2lb-admin-manuell-tilgangstest", "m2lb-admin-teknisk-tilgangstest",
             "m2lb-ytelsestest", "m2lb-sikkerhetstest", "m2lb-personverntest", "m2lb-universell-utforming"],
             "M03 and Admin stay protected; the four M2LB quality plans (2026-12-06) are protected like Admin");
         PermanentTestPlans.All.Single(d => d.Key == "m2lb-common-renovate").Cases.Select(c => c.Id).Should().Equal(

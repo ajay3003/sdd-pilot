@@ -153,9 +153,14 @@ public static class RuntimeAuthenticationPolicy
             // A verified signed-in session is used when there is one: an environment that does not require sign-in can still have pages
             // and APIs that behave differently for a signed-in user, and the tester signed in for a reason.
             (effective, autoReason) = facts.Attended == RuntimeAuthenticationState.Authenticated && operation.Attended == RuntimeAuthenticationSupport.Supported
-                ? (RuntimeAuthenticationMode.Attended, "A verified signed-in session exists, so Auto uses it.")
+                ? (RuntimeAuthenticationMode.Attended, "A verified signed-in session exists, so the default is Attended.")
+                // 2026-12-07 (user: Auto chose None and blocked a run whose APIs all need sign-in, «use Attended as default or … System Settings»):
+                // the environment's own sign-in setup (Target Environments → Authentication) decides before «the frontend needs no sign-in» does —
+                // an open frontend often calls APIs that require a signed-in user.
+                : facts.Attended == RuntimeAuthenticationState.Configured && operation.Attended == RuntimeAuthenticationSupport.Supported
+                ? (RuntimeAuthenticationMode.Attended, "Sign-in is set up for this environment (System Settings → Target Environments → Authentication), so the default is Attended.")
                 : facts.SignInRequired == false && operation.Anonymous
-                ? (RuntimeAuthenticationMode.None, "The environment does not require sign-in.")
+                ? (RuntimeAuthenticationMode.None, "No sign-in is set up for this environment, and it does not require one.")
                 : operation.Attended == RuntimeAuthenticationSupport.Supported
                     ? (RuntimeAuthenticationMode.Attended, "Attended is this operation's interactive mode.")
                     : operation.Unattended == RuntimeAuthenticationSupport.Supported
