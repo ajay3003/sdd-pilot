@@ -131,6 +131,14 @@ public sealed class Iteration14DiscoveryAndAqrTests : BunitContext
         Assert.True(int.Parse(card.GetAttribute("data-endpoints")!) >= 3);
         Assert.Contains("endpoints", card.QuerySelector("[data-testid='siru-finding-endpoints']")!.TextContent);
         Assert.Equal(int.Parse(card.GetAttribute("data-endpoints")!), card.QuerySelectorAll("[data-testid='siru-finding-endpoint-list'] li").Length);
+        // 2026-12-07: the endpoint and each missing header read as separate words («…/accessesX-Content-Type-Options missingStrict-…» before).
+        foreach (var li in card.QuerySelectorAll("[data-testid='siru-finding-endpoint-list'] li"))
+        {
+            var endpoint = li.QuerySelector(".siru-endpoint")!.TextContent;
+            var codes = li.QuerySelectorAll("code").Select(c => c.TextContent).ToList();
+            Assert.NotEmpty(codes);
+            Assert.Equal($"{endpoint} — {string.Join(", ", codes)}", li.TextContent);
+        }
     }
 
     [Fact]

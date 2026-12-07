@@ -119,7 +119,7 @@ public sealed class ApiCaseRunServiceTests : IDisposable
     [Fact]
     public async Task A_call_that_is_not_the_cases_call_is_refused()
     {
-        _proxy.Call = GraphQlCall(operationName: "getBarn");
+        _proxy.Call = GraphQlCall(operationName: "getBarn", query: "query getBarn($id: ID!) { getBarn(id: $id) { navn } }"); // neither its name nor its field is searchBarn
         (await _service.RunAsync(Request("GraphQL searchBarn"), default)).Should().Match<ApiCaseRunResult>(r =>
             r.Outcome == ApiCaseOutcome.Refused && r.Message.Contains("not the case's call (GraphQL searchBarn)"));
 

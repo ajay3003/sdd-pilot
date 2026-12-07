@@ -29,7 +29,7 @@ public sealed class ApiCaseRunService(ILocalHttpsProxyService proxy, IAuthentica
         try { call = await proxy.ObservedCallAsync(session, request.CallId); }
         catch (System.Collections.Generic.KeyNotFoundException) { return Result(ApiCaseOutcome.Refused, "The proxy session has ended. Start the proxy again and repeat the step in the application."); }
         if (call is null) return Result(ApiCaseOutcome.Refused, "The captured call is gone (the proxy was restarted or the call was pushed out). Repeat the step in the application.");
-        if (!spec.Matches(call.Method, call.Path, call.GraphQlOperationName))
+        if (!spec.Matches(call.Method, call.Path, call.GraphQlOperationName, call.GraphQlQuery))
             return Result(ApiCaseOutcome.Refused, $"The chosen call is not the case's call ({spec.Display}).");
         // Hidden values are placeholders («string», masked query values): resending them would test something the tester never sent.
         if (!call.ValuesShown || call.GraphQlVariables is { ValuesShown: false })

@@ -89,13 +89,15 @@
                                 <ul class="siru-endpoint-list" data-testid="siru-finding-endpoint-list">
                                     @foreach (var one in g)
                                     {
-                                        <li><span class="siru-endpoint">@one.Endpoint</span> @foreach (var ev in one.Evidence) { <code>@ev</code> }</li>
+                                        @* Explicit separators: Blazor drops the whitespace between elements, so the endpoint and each header ran together
+                                           («…/accessesX-Content-Type-Options missingStrict-Transport-Security missing», 2026-12-07). *@
+                                        <li><span class="siru-endpoint">@one.Endpoint</span>@(one.Evidence.Count > 0 ? " — " : "")@for (var k = 0; k < one.Evidence.Count; k++) { @(k > 0 ? ", " : "")<code>@one.Evidence[k]</code> }</li>
                                     }
                                 </ul>
                             }
                             else if (f.Evidence.Count > 0)
                             {
-                                <div class="siru-evidence">@foreach (var ev in f.Evidence) { <code>@ev</code> }</div>
+                                <div class="siru-evidence">@for (var k = 0; k < f.Evidence.Count; k++) { @(k > 0 ? ", " : "")<code>@f.Evidence[k]</code> }</div>
                             }
                             @if (DiscoveryHref is { Length: > 0 }) { <a class="siru-link" href="@DiscoveryHref">Open the calls in Endpoint Discovery →</a> }
                         </div>

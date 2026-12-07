@@ -531,7 +531,7 @@
           "expected": "Svaret er ja."
         },
         {
-          "action": "Send GET /api/autorisasjon/users/{B}/barn.",
+          "action": "Send GET /api/autorisasjon/v1/users/{B}/barn.",
           "expected": "Listen inneholder verken Kode 6- eller Kode 7-barnet."
         },
         {
@@ -558,7 +558,7 @@
       ],
       "technical": {
         "tools": "API Quality Review; Endpoint Discovery; Kode 6/7",
-        "operation": "GET /api/autorisasjon/users/{id}/barn",
+        "operation": "GET /api/autorisasjon/v1/users/{id}/barn",
         "api-changes": "{id} = bbbb9600-0b67-4b0b-8b0b-5b5b5b5b960b",
         "api-expect": "status: 200; inneholder ikke: c6c6c6c6-0b67-4c06-8a06-b999c6c69606"
       }

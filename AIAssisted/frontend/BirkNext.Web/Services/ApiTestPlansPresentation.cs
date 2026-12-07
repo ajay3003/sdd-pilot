@@ -43,7 +43,7 @@ public static class ApiTestPlansPresentation
     {
         if (!c.Readable) return null;
         var spec = ApiCaseSpec.Parse(c.Operation, c.Changes, c.Expect);
-        return spec is null ? null : calls.Where(call => !call.Resent && spec.Matches(call.Method, call.Path, call.GraphQlOperationName))
+        return spec is null ? null : calls.Where(call => !call.Resent && spec.Matches(call.Method, call.Path, call.GraphQlOperationName, call.GraphQlQuery))
             .OrderByDescending(call => call.ObservedAt).FirstOrDefault();
     }
 

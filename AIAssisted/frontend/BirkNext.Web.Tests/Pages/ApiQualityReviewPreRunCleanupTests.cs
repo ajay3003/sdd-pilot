@@ -114,6 +114,20 @@ public sealed class ApiQualityReviewPreRunCleanupTests : BunitContext
     private static IElement Toggle(IRenderedComponent<ApiQualityReview> page, string id) => page.Find($"[data-testid='{id}-toggle']");
     private static IElement Body(IRenderedComponent<ApiQualityReview> page, string id) => page.Find($"[data-testid='{id}-body']");
 
+    // 2026-12-07 (user: «Authentication is set to attended but it still BLOCKED»): the authentication choice stays on the page while the run is
+    // blocked. It was only beside the Run button, so None blocked the run, the blocked state removed the choice, and «Select Attended» could not be
+    // done here.
+    [Theory]
+    [InlineData(AuthenticatedApiContextStatus.WaitingForAuthenticatedTraffic)]
+    [InlineData(AuthenticatedApiContextStatus.Available)]
+    public void The_authentication_choice_is_offered_whether_or_not_the_run_is_blocked(AuthenticatedApiContextStatus status)
+    {
+        var page = Render(status);
+
+        page.FindAll("[data-testid=rta]").Should().ContainSingle("one choice, blocked or not");
+        page.FindAll("[data-testid=rta-mode-attended]").Should().ContainSingle();
+    }
+
     // 48. Blocked auth.
     [Fact]
     public void MissingAuthenticatedContext_ReviewCannotStart_WithOneActionTowardAuthentication()

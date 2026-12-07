@@ -155,13 +155,64 @@ public sealed record ApiCaseSpec(ApiCallKind Kind, string? Method, string? Path,
         return list;
     }
 
-    /// <summary>Whether a captured call is this case's call: same GraphQL operation name, or same REST method and path ({x} matches one segment).</summary>
-    public bool Matches(string method, string path, string? graphQlOperationName)
+    /// <summary>
+    /// Whether a captured call is this case's call: same REST method and path ({x} matches one segment), or for GraphQL the case's name as the
+    /// operation name OR as one of the document's top-level fields. 2026-12-07: a case names the field it tests («getBarn»), while the application
+    /// names its operation itself («query GetBarnProfil { getBarn(…) … }») or not at all — matching the operation name only, no captured call was
+    /// ever a case's call (28 real calls, «0 with a real call» in every testplan).
+    /// </summary>
+    public bool Matches(string method, string path, string? graphQlOperationName, string? graphQlDocument = null)
     {
         if (Kind == ApiCallKind.GraphQl)
-            return string.Equals(graphQlOperationName, Operation, StringComparison.OrdinalIgnoreCase)
+            return (string.Equals(graphQlOperationName, Operation, StringComparison.OrdinalIgnoreCase)
+                    || RootFields(graphQlDocument).Contains(Operation ?? "", StringComparer.OrdinalIgnoreCase))
                 && (Path is null || PathMatches(Path, path));
         return string.Equals(method, Method, StringComparison.OrdinalIgnoreCase) && PathMatches(Path ?? "", path);
+    }
+
+    /// <summary>
+    /// The top-level fields an operation document selects («query X($id: ID!) { a: getBarn(id: $id) { … } getAuditLog { … } }» → getBarn,
+    /// getAuditLog): aliases give the field, arguments, strings, comments, directives, fragment spreads and fragment definitions are skipped.
+    /// Literal values may be redacted (values off); names never are.
+    /// </summary>
+    public static IReadOnlyList<string> RootFields(string? document)
+    {
+        var fields = new List<string>();
+        if (string.IsNullOrWhiteSpace(document)) return fields;
+        var d = document;
+        int depth = 0, parens = 0, i = 0;
+        bool inString = false, inFragment = false, skipNext = false;
+        while (i < d.Length)
+        {
+            var ch = d[i];
+            if (inString) { if (ch == '\\') i++; else if (ch == '"') inString = false; i++; continue; }
+            if (ch == '"') { inString = true; i++; continue; }
+            if (ch == '#') { while (i < d.Length && d[i] != '\n') i++; continue; }
+            if (ch == '(') { parens++; i++; continue; }
+            if (ch == ')') { parens = Math.Max(0, parens - 1); i++; continue; }
+            if (parens > 0) { i++; continue; }
+            if (ch == '{') { depth++; i++; continue; }
+            if (ch == '}') { depth = Math.Max(0, depth - 1); if (depth == 0) inFragment = false; i++; continue; }
+            if (ch is '@' or '.') { skipNext = true; i++; continue; } // a directive, or a fragment spread («...Name» / «... on Type»)
+            if (char.IsLetter(ch) || ch == '_')
+            {
+                var start = i;
+                while (i < d.Length && (char.IsLetterOrDigit(d[i]) || d[i] == '_')) i++;
+                var name = d[start..i];
+                // A spread or directive name is consumed at any depth («... on Type»: «on» and the type name), so a nested one never hides the
+                // next top-level field.
+                if (skipNext) { skipNext = name == "on"; continue; }
+                if (depth == 0) { if (name == "fragment") inFragment = true; continue; }
+                if (depth != 1 || inFragment) continue;
+                var j = i;
+                while (j < d.Length && char.IsWhiteSpace(d[j])) j++;
+                if (j < d.Length && d[j] == ':') { i = j + 1; continue; } // an alias: the field name follows
+                fields.Add(name);
+                continue;
+            }
+            i++;
+        }
+        return fields;
     }
 
     public static bool PathMatches(string template, string path)

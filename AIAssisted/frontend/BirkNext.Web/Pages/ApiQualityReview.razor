@@ -125,6 +125,12 @@
                 }
             </div>
 
+            @* The authentication choice is shown blocked or not (2026-12-07): it was only in the not-blocked branch, so None (the first resolution)
+               blocked the run, the blocked state removed the selector, and «Select Attended» could not be done — the page kept None whatever the
+               tester chose. One instance, outside the branch, so it is never re-created and never loses the choice. *@
+            <BirkNext.Web.Components.RuntimeAuthenticationSelector OperationKey="@BirkNext.RuntimeAuthentication.RuntimeAuthenticationCatalog.ApiAuthenticatedChecks"
+                Profile="@_context?.ActiveProfileOrNull" ResolutionChanged="r => _authentication = r"
+                StateKey="@($"{_capabilities?.AuthenticatedApi}|{_capabilities?.ContextStatus}")" />
             @if (blocked)
             {
                 @* No enabled Run button while the review cannot run: the exact blockers and one corrective action replace it. *@
@@ -148,9 +154,6 @@
             }
             else
             {
-                <BirkNext.Web.Components.RuntimeAuthenticationSelector OperationKey="@BirkNext.RuntimeAuthentication.RuntimeAuthenticationCatalog.ApiAuthenticatedChecks"
-                    Profile="@_context?.ActiveProfileOrNull" ResolutionChanged="r => _authentication = r"
-                    StateKey="@($"{_capabilities?.AuthenticatedApi}|{_capabilities?.ContextStatus}")" />
                 @if (ApiReviewPresentation.AuthenticationModeNote(_authentication, _targets.Where(t => _selected.Contains(t.TargetId)).ToList(), _capabilities) is { } modeNote)
                 {
                     <p class="aqr-help" role="note" data-testid="aqr-auth-mode-note">@modeNote</p>

@@ -506,11 +506,11 @@ public sealed class ApiCaseTestingTests
     public void Seeded_K67_API_09_is_a_REST_GET_with_an_id_change()
     {
         var spec = ApiCaseSpec.From(SeededEdits("m2lb-kode67-api-ende-til-ende", "K67-API-09"))!;
-        (spec.Kind, spec.Method, spec.Path, spec.ReadOnly).Should().Be((ApiCallKind.Rest, "GET", "/api/autorisasjon/users/{id}/barn", true));
+        (spec.Kind, spec.Method, spec.Path, spec.ReadOnly).Should().Be((ApiCallKind.Rest, "GET", "/api/autorisasjon/v1/users/{id}/barn", true)); // the address the application calls (seen 2026-12-07)
         spec.Changes.Should().ContainSingle().Which.Target.Should().Be("{id}");
         spec.Expectations.Should().Contain(new ApiCaseExpectation(ApiExpectationKind.Status, "200"));
-        var url = ApiCaseRunner.ApplyRest("https://m2lb.dev.example.no/api/autorisasjon/users/aaaa9600-0b67-4a0a-8a0a-5a5a5a5a960a/barn", spec.Path!, spec.Changes);
-        url.Should().Be("https://m2lb.dev.example.no/api/autorisasjon/users/" + spec.Changes[0].Value + "/barn");
+        var url = ApiCaseRunner.ApplyRest("https://m2lb.dev.example.no/api/autorisasjon/v1/users/aaaa9600-0b67-4a0a-8a0a-5a5a5a5a960a/barn", spec.Path!, spec.Changes);
+        url.Should().Be("https://m2lb.dev.example.no/api/autorisasjon/v1/users/" + spec.Changes[0].Value + "/barn");
     }
 
     [Fact]

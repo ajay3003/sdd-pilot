@@ -30,6 +30,38 @@ public sealed class ApiTestPlansPresentationTests
     internal static ObservedCall Rest(string id, string method, string path, DateTimeOffset at, bool resent = false) =>
         new() { Id = id, Method = method, Path = path, ObservedAt = at, Resent = resent, StatusCode = 200 };
 
+    // ── GraphQL: the case names a field, the application names its operation (2026-12-07) ─────────────────────────────
+
+    [Fact]
+    public void A_GraphQL_case_finds_the_call_whose_document_selects_its_field_whatever_the_application_named_the_operation()
+    {
+        var c = Case("K67-API-03", "GraphQL getBarn");
+        var named = GraphQl("a", "GetBarnProfil", T0) with { GraphQlQuery = "query GetBarnProfil($id: UUID!) { getBarn(barnRegistreringId: $id) { fodselsnummer navn } }" };
+        var anonymous = GraphQl("b", null!, T0.AddMinutes(1)) with { GraphQlOperationName = null, GraphQlQuery = "{ barn: getBarn(barnRegistreringId: \"<redacted>\") { navn } }" };
+        var other = GraphQl("c", "GetAuditLog", T0.AddMinutes(2)) with { GraphQlQuery = "query GetAuditLog { getAuditLog { entries { getBarn } } }" };
+
+        P.NewestCall(c, [named]).Should().Be(named, "the operation name differs, the field is the case's");
+        P.NewestCall(c, [named, anonymous]).Should().Be(anonymous, "an alias gives the field; an unnamed operation is matched too");
+        P.NewestCall(c, [other]).Should().BeNull("a nested field of the same name is not the call's top-level field");
+        P.Captured(Plan("Kode 6/7", null, c), [named, other]).Should().Be("1 API case · 1 with a real call");
+    }
+
+    [Fact]
+    public void Root_fields_skip_arguments_strings_comments_directives_fragments_and_fragment_definitions()
+    {
+        ApiCaseSpec.RootFields("""
+            # getIgnored in a comment
+            query Q($a: String = "getNot { x }") {
+              first: getBarn(id: $a, note: "a ) { getFake }") @include(if: true) { ...BarnFields }
+              getAuditLog { ... on Log { getNested } }
+              ...RootSpread
+            }
+            fragment BarnFields on Barn { getFragmentField }
+            """).Should().Equal("getBarn", "getAuditLog");
+        ApiCaseSpec.RootFields(null).Should().BeEmpty();
+        ApiCaseSpec.RootFields("mutation { assignGradertBarntilgang(input: {a: 1}) { ok } }").Should().Equal("assignGradertBarntilgang");
+    }
+
     // ── Href / storage ──────────────────────────────────────────────────────────────────────────────────────────────────
 
     [Fact]
