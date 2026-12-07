@@ -8,7 +8,7 @@
     },
     {
       "path": "AIAssisted/frontend/BirkNext.Web/Components/ManualTesting/OverviewPlansPanel.razor",
-      "testIds": ["mto-plan-card", "mto-plan-exec", "mto-plan-exec-h", "mto-plan-group", "mto-plan-group-h", "mto-plan-group-more", "mto-plan-no-exec", "mto-plan-open", "mto-plan-prep", "mto-plan-sprint", "mto-plan-structure", "mto-plans-all", "mto-widget"]
+      "testIds": ["mto-plan-card", "mto-plan-done", "mto-plan-exec", "mto-plan-exec-h", "mto-plan-group", "mto-plan-group-h", "mto-plan-group-more", "mto-plan-no-exec", "mto-plan-open", "mto-plan-prep", "mto-plan-sprint", "mto-plan-structure", "mto-plans-all", "mto-widget"]
     },
     {
       "path": "AIAssisted/frontend/BirkNext.Web/Components/SpecificationScopePicker.razor",

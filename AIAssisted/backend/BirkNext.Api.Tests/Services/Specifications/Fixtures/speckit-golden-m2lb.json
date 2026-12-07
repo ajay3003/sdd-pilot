@@ -5677,7 +5677,7 @@
           "candidateId": "tsc-f44a79af3b491c2c",
           "canonicalKey": "scenario:|scenario-2",
           "sourceIdentity": "tss-ac7cb372343bcd56",
-          "fingerprint": "583aea0e69a73237799206ac814c2e18005f50fe00230a9ed178e191595b3d24",
+          "fingerprint": "590d9375d9e3c6ee36eabd6d07be41b8f2a8752328aefb195624fffb03ea0783",
           "title": "En registrert bruker \u2014 brukeren logger inn med feil passord",
           "area": null,
           "requirementIds": [
@@ -10767,7 +10767,7 @@
       "candidateId": "tsc-acb06f55d3303b4b",
       "canonicalKey": "scenario:specs/001-felles-innlogging/spec.md|scenario-2",
       "sourceIdentity": "tss-ac7cb372343bcd56",
-      "fingerprint": "583aea0e69a73237799206ac814c2e18005f50fe00230a9ed178e191595b3d24",
+      "fingerprint": "590d9375d9e3c6ee36eabd6d07be41b8f2a8752328aefb195624fffb03ea0783",
       "title": "En registrert bruker \u2014 brukeren logger inn med feil passord",
       "area": "specs/001-felles-innlogging/spec.md",
       "requirementIds": [

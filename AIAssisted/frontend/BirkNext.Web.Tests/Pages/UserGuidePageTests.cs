@@ -166,6 +166,27 @@ public sealed class UserGuidePageTests : BunitContext
     }
 
     [Fact]
+    public void Manual_testing_guide_explains_plan_status_per_case_runs_test_rounds_and_the_report()
+    {
+        var cut = Render<UserGuide>();
+        Normalize(cut.Find("[data-testid=guide-mt-status-placement]").TextContent)
+            .Should().ContainAll("on each case in the left-hand list", "in the bar at the bottom", "filter it by status", "test group", "scenario");
+        Normalize(cut.Find("[data-testid=guide-mt-plan-status]").TextContent)
+            .Should().ContainAll("no status you set by hand", "worked out from its cases");
+        Normalize(cut.Find("#manual-testing").TextContent)
+            .Should().ContainAll("Under arbeid · 1 av 2 godkjent", "Venter på svar · N testtilfeller", "Kan ikke kjøres ennå", "Klar for kjøring · N testtilfeller",
+                "Gjennomført · alle bestått", "Gjennomført med feil · N feilet");
+        Normalize(cut.Find("[data-testid=guide-mt-case-execution]").TextContent)
+            .Should().ContainAll("on each test case", "Bestått", "Feilet", "Blokkert", "need a comment", "only when every case passed");
+        Normalize(cut.Find("[data-testid=guide-mt-test-rounds]").TextContent)
+            .Should().ContainAll("Start ny testrunde", "earlier round's results are kept", "read-only", "Gå til testrunde N");
+        Normalize(cut.Find("[data-testid=guide-mt-test-report]").TextContent)
+            .Should().ContainAll("in Norwegian", "HTML", "JSON", "Markdown", "Feil og hindringer", "never changes them");
+        foreach (var id in new[] { "plan-status", "case-execution", "test-rounds", "test-report" })
+            cut.FindAll($"#{id}").Should().ContainSingle(id);
+    }
+
+    [Fact]
     public void Performance_guide_keeps_runtime_values_ordering_and_results_vs_compare_apart()
     {
         var text = Normalize(Render<UserGuide>().Find("#performance-test-review").TextContent);

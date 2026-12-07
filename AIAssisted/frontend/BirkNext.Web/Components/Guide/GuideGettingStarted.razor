@@ -166,8 +166,41 @@
             <tr><td>«Erstattet»</td><td>Set by BirkNext when the source replaced the scenario.</td><td>Nothing.</td></tr>
         </tbody></table></div>
     <p>A single tester can approve directly from «Utkast»: the chip menu offers «Godkjenn for kjøring». Some markers are not statuses: <em>Hindring</em>, <em>Kildekonflikt</em> and
-        <em>Kilden er endret</em>. They are shown on their own, and the bar lists them under «Hindrer godkjenning» until they are resolved. The ⋯ menu in the case list only organises
-        the list (move, new case, show in Finn og forstå, delete). Status and preview live in the open case.</p>
+        <em>Kilden er endret</em>. They are shown on their own, and the bar lists them under «Hindrer godkjenning» until they are resolved.</p>
+    <p data-testid="guide-mt-status-placement">Where you see a case's status: on each case in the left-hand list, and in the bar at the bottom of the open case. The chips above the list
+        filter it by status (click a chip again to show all). Each level of the list has its own ⋯ menu, which only organises the list: a <em>test group</em> (new case in the group,
+        new subgroup, rename, move up/down, delete the group), a <em>scenario</em> (new case in the scenario, move up/down, move to another group, show in Finn og forstå, remove from
+        this test plan) and a <em>case</em> (move up/down, move to another group, show the scenario in Finn og forstå, delete). Moving a case to Teknisk testing is also in the case's menu (see below).</p>
+    <h3 id="plan-status" class="ug-subtitle">Test plan status: worked out from its cases</h3>
+    <p data-testid="guide-mt-plan-status">A test plan has no status you set by hand. Its status is worked out from its cases (cases set to «Utelatt» do not count) and is shown on
+        the plan's card, in Testplaner and next to the plan's name in <em>Planlegg og klargjør</em>. Hover over it to see what is left.</p>
+    <ul class="ug-list">
+        <li><em>Ingen testtilfeller ennå</em>: the plan has no active case.</li>
+        <li><em>Under arbeid · 1 av 2 godkjent</em>: some cases are not «Godkjent for kjøring» yet.</li>
+        <li><em>Venter på svar · N testtilfeller</em>: someone else must answer before those cases can be approved.</li>
+        <li><em>Kan ikke kjøres ennå</em>: every case is approved, but one has a hindrance (for example a missing precondition).</li>
+        <li><em>Klar for kjøring · N testtilfeller</em>: every active case is approved and nothing stops the run.</li>
+    </ul>
+    <p>When the run has started, the card shows how it goes instead, and its colour changes: <em>Kjøres · X av Y scenarioer</em> (blue), and when every scenario has a result
+        the plan is marked as finished with a ✓ badge: <em>Gjennomført · alle bestått</em> (green), <em>Gjennomført · N blokkert</em> (amber) or <em>Gjennomført med feil · N feilet</em> (red).</p>
+    <h3 id="case-execution" class="ug-subtitle">Running the test cases: Testgjennomføring</h3>
+    <p data-testid="guide-mt-case-execution"><em>Testgjennomføring</em> (the <em>Kjør</em> stage, <code>/manual-testing/plan-execution</code>) lists the plan's scenarios, and under each
+        scenario its test cases with what you need to run them: preconditions, test data, the steps (<em>Gjør dette</em> and <em>Du skal se</em>) and the expected result.
+        You record a result on each <strong>test case</strong>: <em>Bestått</em>, <em>Feilet</em> or <em>Blokkert</em>. <em>Feilet</em> and <em>Blokkert</em> need a comment that says what
+        happened (and, for a failure, the bug number if there is one); attach screenshots to the case. The scenario's result is worked out from its cases: one failed case makes the
+        scenario <em>Feilet</em>, otherwise one blocked case makes it <em>Blokkert</em>, and it is <em>Bestått</em> only when every case passed. A scenario with cases that are not run yet stays
+        <em>Ikke kjørt</em>. A result is kept with who recorded it and when; recording a new result keeps the earlier ones in the history.</p>
+    <h3 id="test-rounds" class="ug-subtitle">Test rounds: running the plan again</h3>
+    <p data-testid="guide-mt-test-rounds">Results belong to a <em>test round</em>. The first round starts by itself. When you need to run the plan again, for example after the bugs
+        were fixed or on a new build, choose <em>Start ny testrunde</em> in Testgjennomføring and give the round a name if you like («Retest etter fiks»). Every case starts as
+        <em>Ikke kjørt</em> in the new round; the earlier round's results are kept as they were. Choose an earlier round in the round list to read it. An earlier round is
+        read-only, and <em>Gå til testrunde N</em> takes you back to the current one. A new round can only start after the current round has at least one result, and not in an archived plan.
+        The plan's card and Testoversikt count the current round.</p>
+    <h3 id="test-report" class="ug-subtitle">Testrapport: the plan's report</h3>
+    <p data-testid="guide-mt-test-report"><em>Testrapport</em> in Testgjennomføring opens the report for the round you are looking at. It is in Norwegian and shows the plan, the round,
+        the testers and environments, key figures (bestått, feilet, blokkert, ikke kjørt and the pass rate), a chart of the results, one bar per test group, <em>Feil og hindringer</em>
+        with the comments and bug numbers, and every case's result. Download it as <strong>HTML</strong> (a styled page to share or print), <strong>JSON</strong> (the same data with
+        Norwegian field names, for other tools) or <strong>Markdown</strong>. The file is named <code>testrapport-&lt;plan&gt;-&lt;date&gt;</code>. The report reads the results; it never changes them.</p>
     <h3 id="case-classification" class="ug-subtitle">Testform, Testtype and Utførelse: three separate answers</h3>
     <p data-testid="guide-mt-classification-lead">Each test case in <em>Planlegg og klargjør</em> answers three questions, one field each. They are independent: a security case can be
         manual, and a functional case can be run with a tool. None of them is a result.</p>
