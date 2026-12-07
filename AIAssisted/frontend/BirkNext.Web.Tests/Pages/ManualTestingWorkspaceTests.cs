@@ -1213,10 +1213,12 @@ public sealed partial class ManualTestingWorkspaceTests : BunitContext
         };
         var slice = O.Of(o, O.Scope.Project);
         var bars = O.Priority(slice);
-        bars.Select(b => b.Key).Should().Equal("P1", "P2", "P3", "P4", "P7", "Ikke prioritert"); // P3 shown as 0 (2026-12-02)
+        bars.Select(b => b.Key).Should().Equal("P1", "P2", "P3", O.OtherPriorities, "Ikke prioritert"); // P3 shown as 0 (2026-12-02); P4–P7 one row (2026-12-07)
+        bars.Single(b => b.Key == O.OtherPriorities).Label.Should().Be("Annen prioritet (P4–P7)");
         bars.Sum(b => b.Value).Should().Be(O.Compute(slice, o.Plans).Scenarios, "mutually exclusive buckets add up to the same population as the KPI");
         O.Gaps(slice).Sum(b => b.Value).Should().Be(5 - O.Compute(slice, o.Plans).Covered!.Value);
-        O.DrillDown(slice, O.Level.Project, "chart.priority", "P4")!.Scenarios.Select(d => d.Scenario.Identity).Should().Equal("b");
+        O.DrillDown(slice, O.Level.Project, "chart.priority", O.OtherPriorities)!.Scenarios.Select(d => d.Scenario.Identity).Should().BeEquivalentTo(["b", "c"], "the merged row opens exactly its scenarios");
+        O.DrillDown(slice, O.Level.Project, "chart.priority", "P4")!.Scenarios.Select(d => d.Scenario.Identity).Should().Equal(["b"], "a single priority still opens");
     }
 
     [Fact]

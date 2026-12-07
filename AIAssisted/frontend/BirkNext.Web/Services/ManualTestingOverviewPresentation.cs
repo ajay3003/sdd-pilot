@@ -221,10 +221,19 @@ public static class ManualTestingOverviewPresentation
         [.. Priorities.Concat(scenarios.Select(sc => sc.Priority).OfType<string>()).Distinct(StringComparer.Ordinal)
             .OrderBy(p => int.TryParse(p.AsSpan(1), out var n) ? n : 99).ThenBy(p => p, StringComparer.Ordinal)];
 
-    /// <summary>«P1 — Høy», «P2 — Middels», «P3 — Lav», «Ikke prioritert»; any other stated priority (P4–P7 in M2LB) as the source writes it.</summary>
-    public static string PriorityLabel(string key) => key switch
+    /// <summary>The group of every stated priority other than P1–P3 (P4–P7 in M2LB): one row in the charts (2026-12-07, user: four rows of 6–7
+    /// scenarios each were noise). The group's drill-down opens exactly those scenarios; the row's label names the priorities it holds.</summary>
+    public const string OtherPriorities = "Annen prioritet";
+
+    /// <summary>The chart group of a scenario's stated priority: P1, P2, P3, «Annen prioritet» or «Ikke prioritert».</summary>
+    public static string PriorityGroup(string? priority) => priority is null ? Unprioritized : Priorities.Contains(priority) ? priority : OtherPriorities;
+
+    /// <summary>«P1 — Høy», «P2 — Middels», «P3 — Lav», «Ikke prioritert», «Annen prioritet (P4–P7)»; a single other priority as the source writes it.</summary>
+    public static string PriorityLabel(string key, IEnumerable<string>? others = null) => key switch
     {
-        "P1" => "P1 — Høy", "P2" => "P2 — Middels", "P3" => "P3 — Lav", Unprioritized => "Ikke prioritert", _ => $"{key} — annen prioritet",
+        "P1" => "P1 — Høy", "P2" => "P2 — Middels", "P3" => "P3 — Lav", Unprioritized => "Ikke prioritert",
+        OtherPriorities => others?.ToList() is { Count: > 0 } o ? $"Annen prioritet ({(o.Count == 1 ? o[0] : $"{o[0]}–{o[^1]}")})" : "Annen prioritet",
+        _ => $"{key} — annen prioritet",
     };
 
     /// <summary>
@@ -266,21 +275,25 @@ public static class ManualTestingOverviewPresentation
         var eligible = Eligible(s);
         var all = eligible.Select(d => d.Scenario).ToList();
         // 2026-12-03: each group also says how many of its scenarios have a test case (with / without in one place).
-        int Covered(string key) => eligible.Count(d => d.Covered && (key == Unprioritized ? d.Scenario.Priority is null : d.Scenario.Priority == key));
-        return PriorityBars(all, (key, n) => Bar(key, PriorityLabel(key), n, key == "P1" ? DeliveryDashboardTone.Change : DeliveryDashboardTone.Neutral,
+        int Covered(string key) => eligible.Count(d => d.Covered && PriorityGroup(d.Scenario.Priority) == key);
+        return PriorityBars(all, (key, n) => Bar(key, PriorityLabel(key, OtherKeys(all)), n, key == "P1" ? DeliveryDashboardTone.Change : DeliveryDashboardTone.Neutral,
             $"{n} av {all.Count} akseptansescenarioer og dokumenterte tester · {Covered(key)} av {n} har testtilfelle"));
     }
 
     private static IReadOnlyList<DeliveryBar> PriorityBars(IReadOnlyList<OverviewScenario> scenarios, Func<string, int, DeliveryBar> bar) =>
-        [.. PriorityKeys(scenarios).Select(p => (p, scenarios.Count(sc => sc.Priority == p))).Append((Unprioritized, scenarios.Count(sc => sc.Priority is null)))
-            .Where(x => x.Item2 > 0 || Priorities.Contains(x.Item1) || x.Item1 == Unprioritized).Select(x => bar(x.Item1, x.Item2))];
+        [.. Priorities.Append(OtherPriorities).Append(Unprioritized).Select(g => (g, scenarios.Count(sc => PriorityGroup(sc.Priority) == g)))
+            .Where(x => x.Item2 > 0 || x.Item1 != OtherPriorities).Select(x => bar(x.Item1, x.Item2))];
+
+    /// <summary>The other stated priorities present, in order (for the «Annen prioritet (P4–P7)» label).</summary>
+    private static IReadOnlyList<string> OtherKeys(IEnumerable<OverviewScenario> scenarios) =>
+        [.. PriorityKeys(scenarios).Where(p => PriorityGroup(p) == OtherPriorities && scenarios.Any(sc => sc.Priority == p))];
 
     /// <summary>Manglende testdekning: eligible scenarios without a saved case in an active plan, by priority (the same groups as the priority chart).</summary>
     public static IReadOnlyList<DeliveryBar> Gaps(Slice s)
     {
         if (!s.ScenariosAvailable) return [];
         var open = Eligible(s).Where(d => !d.Covered).Select(d => d.Scenario).ToList();
-        return PriorityBars(open, (key, n) => Bar(key, $"{PriorityLabel(key)}: uten testtilfelle", n, key == "P1" ? DeliveryDashboardTone.Blocker : DeliveryDashboardTone.Review,
+        return PriorityBars(open, (key, n) => Bar(key, $"{PriorityLabel(key, OtherKeys(open))}: uten testtilfelle", n, key == "P1" ? DeliveryDashboardTone.Blocker : DeliveryDashboardTone.Review,
             $"{n} scenarioer uten lagret testtilfelle i en aktiv testplan"));
     }
 
@@ -466,9 +479,10 @@ public static class ManualTestingOverviewPresentation
         public int Count => Scenarios.Count + Cases.Count + Stories.Count;
     }
 
-    private static string PriorityTitle(string key) => key == "Ikke prioritert" ? "uten oppgitt prioritet" : key;
+    private static string PriorityTitle(string key) => key switch { Unprioritized => "uten oppgitt prioritet", OtherPriorities => "med annen prioritet (P4 og lavere)", _ => key };
 
-    private static bool HasPriority(OverviewScenario sc, string key) => key == "Ikke prioritert" ? sc.Priority is null : sc.Priority == key;
+    /// <summary>A bar's key is a priority group (P1–P3, «Annen prioritet», «Ikke prioritert»); a single stated priority (an older link) still matches.</summary>
+    private static bool HasPriority(OverviewScenario sc, string key) => PriorityGroup(sc.Priority) == key || sc.Priority == key;
 
     private static IEnumerable<DrillScenario> AllScenarios(Slice s, HashSet<string> covered) =>
         s.Specifications.SelectMany(x => x.Scenarios.Select(sc => new DrillScenario(x, sc, IsCovered(x, sc, covered))));
@@ -513,7 +527,7 @@ public static class ManualTestingOverviewPresentation
             },
             // 2026-12-02: the same population as the bars (Eligible: one per identity, requirements without a scenario left out).
             ("chart.priority", _) => EligibleDrill($"Scenarioer {PriorityTitle(key)}", d => HasPriority(d.Scenario, key)),
-            ("chart.coverageGaps", _) => EligibleDrill(key == Unprioritized ? "Scenarioer uten oppgitt prioritet og uten testtilfeller" : $"{key} uten testtilfeller", d => HasPriority(d.Scenario, key) && !d.Covered),
+            ("chart.coverageGaps", _) => EligibleDrill(key == Unprioritized ? "Scenarioer uten oppgitt prioritet og uten testtilfeller" : key == OtherPriorities ? "Scenarioer med annen prioritet og uten testtilfeller" : $"{key} uten testtilfeller", d => HasPriority(d.Scenario, key) && !d.Covered),
             // «Testgrunnlag» (2026-12-02): every unit of the card opens exactly the suggestions it counts.
             // 2026-12-03 (§18): a table row's counts open exactly the records the cell counts — the row's acceptance scenarios, or its requirements
             // without a scenario (a documentation source's records included) — with the same row definition as Rows (module / document / story).

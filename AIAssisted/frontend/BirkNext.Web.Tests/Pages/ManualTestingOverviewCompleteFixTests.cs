@@ -97,8 +97,8 @@ public sealed partial class ManualTestingWorkspaceTests
         var slice = O.Of(SkoleShape(extra: extra), O.Scope.Project);
 
         var bars = O.Priority(slice);
-        bars.Select(b => (b.Key, b.Value)).Should().Equal(("P1", 25), ("P2", 36), ("P3", 4), ("P5", 1), ("Ikke prioritert", 2));
-        bars.Single(b => b.Key == "P5").Label.Should().Be("P5 — annen prioritet");
+        bars.Select(b => (b.Key, b.Value)).Should().Equal(("P1", 25), ("P2", 36), ("P3", 4), (O.OtherPriorities, 1), ("Ikke prioritert", 2));
+        bars.Single(b => b.Key == O.OtherPriorities).Label.Should().Be("Annen prioritet (P5)");
         bars.Sum(b => b.Value).Should().Be(65 + 3);
         O.DrillDown(slice, O.Level.Project, "chart.priority", "Ikke prioritert")!.Scenarios.Select(d => d.Scenario.Identity).Should().BeEquivalentTo(["np-1", "np-2"]);
         O.BasisOf(slice).Eligible.Should().Be(68);
