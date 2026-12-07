@@ -1,3 +1,4 @@
+@using BirkNext.Web.Models
 @using BirkNext.Web.Services
 @using BirkNext.Web.Services.Explorers
 @using BirkNext.Web.Services.ProjectEvidence
@@ -13,10 +14,9 @@
     <ProjectContextStrip RequiresEnvironment="false" />
     @if (_state is null)
     {
-        <div class="axh-card axh-loading" role="status" aria-live="polite" data-testid="artifact-explorer-loading">
-            <span class="loading-spinner" aria-hidden="true"></span>
-            Loading @Label artifacts…
-        </div>
+        @* 2026-12-07: the spinner and the steps the load is actually running (a large project's documents take a while). *@
+        <OperationProgress Title="@($"Loading {Label} artifacts…")" Stages="@(_steps?.Stages ?? [])" ShowElapsed="true" Norwegian="false"
+                           Class="axh-card axh-loading" TestId="artifact-explorer-loading" HeadingId="artifact-explorer-loading-heading" />
     }
     else
     {
@@ -658,6 +658,9 @@
         await LoadAsync();
     }
 
+    /// <summary>2026-12-07: what the load is doing (shown with the spinner).</summary>
+    private LoadingSteps? _steps;
+
     private async Task LoadAsync()
     {
         var version = ++_loadVersion;
@@ -669,6 +672,8 @@
             _suggestedRole = null;
         }
         ArtifactExplorerState state;
+        var steps = _steps = new LoadingSteps(() => _ = InvokeAsync(StateHasChanged), norwegian: false);
+        LoadingSteps.Current = steps;
         try
         {
             state = await Explorer.GetStateAsync(Role);
@@ -680,9 +685,12 @@
         var workspaceHasArtifacts = state.Artifacts.Count > 0 || state.HasProject;
         if (!workspaceHasArtifacts && state.Status == ExplorerArtifactStatus.Empty)
         {
+            steps.Start("ax-workspace", "Sjekker arbeidsområdet", "Checking the workspace for other documents");
             try { workspaceHasArtifacts = await WorkspaceArtifactStates.ManualWorkspaceHasArtifactsAsync(Explorer); }
             catch (Exception) { workspaceHasArtifacts = false; }
         }
+        steps.Done();
+        LoadingSteps.Current = null;
         if (version != _loadVersion || _disposed) return;
         _workspaceHasArtifacts = workspaceHasArtifacts;
         _state = state;

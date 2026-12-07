@@ -9,7 +9,7 @@
     <h2 id="pi-app-heading">Komponent</h2>
     @if (_options is null)
     {
-        <p class="pi-muted" role="status">@(_loadError ?? "Henter importerte komponenter …")</p>
+        @if (_loadError is { } loadError) { <p class="pi-muted" role="status">@loadError</p> } else { <InlineLoading Text="Henter importerte komponenter …" Class="pi-muted" /> }
     }
     else if (_options.Applications.Count == 0)
     {

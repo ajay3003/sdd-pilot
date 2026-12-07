@@ -34,7 +34,7 @@
 
     @if (_loading)
     {
-        <p class="mt-muted" role="status" data-testid="dtr-loading">Henter utviklertestene …</p>
+        <OperationProgress Norwegian="true" ShowElapsed="true" Title="Henter utviklertestene …" Stages="@(_steps?.Stages ?? [])" TestId="dtr-loading" HeadingId="dtr-loading-heading" />
     }
     else if (_ws?.ProjectKey is not { } projectKey || _ws.SnapshotId is not { } snapshotId)
     {
@@ -104,27 +104,35 @@
         await LoadAsync();
     }
 
+    /// <summary>2026-12-07: what the page load is doing (shown with the spinner).</summary>
+    private BirkNext.Web.Models.LoadingSteps? _steps;
+
     private async Task LoadAsync()
     {
         _loading = true; _error = null;
-        try { _ws = await new ManualTestingWorkspace(ServiceProvider).LoadAsync(discovery: false, requirements: false); }
+        var steps = _steps = new BirkNext.Web.Models.LoadingSteps(() => _ = InvokeAsync(StateHasChanged));
+        try { _ws = await new ManualTestingWorkspace(ServiceProvider).LoadAsync(discovery: false, requirements: false, steps: steps); }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { _error = "Prosjektet kunne ikke leses. Prøv igjen."; }
         if (_ws?.ProjectKey is { } key && _ws.SnapshotId is { } snapshot)
         {
             if (Plan is { } id)
             {
+                steps.Start("review", "Henter gjennomgangen");
                 (_view, var error) = await Api.PlanAsync(id, snapshot);
                 if (_view is not null && _view.ProjectKey != key) { _view = null; error = "Gjennomgangen tilhører et annet prosjekt enn det valgte."; }
                 _error = error;
             }
             else
             {
+                steps.Start("preview", "Leser utviklertestene i kildekoden");
                 (_preview, _error) = await Api.PreviewAsync(key, snapshot, null);
+                steps.Start("plans", "Henter lagrede gjennomganger");
                 (_plans, var listError) = await Api.PlansAsync(key);
                 _plans ??= [];
                 _error ??= listError;
             }
         }
+        steps.Done();
         _loading = false;
     }
 

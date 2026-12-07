@@ -25,7 +25,7 @@
             <p class="trx-error" role="alert" data-testid="trx-loading">The translation settings could not be read. (@_error)
                 <button type="button" class="btn-secondary btn-sm" @onclick="ReloadAsync" data-testid="trx-retry">Retry</button></p>
         }
-        else { <p class="trx-muted" role="status" data-testid="trx-loading">Reading the translation settings…</p> }
+        else { <InlineLoading Text="Reading the translation settings…" Class="trx-muted" TestId="trx-loading" /> }
     }
     else
     {

@@ -20,7 +20,7 @@
             <p class="mt-alert msb-small" role="alert" data-testid="ppsh-loading">@_error
                 <button type="button" class="btn-secondary btn-sm" @onclick="LoadAsync" data-testid="ppsh-retry">Retry</button></p>
         }
-        else { <p class="gsx-muted" role="status" data-testid="ppsh-loading">Reading the sharing settings…</p> }
+        else { <InlineLoading Text="Reading the sharing settings…" Class="gsx-muted" TestId="ppsh-loading" /> }
     }
     else
     {

@@ -19,7 +19,7 @@
 
     @if (_loading)
     {
-        <div class="cr-skeleton" role="status" data-testid="change-review-loading"><span class="cr-shimmer"></span><span>Comparing the project's documents with the reviewed versions …</span></div>
+        <OperationProgress Title="Comparing the project's documents with the reviewed versions …" Stages="@(_steps?.Stages ?? [])" ShowElapsed="true" TestId="change-review-loading" HeadingId="change-review-loading-heading" />
     }
     else if (_projectKey is null)
     {
@@ -364,25 +364,32 @@
         ? $"Compared with v{i.Baseline.Version}, reviewed {r.ReviewedAt.ToLocalTime():d MMM yyyy HH:mm} by {r.ReviewedBy}."
         : $"Compared with v{i.Baseline.Version}, the first version imported ({i.Baseline.First.CapturedAt.ToLocalTime():d MMM yyyy}). No version has been accepted as reviewed yet.";
 
+    /// <summary>2026-12-07: what the page load is doing (shown with the spinner).</summary>
+    private BirkNext.Web.Models.LoadingSteps? _steps;
+
     protected override async Task OnInitializedAsync()
     {
+        var steps = _steps = new BirkNext.Web.Models.LoadingSteps(() => _ = InvokeAsync(StateHasChanged), norwegian: false);
         try
         {
-            var ws = await new ManualTestingWorkspace(ServiceProvider).LoadAsync(discovery: false, requirements: false);
+            var ws = await new ManualTestingWorkspace(ServiceProvider).LoadAsync(discovery: false, requirements: false, steps: steps);
             _projectKey = ws.ProjectKey;
             _projectName = ws.ProjectName;
             if (_projectKey is null || Api is not { } api) return;
+            steps.Start("cr-baselines", "Sammenligner dokumentene med de gjennomgåtte versjonene", "Comparing each document with its reviewed version");
             var (baselines, error) = await api.ChangeReviewBaselinesAsync(_projectKey);
             if (baselines is null) { _error = error ?? "No answer from BirkNext."; return; }
             _baselines = baselines;
             _canWrite = baselines.CanWrite;
+            steps.Start("cr-dpia", "Sjekker DPIA-endringer", "Checking DPIA changes");
             var (dpia, _) = await api.DpiaChangesAsync(_projectKey);
             _dpia = dpia ?? [];
             Rebuild();
+            steps.Start("cr-open", "Åpner første endring", "Opening the first change");
             if (ChangedItems.FirstOrDefault() is { } first) await OpenDocumentAsync(first);
             else if (_dpia.FirstOrDefault() is { } d) OpenDpia(d);
         }
-        finally { _loading = false; }
+        finally { steps.Done(); _loading = false; }
     }
 
     private void Rebuild()

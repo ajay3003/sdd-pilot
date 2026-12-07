@@ -17,7 +17,7 @@
            application was chosen, the block shrank ~130 px half a second later — moving the buttons below it under the pointer (2026-11-18). *@
         @if (!string.IsNullOrEmpty(EnvironmentId) && _identityLoadedFor != EnvironmentId)
         {
-            <p class="tai-loading tai-muted" role="status" data-testid="tai-loading">Reading the application for this environment…</p>
+            <InlineLoading Text="Reading the application for this environment…" Class="tai-loading tai-muted" TestId="tai-loading" />
         }
         else if (_identity is { } current && !_picking)
         {

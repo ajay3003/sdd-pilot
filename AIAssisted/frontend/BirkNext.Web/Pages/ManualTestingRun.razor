@@ -33,7 +33,7 @@
 
     @if (_loading)
     {
-        <p class="mt-muted" role="status" data-testid="mte-loading">Laster…</p>
+        <OperationProgress Norwegian="true" ShowElapsed="true" Title="Henter kjøringene …" Stages="@(_loadSteps?.Stages ?? [])" TestId="mte-loading" HeadingId="mte-loading-heading" />
     }
     else if (_ws?.ProjectKey is null)
     {
@@ -124,21 +124,28 @@
     /// <summary>Whether testers can record runs in BirkNext (System settings; off by default). Off: history stays readable, nothing can be recorded.</summary>
     private bool _enabled;
 
+    /// <summary>2026-12-07: what the page load is doing (shown with the spinner).</summary>
+    private BirkNext.Web.Models.LoadingSteps? _loadSteps;
+
     private async Task LoadAsync()
     {
         _loading = true;
+        var steps = _loadSteps = new BirkNext.Web.Models.LoadingSteps(() => _ = InvokeAsync(StateHasChanged));
         string? Q(string name) => name switch { "run" => RunQuery, "draft" => DraftQuery, "case" => CaseQuery, _ => null };
         try
         {
-            _ws = await new ManualTestingWorkspace(ServiceProvider).LoadAsync(discovery: false, requirements: false);
+            _ws = await new ManualTestingWorkspace(ServiceProvider).LoadAsync(discovery: false, requirements: false, steps: steps);
             _run = null; _startCase = null; _startPlan = null; _drafts.Clear();
+            steps.Start("availability", "Sjekker om testgjennomføring i BirkNext er slått på");
             _enabled = _runs is not null && await _runs.AvailabilityAsync();
             if (_ws.ProjectKey is not { } key || _runs is null || _plans is null) return;
+            steps.Start("runs", "Henter kjøringene");
             var (listed, listError) = await _runs.ListAsync(key);
             _runList = listed ?? [];
             if (listError is not null) Fail(listError);
             if (Guid.TryParse(Q("run"), out var runId))
             {
+                steps.Start("run", "Åpner kjøringen");
                 var (run, error) = await _runs.GetAsync(key, runId);
                 if (run is null) Fail(error ?? "Kjøringen kunne ikke åpnes.");
                 else Use(run);
@@ -146,18 +153,23 @@
             }
             if (Guid.TryParse(Q("draft"), out var draftId) && Q("case") is { Length: > 0 } caseId)
             {
+                steps.Start("plan", "Åpner testplanen");
                 var (plan, error) = await _plans.DraftAsync(draftId);
                 if (plan is null || plan.ProjectKey != key) { Fail(plan is null ? error ?? "Planen kunne ikke åpnes." : "Den planen tilhører et annet prosjekt og vises ikke her."); }
                 else if (plan.Cases.FirstOrDefault(c => c.Source.ScenarioId == caseId) is not { } c) Fail("Det testtilfellet finnes ikke lenger i planen.");
                 else { _startPlan = plan; _startCase = c; _environment = _runList.Where(r => r.Environment is not null).Select(r => r.Environment!).FirstOrDefault() ?? ""; return; }
             }
             // 2026-12-06 (bug sweep): Manual Testing → Kjør lists the cases of Manual Testing's plans only (tagged Manuell or untagged).
+            steps.Start("cases", "Henter testtilfellene i testplanene");
             foreach (var summary in (_ws.Plans?.Drafts ?? []).Where(p => TestPlanKinds.InManualTesting(p.Kind)))
                 if ((await _plans.DraftAsync(summary.Id)).Draft is { } d && d.ProjectKey == key) _drafts.Add(d);
+            steps.Done("cases", ManualTestingWorkspace.Count(_drafts.Count, "testplan", "testplaner", true));
+            steps.Start("history", "Henter kjørehistorikken");
             await LoadHistoryAsync(key, reset: true);
+            steps.Start("defects", "Henter registrerte feil");
             await LoadDefectsAsync(key);
         }
-        finally { _loading = false; }
+        finally { steps.Done(); _loading = false; }
     }
 
     // Run history is paged by the server (newest first, exact total) so a long history is never shown as if it were complete.

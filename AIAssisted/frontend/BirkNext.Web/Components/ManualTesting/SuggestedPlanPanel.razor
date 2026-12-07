@@ -8,7 +8,7 @@
     @if (_error is { } err) { <p class="mt-alert" role="alert" data-testid="sgp-error">@err</p> }
     @if (_preview is null)
     {
-        <p class="mt-muted msb-small" role="status" data-testid="sgp-loading">@(_error is null ? "Henter forhåndsvalgene …" : "")</p>
+        @if (_error is null) { <InlineLoading Text="Henter forhåndsvalgene …" Class="mt-muted msb-small" TestId="sgp-loading" /> }
     }
     else if (_preview.Presets.Count == 0)
     {

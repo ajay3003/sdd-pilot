@@ -11,7 +11,7 @@
     <h5 id="tai-binding-h" class="tai-title">Kildeversjon for testkjøringer</h5>
     @if (_loading)
     {
-        <p class="tai-muted" role="status" data-testid="tai-binding-loading">Leser testmiljøets kobling …</p>
+        <InlineLoading Text="Leser testmiljøets kobling …" Class="tai-muted" TestId="tai-binding-loading" />
     }
     else
     {

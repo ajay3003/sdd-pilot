@@ -1050,6 +1050,8 @@ public sealed class ArtifactExplorerContext : IArtifactExplorerContext, IDisposa
         IReadOnlyDictionary<WorkspaceArtifactType, List<ScopeEntry>> NoRoles() => SampleArtifactClassifier.RoleOrder.ToDictionary(r => r, _ => new List<ScopeEntry>());
 
         // Documents restored from the bootstrap manifest are read from their bodies: load them first. A failed load is an error, never "no documents".
+        var steps = LoadingSteps.Current;
+        if (_documents is { IsDeferred: true }) steps?.Start("ax-documents", "Laster de lagrede prosjektdokumentene", "Loading the stored project documents");
         if (_documents is { IsDeferred: true } && !await _documents.EnsureAsync(cancellationToken))
             return new ScopeModel(scope, null, NoRoles(), chosen, [], ExplorerArtifactStatus.Error,
                 $"The project documents could not be loaded: {_documents.Error ?? "unknown error"} They are still stored; retry to load them.");
@@ -1063,6 +1065,7 @@ public sealed class ArtifactExplorerContext : IArtifactExplorerContext, IDisposa
         }
         else if (scope is not null)
         {
+            steps?.Start("ax-discovery", "Leser prosjektets dokumenter", "Reading the project's documents");
             var namesTask = ProjectNameAsync(scope, cancellationToken);
             SampleProjectDiscoveryResult? discovery;
             try
@@ -1106,6 +1109,7 @@ public sealed class ArtifactExplorerContext : IArtifactExplorerContext, IDisposa
             }
         }
 
+        steps?.Start("ax-imported", "Leser de importerte dokumentene", "Reading the imported documents");
         foreach (var role in SampleArtifactClassifier.RoleOrder)
             roles[role].AddRange(Distinct(CurrentVersions(WorkspaceArtifacts(role, scope))).Select(i => new ScopeEntry(i.Artifact, () => i.Revision.Content, i.Revision.IsCurrentSelection)));
         supporting.AddRange(Distinct(CurrentVersions(WorkspaceArtifacts(WorkspaceArtifactType.SupportingDocument, scope))).Select(i => new ScopeEntry(i.Artifact, () => i.Revision.Content, false)));
@@ -1116,6 +1120,7 @@ public sealed class ArtifactExplorerContext : IArtifactExplorerContext, IDisposa
         paths.AddRange(_workspace.SddLifecycle.Revisions.Select(r => (Revision: r, Evidence: evidenceScopes.FirstOrDefault(s => s.Scope == r.WorkspaceScope && (!s.ManualOnly || r.Origin != ProjectImportOrigin))))
             .Where(x => x.Evidence is not null).Select(x => BirkNext.TestPlanning.ModuleStructure.WithComponent(x.Evidence!.Component, x.Revision.SourceReference ?? x.Revision.FileName)));
 
+        steps?.Start("ax-modules", "Sorterer dokumentene i moduler", "Sorting the documents into modules");
         var roots = ArtifactModules.RootsOf(paths);
         foreach (var role in SampleArtifactClassifier.RoleOrder)
             roles[role] = roles[role].Select(e =>

@@ -10,7 +10,7 @@
 <section class="pse" aria-label="Rediger struktur" data-testid="pse" aria-busy="@(_busy ? "true" : "false")">
     @if (_plan is null)
     {
-        <p class="mt-muted msb-small" role="status" data-testid="pse-loading">@(_error ?? "Henter strukturen …")</p>
+        @if (_error is { } loadError) { <p class="mt-muted msb-small" role="status" data-testid="pse-loading">@loadError</p> } else { <InlineLoading Text="Henter strukturen …" Class="mt-muted msb-small" TestId="pse-loading" /> }
     }
     else
     {

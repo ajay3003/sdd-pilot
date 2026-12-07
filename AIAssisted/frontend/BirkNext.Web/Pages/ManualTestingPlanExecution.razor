@@ -23,7 +23,7 @@
     }
     else if (_loading)
     {
-        <p class="mt-muted" role="status" data-testid="mtx-page-loading">Henter testplanen …</p>
+        <OperationProgress Norwegian="true" ShowElapsed="true" Title="Henter testplanen …" Stages="@(_steps?.Stages ?? [])" TestId="mtx-page-loading" HeadingId="mtx-page-loading-heading" />
     }
     else if (!PlanInProject(planId))
     {
@@ -63,13 +63,17 @@
         await LoadAsync();
     }
 
+    /// <summary>2026-12-07: what the page load is doing (shown with the spinner).</summary>
+    private BirkNext.Web.Models.LoadingSteps? _steps;
+
     private async Task LoadAsync()
     {
         _loading = true;
+        var steps = _steps = new BirkNext.Web.Models.LoadingSteps(() => _ = InvokeAsync(StateHasChanged));
         // Only the project and its plans are needed here (not the 9 MB discovery).
-        try { _ws = await new ManualTestingWorkspace(ServiceProvider).LoadAsync(discovery: false, requirements: false); }
+        try { _ws = await new ManualTestingWorkspace(ServiceProvider).LoadAsync(discovery: false, requirements: false, steps: steps); }
         catch (Exception e) when (e is not OperationCanceledException) { _ws = null; }
-        finally { _loading = false; }
+        finally { steps.Done(); _loading = false; }
     }
 
     private void OnProjectChanged() => _ = InvokeAsync(async () => { await LoadAsync(); StateHasChanged(); });

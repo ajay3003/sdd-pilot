@@ -7,7 +7,7 @@
    Plan Suggestions (scenario reviews); this panel decides nothing and never calls reviewed coverage a test result. *@
 <section class="rrc" aria-labelledby="rrc-title" data-testid="rrc-panel">
     <h2 id="rrc-title" class="rrc-title">Reviewed scenario coverage</h2>
-    @if (_loading) { <p class="rrc-muted" role="status">Loading reviewed requirement coverage…</p> }
+    @if (_loading) { <InlineLoading Text="Loading reviewed requirement coverage…" Class="rrc-muted" /> }
     else if (_error is not null) { <p class="rrc-muted" role="status" data-testid="rrc-error">@_error</p> }
     else if (_view is { Known: false } unknown)
     {

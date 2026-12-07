@@ -9,7 +9,7 @@
     <h2 class="mt-h" id="twl-h">@(_figure?.Label ?? "Teknisk testarbeid")</h2>
     @if (_loading)
     {
-        <p class="mt-muted" role="status" data-testid="twl-loading">Henter scenarioforslag …</p>
+        <OperationProgress Norwegian="true" ShowElapsed="true" Title="Henter scenarioforslag …" Stages="@(_steps?.Stages ?? [])" TestId="twl-loading" HeadingId="twl-loading-heading" />
     }
     else if (_waitsForModule)
     {
@@ -73,27 +73,35 @@
         var key = $"{ProjectKey}|{Work}";
         if (_loadedFor == key && !_loading) return;
         _loadedFor = key; _loading = true; _figure = null; _shown = PageSize; _waitsForModule = false;
+        var steps = _steps = new BirkNext.Web.Models.LoadingSteps(() => _ = InvokeAsync(StateHasChanged));
         try
         {
+            steps.Start("scope", "Leser valgt modul");
             if (ServiceProvider.GetService(typeof(ScopeSaveTracker)) is ScopeSaveTracker tracker
                 && ServiceProvider.GetService(typeof(BirkNext.Web.Services.Explorers.IArtifactExplorerContext)) is BirkNext.Web.Services.Explorers.IArtifactExplorerContext explorer
                 && tracker.WaitsForModule(await explorer.GetStateAsync(WorkspaceArtifactType.Specification))) { _waitsForModule = true; return; }
             if (ProjectKey is not { Length: > 0 } project || Work is null || ServiceProvider.GetService(typeof(ITestPlanSuggestionsApiService)) is not ITestPlanSuggestionsApiService api) return;
             var (snapshot, _) = ManualTestingWorkspace.ResolveSnapshot(ServiceProvider);
             // DEF-V3-01: the complete technical population (a server filter, no window), never the specification-first window.
+            steps.Start("technical", "Henter de tekniske scenarioene");
             var (last, _) = await api.TechnicalDiscoveryAsync(project, snapshot);
             if (last is null && snapshot is not null) (last, _) = await api.TechnicalDiscoveryAsync(project, null);
             var candidates = last?.ProjectKey == project ? last.Candidates : [];
             // The same scope, decisions and rules as the figure that opened this list (V2): never a broader population.
             var read = await TestScopeReader.ReadAsync(ServiceProvider);
             _scope = read.Scope;
+            steps.Start("overview", "Henter testplanene og testtilfellene");
             var (overview, _) = await api.OverviewAsync(project);
+            steps.Start("build", "Bygger listen");
             var ov = overview?.ProjectKey == project ? overview : new ManualTestingOverview { ProjectKey = project };
             // 2026-12-06: with the scope's cases, so «Uten kjent test» lists exactly what Teknisk testoversikt counted.
             var figure = D.Build(candidates, BirkNext.Web.Services.ManualTestingOverviewPresentation.Of(ov, _scope).Cases, D.Decisions(ov.MethodDecisions), _scope, ov.Specifications.Select(x => x.Path)).Find(Work);
             _figure = figure is { OpensCases: false } ? figure : null;
         }
         catch (Exception e) when (e is not OperationCanceledException) { _figure = null; }
-        finally { _loading = false; }
+        finally { steps.Done(); _loading = false; }
     }
+
+    /// <summary>2026-12-07: what the load is doing (shown with the spinner).</summary>
+    private BirkNext.Web.Models.LoadingSteps? _steps;
 }

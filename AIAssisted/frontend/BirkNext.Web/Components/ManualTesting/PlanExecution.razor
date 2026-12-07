@@ -9,7 +9,7 @@
 <section class="mtx" aria-label="Testgjennomføring" data-testid="mtx">
     @if (_view is null)
     {
-        <p class="mt-muted" role="status" data-testid="mtx-loading">@(_error ?? "Henter testgjennomføringen …")</p>
+        @if (_error is { } loadError) { <p class="mt-muted" role="status" data-testid="mtx-loading">@loadError</p> } else { <InlineLoading Text="Henter testgjennomføringen …" Class="mt-muted" TestId="mtx-loading" /> }
         @if (_error is not null) { <button type="button" class="msb-link" @onclick="LoadAsync" data-testid="mtx-retry">Prøv igjen</button> }
     }
     else

@@ -70,7 +70,7 @@
                                 </ol>
                             }
                             else if (_historyErrors.GetValueOrDefault(j.JourneyId) is { } historyError) { <p class="ijl-error" role="alert" data-testid="ijl-revisions-error">@historyError</p> }
-                            else { <p class="ijl-muted" role="status">Loading revisions…</p> }
+                            else { <InlineLoading Text="Loading revisions…" Class="ijl-muted" /> }
                         }
                     </li>
                 }

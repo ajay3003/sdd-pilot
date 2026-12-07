@@ -23,7 +23,7 @@
         @if (_error is { } err) { <p class="msb-error" role="alert" data-testid="asp-error">@err</p> }
         @if (_plan is null)
         {
-            <p class="mt-muted" role="status" data-testid="asp-loading">@(_error is null ? "Henter testplanen …" : "")</p>
+            @if (_error is null) { <InlineLoading Text="Henter testplanen …" Class="mt-muted" TestId="asp-loading" /> }
         }
         else if (_discovery is null || _all.Count == 0)
         {

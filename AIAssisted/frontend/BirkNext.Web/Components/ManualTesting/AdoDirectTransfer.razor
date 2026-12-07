@@ -85,7 +85,7 @@
             @if (_changing || _preview is { Destination: null })
             {
                 @if (_preview is { Destination: null }) { <p class="gsx-muted" data-testid="adt-no-destination">Ingen standardmål er lagret. Velg mål her, eller lagre et standardmål i Systeminnstillinger → Azure DevOps – Test Plans.</p> }
-                @if (_connections is null) { <p class="gar-help" role="status">Leser tilkoblingene …</p> }
+                @if (_connections is null) { <InlineLoading Text="Leser tilkoblingene …" Class="gar-help" /> }
                 else if (_connections.Count == 0) { <p class="gsx-notice" data-testid="adt-no-connection">Ingen tilkobling til Azure DevOps er satt opp. En administrator legger den til i Systeminnstillinger → Azure DevOps – Test Plans.</p> }
                 else
                 {
@@ -165,7 +165,7 @@
                 </div>
             </div>
         }
-        else if (_busy) { <p class="gar-help" role="status">Leser testtilfellene og målet …</p> }
+        else if (_busy) { <InlineLoading Text="Leser testtilfellene og målet …" Class="gar-help" /> }
         @if (_error is { } error) { <p class="gsx-error" role="alert" data-testid="adt-error">@error <button type="button" class="msb-link" @onclick="PreviewAsync">Prøv igjen</button></p> }
     }
     else if (_stage == Stage.Review && _preview is { } rp && _destination is { } rd)

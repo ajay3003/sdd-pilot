@@ -33,7 +33,7 @@
             <p class="gsx-error" role="alert" data-testid="ats-loading">@_loadError
                 <button type="button" class="btn-secondary btn-sm" @onclick="RetryAsync" data-testid="ats-retry">Retry</button></p>
         }
-        else { <p class="gsx-muted" role="status" data-testid="ats-loading">Reading the settings…</p> }
+        else { <InlineLoading Text="Reading the settings…" Class="gsx-muted" TestId="ats-loading" /> }
     }
     else
     {
@@ -136,7 +136,7 @@
                     <p class="gsx-error" role="alert" data-testid="ats-fields-loading">@_fieldsError
                         <button type="button" class="btn-secondary btn-sm" @onclick="LoadFieldsAsync" data-testid="ats-fields-retry">Retry</button></p>
                 }
-                else { <p class="gsx-muted" role="status" data-testid="ats-fields-loading">Reading the field defaults…</p> }
+                else { <InlineLoading Text="Reading the field defaults…" Class="gsx-muted" TestId="ats-fields-loading" /> }
             }
             else
             {

@@ -36,13 +36,17 @@ public sealed class ManualTestingWorkspace(IServiceProvider services)
     /// <param name="known">V4 round 8 (performance): a discovery result the caller has just received from <c>POST discover</c> — the same stored
     /// object the server returns from <c>GET discover/last</c> (it stores and returns one instance, both through the same window). Used instead of
     /// downloading it again ONLY when it is for this project and exactly this selection scope; otherwise the stored result is read as before.</param>
-    public async Task<Snapshot> LoadAsync(bool discovery = true, bool requirements = true, CancellationToken ct = default, ScenarioDiscoveryResult? known = null)
+    /// <param name="steps">2026-12-07: the page's loading steps — each part of the load is reported as it runs (the page shows them).</param>
+    public async Task<Snapshot> LoadAsync(bool discovery = true, bool requirements = true, CancellationToken ct = default, ScenarioDiscoveryResult? known = null,
+        LoadingSteps? steps = null)
     {
+        steps?.Start("ws-project", "Henter valgt prosjekt og målmiljø", "Reading the selected project and target environment");
         var (key, name) = await ProjectAsync();
         string? environment = null;
         if (Get<IFrontendAnalysisContextFactory>() is { } contexts)
             try { environment = (await contexts.GetActiveContextAsync()).ActiveProfileOrNull?.Id; } catch (InvalidOperationException) { }
         var (snapshotId, basis) = ResolveSnapshot(services);
+        steps?.Done("ws-project", name);
         if (key is null)
             return new(null, null, environment, snapshotId, basis, null, null, null, null, null)
             {
@@ -54,19 +58,33 @@ public sealed class ManualTestingWorkspace(IServiceProvider services)
         ScenarioDiscoveryResult? last = null;
         // The selected module + specification first (2026-11-25): the discovery shown is the one computed for exactly this selection, so a module
         // switch (SkoleService → HendelseAdapter) never keeps showing the previous module's scenarios.
+        if (requirements || discovery) steps?.Start("ws-specification", "Leser valgt modul og spesifikasjon", "Reading the selected module and specification");
         var (evidence, specification) = requirements || discovery ? await EvidenceWithStateAsync(name) : (null, null);
         var scope = BirkNext.TestPlanning.DiscoveryScope.Of(evidence);
         if (Get<ITestPlanSuggestionsApiService>() is { } api)
         {
+            steps?.Start("ws-plans", "Henter testplanene", "Reading the test plans");
             (plans, error) = await api.ProjectAsync(key, environment, ct);
+            steps?.Done("ws-plans", plans is null ? null : Count(plans.Drafts.Count, "testplan", "testplaner", steps.Norwegian));
             if (discovery && known is { } k && k.ProjectKey == key && string.Equals(k.SelectionScope, scope, StringComparison.Ordinal)) last = k;
-            else if (discovery) { var (d, _) = await api.LastDiscoveryAsync(key, snapshotId, scope, ct); last = d?.ProjectKey == key ? d : null; }
+            else if (discovery)
+            {
+                steps?.Start("ws-discovery", "Henter scenarioene for valget", "Reading the scenarios of the selection");
+                var (d, _) = await api.LastDiscoveryAsync(key, snapshotId, scope, ct); last = d?.ProjectKey == key ? d : null;
+                steps?.Done("ws-discovery", last is null ? (steps.Norwegian ? "ingen ennå" : "none yet") : Count(last.Candidates.Count + (last.NotKept ?? 0), "scenario", "scenarioer", steps.Norwegian));
+            }
         }
         else error = "Test Plan Suggestions is not available in this host.";
+        if (requirements) steps?.Start("ws-requirements", "Leser kravene", "Reading the requirements");
         var options = requirements ? await RequirementLinkPresentation.OptionsAsync(evidence, key, Get<ISpecificationCatalogApiService>(), ct) : null;
+        steps?.Done();
         return new(key, name, environment, snapshotId, basis, plans, last, requirements ? evidence : null, options, error)
             { Specification = specification, DiscoveryScope = discovery ? scope : null };
     }
+
+    /// <summary>«1 485 scenarioer» / «1 testplan» — a step's finding.</summary>
+    internal static string Count(int n, string one, string many, bool norwegian) =>
+        $"{n.ToString("#,0", System.Globalization.CultureInfo.InvariantCulture).Replace(",", norwegian ? " " : ",")} {(n == 1 ? one : many)}";
 
     /// <summary>Ids per <c>discover/candidates</c> request: below the server's 200 and short enough for the query string.</summary>
     public const int DiscoveryIdChunk = 150;

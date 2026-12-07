@@ -10,7 +10,7 @@
     <h3 id="itx-req-title" class="tta-sub">Requirements this journey verifies</h3>
     <p class="mt-muted mt-small">Link the requirements in the project's specification that testing this journey covers. A linked requirement is <strong>prepared</strong>, not tested: it counts as done only when a run of a suite for the journey has recorded a result.</p>
     @if (_error is not null) { <p class="mt-alert" role="alert" data-testid="itx-req-error">@_error</p> }
-    @if (_loading) { <p class="mt-muted" role="status">Loading the requirements …</p> }
+    @if (_loading) { <InlineLoading Text="Loading the requirements …" Class="mt-muted" /> }
     else
     {
         var active = _links.Where(l => l.Status is JourneyRequirementStatus.Confirmed or JourneyRequirementStatus.Proposed).ToList();

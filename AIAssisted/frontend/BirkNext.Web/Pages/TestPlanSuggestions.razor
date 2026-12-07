@@ -611,7 +611,7 @@
                 <h2 id="tps-history-title" class="tps-h">Version history of "@hd.PlanName"</h2>
                 <p class="tps-muted tps-small">Every saved version is kept. Restoring one saves it as a new version; nothing is deleted.</p>
                 @if (_historyError is not null) { <p class="tps-note tps-note-warn" role="alert">@_historyError</p> }
-                else if (_revisions is null) { <p class="tps-muted" role="status">Loading versions…</p> }
+                else if (_revisions is null) { <InlineLoading Text="Loading versions…" Class="tps-muted" /> }
                 else if (_revisions.Count == 0) { <p class="tps-muted" data-testid="tps-history-none">No saved version is recorded yet. Versions saved from now on appear here.</p> }
                 else
                 {

@@ -15,21 +15,21 @@
     @if (Kicker is not null) { <p class="op-kicker">@Kicker</p> }
     @if (Failed)
     {
-        <h2 id="@HeadingId" class="op-title @HeadingClass"><span class="op-icon op-icon-failed" aria-hidden="true">!</span> @FailedTitle</h2>
+        <h2 id="@HeadingId" class="op-title @HeadingClass"><span class="op-icon op-icon-failed" aria-hidden="true">!</span> @(FailedTitle ?? (Norwegian ? "Kunne ikke fullføres" : "Could not complete"))</h2>
         <p class="op-message" data-testid="@ErrorTestId">@Error</p>
-        @if (OnRetry.HasDelegate) { <button type="button" class="btn-secondary" @onclick="OnRetry" data-testid="@RetryTestId">Retry</button> }
+        @if (OnRetry.HasDelegate) { <button type="button" class="btn-secondary" @onclick="OnRetry" data-testid="@RetryTestId">@(Norwegian ? "Prøv igjen" : "Retry")</button> }
     }
     else
     {
         <h2 id="@HeadingId" class="op-title @HeadingClass"><span class="loading-spinner" aria-hidden="true"></span> @Title</h2>
         @if (Current is { } current)
         {
-            <p class="op-current" data-testid="op-current">Step @(Index(current) + 1) of @Stages.Count · @current.Label</p>
-            @if (Phase >= 3) { <p class="op-slow" data-testid="op-slow">Still working — waiting for: @current.Label</p> }
+            <p class="op-current" data-testid="op-current">@(Norwegian ? "Steg" : "Step") @(Index(current) + 1) @(Norwegian ? "av" : "of") @Stages.Count · @current.Label@Elapsed</p>
+            @if (Phase >= 3) { <p class="op-slow" data-testid="op-slow">@(Norwegian ? "Jobber fortsatt — venter på" : "Still working — waiting for"): @current.Label</p> }
         }
     }
     <div class="@(Failed || Phase >= 2 ? "op-steps" : "op-steps op-steps-delayed")">
-        <ReviewStageList Stages="Stages" TestId="@StagesTestId" StageTestId="@StageTestId" RunningText="@RunningText" />
+        <ReviewStageList Stages="Stages" TestId="@StagesTestId" StageTestId="@StageTestId" RunningText="@(RunningText ?? (Norwegian ? "pågår …" : "loading…"))" Norwegian="Norwegian" ShowDuration="ShowElapsed" />
     </div>
     @ChildContent
 </section>
@@ -39,7 +39,7 @@
     [Parameter, EditorRequired] public IReadOnlyList<ReviewStage> Stages { get; set; } = [];
     /// <summary>A safe user-facing message: the operation failed (its steps show where).</summary>
     [Parameter] public string? Error { get; set; }
-    [Parameter] public string FailedTitle { get; set; } = "Could not complete";
+    [Parameter] public string? FailedTitle { get; set; }
     [Parameter] public EventCallback OnRetry { get; set; }
     /// <summary>Optional content below the steps, e.g. the page's skeleton of what is loading.</summary>
     [Parameter] public RenderFragment? ChildContent { get; set; }
@@ -48,7 +48,11 @@
     [Parameter] public string? Class { get; set; }
     [Parameter] public string HeadingId { get; set; } = "op-progress-heading";
     [Parameter] public string? HeadingClass { get; set; }
-    [Parameter] public string RunningText { get; set; } = "loading…";
+    [Parameter] public string? RunningText { get; set; }
+    /// <summary>2026-12-07: Manual/Technical Testing pages — every text of the component in Norwegian.</summary>
+    [Parameter] public bool Norwegian { get; set; }
+    /// <summary>Page loads: the time spent so far (after the detail threshold) and each finished step's duration.</summary>
+    [Parameter] public bool ShowElapsed { get; set; }
     [Parameter] public string? TestId { get; set; } = "op-progress";
     [Parameter] public string StagesTestId { get; set; } = "op-stages";
     [Parameter] public string StageTestId { get; set; } = "op-stage";
@@ -59,12 +63,24 @@
     private bool Failed => Error is not null;
 
     private DelayedPresentation? _reveal;
+    private readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
+    private System.Threading.Timer? _tick;
+
+    /// <summary>« · 12 s» once the full list shows: a long load visibly goes on (re-rendered each second by the timer).</summary>
+    private string Elapsed => ShowElapsed && Phase >= 2 ? $" · {(int)_clock.Elapsed.TotalSeconds} s" : "";
     private int Phase => _reveal?.Phase ?? 0;
 
-    protected override void OnInitialized() =>
+    protected override void OnInitialized()
+    {
         _reveal = new(() => InvokeAsync(StateHasChanged), LoadingThresholds.Inline, LoadingThresholds.Detail, LoadingThresholds.Slow);
+        if (ShowElapsed) _tick = new System.Threading.Timer(_ => { if (Phase >= 2) _ = InvokeAsync(StateHasChanged); }, null, 1000, 1000);
+    }
 
-    public void Dispose() => _reveal?.Dispose();
+    public void Dispose()
+    {
+        _reveal?.Dispose();
+        _tick?.Dispose();
+    }
 
     /// <summary>The step that is running, else the first pending one (between two steps).</summary>
     private ReviewStage? Current => Stages.FirstOrDefault(s => s.State == ReviewStageState.Running) ?? Stages.FirstOrDefault(s => s.State == ReviewStageState.Pending);

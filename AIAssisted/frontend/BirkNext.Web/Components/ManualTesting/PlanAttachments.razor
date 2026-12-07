@@ -71,7 +71,7 @@
         </div>
         <p class="mt-muted msb-small">Bilder (PNG, JPG, GIF, WebP), PDF og tekstfiler, høyst 10 MB per fil. Ikke legg ved skjermbilder med sensitive personopplysninger.</p>
     }
-    @if (_busy) { <p class="mt-muted msb-small" role="status" data-testid="mpa-busy">Laster opp …</p> }
+    @if (_busy) { <InlineLoading Text="Laster opp …" Class="mt-muted msb-small" TestId="mpa-busy" /> }
     @if (_notice is { } n) { <p class="mtp-notice msb-small" role="status" data-testid="mpa-notice">@n</p> }
     @if (_error is { } e) { <p class="mt-alert msb-small" role="alert" data-testid="mpa-error">@e</p> }
 </section>

@@ -335,7 +335,7 @@
     {
         if (!_structures.TryGetValue(planId, out var loaded))
         {
-            <p class="mt-muted msb-small" role="status" data-testid="mt-plan-structure-loading">Henter strukturen …</p>
+            <InlineLoading Text="Henter strukturen …" Class="mt-muted msb-small" TestId="mt-plan-structure-loading" />
             return;
         }
         if (loaded.Plan is not { } plan)

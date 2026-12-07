@@ -39,7 +39,7 @@
 
     @if (_loading)
     {
-        <div class="msb-skeleton" role="status" data-testid="mtp-loading"><span>Laster …</span></div>
+        <OperationProgress Norwegian="true" ShowElapsed="true" Title="Henter testplanene og scenarioene …" Stages="@(_steps?.Stages ?? [])" TestId="mtp-loading" HeadingId="mtp-loading-heading" />
     }
     else if (_ws?.ProjectKey is null)
     {
@@ -1714,24 +1714,30 @@
         await LoadAsync();
     }
 
+    /// <summary>2026-12-07: what the page load is doing (shown with the spinner).</summary>
+    private BirkNext.Web.Models.LoadingSteps? _steps;
+
     private async Task LoadAsync()
     {
         _loading = true;
+        var steps = _steps = new BirkNext.Web.Models.LoadingSteps(() => _ = InvokeAsync(StateHasChanged));
         try
         {
-            _ws = await new ManualTestingWorkspace(ServiceProvider).LoadAsync(requirements: true);
+            _ws = await new ManualTestingWorkspace(ServiceProvider).LoadAsync(requirements: true, steps: steps);
             _error = _ws.Error;
             // 2026-12-06: Technical Testing lists the plans tagged Teknisk or Manuell og teknisk (Manual Testing is unchanged).
             _plans = [.. (_ws.Plans?.Drafts ?? []).Where(p => Technical ? TestPlanKinds.InTechnicalTesting(p.Kind) : TestPlanKinds.InManualTesting(p.Kind)).OrderByDescending(p => p.UpdatedAt)];
             _archived = [.. (_ws.Plans?.ArchivedDrafts ?? []).Where(p => Technical ? TestPlanKinds.InTechnicalTesting(p.Kind) : TestPlanKinds.InManualTesting(p.Kind))];
             if (Api is { } api)
             {
+                steps.Start("translation", "Sjekker om oversettelse er tilgjengelig");
                 try { var availability = await api.TranslationAsync(); _translationAvailable = availability?.Available ?? false; _translationReason = availability?.Reason; }
                 catch (Exception e) when (e is not OperationCanceledException) { }
             }
             if (_ws.ProjectKey is { } key)
             {
                 // 2026-12-04: the project's classification settings decide which cases count as technical (null = the earlier rule).
+                steps.Start("classification", "Leser klassifiseringsreglene");
                 if (Api is { } classificationApi) _classification = (await classificationApi.ClassificationAsync(key)).Settings;
                 _selection = [.. await TabDraftStore.ReadAsync<string[]>(JS, TabDraftStore.SelectionKey(key)) ?? []];
                 // BUG-003: the tester's explicit «Vis teknisk innhold» for this tab survives F5.
@@ -1740,6 +1746,7 @@
                 // Before, it stayed active for every later plan in the tab: plan B opened from Testplaner was filtered down to nothing.
                 _caseSelection = CasesParameter == "1" && await TabDraftStore.ReadAsync<P.CaseSelection>(JS, TabDraftStore.PlanCaseSelectionKey(key)) is { Cases.Count: > 0 } handed ? handed : null;
             }
+            steps.Start("trace", "Henter sporbarhet for kravene");
             await LoadTraceAsync();
             _intent = ScenarioParameter is { Length: > 0 } wantedScenario ? wantedScenario : null;
             // 2026-12-02: «Forbered testtilfelle» for ONE scenario in no plan (no ?draft=) is shown like a selection — the scenario first, then the
@@ -1753,11 +1760,13 @@
             // 2026-12-02 (cross-page audit): only the plan the address names is opened. Before, a link with a case or a stored case list but a
             // missing or deleted plan opened the most recently changed plan and showed it as the target.
             var id = DraftParameter is { } wanted && (_plans.Any(p => p.Id == wanted) || _archived.Any(p => p.Id == wanted)) ? wanted : (Guid?)null;
-            if (id is { } draftId) await OpenPlanAsync(draftId);
+            if (id is { } draftId) { steps.Start("plan", "Åpner testplanen"); await OpenPlanAsync(draftId); }
             else if (DraftParameter is not null) _error = "Testplanen i lenken finnes ikke (lenger) i dette prosjektet. Velg en testplan.";
             else if (CaseParameter is { Length: > 0 }) _error = "Lenken til testtilfellet sier ikke hvilken testplan det hører til. Velg en testplan.";
             // A scenario beyond the loaded window (2026-11-27): the handed-over scenario and the plan's own scenarios are fetched by id.
+            steps.Start("scenarios", "Henter scenarioene i testplanen og utvalget");
             _ws = await new ManualTestingWorkspace(ServiceProvider).WithScenariosAsync(_ws, [_intent, .. _selection, .. _plan?.Cases.Select(c => c.ParentScenario) ?? []]);
+            steps.Done("scenarios");
             _intentUnknown = _intent is { } si && _ws.Discovery is { } disc && disc.Candidates.All(c => c.CandidateId != si);
             if (CaseParameter is { Length: > 0 } wantedCase && _plan?.Cases.FirstOrDefault(c => P.IdOf(c) == wantedCase) is { } linked)
             {
@@ -1771,7 +1780,7 @@
                 _notice = $"Testtilfellet i lenken finnes ikke (lenger) i testplanen «{opened.PlanName}». Velg et testtilfelle i listen.";
             }
         }
-        finally { _loading = false; }
+        finally { steps.Done(); _loading = false; }
     }
 
     private async Task OpenPlanAsync(Guid id)

@@ -9,7 +9,7 @@
     <p class="db-section-lead">The latest evidence each owner has recorded@(_environmentName is { } env ? $" in {env}" : ""). BirkNext does not combine these into a release decision: read each one, and open its owner for the details.</p>
     @if (_rows is null)
     {
-        <p class="db-muted" role="status" data-testid="reo-loading">Reading each owner's latest evidence…</p>
+        <InlineLoading Text="Reading each owner's latest evidence…" Class="db-muted" TestId="reo-loading" />
     }
     else
     {

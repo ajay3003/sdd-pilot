@@ -25,8 +25,10 @@ public sealed class TechnicalTestingWorkspace(IServiceProvider services)
 
     private T? Get<T>() where T : class => services.GetService(typeof(T)) as T;
 
-    public async Task<Snapshot> LoadAsync(CancellationToken ct = default)
+    /// <param name="steps">2026-12-07: the page's loading steps — each part of the load is reported as it runs.</param>
+    public async Task<Snapshot> LoadAsync(CancellationToken ct = default, LoadingSteps? steps = null)
     {
+        steps?.Start("tt-project", "Henter valgt prosjekt og testmiljø");
         var (key, name) = await ProjectAsync();
         FrontendAnalysisProfile? profile = null;
         if (Get<IFrontendAnalysisContextFactory>() is { } contexts)
@@ -46,6 +48,7 @@ public sealed class TechnicalTestingWorkspace(IServiceProvider services)
         var activeName = profile?.Name;
         if (resolution.State == ProjectEnvironmentResolution.State.OtherProject) profile = null;
 
+        steps?.Start("tt-applicability", "Sjekker hvilke tekniske områder som gjelder");
         var (reviews, applicabilityError) = await ApplicabilityAsync(profile, snapshotId, ct);
         ReviewApplicability? For(TechnicalArea a) => reviews?.GetValueOrDefault(TT.ReviewId(a));
 
@@ -54,14 +57,17 @@ public sealed class TechnicalTestingWorkspace(IServiceProvider services)
         else if (profile is null) targetGaps.Add("Ingen testmiljø er aktivt.");
         else if (string.IsNullOrWhiteSpace(profile.TargetUrl)) targetGaps.Add($"Testmiljøet {profile.Name} har ingen mål-URL.");
 
-        var areas = new List<AreaFacts>
-        {
-            await FrontendAsync(key, profile, For(TechnicalArea.Frontend), targetGaps, ct),
-            await ApiAsync(key, profile, For(TechnicalArea.Api), targetGaps, snapshotId, ct),
-            await IntegrationAsync(key, profile, For(TechnicalArea.Integration), ct),
-            await PerformanceAsync(profile, For(TechnicalArea.Performance), targetGaps, snapshotId, ct),
-            // Critical E2E is not a Technical Testing area (product decision 2026-11-30); its module is read on its own pages only.
-        };
+        var areas = new List<AreaFacts>();
+        steps?.Start("tt-frontend", "Leser frontend-resultatene");
+        areas.Add(await FrontendAsync(key, profile, For(TechnicalArea.Frontend), targetGaps, ct));
+        steps?.Start("tt-api", "Leser API-resultatene og kontraktene");
+        areas.Add(await ApiAsync(key, profile, For(TechnicalArea.Api), targetGaps, snapshotId, ct));
+        steps?.Start("tt-integration", "Leser integrasjonsresultatene");
+        areas.Add(await IntegrationAsync(key, profile, For(TechnicalArea.Integration), ct));
+        steps?.Start("tt-performance", "Leser ytelsesresultatene");
+        areas.Add(await PerformanceAsync(profile, For(TechnicalArea.Performance), targetGaps, snapshotId, ct));
+        // Critical E2E is not a Technical Testing area (product decision 2026-11-30); its module is read on its own pages only.
+        steps?.Start("tt-found", "Teller funnet teknisk arbeid i scenarioene");
         if (await FoundAsync(key, ct) is { } read)
             areas = [.. areas.Select(a => a with
             {

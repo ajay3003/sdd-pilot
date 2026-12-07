@@ -23,7 +23,8 @@
     }
     else if (_loading)
     {
-        <p class="mt-muted" role="status" data-testid="ttd-loading">@(_computing ? "Leser scenarioforslagene i hele prosjektet første gang (kan ta litt tid) …" : "Henter scenarioforslag og testplaner …")</p>
+        <OperationProgress Norwegian="true" ShowElapsed="true" Title="@(_computing ? "Leser scenarioforslagene i hele prosjektet første gang (kan ta litt tid) …" : "Henter scenarioforslag og testplaner …")"
+                           Stages="@(_steps?.Stages ?? [])" TestId="ttd-loading" HeadingId="ttd-loading-heading" />
     }
     else if (_error is { } error)
     {
@@ -237,17 +238,23 @@
         return tracker.WaitsForModule(state);
     }
 
+    /// <summary>2026-12-07: what the load is doing (shown with the spinner).</summary>
+    private BirkNext.Web.Models.LoadingSteps? _steps;
+
     private async Task LoadAsync()
     {
+        var steps = _steps = new BirkNext.Web.Models.LoadingSteps(() => _ = InvokeAsync(StateHasChanged));
         _loading = true; _error = null; _dashboard = null; _discovered = false; _invalid = false; _notSent = 0; _population = null; _discoverError = null; _openSpecMissing = false; _plans = [];
         try
         {
             if (ProjectKey is not { Length: > 0 } project || ServiceProvider.GetService(typeof(ITestPlanSuggestionsApiService)) is not ITestPlanSuggestionsApiService api) return;
             if (_settings is null)
             {
+                steps.Start("settings", "Henter oppsettet for oversikten");
                 try { (_settings, _) = await api.DashboardSettingsAsync(); }
                 catch (Exception e) when (e is not OperationCanceledException) { _settings = null; }
             }
+            steps.Start("scope", "Leser valgt modul og spesifikasjon");
             var read = await TestScopeReader.ReadAsync(ServiceProvider);
             _scope = read.Scope;
             if (read.Error is { } scopeError) { _error = "Utvalget kunne ikke leses: " + scopeError; return; }
@@ -255,20 +262,25 @@
             if (_waitsForModule) return;
             // DEF-DASH-01: the project's complete discovery is made once when none exists (straight after an import), never left to another page.
             _computing = true; StateHasChanged();
+            steps.Start("discovery", "Sjekker at prosjektets scenarioer er lest (første gang tar det lengre tid)");
             (_, _discoverError) = await ProjectDiscoveryEnsurer.EnsureCompleteAsync(ServiceProvider, api, project);
             _computing = false;
             var (snapshot, _) = ManualTestingWorkspace.ResolveSnapshot(ServiceProvider);
             // DEF-V3-01: the complete technical population (a server filter, no window), never the specification-first window.
+            steps.Start("technical", "Henter de tekniske scenarioene");
             var (last, _) = await api.TechnicalDiscoveryAsync(project, snapshot);
             if (last is null && snapshot is not null) (last, _) = await api.TechnicalDiscoveryAsync(project, null);
             var candidates = last?.ProjectKey == project ? last.Candidates : [];
+            steps.Done("technical", ManualTestingWorkspace.Count(candidates.Count, "scenario", "scenarioer", true));
             // A discovery with no technical work is still a discovery (its population says how many stored candidates were looked at).
             _discovered = candidates.Count > 0 || last?.ProjectKey == project && last.Population is { Stored: > 0 };
             _notSent = last?.ProjectKey == project ? D.TechnicalNotSent(last) : 0;
             _population = last?.ProjectKey == project ? last.Population : null;
             // G11 (2026-12-01): OpenSpec configured but no OpenSpec catalog stored — the specification figures are empty for a reason, said here.
             _openSpecMissing = last?.ProjectKey == project && last.Limitations.Contains(BirkNext.Specifications.SpecificationFormatMarker.OpenSpecCatalogMissing);
+            steps.Start("overview", "Henter testplanene og testtilfellene");
             var (overview, overviewError) = await api.OverviewAsync(project);
+            steps.Start("build", "Bygger oversikten");
             if (overview is null && overviewError is not null) { _error = "Testplanene kunne ikke leses: " + overviewError; return; }
             // 2026-12-06: only the testplans Technical Testing lists (tagged Teknisk or Manuell og teknisk) — their cases and their cards.
             var ov = D.ForTechnical(overview?.ProjectKey == project ? overview : new ManualTestingOverview { ProjectKey = project });
@@ -281,7 +293,7 @@
                 && !_dashboard.All.Any(w => D.InScope(w, _scope));
         }
         catch (Exception e) when (e is not OperationCanceledException) { _error = "Teknisk testoversikt kunne ikke leses."; }
-        finally { _loading = false; }
+        finally { steps.Done(); _loading = false; }
     }
 
     private async Task OpenCasesAsync(D.Figure figure)

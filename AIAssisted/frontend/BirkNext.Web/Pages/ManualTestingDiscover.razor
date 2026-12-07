@@ -51,7 +51,9 @@
     }
     @if (_loading)
     {
-        <div class="msb-skeleton" role="status" data-testid="mtd-loading"><span>@(_discovering ? "Henter scenarioer …" : "Laster scenarioer …")</span></div>
+        @* 2026-12-07: a load can take a minute on a large project — the spinner and the steps it is actually running, with the time spent. *@
+        <OperationProgress Norwegian="true" ShowElapsed="true" Title="@(_discovering ? "Henter scenarioer …" : "Laster scenarioer …")" Stages="@(_steps?.Stages ?? [])"
+                           TestId="mtd-loading" HeadingId="mtd-loading-heading" />
     }
     else if (_waitsForModule && _ws?.ProjectKey is not null)
     {
@@ -1541,12 +1543,16 @@
     {
         var generation = ++_loadGeneration;
         _loading = true;
+        // The steps go on after a discovery made during this load (it loads again with its result); otherwise a new list.
+        if (justDiscovered is null || _steps is null) _steps = new BirkNext.Web.Models.LoadingSteps(() => _ = InvokeAsync(StateHasChanged));
+        var steps = _steps;
         try
         {
             // 2026-12-06: with no module chosen (and «Alle moduler» not chosen) no discovery is read or made for the whole project.
+            steps.Start("module", "Sjekker valgt modul");
             var waiting = await WaitsForModuleAsync();
             if (generation != _loadGeneration) return;
-            var ws = await new ManualTestingWorkspace(ServiceProvider).LoadAsync(discovery: !waiting, known: justDiscovered);
+            var ws = await new ManualTestingWorkspace(ServiceProvider).LoadAsync(discovery: !waiting, known: justDiscovered, steps: steps);
             if (generation != _loadGeneration) return;
             _ws = ws;
             _trace = null;
@@ -1558,13 +1564,18 @@
             var candidates = _ws.Discovery?.Candidates ?? [];
             (ScenarioWorkQueueView? View, string? Error) work = (null, null);
             if (api is not null && _ws.ProjectKey is { } projectKey && _ws.Discovery is { } found)
+            {
+                steps.Start("queues", "Henter arbeidskøer og lagrede testtilfeller");
                 work = await api.WorkQueuesAsync(projectKey, found.DiscoveryId);
+                if (work.Error is { } queueError) steps.Fail("queues", queueError); else steps.Done("queues");
+            }
             if (generation != _loadGeneration) return;
             (_workView, _workError) = work; _workRevision++;
             // 2026-12-04: the project's classification settings (System Settings → Test Planning → Scenario classification); null = a host
             // without them (the earlier suggestion). Every figure and filter below — and the server's complete counts — use them.
             if (api is not null && _ws.ProjectKey is { } classificationKey)
             {
+                steps.Start("classification", "Henter klassifiseringsregler og prosjektets valg");
                 _classification = (await api.ClassificationAsync(classificationKey)).Settings;
                 if (generation != _loadGeneration) return;
                 // 2026-12-07: every specification's choices (what the boards apply), for scenarios the open specification does not decide.
@@ -1578,6 +1589,7 @@
                 if (await TabDraftStore.ReadAsync<S.Filter>(JS, TabDraftStore.DiscoverFilterKey(FilterKeyOf(restoreKey))) is { } kept) _filter = kept;
                 if (generation != _loadGeneration) return;
             }
+            steps.Start("build", "Bygger listen og filtrene");
             if (_workView is not null && _workView.DiscoveryId != _ws.Discovery?.DiscoveryId) { _workView = null; _workError = "Arbeidskøene hører til et annet oppdagelsesresultat."; }
             _items = _workView is { } view
                 ? S.Items(candidates, view.Items.ToDictionary(w => w.CandidateId, StringComparer.Ordinal))
@@ -1605,6 +1617,7 @@
                 if (declared.Count > 0 && (_priorities.Contains(S.NoPriority) || more.AnyWithoutPriority)) declared.Add(S.NoPriority);
                 _priorities = declared;
             }
+            steps.Done("build", ManualTestingWorkspace.Count(_items.Count + (_ws.Discovery?.NotKept ?? 0), "scenario", "scenarioer", true));
             if (!_contextRestored && _ws.ProjectKey is { } contextKey)
             {
                 _contextRestored = true;
@@ -1618,6 +1631,7 @@
             if (_ws.Discovery is { NotKept: > 0 } && (_active is { } want && _items.All(i => i.Id != want) || _filter.Identities is { Length: > 0 }))
             {
                 var before = _ws.Discovery.Candidates.Count;
+                steps.Start("open", "Henter det åpne scenarioet");
                 _ws = await new ManualTestingWorkspace(ServiceProvider).WithScenariosAsync(_ws, [_active, .. _filter.Identities ?? []]);
                 if (generation != _loadGeneration) return;
                 if (_ws.Discovery!.Candidates.Count > before)
@@ -1636,11 +1650,14 @@
             // No discovery for this exact selection yet: fetch it now, once per selection (the tester never has to press «Oppdag»).
             if (_ws.Discovery is null && _ws.DiscoveryScope is { } scopeKey && api is not null && _autoDiscovered.Add($"{_ws.ProjectKey}|{scopeKey}"))
             {
+                steps.Start("discover", "Finner scenarioene i valget (første gang tar det lengre tid)");
                 await DiscoverAsync(generation);
                 return;
             }
+            steps.Start("grouping", "Henter grupperingen");
             await LoadGroupingAsync(api, generation);
             if (generation != _loadGeneration) return;
+            steps.Done("grouping");
             _ = InvokeAsync(LoadStoryStatusAsync);
             if (_ws.ProjectKey is { } key)
             {
@@ -1649,6 +1666,7 @@
                 foreach (var id in kept.Where(id => _items.Any(i => i.Id == id))) _selected.Add(id);
                 if (_ws.Requirements is { Count: > 0 } requirements && api is not null)
                 {
+                    steps.Start("trace", "Henter sporbarhet for kravene");
                     var (trace, _) = await api.PreparedCaseTraceAsync(key, new PreparedCaseTraceRequest([.. requirements.Select(r => r.SpecificationPath).Distinct()],
                         [.. requirements.Select(r => r.RequirementId)], requirements.GroupBy(r => r.RequirementId, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First().Title, StringComparer.OrdinalIgnoreCase)));
                     if (generation != _loadGeneration) return;
@@ -1656,8 +1674,15 @@
                 }
             }
         }
-        finally { if (generation == _loadGeneration) _loading = false; }
+        finally
+        {
+            steps.Done();
+            if (generation == _loadGeneration) _loading = false;
+        }
     }
+
+    /// <summary>2026-12-07: what the running load is doing (shown with the spinner).</summary>
+    private BirkNext.Web.Models.LoadingSteps? _steps;
 
     /// <summary>A requirement linked to a scenario stays visible as context; it is only marked when its wording is technical.</summary>
     private bool IsTechnicalRequirement(string id) => _ws?.Requirements?.FirstOrDefault(x => string.Equals(x.RequirementId, id, StringComparison.OrdinalIgnoreCase)) is { } r

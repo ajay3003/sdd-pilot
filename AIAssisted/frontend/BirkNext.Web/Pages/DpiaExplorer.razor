@@ -20,7 +20,7 @@
 
     @if (_loading)
     {
-        <div class="dx-skeleton" role="status" data-testid="dpia-loading"><span class="dx-shimmer"></span><span>Reading the project's DPIA documents …</span></div>
+        <OperationProgress Title="Reading the project's DPIA documents …" Stages="@(_steps?.Stages ?? [])" ShowElapsed="true" TestId="dpia-loading" HeadingId="dpia-loading-heading" />
     }
     else if (_projectKey is null)
     {
@@ -327,20 +327,28 @@
 
     private ITestPlanSuggestionsApiService? Api => ServiceProvider.GetService(typeof(ITestPlanSuggestionsApiService)) as ITestPlanSuggestionsApiService;
 
+    /// <summary>2026-12-07: what the page load is doing (shown with the spinner).</summary>
+    private BirkNext.Web.Models.LoadingSteps? _steps;
+
     protected override async Task OnInitializedAsync()
     {
+        var steps = _steps = new BirkNext.Web.Models.LoadingSteps(() => _ = InvokeAsync(StateHasChanged), norwegian: false);
         try
         {
-            var ws = await new ManualTestingWorkspace(ServiceProvider).LoadAsync(discovery: false, requirements: false);
+            var ws = await new ManualTestingWorkspace(ServiceProvider).LoadAsync(discovery: false, requirements: false, steps: steps);
             _projectKey = ws.ProjectKey;
             if (_projectKey is null || Api is not { } api) return;
+            steps.Start("dpia-sources", "Finner DPIA-dokumentene", "Finding the DPIA documents and checking their measures against the source");
             var (sources, error) = await api.DpiaSourcesAsync(_projectKey);
             _sources = sources; _error = sources is null ? error ?? "No answer from BirkNext." : null;
             var wanted = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(Navigation.ToAbsoluteUri(Navigation.Uri).Query).TryGetValue("doc", out var d) ? d.ToString() : null;
             if (sources?.Documents is { Count: > 0 } docs)
+            {
+                steps.Start("dpia-open", "Åpner dokumentet", "Opening the document");
                 await OpenAsync(docs.FirstOrDefault(x => x.Id == wanted)?.Id ?? docs.OrderBy(x => x.Kind).First().Id);
+            }
         }
-        finally { _loading = false; }
+        finally { steps.Done(); _loading = false; }
     }
 
     private async Task OnDocumentChanged(ChangeEventArgs e)

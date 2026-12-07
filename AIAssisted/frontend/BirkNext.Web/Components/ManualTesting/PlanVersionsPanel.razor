@@ -6,7 +6,7 @@
     <h3 id="mtp-versions-title" class="msb-h">Versjoner</h3>
     @if (_revisions is null)
     {
-        <p class="mt-muted" role="status">@(_error ?? "Laster versjoner …")</p>
+        @if (_error is { } loadError) { <p class="mt-muted" role="status">@loadError</p> } else { <InlineLoading Text="Laster versjoner …" Class="mt-muted" /> }
     }
     else if (_revisions.Count == 0)
     {

@@ -18,7 +18,7 @@
 
     @if (_loading)
     {
-        <p class="mt-muted" role="status" data-testid="tt-loading">Henter prosjektets tekniske grunnlag …</p>
+        <OperationProgress Norwegian="true" ShowElapsed="true" Title="Henter prosjektets tekniske grunnlag …" Stages="@(_steps?.Stages ?? [])" TestId="tt-loading" HeadingId="@($"tt-loading-heading-{GetHashCode()}")" />
     }
     else if (_ws is null)
     {
@@ -154,12 +154,16 @@
         _area = T.FromSlug(Area);
     }
 
+    /// <summary>2026-12-07: what the page load is doing (shown with the spinner).</summary>
+    private BirkNext.Web.Models.LoadingSteps? _steps;
+
     private async Task LoadAsync()
     {
         _loading = true;
-        try { _ws = await new TechnicalTestingWorkspace(ServiceProvider).LoadAsync(); }
+        var steps = _steps = new BirkNext.Web.Models.LoadingSteps(() => _ = InvokeAsync(StateHasChanged));
+        try { _ws = await new TechnicalTestingWorkspace(ServiceProvider).LoadAsync(steps: steps); }
         catch (Exception e) when (e is not OperationCanceledException) { _ws = null; }
-        finally { _loading = false; }
+        finally { steps.Done(); _loading = false; }
     }
 
 
