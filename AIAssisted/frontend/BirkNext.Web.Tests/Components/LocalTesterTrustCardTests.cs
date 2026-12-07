@@ -111,9 +111,37 @@ public sealed class LocalTesterTrustCardTests : BunitContext
 
         var envs = cut.FindAll("[data-testid=ltt-environment]");
         envs.Select(e => e.GetAttribute("data-trusted")).Should().Equal("true", "false");
-        envs[0].TextContent.Should().Contain("Trusted").And.Contain("Lokal").And.Contain("(Local)");
-        envs[1].TextContent.Should().Contain("Not trusted").And.Contain("(Development)");
+        envs[0].TextContent.Should().Contain("Trusted").And.Contain("Lokal").And.Contain("Local");
+        envs[1].TextContent.Should().Contain("Not trusted").And.Contain("Development");
         cut.FindAll("[data-testid=ltt-no-environments]").Should().BeEmpty();
+    }
+
+    [Fact]
+    public void The_list_is_the_Target_Environments_each_once_with_an_icon_status()
+    {
+        // 2026-12-07 (user): the backend had registered QA twice and not Development; the list now follows the Target Environments below.
+        _api.Setup(a => a.SettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Settings(true, true, ["Local", "Development", "QA"], Env("QA", "QA"), Env("QA", "QA")));
+        Services.AddSingleton(_api.Object);
+        var profiles = new List<BirkNext.Web.Models.FrontendAnalysisProfile>
+        {
+            new() { Id = "qa", Name = "QA", EnvironmentType = BirkNext.Web.Models.FrontendEnvironmentType.QA },
+            new() { Id = "dev", Name = "Development", EnvironmentType = BirkNext.Web.Models.FrontendEnvironmentType.Development },
+            new() { Id = "prod", Name = "Production", EnvironmentType = BirkNext.Web.Models.FrontendEnvironmentType.Production },
+        };
+        var cut = Render<LocalTesterTrustCard>(p => p.Add(c => c.Profiles, profiles));
+
+        var envs = cut.FindAll("[data-testid=ltt-environment]");
+        envs.Select(e => e.QuerySelector(".ltt-env-name")!.TextContent).Should().BeEquivalentTo(["QA", "Development", "Production"]);
+        envs.Single(e => e.TextContent.Contains("Production")).GetAttribute("data-trusted").Should().Be("false");
+        envs.Single(e => e.TextContent.Contains("Production")).TextContent.Should().Contain("Never trusted");
+        cut.Find("[data-testid=ltt-status]").GetAttribute("data-state").Should().Be("on");
+        cut.Find("[data-testid=ltt-more]").HasAttribute("open").Should().BeFalse("the details are folded");
+    }
+
+    [Fact]
+    public void The_status_says_locked_outside_Local_Tester_Mode()
+    {
+        Open(Settings(true, modeActive: false)).Find("[data-testid=ltt-status]").GetAttribute("data-state").Should().Be("locked");
     }
 
     [Fact]

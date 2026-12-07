@@ -3,18 +3,21 @@
 
 @* 2026-12-06 (user: «Keep it and add the switch in System Settings + AQR»): System Settings → Target Environments → Local Tester trust. English
    (System Settings). One switch plus the environment types it covers; the backend decides (Local Tester Mode on a loopback-only BirkNext, never
-   Production/RC, no production marker in the address). Real calls without trust stay in Endpoint Discovery + API Quality Review. *@
+   Production/RC, no production marker in the address). Real calls without trust stay in Endpoint Discovery + API Quality Review.
+   2026-12-07 (user: «messy … environments do not match … Trusted displayed 2 times … large info text … use icon for Local Tester and status»): an
+   icon and one status chip in the header, one short line with the details folded, and the list is the Target Environments below (each once). *@
 <section class="ltt-card" aria-labelledby="ltt-title" data-testid="ltt-card">
     <div class="ltt-head">
-        <div>
+        <div class="ltt-heading">
+            <span class="ltt-icon" aria-hidden="true">🧪</span>
             <h3 id="ltt-title">Local Tester trust</h3>
-            <p class="ltt-note">Lets BirkNext's own test runs (Skolenærvær submission, integration journeys, active events) run against your Local, DEV and QA
-                environments without a <code>TargetEnvironments:Trusted</code> entry in the backend configuration. Works only in Local Tester Mode on a
-                BirkNext that listens on this computer only. Production and RC are never trusted this way.</p>
-            <p class="ltt-note">Checking real calls you make in the application yourself needs no trust: use
-                <a href="/admin/system-settings?section=target-environments&tab=endpoint" data-testid="ltt-endpoint-discovery">Endpoint Discovery → API calls</a> and
-                <a href="/api-quality-review#testplaner" data-testid="ltt-aqr">API Quality Review → Testplans with real calls</a>.</p>
+            @if (_settings is { } st)
+            {
+                var (icon, label, tone) = Status(st);
+                <span class="ltt-status is-@tone" role="status" data-testid="ltt-status" data-state="@tone"><span aria-hidden="true">@icon</span> @label</span>
+            }
         </div>
+
         @if (_settings is { } current)
         {
             var locked = !current.ModeActive || _busy;
@@ -25,6 +28,15 @@
             </label>
         }
     </div>
+    <p class="ltt-note">Lets BirkNext's own test runs use your Local, Development, Test and QA environments. Production and RC are never trusted.</p>
+    <details class="ltt-more" data-testid="ltt-more">
+        <summary>How it works</summary>
+        <p class="ltt-note">Covers BirkNext's own runs (Skolenærvær submission, integration journeys, active events) without a <code>TargetEnvironments:Trusted</code>
+            entry in the backend configuration. Works only in Local Tester Mode on a BirkNext that listens on this computer only.</p>
+        <p class="ltt-note">Checking real calls you make in the application yourself needs no trust: use
+            <a href="/admin/system-settings?section=target-environments&tab=endpoint" data-testid="ltt-endpoint-discovery">Endpoint Discovery → API calls</a> and
+            <a href="/api-quality-review#testplaner" data-testid="ltt-aqr">API Quality Review → Testplans with real calls</a>.</p>
+    </details>
     @if (_loaded && _settings is null)
     {
         <p class="ltt-note" role="status" data-testid="ltt-unavailable">The backend did not answer; Local Tester trust cannot be shown.</p>
@@ -41,14 +53,19 @@
                        @onchange="e => SaveAsync(s.Enabled, Toggle(s.EnvironmentTypes, type, e.Value is true))" /> @type</label>
             }
         </fieldset>
-        @if (s.Environments.Count > 0)
+        @if (Listed(s) is { Count: > 0 } listed)
         {
-            <ul class="ltt-envs" data-testid="ltt-environments">
-                @foreach (var env in s.Environments)
+            <ul class="ltt-envs" aria-label="Target Environments and their trust" data-testid="ltt-environments">
+                @foreach (var env in listed)
                 {
-                    var trusted = Trusted(s, env);
-                    <li data-testid="ltt-environment" data-trusted="@(trusted ? "true" : "false")"><span class="ltt-badge @(trusted ? "is-on" : "")">@(trusted ? "Trusted" : "Not trusted")</span>
-                        @env.DisplayName <span class="ltt-muted">(@env.EnvironmentType)</span></li>
+                    var trusted = Trusted(s, env.Type);
+                    var never = !LocalTesterTrustApiService.AllowedTypes.Contains(env.Type, StringComparer.OrdinalIgnoreCase);
+                    <li class="ltt-env" data-testid="ltt-environment" data-trusted="@(trusted ? "true" : "false")"
+                        title="@(trusted ? "BirkNext's own runs may use this environment." : never ? "Production and RC are never trusted." : "Not covered: trust is off or its type is not ticked.")">
+                        <span class="ltt-env-icon @(trusted ? "is-on" : never ? "is-never" : "")" aria-hidden="true">@(trusted ? "✓" : never ? "⛔" : "–")</span>
+                        <span class="ltt-env-name">@env.Name</span> <span class="ltt-muted">@env.Type</span>
+                        <span class="visually-hidden">@(trusted ? "Trusted" : never ? "Never trusted" : "Not trusted")</span>
+                    </li>
                 }
             </ul>
         }
@@ -61,7 +78,21 @@
 </section>
 
 @code {
+    /// <summary>The Target Environments of System Settings (the list under this card); without them, the environments the backend has seen.</summary>
+    [Parameter] public IReadOnlyList<BirkNext.Web.Models.FrontendAnalysisProfile>? Profiles { get; set; }
+
     private LocalTesterTrustSettings? _settings;
+
+    /// <summary>Each environment once (by name and type): the Target Environments, else the backend's registered ones.</summary>
+    private IReadOnlyList<(string Name, string Type)> Listed(LocalTesterTrustSettings s) =>
+        [.. (Profiles is { Count: > 0 } profiles
+                ? FrontendAnalysisSettingsService.Ordered(profiles).Select(p => (Name: string.IsNullOrWhiteSpace(p.Name) ? p.Id : p.Name, Type: p.EnvironmentType.ToString()))
+                : s.Environments.Select(e => (Name: e.DisplayName, Type: e.EnvironmentType)))
+            .DistinctBy(e => (e.Name.ToLowerInvariant(), e.Type.ToLowerInvariant()))];
+
+    /// <summary>The header's status: on, off, or locked (Local Tester Mode is off).</summary>
+    public static (string Icon, string Label, string Tone) Status(LocalTesterTrustSettings s) =>
+        !s.ModeActive ? ("🔒", "Locked", "locked") : s.Enabled ? ("✓", $"On · {string.Join(", ", s.EnvironmentTypes)}", "on") : ("○", "Off", "off");
     private bool _loaded, _busy;
     private string? _error;
 
@@ -70,8 +101,11 @@
            : [.. types.Where(t => !string.Equals(t, type, StringComparison.OrdinalIgnoreCase))];
 
     /// <summary>Mirrors the backend rule for the list badge; the backend's own answer decides a run.</summary>
-    public static bool Trusted(LocalTesterTrustSettings s, LocalTesterTrustEnvironment env) =>
-        s.ModeActive && s.Enabled && s.EnvironmentTypes.Contains(env.EnvironmentType, StringComparer.OrdinalIgnoreCase);
+    public static bool Trusted(LocalTesterTrustSettings s, LocalTesterTrustEnvironment env) => Trusted(s, env.EnvironmentType);
+
+    public static bool Trusted(LocalTesterTrustSettings s, string type) =>
+        s.ModeActive && s.Enabled && LocalTesterTrustApiService.AllowedTypes.Contains(type, StringComparer.OrdinalIgnoreCase)
+        && s.EnvironmentTypes.Contains(type, StringComparer.OrdinalIgnoreCase);
 
     protected override async Task OnInitializedAsync()
     {
