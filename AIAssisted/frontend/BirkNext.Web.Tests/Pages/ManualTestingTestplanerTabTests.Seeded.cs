@@ -23,7 +23,7 @@ public sealed partial class ManualTestingTestplanerTabTests
         var row = cut.Find($"[data-testid=mt-plan][data-plan='{seeded.Id}']");
 
         var badge = row.QuerySelector("[data-testid=mt-plan-seeded]")!;
-        badge.TextContent.Trim().Should().Be("Seedet");
+        badge.TextContent.Trim().Should().Be("Fra BirkNext");
         badge.GetAttribute("title").Should().Be(SeededPlanBadge.Explanation);
         SeededPlanBadge.Explanation.Should().Contain("én gang").And.Contain("vanlig testplan").And.Contain("arkivere og slette");
         row.QuerySelector("[data-testid=mt-plan-permanent]").Should().BeNull("a seeded plan is not protected");

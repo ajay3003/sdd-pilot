@@ -1,9 +1,11 @@
-@* 2026-12-03: the mark of a permanent, protected test plan (M03, M2LB Admin): a lock and «Beskyttet», the meaning on hover and for screen readers. *@
-<span class="mpp-badge" role="note" title="@Explanation" aria-label="@($"Beskyttet testplan. {Explanation}")" data-testid="@TestId">
+@* 2026-12-03: the mark of a permanent, protected test plan (M03, M2LB Admin): a lock and «Beskyttet», the meaning on hover and for screen readers.
+   2026-12-07 (user: «Do we really need both seeded and protected?»): every plan from BirkNext says «Fra BirkNext»; a protected one is the TEAM's
+   plan (everyone edits it, it is written to the share folder on every save, it cannot be deleted), so it adds a lock and «felles». *@
+<span class="mpp-badge" role="note" title="@Explanation" aria-label="@($"Felles testplan fra BirkNext. {Explanation}")" data-testid="@TestId">
     <svg class="mpp-lock" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" focusable="false">
         <path fill="currentColor" d="M8 1a3.5 3.5 0 0 0-3.5 3.5V6H4a1.5 1.5 0 0 0-1.5 1.5v6A1.5 1.5 0 0 0 4 15h8a1.5 1.5 0 0 0 1.5-1.5v-6A1.5 1.5 0 0 0 12 6h-.5V4.5A3.5 3.5 0 0 0 8 1Zm-2 3.5a2 2 0 1 1 4 0V6H6V4.5Zm2 4.25a1.25 1.25 0 0 1 .75 2.25v1.25a.75.75 0 0 1-1.5 0V11A1.25 1.25 0 0 1 8 8.75Z" />
     </svg>
-    <span>Beskyttet</span>
+    <span>Fra BirkNext · felles</span>
 </span>
 
 @code {
@@ -11,7 +13,7 @@
 
     /// <summary>2026-12-04: when the plan is created, what happens to it later, what cannot be done, and that it is shared on save.</summary>
     public const string Explanation =
-        "Beskyttet testplan i BirkNext. "
+        "Felles testplan fra BirkNext: teamets plan, som alle endrer. "
         + "Opprettes: automatisk, første gang testplanene vises for et importert prosjekt som inneholder M2LB-tjenestene. Den lages fra BirkNext sin egen plandefinisjon, én gang per installasjon. "
         + "Senere: nye testtilfeller i definisjonen legges til når BirkNext oppdateres; det dere har endret, overskrives aldri. "
         + "Kan ikke slettes eller arkiveres, og fjernes ikke ved ny import eller tilbakestilling av data (bare hvis du velger «Beskyttede testplaner» under «Tilbakestill alt»). "

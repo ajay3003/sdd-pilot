@@ -191,7 +191,7 @@ public sealed class ManualTestingHardeningTests : BunitContext
         cut.WaitForAssertion(() => cut.FindAll("[data-testid=mt-seeded-deleted]").Should().ContainSingle());
         var row = cut.Find("[data-testid=mt-seeded-deleted]");
         row.GetAttribute("data-seed").Should().Be("m2lb-iterasjon-14", "an active seeded testplan is not offered");
-        row.TextContent.Should().Contain("M2LB – Iterasjon 14").And.Contain("15 testtilfeller").And.Contain("Seedet");
+        row.TextContent.Should().Contain("M2LB – Iterasjon 14").And.Contain("15 testtilfeller").And.Contain("Fra BirkNext");
 
         cut.Find("[data-testid=mt-seeded-refetch-button]").Click();
         api.Verify(x => x.RefetchSeededPlanAsync("m2lb", "m2lb-iterasjon-14", It.IsAny<CancellationToken>()), Times.Once);

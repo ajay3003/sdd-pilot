@@ -20,7 +20,7 @@ public sealed partial class ManualTestingWorkspaceTests
         cut.WaitForAssertion(() => cut.Find($"[data-testid=mto-plan-card][data-plan='{seeded.Id}']"));
 
         var card = cut.Find($"[data-testid=mto-plan-card][data-plan='{seeded.Id}']");
-        card.QuerySelector("[data-testid=mto-plan-seeded]")!.TextContent.Trim().Should().Be("Seedet");
+        card.QuerySelector("[data-testid=mto-plan-seeded]")!.TextContent.Trim().Should().Be("Fra BirkNext");
         card.QuerySelector("[data-testid=mto-plan-protected]").Should().BeNull();
         card.GetAttribute("data-protected").Should().Be("false");
         // Its own section, right after the protected plans.
