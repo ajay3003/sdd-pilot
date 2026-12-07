@@ -293,7 +293,7 @@ public sealed class UserGuidePageTests : BunitContext
         // Tester Package start-up: the real launcher name, short extract folder, automatic connection, code and diagnostics.
         UserGuideContent.TopicFor("tester-package")!.Id.Should().Be("start-here");
         text.Should().Contain("Start-BirkNext.exe").And.Contain("Extract All").And.Contain("--diagnostics").And.Contain("connected automatically");
-        UserGuideContent.Troubleshooting.Where(t => t.Href == UserGuideContent.Href("tester-package")).Should().HaveCount(5);
+        UserGuideContent.Troubleshooting.Where(t => t.Href == UserGuideContent.Href("tester-package")).Should().HaveCount(6, "five tester-package problems plus the older-package-than-data one (2026-12-07)");
         // Relationship Review and MT-7 reviewed coverage are explained; reviewed coverage is never execution.
         UserGuideContent.TopicFor("relationship-review")!.Id.Should().Be("traceability");
         UserGuideContent.TopicFor("reviewed-coverage")!.Id.Should().Be("traceability");
