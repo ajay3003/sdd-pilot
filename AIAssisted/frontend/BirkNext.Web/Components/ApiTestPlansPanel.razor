@@ -58,7 +58,16 @@
             <p class="atp-note" role="status" data-testid="atp-values-off">Real values are off: calls are resent, but text checks stay Not assessed and GraphQL variables cannot be changed. Turn on «Show real values» in Endpoint Discovery.</p>
         }
 
-        @foreach (var group in P.Groups(_plans, _selected, _calls))
+        @* 2026-12-07 (user: «why we need to display a long list of real API calls.. how it helps ??»): while no case has a real call, every row was the
+           same disabled «Run» and the same «start the proxy» line. The cases are then behind one summary; the list opens by itself once a call is captured. *@
+        var allGroups = P.Groups(_plans, _selected, _calls);
+        var caseCount = allGroups.Sum(g => g.Rows.Count);
+        var withCall = allGroups.Sum(g => g.Rows.Count(r => r.Call is not null));
+        <details class="atp-cases-wrap" open="@(withCall > 0 || _runs.Count > 0)" data-testid="atp-cases-wrap" data-with-call="@withCall">
+        <summary class="atp-cases-summary" data-testid="atp-cases-summary">@(withCall > 0
+            ? $"{caseCount} {(caseCount == 1 ? "case" : "cases")} · {withCall} with a real call"
+            : $"Show the {caseCount} {(caseCount == 1 ? "case" : "cases")} — none can run until the application has been used through the proxy")</summary>
+        @foreach (var group in allGroups)
         {
             <div class="atp-group" data-testid="atp-group" data-key="@group.Key">
                 <h3><span class="atp-kind">@(group.Kind == ApiCallKind.Rest ? "REST" : group.Kind == ApiCallKind.GraphQl ? "GraphQL" : "—")</span> @group.Title</h3>
@@ -77,7 +86,8 @@
                                 {
                                     <span class="atp-line atp-muted" data-testid="atp-case-call">Real call: HTTP @call.StatusCode · @call.ObservedAt.ToLocalTime().ToString("HH:mm:ss")@if (call.SignedInAs is { } who) { <text> · signed in as @who</text> }</span>
                                 }
-                                @if (why is not null) { <span class="atp-line atp-muted" data-testid="atp-case-why">@why</span> }
+                                @* Without the proxy every row had the same reason; it is said once above (atp-no-session) and stays on the button's tooltip. *@
+                                @if (why is not null && _sessionActive) { <span class="atp-line atp-muted" data-testid="atp-case-why">@why</span> }
                                 @if (last is not null)
                                 {
                                     <div class="atp-result" data-testid="atp-case-result" data-outcome="@last.Outcome">
@@ -102,7 +112,8 @@
                 </ul>
             </div>
         }
-        @if (P.Groups(_plans, _selected, _calls).Any(g => g.Rows.Any(r => P.CannotRun(r, _sessionActive) is null)))
+        </details>
+        @if (allGroups.Any(g => g.Rows.Any(r => P.CannotRun(r, _sessionActive) is null)))
         {
             <button type="button" class="atp-btn atp-primary" data-testid="atp-run-all" disabled="@(_running.Count > 0)" @onclick="RunAllAsync">Run all captured cases</button>
         }

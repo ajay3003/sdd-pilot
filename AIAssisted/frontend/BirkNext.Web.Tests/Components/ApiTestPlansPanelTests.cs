@@ -126,7 +126,10 @@ public sealed class ApiTestPlansPanelTests : BunitContext
 
         cut.Find("[data-testid=atp-no-session] [data-testid=atp-open-discovery]").GetAttribute("href").Should().Contain("tab=endpoint");
         cut.Find("[data-testid=atp-run]").HasAttribute("disabled").Should().BeTrue();
-        cut.Find("[data-testid=atp-case-why]").TextContent.Should().Contain("Start the Local HTTPS proxy");
+        cut.Find("[data-testid=atp-run]").GetAttribute("title").Should().Contain("Start the Local HTTPS proxy", "the reason stays on the button");
+        cut.FindAll("[data-testid=atp-case-why]").Should().BeEmpty("the same reason on every row was noise; it is said once (2026-12-07)");
+        cut.Find("[data-testid=atp-cases-wrap]").HasAttribute("open").Should().BeFalse("no case has a real call: the list is behind one summary");
+        cut.Find("[data-testid=atp-cases-summary]").TextContent.Should().Contain("none can run");
         cut.FindAll("[data-testid=atp-run-all]").Should().BeEmpty();
         _proxy.Verify(p => p.AllObservedCallsAsync(It.IsAny<LocalHttpsProxySessionRequest>()), Times.Never);
     }

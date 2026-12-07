@@ -28,3 +28,5 @@
 .atp-warn.atp-badge { background: #fff4e5; color: #8a4b00; }
 .atp-checks { margin: .25rem 0 0; padding-left: 1rem; font-size: .82rem; }
 .atp-link { font-size: .82rem; }
+.atp-cases-wrap { margin-top: .75rem; }
+.atp-cases-summary { cursor: pointer; font-weight: 600; }

@@ -27,7 +27,12 @@ public static class SeenInRealUse
 
     public sealed record Report(DateTimeOffset GeneratedAt, int CallsCounted, int CallsExcluded, int Endpoints, bool SessionActive, bool ValuesShown, List<Finding> Findings)
     {
-        public int Count(Severity s) => Findings.Count(f => f.Severity == s);
+        /// <summary>Findings of a severity as the list shows them: one per finding (category, title), however many endpoints it is on (2026-12-07:
+        /// the «low» tile said 8 next to two findings — «Security headers missing» on 7 endpoints counted 7 times).</summary>
+        public int Count(Severity s) => Findings.Where(f => f.Severity == s).Select(f => (f.Category, f.Title)).Distinct().Count();
+
+        /// <summary>How many endpoint occurrences the findings of a severity have (the tile's tooltip).</summary>
+        public int Occurrences(Severity s) => Findings.Count(f => f.Severity == s);
         public IEnumerable<Finding> In(string category) => Findings.Where(f => f.Category == category);
         public static Report Empty(bool sessionActive) => new(DateTimeOffset.UtcNow, 0, 0, 0, sessionActive, false, []);
     }
@@ -36,7 +41,20 @@ public static class SeenInRealUse
         $"{c.Method} {c.Host}{(c.Port is 443 or 80 ? "" : $":{c.Port}")}{c.Path}{(c.GraphQlOperationName is { } op ? $" · {op}" : "")}";
 
     public static bool Counts(ObservedCall c) =>
-        !c.Resent && c.Provenance is not (RequestProvenance.DiscoveryProbe or RequestProvenance.BirkNextDiagnostic);
+        !c.Resent && c.Provenance is not (RequestProvenance.DiscoveryProbe or RequestProvenance.BirkNextDiagnostic) && IsApiCall(c);
+
+    /// <summary>
+    /// 2026-12-07 (user: «Looks BUGGY» — «198 calls · 104 endpoints» while Endpoint Discovery listed 7 API operations): only the app's API calls are
+    /// judged and counted. Static files (<c>_framework/*.wasm</c>, scripts, styles, images), configuration (<c>appsettings*.json</c>), sign-in
+    /// callbacks and page documents (HTML) are traffic, not endpoints; Endpoint Discovery lists them under Shared / background.
+    /// </summary>
+    public static bool IsApiCall(ObservedCall c)
+    {
+        if (c.GraphQlOperationType != GraphQlOperationType.None) return true;
+        if (NetworkEvidencePolicy.Classify(c.Path, c.Provenance) != NetworkResourceKind.Unknown) return false;
+        var type = c.ResponseHeaders.FirstOrDefault(h => h.Name.Equals("content-type", StringComparison.OrdinalIgnoreCase))?.Value ?? "";
+        return !type.Contains("text/html", StringComparison.OrdinalIgnoreCase);
+    }
 
     public static Report Build(ObservedCallsSnapshot snapshot, int singleRequestMs = 1500, int averageMs = 500, long payloadWarningBytes = 1024 * 1024)
     {

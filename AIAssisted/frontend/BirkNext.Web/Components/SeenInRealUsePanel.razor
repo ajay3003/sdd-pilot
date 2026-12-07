@@ -37,10 +37,10 @@
     {
         <div class="siru-kpis" data-testid="siru-kpis">
             <div class="siru-kpi"><span class="siru-kpi-v">@_report.CallsCounted</span><span class="siru-kpi-l">calls · @_report.Endpoints endpoint@(_report.Endpoints == 1 ? "" : "s")</span></div>
-            <div class="siru-kpi siru-high"><span class="siru-kpi-v">@_report.Count(Severity.High)</span><span class="siru-kpi-l">high</span></div>
-            <div class="siru-kpi siru-medium"><span class="siru-kpi-v">@_report.Count(Severity.Medium)</span><span class="siru-kpi-l">medium</span></div>
-            <div class="siru-kpi siru-low"><span class="siru-kpi-v">@_report.Count(Severity.Low)</span><span class="siru-kpi-l">low</span></div>
-            <div class="siru-kpi siru-good"><span class="siru-kpi-v">@_report.Count(Severity.Good)</span><span class="siru-kpi-l">good practice</span></div>
+            <div class="siru-kpi siru-high" title="@($"{_report.Count(Severity.High)} finding(s) on {_report.Occurrences(Severity.High)} endpoint occurrence(s)")"><span class="siru-kpi-v">@_report.Count(Severity.High)</span><span class="siru-kpi-l">high</span></div>
+            <div class="siru-kpi siru-medium" title="@($"{_report.Count(Severity.Medium)} finding(s) on {_report.Occurrences(Severity.Medium)} endpoint occurrence(s)")"><span class="siru-kpi-v">@_report.Count(Severity.Medium)</span><span class="siru-kpi-l">medium</span></div>
+            <div class="siru-kpi siru-low" title="@($"{_report.Count(Severity.Low)} finding(s) on {_report.Occurrences(Severity.Low)} endpoint occurrence(s)")"><span class="siru-kpi-v">@_report.Count(Severity.Low)</span><span class="siru-kpi-l">low</span></div>
+            <div class="siru-kpi siru-good" title="@($"{_report.Count(Severity.Good)} finding(s) on {_report.Occurrences(Severity.Good)} endpoint occurrence(s)")"><span class="siru-kpi-v">@_report.Count(Severity.Good)</span><span class="siru-kpi-l">good practice</span></div>
         </div>
 
         @if (_focusCall is not null)

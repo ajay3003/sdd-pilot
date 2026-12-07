@@ -67,6 +67,28 @@ public sealed class CallInspectionTests
     }
 
     [Fact]
+    public void Seen_in_real_use_counts_only_API_calls_and_a_finding_once_however_many_endpoints_it_is_on()
+    {
+        // 2026-12-07 (user: «Looks BUGGY»): «198 calls · 104 endpoints» counted _framework files, config and pages; «8 low» next to two findings.
+        var wasm = Call("s1") with { Path = "/_framework/System.Linq.wasm" };
+        var config = Call("s2") with { Path = "/appsettings.json" };
+        var page = Call("s3") with { Path = "/admin/general-roles", ResponseHeaders = [new("Content-Type", "text/html; charset=utf-8", false)] };
+        var gql = Call("g") with { Method = "POST", Path = "/api/autorisasjon/graphql", GraphQlOperationType = GraphQlOperationType.Query, GraphQlOperationName = "GetOperations" };
+        var rest = Call("r") with { Path = "/api/autorisasjon/v1/users/1/barn" };
+        SeenInRealUse.IsApiCall(wasm).Should().BeFalse();
+        SeenInRealUse.IsApiCall(config).Should().BeFalse();
+        SeenInRealUse.IsApiCall(page).Should().BeFalse();
+        SeenInRealUse.IsApiCall(gql).Should().BeTrue();
+        SeenInRealUse.IsApiCall(rest).Should().BeTrue();
+
+        var report = SeenInRealUse.Build(new ObservedCallsSnapshot { SessionActive = true, Calls = [wasm, config, page, gql, rest] });
+        report.CallsCounted.Should().Be(2);
+        report.Endpoints.Should().Be(2);
+        foreach (var severity in Enum.GetValues<SeenInRealUse.Severity>())
+            report.Count(severity).Should().Be(report.Findings.Where(f => f.Severity == severity).Select(f => (f.Category, f.Title)).Distinct().Count());
+    }
+
+    [Fact]
     public void Seen_in_real_use_flags_a_firewall_block_a_long_list_and_personal_data_in_the_url_but_never_counts_resent_calls()
     {
         var blocked = Call("w", 403) with
