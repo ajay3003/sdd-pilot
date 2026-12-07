@@ -77,8 +77,27 @@ public static partial class PlanPreparePresentation
         return twin;
     }
 
+    /// <summary>The twin of a plan in the other workspace (2026-12-07, user: «moving test cases from manual to technical testing by one click»):
+    /// to Teknisk testing «Manuell» reads «Teknisk»; back to Manuell testing «Teknisk» reads «Manuell». A name without the word is kept.</summary>
+    public static string TwinName(string planName, bool toTechnical)
+    {
+        if (toTechnical) return TechnicalTwinName(planName);
+        var twin = System.Text.RegularExpressions.Regex.Replace(planName.Trim(), @"\bTeknisk\b", "Manuell");
+        return System.Text.RegularExpressions.Regex.Replace(twin, @"\bteknisk\b", "manuell");
+    }
+
+    /// <summary>How a moved case is carried out in its new workspace: to Teknisk testing a manual (or undecided) case becomes tool-assisted;
+    /// back to Manuell testing an automated case becomes manual. Otherwise unchanged (a manual tester may still use a tool).</summary>
+    public static TestExecutionMethod? MovedExecution(TestExecutionMethod? method, bool toTechnical) =>
+        toTechnical ? (method is null or TestExecutionMethod.Manual ? TestExecutionMethod.ToolAssisted : method)
+        : method is TestExecutionMethod.Automated ? TestExecutionMethod.Manual : method;
+
     /// <summary>The title of the technical case a step of <paramref name="caseTitle"/> moves to (the same title again = the same case, steps appended).</summary>
     public static string TechnicalCaseTitle(string caseTitle) => $"{caseTitle.Trim()} – teknisk";
+
+    /// <summary>The case in the twin plan a step of <paramref name="caseTitle"/> moves to: «… – teknisk» in Teknisk testing, «… – manuell» back in
+    /// Manuell testing (the same title again = the same case, steps appended).</summary>
+    public static string TwinCaseTitle(string caseTitle, bool toTechnical) => toTechnical ? TechnicalCaseTitle(caseTitle) : $"{caseTitle.Trim()} – manuell";
 
     /// <summary>Estimert tid in 5-minute steps (2026-12-07, tester): at least 5, rounded to the nearest 5, at most a day; empty or 0 = not given.</summary>
     public static int? EstimateStep(string? typed) =>
@@ -486,6 +505,19 @@ public static partial class PlanPreparePresentation
         public string TranslatedPreconditions { get; set; } = "";
         public string TranslatedExpected { get; set; } = "";
         public bool HasTranslation => TranslatedTitle is not null;
+
+        /// <summary>Everything a tester wrote on <paramref name="source"/> (not its id, title, derived type or translation), for a case moved to
+        /// another plan. Steps are copied as new rows.</summary>
+        public void CopyContentFrom(CaseForm source)
+        {
+            EstimateMinutes = source.EstimateMinutes; TestDataDescription = source.TestDataDescription; Comments = source.Comments; Priority = source.Priority;
+            Purpose = source.Purpose; Preconditions = source.Preconditions; ExpectedResult = source.ExpectedResult; TestDataNeed = source.TestDataNeed;
+            TestKind = source.TestKind; TestLevel = source.TestLevel; ScenarioType = source.ScenarioType; ObservationMethod = source.ObservationMethod;
+            EnvironmentPrerequisites = source.EnvironmentPrerequisites; BlockedBy = source.BlockedBy; Technical = new(source.Technical, StringComparer.Ordinal);
+            TestType = source.TestType; ExecutionMethod = source.ExecutionMethod; Performance = source.Performance; Roles = source.Roles; Dependencies = source.Dependencies;
+            Steps = source.Steps.Select(r => new StepRow { Action = r.Action, Expected = r.Expected }).ToList();
+            TestDataAssetIds = [.. source.TestDataAssetIds];
+        }
 
         public static CaseForm From(TestCaseDraft c)
         {

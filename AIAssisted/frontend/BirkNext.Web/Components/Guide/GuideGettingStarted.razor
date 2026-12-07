@@ -184,17 +184,20 @@
         </tbody></table></div>
     <p>A new case starts with the plan's common Testtype, Utførelse, Verktøy and Miljø; change them on the case if it differs. <em>Estimert tid</em> is the time one execution takes,
         in steps of 5 minutes (5, 10, 15 …); a value typed in is rounded to the nearest 5. It is for planning only.</p>
-    <h3 id="technical-twin" class="ug-subtitle">A technical step in a manual case: move it to the technical twin plan</h3>
-    <p data-testid="guide-mt-technical-twin">When a step of a manual case is a technical check (an API call, a token, an HTTP status code, an endpoint), the step says so:
-        <em>Dette steget er en teknisk kontroll</em>. One click on <em>Flytt til teknisk testplan</em> moves it to the plan's technical twin in Technical Testing:</p>
+    <h3 id="technical-twin" class="ug-subtitle">Move a case or a step between Manuell and Teknisk testing</h3>
+    <p data-testid="guide-mt-technical-twin">A case or a step can move in one click to the plan's <em>twin</em>, the plan with the same name in the other workspace
+        («Manuell» becomes «Teknisk», and back; a name without the word is kept). The twin is created the first time and reused after that.</p>
     <ul class="ug-list">
-        <li><strong>The twin plan</strong> has the same name with «Teknisk» instead of «Manuell» (or the same name) and is listed under Teknisk testing → Testplaner. It is created the
-            first time and reused after that, so later moves from the same plan land in the same twin.</li>
-        <li><strong>The twin case</strong> is called «&lt;case title&gt; – teknisk». If it exists, the step is added to it; otherwise it is created with the case's preconditions and
-            priority, Testform Teknisk and Utførelse Verktøystøttet.</li>
-        <li><strong>The manual case</strong> loses the step and gets a comment saying where it went; both plans are saved. A link opens the twin plan.</li>
+        <li><strong>A whole case:</strong> the case's ⋯ menu → <em>Flytt til teknisk testplan</em> (in Teknisk testing: <em>Flytt til manuell testplan</em>). Everything written on
+            the case comes along; Testform is set to the new workspace, and Utførelse follows (manual → Verktøystøttet; automated → Manuell). The case here is set to
+            <em>Utelatt</em> with where it went, so its history stays and it can be taken back. Results are not moved.</li>
+        <li><strong>A case from a scenario keeps its user story and acceptance criterion.</strong> The twin gets the same scenario, so coverage in Testoversikt and the
+            update flow follow the case. A hand-written case under a scenario is written under the same scenario in the twin. If the scenario's discovery is not available,
+            nothing moves.</li>
+        <li><strong>One step:</strong> ⇄ on the step moves it to «&lt;case title&gt; – teknisk» (or «– manuell») in the twin, created the first time and filled with the
+            following steps after that. A step in a manual case that looks technical (an API call, a token, an HTTP status code) says so and offers <em>Flytt til teknisk testplan</em>.</li>
+        <li><strong>Nothing is duplicated:</strong> a case with the same title, or a scenario that already has a case in the twin, stops the move with a message.</li>
     </ul>
-    <p>Example: M2LB – Admin – Manuell funksjons- og tilgangstest no longer holds the «no token → HTTP 401» check; it is ADMT-01 in M2LB – Admin – Teknisk funksjons- og tilgangstest.</p>
     <h3 id="spec-vs-ui" class="ug-subtitle">When the specification and the application disagree</h3>
     <p data-testid="guide-mt-spec-vs-ui-lead">The specification is the source of truth. A difference between the specification and what the application does is
         <strong>never</strong> solved by changing the test case to match the application: the expected result stays as the specification says. What matters is deciding which side

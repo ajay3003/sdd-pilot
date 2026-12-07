@@ -17,7 +17,7 @@
                     @if (pl.SharedBy is { } sharedBy) { <SharedPlanBadge TestId="mto-plan-shared" Owner="@sharedBy" Revision="@pl.SharedRevision" /> }
                     else if (pl.Published) { <SharedPlanBadge TestId="mto-plan-shared" /> }
                     <a class="mto-plan-name" href="@($"{PlanRoute}?draft={pl.Id}")" title="@pl.Name">@pl.Name</a>
-                    @if (pl.SprintLabel is { Length: > 0 } sprint) { <span class="mto-plan-sprint" title="@sprint" data-testid="mto-plan-sprint">@sprint</span> }
+                    @if (pl.SprintLabel is { Length: > 0 } sprint) { <span class="mto-plan-sprint" title="@sprint" data-testid="mto-plan-sprint">@ShortLabel(sprint)</span> }
                 </div>
                 @* UX-108 (2026-11-27): preparation and execution in two labelled lines; approval is never mixed with execution. *@
                 <span class="mto-plan-facts mt-muted msb-small" data-testid="mto-plan-prep">Forberedelse: @pl.Cases testtilfeller · @pl.Approved godkjent@(pl.SourceAttention > 0 ? $" · {pl.SourceAttention} med kildeendring" : "") · endret @pl.UpdatedAt.ToLocalTime().ToString("dd.MM.yyyy")</span>
@@ -47,6 +47,16 @@
     <p class="msb-small mto-card-links"><a href="@PlansRoute" data-testid="mto-plans-all">Se alle testplaner →</a></p></section>
 
 @code {
+    /// <summary>2026-12-07 (user: «Too much text», M2LB – Ytelsestest): the card shows the first <see cref="LabelParts"/> parts of the plan's label
+    /// («Ytelse · SkoleService · …») and «+N» for the rest; the whole label is on hover.</summary>
+    public static string ShortLabel(string label)
+    {
+        var parts = label.Split(" · ", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return parts.Length <= LabelParts ? label : $"{string.Join(" · ", parts.Take(LabelParts))} +{parts.Length - LabelParts}";
+    }
+
+    public const int LabelParts = 3;
+
     /// <summary>The plans the workspace lists (already filtered by the caller: Manual Testing's or Technical Testing's).</summary>
     [Parameter, EditorRequired] public IReadOnlyList<OverviewPlan> Plans { get; set; } = [];
     /// <summary>The workspace's plan editor route (a card opens the plan there).</summary>

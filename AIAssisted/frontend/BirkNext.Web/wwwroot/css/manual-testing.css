@@ -1217,7 +1217,7 @@ a.mto-kpi:focus-visible { outline: 2px solid var(--msb-accent); outline-offset: 
    wrapping — never one line where a long label takes the name's room. */
 .mto-plan-card-head { display: flex; flex-direction: column; align-items: flex-start; gap: .25rem; min-width: 0; }
 .mto-plan-card .mto-plan-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; max-width: 100%; }
-.mto-plan-sprint { flex: none; max-width: 100%; overflow-wrap: anywhere; line-height: 1.35; padding: .05rem .5rem; border-radius: .6rem; font-size: .75rem; font-weight: 700; background: color-mix(in srgb, var(--msb-accent) 12%, transparent); color: var(--msb-accent); }
+.mto-plan-sprint { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.35; padding: .05rem .5rem; border-radius: .6rem; font-size: .75rem; font-weight: 700; background: color-mix(in srgb, var(--msb-accent) 12%, transparent); color: var(--msb-accent); }
 .mto-exec { display: grid; gap: .3rem; }
 .mto-exec-bar { display: block; width: 100%; height: .55rem; border-radius: 999px; overflow: hidden; background: color-mix(in srgb, var(--msb-border) 70%, transparent); }
 .mto-exec-seg.is-passed, .mto-exec-item.is-passed .mto-exec-dot { fill: #15803d; background: #15803d; }
@@ -2218,3 +2218,6 @@ details.mto-source > summary::-webkit-details-marker { display: none; }
 .mtp-flow-note { font-size: 0.78rem; color: var(--clr-text-muted, #57606a); border-top: 1px solid var(--msb-border); padding-top: 0.5rem; }
 .mtp-flow-more { font-size: 0.82rem; font-weight: 600; }
 @media (max-width: 720px) { .mtp-flow-main { grid-template-columns: repeat(2, minmax(0, 1fr)); } .mtp-flow-main .mtp-flow-step::after { display: none; } }
+/* 2026-12-07: what to do when the specification and the application disagree (status flow box). */
+.mtp-flow-mismatch { display: block; margin-top: .5rem; padding: .45rem .6rem; border-left: 3px solid var(--msb-warn, #b45309); background: color-mix(in srgb, var(--msb-warn, #b45309) 8%, transparent); border-radius: .3rem; font-size: .78rem; line-height: 1.4; }
+.mtp-flow-mismatch .mtp-flow-rule { display: block; margin-top: .15rem; }

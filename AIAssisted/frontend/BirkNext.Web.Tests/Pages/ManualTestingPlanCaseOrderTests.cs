@@ -131,8 +131,10 @@ public sealed partial class ManualTestingPlanTests
         cut.Find("[data-testid=mtp-clarify]").Click();
         _api.Verify(x => x.ReviewAsync(PlanId, It.IsAny<ReviewTestCaseRequest>(), It.IsAny<CancellationToken>()), Times.Never, "the server needs the question; the button alone failed");
         cut.Find("[data-testid=mtp-clarify-yes]").HasAttribute("disabled").Should().BeTrue();
+        cut.Find("[data-testid=mtp-clarify-confirm]").Closest("[data-testid=mtp-actions]").Should().NotBeNull(
+            "2026-12-07 (user: «venter på svar does not work»): the question is asked in the sticky action bar, never below the visible area");
         cut.Find("[data-testid=mtp-clarify-why]").Input("Seks eller sju deler? (PO)");
-        cut.Find("[data-testid=mtp-clarify-yes]").Click();
+        cut.Find("[data-testid=mtp-clarify-why]").KeyDown("Enter");
         cut.WaitForAssertion(() => _api.Verify(x => x.ReviewAsync(PlanId, new ReviewTestCaseRequest(3, "c1", TestCaseReviewState.NeedsClarification, "Seks eller sju deler? (PO)"), It.IsAny<CancellationToken>()), Times.Once));
         cut.FindAll("[data-testid=mtp-clarify-confirm]").Should().BeEmpty();
         cut.Find("[data-testid=mtp-status]").GetAttribute("data-state").Should().Be(nameof(TestCaseReviewState.NeedsClarification));
@@ -172,6 +174,8 @@ public sealed partial class ManualTestingPlanTests
         flow.QuerySelector("[aria-current=step]")!.GetAttribute("data-state").Should().Be(nameof(TestCaseReviewState.Generated));
         flow.TextContent.Should().Contain("Klar for gjennomgang").And.Contain("Godkjent for kjøring").And.Contain("Venter på svar").And.Contain("Utelatt").And.Contain("Kjøres");
         cut.Find("[data-testid=mtp-status-guide]").GetAttribute("href").Should().Contain("test-case-status");
+        cut.Find("[data-testid=mtp-flow-mismatch]").TextContent.Should().Contain("endre aldri testtilfellet for å passe appen").And.Contain("Venter på svar").And.Contain("Kjent avvik");
+        cut.Find("[data-testid=mtp-flow-mismatch-guide]").GetAttribute("href").Should().EndWith("#spec-vs-ui");
     }
 
     [Fact]

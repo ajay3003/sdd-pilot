@@ -59,7 +59,7 @@
         @if (_notice is { } notice)
         {
             <p class="mtp-notice" role="status" data-testid="mtp-notice">@notice@if (_movedTo is { } moved && notice.Contains(moved.Name, StringComparison.Ordinal))
-                { <text> </text><a href="@($"{TT.PlanRoute}?draft={moved.Id}")" data-testid="mtp-moved-open">Åpne den tekniske testplanen</a> }</p>
+                { <text> </text><a href="@($"{(moved.Technical ? TT.PlanRoute : M.PlanRoute)}?draft={moved.Id}")" data-testid="mtp-moved-open">@(moved.Technical ? "Åpne den tekniske testplanen" : "Åpne den manuelle testplanen")</a> }</p>
         }
 
         @if (_intent is { } intendedId)
@@ -755,7 +755,7 @@
                                         </div>
                                     }
                                     else if (shown.Description is { Length: > 0 } desc) { <p class="mtw-story-lead" data-testid="mtp-story-description">@desc</p> }
-                                    @if (_lang != EditorLanguage.Original && !nbStory.Translated)
+                                    @if (_lang != EditorLanguage.Original && !nbStory.Translated && !NorwegianText.Looks(shown.Description))
                                     {
                                         <p class="mtp-us-note" data-testid="mtp-story-untranslated" title="«Oversett alle» oversetter brukerhistorien sammen med testtilfellene.">Ikke oversatt ennå — vises på originalspråket.</p>
                                     }
@@ -1126,7 +1126,7 @@
                                                         <span class="mtp-step-warn is-technical" role="note" data-testid="mtp-step-technical">
                                                             <strong>Teknisk steg i et manuelt testtilfelle.</strong> Steget trenger et verktøy (for eksempel et API-kall) og hører hjemme i Teknisk testing.
                                                             <button type="button" class="msb-link" disabled="@_busy" title="@($"Flytter steget til testplanen «{twinName}» i Teknisk testing (opprettes hvis den ikke finnes) og lagrer dette testtilfellet.")"
-                                                                    @onclick="() => MoveStepToTechnicalAsync(index)" data-testid="mtp-step-move-technical">Flytt til teknisk testplan</button>
+                                                                    @onclick="() => MoveStepToTwinAsync(index)" data-testid="mtp-step-move-technical">Flytt til teknisk testplan</button>
                                                         </span>
                                                     }
                                                     @if (!readonlyCase)
@@ -1136,6 +1136,12 @@
                                                             <button type="button" class="mtp-icon" disabled="@(index == _form.Steps.Count - 1)" @onclick="() => _form.MoveStep(index, 1)" aria-label="@($"Flytt steg {index + 1} ned")" data-testid="mtp-step-down">↓</button>
                                                             <button type="button" class="mtp-icon" @onclick="() => _form.InsertStepAfter(index)" aria-label="@($"Nytt steg under steg {index + 1}")" title="Nytt steg under" data-testid="mtp-step-insert">+</button>
                                                             <button type="button" class="mtp-icon" @onclick="() => _form.DuplicateStep(index)" aria-label="@($"Dupliser steg {index + 1}")" title="Dupliser" data-testid="mtp-step-duplicate">⧉</button>
+                                                            @if (!string.IsNullOrWhiteSpace(step.Action) || !string.IsNullOrWhiteSpace(step.Expected))
+                                                            {
+                                                                var stepWhere = Technical ? "manuell" : "teknisk";
+                                                                <button type="button" class="mtp-icon" disabled="@_busy" @onclick="() => MoveStepToTwinAsync(index)" aria-label="@($"Flytt steg {index + 1} til {stepWhere} testplan")"
+                                                                        title="@($"Flytt steget til testplanen «{P.TwinName(_plan!.PlanName, !Technical)}» i {(Technical ? "Manuell" : "Teknisk")} testing")" data-testid="mtp-step-move-twin">⇄</button>
+                                                            }
                                                             <button type="button" class="mtp-icon mtp-icon-danger" @onclick="() => _form.RemoveStep(index)" aria-label="@($"Fjern steg {index + 1}")" title="Fjern" data-testid="mtp-step-remove">✕</button>
                                                         </span>
                                                     }
@@ -1427,25 +1433,29 @@
                                             <button type="button" class="btn btn-secondary btn-sm" @onclick="() => _approveAsk = false" data-testid="mtp-approve-cancel">Avbryt</button>
                                         </div>
                                     }
+                                    @* 2026-12-07 (audit): «Venter på svar» needs the question (the server requires a reason). 2026-12-07 (user: «venter på svar
+                                       does not work»): the question and «Utelat»'s reason are asked IN the sticky action bar, like «Godkjenn likevel» — below it they
+                                       were outside the visible area, so choosing the status seemed to do nothing. The field gets the focus; Enter sends. *@
+                                    @if (_clarifyAsk)
+                                    {
+                                        <div class="mtp-confirm mtp-confirm-in-bar" role="group" aria-label="Venter på svar" data-testid="mtp-clarify-confirm">
+                                            <label class="mtp-field"><span>Hva er spørsmålet, og hvem skal svare?</span><input type="text" value="@_clarifyWhy" @oninput="e => _clarifyWhy = e.Value?.ToString() ?? string.Empty"
+                                                   @onkeydown="e => ConfirmKeyAsync(e, ClarifyAsync, _clarifyWhy, () => _clarifyAsk = false)"
+                                                   placeholder="For eksempel: Spesifikasjonen sier seks deler, appen viser sju. Hvilken er riktig? (PO)" data-testid="mtp-clarify-why" /></label>
+                                            <button type="button" class="btn btn-primary btn-sm" disabled="@(_busy || string.IsNullOrWhiteSpace(_clarifyWhy))" title="@(string.IsNullOrWhiteSpace(_clarifyWhy) ? "Skriv spørsmålet først." : null)" @onclick="ClarifyAsync" data-testid="mtp-clarify-yes">Sett til «Venter på svar»</button>
+                                            <button type="button" class="btn btn-secondary btn-sm" @onclick="() => _clarifyAsk = false" data-testid="mtp-clarify-cancel">Avbryt</button>
+                                        </div>
+                                    }
+                                    @if (_excludeAsk)
+                                    {
+                                        <div class="mtp-confirm mtp-confirm-in-bar" role="group" aria-label="Utelat testtilfellet" data-testid="mtp-exclude-confirm">
+                                            <label class="mtp-field"><span>Hvorfor utelates testtilfellet?</span><input type="text" value="@_excludeWhy" @oninput="e => _excludeWhy = e.Value?.ToString() ?? string.Empty"
+                                                   @onkeydown="e => ConfirmKeyAsync(e, ExcludeAsync, _excludeWhy, () => _excludeAsk = false)" data-testid="mtp-exclude-why" /></label>
+                                            <button type="button" class="btn btn-primary btn-sm" disabled="@(_busy || string.IsNullOrWhiteSpace(_excludeWhy))" title="@(string.IsNullOrWhiteSpace(_excludeWhy) ? "Skriv hvorfor først." : null)" @onclick="ExcludeAsync" data-testid="mtp-exclude-yes">Utelat</button>
+                                            <button type="button" class="btn btn-secondary btn-sm" @onclick="() => _excludeAsk = false" data-testid="mtp-exclude-cancel">Avbryt</button>
+                                        </div>
+                                    }
                                 </div>
-                                @* 2026-12-07 (audit): «Venter på svar» needs the question (the server requires a reason; the button sent none and failed). *@
-                                @if (_clarifyAsk)
-                                {
-                                    <div class="mtp-confirm" role="group" aria-label="Venter på svar" data-testid="mtp-clarify-confirm">
-                                        <label class="mtp-field"><span>Hva er spørsmålet, og hvem skal svare?</span><input type="text" value="@_clarifyWhy" @oninput="e => _clarifyWhy = e.Value?.ToString() ?? string.Empty"
-                                               placeholder="For eksempel: Spesifikasjonen sier seks deler, appen viser sju. Hvilken er riktig? (PO)" data-testid="mtp-clarify-why" /></label>
-                                        <button type="button" class="btn btn-secondary btn-sm" disabled="@(_busy || string.IsNullOrWhiteSpace(_clarifyWhy))" @onclick="ClarifyAsync" data-testid="mtp-clarify-yes">Venter på svar</button>
-                                        <button type="button" class="msb-link" @onclick="() => _clarifyAsk = false">Avbryt</button>
-                                    </div>
-                                }
-                                @if (_excludeAsk)
-                                {
-                                    <div class="mtp-confirm" role="group" aria-label="Utelat testtilfellet" data-testid="mtp-exclude-confirm">
-                                        <label class="mtp-field"><span>Hvorfor utelates testtilfellet?</span><input type="text" value="@_excludeWhy" @oninput="e => _excludeWhy = e.Value?.ToString() ?? string.Empty" data-testid="mtp-exclude-why" /></label>
-                                        <button type="button" class="btn btn-secondary btn-sm" disabled="@(_busy || string.IsNullOrWhiteSpace(_excludeWhy))" @onclick="ExcludeAsync" data-testid="mtp-exclude-yes">Utelat</button>
-                                        <button type="button" class="msb-link" @onclick="() => _excludeAsk = false">Avbryt</button>
-                                    </div>
-                                }
                                 @if (problems.Count > 0 && !Dirty)
                                 {
                                     <div class="mtp-readiness" data-testid="mtp-readiness"><span class="mtp-ctx-label">Hindrer godkjenning</span>
@@ -2391,6 +2401,7 @@
         {
             if (_focusPreviewButton) { _focusPreviewButton = false; await JS.InvokeVoidAsync("eval", "document.querySelector('[data-testid=mtp-preview-open]')?.focus()"); }
             if (_focusApproveAnyway) { _focusApproveAnyway = false; await JS.InvokeVoidAsync("eval", "document.querySelector('[data-testid=mtp-approve-anyway]')?.focus()"); }
+            if (_focusConfirm is { } field) { _focusConfirm = null; await JS.InvokeVoidAsync("eval", "document.querySelector('[data-testid=" + field + "]')?.focus()"); }
             if (_revealUnsaved)
             {
                 _revealUnsaved = false;
@@ -2663,7 +2674,7 @@
     private Task ExcludeAsync() => ReviewAsync(TestCaseReviewState.Excluded, _excludeWhy.Trim());
 
     /// <summary>Where the last «Flytt til teknisk testplan» went (for the notice's link).</summary>
-    private (Guid Id, string Name)? _movedTo;
+    private (Guid Id, string Name, bool Technical)? _movedTo;
 
     /// <summary>
     /// 2026-12-07 (user): moves a technical step of a manual case to the plan's technical twin in Teknisk testing in one click. The twin is the active
@@ -2671,45 +2682,30 @@
     /// next step found in the same plan goes to the same twin. In the twin, the same source case always lands in the same technical case
     /// («… – teknisk»): a new case the first time, the step appended after that. The manual case loses the step and says where it went, then is saved.
     /// </summary>
-    private async Task MoveStepToTechnicalAsync(int index)
+    private async Task MoveStepToTwinAsync(int index)
     {
         if (_plan is null || _form is null || Api is not { } api || _ws?.ProjectKey is not { } key || index < 0 || index >= _form.Steps.Count) return;
         var step = _form.Steps[index];
-        var twinName = P.TechnicalTwinName(_plan.PlanName);
-        var caseTitle = P.TechnicalCaseTitle(_form.Title);
+        var toTechnical = !Technical;
+        var twinName = P.TwinName(_plan.PlanName, toTechnical);
+        var caseTitle = P.TwinCaseTitle(_form.Title, toTechnical);
+        var where = toTechnical ? "Teknisk testing" : "Manuell testing";
         _busy = true; _error = null; _notice = null; _movedTo = null;
         try
         {
-            TestPlanDraft? twin = null; string? error = null; var created = false;
-            var existing = (_ws.Plans?.Drafts ?? []).Where(d => d.Lifecycle == TestPlanLifecycle.Active && TestPlanKinds.InTechnicalTesting(d.Kind)
-                && string.Equals(d.PlanName.Trim(), twinName, StringComparison.OrdinalIgnoreCase)).OrderByDescending(d => d.UpdatedAt).FirstOrDefault();
-            if (existing is not null) (twin, error) = await api.DraftAsync(existing.Id);
-            else
-            {
-                (twin, error) = await api.CreateProjectAsync(new CreateProjectTestPlanRequest
-                {
-                    ProjectKey = key, ProjectName = _ws.ProjectName, PlanName = twinName, DiscoveryId = "", AllowEmpty = true,
-                    CreationRequestId = $"twin-{_plan.Id:N}",
-                });
-                if (twin is not null)
-                {
-                    var (tagged, kindError) = await api.SetKindAsync(twin.Id, new TestPlanKindRequest(twin.Revision, ScenarioTestKind.Technical));
-                    if (tagged is null) { _error = P.Friendly(kindError, "Den tekniske testplanen ble opprettet, men kunne ikke merkes «Teknisk»."); return; }
-                    (twin, error) = await api.DraftAsync(twin.Id);
-                    created = true;
-                }
-            }
-            if (twin is null) { _error = P.Friendly(error, "Den tekniske testplanen kunne ikke åpnes eller opprettes. Steget er ikke flyttet."); return; }
+            var (twin, created, error) = await TwinAsync(api, key, toTechnical);
+            if (twin is null) { _error = P.Friendly(error, $"Testplanen i {where} kunne ikke åpnes eller opprettes. Steget er ikke flyttet."); return; }
 
             var target = twin.Cases.FirstOrDefault(c => string.Equals(c.EffectiveTitle.Trim(), caseTitle, StringComparison.OrdinalIgnoreCase)
                 && c.Review is not (TestCaseReviewState.Excluded or TestCaseReviewState.Superseded));
             if (target is null)
             {
                 var before = twin.Cases.Select(P.IdOf).ToHashSet(StringComparer.Ordinal);
-                (twin, error) = await api.AddManualCaseAsync(twin.Id, new AddManualTestCaseRequest(twin.Revision, caseTitle, _form.Purpose, null, TestKind: ScenarioTestKind.Technical));
-                if (twin is null) { _error = P.Friendly(error, "Testtilfellet kunne ikke legges til i den tekniske testplanen. Steget er ikke flyttet."); return; }
+                (twin, error) = await api.AddManualCaseAsync(twin.Id, new AddManualTestCaseRequest(twin.Revision, caseTitle, _form.Purpose, null,
+                    TestKind: toTechnical ? ScenarioTestKind.Technical : ScenarioTestKind.Manual));
+                if (twin is null) { _error = P.Friendly(error, $"Testtilfellet kunne ikke legges til i «{twinName}». Steget er ikke flyttet."); return; }
                 target = twin.Cases.FirstOrDefault(c => !before.Contains(P.IdOf(c)));
-                if (target is null) { _error = "Testtilfellet ble ikke funnet i den tekniske testplanen. Steget er ikke flyttet."; return; }
+                if (target is null) { _error = $"Testtilfellet ble ikke funnet i «{twinName}». Steget er ikke flyttet."; return; }
             }
             var form = P.CaseForm.From(target);
             var fresh = form.Steps.Count == 0 || form.Steps.All(r => string.IsNullOrWhiteSpace(r.Action) && string.IsNullOrWhiteSpace(r.Expected));
@@ -2718,23 +2714,137 @@
                 form.Steps = [];
                 form.Preconditions = _form.Preconditions;
                 form.Priority = _form.Priority;
-                form.TestKind = ScenarioTestKind.Technical;
-                form.ExecutionMethod = TestExecutionMethod.ToolAssisted;
+                form.TestKind = toTechnical ? ScenarioTestKind.Technical : ScenarioTestKind.Manual;
+                form.ExecutionMethod = toTechnical ? TestExecutionMethod.ToolAssisted : TestExecutionMethod.Manual;
             }
             form.Steps.Add(new P.StepRow { Action = step.Action, Expected = step.Expected });
-            var origin = $"Steg flyttet fra «{_plan.PlanName}» – «{_form.Title.Trim()}» (Manuell testing).";
+            var origin = $"Steg flyttet fra «{_plan.PlanName}» – «{_form.Title.Trim()}» ({(toTechnical ? "Manuell testing" : "Teknisk testing")}).";
             if (!form.Comments.Contains(origin, StringComparison.Ordinal)) form.Comments = string.IsNullOrWhiteSpace(form.Comments) ? origin : $"{form.Comments.TrimEnd()}\n{origin}";
             var (saved, saveError) = await api.SaveAsync(twin.Id, P.SaveWith(twin, form));
-            if (saved is null) { _error = P.Friendly(saveError, "Steget kunne ikke lagres i den tekniske testplanen. Det er ikke flyttet."); return; }
+            if (saved is null) { _error = P.Friendly(saveError, $"Steget kunne ikke lagres i «{twinName}». Det er ikke flyttet."); return; }
 
             _form.RemoveStep(index);
-            var note = $"Et teknisk steg («{(step.Action.Trim().Length > 80 ? step.Action.Trim()[..80].TrimEnd() + "…" : step.Action.Trim())}») er flyttet til «{twinName}» i Teknisk testing.";
+            var note = $"Et steg («{(step.Action.Trim().Length > 80 ? step.Action.Trim()[..80].TrimEnd() + "…" : step.Action.Trim())}») er flyttet til «{twinName}» i {where}.";
             _form.Comments = string.IsNullOrWhiteSpace(_form.Comments) ? note : $"{_form.Comments.TrimEnd()}\n{note}";
             _busy = false;
             if (!await SaveAsync()) { _error = $"Steget er lagt til i «{twinName}», men dette testtilfellet kunne ikke lagres. Fjern steget her og lagre."; return; }
-            _movedTo = (twin.Id, twinName);
-            _notice = created ? $"Steget er flyttet til den nye tekniske testplanen «{twinName}»." : $"Steget er flyttet til «{twinName}».";
+            _movedTo = (twin.Id, twinName, toTechnical);
+            _notice = created ? $"Steget er flyttet til den nye testplanen «{twinName}» i {where}." : $"Steget er flyttet til «{twinName}» i {where}.";
 
+        }
+        finally { _busy = false; }
+    }
+
+    /// <summary>The plan's twin in the other workspace: the active plan of that kind with <see cref="P.TwinName"/>'s name (a protected one too), or a
+    /// new one, created the first time (and tagged Teknisk when it is for Teknisk testing), so every later move lands in the same plan.</summary>
+    private async Task<(TestPlanDraft? Twin, bool Created, string? Error)> TwinAsync(ITestPlanSuggestionsApiService api, string key, bool toTechnical)
+    {
+        var twinName = P.TwinName(_plan!.PlanName, toTechnical);
+        var existing = (_ws?.Plans?.Drafts ?? []).Where(d => d.Lifecycle == TestPlanLifecycle.Active && d.Id != _plan.Id
+                && (toTechnical ? TestPlanKinds.InTechnicalTesting(d.Kind) : TestPlanKinds.InManualTesting(d.Kind))
+                && string.Equals(d.PlanName.Trim(), twinName, StringComparison.OrdinalIgnoreCase)).OrderByDescending(d => d.UpdatedAt).FirstOrDefault();
+        if (existing is not null)
+        {
+            var (found, readError) = await api.DraftAsync(existing.Id);
+            return (found, false, readError);
+        }
+        var (twin, error) = await api.CreateProjectAsync(new CreateProjectTestPlanRequest
+        {
+            ProjectKey = key, ProjectName = _ws?.ProjectName, PlanName = twinName, DiscoveryId = "", AllowEmpty = true,
+            CreationRequestId = toTechnical ? $"twin-{_plan.Id:N}" : $"twin-m-{_plan.Id:N}",
+        });
+        if (twin is null) return (null, false, error);
+        if (toTechnical)
+        {
+            var (tagged, kindError) = await api.SetKindAsync(twin.Id, new TestPlanKindRequest(twin.Revision, ScenarioTestKind.Technical));
+            if (tagged is null) return (null, false, kindError ?? "Den tekniske testplanen ble opprettet, men kunne ikke merkes «Teknisk».");
+        }
+        (twin, error) = await api.DraftAsync(twin.Id);
+        return (twin, twin is not null, error);
+    }
+
+    /// <summary>
+    /// 2026-12-07 (user: «What about moving test cases from for example from manual to technical testing by one click ??»): the whole case moves to
+    /// the plan's twin in the other workspace (<see cref="TwinAsync"/>): a new case there with the same title and everything written on it, Testform
+    /// set to the new workspace and Utførelse adjusted (<see cref="P.MovedExecution"/>). The case here is not deleted: it is set to «Utelatt» with
+    /// where it went, so its history stays and it can be taken back. Results are not moved. A case with the same title already in the twin is not
+    /// duplicated.
+    /// </summary>
+    private async Task MoveCaseToTwinAsync(TestCaseDraft c)
+    {
+        if (_plan is null || Api is not { } api || _ws?.ProjectKey is not { } key || Dirty) return;
+        var toTechnical = !Technical;
+        var twinName = P.TwinName(_plan.PlanName, toTechnical);
+        var where = toTechnical ? "Teknisk testing" : "Manuell testing";
+        var source = P.CaseForm.From(c);
+        var title = source.Title.Trim();
+        _busy = true; _error = null; _notice = null; _movedTo = null;
+        try
+        {
+            var (twin, created, error) = await TwinAsync(api, key, toTechnical);
+            if (twin is null) { _error = P.Friendly(error, $"Testplanen i {where} kunne ikke åpnes eller opprettes. Testtilfellet er ikke flyttet."); return; }
+            if (twin.Cases.Any(x => string.Equals(x.EffectiveTitle.Trim(), title, StringComparison.OrdinalIgnoreCase)
+                    && x.Review is not (TestCaseReviewState.Excluded or TestCaseReviewState.Superseded)))
+            {
+                _movedTo = (twin.Id, twinName, toTechnical);
+                _notice = $"«{title}» finnes allerede i «{twinName}». Ingenting er flyttet.";
+                return;
+            }
+            var kind = toTechnical ? ScenarioTestKind.Technical : ScenarioTestKind.Manual;
+            var before = twin.Cases.Select(P.IdOf).ToHashSet(StringComparer.Ordinal);
+            // 2026-12-07 (user: «What about if we have US with scenario etc»): a case tied to a scenario keeps the tie, so its user story, acceptance
+            // criterion, coverage in Testoversikt and the update flow follow it. A generated case: the twin gets the same scenario from the plan's discovery
+            // (a fresh generated case, the tester's text copied onto it). A hand-written case under a scenario: the scenario is planned in the twin first,
+            // then the case is written under it. Only a free-standing hand-written case is a plain copy.
+            var scenario = c.Source.Kind == ScenarioSourceKind.Manual ? c.ParentScenario : c.Source.ScenarioId;
+            if (!string.IsNullOrWhiteSpace(scenario))
+            {
+                var discoveryId = _plan.DiscoveryId ?? _ws.Discovery?.DiscoveryId;
+                if (string.IsNullOrWhiteSpace(discoveryId)) { _error = "Scenarioet testtilfellet hører til er ikke tilgjengelig (ingen oppdagelse). Åpne Finn og forstå og prøv igjen. Ingenting er flyttet."; return; }
+                (twin, error) = await api.CreateProjectAsync(new CreateProjectTestPlanRequest
+                {
+                    ProjectKey = key, DiscoveryId = discoveryId, CandidateIds = [scenario], DraftId = twin.Id, BaseRevision = twin.Revision,
+                    ScenarioOnly = c.Source.Kind == ScenarioSourceKind.Manual,
+                });
+                if (twin is null) { _error = P.Friendly(error, $"Scenarioet kunne ikke legges til i «{twinName}». Testtilfellet er ikke flyttet."); return; }
+            }
+            TestCaseDraft? target;
+            if (c.Source.Kind != ScenarioSourceKind.Manual && !string.IsNullOrWhiteSpace(scenario))
+            {
+                target = twin.Cases.FirstOrDefault(x => !before.Contains(P.IdOf(x)) && x.ParentScenario == scenario);
+                if (target is null)
+                {
+                    _movedTo = (twin.Id, twinName, toTechnical);
+                    _notice = $"Scenarioet til «{title}» har allerede et testtilfelle i «{twinName}». Ingenting er flyttet.";
+                    return;
+                }
+            }
+            else
+            {
+                var added = new HashSet<string>(twin.Cases.Select(P.IdOf), StringComparer.Ordinal);
+                (twin, error) = await api.AddManualCaseAsync(twin.Id, new AddManualTestCaseRequest(twin.Revision, title, source.Purpose, null,
+                    ScenarioKey: string.IsNullOrWhiteSpace(scenario) ? null : scenario, TestKind: kind));
+                if (twin is null) { _error = P.Friendly(error, $"Testtilfellet kunne ikke legges til i «{twinName}». Det er ikke flyttet."); return; }
+                target = twin.Cases.FirstOrDefault(x => !added.Contains(P.IdOf(x)) && x.Source.Kind == ScenarioSourceKind.Manual);
+                if (target is null) { _error = $"Testtilfellet ble ikke funnet i «{twinName}». Det er ikke flyttet."; return; }
+            }
+            var form = P.CaseForm.From(target);
+            form.CopyContentFrom(source);
+            form.Title = source.Title;
+            form.TestKind = kind;
+            form.ExecutionMethod = P.MovedExecution(source.ExecutionMethod, toTechnical);
+            var origin = $"Flyttet fra «{_plan.PlanName}» ({(toTechnical ? "Manuell testing" : "Teknisk testing")}).";
+            form.Comments = string.IsNullOrWhiteSpace(form.Comments) ? origin : $"{form.Comments.TrimEnd()}\n{origin}";
+            var (saved, saveError) = await api.SaveAsync(twin.Id, P.SaveWith(twin, form));
+            if (saved is null) { _error = P.Friendly(saveError, $"Testtilfellet kunne ikke lagres i «{twinName}». Det er ikke flyttet."); return; }
+
+            var (draft, reviewError) = await api.ReviewAsync(_plan.Id, new ReviewTestCaseRequest(_plan.Revision, P.IdOf(c), TestCaseReviewState.Excluded,
+                $"Flyttet til «{twinName}» i {where}."));
+            _movedTo = (twin.Id, twinName, toTechnical);
+            if (draft is null) { _error = P.Friendly(reviewError, $"Testtilfellet er kopiert til «{twinName}», men kunne ikke settes til «Utelatt» her. Utelat eller slett det selv."); return; }
+            _plan = draft;
+            _caseMenu = null;
+            _notice = created ? $"«{title}» er flyttet til den nye testplanen «{twinName}» i {where}." : $"«{title}» er flyttet til «{twinName}» i {where}.";
         }
         finally { _busy = false; }
     }
@@ -2753,8 +2863,8 @@
     {
         _statusMenu = false; _statusHelp = false;
         if (m.Approval) { await ApproveAsync(); return; }
-        if (m.To == TestCaseReviewState.NeedsClarification) { _clarifyAsk = true; _excludeAsk = false; return; }
-        if (m.To == TestCaseReviewState.Excluded) { _excludeAsk = true; _clarifyAsk = false; return; }
+        if (m.To == TestCaseReviewState.NeedsClarification) { _clarifyAsk = true; _excludeAsk = false; _approveAsk = false; _focusConfirm = "mtp-clarify-why"; return; }
+        if (m.To == TestCaseReviewState.Excluded) { _excludeAsk = true; _clarifyAsk = false; _approveAsk = false; _focusConfirm = "mtp-exclude-why"; return; }
         await ReviewAsync(m.To);
     }
 
@@ -2832,6 +2942,12 @@
                         </ul>
                         <span class="mtp-flow-note">Hindring, Kildekonflikt og «Kilden er endret» er ikke statuser. De vises for seg og hindrer godkjenning til de er løst.
                             Godkjenning kan trekkes tilbake, og et utelatt testtilfelle kan tas med igjen.</span>
+                        @* 2026-12-07 (user: «The info box doesnt say what to do if spec scenario doesnt match with UI and other implementation»). *@
+                        <span class="mtp-flow-mismatch" data-testid="mtp-flow-mismatch"><strong>Spesifikasjonen og appen er uenige?</strong> Spesifikasjonen er fasit: endre aldri testtilfellet for å passe appen.
+                            <span class="mtp-flow-rule"><em>Appen er feil:</em> kjør testen, sett steget til <em>Feilet</em> og meld feilen.</span>
+                            <span class="mtp-flow-rule"><em>Kjent og godtatt avvik:</em> skriv «Kjent avvik: …» med feilnummer i Kommentarer.</span>
+                            <span class="mtp-flow-rule"><em>Spesifikasjonen er feil, eller du vet ikke:</em> <em>Venter på svar</em> med spørsmålet til PO.</span>
+                            <a href="@BirkNext.Web.Services.UserGuideContent.Href("spec-vs-ui")" data-testid="mtp-flow-mismatch-guide">Slik gjør du</a></span>
                         <a class="mtp-flow-more" href="@BirkNext.Web.Services.UserGuideContent.Href("test-case-status")" data-testid="mtp-status-guide">Les mer i brukerveiledningen</a>
                     </span>
                 }
@@ -2840,6 +2956,15 @@
     }
 
     private bool _clarifyAsk;
+    /// <summary>The reason field to focus after the next render (the question for «Venter på svar», the reason for «Utelat»).</summary>
+    private string? _focusConfirm;
+
+    /// <summary>Enter sends the reason when one is written; Escape closes the question.</summary>
+    private async Task ConfirmKeyAsync(KeyboardEventArgs e, Func<Task> send, string typed, Action cancel)
+    {
+        if (e.Key == "Enter" && !string.IsNullOrWhiteSpace(typed) && !_busy) await send();
+        else if (e.Key == "Escape") cancel();
+    }
     private string _clarifyWhy = string.Empty;
 
     private async Task ClarifyAsync()
@@ -3607,6 +3732,11 @@
                         @if (DiscoverScenarioId(c) is { } discoverId)
                         {
                             <button type="button" role="menuitem" @onclick="() => MenuAsync(() => ShowInDiscoverAsync(c, discoverId))" data-action="discover">Vis scenarioet i Finn og forstå</button>
+                        }
+                        @if (write && active)
+                        {
+                            var moveTitle = $"Flytter testtilfellet til «{P.TwinName(_plan!.PlanName, !Technical)}» i {(Technical ? "Manuell testing" : "Teknisk testing")} (opprettes hvis den ikke finnes). Her settes det til «Utelatt»; resultater flyttes ikke.";
+                            <button type="button" role="menuitem" disabled="@(_busy || Dirty)" title="@(dirtyWhy ?? moveTitle)" @onclick="() => MenuAsync(() => MoveCaseToTwinAsync(c))" data-action="move-twin">@(Technical ? "Flytt til manuell testplan" : "Flytt til teknisk testplan")</button>
                         }
                         @if (write)
                         {

@@ -263,7 +263,7 @@ public static class TestScenarioDiscoveryEngine
             list.Add(Finish(new DiscoveredScenario
             {
                 CapabilityId = Specification, SourceCategory = "Specification", Area = module, Title = ScenarioTitle(s, when),
-                Purpose = then is null ? $"Acceptance scenario {s.Id} of the specification." : $"Confirm that {Lower(then)}",
+                Purpose = then is null ? $"Acceptance scenario {s.Id} of the specification." : NorwegianText.Looks(then) ? $"Bekreft at {Lower(then)}" : $"Confirm that {Lower(then)}", // 2026-12-07: never «Confirm that» before a Norwegian «Then»
                 Type = ScenarioCandidateType.BusinessFunctional, Confidence = then is null ? CandidateConfidence.Insufficient : CandidateConfidence.ExplicitSpecification,
                 ExpectedBehaviour = then, ExpectedBasis = then is null ? null : $"Acceptance scenario {s.Id} (Then)",
                 Preconditions = Text(Plain(s.Given)) is { } given ? [given] : [],

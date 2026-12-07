@@ -112,7 +112,7 @@ public sealed partial class ManualTestingPlanTests
 
         cut.Find("[data-testid=mtp-step-move-technical]").Click();
 
-        cut.WaitForAssertion(() => cut.Find("[data-testid=mtp-notice]").TextContent.Should().Contain("nye tekniske testplanen"));
+        cut.WaitForAssertion(() => cut.Find("[data-testid=mtp-notice]").TextContent.Should().Contain("den nye testplanen «M2LB – Admin – Teknisk funksjons- og tilgangstest» i Teknisk testing"));
         created!.PlanName.Should().Be("M2LB – Admin – Teknisk funksjons- og tilgangstest");
         created.AllowEmpty.Should().BeTrue();
         created.CreationRequestId.Should().Be($"twin-{PlanId:N}", "a second move from this plan returns the same twin, never a second one");

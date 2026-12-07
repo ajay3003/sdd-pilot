@@ -46,7 +46,7 @@ public sealed class TestSpecificationScenarioProvider : ITestScenarioCandidatePr
         return D.FinishCandidate(new DiscoveredScenario
         {
             CapabilityId = D.TestSpecification, SourceCategory = "Test specification", Area = t.Module.Length > 0 ? t.Module : null,
-            Title = $"{t.Id}: {t.Title}", Purpose = then is null ? $"Documented test {t.Id} of {t.File}." : $"Confirm that {then}",
+            Title = $"{t.Id}: {t.Title}", Purpose = then is null ? $"Documented test {t.Id} of {t.File}." : NorwegianText.Looks(then) ? $"Bekreft at {then}" : $"Confirm that {then}",
             Type = t.DeclaredLevel == ScenarioTestLevel.EndToEnd ? ScenarioCandidateType.BusinessE2E : ScenarioCandidateType.Integration,
             Confidence = then is null ? CandidateConfidence.Insufficient : CandidateConfidence.ExplicitSpecification,
             ExpectedBehaviour = then, ExpectedBasis = then is null ? null : $"Documented test {t.Id} (Forventet)",
