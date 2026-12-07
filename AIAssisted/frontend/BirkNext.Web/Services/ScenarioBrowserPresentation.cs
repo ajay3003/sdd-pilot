@@ -154,9 +154,23 @@ public static partial class ScenarioBrowserPresentation
     public static List<Item> WithClassification(IReadOnlyList<Item> items, ScenarioClassificationSettings? settings) =>
         settings is null ? [.. items] : [.. items.Select(i =>
         {
-            var r = ScenarioClassification.Classify(i.Candidate, settings);
+            var r = ClassifyOnce(i.Candidate, settings);
             return i with { Relevance = RelevanceOf(r.Kind), AutomaticRelevance = null, Classification = r };
         })];
+
+    /// <summary>The classification of a scenario object under one settings object, computed once: the page classifies the whole population when
+    /// it builds the list and again on every refresh (<see cref="Enrich"/>), with the same scenarios and settings (2026-12-07). New settings (a
+    /// saved change is a new object) classify again.</summary>
+    private static ClassificationResult ClassifyOnce(DiscoveredScenario c, ScenarioClassificationSettings settings)
+    {
+        if (Classified.TryGetValue(c, out var known) && ReferenceEquals(known.Settings, settings)) return known.Result;
+        var r = ScenarioClassification.Classify(c, settings);
+        Classified.AddOrUpdate(c, new(settings, r));
+        return r;
+    }
+
+    private sealed record KnownClassification(ScenarioClassificationSettings Settings, ClassificationResult Result);
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<DiscoveredScenario, KnownClassification> Classified = new();
 
     /// <summary>
     /// Applies reviewers' manual/technical decisions (2026-11-25): <paramref name="decided"/> maps a scenario id to the chosen kind for the scenarios
@@ -467,7 +481,7 @@ public static partial class ScenarioBrowserPresentation
         // The page matches requirement texts case-insensitively; a dictionary that crossed JSON has lost its comparer.
         r = WithScenarioTypes(r, e.TypeDecisions, new Dictionary<string, string>(e.RequirementTexts, StringComparer.OrdinalIgnoreCase));
         r = WithStoryStatus(r, e.StoryStatus);
-        return [.. r.Select(i => i with { Tech = TechnicalCoveragePresentation.Of(i.Candidate, e.TechDecisions, e.TestsRead).State })];
+        return [.. r.Select(i => i with { Tech = TechnicalCoveragePresentation.StateOf(i.Candidate, e.TechDecisions, e.TestsRead) })];
     }
 
     /// <summary>One user story's figures (or «Uten brukerhistorie»): scenarios shown by the filter, with saved cases, and the Manuell/Teknisk/Begge

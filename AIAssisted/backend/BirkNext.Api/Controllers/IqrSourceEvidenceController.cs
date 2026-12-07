@@ -138,6 +138,15 @@ public sealed class IqrSourceEvidenceController(IqrSourceStore store, BirkNext.A
     public async Task<ActionResult<IqrSourceSnapshot>> Get(Guid snapshotId, CancellationToken ct) =>
         await store.FindSourceAnalysisAsync(snapshotId, ct) is { } snapshot ? Ok(snapshot) : NotFound();
 
+    /// <summary>
+    /// 2026-12-07 (perf: API Quality Review froze ~2 s parsing a whole 561 KB snapshot in the browser to read its endpoint authorization
+    /// metadata): only the code-risk evidence of one snapshot. 404 when the snapshot is unknown; 204 when it has none.
+    /// </summary>
+    [HttpGet("{snapshotId:guid}/code-risk")]
+    public async Task<ActionResult<BirkNext.AiCodeReview.CodeRiskSourceEvidence>> CodeRisk(Guid snapshotId, CancellationToken ct) =>
+        await store.FindSourceAnalysisAsync(snapshotId, ct) is not { } snapshot ? NotFound()
+            : snapshot.CodeRiskEvidence is { } evidence ? Ok(evidence) : NoContent();
+
     [HttpPost("snapshots")]
     [RequestSizeLimit(SourceArchiveUpload.RequestLimit)]
     [RequestFormLimits(MultipartBodyLengthLimit = SourceArchiveUpload.RequestLimit)]

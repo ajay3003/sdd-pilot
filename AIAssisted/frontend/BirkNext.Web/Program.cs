@@ -204,7 +204,10 @@ builder.Services.AddTransient<TargetEnvironmentMaterializationHandler>();
 builder.Services.AddSingleton(new LocalSessionBackend(backendBase));
 builder.Services.AddSingleton<LocalSessionState>();
 builder.Services.AddTransient<LocalSessionHandler>();
-builder.Services.ConfigureHttpClientDefaults(http => http.AddHttpMessageHandler<TargetEnvironmentMaterializationHandler>().AddHttpMessageHandler<LocalSessionHandler>());
+// Writes are counted so a short reuse of a large read never outlives a save (ApiWriteEpoch).
+builder.Services.AddTransient<ApiWriteEpochHandler>();
+ApiWriteEpoch.Tracking = true;
+builder.Services.ConfigureHttpClientDefaults(http => http.AddHttpMessageHandler<ApiWriteEpochHandler>().AddHttpMessageHandler<TargetEnvironmentMaterializationHandler>().AddHttpMessageHandler<LocalSessionHandler>());
 builder.Services.AddHttpClient<LocalSessionApiService>(client => client.BaseAddress = backendBase);
 builder.Services.AddSingleton<IEndpointDiscoveryService, EndpointDiscoveryService>();
 builder.Services.AddSingleton<IApiReviewHistoryService, ApiReviewHistoryService>();

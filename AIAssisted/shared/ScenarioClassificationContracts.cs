@@ -361,9 +361,13 @@ public static partial class ScenarioClassification
         var p = Normalize(pattern);
         var target = Normalize(path);
         if (p.Length == 0 || target.Length == 0) return false;
-        var regex = "(?:^|/)" + GlobBody(p) + "(?:/|$)";
-        return Regex.IsMatch(target, regex, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(200));
+        // One Regex per pattern, built once: Finn og forstå checks every rule against every scenario, and the static Regex cache (15 entries)
+        // thrashes with more patterns than that — building the regex again each time froze the page for ~0.6 s (2026-12-07).
+        return GlobRegexes.GetOrAdd(p, static q => new Regex("(?:^|/)" + GlobBody(q) + "(?:/|$)",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(200))).IsMatch(target);
     }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Regex> GlobRegexes = new(StringComparer.Ordinal);
 
     private static string GlobBody(string p)
     {
@@ -484,7 +488,10 @@ public static partial class ScenarioClassification
     public sealed record Words(IReadOnlyList<string> Technical, IReadOnlyList<string> Observable, IReadOnlyList<string> Ignored)
     {
         public static readonly Words None = new([], [], []);
-        public static Words Of(ScenarioClassificationSettings? s) => s is null ? None : new(Clean(s.TechnicalWords), Clean(s.ObservableWords), Clean(s.IgnoredWords));
+        /// <summary>The cleaned lists, computed once per settings object (Finn og forstå classifies every scenario with the same settings).</summary>
+        public static Words Of(ScenarioClassificationSettings? s) => s is null ? None
+            : Cache.GetValue(s, static x => new(Clean(x.TechnicalWords), Clean(x.ObservableWords), Clean(x.IgnoredWords)));
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ScenarioClassificationSettings, Words> Cache = new();
         private static List<string> Clean(IEnumerable<string> words) => [.. words.Select(w => w.Trim()).Where(w => w.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)];
         public bool IsEmpty => Technical.Count == 0 && Observable.Count == 0 && Ignored.Count == 0;
     }

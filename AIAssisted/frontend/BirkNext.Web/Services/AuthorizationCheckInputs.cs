@@ -50,8 +50,9 @@ public sealed class AuthorizationCheckInputsLoader(IServiceProvider services)
         {
             var newest = (await api.ListSourceSnapshotSummariesAsync(environmentId, ct))
                 .Where(s => s.HasCodeRiskEvidence).OrderByDescending(s => s.AnalyzedAt).FirstOrDefault();
-            var latest = newest is null ? null : await api.GetSourceSnapshotAsync(newest.Id, ct);
-            if (latest?.CodeRiskEvidence is not { } evidence) return ([], "No Source Analysis snapshot with endpoint authorization metadata.");
+            // 2026-12-07 (perf): only the code-risk evidence, not the whole snapshot (parsing that froze API Quality Review for ~2 s).
+            var evidence = newest is null ? null : await api.GetCodeRiskEvidenceAsync(newest.Id, ct);
+            if (evidence is null) return ([], "No Source Analysis snapshot with endpoint authorization metadata.");
             var withNames = evidence.Endpoints.Count(e => e.Policies is not null);
             return (evidence.Endpoints, withNames == 0 && evidence.Endpoints.Count > 0
                 ? "The latest Source Analysis snapshot predates policy and role capture; re-analyze the source to derive role and policy checks."

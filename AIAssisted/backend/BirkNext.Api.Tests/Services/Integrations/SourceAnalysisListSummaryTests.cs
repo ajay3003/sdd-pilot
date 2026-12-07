@@ -72,6 +72,20 @@ public sealed class SourceAnalysisListSummaryTests : IDisposable
     }
 
     [Fact]
+    public async Task The_code_risk_evidence_of_one_snapshot_is_fetched_alone_and_a_snapshot_without_it_has_no_content()
+    {
+        // API Quality Review needs only this part; parsing the whole snapshot froze the page for about two seconds (2026-12-07).
+        var with = Store(Heavy("M2LB.zip", DateTimeOffset.UtcNow) with { CodeRiskEvidence = new BirkNext.AiCodeReview.CodeRiskSourceEvidence { ProductionFiles = 42 } });
+        var without = Store(Heavy("Terraform.zip", DateTimeOffset.UtcNow));
+
+        var evidence = (await Controller().CodeRisk(with.Id, default)).Result.Should().BeOfType<OkObjectResult>().Which.Value.Should().BeOfType<BirkNext.AiCodeReview.CodeRiskSourceEvidence>().Which;
+        evidence.ProductionFiles.Should().Be(42);
+        JsonSerializer.Serialize(evidence).Should().NotContain(new string('x', 200), "only the code-risk evidence, never the rules");
+        (await Controller().CodeRisk(without.Id, default)).Result.Should().BeOfType<NoContentResult>();
+        (await Controller().CodeRisk(Guid.NewGuid(), default)).Result.Should().BeOfType<NotFoundResult>();
+    }
+
+    [Fact]
     public async Task Dependency_sources_carry_only_dependency_evidence_of_the_snapshots_that_have_it()
     {
         var with = Store(Heavy("M2LB.zip", DateTimeOffset.UtcNow));

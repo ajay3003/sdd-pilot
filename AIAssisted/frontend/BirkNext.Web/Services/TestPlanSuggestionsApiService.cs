@@ -496,20 +496,36 @@ public sealed class TestPlanSuggestionsApiService(HttpClient http, LastDiscovery
     /// 2026-12-07 (perf: /technical-testing downloaded and parsed the same 1.3 MB overview three times, once per panel): callers that ask
     /// while a request for the same project is running share it. Nothing is kept after it completes, so no caller ever sees stale numbers.
     /// </summary>
+    /// <summary>
+    /// The project overview (1+ MB), shared by every panel that asks for it at about the same time (2026-12-07): Teknisk testing's dashboard, work
+    /// list and release panel asked one after another and the browser downloaded and parsed it three times. A request under way is shared; a
+    /// finished one is reused for <see cref="OverviewReuse"/> while no write has gone through any client of the app since it began
+    /// (<see cref="ApiWriteEpoch"/>), and never when it failed. Static: typed clients are a new instance per component.
+    /// </summary>
     public Task<(ManualTestingOverview?, string?)> OverviewAsync(string projectKey, CancellationToken ct = default)
     {
+        if (!ApiWriteEpoch.Tracking)
+            return Send<ManualTestingOverview>(() => http.GetAsync($"{Base}/project/overview?projectKey={Uri.EscapeDataString(projectKey)}", ct), ct);
         Task<(ManualTestingOverview?, string?)> shared;
-        lock (_overviewInFlight)
+        lock (OverviewShared)
         {
-            if (!_overviewInFlight.TryGetValue(projectKey, out shared!) || shared.IsCompleted)
+            var now = DateTime.UtcNow;
+            if (!OverviewShared.TryGetValue(projectKey, out var known) || known.Epoch != ApiWriteEpoch.Current
+                || known.Task.IsCompleted && (known.Task.Result.Item1 is null || now - known.Started > OverviewReuse))
             {
-                shared = Send<ManualTestingOverview>(() => http.GetAsync($"{Base}/project/overview?projectKey={Uri.EscapeDataString(projectKey)}", CancellationToken.None), CancellationToken.None);
-                _overviewInFlight[projectKey] = shared;
-                _ = shared.ContinueWith(_ => { lock (_overviewInFlight) { if (_overviewInFlight.TryGetValue(projectKey, out var t) && t == shared) _overviewInFlight.Remove(projectKey); } }, TaskScheduler.Default);
+                var epoch = ApiWriteEpoch.Current;
+                var task = Send<ManualTestingOverview>(() => http.GetAsync($"{Base}/project/overview?projectKey={Uri.EscapeDataString(projectKey)}", CancellationToken.None), CancellationToken.None);
+                known = new(task, epoch, now);
+                OverviewShared[projectKey] = known;
             }
+            shared = known.Task;
         }
         return ct.CanBeCanceled ? WaitShared(shared, ct) : shared;
     }
+
+    internal static readonly TimeSpan OverviewReuse = TimeSpan.FromSeconds(10);
+    private sealed record SharedOverview(Task<(ManualTestingOverview?, string?)> Task, int Epoch, DateTime Started);
+    private static readonly Dictionary<string, SharedOverview> OverviewShared = new(StringComparer.Ordinal);
 
     // A caller that gives up gets what Send gave a cancelled request before; the shared request keeps going for the others.
     private static async Task<(ManualTestingOverview?, string?)> WaitShared(Task<(ManualTestingOverview?, string?)> shared, CancellationToken ct)
@@ -517,7 +533,6 @@ public sealed class TestPlanSuggestionsApiService(HttpClient http, LastDiscovery
         try { return await shared.WaitAsync(ct); }
         catch (OperationCanceledException) { return (default, "Test Plan Suggestions is not reachable."); }
     }
-    private readonly Dictionary<string, Task<(ManualTestingOverview?, string?)>> _overviewInFlight = new(StringComparer.Ordinal);
 
     public Task<(SuggestedPlanPreview?, string?)> SuggestPlanAsync(SuggestPlanRequest request, CancellationToken ct = default) =>
         Send<SuggestedPlanPreview>(() => http.PostAsJsonAsync($"{Base}/project/suggest-plan", request, Json, ct), ct);

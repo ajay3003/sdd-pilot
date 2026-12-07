@@ -55,6 +55,9 @@ public interface IIntegrationCatalogApiService
     Task<IReadOnlyList<BirkNext.Dependencies.DependencySourceEvidence>> ListDependencySourcesAsync(string environmentId, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<BirkNext.Dependencies.DependencySourceEvidence>>([]);
     /// <summary>One Source Analysis snapshot with its full evidence, or null when it is no longer stored. Readiness carries only summaries.</summary>
     Task<IqrSourceSnapshot?> GetSourceSnapshotAsync(Guid snapshotId, CancellationToken ct = default) => Task.FromResult<IqrSourceSnapshot?>(null);
+    /// <summary>2026-12-07 (perf): only a snapshot's code-risk evidence. A host without the slim call falls back to the whole snapshot.</summary>
+    async Task<BirkNext.AiCodeReview.CodeRiskSourceEvidence?> GetCodeRiskEvidenceAsync(Guid snapshotId, CancellationToken ct = default) =>
+        (await GetSourceSnapshotAsync(snapshotId, ct))?.CodeRiskEvidence;
     /// <summary>The canonical Integration Quality Review source-evidence bindings of an environment (one snapshot per integration).</summary>
     Task<IReadOnlyList<IntegrationEvidenceBinding>> ListEvidenceBindingsAsync(string environmentId, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<IntegrationEvidenceBinding>>([]);
     /// <summary>Binds (or with a null snapshot, unbinds) one integration's source evidence. Returns the binding or the backend's reason.</summary>
@@ -186,6 +189,14 @@ public sealed class IntegrationCatalogApiService : IIntegrationCatalogApiService
         if (response.StatusCode == System.Net.HttpStatusCode.NotFound) return null;
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadFromJsonAsync<IqrSourceSnapshot>(Json, ct);
+    }
+
+    public async Task<BirkNext.AiCodeReview.CodeRiskSourceEvidence?> GetCodeRiskEvidenceAsync(Guid snapshotId, CancellationToken ct = default)
+    {
+        using var response = await http.GetAsync($"api/source-analysis/{snapshotId}/code-risk", ct);
+        if (response.StatusCode is System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.NoContent) return null;
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<BirkNext.AiCodeReview.CodeRiskSourceEvidence>(Json, ct);
     }
 
     public async Task<IReadOnlyList<IqrSourceSnapshotSummary>> ListSourceSnapshotSummariesAsync(string environmentId, CancellationToken ct = default) =>

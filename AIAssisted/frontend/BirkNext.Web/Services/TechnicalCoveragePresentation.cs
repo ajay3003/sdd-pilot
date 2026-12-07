@@ -44,6 +44,30 @@ public static class TechnicalCoveragePresentation
     /// <param name="testsRead">Whether the source's tests were read for scenario references (an older import has not been).</param>
     public static Coverage Of(DiscoveredScenario c, IReadOnlyDictionary<string, Decision> decisions, bool testsRead)
     {
+        var rows = Rows(c, decisions);
+        var present = c.ExistingTests.Select(t => t.TestId).ToHashSet(StringComparer.Ordinal);
+        var gone = decisions.Keys.Count(k => k.StartsWith(c.CandidateId + "|", StringComparison.Ordinal) && !present.Contains(k[(c.CandidateId.Length + 1)..]));
+        // Strongest ties first; rejected ones last (kept visible: a rejection is a decision, not a deletion).
+        var order = new[] { Link.Review, Link.Confirmed, Link.Explicit, Link.Candidate, Link.SameRequirement, Link.Rejected };
+        return new Coverage(StateOf(rows, testsRead), [.. rows.OrderBy(r => Array.IndexOf(order, r.Link)).ThenBy(r => r.ReadableName, StringComparer.CurrentCultureIgnoreCase)], gone);
+    }
+
+    /// <summary>Only the coverage state (<see cref="Of"/>'s <c>State</c>): Finn og forstå computes it for every scenario, and the full coverage also
+    /// sorts the rows by name and scans every decision key, which a list of a thousand scenarios does not need (2026-12-07).</summary>
+    public static State StateOf(DiscoveredScenario c, IReadOnlyDictionary<string, Decision> decisions, bool testsRead) =>
+        StateOf(c.ExistingTests.Count == 0 ? [] : Rows(c, decisions), testsRead);
+
+    private static State StateOf(List<TestRow> rows, bool testsRead) =>
+        rows.Any(r => r.Link == Link.Review) ? State.Review
+        : rows.Any(r => r.Link == Link.Confirmed && r.Extent == TechnicalCoverageExtent.Full) ? State.Full
+        : rows.Any(r => r.Link == Link.Confirmed && r.Extent == TechnicalCoverageExtent.Partial) ? State.Partial
+        : rows.Any(r => r.Link is Link.Confirmed or Link.Explicit) ? State.Linked
+        : rows.Any(r => r.Link == Link.Candidate) ? State.Candidate
+        : rows.Any(r => r.Link == Link.SameRequirement) ? State.SameRequirementOnly
+        : testsRead ? State.NoKnownTest : State.NotAssessed;
+
+    private static List<TestRow> Rows(DiscoveredScenario c, IReadOnlyDictionary<string, Decision> decisions)
+    {
         var rows = new List<TestRow>();
         foreach (var t in c.ExistingTests)
         {
@@ -59,18 +83,7 @@ public static class TechnicalCoveragePresentation
                 : t.Confirmed ? Link.Explicit : Link.Candidate;
             rows.Add(new TestRow(t, link, link == Link.Confirmed ? d!.Extent : TechnicalCoverageExtent.NotAssessed, d, reason));
         }
-        var present = c.ExistingTests.Select(t => t.TestId).ToHashSet(StringComparer.Ordinal);
-        var gone = decisions.Keys.Count(k => k.StartsWith(c.CandidateId + "|", StringComparison.Ordinal) && !present.Contains(k[(c.CandidateId.Length + 1)..]));
-        var state = rows.Any(r => r.Link == Link.Review) ? State.Review
-            : rows.Any(r => r.Link == Link.Confirmed && r.Extent == TechnicalCoverageExtent.Full) ? State.Full
-            : rows.Any(r => r.Link == Link.Confirmed && r.Extent == TechnicalCoverageExtent.Partial) ? State.Partial
-            : rows.Any(r => r.Link is Link.Confirmed or Link.Explicit) ? State.Linked
-            : rows.Any(r => r.Link == Link.Candidate) ? State.Candidate
-            : rows.Any(r => r.Link == Link.SameRequirement) ? State.SameRequirementOnly
-            : testsRead ? State.NoKnownTest : State.NotAssessed;
-        // Strongest ties first; rejected ones last (kept visible: a rejection is a decision, not a deletion).
-        var order = new[] { Link.Review, Link.Confirmed, Link.Explicit, Link.Candidate, Link.SameRequirement, Link.Rejected };
-        return new Coverage(state, [.. rows.OrderBy(r => Array.IndexOf(order, r.Link)).ThenBy(r => r.ReadableName, StringComparer.CurrentCultureIgnoreCase)], gone);
+        return rows;
     }
 
     public static string StateLabel(State s) => s switch

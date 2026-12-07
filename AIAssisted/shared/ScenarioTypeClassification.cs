@@ -151,8 +151,21 @@ public static partial class ScenarioTypeClassifier
             proposed.Evidence);
     }
 
-    /// <summary>The automatic proposal (deterministic for one scenario text and <see cref="RuleVersion"/>).</summary>
+    /// <summary>The automatic proposal (deterministic for one scenario text and <see cref="RuleVersion"/>). Remembered per scenario object and the
+    /// texts of its requirements: Finn og forstå proposes every scenario again on each refresh, and the rules are many regexes (2026-12-07).</summary>
     public static ScenarioTypeResult Propose(DiscoveredScenario c, IReadOnlyDictionary<string, string>? requirementTexts = null)
+    {
+        var texts = c.RequirementIds.Count == 0 ? "" : string.Join("\u001f", c.RequirementIds.Select(r => requirementTexts?.GetValueOrDefault(r) ?? ""));
+        if (Proposals.TryGetValue(c, out var known) && known.Texts == texts) return known.Result;
+        var result = ProposeFromContent(c, requirementTexts);
+        Proposals.AddOrUpdate(c, new(texts, result));
+        return result;
+    }
+
+    private sealed record Proposal(string Texts, ScenarioTypeResult Result);
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<DiscoveredScenario, Proposal> Proposals = new();
+
+    private static ScenarioTypeResult ProposeFromContent(DiscoveredScenario c, IReadOnlyDictionary<string, string>? requirementTexts)
     {
         var then = Field(c, "then") ?? c.ExpectedBehaviour;
         var when = Field(c, "when") ?? c.Steps.FirstOrDefault()?.Action;
