@@ -168,6 +168,33 @@
     <p>A single tester can approve directly from «Utkast»: the chip menu offers «Godkjenn for kjøring». Some markers are not statuses: <em>Hindring</em>, <em>Kildekonflikt</em> and
         <em>Kilden er endret</em>. They are shown on their own, and the bar lists them under «Hindrer godkjenning» until they are resolved. The ⋯ menu in the case list only organises
         the list (move, new case, show in Finn og forstå, delete). Status and preview live in the open case.</p>
+    <h3 id="case-classification" class="ug-subtitle">Testform, Testtype and Utførelse: three separate answers</h3>
+    <p data-testid="guide-mt-classification-lead">Each test case in <em>Planlegg og klargjør</em> answers three questions, one field each. They are independent: a security case can be
+        manual, and a functional case can be run with a tool. None of them is a result.</p>
+    <div class="ug-table-scroll" role="region" aria-label="Testform, Testtype and Utførelse" tabindex="0" data-testid="guide-mt-classification"><table class="ug-table">
+        <thead><tr><th>Field</th><th>It answers</th><th>Choices</th><th>Use it like this</th></tr></thead>
+        <tbody>
+            <tr><td>«Testform»</td><td>Who is the case for, and which workspace lists it?</td><td>Manuell · Teknisk</td><td>Manuell when a person checks what a user sees or does. Teknisk when the check is an
+                API call, an integration, a status code or a log. Left empty, the case follows its scenario (a person's choice, a tag on its user story, or a rule); the field says where the value comes from.</td></tr>
+            <tr><td>«Testtype»</td><td>What kind of test is it?</td><td>Funksjonell · Ende-til-ende · Integrasjon · API/kontrakt · Ytelse · Sikkerhet · Universell utforming · Personvern</td>
+                <td>The type opens its own detail section under the case: Ytelse asks for load and limits, Sikkerhet and Personvern for what is protected, API/kontrakt for the call and the
+                expected answer. «Fra scenarioet» keeps the type the scenario gives. A suggestion with <em>Bruk</em> appears when the case text points to another type.</td></tr>
+            <tr><td>«Utførelse»</td><td>How is it carried out?</td><td>Manuell · Verktøystøttet · Automatisert</td><td>Manuell: by hand. Verktøystøttet: a person runs it with a tool
+                (Postman, API Quality Review, a browser's developer tools). Automatisert: a script or pipeline runs it without a person. «Ikke bestemt» until you know.</td></tr>
+        </tbody></table></div>
+    <p>A new case starts with the plan's common Testtype, Utførelse, Verktøy and Miljø; change them on the case if it differs. <em>Estimert tid</em> is the time one execution takes,
+        in steps of 5 minutes (5, 10, 15 …); a value typed in is rounded to the nearest 5. It is for planning only.</p>
+    <h3 id="technical-twin" class="ug-subtitle">A technical step in a manual case: move it to the technical twin plan</h3>
+    <p data-testid="guide-mt-technical-twin">When a step of a manual case is a technical check (an API call, a token, an HTTP status code, an endpoint), the step says so:
+        <em>Dette steget er en teknisk kontroll</em>. One click on <em>Flytt til teknisk testplan</em> moves it to the plan's technical twin in Technical Testing:</p>
+    <ul class="ug-list">
+        <li><strong>The twin plan</strong> has the same name with «Teknisk» instead of «Manuell» (or the same name) and is listed under Teknisk testing → Testplaner. It is created the
+            first time and reused after that, so later moves from the same plan land in the same twin.</li>
+        <li><strong>The twin case</strong> is called «&lt;case title&gt; – teknisk». If it exists, the step is added to it; otherwise it is created with the case's preconditions and
+            priority, Testform Teknisk and Utførelse Verktøystøttet.</li>
+        <li><strong>The manual case</strong> loses the step and gets a comment saying where it went; both plans are saved. A link opens the twin plan.</li>
+    </ul>
+    <p>Example: M2LB – Admin – Manuell funksjons- og tilgangstest no longer holds the «no token → HTTP 401» check; it is ADMT-01 in M2LB – Admin – Teknisk funksjons- og tilgangstest.</p>
     <h3 id="testplan-kinds" class="ug-subtitle">Kinds of test plans: ordinary, seeded, protected and shared</h3>
     <p data-testid="guide-mt-kinds-lead">Every test plan under <a href="/manual-testing/plans">Manuell testing → Testplaner</a> is one of four kinds. The mark next to its name tells you which. The kind decides who creates the plan, whether it can be archived and deleted, what happens after it is deleted, and what a data reset does to it. In every kind you can edit the plan and execute its cases. The only exception is an imported shared copy, which is read-only.</p>
     <div class="ug-table-scroll" role="region" aria-label="Kinds of test plans" tabindex="0" data-testid="guide-mt-kinds"><table class="ug-table">
@@ -256,6 +283,21 @@
         <li data-testid="guide-tt-stage-pages"><strong>Figures on the overview, areas on the stages.</strong> The figures (found in the source, prepared, executed) are shown once, on Teknisk testoversikt. A stage page does not repeat them: it links back to the overview and shows each area with what that stage needs. A figure you open on the overview lands on <em>Finn og analyser</em> with exactly its items and the same scope picker. Which parts Teknisk testoversikt shows is set in the same panel as Testoversikt (<a href="/user-guide#testoversikt-settings">One settings panel for both Testoversikt boards</a>); the module list works as described in <a href="/user-guide#module-choice">The module list</a>.</li>
         <li data-testid="guide-tt-plans"><strong>Technical test plans.</strong> <a href="/technical-testing/plans">Teknisk testing → Testplaner</a> lists the test plans tagged <em>Teknisk</em> or <em>Manuell og teknisk</em>. You open them, execute their cases and record results just as in Manual Testing. To list a plan here, choose <em>Flere handlinger</em> → <em>Merk som Teknisk</em> on its card. <a href="@UserGuideContent.Href("testplan-tags")">Who a test plan is for</a> explains the tags.</li>
         <li data-testid="guide-tt-extension-cards"><strong>Project extensions with one click.</strong> When Kode 6/7 or Skolenærvær applies to the selected project, Teknisk testoversikt shows a card for it under <em>Prosjektutvidelser – kjør med ett klikk</em>. The card opens the extension's page, where «Kjør alle tester» runs — see <a href="@UserGuideContent.Href("project-extension-cards")">Project extensions on Teknisk testoversikt</a>.</li>
+        <li data-testid="guide-tt-developer-review" id="developer-review"><strong>Utviklertestgjennomgang.</strong> Under Teknisk testing → Testplaner → <em>Utviklertestgjennomgang</em>
+            you review what the project's developer tests check, one group (test class) at a time. It is a review, not a test plan: nothing is run and nothing appears in Testgjennomføring.
+            Start a review by choosing modules (<em>Alle</em> / <em>Ingen</em>, search when there are many), then work through the groups:
+            <ul>
+                <li>A progress bar shows how many groups are decided; <em>Neste ikke vurderte</em> opens the next one. The tabs split the groups by who they are for (Teknisk vurdering first),
+                    and the chips filter by status (ikke vurdert, trenger avklaring, mulige dekningshull …).</li>
+                <li>An open group shows what it is about (the requirement's first sentence; <em>Vis hele kravet</em> for the rest), what the developer tests show, and what that means for the testing.
+                    <em>Koblet til krav</em> means a test names a requirement in its module; <em>Svak kobling</em> means the link is indirect. <em>Ikke relevant kobling</em> fills in «Ikke relevant» with the reason.</li>
+                <li><em>Godta forslaget</em> records BirkNext's suggestion with its reason and opens the next group. Or choose: <em>Dekket</em>, <em>Foreslå teknisk test</em>, <em>Foreslå manuell test</em>,
+                    <em>Trenger avklaring</em>, and under <em>Mer</em> <em>Mulig dekningshull</em> and <em>Ikke relevant</em>; each says when to use it. Write a reason when you choose something other
+                    than the suggestion, a gap or a question.</li>
+                <li>A proposed test becomes a draft case in an ordinary test plan (<em>Oppfølging</em>); a question gets an owner (<em>Avklaringer</em>). <em>Vis kildebevis</em> shows the tests themselves.</li>
+            </ul></li>
+        <li data-testid="guide-tt-advanced" id="tt-advanced-tools"><strong>Avanserte verktøy.</strong> In Planlegg og klargjør, the plan's ⋯ menu → <em>Avanserte verktøy</em> opens the advanced plan tools
+            (variants, JSON snapshots, delivery comparison) in the workspace you are in: from Technical Testing it stays under Teknisk testing.</li>
         <li><strong>One next step</strong> on the home, from the stored state: choose a project, configure the target, investigate a failed or blocked result, complete missing configuration, verify an area with no run, or re-check a result that may be out of date.</li>
     </ul>
     <p>The <strong>Technical Testing</strong> workspace (sidebar → Workspace) lists these four pages first, then the project and environment pages (Source Management, System Understanding, Target Environments) and the specialist modules.</p>

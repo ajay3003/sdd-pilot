@@ -216,7 +216,7 @@ public sealed class ScenarioCentricManualTestingWorkflowTests : IAsyncLifetime
             var added = scenario.Locator("[data-case^=manual-]").First;
             var addedId = (await added.GetAttributeAsync("data-case"))!;
             await page.GetByTestId($"tps-step-new-{addedId}").FillAsync("Lock the period without any report for the child");
-            await page.GetByTestId($"tps-step-new-expected-{addedId}").FillAsync("The child is not in the expected population");
+            await page.GetByTestId($"tps-step-new-expected-{addedId}").FillAsync("The child is listed in the expected population");
             await page.GetByTestId($"tps-step-add-{addedId}").ClickAsync();
             await SetAsync(page.GetByTestId($"tps-edit-observation-{addedId}"), "Read the expected-population report");
             await added.GetByTestId("tps-save").ClickAsync();
@@ -277,7 +277,7 @@ public sealed class ScenarioCentricManualTestingWorkflowTests : IAsyncLifetime
                 var xml = string.Concat(zip.Entries.Where(e => e.FullName.StartsWith("xl/", StringComparison.Ordinal) && e.FullName.EndsWith(".xml", StringComparison.Ordinal))
                     .Select(e => { using var r = new StreamReader(e.Open()); return r.ReadToEnd(); }));
                 xml.Should().Contain("Barn over opplæringspliktig alder ved periodelås", "the approved scenario case is exported in its saved Norwegian text");
-                xml.Should().Contain("Utfør eller utløs", "its steps are Norwegian too (one language per case)");
+                xml.Should().Contain("[nb] The period locks.", "its steps are Norwegian too (one language per case; the stand-in translator marks «[nb]»)");
                 xml.Should().Contain("Lock the period without any report for the child", "the untranslated case is exported in its original language");
                 xml.Should().Contain("under the scenario", "the Description says which scenario a hand-written case belongs to");
             }
@@ -357,16 +357,21 @@ public sealed class ScenarioCentricManualTestingWorkflowTests : IAsyncLifetime
             (await us6.Locator("[data-testid=tps-scenario]").EvaluateAllAsync<string[]>("els => els.map(e => e.getAttribute('data-scenario'))")).Should().Equal(s42, s40);
             await page.Locator($"[data-testid=tps-scenario][data-scenario=\"{s42}\"] [data-testid=tps-scenario-toggle]").ClickAsync();
             var primary = await OpenCaseAsync(page, s42);
-            await Assertions.Expect(page.GetByTestId($"tps-step-action-{s42}-1")).ToHaveValueAsync("Carry out or trigger: the period locks");
+            // A generated case has one step (the When, 9f1d9454): the tester adds a second, then drags it first.
+            const string Added = "Check the child in the expected population"; // no negation: the stand-in translator never writes «ikke», and a lost negation refuses the translation
+            await page.GetByTestId($"tps-step-new-{s42}").FillAsync(Added);
+            await page.GetByTestId($"tps-step-new-expected-{s42}").FillAsync("The child is listed in the expected population");
+            await page.GetByTestId($"tps-step-add-{s42}").ClickAsync();
+            await Assertions.Expect(page.GetByTestId($"tps-step-action-{s42}-1")).ToHaveValueAsync(Added);
             // A synthetic HTML5 drag is occasionally dropped by the browser before the page sees it (one run in several, 2026-11-22): the drag
             // is retried, never replaced by the buttons, so it is still the drag that is tested.
             for (var attempt = 0; attempt < 3; attempt++)
             {
                 await page.GetByTestId($"tps-step-drag-{s42}-1").DragToAsync(page.GetByTestId($"tps-step-{s42}-0"));
-                try { await Assertions.Expect(page.GetByTestId($"tps-step-action-{s42}-0")).ToHaveValueAsync("Carry out or trigger: the period locks", new() { Timeout = 3000 }); break; }
+                try { await Assertions.Expect(page.GetByTestId($"tps-step-action-{s42}-0")).ToHaveValueAsync(Added, new() { Timeout = 3000 }); break; }
                 catch (PlaywrightException) when (attempt < 2) { }
             }
-            await Assertions.Expect(page.GetByTestId($"tps-step-action-{s42}-0")).ToHaveValueAsync("Carry out or trigger: the period locks");
+            await Assertions.Expect(page.GetByTestId($"tps-step-action-{s42}-0")).ToHaveValueAsync(Added);
             await primary.GetByTestId("tps-save").ClickAsync();
             await MessageAsync(page, "Draft saved");
 
@@ -405,7 +410,8 @@ public sealed class ScenarioCentricManualTestingWorkflowTests : IAsyncLifetime
             await Assertions.Expect(us6.Locator("[data-testid=tps-story-req-confirmed][data-requirement=FR-027]")).ToContainTextAsync("FR-027");
             await OpenScenarioAsync(page, s42); // opens it only when it is closed (the open scenario is remembered across the reload)
             await OpenCaseAsync(page, s42);
-            await Assertions.Expect(page.GetByTestId($"tps-step-action-{s42}-0")).ToHaveValueAsync("Carry out or trigger: the period locks");
+            // After «Translate all» the case shows its Norwegian text; the moved step is still first.
+            await Assertions.Expect(page.GetByTestId($"tps-step-action-{s42}-0")).ToHaveValueAsync(new Regex(Regex.Escape(Added)));
 
             pageErrors.Should().BeEmpty();
         }

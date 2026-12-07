@@ -152,9 +152,16 @@ public sealed class ManualTestingRailAndBadgesWorkflowTests : IAsyncLifetime
             if (await page.GetByTestId("mtd-review-grouping").CountAsync() > 0)
             {
                 await page.GetByTestId("mtd-review-grouping").ClickAsync();
-                foreach (var row in await page.GetByTestId("grv-row").AllAsync())
-                    if (await row.GetByTestId("grv-choose").CountAsync() > 0) await row.GetByTestId("grv-choose").First.ClickAsync();
-                await page.GetByTestId("grv-save").ClickAsync();
+                // A choice is staged and saved per story (its own «Lagre» in its preview): choose, save, and go on with the next story to decide.
+                for (var round = 0; round < 10; round++)
+                {
+                    var row = page.Locator("[data-testid=grv-row]:has([data-testid=grv-choose])").First;
+                    if (await row.CountAsync() == 0) break;
+                    var story = await row.GetAttributeAsync("data-story");
+                    await row.GetByTestId("grv-choose").First.ClickAsync();
+                    await row.GetByTestId("grv-save").ClickAsync();
+                    await Assertions.Expect(page.Locator($"[data-testid=grv-row][data-story='{story}'] [data-testid=grv-choose]")).ToHaveCountAsync(0, new() { Timeout = 60000 });
+                }
                 await Assertions.Expect(groups.Nth(1)).ToBeVisibleAsync(new() { Timeout = 60000 });
             }
             await ShotAsync(page, "00-discover-rail");
@@ -162,13 +169,13 @@ public sealed class ManualTestingRailAndBadgesWorkflowTests : IAsyncLifetime
             var mode = await page.GetByTestId("mtd-group-mode").InputValueAsync();
             (await groups.CountAsync()).Should().BeGreaterThanOrEqualTo(2, $"several functional areas (mode {mode}; groups: {groupTitles})");
             Console.WriteLine($"Functional areas shown: {groupTitles}");
-            foreach (var toggle in await page.GetByTestId("mtd-group-toggle").AllAsync())
+            foreach (var toggle in await page.GetByTestId("mtd-sgroup-toggle").AllAsync())
                 if (await toggle.GetAttributeAsync("aria-expanded") == "false") await toggle.ClickAsync();
             var us1 = page.Locator("[data-testid=mtd-group] [data-testid=mtd-story]", new() { HasText = "US1" }).First;
             await us1.ClickAsync();
             await Assertions.Expect(us1).ToHaveAttributeAsync("aria-pressed", "true");
 
-            var heads = await page.GetByTestId("mtd-group-toggle").AllAsync();
+            var heads = await page.Locator("[data-testid=mtd-group] > [data-testid=mtd-sgroup-toggle]").AllAsync(); // the rail's area headers, not the middle column's groups
             var headColours = new List<string>();
             foreach (var h in heads) headColours.Add(await BackgroundAsync(h));
             headColours.Distinct().Should().ContainSingle("every functional area header has the same neutral background, also the one holding the selected story");
@@ -178,12 +185,12 @@ public sealed class ManualTestingRailAndBadgesWorkflowTests : IAsyncLifetime
             var others = page.Locator("[data-testid=mtd-group] [data-testid=mtd-story]:not(.is-current)");
             (await others.CountAsync()).Should().BeGreaterThan(0);
             foreach (var o in await others.AllAsync()) (await BackgroundAsync(o)).Should().NotBe(selected, "unselected stories never look selected");
-            (await BackgroundAsync(page.GetByTestId("mtd-group-toggle").First)).Should().NotBe(selected, "an area is never green");
+            (await BackgroundAsync(page.GetByTestId("mtd-sgroup-toggle").First)).Should().NotBe(selected, "an area is never green");
             await ShotAsync(page, "01-areas-expanded", page.GetByTestId("mtd-stories"));
 
             // Collapsing the area that holds the selected story changes neither its colour nor the selection.
             var holdingKey = await page.GetByTestId("mtd-group").Filter(new() { Has = page.Locator("[data-testid=mtd-story].is-current") }).First.GetAttributeAsync("data-group");
-            var holdingHead = page.Locator($"[data-testid=mtd-group][data-group=\"{holdingKey}\"] [data-testid=mtd-group-toggle]");
+            var holdingHead = page.Locator($"[data-testid=mtd-group][data-group=\"{holdingKey}\"] [data-testid=mtd-sgroup-toggle]");
             var before = await BackgroundAsync(holdingHead);
             await holdingHead.ClickAsync();
             await Assertions.Expect(holdingHead).ToHaveAttributeAsync("aria-expanded", "false");
