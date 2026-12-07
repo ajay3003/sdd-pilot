@@ -3011,6 +3011,8 @@
                     <div class="mtp-actions">
                         <button type="button" class="msb-link msb-small" disabled="@(_busy || Dirty)" title="@(Dirty ? "Lagre eller forkast endringene i testtilfellet først." : null)"
                                 @onclick="() => OpenScenarioForm(key, shown)" data-testid="mtp-scenario-edit">Rediger scenario i denne planen</button>
+                        <a class="msb-link msb-small" href="@BirkNext.Web.Services.UserGuideContent.Href("spec-vs-ui")" title="Spesifikasjonen er fasit: endre aldri testtilfellet for å passe appen. Se hva du gjør i stedet."
+                           data-testid="mtp-spec-vs-ui-guide">Spesifikasjon og app er uenige?</a>
                         @if (edit is not null)
                         {
                             <button type="button" class="msb-link msb-small" disabled="@(_busy || Dirty)" @onclick="() => ResetScenarioAsync(key)" data-testid="mtp-scenario-reset">Tilbakestill til kilden</button>

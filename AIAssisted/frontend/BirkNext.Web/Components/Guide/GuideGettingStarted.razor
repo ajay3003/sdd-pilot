@@ -195,6 +195,22 @@
         <li><strong>The manual case</strong> loses the step and gets a comment saying where it went; both plans are saved. A link opens the twin plan.</li>
     </ul>
     <p>Example: M2LB – Admin – Manuell funksjons- og tilgangstest no longer holds the «no token → HTTP 401» check; it is ADMT-01 in M2LB – Admin – Teknisk funksjons- og tilgangstest.</p>
+    <h3 id="spec-vs-ui" class="ug-subtitle">When the specification and the application disagree</h3>
+    <p data-testid="guide-mt-spec-vs-ui-lead">The specification is the source of truth. A difference between the specification and what the application does is
+        <strong>never</strong> solved by changing the test case to match the application: the expected result stays as the specification says. What matters is deciding which side
+        is wrong, and showing that decision on the case.</p>
+    <div class="ug-table-scroll" role="region" aria-label="Specification and application disagree" tabindex="0" data-testid="guide-mt-spec-vs-ui"><table class="ug-table">
+        <thead><tr><th>Situation</th><th>Who decides</th><th>What you do with the test case</th></tr></thead>
+        <tbody>
+            <tr><td>The application is wrong (the specification is right)</td><td>Tester → developer</td><td>Keep the expected result. Run the case and mark the step <em>Feilet</em>,
+                with a screenshot and a bug in Azure DevOps. It stays failed until the application is fixed.</td></tr>
+            <tr><td>The difference is known and accepted for now (the bug is reported, or the fix waits for a later iteration)</td><td>Product owner / team</td><td>Keep the expected
+                result. Write <em>Kjent avvik: what differs, the bug number and who fixes it</em> in the case's Kommentarer, so other testers do not report the same bug again.</td></tr>
+            <tr><td>The specification is wrong or outdated (the application does what is wanted)</td><td>Product owner / specification owner</td><td>Do not run or approve the case: set it to
+                <em>Venter på svar</em> and say what differs. The specification owner corrects the specification; BirkNext's update flow then offers the new text as a proposal on the case.
+                Do not use <em>Rediger scenario i denne planen</em> to make the case match the application: that hides the disagreement instead of fixing the specification.</td></tr>
+            <tr><td>It is unclear which side is right</td><td>The tester asks</td><td><em>Venter på svar</em>, with the question in the reason. Never <em>Godkjent for kjøring</em> until it is answered.</td></tr>
+        </tbody></table></div>
     <h3 id="testplan-kinds" class="ug-subtitle">Kinds of test plans: ordinary, seeded, protected and shared</h3>
     <p data-testid="guide-mt-kinds-lead">Every test plan under <a href="/manual-testing/plans">Manuell testing → Testplaner</a> is one of four kinds. The mark next to its name tells you which. The kind decides who creates the plan, whether it can be archived and deleted, what happens after it is deleted, and what a data reset does to it. In every kind you can edit the plan and execute its cases. The only exception is an imported shared copy, which is read-only.</p>
     <div class="ug-table-scroll" role="region" aria-label="Kinds of test plans" tabindex="0" data-testid="guide-mt-kinds"><table class="ug-table">

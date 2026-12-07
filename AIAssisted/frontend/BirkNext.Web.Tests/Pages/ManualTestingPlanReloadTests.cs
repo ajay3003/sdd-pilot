@@ -51,6 +51,14 @@ public sealed partial class ManualTestingPlanTests
         page.Should().Contain("@page \"/technical-testing/advanced\"").And.Contain("Technical ? TechnicalTestingPresentation.Stages");
     }
 
+    [Fact]
+    public void Plan_and_prepare_links_to_the_guide_on_spec_and_application_disagreeing()
+    {
+        var page = File.ReadAllText(Path.Combine(Repo(), "frontend", "BirkNext.Web", "Pages", "ManualTestingPlan.razor"));
+        page.Should().Contain("data-testid=\"mtp-spec-vs-ui-guide\"").And.Contain("UserGuideContent.Href(\"spec-vs-ui\")");
+        UserGuideContent.Topics.SelectMany(t => t.Anchors).Should().Contain("spec-vs-ui", "the link lands on a registered section");
+    }
+
     private static string Repo([System.Runtime.CompilerServices.CallerFilePath] string here = "")
     {
         for (var dir = new DirectoryInfo(Path.GetDirectoryName(here)!); dir is not null; dir = dir.Parent)
