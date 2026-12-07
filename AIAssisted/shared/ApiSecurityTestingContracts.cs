@@ -482,7 +482,7 @@ public static class ApiFuzzingWording
     public const string NotAPenetrationTest =
         "Safe fuzzing sends a bounded set of deterministic invalid/boundary requests to non-production APIs. It is not a penetration test.";
     public const string Scope =
-        "REST GET/HEAD/OPTIONS on operations of the published OpenAPI contract and GraphQL queries from the schema only. No GraphQL mutations, no attack dictionaries, never Production.";
+        "REST GET/HEAD/OPTIONS on operations of the OpenAPI contract (a published URL, a stored version or the OpenAPI file from your source) and GraphQL queries from the schema only. No GraphQL mutations, no attack dictionaries, never Production.";
     public const string BodyScope =
         "Request-body cases run only for operations explicitly opted in in Target Environment API review safety settings, on a server-registered trusted non-production target; state-changing operations additionally need a registered cleanup strategy. DELETE and GraphQL mutations are never fuzzed.";
 }

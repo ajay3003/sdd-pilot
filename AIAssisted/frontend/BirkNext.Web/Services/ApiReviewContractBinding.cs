@@ -49,15 +49,16 @@ public sealed record ApiReviewContractBinding(
     {
         ApiReviewContractBindingState.Configured => "Live responses are validated against the configured contract.",
         ApiReviewContractBindingState.SourceBound =>
-            $"{File} declares {MatchedOperations} operation{(MatchedOperations == 1 ? "" : "s")} this API was observed to serve. Deterministic evidence association — not approval, deployment or runtime verification. Runtime contract validation needs a published contract URL; the source contract is shown as evidence.",
+            $"{File} declares {MatchedOperations} operation{(MatchedOperations == 1 ? "" : "s")} this API was observed to serve. Live responses are compared against this file (its text from the Source Analysis snapshot), and contract fuzzing uses it. Deterministic evidence association — not approval or deployment.",
         ApiReviewContractBindingState.MultipleCandidates => $"{CandidateCount} OpenAPI contracts match equally; none is chosen. Runtime API review can still run; contract compatibility is not assessed until one is selected.",
         ApiReviewContractBindingState.MultipleSnapshots => "OpenAPI evidence exists in several Source Analysis snapshots; the newest is never chosen automatically. Runtime API review can still run.",
         ApiReviewContractBindingState.IdentityNotEstablished => "OpenAPI contracts exist in source, but none declares an operation this API was observed to serve. Runtime API review can still run.",
         _ => "Runtime API review can still run. Contract compatibility will not be assessed.",
     };
 
-    /// <summary>Contract compatibility before the run: assessable only from a configured contract (the one the engine validates against).</summary>
-    public string CompatibilityLabel => State == ApiReviewContractBindingState.Configured ? "Available to assess" : "Not assessed";
+    /// <summary>Contract compatibility before the run: assessable from a configured contract or the one source contract the binding found (both are
+    /// what the engine validates against).</summary>
+    public string CompatibilityLabel => State is ApiReviewContractBindingState.Configured or ApiReviewContractBindingState.SourceBound ? "Available to assess" : "Not assessed";
 }
 
 /// <summary>
@@ -78,6 +79,17 @@ public static class ApiReviewContractBindings
             .Where(f => f.Contract.Type == SourceContractType.OpenApi).ToList()))
         .Where(x => x.Facts.Count > 0)
         .ToList();
+
+    /// <summary>
+    /// 2026-12-07: REST targets with exactly one source contract (<see cref="ApiReviewContractBindingState.SourceBound"/>) and nothing more explicit — no
+    /// configured URL, no stored version chosen in Contract Testing — are reviewed and fuzzed against that file ("source:{snapshot}:{path}").
+    /// </summary>
+    public static List<ApiReviewTarget> WithSourceContracts(IEnumerable<ApiReviewTarget> targets, IReadOnlyDictionary<string, ApiReviewContractBinding> bindings) =>
+    [
+        .. targets.Select(t => t.ApiType == ApiReviewTargetType.Rest && string.IsNullOrWhiteSpace(t.ContractRef) && string.IsNullOrWhiteSpace(t.ContractSource)
+            && bindings.GetValueOrDefault(t.TargetId) is { State: ApiReviewContractBindingState.SourceBound, SnapshotId: { } snapshot, File: { Length: > 0 } file }
+                ? t with { ContractRef = ApiReviewSourceContractRef.Format(snapshot, file) } : t),
+    ];
 
     public static ApiReviewContractBinding ResolveFrom(ApiReviewTarget target, IReadOnlyList<(IqrSourceSnapshot Snapshot, List<ContractFact> Facts)> bySnapshot)
     {

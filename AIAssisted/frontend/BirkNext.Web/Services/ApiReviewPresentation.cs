@@ -429,7 +429,7 @@ public static class ApiReviewPresentation
             ConfidenceLabel(target.Confidence),
             target.Operations.Count,
             writes,
-            target.ContractSource is not null,
+            RestContractName(target) is not null,
             // Pre-run this is a plan, not a retrieval. "Runtime schema available" claimed a schema nobody had fetched yet;
             // whether introspection actually succeeded is reported after the run, by the contract rows. Rendered under a
             // "Schema" label, so the value does not repeat the word.
@@ -444,8 +444,17 @@ public static class ApiReviewPresentation
                 o.IsSafe)).ToList(),
             target.ApiType == ApiReviewTargetType.GraphQl
                 ? schemaUnavailablePreviously ? "Schema unavailable previously" : "Schema retrieval pending"
-                : target.ContractSource is not null ? "OpenAPI contract" : "No contract");
+                : RestContractName(target) is not null ? "OpenAPI contract" : "No contract");
     }
+
+    /// <summary>
+    /// The REST contract a target is compared against, by name: a configured URL, a stored version ("key@vN") or the OpenAPI file of the Source
+    /// Analysis snapshot the contract binding found ("path (from source)"); null when it has none.
+    /// </summary>
+    public static string? RestContractName(ApiReviewTarget target) =>
+        !string.IsNullOrWhiteSpace(target.ContractSource) ? target.ContractSource
+        : ApiReviewSourceContractRef.TryParse(target.ContractRef, out _, out var path) ? $"{path} (from source)"
+        : string.IsNullOrWhiteSpace(target.ContractRef) ? null : target.ContractRef;
 
     /// <summary>Service name without the repeated "GraphQL · host/path" prefix the resolver uses as a unique name.</summary>
     public static string DisplayName(ApiReviewTarget target)
@@ -484,11 +493,13 @@ public static class ApiReviewPresentation
         var chosen = targets.Where(t => selected.Contains(t.TargetId)).ToList();
         var rest = chosen.Where(t => t.ApiType == ApiReviewTargetType.Rest).ToList();
         var gql = chosen.Where(t => t.ApiType == ApiReviewTargetType.GraphQl).ToList();
-        var openApi = rest.Where(t => t.ContractSource is not null).Select(t => t.ContractSource!).Distinct().ToList();
+        var openApi = rest.Select(RestContractName).OfType<string>().Distinct().ToList();
+        var configuredOnly = rest.All(t => t.ContractSource is not null || string.IsNullOrWhiteSpace(t.ContractRef));
         var rows = new List<ApiReviewContractRow>();
 
         if (rest.Count == 0) rows.Add(new("REST", ApiReviewContractState.NotApplicable, "No REST target selected."));
-        else if (openApi.Count > 0) rows.Add(new("REST", ApiReviewContractState.Available, openApi.Count == 1 ? "OpenAPI contract configured; live responses are validated against it." : $"{openApi.Count} OpenAPI contracts configured; live responses are validated against them."));
+        else if (openApi.Count > 0 && configuredOnly) rows.Add(new("REST", ApiReviewContractState.Available, openApi.Count == 1 ? "OpenAPI contract configured; live responses are validated against it." : $"{openApi.Count} OpenAPI contracts configured; live responses are validated against them."));
+        else if (openApi.Count > 0) rows.Add(new("REST", ApiReviewContractState.Available, openApi.Count == 1 ? $"OpenAPI contract {openApi[0]}; live responses are validated against it." : $"{openApi.Count} OpenAPI contracts; live responses are validated against them."));
         else rows.Add(new("REST", ApiReviewContractState.NotConfigured, "No OpenAPI contract configured. Live responses can still be reviewed structurally."));
 
         if (gql.Count == 0) rows.Add(new("GraphQL", ApiReviewContractState.NotApplicable, "No GraphQL target selected."));
@@ -518,7 +529,7 @@ public static class ApiReviewPresentation
 
         var details = new List<string>
         {
-            "REST: a published OpenAPI contract enables contract validation of live responses (documented operations, response shapes). Without one the review records the observed JSON structure (paths and types, never values) and compares it with previous runs.",
+            "REST: an OpenAPI contract (a published URL, a stored version chosen in Contract Testing, or the OpenAPI file from your source) enables contract validation of live responses (documented operations, response shapes). Without one the review records the observed JSON structure (paths and types, never values) and compares it with previous runs.",
             "GraphQL: schema retrieval is attempted by runtime introspection with a query-only request when the review runs. Disabled introspection is recorded as a policy observation, not as a failure; schema-dependent checks are then not performed. With a schema, observed operations that cannot be matched to it are marked for manual review.",
             "Contract history: structural baselines from previous runs (contract hash, root fields, response shapes) are sent with the next run to detect drift. Baselines contain no values.",
         };
@@ -758,7 +769,7 @@ public static class ApiReviewPresentation
         var contractLimits = restLimited || gqlLimited
             ? new[]
             {
-                restLimited ? "REST: No published OpenAPI contract." : null,
+                restLimited ? "REST: No OpenAPI contract." : null,
                 // Why it was unavailable (introspection policy) is Contracts details' fact, not the card's.
                 gqlLimited ? "GraphQL: Runtime schema retrieval will be retried during the review."
                     : gqlContract == ApiReviewContractState.RuntimeSchema ? "GraphQL: Runtime schema retrieval will be attempted during the review."

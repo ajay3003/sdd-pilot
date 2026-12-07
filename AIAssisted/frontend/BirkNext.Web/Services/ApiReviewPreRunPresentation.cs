@@ -154,16 +154,19 @@ public static class ApiReviewPreRunPresentation
         // Coverage notes, not limitations of the read-only review: contract/schema evidence that is not available, and optional active checks.
         foreach (var review in reviews.Where(r => r.AccessReady))
         {
-            if (review.Type == "REST" && review.Binding is { State: not ApiReviewContractBindingState.Configured } binding)
+            if (review.Type == "REST" && review.Binding is { State: not (ApiReviewContractBindingState.Configured or ApiReviewContractBindingState.SourceBound) } binding)
                 limitations.Add(new($"{review.Name} REST contract", $"{binding.Label}. {binding.Meaning}"));
             else if (review.Type == "GraphQL" && review.FallbackValue != "Configured")
                 limitations.Add(new(review.Name.EndsWith("GraphQL", StringComparison.OrdinalIgnoreCase) ? $"{review.Name} schema" : $"{review.Name} GraphQL schema",
                     "Published schema: Not available. The runtime schema is observed via introspection during the review (not a published contract); contract compatibility is not assessed."));
         }
         if (authorization.Available > 0 && authorization.Ready < authorization.Available)
-            limitations.Add(new("Authorization checks", "Optional · not ready — non-blocking. " + AuthorizationBlockerSummary(authorization)));
+            // The reason itself is on the Authorization checks card (aqr-authorization-blockers); said once (2026-12-07: it was shown twice).
+            limitations.Add(new("Authorization checks", AuthorizationLimitation));
         return limitations;
     }
+
+    public const string AuthorizationLimitation = "Optional · not ready — non-blocking. Why: see the Authorization checks card under Optional active checks.";
 
     /// <summary>
     /// Why authorization checks are not ready, grouped by the shared catalog's readiness with its exact reason:

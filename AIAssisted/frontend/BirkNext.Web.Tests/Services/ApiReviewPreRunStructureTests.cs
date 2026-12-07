@@ -78,7 +78,7 @@ public sealed class ApiReviewPreRunStructureTests : BunitContext
         var summary = ApiReviewPreRunPresentation.AuthorizationBlockerSummary(authorization);
         summary.Should().Contain("1 ").And.Contain("No approved test identity is mapped for role reader").And.Contain("not permitted for this Target Environment");
         var limitations = ApiReviewPreRunPresentation.KnownLimitations(reviews, authorization);
-        limitations.Should().Contain(l => l.Area == "Authorization checks" && l.Text == "Optional · not ready — non-blocking. " + summary);
+        limitations.Should().Contain(l => l.Area == "Authorization checks" && l.Text == ApiReviewPreRunPresentation.AuthorizationLimitation);
         ApiReviewPreRunPresentation.ReadinessSummary(reviews, limitations)
             .Should().Be("1 API target is ready for read-only review. Contract coverage: partial (1 coverage note). Optional active checks unavailable — non-blocking.");
     }

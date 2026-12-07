@@ -575,3 +575,27 @@ public static class ApiReviewScoring
     public static BirkNext.Applicability.QualityResult Quality(IEnumerable<ApiReviewCheck> checks) =>
         BirkNext.Applicability.ScoreSemantics.Compute(checks.Select(c => Outcome(c.Result)));
 }
+
+/// <summary>
+/// 2026-12-07 (user: «The OpenAPI file from your source is shown but never compared, so Contracts stays Limited»): a REST target's OpenAPI document
+/// from a Source Analysis snapshot, sent as <see cref="ApiReviewTarget.ContractRef"/> ("source:{snapshot}:{path}") when the contract binding found
+/// exactly one source contract for the target and nothing more explicit (a configured URL or a stored version chosen in Contract Testing) applies.
+/// The backend reads the document text the snapshot retained; the review and contract fuzzing use it like a published contract.
+/// </summary>
+public static class ApiReviewSourceContractRef
+{
+    public const string Prefix = "source:";
+
+    public static string Format(Guid snapshotId, string path) => $"{Prefix}{snapshotId:N}:{path}";
+
+    public static bool TryParse(string? reference, out Guid snapshotId, out string path)
+    {
+        snapshotId = Guid.Empty; path = "";
+        if (reference is null || !reference.StartsWith(Prefix, StringComparison.Ordinal)) return false;
+        var rest = reference[Prefix.Length..];
+        var colon = rest.IndexOf(':');
+        if (colon <= 0 || !Guid.TryParse(rest[..colon], out snapshotId) || colon == rest.Length - 1) { snapshotId = Guid.Empty; return false; }
+        path = rest[(colon + 1)..];
+        return true;
+    }
+}

@@ -44,7 +44,7 @@ public sealed class ApiReviewHardeningScenarioTests
         binding.File.Should().Be("src/Autorisasjon.Api/openapi.json");
         binding.SnapshotId.Should().Be(snapshot.Id);
         binding.MatchedOperations.Should().Be(2);
-        binding.Meaning.Should().Contain("not approval, deployment or runtime verification");
+        binding.Meaning.Should().Contain("not approval or deployment").And.Contain("Live responses are compared against this file");
 
         var review = ApiReviewPreRunPresentation.Review(Rest(), ApiReviewAccessAvailability.Available, false, false, binding);
         review.State.Should().Be(ApiReviewTargetReviewState.Ready);

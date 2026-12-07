@@ -44,7 +44,7 @@
 
     @{
         var access = ApiReviewPresentation.AccessPanel(_context, _capabilities, _targets, _selected);
-        var contracts = ApiReviewPresentation.Contracts(_targets, _selected, _history, _report ?? _history?.LastReport, _schemaArtifacts);
+        var contracts = ApiReviewPresentation.Contracts(WithStoredContracts(), _selected, _history, _report ?? _history?.LastReport, _schemaArtifacts);
         var readiness = ApiReviewPresentation.Readiness(Eligibility, _context, _targets, _selected, _capabilities, contracts);
         var scope = ApiReviewPresentation.Scope(_targets, _selected);
         var domains = ApiReviewPresentation.Domains(scope, contracts, access.Availability);
@@ -285,7 +285,7 @@
                 }
             </ul>
             <ReviewDisclosure Text="@($"Change API selection ({_targets.Count} available)")" CollapseText="Hide API selection" Hint="@scope.Protocols" TestId="aqr-targets-disclosure" Class="aqr-targets-disclosure" @bind-Expanded="_targetsExpanded">
-                <ApiReviewTargetPicker Targets="_targets" Selected="_selected" Toggle="OnToggleTarget" LastReport="_history?.LastReport" AccessAvailability="@access.Availability"
+                <ApiReviewTargetPicker Targets="WithStoredContracts()" Selected="_selected" Toggle="OnToggleTarget" LastReport="_history?.LastReport" AccessAvailability="@access.Availability"
                                        EnvironmentId="@(_context?.ActiveProfile.Id)" SchemaArtifacts="_schemaArtifacts" AddSchemaArtifact="ShowSchemaArtifacts" />
             </ReviewDisclosure>
         </section>
@@ -354,7 +354,7 @@
                     <h3 id="aqr-fuzzing-card-heading">Safe fuzzing</h3>
                     <p><strong data-testid="aqr-fuzzing-state">@ApiFuzzingPresentation.LevelLabel(_fuzzingLevel)</strong></p>
                     @if (_fuzzingLevel == ApiFuzzingLevel.Off) { <p class="aqr-muted" data-testid="aqr-fuzzing-off">No active fuzz requests will be sent. Optional — the read-only API review can still run.</p> }
-                    else { <p class="aqr-muted" data-testid="aqr-fuzzing-on">Bounded, deterministic invalid/boundary requests to this non-production API. Not a penetration test.</p> }
+                    else { <p class="aqr-muted" data-testid="aqr-fuzzing-on">Fuzz requests are sent when the review runs. What is sent: Configure safe fuzzing.</p> }
                     <button type="button" class="btn-secondary fa-btn-sm" data-testid="aqr-configure-fuzzing" aria-controls="aqr-fuzzing-config" @onclick="OpenFuzzingConfiguration">Configure safe fuzzing</button>
                 </section>
                 <section class="aqr-active-check aqr-active-check-@AuthorizationTone" data-testid="aqr-authorization-card" aria-labelledby="aqr-authorization-card-heading">
@@ -376,7 +376,6 @@
                 <div class="aqr-check-grid">
                     <div id="aqr-fuzzing-config" tabindex="-1" @ref="_fuzzingConfigElement"></div>
                     <ReviewDisclosure Text="Safe fuzzing" CollapseText="Safe fuzzing" Hint="@FuzzingHint" TestId="aqr-fuzzing-disclosure" Class="aqr-check-disclosure" @bind-Expanded="_fuzzingExpanded">
-                        <p class="aqr-check-summary">Safe fuzzing sends a bounded set of deterministic invalid/boundary requests to non-production APIs. It is not a penetration test. REST GET/HEAD/OPTIONS only for operations from the published OpenAPI contract · GraphQL queries from the schema only · no GraphQL mutations · no attack dictionaries · never Production.</p>
                         <ApiSafeFuzzingPanel Context="_context" BuildReviewRequest="FuzzingReviewRequest" ProjectName="@Workspace.ProjectName" LevelChanged="OnFuzzingLevelChanged" />
                     </ReviewDisclosure>
                     <ReviewDisclosure Text="Authorization checks" CollapseText="Authorization checks" Hint="@_authorizationChecks.Headline" TestId="aqr-authorization-disclosure" Class="aqr-check-disclosure">
@@ -1376,7 +1375,18 @@
         ServiceProvider.GetService(typeof(BirkNext.Web.Services.ApiReviewContractChoices)) as BirkNext.Web.Services.ApiReviewContractChoices ?? new();
     private BirkNext.Web.Services.ApiReviewContractChoices? _contractChoices;
     private bool _storedContractsExpanded;
-    private List<ApiReviewTarget> WithStoredContracts() => ContractChoices.Apply(_targets);
+    /// <summary>The targets as the review sends them: the stored version chosen in Contract Testing, else the one OpenAPI file from source the
+    /// contract binding found (2026-12-07: shown but never compared before), else none.
+    /// Memoized per targets, bindings and choices: the page reads it several times per render.</summary>
+    private List<ApiReviewTarget> WithStoredContracts()
+    {
+        var key = ((object)_targets, (object)_contractBindings, string.Join("|", ContractChoices.References.Select(r => $"{r.Key}={r.Value}")));
+        if (_withContracts is { } memo && memo.Key.Equals(key)) return memo.Value;
+        var value = ApiReviewContractBindings.WithSourceContracts(ContractChoices.Apply(_targets), _contractBindings);
+        _withContracts = (key, value);
+        return value;
+    }
+    private ((object Targets, object Bindings, string Choices) Key, List<ApiReviewTarget> Value)? _withContracts;
 
     private void ToggleTarget(string id, bool selected) { if (selected) _selected.Add(id); else _selected.Remove(id); }
 
@@ -1459,7 +1469,7 @@
 
     /// <summary>The selected targets' capability-level readiness (static, public, runtime evidence, active authenticated, authorization).</summary>
     private IReadOnlyList<BirkNext.Web.Services.ApiReviewCapability> ReviewCapabilities =>
-        BirkNext.Web.Services.ApiReviewCapabilities.Evaluate(_targets.Where(t => _selected.Contains(t.TargetId)).ToList(), _capabilities, _authentication,
+        BirkNext.Web.Services.ApiReviewCapabilities.Evaluate(WithStoredContracts().Where(t => _selected.Contains(t.TargetId)).ToList(), _capabilities, _authentication,
             ApiReviewPresentation.AuthenticationHref(_context), _authorizationPermission.Permitted, _authorizationPermission.Reason, DateTimeOffset.UtcNow);
 
     /// <summary>Creates the immutable review snapshot from the active environment at Run; settings edited while the review runs never affect it.</summary>

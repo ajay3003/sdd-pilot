@@ -405,8 +405,8 @@ public static class ApiReviewPostRunPresentation
         if (rest.Count > 0)
             rows.Add(rest.All(t => t.Contract is { Available: true })
                 ? new("rest-contract", "REST contract", "Available", null)
-                : new("rest-contract", "REST contract", "Unavailable", rest.Any(t => t.Target.ContractSource is not null)
-                    ? "The configured OpenAPI contract could not be retrieved." : "No OpenAPI contract configured."));
+                : new("rest-contract", "REST contract", "Unavailable", rest.Any(t => t.Target.ContractSource is not null || !string.IsNullOrWhiteSpace(t.Target.ContractRef))
+                    ? rest.Select(t => t.Contract?.Note).FirstOrDefault(n => !string.IsNullOrWhiteSpace(n)) ?? "The OpenAPI contract could not be read." : "No OpenAPI contract configured."));
         if (gql.Count > 0)
         {
             var schema = gql.All(t => t.Contract is { Available: true } || t.GraphQlCompatibility?.SchemaSource is not null and not GraphQlSchemaSource.None);

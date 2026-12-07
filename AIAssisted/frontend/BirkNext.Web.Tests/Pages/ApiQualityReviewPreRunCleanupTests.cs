@@ -358,7 +358,7 @@ public sealed class ApiQualityReviewPreRunCleanupTests : BunitContext
         string? Limit(string key) => page.Find($"[data-testid=aqr-domain-detail][data-domain='{key}'] [data-testid=aqr-domain-limitation]").TextContent;
 
         (State("security"), Limit("security")).Should().Be(("Limited", "Authenticated checks cannot run until authenticated API access is available."));
-        (State("contracts"), Limit("contracts")).Should().Be(("Limited", "REST: No published OpenAPI contract. GraphQL: Runtime schema retrieval will be retried during the review."));
+        (State("contracts"), Limit("contracts")).Should().Be(("Limited", "REST: No OpenAPI contract. GraphQL: Runtime schema retrieval will be retried during the review."));
         (State("rest"), Limit("rest")).Should().Be(("Limited", "Structural review available. Published contract comparison unavailable."));
         (State("graphql"), Limit("graphql")).Should().Be(("Limited", "Observed operations can be reviewed. Schema-dependent checks remain limited until runtime schema retrieval succeeds."));
         (State("errors"), Limit("errors")).Should().Be(("Included", "Write and destructive operations are never executed."));

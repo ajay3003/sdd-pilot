@@ -34,10 +34,11 @@ public static class ApiReviewCapabilities
         RuntimeAuthenticationResolution? authentication, string? authenticationHref, bool? authorizationRegistered, string? authorizationReason, DateTimeOffset now)
     {
         var result = new List<ApiReviewCapability>();
-        var withContract = selected.Count(t => !string.IsNullOrWhiteSpace(t.ContractSource));
+        // A configured URL, a stored version or the source snapshot's OpenAPI file (2026-12-07): each is a contract the review compares against.
+        var withContract = selected.Count(t => !string.IsNullOrWhiteSpace(t.ContractSource) || !string.IsNullOrWhiteSpace(t.ContractRef));
         result.Add(withContract > 0
-            ? new(Static, "Static contract review", ApiReviewCapabilityState.Ready, $"{Count(withContract)} with a published contract: reviewed without authentication.")
-            : new(Static, "Static contract review", ApiReviewCapabilityState.NotAvailable, "No selected target has a published contract (OpenAPI/schema URL)."));
+            ? new(Static, "Static contract review", ApiReviewCapabilityState.Ready, $"{Count(withContract)} with a contract: reviewed without authentication.")
+            : new(Static, "Static contract review", ApiReviewCapabilityState.NotAvailable, "No selected target has a contract (OpenAPI/schema URL, a stored version or an OpenAPI file in source)."));
 
         var publicTargets = selected.Count(t => !t.AuthRequired);
         result.Add(publicTargets > 0

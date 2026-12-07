@@ -51,7 +51,7 @@ public sealed partial class ApiQualityReviewLandingUITests
         page.Find("[data-testid=aqr-active-checks-details-toggle]").GetAttribute("aria-expanded").Should().Be("true");
         page.Find("[data-testid=aqr-fuzzing-disclosure-toggle]").GetAttribute("aria-expanded").Should().Be("true");
         page.Find("[data-testid=aqr-fuzzing-levels]").Should().NotBeNull();
-        page.Find("[data-testid=aqr-fuzzing-disclosure]").TextContent.Should().Contain("It is not a penetration test").And.Contain("no GraphQL mutations")
+        page.Find("[data-testid=aqr-fuzzing-disclosure]").TextContent.Should().Contain("It is not a penetration test").And.Contain("No GraphQL mutations")
             .And.Contain("no attack dictionaries").And.Contain("never Production");
     }
 

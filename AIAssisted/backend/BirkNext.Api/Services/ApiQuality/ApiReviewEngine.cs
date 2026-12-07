@@ -383,13 +383,19 @@ public sealed class ApiReviewEngine(HttpClient publicClient, IAuthenticatedRevie
         if (target.ContractRef is { Length: > 0 } reference)
         {
             // A stored contract version selected for this target: used as is (no fetch), and its identity is the contract source shown.
-            var label = $"Stored contract {reference}";
+            // A source contract (the OpenAPI file of the Source Analysis snapshot the binding found) is compared the same way, from the text the
+            // snapshot retained; a snapshot imported before documents were retained has none, which is a limitation, not a failure.
+            var fromSource = ApiReviewSourceContractRef.TryParse(reference, out _, out var sourcePath);
+            var label = fromSource ? $"Source contract {sourcePath}" : $"Stored contract {reference}";
             var stored = storedContracts is null ? null : await storedContracts.GetAsync(reference, ct);
+            if (stored is null && fromSource)
+                return (null, null, new ApiReviewContractSummary { Kind = "OpenAPI", Source = label, Available = false, Status = ApiReviewCheckResult.NotTested,
+                    Note = $"The Source Analysis snapshot has no stored text for {sourcePath} (imported before documents were kept). Import the source ZIP again to compare against it." });
             if (stored is null) return (null, null, new ApiReviewContractSummary { Kind = "OpenAPI", Source = label, Available = false, Status = ApiReviewCheckResult.Fail, Note = $"Stored contract {reference} was not found." });
             if (stored.Protocol != "Rest") return (null, null, new ApiReviewContractSummary { Kind = "OpenAPI", Source = label, Available = false, Status = ApiReviewCheckResult.Fail, Note = $"{reference} is a GraphQL schema, not an OpenAPI contract." });
             if (stored.Json is not { } storedJson)
                 return (null, null, new ApiReviewContractSummary { Kind = "OpenAPI", Source = label, Available = false, Status = ApiReviewCheckResult.NotTested,
-                    Note = $"{reference} was imported from a Source Analysis snapshot without the document text; the contract review needs the document." });
+                    Note = fromSource ? $"{sourcePath} could not be read as an OpenAPI document." : $"{reference} was imported from a Source Analysis snapshot without the document text; the contract review needs the document." });
             return ReviewDocument(storedJson, label, target);
         }
         var source = target.ContractSource!;

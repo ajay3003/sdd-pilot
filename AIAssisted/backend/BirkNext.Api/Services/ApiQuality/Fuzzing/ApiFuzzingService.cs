@@ -20,13 +20,13 @@ public interface IApiFuzzingService
 
 /// <summary>
 /// Safe fuzzing inside API Quality Review. The client chooses the level, lower limits and an operation subset; everything that is sent is
-/// derived here from the target's published contract (OpenAPI parameters, GraphQL schema arguments) — never from client-supplied URLs or
+/// derived here from the target's contract (a published or stored OpenAPI document, or the source snapshot's OpenAPI file; OpenAPI parameters, GraphQL schema arguments) — never from client-supplied URLs or
 /// payloads. Every request passes <see cref="ApiSafeRequestGuard"/>, the backend environment decision and the request budget. Public targets
 /// use the anonymous client; authenticated targets go through the review gateway, which re-validates and applies the memory-only credential.
 /// </summary>
 public sealed class ApiFuzzingService(HttpClient publicClient, IAuthenticatedReviewGateway gateway, IOpenApiExtractor openApi, IGraphQlExtractor graphQl,
     IApiEnvironmentSafetyPolicy safetyPolicy, ILogger<ApiFuzzingService> logger, IGraphQlSchemaArtifactStore? schemaArtifacts = null,
-    Security.ITrustedSecurityTargetRegistry? trust = null, IEnumerable<IRequestCleanupStrategy>? cleanupStrategies = null) : IApiFuzzingService
+    Security.ITrustedSecurityTargetRegistry? trust = null, IEnumerable<IRequestCleanupStrategy>? cleanupStrategies = null, IStoredContractSource? storedContracts = null) : IApiFuzzingService
 {
     private sealed record TargetContext(ApiReviewTarget Target, ApiReviewAccessMode Mode, Dictionary<string, List<string>> DeclaredCodes, AuthenticatedReviewIdentity Identity)
     {
@@ -80,7 +80,7 @@ public sealed class ApiFuzzingService(HttpClient publicClient, IAuthenticatedRev
             if (target.ApiType == ApiReviewTargetType.Rest)
             {
                 var (contract, hash, reason) = await RestContractAsync(target, ct);
-                fingerprints.Add(new(target.TargetId, "OpenAPI", target.ContractSource, hash));
+                fingerprints.Add(new(target.TargetId, "OpenAPI", target.ContractRef is { Length: > 0 } contractRef ? contractRef : target.ContractSource, hash));
                 if (contract is null)
                 {
                     operations.Add(new() { TargetId = target.TargetId, OperationId = "(target)", Display = ApiTargetName(target), Protocol = protocol, Classification = ApiFuzzSafetyClassification.MissingContract, Reason = reason });
@@ -338,6 +338,17 @@ public sealed class ApiFuzzingService(HttpClient publicClient, IAuthenticatedRev
 
     private async Task<(NormalizedContract? Contract, string? Hash, string Reason)> RestContractAsync(ApiReviewTarget target, CancellationToken ct)
     {
+        if (target.ContractRef is { Length: > 0 } reference)
+        {
+            // 2026-12-07: the contract the review compares against — a stored version or the source snapshot's OpenAPI file — is also what is fuzzed.
+            var stored = storedContracts is null ? null : await storedContracts.GetAsync(reference, ct);
+            var name = ApiReviewSourceContractRef.TryParse(reference, out _, out var sourcePath) ? sourcePath : reference;
+            if (stored is null) return (null, null, $"The contract {name} could not be read; contract fuzzing is not available.");
+            if (stored.Json is not { } storedJson) return (null, null, $"{name} has no readable OpenAPI document; contract fuzzing is not available.");
+            var parsed = openApi.Extract(storedJson);
+            if (!parsed.Success || parsed.Contract is null) return (null, JsonBodyInspector.Hash(storedJson), $"{name} could not be normalized ({parsed.ErrorMessage ?? "unknown error"}).");
+            return (parsed.Contract, JsonBodyInspector.Hash(storedJson), "");
+        }
         if (string.IsNullOrWhiteSpace(target.ContractSource))
             return (null, null, "No OpenAPI contract is configured for this target (Swagger / OpenAPI URL). Contract fuzzing is not available; unknown endpoints are never fuzzed.");
         try
