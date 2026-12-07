@@ -41,6 +41,63 @@ public static partial class PlanPreparePresentation
         _ => ReviewLabel(state),
     };
 
+    /// <summary>
+    /// A change of a case's review status the tester can make, with when to use it (2026-12-07 status-flow audit: four equal buttons, twice, and no
+    /// guidance). <see cref="NeedsReason"/>: the server requires a reason (Venter på svar, Utelat). <see cref="Approval"/>: subject to the approval
+    /// rules (blockers and the warnings confirmation).
+    /// </summary>
+    public sealed record StatusMove(string Key, TestCaseReviewState To, string Label, string When, string TestId, bool NeedsReason = false, bool Approval = false, bool Ready = false);
+
+    public static readonly StatusMove MoveReady = new("ready", TestCaseReviewState.UnderReview, "Klar for gjennomgang", "Du er ferdig med testtilfellet, og noen andre skal se over det.", "mtp-ready", Ready: true);
+    public static readonly StatusMove MoveAnswered = new("answered", TestCaseReviewState.UnderReview, "Svar mottatt – klar for gjennomgang", "Spørsmålet er besvart, og testtilfellet er oppdatert etter svaret.", "mtp-ready", Ready: true);
+    public static readonly StatusMove MoveApprove = new("approve", TestCaseReviewState.Accepted, "Godkjenn for kjøring", "Testtilfellet er riktig og kan kjøres. Det betyr ikke at testen er kjørt.", "mtp-approve", Approval: true);
+    public static readonly StatusMove MoveClarify = new("clarify", TestCaseReviewState.NeedsClarification, "Venter på svar …", "Noe må avklares først, for eksempel at spesifikasjonen og appen sier ulike ting. Du skriver spørsmålet og hvem som skal svare.", "mtp-clarify", NeedsReason: true);
+    public static readonly StatusMove MoveExclude = new("exclude", TestCaseReviewState.Excluded, "Utelat …", "Vi tester ikke dette, for eksempel fordi det dekkes et annet sted eller ikke er relevant. Du skriver hvorfor.", "mtp-exclude", NeedsReason: true);
+    public static readonly StatusMove MoveWithdraw = new("withdraw", TestCaseReviewState.UnderReview, "Trekk tilbake godkjenning", "Testtilfellet må endres eller sjekkes på nytt før det kjøres. Det går tilbake til «Klar for gjennomgang».", "mtp-withdraw");
+    public static readonly StatusMove MoveInclude = new("include", TestCaseReviewState.UnderReview, "Ta med igjen", "Testtilfellet skal likevel testes. Det går tilbake til «Klar for gjennomgang».", "mtp-include");
+
+    /// <summary>The usual next step from a status (the one primary button), or null when the next step is not a status change (Godkjent: run it).</summary>
+    public static StatusMove? NextMove(TestCaseReviewState from) => from switch
+    {
+        TestCaseReviewState.Generated => MoveReady,
+        TestCaseReviewState.UnderReview => MoveApprove,
+        TestCaseReviewState.NeedsClarification => MoveAnswered,
+        TestCaseReviewState.Excluded => MoveInclude,
+        _ => null,
+    };
+
+    /// <summary>The other allowed changes from a status (the «Bytt status» menu), the next step excluded. Erstattet is set by BirkNext: none.</summary>
+    public static IReadOnlyList<StatusMove> OtherMoves(TestCaseReviewState from) => from switch
+    {
+        TestCaseReviewState.Generated => [MoveApprove, MoveClarify, MoveExclude],
+        TestCaseReviewState.UnderReview => [MoveClarify, MoveExclude],
+        TestCaseReviewState.NeedsClarification => [MoveApprove, MoveExclude],
+        TestCaseReviewState.Accepted => [MoveWithdraw, MoveClarify, MoveExclude],
+        _ => [],
+    };
+
+    /// <summary>What happens after a status, said in the bar when there is no status step to take.</summary>
+    public static string? NextNote(TestCaseReviewState state) => state switch
+    {
+        TestCaseReviewState.Accepted => "Neste: kjør testen i Testgjennomføring.",
+        TestCaseReviewState.Superseded => "Erstattet av en nyere versjon fra kilden. Det settes av BirkNext.",
+        _ => null,
+    };
+
+    /// <summary>The status flow, in order, for the «?» help: the main path, then the side paths.</summary>
+    public static readonly IReadOnlyList<(TestCaseReviewState State, string When)> FlowMain =
+    [
+        (TestCaseReviewState.Generated, "Skrives eller er foreslått av BirkNext. Ingen har sett over det."),
+        (TestCaseReviewState.UnderReview, "Forfatteren er ferdig. En annen ser over."),
+        (TestCaseReviewState.Accepted, "Riktig og klart til å kjøres. Ikke kjørt ennå."),
+    ];
+
+    public static readonly IReadOnlyList<(TestCaseReviewState State, string When)> FlowSide =
+    [
+        (TestCaseReviewState.NeedsClarification, "Et spørsmål må besvares først. Når svaret er kommet: «Svar mottatt – klar for gjennomgang»."),
+        (TestCaseReviewState.Excluded, "Testes ikke, med en begrunnelse. Kan tas med igjen."),
+    ];
+
     public static string ReviewTone(TestCaseReviewState state) => state switch
     {
         TestCaseReviewState.Accepted => "ok",

@@ -151,6 +151,23 @@
     <h3 id="readable-tests" class="ug-subtitle">Readable test cases: «Lettlest»</h3>
     <p>When you start or run a test case (Manuell testing → Kjør), BirkNext shows it the way a tester reads it: <em>Gå til</em> (where to go, from a path such as «Endpoint Discovery → API calls»), <em>Gjør</em> (what to do) and <em>Sjekk at</em> (one check per sentence of the expected result). A step that collects evidence in BirkNext is marked <em>Bevis i BirkNext</em>. Technical words the case uses (PR, pipeline, UTC, token, 401 …) are explained under <em>Ord du møter</em>, HTTP status codes get their meaning the first time, and code-like details (file names, settings, identifiers in parentheses) move to <em>Teknisk detalj</em>. A badge shows how technical the text was and is now (Teknisk / Middels / Lettlest).</p>
     <p>The rewrite is fixed rules, not AI: it never adds or drops a step, a check or a value, and the testplan is not changed. <em>Slik det står i testplanen</em> (and <em>Slik står steget i testplanen</em> under each step) shows the stored text, which is what the run keeps.</p>
+    <h3 id="test-case-status" class="ug-subtitle">Test case status: when to use what</h3>
+    <p data-testid="guide-mt-status-lead">In <em>Planlegg og klargjør</em>, each test case has one status. The action bar at the bottom of the case shows it as a chip. Next to the chip is
+        the usual next step, and <em>?</em> opens the flow. Click the chip to choose another status. Each choice says when to use it. A status says how far the <em>text</em> of the case
+        has come. It never says the test has been run: results are recorded in <em>Testgjennomføring</em>.</p>
+    <div class="ug-table-scroll" role="region" aria-label="Test case status" tabindex="0" data-testid="guide-mt-status"><table class="ug-table">
+        <thead><tr><th>Status</th><th>Use it when</th><th>Next step</th></tr></thead>
+        <tbody>
+            <tr><td>«Utkast»</td><td>The case was proposed by BirkNext or is still being written. Nobody has checked it.</td><td>«Klar for gjennomgang» when you are done writing.</td></tr>
+            <tr><td>«Klar for gjennomgang»</td><td>You are done, and someone else should check the case.</td><td>The reviewer chooses «Godkjenn for kjøring» or «Venter på svar».</td></tr>
+            <tr><td>«Venter på svar»</td><td>Something must be answered first, for example the specification and the app disagree. You write the question and who should answer it.</td><td>«Svar mottatt – klar for gjennomgang» when the answer is in the case.</td></tr>
+            <tr><td>«Godkjent for kjøring»</td><td>The case is correct and can be run. It is not run yet.</td><td>Run it in <em>Testgjennomføring</em>. «Trekk tilbake godkjenning» sends it back to review if it must change.</td></tr>
+            <tr><td>«Utelatt»</td><td>We do not test this, for example because it is covered elsewhere. You write why.</td><td>«Ta med igjen» if it should be tested after all.</td></tr>
+            <tr><td>«Erstattet»</td><td>Set by BirkNext when the source replaced the scenario.</td><td>Nothing.</td></tr>
+        </tbody></table></div>
+    <p>A single tester can approve directly from «Utkast»: the chip menu offers «Godkjenn for kjøring». Some markers are not statuses: <em>Hindring</em>, <em>Kildekonflikt</em> and
+        <em>Kilden er endret</em>. They are shown on their own, and the bar lists them under «Hindrer godkjenning» until they are resolved. The ⋯ menu in the case list only organises
+        the list (move, new case, show in Finn og forstå, delete). Status and preview live in the open case.</p>
     <h3 id="testplan-kinds" class="ug-subtitle">Kinds of test plans: ordinary, seeded, protected and shared</h3>
     <p data-testid="guide-mt-kinds-lead">Every test plan under <a href="/manual-testing/plans">Manuell testing → Testplaner</a> is one of four kinds. The mark next to its name tells you which. The kind decides who creates the plan, whether it can be archived and deleted, what happens after it is deleted, and what a data reset does to it. In every kind you can edit the plan and execute its cases. The only exception is an imported shared copy, which is read-only.</p>
     <div class="ug-table-scroll" role="region" aria-label="Kinds of test plans" tabindex="0" data-testid="guide-mt-kinds"><table class="ug-table">

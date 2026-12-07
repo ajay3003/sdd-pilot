@@ -430,11 +430,13 @@ public sealed partial class ManualTestingPlanTests : BunitContext
         cut.Find("[data-testid=mtp-detail-state]").GetAttribute("title").Should().Contain("sier ikke at testen er kjørt", "2026-12-07: a tester read «Godkjent» as run");
 
         cut.Find("[data-testid=mtp-case][data-case=c2]").Click();
+        cut.Find("[data-testid=mtp-status]").Click();
         cut.Find("[data-testid=mtp-approve]").HasAttribute("disabled").Should().BeTrue();
         cut.Find("[data-testid=mtp-problems]").TextContent.Should().Contain("Skriv forventet resultat");
 
         cut.Find("[data-testid=mtp-case][data-case=c3]").Click();
         cut.Find("[data-testid=mtp-conflict]").TextContent.Should().Contain("Kildene er uenige");
+        cut.Find("[data-testid=mtp-status]").Click();
         cut.Find("[data-testid=mtp-approve]").HasAttribute("disabled").Should().BeTrue("an unresolved conflict blocks approval");
     }
 
@@ -715,6 +717,7 @@ public sealed partial class ManualTestingPlanTests : BunitContext
         Setup();
         _api.Setup(x => x.ReviewAsync(PlanId, It.IsAny<ReviewTestCaseRequest>(), It.IsAny<CancellationToken>())).ReturnsAsync((Standard() with { Revision = 4 }, (string?)null));
         var cut = Open();
+        cut.Find("[data-testid=mtp-status]").Click();
         cut.Find("[data-testid=mtp-exclude]").Click();
         cut.Find("[data-testid=mtp-exclude-yes]").HasAttribute("disabled").Should().BeTrue();
         cut.Find("[data-testid=mtp-exclude-why]").Input("Dekket av en annen test");
@@ -733,6 +736,7 @@ public sealed partial class ManualTestingPlanTests : BunitContext
         _api.Setup(x => x.ReviewAsync(PlanId, It.IsAny<ReviewTestCaseRequest>(), It.IsAny<CancellationToken>())).ReturnsAsync((plan with { Revision = 4 }, (string?)null));
         var cut = Open();
         cut.FindAll("[data-testid=mtp-step-warning]").Should().NotBeEmpty("«ok» is not an observable expected result");
+        cut.Find("[data-testid=mtp-status]").Click();
         cut.Find("[data-testid=mtp-approve]").Click();
         _api.Verify(x => x.ReviewAsync(PlanId, It.IsAny<ReviewTestCaseRequest>(), It.IsAny<CancellationToken>()), Times.Never(), "not approved silently");
         cut.Find("[data-testid=mtp-approve-confirm]").TextContent.Should().Contain("Det gjør ikke scenarioet klart for testing");
@@ -751,8 +755,9 @@ public sealed partial class ManualTestingPlanTests : BunitContext
         Setup(plan);
         var cut = Open();
 
+        cut.Find("[data-testid=mtp-status]").Click();
         var approve = cut.Find("[data-testid=mtp-approve]");
-        approve.TextContent.Trim().Should().Be("Godkjenn …");
+        approve.QuerySelector(".mtp-status-item-label")!.TextContent.Should().Be("Godkjenn for kjøring …");
         approve.GetAttribute("title").Should().Contain("advarsel").And.Contain("bekrefte");
         cut.Find("[data-testid=mtp-approve-hint]").TextContent.Should().Contain("1 advarsel").And.Contain("ber deg bekrefte");
 

@@ -17,8 +17,8 @@ public sealed partial class ManualTestingPlanTests
 
         string[] Primary() => [.. cut.FindAll("[data-testid=mtp-actions] .btn-primary").Select(b => b.GetAttribute("data-testid")!)];
         cut.Find("[data-testid=mtp-review-group]").GetAttribute("role").Should().Be("group");
-        cut.Find("[data-testid=mtp-review-group]").QuerySelectorAll("button").Select(b => b.GetAttribute("data-testid")).Should().Contain("mtp-approve");
-        Primary().Should().Equal(["mtp-approve"], "nothing unsaved: the review step is the one primary action");
+        cut.Find("[data-testid=mtp-review-group]").QuerySelectorAll("button").Select(b => b.GetAttribute("data-testid")).Should().Contain(["mtp-status", "mtp-ready", "mtp-status-help"]);
+        Primary().Should().Equal(["mtp-ready"], "nothing unsaved: the status's next step (Utkast → Klar for gjennomgang) is the one primary action");
 
         cut.Find("[data-testid=mtp-observation]").Input("Rapporten vises i listen");
         Primary().Should().Equal(["mtp-save"], "unsaved changes: Lagre is the one primary action");

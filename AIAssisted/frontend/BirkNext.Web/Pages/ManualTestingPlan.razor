@@ -652,7 +652,7 @@
                                 @if (!_structureMode) { <span class="mtp-case-suite-path mt-muted msb-small" data-testid="mtp-case-suite-path">Testgruppe: @PlanStructure.PathOf(plan.Suites, current.SuiteId)</span> }
                                 <label class="mtp-case-suite msb-small" hidden="@(!_structureMode)" data-testid="mtp-case-suite-label">Testgruppe
                                     <select class="msb-select" disabled="@(_busy || !CanWrite || ReadOnlyPlan || Dirty)" title="@(Dirty ? "Lagre endringene i testtilfellet før du flytter det." : null)"
-                                            @onchange="e => MoveCaseAsync(current.Source.ScenarioId, e.Value?.ToString())" data-testid="mtp-case-suite">
+                                            value="@current.SuiteId" @onchange="e => MoveCaseAsync(current.Source.ScenarioId, e.Value?.ToString())" data-testid="mtp-case-suite">
                                         @foreach (var (sid, spath) in PlanSuiteEditing.Choices(plan)) { <option value="@sid" selected="@(current.SuiteId == sid)">@spath</option> }
                                     </select></label>
                                 @if (_suiteError is { } suiteError) { <p class="mt-alert msb-small" role="alert" data-testid="mtp-suite-error">@suiteError</p> }
@@ -1210,13 +1210,13 @@
                                 @{ var typeFill = caseFill.FirstOrDefault(f => f.Key == BirkNext.Web.Services.CaseFillSuggestions.TestTypeKey); }
                                 <div class="mtp-case-classes mtp-case-typing" data-testid="mtp-case-typing">
                                     <label class="msb-small"><span class="mtp-ctx-label">Testtype</span>
-                                        <select class="msb-select" disabled="@readonlyCase" data-testid="mtp-testtype"
+                                        <select class="msb-select" disabled="@readonlyCase" value="@(_form.TestType?.ToString() ?? "")" data-testid="mtp-testtype"
                                                 @onchange="e => _form.TestType = Enum.TryParse<TestCaseType>(e.Value?.ToString(), out var chosenType) ? chosenType : null">
                                             <option value="" selected="@(_form.TestType is null)">@(_form.DerivedType is TestCaseType.NotClassified ? "Ikke valgt" : $"Fra scenarioet ({BirkNext.TestPlanning.CaseTypeSections.Label(_form.DerivedType)})")</option>
                                             @foreach (var tt in BirkNext.TestPlanning.CaseTypeSections.Order) { <option value="@tt" selected="@(_form.TestType == tt)">@BirkNext.TestPlanning.CaseTypeSections.Label(tt)</option> }
                                         </select></label>
                                     <label class="msb-small"><span class="mtp-ctx-label">Utførelse</span>
-                                        <select class="msb-select" disabled="@readonlyCase" data-testid="mtp-execution"
+                                        <select class="msb-select" disabled="@readonlyCase" value="@(_form.ExecutionMethod is null or TestExecutionMethod.NotDecided ? "" : _form.ExecutionMethod.ToString())" data-testid="mtp-execution"
                                                 @onchange="e => _form.ExecutionMethod = Enum.TryParse<TestExecutionMethod>(e.Value?.ToString(), out var chosenMethod) && chosenMethod != TestExecutionMethod.NotDecided ? chosenMethod : null">
                                             <option value="" selected="@(_form.ExecutionMethod is null or TestExecutionMethod.NotDecided)">Ikke bestemt</option>
                                             @foreach (var method in new[] { TestExecutionMethod.Manual, TestExecutionMethod.ToolAssisted, TestExecutionMethod.Automated }) { <option value="@method" selected="@(_form.ExecutionMethod == method)">@BirkNext.TestPlanning.CaseTypeSections.MethodLabel(method)</option> }
@@ -1230,7 +1230,7 @@
                                 <div class="mtp-case-classes" data-testid="mtp-case-classes">
                                     @* 2026-12-03: the case's priority (its own, else its user story's), editable for every case. *@
                                     <label class="msb-small"><span class="mtp-ctx-label">Prioritet</span>
-                                        <select class="msb-select" disabled="@readonlyCase" @onchange="e => _form.Priority = e.Value?.ToString() ?? string.Empty" data-testid="mtp-priority">
+                                        <select class="msb-select" disabled="@readonlyCase" value="@(new[] { "P1", "P2", "P3" }.FirstOrDefault(v => string.Equals(v, _form.Priority, StringComparison.OrdinalIgnoreCase)) ?? _form.Priority)" @onchange="e => _form.Priority = e.Value?.ToString() ?? string.Empty" data-testid="mtp-priority">
                                             <option value="" selected="@(_form.Priority.Length == 0)">Ikke angitt</option>
                                             @foreach (var (pv, pl) in new[] { ("P1", "P1 – Høy"), ("P2", "P2 – Middels"), ("P3", "P3 – Lav") })
                                             {
@@ -1242,12 +1242,15 @@
                                             }
                                         </select></label>
                                     <label class="msb-small"><span class="mtp-ctx-label">Testnivå</span>
-                                        <select class="msb-select" disabled="@readonlyCase" @onchange="e => _form.TestLevel = Enum.TryParse<ScenarioTestLevel>(e.Value?.ToString(), out var lv) ? lv : null" data-testid="mtp-case-level">
+                                        @* 2026-12-07 (tester: changing only Testnivå and Scenariotype of a godkjent case left Lagre grey): the selects show their value through
+                                           «value», not only the options' «selected» attributes — after a pick, «Forkast» or a case switch the browser kept showing the stale
+                                           choice, so picking the saved value looked like a change and was none. *@
+                                        <select class="msb-select" disabled="@readonlyCase" value="@(_form.TestLevel?.ToString() ?? "")" @onchange="e => _form.TestLevel = Enum.TryParse<ScenarioTestLevel>(e.Value?.ToString(), out var lv) ? lv : null" data-testid="mtp-case-level">
                                             <option value="" selected="@(_form.TestLevel is null)">Ikke angitt</option>
                                             @foreach (var lv in TestLevelClassifier.Order) { <option value="@lv" selected="@(_form.TestLevel == lv)">@TestLevelClassifier.Label(lv)</option> }
                                         </select></label>
                                     <label class="msb-small"><span class="mtp-ctx-label">Scenariotype</span>
-                                        <select class="msb-select" disabled="@readonlyCase" @onchange="e => _form.ScenarioType = Enum.TryParse<ScenarioRequirementType>(e.Value?.ToString(), out var ty) ? ty : null" data-testid="mtp-case-type">
+                                        <select class="msb-select" disabled="@readonlyCase" value="@(_form.ScenarioType?.ToString() ?? "")" @onchange="e => _form.ScenarioType = Enum.TryParse<ScenarioRequirementType>(e.Value?.ToString(), out var ty) ? ty : null" data-testid="mtp-case-type">
                                             <option value="" selected="@(_form.ScenarioType is null)">Ikke angitt</option>
                                             @foreach (var ty in ScenarioTypeClassifier.Order) { <option value="@ty" selected="@(_form.ScenarioType == ty)">@ScenarioTypeClassifier.Label(ty)</option> }
                                         </select></label>
@@ -1378,26 +1381,10 @@
                                     </span>
                                     <button type="button" class="btn btn-outline-secondary" @onclick="() => OpenPreview(new(current.Source.ScenarioId, null))" data-testid="mtp-preview-open">Forhåndsvisning</button>
                                     <span class="mtp-spacer"></span>
-                                    <span class="mtp-action-group mtp-review-group" role="group" aria-label="Gjennomgang av testtilfellet" data-testid="mtp-review-group">
-                                    <span class="mtp-action-group-label" aria-hidden="true">Gjennomgang</span>
-                                    @if (current.Review is TestCaseReviewState.Generated or TestCaseReviewState.NeedsClarification)
-                                    {
-                                        <button type="button" class="btn btn-secondary" disabled="@(Dirty || _busy || problems.Count > 0)" title="@(Dirty ? "Lagre først." : string.Join(" ", problems))"
-                                                @onclick="() => ReviewAsync(TestCaseReviewState.UnderReview)" data-testid="mtp-ready">Klar for gjennomgang</button>
-                                    }
-                                    @if (current.Review != TestCaseReviewState.NeedsClarification)
-                                    {
-                                        <button type="button" class="btn btn-outline-secondary" disabled="@(Dirty || _busy)" @onclick="() => { _clarifyAsk = true; _excludeAsk = false; }" data-testid="mtp-clarify">Venter på svar …</button>
-                                    }
-                                    @if (current.Review != TestCaseReviewState.Accepted)
-                                    {
-                                        @* Audit 2026-12-04: with step warnings, «Godkjenn …» asks for confirmation (the ellipsis and the title say so). *@
-                                        var stepWarnings = ApprovalWarnings().Count;
-                                        <button type="button" class="btn @(Dirty ? "btn-secondary" : "btn-primary")" disabled="@(Dirty || _busy || problems.Count > 0)"
-                                                title="@(Dirty ? "Lagre først." : problems.Count > 0 ? string.Join(" ", problems) : stepWarnings > 0 ? $"{stepWarnings} advarsel{(stepWarnings == 1 ? "" : "er")}: du blir bedt om å bekrefte godkjenningen." : null)"
-                                                aria-haspopup="@(stepWarnings > 0 ? "dialog" : null)" @onclick="ApproveAsync" data-testid="mtp-approve" data-warnings="@stepWarnings">@(stepWarnings > 0 ? "Godkjenn …" : "Godkjenn")</button>
-                                    }
-                                    <button type="button" class="msb-link" disabled="@(Dirty || _busy)" title="@(Dirty ? "Lagre først." : null)" @onclick="() => _excludeAsk = true" data-testid="mtp-exclude">Utelat</button>
+                                    @* 2026-12-07 (status-flow audit): one status control — the status, the usual next step, «Bytt status» with when to use each,
+                                       and the «?» flow — instead of four equal buttons here and again in the case menu. *@
+                                    <span class="mtp-action-group mtp-review-group" role="group" aria-label="Status for testtilfellet" data-testid="mtp-review-group">
+                                        @StatusControl(current, problems)
                                     </span>
                                     @* 2026-12-02: why the review step is not available, on the bar (before only in a tooltip). Approval rules are unchanged. *@
                                     @if (Dirty) { <span class="mtp-action-why msb-small" data-testid="mtp-action-why">Lagre eller forkast endringene før gjennomgang.</span> }
@@ -1446,13 +1433,15 @@
                                 }
                                 @if (problems.Count > 0 && !Dirty)
                                 {
-                                    <div class="mtp-readiness" data-testid="mtp-readiness"><span class="mtp-ctx-label">Før godkjenning</span>
+                                    <div class="mtp-readiness" data-testid="mtp-readiness"><span class="mtp-ctx-label">Hindrer godkjenning</span>
                                         <ul class="mtp-problems" data-testid="mtp-problems">@foreach (var pr in problems) { <li>@pr</li> }</ul></div>
                                 }
                             }
                             else if (current.Review == TestCaseReviewState.Excluded && CanWrite && !ReadOnlyPlan)
                             {
-                                <div class="mtp-actions"><button type="button" class="btn btn-secondary btn-sm" disabled="@_busy" @onclick="() => ReviewAsync(TestCaseReviewState.UnderReview)" data-testid="mtp-include">Ta med igjen</button></div>
+                                <div class="mtp-actions" role="toolbar" aria-label="Handlinger for testtilfellet" data-testid="mtp-actions">
+                                    <span class="mtp-action-group mtp-review-group" role="group" aria-label="Status for testtilfellet" data-testid="mtp-review-group">@StatusControl(current, [])</span>
+                                </div>
                             }
 
                             var parentKey = current.ParentScenario;
@@ -2043,7 +2032,7 @@
         if (_intent is { } intended && caseId is not null && _plan?.Cases.FirstOrDefault(c => P.IdOf(c) == caseId) is { } other
             && other.Source.ScenarioId != intended && other.ParentScenario != intended) _intent = null;
         // An open approval confirmation belongs to the case it was asked for: another case starts without it.
-        if (caseId != _selectedId) _approveAsk = false;
+        if (caseId != _selectedId) { _approveAsk = false; _statusMenu = false; _statusHelp = false; }
         _selectedId = caseId;
         // Opening a case shows it (2026-11-26, found in the browser journey): a scenario's «Klargjør» view left open stayed in front, so a case just
         // created («Skriv teststegene og lagre») was not shown. ApplyIntent sets the preparation view AFTER Open(null), so that path is unchanged.
@@ -2656,6 +2645,106 @@
     }
 
     private Task ExcludeAsync() => ReviewAsync(TestCaseReviewState.Excluded, _excludeWhy.Trim());
+
+    private bool _statusMenu, _statusHelp;
+
+    /// <summary>Why a status change cannot be made now, or null.</summary>
+    private string? MoveBlocked(P.StatusMove m, IReadOnlyList<string> problems) =>
+        Dirty ? "Lagre eller forkast endringene først."
+        : (m.Ready || m.Approval) && problems.Count > 0 ? string.Join(" ", problems)
+        : null;
+
+    private string MoveLabel(P.StatusMove m) => m.Approval && ApprovalWarnings().Count > 0 ? $"{m.Label} …" : m.Label;
+
+    private async Task MoveAsync(P.StatusMove m)
+    {
+        _statusMenu = false; _statusHelp = false;
+        if (m.Approval) { await ApproveAsync(); return; }
+        if (m.To == TestCaseReviewState.NeedsClarification) { _clarifyAsk = true; _excludeAsk = false; return; }
+        if (m.To == TestCaseReviewState.Excluded) { _excludeAsk = true; _clarifyAsk = false; return; }
+        await ReviewAsync(m.To);
+    }
+
+    private void CloseStatusOnEscape(KeyboardEventArgs e) { if (e.Key == "Escape") { _statusMenu = false; _statusHelp = false; } }
+
+    private RenderFragment StatusControl(TestCaseDraft current, IReadOnlyList<string> problems)
+    {
+        var next = P.NextMove(current.Review);
+        var others = P.OtherMoves(current.Review);
+        var stepWarnings = ApprovalWarnings().Count;
+        return @<span class="mtp-status-ctl" data-testid="mtp-status-ctl" @onkeydown="CloseStatusOnEscape">
+            <span class="mtp-status-wrap">
+                <button type="button" class="mtp-status-btn is-@P.ReviewTone(current.Review)" aria-haspopup="menu" aria-expanded="@(_statusMenu ? "true" : "false")"
+                        disabled="@(others.Count == 0 || _busy)" title="@($"{P.ReviewTitle(current.Review)}{(others.Count > 0 ? " Klikk for å bytte status." : "")}")"
+                        @onclick="() => { _statusMenu = !_statusMenu; _statusHelp = false; }" data-testid="mtp-status" data-state="@current.Review">
+                    <span class="mtp-status-dot" aria-hidden="true"></span>
+                    <span class="mtp-status-text"><span class="mtp-status-cap">Status</span>@P.ReviewLabel(current.Review)</span>
+                    @if (others.Count > 0) { <span class="mtp-status-caret" aria-hidden="true">▾</span> }
+                </button>
+                @if (_statusMenu && others.Count > 0)
+                {
+                    <span class="mtp-status-menu" role="menu" aria-label="Bytt status" data-testid="mtp-status-menu">
+                        <span class="mtp-status-menu-head">Bytt status</span>
+                        @foreach (var m in others)
+                        {
+                            var why = MoveBlocked(m, problems);
+                            <button type="button" role="menuitem" class="mtp-status-item is-@m.Key" disabled="@(why is not null || _busy)"
+                                    title="@(why ?? (m.Approval && stepWarnings > 0 ? $"{stepWarnings} advarsel{(stepWarnings == 1 ? "" : "er")}: du blir bedt om å bekrefte godkjenningen." : null))"
+                                    @onclick="() => MoveAsync(m)" data-testid="@m.TestId" data-to="@m.To" data-warnings="@(m.Approval ? stepWarnings : null)">
+                                <span class="mtp-status-item-dot is-@P.ReviewTone(m.To)" aria-hidden="true"></span>
+                                <span class="mtp-status-item-text">
+                                    <span class="mtp-status-item-label">@MoveLabel(m)</span>
+                                    <span class="mtp-status-item-when">@(why is null ? m.When : $"Ikke nå: {why}")</span>
+                                </span>
+                            </button>
+                        }
+                    </span>
+                }
+            </span>
+            @if (next is not null)
+            {
+                var why = MoveBlocked(next, problems);
+                <button type="button" class="btn @(Dirty ? "btn-secondary" : "btn-primary") mtp-status-next-btn" disabled="@(why is not null || _busy)"
+                        title="@(why ?? (next.Approval && stepWarnings > 0 ? $"{stepWarnings} advarsel{(stepWarnings == 1 ? "" : "er")}: du blir bedt om å bekrefte godkjenningen." : next.When))"
+                        aria-haspopup="@(next.Approval && stepWarnings > 0 ? "dialog" : null)"
+                        @onclick="() => MoveAsync(next)" data-testid="@next.TestId" data-to="@next.To" data-warnings="@(next.Approval ? stepWarnings : null)">@MoveLabel(next)</button>
+            }
+            else if (P.NextNote(current.Review) is { } note)
+            {
+                <span class="mtp-status-next" data-testid="mtp-status-next">@note</span>
+            }
+            <span class="mtp-status-wrap">
+                <button type="button" class="mtp-status-help-btn" aria-expanded="@(_statusHelp ? "true" : "false")" aria-label="Når bruker jeg hvilken status?" title="Når bruker jeg hvilken status?"
+                        @onclick="() => { _statusHelp = !_statusHelp; _statusMenu = false; }" data-testid="mtp-status-help">?</button>
+                @if (_statusHelp)
+                {
+                    <span class="mtp-flow-pop" role="dialog" aria-label="Statusflyt for testtilfeller" data-testid="mtp-status-flow">
+                        <span class="mtp-flow-head"><strong>Statusflyt for testtilfeller</strong>
+                            <button type="button" class="mtp-icon" aria-label="Lukk" @onclick="() => _statusHelp = false" data-testid="mtp-status-flow-close">✕</button></span>
+                        <ol class="mtp-flow-main">
+                            @foreach (var (state, when) in P.FlowMain)
+                            {
+                                <li class="mtp-flow-step is-@P.ReviewTone(state) @(state == current.Review ? "is-current" : null)" data-state="@state" aria-current="@(state == current.Review ? "step" : null)">
+                                    <span class="mtp-flow-name">@P.ReviewLabel(state)</span><span class="mtp-flow-when">@when</span></li>
+                            }
+                            <li class="mtp-flow-step is-run"><span class="mtp-flow-name">Kjøres</span><span class="mtp-flow-when">Resultatet registreres i Testgjennomføring.</span></li>
+                        </ol>
+                        <span class="mtp-flow-side-label">Sidespor</span>
+                        <ul class="mtp-flow-side">
+                            @foreach (var (state, when) in P.FlowSide)
+                            {
+                                <li class="mtp-flow-step is-@P.ReviewTone(state) @(state == current.Review ? "is-current" : null)" data-state="@state" aria-current="@(state == current.Review ? "step" : null)">
+                                    <span class="mtp-flow-name">@P.ReviewLabel(state)</span><span class="mtp-flow-when">@when</span></li>
+                            }
+                        </ul>
+                        <span class="mtp-flow-note">Hindring, Kildekonflikt og «Kilden er endret» er ikke statuser. De vises for seg og hindrer godkjenning til de er løst.
+                            Godkjenning kan trekkes tilbake, og et utelatt testtilfelle kan tas med igjen.</span>
+                        <a class="mtp-flow-more" href="@BirkNext.Web.Services.UserGuideContent.Href("test-case-status")" data-testid="mtp-status-guide">Les mer i brukerveiledningen</a>
+                    </span>
+                }
+            </span>
+        </span>;
+    }
 
     private bool _clarifyAsk;
     private string _clarifyWhy = string.Empty;
@@ -3409,29 +3498,10 @@
                     }
                     else
                     {
-                        <button type="button" role="menuitem" @onclick="() => MenuAsync(() => SelectAsync(id))" data-action="open">Åpne</button>
-                        <button type="button" role="menuitem" @onclick="() => { _caseMenu = null; OpenPreview(new(id, null)); }" data-action="preview">Forhåndsvisning</button>
-                        @if (write && active)
-                        {
-                            <hr />
-                            @if (c.Review is TestCaseReviewState.Generated or TestCaseReviewState.NeedsClarification)
-                            {
-                                <button type="button" role="menuitem" disabled="@(Dirty || problems.Count > 0)" title="@(dirtyWhy ?? string.Join(" ", problems))"
-                                        @onclick="() => OnCaseAsync(id, () => ReviewAsync(TestCaseReviewState.UnderReview))" data-action="ready">Klar for gjennomgang</button>
-                            }
-                            @if (c.Review != TestCaseReviewState.NeedsClarification)
-                            {
-                                <button type="button" role="menuitem" disabled="@Dirty" title="@dirtyWhy" @onclick="() => OnCaseAsync(id, () => { _clarifyAsk = true; return Task.CompletedTask; })" data-action="clarify">Venter på svar …</button>
-                            }
-                            @if (c.Review != TestCaseReviewState.Accepted)
-                            {
-                                <button type="button" role="menuitem" disabled="@(Dirty || problems.Count > 0)" title="@(dirtyWhy ?? (problems.Count > 0 ? string.Join(" ", problems) : null))"
-                                        @onclick="() => OnCaseAsync(id, ApproveAsync)" data-action="approve">Godkjenn …</button>
-                            }
-                        }
+                        @* 2026-12-07 (user: duplicated menu items): opening, preview and the status live in the editor (one status control); the menu
+                           keeps what organises the list. *@
                         @if (editable && row.Cases.Count > 1)
                         {
-                            <hr />
                             <button type="button" role="menuitem" disabled="@(_busy || Dirty || position <= 0)" title="@dirtyWhy" @onclick="() => MenuAsync(() => MoveCaseInScenarioAsync(row.Cases, position, -1))" data-action="up">Flytt opp</button>
                             <button type="button" role="menuitem" disabled="@(_busy || Dirty || position >= row.Cases.Count - 1)" title="@dirtyWhy" @onclick="() => MenuAsync(() => MoveCaseInScenarioAsync(row.Cases, position, 1))" data-action="down">Flytt ned</button>
                         }
@@ -3446,10 +3516,6 @@
                         @if (write)
                         {
                             <hr />
-                            @if (active)
-                            {
-                                <button type="button" role="menuitem" disabled="@Dirty" title="@dirtyWhy" @onclick="() => OnCaseAsync(id, () => { _excludeAsk = true; return Task.CompletedTask; })" data-action="exclude">Utelat …</button>
-                            }
                             <button type="button" role="menuitem" class="is-danger" disabled="@(_busy || Dirty)" title="@dirtyWhy" @onclick="() => _deleteAsk = id" data-action="delete">Slett testtilfellet …</button>
                         }
                     }
