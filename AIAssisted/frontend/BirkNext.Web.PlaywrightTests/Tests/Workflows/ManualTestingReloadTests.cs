@@ -53,7 +53,7 @@ public sealed class ManualTestingReloadTests : IAsyncLifetime
             await page.ReloadAsync();
             await ReadyAsync(page, "tps");
             await Assertions.Expect(page.GetByTestId($"tps-select-{id}")).ToBeCheckedAsync(new() { Timeout = 60000 });
-            await Assertions.Expect(page.GetByTestId("tps-message")).ToContainTextAsync("tatt vare på fra før siden ble lastet på nytt");
+            await Assertions.Expect(page.GetByTestId("tps-message")).ToContainTextAsync("kept from before the page was reloaded");
             await page.GetByTestId("tps-clear-selection").ClickAsync();
 
             // 2. A hand-written case opens at its first step; the step is added with its expected result.
@@ -87,7 +87,7 @@ public sealed class ManualTestingReloadTests : IAsyncLifetime
             await page.Locator($"[data-testid=mt-plan-export][href*=\"{draftId}\"]").ClickAsync();
             await ReadyAsync(page, "adx");
             var area = $@"{project}\Reload";
-            await page.GetByTestId("adx-fields-edit").Locator("summary").ClickAsync();
+            await page.GetByTestId("adx-fields-edit").Locator(":scope > summary").ClickAsync(); // its own summary, not the nested «Avansert»
             await page.GetByTestId("adx-area").FillAsync(area);
             await page.GetByTestId("adx-area").DispatchEventAsync("change");
             await Assertions.Expect(page.GetByTestId("adx-settings-unsaved")).ToBeVisibleAsync(new() { Timeout = 30000 });

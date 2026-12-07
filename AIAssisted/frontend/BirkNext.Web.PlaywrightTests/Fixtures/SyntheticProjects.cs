@@ -127,6 +127,32 @@ public static class SyntheticProjects
     /// Imports <paramref name="archive"/> as <paramref name="name"/>, makes it the current project and confirms it after a reload (the selection is
     /// persisted by the server, not only held by this tab). Returns when <c>Current import</c> names exactly this project.
     /// </summary>
+    /// <summary>
+    /// Chooses the project's specification in the page's «Velg modul og spesifikasjon» picker, as a tester does: V8 (2026-11-26, user decision) a
+    /// specification is never chosen by itself, not even the only one, and requirements, grouping and story requirements wait for the choice.
+    /// Does nothing when one is already chosen.
+    /// </summary>
+    public static async Task ChooseSpecificationAsync(IPage page)
+    {
+        var current = page.GetByTestId("ssp-current");
+        await current.WaitForAsync(new() { Timeout = 120000 });
+        // A Spec Kit project offers its feature folders first («ssp-feature», labelled «Spesifikasjon»), then the documents inside a chosen
+        // feature; a project without feature folders offers the documents directly («ssp-specification»).
+        var deadline = DateTime.UtcNow.AddMinutes(2);
+        while (await current.GetAttributeAsync("data-state") != "chosen")
+        {
+            if (DateTime.UtcNow > deadline) throw new TimeoutException($"No specification could be chosen (picker state «{await current.GetAttributeAsync("data-state")}»).");
+            foreach (var testId in new[] { "ssp-feature", "ssp-specification" })
+            {
+                var select = page.GetByTestId(testId);
+                if (await select.CountAsync() == 0 || !await select.IsEnabledAsync() || await select.InputValueAsync() != "") continue;
+                var first = (await page.Locator($"[data-testid={testId}] option").EvaluateAllAsync<string[]>("os => os.map(o => o.value).filter(Boolean)")).FirstOrDefault();
+                if (first is not null) { await select.SelectOptionAsync(first); break; }
+            }
+            await page.WaitForTimeoutAsync(500);
+        }
+    }
+
     public static async Task ImportAndUseAsync(IPage page, string name, byte[] archive)
     {
         var frontend = BrowserTestServers.FrontendUrl;

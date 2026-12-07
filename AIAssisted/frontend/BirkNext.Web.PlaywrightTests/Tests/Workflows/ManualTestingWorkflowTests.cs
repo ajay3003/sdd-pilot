@@ -113,7 +113,7 @@ public sealed class ManualTestingWorkflowTests : IAsyncLifetime
             // Manual Testing home: the saved plan with its approved case, and the way to export it.
             await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/manual-testing/plans", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
             await ReadyAsync(page, "mt");
-            await Assertions.Expect(page.GetByTestId("mt-plan").First).ToContainTextAsync("1 approved", new() { Timeout = 60000 });
+            await Assertions.Expect(page.GetByTestId("mt-plan").First).ToContainTextAsync("1 godkjent", new() { Timeout = 60000 });
             await page.Locator($"[data-testid=mt-plan][data-plan='{draftId}'] [data-testid=mt-plan-more-toggle]").ClickAsync(); // «Flere handlinger» (2026-12-02)
             await page.Locator($"[data-testid=mt-plan-export][href*=\"{draftId}\"]").ClickAsync();
 

@@ -144,6 +144,7 @@ public sealed class ScenarioCentricManualTestingWorkflowTests : IAsyncLifetime
             // 1–5. Plan & prepare: discover and choose three scenarios.
             await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/test-plan-suggestions?advanced=1", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
             await ReadyAsync(page, "tps");
+            await SyntheticProjects.ChooseSpecificationAsync(page); // V8: never chosen by itself, not even the only one
             await SyntheticProjects.ExpectSelectedProjectAsync(page, project);
             await page.GetByTestId("tps-discover-run").ClickAsync();
             await MessageAsync(page, "candidates found");
@@ -170,8 +171,9 @@ public sealed class ScenarioCentricManualTestingWorkflowTests : IAsyncLifetime
             await Assertions.Expect(scenario.GetByTestId("tps-scenario-counts")).ToHaveTextAsync("1 test case · 1 needs review");
             var primary = await OpenCaseAsync(page, s42);
             await Assertions.Expect(primary.GetByTestId("tps-case-generated")).ToHaveTextAsync("Generated — not reviewed");
-            await Assertions.Expect(page.GetByTestId($"tps-step-action-{s42}-0")).ToHaveValueAsync(new Regex("^Prepare the starting situation"));
-            await Assertions.Expect(page.GetByTestId($"tps-step-action-{s42}-1")).ToHaveValueAsync("Carry out or trigger: the period locks");
+            // 2026-11-24 (9f1d9454): the Given is the precondition, the When is one concrete action — no generic «Prepare…»/«Carry out or trigger» steps.
+            await Assertions.Expect(page.GetByTestId($"tps-step-action-{s42}-0")).ToHaveValueAsync("The period locks.");
+            await Assertions.Expect(page.GetByTestId($"tps-step-action-{s42}-1")).ToHaveCountAsync(0);
             await Assertions.Expect(page.GetByTestId($"tps-observation-missing-{s42}")).ToContainTextAsync("verification method not identified");
 
             // 17–19. Suggested requirements from the specification: FR-027 states the same behaviour; the unrelated FR-050 is not suggested.
@@ -314,6 +316,7 @@ public sealed class ScenarioCentricManualTestingWorkflowTests : IAsyncLifetime
             await SyntheticProjects.ImportAndUseAsync(page, project, Archive(project));
             await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/test-plan-suggestions?advanced=1", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
             await ReadyAsync(page, "tps");
+            await SyntheticProjects.ChooseSpecificationAsync(page); // V8: never chosen by itself, not even the only one
             await SyntheticProjects.ExpectSelectedProjectAsync(page, project);
             await page.GetByTestId("tps-discover-run").ClickAsync();
             await MessageAsync(page, "candidates found");
@@ -343,7 +346,8 @@ public sealed class ScenarioCentricManualTestingWorkflowTests : IAsyncLifetime
             // Story requirements: FR-027 named by a [US6] task in the same feature's tasks.md (structural), confirmed for the story.
             await us6.GetByTestId("tps-story-tab-requirements").ClickAsync();
             var fr027 = us6.Locator("[data-testid=tps-story-req][data-requirement=FR-027]");
-            await Assertions.Expect(fr027).ToHaveAttributeAsync("data-level", "Structural");
+            try { await Assertions.Expect(fr027).ToHaveAttributeAsync("data-level", "Structural"); }
+            catch (PlaywrightException e) { throw new InvalidOperationException("Story requirements panel: " + await us6.GetByTestId("tps-story-requirements").InnerTextAsync(), e); }
             await Assertions.Expect(fr027.GetByTestId("tps-story-req-why")).ToContainTextAsync("T001");
             await fr027.GetByTestId("tps-story-req-confirm").ClickAsync();
             await Assertions.Expect(us6.Locator("[data-testid=tps-story-req-confirmed][data-requirement=FR-027]")).ToBeVisibleAsync();

@@ -45,7 +45,8 @@ public sealed class TechnicalTestingWorkflowTests : IAsyncLifetime
             // 2026-12-06 (workflow correction): the overview is a landing page — five separate populations, one next step, the three workflow steps
             // with what is known and what blocks; no copy of the area cards.
             await page.Locator("[data-testid=ttd-next-action], [data-testid=ttd-error], [data-testid=ttd-no-discovery]").First.WaitForAsync(new() { Timeout = 240000 });
-            await Assertions.Expect(page.GetByTestId("tt-flow-step")).ToHaveCountAsync(3);
+            // 2026-12-06 (user decision, b4bd0749): no «Arbeidsflyt» section — the stages are the tabs.
+            await Assertions.Expect(page.GetByTestId("tt-flow")).ToHaveCountAsync(0);
             await Assertions.Expect(page.GetByTestId("tt-area")).ToHaveCountAsync(0);
             (await page.GetByTestId("tt-environment-notice").AllInnerTextsAsync()).Should().NotContain(t => t.Contains("Target Environment \""), "no raw English diagnostic");
             await page.SetViewportSizeAsync(390, 844);
@@ -82,16 +83,24 @@ public sealed class TechnicalTestingWorkflowTests : IAsyncLifetime
             (await AreasAsync(page)).Should().Equal(["api"]);
             await SyntheticProjects.ExpectSelectedProjectAsync(page, project);
 
-            // Testplaner: the plans tagged Teknisk and, below them, the tools' results per area — «no run» is never a run.
+            // Testplaner: the plans tagged Teknisk, and the developer-test review as its second tab. 2026-12-06 (user approved, e0ddc791): the tools'
+            // results per area are no longer here — they are on Teknisk testoversikt.
             await page.Locator("[data-testid=twh-stage][data-stage=plans]").ClickAsync();
             await page.WaitForURLAsync("**/technical-testing/plans", new() { Timeout = 60000 });
+            await page.Locator("[data-testid=ttp][aria-busy=false]").WaitForAsync(new() { Timeout = 240000 });
+            await Assertions.Expect(page.GetByTestId("mt-plans-tab")).ToHaveCountAsync(2);
+            await Assertions.Expect(page.GetByTestId("tts")).ToHaveCountAsync(0);
+            await page.ReloadAsync(new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+            await page.Locator("[data-testid=ttp][aria-busy=false]").WaitForAsync(new() { Timeout = 240000 });
+
+            // Teknisk testoversikt: the tools' results per area, folded — «no run» is never a run.
+            await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/technical-testing", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+            await page.Locator("[data-testid=tts][data-stage=verify] > summary").ClickAsync(new() { Timeout = 240000 });
             await StageReadyAsync(page, "verify");
             var verifyAreas = await AreasAsync(page);
             verifyAreas.Should().NotBeEmpty();
             await Assertions.Expect(page.GetByTestId("tt-runs-none")).ToHaveCountAsync(verifyAreas.Length);
             await Assertions.Expect(page.GetByTestId("tt-source-tests")).ToHaveCountAsync(verifyAreas.Length);
-            await page.ReloadAsync(new() { WaitUntil = WaitUntilState.DOMContentLoaded });
-            await StageReadyAsync(page, "verify");
             pageErrors.Should().BeEmpty();
         }
         finally { await page.CloseAsync(); }
