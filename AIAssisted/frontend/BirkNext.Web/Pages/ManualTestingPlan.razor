@@ -258,7 +258,7 @@
                         @* 2026-12-06: the developer-test review is Technical Testing's (Testplaner → Utviklertestgjennomgang). *@
                         <a class="msb-menu-item" role="menuitem" href="@BirkNext.Web.Services.TechnicalTestingPresentation.DeveloperReviewTabRoute" data-testid="mtp-devreview" data-icon="🔍">Foreslå utviklertestgjennomgang</a>
                     }
-                    <a class="msb-menu-item" role="menuitem" href="@($"{M.LegacyPlanRoute}?draft={plan.Id}&advanced=1")" data-testid="mtp-advanced" data-icon="⚙">Avanserte verktøy</a>
+                    <a class="msb-menu-item" role="menuitem" href="@M.AdvancedRoute(Technical, plan.Id)" data-testid="mtp-advanced" data-icon="⚙">Avanserte verktøy</a>
                     @* 2026-12-04: share an ordinary plan with other testers (every save writes it to the shared folder), or stop sharing it. *@
                     @if (CanWrite && !ReadOnlyPlan && plan.PermanentKey is null)
                     {

@@ -1,4 +1,7 @@
 @page "/test-plan-suggestions"
+@* 2026-12-07 (user: «Fix Avanserte verktøy in Technical Testing too»): the same advanced tools under Technical Testing's own address, so the
+   sidebar, the header and its stages stay in Technical Testing. *@
+@page "/technical-testing/advanced"
 @using BirkNext.TestPlanning
 @using BirkNext.Web.Services
 @using P = BirkNext.Web.Services.TestPlanSuggestionsPresentation
@@ -13,14 +16,15 @@
    System Understanding guide when one describes the project's source, UI source, API contracts, integration journeys, existing tests). Candidates are
    guidance — not Test Cases, not coverage, never executed — and nothing is written to Azure DevOps. Imported text is shown as text only (never as
    markup); nothing here runs an imported step. Historical System Understanding guide plans keep loading (?guide=…). *@
-<PageTitle>Plan & prepare — Manual Testing</PageTitle>
+<PageTitle>@(Technical ? "Avanserte verktøy — Technical Testing" : "Plan & prepare — Manual Testing")</PageTitle>
 
 <div class="tps" data-testid="tps" aria-busy="@(_loading ? "true" : "false")">
     @* Unsaved plan edits are never discarded silently (audit 2026-11-15): leaving the page or opening another plan asks first. *@
     <NavigationLock ConfirmExternalNavigation="@_dirty" OnBeforeInternalNavigation="ConfirmLeaveAsync" />
     @* Plan & prepare of the Manual Testing workspace IS Test Plan Suggestions: one planning page, same route and links as before. *@
-    <BirkNext.Web.Components.TestingWorkspaceHeader Workspace="Manual Testing" HomeRoute="@ManualTestingPresentation.HomeRoute" Stages="ManualTestingPresentation.Stages"
-        Current="plan" Title="Plan & prepare" ShowProject="@(!_loading && _projectKey is null && !GuideMode)"
+    <BirkNext.Web.Components.TestingWorkspaceHeader Workspace="@(Technical ? "Technical Testing" : "Manual Testing")" HomeRoute="@(Technical ? TechnicalTestingPresentation.HomeRoute : ManualTestingPresentation.HomeRoute)"
+        Stages="@(Technical ? TechnicalTestingPresentation.Stages : ManualTestingPresentation.Stages)"
+        Current="plan" Title="@(Technical ? "Avanserte verktøy" : "Plan & prepare")" ShowProject="@(!_loading && _projectKey is null && !GuideMode)"
         Lead="Choose what to test from the project's evidence, prepare readable test cases and save a plan. Candidates are proposals — not test cases, not executed tests.">
         <Help><BirkNext.Web.Components.HelpLink Topic="test-plan-suggestions" Text="What this page is" /></Help>
     </BirkNext.Web.Components.TestingWorkspaceHeader>
@@ -131,6 +135,8 @@
     [SupplyParameterFromQuery(Name = "discover")] public string? DiscoverQuery { get; set; }
     /// <summary>"1": open this full page as the advanced tools of a plan (otherwise ordinary links go to Planlegg og klargjør).</summary>
     [SupplyParameterFromQuery(Name = "advanced")] public string? AdvancedQuery { get; set; }
+    /// <summary>Shown under technical-testing/advanced (2026-12-07): Technical Testing's header and stages.</summary>
+    private bool Technical => TestingWorkspaceRoutes.IsTechnical(Nav);
 
     private ITestPlanSuggestionsApiService? _api;
     private ICurrentWorkspaceProjection? _projection;
@@ -219,7 +225,8 @@
     {
         // One primary workflow (2026-11-23): an ordinary link (bookmarks, Test Coverage / Traceability drill-downs) opens Planlegg og klargjør.
         // The navigation happens after the first render: navigating while the router is still initialising this page left the address on the old link.
-        if (BirkNext.Web.Services.ManualTestingPresentation.CanonicalRoute(GuideQuery, DraftQuery, AreaQuery, CaseQuery, AdvancedQuery, ScenariosQuery, ViewQuery) is { } canonical)
+        // Technical Testing's address is the advanced tools itself (only reached from its «Avanserte verktøy»): nothing to redirect.
+        if (!Technical && BirkNext.Web.Services.ManualTestingPresentation.CanonicalRoute(GuideQuery, DraftQuery, AreaQuery, CaseQuery, AdvancedQuery, ScenariosQuery, ViewQuery) is { } canonical)
         {
             _redirectTo = canonical;
             _loading = false;

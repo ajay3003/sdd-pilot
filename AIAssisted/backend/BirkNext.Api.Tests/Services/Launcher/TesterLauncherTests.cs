@@ -572,4 +572,15 @@ public sealed class TesterLauncherTests
         HiddenProcess.Run(cmd, ["/c", "exit 7"], job, TimeSpan.FromSeconds(30), out _).Should().Be(7);
         HiddenProcess.Run(cmd, ["/c", "exit 0"], null, TimeSpan.FromSeconds(30), out _).Should().Be(0);
     }
+
+    /// <summary>2026-12-07 (blocker): an older package on data a newer build used names both builds and says the data is unchanged.</summary>
+    [Fact]
+    public void An_older_package_on_newer_data_names_both_builds()
+    {
+        var e = TesterLauncher.NewerDatabase("1.0.0-ci.422198+4c60c16220dd94674f65ea46bfed1a505ff06f73", "1.0.0-ci.423010+ecdeffc9aaaa", "InvalidOperationException: The database requires a newer BirkNext");
+        e.Message.Should().Be("This package (1.0.0-ci.422198) is older than the BirkNext that last used your data (1.0.0-ci.423010).");
+        e.Action.Should().StartWith("Your data was not changed.").And.Contain("newest BirkNext-Tester-Windows-x64").And.Contain("newer than 1.0.0-ci.423010");
+        e.Technical.Should().Contain("requires a newer BirkNext");
+        TesterLauncher.NewerDatabase("1.0.0-ci.422198", null, null).Message.Should().Be("This package (1.0.0-ci.422198) is older than the BirkNext that last updated your data.");
+    }
 }

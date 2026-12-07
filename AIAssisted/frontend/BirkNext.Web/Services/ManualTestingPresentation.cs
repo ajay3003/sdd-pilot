@@ -26,6 +26,8 @@ public static class ManualTestingPresentation
     public static string SuggestedPlanName(DateTime local) => $"Testplan {local:yyyy-MM-dd HH-mm-ss}";
     /// <summary>The full Test Plan Suggestions page: scenario choice with discovery, history, impact, conflict resolution and the export (kept as is).</summary>
     public const string LegacyPlanRoute = "test-plan-suggestions";
+    /// <summary>«Avanserte verktøy» of a plan, in the workspace it is opened from (2026-12-07: Technical Testing has its own address).</summary>
+    public static string AdvancedRoute(bool technical, Guid planId) => technical ? $"technical-testing/advanced?draft={planId}&advanced=1" : $"{LegacyPlanRoute}?draft={planId}&advanced=1";
 
     /// <summary>The two stages as the shared workspace header lists them (title, the question it answers, route). Plan &amp; prepare ends with the
     /// export to Azure DevOps Test Plans, where the cases are executed.</summary>

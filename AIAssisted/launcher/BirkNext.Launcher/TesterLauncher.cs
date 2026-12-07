@@ -240,7 +240,7 @@ public sealed class TesterLauncher(LauncherOptions options, IConsoleUi ui, Shutd
                 throw new LauncherException("BirkNext start was cancelled. Everything it had started has been stopped.", "Start BirkNext again when you are ready.", exitCode: 130);
             }
             throw reason is not null && reason.Contains("requires a newer BirkNext", StringComparison.Ordinal)
-                ? new LauncherException("The database requires a newer BirkNext than this package.", "Start the newer BirkNext version, or restore the backup made before the update (see the upgrade guide).", reason)
+                ? NewerDatabase(build, last?.Build, reason)
                 : new LauncherException("BirkNext did not start.", "Start BirkNext again. If it keeps failing, send the diagnostics (Start-BirkNext.exe --diagnostics).",
                     reason ?? PostgresManager.Tail(backend.ConsoleLog));
         }
@@ -453,6 +453,24 @@ public sealed class TesterLauncher(LauncherOptions options, IConsoleUi ui, Shutd
 
     public sealed record SessionRecord(string FrontendUrl, int LauncherProcessId, DateTimeOffset StartedAt, string Build);
     public sealed record LastRunRecord(string Build, DateTimeOffset At);
+
+    /// <summary>
+    /// 2026-12-07 (blocker: a tester started a package from 3 Dec on data a later build had already updated, and read «requires a newer BirkNext»
+    /// as «I cannot update»): the message names both builds — this package and the one that last used the data — says nothing was changed,
+    /// and what to do. Nothing is migrated: the service refuses before it touches the database.
+    /// </summary>
+    internal static LauncherException NewerDatabase(string package, string? lastUsed, string? reason)
+    {
+        static string Short(string v) => v.Split('+')[0];
+        var used = lastUsed is { Length: > 0 } u && Short(u) != Short(package) ? Short(u) : null;
+        return new LauncherException(
+            used is null
+                ? $"This package ({Short(package)}) is older than the BirkNext that last updated your data."
+                : $"This package ({Short(package)}) is older than the BirkNext that last used your data ({used}).",
+            "Your data was not changed. Download the newest BirkNext-Tester-Windows-x64 from the most recent pipeline run" + (used is null ? "" : $" (newer than {used})")
+            + ", or start the BirkNext you used before. Update-BirkNext.exe shows which version you have and refuses older packages.",
+            reason);
+    }
     public sealed record VerifiedRecord(string ManifestSha256, string PackageRoot, DateTimeOffset At, int Files);
 }
 
