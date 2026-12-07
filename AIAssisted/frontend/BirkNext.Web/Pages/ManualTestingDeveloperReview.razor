@@ -7,9 +7,11 @@
 @using M = BirkNext.Web.Services.ManualTestingPresentation
 @using TT = BirkNext.Web.Services.TechnicalTestingPresentation
 @using R = BirkNext.TestEvidence.DeveloperTestReviewEngine
+@using DRP = BirkNext.Web.Services.DeveloperReviewPresentation
 @inject IServiceProvider ServiceProvider
 @inject IDeveloperTestReviewApiService Api
 @inject NavigationManager Navigation
+@inject IJSRuntime JS
 @implements IDisposable
 
 @* Utviklertestgjennomgang (Developer Test Coverage Review, 2026-12-02). A REVIEW plan, not a test plan: review groups generated from the developer
@@ -75,7 +77,6 @@
     private List<DevReviewPlanSummary> _plans = [];
     private DevReviewPlanView? _view;
     private string? _openGroup, _moduleFilter, _statusFilter;
-    private string _trackFilter = nameof(DevReviewTrack.Manual);
     private DevReviewGroupPage? _evidence;
     private bool _evidenceOpen;
     private DevReviewStatus _status = DevReviewStatus.NotReviewed;
@@ -136,55 +137,77 @@
         _loading = false;
     }
 
-    private void OnProjectChanged() => _ = InvokeAsync(async () => { await LoadAsync(); StateHasChanged(); });
+    /// <summary>2026-12-07: only another project (or workspace) reads the page again; other workspace changes made it flicker.</summary>
+    private BirkNext.Web.Services.WorkspaceProjectGuard? _projectGuard;
+    private void OnProjectChanged() => _ = InvokeAsync(async () => { if (_projectGuard is { } guard && !await guard.OtherProjectAsync()) return; await LoadAsync(); StateHasChanged(); });
     private ICurrentWorkspaceProjection? _projection;
     protected override void OnInitialized()
     {
         // Another project selected → read again (a review of another project is never shown here).
         _projection = ServiceProvider.GetService(typeof(ICurrentWorkspaceProjection)) as ICurrentWorkspaceProjection;
-        if (_projection is not null) _projection.Changed += OnProjectChanged;
+        if (_projection is not null) { _projection.Changed += OnProjectChanged; _projectGuard = new(_projection); _ = _projectGuard.RememberAsync(); }
     }
     public void Dispose() { if (_projection is not null) _projection.Changed -= OnProjectChanged; }
 
     // ── Create ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+    // 2026-12-07 redesign: one summary line, a searchable module picker with «Alle» / «Ingen», one line of what the review gets, and the saved
+    // reviews with their progress and «Fortsett».
+    private string _moduleSearch = "";
+
     private RenderFragment CreateView(string projectKey, Guid snapshotId) => __builder =>
     {
         if (_preview is not { } p) { <p class="msb-empty" data-testid="dtr-no-tests">@(_error ?? "Ingen utviklertester ble funnet i kilden.")</p>; return; }
         var chosen = _modules.Count == 0 ? p.Groups : p.Groups.Where(g => _modules.Contains(g.Module)).ToList();
+        var search = _moduleSearch.Trim();
+        var modules = p.Modules.Where(m => search.Length == 0 || m.Module.Contains(search, StringComparison.OrdinalIgnoreCase)).ToList();
         <section class="msb-card dtr-create" aria-labelledby="dtr-create-h" data-testid="dtr-create">
-            <h2 id="dtr-create-h" class="msb-h3">Ny gjennomgang</h2>
-            <p class="msb-small" data-testid="dtr-preview-summary"><strong>@p.Declarations</strong> utviklertester i kilden · <strong>@p.Groups.Count</strong> grupper (én per testklasse)
-                · @p.Analyzed analysert · @p.Modules.Count moduler</p>
+            <div class="dtr-create-head">
+                <h2 id="dtr-create-h" class="msb-h3">Ny gjennomgang</h2>
+                <p class="dtr-create-sum" data-testid="dtr-preview-summary"><strong>@p.Declarations</strong> utviklertester · <strong>@p.Groups.Count</strong> grupper · <strong>@p.Modules.Count</strong> moduler@(p.Analyzed < p.Declarations ? $" · {p.Analyzed} analysert" : "")</p>
+            </div>
             @if (p.EvidenceMissing) { <p class="msb-callout is-warn" data-testid="dtr-evidence-missing">@p.Limitations[0]</p> }
             @if (p.UnsupportedLibraries.Count > 0) { <p class="msb-small mt-muted" data-testid="dtr-unsupported">Ikke støttet (kontrollene deres leses ikke): @string.Join(", ", p.UnsupportedLibraries)</p> }
-            <fieldset class="dtr-modules" data-testid="dtr-modules"><legend class="msb-small">Moduler (ingen valgt = alle)</legend>
-                @foreach (var m in p.Modules)
-                {
-                    var module = m.Module;
-                    <label class="dtr-module"><input type="checkbox" checked="@_modules.Contains(module)" @onchange="e => { if (e.Value is true) _modules.Add(module); else _modules.Remove(module); }" data-testid="dtr-module" data-module="@module" />
-                        @module <span class="mt-muted msb-small">@m.Groups grupper · @m.Tests tester@(m.High > 0 ? $" · {m.High} høy" : "")</span></label>
-                }
+            <fieldset class="dtr-modules" data-testid="dtr-modules">
+                <legend class="dtr-modules-legend">Moduler <span class="mt-muted msb-small" data-testid="dtr-modules-chosen">@(_modules.Count == 0 ? "ingen valgt = alle" : $"{_modules.Count} av {p.Modules.Count} valgt")</span></legend>
+                <div class="dtr-modules-tools">
+                    @if (p.Modules.Count > 6) { <input class="msb-input dtr-module-search" type="search" placeholder="Søk etter modul …" aria-label="Søk etter modul" @bind="_moduleSearch" @bind:event="oninput" data-testid="dtr-module-search" /> }
+                    <button type="button" class="msb-link" @onclick="() => { foreach (var m in p.Modules) _modules.Add(m.Module); }" data-testid="dtr-modules-all">Alle</button>
+                    <button type="button" class="msb-link" @onclick="() => _modules.Clear()" data-testid="dtr-modules-none">Ingen</button>
+                </div>
+                <div class="dtr-module-list">
+                    @foreach (var m in modules)
+                    {
+                        var module = m.Module;
+                        var on = _modules.Contains(module);
+                        <label class="dtr-module @(on ? "is-on" : null)"><input type="checkbox" checked="@on" @onchange="e => { if (e.Value is true) _modules.Add(module); else _modules.Remove(module); }" data-testid="dtr-module" data-module="@module" />
+                            <span class="dtr-module-name">@module</span> <span class="dtr-module-n">@m.Groups@(m.High > 0 ? $" · {m.High} høy" : "")</span></label>
+                    }
+                    @if (modules.Count == 0) { <span class="mt-muted msb-small">Ingen modul heter «@search».</span> }
+                </div>
             </fieldset>
-            <p class="msb-small" data-testid="dtr-preview-tracks"><strong>@chosen.Count(g => g.Track == DevReviewTrack.Manual)</strong> til manuell vurdering ·
-                @chosen.Count(g => g.Track == DevReviewTrack.Technical) teknisk vurdering · @chosen.Count(g => g.Track == DevReviewTrack.NeedsClassification) trenger klassifisering ·
-                @chosen.Count(g => g.Track == DevReviewTrack.SupportingEvidence) kun støttebevis. Alle beholdes; en manuell tester ser bare de første som standard.</p>
-            <p class="msb-small" data-testid="dtr-preview-count">Gjennomgangen får <strong>@chosen.Count</strong> grupper:
-                @chosen.Count(g => g.Priority == DevReviewPriority.High) høy, @chosen.Count(g => g.Priority == DevReviewPriority.Medium) middels prioritet,
-                @chosen.Sum(g => g.Questions.Count(q => q.IsQuestion)) spørsmål til vurdering.</p>
-            <label class="mtp-field"><span>Navn (valgfritt)</span><input class="msb-input" @bind="_name" @bind:event="oninput" maxlength="300" data-testid="dtr-name" /></label>
-            <button type="button" class="btn btn-primary" disabled="@(_busy || chosen.Count == 0)" @onclick="() => CreateAsync(projectKey, snapshotId)" data-testid="dtr-create-submit">Opprett gjennomgang</button>
+            <p class="dtr-create-count" data-testid="dtr-preview-count">Gjennomgangen får <strong>@chosen.Count</strong> grupper:
+                @chosen.Count(g => g.Track == DevReviewTrack.Technical) teknisk vurdering · @chosen.Count(g => g.Track == DevReviewTrack.Manual) brukernære ·
+                @chosen.Count(g => g.Track == DevReviewTrack.NeedsClassification) uklassifisert · @chosen.Count(g => g.Track == DevReviewTrack.SupportingEvidence) kun støttebevis
+                — @chosen.Count(g => g.Priority == DevReviewPriority.High) med høy prioritet.</p>
+            <div class="dtr-create-row">
+                <label class="mtp-field dtr-name"><span>Navn (valgfritt)</span><input class="msb-input" @bind="_name" @bind:event="oninput" maxlength="300" placeholder="@($"Utviklertestgjennomgang – {projectKey}")" data-testid="dtr-name" /></label>
+                <button type="button" class="btn btn-primary" disabled="@(_busy || chosen.Count == 0)" @onclick="() => CreateAsync(projectKey, snapshotId)" data-testid="dtr-create-submit">Opprett gjennomgang</button>
+            </div>
         </section>
         @if (_plans.Count > 0)
         {
             <section class="dtr-plans" aria-labelledby="dtr-plans-h" data-testid="dtr-plans">
                 <h2 id="dtr-plans-h" class="msb-h3">Gjennomganger</h2>
-                <ul class="msb-plans">
+                <ul class="dtr-plan-list">
                     @foreach (var r in _plans)
                     {
-                        <li class="msb-plan" data-testid="dtr-plan" data-plan="@r.PlanId"><div class="msb-plan-row"><div class="msb-plan-main">
-                            <a class="msb-plan-name" href="@TT.DeveloperReviewPlanRoute(r.PlanId)"><strong>@r.PlanName</strong></a>
-                            <span class="mt-muted msb-small">@r.Groups grupper · @r.Reviewed vurdert · @r.PossibleGaps mulige dekningshull · @r.OpenClarifications åpne avklaringer</span></div>
-                            <div class="msb-plan-actions"><a class="btn btn-primary btn-sm" href="@TT.DeveloperReviewPlanRoute(r.PlanId)" data-testid="dtr-plan-open">Åpne gjennomgang</a></div></div></li>
+                        var pct = r.Groups == 0 ? 0 : (int)Math.Round(100.0 * r.Reviewed / r.Groups);
+                        <li class="dtr-plan-card" data-testid="dtr-plan" data-plan="@r.PlanId">
+                            <a class="dtr-plan-name" href="@TT.DeveloperReviewPlanRoute(r.PlanId)">@r.PlanName</a>
+                            <div class="dtr-progress is-small" role="progressbar" aria-valuemin="0" aria-valuemax="@r.Groups" aria-valuenow="@r.Reviewed" aria-label="Vurdert"><span style="width:@(pct)%"></span></div>
+                            <span class="mt-muted msb-small">@r.Reviewed av @r.Groups vurdert@(r.PossibleGaps > 0 ? $" · {r.PossibleGaps} mulige dekningshull" : "")@(r.OpenClarifications > 0 ? $" · {r.OpenClarifications} åpne avklaringer" : "")</span>
+                            <a class="btn btn-sm @(r.Reviewed < r.Groups ? "btn-primary" : "btn-outline-secondary")" href="@TT.DeveloperReviewPlanRoute(r.PlanId)" data-testid="dtr-plan-open">@(r.Reviewed == 0 ? "Start" : r.Reviewed < r.Groups ? "Fortsett" : "Åpne")</a>
+                        </li>
                     }
                 </ul>
             </section>
@@ -201,120 +224,173 @@
     }
 
     // ── Review ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-    private static string StatusTone(DevReviewStatus s) => s switch
+    // 2026-12-07 redesign (user: «Analyze UI» → «go ahead - build it - stylish UI»): a progress bar and «Neste», the tracks as tabs (opening on
+    // Teknisk vurdering — this is Technical Testing), the statuses as clickable chips (the one filter for status), compact one-line cards with the
+    // Norwegian title and the class underneath, and one decision card beside the group's text.
+    private string? _trackChosen;
+    private bool _moreChoices;
+    private readonly HashSet<string> _aboutOpen = new(StringComparer.Ordinal);
+
+    private static readonly (string Key, string Label, string TestId)[] StatusChips =
+    [
+        ("NotReviewed", "ikke vurdert", "dtr-sum-open"), ("NeedsClarification", "trenger avklaring", "dtr-sum-clarify"), ("PossibleGap", "mulige dekningshull", "dtr-sum-gaps"),
+        ("Proposed", "foreslått test", "dtr-sum-proposed"), ("Settled", "dekket / ikke relevant", "dtr-sum-done"), ("Reassess", "trenger ny vurdering", "dtr-sum-reassess"),
+    ];
+
+    private static bool InChip(DevReviewPlanGroupState g, string chip) => chip switch
     {
-        DevReviewStatus.PossibleGap => "warn", DevReviewStatus.NeedsClarification => "info", DevReviewStatus.NotReviewed => "muted", _ => "ok",
+        "Reassess" => g.NeedsReassessment,
+        "Proposed" => DRP.StatusOf(g) is DevReviewStatus.ManualTestProposed or DevReviewStatus.TechnicalTestProposed,
+        "Settled" => DRP.StatusOf(g) is DevReviewStatus.NoFurtherTest or DevReviewStatus.NotRelevant or DevReviewStatus.Completed,
+        _ => DRP.StatusOf(g).ToString() == chip,
     };
+
+    private string TrackFilter(DevReviewPlanView v) => _trackChosen ?? DRP.DefaultTrack(v.Groups.Select(DRP.TrackOf)).ToString();
+
+    private List<DevReviewPlanGroupState> Shown(DevReviewPlanView v)
+    {
+        var track = TrackFilter(v);
+        return [.. v.Groups.Where(g => _moduleFilter is null || g.Planned.Module == _moduleFilter)
+            .Where(g => track == "All" || DRP.TrackOf(g).ToString() == track)
+            .Where(g => _statusFilter is null || InChip(g, _statusFilter))];
+    }
 
     private RenderFragment ReviewView(DevReviewPlanView v) => __builder =>
     {
         var states = v.Groups;
-        var status = (DevReviewPlanGroupState g) => g.Decision?.Status ?? DevReviewStatus.NotReviewed;
-        var track = (DevReviewPlanGroupState g) => g.Current?.Track ?? DevReviewTrack.NeedsClassification;
-        var shown = states.Where(g => _moduleFilter is null || g.Planned.Module == _moduleFilter)
-            .Where(g => _trackFilter == "All" || track(g).ToString() == _trackFilter)
-            .Where(g => _statusFilter is null || (_statusFilter == "Reassess" ? g.NeedsReassessment : status(g).ToString() == _statusFilter)).ToList();
-        <h2 class="msb-h3 dtr-plan-name" data-testid="dtr-plan-name">@v.PlanName</h2>
-        @* 2026-12-03: who the work is for first — a manual tester sees only what the source shows is relevant to business testing; technical parts go
-           to technical review; what the source does not explain stays evidence. Every group is kept; the counts come from the rules. *@
+        var track = TrackFilter(v);
+        var shown = Shown(v);
+        var (done, total, pct) = DRP.Progress(states);
+        var next = DRP.NextOpen(shown, _openGroup);
+        <header class="dtr-head">
+            <h2 class="msb-h3 dtr-plan-name" data-testid="dtr-plan-name">@v.PlanName</h2>
+            <div class="dtr-head-progress" data-testid="dtr-progress">
+                <div class="dtr-progress" role="progressbar" aria-valuemin="0" aria-valuemax="@total" aria-valuenow="@done" aria-label="Vurdert"><span style="width:@(pct)%"></span></div>
+                <span class="dtr-progress-text"><strong>@done</strong> av @total vurdert</span>
+            </div>
+            @if (next is not null) { <button type="button" class="btn btn-primary btn-sm" @onclick="() => OpenGroup(v, next)" data-testid="dtr-next-open">@(_openGroup is null ? "Start med første" : "Neste ikke vurderte") ›</button> }
+            else if (shown.Count > 0) { <span class="msb-status msb-tone-ok" data-testid="dtr-all-done">Alt her er vurdert</span> }
+        </header>
+        @if (v.Current is { EvidenceMissing: true }) { <p class="msb-callout is-warn" data-testid="dtr-evidence-missing">@v.Current.Limitations[0]</p> }
         <div class="dtr-tracks" role="tablist" aria-label="Hvem gruppene er for" data-testid="dtr-tracks">
-            @foreach (var t in new[] { DevReviewTrack.Manual, DevReviewTrack.Technical, DevReviewTrack.NeedsClassification, DevReviewTrack.SupportingEvidence })
+            @foreach (var t in new[] { DevReviewTrack.Technical, DevReviewTrack.Manual, DevReviewTrack.NeedsClassification, DevReviewTrack.SupportingEvidence })
             {
                 var key = t.ToString();
-                <button type="button" role="tab" aria-selected="@(_trackFilter == key ? "true" : "false")" class="dtr-track @(_trackFilter == key ? "is-on" : null)"
-                        @onclick="() => _trackFilter = key" data-testid="dtr-track" data-track="@key">@BirkNext.TestEvidence.DeveloperTestReviewPlainLanguage.TrackLabel(t) <span class="msb-queue-n">@states.Count(g => track(g) == t)</span></button>
+                var n = states.Count(g => DRP.TrackOf(g) == t);
+                if (n == 0 && track != key) continue;
+                <button type="button" role="tab" aria-selected="@(track == key ? "true" : "false")" class="dtr-track @(track == key ? "is-on" : null)"
+                        title="@BirkNext.TestEvidence.DeveloperTestReviewPlainLanguage.TrackLabel(t)" @onclick="() => { _trackChosen = key; _openGroup = null; }" data-testid="dtr-track" data-track="@key">@DRP.TrackTab(t) <span class="dtr-track-n">@n</span></button>
             }
-            <button type="button" role="tab" aria-selected="@(_trackFilter == "All" ? "true" : "false")" class="dtr-track @(_trackFilter == "All" ? "is-on" : null)" @onclick="@(() => _trackFilter = "All")" data-testid="dtr-track" data-track="All">Alle <span class="msb-queue-n">@states.Count</span></button>
+            <button type="button" role="tab" aria-selected="@(track == "All" ? "true" : "false")" class="dtr-track @(track == "All" ? "is-on" : null)" @onclick="@(() => { _trackChosen = "All"; _openGroup = null; })" data-testid="dtr-track" data-track="All">Alle <span class="dtr-track-n">@states.Count</span></button>
         </div>
-        <div class="dtr-summary" role="group" aria-label="Status for gjennomgangen" data-testid="dtr-summary">
-            <span class="msb-status" data-testid="dtr-sum-groups">@states.Count grupper</span>
-            <span class="msb-status msb-tone-muted" data-testid="dtr-sum-open">@states.Count(g => status(g) == DevReviewStatus.NotReviewed) ikke vurdert</span>
-            <span class="msb-status msb-tone-info" data-testid="dtr-sum-clarify">@states.Count(g => status(g) == DevReviewStatus.NeedsClarification) trenger avklaring</span>
-            <span class="msb-status msb-tone-warn" data-testid="dtr-sum-gaps">@states.Count(g => status(g) == DevReviewStatus.PossibleGap) mulige dekningshull</span>
-            <span class="msb-status msb-tone-ok" data-testid="dtr-sum-done">@states.Count(g => status(g) is not (DevReviewStatus.NotReviewed or DevReviewStatus.NeedsClarification or DevReviewStatus.PossibleGap)) vurdert</span>
-            @if (states.Count(g => g.NeedsReassessment) is > 0 and var reassess) { <span class="msb-status msb-tone-warn" data-testid="dtr-sum-reassess">@reassess trenger ny vurdering</span> }
-        </div>
-        @if (v.Current is { EvidenceMissing: true }) { <p class="msb-callout is-warn" data-testid="dtr-evidence-missing">@v.Current.Limitations[0]</p> }
-        <div class="dtr-filters">
-            <label class="msb-small">Modul <select class="msb-select" @onchange="e => _moduleFilter = string.IsNullOrEmpty(e.Value?.ToString()) ? null : e.Value!.ToString()" data-testid="dtr-filter-module">
-                <option value="">Alle</option>@foreach (var m in states.Select(g => g.Planned.Module).Distinct().Order()) { <option value="@m">@m</option> }</select></label>
-            <label class="msb-small">Status <select class="msb-select" @onchange="e => _statusFilter = string.IsNullOrEmpty(e.Value?.ToString()) ? null : e.Value!.ToString()" data-testid="dtr-filter-status">
-                <option value="">Alle</option>
-                @foreach (var s in Enum.GetValues<DevReviewStatus>()) { <option value="@s">@R.StatusLabel(s)</option> }
-                <option value="Reassess">Trenger ny vurdering</option></select></label>
+        <div class="dtr-toolbar">
+            <div class="dtr-chips" role="group" aria-label="Filtrer på status" data-testid="dtr-summary">
+                @foreach (var (key, label, testId) in StatusChips)
+                {
+                    var n = states.Count(g => InChip(g, key));
+                    if (n == 0 && _statusFilter != key) continue;
+                    var chip = key;
+                    <button type="button" class="dtr-chip tone-@(key switch { "PossibleGap" or "Reassess" => "warn", "NeedsClarification" => "info", "Proposed" => "accent", "Settled" => "ok", _ => "muted" }) @(_statusFilter == key ? "is-on" : null)"
+                            aria-pressed="@(_statusFilter == key ? "true" : "false")" @onclick="() => _statusFilter = _statusFilter == chip ? null : chip" data-testid="@testId" data-chip="@key">@n @label</button>
+                }
+                @if (_statusFilter is not null) { <button type="button" class="msb-link msb-small" @onclick="() => _statusFilter = null" data-testid="dtr-chip-clear">Vis alle</button> }
+            </div>
+            @if (states.Select(g => g.Planned.Module).Distinct().Count() > 1)
+            {
+                <label class="dtr-module-filter msb-small">Modul <select class="msb-select" value="@(_moduleFilter ?? "")" @onchange="e => _moduleFilter = string.IsNullOrEmpty(e.Value?.ToString()) ? null : e.Value!.ToString()" data-testid="dtr-filter-module">
+                    <option value="">Alle</option>@foreach (var m in states.Select(g => g.Planned.Module).Distinct().Order()) { <option value="@m">@m</option> }</select></label>
+            }
             <span class="mt-muted msb-small" data-testid="dtr-shown">Viser @shown.Count av @states.Count</span>
         </div>
+        @if (shown.Count == 0) { <p class="msb-empty" data-testid="dtr-none-shown">Ingen grupper her med dette utvalget.</p> }
         <ul class="dtr-groups" data-testid="dtr-groups">
             @foreach (var g in shown)
             {
                 var id = g.Planned.GroupId;
                 var open = _openGroup == id;
                 var current = g.Current;
-                <li class="dtr-group @(open ? "is-open" : null)" data-testid="dtr-group" data-group="@id" data-status="@status(g)">
+                var status = DRP.StatusOf(g);
+                <li class="dtr-group tone-@DRP.Tone(status) @(open ? "is-open" : null)" id="@($"dtr-g-{id}")" data-testid="dtr-group" data-group="@id" data-status="@status">
                     <button type="button" class="dtr-group-head" aria-expanded="@(open ? "true" : "false")" @onclick="() => ToggleGroup(g)" data-testid="dtr-group-toggle">
-                        <span class="dtr-group-name">@(current?.Title is { Length: > 0 } title ? title : g.Planned.DisplayName)</span>
-                        <span class="mt-muted msb-small">@g.Planned.Tests utviklertest@(g.Planned.Tests == 1 ? "" : "er")</span>
-                        @if (_trackFilter == "All") { <span class="msb-status msb-tone-muted" data-testid="dtr-group-track">@BirkNext.TestEvidence.DeveloperTestReviewPlainLanguage.TrackLabel(track(g))</span> }
-                        @if (current is not null && current.Priority is DevReviewPriority.High or DevReviewPriority.Medium) { <span class="msb-status msb-tone-@(current.Priority == DevReviewPriority.High ? "warn" : "info")" data-testid="dtr-group-priority">@R.PriorityLabel(current.Priority)</span> }
-                        <span class="msb-status msb-tone-@StatusTone(status(g))" data-testid="dtr-group-status">@R.StatusLabel(status(g))</span>
-                        @if (g.NeedsReassessment) { <span class="msb-status msb-tone-warn" title="@g.ReassessmentReason" data-testid="dtr-group-reassess">Trenger ny vurdering</span> }
-                        @if (g.Clarifications.Count(c => !c.Resolved) is > 0 and var oc) { <span class="msb-status msb-tone-info" data-testid="dtr-group-open-clarifications">@oc åpen avklaring</span> }
+                        <span class="dtr-dot" aria-hidden="true"></span>
+                        <span class="dtr-group-title">
+                            <span class="dtr-group-name">@(current?.Title is { Length: > 0 } title ? title : g.Planned.DisplayName)</span>
+                            <span class="dtr-group-class">@(current?.ClassName is { Length: > 0 } cls ? cls : g.Planned.DisplayName) · @g.Planned.Module</span>
+                        </span>
+                        <span class="dtr-group-meta">
+                            @if (track == "All") { <span class="dtr-tag" data-testid="dtr-group-track">@DRP.TrackTab(DRP.TrackOf(g))</span> }
+                            @if (current is not null && current.Priority is DevReviewPriority.High or DevReviewPriority.Medium) { <span class="dtr-tag tone-@(current.Priority == DevReviewPriority.High ? "warn" : "info")" data-testid="dtr-group-priority">@R.PriorityLabel(current.Priority)</span> }
+                            <span class="dtr-tests-n" title="Utviklertester i gruppen">@g.Planned.Tests test@(g.Planned.Tests == 1 ? "" : "er")</span>
+                            @if (g.NeedsReassessment) { <span class="dtr-tag tone-warn" title="@g.ReassessmentReason" data-testid="dtr-group-reassess">Trenger ny vurdering</span> }
+                            @if (g.Clarifications.Count(c => !c.Resolved) is > 0 and var oc) { <span class="dtr-tag tone-info" data-testid="dtr-group-open-clarifications">@oc åpen avklaring</span> }
+                            <span class="dtr-status tone-@DRP.Tone(status)" data-testid="dtr-group-status">@DRP.Label(status)</span>
+                            <span class="dtr-caret" aria-hidden="true">@(open ? "▴" : "▾")</span>
+                        </span>
                     </button>
-                    @if (open) { @GroupDetail(v, g) }
+                    @if (open) { @GroupDetail(v, g, shown) }
                 </li>
             }
         </ul>
     };
 
-    private RenderFragment GroupDetail(DevReviewPlanView v, DevReviewPlanGroupState g) => __builder =>
+    private RenderFragment GroupDetail(DevReviewPlanView v, DevReviewPlanGroupState g, List<DevReviewPlanGroupState> shown) => __builder =>
     {
         var current = g.Current;
         var questions = current?.Questions.Where(q => q.IsQuestion).ToList() ?? [];
         var notes = current?.Questions.Where(q => !q.IsQuestion).ToList() ?? [];
+        var id = g.Planned.GroupId;
+        var next = DRP.NextOpen(shown, id);
         <div class="dtr-detail" data-testid="dtr-detail">
-            @if (g.ReassessmentReason is { } why) { <p class="msb-callout is-warn" data-testid="dtr-reassess-why">@why @(g.Decision is { } d ? $"Forrige vurdering ({R.StatusLabel(d.Status)}, {d.At.ToLocalTime():yyyy-MM-dd}) er beholdt." : "")</p> }
-            @if (current is null)
-            {
-                <p class="msb-empty" data-testid="dtr-group-gone">Gruppen finnes ikke i den gjeldende kildeversjonen.</p>
-            }
-            else
-            {
-                <p class="msb-small mt-muted dtr-track-reason" data-testid="dtr-track-reason"><strong>@BirkNext.TestEvidence.DeveloperTestReviewPlainLanguage.TrackLabel(current.Track):</strong> @current.TrackReason</p>
-                <section class="dtr-section" data-testid="dtr-about"><h3 class="dtr-h">Hva handler dette om?</h3>
-                    @foreach (var a in current.About) { <p>@a</p> }
-                    <p class="mt-muted msb-small" data-testid="dtr-about-basis">Kilde: @current.AboutBasis.</p></section>
-                <section class="dtr-section" data-testid="dtr-known"><h3 class="dtr-h">Hva vet vi fra utviklertestene?</h3>
-                    <ul>@foreach (var k in current.Known) { <li>@k</li> }</ul>
-                    @if (current.TestNames.Count > 0)
+            @if (g.ReassessmentReason is { } why) { <p class="msb-callout is-warn" data-testid="dtr-reassess-why">@why @(g.Decision is { } d ? $"Forrige vurdering ({DRP.Label(d.Status)}, {d.At.ToLocalTime():yyyy-MM-dd}) er beholdt." : "")</p> }
+            <div class="dtr-detail-grid">
+                <div class="dtr-detail-main">
+                    @if (current is null)
                     {
-                        <details class="msb-small" data-testid="dtr-test-names"><summary class="msb-link">Hva utviklerne kaller testene (et navn er ikke et bevis)</summary>
-                            <ul>@foreach (var n in current.TestNames) { <li>@n</li> }</ul></details>
+                        <p class="msb-empty" data-testid="dtr-group-gone">Gruppen finnes ikke i den gjeldende kildeversjonen.</p>
                     }
-                </section>
-                <section class="dtr-section" data-testid="dtr-meaning"><h3 class="dtr-h">Hva betyr dette for deg som manuell tester?</h3>
-                    <p>@current.Meaning</p>
-                    @foreach (var pq in current.PlainQuestions) { <p class="dtr-question" data-testid="dtr-plain-question"><strong>@pq</strong></p> }</section>
-                <section class="dtr-section" data-testid="dtr-next"><h3 class="dtr-h">Hva bør skje videre?</h3>
-                    <p>@current.NextStep</p></section>
-            }
-            <section class="dtr-section dtr-decide" data-testid="dtr-decide"><h3 class="dtr-h">Din vurdering</h3>
-                @if (current is not null && g.Decision is null) { <p class="mt-muted msb-small" data-testid="dtr-suggested">Foreslått: <strong>@R.StatusLabel(current.SuggestedStatus)</strong> — du kan velge noe annet.</p> }
-                <div class="dtr-choices" role="radiogroup" aria-label="Vurdering">
-                    @foreach (var s in new[] { DevReviewStatus.NoFurtherTest, DevReviewStatus.PossibleGap, DevReviewStatus.NeedsClarification, DevReviewStatus.ManualTestProposed, DevReviewStatus.TechnicalTestProposed, DevReviewStatus.NotRelevant })
+                    else
                     {
-                        var choice = s;
-                        <label class="dtr-choice"><input type="radio" name="dtr-status" checked="@(_status == choice)" @onchange="() => _status = choice" data-testid="dtr-status" data-status="@choice" /> @R.StatusLabel(choice)</label>
+                        <p class="dtr-track-reason" data-testid="dtr-track-reason"><span class="dtr-tag">@DRP.TrackTab(current.Track)</span> @current.TrackReason</p>
+                        <section class="dtr-section" data-testid="dtr-about"><h3 class="dtr-h">Hva handler dette om?</h3>
+                            @for (var i = 0; i < current.About.Count; i++)
+                            {
+                                var key = $"{id}#{i}";
+                                var (lead, more) = DRP.Lead(current.About[i]);
+                                var full = _aboutOpen.Contains(key);
+                                <p class="dtr-about-text" data-testid="dtr-about-text">@(full ? DRP.Full(current.About[i]) : lead)
+                                    @if (more) { <button type="button" class="msb-link msb-small" @onclick="() => { if (!_aboutOpen.Remove(key)) _aboutOpen.Add(key); }" data-testid="dtr-about-more">@(full ? "Vis mindre" : "Vis hele kravet")</button> }</p>
+                            }
+                            <p class="dtr-basis" data-testid="dtr-about-basis">
+                                <span class="mt-muted">Kilde: @current.AboutBasis.</span>
+                                @if (DRP.RequirementLink(current) is { } link)
+                                {
+                                    <span class="dtr-link @(link.Strong ? "is-strong" : "is-weak")" data-testid="dtr-requirement-link">@link.Label</span>
+                                    @if (CanDecide) { <button type="button" class="msb-link msb-small" disabled="@_busy" @onclick="() => IrrelevantLink(g)" data-testid="dtr-irrelevant-link">Ikke relevant kobling</button> }
+                                }
+                            </p>
+                        </section>
+                        <section class="dtr-section" data-testid="dtr-known"><h3 class="dtr-h">Hva vet vi fra utviklertestene?</h3>
+                            <ul>@foreach (var k in current.Known) { <li>@k</li> }</ul>
+                            @if (current.TestNames.Count > 0)
+                            {
+                                <details class="msb-small" data-testid="dtr-test-names"><summary class="msb-link">Hva utviklerne kaller testene (et navn er ikke et bevis)</summary>
+                                    <ul>@foreach (var n in current.TestNames) { <li>@n</li> }</ul></details>
+                            }
+                        </section>
+                        <section class="dtr-section" data-testid="dtr-meaning"><h3 class="dtr-h">@DRP.MeaningHeading</h3>
+                            <p>@current.Meaning</p>
+                            @foreach (var pq in current.PlainQuestions) { <p class="dtr-question" data-testid="dtr-plain-question">@pq</p> }</section>
+                        <section class="dtr-section" data-testid="dtr-next"><h3 class="dtr-h">Hva bør skje videre?</h3>
+                            <p>@current.NextStep</p></section>
                     }
                 </div>
-                <label class="mtp-field"><span>Begrunnelse</span><textarea class="msb-input" rows="3" @bind="_rationale" @bind:event="oninput" maxlength="2000"
-                    placeholder="Hva du så, og hvorfor du konkluderer slik" data-testid="dtr-rationale"></textarea></label>
-                <button type="button" class="btn btn-primary btn-sm" disabled="@(_busy || _status == DevReviewStatus.NotReviewed || _rationale.Trim().Length < 3)" @onclick="() => DecideAsync(v, g)" data-testid="dtr-save">Lagre vurdering</button>
-                @if (_status != DevReviewStatus.NotReviewed && _rationale.Trim().Length < 3) { <span class="mt-muted msb-small" data-testid="dtr-save-why">Skriv en begrunnelse for å lagre.</span> }
-                @if (_message is { } m) { <span class="msb-small" role="status" data-testid="dtr-message">@m</span> }
-            </section>
+                @Decide(v, g, next)
+            </div>
 
-            @Clarifications(v, g)
-            @FollowUps(v, g)
+            <div class="dtr-detail-more">
+                @Clarifications(v, g)
+                @FollowUps(v, g)
+            </div>
 
             <details class="dtr-section dtr-evidence" @ontoggle="() => ToggleEvidenceAsync(v, g)" data-testid="dtr-evidence"><summary class="msb-link">Vis kildebevis (tekniske detaljer og de @g.Planned.Tests testene)</summary>
                 @if (current is not null)
@@ -322,7 +398,7 @@
                     <p class="msb-small mt-muted" data-testid="dtr-basis">@current.GroupingBasis Kategori: @current.Category. Klasse: <code>@current.ClassName</code>.</p>
                     <section class="dtr-section" data-testid="dtr-facts"><h4 class="dtr-h">Teknisk: hva er gjenkjent</h4><ul class="msb-small">@foreach (var f in current.Facts) { <li>@f</li> }</ul></section>
                     <section class="dtr-section" data-testid="dtr-unknowns"><h4 class="dtr-h">Teknisk: hva er ukjent</h4><ul class="msb-small mt-muted">@foreach (var u in current.Unknowns) { <li>@u</li> }</ul></section>
-                    <section class="dtr-section" data-testid="dtr-questions"><h4 class="dtr-h">Regelspørsmål (for teknisk vurdering)</h4>@foreach (var q in questions) { @Question(q) }</section>
+                    <section class="dtr-section" data-testid="dtr-questions"><h4 class="dtr-h">Regelspørsmål</h4>@foreach (var q in questions) { @Question(q) }</section>
                 }
                 @foreach (var n in notes) { <p class="msb-small" data-testid="dtr-note"><strong>@n.Rule</strong> @n.Text <span class="mt-muted">@n.Limitation</span></p> }
                 @if (_evidenceOpen && _evidence is { } evidencePage && evidencePage.Group.GroupId == g.Planned.GroupId)
@@ -343,10 +419,58 @@
             @if (g.History.Count > 0)
             {
                 <details class="dtr-section" data-testid="dtr-history"><summary class="msb-link msb-small">Historikk (@g.History.Count)</summary>
-                    <ul class="msb-small">@foreach (var h in g.History) { <li data-testid="dtr-history-item">@h.At.ToLocalTime().ToString("yyyy-MM-dd HH:mm") · @h.Reviewer · <strong>@R.StatusLabel(h.Status)</strong> — @h.Rationale</li> }</ul></details>
+                    <ul class="msb-small">@foreach (var h in g.History) { <li data-testid="dtr-history-item">@h.At.ToLocalTime().ToString("yyyy-MM-dd HH:mm") · @h.Reviewer · <strong>@DRP.Label(h.Status)</strong> — @h.Rationale</li> }</ul></details>
             }
         </div>
     };
+
+    /// <summary>The decision card: the suggestion with «Godta forslaget», the everyday choices with when to use them, «Mer» for the rare ones, and a
+    /// rationale asked for only when it is needed (a deviation, a gap, a question).</summary>
+    private RenderFragment Decide(DevReviewPlanView v, DevReviewPlanGroupState g, string? next) => __builder =>
+    {
+        var current = g.Current;
+        var suggested = current?.SuggestedStatus ?? DevReviewStatus.NotReviewed;
+        var required = current is null || DRP.RationaleRequired(_status, suggested);
+        var canSave = !_busy && _status != DevReviewStatus.NotReviewed && DRP.RationaleToSend(_rationale, _status, current) is not null;
+        var showMore = _moreChoices || DRP.ChoiceOf(_status).More;
+        <aside class="dtr-decide" aria-labelledby="dtr-decide-h" data-testid="dtr-decide">
+            <h3 id="dtr-decide-h" class="dtr-h">Din vurdering</h3>
+            @if (current is not null && g.Decision is null && suggested != DevReviewStatus.NotReviewed)
+            {
+                <div class="dtr-suggestion" data-testid="dtr-suggested">
+                    <span class="mt-muted msb-small">BirkNext foreslår</span>
+                    <strong class="dtr-status tone-@DRP.Tone(suggested)">@DRP.Label(suggested)</strong>
+                    @if (CanDecide) { <button type="button" class="btn btn-primary btn-sm" disabled="@_busy" @onclick="() => AcceptAsync(v, g)" data-testid="dtr-accept">Godta forslaget</button> }
+                </div>
+            }
+            else if (g.Decision is { } d)
+            {
+                <p class="dtr-decided msb-small" data-testid="dtr-decided">Vurdert som <strong>@DRP.Label(d.Status)</strong> av @d.Reviewer, @d.At.ToLocalTime().ToString("yyyy-MM-dd").</p>
+            }
+            <div class="dtr-choices" role="radiogroup" aria-label="Vurdering">
+                @foreach (var c in DRP.Choices.Where(c => !c.More || showMore))
+                {
+                    var choice = c.Status;
+                    <label class="dtr-choice @(_status == choice ? "is-on" : null)">
+                        <input type="radio" name="dtr-status" checked="@(_status == choice)" disabled="@(!CanDecide)" @onchange="() => _status = choice" data-testid="dtr-status" data-status="@choice" />
+                        <span class="dtr-choice-text"><span class="dtr-choice-label">@c.Label@if (choice == suggested) { <span class="dtr-choice-hint"> · forslag</span> }</span>
+                            <span class="dtr-choice-when">Bruk når: @c.UseWhen</span></span>
+                    </label>
+                }
+                @if (!showMore) { <button type="button" class="msb-link msb-small dtr-more" @onclick="() => _moreChoices = true" data-testid="dtr-more">Mer: mulig dekningshull, ikke relevant</button> }
+            </div>
+            <label class="mtp-field"><span>Begrunnelse@(required ? "" : " (valgfritt)")</span><textarea class="msb-input" rows="3" @bind="_rationale" @bind:event="oninput" maxlength="2000" disabled="@(!CanDecide)"
+                placeholder="@(required ? "Hva du så, og hvorfor du konkluderer slik" : "Tomt: forslagets begrunnelse lagres")" data-testid="dtr-rationale"></textarea></label>
+            <div class="dtr-decide-actions">
+                <button type="button" class="btn btn-primary btn-sm" disabled="@(!canSave)" @onclick="() => DecideAsync(v, g)" data-testid="dtr-save">Lagre vurdering</button>
+                @if (next is not null) { <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="() => OpenGroup(v, next)" data-testid="dtr-next-group">Neste ›</button> }
+            </div>
+            @if (_status != DevReviewStatus.NotReviewed && required && _rationale.Trim().Length < 3) { <p class="mt-muted msb-small" data-testid="dtr-save-why">Skriv en begrunnelse for å lagre@(_status != suggested ? " – du har valgt noe annet enn forslaget" : "").</p> }
+            @if (_message is { } m) { <p class="msb-small dtr-message" role="status" data-testid="dtr-message">@m</p> }
+        </aside>
+    };
+
+    private bool CanDecide => _view is not null;
 
     private RenderFragment Question(DevReviewQuestion q) => __builder =>
     {
@@ -399,7 +523,7 @@
             }
             @if (!canFollowUp)
             {
-                <p class="mt-muted msb-small" data-testid="dtr-followup-why">Registrer først «Mulig dekningshull», «Foreslå manuell test» eller «Send til teknisk vurdering» med begrunnelse.</p>
+                <p class="mt-muted msb-small" data-testid="dtr-followup-why">Registrer først «Foreslå teknisk test», «Foreslå manuell test» eller «Mulig dekningshull» i vurderingen.</p>
             }
             else if (plans.Count == 0)
             {
@@ -435,7 +559,13 @@
     private void ToggleGroup(DevReviewPlanGroupState g)
     {
         _openGroup = _openGroup == g.Planned.GroupId ? null : g.Planned.GroupId;
+        ResetGroupState(g);
+    }
+
+    private void ResetGroupState(DevReviewPlanGroupState g)
+    {
         _status = g.Decision?.Status ?? g.Current?.SuggestedStatus ?? DevReviewStatus.NotReviewed;
+        _moreChoices = false;
         _rationale = ""; _message = null; _evidenceOpen = false; _evidence = null;
         _cqQuestion = _cqOwner = _comment = _resolution = _fuTitle = _fuPurpose = _fuLinkCase = ""; _fuKind = "Manual";
     }
@@ -456,10 +586,48 @@
 
     private async Task DecideAsync(DevReviewPlanView v, DevReviewPlanGroupState g)
     {
+        if (DRP.RationaleToSend(_rationale, _status, g.Current) is not { } rationale) return;
         _busy = true;
-        Apply(await Api.DecideAsync(v.PlanId, new DevReviewDecisionRequest(v.Revision, g.Planned.GroupId, _status, _rationale), _ws?.SnapshotId), "Vurderingen er lagret.");
+        Apply(await Api.DecideAsync(v.PlanId, new DevReviewDecisionRequest(v.Revision, g.Planned.GroupId, _status, rationale), _ws?.SnapshotId), "Vurderingen er lagret.");
         if (_error is null) _rationale = "";
         _busy = false;
+    }
+
+    /// <summary>«Godta forslaget»: the suggestion is saved with its own rationale, and the next group still to be decided opens.</summary>
+    private async Task AcceptAsync(DevReviewPlanView v, DevReviewPlanGroupState g)
+    {
+        if (g.Current is not { } current) return;
+        _status = current.SuggestedStatus; _rationale = "";
+        await DecideAsync(v, g);
+        if (_error is null && _view is { } updated && DRP.NextOpen(Shown(updated), g.Planned.GroupId) is { } next) OpenGroup(updated, next, "Forslaget er godtatt.");
+    }
+
+    /// <summary>«Ikke relevant kobling»: «Ikke relevant» chosen with the reason filled in — the reviewer reads it and saves.</summary>
+    private void IrrelevantLink(DevReviewPlanGroupState g)
+    {
+        _status = DevReviewStatus.NotRelevant; _moreChoices = true;
+        _rationale = DRP.IrrelevantLinkRationale;
+    }
+
+    /// <summary>Opens one group (from «Neste» or the header button) and scrolls it into view.</summary>
+    private void OpenGroup(DevReviewPlanView v, string groupId, string? message = null)
+    {
+        if (v.Groups.FirstOrDefault(x => x.Planned.GroupId == groupId) is not { } g) return;
+        _openGroup = groupId;
+        ResetGroupState(g);
+        _message = message;
+        _scrollTo = groupId;
+    }
+
+    private string? _scrollTo;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_scrollTo is not { } id) return;
+        _scrollTo = null;
+        var element = "dtr-g-" + id.Replace('\'', '_');
+        try { await JS.InvokeVoidAsync("eval", "document.getElementById('" + element + "')?.scrollIntoView({block:'start',behavior:'smooth'})"); }
+        catch (Exception e) when (e is JSException or InvalidOperationException or TaskCanceledException) { }
     }
 
     private async Task AddClarificationAsync(DevReviewPlanView v, DevReviewPlanGroupState g)

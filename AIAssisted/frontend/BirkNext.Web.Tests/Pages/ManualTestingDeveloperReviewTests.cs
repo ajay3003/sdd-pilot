@@ -116,16 +116,19 @@ public sealed class ManualTestingDeveloperReviewTests : BunitContext
     {
         Setup(View(State(Reports), State(Hendelse)));
         var cut = Open($"manual-testing/developer-review?plan={ReviewId}");
-        cut.FindAll("[data-testid=dtr-group]").Should().HaveCount(1, "the manual queue by default: the technical group is on its own track");
+        // 2026-12-07: the review is Technical Testing's, so it opens on «Teknisk vurdering»; the user-facing groups are one tab away.
+        cut.FindAll("[data-testid=dtr-group]").Select(g => g.GetAttribute("data-group")).Should().Equal(["g2"]);
         cut.FindAll("[data-testid=dtr-detail]").Should().BeEmpty("collapsed by default");
-        cut.Find("[data-testid=dtr-track][data-track=Manual]").TextContent.Should().Contain("Til manuell vurdering").And.Contain("1");
+        cut.Find("[data-testid=dtr-track][data-track=Manual]").TextContent.Should().Contain("Brukernær (manuell)").And.Contain("1");
         cut.Find("[data-testid=dtr-track][data-track=Technical]").TextContent.Should().Contain("Teknisk vurdering").And.Contain("1");
+        cut.Find("[data-testid=dtr-track][data-track=Manual]").Click();
         cut.Find("[data-testid=dtr-group] .dtr-group-name").TextContent.Should().Be("Skjermbilde: Skole › Received reports page — Frontend");
+        cut.Find("[data-testid=dtr-group] .dtr-group-class").TextContent.Should().Be("Skole›Receivedreportspage · Frontend", "the class name small under the Norwegian title");
 
         cut.Find("[data-testid=dtr-group][data-group=g1] [data-testid=dtr-group-toggle]").Click();
         cut.Find("[data-testid=dtr-about]").TextContent.Should().Contain("Hva handler dette om?").And.Contain("skjermbilde");
         cut.Find("[data-testid=dtr-known]").TextContent.Should().Contain("simulerte versjoner").And.NotContain("MockPersonService", "type names stay in the evidence");
-        cut.Find("[data-testid=dtr-meaning]").TextContent.Should().Contain("Hva betyr dette for deg som manuell tester?");
+        cut.Find("[data-testid=dtr-meaning]").TextContent.Should().Contain("Hva betyr dette for testingen?").And.NotContain("manuell tester");
         cut.FindAll("[data-testid=dtr-plain-question]").Should().HaveCount(1);
         cut.Find("[data-testid=dtr-next]").TextContent.Should().Contain("ekte data");
         cut.Find("[data-testid=dtr-suggested]").TextContent.Should().Contain("Foreslå manuell test");
@@ -147,9 +150,14 @@ public sealed class ManualTestingDeveloperReviewTests : BunitContext
         _api.Setup(x => x.DecideAsync(ReviewId, It.IsAny<DevReviewDecisionRequest>(), Snapshot, It.IsAny<CancellationToken>()))
             .ReturnsAsync((View(State(Reports, decided), State(Hendelse)), (string?)null));
         var cut = Open($"manual-testing/developer-review?plan={ReviewId}");
+        cut.Find("[data-testid=dtr-track][data-track=Manual]").Click();
         cut.Find("[data-testid=dtr-group][data-group=g1] [data-testid=dtr-group-toggle]").Click();
         cut.FindAll("[data-testid=dtr-status]").Select(s => s.GetAttribute("data-status")).Should().Equal(
-            "NoFurtherTest", "PossibleGap", "NeedsClarification", "ManualTestProposed", "TechnicalTestProposed", "NotRelevant");
+            ["NoFurtherTest", "TechnicalTestProposed", "ManualTestProposed", "NeedsClarification"], "the everyday choices; the rare ones are behind «Mer»");
+        cut.FindAll(".dtr-choice-when").Should().HaveCount(4).And.OnlyContain(w => w.TextContent.StartsWith("Bruk når:"));
+        cut.Find("[data-testid=dtr-more]").Click();
+        cut.FindAll("[data-testid=dtr-status]").Select(s => s.GetAttribute("data-status")).Should().Equal(
+            "NoFurtherTest", "TechnicalTestProposed", "ManualTestProposed", "NeedsClarification", "PossibleGap", "NotRelevant");
         cut.Find("[data-testid=dtr-page]").TextContent.Should().NotContain("Bestått").And.NotContain("Feilet");
         cut.Find("[data-testid=dtr-status][data-status=PossibleGap]").Change(true);
         cut.Find("[data-testid=dtr-save]").HasAttribute("disabled").Should().BeTrue("a rationale is required");
@@ -168,6 +176,7 @@ public sealed class ManualTestingDeveloperReviewTests : BunitContext
         _api.Setup(x => x.AddClarificationAsync(ReviewId, It.IsAny<DevReviewClarificationRequest>(), Snapshot, It.IsAny<CancellationToken>()))
             .ReturnsAsync((View(State(Reports, clarifications: [new DevReviewClarification { Id = "c1", GroupId = "g1", Question = "Brukes ekte PersonService i QA?", Owner = "utvikler" }]), State(Hendelse)), (string?)null));
         var cut = Open($"manual-testing/developer-review?plan={ReviewId}");
+        cut.Find("[data-testid=dtr-track][data-track=Manual]").Click();
         cut.Find("[data-testid=dtr-group][data-group=g1] [data-testid=dtr-group-toggle]").Click();
         cut.Find("[data-testid=dtr-followup-why]").TextContent.Should().Contain("Registrer først");
         cut.FindAll("[data-testid=dtr-followup-form]").Should().BeEmpty("no draft case before a finding");
@@ -186,6 +195,7 @@ public sealed class ManualTestingDeveloperReviewTests : BunitContext
         _api.Setup(x => x.FollowUpAsync(ReviewId, It.IsAny<DevReviewFollowUpRequest>(), Snapshot, It.IsAny<CancellationToken>()))
             .ReturnsAsync((View(State(Reports, gap) with { FollowUps = [new("g1", OrdinaryPlan, "manual-1", "Manual", "Rapportliste med ekte tjenester", "anna", DateTimeOffset.UtcNow)] }, State(Hendelse)), (string?)null));
         var cut = Open($"manual-testing/developer-review?plan={ReviewId}");
+        cut.Find("[data-testid=dtr-track][data-track=Manual]").Click();
         cut.Find("[data-testid=dtr-group][data-group=g1] [data-testid=dtr-group-reassess]").TextContent.Should().Contain("Trenger ny vurdering");
         cut.Find("[data-testid=dtr-group][data-group=g1] [data-testid=dtr-group-toggle]").Click();
         cut.Find("[data-testid=dtr-reassess-why]").TextContent.Should().Contain("er beholdt", "the earlier decision is kept");
@@ -194,6 +204,79 @@ public sealed class ManualTestingDeveloperReviewTests : BunitContext
         cut.Find("[data-testid=dtr-followup-create]").Click();
         _api.Verify(x => x.FollowUpAsync(ReviewId, It.Is<DevReviewFollowUpRequest>(r => r.TargetPlanId == OrdinaryPlan && r.TargetPlanRevision == 2 && r.Kind == "Manual" && r.Title == "Rapportliste med ekte tjenester"), Snapshot, It.IsAny<CancellationToken>()));
         cut.Find("[data-testid=dtr-followup]").TextContent.Should().Contain("manuelt testtilfelle, utkast");
+    }
+
+    /// <summary>2026-12-07 redesign: accepting the suggestion is one click with a written rationale, and the next group still to decide opens.</summary>
+    [Fact]
+    public void Godta_forslaget_saves_the_suggestion_with_its_rationale_and_opens_the_next_group()
+    {
+        var accepted = new DevReviewDecision { GroupId = "g1", Status = DevReviewStatus.ManualTestProposed, Rationale = "x", Reviewer = "anna", At = DateTimeOffset.UtcNow };
+        var other = Group("g3", "Skole › Send report page", "Frontend", DevReviewPriority.Normal);
+        Setup(View(State(Reports), State(other), State(Hendelse)));
+        _api.Setup(x => x.DecideAsync(ReviewId, It.IsAny<DevReviewDecisionRequest>(), Snapshot, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((View(State(Reports, accepted), State(other), State(Hendelse)), (string?)null));
+        var cut = Open($"technical-testing/developer-review?plan={ReviewId}");
+        cut.Find("[data-testid=dtr-progress]").TextContent.Should().Contain("0").And.Contain("av 3 vurdert");
+        cut.Find("[data-testid=dtr-track][data-track=Manual]").Click();
+        cut.Find("[data-testid=dtr-next-open]").Click();
+        cut.Find("[data-testid=dtr-group][data-group=g1]").ClassList.Should().Contain("is-open", "«Start med første» opens the first group to decide");
+        cut.Find("[data-testid=dtr-rationale]").GetAttribute("placeholder").Should().Contain("forslagets begrunnelse", "no own words needed for the suggestion");
+        cut.Find("[data-testid=dtr-save]").HasAttribute("disabled").Should().BeFalse();
+
+        cut.Find("[data-testid=dtr-accept]").Click();
+        _api.Verify(x => x.DecideAsync(ReviewId, It.Is<DevReviewDecisionRequest>(r => r.GroupId == "g1" && r.Status == DevReviewStatus.ManualTestProposed
+            && r.Rationale!.StartsWith("Godtok forslaget «Foreslå manuell test».") && r.Rationale.Contains("ekte data")), Snapshot, It.IsAny<CancellationToken>()));
+        cut.Find("[data-testid=dtr-group][data-group=g3]").ClassList.Should().Contain("is-open", "the next group to decide opens");
+        cut.Find("[data-testid=dtr-message]").TextContent.Should().Contain("Forslaget er godtatt");
+        cut.Find("[data-testid=dtr-progress]").TextContent.Should().Contain("1").And.Contain("av 3 vurdert");
+
+        cut.Find("[data-testid=dtr-status][data-status=NoFurtherTest]").Change(true);
+        cut.Find("[data-testid=dtr-save]").HasAttribute("disabled").Should().BeTrue("another choice than the suggestion needs the reviewer's own words");
+        cut.Find("[data-testid=dtr-save-why]").TextContent.Should().Contain("noe annet enn forslaget");
+    }
+
+    [Fact]
+    public void Status_chips_filter_the_cards_and_a_weak_requirement_link_can_be_dismissed()
+    {
+        var gap = new DevReviewDecision { GroupId = "g1", Status = DevReviewStatus.PossibleGap, Rationale = "Mangler", Reviewer = "anna", At = DateTimeOffset.UtcNow };
+        var linked = Hendelse with { AboutBasis = "kravet FR-012", About = ["**FR-012**: Systemet skal varsle saksbehandler. Varselet skal komme innen 5 minutter."] };
+        Setup(View(State(Reports, gap), State(linked)));
+        var cut = Open($"technical-testing/developer-review?plan={ReviewId}");
+        cut.Find("[data-testid=dtr-track][data-track=All]").Click();
+        cut.FindAll("[data-testid=dtr-filter-status]").Should().BeEmpty("one filter for status: the chips");
+        cut.Find("[data-testid=dtr-sum-gaps]").Click();
+        cut.FindAll("[data-testid=dtr-group]").Select(g => g.GetAttribute("data-group")).Should().Equal(["g1"]);
+        cut.Find("[data-testid=dtr-sum-gaps]").GetAttribute("aria-pressed").Should().Be("true");
+        cut.Find("[data-testid=dtr-chip-clear]").Click();
+        cut.FindAll("[data-testid=dtr-group]").Should().HaveCount(2);
+
+        cut.Find("[data-testid=dtr-group][data-group=g2] [data-testid=dtr-group-toggle]").Click();
+        cut.Find("[data-testid=dtr-about-text]").TextContent.Should().Contain("FR-012: Systemet skal varsle saksbehandler.").And.NotContain("**").And.NotContain("5 minutter");
+        cut.Find("[data-testid=dtr-about-more]").Click();
+        cut.Find("[data-testid=dtr-about-text]").TextContent.Should().Contain("innen 5 minutter");
+        cut.Find("[data-testid=dtr-requirement-link]").TextContent.Should().Be("Svak kobling til krav");
+        cut.Find("[data-testid=dtr-irrelevant-link]").Click();
+        cut.Find("[data-testid=dtr-status][data-status=NotRelevant]").HasAttribute("checked").Should().BeTrue();
+        cut.Find("[data-testid=dtr-rationale]").GetAttribute("value").Should().StartWith("Koblingen til kravet er ikke relevant");
+    }
+
+    [Fact]
+    public void The_create_view_picks_modules_with_Alle_and_Ingen_and_a_saved_review_continues()
+    {
+        Setup();
+        _api.Setup(x => x.PlansAsync("library", It.IsAny<CancellationToken>())).ReturnsAsync(([new DevReviewPlanSummary(ReviewId, "Gjennomgang A", 3, 10, 4, 1, 0, DateTimeOffset.UtcNow)], (string?)null));
+        Services.GetRequiredService<NavigationManager>().NavigateTo("technical-testing/plans?tab=utviklertester");
+        var cut = Render<ManualTestingDeveloperReview>(p => p.Add(x => x.Embedded, true));
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=dtr-loading]").Should().BeEmpty());
+        cut.Find("[data-testid=dtr-modules-chosen]").TextContent.Should().Be("ingen valgt = alle");
+        cut.Find("[data-testid=dtr-modules-all]").Click();
+        cut.FindAll("[data-testid=dtr-module]").Should().OnlyContain(m => m.HasAttribute("checked"));
+        cut.Find("[data-testid=dtr-modules-chosen]").TextContent.Should().Be("2 av 2 valgt");
+        cut.Find("[data-testid=dtr-modules-none]").Click();
+        cut.FindAll("[data-testid=dtr-module]").Should().OnlyContain(m => !m.HasAttribute("checked"));
+        cut.Find("[data-testid=dtr-name]").Should().NotBeNull("the review can be named");
+        cut.Find("[data-testid=dtr-plan-open]").TextContent.Should().Be("Fortsett");
+        cut.Find("[data-testid=dtr-plan]").TextContent.Should().Contain("4 av 10 vurdert");
     }
 
     /// <summary>
