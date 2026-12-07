@@ -263,7 +263,20 @@
 .mtp-case-title { flex: 1 1 10rem; min-width: 0; overflow-wrap: anywhere; }
 .mtp-add-case { font-size: 0.85rem; margin: 0.15rem 0 0 0.5rem; }
 .mtp-detail { min-width: 0; border: 1px solid var(--msb-border); border-radius: var(--msb-radius); background: var(--msb-surface); padding: 0.9rem 1.1rem; }
-.mtp-detail-head { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-bottom: 0.5rem; }
+/* 2026-12-07 (user: «too many status badges stacked above the title»): one line; a long badge is shortened, its full text in the title. */
+.mtp-detail-head { display: flex; flex-wrap: nowrap; gap: 0.35rem; margin-bottom: 0.5rem; overflow: hidden; }
+.mtp-detail-head > .msb-status { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; max-width: 22rem; }
+.mtp-list-note { margin: 0.25rem 0 0.35rem; }
+.mtp-expected-same { margin: 0.35rem 0; }
+.mtp-perf { border: 1px solid var(--border-color, #d0d7de); border-radius: 6px; padding: 0.5rem 0.75rem; margin: 0.75rem 0; }
+.mtp-perf p { margin: 0 0 0.35rem; }
+.tcd > summary.tcd-summary { cursor: pointer; display: flex; gap: 0.5rem; align-items: baseline; }
+.tcd-suggestions { border-left: 3px solid var(--info-color, #0969da); padding: 0.35rem 0.6rem; margin: 0.5rem 0; }
+.tcd-suggestions ul { margin: 0.25rem 0 0.4rem; padding-left: 1.1rem; }
+.tcd-tools { border: 0; padding: 0; margin: 0 0 0.5rem; }
+.tcd-tool-options { display: flex; flex-wrap: wrap; gap: 0.35rem 0.9rem; margin: 0.25rem 0; }
+.tcd-tool { display: inline-flex; gap: 0.3rem; align-items: center; font-size: 0.875rem; }
+.tcd-tool-other-text { margin-top: 0.25rem; }
 .mtp-unsaved { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-bottom: 0.7rem; padding: 0.5rem 0.75rem; border: 1px solid var(--clr-warning-border, #d4a72c); background: var(--clr-warning-bg, #fff8c5); border-radius: 6px; }
 .mtp-editor { display: grid; gap: 0.7rem; }
 .mtp-field { display: grid; gap: 0.2rem; min-width: 0; }
@@ -2018,3 +2031,15 @@ a.mto-kpi.mto-rules-tile:hover .mto-rules-go, a.mto-kpi.mto-rules-tile:focus-vis
 details.mto-source > summary { cursor: pointer; list-style: none; }
 details.mto-source > summary::-webkit-details-marker { display: none; }
 .mto-source-list { margin: .25rem 0 0 1rem; padding: 0; }
+
+/* «⋯» per test case (2026-12-07) */
+.mtp-case-menu { position: relative; display: inline-flex; }
+.mtp-case-menu-btn { font-weight: 700; letter-spacing: 0.05em; }
+.mtp-menu { position: absolute; right: 0; top: 100%; z-index: 30; display: flex; flex-direction: column; min-width: 15rem; background: var(--surface, #fff);
+  border: 1px solid var(--border-color, #d0d7de); border-radius: 6px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12); padding: 0.25rem 0; }
+.mtp-menu > button { text-align: left; background: none; border: 0; padding: 0.35rem 0.75rem; font-size: 0.875rem; cursor: pointer; }
+.mtp-menu > button:hover:not(:disabled), .mtp-menu > button:focus-visible { background: var(--hover-bg, #f3f4f6); }
+.mtp-menu > button:disabled { opacity: 0.5; cursor: not-allowed; }
+.mtp-menu > button.is-danger { color: var(--danger-color, #b42318); }
+.mtp-menu > hr { margin: 0.25rem 0; }
+.mtp-menu-confirm { display: flex; flex-direction: column; gap: 0.4rem; padding: 0.5rem 0.75rem; max-width: 20rem; }

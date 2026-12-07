@@ -459,16 +459,16 @@
                         @if (_grouping != TreeGrouping.Suite)
                         {
                             <div class="mtp-suite-tools" data-testid="mtp-suite-tools">
-                                <button type="button" class="msb-link" @onclick="() => { _collapseAllGroups = false; _openGroups.Clear(); _collapsedGroups.Clear(); }" data-testid="mtp-suites-expand">Vis alle grupper</button>
-                                <button type="button" class="msb-link" @onclick="() => { _collapseAllGroups = true; _openGroups.Clear(); _collapsedGroups.Clear(); }" data-testid="mtp-suites-collapse">Skjul alle</button>
+                                <button type="button" class="msb-link" @onclick="() => { _collapseAllGroups = false; _openGroups.Clear(); _collapsedGroups.Clear(); _caseGroupsOpen = true; }" data-testid="mtp-suites-expand">Åpne alle</button>
+                                <button type="button" class="msb-link" @onclick="() => { _collapseAllGroups = true; _openGroups.Clear(); _collapsedGroups.Clear(); _caseGroupsOpen = false; }" data-testid="mtp-suites-collapse">Lukk alle</button>
                                 @StructureToggle()
                             </div>
                         }
                         else if (PlanSuiteEditing.ShowTree(plan))
                         {
                             <div class="mtp-suite-tools" data-testid="mtp-suite-tools">
-                                <button type="button" class="msb-link" @onclick="() => _collapsedSuites.Clear()" data-testid="mtp-suites-expand">Vis alle grupper</button>
-                                <button type="button" class="msb-link" @onclick="() => _collapsedSuites = [.. plan.Suites.Select(x => x.Id)]" data-testid="mtp-suites-collapse">Skjul alle</button>
+                                <button type="button" class="msb-link" @onclick="() => { _collapsedSuites.Clear(); _caseGroupsOpen = true; }" data-testid="mtp-suites-expand">Åpne alle</button>
+                                <button type="button" class="msb-link" @onclick="() => { _collapsedSuites = [.. plan.Suites.Select(x => x.Id)]; _caseGroupsOpen = false; }" data-testid="mtp-suites-collapse">Lukk alle</button>
                                 @StructureToggle()
                                 @if (CanWrite && !ReadOnlyPlan)
                                 {
@@ -478,11 +478,11 @@
                         }
                         else if (CanWrite && !ReadOnlyPlan && (plan.Suites.Count > 0 || PlanSuiteEditing.IsEmpty(plan)))
                         {
-                            <div class="mtp-suite-tools">@StructureToggle()<a class="msb-link" href="@($"{PlansRoute}?structure={plan.Id}")" data-testid="mtp-edit-structure" title="Testgrupper (navn, rekkefølge, maler) redigeres i Testplaner">Testgrupper i Testplaner</a></div>
+                            <div class="mtp-suite-tools">@ExpandCollapseCases(rows)@StructureToggle()<a class="msb-link" href="@($"{PlansRoute}?structure={plan.Id}")" data-testid="mtp-edit-structure" title="Testgrupper (navn, rekkefølge, maler) redigeres i Testplaner">Testgrupper i Testplaner</a></div>
                         }
-                        else if (CanWrite && !ReadOnlyPlan && rows.Count > 1)
+                        else if (rows.Count > 1)
                         {
-                            <div class="mtp-suite-tools">@StructureToggle()</div>
+                            <div class="mtp-suite-tools">@ExpandCollapseCases(rows)@StructureToggle()</div>
                         }
                         @if (PlanSuiteEditing.IsEmpty(plan) && plan.Suites.Count == 0)
                         {
@@ -502,6 +502,16 @@
                         else if (rows.Count == 0 && !PlanSuiteEditing.IsEmpty(plan))
                         {
                             <p class="msb-empty" data-testid="mtp-rows-none">@(hidden > 0 && !ShowTechnical ? "Alle testtilfellene i testplanen er tekniske. Slå på «Vis teknisk innhold» for å se dem." : "Ingen treff.")</p>
+                        }
+                        @* 2026-12-07 (user: «Skrevet for hånd is repeated under every group and every case carries the same badge»): what every row or case
+                           shares is said once, above the list; the rows show only what differs. *@
+                        @{ var allCases = rows.SelectMany(r => r.Cases).ToList();
+                           _allHandWritten = rows.Count > 0 && rows.All(r => r.Title == P.HandWrittenTitle);
+                           _uniformState = allCases.Count > 1 && allCases.All(x => x.Review == allCases[0].Review) ? allCases[0].Review : null; }
+                        @if (_allHandWritten || _uniformState is not null and not (TestCaseReviewState.Accepted or TestCaseReviewState.NeedsClarification))
+                        {
+                            <p class="mt-muted msb-small mtp-list-note" data-testid="mtp-list-note">@string.Join(" · ", new[] { _allHandWritten ? "Alle er skrevet for hånd" : null,
+                                _uniformState is { } us0 and not (TestCaseReviewState.Accepted or TestCaseReviewState.NeedsClarification) ? $"Alle har status «{P.ReviewLabel(us0)}»" : null }.OfType<string>())</p>
                         }
                         <ul class="mtp-scenarios">
                             @if (_grouping != TreeGrouping.Suite)
@@ -530,8 +540,8 @@
                                 <label class="msb-small">Tittel
                                     <input type="text" class="mtp-lcell" value="@nc.Title" @oninput="e => nc.Title = e.Value?.ToString() ?? string.Empty" data-testid="mtp-new-title-input" /></label>
                                 <div class="mtw-kind">
-                                    <span class="mtp-ctx-label">Testtype</span>
-                                    <div class="mtw-seg" role="radiogroup" aria-label="Testtype for det nye testtilfellet">
+                                    <span class="mtp-ctx-label">Testform</span>
+                                    <div class="mtw-seg" role="radiogroup" aria-label="Testform for det nye testtilfellet">
                                         @foreach (var (k, label) in new[] { (ScenarioTestKind.Manual, "Manuell"), (ScenarioTestKind.Technical, "Teknisk") })
                                         {
                                             var kind = k;
@@ -662,8 +672,9 @@
                                 {
                                     <span class="msb-status msb-tone-warn" title="@current.SourceStateReason" data-testid="mtp-detail-source">@src</span>
                                 }
-                                @if (P.TechnicalReason(current, _classification) is { } why) { <span class="msb-status msb-tone-muted" data-testid="mtp-detail-technical">@why</span> }
-                                @if (current.Source.Kind == ScenarioSourceKind.Manual) { <span class="msb-status msb-tone-muted">Skrevet av en person</span> }
+                                @* 2026-12-07 (user): a Hindring is a status at the top (it was only inside «Før du starter»). «Testtype er Teknisk» and «Skrevet av en
+                                   person» are gone from this line: Testform below and the list say them; the badges stay on one line. *@
+                                @if (!string.IsNullOrWhiteSpace(_form?.BlockedBy)) { <span class="msb-status msb-tone-bad" title="@_form!.BlockedBy" data-testid="mtp-detail-blocked">Hindring: testen kan ikke starte</span> }
                             </div>
                             @if (current.SourceStateReason is { Length: > 0 } reason && current.SourceState is not null and not CaseSourceState.Current)
                             {
@@ -798,7 +809,11 @@
                                 </section>
                             }
                             @* The scenario the selected case comes from: its acceptance criterion number, never "US1 — …" (the card above names the story). *@
-                            <h3 class="mtp-scenario-heading" data-testid="mtp-scenario-heading">@ScenarioHeadingInPlan(current)</h3>
+                            @* 2026-12-07 (user: «The title appears twice»): a heading that only repeats the case's own title (a hand-written case) is not shown. *@
+                            @if (!P.SameAsScenario(current.EffectiveTitle, ScenarioHeadingInPlan(current)) || current.Generated.NumberInStory is not null)
+                            {
+                                <h3 class="mtp-scenario-heading" data-testid="mtp-scenario-heading">@ScenarioHeadingInPlan(current)</h3>
+                            }
                             @ScenarioInPlan(current)
                             @* «Hva er allerede kontrollert?» (2026-11-25): the scenario's source tests as Finn og forstå reviews them; read-only here, never a result. *@
                             @if (ScenarioCandidateOf(current) is { } scenarioCandidate)
@@ -923,71 +938,7 @@
                                     </div>
                                 }
 
-                                @{ var caseSuggestion = P.SuggestKind(ScenarioCaseOf(current), ScenarioDecision(ScenarioCaseOf(current)));
-                                   var classSuggestion = P.SuggestClassification(ScenarioCandidateOf(current), current, ScenarioDecision(ScenarioCaseOf(current)));
-                                   var openSuggestions = (_form.TestKind is null && classSuggestion.Kind is not null) || (_form.TestLevel is null && classSuggestion.Level is not null)
-                                       || (_form.ScenarioType is null && classSuggestion.Type is not null);
-                                   var inheritedTag = InheritedTag(current, caseSuggestion?.Reviewed); }
-                                <div class="mtw-kind mtp-case-kind" data-testid="mtp-kind" data-kind="@(_form.TestKind?.ToString() ?? "")">
-                                    <span class="mtp-ctx-label">Testtype</span>
-                                    <div class="mtw-seg" role="radiogroup" aria-label="Testtype for testtilfellet">
-                                        @foreach (var (k, label) in new[] { (ScenarioTestKind.Manual, "Manuell"), (ScenarioTestKind.Technical, "Teknisk") })
-                                        {
-                                            var kind = k;
-                                            <button type="button" role="radio" class="mtw-seg-btn is-@kind.ToString().ToLowerInvariant()" aria-checked="@(_form.TestKind == kind ? "true" : "false")" disabled="@readonlyCase"
-                                                    @onclick="() => _form.TestKind = kind" data-testid="mtp-kind-option" data-kind="@kind">@label</button>
-                                        }
-                                    </div>
-                                    @if (_form.TestKind is null && inheritedTag is { } inherited)
-                                    {
-                                        @* 2026-12-06: no own choice — the case inherits its scenario's decision: a person's choice on the scenario, else a tag on its
-                                           user story or requirement, a declaration or a rule (the same decision the figures count). Shown, not stored. *@
-                                        <span class="msb-status msb-tone-info" title="@inherited.Reason" data-testid="mtp-kind-inherited" data-kind="@inherited.Kind" data-source="@inherited.Source">@inherited.Label: @P.CaseKindLabel(inherited.Kind)</span>
-                                    }
-                                    else if (_form.TestKind is null && classSuggestion.Kind is { } sk)
-                                    {
-                                        <span class="msb-status msb-tone-info" title="@classSuggestion.KindBasis" data-testid="mtp-kind-suggested" data-kind="@sk">Forslag: @P.CaseKindLabel(sk)</span>
-                                    }
-                                    else if (_form.TestKind is null) { <span class="msb-status msb-tone-warn" data-testid="mtp-kind-unset">Ikke angitt</span> }
-                                    <span class="mt-muted msb-small" data-testid="mtp-kind-hint">@(_form.TestKind is null && inheritedTag is { Source: not "scenario" } fromParent ? $"{fromParent.Reason} Velg over for å overstyre det for dette testtilfellet." : _form.TestKind is null && classSuggestion.Kind is not null ? $"Forslag fordi {classSuggestion.KindBasis}." : _form.TestKind is null && caseSuggestion?.Reviewed is null ? $"{P.SuggestionText(caseSuggestion)} ({classSuggestion.KindBasis})" : P.SuggestionText(caseSuggestion))</span>
-                                </div>
-                                <div class="mtp-case-classes" data-testid="mtp-case-classes">
-                                    @* 2026-12-03: the case's priority (its own, else its user story's), editable for every case. *@
-                                    <label class="msb-small"><span class="mtp-ctx-label">Prioritet</span>
-                                        <select class="msb-select" disabled="@readonlyCase" @onchange="e => _form.Priority = e.Value?.ToString() ?? string.Empty" data-testid="mtp-priority">
-                                            <option value="" selected="@(_form.Priority.Length == 0)">Ikke angitt</option>
-                                            @foreach (var (pv, pl) in new[] { ("P1", "P1 – Høy"), ("P2", "P2 – Middels"), ("P3", "P3 – Lav") })
-                                            {
-                                                <option value="@pv" selected="@(string.Equals(_form.Priority, pv, StringComparison.OrdinalIgnoreCase))">@pl</option>
-                                            }
-                                            @if (_form.Priority.Length > 0 && !new[] { "P1", "P2", "P3" }.Contains(_form.Priority, StringComparer.OrdinalIgnoreCase))
-                                            {
-                                                <option value="@_form.Priority" selected>@_form.Priority</option>
-                                            }
-                                        </select></label>
-                                    <label class="msb-small"><span class="mtp-ctx-label">Testnivå</span>
-                                        <select class="msb-select" disabled="@readonlyCase" @onchange="e => _form.TestLevel = Enum.TryParse<ScenarioTestLevel>(e.Value?.ToString(), out var lv) ? lv : null" data-testid="mtp-case-level">
-                                            <option value="" selected="@(_form.TestLevel is null)">Ikke angitt</option>
-                                            @foreach (var lv in TestLevelClassifier.Order) { <option value="@lv" selected="@(_form.TestLevel == lv)">@TestLevelClassifier.Label(lv)</option> }
-                                        </select></label>
-                                    <label class="msb-small"><span class="mtp-ctx-label">Scenariotype</span>
-                                        <select class="msb-select" disabled="@readonlyCase" @onchange="e => _form.ScenarioType = Enum.TryParse<ScenarioRequirementType>(e.Value?.ToString(), out var ty) ? ty : null" data-testid="mtp-case-type">
-                                            <option value="" selected="@(_form.ScenarioType is null)">Ikke angitt</option>
-                                            @foreach (var ty in ScenarioTypeClassifier.Order) { <option value="@ty" selected="@(_form.ScenarioType == ty)">@ScenarioTypeClassifier.Label(ty)</option> }
-                                        </select></label>
-                                    @if (_form.TestLevel is null && classSuggestion.Level is { } sl) { <span class="msb-status msb-tone-info msb-small" title="@classSuggestion.LevelBasis" data-testid="mtp-level-suggested" data-level="@sl">Forslag: @TestLevelClassifier.Label(sl)</span> }
-                                    @if (_form.ScenarioType is null && classSuggestion.Type is { } st2) { <span class="msb-status msb-tone-info msb-small" title="@classSuggestion.TypeBasis" data-testid="mtp-type-suggested" data-type="@st2">Forslag: @ScenarioTypeClassifier.Label(st2)</span> }
-                                    @if (openSuggestions && !readonlyCase)
-                                    {
-                                        @* Applies only the suggestions for EMPTY fields into the form (saved with «Lagre»); a value the tester chose is kept. *@
-                                        <button type="button" class="msb-link msb-small" @onclick="() => ApplySuggestions(classSuggestion)" data-testid="mtp-apply-suggestions">Bruk forslagene</button>
-                                    }
-                                </div>
-                                @if (_form.TestKind == ScenarioTestKind.Technical)
-                                {
-                                    @* Technical Testing V2: technical details only for a technical case; a manual case never sees them. *@
-                                    <BirkNext.Web.Components.TechnicalCaseDetails Form="_form" Readonly="readonlyCase" />
-                                }
+                                @{ var caseFill = BirkNext.Web.Services.CaseFillSuggestions.For(_form, _plan?.PlanName, ProjectModules, ModuleOfCase(current)); }
                                 @if (showO || showN)
                                 {
                                     @if (compare)
@@ -1016,6 +967,17 @@
                                             </span>
                                         }
                                     </div>
+                                }
+
+                                @* «Før du starter» (2026-12-07, user: «Preconditions are split across four places»): Forutsetninger, Tilgang og miljø, Testdata, how the
+                                   result is seen and a Hindring are one section, open, between the purpose and the steps. Saved with the case like every other field. *@
+                                @{ var beforeFilled = new[] { _form.Preconditions + _form.TranslatedPreconditions, _form.EnvironmentPrerequisites, _form.TestDataDescription + (_form.TestDataAssetIds.Count > 0 ? "x" : ""), _form.ObservationMethod }.Count(v => !string.IsNullOrWhiteSpace(v));
+                                   var hindered = !string.IsNullOrWhiteSpace(_form.BlockedBy);
+                                   var envFill = caseFill.FirstOrDefault(f => f.Key == BirkNext.Web.Services.CaseFillSuggestions.EnvironmentPrerequisitesKey); }
+                                <details class="mtp-before" open data-testid="mtp-before">
+                                    <summary><span class="mtp-ctx-label">Før du starter</span> <span class="mt-muted msb-small" data-testid="mtp-before-summary">@(hindered ? "Hindring registrert — testen kan ikke starte" : $"{beforeFilled} av 4 fylt ut · ingen hindring")</span></summary>
+                                    @if (showO || showN)
+                                    {
                                     <div class="mtp-lrow" data-field="preconditions">
                                         <span class="mtp-lrow-label">Forutsetninger</span>
                                         @if (showO) { <textarea class="mtp-lcell mtp-auto" rows="2" value="@_form.Preconditions" @oninput="e => _form.Preconditions = e.Value?.ToString() ?? string.Empty" disabled="@readonlyCase" aria-label="Forutsetninger (original)" data-testid="mtp-preconditions"></textarea> }
@@ -1027,9 +989,18 @@
                                             </span>
                                         }
                                     </div>
-                                }
-
-                                <div class="mtp-field">
+                                    }
+                                    <label class="mtp-field">
+                                        <span>Tilgang og miljø</span>
+                                        <textarea class="mtp-lcell mtp-auto" rows="2" value="@_form.EnvironmentPrerequisites" @oninput="e => _form.EnvironmentPrerequisites = e.Value?.ToString() ?? string.Empty" disabled="@readonlyCase"
+                                                  placeholder="@(current.Generated.EnvironmentPrerequisites ?? "For eksempel: QA-miljø, rolle, tilganger og systemer som må være oppe")" data-testid="mtp-environment"></textarea>
+                                        @if (envFill is not null && !readonlyCase)
+                                        {
+                                            <span class="msb-small" data-testid="mtp-environment-suggestion"><span class="msb-status msb-tone-info">Forslag: @envFill.Value</span> <span class="mt-muted">(@envFill.Basis)</span>
+                                                <button type="button" class="msb-link" @onclick="() => _form.EnvironmentPrerequisites = envFill.Value" data-testid="mtp-environment-apply">Bruk</button></span>
+                                        }
+                                    </label>
+                                    <div class="mtp-field">
                                     <span>Testdata</span>
                                     <div class="mtp-testdata">
                                         <select value="@_form.TestDataNeed" @onchange="e => _form.TestDataNeed = Enum.TryParse<TestDataNeed>(e.Value?.ToString(), out var n) ? n : TestDataNeed.Unknown" disabled="@readonlyCase" aria-label="Testdatabehov" data-testid="mtp-testdata-need">
@@ -1067,29 +1038,10 @@
                                     }
                                 </div>
 
-                                @* 2026-12-03: the estimate for one execution of the case (planning only, never a result). *@
-                                <label class="mtp-field mtp-estimate">
-                                    <span>Estimert tid (minutter)</span>
-                                    <input type="number" min="1" max="1440" step="5" class="mtp-lcell" value="@_form.EstimateMinutes" disabled="@readonlyCase"
-                                           @oninput="e => _form.EstimateMinutes = int.TryParse(e.Value?.ToString(), out var m) && m > 0 ? m : null" data-testid="mtp-estimate" />
-                                    @if (_form.EstimateMinutes is > 0 and var em) { <span class="mt-muted msb-small" data-testid="mtp-estimate-text">@P.Duration(em)</span> }
-                                </label>
-
-                                @* «Hva trenger du før du starter?» (2026-11-25): what the existing readiness needs from a person — how the result is observed, access and
-                                   environment, and anything that stops the test now. Saved with the case like every other field; nothing is filled in for the tester. *@
-                                @{ var beforeFilled = new[] { _form.ObservationMethod, _form.EnvironmentPrerequisites }.Count(v => !string.IsNullOrWhiteSpace(v)); var hindered = !string.IsNullOrWhiteSpace(_form.BlockedBy); }
-                                @* Collapsed by default (UX pass 2026-11-25); the summary says what is filled in, and a recorded hindrance keeps it open. *@
-                                <details class="mtp-before" open="@hindered" data-testid="mtp-before">
-                                    <summary><span class="mtp-ctx-label">Før du starter</span> <span class="mt-muted msb-small" data-testid="mtp-before-summary">@(hindered ? "Hindring registrert — testen kan ikke starte" : $"{beforeFilled} av 2 fylt ut · ingen hindring")</span></summary>
                                     <label class="mtp-field">
                                         <span>Slik ser du resultatet</span>
                                         <textarea class="mtp-lcell mtp-auto" rows="2" value="@_form.ObservationMethod" @oninput="e => _form.ObservationMethod = e.Value?.ToString() ?? string.Empty" disabled="@readonlyCase"
                                                   placeholder="@(current.Generated.ObservationMethod ?? "For eksempel: i skjermbildet, i en rapport, i loggen eller i en melding")" data-testid="mtp-observation"></textarea>
-                                    </label>
-                                    <label class="mtp-field">
-                                        <span>Tilgang og miljø</span>
-                                        <textarea class="mtp-lcell mtp-auto" rows="2" value="@_form.EnvironmentPrerequisites" @oninput="e => _form.EnvironmentPrerequisites = e.Value?.ToString() ?? string.Empty" disabled="@readonlyCase"
-                                                  placeholder="@(current.Generated.EnvironmentPrerequisites ?? "For eksempel: QA-miljø, rolle, tilganger og systemer som må være oppe")" data-testid="mtp-environment"></textarea>
                                     </label>
                                     <label class="mtp-field">
                                         <span>Hindring (stopper testen nå)</span>
@@ -1159,6 +1111,15 @@
                                         }
                                     </fieldset>
 
+                                    @* 2026-12-07 (user): «Samlet forventet resultat» that only repeats the last step's expected result is not shown twice; «Skriv et eget»
+                                       opens it. An empty one stays open to fill in. *@
+                                    @if (P.RepeatsLastStep(_form) is { } repeatsStep && !_ownExpected.Contains(_form.CaseId))
+                                    {
+                                        <p class="mt-muted msb-small mtp-expected-same" data-testid="mtp-expected-same">Samlet forventet resultat er det samme som forventet resultat i steg @repeatsStep.
+                                            @if (!readonlyCase) { <button type="button" class="msb-link" @onclick="() => _ownExpected.Add(_form.CaseId)" data-testid="mtp-expected-own">Skriv et eget</button> }</p>
+                                    }
+                                    else
+                                    {
                                     <div class="mtp-lrow" data-field="expected">
                                         <span class="mtp-lrow-label">Samlet forventet resultat</span>
                                         @if (showO) { <textarea class="mtp-lcell mtp-auto" rows="3" value="@_form.ExpectedResult" @oninput="e => _form.ExpectedResult = e.Value?.ToString() ?? string.Empty" disabled="@readonlyCase" aria-label="Samlet forventet resultat (original)" data-testid="mtp-expected"></textarea> }
@@ -1170,7 +1131,104 @@
                                             </span>
                                         }
                                     </div>
+                                    }
                                 }
+
+
+                                @* 2026-12-07 (user): a load test written as manual steps is run in Performance Test Review with the case's own figures; its steps then
+                                   become checks of the report («Gjør stegene om til kontroller av rapporten», unsaved until «Lagre»). *@
+                                @if (BirkNext.Web.Services.CaseFillSuggestions.IsPerformance(_form, _plan?.PlanName) && BirkNext.Web.Services.CaseFillSuggestions.Load(_form) is { Any: true } load)
+                                {
+                                    <section class="mtp-perf" aria-label="Lasttest" data-testid="mtp-perf">
+                                        <p><span class="mtp-ctx-label">Lasttest</span> <span data-testid="mtp-perf-figures">@load.Summary</span></p>
+                                        <p class="mt-muted msb-small">Lasten kjøres og måles i Performance Test Review (en ny definisjon med disse tallene; ingenting kjøres før du starter den der). Teststegene blir da kontroller av rapporten.</p>
+                                        <div class="mtp-actions">
+                                            <a class="btn btn-secondary btn-sm" href="@BirkNext.Web.Services.CaseFillSuggestions.PerformanceReviewHref(string.IsNullOrWhiteSpace(_form.TranslatedTitle) ? _form.Title : _form.TranslatedTitle, load)" data-testid="mtp-perf-run">Kjør i Performance Test Review</a>
+                                            @if (!readonlyCase && !BirkNext.Web.Services.CaseFillSuggestions.AreReportChecks(_form))
+                                            {
+                                                <button type="button" class="msb-link" @onclick="() => BirkNext.Web.Services.CaseFillSuggestions.ToReportChecks(_form, load)" data-testid="mtp-perf-checks">Gjør stegene om til kontroller av rapporten</button>
+                                            }
+                                        </div>
+                                    </section>
+                                }
+
+                                @{ var caseSuggestion = P.SuggestKind(ScenarioCaseOf(current), ScenarioDecision(ScenarioCaseOf(current)));
+                                   var classSuggestion = P.SuggestClassification(ScenarioCandidateOf(current), current, ScenarioDecision(ScenarioCaseOf(current)));
+                                   var openSuggestions = (_form.TestKind is null && classSuggestion.Kind is not null) || (_form.TestLevel is null && classSuggestion.Level is not null)
+                                       || (_form.ScenarioType is null && classSuggestion.Type is not null);
+                                   var inheritedTag = InheritedTag(current, caseSuggestion?.Reviewed); }
+                                <div class="mtw-kind mtp-case-kind" data-testid="mtp-kind" data-kind="@(_form.TestKind?.ToString() ?? "")">
+                                    <span class="mtp-ctx-label" title="Om testtilfellet utføres av en person (Manuell) eller teknisk">Testform</span>
+                                    <div class="mtw-seg" role="radiogroup" aria-label="Testform for testtilfellet">
+                                        @foreach (var (k, label) in new[] { (ScenarioTestKind.Manual, "Manuell"), (ScenarioTestKind.Technical, "Teknisk") })
+                                        {
+                                            var kind = k;
+                                            <button type="button" role="radio" class="mtw-seg-btn is-@kind.ToString().ToLowerInvariant()" aria-checked="@(_form.TestKind == kind ? "true" : "false")" disabled="@readonlyCase"
+                                                    @onclick="() => _form.TestKind = kind" data-testid="mtp-kind-option" data-kind="@kind">@label</button>
+                                        }
+                                    </div>
+                                    @if (_form.TestKind is null && inheritedTag is { } inherited)
+                                    {
+                                        @* 2026-12-06: no own choice — the case inherits its scenario's decision: a person's choice on the scenario, else a tag on its
+                                           user story or requirement, a declaration or a rule (the same decision the figures count). Shown, not stored. *@
+                                        <span class="msb-status msb-tone-info" title="@inherited.Reason" data-testid="mtp-kind-inherited" data-kind="@inherited.Kind" data-source="@inherited.Source">@inherited.Label: @P.CaseKindLabel(inherited.Kind)</span>
+                                    }
+                                    else if (_form.TestKind is null && classSuggestion.Kind is { } sk)
+                                    {
+                                        <span class="msb-status msb-tone-info" title="@classSuggestion.KindBasis" data-testid="mtp-kind-suggested" data-kind="@sk">Forslag: @P.CaseKindLabel(sk)</span>
+                                    }
+                                    else if (_form.TestKind is null) { <span class="msb-status msb-tone-warn" data-testid="mtp-kind-unset">Ikke angitt</span> }
+                                    <span class="mt-muted msb-small" data-testid="mtp-kind-hint">@(_form.TestKind is null && inheritedTag is { Source: not "scenario" } fromParent ? $"{fromParent.Reason} Velg over for å overstyre det for dette testtilfellet." : _form.TestKind is null && classSuggestion.Kind is not null ? $"Forslag fordi {classSuggestion.KindBasis}." : _form.TestKind is null && caseSuggestion?.Reviewed is null ? $"{P.SuggestionText(caseSuggestion)} ({classSuggestion.KindBasis})" : P.SuggestionText(caseSuggestion))</span>
+                                </div>
+                                <div class="mtp-case-classes" data-testid="mtp-case-classes">
+                                    @* 2026-12-03: the case's priority (its own, else its user story's), editable for every case. *@
+                                    <label class="msb-small"><span class="mtp-ctx-label">Prioritet</span>
+                                        <select class="msb-select" disabled="@readonlyCase" @onchange="e => _form.Priority = e.Value?.ToString() ?? string.Empty" data-testid="mtp-priority">
+                                            <option value="" selected="@(_form.Priority.Length == 0)">Ikke angitt</option>
+                                            @foreach (var (pv, pl) in new[] { ("P1", "P1 – Høy"), ("P2", "P2 – Middels"), ("P3", "P3 – Lav") })
+                                            {
+                                                <option value="@pv" selected="@(string.Equals(_form.Priority, pv, StringComparison.OrdinalIgnoreCase))">@pl</option>
+                                            }
+                                            @if (_form.Priority.Length > 0 && !new[] { "P1", "P2", "P3" }.Contains(_form.Priority, StringComparer.OrdinalIgnoreCase))
+                                            {
+                                                <option value="@_form.Priority" selected>@_form.Priority</option>
+                                            }
+                                        </select></label>
+                                    <label class="msb-small"><span class="mtp-ctx-label">Testnivå</span>
+                                        <select class="msb-select" disabled="@readonlyCase" @onchange="e => _form.TestLevel = Enum.TryParse<ScenarioTestLevel>(e.Value?.ToString(), out var lv) ? lv : null" data-testid="mtp-case-level">
+                                            <option value="" selected="@(_form.TestLevel is null)">Ikke angitt</option>
+                                            @foreach (var lv in TestLevelClassifier.Order) { <option value="@lv" selected="@(_form.TestLevel == lv)">@TestLevelClassifier.Label(lv)</option> }
+                                        </select></label>
+                                    <label class="msb-small"><span class="mtp-ctx-label">Scenariotype</span>
+                                        <select class="msb-select" disabled="@readonlyCase" @onchange="e => _form.ScenarioType = Enum.TryParse<ScenarioRequirementType>(e.Value?.ToString(), out var ty) ? ty : null" data-testid="mtp-case-type">
+                                            <option value="" selected="@(_form.ScenarioType is null)">Ikke angitt</option>
+                                            @foreach (var ty in ScenarioTypeClassifier.Order) { <option value="@ty" selected="@(_form.ScenarioType == ty)">@ScenarioTypeClassifier.Label(ty)</option> }
+                                        </select></label>
+                                    @if (_form.TestLevel is null && classSuggestion.Level is { } sl) { <span class="msb-status msb-tone-info msb-small" title="@classSuggestion.LevelBasis" data-testid="mtp-level-suggested" data-level="@sl">Forslag: @TestLevelClassifier.Label(sl)</span> }
+                                    @if (_form.ScenarioType is null && classSuggestion.Type is { } st2) { <span class="msb-status msb-tone-info msb-small" title="@classSuggestion.TypeBasis" data-testid="mtp-type-suggested" data-type="@st2">Forslag: @ScenarioTypeClassifier.Label(st2)</span> }
+                                    @if (openSuggestions && !readonlyCase)
+                                    {
+                                        @* Applies only the suggestions for EMPTY fields into the form (saved with «Lagre»); a value the tester chose is kept. *@
+                                        <button type="button" class="msb-link msb-small" @onclick="() => ApplySuggestions(classSuggestion)" data-testid="mtp-apply-suggestions">Bruk forslagene</button>
+                                    }
+                                </div>
+                                @if (_form.TestKind == ScenarioTestKind.Technical)
+                                {
+                                    @* Technical Testing V2: technical details only for a technical case; a manual case never sees them. *@
+                                    <BirkNext.Web.Components.TechnicalCaseDetails Form="_form" Readonly="readonlyCase" Suggestions="caseFill" Modules="ProjectModules" Changed="StateHasChanged" />
+                                }
+
+                                @* 2026-12-03: the estimate for one execution of the case (planning only, never a result). *@
+                                <label class="mtp-field mtp-estimate">
+                                    <span>Estimert tid (minutter)</span>
+                                    <input type="number" min="1" max="1440" step="5" class="mtp-lcell" value="@_form.EstimateMinutes" disabled="@readonlyCase"
+                                           @oninput="e => _form.EstimateMinutes = int.TryParse(e.Value?.ToString(), out var m) && m > 0 ? m : null" data-testid="mtp-estimate" />
+                                    @if (_form.EstimateMinutes is > 0 and var em) { <span class="mt-muted msb-small" data-testid="mtp-estimate-text">@P.Duration(em)</span> }
+                                </label>
+
+
+
+
 
                                 @* 2026-12-03: comments on the case (notes, known deviations, source verification), saved with it; not translated. *@
                                 <label class="mtp-field mtp-comments">
@@ -1288,7 +1346,7 @@
                                         @* Audit 2026-12-04: with step warnings, «Godkjenn …» asks for confirmation (the ellipsis and the title say so). *@
                                         var stepWarnings = ApprovalWarnings().Count;
                                         <button type="button" class="btn @(Dirty ? "btn-secondary" : "btn-primary")" disabled="@(Dirty || _busy || problems.Count > 0)"
-                                                title="@(Dirty ? "Lagre først." : problems.Count > 0 ? string.Join(" ", problems) : stepWarnings > 0 ? $"{stepWarnings} advarsel{(stepWarnings == 1 ? "" : "er")} om teststegene: du blir bedt om å bekrefte godkjenningen." : null)"
+                                                title="@(Dirty ? "Lagre først." : problems.Count > 0 ? string.Join(" ", problems) : stepWarnings > 0 ? $"{stepWarnings} advarsel{(stepWarnings == 1 ? "" : "er")}: du blir bedt om å bekrefte godkjenningen." : null)"
                                                 aria-haspopup="@(stepWarnings > 0 ? "dialog" : null)" @onclick="ApproveAsync" data-testid="mtp-approve" data-warnings="@stepWarnings">@(stepWarnings > 0 ? "Godkjenn …" : "Godkjenn")</button>
                                     }
                                     <button type="button" class="msb-link" disabled="@(Dirty || _busy)" title="@(Dirty ? "Lagre først." : null)" @onclick="() => _excludeAsk = true" data-testid="mtp-exclude">Utelat</button>
@@ -1302,7 +1360,7 @@
                                     else if (current.Review != TestCaseReviewState.Accepted && !_approveAsk && ApprovalWarnings() is { Count: > 0 } pending)
                                     {
                                         @* Audit 2026-12-04: the step warnings are said on the bar BEFORE «Godkjenn» is pressed (they are not blockers). *@
-                                        <span class="mtp-action-why msb-small" data-testid="mtp-approve-hint">@pending.Count advarsel@(pending.Count == 1 ? "" : "er") om teststegene — «Godkjenn …» ber deg bekrefte.</span>
+                                        <span class="mtp-action-why msb-small" data-testid="mtp-approve-hint">@pending.Count advarsel@(pending.Count == 1 ? "" : "er")@(pending.Any(w => w.StartsWith("Hindring")) ? " (hindring registrert)" : "") — «Godkjenn …» ber deg bekrefte.</span>
                                     }
                                     @if (_approveAsk && ApprovalWarnings() is { Count: > 0 } approvalWarnings)
                                     {
@@ -1311,7 +1369,7 @@
                                            Audit 2026-12-04: the confirmation is IN the sticky action bar (before, it was rendered after the bar, below the visible area
                                            of a long case, so «Godkjenn» seemed to do nothing), and «Godkjenn likevel» gets the focus. *@
                                         <div class="mtp-confirm mtp-confirm-in-bar" role="alertdialog" aria-labelledby="mtp-approve-ask-text" data-testid="mtp-approve-confirm">
-                                            <p id="mtp-approve-ask-text"><strong>Godkjenne med @approvalWarnings.Count advarsel@(approvalWarnings.Count == 1 ? "" : "er") om teststegene?</strong></p>
+                                            <p id="mtp-approve-ask-text"><strong>Godkjenne med @approvalWarnings.Count advarsel@(approvalWarnings.Count == 1 ? "" : "er")?</strong></p>
                                             <ul class="msb-small">@foreach (var w in approvalWarnings) { <li data-testid="mtp-approve-warning">@w</li> }</ul>
                                             <p class="mt-muted msb-small">Godkjent betyr at testtilfellet kan eksporteres. Det gjør ikke scenarioet klart for testing: klargjøringen (Klargjør AC) vurderes for seg.
                                                 Valget og advarslene lagres i testtilfellets historikk.</p>
@@ -2042,7 +2100,10 @@
                                    Static text: «Vis scenarioet i Finn og forstå» in the detail opens the scenario. *@
                                 @if (row.Ac is { } ac) { <span class="mtp-ac" title="@($"Akseptansescenario {ac}{(row.StoryId is { } acStory ? $" i {acStory}" : "")}")" data-testid="mtp-row-ac">@ac</span> }
                                 else if (row.AcAmbiguous) { <span class="mtp-ac is-unclear" title="Testtilfellene her viser til flere akseptansescenarioer, så ingen er valgt. Åpne et testtilfelle for å se hvilket det gjelder." data-testid="mtp-row-ac" data-state="ambiguous">Flere AC</span> }
-                                <span class="mtp-scenario-title" title="@(localTitle ?? row.Title)" data-testid="mtp-scenario-title">@(localTitle ?? row.Title)</span>
+                                @if (!(_allHandWritten && localTitle is null && row.Title == P.HandWrittenTitle))
+                                {
+                                    <span class="mtp-scenario-title" title="@(localTitle ?? row.Title)" data-testid="mtp-scenario-title">@(localTitle ?? row.Title)</span>
+                                }
                                 @if (BirkNext.Web.Services.PlanAutomationPresentation.Of(_automation, BirkNext.CriticalE2E.AutomationTargetKind.Scenario, row.Key) is { } scenarioAuto)
                                 {
                                     <a class="msb-status msb-tone-@BirkNext.Web.Services.PlanAutomationPresentation.Tone(scenarioAuto)" href="ui-test-automation" data-testid="mtp-scenario-automation" data-state="@scenarioAuto.State"
@@ -2067,7 +2128,7 @@
                             @if (_removeKey == row.Key && _plan is { } rp) { @RemoveScenarioPanel(rp, row) }
                             @* Scenario-first (2026-11-25): the scenario title once; a case whose title is the scenario's is shown by its type and status only.
                                Distinct case titles are always kept; three or more cases fold under a count and open when one of them is selected. *@
-                            <details class="mtp-case-group" open="@(!collapsible || holdsSelected)" data-testid="mtp-case-group">
+                            <details class="mtp-case-group" open="@(holdsSelected || (_caseGroupsOpen ?? !collapsible))" data-testid="mtp-case-group">
                             <summary class="mtp-case-count @(collapsible ? null : "is-static")" data-testid="mtp-case-count" tabindex="@(collapsible ? null : "-1")">@row.Cases.Count testtilfelle@(row.Cases.Count == 1 ? "" : "r")@P.ApprovalSummary(row.Cases)</summary>
                             <ul class="mtp-cases">
                                 @foreach (var c in row.Cases)
@@ -2082,7 +2143,11 @@
                                             @if (sameTitle) { <span class="mtp-case-title is-same" data-testid="mtp-case-same">@(Dirty && id == _selectedId ? "● " : "")@P.SameTitleCaseLabel(c, row.Cases)</span> }
                                             else { <span class="mtp-case-title">@(Dirty && id == _selectedId ? "● " : "")@c.EffectiveTitle</span> }
                                             @* 2026-12-06 (user: «Dont show Manuell / Teknisk»): no type chip per case in the list; the type is chosen in the editor. *@
-                                            <span class="msb-status msb-tone-@P.ReviewTone(c.Review)" data-testid="mtp-case-state">@P.ReviewLabel(c.Review)</span>
+                                            @* 2026-12-07 (user): «Godkjent» and «Venter på svar» always mark the case; a status every case shares (e.g. «Utkast») is said once above. *@
+                                            @if (_uniformState is null || c.Review is TestCaseReviewState.Accepted or TestCaseReviewState.NeedsClarification)
+                                            {
+                                                <span class="msb-status msb-tone-@P.ReviewTone(c.Review)" data-testid="mtp-case-state" data-state="@c.Review">@P.ReviewLabel(c.Review)</span>
+                                            }
                                             @if (BirkNext.Web.Services.PlanAutomationPresentation.Of(_automation, BirkNext.CriticalE2E.AutomationTargetKind.TestCase, id) is { } caseAuto)
                                             {
                                                 <span class="msb-status msb-tone-@BirkNext.Web.Services.PlanAutomationPresentation.Tone(caseAuto)" data-testid="mtp-case-automation" data-state="@caseAuto.State"
@@ -2091,6 +2156,7 @@
                                             @if (c.HasUnresolvedConflict) { <span class="msb-status msb-tone-bad" data-testid="mtp-case-conflict">Kildekonflikt</span> }
                                             else if (source is not null) { <span class="msb-status msb-tone-warn" data-testid="mtp-case-source">@source</span> }
                                         </button>
+                                        @CaseMenu(c, row, casePosition, editable)
                                         @if (editable && row.Cases.Count > 1)
                                         {
                                             <span class="mtp-case-tools">
@@ -2316,6 +2382,18 @@
     private enum TreeGrouping { Suite, Area, Module, Flow }
     private TreeGrouping _grouping = TreeGrouping.Suite;
     private bool _collapseAllGroups;
+    /// <summary>«Åpne alle» / «Lukk alle» (2026-12-07, user): also the scenarios' case lists; null = the default (three or more cases fold).</summary>
+    private bool? _caseGroupsOpen;
+
+    /// <summary>«Åpne alle» / «Lukk alle» for a list without groups or suites: the scenarios' case lists.</summary>
+    private RenderFragment ExpandCollapseCases(List<P.ScenarioRow> rows) => __builder =>
+    {
+        if (rows.Count > 0)
+        {
+            <button type="button" class="msb-link" @onclick="() => _caseGroupsOpen = true" data-testid="mtp-suites-expand">Åpne alle</button>
+            <button type="button" class="msb-link" @onclick="() => _caseGroupsOpen = false" data-testid="mtp-suites-collapse">Lukk alle</button>
+        }
+    };
     private readonly HashSet<string> _openGroups = new(StringComparer.Ordinal), _collapsedGroups = new(StringComparer.Ordinal);
 
     private void SetGrouping(string? value)
@@ -2472,9 +2550,18 @@
     // -- BUG-004 (2026-11-27): approval with step warnings is a conscious, recorded decision --
     private bool _approveAsk, _focusApproveAnyway;
 
-    /// <summary>The open case's step warnings («Teststeget bør konkretiseres»), by step number.</summary>
-    private List<string> ApprovalWarnings() => _form is null ? [] :
-        [.. _form.Steps.Select((s, i) => P.StepWarning(s.Action, s.Expected) is { } w ? $"Steg {i + 1}: {string.Join(" ", w)}" : null).OfType<string>()];
+    /// <summary>The open case's warnings before approval: a hindrance, empty technical details, and step warnings («Teststeget bør konkretiseres»).
+    /// 2026-12-07 (user: «Godkjenn stays active while a Hindring is registered and the technical fields are empty»): both are warnings too.</summary>
+    private List<string> ApprovalWarnings()
+    {
+        if (_form is null) return [];
+        var list = new List<string>();
+        if (!string.IsNullOrWhiteSpace(_form.BlockedBy)) list.Add($"Hindring registrert — testen kan ikke starte: {_form.BlockedBy.Trim()}");
+        if (_form.TestKind == ScenarioTestKind.Technical && BirkNext.TestPlanning.TechnicalCaseTemplates.Fields.All(f => string.IsNullOrWhiteSpace(_form.Technical.GetValueOrDefault(f.Key))))
+            list.Add("Tekniske detaljer er ikke fylt ut.");
+        list.AddRange(_form.Steps.Select((s, i) => P.StepWarning(s.Action, s.Expected) is { } w ? $"Steg {i + 1}: {string.Join(" ", w)}" : null).OfType<string>());
+        return list;
+    }
 
     private Task ApproveAsync()
     {
@@ -2486,7 +2573,7 @@
     {
         var warnings = ApprovalWarnings();
         _approveAsk = false;
-        return ReviewAsync(TestCaseReviewState.Accepted, $"Godkjent med {warnings.Count} advarsel(er) om teststegene: {string.Join(" ", warnings)}");
+        return ReviewAsync(TestCaseReviewState.Accepted, $"Godkjent med {warnings.Count} advarsel(er): {string.Join(" ", warnings)}");
     }
 
     private async Task ReviewAsync(TestCaseReviewState state, string? rationale = null)
@@ -3186,6 +3273,149 @@
     /// names — from the scenario itself (a case stores no area). Null when the scenario is not in the current scenarios.</summary>
     private string? AreaOf(TestCaseDraft c) =>
         DiscoverScenarioId(c) is { } id && _ws?.Discovery?.Candidates.FirstOrDefault(x => x.CandidateId == id) is { } s ? ScenarioWorkspacePresentation.FunctionalAreaOf(s) : null;
+
+    /// <summary>2026-12-07 (user: «System eller komponent = use Module combobox»): the project's modules, from its scenarios; the module of a case's scenario.</summary>
+    private IReadOnlyList<string> ProjectModules
+    {
+        get
+        {
+            var candidates = _ws?.Discovery?.Candidates;
+            if (candidates is null) return [];
+            if (ReferenceEquals(candidates, _modulesFor)) return _modules;
+            _modulesFor = candidates;
+            return _modules = [.. candidates.Select(c => ScenarioSearchFilter.ModuleOf(c)).OfType<string>().Where(m => m.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.CurrentCulture)];
+        }
+    }
+    private object? _modulesFor;
+    private IReadOnlyList<string> _modules = [];
+
+    private string? ModuleOfCase(TestCaseDraft c) =>
+        DiscoverScenarioId(c) is { } id && _ws?.Discovery?.Candidates.FirstOrDefault(x => x.CandidateId == id) is { } s && ScenarioSearchFilter.ModuleOf(s) is { Length: > 0 } m ? m : null;
+
+    /// <summary>Cases whose «Samlet forventet resultat» the tester opened although it repeats the last step («Skriv et eget»).</summary>
+    private readonly HashSet<string> _ownExpected = new(StringComparer.Ordinal);
+    /// <summary>The list's shared facts, said once above it (set while the list renders).</summary>
+    private bool _allHandWritten;
+    private TestCaseReviewState? _uniformState;
+
+    // ── «⋯» per test case (2026-12-07, user: «a … menu for each testcase with all the allowed actions», and «delete testcase») ──
+
+    private string? _caseMenu;
+    private string? _deleteAsk;
+
+    /// <summary>The actions allowed for one case, in one menu: open, preview, the review steps its state allows, move, a new case in the same scenario,
+    /// show its scenario in Finn og forstå, exclude and delete. Review actions select the case first (they act on the open case, as the action bar does);
+    /// with unsaved changes they are disabled with the reason. A read-only plan offers only open and preview.</summary>
+    private RenderFragment CaseMenu(TestCaseDraft c, P.ScenarioRow row, int position, bool editable) => __builder =>
+    {
+        var id = P.IdOf(c);
+        var open = _caseMenu == id;
+        var write = CanWrite && !ReadOnlyPlan;
+        var active = c.Review is not (TestCaseReviewState.Excluded or TestCaseReviewState.Superseded);
+        var problems = P.ReadyProblems(c);
+        var dirtyWhy = Dirty ? "Lagre eller forkast endringene i testtilfellet først." : null;
+        <span class="mtp-case-menu" data-testid="mtp-case-menu-wrap">
+            <button type="button" class="mtp-icon mtp-case-menu-btn" aria-haspopup="menu" aria-expanded="@(open ? "true" : "false")" aria-label="@($"Handlinger for {c.EffectiveTitle}")"
+                    title="Handlinger" @onclick="() => { _caseMenu = open ? null : id; _deleteAsk = null; }" data-testid="mtp-case-menu" data-case="@id">⋯</button>
+            @if (open)
+            {
+                <span class="mtp-menu" role="menu" data-testid="mtp-case-menu-list" @onkeydown="CloseMenuOnEscape">
+                    @if (_deleteAsk == id)
+                    {
+                        <span class="mtp-menu-confirm" role="alertdialog" data-testid="mtp-case-delete-confirm">
+                            <strong>Slette «@c.EffectiveTitle»?</strong>
+                            <span class="mt-muted msb-small">Testtilfellet fjernes fra testplanen (en ny revisjon). Historikken for planen beholdes; testtilfellet kan ikke hentes tilbake her.</span>
+                            <span><button type="button" class="btn btn-danger btn-sm" disabled="@_busy" @onclick="() => DeleteCaseAsync(id)" data-testid="mtp-case-delete-yes">Slett</button>
+                                <button type="button" class="btn btn-secondary btn-sm" @onclick="() => _deleteAsk = null" data-testid="mtp-case-delete-no">Avbryt</button></span>
+                        </span>
+                    }
+                    else
+                    {
+                        <button type="button" role="menuitem" @onclick="() => MenuAsync(() => SelectAsync(id))" data-action="open">Åpne</button>
+                        <button type="button" role="menuitem" @onclick="() => { _caseMenu = null; OpenPreview(new(id, null)); }" data-action="preview">Forhåndsvisning</button>
+                        @if (write && active)
+                        {
+                            <hr />
+                            @if (c.Review is TestCaseReviewState.Generated or TestCaseReviewState.NeedsClarification)
+                            {
+                                <button type="button" role="menuitem" disabled="@(Dirty || problems.Count > 0)" title="@(dirtyWhy ?? string.Join(" ", problems))"
+                                        @onclick="() => OnCaseAsync(id, () => ReviewAsync(TestCaseReviewState.UnderReview))" data-action="ready">Klar for gjennomgang</button>
+                            }
+                            @if (c.Review != TestCaseReviewState.NeedsClarification)
+                            {
+                                <button type="button" role="menuitem" disabled="@Dirty" title="@dirtyWhy" @onclick="() => OnCaseAsync(id, () => ReviewAsync(TestCaseReviewState.NeedsClarification))" data-action="clarify">Venter på svar</button>
+                            }
+                            @if (c.Review != TestCaseReviewState.Accepted)
+                            {
+                                <button type="button" role="menuitem" disabled="@(Dirty || problems.Count > 0)" title="@(dirtyWhy ?? (problems.Count > 0 ? string.Join(" ", problems) : null))"
+                                        @onclick="() => OnCaseAsync(id, ApproveAsync)" data-action="approve">Godkjenn …</button>
+                            }
+                        }
+                        @if (editable && row.Cases.Count > 1)
+                        {
+                            <hr />
+                            <button type="button" role="menuitem" disabled="@(_busy || Dirty || position <= 0)" title="@dirtyWhy" @onclick="() => MenuAsync(() => MoveCaseInScenarioAsync(row.Cases, position, -1))" data-action="up">Flytt opp</button>
+                            <button type="button" role="menuitem" disabled="@(_busy || Dirty || position >= row.Cases.Count - 1)" title="@dirtyWhy" @onclick="() => MenuAsync(() => MoveCaseInScenarioAsync(row.Cases, position, 1))" data-action="down">Flytt ned</button>
+                        }
+                        @if (editable)
+                        {
+                            <button type="button" role="menuitem" disabled="@(_busy || Dirty)" title="@dirtyWhy" @onclick="() => MenuAsync(() => OpenNewCaseAsync(row.Key, row.Title))" data-action="new">Nytt testtilfelle i samme scenario</button>
+                        }
+                        @if (DiscoverScenarioId(c) is { } discoverId)
+                        {
+                            <button type="button" role="menuitem" @onclick="() => MenuAsync(() => ShowInDiscoverAsync(c, discoverId))" data-action="discover">Vis scenarioet i Finn og forstå</button>
+                        }
+                        @if (write)
+                        {
+                            <hr />
+                            @if (active)
+                            {
+                                <button type="button" role="menuitem" disabled="@Dirty" title="@dirtyWhy" @onclick="() => OnCaseAsync(id, () => { _excludeAsk = true; return Task.CompletedTask; })" data-action="exclude">Utelat …</button>
+                            }
+                            <button type="button" role="menuitem" class="is-danger" disabled="@(_busy || Dirty)" title="@dirtyWhy" @onclick="() => _deleteAsk = id" data-action="delete">Slett testtilfellet …</button>
+                        }
+                    }
+                </span>
+            }
+        </span>
+    };
+
+    private void CloseMenuOnEscape(KeyboardEventArgs e) { if (e.Key == "Escape") _caseMenu = null; }
+
+    private async Task MenuAsync(Func<Task> action) { _caseMenu = null; await action(); }
+
+    /// <summary>Opens the case, then runs an action of the open case (unsaved changes elsewhere disable these items).</summary>
+    private async Task OnCaseAsync(string id, Func<Task> action)
+    {
+        _caseMenu = null;
+        if (Dirty) return;
+        await SelectAsync(id);
+        if (_selectedId == id) await action();
+    }
+
+    /// <summary>Removes the case from the plan: a save without it (the server removes cases left out; a plan keeps at least one).</summary>
+    private async Task DeleteCaseAsync(string id)
+    {
+        if (_plan is not { } plan || Api is not { } api || Dirty) return;
+        _busy = true; _error = null;
+        try
+        {
+            var without = plan with { Cases = [.. plan.Cases.Where(c => P.IdOf(c) != id)] };
+            var (draft, error) = await api.SaveAsync(plan.Id, TestPlanSuggestionsPresentation.ToSaveRequest(without));
+            if (draft is null) { _error = P.Friendly(error, "Testtilfellet kunne ikke slettes."); return; }
+            _plan = draft;
+            _caseMenu = null; _deleteAsk = null;
+            if (_selectedId == id)
+            {
+                _selectedId = null;
+                if (P.Rows(draft, ShowTechnical, rules: _classification).Rows.SelectMany(r => r.Cases).FirstOrDefault() is { } next) Open(P.IdOf(next));
+            }
+            else if (_selectedId is { } keep) Open(keep);
+            _notice = "Testtilfellet er slettet.";
+        }
+        catch (HttpRequestException) { _error = "Testtilfellet kunne ikke slettes. Prøv igjen."; }
+        finally { _busy = false; }
+    }
 
     private static bool InPlan(TestPlanDraft plan, string candidateId) =>
         plan.Cases.Any(c => c.Source.ScenarioId == candidateId) || (plan.PlannedScenarios ?? []).Any(p => p.ScenarioId == candidateId);

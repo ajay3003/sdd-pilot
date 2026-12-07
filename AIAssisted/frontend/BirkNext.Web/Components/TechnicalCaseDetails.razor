@@ -1,11 +1,32 @@
 @using BirkNext.TestPlanning
+@using BirkNext.Web.Services
 @using T = BirkNext.TestPlanning.TechnicalCaseTemplates
+@inject IServiceProvider Services
+@inject Microsoft.JSInterop.IJSRuntime JS
 
 @* Technical case details (Technical Testing V2, 2026-11-28): shown only for a case typed «Teknisk». The test type chooses a short template; every
    other field stays available under «Avanserte tekniske detaljer». Nothing is required. Values are descriptions and references — never a password,
-   token or key (the server refuses one). Saved with the case (same save, revision and history). *@
-<section class="tcd" data-testid="tcd" aria-labelledby="tcd-h-@Form.CaseId">
-    <h4 class="mtp-ctx-label" id="tcd-h-@Form.CaseId">Tekniske detaljer</h4>
+   token or key (the server refuses one). Saved with the case (same save, revision and history).
+   2026-12-07 (user): folded into a one-line summary until something is filled in (the case reads title → purpose → steps first); values the case
+   already states elsewhere are offered for the empty fields («Bruk forslagene»); «Verktøy» is a choice of BirkNext's tools plus «Annet»; «Miljø» is a
+   choice of the Target Environments in System Settings, and empty means the active one. *@
+<details class="tcd" data-testid="tcd" open="@(_open ?? Filled > 0)" @ontoggle="Toggled">
+    <summary class="tcd-summary" data-testid="tcd-summary"><span class="mtp-ctx-label">Tekniske detaljer</span>
+        <span class="mt-muted msb-small" data-testid="tcd-summary-text">@SummaryText</span></summary>
+    @if (!Readonly && OpenSuggestions.Count > 0)
+    {
+        <div class="tcd-suggestions" data-testid="tcd-suggestions">
+            <span class="mtp-ctx-label">Forslag fra testtilfellets tekst</span>
+            <ul>
+                @foreach (var s in OpenSuggestions)
+                {
+                    <li data-testid="tcd-suggestion" data-key="@s.Key"><strong>@s.Label:</strong> @SuggestionValue(s) <span class="mt-muted msb-small">(@s.Basis)</span></li>
+                }
+            </ul>
+            <button type="button" class="btn btn-secondary btn-sm" @onclick="ApplySuggestions" data-testid="tcd-apply-suggestions">Bruk forslagene</button>
+            <span class="mt-muted msb-small">Fyller bare tomme felt. Lagres med «Lagre».</span>
+        </div>
+    }
     <label class="msb-small"><span class="mtp-ctx-label">Testtype</span>
         <select class="msb-select" disabled="@Readonly" data-testid="tcd-type" @onchange="e => Set(TypeKey, e.Value?.ToString())">
             <option value="" selected="@(Type is null)">Ikke valgt</option>
@@ -29,7 +50,7 @@
     {
         <p class="mt-alert msb-small" role="alert" data-testid="tcd-secret">Et felt ser ut som et passord, token eller en nøkkel. Beskriv tilgangen i stedet; hemmeligheter lagres aldri.</p>
     }
-</section>
+</details>
 
 @code {
     private const string TypeKey = "type";
@@ -37,10 +58,56 @@
     [Parameter] public bool Readonly { get; set; }
     /// <summary>The type the classification suggests for the case's scenario (pre-selects the template until a type is chosen).</summary>
     [Parameter] public TestWorkCategory? Suggested { get; set; }
+    /// <summary>Values the case states elsewhere, for its empty fields (<see cref="CaseFillSuggestions"/>).</summary>
+    [Parameter] public IReadOnlyList<CaseFillSuggestions.Suggestion> Suggestions { get; set; } = [];
+    [Parameter] public EventCallback Changed { get; set; }
+    /// <summary>The project's modules: «System eller komponent» is chosen from them (2026-12-07, user), with «Annet …» for anything else.</summary>
+    [Parameter] public IReadOnlyList<string> Modules { get; set; } = [];
+    private bool _systemOther;
+    private const string OtherValue = "__annet";
 
+    private bool? _open;
+    private IReadOnlyList<string> _environments = [];
+    private string? _activeEnvironment;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // «Miljø» (2026-12-07, user): the Target Environments of System Settings; empty = the active one. Without settings (tests) it stays a text field.
+        if (Services.GetService(typeof(IFrontendAnalysisSettingsService)) is not IFrontendAnalysisSettingsService settings) return;
+        try
+        {
+            await settings.LoadAsync(JS);
+            _environments = [.. settings.Settings.Profiles.Select(p => string.IsNullOrWhiteSpace(p.Name) ? p.Id : p.Name).Where(n => !string.IsNullOrWhiteSpace(n)).Distinct(StringComparer.OrdinalIgnoreCase)];
+            _activeEnvironment = settings.ActiveProfile is { } active ? (string.IsNullOrWhiteSpace(active.Name) ? active.Id : active.Name) : null;
+        }
+        catch (Exception e) when (e is Microsoft.JSInterop.JSException or InvalidOperationException or System.Text.Json.JsonException) { }
+    }
     private TestWorkCategory? Type => Form.Technical.TryGetValue(TypeKey, out var v) && Enum.TryParse<TestWorkCategory>(v, out var t) ? t : Suggested is { } s && T.Templates.ContainsKey(s) ? s : null;
     private IReadOnlyList<T.Field> Primary => T.For(Type ?? TestWorkCategory.TechnicalOther);
     private IEnumerable<T.Field> Advanced => T.Fields.Where(f => Primary.All(p => p.Key != f.Key));
+    private int Filled => T.Fields.Count(f => !string.IsNullOrWhiteSpace(Form.Technical.GetValueOrDefault(f.Key)));
+    private IReadOnlyList<CaseFillSuggestions.Suggestion> OpenSuggestions =>
+        [.. Suggestions.Where(s => s.Key != CaseFillSuggestions.EnvironmentPrerequisitesKey && string.IsNullOrWhiteSpace(Form.Technical.GetValueOrDefault(s.Key)))];
+
+    private string SummaryText => (Filled, OpenSuggestions.Count) switch
+    {
+        (0, 0) => "Ingen fylt ut ennå",
+        (0, var s) => $"Ingen fylt ut ennå · {s} forslag fra teksten",
+        (var f, 0) => $"{f} av {Primary.Count} fylt ut",
+        (var f, var s) => $"{f} av {Primary.Count} fylt ut · {s} forslag fra teksten",
+    };
+
+    private static string SuggestionValue(CaseFillSuggestions.Suggestion s) =>
+        s.Key == TypeKey && Enum.TryParse<TestWorkCategory>(s.Value, out var t) ? TestWorkClassifier.Label(t) : s.Value;
+
+    private void Toggled() => _open = !(_open ?? Filled > 0);
+
+    private async Task ApplySuggestions()
+    {
+        foreach (var s in OpenSuggestions) Form.Technical[s.Key] = s.Value;
+        _open = true;
+        await Changed.InvokeAsync();
+    }
 
     private void Set(string key, string? value)
     {
@@ -48,8 +115,97 @@
         else Form.Technical[key] = value;
     }
 
+    // ── «Verktøy» (2026-12-07, user): BirkNext's tools as a multiple choice, and «Annet» with a text field for any other tool ──
+
+    private IReadOnlyList<string> Tools => CaseTools.Parse(Form.Technical.GetValueOrDefault(CaseTools.Key));
+    private IReadOnlyList<string> OtherTools => [.. Tools.Where(t => !CaseToolOptions.All.Contains(t, StringComparer.OrdinalIgnoreCase))];
+    private bool? _otherOn;
+    private bool OtherOn => _otherOn ?? OtherTools.Count > 0;
+
+    private void ToggleTool(string tool, bool on)
+    {
+        var known = Tools.Where(t => CaseToolOptions.All.Contains(t, StringComparer.OrdinalIgnoreCase) && !string.Equals(t, tool, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (on) known.Add(tool);
+        SetTools(CaseToolOptions.All.Where(o => known.Contains(o, StringComparer.OrdinalIgnoreCase)), OtherTools);
+    }
+
+    private void ToggleOther(bool on)
+    {
+        _otherOn = on;
+        if (!on) SetTools(Tools.Where(t => CaseToolOptions.All.Contains(t, StringComparer.OrdinalIgnoreCase)), []);
+    }
+
+    private void SetOther(string? text) =>
+        SetTools(Tools.Where(t => CaseToolOptions.All.Contains(t, StringComparer.OrdinalIgnoreCase)), CaseTools.Parse(text));
+
+    private void SetTools(IEnumerable<string> known, IEnumerable<string> other) => Set(CaseTools.Key, CaseTools.Join(known.Concat(other)));
+
     private RenderFragment Field(T.Field f) => __builder =>
     {
+        if (f.Key == CaseTools.Key)
+        {
+            var chosen = Tools;
+            <fieldset class="tcd-field tcd-tools" data-testid="tcd-field" data-key="@f.Key">
+                <legend class="mtp-ctx-label">@f.Label</legend>
+                <div class="tcd-tool-options" role="group" aria-label="Verktøy testen bruker" data-testid="tcd-tools">
+                    @foreach (var option in CaseToolOptions.All)
+                    {
+                        var tool = option;
+                        var on = chosen.Contains(tool, StringComparer.OrdinalIgnoreCase);
+                        <label class="tcd-tool @(on ? "is-on" : null)"><input type="checkbox" checked="@on" disabled="@Readonly" data-testid="tcd-tool" data-tool="@tool"
+                                                                         @onchange="e => ToggleTool(tool, e.Value is true)" /> @tool</label>
+                    }
+                    <label class="tcd-tool @(OtherOn ? "is-on" : null)"><input type="checkbox" checked="@OtherOn" disabled="@Readonly" data-testid="tcd-tool-other"
+                                                                            @onchange="e => ToggleOther(e.Value is true)" /> @CaseToolOptions.Other</label>
+                </div>
+                @if (OtherOn)
+                {
+                    <input type="text" class="mtp-lcell tcd-tool-other-text" disabled="@Readonly" value="@string.Join("; ", OtherTools)" placeholder="Andre verktøy, skilt med «;» — for eksempel k6; Postman"
+                           aria-label="Andre verktøy" @onchange="e => SetOther(e.Value?.ToString())" data-testid="tcd-tool-other-text" />
+                }
+                <span class="mt-muted msb-small">Velg ett eller flere. Ingen valgt = foreslått ut fra innholdet.</span>
+            </fieldset>
+            return;
+        }
+        if (f.Key == "system" && Modules.Count > 0)
+        {
+            var value = Form.Technical.GetValueOrDefault(f.Key) ?? "";
+            var other = _systemOther || (value.Length > 0 && !Modules.Contains(value, StringComparer.OrdinalIgnoreCase));
+            <label class="tcd-field" data-testid="tcd-field" data-key="@f.Key"><span class="mtp-ctx-label">@f.Label</span>
+                <select class="msb-select" disabled="@Readonly" data-testid="tcd-system"
+                        @onchange="e => { var v = e.Value?.ToString(); _systemOther = v == OtherValue; Set(f.Key, v == OtherValue ? null : v); }">
+                    <option value="" selected="@(!other && value.Length == 0)">Ikke valgt</option>
+                    @foreach (var module in Modules)
+                    {
+                        <option value="@module" selected="@(!other && string.Equals(value, module, StringComparison.OrdinalIgnoreCase))">@module</option>
+                    }
+                    <option value="@OtherValue" selected="@other">Annet …</option>
+                </select>
+                @if (other)
+                {
+                    <input type="text" class="mtp-lcell" disabled="@Readonly" value="@value" placeholder="Tjeneste eller komponent som ikke er en modul" aria-label="System eller komponent (annet)"
+                           @oninput="e => Set(f.Key, e.Value?.ToString())" data-testid="tcd-system-other" />
+                }
+                <span class="mt-muted msb-small">Prosjektets moduler. «Annet …» for en tjeneste eller komponent utenfor listen.</span>
+            </label>
+            return;
+        }
+        if (f.Key == "environment" && _environments.Count > 0)
+        {
+            var value = Form.Technical.GetValueOrDefault(f.Key) ?? "";
+            <label class="tcd-field" data-testid="tcd-field" data-key="@f.Key"><span class="mtp-ctx-label">@f.Label</span>
+                <select class="msb-select" disabled="@Readonly" @onchange="e => Set(f.Key, e.Value?.ToString())" data-testid="tcd-environment">
+                    <option value="" selected="@(value.Length == 0)">@(_activeEnvironment is { } a ? $"Aktivt miljø ({a})" : "Ikke valgt")</option>
+                    @foreach (var env in _environments)
+                    {
+                        <option value="@env" selected="@string.Equals(value, env, StringComparison.OrdinalIgnoreCase)">@env</option>
+                    }
+                    @if (value.Length > 0 && !_environments.Contains(value, StringComparer.OrdinalIgnoreCase)) { <option value="@value" selected>@value</option> }
+                </select>
+                <span class="mt-muted msb-small">Miljøene fra Systeminnstillinger. Tomt = det aktive miljøet når testen kjøres.</span>
+            </label>
+            return;
+        }
         <label class="tcd-field" data-testid="tcd-field" data-key="@f.Key"><span class="mtp-ctx-label">@f.Label</span>
             <textarea class="mtp-lcell mtp-auto" rows="1" disabled="@Readonly" value="@(Form.Technical.GetValueOrDefault(f.Key) ?? "")"
                       @oninput="e => Set(f.Key, e.Value?.ToString())" data-testid="tcd-input" data-key="@f.Key"></textarea>

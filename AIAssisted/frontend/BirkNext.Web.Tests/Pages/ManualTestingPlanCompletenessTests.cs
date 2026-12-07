@@ -64,8 +64,9 @@ public sealed partial class ManualTestingPlanTests
         Setup(Plan(Case("c1", "Submit a valid report")));
         var cut = Open();
         var before = cut.Find("[data-testid=mtp-before]");
-        before.HasAttribute("open").Should().BeFalse();
-        cut.Find("[data-testid=mtp-before-summary]").TextContent.Should().Be("0 av 2 fylt ut · ingen hindring");
+        // 2026-12-07: «Før du starter» holds Forutsetninger, Tilgang og miljø, Testdata and how the result is seen — open, between purpose and steps.
+        before.HasAttribute("open").Should().BeTrue();
+        cut.Find("[data-testid=mtp-before-summary]").TextContent.Should().Be("1 av 4 fylt ut · ingen hindring", "the case has preconditions");
         cut.Find("[data-testid=mtp-design]").HasAttribute("open").Should().BeFalse("the technical analysis is secondary and collapsed (2026-11-26)");
         cut.Find("[data-testid=mtp-design] summary").TextContent.Should().StartWith("Vis teknisk analyse");
         cut.FindAll("[data-testid=tdp-readiness-count]").Should().BeEmpty("the rigid «x / 6» is replaced by «Klargjør AC»");

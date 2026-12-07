@@ -753,7 +753,7 @@ public sealed partial class ManualTestingPlanTests : BunitContext
         var approve = cut.Find("[data-testid=mtp-approve]");
         approve.TextContent.Trim().Should().Be("Godkjenn …");
         approve.GetAttribute("title").Should().Contain("advarsel").And.Contain("bekrefte");
-        cut.Find("[data-testid=mtp-approve-hint]").TextContent.Should().Contain("om teststegene").And.Contain("ber deg bekrefte");
+        cut.Find("[data-testid=mtp-approve-hint]").TextContent.Should().Contain("1 advarsel").And.Contain("ber deg bekrefte");
 
         approve.Click();
         cut.Find("[data-testid=mtp-actions] [data-testid=mtp-approve-confirm]").Should().NotBeNull("the confirmation is inside the sticky action bar");

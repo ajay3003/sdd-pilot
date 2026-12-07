@@ -280,6 +280,20 @@ public static partial class PlanPreparePresentation
     }
 
     /// <summary>« · N godkjent» for a group: the approval of the cases, counted — a group is never «Godkjent» because one case is.</summary>
+    /// <summary>
+    /// The step whose expected result «Samlet forventet resultat» only repeats (2026-12-07, user: it «copies step 4's expected result word for
+    /// word»), as its number; null when it says something of its own or is empty. Compared without case, spacing or a final full stop, in both languages.
+    /// </summary>
+    public static int? RepeatsLastStep(CaseForm form)
+    {
+        if (form.Steps.Count == 0 || string.IsNullOrWhiteSpace(form.ExpectedResult)) return null;
+        static string N(string? t) => string.Join(' ', (t ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).TrimEnd('.', ' ').ToLowerInvariant();
+        var last = form.Steps[^1];
+        var same = N(form.ExpectedResult) == N(last.Expected)
+            && (string.IsNullOrWhiteSpace(form.TranslatedExpected) || N(form.TranslatedExpected) == N(last.TranslatedExpected) || N(form.TranslatedExpected) == N(last.Expected));
+        return same ? form.Steps.Count : null;
+    }
+
     public static string ApprovalSummary(IReadOnlyCollection<TestCaseDraft> cases)
     {
         var approved = cases.Count(c => c.Review == TestCaseReviewState.Accepted);

@@ -634,7 +634,34 @@
         var returnDefinition = query.TryGetValue("definition", out var definition) ? definition.ToString() : null;
         if (_profile is not null) { await ReloadAsync(returnDefinition); await LoadScenarioEvidenceAsync(); }
         if (query.TryGetValue("tab", out var tab) && Enum.TryParse<Tab>(tab.ToString(), ignoreCase: true, out var requested)) _tab = requested;
+        // 2026-12-07: «Kjør i Performance Test Review» from a load-test case in Planlegg og klargjør — a NEW, unsaved definition with the case's
+        // figures (rate, response-time target). Nothing runs: the tester checks the scenario and saves it here.
+        if (_profile is not null && query.TryGetValue("fromCase", out var fromCase) && fromCase.ToString() is { Length: > 0 } caseTitle) StartFromCase(caseTitle, query);
         _loaded = true;
+    }
+
+    private void StartFromCase(string caseTitle, Dictionary<string, Microsoft.Extensions.Primitives.StringValues> query)
+    {
+        double? Num(string key) => query.TryGetValue(key, out var v) && double.TryParse(v.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var d) && d > 0 ? d : null;
+        var draft = P.NewDefinition(_profile!) with { Name = caseTitle.Length > 120 ? caseTitle[..120] : caseTitle };
+        if (Num("ratePerHour") is { } perHour)
+        {
+            var rps = Math.Round(perHour / 3600, 3);
+            draft = draft with { Workload = draft.Workload with { Mode = WorkloadMode.ArrivalRate, RequestsPerSecond = rps, StartRequestsPerSecond = rps } };
+        }
+        if (Num("targetMs") is { } targetMs)
+        {
+            var percentile = Num("percentile") ?? 95;
+            var metric = percentile >= 99 ? PerformanceMetric.LatencyP99Ms : percentile >= 95 ? PerformanceMetric.LatencyP95Ms : percentile >= 90 ? PerformanceMetric.LatencyP90Ms : PerformanceMetric.LatencyP50Ms;
+            draft = draft with { Thresholds = [.. draft.Thresholds.Where(t => t.Metric != metric && t.Metric is not (PerformanceMetric.LatencyP95Ms or PerformanceMetric.LatencyP99Ms or PerformanceMetric.LatencyP90Ms or PerformanceMetric.LatencyP50Ms)),
+                new PerformanceThreshold { Metric = metric, Operator = ThresholdOperator.LessThan, Value = targetMs, Severity = ThresholdSeverity.Required }] };
+        }
+        _draft = draft; _isNew = true; _dirty = true; _tab = Tab.Workload;
+        var rate = Num("ratePerHour"); var total = Num("total"); var target = Num("targetMs"); var pct = Num("percentile") ?? 95;
+        var parts = new List<string> { rate is { } r ? r.ToString("N0", CultureInfo.InvariantCulture) + " per hour" : "no rate" };
+        if (total is { } t) parts.Add(t.ToString("N0", CultureInfo.InvariantCulture) + " in total");
+        if (target is { } ms) parts.Add("p" + pct.ToString(CultureInfo.InvariantCulture) + " below " + ms.ToString(CultureInfo.InvariantCulture) + " ms");
+        _message = "New definition from the test case «" + caseTitle + "»: " + string.Join(", ", parts) + ". Add the scenario's request, check the workload and save — nothing has run.";
     }
 
     /// <summary>The saved definition the page is on (null for an unsaved draft) — context for owner-page links.</summary>
