@@ -426,7 +426,8 @@ public sealed partial class ManualTestingPlanTests : BunitContext
         cut.Find("[data-testid=mtp-approve]").Click();
         // BUG-004 (2026-11-27): this fixture's steps carry step warnings, so approval is an explicit decision first.
         if (cut.FindAll("[data-testid=mtp-approve-anyway]") is { Count: > 0 } anyway) anyway[0].Click();
-        cut.Find("[data-testid=mtp-detail-state]").TextContent.Should().Be("Godkjent");
+        cut.Find("[data-testid=mtp-detail-state]").TextContent.Should().Be("Godkjent for kjøring");
+        cut.Find("[data-testid=mtp-detail-state]").GetAttribute("title").Should().Contain("sier ikke at testen er kjørt", "2026-12-07: a tester read «Godkjent» as run");
 
         cut.Find("[data-testid=mtp-case][data-case=c2]").Click();
         cut.Find("[data-testid=mtp-approve]").HasAttribute("disabled").Should().BeTrue();

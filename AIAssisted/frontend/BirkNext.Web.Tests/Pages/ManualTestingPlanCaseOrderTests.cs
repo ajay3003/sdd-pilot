@@ -73,7 +73,7 @@ public sealed partial class ManualTestingPlanTests
     {
         Setup(Plan(Case("c1", "A"), Case("c2", "B", review: TestCaseReviewState.Accepted), Case("c3", "C", review: TestCaseReviewState.NeedsClarification)));
         var cut = Open();
-        cut.FindAll("[data-testid=mtp-case-state]").Select(b => b.TextContent).Should().Contain("Godkjent").And.Contain("Venter på svar");
+        cut.FindAll("[data-testid=mtp-case-state]").Select(b => b.TextContent).Should().Contain("Godkjent for kjøring").And.Contain("Venter på svar");
     }
 
     [Fact]

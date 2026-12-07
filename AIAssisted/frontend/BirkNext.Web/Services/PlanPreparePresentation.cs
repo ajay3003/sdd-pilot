@@ -24,10 +24,21 @@ public static partial class PlanPreparePresentation
         TestCaseReviewState.Generated => "Utkast",
         TestCaseReviewState.UnderReview => "Klar for gjennomgang",
         TestCaseReviewState.NeedsClarification => "Venter på svar",
-        TestCaseReviewState.Accepted => "Godkjent",
+        // 2026-12-07 (user: a tester read «Godkjent» as «the test was run»): approval is of the case's text, so the status says what it allows.
+        TestCaseReviewState.Accepted => "Godkjent for kjøring",
         TestCaseReviewState.Excluded => "Utelatt",
         TestCaseReviewState.Superseded => "Erstattet",
         _ => state.ToString(),
+    };
+
+    /// <summary>What a review status means, for its tooltip: never a test result.</summary>
+    public static string ReviewTitle(TestCaseReviewState state) => state switch
+    {
+        TestCaseReviewState.Accepted => "Testtilfellet er gjennomgått og klart til å kjøres. Det sier ikke at testen er kjørt: resultater registreres i Testgjennomføring.",
+        TestCaseReviewState.NeedsClarification => "Testtilfellet venter på svar på et spørsmål før det kan godkjennes. Det er ikke kjørt.",
+        TestCaseReviewState.UnderReview => "Testtilfellet er klart til å gjennomgås. Det er ikke kjørt.",
+        TestCaseReviewState.Generated => "Et utkast som ikke er gjennomgått. Det er ikke kjørt.",
+        _ => ReviewLabel(state),
     };
 
     public static string ReviewTone(TestCaseReviewState state) => state switch

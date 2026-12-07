@@ -226,7 +226,7 @@
                 @if (activeCases > 0)
                 {
                     var pct = (int)Math.Round(100.0 * Math.Min(approved, activeCases) / activeCases);
-                    <span class="mtp-approval msb-small" data-testid="mtp-plan-progress" data-approved="@approved" data-total="@activeCases"><span class="msb-progress" aria-hidden="true"><span class="msb-progress-bar" style="width:@(pct)%"></span></span> @approved av @activeCases godkjent</span>
+                    <span class="mtp-approval msb-small" title="Godkjent for kjøring = gjennomgått og klart til å kjøres, ikke kjørt. Resultater er i Testgjennomføring." data-testid="mtp-plan-progress" data-approved="@approved" data-total="@activeCases"><span class="msb-progress" aria-hidden="true"><span class="msb-progress-bar" style="width:@(pct)%"></span></span> @approved av @activeCases godkjent for kjøring</span>
                 }
                 @if (!ReadOnlyPlan && status is not null && status.State is not ("Klar" or "Ikke sammenlignet"))
                 {
@@ -678,7 +678,7 @@
                                 }
                             </nav>
                             <div class="mtp-detail-head">
-                                <span class="msb-status msb-tone-@P.ReviewTone(current.Review)" data-testid="mtp-detail-state">@P.ReviewLabel(current.Review)</span>
+                                <span class="msb-status msb-tone-@P.ReviewTone(current.Review)" title="@P.ReviewTitle(current.Review)" data-testid="mtp-detail-state">@P.ReviewLabel(current.Review)</span>
                                 @if (P.SourceLabel(current) is { } src)
                                 {
                                     <span class="msb-status msb-tone-warn" title="@current.SourceStateReason" data-testid="mtp-detail-source">@src</span>
@@ -2194,7 +2194,7 @@
                                             @* 2026-12-07 (user): «Godkjent» and «Venter på svar» always mark the case; a status every case shares (e.g. «Utkast») is said once above. *@
                                             @if (_uniformState is null || c.Review is TestCaseReviewState.Accepted or TestCaseReviewState.NeedsClarification)
                                             {
-                                                <span class="msb-status msb-tone-@P.ReviewTone(c.Review)" data-testid="mtp-case-state" data-state="@c.Review">@P.ReviewLabel(c.Review)</span>
+                                                <span class="msb-status msb-tone-@P.ReviewTone(c.Review)" title="@P.ReviewTitle(c.Review)" data-testid="mtp-case-state" data-state="@c.Review">@P.ReviewLabel(c.Review)</span>
                                             }
                                             @if (BirkNext.Web.Services.PlanAutomationPresentation.Of(_automation, BirkNext.CriticalE2E.AutomationTargetKind.TestCase, id) is { } caseAuto)
                                             {
@@ -2353,7 +2353,7 @@
                         else
                         {
                             var problems = P.ReadyProblems(c);
-                            <p data-testid="mtp-preview-status-text">@(c.Review == TestCaseReviewState.Accepted ? "Godkjent" : "Ikke godkjent") · @(problems.Count == 0 ? "ingen kjente mangler (lagret versjon)" : $"{problems.Count} mangler (lagret versjon)")</p>
+                            <p data-testid="mtp-preview-status-text">@(c.Review == TestCaseReviewState.Accepted ? "Godkjent for kjøring (ikke kjørt ennå)" : "Ikke godkjent") · @(problems.Count == 0 ? "ingen kjente mangler (lagret versjon)" : $"{problems.Count} mangler (lagret versjon)")</p>
                         }
                         <p class="mt-muted msb-small">Forhåndsvisningen lagrer ingenting og endrer ikke status, godkjenning eller oversettelse. Testgjennomføring skjer i Testplaner.</p>
                     </section>

@@ -204,7 +204,7 @@ public sealed class ScenarioWorkspacePresentationTests
         W.OtherScenarioLabel(Items(Graded).Single()).Should().Be("AC 1 (US2)");
         W.OtherScenarioLabel(Items(Contract).Single()).Should().Be("POST /reports", "an unnumbered scenario is named by its title, never its type");
         W.StageText(PreparedCaseStage.Prepared).Should().Be("Forberedt");
-        W.StageText(PreparedCaseStage.Approved).Should().Be("Godkjent");
+        W.StageText(PreparedCaseStage.Approved).Should().Be("Godkjent for kjøring");
         W.ExecutionText(PreparedCaseTraceView.NotExecuted).Should().Be("Ikke kjørt");
         W.ExecutionText("1 av 2 kjørt").Should().Be("1 av 2 kjørt");
     }
