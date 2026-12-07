@@ -235,7 +235,7 @@ public sealed class BrowserDiscoveryScopeTests : BunitContext
         // Every column the raw evidence carries, including the mapping it was grouped by.
         var table = cut.Find("[data-testid=browser-discovery-evidence-accessibility-table]");
         table.QuerySelectorAll("thead th").Select(h => h.TextContent.Trim())
-            .Should().Equal("Page", "WCAG area", "Related WCAG reference", "Source / evidence item", "Raw observation", "Observed at");
+            .Should().Equal("Page", "WCAG area", "Related WCAG reference", "Source / evidence item", "Raw observation");   // one capture time: no constant column (2026-12-07)
         table.TextContent.Should().Contain("1.1.1").And.Contain("Perceivable");
 
         // The outcome filter narrows by what the collector reported, and says so.
@@ -252,7 +252,9 @@ public sealed class BrowserDiscoveryScopeTests : BunitContext
         // The page filter narrows to one page, and the area filter to one principle.
         cut.Find("[data-testid=browser-discovery-filter-state]").Change("all");
         cut.Find("[data-testid=browser-discovery-filter-page]").Change(Origin + "/admin/user-access");
-        All(cut, "browser-discovery-evidence-a11y-row").Should().OnlyContain(r => r.TextContent.Contains("/admin/user-access"));
+        // One page in view: the Page column is left out (2026-12-07), so the filter shows as the page's own rows only.
+        All(cut, "browser-discovery-evidence-a11y-row").Should().NotBeEmpty().And.OnlyContain(r => !r.TextContent.Contains("/admin/general-roles"));
+        cut.Find("[data-testid=browser-discovery-evidence-accessibility-table] thead").TextContent.Should().NotContain("Page");
         cut.Find("[data-testid=browser-discovery-filter-area]").Change("Perceivable");
         All(cut, "browser-discovery-evidence-a11y-row").Should().OnlyContain(r => r.TextContent.Contains("Perceivable"));
 

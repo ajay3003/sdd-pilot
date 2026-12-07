@@ -81,7 +81,8 @@
             <code class="bcp-code" data-testid="browser-companion-code">@Status.PairingCode</code>
         </div>
     }
-    @if (!string.IsNullOrWhiteSpace(Status.Message) && Status.State != BrowserCompanionState.PairingPending)
+    @* 2026-12-07 (noise): when connected, the companion's own «connected» message repeated the connection line above. *@
+    @if (!string.IsNullOrWhiteSpace(Status.Message) && Status.State is not (BrowserCompanionState.PairingPending or BrowserCompanionState.Connected))
     {
         <p class="bcp-note" data-testid="browser-companion-message">@Status.Message</p>
     }

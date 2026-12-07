@@ -116,7 +116,7 @@ public sealed class BrowserDiscoveryTabTests : BunitContext
 
         Nav(cut, "evidence");
         cut.Find("[data-testid=browser-discovery-nav-evidence]").GetAttribute("aria-selected").Should().Be("true");
-        cut.FindAll("[data-testid=browser-discovery-inventory]").Should().ContainSingle();
+        cut.FindAll("[data-testid=browser-discovery-evidence-dom-table]").Should().ContainSingle();
     }
 
     // ── 28. Overview table ───────────────────────────────────────────────────
@@ -133,7 +133,7 @@ public sealed class BrowserDiscoveryTabTests : BunitContext
         // Presence of each evidence type, not what any of it says. WCAG-area mapping is evidence metadata and
         // belongs to Evidence → Accessibility; on nearly every row here it read as assessment coverage.
         table.QuerySelectorAll("thead th").Select(h => h.TextContent.Trim())
-            .Should().Equal("Page / Route", "State", "DOM evidence", "Accessibility evidence", "Performance evidence", "Last observed", "Source");
+            .Should().Equal("Page / Route", "State", "DOM evidence", "Accessibility evidence", "Performance evidence", "Last observed");
         table.QuerySelectorAll("[data-testid=browser-discovery-area-badge]").Should().BeEmpty();
 
         var rows = cut.FindAll("[data-testid=browser-discovery-page-row]");
@@ -141,8 +141,8 @@ public sealed class BrowserDiscoveryTabTests : BunitContext
         cut.Markup.Should().NotContain("/proxy-only");
         Text(cut, "bd-pages-count").Should().Be("2");
 
-        // Source is the companion; proxy is never relabelled as browser evidence.
-        table.QuerySelectorAll(".bd-source").Select(s => s.TextContent.Trim()).Should().AllBe("Browser Companion");
+        // One source on every row is not a column (2026-12-07); proxy is never relabelled as browser evidence.
+        table.QuerySelectorAll(".bd-source").Should().BeEmpty();
         table.TextContent.Should().NotContain("Proxy");
     }
 
@@ -162,12 +162,13 @@ public sealed class BrowserDiscoveryTabTests : BunitContext
 
         Nav(cut, "evidence");
         cut.Find("[data-testid=browser-discovery-evidence-nav-accessibility]").Click();
-        cut.FindAll("[data-testid=browser-discovery-area-badge]").Should().NotBeEmpty();
-        foreach (var badge in cut.FindAll("[data-testid=browser-discovery-area-badge]"))
+        // 2026-12-07: the area chips above the table repeated the area filter; the areas stay in the table, next to their reference.
+        cut.FindAll(".bd-area-badge").Should().NotBeEmpty();
+        foreach (var badge in cut.FindAll(".bd-area-badge"))
             badge.TextContent.Should().NotContainAny("Pass", "Fail", "Compliant", "Conform");
 
         // And it still says what it is, where it appears.
-        Text(cut, "browser-discovery-area-disclaimer").Should().Contain("not assessment results");
+        cut.Find("[data-testid=browser-discovery-area-disclaimer]").GetAttribute("title").Should().Contain("not assessment results");
     }
 
     [Fact]
@@ -256,10 +257,9 @@ public sealed class BrowserDiscoveryTabTests : BunitContext
         Nav(cut, "evidence");
 
         // The summary says what exists across pages, and states the source once instead of in every row.
-        Text(cut, "bd-inv-dom").Should().Be("1 page");
-        Text(cut, "bd-inv-accessibility").Should().Be("1 page");
-        Text(cut, "bd-inv-performance").Should().Be("1 page");
-        Text(cut, "bd-inv-source").Should().Be("Browser Companion");
+        Text(cut, "browser-discovery-evidence-nav-dom").Should().Be("DOM (1)");
+        Text(cut, "browser-discovery-evidence-nav-accessibility").Should().Be("Accessibility (1)");
+        Text(cut, "browser-discovery-evidence-nav-performance").Should().Be("Performance (1)");
 
         // DOM is the default comparison and is the only table rendered.
         cut.FindAll("[data-testid=browser-discovery-evidence-dom-table]").Should().ContainSingle();
@@ -270,7 +270,7 @@ public sealed class BrowserDiscoveryTabTests : BunitContext
         cut.Find("[data-testid=browser-discovery-evidence-nav-accessibility]").Click();
         var accessibility = cut.Find("[data-testid=browser-discovery-evidence-accessibility-table]");
         accessibility.QuerySelectorAll("thead th").Select(h => h.TextContent.Trim())
-            .Should().Equal("Page", "WCAG area", "Related WCAG reference", "Source / evidence item", "Raw observation", "Observed at");
+            .Should().Equal("WCAG area", "Related WCAG reference", "Source / evidence item", "Raw observation");   // one page, one capture: no constant columns
         accessibility.TextContent.Should().Contain("Perceivable").And.Contain("1.1.1");
         cut.FindAll("[data-testid=browser-discovery-evidence-dom-table]").Should().BeEmpty();
 
@@ -289,8 +289,8 @@ public sealed class BrowserDiscoveryTabTests : BunitContext
         Nav(cut, "evidence");
 
         // The page carries DOM evidence only, so the other two types are absent rather than zero-filled.
-        Text(cut, "bd-inv-performance").Should().Be("0 pages");
-        Text(cut, "bd-inv-accessibility").Should().Be("0 pages");
+        Text(cut, "browser-discovery-evidence-nav-performance").Should().Be("Performance (0)");
+        Text(cut, "browser-discovery-evidence-nav-accessibility").Should().Be("Accessibility (0)");
 
         cut.Find("[data-testid=browser-discovery-evidence-nav-performance]").Click();
         Text(cut, "browser-discovery-evidence-performance-empty")

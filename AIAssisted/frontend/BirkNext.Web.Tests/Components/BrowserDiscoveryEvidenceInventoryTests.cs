@@ -152,10 +152,11 @@ public sealed class BrowserDiscoveryEvidenceInventoryTests : BunitContext
         var cut = OpenEvidence();
 
         // Three pages carry DOM; two carry accessibility; two carry performance. Nothing is counted that was not observed.
-        Text(cut, "bd-inv-dom").Should().Be("3 pages");
-        Text(cut, "bd-inv-accessibility").Should().Be("2 pages");
-        Text(cut, "bd-inv-performance").Should().Be("2 pages");
-        Text(cut, "bd-inv-source").Should().Be("Browser Companion");
+        // 2026-12-07: said once, on the type tabs (the separate inventory row repeated the Historical evidence strip).
+        Text(cut, "browser-discovery-evidence-nav-dom").Should().Be("DOM (3)");
+        Text(cut, "browser-discovery-evidence-nav-accessibility").Should().Be("Accessibility (2)");
+        Text(cut, "browser-discovery-evidence-nav-performance").Should().Be("Performance (2)");
+        cut.FindAll("[data-testid=browser-discovery-inventory]").Should().BeEmpty();
 
         // The selector carries the same counts, so the numbers cannot drift from the tables behind them.
         Text(cut, "browser-discovery-evidence-nav-dom").Should().Be("DOM (3)");
@@ -229,12 +230,13 @@ public sealed class BrowserDiscoveryEvidenceInventoryTests : BunitContext
         var counts = Text(cut, "browser-discovery-evidence-a11y-counts");
         counts.Should().Contain("2 pages captured");
         // 7 distinct observations on the roles page + 1 on the clean page.
-        counts.Should().Contain("8 raw observations");
+        counts.Should().Contain("8 rules evaluated");
         // The collector's own outcomes, named as the collector's. Unqualified "flagged" read as a WCAG result.
         counts.Should().Contain("2 source-reported flags");
         counts.Should().Contain("1 source-reported uncertainty");
 
-        var areas = Text(cut, "browser-discovery-evidence-a11y-areas");
+        // 2026-12-07: the area chips repeated the area filter; the filter lists the areas observed.
+        var areas = Text(cut, "browser-discovery-filter-area");
         areas.Should().Contain("Perceivable").And.Contain("Operable").And.Contain("Understandable").And.Contain("Robust");
         Text(cut, "browser-discovery-evidence-filters").Should().NotBeEmpty();
     }
@@ -265,7 +267,7 @@ public sealed class BrowserDiscoveryEvidenceInventoryTests : BunitContext
         SelectType(cut, "accessibility");
 
         // Evidence exists…
-        Text(cut, "browser-discovery-evidence-a11y-counts").Should().Contain("1 raw observation");
+        Text(cut, "browser-discovery-evidence-a11y-counts").Should().Contain("1 rule evaluated");
         cut.FindAll("[data-testid=browser-discovery-evidence-accessibility-empty]").Should().BeEmpty();
         // …and the default view says what the collector reported, not what a reviewer must do.
         Text(cut, "browser-discovery-evidence-a11y-none")
@@ -454,13 +456,9 @@ public sealed class BrowserDiscoveryEvidenceInventoryTests : BunitContext
         SeedClean();
         var cut = OpenEvidence();
 
-        // One compact hand-off card instead of a paragraph restating the boundary after every block.
-        Text(cut, "browser-discovery-evidence-handoff")
-            .Should().Contain("Frontend Quality Review")
-            .And.Contain("Interpret captured browser evidence");
-        cut.Find("[data-testid=browser-discovery-open-review-evidence]").GetAttribute("href")
-            .Should().Be("/frontend-quality-review");
-        cut.FindAll("a[href='/frontend-quality-review']").Should().ContainSingle("one handoff, not one per evidence type");
+        // 2026-12-07 (user: the hand-off appeared on Overview, Pages and Evidence): Overview owns it; Evidence has none.
+        cut.FindAll("[data-testid=browser-discovery-evidence-handoff]").Should().BeEmpty();
+        cut.FindAll("a[href='/frontend-quality-review']").Should().BeEmpty("one handoff, on Overview");
 
         foreach (var type in new[] { "dom", "accessibility", "performance" })
         {

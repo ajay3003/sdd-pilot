@@ -183,6 +183,14 @@ public sealed record BrowserPageRow(
     /// <summary>Recorded visits (0 when only evidence is known, e.g. from before visit history existed).</summary>
     public int Visits { get; init; }
     public DateTimeOffset? FirstVisited { get; init; }
+    /// <summary>
+    /// 2026-12-07 (user: «Last evidence 08:59» vs «Last observed 09:35»): when the evidence itself was captured. A page left open keeps
+    /// reporting that it is open long after its evidence was taken, so «last observed» alone hid how old the evidence is.
+    /// </summary>
+    public DateTimeOffset? EvidenceCapturedAt { get; init; }
+
+    /// <summary>The evidence is noticeably older than the last sighting of the page (the page stayed open, or was revisited without a new capture).</summary>
+    public bool EvidenceOlderThanVisit => EvidenceCapturedAt is { } captured && LastSeen is { } seen && seen - captured > TimeSpan.FromMinutes(1);
 }
 
 /// <summary>
@@ -317,7 +325,7 @@ public static class BrowserDiscoveryPresentation
                     p.BrowserEvidence.Dom is null ? BrowserEvidenceState.Unavailable : BrowserEvidenceState.Available,
                     HasPerformanceEvidence(p.BrowserEvidence.Performance) ? BrowserEvidenceState.Available : BrowserEvidenceState.Unavailable,
                     visit is not null && visit.LastVisitedAt > p.BrowserEvidence.CapturedAt ? visit.LastVisitedAt : p.BrowserEvidence.CapturedAt,
-                    Source) { Visits = visit?.VisitCount ?? 0, FirstVisited = visit?.FirstVisitedAt };
+                    Source) { Visits = visit?.VisitCount ?? 0, FirstVisited = visit?.FirstVisitedAt, EvidenceCapturedAt = p.BrowserEvidence.CapturedAt };
             }).ToList();
         var known = evidenced.Select(r => r.Identity).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var visitedOnly = visits.Values.Where(v => !known.Contains(v.Identity)).Select(v => new BrowserPageRow(
@@ -393,7 +401,10 @@ public static class BrowserDiscoveryPresentation
         }
 
         // Explicit BirkNext checks. A check that did not run produced no evidence.
-        foreach (var check in accessibility.Checks.Where(Executed))
+        // 2026-12-07 (user: «4 flags» that were 2): a check whose id is also a finding's rule id is the same observation reported twice by
+        // the collector (once with its title and selectors, once as a check count). The finding already carries it; the check is not added.
+        var findingRules = accessibility.Findings.Select(f => f.RuleId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var check in accessibility.Checks.Where(Executed).Where(c => !findingRules.Contains(c.CheckId)))
         {
             var observation = new BrowserObservation(
                 $"check:{check.CheckId}", check.CheckId, $"Check · {check.CheckId}",
@@ -551,9 +562,9 @@ public static class BrowserDiscoveryPresentation
             new("Dialogs", dom.DialogCount.ToString()),
         };
         if (dom.Landmarks.Count > 0)
-            items.Add(new("Landmarks", string.Join(", ", dom.Landmarks.OrderBy(l => l.Key, StringComparer.Ordinal).Select(l => $"{l.Key} ×{l.Value}"))));
+            items.Add(new("Landmarks", Found(dom.Landmarks)));
         if (dom.HeadingCounts.Count > 0)
-            items.Add(new("Headings", string.Join(", ", dom.HeadingCounts.OrderBy(h => h.Key, StringComparer.Ordinal).Select(h => $"{h.Key} ×{h.Value}"))));
+            items.Add(new("Headings", Found(dom.HeadingCounts)));
         items.AddRange(DomDetail(dom));
         return items;
     }
@@ -632,6 +643,11 @@ public static class BrowserDiscoveryPresentation
             ? local.ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)
             : local.ToString("dd.MM.yyyy HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
     }
+
+    /// <summary>2026-12-07 (noise: «banner ×0, form ×0, h4 ×0 …»): only what was found; «none found» when nothing was.</summary>
+    private static string Found(IReadOnlyDictionary<string, int> counts) =>
+        counts.Where(c => c.Value > 0).OrderBy(c => c.Key, StringComparer.Ordinal).Select(c => $"{c.Key} ×{c.Value}").ToList() is { Count: > 0 } found
+            ? string.Join(", ", found) : "none found";
 
     /// <summary>The full timestamp, for a tooltip beside a time-only display.</summary>
     public static string FullTimestamp(DateTimeOffset at) =>
@@ -919,7 +935,7 @@ public static class BrowserDiscoveryLive
         return
         [
             new("Pages with evidence", totals.Pages.ToString(), "bd-pages-count"),
-            new("Last evidence", totals.LastCapturedAt is { } at ? BrowserDiscoveryPresentation.EvidenceTimestamp(at, DateTimeOffset.Now) : "None", "bd-last-evidence", totals.LastCapturedAt is null),
+            new("Evidence captured", totals.LastCapturedAt is { } at ? BrowserDiscoveryPresentation.EvidenceTimestamp(at, DateTimeOffset.Now) : "None", "bd-last-evidence", totals.LastCapturedAt is null),
             // The group is headed "Historical evidence", so "captured" three times over said nothing new.
             new("DOM", PageCount(totals.DomPages), "bd-evidence-dom"),
             new("Accessibility", PageCount(totals.AccessibilityPages), "bd-evidence-accessibility"),

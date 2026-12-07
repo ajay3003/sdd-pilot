@@ -147,7 +147,8 @@
                                 <th scope="col">Accessibility evidence</th>
                                 <th scope="col">Performance evidence</th>
                                 <th scope="col">Last observed</th>
-                                <th scope="col">Source</th>
+                                @* 2026-12-07 (noise): the source column only when the rows differ — browser evidence is always the companion's. *@
+                                @if (ShowSourceColumn) { <th scope="col">Source</th> }
                             </tr>
                         </thead>
                         <tbody>
@@ -164,8 +165,8 @@
                                     <td>@Dimension(row, row.Dom)</td>
                                     <td data-testid="browser-discovery-page-accessibility">@Dimension(row, row.WcagAreas.Count > 0 ? BrowserEvidenceState.Available : BrowserEvidenceState.Unavailable)</td>
                                     <td>@Dimension(row, row.Performance)</td>
-                                    <td class="bd-mono">@(row.LastSeen is { } seen ? Time(seen) : "—")</td>
-                                    <td><span class="bd-source">@row.Source</span></td>
+                                    <td class="bd-mono">@(row.LastSeen is { } seen ? Time(seen) : "—")@if (row.EvidenceOlderThanVisit) { <small class="bd-evidence-age" data-testid="browser-discovery-evidence-age" title="The page was still open (or revisited) after its evidence was captured."> · evidence @Time(row.EvidenceCapturedAt!.Value)</small> }</td>
+                                    @if (ShowSourceColumn) { <td><span class="bd-source">@row.Source</span></td> }
                                 </tr>
                             }
                             @foreach (var live in BrowserDiscoveryLive.LiveWithoutEvidence(Status?.Live, Snapshot, Rows))
@@ -173,7 +174,7 @@
                                 <tr data-testid="browser-discovery-page-row">
                                     <th scope="row" class="bd-mono bd-route">@live.Route</th>
                                     <td data-testid="browser-discovery-page-liveness">@BrowserDiscoveryLive.LivenessLabel(BrowserPageLiveness.LiveWithoutEvidence)</td>
-                                    <td>—</td><td>—</td><td>—</td><td class="bd-mono">—</td><td><span class="bd-source">Live page</span></td>
+                                    <td>—</td><td>—</td><td>—</td><td class="bd-mono">—</td>@if (ShowSourceColumn) { <td><span class="bd-source">Live page</span></td> }
                                 </tr>
                             }
                         </tbody>
@@ -234,6 +235,11 @@
                     </div>
                     <dl class="bd-summary" data-testid="browser-discovery-page-summary">
                         <div><dt>Last observed</dt><dd class="bd-mono" data-testid="browser-discovery-page-observed">@(sel.LastSeen is { } o ? Time(o) : "—")</dd></div>
+                        @if (sel.EvidenceOlderThanVisit)
+                        {
+                            @* 2026-12-07: the counts below are from this capture, not from the last sighting above. *@
+                            <div><dt>Evidence captured</dt><dd class="bd-mono" data-testid="browser-discovery-page-captured" title="The page stayed open (or was revisited) after this capture; reload the page to capture fresh evidence.">@Time(sel.EvidenceCapturedAt!.Value)</dd></div>
+                        }
                         <div><dt>Source</dt><dd data-testid="browser-discovery-page-source">@sel.Source</dd></div>
                     </dl>
 
@@ -278,7 +284,8 @@
 
                     @* Where the raw detail is, and where it gets interpreted. Two destinations, stated once. *@
                     <div class="bd-pageactions">
-                        <PrimaryButton Class="fa-btn-sm" data-testid="browser-discovery-page-raw" OnClick="() => OpenRawEvidence(sel.Identity)">View raw evidence</PrimaryButton>
+                        @* 2026-12-07: the raw listing is a look-up, not the next step; it no longer outweighs the review link. *@
+                        <SecondaryButton Class="fa-btn-sm" data-testid="browser-discovery-page-raw" OnClick="() => OpenRawEvidence(sel.Identity)">View raw evidence</SecondaryButton>
                         <a class="bd-link bd-link-secondary" href="/frontend-quality-review" data-testid="browser-discovery-open-review-page"
                            aria-label="Open Frontend Quality Review to interpret this page's browser evidence">@BrowserDiscoveryPresentation.HandoffAction</a>
                     </div>
@@ -329,14 +336,8 @@
             {
                 @* What exists, before any of it is listed. The source is stated once here instead of in every row:
                    browser evidence only ever comes from the companion. *@
-                <dl class="bd-summary bd-inventory" data-testid="browser-discovery-inventory">
-                    <div><dt>DOM</dt><dd data-testid="bd-inv-dom">@Pluralize(Inventory.Dom.Count, "page")</dd></div>
-                    <div><dt>Accessibility</dt><dd data-testid="bd-inv-accessibility">@Pluralize(Inventory.AccessibilityPages, "page")</dd></div>
-                    <div><dt>Performance</dt><dd data-testid="bd-inv-performance">@Pluralize(Inventory.Performance.Count, "page")</dd></div>
-                    <div><dt>Source</dt><dd data-testid="bd-inv-source">@BrowserDiscoveryPresentation.Source</dd></div>
-                </dl>
-
-                @Handoff("browser-discovery-evidence-handoff", "browser-discovery-open-review-evidence")
+                @* 2026-12-07 (user: noise): the per-type page counts were said three times — the Historical evidence strip above, a
+                   row here, and the type tabs below. The strip and the tabs stay; the review hand-off is the Overview's, said once. *@
 
                 @* One evidence type at a time: three full tables at once is what made this a diagnostic dump. *@
                 <nav class="bd-nav bd-subnav" role="tablist" aria-label="Evidence types">
@@ -429,25 +430,14 @@
                                Companion marking something for a human; calling it that unqualified let a raw check
                                outcome read as a WCAG result. *@
                             <p class="bd-note bd-intro" data-testid="browser-discovery-evidence-a11y-intro">@BrowserDiscoveryPresentation.AccessibilityIntro</p>
+                            @* 2026-12-07 (user: four boundary notes above one table): the intro says it once. What an uncertainty means and
+                               how WCAG areas are mapped are tooltips on the count and the area filter; the area chips repeated the filter. *@
                             <p class="bd-counts" data-testid="browser-discovery-evidence-a11y-counts">
                                 <span>@Pluralize(Inventory.AccessibilityPages, "page") captured</span>
-                                <span>@Pluralize(Inventory.Observations, "raw observation")</span>
+                                <span title="Every rule and check the source ran on these pages, whatever it reported.">@Pluralize(Inventory.Observations, "rule") evaluated</span>
                                 @if (BrowserDiscoveryPresentation.FlagCount(Inventory.Flagged) is { } flags) { <span class="bd-count-flagged" title="@BrowserDiscoveryPresentation.FlagHelp">@flags</span> }
-                                @if (BrowserDiscoveryPresentation.UncertaintyCount(Inventory.Uncertain) is { } uncertain) { <span class="bd-count-uncertain" title="@BrowserDiscoveryPresentation.UncertaintyHelp">@uncertain</span> }
+                                @if (BrowserDiscoveryPresentation.UncertaintyCount(Inventory.Uncertain) is { } uncertain) { <span class="bd-count-uncertain" data-testid="browser-discovery-uncertainty-note" title="@($"{BrowserDiscoveryPresentation.UncertaintyHelp} {BrowserDiscoveryPresentation.UncertaintyNote}")">@uncertain</span> }
                             </p>
-                            @if (Inventory.Uncertain > 0)
-                            {
-                                <p class="bd-note" data-testid="browser-discovery-uncertainty-note">@BrowserDiscoveryPresentation.UncertaintyNote</p>
-                            }
-                            <p class="bd-areas-line" data-testid="browser-discovery-evidence-a11y-areas">
-                                @foreach (var area in Inventory.Areas)
-                                {
-                                    <span class="bd-area-badge" data-testid="browser-discovery-area-badge">@BrowserDiscoveryPresentation.PrincipleLabel(area)</span>
-                                }
-                            </p>
-                            @* The intro above already states the raw-outcome boundary and who interprets it; a second sentence saying
-                               the same was the fourth boundary note stacked above one table. *@
-                            <p class="bd-note" data-testid="browser-discovery-area-disclaimer">@BrowserDiscoveryPresentation.AreaDisclaimer</p>
 
                             <div class="bd-filters" data-testid="browser-discovery-evidence-filters">
                                 <label class="bd-filter">
@@ -461,7 +451,7 @@
                                         }
                                     </select>
                                 </label>
-                                <label class="bd-filter">
+                                <label class="bd-filter" title="@BrowserDiscoveryPresentation.AreaDisclaimer" data-testid="browser-discovery-area-disclaimer">
                                     <span>WCAG area</span>
                                     <select @bind="_filterArea" data-testid="browser-discovery-filter-area">
                                         <option value="">All areas</option>
@@ -500,7 +490,7 @@
 
                             @* The complete catalogue, including the rules that ran and matched nothing. Never deleted, just not first. *@
                             <ReviewDisclosure TestId="browser-discovery-evidence-all-rules" Text="Show all evaluated rules"
-                                              CollapseText="Hide all evaluated rules" Hint="@($"{ScopedAccessibility.Count}")"
+                                              CollapseText="Hide all evaluated rules" Hint="@($"{Merge(ScopedAccessibility).Count}")"
                                               Class="disclosure-inline disclosure-small">
                                 @AccessibilityTable(ScopedAccessibility, "browser-discovery-evidence-all-rules-table", "browser-discovery-evidence-all-rules-row")
                             </ReviewDisclosure>
@@ -592,6 +582,8 @@
     [Parameter] public BrowserCompanionRuntime? Runtime { get; set; }
 
     private string _view = "overview";
+    /// <summary>2026-12-07: the Source column only when the rows name more than one source.</summary>
+    private bool ShowSourceColumn => Rows.Select(r => r.Source).Distinct().Skip(1).Any();
     private string? _selected;
     /// <summary>Local UI state: whether the disconnected read-out's detailed live facts are open. Never follows polling.</summary>
     private bool _liveDetailsExpanded;
@@ -829,30 +821,45 @@
                 @onclick="() => OpenPage(identity)">@route</button>
     };
 
-    private RenderFragment AccessibilityTable(IReadOnlyList<BrowserAccessibilityComparisonRow> rows, string tableTestId, string rowTestId) => __builder =>
+    /// <summary>
+    /// 2026-12-07 (user: «navigation-structure» listed twice): one observation mapped to several WCAG references is one row naming them
+    /// all, not one row per reference. Filtering by area still happens before this, on the per-reference rows.
+    /// </summary>
+    private static IReadOnlyList<(BrowserAccessibilityComparisonRow Row, IReadOnlyList<WcagPrinciple> Areas, string Criteria)> Merge(IReadOnlyList<BrowserAccessibilityComparisonRow> rows) =>
+        rows.GroupBy(r => (r.Identity, r.Observation.Key))
+            .Select(g => (g.First(), (IReadOnlyList<WcagPrinciple>)g.Select(r => r.Principle).Distinct().ToList(),
+                g.Select(r => r.CriterionId).OfType<string>().Distinct().ToList() is { Count: > 0 } c ? string.Join(", ", c) : "—"))
+            .ToList();
+
+    private RenderFragment AccessibilityTable(IReadOnlyList<BrowserAccessibilityComparisonRow> source, string tableTestId, string rowTestId) => __builder =>
     {
+        var rows = Merge(source);
+        // 2026-12-07 (noise): with one page (or one capture) in view, Page and Observed at are the same on every row and are left out.
+        var onePage = rows.Select(r => r.Row.Identity).Distinct().Count() == 1;
+        var oneTime = rows.Select(r => r.Row.ObservedAt).Distinct().Count() == 1;
         <div class="bd-tablewrap">
             <table class="bd-table" data-testid="@tableTestId">
-                <caption class="bd-caption" data-testid="browser-discovery-a11y-table-note">@BrowserDiscoveryPresentation.AccessibilityTableNote</caption>
+                @* The boundary is the intro's; the caption stays for screen readers only. *@
+                <caption class="bd-caption visually-hidden" data-testid="browser-discovery-a11y-table-note">@BrowserDiscoveryPresentation.AccessibilityTableNote</caption>
                 <thead>
                     <tr>
-                        <th scope="col">Page</th><th scope="col">WCAG area</th><th scope="col" title="How this evidence item is mapped to WCAG. A reference, not a result.">Related WCAG reference</th>
-                        <th scope="col">Source / evidence item</th><th scope="col" title="@BrowserDiscoveryPresentation.RawObservationHelp">Raw observation</th><th scope="col">Observed at</th>
+                        @if (!onePage) { <th scope="col">Page</th> }<th scope="col">WCAG area</th><th scope="col" title="How this evidence item is mapped to WCAG. A reference, not a result.">Related WCAG reference</th>
+                        <th scope="col">Source / evidence item</th><th scope="col" title="@BrowserDiscoveryPresentation.RawObservationHelp">Raw observation</th>@if (!oneTime) { <th scope="col">Observed at</th> }
                     </tr>
                 </thead>
                 <tbody>
-                    @foreach (var row in rows)
+                    @foreach (var (row, areas, criteria) in rows)
                     {
                         <tr data-testid="@rowTestId">
-                            <th scope="row" class="bd-mono bd-route">@PageLink(row.Identity, row.Route)</th>
-                            <td><span class="bd-area-badge">@BrowserDiscoveryPresentation.PrincipleLabel(row.Principle)</span></td>
-                            <td class="bd-mono">@(row.CriterionId ?? "—")</td>
+                            @if (!onePage) { <th scope="row" class="bd-mono bd-route">@PageLink(row.Identity, row.Route)</th> }
+                            <td>@foreach (var area in areas) { <span class="bd-area-badge">@BrowserDiscoveryPresentation.PrincipleLabel(area)</span> }</td>
+                            <td class="bd-mono">@criteria</td>
                             <td>
                                 <span class="bd-evidence-source" data-testid="browser-discovery-a11y-source">@row.Observation.SourceLabel</span>
                                 <span class="bd-evidence-label" data-testid="browser-discovery-a11y-item">@row.Observation.ItemLabel</span>
                             </td>
                             <td><span class="bd-obs-state bd-obs-@row.Observation.State.ToString().ToLowerInvariant()">@row.Observation.StateDetail</span></td>
-                            <td class="bd-mono">@Time(row.ObservedAt)</td>
+                            @if (!oneTime) { <td class="bd-mono">@Time(row.ObservedAt)</td> }
                         </tr>
                     }
                 </tbody>

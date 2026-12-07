@@ -97,7 +97,7 @@ public sealed class BrowserDiscoveryEvidenceArrivalTests : BunitContext
         // The evidence is a row, not an empty state, and it is attributed to Browser Companion.
         cut.FindAll("[data-testid=browser-discovery-empty]").Should().BeEmpty();
         var row = cut.Find("[data-testid=browser-discovery-page-row]");
-        row.TextContent.Should().Contain(Path).And.Contain("Browser Companion");
+        row.TextContent.Should().Contain(Path).And.Contain("Captured");
 
         // Zero findings is still evidence, and still never a conformance claim.
         row.TextContent.Should().Contain("Captured");

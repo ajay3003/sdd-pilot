@@ -196,7 +196,7 @@ public sealed class BrowserDiscoveryPolishTests : BunitContext
 
         Text(cut, "browser-discovery-page-liveness").Should().Be("Historical evidence only");
         var row = cut.Find("[data-testid=browser-discovery-page-row]").TextContent;
-        row.Should().Contain("Captured").And.Contain("Browser Companion");
+        row.Should().Contain("Captured").And.NotContain("Browser Companion", "one source on every row is not a column (2026-12-07)");
         cut.Find("[data-testid=browser-discovery-overview-table] thead").TextContent.Should().Contain("Last observed");
         // The rows are evidence. (The FQR hand-off's own sentence names findings as FQR's job, and is not a result here.)
         NoInterpretation(cut.Find("[data-testid=browser-discovery-overview-table] tbody").TextContent);
@@ -221,10 +221,10 @@ public sealed class BrowserDiscoveryPolishTests : BunitContext
         cut.Find("[data-testid=browser-discovery-page-uncertainties]").GetAttribute("title").Should().Contain("does not automatically require manual review");
         Text(cut, "browser-discovery-page-performance-line").Should().Be("SPA navigation · 802 ms page stabilization");
 
-        // The local action leads and is the primary control; the hand-off follows as a quieter, named link.
+        // The local action leads; since 2026-12-07 it is a secondary control so it no longer outweighs the review hand-off.
         var actions = cut.Find(".bd-pageactions").Children;
         actions[0].GetAttribute("data-testid").Should().Be("browser-discovery-page-raw");
-        actions[0].ClassList.Should().Contain("btn-primary");
+        actions[0].ClassList.Should().Contain("btn-secondary");
         actions[1].GetAttribute("data-testid").Should().Be("browser-discovery-open-review-page");
         actions[1].GetAttribute("href").Should().Be("/frontend-quality-review");
         actions[1].GetAttribute("aria-label").Should().Contain("Frontend Quality Review");
@@ -258,9 +258,8 @@ public sealed class BrowserDiscoveryPolishTests : BunitContext
         var (cut, _, _) = await OpenAsync();
         cut.Find("[data-testid=browser-discovery-nav-evidence]").Click();
 
-        Text(cut, "bd-inv-dom").Should().Be("1 page");
-        Text(cut, "bd-inv-source").Should().Be("Browser Companion");
-        cut.Find("[data-testid=browser-discovery-evidence-handoff]").Should().NotBeNull();
+        Text(cut, "browser-discovery-evidence-nav-dom").Should().Be("DOM (1)");
+        cut.FindAll("[data-testid=browser-discovery-evidence-handoff]").Should().BeEmpty("the hand-off is said once, on Overview");
 
         var table = cut.Find("[data-testid=browser-discovery-evidence-dom-table]");
         table.QuerySelectorAll("thead th").Select(h => h.TextContent.Trim())
@@ -311,7 +310,7 @@ public sealed class BrowserDiscoveryPolishTests : BunitContext
             "Raw accessibility observations from Browser Companion. These are evidence only and are not WCAG findings or compliance results; Frontend Quality Review interprets them.");
         var counts = Text(cut, "browser-discovery-evidence-a11y-counts");
         counts.Should().Contain("2 source-reported flags").And.Contain("1 source-reported uncertainty");
-        Text(cut, "browser-discovery-uncertainty-note").Should().Contain("does not automatically create a manual-review requirement");
+        cut.Find("[data-testid=browser-discovery-uncertainty-note]").GetAttribute("title").Should().Contain("does not automatically create a manual-review requirement");
         cut.Find("[data-testid=browser-discovery-evidence-accessibility-table] thead").TextContent.Should().Contain("Related WCAG reference").And.NotContain("Failed");
         cut.Find("[data-testid=browser-discovery-evidence-a11y-counts] .bd-count-flagged").GetAttribute("title").Should().Contain("not a BirkNext finding");
         NoInterpretation(cut.Find("[data-testid=browser-discovery-evidence-accessibility-table] tbody").TextContent);
