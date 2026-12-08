@@ -97,7 +97,9 @@
                 }
                 else
                 {
-                    <a class="btn btn-primary btn-sm" href="test-plan-suggestions?area=choose&discover=now" data-testid="ssp-discover">Finn scenarioer nå</a>
+                    @* 2026-12-08 (audit): Finn og forstå of this workspace, which finds the scenarios of the new specification when it opens (before: the old
+                       Test Plan Suggestions address, whose redirect dropped «discover=now» and always went to Manual Testing). *@
+                    <a class="btn btn-primary btn-sm" href="@DiscoverHref" data-testid="ssp-discover">Finn scenarioer nå</a>
                 }
             </p>
         }
@@ -139,6 +141,9 @@ else if (Actions is not null)
 
     /// <summary>Runs discovery on this page (Plan &amp; prepare); without it, Discover now opens Plan &amp; prepare and runs it there.</summary>
     [Parameter] public EventCallback Discover { get; set; }
+
+    private string DiscoverHref =>
+        TestingWorkspaceRoutes.Discover(Services.GetService(typeof(NavigationManager)) is NavigationManager nav && TestingWorkspaceRoutes.IsTechnical(nav));
 
     private async Task DiscoverNowAsync()
     {

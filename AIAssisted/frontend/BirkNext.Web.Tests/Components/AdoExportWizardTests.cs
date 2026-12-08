@@ -91,8 +91,18 @@ public sealed class AdoExportWizardTests : BunitContext
         cut.Find("[data-testid=adx-download-xlsx]").HasAttribute("disabled").Should().BeTrue();
         cut.Find("[data-testid=adx-download-csv]").HasAttribute("disabled").Should().BeTrue();
         cut.Find("[data-testid=adx-issues-blocking]").TextContent.Should().Contain("Borrow: 1 step needs an expected result.");
-        cut.Find("[data-testid=adx-case-open]").GetAttribute("href").Should().Be($"test-plan-suggestions?draft={PlanId}&area=prepare&case=c1");
+        cut.Find("[data-testid=adx-case-open]").GetAttribute("href").Should().Be($"manual-testing/plan?draft={PlanId}&case=c1");
         cut.Find("[data-testid=adx-attention]").TextContent.Should().Be("1 må rettes");
+    }
+
+    [Fact]
+    public void In_Technical_Testing_the_case_link_stays_in_Technical_Testing()
+    {
+        // 2026-12-08 (audit): the old Test Plan Suggestions address always redirected to Manual Testing.
+        var cut = Open(canDownload: false);
+        Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>().NavigateTo("technical-testing/plans?transfer=" + PlanId);
+        cut.Render();
+        cut.Find("[data-testid=adx-case-open]").GetAttribute("href").Should().Be($"{TechnicalTestingPresentation.PlanRoute}?draft={PlanId}&case=c1");
     }
 
     [Fact]

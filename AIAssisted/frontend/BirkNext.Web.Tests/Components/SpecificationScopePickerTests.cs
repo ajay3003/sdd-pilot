@@ -190,7 +190,7 @@ public sealed class SpecificationScopePickerTests : BunitContext
         cut.Find("[data-testid=ssp-feature]").GetAttribute("value").Should().Be("004-translate");
         cut.FindAll("[data-testid=ssp-specification] option").Select(o => o.TextContent).Should().Equal("Alle dokumenter", "Translate HendelseAdapter (HendelseAdapter/specs/004-translate/spec.md)");
         cut.Find("[data-testid=ssp-changed]").TextContent.Should().Contain("kom fra den forrige");
-        cut.Find("[data-testid=ssp-discover]").GetAttribute("href").Should().Be("test-plan-suggestions?area=choose&discover=now", "Discover now runs it on arrival");
+        cut.Find("[data-testid=ssp-discover]").GetAttribute("href").Should().Be("manual-testing/discover", "2026-12-08: Finn og forstå finds the scenarios when it opens");
     }
 
     [Fact]

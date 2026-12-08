@@ -64,7 +64,7 @@
                         <span class="adx-muted adx-small" data-testid="adx-case-ado">@(c.AzureDevOpsId is { } adoId ? $"Azure DevOps-id {adoId}" : "Nytt i Azure DevOps (uten id)")</span>
                         <span class="adx-chip adx-chip-@state" data-testid="adx-case-state">@(state switch { "ready" => "Klar", "attention" => "Må rettes", _ => "Eksporteres ikke" })</span>
                         @if (c.ExcludedReason is { } why) { <span class="adx-muted adx-small" data-testid="adx-case-why">@why</span> }
-                        @if (blocked) { <a class="adx-small" href="@($"test-plan-suggestions?draft={Draft.Id}&area=prepare&case={Uri.EscapeDataString(id)}")" data-testid="adx-case-open">Åpne testtilfellet</a> }
+                        @if (blocked) { <a class="adx-small" href="@CaseHref(id)" data-testid="adx-case-open">Åpne testtilfellet</a> }
                     </li>
                 }
             </ul>
@@ -206,7 +206,7 @@
                             {
                                 var title2 = i.CaseId is { } cid ? p.Cases.FirstOrDefault(c => c.CaseId == cid)?.Title : null;
                                 <li data-testid="adx-issue">@(title2 is not null ? $"{title2}: " : "")@i.Message
-                                    @if (i.CaseId is { } ic) { <a href="@($"test-plan-suggestions?draft={Draft.Id}&area=prepare&case={Uri.EscapeDataString(ic)}")">Åpne</a> }</li>
+                                    @if (i.CaseId is { } ic) { <a href="@CaseHref(ic)">Åpne</a> }</li>
                             }
                         </ul>
                     </div>
@@ -275,6 +275,14 @@
     [Parameter] public bool Dirty { get; set; }
     /// <summary>A file was created (the panel reloads «Tidligere overføringer»).</summary>
     [Parameter] public EventCallback OnExported { get; set; }
+
+    /// <summary>2026-12-08 (audit): the case in Planlegg og klargjør of the workspace the wizard is shown in (before: the old Test Plan Suggestions
+    /// address, which always redirected to Manual Testing, also for a Technical Testing plan).</summary>
+    private string CaseHref(string caseId)
+    {
+        var technical = ServiceProvider.GetService(typeof(NavigationManager)) is NavigationManager nav && TestingWorkspaceRoutes.IsTechnical(nav);
+        return $"{TestingWorkspaceRoutes.Plan(technical)}?draft={Draft.Id}&case={Uri.EscapeDataString(caseId)}";
+    }
 
     private IAdoExportApiService? _api;
     private AdoExportProfile _profile = new();
