@@ -37,8 +37,8 @@ public static class DependencyInventory
         "gemfile" => "Bundler",
         "composer.json" => "Composer",
         "chart.yaml" => "Helm",
-        // 2026-12-08 (Rule check coverage): Terraform and GitHub Actions are not read either; named so a review never reads as complete.
-        var name when name.EndsWith(".tf", StringComparison.Ordinal) => "Terraform",
+        // 2026-12-08 (Rule check coverage): GitHub Actions are not read either; named so a review never reads as complete. Terraform comes from
+        // Source Analysis Infrastructure evidence (TerraformDependencies), never parsed here.
         var name when (name.EndsWith(".yml", StringComparison.Ordinal) || name.EndsWith(".yaml", StringComparison.Ordinal))
             && path.Replace('\\', '/').Contains(".github/workflows/", StringComparison.OrdinalIgnoreCase) => "GitHub Actions",
         _ => null,

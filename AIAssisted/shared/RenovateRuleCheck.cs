@@ -110,6 +110,7 @@ public static class RenovateRuleCheck
         "dockerfile" => "Docker images (Dockerfile)",
         "docker-compose" => "Docker images (compose)",
         "azure-pipelines" => "Container images (pipelines)",
+        "terraform" => "Terraform providers & modules",
         _ => manager,
     };
 
@@ -130,6 +131,7 @@ public static class RenovateRuleCheck
         if (d.Datasource == "docker" && string.IsNullOrWhiteSpace(d.CurrentValue))
             return string.IsNullOrEmpty(d.Digest) ? "no tag (Docker uses «latest»)" : null;
         if (d.Datasource == "docker" && d.CurrentValue!.Equals("latest", StringComparison.OrdinalIgnoreCase)) return "tag «latest» (no version to compare)";
+        if (d.Datasource == "git-tags" && string.IsNullOrWhiteSpace(d.CurrentValue)) return "git module (its ?ref tag is not kept by Source Analysis)";
         if (d.IsRange) return "version range or floating version";
         if (string.IsNullOrWhiteSpace(d.CurrentValue)) return "no version declared";
         var digits = d.CurrentValue.TrimStart('v', 'V');

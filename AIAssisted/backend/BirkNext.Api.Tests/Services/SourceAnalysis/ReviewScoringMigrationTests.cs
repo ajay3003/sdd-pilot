@@ -213,7 +213,7 @@ public sealed class ReviewScoringMigrationTests
         var review = DependencyReviewBuilder.Build(SourceDependencyEvidenceExtractor.Input("PaymentHub", "sha", evidence!), null);
         review.Dependencies.Should().OnlyContain(d => d.Manager == "dockerfile");
         DependencyReviewService.Categories([review]).Single(c => c.Name == "Coverage").Detail.Should().Contain("Not reviewed: ").And.Contain("Maven / Gradle").And.Contain("npm manifests")
-            .And.Contain("Terraform", "2026-12-08: Terraform, Helm and GitHub Actions files are named as not read too").And.Contain("tool limitation");
+            .And.Contain("GitHub Actions", "2026-12-08: Helm and GitHub Actions files are named as not read too (Terraform is read)").And.Contain("tool limitation");
     }
 
     [Fact]

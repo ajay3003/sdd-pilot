@@ -34,7 +34,7 @@ public static class RenovateConfig
         "$schema", "extends", "enabled", "enabledManagers", "ignoreDeps", "ignorePaths", "packageRules", "automerge", "automergeType", "platformAutomerge",
         "schedule", "timezone", "rangeStrategy", "dependencyDashboard", "dependencyDashboardApproval", "labels", "addLabels", "groupName", "groupSlug",
         "minimumReleaseAge", "vulnerabilityAlerts", "osvVulnerabilityAlerts", "hostRules", "registryUrls", "ignoreUnstable", "prCreation", "separateMajorMinor",
-        "nuget", "dockerfile", "docker-compose", "azure-pipelines", "github-actions", "npm", "customManagers", "regexManagers",
+        "nuget", "dockerfile", "docker-compose", "azure-pipelines", "github-actions", "npm", "terraform", "customManagers", "regexManagers",
         // Presentation-only settings (they do not change which updates are allowed): recognised, not evaluated.
         "semanticCommits", "recreateWhen", "fetchChangeLogs", "commitMessageTopic", "branchPrefix", "prConcurrentLimit", "prHourlyLimit", "prBodyNotes",
         "azureWorkItemId", "commitMessagePrefix", "commitMessageAction", "prTitle", "reviewers", "assignees", "description",

@@ -95,7 +95,7 @@ public sealed class RuleCheckTests
     public void CoverageSaysWhatCouldNotBeCheckedAndWhy()
     {
         var review = Review(Renovate, Csproj, F("Api/Dockerfile", "FROM redis\nFROM nginx:latest\nFROM mcr.microsoft.com/dotnet/aspnet:8.0\n"))
-            with { UnsupportedManifests = ["Terraform: infra/main.tf"] };
+            with { UnsupportedManifests = ["Helm: charts/api/Chart.yaml"] };
 
         var report = RenovateRuleCheck.Build(review, null);
 
@@ -104,7 +104,7 @@ public sealed class RuleCheckTests
         docker.Packages.Should().Be(3);
         docker.Checkable.Should().Be(1);
         docker.NotCheckable.Should().Contain(r => r.Contains("no tag")).And.Contain(r => r.Contains("latest"));
-        report.NotRead.Should().Equal("Terraform");
+        report.NotRead.Should().Equal("Helm");
         report.Findings.Single(f => f.Topic == RuleCheckTopic.DockerImages).Answer.Should().Contain("none pinned with a digest");
     }
 
@@ -140,9 +140,9 @@ public sealed class RuleCheckTests
     }
 
     [Fact]
-    public void TerraformHelmAndGitHubActionsAreNamedAsNotRead()
+    public void HelmAndGitHubActionsAreNamedAsNotRead_TerraformComesFromSourceAnalysis()
     {
-        DependencyInventory.UnsupportedEcosystem("infra/main.tf").Should().Be("Terraform");
+        DependencyInventory.UnsupportedEcosystem("infra/main.tf").Should().BeNull("Terraform comes from Source Analysis Infrastructure evidence");
         DependencyInventory.UnsupportedEcosystem("charts/api/Chart.yaml").Should().Be("Helm");
         DependencyInventory.UnsupportedEcosystem(".github/workflows/build.yml").Should().Be("GitHub Actions");
         DependencyInventory.UnsupportedEcosystem("pipelines/build.yml").Should().BeNull();
@@ -169,5 +169,75 @@ public sealed class RuleCheckTests
             .And.Contain("ikke at det har skjedd").And.Contain("registrerer resultatet selv").And.Contain("Ingen data er hentet fra Azure DevOps");
         RenovateRuleCheck.EvidenceLabelFor(repo).Should().StartWith(RenovateRuleCheck.EvidenceLabel).And.Contain(RenovateRuleCheck.ConfigTag(repo));
         RenovateRuleCheck.EvidenceLabelFor(repo with { ConfigHash = "ffff0000ffff0000" }).Should().NotBe(RenovateRuleCheck.EvidenceLabelFor(repo), "a rules change gives another label");
+    }
+
+    // ── Gap #1: Terraform providers and modules (from Source Analysis Infrastructure evidence, never parsed here) ────────────────
+
+    private static readonly BirkNext.SourceDomains.InfrastructureEvidence Infra = new()
+    {
+        LockedProviders = [new("registry.terraform.io/hashicorp/azurerm", "3.116.0", "~> 3.0", "infra", "infra/.terraform.lock.hcl", 2)],
+        Providers =
+        [
+            new("azurerm", "hashicorp/azurerm", "~> 3.0", false, "infra/main.tf", 5),
+            new("azuread", "hashicorp/azuread", "2.47.0", false, "infra/main.tf", 9),
+        ],
+        Modules =
+        [
+            new() { Name = "naming", Source = "Azure/naming/azurerm", Version = "0.4.1", File = "infra/main.tf", Line = 14 },
+            new() { Name = "storage", Source = "git::https://dev.azure.com/bufdir/M2LB/_git/terraform-modules//storage", File = "infra/main.tf", Line = 19 },
+            new() { Name = "local", Source = "./modules/network", Local = true, File = "infra/main.tf", Line = 23 },
+        ],
+    };
+
+    private static RepositoryDependencyReview TerraformReview(string renovate, BirkNext.SourceDomains.InfrastructureEvidence infra)
+    {
+        var evidence = TerraformDependencies.With(new SourceDependencyEvidence { RenovateFiles = [new("renovate.json", "sha", renovate)] }, "Terraform-iac-m2lb", infra);
+        return DependencyReviewBuilder.Build(SourceDependencyEvidenceExtractor.Input("Terraform-iac-m2lb", "sha", evidence), null);
+    }
+
+    [Fact]
+    public void TerraformProvidersAndModulesComeFromInfrastructureEvidence()
+    {
+        var tf = TerraformDependencies.From("Terraform-iac-m2lb", Infra);
+
+        tf.Select(d => $"{d.PackageName}|{d.CurrentValue}|{d.Datasource}|{d.DepType}").Should().BeEquivalentTo(
+        [
+            "hashicorp/azurerm|3.116.0|terraform-provider|provider",
+            "hashicorp/azuread|2.47.0|terraform-provider|required_provider",
+            "Azure/naming/azurerm|0.4.1|terraform-module|module",
+            "https://dev.azure.com/bufdir/M2LB/_git/terraform-modules//storage||git-tags|module",
+        ], "the lock file's exact version wins over «~> 3.0» (R1); the local module is not a dependency");
+        tf.Single(d => d.PackageName == "hashicorp/azurerm").OwnerFile.Should().Be("infra/.terraform.lock.hcl");
+        RenovateRuleCheck.WhyNotCheckable(tf.Single(d => d.Datasource == "git-tags")).Should().Contain("git module");
+        TerraformDependencies.From("x", null).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void TerraformRuleCheck_AzurermMajorGoesThroughTheRules()
+    {
+        var review = TerraformReview("""{ "packageRules": [ { "matchManagers": ["terraform"], "matchUpdateTypes": ["major"], "dependencyDashboardApproval": true } ] }""", Infra);
+        var evaluator = new RenovatePolicyEvaluator(System.Text.Json.Nodes.JsonNode.Parse(review.NormalizedConfig!)!.AsObject(), review.UnresolvedPresets);
+
+        var azurerm = evaluator.SimulateAll(review.Dependencies.Single(d => d.PackageName == "hashicorp/azurerm"));
+
+        azurerm.Single(s => s.Scenario == "Major").CandidateVersion.Should().Be("4.0.0");
+        azurerm.Single(s => s.Scenario == "Major").Result.Should().Be(PolicyResult.RequiresApproval);
+        azurerm.Single(s => s.Scenario == "Patch").Result.Should().Be(PolicyResult.Allowed);
+        review.Managers.Should().Contain(m => m.Manager == "terraform" && m.State == ManagerState.Enabled);
+        var coverage = RenovateRuleCheck.Build(review, null).Coverage.Single(c => c.Manager == "terraform");
+        coverage.Label.Should().Be("Terraform providers & modules");
+        coverage.Packages.Should().Be(4);
+        coverage.Checkable.Should().Be(2);
+        coverage.NotCheckable.Should().Contain(r => r.Contains("0.x")).And.Contain(r => r.Contains("git module"));
+    }
+
+    [Fact]
+    public void TerraformRangeWithoutLockFileIsNotCheckable_NeverGuessed()
+    {
+        var azurerm = TerraformDependencies.From("x", Infra with { LockedProviders = [] }).Single(d => d.PackageName == "hashicorp/azurerm");
+
+        azurerm.CurrentValue.Should().Be("~> 3.0");
+        azurerm.IsRange.Should().BeTrue();
+        RenovateRuleCheck.WhyNotCheckable(azurerm).Should().Contain("range");
     }
 }

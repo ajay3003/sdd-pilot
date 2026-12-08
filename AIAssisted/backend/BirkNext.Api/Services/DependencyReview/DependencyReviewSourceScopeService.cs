@@ -144,7 +144,9 @@ public sealed class DependencyReviewSourceScopeService(IReviewSourceEvidenceProv
         {
             var name = IdentityOf(s).DisplayName;
             var over = request.ConfigOverrides.FirstOrDefault(o => string.Equals(o.Repository, name, StringComparison.OrdinalIgnoreCase));
-            return (SourceDependencyEvidenceExtractor.Input(name, s.Archive.Sha256, s.DependencyEvidence!, over is null ? null : (over.FileName, over.Content)), s.DependencyEvidence!);
+            // 2026-12-08 (gap #1): Terraform providers and modules from the snapshot's Infrastructure evidence join the declared dependencies.
+            var evidence = TerraformDependencies.With(s.DependencyEvidence!, name, s.EvidenceDomains?.Infrastructure);
+            return (SourceDependencyEvidenceExtractor.Input(name, s.Archive.Sha256, evidence, over is null ? null : (over.FileName, over.Content)), evidence);
         }).ToList();
         var scope = ReviewSourceEvidenceProvider.Scope(selected, Candidates(selected[0], snapshots), request.ExcludedSuggestions);
         var label = string.IsNullOrWhiteSpace(request.Label) ? string.Join(" + ", selected.Select(s => IdentityOf(s).DisplayName)) : request.Label.Trim();
