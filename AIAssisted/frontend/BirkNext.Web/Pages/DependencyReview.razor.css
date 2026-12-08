@@ -510,3 +510,6 @@ button.dr-kpi:hover { border-color: var(--clr-link, #2563eb); box-shadow: 0 4px 
 .rc-evidence-state { display: inline-flex; padding: .05rem .55rem; border-radius: 999px; font-size: .74rem; font-weight: 600; cursor: help; }
 .rc-evidence-state.is-ok { background: #dcfce7; color: #166534; }
 .rc-evidence-state.is-stale { background: #fef3c7; color: #92400e; }
+/* 2026-12-08: «what is this package for» ⓘ in the declared inventory (local data only). */
+.dr-purpose { margin-left: .2rem; cursor: help; color: #2563eb; }
+.dr-purpose.is-unknown { color: #94a3b8; }

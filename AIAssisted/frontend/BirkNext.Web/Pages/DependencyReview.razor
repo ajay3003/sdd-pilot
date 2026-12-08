@@ -1243,7 +1243,8 @@
                                                 @foreach (var dep in invRepo.Dependencies)
                                                 {
                                                     var state = R.Processing(dep);
-                                                    <tr><td>@dep.PackageName @if (dep.ReferencedBy.Count > 1) { <span class="dr-muted">(@dep.ReferencedBy.Count projects)</span> }</td><td>@dep.Manager</td>
+                                                    var purpose = PackagePurpose.For(dep.PackageName, result);
+                                                    <tr><td>@dep.PackageName <span class="rc-hint dr-purpose@(purpose.Known ? "" : " is-unknown")" tabindex="0" role="img" aria-label="@($"What {dep.PackageName} is for: {purpose.Text}")" title="@purpose.Text" data-testid="dr-dep-purpose">ⓘ</span> @if (dep.ReferencedBy.Count > 1) { <span class="dr-muted">(@dep.ReferencedBy.Count projects)</span> }</td><td>@dep.Manager</td>
                                                         <td class="dr-mono">@(dep.CurrentValue ?? "—")</td><td class="dr-mono">@DependencyReviewPresentation.Location(dep)</td>
                                                         <td data-testid="dr-dep-processing">@state.State@if (state.Reason is { } why) { <span class="dr-muted"> — @why</span> }</td></tr>
                                                 }
