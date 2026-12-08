@@ -108,6 +108,20 @@ public sealed class DependencyRuleMapTests
     }
 
     [Fact]
+    public void A_rule_for_named_packages_is_an_exception_and_never_changes_the_picture_of_the_module()
+    {
+        // M2LB: Parquet.Net in SkoleService is switched off by a package rule (enabled: false), last in packageRules — ADR-028.
+        var repo = M2lb("SkoleService") with
+        {
+            Rules = [.. M2lb("SkoleService").Rules, new RenovateRule { Index = 9, Matchers = new() { ["matchPackageNames"] = ["Parquet.Net"] }, Settings = new() { ["enabled"] = "false" } }],
+        };
+        var map = DependencyRuleMap.For(repo)!;
+        map.Exceptions.Should().ContainSingle().Which.Should().Match<DependencyRuleMap.PackageRule>(e => e.NeverUpdated && e.Packages.Single() == "Parquet.Net" && e.Rule == 9);
+        map.Rows.SelectMany(r => r.Cells.Values).Should().NotContain(c => c.Disabled, "one package switched off does not stop the module's updates");
+        map.Rules.Should().Be(5);
+    }
+
+    [Fact]
     public void A_disabled_rule_stops_the_lane_and_no_rules_gives_no_map()
     {
         var repo = new RepositoryDependencyReview { Repository = "R", Rules = [Rule(1, "Legacy/**", "nuget", [], settings: new() { ["enabled"] = "false" })] };

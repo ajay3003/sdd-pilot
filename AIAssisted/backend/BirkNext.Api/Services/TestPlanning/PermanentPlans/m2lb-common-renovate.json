@@ -55,6 +55,7 @@
       "purpose": "Verifisere at NuGet-oppdateringer samles i separate pull requests for patch, minor og major, slik at hver branch har én entydig versjonskonsekvens.",
       "preconditions": [ "En Renovate-kjøring har funnet NuGet-oppdateringer (minst én type).", "Lesetilgang til pull requests i M2LB.Common." ],
       "steps": [
+        { "action": "Åpne Dependency Review (Teknisk testing → Verktøy), kjør en kildeanalyse av M2LB.Common og åpne fanen «Update flow».", "expected": "Bildet viser egne spor for patch, minor og major for NuGet-pakker, hver samlet i sin egen pull request med navnet fra renovate.json, og major merket «major-update». Dette er konfigurasjonen; stegene under viser at Renovate faktisk gjør det." },
         { "action": "Åpne listen over aktive pull requests fra branches som starter med «renovate/».", "expected": "Det finnes høyst én PR per oppdateringstype: «M2LB.Common - NuGet packages (patch)», «(minor)» og «MAJOR UPDATE»." },
         { "action": "Åpne hver PR og se på endrede filer.", "expected": "PR-en inneholder bare oppdateringer av sin egen type (for eksempel bare patch-versjoner i patch-PR-en)." },
         { "action": "Se på PR-ens etiketter.", "expected": "Etikettene er «dependencies», «renovate» og «nuget», og major-PR-en har i tillegg «major-update»." }
@@ -165,7 +166,7 @@
       "steps": [
         { "action": "Åpne PR-ens bygg (runtests.yml).", "expected": "Bygget startet av PR-en mot main (ikke av en vanlig push)." },
         { "action": "Se på stegene Restore, Build og «Run tests».", "expected": "Testene kjøres med Microsoft.Testing.Platform (dotnet test --project …, --report-trx) og fullfører." },
-        { "action": "Åpne fanen Tests i bygget.", "expected": "Testresultatene er publisert (PublishTestResults, også når en test feiler), med antall kjørte og beståtte tester." }
+        { "action": "Åpne fanen Tests i bygget.", "expected": "Testresultatene er publisert (PublishTestResults, også når en test feiler), med antall kjørte og beståtte tester. Minst én test er kjørt: en grønn kjøring med 0 tester er ikke bevis." }
       ],
       "testData": "En PR mot main.",
       "roles": "Utvikler eller tester med lesetilgang til pull requests og pipelines i M2LB.Common i Azure DevOps.",
@@ -189,7 +190,8 @@
       "roles": "Utvikler med rett til å kjøre release-pipelinen på en testbranch (sammen med testeren).",
       "evidence": "Skjermbilder av teststeget, Code Coverage-fanen og den feilede versjonskontrollen.",
       "dependencies": ".pipeline/M2LB.Common.Release.yml, .pipeline/scripts/Test-VersionBumped.ps1.",
-      "sourceNote": "Release.yml: script-steg «dotnet test … --coverage --coverage-output-format cobertura», PublishCodeCoverageResults@2 (condition always()), pwsh Test-VersionBumped.ps1 -Emit."
+      "sourceNote": "Release.yml: script-steg «dotnet test … --coverage --coverage-output-format cobertura», PublishCodeCoverageResults@2 (condition always()), pwsh Test-VersionBumped.ps1 -Emit.",
+      "comments": "Versjonskontrollen (Test-VersionBumped.ps1) og kodedekningen er implementert i release-pipelinen, men er ikke krav i brukerhistorie 51518. Et avvik her er et funn om pipelinen; det hindrer ikke godkjenning av historien alene."
     },
     {
       "id": "REN-10",
@@ -206,7 +208,8 @@
       "roles": "Utvikler med tilgang til release-pipelinen og Azure Artifacts-feeden.",
       "evidence": "Skjermbilder av stegene og pakkeversjonen i feeden.",
       "dependencies": ".pipeline/scripts/Test-PackedPackages.ps1, Azure Artifacts.",
-      "sourceNote": "Release.yml: pakke-, kontroll- og publiseringssteg har condition and(succeeded(), eq(variables['HasChanges'], 'true'))."
+      "sourceNote": "Release.yml: pakke-, kontroll- og publiseringssteg har condition and(succeeded(), eq(variables['HasChanges'], 'true')).",
+      "comments": "«Publiser bare når noe er endret» (HasChanges) er implementert i release-pipelinen, men er ikke krav i brukerhistorie 51518. Et avvik her er et funn om pipelinen; det hindrer ikke godkjenning av historien alene."
     },
     {
       "id": "REN-11",

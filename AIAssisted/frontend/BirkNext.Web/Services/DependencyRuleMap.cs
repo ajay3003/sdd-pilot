@@ -7,7 +7,7 @@ namespace BirkNext.Web.Services;
 /// packageRules read as one grid — a row per part of the repository and ecosystem the rules name (for example «SkoleService/** · NuGet»), a
 /// column per update type (patch, minor, major, digest) — and in each cell what Renovate does there: its group, labels, schedule, automerge and
 /// approval, with the rules that set it. Rules apply in order and a later matching rule overrides an earlier one, exactly as the policy evaluator
-/// merges them. Read from the configuration file only (nothing is fetched); a rule limited to named packages is marked as applying to some packages.
+/// merges them. Read from the configuration file only (nothing is fetched); a rule for named packages is told on its own («never updated», «handled separately»).
 /// </summary>
 public static class DependencyRuleMap
 {
@@ -23,7 +23,11 @@ public static class DependencyRuleMap
     public sealed record Row(string Scope, string Ecosystem, IReadOnlyDictionary<DependencyUpdateType, Cell> Cells);
 
     public sealed record Map(string Repository, IReadOnlyList<DependencyUpdateType> Types, IReadOnlyList<Row> Rows, int Rules, int Scopes,
-        IReadOnlyList<string> Warnings);
+        IReadOnlyList<string> Warnings, IReadOnlyList<PackageRule> Exceptions);
+
+    /// <summary>A rule for named packages only (Parquet.Net …): told on its own — «never updated» or «handled separately» — never mixed into the
+    /// picture of a whole part of the repository.</summary>
+    public sealed record PackageRule(IReadOnlyList<string> Packages, bool NeverUpdated, string? Where, string What, int Rule);
 
     private static readonly DependencyUpdateType[] AllTypes = [DependencyUpdateType.Patch, DependencyUpdateType.Minor, DependencyUpdateType.Major, DependencyUpdateType.Digest];
 
@@ -172,8 +176,22 @@ public static class DependencyRuleMap
     /// <summary>The grid for one reviewed repository; null when it has no packageRules.</summary>
     public static Map? For(RepositoryDependencyReview repo)
     {
-        var rules = repo.Rules.OrderBy(r => r.Index).ToList();
-        if (rules.Count == 0) return null;
+        var all = repo.Rules.OrderBy(r => r.Index).ToList();
+        if (all.Count == 0) return null;
+        // Rules for named packages are exceptions, not the picture of a part of the repository.
+        var rules = all.Where(r => !NamesPackages(r)).ToList();
+        var exceptions = all.Where(NamesPackages).Select(r =>
+        {
+            var packages = Values(r, "matchPackageNames", "matchDepNames", "matchPackagePatterns", "matchPackagePrefixes", "matchDepTypes");
+            var never = Bool(r.Settings.GetValueOrDefault("enabled")) is false;
+            var where = Scopes(r) is { Count: > 0 } sc ? string.Join(", ", sc.Select(x => AreaName(x, true))) : null;
+            var group = r.GroupName ?? r.Settings.GetValueOrDefault("groupName");
+            var what = never ? "Never updated by Renovate"
+                : group is { Length: > 0 } ? $"Collected in its own pull request «{group}»"
+                : Bool(r.Settings.GetValueOrDefault("automerge")) is { } am ? (am ? "Merged automatically" : "Merged by a person")
+                : r.Description ?? "Handled by its own rule";
+            return new PackageRule(packages.Count > 0 ? packages : ["(some packages)"], never, where, what, r.Index);
+        }).ToList();
 
         // Rows: every (scope, ecosystem) a rule names, plus the rest of the repository for each ecosystem.
         var scopes = rules.SelectMany(Scopes).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(s => s, StringComparer.OrdinalIgnoreCase).ToList();
@@ -216,12 +234,11 @@ public static class DependencyRuleMap
                     var scopeOk = ruleScopes.Count == 0 || ruleScopes.Contains(scope, StringComparer.OrdinalIgnoreCase);
                     if (!scopeOk || !Covers(Ecosystems(rule), eco, AllEcosystems) || !AppliesTo(type, UpdateTypes(rule))) continue;
                     applied.Add(rule.Index);
-                    some |= NamesPackages(rule);
                     var s = rule.Settings;
                     var ruleGroup = rule.GroupName ?? s.GetValueOrDefault("groupName");
                     if (!string.IsNullOrWhiteSpace(ruleGroup))
                     {
-                        if (scopedGroupRule is { } earlier && ruleScopes.Count == 0 && scope != WholeRepository && !NamesPackages(rule) && group != ruleGroup)
+                        if (scopedGroupRule is { } earlier && ruleScopes.Count == 0 && scope != WholeRepository && group != ruleGroup)
                             overridden = $"Rule #{rule.Index} (whole repository) replaces the group «{group}» that rule #{earlier} gives {scope}.";
                         group = ruleGroup;
                         if (ruleScopes.Count > 0) scopedGroupRule = rule.Index;
@@ -243,6 +260,6 @@ public static class DependencyRuleMap
 
         // Rows no rule changes anything in are noise.
         rows = [.. rows.Where(r => r.Cells.Values.Any(c => !c.Empty))];
-        return new Map(repo.Repository, types, rows, rules.Count, scopes.Count, [.. warnings.Distinct()]);
+        return new Map(repo.Repository, types, rows, all.Count, scopes.Count, [.. warnings.Distinct()], exceptions);
     }
 }

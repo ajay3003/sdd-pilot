@@ -382,3 +382,4 @@ button.dr-kpi:hover { border-color: var(--clr-link, #2563eb); box-shadow: 0 4px 
 .dr-goto-flow { border-color: var(--clr-link, #2563eb); color: var(--clr-link, #2563eb); font-weight: 600; }
 .dr-headline-list { display: flex; flex-wrap: wrap; gap: .3rem .5rem; list-style: none; padding: 0; margin: 0; }
 .dr-headline-list li { padding: .15rem .6rem; border-radius: 999px; background: var(--clr-surface, #f1f5f9); font-size: .8rem; }
+.dr-flow-exception { margin: 0; padding: .45rem .75rem; border-radius: 10px; background: #f5f3ff; border: 1px solid #ddd6fe; font-size: .84rem; }

@@ -534,9 +534,14 @@
                                     {
                                         <p class="dr-rm-warning" role="note" data-testid="dr-rule-map-warning">⚠ @rmWarn</p>
                                     }
-                                    @if (rmRepo.IgnoreDeps.Count > 0)
+                                    var rmNever = rmRepo.IgnoreDeps.Concat(rmMap.Exceptions.Where(e => e.NeverUpdated).SelectMany(e => e.Packages.Select(pk => e.Where is { } w ? $"{pk} ({w})" : pk))).Distinct().ToList();
+                                    @if (rmNever.Count > 0)
                                     {
-                                        <p class="dr-flow-never" data-testid="dr-flow-never"><span aria-hidden="true">⛔</span> <strong>Never updated by Renovate:</strong> @foreach (var rmDep in rmRepo.IgnoreDeps) { <span class="dr-rm-label">@rmDep</span> }</p>
+                                        <p class="dr-flow-never" data-testid="dr-flow-never"><span aria-hidden="true">⛔</span> <strong>Never updated by Renovate:</strong> @foreach (var rmDep in rmNever) { <span class="dr-rm-label">@rmDep</span> }</p>
+                                    }
+                                    @foreach (var rmEx in rmMap.Exceptions.Where(e => !e.NeverUpdated))
+                                    {
+                                        <p class="dr-flow-exception" data-testid="dr-flow-exception"><span aria-hidden="true">📌</span> <strong>@string.Join(", ", rmEx.Packages)</strong>@(rmEx.Where is { } rmW ? $" in {rmW}" : ""): @rmEx.What <span class="dr-rm-rules">rule #@rmEx.Rule</span></p>
                                     }
                                     <div class="dr-flow" data-testid="dr-flow">
                                         @foreach (var rmArea in DependencyRuleMap.Flow(rmMap))
