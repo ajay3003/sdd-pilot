@@ -55,6 +55,7 @@
                         data-testid="dr-mode" data-mode="@mode.Mode" @ref="_modeCards[mode.Mode]" @onclick="() => SelectModeAsync(mode.Mode)">
                     <span class="dr-mode-head">
                         <span class="dr-mode-title">@mode.Title</span>
+                        @if (mode.Mode == DependencyReviewMode.Source && !selected) { <span class="dr-mode-recommended" data-testid="dr-mode-recommended">Recommended</span> }
                         @if (selected) { <span class="dr-mode-selected" data-testid="dr-mode-selected"><span aria-hidden="true">✓ </span>Selected</span> }
                     </span>
                     <span class="dr-mode-purpose" data-testid="dr-mode-purpose">@mode.Purpose</span>
@@ -431,6 +432,13 @@
                 <h2 id="dr-result-heading">Source dependency review</h2>
                 <p class="dr-muted" data-testid="dr-result-identity">Evidence: Source snapshot · @result.Label · @Utc(result.CompletedAt) · stored result</p>
             </div>
+            @{ var kpiNeeds = R.NeedsReview(result).Sum(g => g.Findings.Count); }
+            <div class="dr-kpis" data-testid="dr-kpis">
+                <div class="dr-kpi"><span class="dr-kpi-n">@result.Repositories.Count</span><span class="dr-kpi-l">@(result.Repositories.Count == 1 ? "repository" : "repositories")</span></div>
+                <div class="dr-kpi"><span class="dr-kpi-n">@R.DeclaredPackages(result)</span><span class="dr-kpi-l">dependencies</span></div>
+                <button type="button" class="dr-kpi" @onclick="() => _section = SourceResultSection.Rules" data-testid="dr-kpi-rules"><span class="dr-kpi-n">@result.Repositories.Sum(r => r.Rules.Count)</span><span class="dr-kpi-l">Renovate rules</span></button>
+                <button type="button" class="dr-kpi @(kpiNeeds > 0 ? "is-attention" : "is-ok")" @onclick="() => _section = SourceResultSection.Findings" data-testid="dr-kpi-findings"><span class="dr-kpi-n">@kpiNeeds</span><span class="dr-kpi-l">need review</span></button>
+            </div>
             <nav class="dr-section-nav" aria-label="Source dependency review sections" data-testid="dr-section-nav">
                 @foreach (var sec in R.Sections)
                 {
@@ -477,6 +485,7 @@
                             </section>
                         </div>
                         <p class="dr-actions">
+                            @if (result.Repositories.Any(r => r.Rules.Count > 0)) { <button type="button" class="btn-secondary dr-goto-flow" data-testid="dr-goto-rules" @onclick="() => _section = SourceResultSection.Rules">See how updates flow</button> }
                             @if (needsReview.Count > 0) { <button type="button" class="btn-secondary" data-testid="dr-goto-findings" @onclick="() => _section = SourceResultSection.Findings">Review findings</button> }
                             @if (mappings.Count > 0) { <button type="button" class="btn-secondary" data-testid="dr-goto-mapping" @onclick="() => _section = SourceResultSection.Mapping">View mapping</button> }
                             <a class="btn-secondary" href="source-analysis">Open Source Analysis</a>
@@ -495,6 +504,113 @@
                             </ul>
                         </details>
                         @if (limitationGroups.Count > 0) { <p class="dr-muted" data-testid="dr-summary-limitations">@limitationGroups.Count coverage limitation@(limitationGroups.Count == 1 ? "" : "s") — see Findings → Coverage limitations.</p> }
+                    </section>
+                    break;
+
+                case SourceResultSection.Rules:
+                    @* 2026-12-08 (user: «stylish and user friendly»): the Renovate packageRules as one grid per repository — what Renovate does per
+                       part of the repository, ecosystem and update type — read from the configuration file only. *@
+                    <section aria-labelledby="dr-rulemap-heading" data-testid="dr-rule-map-section">
+                        <h3 id="dr-rulemap-heading">How updates flow</h3>
+                        <p class="dr-muted">What happens when a new version of a dependency comes out, for each part of the repository. Drawn from the Renovate configuration file in the imported source, so a new import redraws it. Nothing is fetched or run.</p>
+                        @{ var rmMaps = result.Repositories.Select(r => (Repo: r, Map: DependencyRuleMap.For(r))).ToList(); }
+                        @foreach (var (rmRepo, rmMap) in rmMaps)
+                        {
+                            <article class="dr-rm" data-testid="dr-rule-map" data-repository="@rmRepo.Repository">
+                                <header class="dr-rm-head">
+                                    <strong>@rmRepo.Repository</strong>
+                                    @if (rmMap is not null)
+                                    {
+                                        <span class="dr-muted" data-testid="dr-rule-map-facts">@rmMap.Rules rule@(rmMap.Rules == 1 ? "" : "s") · @rmMap.Scopes scoped part@(rmMap.Scopes == 1 ? "" : "s") of the repository</span>
+                                    }
+                                </header>
+                                @if (rmMap is null)
+                                {
+                                    <p class="dr-muted" data-testid="dr-rule-map-none">@(rmRepo.ConfigFiles.Count == 0 ? "No Renovate configuration file in this source." : "The Renovate configuration has no packageRules: the repository settings apply to every update.")</p>
+                                }
+                                else
+                                {
+                                    @foreach (var rmWarn in rmMap.Warnings)
+                                    {
+                                        <p class="dr-rm-warning" role="note" data-testid="dr-rule-map-warning">⚠ @rmWarn</p>
+                                    }
+                                    @if (rmRepo.IgnoreDeps.Count > 0)
+                                    {
+                                        <p class="dr-flow-never" data-testid="dr-flow-never"><span aria-hidden="true">⛔</span> <strong>Never updated by Renovate:</strong> @foreach (var rmDep in rmRepo.IgnoreDeps) { <span class="dr-rm-label">@rmDep</span> }</p>
+                                    }
+                                    <div class="dr-flow" data-testid="dr-flow">
+                                        @foreach (var rmArea in DependencyRuleMap.Flow(rmMap))
+                                        {
+                                            <section class="dr-flow-area" data-testid="dr-flow-area" data-scope="@rmArea.Scope" aria-label="@rmArea.Name">
+                                                <header class="dr-flow-area-head">
+                                                    <span class="dr-flow-area-name">@rmArea.Name</span>
+                                                    @if (rmArea.Schedule is { } rmWhen) { <span class="dr-flow-when" data-testid="dr-flow-when"><span aria-hidden="true">🗓️</span> Renovate looks for new versions @rmWhen</span> }
+                                                </header>
+                                                @foreach (var rmEco in rmArea.Ecosystems)
+                                                {
+                                                    <div class="dr-flow-eco" data-testid="dr-flow-eco" data-ecosystem="@rmEco.Ecosystem">
+                                                        <p class="dr-flow-eco-name"><span class="dr-rm-eco">@rmEco.Words</span></p>
+                                                        @foreach (var rmLane in rmEco.Lanes)
+                                                        {
+                                                            <div class="dr-flow-lane @(rmLane.Risky ? "is-risky" : "") @(rmLane.Stopped ? "is-stopped" : "")" data-testid="dr-flow-lane" data-types="@string.Join(",", rmLane.Types)">
+                                                                <ol class="dr-flow-steps" aria-label="@rmLane.Title">
+                                                                    @foreach (var rmStep in rmLane.Steps)
+                                                                    {
+                                                                        <li class="dr-flow-step is-@rmStep.Kind" data-testid="dr-flow-step" data-kind="@rmStep.Kind">
+                                                                            <span class="dr-flow-icon" aria-hidden="true">@rmStep.Icon</span>
+                                                                            <span class="dr-flow-text"><strong>@rmStep.Title</strong>@if (rmStep.Detail is { } rmD) { <span>@rmD</span> }</span>
+                                                                        </li>
+                                                                    }
+                                                                </ol>
+                                                                @if (rmLane.Warning is { } rmLw) { <p class="dr-rm-warning" data-testid="dr-flow-warning">⚠ @rmLw</p> }
+                                                            </div>
+                                                        }
+                                                    </div>
+                                                }
+                                            </section>
+                                        }
+                                    </div>
+                                    <details class="dr-rm-details" data-testid="dr-rule-map-table">
+                                    <summary>Show as a table (with the rule numbers)</summary>
+                                    <div class="dr-rm-scroll">
+                                        <table class="dr-rm-table">
+                                            <thead><tr><th scope="col">Where</th>@foreach (var rmType in rmMap.Types) { <th scope="col">@DependencyRuleMap.TypeLabel(rmType)</th> }</tr></thead>
+                                            <tbody>
+                                                @foreach (var rmRow in rmMap.Rows)
+                                                {
+                                                    <tr data-testid="dr-rule-map-row" data-scope="@rmRow.Scope" data-ecosystem="@rmRow.Ecosystem">
+                                                        <th scope="row"><span class="dr-rm-scope">@rmRow.Scope</span><span class="dr-rm-eco">@rmRow.Ecosystem</span></th>
+                                                        @foreach (var rmType in rmMap.Types)
+                                                        {
+                                                            var rmCell = rmRow.Cells[rmType];
+                                                            <td class="dr-rm-cell @(rmCell.Empty ? "is-empty" : "") @(rmCell.Disabled ? "is-off" : "") @(rmType == DependencyUpdateType.Major ? "is-major" : "")" data-testid="dr-rule-map-cell" data-type="@rmType">
+                                                                @if (rmCell.Empty) { <span class="dr-muted">Repository default</span> }
+                                                                else if (rmCell.Disabled) { <span class="dr-rm-group">Not updated</span><span class="dr-muted">enabled: false</span> }
+                                                                else
+                                                                {
+                                                                    <span class="dr-rm-group" data-testid="dr-rule-map-group">@(rmCell.Group ?? "Own PR per package")</span>
+                                                                    @if (rmCell.Labels.Count > 0) { <span class="dr-rm-labels">@foreach (var rmLbl in rmCell.Labels) { <span class="dr-rm-label" data-testid="dr-rule-map-label">@rmLbl</span> }</span> }
+                                                                    <span class="dr-rm-facts">
+                                                                        <span>@(rmCell.Automerge == true ? "Automerge" : "Merged by a person")</span>
+                                                                        @if (rmCell.Approval) { <span>· Approval in the dashboard</span> }
+                                                                        @if (rmCell.Schedule is { } rmWhen) { <span>· @rmWhen</span> }
+                                                                        @if (rmCell.Notes) { <span data-testid="dr-rule-map-notes">· Note in the PR text</span> }
+                                                                    </span>
+                                                                    @if (rmCell.SomePackages) { <span class="dr-muted">Some packages only</span> }
+                                                                    @if (rmCell.Overridden is not null) { <span class="dr-rm-overridden" title="@rmCell.Overridden">⚠ Overridden</span> }
+                                                                }
+                                                                @if (!rmCell.Empty) { <span class="dr-rm-rules">Rule @string.Join(", ", rmCell.Rules.Select(n => $"#{n}"))</span> }
+                                                            </td>
+                                                        }
+                                                    </tr>
+                                                }
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                    </details>
+                                }
+                            </article>
+                        }
                     </section>
                     break;
 
@@ -1104,6 +1220,7 @@
         {
             SourceResultSection.Findings => R.NeedsReview(result).Sum(g => g.Findings.Count),
             SourceResultSection.Mapping => mappings.Count,
+            SourceResultSection.Rules => result.Repositories.Sum(r => DependencyRuleMap.For(r) is { } m ? DependencyRuleMap.Flow(m).Count : 0),
             SourceResultSection.VersionDifferences => result.CrossSource.Count,
             _ => -1,
         };

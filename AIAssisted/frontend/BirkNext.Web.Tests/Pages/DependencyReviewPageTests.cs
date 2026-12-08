@@ -168,12 +168,28 @@ public sealed class DependencyReviewPageTests : BunitContext
         var cut = RunReview();
 
         cut.FindAll("[data-testid='dr-section']").Select(s => s.GetAttribute("data-section"))
-            .Should().Equal("summary", "findings", "mapping", "simulation", "usage", "versions", "policy", "scope", "technical", "history");
+            .Should().Equal("summary", "rules", "findings", "mapping", "simulation", "usage", "versions", "policy", "scope", "technical", "history");
         cut.Find("[data-testid='dr-section'][aria-current='true']").GetAttribute("data-section").Should().Be("summary");
         cut.Find("[data-testid='dr-result-identity']").TextContent.Should().Contain("Evidence: Source snapshot");
         cut.Find("[data-testid='dr-summary-outside']").TextContent.Should().Contain("Registry/advisory status").And.Contain("Not assessed in source review")
             .And.Contain("Runtime Renovate execution").And.Contain("Deployed comparison");
         cut.FindAll("[data-testid='dr-matrix']").Should().BeEmpty("simulation scenarios are their own section, not part of the summary");
+    }
+
+    [Fact]
+    public void HowUpdatesFlow_DrawsTheRenovateRulesAsAPictureInWords_WithTheTableFolded()
+    {
+        // 2026-12-08 (user: «visualize all information in a non-tech readable form … like a picture flow … dynamic»).
+        var cut = RunReview();
+        cut.Find("[data-testid='dr-kpi-rules']").TextContent.Should().Contain("1").And.Contain("Renovate rules");
+        cut.Find("[data-testid='dr-goto-rules']").Click();
+        cut.Find("[data-testid='dr-section'][aria-current='true']").GetAttribute("data-section").Should().Be("rules");
+        var area = cut.Find("[data-testid='dr-flow-area']");
+        area.GetAttribute("data-scope").Should().Be("CdcReplay/**");
+        area.TextContent.Should().Contain("CdcReplay").And.Contain("All kinds of dependencies");
+        cut.FindAll("[data-testid='dr-flow-step']").Select(s => s.TextContent).Should().Contain(t => t.Contains("New patch + minor + major version"))
+            .And.Contain(t => t.Contains("Merged automatically"), "the repository automerges and the rule does not change it");
+        cut.Find("[data-testid='dr-rule-map-table']").HasAttribute("open").Should().BeFalse("the table is for those who want the rule numbers");
     }
 
     [Fact]
