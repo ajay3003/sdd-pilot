@@ -509,6 +509,8 @@ public static partial class PlanPreparePresentation
         public PerformanceCaseDetails? Performance { get; set; }
         public string Roles { get; set; } = "";
         public string Dependencies { get; set; } = "";
+        /// <summary>«Ta vare på» (2026-12-08): the evidence to keep from the run (<see cref="TestCaseFields.EvidenceKey"/>).</summary>
+        public string Evidence { get; set; } = "";
         /// <summary>The type the form shows: its own, else the scenario's (set by <see cref="From"/>).</summary>
         public TestCaseType DerivedType { get; set; }
         public TestCaseType EffectiveType => TestType ?? DerivedType;
@@ -528,7 +530,7 @@ public static partial class PlanPreparePresentation
         {
             EstimateMinutes = source.EstimateMinutes; TestDataDescription = source.TestDataDescription; Comments = source.Comments; Priority = source.Priority;
             Purpose = source.Purpose; Preconditions = source.Preconditions; ExpectedResult = source.ExpectedResult; TestDataNeed = source.TestDataNeed;
-            TestKind = source.TestKind; TestLevel = source.TestLevel; ScenarioType = source.ScenarioType; ObservationMethod = source.ObservationMethod;
+            TestKind = source.TestKind; TestLevel = source.TestLevel; ScenarioType = source.ScenarioType; Evidence = source.Evidence; // a retired field is not copied
             EnvironmentPrerequisites = source.EnvironmentPrerequisites; BlockedBy = source.BlockedBy; Technical = new(source.Technical, StringComparer.Ordinal);
             TestType = source.TestType; ExecutionMethod = source.ExecutionMethod; Performance = source.Performance; Roles = source.Roles; Dependencies = source.Dependencies;
             Steps = source.Steps.Select(r => new StepRow { Action = r.Action, Expected = r.Expected }).ToList();
@@ -569,7 +571,9 @@ public static partial class PlanPreparePresentation
             TestKind = c.Edits.TestKind,
             TestLevel = c.Edits.TestLevel,
             ScenarioType = c.Edits.ScenarioType,
-            ObservationMethod = c.Edits.ObservationMethod ?? "",
+            // An older protected case's «Dokumentasjon: …» is its «Ta vare på»; saving moves it there.
+            ObservationMethod = TestCaseFields.Evidence(c.Edits) is not null && c.Edits.TemplateValues?.ContainsKey(TestCaseFields.EvidenceKey) != true ? "" : c.Edits.ObservationMethod ?? "",
+            Evidence = TestCaseFields.Evidence(c.Edits) ?? "",
             EnvironmentPrerequisites = c.Edits.EnvironmentPrerequisites ?? "",
             BlockedBy = c.Edits.BlockedBy ?? "",
             Technical = (c.Edits.TemplateValues ?? []).Where(kv => kv.Key.StartsWith(TechnicalCaseTemplates.Prefix, StringComparison.Ordinal))
@@ -674,7 +678,7 @@ public static partial class PlanPreparePresentation
                 ObservationMethod = Blank(ObservationMethod),
                 EnvironmentPrerequisites = Blank(EnvironmentPrerequisites),
                 BlockedBy = Blank(BlockedBy),
-                TemplateValues = WithTechnical(saved.Edits.TemplateValues, Technical),
+                TemplateValues = WithTechnical(saved.Edits.TemplateValues, Technical, Evidence),
                 TestType = TestType,
                 ExecutionMethod = ExecutionMethod,
                 Performance = PerformanceOrNull(Performance),
@@ -690,11 +694,12 @@ public static partial class PlanPreparePresentation
         }
 
         /// <summary>The case's template values with its «tech.*» part replaced by the form's (other template values kept; blanks dropped).</summary>
-        private static Dictionary<string, string>? WithTechnical(Dictionary<string, string>? existing, Dictionary<string, string> technical)
+        private static Dictionary<string, string>? WithTechnical(Dictionary<string, string>? existing, Dictionary<string, string> technical, string evidence)
         {
-            var merged = (existing ?? []).Where(kv => !kv.Key.StartsWith(TechnicalCaseTemplates.Prefix, StringComparison.Ordinal))
+            var merged = (existing ?? []).Where(kv => !kv.Key.StartsWith(TechnicalCaseTemplates.Prefix, StringComparison.Ordinal) && kv.Key != TestCaseFields.EvidenceKey)
                 .ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal);
             foreach (var (k, v) in technical) if (!string.IsNullOrWhiteSpace(v)) merged[TechnicalCaseTemplates.Prefix + k] = v.Trim();
+            if (!string.IsNullOrWhiteSpace(evidence)) merged[TestCaseFields.EvidenceKey] = evidence.Trim();
             return merged.Count > 0 ? merged : null;
         }
 
@@ -727,6 +732,7 @@ public static partial class PlanPreparePresentation
                 || TestLevel != now.TestLevel
                 || ScenarioType != now.ScenarioType
                 || !string.Equals(ObservationMethod.Trim(), now.ObservationMethod.Trim(), StringComparison.Ordinal)
+                || !string.Equals(Evidence.Trim(), now.Evidence.Trim(), StringComparison.Ordinal)
                 || !string.Equals(EnvironmentPrerequisites.Trim(), now.EnvironmentPrerequisites.Trim(), StringComparison.Ordinal)
                 || !string.Equals(BlockedBy.Trim(), now.BlockedBy.Trim(), StringComparison.Ordinal)
                 || TechnicalKey(Technical) != TechnicalKey(now.Technical)

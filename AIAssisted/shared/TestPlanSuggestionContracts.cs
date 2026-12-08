@@ -233,7 +233,7 @@ public sealed record TestCaseEdits
     /// <summary>2026-12-03: comments on the case (notes, known deviations, source verification), saved with the case. Not translated or exported.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Comments { get; init; }
     [JsonIgnore] public bool IsEmpty => EstimateMinutes is null && TestDataDescription is null && Comments is null && Title is null && Preconditions is null && Steps is null && ExpectedResult is null && ObservationMethod is null && EnvironmentPrerequisites is null
-        && TestType is null && ExecutionMethod is null && TestKind is null && (Performance is null || Performance.IsEmpty) && StepExpected is null && Purpose is null && Roles is null
+        && TestType is null && ExecutionMethod is null && TestKind is null && TestLevel is null && ScenarioType is null && (Performance is null || Performance.IsEmpty) && StepExpected is null && Purpose is null && Roles is null
         && Dependencies is null && Priority is null && TestDataNeed is null && BlockedBy is null && (TemplateValues is null || TemplateValues.Count == 0);
 }
 

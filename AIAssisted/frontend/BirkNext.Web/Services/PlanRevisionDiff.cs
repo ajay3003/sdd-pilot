@@ -65,10 +65,11 @@ public static class PlanRevisionDiff
             if ((o.EffectiveExpected ?? "") != (n.EffectiveExpected ?? "")) fields.Add("samlet forventet resultat");
             if (!o.TestData.Select(d => d.AssetId).Order(StringComparer.Ordinal).SequenceEqual(n.TestData.Select(d => d.AssetId).Order(StringComparer.Ordinal))) fields.Add("testdata");
             if ((o.EffectivePurpose ?? "") != (n.EffectivePurpose ?? "")) fields.Add("formål");
-            if ((o.EffectiveObservation ?? "") != (n.EffectiveObservation ?? "")) fields.Add("slik ser du resultatet");
             if ((o.EffectiveEnvironment ?? "") != (n.EffectiveEnvironment ?? "")) fields.Add("tilgang og miljø");
             if ((o.Edits.BlockedBy ?? "") != (n.Edits.BlockedBy ?? "")) fields.Add("hindring");
-            if (o.Edits.TestKind != n.Edits.TestKind) fields.Add("testtype");
+            // 2026-12-08: every other field of the form, from the one field list (TestCaseFields); a retired field is never a change.
+            foreach (var f in TestCaseFields.InForm)
+                if (!fields.Contains(f.Label) && !SameValue(EditValue(o.Edits, f.Property), EditValue(n.Edits, f.Property))) fields.Add(f.Label);
             if (o.SuiteId != n.SuiteId) list.Add(new(n.EffectiveTitle, $"Testtilfellet er flyttet fra testgruppen «{(older.Suites.Any(x => x.Id == o.SuiteId) ? PlanStructure.PathOf(older.Suites, o.SuiteId) : "ingen")}» til «{(newer.Suites.Any(x => x.Id == n.SuiteId) ? PlanStructure.PathOf(newer.Suites, n.SuiteId) : "ingen")}»."));
             if (!SameTranslation(o.Translation(ScenarioPlanning.Norwegian), n.Translation(ScenarioPlanning.Norwegian))) fields.Add("norsk tekst");
             if (fields.Count > 0) list.Add(new(n.EffectiveTitle, "Endret: " + string.Join(", ", fields) + "."));
@@ -76,6 +77,11 @@ public static class PlanRevisionDiff
         }
         return list;
     }
+
+    private static object? EditValue(TestCaseEdits e, string property) => typeof(TestCaseEdits).GetProperty(property)!.GetValue(e);
+
+    private static bool SameValue(object? a, object? b) =>
+        System.Text.Json.JsonSerializer.Serialize(a) == System.Text.Json.JsonSerializer.Serialize(b);
 
     private static bool SameTranslation(TestCaseTranslation? a, TestCaseTranslation? b) =>
         a is null && b is null || a is not null && b is not null && (a.Title ?? "") == (b.Title ?? "") && (a.Purpose ?? "") == (b.Purpose ?? "")

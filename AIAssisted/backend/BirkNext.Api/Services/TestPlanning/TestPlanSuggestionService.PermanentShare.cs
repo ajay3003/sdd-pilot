@@ -120,7 +120,7 @@ public sealed partial class TestPlanSuggestionService
         {
             Id = id, Title = title, Priority = c.Edits.Priority ?? "", EstimateMinutes = c.Edits.EstimateMinutes ?? 0, Purpose = (c.EffectivePurpose ?? "").Trim(),
             Preconditions = preconditions, Steps = steps, TestData = (c.Edits.TestDataDescription ?? "").Trim(),
-            Evidence = StripPrefix(c.EffectiveObservation ?? "", "Dokumentasjon:"),
+            Evidence = TestCaseFields.Evidence(c.Edits) ?? "",
             Dependencies = c.Edits.Dependencies is { Length: > 0 } own ? own : dependencies,
             SourceNote = note, KnownDeviation = deviation, Comments = comments, Clarification = clarification,
             Environment = c.EffectiveEnvironment is { Length: > 0 } env ? env : null,
@@ -196,7 +196,7 @@ public sealed partial class TestPlanSuggestionService
         .. d.Cases.Select(c => (c.Id, Missing: new[]
         {
             c.Purpose.Length == 0 ? "formål" : null, c.Priority.Length == 0 ? "prioritet" : null, c.Preconditions.Count == 0 ? "forutsetninger" : null,
-            c.TestData.Length == 0 ? "testdata" : null, c.Evidence.Length == 0 ? "dokumentasjon" : null,
+            c.TestData.Length == 0 ? "testdata" : null,
             c.Steps.Count == 0 ? "teststeg" : c.Steps.Any(s => s.Action.Length == 0 || s.Expected.Length == 0) ? "handling og forventet resultat på hvert steg" : null,
         }.OfType<string>().ToList())).Where(x => x.Missing.Count > 0).Select(x => $"{x.Id}: mangler {string.Join(", ", x.Missing)}"),
     ];

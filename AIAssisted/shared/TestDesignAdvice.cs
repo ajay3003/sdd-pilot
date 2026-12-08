@@ -274,7 +274,7 @@ public static partial class TestDesignAdvisor
     }
 
     public static IReadOnlyList<VerificationPoint> Verification(TestCaseDraft c) =>
-        Verification(FactsOf(c), methodConfirmed: !string.IsNullOrWhiteSpace(c.Edits.ObservationMethod));
+        Verification(FactsOf(c), methodConfirmed: !string.IsNullOrWhiteSpace(c.Edits.ObservationMethod) || c.Edits.Steps is { Count: > 0 } && c.VerificationKnown);
 
     // ── Test data: requirement vs availability ──────────────────────────────────────────────────────────────────────────────────
 

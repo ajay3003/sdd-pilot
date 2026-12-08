@@ -147,7 +147,7 @@ public sealed class ScenarioCentricPlanningServiceTests : IAsyncLifetime, IDispo
     // ── Generation ─────────────────────────────────────────────────────────────────────────────────────────────
 
     [Fact]
-    public async Task A_prepared_scenario_is_a_procedure_not_one_copied_line_and_its_verification_method_is_open()
+    public async Task A_prepared_scenario_is_a_procedure_not_one_copied_line_and_its_steps_say_what_the_tester_sees()
     {
         await using var db = Context();
         var (_, plan, s42, _) = await PlanAsync(db);
@@ -159,8 +159,9 @@ public sealed class ScenarioCentricPlanningServiceTests : IAsyncLifetime, IDispo
         c.EffectiveStepExpected.Should().Equal("the child is not expected, even with an upper secondary education relationship");
         c.Generated.Preconditions.Should().Be("a child past compulsory school age", "the Given stays verbatim as the precondition");
         c.Generated.OpenQuestions.Should().Contain(q => q.StartsWith("How this is brought about in the test environment is not stated", StringComparison.Ordinal));
-        c.Missing.Should().Contain("Verification method: " + ScenarioPlanning.NeedsVerificationMethod);
-        c.Testability.Observation.Should().Be(TestabilityFact.Missing, "a stated outcome is not a way to observe it");
+        // 2026-12-08 («Slik ser du resultatet» removed): a step that says what the tester sees is the verification method.
+        c.Missing.Should().NotContain("Verification method: " + ScenarioPlanning.NeedsVerificationMethod);
+        c.Testability.Observation.Should().Be(TestabilityFact.Known);
         c.Testability.Ready.Should().BeFalse();
         c.Review.Should().Be(TestCaseReviewState.Generated);
     }
@@ -1103,6 +1104,33 @@ public sealed class ScenarioCentricPlanningServiceTests : IAsyncLifetime, IDispo
 
         plan.Cases.Single(c => c.Source.ScenarioId == s42).Edits.TestKind.Should().Be(ScenarioTestKind.Technical, "a refresh from the source never changes a person's choice");
         (await service.RevisionAsync(plan.Id, saved, default)).Cases.Single(c => c.Source.ScenarioId == s42).Edits.TestKind.Should().Be(ScenarioTestKind.Technical);
+    }
+
+    [Fact]
+    public async Task B29_a_duplicate_copies_every_form_field_but_the_title_the_hindrance_the_stable_id_and_a_retired_field()
+    {
+        // 2026-12-08 (TestCaseFields): before, «Dupliser» lost testnivå, scenariotype, ytelsesfelt, estimat, testdatabeskrivelse, kommentarer and
+        // the technical details.
+        await using var db = Context();
+        var (service, plan, s42, _) = await PlanAsync(db);
+        plan = await service.AddManualCaseAsync(plan.Id, new AddManualTestCaseRequest(plan.Revision, "Original", null, null, ScenarioKey: s42), "anna", default);
+        var original = plan.Cases.Single(c => c.EffectiveTitle == "Original").Source.ScenarioId;
+        var full = TestCaseFieldImpactTests.Full() with
+        {
+            Title = "Original", ObservationMethod = "I skjermbildet",
+            TemplateValues = new(TestCaseFieldImpactTests.Full().TemplateValues!) { [PermanentTestCase.StableIdKey] = "ADM-01" },
+        };
+        plan = await service.SaveAsync(plan.Id, Human(plan, (c, part) => c.Source.ScenarioId == original ? part with { Edits = full } : part), "anna", default);
+
+        plan = await service.AddManualCaseAsync(plan.Id, new AddManualTestCaseRequest(plan.Revision, "Kopi", null, null, CopyFrom: original), "anna", default);
+        var copy = plan.Cases.Single(c => c.EffectiveTitle == "Kopi").Edits;
+        foreach (var f in TestCaseFields.InForm.Where(f => f.OnDuplicate && f.Property != nameof(TestCaseEdits.TemplateValues)))
+            System.Text.Json.JsonSerializer.Serialize(typeof(TestCaseEdits).GetProperty(f.Property)!.GetValue(copy))
+                .Should().Be(System.Text.Json.JsonSerializer.Serialize(typeof(TestCaseEdits).GetProperty(f.Property)!.GetValue(full)), $"«{f.Label}» ({f.Property}) is copied");
+        copy.TemplateValues.Should().ContainKey(TechnicalCaseTemplates.Prefix + "verktoy").And.ContainKey(TestCaseFields.EvidenceKey)
+            .And.NotContainKey(PermanentTestCase.StableIdKey, "a protected plan's test id belongs to one case");
+        copy.BlockedBy.Should().BeNull("a hindrance belongs to the case it was found on");
+        copy.ObservationMethod.Should().BeNull("a retired field is not copied");
     }
 
     [Fact]

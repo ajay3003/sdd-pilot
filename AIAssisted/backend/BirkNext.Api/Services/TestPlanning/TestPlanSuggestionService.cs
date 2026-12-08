@@ -851,12 +851,15 @@ public sealed partial class TestPlanSuggestionService(AppDbContext db, SystemGui
         TestCaseEdits? edits = null;
         if (copy is not null)
         {
-            edits = new TestCaseEdits
+            // 2026-12-08: every field of the form is copied (TestCaseFields.OnDuplicate) — before, testnivå, scenariotype, ytelsesfelt, estimat,
+            // testdatabeskrivelse, kommentarer and the technical details were lost. Not copied: the title (given anew), the hindrance (it belongs to
+            // the case it was found on), a protected plan's stable test id and the retired «Slik ser du resultatet».
+            edits = copy.Edits with
             {
-                Title = title, Preconditions = copy.EffectivePreconditions, Steps = [.. copy.EffectiveSteps], StepExpected = [.. copy.EffectiveStepExpected],
-                ExpectedResult = copy.EffectiveExpected, ObservationMethod = copy.EffectiveObservation, EnvironmentPrerequisites = copy.EffectiveEnvironment,
-                Roles = copy.Edits.Roles, Dependencies = copy.Edits.Dependencies, Priority = copy.Edits.Priority, TestDataNeed = copy.EffectiveTestDataNeed,
-                TestType = copy.Edits.TestType, ExecutionMethod = copy.Edits.ExecutionMethod, TestKind = copy.Edits.TestKind,
+                Title = title, Purpose = copy.EffectivePurpose, Preconditions = copy.EffectivePreconditions, Steps = [.. copy.EffectiveSteps], StepExpected = [.. copy.EffectiveStepExpected],
+                ExpectedResult = copy.EffectiveExpected, ObservationMethod = null, EnvironmentPrerequisites = copy.EffectiveEnvironment,
+                TestDataNeed = copy.EffectiveTestDataNeed, BlockedBy = null,
+                TemplateValues = copy.Edits.TemplateValues?.Where(kv => kv.Key != PermanentTestCase.StableIdKey).ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal) is { Count: > 0 } tv ? tv : null,
             };
             fields.Add($"Duplicated from \"{copy.EffectiveTitle}\"");
         }

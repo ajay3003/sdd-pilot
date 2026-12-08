@@ -1346,6 +1346,15 @@
                                     <textarea class="mtp-lcell mtp-auto" rows="4" value="@_form.Comments" @oninput="e => _form.Comments = e.Value?.ToString() ?? string.Empty" disabled="@readonlyCase"
                                               placeholder="Notater om testtilfellet, kjente avvik, avklaringer eller hva testeren bør vite." data-testid="mtp-comments"></textarea>
                                 </label>
+                                @* 2026-12-08: «Ta vare på» — the evidence to keep from the run (a protected plan's «evidence»), beside the screenshots. *@
+                                @if (_form is not null)
+                                {
+                                    <label class="mtp-field mtp-evidence">
+                                        <span>Ta vare på</span>
+                                        <input class="mtp-lcell" value="@_form.Evidence" @oninput="e => _form.Evidence = e.Value?.ToString() ?? string.Empty" disabled="@readonlyCase" maxlength="1000"
+                                               placeholder="Hva testeren tar vare på fra kjøringen, for eksempel «Skjermbilde av kvitteringen»" data-testid="mtp-evidence" />
+                                    </label>
+                                }
                                 @CaseAttachments(current, readonlyCase)
 
                                 @if (!readonlyCase && P.QualityHints(_form) is { Count: > 0 } hints)

@@ -107,6 +107,7 @@ public sealed record PermanentTestCase
     private Dictionary<string, string> TemplateValuesWithTechnical()
     {
         var values = new Dictionary<string, string> { [StableIdKey] = Id };
+        if (Evidence.Trim() is { Length: > 0 } evidence) values[TestCaseFields.EvidenceKey] = evidence;
         foreach (var (key, value) in Technical ?? [])
             if (!string.IsNullOrWhiteSpace(key) && !string.IsNullOrWhiteSpace(value)) values[TechnicalCaseTemplates.Prefix + key.Trim()] = value.Trim();
         return values;
@@ -135,7 +136,7 @@ public sealed record PermanentTestCase
         Steps = [.. Steps.Select(s => s.Action)], StepExpected = [.. Steps.Select(s => (string?)s.Expected)],
         // 2026-12-07: only the case's own overall expected result; the last step's is no longer copied here (the field only repeated it).
         ExpectedResult = ExpectedResult is { Length: > 0 } overall ? overall : null,
-        ObservationMethod = Evidence.Length > 0 ? "Dokumentasjon: " + Evidence : null,
+        // 2026-12-08: «Ta vare på», no longer the retired «Slik ser du resultatet» (TestCaseFields).
         EnvironmentPrerequisites = Environment,
         TestDataNeed = BirkNext.TestPlanning.TestDataNeed.Required,
         TestKind = KindIn(planKind), ExecutionMethod = ExecutionMethod ?? TestExecutionMethod.Manual,
@@ -188,8 +189,8 @@ public static class PermanentTestPlans
         if (!listed.ToHashSet(StringComparer.Ordinal).SetEquals(d.Cases.Select(c => c.Id))) problems.Add("the groups do not list exactly the cases");
         if (d.Groups.Select(g => g.Id).Distinct(StringComparer.Ordinal).Count() != d.Groups.Count) problems.Add("duplicate group id");
         foreach (var c in d.Cases)
-            if (c.Title.Length == 0 || c.Purpose.Length == 0 || c.Steps.Count == 0 || c.Steps.Any(s => s.Action.Length == 0 || s.Expected.Length == 0) || c.EstimateMinutes < 0 || c.Priority.Length == 0 || c.TestData.Length == 0 || c.Evidence.Length == 0 || c.Preconditions.Count == 0)
-                problems.Add($"{c.Id}: title, purpose, priority, preconditions, test data, evidence and steps with expected results are required");
+            if (c.Title.Length == 0 || c.Purpose.Length == 0 || c.Steps.Count == 0 || c.Steps.Any(s => s.Action.Length == 0 || s.Expected.Length == 0) || c.EstimateMinutes < 0 || c.Priority.Length == 0 || c.TestData.Length == 0 || c.Preconditions.Count == 0)
+                problems.Add($"{c.Id}: title, purpose, priority, preconditions, test data and steps with expected results are required");
         // 2026-12-06: every source is exactly one thing — an acceptance scenario (story + number), a requirement, a success criterion or a section.
         foreach (var c in d.Cases)
             foreach (var s in c.Sources)

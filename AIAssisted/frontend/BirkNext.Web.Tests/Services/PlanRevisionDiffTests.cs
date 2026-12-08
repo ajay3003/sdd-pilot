@@ -34,7 +34,7 @@ public sealed class PlanRevisionDiffTests
     {
         var a = Case("a", "Barnet finnes ikke");
         var b = a with { Edits = new TestCaseEdits { ObservationMethod = "I oversikten", BlockedBy = "Venter på data" } };
-        PlanRevisionDiff.Compare(new TestPlanDraft { Cases = [a] }, new TestPlanDraft { Cases = [b] }).Single().Text.Should().Be("Endret: slik ser du resultatet, hindring.");
+        PlanRevisionDiff.Compare(new TestPlanDraft { Cases = [a] }, new TestPlanDraft { Cases = [b] }).Single().Text.Should().Be("Endret: hindring.", "2026-12-08: «Slik ser du resultatet» is retired and never a change");
 
         // A scenario without a user story whose first evidence is a requirement id (the real «Barnet finnes ikke»).
         var noStory = a with { Generated = a.Generated with { Evidence = [new("requirement", "r-ukjent-barn"), new("specification", "SkoleService/specs/001-skoleservice/spec.md#ukjent-barn")] } };

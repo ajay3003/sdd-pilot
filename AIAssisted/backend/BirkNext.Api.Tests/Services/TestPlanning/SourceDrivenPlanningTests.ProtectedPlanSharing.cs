@@ -59,7 +59,7 @@ public sealed partial class SourceDrivenPlanningTests
         status.Written.Should().BeTrue(status.Problem);
         status.Path.Should().Be(Path.Combine(folder, "m03-manuell-integrasjonstest.ola-nordmann.json"), "one file per plan and Windows user");
         status.NewIds.Should().Equal("MT-10");
-        status.Warnings.Should().ContainSingle().Which.Should().Be("MT-10: mangler testdata, dokumentasjon");
+        status.Warnings.Should().ContainSingle().Which.Should().Be("MT-10: mangler testdata", "2026-12-08: «Ta vare på» is optional");
         var mine = plan.Cases.Single(c => c.Edits.TemplateValues?.GetValueOrDefault(PermanentTestCase.StableIdKey) == "MT-10");
         mine.Edits.Title.Should().Be("MT-10 Rapport med vedlegg");
         plan.PermanentCases.Should().Contain("MT-10", "a case removed later is not added back by a release");
@@ -169,7 +169,7 @@ public sealed partial class SourceDrivenPlanningTests
         foreach (var c in before.Cases) after.Cases.Single(a => a.Source.ScenarioId == c.Source.ScenarioId).Edits.Should().BeEquivalentTo(c.Edits, "existing cases are not changed");
         after.Suites.Select(s => s.Name).Should().EndWith("6. Fra kollega");
         var imported = after.Cases.Single(c => c.Edits.Title == "MT-10 Kollegas første test");
-        (imported.Edits.Purpose, imported.Edits.TestDataDescription, imported.Edits.ObservationMethod).Should().Be(("Formål MT-10", "Data", "Dokumentasjon: Bevis"));
+        (imported.Edits.Purpose, imported.Edits.TestDataDescription, TestCaseFields.Evidence(imported.Edits), imported.Edits.ObservationMethod).Should().Be(("Formål MT-10", "Data", "Bevis", (string?)null));
         imported.SuiteId.Should().Be("suite:kollega");
         after.PermanentCases.Should().Contain(["MT-10", "MT-11"]);
         File.Exists(Path.Combine(folder, "m03-manuell-integrasjonstest.ola-nordmann.json")).Should().BeTrue("the importer's own file follows the plan");

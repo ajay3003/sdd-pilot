@@ -103,7 +103,8 @@ public sealed partial class SourceDrivenPlanningTests
             c.Edits.EnvironmentPrerequisites.Should().BeNull();
             c.Edits.TestLevel.Should().NotBeNull("the group's test level");
             c.Edits.ScenarioType.Should().NotBeNull("the group's scenario type");
-            c.Edits.ObservationMethod.Should().Be("Dokumentasjon: " + want.GetProperty("evidence").GetString());
+            TestCaseFields.Evidence(c.Edits).Should().Be(want.GetProperty("evidence").GetString(), "2026-12-08: the evidence is «Ta vare på»");
+            c.Edits.ObservationMethod.Should().BeNull();
             c.Edits.BlockedBy.Should().Be(file.GetProperty("blockedBy").GetString(), "the prerequisites are not confirmed yet");
             c.Review.Should().NotBe(TestCaseReviewState.Accepted, "nothing is approved automatically");
             c.Testability.Ready.Should().BeFalse("not ready until the environment, data and teams are confirmed");
@@ -203,7 +204,7 @@ public sealed partial class SourceDrivenPlanningTests
             c.Edits.Steps.Should().Equal(want.GetProperty("steps").EnumerateArray().Select(s => s.GetProperty("action").GetString()));
             c.Edits.StepExpected.Should().Equal(want.GetProperty("steps").EnumerateArray().Select(s => s.GetProperty("expected").GetString()));
             c.Edits.TestDataDescription.Should().Be(want.GetProperty("testData").GetString());
-            c.Edits.ObservationMethod.Should().StartWith("Dokumentasjon: ");
+            TestCaseFields.Evidence(c.Edits).Should().NotBeNullOrEmpty();
             c.Edits.EstimateMinutes.Should().BeNull("no estimate was given for Admin; none is invented");
             c.Testability.Ready.Should().BeFalse();
             if (want.TryGetProperty("sourceNote", out var note)) c.Edits.Comments.Should().Contain("Kildeverifisering: " + note.GetString());

@@ -463,7 +463,7 @@ public static partial class TestPlanSuggestionEngine
                     requirements = c.Generated.Requirements,
                     linkedRequirements = c.RequirementLinks.Count == 0 ? null : c.RequirementLinks.Select(r => new { r.RequirementId, r.SpecificationPath, r.Title, origin = "Manually confirmed" }),
                     testData = c.TestData.Select(d => new { d.AssetId, d.Alias, d.Fingerprint, d.Approval }), requiredTestData = c.Generated.RequiredTestData,
-                    observation = c.EffectiveObservation, testability = c.Testability.Summary, unresolved = c.Missing, azureDevOpsTestCaseId = c.VerifiedAzureDevOpsTestCaseId,
+                    testability = c.Testability.Summary, unresolved = c.Missing, azureDevOpsTestCaseId = c.VerifiedAzureDevOpsTestCaseId,
                     // Type and method are separate; performance details travel whole (no Azure DevOps field holds them, so they are a structured
                     // section of the case description and never dropped). Empty when not stated — nothing is assumed.
                     testType = c.EffectiveType.ToString(), executionMethod = c.EffectiveExecutionMethod.ToString(), testKind = c.Edits.TestKind?.ToString(), performance = c.Edits.Performance,
