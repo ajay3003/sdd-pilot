@@ -114,7 +114,7 @@ public sealed partial class ManualTestingPlanTests
         // 2026-12-07 (user: «Do we need Endre struktur in Testplan ... menu»): no structure mode; each level has its own ⋯ menu, always shown.
         cut.FindAll("[data-testid=mtp-structure-mode]").Should().BeEmpty();
         cut.FindAll("[data-testid=mtp-scenario-menu]").Should().NotBeEmpty();
-        cut.Find("[data-testid=mtp-plan-menu] [data-testid=mtp-edit-structure]").Should().NotBeNull("drag and drop and new top-level groups stay in Testplaner");
+        cut.Find("[data-testid=mtp-plan-menu] [data-testid=mtp-add-suite]").Should().NotBeNull("2026-12-08: a new top-level group is made here");
 
         var bar = cut.Find("[data-testid=mtp-planbar]");
         bar.QuerySelector("[data-testid=mtp-plan-menu] [data-testid=mtp-transfer]").Should().NotBeNull("secondary actions are in «Flere handlinger»");

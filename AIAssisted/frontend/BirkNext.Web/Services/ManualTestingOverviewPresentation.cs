@@ -57,6 +57,8 @@ public static class ManualTestingOverviewPresentation
         public IReadOnlyList<OverviewStoryStatus> Stories { get; init; } = [];
         /// <summary>False when the project's import holds no task lines (story figures are then unavailable, never zero).</summary>
         public bool StoriesAvailable { get; init; }
+        /// <summary>2026-12-08: scenario keys (specification + identity) whose case was removed from an active plan with a reason (status «Fjernet»).</summary>
+        public IReadOnlySet<string> Removed { get; init; } = new HashSet<string>(StringComparer.Ordinal);
     }
 
     public static string ScopeLabel(Scope s) => s.Level switch
@@ -87,7 +89,13 @@ public static class ManualTestingOverviewPresentation
     private static string ScopeModuleName(string? module) => string.IsNullOrEmpty(module) ? ModuleStructure.ProjectWide : module;
 
     /// <summary>The specifications and cases of a scope. A case outside every stored specification still counts in the project and its module.</summary>
-    public static Slice Of(ManualTestingOverview o, Scope s) => s.Level switch
+    public static Slice Of(ManualTestingOverview o, Scope s) => OfScope(o, s) with
+    {
+        Removed = new HashSet<string>(o.RemovedCases.Where(r => r.SpecificationPath is not null && r.ScenarioIdentity is not null)
+            .Select(r => Key(r.SpecificationPath!, r.ScenarioIdentity!)), StringComparer.Ordinal),
+    };
+
+    private static Slice OfScope(ManualTestingOverview o, Scope s) => s.Level switch
     {
         Level.Module => new([.. o.Specifications.Where(x => x.Module == (string.IsNullOrEmpty(s.Module) ? ModuleStructure.ProjectWide : s.Module))],
                 [.. o.Cases.Where(c => c.Module == (string.IsNullOrEmpty(s.Module) ? ModuleStructure.ProjectWide : s.Module))], o.ScenariosAvailable)
@@ -292,7 +300,7 @@ public static class ManualTestingOverviewPresentation
     public static IReadOnlyList<DeliveryBar> Gaps(Slice s)
     {
         if (!s.ScenariosAvailable) return [];
-        var open = Eligible(s).Where(d => !d.Covered).Select(d => d.Scenario).ToList();
+        var open = Eligible(s).Where(d => d.Open).Select(d => d.Scenario).ToList();
         return PriorityBars(open, (key, n) => Bar(key, $"{PriorityLabel(key, OtherKeys(open))}: uten testtilfelle", n, key == "P1" ? DeliveryDashboardTone.Blocker : DeliveryDashboardTone.Review,
             $"{n} scenarioer uten lagret testtilfelle i en aktiv testplan"));
     }
@@ -390,7 +398,7 @@ public static class ManualTestingOverviewPresentation
         var list = new List<(string, string)>();
         if (s.ScenariosAvailable)
         {
-            var open = Eligible(s).Count(d => d.Scenario.Priority == "P1" && !d.Covered);
+            var open = Eligible(s).Count(d => d.Scenario.Priority == "P1" && d.Open);
             if (open > 0) list.Add(("p1-uncovered", $"{open} P1-scenario{(open == 1 ? "" : "er")} uten testtilfelle"));
         }
         var p1 = s.Cases.Where(c => c.Priority == "P1").ToList();
@@ -406,7 +414,12 @@ public static class ManualTestingOverviewPresentation
     // ── Drill-down (2026-11-26) ─────────────────────────────────────────────────────────────────────────────────────────────
 
     /// <summary>One scenario of a drill-down, with the specification it belongs to.</summary>
-    public sealed record DrillScenario(OverviewSpecification Specification, OverviewScenario Scenario, bool Covered);
+    /// <param name="Removed">2026-12-08: no active case, but one was removed from a plan with a reason (status «Fjernet»): a decision, not a gap.</param>
+    public sealed record DrillScenario(OverviewSpecification Specification, OverviewScenario Scenario, bool Covered, bool Removed = false)
+    {
+        /// <summary>Without a test case and not removed on purpose: what the gap figures count.</summary>
+        public bool Open => !Covered && !Removed;
+    }
 
     // ── Follow-up workspace (UX-107, 2026-11-27) ──
 
@@ -485,7 +498,7 @@ public static class ManualTestingOverviewPresentation
     private static bool HasPriority(OverviewScenario sc, string key) => PriorityGroup(sc.Priority) == key || sc.Priority == key;
 
     private static IEnumerable<DrillScenario> AllScenarios(Slice s, HashSet<string> covered) =>
-        s.Specifications.SelectMany(x => x.Scenarios.Select(sc => new DrillScenario(x, sc, IsCovered(x, sc, covered))));
+        s.Specifications.SelectMany(x => x.Scenarios.Select(sc => new DrillScenario(x, sc, IsCovered(x, sc, covered), s.Removed.Contains(Key(x.Path, sc.Identity)))));
 
     /// <summary>Whether a scenario belongs to the table row <paramref name="key"/> (the same keys as <see cref="Rows"/>).</summary>
     private static bool InRow(DrillScenario d, Level level, string key) => level switch
@@ -520,14 +533,14 @@ public static class ManualTestingOverviewPresentation
             ("chart.preparation", "ready") => Cases("Testtilfeller klare til testing", x => x.Ready),
             ("chart.moduleCoverage", _) => level switch
             {
-                Level.Project => Scenarios($"{key}: scenarioer uten testtilfeller", d => d.Specification.Module == key && d.Scenario.IsAcceptanceScenario && !d.Covered, new Scope(Level.Module, key, null)),
+                Level.Project => Scenarios($"{key}: scenarioer uten testtilfeller", d => d.Specification.Module == key && d.Scenario.IsAcceptanceScenario && d.Open, new Scope(Level.Module, key, null)),
                 Level.Module => s.Specifications.FirstOrDefault(x => x.Path == key) is { } spec
-                    ? Scenarios($"{spec.Title}: scenarioer uten testtilfeller", d => d.Specification.Path == key && d.Scenario.IsAcceptanceScenario && !d.Covered, new Scope(Level.Specification, spec.Module, spec.Path)) : null,
-                _ => Scenarios($"{key}: scenarioer uten testtilfeller", d => (d.Scenario.StoryId ?? "Uten brukerhistorie") == key && d.Scenario.IsAcceptanceScenario && !d.Covered),
+                    ? Scenarios($"{spec.Title}: scenarioer uten testtilfeller", d => d.Specification.Path == key && d.Scenario.IsAcceptanceScenario && d.Open, new Scope(Level.Specification, spec.Module, spec.Path)) : null,
+                _ => Scenarios($"{key}: scenarioer uten testtilfeller", d => (d.Scenario.StoryId ?? "Uten brukerhistorie") == key && d.Scenario.IsAcceptanceScenario && d.Open),
             },
             // 2026-12-02: the same population as the bars (Eligible: one per identity, requirements without a scenario left out).
             ("chart.priority", _) => EligibleDrill($"Scenarioer {PriorityTitle(key)}", d => HasPriority(d.Scenario, key)),
-            ("chart.coverageGaps", _) => EligibleDrill(key == Unprioritized ? "Scenarioer uten oppgitt prioritet og uten testtilfeller" : key == OtherPriorities ? "Scenarioer med annen prioritet og uten testtilfeller" : $"{key} uten testtilfeller", d => HasPriority(d.Scenario, key) && !d.Covered),
+            ("chart.coverageGaps", _) => EligibleDrill(key == Unprioritized ? "Scenarioer uten oppgitt prioritet og uten testtilfeller" : key == OtherPriorities ? "Scenarioer med annen prioritet og uten testtilfeller" : $"{key} uten testtilfeller", d => HasPriority(d.Scenario, key) && d.Open),
             // «Testgrunnlag» (2026-12-02): every unit of the card opens exactly the suggestions it counts.
             // 2026-12-03 (§18): a table row's counts open exactly the records the cell counts — the row's acceptance scenarios, or its requirements
             // without a scenario (a documentation source's records included) — with the same row definition as Rows (module / document / story).
@@ -537,7 +550,7 @@ public static class ManualTestingOverviewPresentation
             ("basis", "acceptance") => Scenarios("Akseptansescenarioer", d => !d.Scenario.RequirementOnly && !d.Scenario.Standalone),
             ("basis", "documented") => Scenarios("Dokumenterte tester", d => !d.Scenario.RequirementOnly && d.Scenario.Standalone),
             ("basis", "requirements") => Scenarios("Krav uten akseptansescenario", d => d.Scenario.RequirementOnly),
-            ("basis", "uncovered") => EligibleDrill("Akseptansescenarioer og dokumenterte tester uten testtilfelle", d => !d.Covered),
+            ("basis", "uncovered") => EligibleDrill("Akseptansescenarioer og dokumenterte tester uten testtilfelle", d => d.Open),
             ("chart.blockers", "hindrance") => Cases("Testtilfeller med registrert hindring", x => x.Hindrance),
             ("chart.blockers", "clarify") => Cases("Testtilfeller som venter på svar", x => x.Review == TestCaseReviewState.NeedsClarification),
             ("chart.blockers", "expected") => Cases("Testtilfeller der forventet resultat må avklares", x => x.MissingExpected),
@@ -557,11 +570,11 @@ public static class ManualTestingOverviewPresentation
             ("chart.scenarioTypes", _) => Scenarios($"{TypeTitle(key)} akseptansescenarioer", d => d.Scenario.IsAcceptanceScenario && d.Scenario.Type.ToString() == key),
             ("chart.nfrCategories", _) => Enum.TryParse<QualityAttribute>(key, out var quality)
                 ? Scenarios($"Scenarioer som gjelder {ScenarioTypeClassifier.Label(quality).ToLowerInvariant()}", d => d.Scenario.IsAcceptanceScenario && (d.Scenario.Qualities ?? []).Contains(quality)) : null,
-            ("chart.gapsByType", _) => Scenarios($"{TypeTitle(key)} akseptansescenarioer uten testtilfeller", d => d.Scenario.IsAcceptanceScenario && d.Scenario.Type.ToString() == key && !d.Covered),
+            ("chart.gapsByType", _) => Scenarios($"{TypeTitle(key)} akseptansescenarioer uten testtilfeller", d => d.Scenario.IsAcceptanceScenario && d.Scenario.Type.ToString() == key && d.Open),
             ("chart.usImplementation", _) => Enum.TryParse<UserStoryTaskStatus>(key, out var status)
                 ? new(chart, key, $"Brukerhistorier: {UserStoryStatusText.Label(status)}", [], []) { Stories = [.. s.Stories.Where(x => x.Status == status)], StoryStatus = status } : null,
             // 2026-12-02: the count leaves requirements without a scenario out; the list did not (a P1 requirement-only row would have been listed).
-            ("panel.p1Attention", "p1-uncovered") => EligibleDrill("P1-scenarioer uten testtilfeller", d => d.Scenario.Priority == "P1" && !d.Covered),
+            ("panel.p1Attention", "p1-uncovered") => EligibleDrill("P1-scenarioer uten testtilfeller", d => d.Scenario.Priority == "P1" && d.Open),
             ("panel.p1Attention", "p1-approval") => Cases("P1-testtilfeller som venter på godkjenning", x => x.Priority == "P1" && x.Review != TestCaseReviewState.Accepted),
             ("panel.p1Attention", "p1-ready") => Cases("P1-testtilfeller som ikke er klare til testing", x => x.Priority == "P1" && !x.Ready),
             ("panel.p1Attention", "p1-source") => Cases("P1-testtilfeller som må gjennomgås etter kildeendring", x => x.Priority == "P1" && x.SourceState is CaseSourceState.Changed or CaseSourceState.Removed),

@@ -17,6 +17,8 @@ public static class PlanReportBuilder
     public sealed record Item(string Group, string Scenario, string? Case, ScenarioExecutionStatus Status, string? By, DateTimeOffset? At,
         string? Comment, string? Defect, string? Environment, int Steps);
 
+    public sealed record Removed(string Case, string? Scenario, string? Reason, ScenarioExecutionStatus Status, string By, DateTimeOffset At, string? Comment, string? Defect);
+
     public sealed record GroupTotals(string Group, int Total, int Passed, int Failed, int Blocked, int NotRun);
 
     public sealed record Report(string PlanName, string? Sprint, DateTimeOffset GeneratedAt, string RunStatus, int Scenarios, int Total, int Passed,
@@ -27,6 +29,8 @@ public static class PlanReportBuilder
         public string RoundName { get; init; } = "Testrunde 1";
         public int Round { get; init; } = 1;
         public int Rounds { get; init; } = 1;
+        /// <summary>2026-12-08: cases removed from the plan after they were run (status «Fjernet»): not counted, but their results are reported.</summary>
+        public List<Removed> RemovedAfterRun { get; init; } = [];
         public int Run => Passed + Failed + Blocked;
     }
 
@@ -59,6 +63,7 @@ public static class PlanReportBuilder
         {
             Round = v.Round, Rounds = Math.Max(1, v.CurrentRound),
             RoundName = v.Rounds.FirstOrDefault(x => x.Number == v.Round)?.Name ?? $"Testrunde {v.Round}",
+            RemovedAfterRun = [.. v.RemovedAfterRun.Select(x => new Removed(x.Title, x.Scenario, x.Reason, x.Latest.Status, x.Latest.By, x.Latest.At, x.Latest.Comment, x.Latest.DefectReference))],
         };
     }
 
@@ -95,6 +100,11 @@ public static class PlanReportBuilder
             testgruppe = i.Group, scenario = i.Scenario, testtilfelle = i.Case, resultat = PlanRunPresentation.Label(i.Status), resultatKode = i.Status,
             registrertAv = i.By, tidspunkt = i.At, kommentar = i.Comment, feil = i.Defect, miljo = i.Environment, steg = i.Steps,
         }),
+        fjernetEtterKjoring = r.RemovedAfterRun.Select(x => new
+        {
+            testtilfelle = x.Case, scenario = x.Scenario, begrunnelse = x.Reason, resultat = PlanRunPresentation.Label(x.Status), resultatKode = x.Status,
+            registrertAv = x.By, tidspunkt = x.At, kommentar = x.Comment, feil = x.Defect,
+        }),
     }, JsonOptions);
 
     // ── Markdown ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -126,6 +136,14 @@ public static class PlanReportBuilder
         sb.AppendLine("| Testgruppe | Scenario | Testtilfelle | Resultat | Av | Tidspunkt | Kommentar | Feil |").AppendLine("|---|---|---|---|---|---|---|---|");
         foreach (var i in r.Items)
             sb.AppendLine($"| {Cell(i.Group)} | {Cell(i.Scenario)} | {Cell(i.Case)} | {PlanRunPresentation.Label(i.Status)} | {Cell(i.By)} | {When(i.At)} | {Cell(i.Comment)} | {Cell(i.Defect)} |");
+        if (r.RemovedAfterRun.Count > 0)
+        {
+            sb.AppendLine().AppendLine("## Fjernet etter kjøring").AppendLine();
+            sb.AppendLine("Testtilfellene er fjernet fra testplanen etter at de ble kjørt. De telles ikke med over, men resultatene er beholdt.").AppendLine();
+            sb.AppendLine("| Testtilfelle | Begrunnelse | Siste resultat | Av | Tidspunkt | Kommentar |").AppendLine("|---|---|---|---|---|---|");
+            foreach (var x in r.RemovedAfterRun)
+                sb.AppendLine($"| {Cell(x.Case)} | {Cell(x.Reason)} | {PlanRunPresentation.Label(x.Status)} | {Cell(x.By)} | {When(x.At)} | {Cell(x.Comment)} |");
+        }
         return sb.ToString();
     }
 
@@ -221,6 +239,15 @@ public static class PlanReportBuilder
             sb.Append($"<tr><td>{E(i.Group)}</td><td>{E(i.Scenario)}</td><td>{E(i.Case ?? "—")}</td><td><span class=\"chip\" style=\"background:{Colour(i.Status)}\">{PlanRunPresentation.Label(i.Status)}</span></td>"
                 + $"<td>{E(i.By ?? "—")}</td><td>{E(When(i.At))}</td><td>{E(i.Comment ?? "")}</td><td>{E(i.Defect ?? "")}</td></tr>");
         sb.Append("</tbody></table></section>");
+        if (r.RemovedAfterRun.Count > 0)
+        {
+            sb.Append("<section class=\"card removed\"><h2>Fjernet etter kjøring</h2><p class=\"muted\">Testtilfellene er fjernet fra testplanen etter at de ble kjørt. De telles ikke med over, men resultatene er beholdt.</p>");
+            sb.Append("<table><thead><tr><th>Testtilfelle</th><th>Begrunnelse</th><th>Siste resultat</th><th>Av</th><th>Tidspunkt</th><th>Kommentar</th></tr></thead><tbody>");
+            foreach (var x in r.RemovedAfterRun)
+                sb.Append($"<tr><td>{E(x.Case)}</td><td>{E(x.Reason ?? "—")}</td><td><span class=\"chip\" style=\"background:{Colour(x.Status)}\">{PlanRunPresentation.Label(x.Status)}</span></td>"
+                    + $"<td>{E(x.By)}</td><td>{E(When(x.At))}</td><td>{E(x.Comment ?? "")}</td></tr>");
+            sb.Append("</tbody></table></section>");
+        }
         sb.Append("<footer>Laget av BirkNext fra registrerte resultater. Bestått-andelen regnes av alle testtilfeller i planen; blokkert er ikke verifisert.</footer>");
         sb.Append("</main></div>");
         return sb.ToString();

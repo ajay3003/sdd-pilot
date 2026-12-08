@@ -162,7 +162,7 @@
             <tr><td>«Klar for gjennomgang»</td><td>You are done, and someone else should check the case.</td><td>The reviewer chooses «Godkjenn for kjøring» or «Venter på svar».</td></tr>
             <tr><td>«Venter på svar»</td><td>Something must be answered first, for example the specification and the app disagree. You write the question and who should answer it.</td><td>«Svar mottatt – klar for gjennomgang» when the answer is in the case.</td></tr>
             <tr><td>«Godkjent for kjøring»</td><td>The case is correct and can be run. It is not run yet.</td><td>Run it in <em>Testgjennomføring</em>. «Trekk tilbake godkjenning» sends it back to review if it must change.</td></tr>
-            <tr><td>«Utelatt»</td><td>We do not test this, for example because it is covered elsewhere. You write why.</td><td>«Ta med igjen» if it should be tested after all.</td></tr>
+            <tr><td>«Fjernet»</td><td>The case is removed from this test plan, for example because it is covered elsewhere. You write why. Set with <em>Fjern fra testplanen …</em> in the case's ⋯ menu.</td><td>«Ta med igjen» in the same menu if it should be tested after all.</td></tr>
             <tr><td>«Erstattet»</td><td>Set by BirkNext when the source replaced the scenario.</td><td>Nothing.</td></tr>
         </tbody></table></div>
     <p>A single tester can approve directly from «Utkast»: the chip menu offers «Godkjenn for kjøring». Some markers are not statuses: <em>Hindring</em>, <em>Kildekonflikt</em> and
@@ -170,9 +170,40 @@
     <p data-testid="guide-mt-status-placement">Where you see a case's status: on each case in the left-hand list, and in the bar at the bottom of the open case. The chips above the list
         filter it by status (click a chip again to show all). Each level of the list has its own ⋯ menu, which only organises the list: a <em>test group</em> (new case in the group,
         new subgroup, rename, move up/down, delete the group), a <em>scenario</em> (new case in the scenario, move up/down, move to another group, show in Finn og forstå, remove from
-        this test plan) and a <em>case</em> (move up/down, move to another group, show the scenario in Finn og forstå, delete). Moving a case to Teknisk testing is also in the case's menu (see below).</p>
+        this test plan) and a <em>case</em> (move up/down, move to another group, show the scenario in Finn og forstå, move to Teknisk testing, <em>Fjern fra testplanen …</em> or <em>Ta med igjen</em>, and <em>Slett testtilfellet …</em>). Each action is in one place only: removing a case is in its ⋯ menu, not in <em>Bytt status</em>.</p>
+    <h3 id="remove-or-delete" class="ug-subtitle">Remove or delete a test case</h3>
+    <p data-testid="guide-mt-remove-delete">A case leaves a test plan in one of two ways, both in the case's ⋯ menu. <strong>Fjern fra testplanen …</strong> is the usual one:
+        the case gets the status <em>Fjernet</em> with your reason. It is no longer run, counted, exported to Azure DevOps or part of the plan's status, but nothing is lost:
+        its history, its results, its Azure DevOps link and its link to the user story and acceptance criterion are kept, and <em>Ta med igjen</em> brings it back.
+        <strong>Slett testtilfellet …</strong> removes a case for good, and is only for a case you wrote by hand that nobody has used yet.</p>
+    <div class="ug-table-scroll" role="region" aria-label="Remove or delete" tabindex="0" data-testid="guide-mt-remove-delete-rules"><table class="ug-table">
+        <thead><tr><th>The case …</th><th>Fjern fra testplanen</th><th>Slett</th></tr></thead>
+        <tbody>
+            <tr><td>was written by hand, never run, reviewed or sent to Azure DevOps</td><td>Yes</td><td>Yes</td></tr>
+            <tr><td>comes from a scenario in the source (imported or suggested by BirkNext)</td><td>Yes</td><td>No: it keeps the link to its user story and acceptance criterion</td></tr>
+            <tr><td>has a result in Testgjennomføring (any test round)</td><td>Yes: the results are kept</td><td>No</td></tr>
+            <tr><td>is sent to Azure DevOps, or has been reviewed (any status change)</td><td>Yes</td><td>No</td></tr>
+            <tr><td>is in a protected plan (🔒 Fra BirkNext · felles)</td><td>Yes</td><td>No: a protected plan never deletes a case</td></tr>
+            <tr><td>already has the status «Fjernet» or «Erstattet»</td><td>«Ta med igjen» (only for «Fjernet»)</td><td>No</td></tr>
+        </tbody></table></div>
+    <p data-testid="guide-mt-remove-delete-tooltips">An action that is not allowed is still shown, greyed out. Hold the mouse over it (or move to it with the keyboard) to see why,
+        and what to do instead. A removed case stays in its place in the list, with a grey background and a dashed edge; the status filter above the list can hide it.
+        In Testoversikt, a scenario whose case was removed is shown as «fjernet fra testplanen med begrunnelse» and is not counted as missing a test case (it does not count as covered either).
+        A case removed after it was run is listed under <em>Fjernet etter kjøring</em> in Testgjennomføring and in the Testrapport, with its last result and the reason.
+        Removing a whole scenario (the scenario's ⋯ menu → <em>Fjern fra denne testplanen …</em>) follows the same rules: it is deleted from the plan only when none of its cases
+        has been run, reviewed or sent; otherwise its cases get the status «Fjernet» with your reason. BirkNext checks the same rules when the plan is saved, so no other way
+        deletes a case that must be kept. <em>Erstattet</em> cases (replaced by a newer version of the source) are always kept.</p>
+    <h3 id="plan-menu" class="ug-subtitle">The plan's ⋯ menu and new test cases</h3>
+    <p data-testid="guide-mt-plan-menu">The ⋯ menu to the right of the plan's name holds only actions on that plan: <em>Nytt testtilfelle …</em>, <em>Ny testgruppe …</em>,
+        <em>Overfør testplan</em>, <em>Endre navn …</em>, <em>Avanserte verktøy</em>, <em>Del testplan</em> and <em>Arkiver testplan …</em>. <em>← Alle testplaner</em> above the name
+        goes back to the list of plans. An action that cannot be used now (an archived plan, a shared copy, unsaved changes, a «felles» plan that is never archived) is greyed out,
+        and its tooltip says why.</p>
+    <p data-testid="guide-mt-new-case">A test case can sit directly in the plan, in a test group, or under a scenario, but never under another test case. <em>Nytt testtilfelle …</em>
+        has the same name in the plan's, each test group's and each scenario's ⋯ menu. The menu you start from fills in the place (the group of the open case, the group,
+        or the scenario), and the form shows it under <em>Scenario</em> and <em>Testgruppe</em>, where you can change it before you add the case. You can start a new
+        case while another case has unsaved changes: its editor is hidden and comes back, unchanged, when you add or cancel.</p>
     <h3 id="plan-status" class="ug-subtitle">Test plan status: worked out from its cases</h3>
-    <p data-testid="guide-mt-plan-status">A test plan has no status you set by hand. Its status is worked out from its cases (cases set to «Utelatt» do not count) and is shown on
+    <p data-testid="guide-mt-plan-status">A test plan has no status you set by hand. Its status is worked out from its cases (cases with status «Fjernet» do not count) and is shown on
         the plan's card, in Testplaner and next to the plan's name in <em>Planlegg og klargjør</em>. Hover over it to see what is left.</p>
     <ul class="ug-list">
         <li><em>Ingen testtilfeller ennå</em>: the plan has no active case.</li>
@@ -223,7 +254,7 @@
     <ul class="ug-list">
         <li><strong>A whole case:</strong> the case's ⋯ menu → <em>Flytt til teknisk testplan</em> (in Teknisk testing: <em>Flytt til manuell testplan</em>). Everything written on
             the case comes along; Testform is set to the new workspace, and Utførelse follows (manual → Verktøystøttet; automated → Manuell). The case here is set to
-            <em>Utelatt</em> with where it went, so its history stays and it can be taken back. Results are not moved.</li>
+            <em>Fjernet</em> with where it went, so its history stays and it can be taken back. Results are not moved.</li>
         <li><strong>A case from a scenario keeps its user story and acceptance criterion.</strong> The twin gets the same scenario, so coverage in Testoversikt and the
             update flow follow the case. A hand-written case under a scenario is written under the same scenario in the twin. If the scenario's discovery is not available,
             nothing moves.</li>

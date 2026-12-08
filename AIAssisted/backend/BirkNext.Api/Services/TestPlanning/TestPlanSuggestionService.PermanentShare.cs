@@ -259,7 +259,10 @@ public sealed partial class TestPlanSuggestionService
         var skipped = new List<ProtectedPlanImportCase>();
         foreach (var (group, c) in d.Ordered())
         {
-            if (plan.Cases.FirstOrDefault(x => StableId(x) == c.Id) is { } here)
+            // 2026-12-08: a case of a protected plan is never deleted, only removed (status «Fjernet»); it stays in the plan and is not added again.
+            if (plan.Cases.FirstOrDefault(x => StableId(x) == c.Id) is { Review: TestCaseReviewState.Excluded })
+                skipped.Add(new(c.Id, c.Title, "Er fjernet fra testplanen her (status «Fjernet»); et fjernet testtilfelle legges ikke til igjen."));
+            else if (plan.Cases.FirstOrDefault(x => StableId(x) == c.Id) is { } here)
             {
                 var hereTitle = Regex.Replace(here.EffectiveTitle ?? "", "^" + Regex.Escape(c.Id) + @"\s+", "").Trim();
                 skipped.Add(new(c.Id, c.Title, string.Equals(hereTitle, c.Title.Trim(), StringComparison.Ordinal)

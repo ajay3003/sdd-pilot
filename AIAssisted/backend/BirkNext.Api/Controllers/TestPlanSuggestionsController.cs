@@ -93,6 +93,10 @@ public sealed class TestPlanSuggestionsController(TestPlanSuggestionService serv
     [HttpGet("drafts/{id:guid}/execution")]
     public Task<ActionResult> Execution(Guid id, [FromQuery] int? round, CancellationToken ct) => Run(async () => Ok(await service.ExecutionAsync(id, round, ct)));
 
+    /// <summary>2026-12-08: the plan's cases with a recorded result in any round (they are removed from the plan, never deleted).</summary>
+    [HttpGet("drafts/{id:guid}/execution/cases")]
+    public Task<ActionResult> CasesWithResults(Guid id, CancellationToken ct) => Run(async () => Ok(await service.CasesWithResultsAsync(id, ct)));
+
     /// <summary>2026-12-07: starts the plan's next test round (every case «Ikke kjørt» again; earlier rounds keep their results).</summary>
     [HttpPost("drafts/{id:guid}/execution/rounds")]
     [Authorize(Policy = BirkNextPermissions.IntegrationConfigurationWritePolicy)]

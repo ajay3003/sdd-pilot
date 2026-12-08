@@ -82,7 +82,7 @@ public sealed partial class ManualTestingPlanTests
     [Fact]
     public void The_case_menu_deletes_a_case_with_a_save_without_it()
     {
-        Setup(Plan(Case("c1", "A"), Case("c2", "B")));
+        Setup(Plan(Case("c1", "A"), Case("c2", "B", kind: ScenarioSourceKind.Manual)));
         SaveTestPlanDraftRequest? sent = null;
         _api.Setup(x => x.SaveAsync(PlanId, It.IsAny<SaveTestPlanDraftRequest>(), It.IsAny<CancellationToken>()))
             .Callback((Guid _, SaveTestPlanDraftRequest r, CancellationToken _) => sent = r)
@@ -90,7 +90,7 @@ public sealed partial class ManualTestingPlanTests
         var cut = Open();
         cut.Find("[data-testid=mtp-case-menu][data-case=c2]").Click();
         var items = cut.FindAll("[data-testid=mtp-case-menu-list] [role=menuitem]").Select(b => b.GetAttribute("data-action")).ToList();
-        items.Should().Contain("delete").And.NotContain(["open", "preview", "ready", "clarify", "approve", "exclude"], "2026-12-07: status and opening live in the editor, once");
+        items.Should().Contain(["remove", "delete"]).And.NotContain(["open", "preview", "ready", "clarify", "approve", "exclude"], "2026-12-07: status and opening live in the editor, once");
         cut.Find("[data-testid=mtp-case-menu-list] [data-action=delete]").Click();
         cut.Find("[data-testid=mtp-case-delete-yes]").Click();
         sent!.ScenarioIds.Should().Equal("c1");
@@ -166,7 +166,7 @@ public sealed partial class ManualTestingPlanTests
         cut.FindAll("[data-testid=mtp-status-menu]").Should().BeEmpty();
         cut.Find("[data-testid=mtp-status]").Click();
         var items = cut.FindAll("[data-testid=mtp-status-menu] [role=menuitem]");
-        items.Select(i => i.GetAttribute("data-testid")).Should().Equal("mtp-approve", "mtp-clarify", "mtp-exclude");
+        items.Select(i => i.GetAttribute("data-testid")).Should().Equal(["mtp-approve", "mtp-clarify"], "2026-12-08: «Fjern fra testplanen» lives in the case ⋯ menu only");
         items[0].TextContent.Should().Contain("Det betyr ikke at testen er kjørt");
         cut.FindAll("[data-testid=mtp-ready]").Should().HaveCount(1, "the next step is not repeated in the menu");
 
@@ -174,7 +174,7 @@ public sealed partial class ManualTestingPlanTests
         cut.FindAll("[data-testid=mtp-status-menu]").Should().BeEmpty("one popup at a time");
         var flow = cut.Find("[data-testid=mtp-status-flow]");
         flow.QuerySelector("[aria-current=step]")!.GetAttribute("data-state").Should().Be(nameof(TestCaseReviewState.Generated));
-        flow.TextContent.Should().Contain("Klar for gjennomgang").And.Contain("Godkjent for kjøring").And.Contain("Venter på svar").And.Contain("Utelatt").And.Contain("Kjøres");
+        flow.TextContent.Should().Contain("Klar for gjennomgang").And.Contain("Godkjent for kjøring").And.Contain("Venter på svar").And.Contain("Fjernet").And.Contain("Kjøres");
         cut.Find("[data-testid=mtp-status-guide]").GetAttribute("href").Should().Contain("test-case-status");
         cut.Find("[data-testid=mtp-flow-mismatch]").TextContent.Should().Contain("endre aldri testtilfellet for å passe appen").And.Contain("Venter på svar").And.Contain("Kjent avvik");
         cut.Find("[data-testid=mtp-flow-mismatch-guide]").GetAttribute("href").Should().EndWith("#spec-vs-ui");
@@ -196,15 +196,70 @@ public sealed partial class ManualTestingPlanTests
     }
 
     [Fact]
-    public void An_excluded_case_is_taken_back_with_the_same_status_control()
+    public void An_excluded_case_is_taken_back_with_ta_med_igjen_in_the_case_menu()
     {
         Setup(Plan(Case("c1", "A", review: TestCaseReviewState.Excluded)));
         _api.Setup(x => x.ReviewAsync(PlanId, It.IsAny<ReviewTestCaseRequest>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((Guid _, ReviewTestCaseRequest r, CancellationToken _) => (Plan(Case("c1", "A", review: r.State)) with { Revision = 4 }, (string?)null));
         var cut = Open();
         cut.Find("[data-testid=mtp-status]").HasAttribute("disabled").Should().BeTrue("nothing else to change to");
-        cut.Find("[data-testid=mtp-include]").Click();
-        _api.Verify(x => x.ReviewAsync(PlanId, new ReviewTestCaseRequest(3, "c1", TestCaseReviewState.UnderReview, null), It.IsAny<CancellationToken>()));
+        cut.Find("[data-testid=mtp-case-menu][data-case=c1]").Click();
+        cut.FindAll("[data-testid=mtp-case-menu-list] [data-action=remove]").Should().BeEmpty("one item per action: an excluded case is taken back, not removed again");
+        cut.Find("[data-testid=mtp-case-menu-list] [data-action=include]").Click();
+        cut.WaitForAssertion(() => _api.Verify(x => x.ReviewAsync(PlanId, new ReviewTestCaseRequest(3, "c1", TestCaseReviewState.UnderReview, null), It.IsAny<CancellationToken>())));
+    }
+
+    [Fact]
+    public void An_imported_case_cannot_be_deleted_and_the_tooltip_says_to_remove_it_instead()
+    {
+        Setup(Plan(Case("c1", "A"), Case("c2", "B")));
+        var cut = Open();
+        cut.Find("[data-testid=mtp-case-menu][data-case=c2]").Click();
+        var delete = cut.Find("[data-testid=mtp-case-menu-list] [data-action=delete]");
+        delete.GetAttribute("aria-disabled").Should().Be("true");
+        delete.GetAttribute("title").Should().Contain("hentet fra et scenario i kilden").And.Contain("Fjern det fra testplanen i stedet");
+        delete.Click();
+        cut.FindAll("[data-testid=mtp-case-delete-yes]").Should().BeEmpty();
+        _api.Verify(x => x.SaveAsync(It.IsAny<Guid>(), It.IsAny<SaveTestPlanDraftRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+        cut.Find("[data-testid=mtp-case-menu-list] [data-action=remove]").HasAttribute("aria-disabled").Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("results")]
+    [InlineData("reviewed")]
+    [InlineData("protected")]
+    [InlineData("ado")]
+    public void A_hand_written_case_that_was_run_reviewed_transferred_or_is_in_a_protected_plan_is_not_deleted(string why)
+    {
+        var c2 = Case("c2", "B", kind: ScenarioSourceKind.Manual, review: why == "reviewed" ? TestCaseReviewState.Accepted : TestCaseReviewState.Generated);
+        if (why == "ado") c2 = c2 with { VerifiedAzureDevOpsTestCaseId = "4711" };
+        var plan = Plan(Case("c1", "A"), c2);
+        if (why == "protected") plan = plan with { PermanentKey = "m03" };
+        Setup(plan);
+        if (why == "results")
+            _api.Setup(x => x.CasesWithResultsAsync(PlanId, It.IsAny<CancellationToken>())).ReturnsAsync((["c2"], (string?)null));
+        var cut = Open();
+        cut.Find("[data-testid=mtp-case-menu][data-case=c2]").Click();
+        var delete = cut.Find("[data-testid=mtp-case-menu-list] [data-action=delete]");
+        delete.GetAttribute("aria-disabled").Should().Be("true");
+        delete.GetAttribute("title").Should().Contain(why switch
+        {
+            "results" => "er kjørt",
+            "reviewed" => "er gjennomgått",
+            "protected" => "beskyttet",
+            _ => "Azure DevOps",
+        });
+    }
+
+    [Fact]
+    public void A_removed_case_has_its_own_look_in_the_list()
+    {
+        Setup(Plan(Case("c1", "A"), Case("c2", "B", review: TestCaseReviewState.Excluded)));
+        var cut = Open();
+        var removed = cut.FindAll("li.mtp-case-line[data-removed=true]");
+        removed.Should().ContainSingle();
+        removed[0].ClassList.Should().Contain("is-removed");
+        removed[0].TextContent.Should().Contain("Fjernet", "its status says it");
     }
 
     [Fact]

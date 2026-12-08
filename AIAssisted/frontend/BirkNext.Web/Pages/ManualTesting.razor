@@ -806,7 +806,7 @@
                                     <li class="mto-follow-row" data-testid="mto-drill-row" data-identity="@one.Scenario.Identity">
                                         <span class="mto-follow-main">
                                             <span class="mto-follow-title">@one.Scenario.Title</span>
-                                            <span class="mt-muted msb-small">@O.ScenarioLabel(one.Scenario)@(samePriority ? "" : $" · {one.Scenario.Priority ?? "prioritet ikke oppgitt"}")@(one.Scenario.Preparation is { } prep ? $" · {ScenarioPreparationEngine.Label(prep)}" : "")@(one.Covered ? " · har testtilfelle" : "")</span>
+                                            <span class="mt-muted msb-small">@O.ScenarioLabel(one.Scenario)@(samePriority ? "" : $" · {one.Scenario.Priority ?? "prioritet ikke oppgitt"}")@(one.Scenario.Preparation is { } prep ? $" · {ScenarioPreparationEngine.Label(prep)}" : "")@(one.Covered ? " · har testtilfelle" : one.Removed ? " · fjernet fra testplanen med begrunnelse" : "")</span>
                                         </span>
                                         <button type="button" class="msb-link" disabled="@_drillBusy" @onclick="() => OpenScenariosAsync(spec, new[] { one.Scenario.Identity }, one.Scenario.Title)" data-testid="mto-drill-scenario"
                                                 aria-label="@($"Åpne «{one.Scenario.Title}» i Finn og forstå")">Åpne</button>

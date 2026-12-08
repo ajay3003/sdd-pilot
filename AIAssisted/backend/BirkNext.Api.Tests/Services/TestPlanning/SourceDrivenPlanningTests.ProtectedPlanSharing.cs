@@ -140,12 +140,15 @@ public sealed partial class SourceDrivenPlanningTests
         };
         File.WriteAllText(Path.Combine(folder, "m03-manuell-integrasjonstest.kari.json"), JsonSerializer.Serialize(colleague, PermanentTestPlans.WriteJson));
 
-        // The tester here already has MT-09 removed.
-        var keep = plan.Cases.Where(c => c.Edits.TemplateValues![PermanentTestCase.StableIdKey] != "MT-09").ToList();
-        plan = await x.Plans.SaveAsync(plan.Id, new SaveTestPlanDraftRequest
+        // The tester here already has MT-09 removed (2026-12-08: status «Fjernet»; a case of a protected plan is never deleted).
+        var mt09 = plan.Cases.Single(c => c.Edits.TemplateValues![PermanentTestCase.StableIdKey] == "MT-09").Source.ScenarioId;
+        var drop = () => x.Plans.SaveAsync(plan.Id, new SaveTestPlanDraftRequest
         {
-            BaseRevision = plan.Revision, PlanName = plan.PlanName, DeliveryLabel = plan.DeliveryLabel, Suites = plan.Suites, ScenarioIds = [.. keep.Select(c => c.Source.ScenarioId)], Cases = [],
+            BaseRevision = plan.Revision, PlanName = plan.PlanName, DeliveryLabel = plan.DeliveryLabel, Suites = plan.Suites,
+            ScenarioIds = [.. plan.Cases.Select(c => c.Source.ScenarioId).Where(id => id != mt09)], Cases = [],
         }, "tester", default);
+        (await drop.Should().ThrowAsync<TestPlanException>()).Which.Code.Should().Be("case-not-removable");
+        plan = await x.Plans.ReviewAsync(plan.Id, new ReviewTestCaseRequest(plan.Revision, mt09, TestCaseReviewState.Excluded, "Dekkes av MT-08"), "tester", default);
 
         var view = await x.Plans.SharingViewAsync(sharing, default);
         view.Files.Should().ContainSingle().Which.Should().Match<ProtectedPlanShareFile>(f => f.PlanKey == "m03-manuell-integrasjonstest" && f.Cases == 11 && f.Problem == null);
@@ -161,7 +164,8 @@ public sealed partial class SourceDrivenPlanningTests
         var result = await x.Plans.ImportProtectedAsync(new ImportProtectedPlanRequest(null, "m03-manuell-integrasjonstest.kari.json", Apply: true), "tester", default);
         result.Applied.Should().BeTrue();
         var after = await x.Plans.DraftAsync(plan.Id, default);
-        after.Cases.Select(c => c.Edits.TemplateValues![PermanentTestCase.StableIdKey]).Should().Equal("MT-01", "MT-02", "MT-03", "MT-04", "MT-05", "MT-06", "MT-07", "MT-08", "MT-10", "MT-11");
+        after.Cases.Select(c => c.Edits.TemplateValues![PermanentTestCase.StableIdKey]).Should().Equal("MT-01", "MT-02", "MT-03", "MT-04", "MT-05", "MT-06", "MT-07", "MT-08", "MT-09", "MT-10", "MT-11");
+        after.Cases.Single(c => c.Source.ScenarioId == mt09).Review.Should().Be(TestCaseReviewState.Excluded, "the removed case stays removed");
         foreach (var c in before.Cases) after.Cases.Single(a => a.Source.ScenarioId == c.Source.ScenarioId).Edits.Should().BeEquivalentTo(c.Edits, "existing cases are not changed");
         after.Suites.Select(s => s.Name).Should().EndWith("6. Fra kollega");
         var imported = after.Cases.Single(c => c.Edits.Title == "MT-10 Kollegas første test");

@@ -280,7 +280,7 @@
                             }
                             @if (open is not null) { <a href="@($"{MR.ExecuteRoute}?run={open.Id}")" data-testid="mte-resume">Fortsett kjøringen</a> }
                             else if (runnable) { <a href="@($"{MR.ExecuteRoute}?draft={d.Id}&case={Uri.EscapeDataString(c.Source.ScenarioId)}")" data-testid="mte-run">Kjør</a> }
-                            else { <span class="mt-muted">@(c.EffectiveSteps.Count == 0 ? "Legg til steg før du kjører." : "Utelatt — kjøres ikke.")</span> }
+                            else { <span class="mt-muted">@(c.EffectiveSteps.Count == 0 ? "Legg til steg før du kjører." : "Fjernet fra testplanen — kjøres ikke.")</span> }
                         </li>
                     }
                 </ul>
@@ -337,7 +337,7 @@
 
     private static string P(TestCaseReviewState state) => state switch
     {
-        TestCaseReviewState.Accepted => "Godkjent for kjøring", TestCaseReviewState.NeedsClarification => "Venter på svar", TestCaseReviewState.Excluded => "Utelatt",
+        TestCaseReviewState.Accepted => "Godkjent for kjøring", TestCaseReviewState.NeedsClarification => "Venter på svar", TestCaseReviewState.Excluded => "Fjernet",
         TestCaseReviewState.Superseded => "Erstattet", TestCaseReviewState.UnderReview => "Klar for gjennomgang", _ => "Klargjort",
     };
 

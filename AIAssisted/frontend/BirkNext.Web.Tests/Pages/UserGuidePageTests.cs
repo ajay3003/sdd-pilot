@@ -187,6 +187,27 @@ public sealed class UserGuidePageTests : BunitContext
     }
 
     [Fact]
+    public void Manual_testing_guide_states_when_a_case_is_removed_or_deleted_and_what_the_greyed_out_items_say()
+    {
+        var cut = Render<UserGuide>();
+        cut.FindAll("#remove-or-delete").Should().ContainSingle();
+        Normalize(cut.Find("[data-testid=guide-mt-remove-delete]").TextContent)
+            .Should().ContainAll("Fjern fra testplanen", "Fjernet", "Ta med igjen", "Slett testtilfellet", "wrote by hand");
+        Normalize(cut.Find("[data-testid=guide-mt-remove-delete-rules]").TextContent).Should().Contain("never run, reviewed or sent to Azure DevOps");
+        Normalize(cut.Find("[data-testid=guide-mt-remove-delete-tooltips]").TextContent)
+            .Should().ContainAll("greyed out", "grey background", "Fjernet etter kjøring", "not counted as missing");
+    }
+
+    [Fact]
+    public void Manual_testing_guide_explains_the_plan_menu_and_where_a_new_case_goes()
+    {
+        var cut = Render<UserGuide>();
+        cut.FindAll("#plan-menu").Should().ContainSingle();
+        Normalize(cut.Find("[data-testid=guide-mt-plan-menu]").TextContent).Should().ContainAll("only actions on that plan", "Ny testgruppe", "← Alle testplaner", "tooltip says why");
+        Normalize(cut.Find("[data-testid=guide-mt-new-case]").TextContent).Should().ContainAll("never under another test case", "same name", "where you can change it", "unsaved changes");
+    }
+
+    [Fact]
     public void Performance_guide_keeps_runtime_values_ordering_and_results_vs_compare_apart()
     {
         var text = Normalize(Render<UserGuide>().Find("#performance-test-review").TextContent);

@@ -306,6 +306,9 @@ public sealed record ScenarioExecutionEvent(Guid Id, ScenarioExecutionStatus Sta
 /// </summary>
 public sealed record TestRound(int Number, string Name, string StartedBy, DateTimeOffset StartedAt);
 
+/// <summary>2026-12-08: a case removed from the plan after it was run: its title, the reason it was removed and its latest result in the round.</summary>
+public sealed record RemovedCaseRun(string CaseId, string Title, string? Scenario, string? Reason, ScenarioExecutionEvent Latest);
+
 /// <summary>A round with its scenario counts (rolled up from the cases), for the round list and the report.</summary>
 public sealed record TestRoundSummary(int Number, string Name, string? StartedBy, DateTimeOffset? StartedAt, int Scenarios, int NotRun, int Passed, int Failed, int Blocked);
 
@@ -391,6 +394,9 @@ public sealed record PlanExecutionView
     public int Round { get; init; } = 1;
     public int CurrentRound { get; init; } = 1;
     public List<TestRoundSummary> Rounds { get; init; } = [];
+    /// <summary>2026-12-08: cases removed from the plan (status «Fjernet») that have a result in this round. They are not run or counted any more,
+    /// but their results are not hidden: Testgjennomføring and the Testrapport list them as «Fjernet etter kjøring».</summary>
+    public List<RemovedCaseRun> RemovedAfterRun { get; init; } = [];
     [JsonIgnore] public bool EarlierRound => Round != CurrentRound;
     public int Total => Occurrences.Count;
     public int NotRun => Occurrences.Count(o => o.Status == ScenarioExecutionStatus.NotRun);

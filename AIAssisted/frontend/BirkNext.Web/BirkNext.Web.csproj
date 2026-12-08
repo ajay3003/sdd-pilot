@@ -140,6 +140,7 @@
     <Compile Include="../../shared/SystemUnderstandingContracts.cs" Link="Models/SystemUnderstandingContracts.cs" />
     <Compile Include="../../shared/TestPlanSuggestionContracts.cs" Link="Models/TestPlanSuggestionContracts.cs" />
     <Compile Include="../../shared/TestPlanReadiness.cs" Link="Models/TestPlanReadiness.cs" />
+    <Compile Include="../../shared/TestCaseRemoval.cs" Link="Models/TestCaseRemoval.cs" />
     <Compile Include="../../shared/ProtectedPlanSharingContracts.cs" Link="Models/ProtectedPlanSharingContracts.cs" />
     <Compile Include="../../shared/ScenarioCentricPlanning.cs" Link="Models/ScenarioCentricPlanning.cs" />
     <Compile Include="../../shared/NorwegianText.cs" Link="Models/NorwegianText.cs" />

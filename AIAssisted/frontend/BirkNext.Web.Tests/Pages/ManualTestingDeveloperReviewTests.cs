@@ -347,7 +347,7 @@ public sealed class ManualTestingDeveloperReviewTests : BunitContext
         var cut = Open($"technical-testing/developer-review?plan={ReviewId}");
         cut.Find("[data-testid=dtr-back]").GetAttribute("href").Should().Be("technical-testing/plans?tab=utviklertester");
         var planMenu = File.ReadAllText(Path.Combine(Repo(), "frontend", "BirkNext.Web", "Pages", "ManualTestingPlan.razor"));
-        planMenu.Should().Contain("href=\"@BirkNext.Web.Services.TechnicalTestingPresentation.DeveloperReviewTabRoute\" data-testid=\"mtp-devreview\"", "Planlegg og klargjør's menu opens the same tab");
+        planMenu.Should().NotContain("data-testid=\"mtp-devreview\"", "2026-12-08: the review is reached from Testplaner, not from one plan's menu");
         TechnicalTestingPresentation.DeveloperReviewTabRoute.Should().Be("technical-testing/plans?tab=utviklertester");
 
         // 2026-12-06: an old manual-testing link to one review opens it in Technical Testing.

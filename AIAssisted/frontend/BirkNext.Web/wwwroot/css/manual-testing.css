@@ -1768,6 +1768,10 @@ td .mtp-preview-og { display: block; margin-top: .15rem; }
 /* 2026-12-04: an information line in a menu (aria-disabled, not disabled, so its tooltip shows on hover and focus). */
 .msb-menu-item.is-info[aria-disabled="true"] { color: var(--clr-text-muted, #57606a); font-style: italic; cursor: help; }
 .msb-menu-item.is-info[aria-disabled="true"]:hover { background: none; }
+/* 2026-12-08: an action that cannot be used now stays listed and focusable (aria-disabled); its tooltip says why. */
+.msb-menu-item:not(.is-info)[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
+.msb-menu-item:not(.is-info)[aria-disabled="true"]:hover { background: none; }
+.mtp-back { flex-basis: 100%; color: var(--clr-text-muted, #57606a); }
 .msb-menu-item::before { content: ""; display: inline-flex; justify-content: center; flex: 0 0 1.1rem; opacity: .75; }
 .msb-menu-item[data-icon]::before { content: attr(data-icon); }
 .msb-menu-sep { height: 1px; margin: .25rem .2rem; background: var(--msb-border, var(--clr-border, #d0d7de)); }
@@ -2144,6 +2148,9 @@ details.mto-source > summary::-webkit-details-marker { display: none; }
 .mtp-menu > button { text-align: left; background: none; border: 0; padding: 0.35rem 0.75rem; font-size: 0.875rem; cursor: pointer; }
 .mtp-menu > button:hover:not(:disabled), .mtp-menu > button:focus-visible { background: var(--hover-bg, #f3f4f6); }
 .mtp-menu > button:disabled { opacity: 0.5; cursor: not-allowed; }
+/* 2026-12-08: an action that is not allowed stays focusable (aria-disabled) so its tooltip says why. */
+.mtp-menu > button[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; }
+.mtp-menu > button[aria-disabled="true"]:hover { background: none; }
 .mtp-menu > button.is-danger { color: var(--danger-color, #b42318); }
 .mtp-menu > hr { margin: 0.25rem 0; }
 .mtp-menu-confirm { display: flex; flex-direction: column; gap: 0.4rem; padding: 0.5rem 0.75rem; max-width: 20rem; }
@@ -2272,3 +2279,11 @@ details.mto-source > summary::-webkit-details-marker { display: none; }
 .mtx-round-form { flex-basis: 100%; border: 1px dashed var(--msb-border); border-radius: 8px; padding: .5rem .7rem; display: grid; gap: .35rem; background: var(--msb-surface, #fff); }
 .mtx-round-form p { margin: 0; }
 .mtx-earlier { flex-basis: 100%; margin: 0; }
+
+/* 2026-12-08 (user: «fjernet testcases should have different background color»): a case removed from the plan (status «Fjernet») stays in its
+   place, greyed with a dashed edge — inactive, not deleted (no strikethrough: «Ta med igjen» brings it back). */
+.mtp-case-line.is-removed > .mtp-case { background: #f3f4f6; border-left: 3px dashed #9ca3af; color: #6b7280; }
+.mtp-case-line.is-removed > .mtp-case:hover { background: #e5e7eb; }
+.mtp-case-line.is-removed > .mtp-case.is-selected { background: #e5e7eb; }
+.mtx-removed { margin: 0.5rem 0; padding: 0.5rem 0.75rem; border: 1px dashed #9ca3af; border-radius: 8px; background: #f9fafb; }
+.mtx-removed > summary { cursor: pointer; }

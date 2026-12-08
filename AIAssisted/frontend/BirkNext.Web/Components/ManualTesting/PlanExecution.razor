@@ -69,6 +69,19 @@
                 @foreach (var st in new[] { ScenarioExecutionStatus.NotRun, ScenarioExecutionStatus.Failed, ScenarioExecutionStatus.Blocked, ScenarioExecutionStatus.Passed }) { <option value="@st" selected="@(_statusFilter == st)">@Label(st)</option> }
             </select></label>
         @if (_notice is { } n) { <p class="mtp-notice" role="status" data-testid="mtx-notice">@n</p> }
+        @if (v.RemovedAfterRun.Count > 0)
+        {
+            @* 2026-12-08: a case removed from the plan after it was run is not run or counted any more, but its result is never hidden. *@
+            <details class="mtx-removed" data-testid="mtx-removed">
+                <summary class="msb-small">@R.Count(v.RemovedAfterRun.Count, "testtilfelle", "testtilfeller") fjernet etter kjøring <span class="mt-muted">(telles ikke med; resultatene er beholdt og står i testrapporten)</span></summary>
+                <ul class="msb-small">
+                    @foreach (var x in v.RemovedAfterRun)
+                    {
+                        <li data-testid="mtx-removed-case" data-case="@x.CaseId"><strong>@x.Title</strong> · @Label(x.Latest.Status) (@x.Latest.By, @x.Latest.At.ToLocalTime().ToString("dd.MM.yyyy HH:mm"))@(x.Reason is { Length: > 0 } why ? $" · Fjernet: {why}" : "")</li>
+                    }
+                </ul>
+            </details>
+        }
         <ul class="mtx-list">
             @foreach (var group in v.Occurrences.Where(o => _statusFilter is null || o.Status == _statusFilter).GroupBy(o => o.SuitePath ?? "Uten testgruppe"))
             {

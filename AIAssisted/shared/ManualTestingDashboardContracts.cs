@@ -16,7 +16,7 @@ public static class ManualTestingDashboard
     public static readonly IReadOnlyList<DashboardWidget> Widgets =
     [
         new("metric.scenarios", Metrics, "Testgrunnlag", "Scenarioforslagene i utvalget fordelt på akseptansescenarioer, dokumenterte tester og krav uten scenario.", true),
-        new("metric.testCases", Metrics, "Testtilfeller", "Lagrede testtilfeller i aktive testplaner (utelatte og utgåtte telles ikke).", true),
+        new("metric.testCases", Metrics, "Testtilfeller", "Lagrede testtilfeller i aktive testplaner (fjernede og utgåtte telles ikke).", true),
         new("metric.approved", Metrics, "Godkjente", "Testtilfeller med status Godkjent.", true),
         new("metric.ready", Metrics, "Klar til testing", "Testtilfeller som er klare til kjøring etter testbarhetskontrollen.", true),
         // 2026-12-01: ONE end-to-end card — the logical flows found in the source (confirmed and candidates) and whether they have test cases.
@@ -232,6 +232,9 @@ public sealed record ManualTestingOverview
     public bool ScenariosAvailable { get; init; }
     public List<OverviewSpecification> Specifications { get; init; } = [];
     public List<OverviewCase> Cases { get; init; } = [];
+    /// <summary>2026-12-08: cases removed from an active plan with a reason (status «Fjernet»). Their scenario is a decision, not a gap: Testoversikt
+    /// shows «Fjernet fra testplanen» instead of counting it as «uten testtilfelle» (it still does not count as covered).</summary>
+    public List<OverviewRemovedCase> RemovedCases { get; init; } = [];
     public List<OverviewPlan> Plans { get; init; } = [];
     public List<OverviewRevision> RecentRevisions { get; init; } = [];
     /// <summary>User story implementation status of the project's specifications (2026-11-26, the shared status engine); empty when not computed.</summary>
@@ -276,6 +279,9 @@ public sealed record OverviewScenario(string Identity, string? StoryKey, string?
 /// from (or its parent scenario's), never the current selection. <see cref="Module"/> is «Uten modultilknytning» when that is not recorded.</summary>
 /// <summary>A source scenario by specification path and identity (2026-12-03).</summary>
 public sealed record OverviewScenarioRef(string SpecificationPath, string Identity);
+
+/// <summary>2026-12-08: a case removed from an active plan (status «Fjernet») with the scenario it belongs to and the reason given.</summary>
+public sealed record OverviewRemovedCase(Guid PlanId, string PlanName, string CaseId, string Title, string? SpecificationPath, string? ScenarioIdentity, string? Reason);
 
 public sealed record OverviewCase
 {

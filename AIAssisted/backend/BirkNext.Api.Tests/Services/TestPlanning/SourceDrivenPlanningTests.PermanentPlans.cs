@@ -236,18 +236,21 @@ public sealed partial class SourceDrivenPlanningTests
         var plan = await x.Plans.EnsurePermanentPlanAsync(v1, project, "topup-app", default);
         plan.Cases.Should().HaveCount(2);
 
-        // A tester edits T-01 and removes T-02.
+        // A tester edits T-01 and removes T-02 (2026-12-08: status «Fjernet» with a reason; a case of a protected plan is never deleted).
         var t1 = plan.Cases.Single(c => c.Edits.TemplateValues![PermanentTestCase.StableIdKey] == "T-01");
+        var t2 = plan.Cases.Single(c => c.Edits.TemplateValues![PermanentTestCase.StableIdKey] == "T-02").Source.ScenarioId;
         plan = await x.Plans.SaveAsync(plan.Id, new SaveTestPlanDraftRequest
         {
-            BaseRevision = plan.Revision, PlanName = plan.PlanName, Suites = plan.Suites, ScenarioIds = [t1.Source.ScenarioId],
+            BaseRevision = plan.Revision, PlanName = plan.PlanName, Suites = plan.Suites, ScenarioIds = [t1.Source.ScenarioId, t2],
             Cases = [new TestCaseHumanPart { ScenarioId = t1.Source.ScenarioId, SuiteId = t1.SuiteId, Edits = t1.Edits with { Purpose = "Endret av tester" } }],
         }, "tester", default);
+        plan = await x.Plans.ReviewAsync(plan.Id, new ReviewTestCaseRequest(plan.Revision, t2, TestCaseReviewState.Excluded, "Ikke relevant"), "tester", default);
 
         // A later definition adds T-03 in a new group: only T-03 is added; T-02 stays removed and T-01 keeps the tester's text.
         var v2 = v1 with { Groups = [.. v1.Groups, new("suite:r:t2", "2. Ny gruppe", ["T-03"])], Cases = [.. v1.Cases, Case("T-03")] };
         plan = await x.Plans.EnsurePermanentPlanAsync(v2, project, "topup-app", default);
-        plan.Cases.Select(c => c.Edits.TemplateValues![PermanentTestCase.StableIdKey]).Should().Equal("T-01", "T-03");
+        plan.Cases.Select(c => c.Edits.TemplateValues![PermanentTestCase.StableIdKey]).Should().Equal("T-01", "T-02", "T-03");
+        plan.Cases.Single(c => c.Source.ScenarioId == t2).Review.Should().Be(TestCaseReviewState.Excluded, "T-02 stays removed");
         plan.Cases[0].Edits.Purpose.Should().Be("Endret av tester");
         plan.Suites.Select(s => s.Name).Should().Equal("1. Gruppe", "2. Ny gruppe");
         var again = await x.Plans.EnsurePermanentPlanAsync(v2, project, "topup-app", default);

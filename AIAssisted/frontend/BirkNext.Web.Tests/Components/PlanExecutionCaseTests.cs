@@ -192,6 +192,24 @@ public sealed class PlanExecutionCaseTests : BunitContext
     }
 
     [Fact]
+    public void A_case_removed_after_it_was_run_is_listed_apart_and_in_the_report()
+    {
+        var view = View(Case("c1", "Innlogging som rapportør", ScenarioExecutionStatus.Passed, Event(ScenarioExecutionStatus.Passed, "c1", null, 1))) with
+        {
+            RemovedAfterRun = [new RemovedCaseRun("c9", "Gammel innlogging", "At brukeren er innlogget", "Dekket av en annen test", Event(ScenarioExecutionStatus.Failed, "c9", "Feil før fjerning", 30))],
+        };
+        var cut = Open(view);
+        cut.Find("[data-testid=mtx-removed-case][data-case=c9]").TextContent.Should().Contain("Gammel innlogging").And.Contain("Fjernet: Dekket av en annen test");
+
+        var r = PlanReportBuilder.Build(view, DateTimeOffset.UtcNow);
+        (r.Total, r.Failed).Should().Be((1, 0), "a removed case does not count");
+        PlanReportBuilder.Html(r).Should().Contain("Fjernet etter kjøring").And.Contain("Gammel innlogging");
+        PlanReportBuilder.Markdown(r).Should().Contain("## Fjernet etter kjøring").And.Contain("Dekket av en annen test");
+        using var json = JsonDocument.Parse(PlanReportBuilder.Json(r));
+        json.RootElement.GetProperty("fjernetEtterKjoring")[0].GetProperty("begrunnelse").GetString().Should().Be("Dekket av en annen test");
+    }
+
+    [Fact]
     public void The_report_page_shows_the_report_and_downloads_html_json_and_markdown()
     {
         JSInterop.SetupVoid("downloadTextFile", _ => true);

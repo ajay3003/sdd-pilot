@@ -189,6 +189,9 @@ public interface ITestPlanSuggestionsApiService
     /// <summary>2026-12-07: one test round of the plan (an earlier round is read-only).</summary>
     Task<(PlanExecutionView? View, string? Error)> ExecutionRoundAsync(Guid id, int round, CancellationToken ct = default) =>
         Task.FromResult<(PlanExecutionView?, string?)>((null, NotAvailable));
+    /// <summary>2026-12-08: the plan's cases that have results (GET drafts/{id}/execution/cases); an empty list where unavailable.</summary>
+    Task<(List<string>? Cases, string? Error)> CasesWithResultsAsync(Guid id, CancellationToken ct = default) =>
+        Task.FromResult<(List<string>?, string?)>(([], null));
     /// <summary>2026-12-07: starts the plan's next test round (POST drafts/{id}/execution/rounds).</summary>
     Task<(PlanExecutionView? View, string? Error)> StartRoundAsync(Guid id, StartTestRoundRequest request, CancellationToken ct = default) =>
         Task.FromResult<(PlanExecutionView?, string?)>((null, NotAvailable));
@@ -433,6 +436,9 @@ public sealed class TestPlanSuggestionsApiService(HttpClient http, LastDiscovery
 
     public Task<(PlanExecutionView?, string?)> ExecutionRoundAsync(Guid id, int round, CancellationToken ct = default) =>
         Send<PlanExecutionView>(() => http.GetAsync($"{Base}/drafts/{id}/execution?round={round}", ct), ct);
+
+    public Task<(List<string>?, string?)> CasesWithResultsAsync(Guid id, CancellationToken ct = default) =>
+        Send<List<string>>(() => http.GetAsync($"{Base}/drafts/{id}/execution/cases", ct), ct);
 
     public Task<(PlanExecutionView?, string?)> StartRoundAsync(Guid id, StartTestRoundRequest request, CancellationToken ct = default) =>
         Send<PlanExecutionView>(() => http.PostAsJsonAsync($"{Base}/drafts/{id}/execution/rounds", request, Json, ct), ct);

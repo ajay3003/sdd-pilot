@@ -1441,7 +1441,7 @@
         if (k.SourceChanged > 0) parts.Add($"{k.SourceChanged} laget fra en kilde som er endret");
         if (k.Archived > 0) parts.Add($"{k.Archived} i arkiverte planer");
         if (k.Historical > 0) parts.Add($"{k.Historical} utgått");
-        if (k.Excluded > 0) parts.Add($"{k.Excluded} bevisst utelatt");
+        if (k.Excluded > 0) parts.Add($"{k.Excluded} fjernet fra en testplan");
         return string.Join(" · ", parts);
     }
 

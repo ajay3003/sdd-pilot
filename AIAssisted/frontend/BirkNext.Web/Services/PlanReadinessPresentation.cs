@@ -36,7 +36,7 @@ public static class PlanReadinessPresentation
             TestPlanReadinessState.Hindered => $"Alle testtilfellene er godkjent, men {r.Hindered} har en hindring: {r.Hindrance}",
             _ => "Alle aktive testtilfeller er godkjent for kjøring, og ingen har en hindring.",
         };
-        return why + " Statusen regnes ut fra testtilfellene (utelatte telles ikke) og kan ikke settes for hånd.";
+        return why + " Statusen regnes ut fra testtilfellene (fjernede telles ikke) og kan ikke settes for hånd.";
     }
 
     private static string Cases(int n) => n == 1 ? "testtilfelle" : "testtilfeller";

@@ -26,7 +26,7 @@ public static partial class PlanPreparePresentation
         TestCaseReviewState.NeedsClarification => "Venter på svar",
         // 2026-12-07 (user: a tester read «Godkjent» as «the test was run»): approval is of the case's text, so the status says what it allows.
         TestCaseReviewState.Accepted => "Godkjent for kjøring",
-        TestCaseReviewState.Excluded => "Utelatt",
+        TestCaseReviewState.Excluded => "Fjernet",
         TestCaseReviewState.Superseded => "Erstattet",
         _ => state.ToString(),
     };
@@ -43,7 +43,7 @@ public static partial class PlanPreparePresentation
 
     /// <summary>
     /// A change of a case's review status the tester can make, with when to use it (2026-12-07 status-flow audit: four equal buttons, twice, and no
-    /// guidance). <see cref="NeedsReason"/>: the server requires a reason (Venter på svar, Utelat). <see cref="Approval"/>: subject to the approval
+    /// guidance). <see cref="NeedsReason"/>: the server requires a reason (Venter på svar, Fjern fra testplanen). <see cref="Approval"/>: subject to the approval
     /// rules (blockers and the warnings confirmation).
     /// </summary>
     public sealed record StatusMove(string Key, TestCaseReviewState To, string Label, string When, string TestId, bool NeedsReason = false, bool Approval = false, bool Ready = false);
@@ -52,7 +52,9 @@ public static partial class PlanPreparePresentation
     public static readonly StatusMove MoveAnswered = new("answered", TestCaseReviewState.UnderReview, "Svar mottatt – klar for gjennomgang", "Spørsmålet er besvart, og testtilfellet er oppdatert etter svaret.", "mtp-ready", Ready: true);
     public static readonly StatusMove MoveApprove = new("approve", TestCaseReviewState.Accepted, "Godkjenn for kjøring", "Testtilfellet er riktig og kan kjøres. Det betyr ikke at testen er kjørt.", "mtp-approve", Approval: true);
     public static readonly StatusMove MoveClarify = new("clarify", TestCaseReviewState.NeedsClarification, "Venter på svar …", "Noe må avklares først, for eksempel at spesifikasjonen og appen sier ulike ting. Du skriver spørsmålet og hvem som skal svare.", "mtp-clarify", NeedsReason: true);
-    public static readonly StatusMove MoveExclude = new("exclude", TestCaseReviewState.Excluded, "Utelat …", "Vi tester ikke dette, for eksempel fordi det dekkes et annet sted eller ikke er relevant. Du skriver hvorfor.", "mtp-exclude", NeedsReason: true);
+    /// <summary>2026-12-08 (user: «Fjern is better than utelatt»; «I like … menu instead of buttons»; no duplicate items): «Fjern fra testplanen» is
+    /// offered in the case's ⋯ menu only (not in «Bytt status»); the reason is asked in the bar. The status is «Fjernet».</summary>
+    public static readonly StatusMove MoveExclude = new("exclude", TestCaseReviewState.Excluded, "Fjern fra testplanen …", "Vi tester ikke dette i denne testplanen, for eksempel fordi det dekkes et annet sted eller ikke er relevant. Du skriver hvorfor. Historikken, resultatene og koblingene beholdes.", "mtp-exclude", NeedsReason: true);
     public static readonly StatusMove MoveWithdraw = new("withdraw", TestCaseReviewState.UnderReview, "Trekk tilbake godkjenning", "Testtilfellet må endres eller sjekkes på nytt før det kjøres. Det går tilbake til «Klar for gjennomgang».", "mtp-withdraw");
     public static readonly StatusMove MoveInclude = new("include", TestCaseReviewState.UnderReview, "Ta med igjen", "Testtilfellet skal likevel testes. Det går tilbake til «Klar for gjennomgang».", "mtp-include");
 
@@ -109,17 +111,16 @@ public static partial class PlanPreparePresentation
         TestCaseReviewState.Generated => MoveReady,
         TestCaseReviewState.UnderReview => MoveApprove,
         TestCaseReviewState.NeedsClarification => MoveAnswered,
-        TestCaseReviewState.Excluded => MoveInclude,
         _ => null,
     };
 
     /// <summary>The other allowed changes from a status (the «Bytt status» menu), the next step excluded. Erstattet is set by BirkNext: none.</summary>
     public static IReadOnlyList<StatusMove> OtherMoves(TestCaseReviewState from) => from switch
     {
-        TestCaseReviewState.Generated => [MoveApprove, MoveClarify, MoveExclude],
-        TestCaseReviewState.UnderReview => [MoveClarify, MoveExclude],
-        TestCaseReviewState.NeedsClarification => [MoveApprove, MoveExclude],
-        TestCaseReviewState.Accepted => [MoveWithdraw, MoveClarify, MoveExclude],
+        TestCaseReviewState.Generated => [MoveApprove, MoveClarify],
+        TestCaseReviewState.UnderReview => [MoveClarify],
+        TestCaseReviewState.NeedsClarification => [MoveApprove],
+        TestCaseReviewState.Accepted => [MoveWithdraw, MoveClarify],
         _ => [],
     };
 
@@ -127,6 +128,7 @@ public static partial class PlanPreparePresentation
     public static string? NextNote(TestCaseReviewState state) => state switch
     {
         TestCaseReviewState.Accepted => "Neste: kjør testen i Testgjennomføring.",
+        TestCaseReviewState.Excluded => "Fjernet fra testplanen. «Ta med igjen» i testtilfellets ⋯-meny angrer.",
         TestCaseReviewState.Superseded => "Erstattet av en nyere versjon fra kilden. Det settes av BirkNext.",
         _ => null,
     };
@@ -142,7 +144,7 @@ public static partial class PlanPreparePresentation
     public static readonly IReadOnlyList<(TestCaseReviewState State, string When)> FlowSide =
     [
         (TestCaseReviewState.NeedsClarification, "Et spørsmål må besvares først. Når svaret er kommet: «Svar mottatt – klar for gjennomgang»."),
-        (TestCaseReviewState.Excluded, "Testes ikke, med en begrunnelse. Kan tas med igjen."),
+        (TestCaseReviewState.Excluded, "Fjernet fra testplanen med en begrunnelse (⋯-menyen → «Fjern fra testplanen …»). Historikken beholdes, og «Ta med igjen» angrer."),
     ];
 
     public static string ReviewTone(TestCaseReviewState state) => state switch
@@ -239,7 +241,13 @@ public static partial class PlanPreparePresentation
         public string? Ac { get; init; }
         /// <summary>The scenario's cases name more than one acceptance scenario: no number is chosen (shown as «AC ?»).</summary>
         public bool AcAmbiguous { get; init; }
+        /// <summary>2026-12-08: a row of cases without a scenario («Skrevet for hånd», «Uten scenario»): its key is not a scenario a new case can belong to.</summary>
+        public bool Unresolved { get; init; }
     }
+
+    /// <summary>2026-12-08 (user: «Testtilfelle can be without parent or with parent»): the scenarios a new case can be placed under, in list order.</summary>
+    public static List<(string Key, string Title)> ScenarioChoices(TestPlanDraft plan) =>
+        [.. Rows(plan, showTechnical: true).Rows.Where(r => !r.Unresolved).DistinctBy(r => r.Key).Select(r => (r.Key, r.Title))];
 
     /// <summary>
     /// The acceptance scenario of a scenario row (2026-11-25), grounded in the saved source identity — the same <c>Generated.Story</c> +
@@ -302,7 +310,7 @@ public static partial class PlanPreparePresentation
                 {
                     var inSuite = bySuite.ToList();
                     if (q.Length > 0 && !Matches(q, HandWrittenTitle, null, null, inSuite)) continue;
-                    rows.Add(new(group.Key, HandWrittenTitle, null, null, inSuite, inSuite.All(c => TechnicalReason(c, rules) is not null)));
+                    rows.Add(new(group.Key, HandWrittenTitle, null, null, inSuite, inSuite.All(c => TechnicalReason(c, rules) is not null)) { Unresolved = true });
                 }
                 continue;
             }
@@ -310,7 +318,7 @@ public static partial class PlanPreparePresentation
             var title = group.Unresolved ? "Uten scenario" : ScenarioBrowserPresentation.Concise(group.Title);
             var (ac, acAmbiguous) = group.Unresolved ? (null, false) : AcOf(group.Primary, cases, story);
             if (q.Length > 0 && !Matches(q, title, story?.StoryId, story?.Title, visible) && !(ac is not null && Compact(ac).Contains(Compact(q), StringComparison.OrdinalIgnoreCase))) continue;
-            rows.Add(new(group.Key, title, story?.StoryId, story?.Title, visible, technical.Count == cases.Count && cases.Count > 0) { Ac = ac, AcAmbiguous = acAmbiguous });
+            rows.Add(new(group.Key, title, story?.StoryId, story?.Title, visible, technical.Count == cases.Count && cases.Count > 0) { Ac = ac, AcAmbiguous = acAmbiguous, Unresolved = group.Unresolved });
         }
         return (rows, hidden);
     }

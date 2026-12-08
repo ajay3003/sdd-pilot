@@ -87,6 +87,6 @@ public sealed partial class ManualTestingPlanTests
         Setup(TemplatePlan());
         var cut = Open();
         cut.FindAll("[data-testid=mtp-suite-panel]").Should().BeEmpty("no second structure editor in Planlegg og klargjør");
-        cut.Find("[data-testid=mtp-edit-structure]").GetAttribute("href").Should().Be($"manual-testing/plans?structure={PlanId}");
+        cut.FindAll("[data-testid=mtp-edit-structure]").Should().BeEmpty("2026-12-08: «Ny testgruppe …» is in the plan ⋯; each group has its own ⋯");
     }
 }

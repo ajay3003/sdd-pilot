@@ -171,11 +171,12 @@ public static partial class TestPlanSuggestionsPresentation
 
     /// <summary>Only human-owned parts are sent; the server keeps and rebuilds generated content itself.</summary>
     /// <param name="requirements">The project's current specification requirements; sent with a project plan so new manual links can be checked.</param>
+    /// <remarks>2026-12-08: every case is sent, «Erstattet» (Superseded) ones too: leaving them out made every save delete them (the refresh keeps them on purpose).</remarks>
     public static SaveTestPlanDraftRequest ToSaveRequest(TestPlanDraft draft, IEnumerable<string>? addScenarios = null, IReadOnlyCollection<ProjectRequirementOption>? requirements = null) => new()
     {
         RequirementCatalog = draft.ProjectKey is { } project && requirements is not null ? new ProjectRequirementCatalog { ProjectKey = project, Requirements = [.. requirements] } : null,
         BaseRevision = draft.Revision, PlanName = draft.PlanName, DeliveryLabel = draft.DeliveryLabel,
-        ScenarioIds = [.. draft.Cases.Where(c => c.Review != TestCaseReviewState.Superseded).Select(c => c.Source.ScenarioId).Concat(addScenarios ?? []).Distinct(StringComparer.Ordinal)],
+        ScenarioIds = [.. draft.Cases.Select(c => c.Source.ScenarioId).Concat(addScenarios ?? []).Distinct(StringComparer.Ordinal)],
         Suites = draft.Suites,
         Cases = [.. draft.Cases.Select(c => new TestCaseHumanPart
         {

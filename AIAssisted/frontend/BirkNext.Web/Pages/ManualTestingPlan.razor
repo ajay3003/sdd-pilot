@@ -193,6 +193,8 @@
         {
             var status = _ws.Plans?.PlanStatus is { } st && st.TryGetValue(plan.Id, out var s) ? s : null;
             <div class="mtp-planbar" data-testid="mtp-planbar">
+                @* 2026-12-08 (plan ⋯ audit): «Alle testplaner» is navigation, not an action on this plan: a back link by the name, not a menu item. *@
+                <a class="msb-link mtp-back msb-small" href="@PlansRoute" data-testid="mtp-manage-plans">← Alle testplaner</a>
                 @if (_plans.Count > 1 || ArchivedPlan)
                 {
                     <label class="mtp-field mtp-inline">
@@ -239,45 +241,44 @@
                 <a class="btn btn-outline-secondary btn-sm" href="@($"{BirkNext.Web.Services.TestingWorkspaceRoutes.Execution(Technical)}?plan={plan.Id}")" data-testid="mtp-execute">Testgjennomføring</a>
                 @* 2026-12-02 (redesign): every other plan action in ONE menu (before: a primary «Overfør testplan», a link and «Arkiver testplan» spread
                    over the header, «Avanserte verktøy» in the tool row). *@
+                @* 2026-12-08 (user: «Audit each menu item», «go ahead with the ⋯-menu version»): only actions on THIS plan. «Alle testplaner» is a back
+                   link by the name, «Foreslå utviklertestgjennomgang» lives in Testplaner, «Deles automatisk» is said by the «felles» badge, «Testgrupper i
+                   Testplaner» became «Ny testgruppe …» here (sub-groups, rename, order and delete are in each Testgruppe ⋯). An item that cannot be used now is
+                   shown greyed out (aria-disabled, focusable) with why in its tooltip, as in the case ⋯ menu. *@
                 <BirkNext.Web.Components.ManualTesting.OverflowMenu TestId="mtp-plan-menu">
+                    @if (CanWrite)
+                    {
+                        var writeWhy = PlanWriteWhy;
+                        @* V12 (2026-11-27): a new case may be started with unsaved changes; the editor is hidden and its values kept until «Avbryt». *@
+                        var newWhy = ArchivedPlan || SharedCopy || _busy ? writeWhy : null;
+                        <button type="button" class="msb-menu-item" role="menuitem" aria-disabled="@(newWhy is not null ? "true" : null)" title="@(newWhy ?? NewCaseTitle)"
+                                @onclick="() => newWhy is null ? OpenNewCaseFromPlanAsync() : Task.CompletedTask" data-testid="mtp-new-case" data-icon="+">Nytt testtilfelle …</button>
+                        <button type="button" class="msb-menu-item" role="menuitem" aria-disabled="@(writeWhy is not null ? "true" : null)" title="@(writeWhy ?? "Ny testgruppe øverst i testplanen. Undergrupper, nytt navn, rekkefølge og sletting finner du i ⋯-menyen på hver testgruppe.")"
+                                @onclick="() => { if (writeWhy is null) OpenTopSuiteForm(); }" data-testid="mtp-add-suite" data-icon="▤">Ny testgruppe …</button>
+                        <span class="msb-menu-sep" role="separator"></span>
+                    }
                     <button type="button" class="msb-menu-item" role="menuitem" disabled="@_busy" @onclick="() => GoTransfer(plan.Id)" data-testid="mtp-transfer" data-icon="⇪">Overfør testplan</button>
-                    @if (CanWrite && !ReadOnlyPlan)
+                    @if (CanWrite)
                     {
-                        <button type="button" class="msb-menu-item" role="menuitem" disabled="@(_busy || Dirty)" title="@(Dirty ? "Lagre eller forkast endringene først." : null)"
-                                @onclick="() => { _renameDraft = plan.PlanName; _renameError = null; }" data-testid="mtp-rename" data-icon="✎">Endre navn …</button>
-                    }
-                    <a class="msb-menu-item" role="menuitem" href="@PlansRoute" data-testid="mtp-manage-plans" data-icon="☰">Alle testplaner</a>
-                    @* 2026-12-07 (user): «Endre struktur» and «Testgrupper i Testplaner» are plan actions, so they are in the plan's «⋯» menu (not above the list). *@
-                    @if (CanWrite && !ReadOnlyPlan)
-                    {
-                        @* 2026-12-07 (user: «Do we need Endre struktur in Testplan ... menu»): no. It only revealed tools that are now in the ⋯ menus of each
-                           Testgruppe, scenario and test case (always shown). Drag and drop and new top-level groups stay in «Testgrupper i Testplaner». *@
-                        <a class="msb-menu-item" role="menuitem" href="@($"{PlansRoute}?structure={plan.Id}")" data-testid="mtp-edit-structure" data-icon="▤"
-                           title="Testgrupper (navn, rekkefølge, maler) redigeres i Testplaner">Testgrupper i Testplaner</a>
-                    }
-                    @if (Technical)
-                    {
-                        @* 2026-12-06: the developer-test review is Technical Testing's (Testplaner → Utviklertestgjennomgang). *@
-                        <a class="msb-menu-item" role="menuitem" href="@BirkNext.Web.Services.TechnicalTestingPresentation.DeveloperReviewTabRoute" data-testid="mtp-devreview" data-icon="🔍">Foreslå utviklertestgjennomgang</a>
+                        var renameWhy = PlanWriteWhy;
+                        <button type="button" class="msb-menu-item" role="menuitem" aria-disabled="@(renameWhy is not null ? "true" : null)" title="@renameWhy"
+                                @onclick="() => { if (renameWhy is null) { _renameDraft = plan.PlanName; _renameError = null; } }" data-testid="mtp-rename" data-icon="✎">Endre navn …</button>
                     }
                     <a class="msb-menu-item" role="menuitem" href="@M.AdvancedRoute(Technical, plan.Id)" data-testid="mtp-advanced" data-icon="⚙">Avanserte verktøy</a>
                     @* 2026-12-04: share an ordinary plan with other testers (every save writes it to the shared folder), or stop sharing it. *@
-                    @if (CanWrite && !ReadOnlyPlan && plan.PermanentKey is null)
+                    @if (CanWrite && plan.PermanentKey is null)
                     {
-                        <button type="button" class="msb-menu-item" role="menuitem" disabled="@(_busy || Dirty)"
-                                title="@BirkNext.Web.Components.ManualTesting.SavedPlans.ShareTitle(plan.Published is not null, Dirty ? "lagre eller forkast endringene først." : _busy ? "vent til forrige handling er ferdig." : null)"
-                                @onclick="() => SetSharingAsync(plan.Published is null)" data-testid="mtp-share" data-icon="🔗">@(plan.Published is null ? "Del testplan" : "Slutt å dele testplanen")</button>
+                        var shareWhy = ReadOnlyPlan ? PlanWriteWhy : Dirty ? "lagre eller forkast endringene først." : _busy ? "vent til forrige handling er ferdig." : null;
+                        <button type="button" class="msb-menu-item" role="menuitem" aria-disabled="@(shareWhy is not null ? "true" : null)"
+                                title="@(ReadOnlyPlan ? shareWhy : BirkNext.Web.Components.ManualTesting.SavedPlans.ShareTitle(plan.Published is not null, shareWhy))"
+                                @onclick="() => shareWhy is null ? SetSharingAsync(plan.Published is null) : Task.CompletedTask" data-testid="mtp-share" data-icon="🔗">@(plan.Published is null ? "Del testplan" : "Slutt å dele testplanen")</button>
                     }
-                    @if (plan.PermanentKey is not null)
+                    @if (CanWrite && !ArchivedPlan)
                     {
-                        @* 2026-12-04: a protected plan has no «Del testplan»: every save shares it. Said here, so nobody looks for the button. *@
-                        <button type="button" class="msb-menu-item is-info" role="menuitem" aria-disabled="true" title="@BirkNext.Web.Components.ManualTesting.SavedPlans.AutoSharedTitle"
-                                data-testid="mtp-auto-shared" data-icon="🔗">Deles automatisk når du lagrer</button>
-                    }
-                    @if (CanWrite && !ArchivedPlan && plan.PermanentKey is null)
-                    {
+                        var archiveWhy = plan.PermanentKey is not null ? "Felles testplaner fra BirkNext arkiveres aldri." : SharedCopy ? PlanWriteWhy : Dirty ? "Lagre eller forkast endringene først." : _busy ? "Vent til forrige handling er ferdig." : null;
                         <span class="msb-menu-sep" role="separator"></span>
-                        <button type="button" class="msb-menu-item" role="menuitem" disabled="@(_busy || Dirty)" title="@(Dirty ? "Lagre eller forkast endringene først." : null)" @onclick="() => _archiveAsk = true" data-testid="mtp-archive" data-icon="🗄">Arkiver testplan …</button>
+                        <button type="button" class="msb-menu-item" role="menuitem" aria-disabled="@(archiveWhy is not null ? "true" : null)" title="@archiveWhy"
+                                @onclick="() => { if (archiveWhy is null) _archiveAsk = true; }" data-testid="mtp-archive" data-icon="🗄">Arkiver testplan …</button>
                     }
                 </BirkNext.Web.Components.ManualTesting.OverflowMenu>
             </div>
@@ -469,10 +470,6 @@
                                     <option value="@TreeGrouping.Flow">Ende-til-ende-flyt</option>
                                     @if (!PlanSuiteEditing.ShowTree(plan)) { <option value="@TreeGrouping.Suite">Ingen gruppering</option> }
                                 </select></label>
-                            @if (CanWrite && !ReadOnlyPlan)
-                            {
-                                <button type="button" class="msb-link" disabled="@_busy" @onclick="() => OpenNewCaseAsync(null, null)" data-testid="mtp-new-case">+ Nytt testtilfelle</button>
-                            }
                             @if (!ShowTechnical && Selected is { } openCase && P.TechnicalReason(openCase, _classification) is not null)
                             {
                                 @* BUG-003 (2026-11-27): the open case is never hidden without a word — it is technical, the list hides technical content. *@
@@ -506,6 +503,7 @@
                         {
                             <div class="mtp-suite-tools">@ExpandCollapseCases(rows)@StructureToggle()</div>
                         }
+                        @GroupFormPanel(plan, TopSuiteAnchor)
                         @if (PlanSuiteEditing.IsEmpty(plan) && plan.Suites.Count == 0)
                         {
                             @* A plan with nothing in it is a valid plan (2026-11-26), not an error. *@
@@ -558,6 +556,17 @@
                             <section class="mtp-new" aria-label="Nytt testtilfelle" data-testid="mtp-new" data-scenario="@(nc.ScenarioKey ?? "")">
                                 <h3 class="mtp-new-title">Nytt testtilfelle</h3>
                                 <p class="mt-muted msb-small" data-testid="mtp-new-context">@(nc.ScenarioTitle is { } ncTitle ? $"Under scenarioet «{ncTitle}»." : "Skrives direkte i testplanen, uten scenario.")</p>
+                                @* 2026-12-08 (user: «Testtilfelle can be without parent or with parent»): wherever «Nytt testtilfelle …» was chosen (plan, Testgruppe
+                                   or scenario ⋯), the place is shown here and can be changed, so starting from the «wrong» menu costs nothing. A case is never under
+                                   another case. *@
+                                @if (_plan is { } placePlan && P.ScenarioChoices(placePlan) is { Count: > 0 } scenarioChoices)
+                                {
+                                    <label class="msb-small">Scenario
+                                        <select class="msb-select" @onchange="e => SetNewCaseScenario(nc, e.Value?.ToString())" data-testid="mtp-new-scenario">
+                                            <option value="" selected="@(nc.ScenarioKey is null)">Ingen – direkte i testplanen</option>
+                                            @foreach (var (sk, stitle) in scenarioChoices) { <option value="@sk" selected="@(nc.ScenarioKey == sk)">@stitle</option> }
+                                        </select></label>
+                                }
                                 <label class="msb-small">Tittel
                                     <input type="text" class="mtp-lcell" value="@nc.Title" @oninput="e => nc.Title = e.Value?.ToString() ?? string.Empty" data-testid="mtp-new-title-input" /></label>
                                 <div class="mtw-kind">
@@ -1446,7 +1455,7 @@
                                         </div>
                                     }
                                     @* 2026-12-07 (audit): «Venter på svar» needs the question (the server requires a reason). 2026-12-07 (user: «venter på svar
-                                       does not work»): the question and «Utelat»'s reason are asked IN the sticky action bar, like «Godkjenn likevel» — below it they
+                                       does not work»): the question and «Fjern fra testplanen»'s reason are asked IN the sticky action bar, like «Godkjenn likevel» — below it they
                                        were outside the visible area, so choosing the status seemed to do nothing. The field gets the focus; Enter sends. *@
                                     @if (_clarifyAsk)
                                     {
@@ -1460,10 +1469,10 @@
                                     }
                                     @if (_excludeAsk)
                                     {
-                                        <div class="mtp-confirm mtp-confirm-in-bar" role="group" aria-label="Utelat testtilfellet" data-testid="mtp-exclude-confirm">
-                                            <label class="mtp-field"><span>Hvorfor utelates testtilfellet?</span><input type="text" value="@_excludeWhy" @oninput="e => _excludeWhy = e.Value?.ToString() ?? string.Empty"
+                                        <div class="mtp-confirm mtp-confirm-in-bar" role="group" aria-label="Fjern testtilfellet fra testplanen" data-testid="mtp-exclude-confirm">
+                                            <label class="mtp-field"><span>Hvorfor fjernes testtilfellet fra testplanen?</span><input type="text" value="@_excludeWhy" @oninput="e => _excludeWhy = e.Value?.ToString() ?? string.Empty"
                                                    @onkeydown="e => ConfirmKeyAsync(e, ExcludeAsync, _excludeWhy, () => _excludeAsk = false)" data-testid="mtp-exclude-why" /></label>
-                                            <button type="button" class="btn btn-primary btn-sm" disabled="@(_busy || string.IsNullOrWhiteSpace(_excludeWhy))" title="@(string.IsNullOrWhiteSpace(_excludeWhy) ? "Skriv hvorfor først." : null)" @onclick="ExcludeAsync" data-testid="mtp-exclude-yes">Utelat</button>
+                                            <button type="button" class="btn btn-primary btn-sm" disabled="@(_busy || string.IsNullOrWhiteSpace(_excludeWhy))" title="@(string.IsNullOrWhiteSpace(_excludeWhy) ? "Skriv hvorfor først." : null)" @onclick="ExcludeAsync" data-testid="mtp-exclude-yes">Fjern fra testplanen</button>
                                             <button type="button" class="btn btn-secondary btn-sm" @onclick="() => _excludeAsk = false" data-testid="mtp-exclude-cancel">Avbryt</button>
                                         </div>
                                     }
@@ -2234,7 +2243,7 @@
                                     var source = P.SourceLabel(c);
                                     var sameTitle = P.SameAsScenario(c.EffectiveTitle, row.Title);
                                     var casePosition = row.Cases.IndexOf(c);
-                                    <li class="mtp-case-line @(editable && row.Cases.Count > 1 ? "mtp-case-movable" : null)">
+                                    <li class="mtp-case-line @(editable && row.Cases.Count > 1 ? "mtp-case-movable" : null) @(c.Review == TestCaseReviewState.Excluded ? "is-removed" : null)" data-removed="@(c.Review == TestCaseReviewState.Excluded ? "true" : null)">
                                         <button type="button" class="mtp-case @(id == _selectedId ? "is-selected" : null) @(sameTitle ? "is-same-title" : null)" aria-current="@(id == _selectedId ? "true" : null)"
                                                 aria-label="@(sameTitle ? c.EffectiveTitle : null)" @onclick="() => SelectAsync(id)" data-testid="mtp-case" data-case="@id">
                                             @if (sameTitle) { <span class="mtp-case-title is-same" data-testid="mtp-case-same">@(Dirty && id == _selectedId ? "● " : "")@P.SameTitleCaseLabel(c, row.Cases)</span> }
@@ -2770,7 +2779,7 @@
     /// <summary>
     /// 2026-12-07 (user: «What about moving test cases from for example from manual to technical testing by one click ??»): the whole case moves to
     /// the plan's twin in the other workspace (<see cref="TwinAsync"/>): a new case there with the same title and everything written on it, Testform
-    /// set to the new workspace and Utførelse adjusted (<see cref="P.MovedExecution"/>). The case here is not deleted: it is set to «Utelatt» with
+    /// set to the new workspace and Utførelse adjusted (<see cref="P.MovedExecution"/>). The case here is not deleted: it is set to «Fjernet» (Excluded) with
     /// where it went, so its history stays and it can be taken back. Results are not moved. A case with the same title already in the twin is not
     /// duplicated.
     /// </summary>
@@ -2845,7 +2854,7 @@
             var (draft, reviewError) = await api.ReviewAsync(_plan.Id, new ReviewTestCaseRequest(_plan.Revision, P.IdOf(c), TestCaseReviewState.Excluded,
                 $"Flyttet til «{twinName}» i {where}."));
             _movedTo = (twin.Id, twinName, toTechnical);
-            if (draft is null) { _error = P.Friendly(reviewError, $"Testtilfellet er kopiert til «{twinName}», men kunne ikke settes til «Utelatt» her. Utelat eller slett det selv."); return; }
+            if (draft is null) { _error = P.Friendly(reviewError, $"Testtilfellet er kopiert til «{twinName}», men kunne ikke fjernes fra denne testplanen. Fjern det selv fra ⋯-menyen."); return; }
             _plan = draft;
             _caseMenu = null;
             _notice = created ? $"«{title}» er flyttet til den nye testplanen «{twinName}» i {where}." : $"«{title}» er flyttet til «{twinName}» i {where}.";
@@ -2967,7 +2976,7 @@
                             }
                         </ul>
                         <span class="mtp-flow-note">Hindring, Kildekonflikt og «Kilden er endret» er ikke statuser. De vises for seg og hindrer godkjenning til de er løst.
-                            Godkjenning kan trekkes tilbake, og et utelatt testtilfelle kan tas med igjen.</span>
+                            Godkjenning kan trekkes tilbake, og et fjernet testtilfelle kan tas med igjen.</span>
                         @* 2026-12-07 (user: «The info box doesnt say what to do if spec scenario doesnt match with UI and other implementation»). *@
                         <span class="mtp-flow-mismatch" data-testid="mtp-flow-mismatch"><strong>Spesifikasjonen og appen er uenige?</strong> Spesifikasjonen er fasit: endre aldri testtilfellet for å passe appen.
                             <span class="mtp-flow-rule"><em>Appen er feil:</em> kjør testen, sett steget til <em>Feilet</em> og meld feilen.</span>
@@ -2982,7 +2991,7 @@
     }
 
     private bool _clarifyAsk;
-    /// <summary>The reason field to focus after the next render (the question for «Venter på svar», the reason for «Utelat»).</summary>
+    /// <summary>The reason field to focus after the next render (the question for «Venter på svar», the reason for «Fjern fra testplanen»).</summary>
     private string? _focusConfirm;
 
     /// <summary>Enter sends the reason when one is written; Escape closes the question.</summary>
@@ -3067,11 +3076,11 @@
     /// preselected; an unreviewed scenario's recommendation is only shown.</summary>
     private sealed class NewCaseForm
     {
-        public string? ScenarioKey { get; init; }
-        public string? ScenarioTitle { get; init; }
+        public string? ScenarioKey { get; set; }
+        public string? ScenarioTitle { get; set; }
         public string Title { get; set; } = "";
         public ScenarioTestKind? Kind { get; set; }
-        public P.KindSuggestion? Suggestion { get; init; }
+        public P.KindSuggestion? Suggestion { get; set; }
         public string? SuiteId { get; set; }
         public ScenarioTestLevel? Level { get; set; }
         public ScenarioRequirementType? Type { get; set; }
@@ -3334,13 +3343,19 @@
         if (cases.Count == 0) return (false, false, "Scenarioet har ingen testtilfeller i denne planen.");
         if (cases.Count == plan.Cases.Count(c => c.Review != TestCaseReviewState.Superseded))
             return (false, false, "En testplan beholder minst ett testtilfelle. Legg til et annet scenario først, eller arkiver testplanen.");
+        // 2026-12-08: a protected plan never deletes, and an «Erstattet» case under the scenario stays in the history; both are excluded instead.
+        if (plan.PermanentKey is not null)
+            return (false, true, "Testplanen er beskyttet, så scenarioet slettes ikke fra den. Det fjernes med en begrunnelse; historikken beholdes.");
+        if (plan.Cases.Any(c => (c.ParentScenario ?? "") == key && c.Review == TestCaseReviewState.Superseded))
+            return (false, true, "Scenarioet har et erstattet testtilfelle som beholdes i historikken. Scenarioet fjernes derfor med en begrunnelse.");
         var ids = cases.Select(c => c.Source.ScenarioId).ToHashSet(StringComparer.Ordinal);
-        if (_planRuns.Any(r => ids.Contains(r.CaseId)))
-            return (false, true, "Et testtilfelle i scenarioet er kjørt. Utelat scenarioet med en begrunnelse i stedet; kjøringene og historikken beholdes.");
+        // The results recorded in Testgjennomføring (per case, any round) count as run too, not only the older case-level runs.
+        if (_planRuns.Any(r => ids.Contains(r.CaseId)) || cases.Any(HasResults))
+            return (false, true, "Et testtilfelle i scenarioet er kjørt. Scenarioet fjernes derfor med en begrunnelse; resultatene og historikken beholdes.");
         if (cases.Any(c => !string.IsNullOrWhiteSpace(c.VerifiedAzureDevOpsTestCaseId)))
-            return (false, true, "Et testtilfelle i scenarioet er overført til Azure DevOps. Utelat scenarioet med en begrunnelse i stedet.");
+            return (false, true, "Et testtilfelle i scenarioet er overført til Azure DevOps. Scenarioet fjernes derfor med en begrunnelse.");
         if (cases.Any(c => c.ReviewHistory.Count > 0 || c.Review is TestCaseReviewState.Accepted or TestCaseReviewState.NeedsClarification or TestCaseReviewState.Excluded))
-            return (false, true, "Et testtilfelle i scenarioet er gjennomgått. Utelat scenarioet med en begrunnelse i stedet; historikken beholdes.");
+            return (false, true, "Et testtilfelle i scenarioet er gjennomgått. Scenarioet fjernes derfor med en begrunnelse; historikken beholdes.");
         return (true, false, $"Fjern scenarioet og {cases.Count} testtilfelle{(cases.Count == 1 ? "" : "r")} fra denne testplanen? Scenarioet blir værende i prosjektet og i andre planer, og kan legges til igjen.");
     }
 
@@ -3357,7 +3372,7 @@
             @if (_scenarioError is { } error) { <p class="mt-alert" role="alert" data-testid="mtp-remove-scenario-error">@error</p> }
             <div class="mtp-actions">
                 @if (remove) { <button type="button" class="btn btn-outline-danger btn-sm" disabled="@_busy" @onclick="() => RemoveScenarioAsync(row.Key)" data-testid="mtp-remove-scenario-yes">Fjern fra planen</button> }
-                @if (exclude) { <button type="button" class="btn btn-secondary btn-sm" disabled="@(_busy || string.IsNullOrWhiteSpace(_removeWhy))" @onclick="() => ExcludeScenarioAsync(row.Key)" data-testid="mtp-remove-scenario-exclude">Utelat scenarioet</button> }
+                @if (exclude) { <button type="button" class="btn btn-secondary btn-sm" disabled="@(_busy || string.IsNullOrWhiteSpace(_removeWhy))" @onclick="() => ExcludeScenarioAsync(row.Key)" data-testid="mtp-remove-scenario-exclude">Fjern fra planen</button> }
                 <button type="button" class="btn btn-link btn-sm" disabled="@_busy" @onclick="() => _removeKey = null" data-testid="mtp-remove-scenario-cancel">Avbryt</button>
             </div>
         </div>
@@ -3384,12 +3399,12 @@
             foreach (var id in _plan.Cases.Where(c => (c.ParentScenario ?? "") == key && c.Review is not (TestCaseReviewState.Excluded or TestCaseReviewState.Superseded)).Select(P.IdOf).ToList())
             {
                 var (draft, error) = await api.ReviewAsync(_plan.Id, new ReviewTestCaseRequest(_plan.Revision, id, TestCaseReviewState.Excluded, why));
-                if (draft is null) { _scenarioError = P.Friendly(error, "Scenarioet kunne ikke utelates."); return; }
+                if (draft is null) { _scenarioError = P.Friendly(error, "Scenarioet kunne ikke fjernes fra testplanen."); return; }
                 _plan = draft;
             }
             _removeKey = null;
             if (_selectedId is { } keep) Open(keep);
-            _notice = "Scenarioet er utelatt fra denne testplanen med begrunnelse (historikken er beholdt).";
+            _notice = "Scenarioet er fjernet fra denne testplanen med begrunnelse (status «Fjernet»; historikken er beholdt).";
         }
         finally { _busy = false; }
     }
@@ -3415,6 +3430,9 @@
     private async Task LoadPlanRunsAsync()
     {
         _planRuns = [];
+        if (_plan is not null && Api is { } plans)
+            try { _withResults = new((await plans.CasesWithResultsAsync(_plan.Id)).Cases ?? [], StringComparer.Ordinal); }
+            catch (Exception e) when (e is not OperationCanceledException) { _withResults = new(StringComparer.Ordinal); } // the server still refuses
         if (_plan?.ProjectKey is not { } key || RunsApi is not { } runs) return;
         try
         {
@@ -3514,6 +3532,38 @@
     {
         await OpenNewCaseAsync(null, null);
         if (_newCase is { } nc) { nc.SuiteId = suite.Id; nc.Level = suite.TestLevel; }
+    }
+
+    /// <summary>The plan ⋯ «Nytt testtilfelle …»: no scenario; the open case's Testgruppe is proposed (the form lets the tester change both).</summary>
+    private async Task OpenNewCaseFromPlanAsync()
+    {
+        var suite = Selected?.SuiteId is { } sid ? _plan?.Suites.FirstOrDefault(s => s.Id == sid) : null;
+        if (suite is not null) await OpenNewCaseInSuiteAsync(suite);
+        else await OpenNewCaseAsync(null, null);
+    }
+
+    /// <summary>What «Nytt testtilfelle …» does (its tooltip in every ⋯ menu).</summary>
+    private const string NewCaseTitle = "Nytt testtilfelle skrevet for hånd. Plasseringen (scenario og testgruppe) er foreslått ut fra menyen du valgte, og kan endres i skjemaet.";
+
+    /// <summary>Why the plan cannot be changed now, or null (archived, a read-only shared copy, unsaved changes, busy).</summary>
+    private string? PlanWriteWhy =>
+        ArchivedPlan ? "Testplanen er arkivert. Hent den fram igjen under Alle testplaner for å endre den."
+        : SharedCopy ? "Dette er en delt kopi av en annen testers testplan, og den kan bare leses."
+        : Dirty ? "Lagre eller forkast endringene i testtilfellet først."
+        : _busy ? "Vent til forrige handling er ferdig." : null;
+
+    /// <summary>A scenario chosen (or cleared) in the new-case form: its title and the test form it suggests follow.</summary>
+    private void SetNewCaseScenario(NewCaseForm nc, string? key)
+    {
+        if (_plan is null) return;
+        var choice = string.IsNullOrEmpty(key) ? default : P.ScenarioChoices(_plan).FirstOrDefault(x => x.Key == key);
+        var oldDefault = nc.ScenarioTitle is { } ot ? $"Nytt testtilfelle: {ot}" : "";
+        nc.ScenarioKey = choice.Key;
+        nc.ScenarioTitle = choice.Title;
+        if (nc.Title == oldDefault) nc.Title = choice.Title is { } t ? $"Nytt testtilfelle: {t}" : "";
+        var scenarioCase = choice.Key is null ? null : _plan.Cases.FirstOrDefault(x => x.Source.Kind != ScenarioSourceKind.Manual && x.Source.ScenarioId == choice.Key);
+        nc.Suggestion = P.SuggestKind(scenarioCase, ScenarioDecision(scenarioCase));
+        if (nc.Suggestion?.Reviewed is ScenarioTestKind.Manual or ScenarioTestKind.Technical) nc.Kind = nc.Suggestion.Reviewed;
     }
 
     private async Task OpenNewCaseAsync(string? scenarioKey, string? scenarioTitle)
@@ -3714,6 +3764,9 @@
 
     private string? _caseMenu;
     private string? _deleteAsk;
+    /// <summary>2026-12-08: the plan's cases with a recorded result (any round): never deleted, only removed from the plan.</summary>
+    private HashSet<string> _withResults = new(StringComparer.Ordinal);
+    private bool HasResults(TestCaseDraft c) => _withResults.Contains(c.Source.ScenarioId);
 
     /// <summary>The actions allowed for one case, in one menu: open, preview, the review steps its state allows, move, a new case in the same scenario,
     /// show its scenario in Finn og forstå, exclude and delete. Review actions select the case first (they act on the open case, as the action bar does);
@@ -3736,7 +3789,7 @@
                     {
                         <span class="mtp-menu-confirm" role="alertdialog" data-testid="mtp-case-delete-confirm">
                             <strong>Slette «@c.EffectiveTitle»?</strong>
-                            <span class="mt-muted msb-small">Testtilfellet fjernes fra testplanen (en ny revisjon). Historikken for planen beholdes; testtilfellet kan ikke hentes tilbake her.</span>
+                            <span class="mt-muted msb-small" data-testid="mtp-case-delete-note">Testtilfellet slettes fra testplanen for godt. Det kan bare hentes tilbake ved å gjenopprette en eldre versjon av testplanen (Versjoner), og det angrer også endringene som er gjort etterpå.</span>
                             <span><button type="button" class="btn btn-danger btn-sm" disabled="@_busy" @onclick="() => DeleteCaseAsync(id)" data-testid="mtp-case-delete-yes">Slett</button>
                                 <button type="button" class="btn btn-secondary btn-sm" @onclick="() => _deleteAsk = null" data-testid="mtp-case-delete-no">Avbryt</button></span>
                         </span>
@@ -3760,13 +3813,31 @@
                         }
                         @if (write && active)
                         {
-                            var moveTitle = $"Flytter testtilfellet til «{P.TwinName(_plan!.PlanName, !Technical)}» i {(Technical ? "Manuell testing" : "Teknisk testing")} (opprettes hvis den ikke finnes). Her settes det til «Utelatt»; resultater flyttes ikke.";
+                            var moveTitle = $"Flytter testtilfellet til «{P.TwinName(_plan!.PlanName, !Technical)}» i {(Technical ? "Manuell testing" : "Teknisk testing")} (opprettes hvis den ikke finnes). Her fjernes det fra testplanen (status «Fjernet»); resultater flyttes ikke.";
                             <button type="button" role="menuitem" disabled="@(_busy || Dirty)" title="@(dirtyWhy ?? moveTitle)" @onclick="() => MenuAsync(() => MoveCaseToTwinAsync(c))" data-action="move-twin">@(Technical ? "Flytt til manuell testplan" : "Flytt til teknisk testplan")</button>
                         }
                         @if (write)
                         {
+                            @* 2026-12-08 (user: «only delete on handwritten test cases and instead have Remove»; «Fjern is better than utelatt»; «I like …
+                               menu instead of buttons»; «add tooltip for disabled slett / fjern»; no duplicate items): taking a case out of the plan and back is
+                               here only («Bytt status» no longer offers it). Each item is always listed; one that is not allowed is aria-disabled (focusable,
+                               so its tooltip says why). «Fjern …» opens the case and asks the reason in the bar. *@
+                            var deleteWhy = TestCaseRemoval.CaseDeleteBlocker(c, HasResults(c), _plan?.PermanentKey is not null);
                             <hr />
-                            <button type="button" role="menuitem" class="is-danger" disabled="@(_busy || Dirty)" title="@dirtyWhy" @onclick="() => _deleteAsk = id" data-action="delete">Slett testtilfellet …</button>
+                            @if (c.Review == TestCaseReviewState.Excluded)
+                            {
+                                <button type="button" role="menuitem" aria-disabled="@(_busy || Dirty ? "true" : null)" title="@(dirtyWhy ?? P.MoveInclude.When)"
+                                        @onclick="() => { if (_busy || Dirty) return Task.CompletedTask; return OnCaseAsync(id, () => MoveAsync(P.MoveInclude)); }" data-action="include">Ta med igjen</button>
+                            }
+                            else
+                            {
+                                var removeWhy = TestCaseRemoval.RemoveBlocker(c);
+                                <button type="button" role="menuitem" aria-disabled="@(_busy || Dirty || removeWhy is not null ? "true" : null)" title="@(dirtyWhy ?? removeWhy ?? P.MoveExclude.When)"
+                                        @onclick="() => { if (_busy || Dirty || removeWhy is not null) return Task.CompletedTask; return OnCaseAsync(id, () => MoveAsync(P.MoveExclude)); }" data-action="remove" data-blocked="@(removeWhy is not null ? "true" : null)">Fjern fra testplanen …</button>
+                            }
+                            <button type="button" role="menuitem" class="is-danger" aria-disabled="@(_busy || Dirty || deleteWhy is not null ? "true" : null)"
+                                    title="@(dirtyWhy ?? deleteWhy ?? "Sletter testtilfellet for godt. Bare et testtilfelle skrevet for hånd, som aldri er kjørt, gjennomgått eller overført, kan slettes.")"
+                                    @onclick="() => { if (_busy || Dirty || deleteWhy is not null) return; _deleteAsk = id; }" data-action="delete" data-blocked="@(deleteWhy is not null ? "true" : null)">Slett testtilfellet …</button>
                         }
                     }
                 </span>
@@ -3781,7 +3852,15 @@
     //    remove from the plan) and case ⋯ (as before, plus move to a group). The actions belong to the level they change; each uses the existing suite
     //    edits (PlanSuiteEditing), saved as one revision. Small forms (name, target group) open under the row, never in the menu.
 
-    private enum GroupFormKind { Rename, AddChild, RemoveSuite, MoveCases }
+    private enum GroupFormKind { Rename, AddChild, RemoveSuite, MoveCases, AddTop }
+    private const string TopSuiteAnchor = "plan";
+
+    /// <summary>2026-12-08: the plan ⋯ «Ny testgruppe …» (before: a link to «Testgrupper i Testplaner»); the name is asked above the list.</summary>
+    private void OpenTopSuiteForm()
+    {
+        _rowMenu = null; _caseMenu = null; _suiteError = null; _groupTarget = null; _groupName = "";
+        _groupForm = new(GroupFormKind.AddTop, TopSuiteAnchor, null, [], null);
+    }
     private sealed record GroupForm(GroupFormKind Kind, string Anchor, string? SuiteId, IReadOnlyList<string> CaseIds, string? FromSuite);
     private GroupForm? _groupForm;
     private string? _rowMenu;
@@ -3817,6 +3896,7 @@
         {
             case GroupFormKind.Rename: edit = PlanSuiteEditing.Rename(_plan, f.SuiteId!, _groupName); notice = "Testgruppen har fått nytt navn."; break;
             case GroupFormKind.AddChild: edit = PlanSuiteEditing.Add(_plan, _groupName, f.SuiteId); notice = $"Undergruppen «{_groupName.Trim()}» er lagt til."; break;
+            case GroupFormKind.AddTop: edit = PlanSuiteEditing.Add(_plan, _groupName, null); notice = $"Testgruppen «{_groupName.Trim()}» er lagt til."; break;
             case GroupFormKind.RemoveSuite: edit = PlanSuiteEditing.Remove(_plan, f.SuiteId!, _groupTarget); notice = "Testgruppen er slettet. Ingen testtilfeller er slettet."; break;
             default:
                 if (_groupTarget is null) { _suiteError = "Velg en testgruppe."; return; }
@@ -3850,7 +3930,7 @@
             @if (open)
             {
                 <span class="mtp-menu" role="menu" data-testid="mtp-suite-menu-list" @onkeydown="CloseMenuOnEscape">
-                    <button type="button" role="menuitem" disabled="@_busy" @onclick="() => RowMenuAsync(() => OpenNewCaseInSuiteAsync(suite))" data-action="new-case" data-testid="mtp-suite-new-case">Nytt testtilfelle i gruppen</button>
+                    <button type="button" role="menuitem" disabled="@_busy" title="@NewCaseTitle" @onclick="() => RowMenuAsync(() => OpenNewCaseInSuiteAsync(suite))" data-action="new-case" data-testid="mtp-suite-new-case">Nytt testtilfelle …</button>
                     <button type="button" role="menuitem" disabled="@(_busy || Dirty)" title="@dirtyWhy" @onclick="() => OpenSuiteForm(GroupFormKind.AddChild, suite)" data-action="add-child">Ny undergruppe …</button>
                     <hr />
                     <button type="button" role="menuitem" disabled="@(_busy || Dirty)" title="@dirtyWhy" @onclick="() => OpenSuiteForm(GroupFormKind.Rename, suite)" data-action="rename">Gi nytt navn …</button>
@@ -3880,7 +3960,7 @@
             @if (open)
             {
                 <span class="mtp-menu" role="menu" data-testid="mtp-scenario-menu-list" @onkeydown="CloseMenuOnEscape">
-                    <button type="button" role="menuitem" disabled="@(_busy || Dirty)" title="@dirtyWhy" @onclick="() => RowMenuAsync(() => OpenNewCaseAsync(row.Key, row.Title))" data-action="new-case" data-testid="mtp-scenario-new-case">Nytt testtilfelle i scenarioet</button>
+                    <button type="button" role="menuitem" disabled="@_busy" title="@NewCaseTitle" @onclick="() => RowMenuAsync(() => OpenNewCaseAsync(row.Key, row.Title))" data-action="new-case" data-testid="mtp-scenario-new-case">Nytt testtilfelle …</button>
                     @if (siblings.Count > 1)
                     {
                         <button type="button" role="menuitem" disabled="@(_busy || Dirty || position <= 0)" title="@dirtyWhy" @onclick="() => RowMenuAsync(() => MoveScenarioAsync(row.Key, siblings, position - 1))" data-action="up" data-testid="mtp-scenario-up">Flytt opp</button>
@@ -3906,17 +3986,18 @@
     {
         if (_groupForm is not { } f || f.Anchor != anchor) return;
         var suite = f.SuiteId is null ? null : plan.Suites.FirstOrDefault(s => s.Id == f.SuiteId);
-        var needsName = f.Kind is GroupFormKind.Rename or GroupFormKind.AddChild;
+        var needsName = f.Kind is GroupFormKind.Rename or GroupFormKind.AddChild or GroupFormKind.AddTop;
         var casesInSuite = suite is null ? 0 : plan.Cases.Count(c => c.SuiteId == suite.Id);
         var targets = PlanSuiteEditing.Choices(plan).Where(t => t.Id != f.FromSuite && (f.Kind != GroupFormKind.RemoveSuite || !PlanSuiteEditing.IsDescendant(plan.Suites, t.Id, f.SuiteId!))).ToList();
         var label = f.Kind switch
         {
             GroupFormKind.Rename => "Nytt navn på testgruppen",
             GroupFormKind.AddChild => $"Navn på undergruppen i «{suite?.Name}»",
+            GroupFormKind.AddTop => "Navn på den nye testgruppen",
             GroupFormKind.RemoveSuite => casesInSuite > 0 ? $"«{suite?.Name}» har {casesInSuite} testtilfelle{(casesInSuite == 1 ? "" : "r")}. Flytt dem til" : $"Slette «{suite?.Name}»? Undergrupper flyttes ett nivå opp.",
             _ => f.CaseIds.Count == 1 ? "Flytt testtilfellet til" : $"Flytt de {f.CaseIds.Count} testtilfellene til",
         };
-        var action = f.Kind switch { GroupFormKind.Rename => "Lagre", GroupFormKind.AddChild => "Legg til", GroupFormKind.RemoveSuite => "Slett testgruppen", _ => "Flytt" };
+        var action = f.Kind switch { GroupFormKind.Rename => "Lagre", GroupFormKind.AddChild or GroupFormKind.AddTop => "Legg til", GroupFormKind.RemoveSuite => "Slett testgruppen", _ => "Flytt" };
         var chooses = f.Kind == GroupFormKind.MoveCases || f.Kind == GroupFormKind.RemoveSuite && casesInSuite > 0;
         <div class="mtp-group-form" role="group" aria-label="@label" data-testid="mtp-group-form" data-kind="@f.Kind">
             <label class="mtp-field"><span>@label</span>
@@ -3951,10 +4032,15 @@
         if (_selectedId == id) await action();
     }
 
-    /// <summary>Removes the case from the plan: a save without it (the server removes cases left out; a plan keeps at least one).</summary>
+    /// <summary>Deletes the case for good: a save without it (the server removes cases left out; a plan keeps at least one). Only a case
+    /// <see cref="TestCaseRemoval.CaseDeleteBlocker"/> allows; any other case is removed from the plan instead (status «Fjernet»).</summary>
     private async Task DeleteCaseAsync(string id)
     {
         if (_plan is not { } plan || Api is not { } api || Dirty) return;
+        // 2026-12-08: the same rule as the menu and the server; a case that may not be deleted is never sent as deleted.
+        var target = plan.Cases.FirstOrDefault(c => P.IdOf(c) == id);
+        var blocked = target is null ? "Testtilfellet finnes ikke lenger i testplanen." : TestCaseRemoval.CaseDeleteBlocker(target, HasResults(target), plan.PermanentKey is not null);
+        if (blocked is not null) { _error = blocked; _deleteAsk = null; return; }
         _busy = true; _error = null;
         try
         {

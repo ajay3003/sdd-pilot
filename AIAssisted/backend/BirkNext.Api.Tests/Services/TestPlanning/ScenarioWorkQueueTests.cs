@@ -227,7 +227,7 @@ public sealed class ScenarioWorkQueueTests : IAsyncLifetime, IDisposable
         archived.Reasons.Should().Contain("Finnes også i en arkivert plan");
         var excluded = One(Scenario("a"), new ScenarioCaseCoverage { Excluded = 1 });
         excluded.Queues.Should().BeEmpty("a reviewer decided not to test it");
-        excluded.Reasons.Should().Equal("Bevisst utelatt i en plan");
+        excluded.Reasons.Should().Equal("Fjernet fra en testplan med begrunnelse");
     }
 
     [Fact]
@@ -555,7 +555,7 @@ public sealed class ScenarioWorkQueueTests : IAsyncLifetime, IDisposable
         item.Coverage!.Excluded.Should().Be(1);
         item.Coverage.Current.Should().Be(0);
         item.Queues.Should().BeEmpty();
-        item.Reasons.Should().Equal("Bevisst utelatt i en plan");
+        item.Reasons.Should().Equal("Fjernet fra en testplan med begrunnelse");
     }
 
     [Fact]

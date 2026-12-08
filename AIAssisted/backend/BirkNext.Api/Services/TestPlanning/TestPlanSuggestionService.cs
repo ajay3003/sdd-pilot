@@ -1233,6 +1233,17 @@ public sealed partial class TestPlanSuggestionService(AppDbContext db, SystemGui
         var ids = (request.ScenarioIds ?? []).Distinct(StringComparer.Ordinal).Where(previous.ContainsKey).ToList();
         // An empty plan (from a template or «Helt tom testplan») saves its suites with no case (2026-11-26); a plan with cases keeps at least one.
         if (ids.Count == 0 && current.Cases.Count > 0) throw new TestPlanException(400, "no-scenarios", "A plan keeps at least one test case.");
+        // 2026-12-08 (user: imported test cases should not be deleted): a case the save leaves out is deleted for good. That is refused when the case
+        // has results, an Azure DevOps link or a review, is already «Fjernet»/«Erstattet», or the plan is protected — such a case is removed from the
+        // plan («Fjern fra testplanen», status «Fjernet», with a reason) instead (TestCaseRemoval, the same rule the menus use), so nothing a tester or a report depends on is lost.
+        var kept = ids.ToHashSet(StringComparer.Ordinal);
+        if (current.Cases.Where(c => !kept.Contains(c.Source.ScenarioId)).ToList() is { Count: > 0 } dropped)
+        {
+            var events = await EventsAsync(current.Id, ct);
+            foreach (var c in dropped)
+                if (TestCaseRemoval.DeleteBlocker(c, TestCaseRemoval.HasResults(c, events), current.PermanentKey is not null) is { } why)
+                    throw new TestPlanException(409, "case-not-removable", $"«{c.EffectiveTitle}»: {why}");
+        }
         var human = request.Cases.GroupBy(c => c.ScenarioId, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Last(), StringComparer.Ordinal);
         var suites = request.Suites.Where(s => !string.IsNullOrWhiteSpace(s.Id) && !string.IsNullOrWhiteSpace(s.Name)).GroupBy(s => s.Id, StringComparer.Ordinal).Select(g => g.Last())
             .Take(200).Select(s => s with

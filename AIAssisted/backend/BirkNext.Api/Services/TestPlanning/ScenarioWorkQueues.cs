@@ -195,7 +195,7 @@ public static partial class ScenarioWorkQueues
                 // Not recommended, and no other queue explains why: say it.
                 if (!coverageComplete) reasons.Add("Ukjent om det finnes testtilfeller (en plan kunne ikke leses)");
                 else if (!discoveryCurrent) reasons.Add("Funnet i en eldre kildeversjon enn den gjeldende");
-                else if (cov is { Excluded: > 0 }) reasons.Add("Bevisst utelatt i en plan");
+                else if (cov is { Excluded: > 0 }) reasons.Add("Fjernet fra en testplan med begrunnelse");
             }
             items.Add((c, new ScenarioWorkItem
             {

@@ -58,7 +58,27 @@ public sealed partial class TestPlanSuggestionService
                     Preparation = o.ScenarioId is { } sid ? readiness.GetValueOrDefault(sid) : null,
                     Cases = [.. o.Cases.Select(c => ScenarioExecutionRollup.LatestForCase(history, c.CaseId) is { } cl ? c with { Latest = cl, Status = cl.Status } : c)] };
             })],
+            RemovedAfterRun = RemovedAfterRun(plan, occurrences, events),
         };
+    }
+
+    /// <summary>2026-12-08: removed cases (status «Fjernet») with a result in the round: their own result, or the scenario's when no active case of
+    /// the scenario is left to carry it.</summary>
+    private static List<RemovedCaseRun> RemovedAfterRun(TestPlanDraft plan, List<ScenarioOccurrence> occurrences, Dictionary<string, List<ScenarioExecutionEvent>> events)
+    {
+        var active = occurrences.Select(o => o.Key).ToHashSet(StringComparer.Ordinal);
+        var result = new List<RemovedCaseRun>();
+        foreach (var c in plan.Cases.Where(c => c.Review == TestCaseReviewState.Excluded))
+        {
+            var key = TestCaseRemoval.OccurrenceKey(c);
+            if (!events.TryGetValue(key, out var history)) continue;
+            var latest = history.FirstOrDefault(e => string.Equals(e.CaseId, c.Source.ScenarioId, StringComparison.Ordinal))
+                ?? (active.Contains(key) ? null : history.FirstOrDefault(e => e.CaseId is null));
+            if (latest is null) continue;
+            result.Add(new RemovedCaseRun(c.Source.ScenarioId, c.EffectiveTitle, c.ScenarioTitle ?? (c.Source.Kind == ScenarioSourceKind.Manual ? null : c.Generated.Title),
+                c.ReviewHistory.LastOrDefault(e => e.State == TestCaseReviewState.Excluded)?.Rationale, latest));
+        }
+        return result;
     }
 
     private async Task<Dictionary<string, PreparationStatus?>> OccurrenceReadinessAsync(TestPlanDraft plan, CancellationToken ct)
@@ -157,6 +177,15 @@ public sealed partial class TestPlanSuggestionService
     internal static Dictionary<string, List<ScenarioExecutionEvent>> InRound(Dictionary<string, List<ScenarioExecutionEvent>> events, int round) =>
         events.Select(kv => (kv.Key, List: kv.Value.Where(e => e.RoundNumber == round).ToList())).Where(x => x.List.Count > 0)
             .ToDictionary(x => x.Key, x => x.List, StringComparer.Ordinal);
+
+    /// <summary>2026-12-08: the plan's cases that have a recorded result in any round (its own, or one for its whole scenario). Such a case is never
+    /// deleted, only removed from the plan (status «Fjernet»); the plan editor reads this to say why «Slett» is not offered.</summary>
+    public async Task<List<string>> CasesWithResultsAsync(Guid planId, CancellationToken ct)
+    {
+        var plan = Read(await Row(planId, ct));
+        var events = await EventsAsync(planId, ct);
+        return [.. plan.Cases.Where(c => TestCaseRemoval.HasResults(c, events)).Select(c => c.Source.ScenarioId)];
+    }
 
     /// <summary>Events per occurrence key, newest first.</summary>
     private async Task<Dictionary<string, List<ScenarioExecutionEvent>>> EventsAsync(Guid planId, CancellationToken ct) =>

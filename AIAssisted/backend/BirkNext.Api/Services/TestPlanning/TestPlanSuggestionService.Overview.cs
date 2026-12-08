@@ -152,6 +152,7 @@ public sealed partial class TestPlanSuggestionService
 
         // Every case of the active plans, flagged against its own source (the same per-case resolution as Planlegg og klargjør).
         var cases = new List<OverviewCase>();
+        var removed = new List<OverviewRemovedCase>();
         var plans = new List<OverviewPlan>();
         var revisions = new List<OverviewRevision>();
         // Scenario-level execution per plan (one query for every active plan; read-only).
@@ -207,6 +208,14 @@ public sealed partial class TestPlanSuggestionService
                     Translation = ScenarioPlanning.StateOf(c), TranslationOrigin = c.Translation(ScenarioPlanning.Norwegian)?.Origin,
                 });
             }
+            // 2026-12-08: removed cases (status «Fjernet») with their scenario, so Testoversikt says «Fjernet fra testplanen» instead of «uten testtilfelle».
+            foreach (var c in plan.Cases.Where(c => c.Review == TestCaseReviewState.Excluded))
+            {
+                var own = c.Source.Kind == ScenarioSourceKind.Manual && c.ScenarioKey is { } parentKey && parents.TryGetValue(parentKey, out var parent) ? parent : c;
+                var path = SpecificationPathOf(own) ?? SpecificationFolderEvidence.SpecificationOf(own.Generated.Evidence.Select(e => e.Reference));
+                removed.Add(new OverviewRemovedCase(plan.Id, plan.PlanName, c.Source.ScenarioId, c.EffectiveTitle, path, own.Generated.SourceIdentity,
+                    c.ReviewHistory.LastOrDefault(e => e.State == TestCaseReviewState.Excluded)?.Rationale));
+            }
             var mine = cases.Where(x => x.PlanId == plan.Id).ToList();
             plans.Add(new OverviewPlan(plan.Id, plan.PlanName, mine.Count, mine.Count(x => x.Review == TestCaseReviewState.Accepted),
                 mine.Count(x => x.Review is TestCaseReviewState.Generated or TestCaseReviewState.UnderReview or TestCaseReviewState.NeedsClarification),
@@ -232,7 +241,7 @@ public sealed partial class TestPlanSuggestionService
         return new ManualTestingOverview
         {
             MethodDecisions = methodDecisions,
-            ProjectKey = key, ComputedAt = Now, ScenariosAvailable = specifications.Count > 0, Specifications = specifications, Cases = WithInheritedKinds(cases, methodDecisions), Plans = plans,
+            ProjectKey = key, ComputedAt = Now, ScenariosAvailable = specifications.Count > 0, Specifications = specifications, Cases = WithInheritedKinds(cases, methodDecisions), RemovedCases = removed, Plans = plans,
             RecentRevisions = [.. revisions.OrderByDescending(r => r.SavedAt).Take(10)],
         };
     }

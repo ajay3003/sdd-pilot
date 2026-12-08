@@ -717,8 +717,8 @@ public sealed partial class ManualTestingPlanTests : BunitContext
         Setup();
         _api.Setup(x => x.ReviewAsync(PlanId, It.IsAny<ReviewTestCaseRequest>(), It.IsAny<CancellationToken>())).ReturnsAsync((Standard() with { Revision = 4 }, (string?)null));
         var cut = Open();
-        cut.Find("[data-testid=mtp-status]").Click();
-        cut.Find("[data-testid=mtp-exclude]").Click();
+        cut.Find("[data-testid=mtp-case-menu][data-case=c1]").Click();
+        cut.Find("[data-testid=mtp-case-menu-list] [data-action=remove]").Click();
         cut.Find("[data-testid=mtp-exclude-yes]").HasAttribute("disabled").Should().BeTrue();
         cut.Find("[data-testid=mtp-exclude-why]").Input("Dekket av en annen test");
         cut.Find("[data-testid=mtp-exclude-yes]").Click();

@@ -126,7 +126,7 @@ public static partial class ScenarioWorkspacePresentation
     /// <summary>A saved case's stage in tester words (the trace's labels are English).</summary>
     public static string StageText(PreparedCaseStage s) => s switch
     {
-        PreparedCaseStage.Approved => "Godkjent for kjøring", PreparedCaseStage.NeedsClarification => "Venter på svar", PreparedCaseStage.Excluded => "Utelatt",
+        PreparedCaseStage.Approved => "Godkjent for kjøring", PreparedCaseStage.NeedsClarification => "Venter på svar", PreparedCaseStage.Excluded => "Fjernet",
         PreparedCaseStage.Superseded => "Utgått", _ => "Forberedt",
     };
 
