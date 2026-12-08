@@ -291,6 +291,14 @@ public sealed record OverviewCase
     public string Title { get; init; } = "";
     public string? SpecificationPath { get; init; }
     public string Module { get; init; } = "";
+    /// <summary>2026-12-08: where <see cref="Module"/> comes from — the specification, or the case's own «System eller komponent» field.</summary>
+    public CaseModuleSource ModuleSource { get; init; }
+    /// <summary>2026-12-08: the case's «System eller komponent» when it names no module of the project (free text, a renamed or removed module).
+    /// It is then never a module row; Testoversikt says why the case is «Uten modultilknytning».</summary>
+    public string? UnmatchedSystem { get; init; }
+    /// <summary>2026-12-08: a module of the project the case's «System eller komponent» names that differs from the module of its specification
+    /// (the specification wins; the difference is shown, never silently resolved).</summary>
+    public string? SystemOtherModule { get; init; }
     /// <summary>The source scenario identity the case covers (its own, or its parent scenario's for a hand-written case); null when none.</summary>
     public string? ScenarioIdentity { get; init; }
     /// <summary>2026-12-03: further source scenarios the case covers (a hand-written case linked to several), as «path|identity» keys of the same form

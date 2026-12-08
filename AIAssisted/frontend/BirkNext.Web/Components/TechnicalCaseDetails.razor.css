@@ -43,3 +43,7 @@
     .tcd-grid { grid-template-columns: minmax(0, 1fr); }
     .tcd-sugg-all { margin-left: 0; }
 }
+
+/* 2026-12-08: what Testoversikt does with «System eller komponent». */
+.tcd-module-note { display: block; margin-top: .3rem; font-size: .78rem; color: var(--msb-muted, #5b6472); }
+.tcd-module-note.is-warn { color: #8a5a00; }

@@ -135,6 +135,31 @@ public static class ModuleStructure
             ? ProjectWide : Unassigned;
     }
 
+    /// <summary>
+    /// 2026-12-08 (user: «Connect testplan cases to modules … go ahead with your audit + risk prevention»): the ONE module of a test case.
+    /// <list type="number">
+    /// <item>The module of its specification (or source scenario) when it has one — the source structure always wins, so a case is never moved away
+    /// from the module its scenario lies in.</item>
+    /// <item>Else its «System eller komponent» field, but only when that names a module the project actually has (case and spacing ignored; the
+    /// project's spelling is used). Free text («Annet …», a renamed or removed module) never creates a module row: the case stays
+    /// <see cref="Unassigned"/>, so counts cannot grow from typing.</item>
+    /// </list>
+    /// One module per case, never several: the same case is never counted twice.
+    /// </summary>
+    public static (string Module, CaseModuleSource Source) OfCase(string? specificationModule, string? systemField, IEnumerable<string> knownModules)
+    {
+        if (!string.IsNullOrWhiteSpace(specificationModule) && specificationModule != Unassigned) return (specificationModule, CaseModuleSource.Specification);
+        return MatchModule(systemField, knownModules) is { } m ? (m, CaseModuleSource.CaseField) : (Unassigned, CaseModuleSource.None);
+    }
+
+    /// <summary>The project's module a typed name means (trimmed, case ignored), or null. «Prosjektnivå» and «Uten modultilknytning» are never modules.</summary>
+    public static string? MatchModule(string? name, IEnumerable<string> knownModules)
+    {
+        var n = name?.Trim();
+        if (string.IsNullOrEmpty(n)) return null;
+        return knownModules.FirstOrDefault(k => k is { Length: > 0 } && k != ProjectWide && k != Unassigned && string.Equals(k.Trim(), n, StringComparison.OrdinalIgnoreCase));
+    }
+
     /// <summary>Why a document is in its Testoversikt module, in the tester's words.</summary>
     public static string WhyOverviewModule(string? path, IReadOnlySet<string> roots) => OverviewModule(path, roots) switch
     {
@@ -145,4 +170,15 @@ public static class ModuleStructure
         var c when ComponentRoot(c) is not null => $"Dokument i modulen {DisplayName(c)} i komponenten {ComponentRoot(c)![1..^1]}.",
         var m => StrongRoot(path) == m ? $"Spesifikasjon i modulen {m}." : $"Dokument under modulmappen {m}.",
     };
+}
+
+/// <summary>Where a test case's module comes from (<see cref="ModuleStructure.OfCase"/>).</summary>
+public enum CaseModuleSource
+{
+    /// <summary>No module: «Uten modultilknytning».</summary>
+    None,
+    /// <summary>The specification or source scenario the case belongs to.</summary>
+    Specification,
+    /// <summary>The case's own «System eller komponent» field (only when it names a module of the project).</summary>
+    CaseField,
 }

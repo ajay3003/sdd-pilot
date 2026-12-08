@@ -92,6 +92,19 @@
     [Parameter] public EventCallback Changed { get; set; }
     /// <summary>The project's modules: «System eller komponent» is chosen from them (2026-12-07, user), with «Annet …» for anything else.</summary>
     [Parameter] public IReadOnlyList<string> Modules { get; set; } = [];
+    /// <summary>2026-12-08: the module of the case's scenario (null when it has none); it decides the case's module in Testoversikt.</summary>
+    [Parameter] public string? ScenarioModule { get; set; }
+
+    private (string Text, bool Warn)? ModuleNote(string value)
+    {
+        var chosen = ModuleStructure.MatchModule(value, Modules);
+        if (ScenarioModule is { Length: > 0 } sm)
+            return chosen is not null && !string.Equals(chosen, sm, StringComparison.OrdinalIgnoreCase)
+                ? ($"Scenarioet hører til «{sm}». Testoversikt viser testtilfellet der.", true) : null;
+        if (value.Trim().Length == 0) return null;
+        return chosen is not null ? ($"Testoversikt viser testtilfellet under «{chosen}».", false)
+            : ("Ikke en modul i prosjektet. Testoversikt viser testtilfellet under «Uten modultilknytning».", true);
+    }
     private bool _systemOther;
     private const string OtherValue = "__annet";
 
@@ -249,6 +262,9 @@
                     <input type="text" class="mtp-lcell" disabled="@Readonly" value="@value" placeholder="Tjeneste eller komponent som ikke er en modul" aria-label="System eller komponent (annet)"
                            @oninput="e => Set(f.Key, e.Value?.ToString())" data-testid="tcd-system-other" />
                 }
+                @* 2026-12-08 (case ↔ module): what Testoversikt does with the field, said where it is chosen. The scenario's module always wins; free text
+                   never becomes a module. *@
+                @if (ModuleNote(value) is { } note) { <span class="tcd-module-note @(note.Warn ? "is-warn" : null)" data-testid="tcd-module-note">@note.Text</span> }
             </label>
             return;
         }

@@ -378,7 +378,7 @@ public static class ManualTestingOverviewPresentation
                     var documentation = IsDocumentationSource(x.Path, scenarioCount);
                     return new Row(x.Path, documentation ? SourceLabel(x.Path, x.Module) : x.Title, scenarioCount, x.Scenarios.Count(sc => sc.IsAcceptanceScenario && IsCovered(x, sc, covered)), cs.Count,
                         cs.Count(c => c.Review == TestCaseReviewState.Accepted), FollowUp(cs), x.Module, x.Path) { Requirements = x.Scenarios.Count(sc => sc.RequirementOnly), Documentation = documentation };
-                })];
+                }), .. CaseFieldRow(s, FollowUp)];
             default:
                 var scenarios = s.Specifications.SelectMany(x => x.Scenarios.Select(sc => (Spec: x, Sc: sc))).ToList();
                 return [.. scenarios.GroupBy(t => (Path: t.Spec.Path, StoryKey: t.Sc.StoryKey ?? ""))
@@ -389,6 +389,19 @@ public static class ManualTestingOverviewPresentation
                     return new Row($"{g.Key.Path}|{g.Key.StoryKey}", label, g.Count(), g.Count(t => IsCovered(t.Spec, t.Sc, covered)), cs.Count, cs.Count(c => c.Review == TestCaseReviewState.Accepted), FollowUp(cs), null, g.Key.Path);
                 })];
         }
+    }
+
+    /// <summary>Key of the module-level row for cases placed in the module by their «System eller komponent» field (no specification of their own).</summary>
+    public const string CaseFieldRowKey = "case-field";
+
+    /// <summary>2026-12-08 (case ↔ module risk «counts must add up»): a module's cases without a specification (their module comes from «System eller
+    /// komponent») have no specification row; they get one row of their own, so the module's rows sum to the module's case count.</summary>
+    private static IEnumerable<Row> CaseFieldRow(Slice s, Func<IEnumerable<OverviewCase>, int> followUp)
+    {
+        var cs = s.Cases.Where(c => c.SpecificationPath is null && c.ModuleSource == CaseModuleSource.CaseField).ToList();
+        if (cs.Count == 0) yield break;
+        yield return new Row(CaseFieldRowKey, "Valgt i testtilfellet (uten spesifikasjon)", null, null, cs.Count, cs.Count(c => c.Review == TestCaseReviewState.Accepted),
+            followUp(cs), cs[0].Module, null);
     }
 
     /// <summary>Viktig å følge opp: P1 work, as counts with what they mean.</summary>

@@ -149,6 +149,9 @@ public sealed partial class TestPlanSuggestionService
             return ModuleStructure.OverviewModule(path, roots);
         }
         specifications = [.. specifications.Select(s => s with { Module = ModuleFor(s.Path) })];
+        // 2026-12-08: the project's real modules (Testoversikt's rows), for a case without a specification whose «System eller komponent» names one.
+        var knownModules = specifications.Select(s => s.Module).Where(m => m is not (NoModule or ModuleStructure.ProjectWide) && m.Length > 0)
+            .Distinct(StringComparer.Ordinal).ToList();
 
         // Every case of the active plans, flagged against its own source (the same per-case resolution as Planlegg og klargjør).
         var cases = new List<OverviewCase>();
@@ -190,10 +193,16 @@ public sealed partial class TestPlanSuggestionService
                 var path = SpecificationPathOf(own) ?? SpecificationFolderEvidence.SpecificationOf(own.Generated.Evidence.Select(e => e.Reference));
                 // A hand-written case with source links belongs to the specification of its first found (direct first) source scenario.
                 var linkedPath = c.SourceLinks?.Where(l => l.Counts).OrderBy(l => l.Strength == "direct" ? 0 : 1).Select(l => l.SpecificationPath).FirstOrDefault();
+                // 2026-12-08: one module per case — the specification's, else «System eller komponent» when it names a real module (ModuleStructure.OfCase).
+                var system = TechnicalCaseTemplates.Value(c.Edits, "system");
+                var (caseModule, moduleSource) = ModuleStructure.OfCase((path ?? linkedPath) is { } modulePath ? ModuleFor(modulePath) : null, system, knownModules);
+                var systemModule = ModuleStructure.MatchModule(system, knownModules);
                 cases.Add(new OverviewCase
                 {
                     PlanId = plan.Id, PlanName = plan.PlanName, CaseId = c.Source.ScenarioId, Title = c.EffectiveTitle,
-                    SpecificationPath = path ?? linkedPath, Module = (path ?? linkedPath) is { } modulePath ? ModuleFor(modulePath) : NoModule,
+                    SpecificationPath = path ?? linkedPath, Module = caseModule, ModuleSource = moduleSource,
+                    UnmatchedSystem = !string.IsNullOrWhiteSpace(system) && systemModule is null ? system.Trim() : null,
+                    SystemOtherModule = moduleSource == CaseModuleSource.Specification && systemModule is not null && systemModule != caseModule ? systemModule : null,
                     ScenarioIdentity = own.Generated.SourceIdentity, StoryKey = own.Generated.Story?.Key, StoryId = own.Generated.Story?.StoryId,
                     // 2026-12-03: a hand-written case linked to source scenarios («Kildegrunnlag») covers each scenario that is still in the specification.
                     AlsoCovers = c.SourceLinks?.Where(l => l.Counts).Select(l => new OverviewScenarioRef(l.SpecificationPath, l.Identity!)).ToList() is { Count: > 0 } also ? also : null,

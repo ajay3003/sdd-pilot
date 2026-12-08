@@ -859,7 +859,10 @@
                     @foreach (var c in g.OrderBy(x => x.Title, StringComparer.CurrentCultureIgnoreCase).ThenBy(x => x.CaseId, StringComparer.Ordinal).Take(caseLimit))
                     {
                         <li><a href="@($"{M.PlanRoute}?draft={c.PlanId}&case={Uri.EscapeDataString(c.CaseId)}")" data-testid="mto-drill-case">@c.Title</a>
-                            <span class="mt-muted msb-small">@c.Module · @P.ReviewLabel(c.Review)@(c.Priority is { } pr ? $" · {pr}" : "")</span></li>
+                            <span class="mt-muted msb-small">@c.Module@(c.ModuleSource == CaseModuleSource.CaseField ? " (valgt i testtilfellet)" : "") · @P.ReviewLabel(c.Review)@(c.Priority is { } pr ? $" · {pr}" : "")</span>
+                            @* 2026-12-08: why a case is not where its «System eller komponent» says (the field never moves a case silently). *@
+                            @if (c.UnmatchedSystem is { } um) { <span class="mt-muted msb-small mto-module-note" data-testid="mto-case-unmatched-system">«@um» er ikke en modul i prosjektet</span> }
+                            else if (c.SystemOtherModule is { } om) { <span class="mt-muted msb-small mto-module-note" data-testid="mto-case-other-module">Feltet sier «@om», scenarioet hører til «@c.Module»</span> }</li>
                     }
                 </ul>
                 <ShowMore Shown="@Math.Min(caseLimit, count)" Total="@count" Step="15" Noun="testtilfeller" OnMore="() => MoreInFollowGroup(caseGroupKey, caseLimit)" TestId="mto-follow-more-cases" />

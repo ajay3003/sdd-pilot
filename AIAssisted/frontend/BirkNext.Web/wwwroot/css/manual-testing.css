@@ -2355,3 +2355,4 @@ details.mto-source > summary::-webkit-details-marker { display: none; }
 .mtp-editor .mtp-perf [data-testid=mtp-perf-figures] { display: inline-block; margin-left: .4rem; padding: .1rem .6rem; border-radius: 999px; background: #ffedd5; color: #9a3412;
     font-weight: 600; font-size: .85rem; }
 .mtp-editor .mtp-perf .mtp-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
+.mto-module-note { display: block; color: #8a5a00; }
