@@ -1,12 +1,9 @@
 @* 2026-12-03: the mark of a permanent, protected test plan (M03, M2LB Admin): a lock and «Beskyttet», the meaning on hover and for screen readers.
    2026-12-07 (user: «Do we really need both seeded and protected?»): every plan from BirkNext says «Fra BirkNext»; a protected one is the TEAM's
    plan (everyone edits it, it is written to the share folder on every save, it cannot be deleted), so it adds a lock and «felles». *@
-<span class="mpp-badge" role="note" title="@Explanation" aria-label="@($"Felles testplan fra BirkNext. {Explanation}")" data-testid="@TestId">
-    <svg class="mpp-lock" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" focusable="false">
-        <path fill="currentColor" d="M8 1a3.5 3.5 0 0 0-3.5 3.5V6H4a1.5 1.5 0 0 0-1.5 1.5v6A1.5 1.5 0 0 0 4 15h8a1.5 1.5 0 0 0 1.5-1.5v-6A1.5 1.5 0 0 0 12 6h-.5V4.5A3.5 3.5 0 0 0 8 1Zm-2 3.5a2 2 0 1 1 4 0V6H6V4.5Zm2 4.25a1.25 1.25 0 0 1 .75 2.25v1.25a.75.75 0 0 1-1.5 0V11A1.25 1.25 0 0 1 8 8.75Z" />
-    </svg>
-    <span>Fra BirkNext · felles</span>
-</span>
+@* 2026-12-08: a kit Tag (BirkNext.Ui) with the Aksel padlock; the meaning stays on hover and for screen readers. *@
+<Tag Color="UiColor.Brand1" Icon="IconName.PadlockLocked" Text="Fra BirkNext · felles" Class="mpp-badge" role="note" title="@Explanation"
+     aria-label="@($"Felles testplan fra BirkNext. {Explanation}")" data-testid="@TestId" />
 
 @code {
     [Parameter] public string TestId { get; set; } = "mpp-badge";

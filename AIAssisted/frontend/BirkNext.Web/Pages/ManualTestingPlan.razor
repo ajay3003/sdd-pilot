@@ -252,33 +252,33 @@
                         @* V12 (2026-11-27): a new case may be started with unsaved changes; the editor is hidden and its values kept until «Avbryt». *@
                         var newWhy = ArchivedPlan || SharedCopy || _busy ? writeWhy : null;
                         <button type="button" class="msb-menu-item" role="menuitem" aria-disabled="@(newWhy is not null ? "true" : null)" title="@(newWhy ?? NewCaseTitle)"
-                                @onclick="() => newWhy is null ? OpenNewCaseFromPlanAsync() : Task.CompletedTask" data-testid="mtp-new-case" data-icon="+">Nytt testtilfelle …</button>
+                                @onclick="() => newWhy is null ? OpenNewCaseFromPlanAsync() : Task.CompletedTask" data-testid="mtp-new-case"><Icon Name="IconName.Plus" />Nytt testtilfelle …</button>
                         <button type="button" class="msb-menu-item" role="menuitem" aria-disabled="@(writeWhy is not null ? "true" : null)" title="@(writeWhy ?? "Ny testgruppe øverst i testplanen. Undergrupper, nytt navn, rekkefølge og sletting finner du i ⋯-menyen på hver testgruppe.")"
-                                @onclick="() => { if (writeWhy is null) OpenTopSuiteForm(); }" data-testid="mtp-add-suite" data-icon="▤">Ny testgruppe …</button>
+                                @onclick="() => { if (writeWhy is null) OpenTopSuiteForm(); }" data-testid="mtp-add-suite"><Icon Name="IconName.Folder" />Ny testgruppe …</button>
                         <span class="msb-menu-sep" role="separator"></span>
                     }
-                    <button type="button" class="msb-menu-item" role="menuitem" disabled="@_busy" @onclick="() => GoTransfer(plan.Id)" data-testid="mtp-transfer" data-icon="⇪">Overfør testplan</button>
+                    <button type="button" class="msb-menu-item" role="menuitem" disabled="@_busy" @onclick="() => GoTransfer(plan.Id)" data-testid="mtp-transfer"><Icon Name="IconName.Upload" />Overfør testplan</button>
                     @if (CanWrite)
                     {
                         var renameWhy = PlanWriteWhy;
                         <button type="button" class="msb-menu-item" role="menuitem" aria-disabled="@(renameWhy is not null ? "true" : null)" title="@renameWhy"
-                                @onclick="() => { if (renameWhy is null) { _renameDraft = plan.PlanName; _renameError = null; } }" data-testid="mtp-rename" data-icon="✎">Endre navn …</button>
+                                @onclick="() => { if (renameWhy is null) { _renameDraft = plan.PlanName; _renameError = null; } }" data-testid="mtp-rename"><Icon Name="IconName.Pencil" />Endre navn …</button>
                     }
-                    <a class="msb-menu-item" role="menuitem" href="@M.AdvancedRoute(Technical, plan.Id)" data-testid="mtp-advanced" data-icon="⚙">Avanserte verktøy</a>
+                    <a class="msb-menu-item" role="menuitem" href="@M.AdvancedRoute(Technical, plan.Id)" data-testid="mtp-advanced"><Icon Name="IconName.Cog" />Avanserte verktøy</a>
                     @* 2026-12-04: share an ordinary plan with other testers (every save writes it to the shared folder), or stop sharing it. *@
                     @if (CanWrite && plan.PermanentKey is null)
                     {
                         var shareWhy = ReadOnlyPlan ? PlanWriteWhy : Dirty ? "lagre eller forkast endringene først." : _busy ? "vent til forrige handling er ferdig." : null;
                         <button type="button" class="msb-menu-item" role="menuitem" aria-disabled="@(shareWhy is not null ? "true" : null)"
                                 title="@(ReadOnlyPlan ? shareWhy : BirkNext.Web.Components.ManualTesting.SavedPlans.ShareTitle(plan.Published is not null, shareWhy))"
-                                @onclick="() => shareWhy is null ? SetSharingAsync(plan.Published is null) : Task.CompletedTask" data-testid="mtp-share" data-icon="🔗">@(plan.Published is null ? "Del testplan" : "Slutt å dele testplanen")</button>
+                                @onclick="() => shareWhy is null ? SetSharingAsync(plan.Published is null) : Task.CompletedTask" data-testid="mtp-share"><Icon Name="IconName.Link" />@(plan.Published is null ? "Del testplan" : "Slutt å dele testplanen")</button>
                     }
                     @if (CanWrite && !ArchivedPlan)
                     {
                         var archiveWhy = plan.PermanentKey is not null ? "Felles testplaner fra BirkNext arkiveres aldri." : SharedCopy ? PlanWriteWhy : Dirty ? "Lagre eller forkast endringene først." : _busy ? "Vent til forrige handling er ferdig." : null;
                         <span class="msb-menu-sep" role="separator"></span>
                         <button type="button" class="msb-menu-item" role="menuitem" aria-disabled="@(archiveWhy is not null ? "true" : null)" title="@archiveWhy"
-                                @onclick="() => { if (archiveWhy is null) _archiveAsk = true; }" data-testid="mtp-archive" data-icon="🗄">Arkiver testplan …</button>
+                                @onclick="() => { if (archiveWhy is null) _archiveAsk = true; }" data-testid="mtp-archive"><Icon Name="IconName.Archive" />Arkiver testplan …</button>
                     }
                 </BirkNext.Web.Components.ManualTesting.OverflowMenu>
             </div>
@@ -816,13 +816,13 @@
                                                         @foreach (var step in P.PreparationSteps(objectives))
                                                         {
                                                             <li class="mtp-prep-step" data-testid="mtp-prep-step">
-                                                                <span class="mtp-prep-action" data-testid="mtp-prep-action">@(step.Action ?? "Ingen handling oppgitt i kilden")</span>@if (step.ActionInterpreted) { <span class="msb-tag" title="Tolket av BirkNext fra originalsetningen: «@step.ActionSource»">tolket av BirkNext</span> }
+                                                                <span class="mtp-prep-action" data-testid="mtp-prep-action">@(step.Action ?? "Ingen handling oppgitt i kilden")</span>@if (step.ActionInterpreted) { <Tag Color="UiColor.Neutral" title="@($"Tolket av BirkNext fra originalsetningen: «{step.ActionSource}»")">tolket av BirkNext</Tag> }
                                                                 @foreach (var oc in step.Expected)
                                                                 {
                                                                     <span class="mtp-prep-expected" data-testid="mtp-objective" data-covered="@(oc.Covered ? "true" : "false")"
                                                                           title="@(oc.Covered ? "Nevnt i: " + string.Join(", ", oc.CaseTitles.Take(3)) : "Ikke nevnt i planens testtilfeller")">
                                                                         <span class="mtp-ctx-label">Forventet</span> <span class="mtp-obj-text">@oc.Objective.Text</span>
-                                                                        @if (oc.Objective.NeedsReview) { <span class="msb-tag" title="Tolket av BirkNext fra originalsetningen: «@oc.Objective.Source»">tolket av BirkNext</span> }
+                                                                        @if (oc.Objective.NeedsReview) { <Tag Color="UiColor.Neutral" title="@($"Tolket av BirkNext fra originalsetningen: «{oc.Objective.Source}»")">tolket av BirkNext</Tag> }
                                                                         @if (oc.Covered) { <span class="mtp-obj-cov is-mentioned" data-testid="mtp-objective-covered">Nevnt i et testtilfelle</span> }
                                                                         else { <span class="mtp-obj-cov is-not-mentioned" data-testid="mtp-objective-gap">Ikke nevnt i planens testtilfeller</span> }
                                                                     </span>
@@ -882,7 +882,7 @@
                                                 <ul>@foreach (var item in planSpec.Direct.Where(i => i.Kind == kind))
                                                 {
                                                     <li class="mtw-spec-item @(item.Historical ? "is-historical" : null)" data-testid="mtp-spec-item"><span class="mtw-spec-title">@(item.Id is { Length: > 0 } id && id != item.Title ? $"{id}: " : "")@item.Title</span>
-                                                        @if (item.Status is { } specStatus) { <span class="msb-tag">@specStatus</span> }
+                                                        @if (item.Status is { } specStatus) { <Tag Color="UiColor.Neutral">@specStatus</Tag> }
                                                         @if (item.Text is { Length: > 0 } t) { <span class="mtw-spec-text">@t</span> }
                                                         @if (item.StatusNote is { Length: > 0 } note) { <span class="mt-muted msb-small">@note</span> }</li>
                                                 }</ul></div>
@@ -1066,7 +1066,7 @@
                                             var link = current.TestData.FirstOrDefault(d => d.AssetId == assetId);
                                             var option = TestDataOptions.FirstOrDefault(o => o.AssetId == assetId);
                                             <span class="mtp-chip" data-testid="mtp-testdata-link">@(option?.Alias ?? link?.Alias ?? assetId)@(link is { Resolved: false } ? " (finnes ikke)" : "")
-                                                @if (!readonlyCase) { <button type="button" class="mtp-chip-x" aria-label="@($"Fjern testdata {option?.Alias ?? assetId}")" @onclick="() => _form.TestDataAssetIds.Remove(assetId)" data-testid="mtp-testdata-remove">✕</button> }
+                                                @if (!readonlyCase) { <button type="button" class="mtp-chip-x" aria-label="@($"Fjern testdata {option?.Alias ?? assetId}")" @onclick="() => _form.TestDataAssetIds.Remove(assetId)" data-testid="mtp-testdata-remove"><Icon Name="IconName.XMark" /></button> }
                                             </span>
                                         }
                                         @if (!readonlyCase && TestDataOptions.Any(o => !_form.TestDataAssetIds.Contains(o.AssetId)))
@@ -1114,7 +1114,7 @@
                                 {
                                     <section class="mtp-card mtp-card-steps" aria-label="Teststeg">
                                     <fieldset class="mtp-steps" data-testid="mtp-steps">
-                                        <legend>Teststeg <span class="msb-tag" data-testid="mtp-steps-count">@_form.Steps.Count</span></legend>
+                                        <legend>Teststeg <Tag Color="UiColor.Neutral" data-testid="mtp-steps-count">@_form.Steps.Count</Tag></legend>
                                         @if (_form.Steps.Count == 0) { <p class="mt-muted msb-small" data-testid="mtp-steps-none">Ingen teststeg ennå. Beskriv hva testeren gjør, og hva som skal skje, ett steg om gangen.</p> }
                                         else if (!readonlyCase) { <p class="mt-muted msb-small mtp-steps-hint" data-testid="mtp-steps-hint">Ctrl+Enter i et steg legger til et nytt steg under.</p> }
                                         <ol>
@@ -1177,7 +1177,7 @@
                                                                 <button type="button" class="mtp-icon" disabled="@_busy" @onclick="() => MoveStepToTwinAsync(index)" aria-label="@($"Flytt steg {index + 1} til {stepWhere} testplan")"
                                                                         title="@($"Flytt steget til testplanen «{P.TwinName(_plan!.PlanName, !Technical)}» i {(Technical ? "Manuell" : "Teknisk")} testing")" data-testid="mtp-step-move-twin">⇄</button>
                                                             }
-                                                            <button type="button" class="mtp-icon mtp-icon-danger" @onclick="() => _form.RemoveStep(index)" aria-label="@($"Fjern steg {index + 1}")" title="Fjern" data-testid="mtp-step-remove">✕</button>
+                                                            <button type="button" class="mtp-icon mtp-icon-danger" @onclick="() => _form.RemoveStep(index)" aria-label="@($"Fjern steg {index + 1}")" title="Fjern" data-testid="mtp-step-remove"><Icon Name="IconName.Trash" /></button>
                                                         </span>
                                                     }
                                                 </li>
@@ -1439,7 +1439,7 @@
                                                 <li data-testid="mtp-ado-result" data-current="@(r.Current ? "true" : "false")">
                                                     <span class="msb-status msb-tone-@P2.ResultTone(r.Outcome)">@AdoResultOutcome.Label(r.Outcome)</span>
                                                     <span class="msb-small">@((r.CompletedAt ?? r.FetchedAt).ToLocalTime().ToString("dd.MM.yyyy HH:mm"))@(r.Tester is { } t ? $" · {t}" : "")@(r.Configuration is { } cfg ? $" · {cfg}" : "") · Gjennomført i Azure DevOps</span>
-                                                    @if (!r.Current) { <span class="msb-tag" data-testid="mtp-ado-earlier" title="Testtilfellet er endret etter at det ble sendt til Azure DevOps; resultatet gjelder ikke versjonen som er lagret nå.">Fra en tidligere versjon</span> }
+                                                    @if (!r.Current) { <Tag Color="UiColor.Neutral" data-testid="mtp-ado-earlier" title="Testtilfellet er endret etter at det ble sendt til Azure DevOps; resultatet gjelder ikke versjonen som er lagret nå.">Fra en tidligere versjon</Tag> }
                                                     @if (r.WebUrl is { } url) { <a class="msb-link" href="@url" target="_blank" rel="noopener noreferrer" data-testid="mtp-ado-open">Åpne</a> }
                                                 </li>
                                             }
@@ -1455,7 +1455,7 @@
                                                 <li data-testid="mtp-run" data-current="@(earlier ? "false" : "true")">
                                                     <span class="msb-status msb-tone-@MR.RunTone(run.State, run.Outcome)">@MR.RunLabel(run.State, run.Outcome)</span>
                                                     <span class="msb-small">@run.StartedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm") · @run.Tester · Gjennomført i BirkNext</span>
-                                                    @if (earlier) { <span class="msb-tag" data-testid="mtp-run-earlier" title="Testtilfellet er endret etter kjøringen; resultatet gjelder ikke versjonen som er lagret nå.">Fra en tidligere versjon</span> }
+                                                    @if (earlier) { <Tag Color="UiColor.Neutral" data-testid="mtp-run-earlier" title="Testtilfellet er endret etter kjøringen; resultatet gjelder ikke versjonen som er lagret nå.">Fra en tidligere versjon</Tag> }
                                                     <a class="msb-link" href="@($"{MR.ExecuteRoute}?run={run.Id}")" data-testid="mtp-run-open">Åpne</a>
                                                 </li>
                                             }
@@ -1589,7 +1589,7 @@
                                     <div class="mtp-ctx" data-testid="mtp-ctx-story">
                                         <span class="mtp-ctx-label">Brukerhistorie</span>
                                         <span>@if (story.StoryId is { Length: > 0 } sid) { <span class="mtw-us">@sid</span> } @BirkNext.Web.Services.ScenarioWorkspacePresentation.StoryTitle(story)
-                                            @if (P.IsTechnicalStory(story)) { <span class="msb-tag" data-testid="mtp-ctx-story-technical">teknisk</span> }</span>
+                                            @if (P.IsTechnicalStory(story)) { <Tag Color="UiColor.Neutral" data-testid="mtp-ctx-story-technical">teknisk</Tag> }</span>
                                     </div>
                                 }
                                 @if (linkedAll is { Count: > 0 } linkedReqs)
@@ -1606,7 +1606,7 @@
                                                     <div class="mtp-linked-head">
                                                         <a class="mtp-req-id" href="@($"artifact-traceability?q={Uri.EscapeDataString(req.RequirementId)}")" translate="no" title="@BirkNext.Specifications.SpecificationFormatMarker.RequirementKeyExplanation(req.RequirementId)" data-testid="mtp-req-id">@BirkNext.Specifications.SpecificationFormatMarker.DisplayRequirementId(req.RequirementId)</a>
                                                         <span class="msb-status msb-tone-@req.Tone" data-testid="mtp-req-relation">@req.RelationText</span>
-                                                        @if (req.Technical) { <span class="msb-tag" title="Gjelder kodebasen, ikke atferd en tester ser. Vises her fordi det er knyttet til testtilfellet." data-testid="mtp-ctx-requirement-technical">teknisk</span> }
+                                                        @if (req.Technical) { <Tag Color="UiColor.Neutral" title="Gjelder kodebasen, ikke atferd en tester ser. Vises her fordi det er knyttet til testtilfellet." data-testid="mtp-ctx-requirement-technical">teknisk</Tag> }
                                                         @if (req.Missing) { <span class="msb-status msb-tone-warn" data-testid="mtp-req-missing">Finnes ikke i valgt spesifikasjon — teller ikke</span> }
                                                         @if (req.Change is { } ch)
                                                         {
@@ -2306,8 +2306,8 @@
                                     <li class="mtp-case-line @(editable && row.Cases.Count > 1 ? "mtp-case-movable" : null) @(c.Review == TestCaseReviewState.Excluded ? "is-removed" : null)" data-removed="@(c.Review == TestCaseReviewState.Excluded ? "true" : null)">
                                         <button type="button" class="mtp-case @(id == _selectedId ? "is-selected" : null) @(sameTitle ? "is-same-title" : null)" aria-current="@(id == _selectedId ? "true" : null)"
                                                 aria-label="@(sameTitle ? c.EffectiveTitle : null)" @onclick="() => SelectAsync(id)" data-testid="mtp-case" data-case="@id">
-                                            @if (sameTitle) { <span class="mtp-case-title is-same" data-testid="mtp-case-same">@(Dirty && id == _selectedId ? "● " : "")@P.SameTitleCaseLabel(c, row.Cases)</span> }
-                                            else { <span class="mtp-case-title">@(Dirty && id == _selectedId ? "● " : "")@c.EffectiveTitle</span> }
+                                            @if (sameTitle) { <span class="mtp-case-title is-same" data-testid="mtp-case-same">@if (Dirty && id == _selectedId) {<Icon Name="IconName.CircleFill" Class="mtp-dirty-dot" Label="Ulagrede endringer" />}@P.SameTitleCaseLabel(c, row.Cases)</span> }
+                                            else { <span class="mtp-case-title">@if (Dirty && id == _selectedId) {<Icon Name="IconName.CircleFill" Class="mtp-dirty-dot" Label="Ulagrede endringer" />}@c.EffectiveTitle</span> }
                                             @* 2026-12-06 (user: «Dont show Manuell / Teknisk»): no type chip per case in the list; the type is chosen in the editor. *@
                                             @* 2026-12-07 (user): every case shows its status here; the sticky bar shows the selected case's. *@
                                             <span class="msb-status msb-tone-@P.ReviewTone(c.Review)" title="@P.ReviewTitle(c.Review)" data-testid="mtp-case-state" data-state="@c.Review">@P.ReviewLabel(c.Review)</span>
@@ -2511,7 +2511,7 @@
             <li class="mtp-suite @(depth > 0 ? "is-child" : null)" data-testid="mtp-suite" data-suite="@id" data-depth="@depth">
                 <div class="mtp-suite-row">
                 <button type="button" class="mtp-suite-head" aria-expanded="@(open ? "true" : "false")" @onclick="() => ToggleSuite(id)" data-testid="mtp-suite-toggle">
-                    <span class="mtp-suite-caret" aria-hidden="true">@(open ? "▾" : "▸")</span><span class="mtp-suite-name" title="@suite.Name">@BirkNext.TestPlanning.PlanStructure.SuiteDisplayName(suite.Name)</span>
+                    <span class="mtp-suite-caret" aria-hidden="true"><Icon Name="@(open ? IconName.ChevronDown : IconName.ChevronRight)" /></span><span class="mtp-suite-name" title="@suite.Name">@BirkNext.TestPlanning.PlanStructure.SuiteDisplayName(suite.Name)</span>
                     <span class="mtp-suite-count" data-testid="mtp-suite-count">@count</span>
                     @if (suite.TestLevel is { } level && depth == 0 && suite.Name != TestLevelClassifier.Label(level)) { <span class="mtp-suite-level">@TestLevelClassifier.Label(level)</span> }
                 </button>
@@ -2591,7 +2591,7 @@
             var cases = mine.Sum(r => r.Cases.Count);
             <li class="mtp-suite" data-testid="mtp-group" data-group="@g.Key">
                 <button type="button" class="mtp-suite-head" aria-expanded="@(open ? "true" : "false")" @onclick="() => ToggleGroup(key, open)" data-testid="mtp-group-toggle">
-                    <span class="mtp-suite-caret" aria-hidden="true">@(open ? "▾" : "▸")</span><span class="mtp-suite-name" title="@g.Key">@g.Key</span>
+                    <span class="mtp-suite-caret" aria-hidden="true"><Icon Name="@(open ? IconName.ChevronDown : IconName.ChevronRight)" /></span><span class="mtp-suite-name" title="@g.Key">@g.Key</span>
                     <span class="mtp-suite-count" title="@($"{mine.Count} scenarioer · {cases} testtilfeller")" data-testid="mtp-group-count">@mine.Count</span>
                 </button>
                 @if (open)
@@ -2977,7 +2977,7 @@
                         @onclick="() => { _statusMenu = !_statusMenu; _statusHelp = false; }" data-testid="mtp-status" data-state="@current.Review">
                     <span class="mtp-status-dot" aria-hidden="true"></span>
                     <span class="mtp-status-text"><span class="mtp-status-cap">Status</span>@P.ReviewLabel(current.Review)</span>
-                    @if (others.Count > 0) { <span class="mtp-status-caret" aria-hidden="true">▾</span> }
+                    @if (others.Count > 0) { <span class="mtp-status-caret" aria-hidden="true"><Icon Name="IconName.ChevronDown" /></span> }
                 </button>
                 @if (_statusMenu && others.Count > 0)
                 {
@@ -3018,7 +3018,7 @@
                 {
                     <span class="mtp-flow-pop" role="dialog" aria-label="Statusflyt for testtilfeller" data-testid="mtp-status-flow">
                         <span class="mtp-flow-head"><strong>Statusflyt for testtilfeller</strong>
-                            <button type="button" class="mtp-icon" aria-label="Lukk" @onclick="() => _statusHelp = false" data-testid="mtp-status-flow-close">✕</button></span>
+                            <button type="button" class="mtp-icon" aria-label="Lukk" @onclick="() => _statusHelp = false" data-testid="mtp-status-flow-close"><Icon Name="IconName.XMark" /></button></span>
                         <ol class="mtp-flow-main">
                             @foreach (var (state, when) in P.FlowMain)
                             {
@@ -4068,7 +4068,7 @@
         </span>
     };
 
-    /// <summary>The ⋯ menu of a scenario row (it holds the scenario's actions; before, ↑ ↓ ✕ icons and «Nytt testtilfelle i samme scenario» on each case).</summary>
+    /// <summary>The ⋯ menu of a scenario row (it holds the scenario's actions; before, move up/down and remove icons and «Nytt testtilfelle i samme scenario» on each case).</summary>
     private RenderFragment ScenarioMenu(P.ScenarioRow row, IReadOnlyList<P.ScenarioRow> siblings, int position) => __builder =>
     {
         var key = RowAnchor(row);

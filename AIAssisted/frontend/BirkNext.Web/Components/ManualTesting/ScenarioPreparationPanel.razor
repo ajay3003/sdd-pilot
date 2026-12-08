@@ -113,7 +113,7 @@
                     var crit = c;
                     var done = c.Applicability is CriterionApplicability.NotApplicable || c.Evaluation == CriterionEvaluation.Satisfied && !c.Stale;
                     <li class="spp-item @(done ? "is-done" : "is-open")" data-testid="spp-item" data-criterion="@c.Criterion" data-applicability="@c.Applicability" data-evaluation="@c.Evaluation">
-                        <span class="spp-mark" aria-hidden="true">@Mark(c)</span>
+                        <span class="spp-mark" aria-hidden="true"><Icon Name="@Mark(c)" /></span>
                         <span class="spp-main">
                             <strong>@ScenarioPreparationEngine.Label(c.Criterion)</strong>
                             <span class="spp-state" data-testid="spp-state">@ScenarioPreparationEngine.StateText(c)</span>
@@ -122,8 +122,8 @@
                                 @* 2026-12-08: the text being confirmed, next to «Bekreft» — read it here, confirm it here. *@
                                 <span class="spp-quote" data-testid="spp-expected-text">Så: «@then»</span>
                             }
-                            <span class="msb-tag spp-basis" data-testid="spp-basis">@ScenarioPreparationEngine.Label(c.ApplicabilityBasis)</span>
-                            @if (c.Stale) { <span class="msb-tag spp-stale" data-testid="spp-stale">Må gjennomgås på nytt</span> }
+                            <Tag Color="UiColor.Neutral" Class="spp-basis" data-testid="spp-basis">@ScenarioPreparationEngine.Label(c.ApplicabilityBasis)</Tag>
+                            @if (c.Stale) { <Tag Color="UiColor.Neutral" Class="spp-stale" data-testid="spp-stale">Må gjennomgås på nytt</Tag> }
                             @if (c.ApplicabilityBasis == CriterionBasis.Proposed && c.Applicability != CriterionApplicability.NotApplicable) { <span class="mt-muted msb-small" data-testid="spp-suggested">@c.SuggestionWhy</span> }
                             @if (c.Evidence is { Length: > 0 } ev) { <span class="mt-muted msb-small spp-evidence" data-testid="spp-evidence">@ev</span> }
                             @if (c.Applicability == CriterionApplicability.NotApplicable && c.Reason is { } why) { <span class="mt-muted msb-small" data-testid="spp-reason">Begrunnelse: @why</span> }
@@ -161,12 +161,12 @@
         </details>
     };
 
-    private static string Mark(CriterionState c) => c.Applicability switch
+    private static IconName Mark(CriterionState c) => c.Applicability switch
     {
-        CriterionApplicability.NotApplicable => "–",
-        CriterionApplicability.Undecided => "?",
-        _ when c.Stale => "!",
-        _ => c.Evaluation switch { CriterionEvaluation.Satisfied => "✓", CriterionEvaluation.Unsatisfied => "!", _ => "○" },
+        CriterionApplicability.NotApplicable => IconName.Minus,
+        CriterionApplicability.Undecided => IconName.QuestionmarkCircle,
+        _ when c.Stale => IconName.ExclamationmarkTriangle,
+        _ => c.Evaluation switch { CriterionEvaluation.Satisfied => IconName.CheckmarkCircle, CriterionEvaluation.Unsatisfied => IconName.ExclamationmarkTriangle, _ => IconName.Circle },
     };
 
     private RenderFragment Editor(Editing e) => __builder =>

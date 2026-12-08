@@ -324,7 +324,7 @@
                             @if (g.NeedsReassessment) { <span class="dtr-tag tone-warn" title="@g.ReassessmentReason" data-testid="dtr-group-reassess">Trenger ny vurdering</span> }
                             @if (g.Clarifications.Count(c => !c.Resolved) is > 0 and var oc) { <span class="dtr-tag tone-info" data-testid="dtr-group-open-clarifications">@oc åpen avklaring</span> }
                             <span class="dtr-status tone-@DRP.Tone(status)" data-testid="dtr-group-status">@DRP.Label(status)</span>
-                            <span class="dtr-caret" aria-hidden="true">@(open ? "▴" : "▾")</span>
+                            <span class="dtr-caret" aria-hidden="true"><Icon Name="@(open ? IconName.ChevronUp : IconName.ChevronDown)" /></span>
                         </span>
                     </button>
                     @if (open) { @GroupDetail(v, g, shown) }

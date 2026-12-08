@@ -17,6 +17,8 @@ public sealed class ConfirmService : IConfirmService
     private readonly SemaphoreSlim _one = new(1, 1);
     public Question? Current { get; private set; }
     public event Action? Changed;
+    /// <summary>True while a ConfirmHost is on the page to show the question.</summary>
+    public bool HasHost => Changed is not null;
 
     public async Task<bool> AskAsync(ConfirmOptions options)
     {
@@ -38,6 +40,21 @@ public sealed class ConfirmService : IConfirmService
     }
 
     public void Answer(bool yes) => Current?.Answer.TrySetResult(yes);
+}
+
+public static class ConfirmExtensions
+{
+    /// <summary>
+    /// Asks in the kit's dialog when a ConfirmHost is on the page; otherwise (a component rendered on its own, outside the app's layout)
+    /// falls back to the browser's confirm() so the question is still asked — never a silent yes. A browser that refuses JS answers no.
+    /// </summary>
+    public static async Task<bool> ConfirmAsync(this IServiceProvider services, Microsoft.JSInterop.IJSRuntime js, ConfirmOptions options)
+    {
+        if (services.GetService(typeof(IConfirmService)) is ConfirmService { HasHost: true } kit) return await kit.AskAsync(options);
+        if (services.GetService(typeof(IConfirmService)) is IConfirmService other and not ConfirmService) return await other.AskAsync(options);
+        try { return await js.InvokeAsync<bool>("confirm", new object?[] { options.Message is { Length: > 0 } m ? $"{options.Title} {m}" : options.Title }); }
+        catch (Microsoft.JSInterop.JSException) { return false; }
+    }
 }
 
 public static class UiServiceCollectionExtensions

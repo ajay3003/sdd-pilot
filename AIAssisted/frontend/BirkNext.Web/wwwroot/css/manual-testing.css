@@ -1773,7 +1773,9 @@ td .mtp-preview-og { display: block; margin-top: .15rem; }
 .msb-menu-item:not(.is-info)[aria-disabled="true"]:hover { background: none; }
 .mtp-back { flex-basis: 100%; color: var(--clr-text-muted, #57606a); }
 .msb-menu-item::before { content: ""; display: inline-flex; justify-content: center; flex: 0 0 1.1rem; opacity: .75; }
-.msb-menu-item[data-icon]::before { content: attr(data-icon); }
+/* 2026-12-08: menu items carry a kit icon (Aksel) instead of a glyph in data-icon; the empty slot keeps items without one aligned. */
+.msb-menu-item:has(> .ui-icon)::before { display: none; }
+.msb-menu-item > .ui-icon { flex: 0 0 1.1rem; width: 1.1rem; height: 1.1rem; opacity: .8; }
 .msb-menu-sep { height: 1px; margin: .25rem .2rem; background: var(--msb-border, var(--clr-border, #d0d7de)); }
 
 .msb-plan { display: block; padding: .55rem .8rem; min-width: 0; }
@@ -1970,9 +1972,7 @@ td .mtp-preview-og { display: block; margin-top: .15rem; }
 .mtp-source-diff { display: grid; gap: 0.25rem; padding: 0.4rem 0.6rem; border-left: 3px solid var(--clr-warn, #d97706); background: var(--clr-warn-bg, #fffbeb); font-size: 0.85rem; overflow-wrap: anywhere; }
 
 /* 2026-12-03: permanent, protected plans (M03, M2LB Admin): a lock badge, a calm accent edge and tint; theme tokens, so light and dark both work. */
-.mpp-badge { display: inline-flex; align-items: center; gap: .3rem; padding: .05rem .5rem; border-radius: 999px; font-size: .75rem; font-weight: 700;
-    color: var(--msb-accent); background: color-mix(in srgb, var(--msb-accent) 12%, transparent); border: 1px solid color-mix(in srgb, var(--msb-accent) 35%, transparent); white-space: nowrap; }
-.mpp-lock { flex: none; }
+/* 2026-12-08: the plan badges are kit Tags (BirkNext.Ui); .mpp-badge stays only as a hook. */
 .mto-plan-card.is-protected, .msb-plan.is-protected { border-left: 4px solid var(--msb-accent); background: color-mix(in srgb, var(--msb-accent) 5%, var(--msb-subtle, transparent)); }
 
 /* ── Testoversikt polish (2026-12-04) ──────────────────────────────────────────────────────────────────────────────────────────
@@ -2065,9 +2065,6 @@ a.mto-kpi.mto-rules-tile:hover .mto-rules-go, a.mto-kpi.mto-rules-tile:focus-vis
 :root[data-theme="dark"] .mto-rules-notes li.is-warn { color: #fcd34d; }
 
 /* 2026-12-04: «Seedet» — a plan BirkNext created from its own definition, then ordinary (green, unlike the protected lock). */
-.mpp-badge.is-seeded { color: #166534; background: color-mix(in srgb, #16a34a 12%, transparent); border-color: color-mix(in srgb, #16a34a 35%, transparent); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .mpp-badge.is-seeded { color: #86efac; } }
-:root[data-theme="dark"] .mpp-badge.is-seeded { color: #86efac; }
 /* 2026-12-04: a test plan's tag — who it is for (Manual Testing, Technical Testing or both). */
 .msb-kind { flex: none; font-size: 0.72rem; font-weight: 600; padding: 0.05rem 0.5rem; border-radius: 999px; white-space: nowrap; border: 1px solid transparent; }
 .msb-kind-manual { background: #eef6ff; color: #1d4ed8; border-color: #bfdbfe; }
@@ -2356,3 +2353,10 @@ details.mto-source > summary::-webkit-details-marker { display: none; }
     font-weight: 600; font-size: .85rem; }
 .mtp-editor .mtp-perf .mtp-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
 .mto-module-note { display: block; color: #8a5a00; }
+/* 2026-12-08 UI kit, batch 1 (Manual Testing): Aksel icons where glyphs were. */
+.msb-status > .ui-icon { margin-right: .3em; vertical-align: -0.15em; }
+.mtx-choice > .ui-icon { margin-right: .15em; }
+.spp-mark > .ui-icon, .mto-rules-icon > .ui-icon, .mtw-plan-icon > .ui-icon { width: 1.1em; height: 1.1em; }
+.mtp-dirty-dot { width: .55em; height: .55em; margin-right: .35em; vertical-align: .1em; color: var(--ui-color-warning-base-default); }
+.mtp-icon > .ui-icon, .mtp-chip-x > .ui-icon, .tps-icon-btn > .ui-icon { width: 1em; height: 1em; }
+.mto-sort-mark > .ui-icon { margin-left: .2em; }

@@ -170,7 +170,7 @@
                                 var open = IsOpen(n);
                                 <li class="mtw-group @(n.Kind == "system" ? "is-system" : null)" data-testid="mtd-group" data-group="@n.Key" data-kind="@n.Kind">
                                     <button type="button" class="mtw-group-head" aria-expanded="@(open ? "true" : "false")" @onclick="() => ToggleGroup(n.Key, open)" data-testid="mtd-sgroup-toggle">
-                                        <span class="mtw-caret" aria-hidden="true">@(open ? "▾" : "▸")</span><span class="mtw-group-title">@n.Title</span><span class="mtw-group-count">@n.Stories.Count</span></button>
+                                        <span class="mtw-caret" aria-hidden="true"><Icon Name="@(open ? IconName.ChevronDown : IconName.ChevronRight)" /></span><span class="mtw-group-title">@n.Title</span><span class="mtw-group-count">@n.Stories.Count</span></button>
                                     <span class="mtw-group-meta" data-testid="mtd-group-stats">@(n.Kind == "system" ? $"{n.Stories.Count} brukerhistorie{(n.Stories.Count == 1 ? "" : "r")}" + (n.Stories.Count > 0 ? " · " + GroupStats(n) : " · alle er gruppert") : GroupStats(n))</span>
                                     @if (open)
                                     {
@@ -1207,7 +1207,7 @@
                                         {
                                             var other = _items.FirstOrDefault(x => x.Id == rel.OtherCandidateId); var otherId = rel.OtherCandidateId;
                                             <li data-testid="mtd-related" data-relation="@rel.Relation">
-                                                <span class="msb-tag">@RelationLabel(rel.Relation)</span>
+                                                <Tag Color="UiColor.Neutral">@RelationLabel(rel.Relation)</Tag>
                                                 @if (other is not null) { <button type="button" class="msb-link" @onclick="() => Open(otherId)" data-testid="mtd-related-open">@W.DetailTitle(other)</button> }
                                                 else { <span class="mt-muted">@rel.OtherCandidateId (ikke i gjeldende utvalg)</span> }
                                                 <span class="mt-muted msb-small"> — @rel.Reason</span>
@@ -1217,7 +1217,7 @@
                                         {
                                             var other = _items.FirstOrDefault(x => x.Id == dup); var dupId = dup;
                                             <li data-testid="mtd-related" data-relation="PossibleDuplicate">
-                                                <span class="msb-tag">Mulig overlapp</span>
+                                                <Tag Color="UiColor.Neutral">Mulig overlapp</Tag>
                                                 @if (other is not null) { <button type="button" class="msb-link" @onclick="() => Open(dupId)" data-testid="mtd-related-open">@W.DetailTitle(other)</button> }
                                                 else { <span class="mt-muted">@dup</span> }
                                                 <span class="mt-muted msb-small"> — nevner samme krav fra en annen kilde; kan dele forberedelse, men tester kanskje noe annet</span>
@@ -1298,7 +1298,7 @@
                         <li data-testid="mtd-requirement" data-requirement="@r.RequirementId">
                             <button type="button" class="msb-req" @onclick="() => Set(new S.Filter(Requirement: r.RequirementId, All: true))" title="Vis scenarioer for kravet">@BirkNext.Specifications.SpecificationFormatMarker.DisplayRequirementId(r.RequirementId)</button>
                             <span class="msb-req-text">@r.Title</span>
-                            @if (BirkNext.TestPlanning.ScenarioClassification.RequirementReason(r.Title, r.SpecificationPath, _classification, r.RequirementId) is { } why) { <span class="msb-tag" title="@why" data-testid="mtd-req-technical">teknisk</span> }
+                            @if (BirkNext.TestPlanning.ScenarioClassification.RequirementReason(r.Title, r.SpecificationPath, _classification, r.RequirementId) is { } why) { <Tag Color="UiColor.Neutral" title="@why" data-testid="mtd-req-technical">teknisk</Tag> }
                             <span class="mt-muted msb-small">@linked scenario@(linked == 1 ? "" : "er") · @(row is null ? "ingen testdesign" : row.ApprovedCases > 0 ? "godkjent testtilfelle" : "forberedt")</span>
                         </li>
                     }
@@ -1879,7 +1879,7 @@
     {
         <li class="mtw-spec-item @(item.Historical ? "is-historical" : null)" data-testid="mtd-spec-item" data-status="@(item.Status ?? "")">
             <span class="mtw-spec-title">@(item.Id is { Length: > 0 } id && id != item.Title ? $"{id}: " : "")@item.Title</span>
-            @if (item.Status is { } st) { <span class="msb-tag" data-testid="mtd-spec-status">@st</span> }
+            @if (item.Status is { } st) { <Tag Color="UiColor.Neutral" data-testid="mtd-spec-status">@st</Tag> }
             @if (item.Text is { Length: > 0 } t) { <span class="mtw-spec-text">@t</span> }
             @if (item.StatusNote is { Length: > 0 } note) { <span class="mt-muted msb-small mtw-spec-note">@note</span> }
             @if (item.Names.Count > 0) { <span class="mt-muted msb-small">Nevner: @string.Join(", ", item.Names.Take(6))</span> }
@@ -2896,7 +2896,7 @@
         <section class="mtg-group is-depth-@g.Depth" data-testid="mtd-sgroup" data-path="@g.Path" data-axis="@g.Axis" data-depth="@g.Depth" aria-label="@($"{g.Label}: {g.Items.Count} scenarioer")">
             <div class="mtg-head">
                 <button type="button" class="mtg-toggle" aria-expanded="@(open ? "true" : "false")" @onclick="() => ToggleGroup(g.Path, shownCount)" data-testid="mtd-sgroup-toggle">
-                    <span class="mtg-chevron" aria-hidden="true">@(open ? "▾" : "▸")</span>
+                    <span class="mtg-chevron" aria-hidden="true"><Icon Name="@(open ? IconName.ChevronDown : IconName.ChevronRight)" /></span>
                     <span class="mtg-label" data-testid="mtd-sgroup-label">@g.Label</span>
                     <span class="mtg-count" data-testid="mtd-sgroup-count">@g.Items.Count</span>
                     @if (selectedHere > 0) { <span class="mtg-selected" data-testid="mtd-sgroup-selected">@selectedHere valgt</span> }
@@ -3011,7 +3011,7 @@
             @if (active.Count > 0)
             {
                 var first = active[0];
-                <span class="mtw-plan-icon" aria-hidden="true">▤</span>
+                <span class="mtw-plan-icon" aria-hidden="true"><Icon Name="IconName.Tasklist" /></span>
                 <a class="mtw-plan-name" href="@($"{PlanRoute}?draft={first.PlanId}&case={Uri.EscapeDataString(first.CaseId)}")" title="@first.PlanName" @onclick:stopPropagation="true" data-testid="mtd-scenario-plan">@first.PlanName</a>
                 <button type="button" class="msb-link mtw-plan-more" aria-expanded="@(open ? "true" : "false")" @onclick:stopPropagation="true" @onclick="() => _plansOpenFor = open ? null : i.Id" data-testid="mtd-scenario-plans-more">
                     @(active.Count > 1 ? $"+{active.Count - 1} plan{(active.Count == 2 ? "" : "er")}" : "Se testplaner")</button>

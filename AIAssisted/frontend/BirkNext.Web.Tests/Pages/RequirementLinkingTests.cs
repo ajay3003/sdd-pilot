@@ -1,3 +1,4 @@
+using BirkNext.Ui;
 using BirkNext.TestCoverage;
 using BirkNext.TestPlanning;
 using BirkNext.Web.Components;
@@ -311,6 +312,7 @@ public sealed class RequirementLinkingTests : BunitContext
         var current = Draft(Case());
         var older = current with { Revision = 2, PlanName = "Library – first draft", Cases = [Case() with { Edits = new TestCaseEdits { Title = "Borrow (old wording)" } }] };
         (Guid Id, int Base, int Revision)? restored = null;
+        Services.AddBirkNextUi();
         var cut = Render(current, configure: api =>
         {
             api.Setup(x => x.RevisionsAsync(DraftId, It.IsAny<CancellationToken>())).ReturnsAsync((new List<TestPlanRevisionSummary>
@@ -322,7 +324,7 @@ public sealed class RequirementLinkingTests : BunitContext
                 .Callback<Guid, int, int, CancellationToken>((id, b, r, _) => restored = (id, b, r))
                 .ReturnsAsync((older with { Revision = 5 }, (string?)null));
         });
-        JSInterop.Setup<bool>("confirm", _ => true).SetResult(true);
+        var host = Render<BirkNext.Ui.ConfirmHost>();
 
         cut.Find("[data-testid=tps-history-open]").Click();
         cut.WaitForAssertion(() => cut.FindAll("[data-testid=tps-history-item]").Should().HaveCount(2));
@@ -331,9 +333,13 @@ public sealed class RequirementLinkingTests : BunitContext
         cut.WaitForAssertion(() => cut.Find("[data-testid=tps-history-cases]").TextContent.Should().Contain("Borrow (old wording)"));
 
         cut.Find("[data-testid=tps-history-restore]").Click();
+        // The question is asked in the UI kit's dialog (not the browser's confirm()), and nothing is restored before the answer.
+        host.WaitForAssertion(() => host.Find("[data-testid=ui-confirm-message]").TextContent.Should().Contain("stays in the history"));
+        restored.Should().BeNull();
+        host.Find("[data-testid=ui-confirm-ok]").Click();
         cut.WaitForAssertion(() => restored.Should().Be((DraftId, 4, 2), "the version the tester saw is the base; the chosen version is restored"));
         cut.WaitForAssertion(() => cut.Find("[data-testid=tps-existing-plan]").TextContent.Should().Contain("revision 5"));
-        JSInterop.Invocations.Should().Contain(i => i.Identifier == "confirm" && ((string)i.Arguments[0]!).Contains("stays in the history"));
+        JSInterop.Invocations.Should().NotContain(i => i.Identifier == "confirm", "the kit dialog replaced the browser's confirm()");
     }
 
     [Fact]

@@ -1,11 +1,8 @@
 @* 2026-12-04: the mark of a SEEDED test plan (e.g. the Renovate plans for M2LB): created by BirkNext from its own plan definition, then an ordinary
    plan. A sprout and «Seedet»; the meaning on hover and for screen readers. *@
-<span class="mpp-badge is-seeded" role="note" title="@Explanation" aria-label="@($"Testplan fra BirkNext. {Explanation}")" data-testid="@TestId">
-    <svg class="mpp-lock" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" focusable="false">
-        <path fill="currentColor" d="M8 15a.75.75 0 0 1-.75-.75V9.6C5.1 9.4 3 7.6 3 4.75V4a.75.75 0 0 1 .75-.75h.5C6.3 3.25 7.6 4.3 8 5.9c.5-2 2.1-3.4 4.25-3.4h.5a.75.75 0 0 1 .75.75v.75c0 2.9-2.2 5.1-4.75 5.3v4.95A.75.75 0 0 1 8 15Z" />
-    </svg>
-    <span>Fra BirkNext</span>
-</span>
+@* 2026-12-08: a kit Tag (BirkNext.Ui) with the Aksel plant; the meaning stays on hover and for screen readers. *@
+<Tag Color="UiColor.Success" Icon="IconName.Plant" Text="Fra BirkNext" Class="mpp-badge is-seeded" role="note" title="@Explanation"
+     aria-label="@($"Testplan fra BirkNext. {Explanation}")" data-testid="@TestId" />
 
 @code {
     [Parameter] public string TestId { get; set; } = "mpp-seeded";

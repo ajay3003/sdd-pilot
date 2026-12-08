@@ -193,7 +193,7 @@
                 <span class="asp-title">@cand.Title</span>
             </label>
             <span class="mt-muted msb-small">@Identity(cand) · @TestLevelClassifier.Label(TestLevelClassifier.Of(cand.Type).Level)@(Module(cand) is { } m ? $" · {m}" : "")</span>
-            @if (inPlan) { <span class="msb-tag" data-testid="asp-in-plan">Allerede i testplanen</span> }
+            @if (inPlan) { <Tag Color="UiColor.Neutral" data-testid="asp-in-plan">Allerede i testplanen</Tag> }
         </li>
     };
 

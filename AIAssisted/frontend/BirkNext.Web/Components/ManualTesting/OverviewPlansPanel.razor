@@ -20,7 +20,7 @@
                     else if (pl.Published) { <SharedPlanBadge TestId="mto-plan-shared" /> }
                     <a class="mto-plan-name" href="@($"{PlanRoute}?draft={pl.Id}")" title="@pl.Name">@pl.Name</a>
                     @if (pl.SprintLabel is { Length: > 0 } sprint) { <span class="mto-plan-sprint" title="@sprint" data-testid="mto-plan-sprint">@ShortLabel(sprint)</span> }
-                    @if (planRun is { Finished: true } done) { <span class="msb-status msb-tone-@done.Tone mto-plan-done" data-testid="mto-plan-done">✓ @done.Label</span> }
+                    @if (planRun is { Finished: true } done) { <span class="msb-status msb-tone-@done.Tone mto-plan-done" data-testid="mto-plan-done"><Icon Name="IconName.CheckmarkCircle" />@done.Label</span> }
                     else { <PlanReadinessBadge Readiness="@pl.Readiness" TestId="mto-plan-readiness" /> }
                 </div>
                 @* UX-108 (2026-11-27): preparation and execution in two labelled lines; approval is never mixed with execution. *@

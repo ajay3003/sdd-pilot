@@ -43,7 +43,7 @@
                 {
                     var file = f;
                     <li class="ppsh-file" data-testid="tpi-file" data-name="@file.Name" data-kind="@file.Kind" data-state="@file.LocalState">
-                        <span>@(file.Kind == "shared" ? "🔗 " : "🔒 ")<strong>@(file.PlanName ?? file.Name)</strong>
+                        <span><Icon Name="@(file.Kind == "shared" ? IconName.Link : IconName.PadlockLocked)" /> <strong>@(file.PlanName ?? file.Name)</strong>
                             · @(file.Kind == "shared" ? $"delt av {file.Owner} · versjon {file.Revision}" : "beskyttet testplan") · @file.Cases testtilfelle@(file.Cases == 1 ? "" : "r") · @file.Modified.ToLocalTime().ToString("dd.MM.yyyy HH:mm")
                             <span class="gsx-muted msb-small"> (@file.Name)</span></span>
                         @if (file.Kind == "shared" && file.Problem is null) { <span class="msb-status msb-tone-@StateTone(file.LocalState)" data-testid="tpi-file-state">@StateText(file)</span> }

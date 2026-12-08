@@ -37,7 +37,7 @@
                 <div class="mto-kpi is-core kte-preview-tile">
                     <span class="mto-kpi-k"><span class="mto-tile-title" data-testid="kte-preview-title">@Preview.Title</span></span>
                     <span class="mto-kpi-v" data-testid="kte-preview-count">@(Count is null ? "—" : Count(Preview)?.ToString() ?? "—")</span>
-                    <span class="msb-tag mto-tile-badge">@DashboardKpiTiles.DimensionLabel(_dimension) · @DashboardKpiTiles.MetricLabel(_dimension, _metric)</span>
+                    <Tag Color="UiColor.Neutral" Class="mto-tile-badge">@DashboardKpiTiles.DimensionLabel(_dimension) · @DashboardKpiTiles.MetricLabel(_dimension, _metric)</Tag>
                     @if (Count is null) { <span class="mto-kpi-e">@T("Antallet vises i Testoversikt for valgt utvalg.", "The count is shown on Testoversikt for the selected scope.")</span> }
                 </div>
             </div>

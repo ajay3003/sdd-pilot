@@ -77,7 +77,7 @@
                         <li class="tps-step @(current ? "is-current" : null)" data-testid="tps-step" data-state="@step.State" data-step="@id">
                             <button type="button" class="tps-step-btn" aria-current="@(current ? "step" : null)" aria-describedby="tps-step-status-@id" data-testid="tps-area-@id"
                                     disabled="@_busy" @onclick="() => OnStepAction(id)">
-                                <span class="tps-step-no" aria-hidden="true">@(step.State == GuidedStepState.Done ? "✓" : stepNo.ToString())</span>
+                                <span class="tps-step-no" aria-hidden="true">@if (step.State == GuidedStepState.Done) {<Icon Name="IconName.Checkmark" />} else {@stepNo}</span>
                                 <span class="tps-step-label">@step.Title</span>
                             </button>
                             <span class="tps-step-status" id="tps-step-status-@id" data-testid="tps-step-status">@(step.DisabledReason ?? step.StatusLabel)</span>
@@ -518,7 +518,7 @@
     {
         if (_draft is not { } current || _api is null || _dirty) return;
         var next = current.Revision + 1;
-        if (!await JS.InvokeAsync<bool>("confirm", $"Restore version {revision}? It is saved as version {next}; the current version {current.Revision} stays in the history. Test cases added after version {revision} leave the plan.")) return;
+        if (!await ServiceProvider.ConfirmAsync(JS, new ConfirmOptions($"Restore version {revision}?", $"It is saved as version {next}; the current version {current.Revision} stays in the history. Test cases added after version {revision} leave the plan.", "Restore", "Cancel"))) return;
         _busy = true;
         try
         {
@@ -573,7 +573,7 @@
                 {
                     <div class="tps-ctx-item" data-testid="tps-guide-basis"><span class="tps-k">Scenario source</span><span>Guide revision @basis.GuideRevision · <span class="tps-tone tps-tone-@(basis.GuideReviewState.StartsWith("Published") ? "ok" : "warn")">@basis.GuideReviewState</span></span></div>
                     <div class="tps-ctx-item" data-testid="tps-sources"><span class="tps-k">Source baseline</span>
-                        <span>@foreach (var r in basis.Roles.GroupBy(r => r.Role)) { var role = r.First(); <span class="tps-chip" title="@role.Label">@role.Role: @P.BaselineState(role.State)</span> }</span>
+                        <span>@foreach (var r in basis.Roles.GroupBy(r => r.Role)) { var role = r.First(); <Tag Color="UiColor.Neutral" title="@role.Label">@role.Role: @P.BaselineState(role.State)</Tag> }</span>
                     </div>
                     @if (P.HasBaselineWarning(basis))
                     {
@@ -1123,14 +1123,14 @@
             </div>
             <p class="tps-row-sum" id="tps-sum-@id">@c.Purpose</p>
             <div class="tps-row-meta">
-                <span class="tps-chip" data-testid="tps-kind">@owner.SourceKind</span>
-                <span class="tps-chip tps-chip-quiet" data-testid="tps-type">@ScenarioCandidateTypes.Label(c.Type)</span>
+                <Tag Color="UiColor.Neutral" data-testid="tps-kind">@owner.SourceKind</Tag>
+                <Tag Color="UiColor.Neutral" Variant="TagVariant.Outline" data-testid="tps-type">@ScenarioCandidateTypes.Label(c.Type)</Tag>
                 @if (c.Area is { Length: > 0 } area) { <span class="tps-row-area" data-testid="tps-area">@area</span> }
-                @if (otherWorkspace == TestingWorkspace.TechnicalTesting) { <span class="tps-chip tps-chip-info" data-testid="tps-workspace">Technical Testing</span> }
-                @if (inPlan) { <span class="tps-chip tps-chip-ok" data-testid="tps-in-draft">In the plan</span> }
-                @if (c.ExistingTests.Count > 0) { <span class="tps-chip tps-chip-quiet" data-testid="tps-existing-tests" title="Associated through an explicit requirement reference; not an executed manual test">@c.ExistingTests.Count source test@(c.ExistingTests.Count == 1 ? "" : "s")</span> }
-                @if (warning is not null) { <span class="tps-chip tps-chip-warn" data-testid="tps-attention">@warning</span> }
-                @if (!GuideMode && owner.ManualRelevant && P.StepGap(c) is { } stepGap) { <span class="tps-chip tps-chip-quiet" data-testid="tps-step-gap" title="Write these before approving: the Azure DevOps export needs at least one step and an expected result on every step">@stepGap</span> }
+                @if (otherWorkspace == TestingWorkspace.TechnicalTesting) { <Tag Color="UiColor.Info" data-testid="tps-workspace">Technical Testing</Tag> }
+                @if (inPlan) { <Tag Color="UiColor.Success" Icon="IconName.CheckmarkCircle" data-testid="tps-in-draft">In the plan</Tag> }
+                @if (c.ExistingTests.Count > 0) { <Tag Color="UiColor.Neutral" Variant="TagVariant.Outline" data-testid="tps-existing-tests" title="Associated through an explicit requirement reference; not an executed manual test">@c.ExistingTests.Count source test@(c.ExistingTests.Count == 1 ? "" : "s")</Tag> }
+                @if (warning is not null) { <Tag Color="UiColor.Warning" Icon="IconName.ExclamationmarkTriangle" data-testid="tps-attention">@warning</Tag> }
+                @if (!GuideMode && owner.ManualRelevant && P.StepGap(c) is { } stepGap) { <Tag Color="UiColor.Neutral" Variant="TagVariant.Outline" data-testid="tps-step-gap" title="Write these before approving: the Azure DevOps export needs at least one step and an expected result on every step">@stepGap</Tag> }
             </div>
             @if (open)
             {
@@ -1357,9 +1357,9 @@
             }
             <button type="button" class="tps-case-head" aria-expanded="@(open ? "true" : "false")" aria-controls="@($"tps-case-body-{sid}")" @onclick="() => ToggleCase(sid)">
                 <span class="tps-card-title" data-testid="tps-case-title">@(shown is not null && !string.IsNullOrWhiteSpace(c.Translation(shown)?.Title) ? c.Translation(shown)!.Title : c.EffectiveTitle)</span>
-                @if (C.GeneratedNotReviewed(c) is { } gen) { <span class="tps-chip tps-chip-quiet" data-testid="tps-case-generated">@gen</span> }
+                @if (C.GeneratedNotReviewed(c) is { } gen) { <Tag Color="UiColor.Neutral" Variant="TagVariant.Outline" data-testid="tps-case-generated">@gen</Tag> }
                 @foreach (var lang in c.TranslatedLanguages) { <span class="tps-tone tps-tone-@C.TranslationTone(c, lang)" data-testid="tps-case-translation" data-language="@lang">@TranslationLanguages.Name(lang)@(ScenarioPlanning.StateOf(c, lang) == TranslationState.SourceChanged ? ": review" : "")</span> }
-                <span class="tps-chip">@P.TypeLabel(c.EffectiveType)</span>
+                <Tag Color="UiColor.Neutral">@P.TypeLabel(c.EffectiveType)</Tag>
                 @* The generated chip already says "Generated — not reviewed": the review badge is shown only when it says something else. *@
                 @if (C.GeneratedNotReviewed(c) != review.Text) { <span class="tps-tone tps-tone-@review.Tone" data-testid="tps-case-review">@review.Text</span> }
                 <span class="tps-tone tps-tone-@expected.Tone">Expected: @expected.Text</span>
@@ -1422,7 +1422,7 @@
                                     var key = t.Key;
                                     <li><strong>@t.Label:</strong> @(t.Value ?? "Not in the evidence")
                                         @if (CanWrite && t.Value is null) { <input class="tps-input tps-input-sm" value="@human" placeholder="Add if known" aria-label="@t.Label" @onchange="e => Change(P.WithCase(d, sid, x => x with { Edits = x.Edits with { TemplateValues = WithTemplate(x.Edits.TemplateValues, key, e.Value?.ToString()) } }))" data-testid="@($"tps-template-{sid}-{key}")" /> }
-                                        else if (human is not null) { <span class="tps-chip tps-chip-ok">Added: @human</span> }
+                                        else if (human is not null) { <Tag Color="UiColor.Success" Icon="IconName.CheckmarkCircle">Added: @human</Tag> }
                                     </li>
                                 }</ul></dd>
                         }
@@ -1450,7 +1450,7 @@
                             @EditField(c, "Preconditions", c.Generated.Preconditions, c.EffectivePreconditions, v => c with { Edits = c.Edits with { Preconditions = P.TextEdit(c.Generated.Preconditions, v) } }, true, "preconditions")
                         </div>
                         <div class="tps-steps" data-testid="tps-steps-@sid">
-                            <span class="tps-k">Steps @if (c.Edits.Steps is not null) { <span class="tps-chip tps-chip-ok">Edited</span> } else if (c.Generated.Steps.Count == 0) { <span class="tps-chip tps-chip-bad">Not in source</span> }</span>
+                            <span class="tps-k">Steps @if (c.Edits.Steps is not null) { <Tag Color="UiColor.Success" Icon="IconName.CheckmarkCircle">Edited</Tag> } else if (c.Generated.Steps.Count == 0) { <Tag Color="UiColor.Danger" Icon="IconName.XMarkOctagon">Not in source</Tag> }</span>
                             <ol class="tps-step-list">
                                 @for (var i = 0; i < c.EffectiveSteps.Count; i++)
                                 {
@@ -1468,7 +1468,7 @@
                                             <button type="button" class="tps-btn tps-btn-quiet tps-btn-xs" disabled="@(index == c.EffectiveSteps.Count - 1)" aria-label="Move step @(index + 1) down" @onclick="() => Change(P.WithCase(d, sid, x => P.MoveStep(x, index, 1)))" data-testid="@($"tps-step-down-{sid}-{index}")">↓</button>
                                             <button type="button" class="tps-btn tps-btn-quiet tps-btn-xs" aria-label="Remove step @(index + 1)" @onclick="() => Change(P.WithCase(d, sid, x => P.RemoveStep(x, index)))" data-testid="@($"tps-step-remove-{sid}-{index}")">Remove</button>
                                         </span>
-                                        @if (stepResults[index] is null) { <span class="tps-chip tps-chip-warn">Needs clarification</span> }
+                                        @if (stepResults[index] is null) { <Tag Color="UiColor.Warning" Icon="IconName.ExclamationmarkTriangle">Needs clarification</Tag> }
                                     </li>
                                 }
                             </ol>
@@ -1798,7 +1798,7 @@
     {
         var edited = !string.Equals(generated ?? "", effective ?? "", StringComparison.Ordinal);
         var sid = c.Source.ScenarioId;
-        <label class="tps-field @(multi || key == "title" ? "tps-field-wide" : null)"><span class="tps-k">@label @if (edited) { <span class="tps-chip tps-chip-ok">Edited</span> } else if (string.IsNullOrWhiteSpace(generated) && key is "expected" or "preconditions") { <span class="tps-chip tps-chip-bad">Not in source</span> }</span>
+        <label class="tps-field @(multi || key == "title" ? "tps-field-wide" : null)"><span class="tps-k">@label @if (edited) { <Tag Color="UiColor.Success" Icon="IconName.CheckmarkCircle">Edited</Tag> } else if (string.IsNullOrWhiteSpace(generated) && key is "expected" or "preconditions") { <Tag Color="UiColor.Danger" Icon="IconName.XMarkOctagon">Not in source</Tag> }</span>
             @if (multi) { <textarea class="tps-input" rows="@Math.Max(2, C.Rows(effective))" value="@effective" @onchange="e => Change(P.WithCase(_draft!, sid, _ => apply(e.Value?.ToString())))" data-testid="@($"tps-edit-{key}-{sid}")"></textarea> }
             else { <input class="tps-input" value="@effective" @onchange="e => Change(P.WithCase(_draft!, sid, _ => apply(e.Value?.ToString())))" data-testid="@($"tps-edit-{key}-{sid}")" /> }
             @if (edited && generated is not null) { <span class="tps-muted tps-small">From the evidence: @generated</span> }
@@ -1888,9 +1888,9 @@
                                         {
                                             var assetId = link.AssetId;
                                             <li class="tps-link-row" data-testid="tps-linked-@sid"><strong>@link.Alias</strong> <span class="tps-chip @(link.Approval == "Approved" ? "tps-chip-ok" : "tps-chip-warn")">@link.Approval</span>
-                                                @if (link.SchemaCheck is { } sc) { <span class="tps-chip">Schema: @sc</span> }
+                                                @if (link.SchemaCheck is { } sc) { <Tag Color="UiColor.Neutral">Schema: @sc</Tag> }
                                                 <span class="tps-muted tps-small">revision <code>@(link.Fingerprint is { Length: >= 12 } f ? f[..12] : link.Fingerprint ?? "—")</code></span>
-                                                @if (!link.Resolved) { <span class="tps-chip tps-chip-bad">No longer in Test Data</span> }
+                                                @if (!link.Resolved) { <Tag Color="UiColor.Danger" Icon="IconName.XMarkOctagon">No longer in Test Data</Tag> }
                                                 @if (CanWrite) { <button type="button" class="tps-btn tps-btn-quiet tps-btn-xs" @onclick="() => Change(P.WithCase(d, sid, x => x with { TestData = [.. x.TestData.Where(l => l.AssetId != assetId)] }))">Unlink</button> }
                                             </li>
                                         }
@@ -2430,7 +2430,7 @@
                             {
                                 @if (st.StoryId is { } sid) { <span class="tps-badge" data-testid="tps-story-id">@sid</span> }
                                 @if (st.Priority is { } priority) { <span class="tps-badge tps-badge-@priority.ToLowerInvariant()" data-testid="tps-story-priority">@priority</span> }
-                                @if (st.IndependentTest is not null) { <span class="tps-chip tps-chip-quiet" data-testid="tps-story-independent">Independent Test</span> }
+                                @if (st.IndependentTest is not null) { <Tag Color="UiColor.Neutral" Variant="TagVariant.Outline" data-testid="tps-story-independent">Independent Test</Tag> }
                                 <span class="tps-muted tps-small" data-testid="tps-story-counts">@sg.Scenarios.Count of @st.Scenarios scenario@(st.Scenarios == 1 ? "" : "s") in the plan</span>
                             }
                             else if (sg.Kind == C.StoryGroupKind.NoStory)
@@ -2470,7 +2470,7 @@
                 }
                 <div class="tps-scn-h" role="heading" aria-level="@(storied ? 4 : 3)" id="@($"{domId}-h")">
                     <button type="button" class="tps-scn-toggle" aria-expanded="@(isOpen ? "true" : "false")" aria-controls="@($"{domId}-body")" @onclick="() => ToggleScenario(group.Key, isOpen)" data-testid="tps-scenario-toggle">
-                        <span class="tps-scn-chevron" aria-hidden="true">@(isOpen ? "▾" : "▸")</span>
+                        <span class="tps-scn-chevron" aria-hidden="true"><Icon Name="@(isOpen ? IconName.ChevronDown : IconName.ChevronRight)" /></span>
                         <span class="tps-scn-title" data-testid="tps-scenario-title">@(string.IsNullOrWhiteSpace(primaryNb?.Title) ? g.Title : primaryNb!.Title)</span>
                         <span class="tps-scn-meta" data-testid="tps-scenario-counts">@C.Counts(g)</span>
                     </button>
@@ -2478,7 +2478,7 @@
                 @if (!g.Unresolved && project)
                 {
                     <div class="tps-scn-tools" role="group" aria-label="@($"Scenario actions: {g.Title}")">
-                        <span class="tps-chip tps-chip-quiet" data-testid="tps-scenario-language" data-language="@(lang ?? "original")">@(lang is null ? "Original" : TranslationLanguages.Name(lang))</span>
+                        <Tag Color="UiColor.Neutral" Variant="TagVariant.Outline" data-testid="tps-scenario-language" data-language="@(lang ?? "original")">@(lang is null ? "Original" : TranslationLanguages.Name(lang))</Tag>
                         @if (CanWrite)
                         {
                             <button type="button" class="tps-icon-btn" disabled="@_busy" aria-label="@($"Translate scenario and test cases to {targetName}")" title="@($"Translate scenario and test cases to {targetName}")"
@@ -2520,7 +2520,7 @@
                             @if (PlanOrdering.RemoveScenarioBlocker(d, g.Key) is null)
                             {
                                 <button type="button" class="tps-icon-btn tps-icon-btn-sm" disabled="@_busy" aria-label="@($"Remove scenario {g.Title} from the plan")" title="Remove from the plan (never reviewed; earlier versions keep it)"
-                                        @onclick="() => RemoveScenario(d, group)" data-testid="tps-scenario-remove">🗑</button>
+                                        @onclick="() => RemoveScenario(d, group)" data-testid="tps-scenario-remove"><Icon Name="IconName.Trash" /></button>
                             }
                             else if (g.Cases.Any(c => c.Review is not (TestCaseReviewState.Excluded or TestCaseReviewState.Superseded)))
                             {
@@ -2621,7 +2621,7 @@
                                         @foreach (var v in proposals)
                                         {
                                             var variant = v;
-                                            <li data-testid="tps-variant" data-key="@v.Key"><strong>@v.Title</strong> <span class="tps-chip tps-chip-quiet">@v.Dimension</span>
+                                            <li data-testid="tps-variant" data-key="@v.Key"><strong>@v.Title</strong> <Tag Color="UiColor.Neutral" Variant="TagVariant.Outline">@v.Dimension</Tag>
                                                 <div class="tps-muted tps-small">@v.Basis@(v.Expected is null ? " Expected result: needs clarification." : "")</div>
                                                 <button type="button" class="tps-btn tps-btn-quiet tps-btn-xs" disabled="@(_busy || _dirty)" @onclick="() => AddVariantAsync(group, variant)" data-testid="tps-variant-add">Add as test case</button></li>
                                         }
@@ -3067,7 +3067,7 @@
                             <li class="tps-req" data-testid="tps-story-req-confirmed" data-requirement="@link.RequirementId">
                                 <span class="tps-req-id">@BirkNext.Specifications.SpecificationFormatMarker.DisplayRequirementId(link.RequirementId)</span><span class="tps-req-text">@C.RequirementWording(link.Title, link.RequirementId)</span>
                                 <span class="tps-req-meta">@(link.LinkedAt == default ? "Not saved yet" : $"{link.LinkedBy} · {link.LinkedAt.ToLocalTime():yyyy-MM-dd}")</span>
-                                @if (CanWrite) { <button type="button" class="tps-icon-btn tps-icon-btn-sm" aria-label="@($"Remove {link.RequirementId} from this story")" title="Remove" @onclick="() => UnlinkFromStory(story.Key, link)" data-testid="tps-story-req-remove">✕</button> }
+                                @if (CanWrite) { <button type="button" class="tps-icon-btn tps-icon-btn-sm" aria-label="@($"Remove {link.RequirementId} from this story")" title="Remove" @onclick="() => UnlinkFromStory(story.Key, link)" data-testid="tps-story-req-remove"><Icon Name="IconName.XMark" /></button> }
                             </li>
                         }
                     </ul>
@@ -3089,8 +3089,8 @@
                                 @if (CanWrite)
                                 {
                                     <span class="tps-req-actions">
-                                        <button type="button" class="tps-icon-btn tps-icon-btn-sm tps-icon-ok" aria-label="@($"Confirm {item.RequirementId} for this story")" title="Confirm for this story" @onclick="() => ConfirmForStory(story.Key, candidate)" data-testid="tps-story-req-confirm">✓</button>
-                                        <button type="button" class="tps-icon-btn tps-icon-btn-sm" aria-label="@($"{item.RequirementId} is not related to this story")" title="Not related" @onclick="() => RejectForStory(story.Key, candidate)" data-testid="tps-story-req-reject">✕</button>
+                                        <button type="button" class="tps-icon-btn tps-icon-btn-sm tps-icon-ok" aria-label="@($"Confirm {item.RequirementId} for this story")" title="Confirm for this story" @onclick="() => ConfirmForStory(story.Key, candidate)" data-testid="tps-story-req-confirm"><Icon Name="IconName.Checkmark" /></button>
+                                        <button type="button" class="tps-icon-btn tps-icon-btn-sm" aria-label="@($"{item.RequirementId} is not related to this story")" title="Not related" @onclick="() => RejectForStory(story.Key, candidate)" data-testid="tps-story-req-reject"><Icon Name="IconName.XMark" /></button>
                                     </span>
                                 }
                             </li>

@@ -354,7 +354,7 @@
                                         var c = col;
                                         <th scope="col" class="@(c == "name" ? null : "mto-num")" aria-sort="@(_sortCol == c ? (_sortDesc ? "descending" : "ascending") : "none")">
                                             <button type="button" class="mto-sort" aria-pressed="@(_sortCol == c ? "true" : "false")" @onclick="() => SortBy(c)" data-testid="mto-sort" data-col="@c"
-                                                    title="@(c == "followup" ? "Testtilfeller til oppfølging" : null)">@head<span class="mto-sort-mark" aria-hidden="true">@(_sortCol == c ? (_sortDesc ? "▾" : "▴") : "")</span></button></th>
+                                                    title="@(c == "followup" ? "Testtilfeller til oppfølging" : null)">@head<span class="mto-sort-mark" aria-hidden="true">@if (_sortCol == c) {<Icon Name="@(_sortDesc ? IconName.SortDown : IconName.SortUp)" />}</span></button></th>
                                     }
                                 </tr></thead>
                                 <tbody>
@@ -791,7 +791,7 @@
                     <li class="mto-follow-group" data-testid="mto-drill-group" data-spec="@spec.Path" data-open="@(open ? "true" : "false")">
                         <div class="mto-follow-group-h">
                             <button type="button" class="mto-follow-toggle" aria-expanded="@(open ? "true" : "false")" aria-controls="@groupId" @onclick="() => ToggleFollowGroup(spec.Path)" data-testid="mto-follow-toggle">
-                                <span class="mtw-caret" aria-hidden="true">@(open ? "▾" : "▸")</span>
+                                <span class="mtw-caret" aria-hidden="true"><Icon Name="@(open ? IconName.ChevronDown : IconName.ChevronRight)" /></span>
                                 <span class="mto-follow-name"><b>@spec.Module</b> · @O.SpecName(spec.Path)</span>
                                 <span class="mto-follow-n" data-testid="mto-follow-n">@count</span>
                             </button>
@@ -897,7 +897,7 @@
             <button type="button" class="mto-tile-open" disabled="@(_draft is not null || count is null or 0)" @onclick="() => OpenTileAsync(slice, t)" title="@title" aria-label="@($"{title}: {(count?.ToString() ?? "ikke tilgjengelig")} ({metric}). Åpne i Finn og forstå")" data-testid="mto-tile-open">
                 <span class="mto-kpi-k"><span class="mto-kpi-icon is-scenarios" aria-hidden="true"></span><span class="mto-tile-title" data-testid="mto-tile-title">@title</span></span>
                 <span class="mto-kpi-v" data-testid="mto-tile-count">@(count?.ToString("N0", Nb) ?? "—")</span>
-                <span class="msb-tag mto-tile-badge" data-testid="mto-tile-metric">@metric</span>
+                <Tag Color="UiColor.Neutral" Class="mto-tile-badge" data-testid="mto-tile-metric">@metric</Tag>
                 @if (explain)
                 {
                     <span class="mto-kpi-e" data-explain="true" data-testid="mto-tile-explain">@TileExplain(t, slice, count, declared)</span>
@@ -1713,7 +1713,7 @@
         var state = !st.Enabled ? "off" : st.NeedsAttention ? "warn" : "on";
         <a class="mto-kpi mto-rules-tile is-@state" href="admin/system-settings?section=manual-testing&tab=classification" data-testid="mto-kpi" data-widget="metric.classificationRules" data-state="@state" data-technical-by-rules="@(st.Enabled ? st.TechnicalByRules : null)"
            title="Klassifiseringsreglene avgjør hvilke scenarioer som er for manuell testing. Åpne reglene i System Settings.">
-            <span class="mto-kpi-k"><span class="mto-rules-icon" aria-hidden="true">@(st.NeedsAttention ? "⚠" : "⚙")</span>Klassifiserings&shy;regler</span>
+            <span class="mto-kpi-k"><span class="mto-rules-icon" aria-hidden="true"><Icon Name="@(st.NeedsAttention ? IconName.ExclamationmarkTriangle : IconName.Cog)" /></span>Klassifiserings&shy;regler</span>
             @if (!st.Enabled)
             {
                 <span class="mto-kpi-v" data-testid="mto-rules-off">Av</span>

@@ -110,7 +110,8 @@ public sealed class PlanExecutionCaseTests : BunitContext
         cut.Find("[data-testid=mtx-result][data-form='scenario:s1|c2'] [data-testid=mtx-choice][data-status=Passed]").Change(true);
         cut.Find("[data-testid=mtx-result][data-form='scenario:s1|c2'] [data-testid=mtx-save]").Click();
 
-        cut.Find("[data-testid=mtx-run-badge]").TextContent.Should().Be("✓ Gjennomført · alle bestått");
+        cut.Find("[data-testid=mtx-run-badge]").TextContent.Should().Be("Gjennomført · alle bestått");
+        cut.Find("[data-testid=mtx-run-badge] svg[data-icon=CheckmarkCircle]").Should().NotBeNull("the finished mark is the kit's checkmark icon");
         cut.Find("[data-testid=mtx-summary]").ClassList.Should().Contain("is-ok");
         cut.Find("[data-testid=mtx-notice]").TextContent.Should().EndWith("Gjennomført · alle bestått.");
         cut.Find("[data-testid=mtx-report-link]").GetAttribute("href").Should().Be("manual-testing/plan-execution?plan=x&view=rapport&round=1");
@@ -156,9 +157,10 @@ public sealed class PlanExecutionCaseTests : BunitContext
         var cards = cut.FindAll("[data-testid=mto-plan-card]").ToDictionary(c => c.QuerySelector(".mto-plan-name")!.TextContent, c => c);
 
         cards["Ferdig"].ClassList.Should().Contain("is-run-passed");
-        cards["Ferdig"].QuerySelector("[data-testid=mto-plan-done]")!.TextContent.Should().Be("✓ Gjennomført · alle bestått");
+        cards["Ferdig"].QuerySelector("[data-testid=mto-plan-done]")!.TextContent.Should().Be("Gjennomført · alle bestått");
+        cards["Ferdig"].QuerySelector("[data-testid=mto-plan-done] svg[data-icon=CheckmarkCircle]").Should().NotBeNull();
         cards["Med feil"].ClassList.Should().Contain("is-run-failed");
-        cards["Med feil"].QuerySelector("[data-testid=mto-plan-done]")!.TextContent.Should().Be("✓ Gjennomført med feil · 1 feilet");
+        cards["Med feil"].QuerySelector("[data-testid=mto-plan-done]")!.TextContent.Should().Be("Gjennomført med feil · 1 feilet");
         cards["Pågår"].ClassList.Should().Contain("is-run-running");
         cards["Pågår"].QuerySelector("[data-testid=mto-plan-done]").Should().BeNull("only a finished plan gets the badge");
     }
