@@ -21,6 +21,10 @@ public interface IDependencyReviewApiService
     Task<DependencyReviewResult?> GetAsync(Guid runId, CancellationToken ct = default);
     /// <summary>2026-12-08: what an update of one package could affect (modules, connections, test cases to run). Null when it could not be read.</summary>
     Task<PackageImpact?> PackageImpactAsync(Guid runId, string package, string? projectKey, CancellationToken ct = default) => Task.FromResult<PackageImpact?>(null);
+    /// <summary>2026-12-08 «Rule check» of one repository (summary, findings, linked testplan cases). Null when it could not be read.</summary>
+    Task<RuleCheckReport?> RuleCheckAsync(Guid runId, string repository, string? projectKey, CancellationToken ct = default) => Task.FromResult<RuleCheckReport?>(null);
+    /// <summary>2026-12-08 «Rule check»: every synthetic scenario for one declared package. Null when it could not be read.</summary>
+    Task<List<PolicySimulation>?> RuleCheckPackageAsync(Guid runId, string repository, string package, string? file, CancellationToken ct = default) => Task.FromResult<List<PolicySimulation>?>(null);
     Task<(PolicySimulation? Simulation, string? Error)> SimulateAsync(PolicySimulationRequest request, CancellationToken ct = default);
 
     Task<IReadOnlyList<InventorySummary>> InventoriesAsync(CancellationToken ct = default);
@@ -68,6 +72,24 @@ public sealed class DependencyReviewApiService(HttpClient http) : IDependencyRev
         using var response = await http.GetAsync(url, ct);
         if (!response.IsSuccessStatusCode) return null;
         return await response.Content.ReadFromJsonAsync<PackageImpact>(Json, ct);
+    }
+
+    public async Task<RuleCheckReport?> RuleCheckAsync(Guid runId, string repository, string? projectKey, CancellationToken ct = default)
+    {
+        var url = $"api/dependency-review/runs/{runId}/rule-check?repository={Uri.EscapeDataString(repository)}"
+            + (string.IsNullOrWhiteSpace(projectKey) ? "" : $"&projectKey={Uri.EscapeDataString(projectKey)}");
+        using var response = await http.GetAsync(url, ct);
+        if (!response.IsSuccessStatusCode) return null;
+        return await response.Content.ReadFromJsonAsync<RuleCheckReport>(Json, ct);
+    }
+
+    public async Task<List<PolicySimulation>?> RuleCheckPackageAsync(Guid runId, string repository, string package, string? file, CancellationToken ct = default)
+    {
+        var url = $"api/dependency-review/runs/{runId}/rule-check/package?repository={Uri.EscapeDataString(repository)}&package={Uri.EscapeDataString(package)}"
+            + (file is null ? "" : $"&file={Uri.EscapeDataString(file)}");
+        using var response = await http.GetAsync(url, ct);
+        if (!response.IsSuccessStatusCode) return null;
+        return await response.Content.ReadFromJsonAsync<List<PolicySimulation>>(Json, ct);
     }
 
     public async Task<(PolicySimulation? Simulation, string? Error)> SimulateAsync(PolicySimulationRequest request, CancellationToken ct = default)

@@ -20,7 +20,7 @@ public sealed class RenovatePolicyEvaluator(JsonObject config, IReadOnlyList<str
         "Built-in and external presets (e.g. config:recommended) are not expanded: preset rules (grouping, workarounds, default ignorePaths) are not evaluated.",
         "0.x versions: Renovate's update type for zero-major versions is not assessed.",
         "Four-part (revision) versions, version ranges/floating versions and rangeStrategy are not simulated.",
-        "Digest and pin updates, lock-file maintenance, replacements and rollbacks are not simulated.",
+        "Pin updates, lock-file maintenance, replacements and rollbacks are not simulated. Digest updates are checked only for images already pinned with a digest.",
         "Custom/regex managers and matchers outside the supported subset make the affected rule Not assessed.",
         "Schedules are shown as configured; whether the current time is inside the schedule is not evaluated.",
     ];
@@ -303,6 +303,16 @@ public sealed class RenovatePolicyEvaluator(JsonObject config, IReadOnlyList<str
         return (policy, matches, unsupported);
     }
 
+    /// <summary>2026-12-08 (Rule check): the scenario name of a digest update — a new image digest for the SAME tag, the usual Renovate update of an
+    /// image pinned with <c>@sha256:…</c>. The candidate is a placeholder, never a real digest.</summary>
+    public const string DigestScenario = "Digest";
+    public const string SyntheticDigest = "new digest (synthetic)";
+
+    /// <summary>The scenarios of one dependency: the synthetic version scenarios, plus a digest update for an image pinned with a digest.</summary>
+    public List<PolicySimulation> SimulateAll(DeclaredDependency dep) =>
+        [.. SyntheticCandidates(dep.CurrentValue, dep.Manager, dep.IsRange).Select(c => Simulate(dep, c.Scenario, c.Candidate, c.Reason)),
+         .. dep.Datasource == "docker" && !string.IsNullOrEmpty(dep.Digest) ? [Simulate(dep, DigestScenario, SyntheticDigest, null)] : Array.Empty<PolicySimulation>()];
+
     public PolicySimulation Simulate(DeclaredDependency dep, string scenario, string? candidate, string? candidateReason)
     {
         PolicySimulation Result(PolicyResult result, DependencyUpdateType type, string explanation, EffectivePolicy? policy = null, List<RuleMatch>? matches = null, List<string>? limitations = null) => new()
@@ -314,17 +324,18 @@ public sealed class RenovatePolicyEvaluator(JsonObject config, IReadOnlyList<str
         };
         if (IgnoredBy(dep) is { } ignored) return Result(PolicyResult.Ignored, DependencyUpdateType.NotAssessable, $"Ignored by Renovate: {ignored} This is not \"up to date\".");
         if (candidate is null) return Result(PolicyResult.NotAssessable, DependencyUpdateType.NotAssessable, candidateReason ?? "No synthetic candidate for this scenario.");
-        var (type, reason) = UpdateType(dep.CurrentValue, candidate, dep.Manager, dep.IsRange);
+        var digest = scenario == DigestScenario;
+        var (type, reason) = digest ? (DependencyUpdateType.Digest, null) : UpdateType(dep.CurrentValue, candidate, dep.Manager, dep.IsRange);
         if (type == DependencyUpdateType.NotAssessable) return Result(PolicyResult.NotAssessable, type, reason!);
         var (policy, matches, unsupported) = Effective(dep, type);
         if (unsupported.Count > 0) return Result(PolicyResult.NotAssessable, type, "A matching rule uses a matcher BirkNext does not evaluate.", policy, matches, unsupported);
-        var candidateVersion = ParseVersion(candidate, dep.Manager)!;
-        var currentVersion = ParseVersion(dep.CurrentValue, dep.Manager)!;
+        var candidateVersion = digest ? null : ParseVersion(candidate, dep.Manager);
+        var currentVersion = digest ? null : ParseVersion(dep.CurrentValue, dep.Manager);
         var ruleText = matches.Count == 0 ? "No packageRule matches; repository-level settings apply." : $"Matched {string.Join(", ", matches.Select(m => $"#{m.RuleIndex}"))}.";
-        if (candidateVersion.Prerelease is not null && currentVersion.Prerelease is null && (policy.IgnoreUnstable ?? true))
+        if (candidateVersion?.Prerelease is not null && currentVersion is { Prerelease: null } && (policy.IgnoreUnstable ?? true))
             return Result(PolicyResult.NotProposed, type, $"{ruleText} The synthetic candidate is a prerelease and the current version is stable: Renovate's ignoreUnstable (default true) does not propose it.", policy, matches);
         if (!policy.Enabled) return Result(PolicyResult.Blocked, type, $"{ruleText} Renovate update disabled by policy (enabled: false from {policy.Sources.GetValueOrDefault("enabled")}).", policy, matches);
-        if (policy.AllowedVersions is { } allowed)
+        if (!digest && policy.AllowedVersions is { } allowed)
         {
             var within = Allowed(candidate, allowed, dep.Manager);
             if (within is null) return Result(PolicyResult.NotAssessable, type, $"{ruleText} allowedVersions \"{allowed}\" uses syntax BirkNext does not evaluate.", policy, matches);

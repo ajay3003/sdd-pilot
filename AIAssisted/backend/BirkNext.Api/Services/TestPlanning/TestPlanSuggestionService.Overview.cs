@@ -231,7 +231,7 @@ public sealed partial class TestPlanSuggestionService
                 mine.Count(x => x.SourceState is CaseSourceState.Changed or CaseSourceState.Removed or CaseSourceState.SourceUnavailable),
                 [.. mine.Select(x => x.Module).Distinct(StringComparer.Ordinal).Order(StringComparer.CurrentCultureIgnoreCase)], plan.UpdatedAt)
             {
-                SprintLabel = plan.DeliveryLabel, Permanent = plan.PermanentKey is not null, Seeded = plan.SeedKey is not null,
+                SprintLabel = plan.DeliveryLabel, Permanent = plan.PermanentKey is not null, Seeded = plan.SeedKey is not null, DefinitionKey = plan.PermanentKey ?? plan.SeedKey,
                 SharedBy = plan.SharedFrom?.Owner, SharedRevision = plan.SharedFrom?.Revision, Published = plan.Published is not null,
                 Generated = plan.PermanentKey is null && !string.IsNullOrEmpty(plan.DiscoveryId), Kind = plan.Kind, Readiness = TestPlanReadiness.Of(plan.Cases),
                 NewerSharedRevision = plan.SharedFrom is { } from && NewerSharedRevision(from) is { } newer && newer > from.Revision ? newer : null,

@@ -56,7 +56,41 @@ public sealed class DependencyReviewSourceScopeService(IReviewSourceEvidenceProv
     public static List<ReviewSourceSnapshot> Describe(IReadOnlyList<IqrSourceSnapshot> snapshots) => ReviewSourceEvidenceProvider.Describe(snapshots, Evidence);
 
     /// <summary>Dependency Review's related sources: every exact package-ID or external ProjectReference match (see the provider).</summary>
-    public static List<RelatedSourceCandidate> Candidates(IqrSourceSnapshot primary, IReadOnlyList<IqrSourceSnapshot> all) => ReviewSourceEvidenceProvider.ReferenceCandidates(primary, all);
+    public static List<RelatedSourceCandidate> Candidates(IqrSourceSnapshot primary, IReadOnlyList<IqrSourceSnapshot> all)
+    {
+        var references = ReviewSourceEvidenceProvider.ReferenceCandidates(primary, all);
+        return [.. references, .. ConsumerCandidates(primary, all).Where(c => references.All(r => r.RepositoryKey != c.RepositoryKey))];
+    }
+
+    /// <summary>
+    /// 2026-12-08 (user: «What if another new project starts using common packages?»): the other direction — sources whose newest snapshot references
+    /// a package the primary source publishes (exact package ID), such as M2LB and a newly imported project for M2LB.Common. Suggested only, like
+    /// every related source; Dependency Review alone (other reviews keep their own candidates).
+    /// </summary>
+    public static List<RelatedSourceCandidate> ConsumerCandidates(IqrSourceSnapshot primary, IReadOnlyList<IqrSourceSnapshot> all)
+    {
+        if (primary.DependencyEvidence is not { PublishedPackages.Count: > 0 } evidence) return [];
+        var published = evidence.PublishedPackages.Select(p => p.PackageId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var primaryKey = IdentityOf(primary).Key;
+        var result = new List<RelatedSourceCandidate>();
+        foreach (var repo in all.Where(s => IdentityOf(s).Key != primaryKey && s.DependencyEvidence is not null).GroupBy(s => IdentityOf(s).Key))
+        {
+            var newest = repo.OrderByDescending(s => s.AnalyzedAt).First();
+            var uses = newest.DependencyEvidence!.Dependencies.Where(d => d.Manager == "nuget" && published.Contains(d.PackageName)).ToList();
+            if (uses.Count == 0) continue;
+            var packages = uses.Select(d => d.PackageName).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
+            var projects = uses.SelectMany(d => d.ReferencedBy.Count > 0 ? d.ReferencedBy : [d.OwnerFile]).Distinct().ToList();
+            result.Add(new RelatedSourceCandidate
+            {
+                RepositoryKey = repo.Key, Repository = IdentityOf(newest).DisplayName, State = RelatedSourceState.SnapshotAvailable,
+                Evidence = [new("PackageConsumer", $"Uses {packages.Count} package{(packages.Count == 1 ? "" : "s")} this source publishes: {string.Join(", ", packages.Take(6))}{(packages.Count > 6 ? " …" : "")} (exact package ID).",
+                    projects.Count, [.. projects.Take(5)])],
+                Reason = $"Uses {packages.Count} of this source's published package{(packages.Count == 1 ? "" : "s")} in {projects.Count} project{(projects.Count == 1 ? "" : "s")}.",
+                MatchingSnapshotIds = [.. repo.OrderByDescending(s => s.AnalyzedAt).Select(s => s.Id)],
+            });
+        }
+        return [.. result.OrderBy(c => c.Repository, StringComparer.OrdinalIgnoreCase)];
+    }
 
     private static string? Problem(IqrSourceSnapshot s) => s.DependencyEvidence is null ? NoEvidence : null;
 

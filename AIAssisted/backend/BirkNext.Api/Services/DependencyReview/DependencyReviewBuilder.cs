@@ -202,8 +202,10 @@ public static class DependencyReviewBuilder
             if (deps.FirstOrDefault(d => d.Manager == manager && d.IgnoredBy is null && !Enumerable.Range(0, evaluator.RuleCount).Any(i => evaluator.RuleMatches(i, d, null).Matches)) is { } unmatched && !picks.Contains(unmatched))
                 picks.Add(unmatched);
         foreach (var ignored in deps.Where(d => d.IgnoredBy is not null).GroupBy(d => d.IgnoredBy).Select(g => g.First()).Take(3)) picks.Add(ignored);
-        return picks.SelectMany(dep => RenovatePolicyEvaluator.SyntheticCandidates(dep.CurrentValue, dep.Manager, dep.IsRange)
-            .Select(c => evaluator.Simulate(dep, c.Scenario, c.Candidate, c.Reason))).ToList();
+        // 2026-12-08 (Rule check): one digest-pinned image per manager, so digest rules are checked even when no rule picked such an image.
+        foreach (var pinned in deps.Where(d => d.IgnoredBy is null && d.Datasource == "docker" && !string.IsNullOrEmpty(d.Digest)).GroupBy(d => d.Manager).Select(g => g.First()))
+            if (!picks.Contains(pinned)) picks.Add(pinned);
+        return picks.SelectMany(evaluator.SimulateAll).ToList();
     }
 
     /// <summary>Scope names a rule targets: top-level folders of its file matchers and literal package-name prefixes.</summary>

@@ -46,7 +46,7 @@ public static class DependencySourceResultPresentation
     {
         SourceResultSection.Rules => "Update flow",
         SourceResultSection.Mapping => "Dependency mapping",
-        SourceResultSection.Simulation => "Policy simulation",
+        SourceResultSection.Simulation => "Rule check",
         SourceResultSection.VersionDifferences => "Version differences",
         SourceResultSection.Policy => "Policy & updates",
         SourceResultSection.SourceScope => "Source scope",
@@ -120,6 +120,25 @@ public static class DependencySourceResultPresentation
                 Math.Max(r.Projects, projects.Count), "PackageReference to a package ID the producer's project declares (exact package ID)", state) { ConsumerValues = consumerValues };
         }).OrderBy(m => m.Producer, StringComparer.Ordinal).ThenBy(m => m.PackageName, StringComparer.OrdinalIgnoreCase)];
     }
+
+    /// <summary>One consumer of a shared library's packages: which of them it references.</summary>
+    public sealed record PackageConsumer(string Repository, IReadOnlyList<string> Packages, int Projects);
+
+    /// <summary>2026-12-08 (user: «which packages from Common are not used by M2LB?», «what if another project starts using Common?»): per source
+    /// that publishes packages, who among the SELECTED sources uses them and which no selected source uses. «Not used» is said only for this scope.</summary>
+    public sealed record PackageUse(string Producer, IReadOnlyList<PackageConsumer> Consumers, IReadOnlyList<ReviewedPublishedPackage> NotUsed, int Published);
+
+    public static IReadOnlyList<PackageUse> PackageUses(DependencyReviewResult result) =>
+        [.. result.PublishedPackages.GroupBy(p => p.Repository, StringComparer.Ordinal).Select(g =>
+        {
+            var used = result.SourceRelationships.Where(r => r.ToRepository == g.Key).ToList();
+            var consumers = used.GroupBy(r => r.FromRepository, StringComparer.Ordinal)
+                .Select(c => new PackageConsumer(c.Key, [.. c.Select(r => r.PackageName).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)], c.Sum(r => r.Projects)))
+                .OrderByDescending(c => c.Packages.Count).ThenBy(c => c.Repository, StringComparer.Ordinal).ToList();
+            var notUsed = g.Where(p => !used.Any(r => string.Equals(r.PackageName, p.PackageId, StringComparison.OrdinalIgnoreCase)))
+                .OrderBy(p => p.PackageId, StringComparer.OrdinalIgnoreCase).ToList();
+            return new PackageUse(g.Key, consumers, notUsed, g.Count());
+        }).OrderBy(u => u.Producer, StringComparer.Ordinal)];
 
     public static string Label(DependencyMappingState state) => state switch
     {

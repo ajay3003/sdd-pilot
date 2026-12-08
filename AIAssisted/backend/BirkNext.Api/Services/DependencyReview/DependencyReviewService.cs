@@ -101,6 +101,8 @@ public sealed class DependencyReviewService(AppDbContext db, ILogger<DependencyR
             RunId = Guid.NewGuid(), CompletedAt = DateTimeOffset.UtcNow, Label = string.IsNullOrWhiteSpace(label) ? string.Join(" + ", repositories.Select(r => r.Repository)) : label.Trim(),
             EvaluationMechanism = Mechanism, UnsupportedSemantics = [.. RenovatePolicyEvaluator.Unsupported], Repositories = repositories, Categories = Categories(repositories),
             SourceScope = scope, CrossSource = CrossSource(repositories), SourceRelationships = Relationships(sources),
+            PublishedPackages = [.. sources.SelectMany(s => s.Evidence.PublishedPackages.DistinctBy(p => p.PackageId.ToLowerInvariant())
+                .Select(p => new ReviewedPublishedPackage(s.Input.Name, p.PackageId, p.Version, p.Project)))],
         };
         db.DependencyReviewRuns.Add(new DependencyReviewRunRecord { Id = result.RunId, CompletedAt = result.CompletedAt, Label = result.Label, ResultJson = JsonSerializer.Serialize(result, Json) });
         await db.SaveChangesAsync(ct);

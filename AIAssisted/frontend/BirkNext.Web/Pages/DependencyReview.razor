@@ -736,6 +736,44 @@
                     <section aria-labelledby="dr-mapping-heading" data-testid="dr-mapping">
                         <h3 id="dr-mapping-heading">Dependency mapping</h3>
                         <p class="dr-muted">How the selected sources depend on one another: which source produces a package and which source consumes it, proven by exact package ID (the producer's project declares the package; the consumer references it). Never inferred from similar names. Source scope says which snapshots were inspected; usage says which projects use each dependency.</p>
+                        @foreach (var use in R.PackageUses(result))
+                        {
+                            <article class="pu-card" data-testid="dr-package-use" data-producer="@use.Producer">
+                                <header class="pu-head">
+                                    <span class="pu-hub" aria-hidden="true">📦</span>
+                                    <div>
+                                        <p class="pu-kicker">Shared packages</p>
+                                        <h4>Who uses @use.Producer's packages?</h4>
+                                        <p class="dr-muted">@use.Published package@(use.Published == 1 ? "" : "s") published · matched by exact package ID in the sources selected for this review</p>
+                                    </div>
+                                </header>
+                                <div class="pu-flow">
+                                    @if (use.Consumers.Count == 0)
+                                    {
+                                        <p class="dr-muted" data-testid="dr-package-use-none">No selected source uses them. Include the projects that use @use.Producer — they are suggested under <em>Include</em> when their source is imported.</p>
+                                    }
+                                    @foreach (var consumer in use.Consumers)
+                                    {
+                                        <div class="pu-consumer" data-testid="dr-package-consumer" data-consumer="@consumer.Repository">
+                                            <span class="pu-line" aria-hidden="true"></span>
+                                            <div class="pu-node">
+                                                <p class="pu-node-name">@consumer.Repository</p>
+                                                <p class="dr-muted">uses @consumer.Packages.Count of @use.Published · @consumer.Projects project reference@(consumer.Projects == 1 ? "" : "s")</p>
+                                                <p class="pu-chips">@foreach (var package in consumer.Packages) { <span class="pu-chip">@package</span> }</p>
+                                            </div>
+                                        </div>
+                                    }
+                                </div>
+                                @if (use.NotUsed.Count > 0)
+                                {
+                                    <div class="pu-unused" data-testid="dr-package-not-used">
+                                        <p><strong>Not used by any selected source (@use.NotUsed.Count)</strong>
+                                            <span class="rc-hint" tabindex="0" title="Only the sources selected for this review are searched. A package may still be used by a project that is not imported or not included.">ⓘ</span></p>
+                                        <p class="pu-chips">@foreach (var package in use.NotUsed) { <span class="pu-chip is-unused" title="@package.Project">@package.PackageId</span> }</p>
+                                    </div>
+                                }
+                            </article>
+                        }
                         @if (mappings.Count == 0)
                         {
                             <p data-testid="dr-mapping-none">@R.NoMapping(result)</p>
@@ -800,8 +838,10 @@
                     @if (Selected is { } simRepo)
                     {
                         var simSummary = R.Summary(simRepo.Simulations);
+                        var rc = RuleCheckFor(result, simRepo);
                         <section aria-labelledby="dr-sim-heading" data-testid="dr-policy-simulation">
-                            <h3 id="dr-sim-heading">Policy simulation scenarios <span class="dr-muted">· @simRepo.Repository</span></h3>
+                            @RuleCheckPanel(result, simRepo, rc)
+                            <ReviewDisclosure Text="@($"All scenarios ({simRepo.Simulations.Count})")" CollapseText="Hide all scenarios" TestId="dr-sim-all" Class="disclosure-inline rc-all" Hint="every synthetic update, package by package">
                             <p class="dr-muted" data-testid="dr-sim-synthetic"><strong>Synthetic policy simulation.</strong> These scenarios simulate Renovate policy behavior. No packages are changed and Renovate is not run.</p>
                             <p class="dr-muted">@R.SimulationHelp @R.SimulationIsNotAnUpdateCheck</p>
                             @if (simRepo.Simulations.Count == 0) { <p class="dr-muted" data-testid="dr-sim-none">No scenarios for this repository.</p> }
@@ -858,6 +898,7 @@
                                 @if (simGroups.Count > _simLimit) { <button type="button" class="btn-secondary" data-testid="dr-sim-more" @onclick="() => _simLimit = int.MaxValue">Show all @simGroups.Count packages</button> }
                             }
 
+                            </ReviewDisclosure>
                             @if (simRepo.NormalizedConfig is not null)
                             {
                                 <ReviewDisclosure Text="Simulate a custom scenario" CollapseText="Hide custom scenario" TestId="dr-single-disclosure" Class="disclosure-inline" Hint="advanced · a policy tool, not an update lookup">
@@ -1294,6 +1335,14 @@
     private readonly SingleForm _single = new();
     private PolicySimulation? _singleResult;
     private string? _singleError;
+    // 2026-12-08 «Rule check»: the server report (with the testplan cases) for one run + repository; the local one shows until it arrives.
+    private RuleCheckReport? _ruleCheck;
+    private (Guid RunId, string Repository)? _ruleCheckKey;
+    private bool _ruleCheckLoading;
+    private string _rcPackage = "";
+    private List<PolicySimulation>? _rcPackageResult;
+    private string? _rcPackageError;
+    private bool _rcPackageBusy;
 
     private sealed class SingleForm
     {
@@ -1557,6 +1606,194 @@
         try { _sbomScan = await Api.SbomCandidatesAsync(_environmentId, ids); }
         catch (Exception ex) when (BackendRequestClassifier.IsRequestFailure(ex)) { _sbomScan = null; _healthStatus = BackendRequestClassifier.FromException("Checking source snapshots for SBOM files", ex).UserMessage; }
     }
+
+    /// <summary>The Rule check of one repository: computed here at once from the stored review, then replaced by the server's report, which adds
+    /// the testplan cases it gives evidence for (read with the project chosen in the workspace).</summary>
+    private RuleCheckReport RuleCheckFor(DependencyReviewResult result, RepositoryDependencyReview repo)
+    {
+        var key = (result.RunId, repo.Repository);
+        if (_ruleCheckKey != key)
+        {
+            _ruleCheckKey = key; _ruleCheck = null; _rcPackage = ""; _rcPackageResult = null; _rcPackageError = null;
+            _ = LoadRuleCheckAsync(key);
+        }
+        return _ruleCheck is { } server && server.Repository == repo.Repository ? server : RenovateRuleCheck.Build(repo, null);
+    }
+
+    private async Task LoadRuleCheckAsync((Guid RunId, string Repository) key)
+    {
+        _ruleCheckLoading = true;
+        try
+        {
+            string? projectKey = null;
+            if (ServiceProvider.GetService(typeof(ICurrentWorkspaceProjection)) is ICurrentWorkspaceProjection projection)
+                try { projectKey = (await projection.GetAsync()).ProjectSlug; } catch (InvalidOperationException) { }
+            var report = await Api.RuleCheckAsync(key.RunId, key.Repository, string.IsNullOrWhiteSpace(projectKey) ? null : projectKey);
+            if (_ruleCheckKey == key && report is not null) _ruleCheck = report;
+        }
+        catch (Exception ex) when (BackendRequestClassifier.IsRequestFailure(ex)) { }
+        finally { _ruleCheckLoading = false; }
+        await InvokeAsync(StateHasChanged);
+    }
+
+    /// <summary>The packages the tester can pick: every declared dependency of the repository, one per package and file.</summary>
+    private static List<DeclaredDependency> RuleCheckPackages(RepositoryDependencyReview repo) =>
+        [.. repo.Dependencies.DistinctBy(d => (d.PackageName.ToLowerInvariant(), d.OwnerFile)).OrderBy(d => d.Manager == "nuget" ? 0 : 1).ThenBy(d => d.Manager, StringComparer.Ordinal)
+            .ThenBy(d => d.PackageName, StringComparer.OrdinalIgnoreCase)];
+
+    private async Task CheckPackageAsync(DependencyReviewResult result, RepositoryDependencyReview repo)
+    {
+        var packages = RuleCheckPackages(repo);
+        if (!int.TryParse(_rcPackage, out var index) || index < 0 || index >= packages.Count) { _rcPackageError = "Pick a package first."; return; }
+        var dep = packages[index];
+        _rcPackageBusy = true; _rcPackageError = null; _rcPackageResult = null;
+        try
+        {
+            _rcPackageResult = await Api.RuleCheckPackageAsync(result.RunId, repo.Repository, dep.PackageName, dep.OwnerFile);
+            if (_rcPackageResult is null) _rcPackageError = $"Could not check {dep.PackageName}.";
+        }
+        catch (Exception ex) when (BackendRequestClassifier.IsRequestFailure(ex)) { _rcPackageError = $"Could not check {dep.PackageName}."; }
+        finally { _rcPackageBusy = false; }
+    }
+
+    private void PickRcPackage(ChangeEventArgs e) { _rcPackage = e.Value?.ToString() ?? ""; _rcPackageResult = null; _rcPackageError = null; }
+
+    private static string RcTone(RuleCheckTone tone) => tone switch { RuleCheckTone.Ok => "ok", RuleCheckTone.Attention => "attention", _ => "info" };
+    private static string RcIcon(RuleCheckTopic topic) => topic switch
+    {
+        RuleCheckTopic.Schedule => "🗓", RuleCheckTopic.UpdateTypeSplit => "⑂", RuleCheckTopic.MajorUpdates => "⬆", RuleCheckTopic.Automerge => "⚙",
+        RuleCheckTopic.DockerImages => "🐳", RuleCheckTopic.NeverUpdated => "⏸", _ => "?",
+    };
+    private static string RcOutcome(PolicySimulation s) => s.Result switch
+    {
+        PolicyResult.Allowed => s.Effective.Automerge == true ? "Merged automatically" : "Pull request, a person merges",
+        PolicyResult.RequiresApproval => "Waits for approval",
+        PolicyResult.DeferredBySchedule => "Waits for the schedule",
+        PolicyResult.Ignored => "Never updated (ignored)",
+        PolicyResult.NotAssessable => "Not checkable",
+        _ => DependencyLabels.Result(s.Result),
+    };
+
+    private RenderFragment RuleCheckPanel(DependencyReviewResult result, RepositoryDependencyReview repo, RuleCheckReport rc) => __builder =>
+    {
+        var t = rc.Tally;
+        <div class="rc-hero" data-testid="rc-hero">
+            <div class="rc-hero-text">
+                <p class="rc-kicker">Rule check · @repo.Repository</p>
+                <h3 id="dr-sim-heading">What would Renovate do?</h3>
+                <p class="rc-lead">@RenovateRuleCheck.NotAnUpdateTest</p>
+            </div>
+            <span class="rc-pill" tabindex="0" title="@R.SimulationIsNotAnUpdateCheck" data-testid="rc-synthetic">ⓘ Synthetic versions</span>
+        </div>
+        <div class="rc-tally" data-testid="rc-tally" role="list" aria-label="What Renovate would do with the checked updates">
+            <div class="rc-tile" role="listitem" title="Synthetic updates checked against the rules (patch, minor, major, prerelease, digest)."><span class="rc-n">@t.Checked</span><span class="rc-l">updates checked</span></div>
+            <div class="rc-tile is-ok" role="listitem" title="Renovate opens a pull request. «Automerge» = merged without a person when the checks pass." data-testid="rc-tile-allowed"><span class="rc-n">@t.Allowed</span><span class="rc-l">pull request@(t.Automerged > 0 ? $" · {t.Automerged} automerge" : "")</span></div>
+            <div class="rc-tile" role="listitem" title="dependencyDashboardApproval: a person approves in the Dependency Dashboard before any pull request." data-testid="rc-tile-approval"><span class="rc-n">@t.NeedsApproval</span><span class="rc-l">wait for approval</span></div>
+            <div class="rc-tile" role="listitem" title="Allowed, but only opened inside the configured schedule."><span class="rc-n">@t.WaitsForSchedule</span><span class="rc-l">wait for schedule</span></div>
+            <div class="rc-tile" role="listitem" title="Blocked by enabled:false or allowedVersions, or not proposed (prerelease)."><span class="rc-n">@t.Blocked</span><span class="rc-l">blocked</span></div>
+            <div class="rc-tile @(t.Ignored > 0 ? "is-attention" : "")" role="listitem" title="ignoreDeps / ignorePaths: never updated — not the same as up to date."><span class="rc-n">@t.Ignored</span><span class="rc-l">never updated</span></div>
+            <div class="rc-tile is-muted" role="listitem" title="Not a numeric version, a range, 0.x, or a rule BirkNext cannot evaluate."><span class="rc-n">@t.NotCheckable</span><span class="rc-l">not checkable</span></div>
+        </div>
+
+        @if (rc.Findings.Count > 0)
+        {
+            <ul class="rc-findings" data-testid="rc-findings">
+                @foreach (var f in rc.Findings)
+                {
+                    <li class="rc-finding is-@RcTone(f.Tone)" data-testid="rc-finding" data-topic="@f.Topic" data-tone="@f.Tone">
+                        <span class="rc-icon" aria-hidden="true">@RcIcon(f.Topic)</span>
+                        <div>
+                            <p class="rc-finding-title">@f.Title @if (f.Rules.Count > 0) { <span class="rc-rules" title="The packageRules (by number in renovate.json) this answer comes from">@string.Join(" ", f.Rules.Select(r => $"#{r}"))</span> }</p>
+                            <p class="rc-finding-answer">@f.Answer</p>
+                            @if (f.Details.Count > 0) { <ul class="rc-details">@foreach (var d in f.Details) { <li>@d</li> }</ul> }
+                        </div>
+                    </li>
+                }
+            </ul>
+        }
+
+        <div class="rc-columns">
+            <section class="rc-card" aria-labelledby="rc-cases-h" data-testid="rc-cases">
+                <h4 id="rc-cases-h">Evidence for the testplan <span class="rc-hint" tabindex="0" title="@RenovateRuleCheck.EvidenceOnly">ⓘ</span></h4>
+                @if (rc.Cases.Count > 0)
+                {
+                    <ul class="rc-case-list">
+                        @foreach (var c in rc.Cases)
+                        {
+                            <li class="rc-case is-@RcTone(c.Tone)" data-testid="rc-case" data-case="@c.CaseId">
+                                <a href="@c.Href" data-testid="rc-case-open"><strong>@c.CaseId</strong> @c.Title</a>
+                                <p class="rc-case-answer">@c.Answer</p>
+                                <p class="dr-muted rc-case-run">@(c.Execution is { } ex && ex != BirkNext.TestPlanning.ScenarioExecutionStatus.NotRun ? $"Last result: {ex}{(c.ExecutedAt is { } at ? $" · {at.ToLocalTime():yyyy-MM-dd}" : "")}" : "Not run yet")</p>
+                            </li>
+                        }
+                    </ul>
+                    <p class="dr-muted rc-small">@RenovateRuleCheck.EvidenceOnly</p>
+                }
+                else if (_ruleCheckLoading) { <p class="dr-muted" role="status">Reading the testplans …</p> }
+                else if (!rc.TestplansRead) { <p class="dr-muted" data-testid="rc-cases-no-project">Choose a project in Manual Testing to see which testplan cases this answers (for example the Renovate testplan REN-01, REN-02 and REN-06).</p> }
+                else { <p class="dr-muted" data-testid="rc-cases-none">No case in this project's testplans asks what these rules answer.</p> }
+            </section>
+
+            <section class="rc-card" aria-labelledby="rc-package-h" data-testid="rc-package">
+                <h4 id="rc-package-h">Check one package <span class="rc-hint" tabindex="0" title="Runs patch, minor, major (and prerelease or a new digest) for the package you pick against the same stored rules. Nothing is looked up.">ⓘ</span></h4>
+                @{ var choices = RuleCheckPackages(repo); }
+                @if (choices.Count == 0) { <p class="dr-muted">No declared packages in this repository.</p> }
+                else
+                {
+                    <div class="rc-package-form">
+                        <label class="visually-hidden" for="rc-package-select">Package</label>
+                        <select id="rc-package-select" class="form-control" data-testid="rc-package-select" value="@_rcPackage" @onchange="PickRcPackage">
+                            <option value="">Pick a package …</option>
+                            @foreach (var group in choices.Select((d, i) => (d, i)).GroupBy(x => x.d.Manager))
+                            {
+                                <optgroup label="@RenovateRuleCheck.ManagerLabel(group.Key)">
+                                    @foreach (var (d, i) in group) { <option value="@i">@d.PackageName @(d.CurrentValue ?? (d.Digest is null ? "" : "(digest)")) · @d.OwnerFile</option> }
+                                </optgroup>
+                            }
+                        </select>
+                        <button type="button" class="btn btn-primary" data-testid="rc-package-run" disabled="@(_rcPackageBusy || _rcPackage.Length == 0)" @onclick="() => CheckPackageAsync(result, repo)">@(_rcPackageBusy ? "Checking …" : "Check")</button>
+                    </div>
+                    @if (_rcPackageError is { } pkgError) { <p class="dr-error" role="alert" data-testid="rc-package-error">@pkgError</p> }
+                    @if (_rcPackageResult is { Count: > 0 } pkg)
+                    {
+                        <ol class="rc-steps" data-testid="rc-package-result" aria-live="polite">
+                            @foreach (var s in pkg)
+                            {
+                                <li class="rc-step" data-testid="rc-package-scenario" data-result="@s.Result" title="@s.Explanation">
+                                    <span class="rc-step-type">@s.Scenario</span>
+                                    <span class="dr-mono rc-step-version">@(s.CurrentValue ?? "—") → @(s.CandidateVersion ?? "—")</span>
+                                    <span class="dr-badge dr-badge-@DependencyReviewPresentation.Tone(s.Result)">@RcOutcome(s)</span>
+                                </li>
+                            }
+                        </ol>
+                        <p class="dr-muted rc-small">Hover a row for the rule that decides it. Versions are synthetic test values.</p>
+                    }
+                }
+            </section>
+        </div>
+
+        <section class="rc-card rc-coverage" aria-labelledby="rc-coverage-h" data-testid="rc-coverage">
+            <h4 id="rc-coverage-h">What the check covers</h4>
+            <ul class="rc-coverage-list">
+                @foreach (var c in rc.Coverage)
+                {
+                    <li data-testid="rc-coverage-row" data-manager="@c.Manager">
+                        <span class="rc-coverage-name">@c.Label</span>
+                        <span class="rc-meter" role="img" aria-label="@($"{c.Checkable} of {c.Packages} checkable")"><span style="width:@(c.Packages == 0 ? 0 : c.Checkable * 100 / c.Packages)%"></span></span>
+                        <span class="rc-coverage-n">@c.Checkable / @c.Packages checkable</span>
+                        @if (c.NotCheckable.Count > 0) { <span class="dr-muted rc-small">Not checkable: @string.Join("; ", c.NotCheckable)</span> }
+                    </li>
+                }
+                @foreach (var eco in rc.NotRead)
+                {
+                    <li class="is-not-read" data-testid="rc-not-read" data-ecosystem="@eco">
+                        <span class="rc-coverage-name">@eco</span><span class="rc-coverage-n">not read</span>
+                        <span class="dr-muted rc-small">BirkNext does not read these files, so their updates are not checked.</span>
+                    </li>
+                }
+            </ul>
+        </section>
+    };
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {

@@ -340,6 +340,9 @@ public sealed record OverviewPlan(Guid Id, string Name, int Cases, int Approved,
     public bool Permanent { get; init; }
     /// <summary>2026-12-04: a seeded plan (created by BirkNext from a definition, otherwise ordinary): the «Fra BirkNext» badge (2026-12-07; was «Seedet»).</summary>
     public bool Seeded { get; init; }
+    /// <summary>2026-12-08: the repo-held definition a permanent or seeded plan comes from (its PermanentKey or SeedKey, e.g. «m2lb-common-renovate»);
+    /// null for any other plan. Lets other pages find a known plan's cases (Dependency Review «Rule check» evidence).</summary>
+    public string? DefinitionKey { get; init; }
     /// <summary>Scenario-level execution in THIS plan (2026-11-26): its scenario occurrences by current status. Never a global scenario result;
     /// never a case or step count.</summary>
     public PlanExecutionCounts? Execution { get; init; }

@@ -36,6 +36,11 @@ public static class DependencyInventory
         "cargo.toml" => "Cargo",
         "gemfile" => "Bundler",
         "composer.json" => "Composer",
+        "chart.yaml" => "Helm",
+        // 2026-12-08 (Rule check coverage): Terraform and GitHub Actions are not read either; named so a review never reads as complete.
+        var name when name.EndsWith(".tf", StringComparison.Ordinal) => "Terraform",
+        var name when (name.EndsWith(".yml", StringComparison.Ordinal) || name.EndsWith(".yaml", StringComparison.Ordinal))
+            && path.Replace('\\', '/').Contains(".github/workflows/", StringComparison.OrdinalIgnoreCase) => "GitHub Actions",
         _ => null,
     };
 

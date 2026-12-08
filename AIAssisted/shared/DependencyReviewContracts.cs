@@ -186,6 +186,8 @@ public sealed record DependencyReviewResult
     public ReviewSourceScope? SourceScope { get; init; }
     public List<CrossSourceObservation> CrossSource { get; init; } = [];
     public List<SourceRelationship> SourceRelationships { get; init; } = [];
+    /// <summary>2026-12-08: the packages the reviewed sources publish. Empty for runs stored before (never back-filled).</summary>
+    public List<ReviewedPublishedPackage> PublishedPackages { get; init; } = [];
 }
 
 /// <param name="PrimarySnapshotId">2026-12-08: the primary source snapshot the review read (null for a legacy upload): the page opens on the latest review of

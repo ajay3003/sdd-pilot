@@ -57,6 +57,10 @@ public sealed record CrossSourceObservation(string Kind, string Manager, string 
 /// <summary>A selected source references a package that another selected source produces.</summary>
 public sealed record SourceRelationship(string FromRepository, string PackageName, List<string> ReferencedValues, int Projects, string ToRepository, string? PublishedVersion);
 
+/// <summary>2026-12-08: a package a reviewed source declares it publishes (packable project), kept with the run so the page can say which of a
+/// shared library's packages no other selected source uses.</summary>
+public sealed record ReviewedPublishedPackage(string Repository, string PackageId, string? Version, string Project);
+
 // ── SBOM candidates in source snapshots ───────────────────────────────────────────────────────────────────────────────────────
 
 /// <summary>A file in a source snapshot whose name marks a supported SBOM or lock file. Found by path only: snapshots keep paths, not file

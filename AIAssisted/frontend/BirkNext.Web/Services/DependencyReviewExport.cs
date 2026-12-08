@@ -60,7 +60,7 @@ public static class DependencyReviewExport
             }
             if (repo.Simulations.Count > 0)
             {
-                sb.Append("<h3>Policy simulation (synthetic candidates)</h3>");
+                sb.Append("<h3>Rule check (synthetic versions)</h3>");
                 sb.Append(table(["Package", "File", "Current", "Scenario", DependencyLabels.SyntheticCandidate, "Update type", "Result", "Rules", "Why"], repo.Simulations.Select(s => new[]
                 {
                     esc(s.PackageName), esc(s.OwnerFile), esc(s.CurrentValue), esc(s.Scenario), esc(s.CandidateVersion ?? "—"), esc(DependencyReviewPresentation.UpdateType(s.UpdateType)),

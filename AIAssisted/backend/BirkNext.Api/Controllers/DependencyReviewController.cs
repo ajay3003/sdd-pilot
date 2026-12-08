@@ -81,6 +81,37 @@ public sealed class DependencyReviewController(IDependencyReviewService reviews,
         return Ok(DependencyPackageImpact.Build(package, run, snapshot?.Architecture, overview, snapshot?.AnalyzedAt));
     }
 
+    /// <summary>2026-12-08 «Rule check»: a short summary of what one repository's Renovate rules do with synthetic updates, and the testplan cases
+    /// (repo-held REN plans) it gives evidence for. Files only: the stored review and the project's testplans; never Azure DevOps.</summary>
+    [HttpGet("runs/{runId:guid}/rule-check")]
+    public async Task<ActionResult<RuleCheckReport>> RuleCheck(Guid runId, [FromQuery] string repository, [FromQuery] string? projectKey,
+        [FromServices] BirkNext.Api.Services.TestPlanning.TestPlanSuggestionService testplans, CancellationToken ct)
+    {
+        if (await reviews.GetAsync(runId, ct) is not { } run) return NotFound();
+        if (run.Repositories.FirstOrDefault(r => r.Repository == repository) is not { } repo) return NotFound();
+        ManualTestingOverview? overview = null;
+        if (!string.IsNullOrWhiteSpace(projectKey))
+        {
+            try { overview = await testplans.OverviewAsync(projectKey, ct); }
+            catch (BirkNext.Api.Services.TestPlanning.TestPlanException) { overview = null; }
+        }
+        return Ok(RenovateRuleCheck.Build(repo, overview));
+    }
+
+    /// <summary>2026-12-08 «Rule check»: every synthetic scenario (patch, minor, major, prerelease, digest) for ONE declared dependency the tester picks,
+    /// against the run's stored config. Nothing is looked up.</summary>
+    [HttpGet("runs/{runId:guid}/rule-check/package")]
+    public async Task<ActionResult<List<PolicySimulation>>> RuleCheckPackage(Guid runId, [FromQuery] string repository, [FromQuery] string package, [FromQuery] string? file, CancellationToken ct)
+    {
+        if (await reviews.GetAsync(runId, ct) is not { } run) return NotFound();
+        if (run.Repositories.FirstOrDefault(r => r.Repository == repository) is not { } repo) return NotFound();
+        if (repo.NormalizedConfig is null) return BadRequest("This repository has no parsed Renovate configuration to check against.");
+        var dep = repo.Dependencies.FirstOrDefault(d => string.Equals(d.PackageName, package, StringComparison.OrdinalIgnoreCase) && (file is null || d.OwnerFile == file));
+        if (dep is null) return NotFound();
+        var config = System.Text.Json.Nodes.JsonNode.Parse(repo.NormalizedConfig) as System.Text.Json.Nodes.JsonObject ?? [];
+        return Ok(new RenovatePolicyEvaluator(config, repo.UnresolvedPresets).SimulateAll(dep));
+    }
+
     [HttpPost("simulate")]
     public async Task<ActionResult<PolicySimulation>> Simulate([FromBody] PolicySimulationRequest request, CancellationToken ct)
     {

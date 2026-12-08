@@ -23,6 +23,18 @@ public sealed class DependencyReviewPageTests : BunitContext
         public ReviewSourceOptions Options { get; set; } = new() { Snapshots = [SourceScopeFixture.App, SourceScopeFixture.Common] };
         public List<RelatedSourceCandidate> Candidates { get; set; } = [SourceScopeFixture.CommonCandidate];
         public PolicySimulationRequest? LastSimulation { get; private set; }
+        /// <summary>2026-12-08 Rule check: the server report (null = the page keeps its own local report).</summary>
+        public Func<RepositoryDependencyReview, RuleCheckReport>? RuleCheck { get; set; }
+        public string? LastRuleCheckPackage { get; private set; }
+
+        public Task<RuleCheckReport?> RuleCheckAsync(Guid runId, string repository, string? projectKey, CancellationToken ct = default) =>
+            Task.FromResult(RuleCheck is { } build && Result?.Repositories.FirstOrDefault(r => r.Repository == repository) is { } repo ? build(repo) : null);
+
+        public Task<List<PolicySimulation>?> RuleCheckPackageAsync(Guid runId, string repository, string package, string? file, CancellationToken ct = default)
+        {
+            LastRuleCheckPackage = package;
+            return Task.FromResult<List<PolicySimulation>?>([Sim(package, "Major", "14.0.0", DependencyUpdateType.Major, PolicyResult.RequiresApproval, "Matched #3. dependencyDashboardApproval requires approval.")]);
+        }
         public string? SimulationError { get; set; }
 
         public Task<ReviewSourceOptions> SourceScopeAsync(string environmentId, ReviewSourceScopeRequest? scope, CancellationToken ct = default) =>
@@ -496,5 +508,41 @@ public sealed class DependencyReviewPageTests : BunitContext
         DependencyReviewPresentation.Tone(PolicyResult.DeferredBySchedule).Should().NotBe(DependencyReviewPresentation.Tone(PolicyResult.Blocked));
         DependencyLabels.Result(PolicyResult.Ignored).Should().Be("Ignored by Renovate");
         DependencyReviewPresentation.Outcome(Sim("x", "Major", "2.0.0", DependencyUpdateType.Major, PolicyResult.Allowed, "", automerge: null)).Should().Be("Allowed · Automerge not set");
+    }
+
+    [Fact]
+    public void RuleCheck_SummaryFirst_LinksRenCases_ChecksAPickedPackage()
+    {
+        var plan = Guid.NewGuid();
+        _api.RuleCheck = repo => RenovateRuleCheck.Build(repo, null) with
+        {
+            TestplansRead = true,
+            Cases = [new RuleCheckCase(plan, "M2LB.Common Renovate", "REN-06", "Major-PR venter på godkjenning", RuleCheckTopic.MajorUpdates, "No major update is merged automatically — a person decides.", RuleCheckTone.Ok, null, null)],
+        };
+        var cut = RunReview();
+
+        Open(cut, "simulation");
+        cut.FindAll("[data-testid='dr-section']").Single(b => b.GetAttribute("data-section") == "simulation").TextContent.Should().StartWith("Rule check");
+        cut.Find("[data-testid='rc-hero']").TextContent.Should().Contain("What would Renovate do?").And.Contain("nothing is built");
+        cut.Find("[data-testid='rc-tally']").TextContent.Should().Contain("updates checked");
+        cut.FindAll("[data-testid='rc-finding']").Should().NotBeEmpty();
+        cut.Find("[data-testid='dr-sim-all-body']").HasAttribute("hidden").Should().BeTrue("the full scenario list is behind «All scenarios»");
+        cut.WaitForAssertion(() => cut.Find("[data-testid='rc-case']").GetAttribute("data-case").Should().Be("REN-06"));
+        cut.Find("[data-testid='rc-case-open']").GetAttribute("href").Should().Be($"manual-testing/plan?draft={plan}&case=REN-06");
+        cut.Find("[data-testid='rc-coverage-row']").GetAttribute("data-manager").Should().Be("nuget");
+
+        cut.Find("[data-testid='rc-package-select']").Change("0");
+        cut.Find("[data-testid='rc-package-run']").Click();
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid='rc-package-scenario']").Should().ContainSingle().Which.TextContent.Should().Contain("Waits for approval"));
+        _api.LastRuleCheckPackage.Should().Be("Aspire.Hosting");
+    }
+
+    [Fact]
+    public void RuleCheck_WithoutAProject_SaysWhereTheCasesComeFrom()
+    {
+        var cut = RunReview();
+
+        Open(cut, "simulation");
+        cut.Find("[data-testid='rc-cases-no-project']").TextContent.Should().Contain("Choose a project");
     }
 }
