@@ -147,6 +147,7 @@ public sealed class TestPlanKindTests : BunitContext
         var groups = WorkspaceViews.Of(WorkspaceView.TechnicalTester).Groups!;
         groups.Single(g => g.Id == "tt-workspace").Links!.Select(l => l.Route).Should().Contain(TechnicalTestingPresentation.PlansRoute);
         groups.Single(g => g.Id == "tt-tools").Routes.First().Should().Be("api-quality-review");
+        groups.Single(g => g.Id == "tt-tools").Routes.Last().Should().Be("dependency-review", "2026-12-08: Dependency Review is under Verktøy");
     }
 
     [Fact]
