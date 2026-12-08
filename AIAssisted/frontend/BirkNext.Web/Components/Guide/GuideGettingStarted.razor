@@ -248,6 +248,21 @@
         </tbody></table></div>
     <p>A new case starts with the plan's common Testtype, Utførelse, Verktøy and Miljø; change them on the case if it differs. <em>Estimert tid</em> is the time one execution takes,
         in steps of 5 minutes (5, 10, 15 …); a value typed in is rounded to the nearest 5. It is for planning only.</p>
+    <h3 id="case-form" class="ug-subtitle">The test case form: cards, filled in for you</h3>
+    <p data-testid="guide-mt-case-form-lead">A test case in <em>Planlegg og klargjør</em> opens as a few cards, in the order a tester thinks. Only what needs your attention is open.</p>
+    <ol class="ug-steps" data-testid="guide-mt-case-form">
+        <li><strong>Hva testes.</strong> The title and the purpose.</li>
+        <li><strong>Før du starter</strong> (folded). <em>Forutsetninger</em>, <em>Tilgang og miljø</em>, <em>Roller</em>, <em>Avhengigheter</em> and <em>Testdata</em>, and anything that blocks the test. The summary says how much is filled in, for example «1 av 5 fylt ut · ingen hindring»; the card opens by itself when something blocks the test.</li>
+        <li><strong>Teststeg.</strong> Each step with its expected result, and the case's overall expected result. Ctrl+Enter in a step adds a new step under it.</li>
+        <li><strong>Klassifisering.</strong> Testform, Testtype, Utførelse, Prioritet, Testnivå and Scenariotype. BirkNext's suggestions are in one <em>Forslag</em> bar: <em>Bruk</em> takes one, <em>Bruk alle</em> takes them all. A suggestion is never applied without a click.</li>
+        <li><strong>The test type's details.</strong> A Testtype such as Ytelse, Sikkerhet, Personvern or API/kontrakt opens its own card under Klassifisering, with the fields that type needs in two columns, the tools as switches, and the rest under <em>Flere felt</em>. <em>System eller komponent</em> is picked from the project's modules: a case without a specification of its own is counted under that module in Testoversikt. A name that is not a module, or one that differs from the scenario's module, is explained under the field; the scenario's module always wins.</li>
+        <li><strong>Mer</strong> (folded). Estimated time, comments, <em>Ta vare på</em> (what the tester saves as evidence, for example a screenshot of the receipt) and attachments.</li>
+    </ol>
+    <ul class="ug-list" data-testid="guide-mt-less-to-enter">
+        <li><strong>Less to type for a manual case.</strong> A manual case is suggested as <em>Ende til ende</em> and <em>Funksjonell</em> unless its source names a quality (such as performance or security) or an integration. The suggestion shows as a badge with <em>Bruk</em>, like the environment.</li>
+        <li><strong>Test data.</strong> When the source names no test data, the case says <em>Trenger ikke testdata</em> without anything being saved. <em>Registrer testdata</em> is offered only when the case needs data.</li>
+        <li><strong>Klargjør akseptansekriterier with one click.</strong> BirkNext's proposals are applied by themselves. Each criterion is <em>Bekreft</em> or <em>Mangler</em> with one click, and <em>Kjøremåte</em> is Manuell or Automatisert. Saving a rewritten «Så» confirms the expected behaviour.</li>
+    </ul>
     <h3 id="technical-twin" class="ug-subtitle">Move a case or a step between Manuell and Teknisk testing</h3>
     <p data-testid="guide-mt-technical-twin">A case or a step can move in one click to the plan's <em>twin</em>, the plan with the same name in the other workspace
         («Manuell» becomes «Teknisk», and back; a name without the word is kept). The twin is created the first time and reused after that.</p>
