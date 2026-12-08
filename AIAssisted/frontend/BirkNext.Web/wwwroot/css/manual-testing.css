@@ -2143,7 +2143,7 @@ details.mto-source > summary::-webkit-details-marker { display: none; }
 .mtp-open-all input[role=switch]:focus-visible { outline: 2px solid var(--clr-primary, #2563eb); outline-offset: 2px; }
 .mtp-case-menu { position: relative; display: inline-flex; }
 .mtp-case-menu-btn { font-weight: 700; letter-spacing: 0.05em; }
-.mtp-menu { position: absolute; right: 0; top: 100%; z-index: 30; display: flex; flex-direction: column; min-width: 15rem; background: var(--surface, #fff);
+.mtp-menu { position: absolute; right: 0; top: 100%; z-index: 60; overflow-y: auto; display: flex; flex-direction: column; min-width: 15rem; background: var(--surface, #fff);
   border: 1px solid var(--border-color, #d0d7de); border-radius: 6px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12); padding: 0.25rem 0; }
 .mtp-menu > button { text-align: left; background: none; border: 0; padding: 0.35rem 0.75rem; font-size: 0.875rem; cursor: pointer; }
 .mtp-menu > button:hover:not(:disabled), .mtp-menu > button:focus-visible { background: var(--hover-bg, #f3f4f6); }
