@@ -2293,3 +2293,63 @@ details.mto-source > summary::-webkit-details-marker { display: none; }
 .mtp-case-line.is-removed > .mtp-case.is-selected { background: #e5e7eb; }
 .mtx-removed { margin: 0.5rem 0; padding: 0.5rem 0.75rem; border: 1px dashed #9ca3af; border-radius: 8px; background: #f9fafb; }
 .mtx-removed > summary { cursor: pointer; }
+
+/* 2026-12-08 (user: «testilfelle form should be stylish - not old school UI … remove noise»): the case editor as cards — «Hva testes», «Før du
+   starter» (folded), the steps, «Klassifisering» with one suggestion bar, «Mer» (folded). Labels above fields, rounded inputs, one spacing. */
+.mtp-editor { gap: 0.85rem; }
+.mtp-editor .mtp-card { margin: 0; padding: 0.85rem 1rem; border: 1px solid var(--msb-border); border-radius: 12px; background: var(--msb-surface);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04); display: grid; gap: 0.6rem; min-width: 0; }
+.mtp-editor .mtp-card-head { margin: 0; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--clr-text-muted, #57606a); }
+.mtp-editor .mtp-card-what .mtp-lrow:not(.mtp-lhead) { grid-template-columns: minmax(0, 1fr); gap: 0.2rem; }
+.mtp-editor.is-compare .mtp-card-what .mtp-lrow { grid-template-columns: 9rem minmax(0, 1fr) minmax(0, 1fr); }
+.mtp-editor:not(.is-compare) .mtp-card-what .mtp-lrow-label { padding-top: 0; font-size: 0.82rem; }
+.mtp-editor .mtp-card-what [data-testid=mtp-title] { font-size: 1.05rem; font-weight: 600; }
+.mtp-editor .mtp-lcell, .mtp-editor .mtp-field input, .mtp-editor .mtp-field textarea, .mtp-editor .mtp-card select {
+    border-radius: 8px; border: 1px solid var(--msb-border); padding: 0.45rem 0.6rem; transition: border-color 0.12s, box-shadow 0.12s; }
+.mtp-editor .mtp-lcell:focus, .mtp-editor .mtp-card select:focus, .mtp-editor .mtp-field input:focus, .mtp-editor .mtp-field textarea:focus {
+    outline: none; border-color: var(--mt-case-accent, #0969da); box-shadow: 0 0 0 3px color-mix(in srgb, var(--mt-case-accent, #0969da) 16%, transparent); }
+
+/* Folded cards: «Før du starter» and «Mer». */
+.mtp-editor details.mtp-card { border-style: solid; padding: 0; gap: 0; }
+.mtp-editor details.mtp-card > summary { list-style: none; cursor: pointer; padding: 0.7rem 1rem; display: flex; align-items: baseline; gap: 0.5rem; border-radius: 12px; }
+.mtp-editor details.mtp-card > summary::-webkit-details-marker { display: none; }
+.mtp-editor details.mtp-card > summary::before { content: "▸"; color: var(--clr-text-muted, #57606a); transition: transform 0.12s; display: inline-block; }
+.mtp-editor details.mtp-card[open] > summary::before { transform: rotate(90deg); }
+.mtp-editor details.mtp-card > summary:hover { background: color-mix(in srgb, var(--msb-border) 30%, transparent); }
+.mtp-editor details.mtp-card[open] > summary { margin-bottom: 0; border-bottom: 1px solid var(--msb-border); border-radius: 12px 12px 0 0; }
+.mtp-editor details.mtp-card > :not(summary) { margin-left: 1rem; margin-right: 1rem; }
+.mtp-editor details.mtp-card[open] > :last-child { margin-bottom: 0.9rem; }
+.mtp-editor details.mtp-card[open] > summary + * { margin-top: 0.8rem; }
+.mtp-editor details.mtp-before { display: block; }
+.mtp-editor details.mtp-before[open] > * + * { margin-top: 0.6rem; }
+.mtp-before-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem 1rem; }
+.mtp-before-grid .mtp-before-wide { grid-column: 1 / -1; }
+.mtp-more-body { display: grid; gap: 0.7rem; }
+
+/* Steps card: the fieldset is the card's content. */
+.mtp-editor .mtp-card-steps .mtp-steps { border: 0; padding: 0; }
+.mtp-editor .mtp-card-steps .mtp-steps legend { font-size: 0.78rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--clr-text-muted, #57606a); padding: 0; margin-bottom: 0.5rem; }
+
+/* Classification: one row of compact fields, then one suggestion bar. */
+.mtp-class-row { display: flex; flex-wrap: wrap; gap: 0.6rem 1.1rem; align-items: flex-end; }
+.mtp-class-row .mtp-case-kind, .mtp-class-row .mtp-case-classes { margin: 0; }
+.mtp-class-row .mtp-case-kind { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.5rem; flex-basis: 100%; }
+.mtp-class-row .mtp-case-classes label { min-width: 9.5rem; }
+.mtp-class-row .mtp-case-classes [data-testid=mtp-testtype] { min-width: 12rem; }
+.mtp-suggestions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.8rem; padding: 0.5rem 0.7rem; border-radius: 10px;
+    background: var(--clr-info-bg-light, #eff6ff); border: 1px solid color-mix(in srgb, var(--clr-info-border, #54aeff) 45%, transparent); font-size: 0.85rem; }
+.mtp-suggestions-label { font-weight: 700; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--clr-info-text, #0550ae); }
+.mtp-suggestion { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem; }
+.mtp-suggestions .mtp-suggestions-all { margin-left: auto; }
+.mtp-class-row .mtp-class-suggestion { flex-basis: auto; }
+.mtp-editor:not(.is-compare) .mtp-card-steps > .mtp-lrow { grid-template-columns: minmax(0, 1fr); gap: 0.2rem; }
+.mtp-editor:not(.is-compare) .mtp-card-steps > .mtp-lrow .mtp-lrow-label { padding-top: 0; font-size: 0.82rem; }
+.mtp-card-class .mtp-ctx-label { font-size: 0.82rem; font-weight: 600; }
+
+/* Quality advice: a quiet note after the cards. */
+.mtp-editor .mtp-quality { border-radius: 10px; }
+
+@media (max-width: 720px) {
+    .mtp-before-grid { grid-template-columns: minmax(0, 1fr); }
+    .mtp-suggestions .mtp-suggestions-all { margin-left: 0; }
+}

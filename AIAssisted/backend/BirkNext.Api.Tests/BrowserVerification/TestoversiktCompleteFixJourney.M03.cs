@@ -112,6 +112,7 @@ public sealed partial class TestoversiktCompleteFixJourney
             evidence["3-steps"] = await page.GetByTestId("mtp-steps-count").InnerTextAsync();
             Check((await page.GetByTestId("mtp-steps-count").InnerTextAsync()).Trim() == "6", $"MT-01 shows {evidence["3-steps"]} steps, expected 6.");
             Check(await page.GetByTestId("mtp-estimate").InputValueAsync() == "90", "MT-01 estimate is not 90.");
+            await page.Locator("[data-testid=mtp-more] > summary").ClickAsync(); // 2026-12-08: the estimate is under the folded «Mer»
             await Shot("3-mt01");
             await page.GetByTestId("mtp-estimate").FillAsync("95");
             await page.GetByTestId("mtp-save").ClickAsync();

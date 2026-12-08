@@ -29,6 +29,31 @@ public sealed partial class ManualTestingPlanTests
     }
 
     [Fact]
+    public void Cards_what_is_tested_first_classification_with_one_suggestion_bar_and_the_rest_folded_under_Mer()
+    {
+        // 2026-12-08 (user: «testilfelle form should be stylish - not old school UI and we need to remove noise»).
+        Setup(Plan(Case("c1", "Submit a valid report")));
+        var cut = Open();
+        var html = cut.Find("[data-testid=mtp-editor]").InnerHtml;
+        int At(string testId) => html.IndexOf($"data-testid=\"{testId}\"", StringComparison.Ordinal);
+        cut.Find("[data-testid=mtp-card-what]").InnerHtml.Should().Contain("mtp-title").And.Contain("mtp-purpose").And.NotContain("mtp-steps");
+        cut.Find("[data-testid=mtp-before]").HasAttribute("open").Should().BeFalse("«Før du starter» is folded without a hindrance");
+        var classes = cut.Find("[data-testid=mtp-card-class]").InnerHtml;
+        classes.Should().Contain("mtp-kind").And.Contain("mtp-testtype").And.Contain("mtp-execution").And.Contain("mtp-priority").And.Contain("mtp-case-level").And.Contain("mtp-case-type");
+        At("mtp-steps").Should().BeLessThan(At("mtp-card-class"));
+        At("mtp-card-class").Should().BeLessThan(At("mtp-more"));
+        var more = cut.Find("[data-testid=mtp-more]");
+        more.HasAttribute("open").Should().BeFalse("«Mer» is folded");
+        more.InnerHtml.Should().Contain("mtp-estimate").And.Contain("mtp-comments").And.Contain("mtp-evidence");
+        cut.Find("[data-testid=mtp-more-summary]").TextContent.Should().Be("Estimat, kommentarer, ta vare på og skjermbilder");
+        cut.Find("[data-testid=mtp-comments]").Input("Kjent avvik");
+        cut.Find("[data-testid=mtp-more-summary]").TextContent.Should().EndWith("· kommentarer", "the summary says what is filled in");
+        // Every suggestion sits in the one bar, beside «Bruk alle».
+        foreach (var s in cut.FindAll(".mtp-suggestion"))
+            s.Closest("[data-testid=mtp-suggestions]").Should().NotBeNull();
+    }
+
+    [Fact]
     public void An_overall_expected_result_that_repeats_the_last_step_is_said_once()
     {
         var c = Case("c1", "Submit a valid report", expected: "Kvittering vises.") with { Generated = Case("c1", "x").Generated with { StepExpected = ["The form opens", "Kvittering vises"], ExpectedResult = "Kvittering vises." } };

@@ -968,8 +968,12 @@
                                 }
 
                                 @{ var caseFill = BirkNext.Web.Services.CaseFillSuggestions.For(_form, _plan?.PlanName, ProjectModules, ModuleOfCase(current), _activeEnvironment); }
+                                @* 2026-12-08 (user: «testilfelle form should be stylish - not old school UI and we need to remove noise»): the case is cards —
+                                   «Hva testes» (title, purpose), «Før du starter» (folded), the steps, the classification with one suggestion bar, and «Mer» (folded). *@
                                 @if (showO || showN)
                                 {
+                                    <section class="mtp-card mtp-card-what" aria-label="Hva testes" data-testid="mtp-card-what">
+                                    <h4 class="mtp-card-head">Hva testes</h4>
                                     @if (compare)
                                     {
                                         <div class="mtp-lhead" aria-hidden="true"><span></span><span>Original</span><span>Norsk</span></div>
@@ -996,6 +1000,7 @@
                                             </span>
                                         }
                                     </div>
+                                    </section>
                                 }
 
                                 @* «Før du starter» (2026-12-07, user: «Preconditions are split across four places»): Forutsetninger, Tilgang og miljø, Testdata, how the
@@ -1004,7 +1009,7 @@
                                    var hindered = !string.IsNullOrWhiteSpace(_form.BlockedBy);
                                    var planHindrance = hindered && P.IsPlanBlocker(_plan, _form.BlockedBy);
                                    var envFill = caseFill.FirstOrDefault(f => f.Key == BirkNext.Web.Services.CaseFillSuggestions.EnvironmentPrerequisitesKey); }
-                                <details class="mtp-before" open data-testid="mtp-before">
+                                <details class="mtp-card mtp-before" open="@hindered" data-testid="mtp-before">
                                     <summary><span class="mtp-ctx-label">Før du starter</span> <span class="mt-muted msb-small" data-testid="mtp-before-summary">@(planHindrance ? $"{beforeFilled} av 5 fylt ut · testplanens hindring (se øverst)" : hindered ? "Hindring registrert — testen kan ikke starte" : $"{beforeFilled} av 5 fylt ut · ingen hindring")</span></summary>
                                     @if (showO || showN)
                                     {
@@ -1025,6 +1030,7 @@
                                     {
                                         <span class="mt-muted msb-small" data-testid="mtp-precondition-source">Kilden sier at dette må være på plass: @statePre</span>
                                     }
+                                    <div class="mtp-before-grid">
                                     <label class="mtp-field">
                                         <span>Tilgang og miljø</span>
                                         <textarea class="mtp-lcell mtp-auto" rows="2" value="@_form.EnvironmentPrerequisites" @oninput="e => _form.EnvironmentPrerequisites = e.Value?.ToString() ?? string.Empty" disabled="@readonlyCase"
@@ -1046,7 +1052,7 @@
                                         <textarea class="mtp-lcell mtp-auto" rows="1" value="@_form.Dependencies" @oninput="e => _form.Dependencies = e.Value?.ToString() ?? string.Empty" disabled="@readonlyCase"
                                                   placeholder="Tjenester, team og data testen er avhengig av" data-testid="mtp-dependencies"></textarea>
                                     </label>
-                                    <div class="mtp-field">
+                                    <div class="mtp-field mtp-before-wide">
                                     <span>Testdata</span>
                                     <div class="mtp-testdata">
                                         <select value="@_form.TestDataNeed" @onchange="e => _form.TestDataNeed = Enum.TryParse<TestDataNeed>(e.Value?.ToString(), out var n) ? n : TestDataNeed.Unknown" disabled="@readonlyCase" aria-label="Testdatabehov" data-testid="mtp-testdata-need">
@@ -1101,10 +1107,12 @@
                                         <textarea class="mtp-lcell mtp-auto" rows="2" value="@_form.BlockedBy" @oninput="e => _form.BlockedBy = e.Value?.ToString() ?? string.Empty" disabled="@readonlyCase"
                                                   placeholder="Tom = ingen kjent hindring. Skriv hva som mangler, hvem som eier det og eventuelt dato." data-testid="mtp-blocked-by"></textarea>
                                     </label>
+                                    </div>
                                 </details>
 
                                 @if (showO || showN)
                                 {
+                                    <section class="mtp-card mtp-card-steps" aria-label="Teststeg">
                                     <fieldset class="mtp-steps" data-testid="mtp-steps">
                                         <legend>Teststeg <span class="msb-tag" data-testid="mtp-steps-count">@_form.Steps.Count</span></legend>
                                         @if (_form.Steps.Count == 0) { <p class="mt-muted msb-small" data-testid="mtp-steps-none">Ingen teststeg ennå. Beskriv hva testeren gjør, og hva som skal skje, ett steg om gangen.</p> }
@@ -1202,6 +1210,7 @@
                                         }
                                     </div>
                                     }
+                                    </section>
                                 }
 
 
@@ -1226,7 +1235,14 @@
                                    var classSuggestion = P.SuggestClassification(ScenarioCandidateOf(current), current, ScenarioDecision(ScenarioCaseOf(current)), _form.TestKind);
                                    var openSuggestions = (_form.TestKind is null && classSuggestion.Kind is not null) || (_form.TestLevel is null && classSuggestion.Level is not null)
                                        || (_form.ScenarioType is null && classSuggestion.Type is not null);
-                                   var inheritedTag = InheritedTag(current, caseSuggestion?.Reviewed); }
+                                   var inheritedTag = InheritedTag(current, caseSuggestion?.Reviewed);
+                                   var typeFill = caseFill.FirstOrDefault(f => f.Key == BirkNext.Web.Services.CaseFillSuggestions.TestTypeKey);
+                                   var levelOpen = _form.TestLevel is null && classSuggestion.Level is not null;
+                                   var typeOpen = _form.ScenarioType is null && classSuggestion.Type is not null;
+                                   var anySuggestion = !readonlyCase && (openSuggestions || typeFill is not null); }
+                                <section class="mtp-card mtp-card-class" aria-label="Klassifisering" data-testid="mtp-card-class">
+                                <h4 class="mtp-card-head">Klassifisering</h4>
+                                <div class="mtp-class-row">
                                 <div class="mtw-kind mtp-case-kind" data-testid="mtp-kind" data-kind="@(_form.TestKind?.ToString() ?? "")">
                                     <span class="mtp-ctx-label" title="Om testtilfellet utføres av en person (Manuell) eller teknisk">Testform</span>
                                     <div class="mtw-seg" role="radiogroup" aria-label="Testform for testtilfellet">
@@ -1252,7 +1268,6 @@
                                 </div>
                                 @* 2026-12-07 (user): ONE «Testtype» per case beside Testform and «Utførelse»; the type picks the detail section below (Ytelse →
                                    the performance fields, Sikkerhet, API/kontrakt, Universell utforming, Personvern → their own). Empty = the type its scenario gives. *@
-                                @{ var typeFill = caseFill.FirstOrDefault(f => f.Key == BirkNext.Web.Services.CaseFillSuggestions.TestTypeKey); }
                                 <div class="mtp-case-classes mtp-case-typing" data-testid="mtp-case-typing">
                                     <label class="msb-small"><span class="mtp-ctx-label">Testtype</span>
                                         <select class="msb-select" disabled="@readonlyCase" value="@(_form.TestType?.ToString() ?? "")" data-testid="mtp-testtype"
@@ -1266,11 +1281,6 @@
                                             <option value="" selected="@(_form.ExecutionMethod is null or TestExecutionMethod.NotDecided)">Ikke bestemt</option>
                                             @foreach (var method in new[] { TestExecutionMethod.Manual, TestExecutionMethod.ToolAssisted, TestExecutionMethod.Automated }) { <option value="@method" selected="@(_form.ExecutionMethod == method)">@BirkNext.TestPlanning.CaseTypeSections.MethodLabel(method)</option> }
                                         </select></label>
-                                    @if (typeFill is not null && !readonlyCase)
-                                    {
-                                        <span class="msb-small" data-testid="mtp-testtype-suggestion"><span class="msb-status msb-tone-info">Forslag: @BirkNext.TestPlanning.CaseTypeSections.Label(Enum.Parse<TestCaseType>(typeFill.Value))</span> <span class="mt-muted">(@typeFill.Basis)</span>
-                                            <button type="button" class="msb-link" @onclick="() => BirkNext.Web.Services.CaseFillSuggestions.Apply(_form, typeFill)" data-testid="mtp-testtype-apply">Bruk</button></span>
-                                    }
                                 </div>
                                 <div class="mtp-case-classes" data-testid="mtp-case-classes">
                                     @* 2026-12-03: the case's priority (its own, else its user story's), editable for every case. *@
@@ -1299,31 +1309,53 @@
                                             <option value="" selected="@(_form.ScenarioType is null)">Ikke angitt</option>
                                             @foreach (var ty in ScenarioTypeClassifier.Order) { <option value="@ty" selected="@(_form.ScenarioType == ty)">@ScenarioTypeClassifier.Label(ty)</option> }
                                         </select></label>
-                                    @* 2026-12-08 (user: «Use forslag badge like we did in miljø»): each suggestion as the Miljø one — the badge, why in brackets, and
-                                       its own «Bruk»; a manual case is suggested Ende til ende and Funksjonell unless the source says otherwise. *@
-                                    @if (_form.TestLevel is null && classSuggestion.Level is { } sl && !readonlyCase)
-                                    {
-                                        <span class="msb-small mtp-class-suggestion" data-testid="mtp-level-suggestion"><span class="msb-status msb-tone-info" title="@classSuggestion.LevelBasis" data-testid="mtp-level-suggested" data-level="@sl">Testnivå: @TestLevelClassifier.Label(sl)</span> <span class="mt-muted">(@classSuggestion.LevelBasis)</span>
-                                            <button type="button" class="msb-link" @onclick="() => _form.TestLevel = sl" data-testid="mtp-level-apply">Bruk</button></span>
-                                    }
-                                    @if (_form.ScenarioType is null && classSuggestion.Type is { } st2 && !readonlyCase)
-                                    {
-                                        @* 2026-12-08 (user: «Analyze»): why it is suggested, said next to it — «Ikke-funksjonell» beside «Funksjonell» read as a contradiction. *@
-                                        <span class="msb-small mtp-class-suggestion" data-testid="mtp-type-suggestion"><span class="msb-status msb-tone-info" title="@classSuggestion.TypeBasis" data-testid="mtp-type-suggested" data-type="@st2">Scenariotype: @ScenarioTypeClassifier.Label(st2)</span> <span class="mt-muted" data-testid="mtp-type-suggested-why">(@classSuggestion.TypeBasis)</span>
-                                            <button type="button" class="msb-link" @onclick="() => _form.ScenarioType = st2" data-testid="mtp-type-apply">Bruk</button></span>
-                                    }
-                                    @if (openSuggestions && !readonlyCase)
-                                    {
-                                        @* Applies only the suggestions for EMPTY fields into the form (saved with «Lagre»); a value the tester chose is kept. *@
-                                        <button type="button" class="msb-link msb-small" @onclick="() => ApplySuggestions(classSuggestion)" data-testid="mtp-apply-suggestions">Bruk forslagene</button>
-                                    }
                                 </div>
+                                </div>
+                                @* 2026-12-08 (user: «Use forslag badge like we did in miljø», then «remove noise»): every suggestion for an EMPTY field in one bar —
+                                   the badge, why in brackets and its own «Bruk», and «Bruk alle» for all of them (into the form; saved with «Lagre»). A manual case is
+                                   suggested Ende til ende and Funksjonell unless the source says otherwise. *@
+                                @if (anySuggestion)
+                                {
+                                    <div class="mtp-suggestions" data-testid="mtp-suggestions">
+                                        <span class="mtp-suggestions-label">Forslag</span>
+                                        @if (typeFill is not null)
+                                        {
+                                            <span class="mtp-suggestion" data-testid="mtp-testtype-suggestion"><span class="msb-status msb-tone-info">Testtype: @BirkNext.TestPlanning.CaseTypeSections.Label(Enum.Parse<TestCaseType>(typeFill.Value))</span> <span class="mt-muted">(@typeFill.Basis)</span>
+                                                <button type="button" class="msb-link" @onclick="() => BirkNext.Web.Services.CaseFillSuggestions.Apply(_form, typeFill)" data-testid="mtp-testtype-apply">Bruk</button></span>
+                                        }
+                                        @if (levelOpen && classSuggestion.Level is { } sl)
+                                        {
+                                            <span class="mtp-suggestion mtp-class-suggestion" data-testid="mtp-level-suggestion"><span class="msb-status msb-tone-info" title="@classSuggestion.LevelBasis" data-testid="mtp-level-suggested" data-level="@sl">Testnivå: @TestLevelClassifier.Label(sl)</span> <span class="mt-muted">(@classSuggestion.LevelBasis)</span>
+                                                <button type="button" class="msb-link" @onclick="() => _form.TestLevel = sl" data-testid="mtp-level-apply">Bruk</button></span>
+                                        }
+                                        @if (typeOpen && classSuggestion.Type is { } st2)
+                                        {
+                                            @* «Ikke-funksjonell» beside «Funksjonell» read as a contradiction: why it is suggested is said next to it. *@
+                                            <span class="mtp-suggestion mtp-class-suggestion" data-testid="mtp-type-suggestion"><span class="msb-status msb-tone-info" title="@classSuggestion.TypeBasis" data-testid="mtp-type-suggested" data-type="@st2">Scenariotype: @ScenarioTypeClassifier.Label(st2)</span> <span class="mt-muted" data-testid="mtp-type-suggested-why">(@classSuggestion.TypeBasis)</span>
+                                                <button type="button" class="msb-link" @onclick="() => _form.ScenarioType = st2" data-testid="mtp-type-apply">Bruk</button></span>
+                                        }
+                                        @if (openSuggestions || (typeFill is not null && (levelOpen || typeOpen)))
+                                        {
+                                            <button type="button" class="btn btn-secondary btn-sm mtp-suggestions-all" @onclick="() => ApplySuggestions(classSuggestion, typeFill)" data-testid="mtp-apply-suggestions">Bruk alle</button>
+                                        }
+                                    </div>
+                                }
                                 @if (BirkNext.Web.Services.CaseFillSuggestions.HasSection(_form))
                                 {
                                     @* Technical Testing V2: technical details only for a technical case. 2026-12-07: also the section of a type that has one
                                        (Ytelse, Sikkerhet, API/kontrakt, Integrasjon, Universell utforming, Personvern), whatever the Testform. *@
                                     <BirkNext.Web.Components.TechnicalCaseDetails Form="_form" Readonly="readonlyCase" Suggestions="caseFill" Modules="ProjectModules" Changed="StateHasChanged" />
                                 }
+                                </section>
+
+                                @* «Mer» (2026-12-08): estimate, comments, what to keep and the screenshots — folded, with what is filled in the summary. *@
+                                @{ var moreFilled = new List<string>();
+                                   if (_form.EstimateMinutes is > 0 and var moreMin) moreFilled.Add(P.Duration(moreMin));
+                                   if (!string.IsNullOrWhiteSpace(_form.Comments)) moreFilled.Add("kommentarer");
+                                   if (!string.IsNullOrWhiteSpace(_form.Evidence)) moreFilled.Add("ta vare på"); }
+                                <details class="mtp-card mtp-more" data-testid="mtp-more">
+                                    <summary><span class="mtp-ctx-label">Mer</span> <span class="mt-muted msb-small" data-testid="mtp-more-summary">Estimat, kommentarer, ta vare på og skjermbilder@(moreFilled.Count > 0 ? $" · {string.Join(", ", moreFilled)}" : "")</span></summary>
+                                    <div class="mtp-more-body">
 
                                 @* 2026-12-03: the estimate for one execution of the case (planning only, never a result). *@
                                 <label class="mtp-field mtp-estimate">
@@ -1356,6 +1388,8 @@
                                     </label>
                                 }
                                 @CaseAttachments(current, readonlyCase)
+                                    </div>
+                                </details>
 
                                 @if (!readonlyCase && P.QualityHints(_form) is { Count: > 0 } hints)
                                 {
@@ -3727,9 +3761,10 @@
     };
 
     /// <summary>«Bruk forslagene»: the source-supported classification into the EMPTY fields of the form only; saved by «Lagre» like any edit.</summary>
-    private void ApplySuggestions(P.ClassificationSuggestion s)
+    private void ApplySuggestions(P.ClassificationSuggestion s, BirkNext.Web.Services.CaseFillSuggestions.Suggestion? typeFill = null)
     {
         if (_form is null) return;
+        if (typeFill is not null) BirkNext.Web.Services.CaseFillSuggestions.Apply(_form, typeFill);
         if (_form.TestKind is null && s.Kind is { } k) _form.TestKind = k;
         if (_form.TestLevel is null && s.Level is { } l) _form.TestLevel = l;
         if (_form.ScenarioType is null && s.Type is { } t) _form.ScenarioType = t;
