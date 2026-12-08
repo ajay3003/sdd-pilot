@@ -188,7 +188,9 @@ public sealed record DependencyReviewResult
     public List<SourceRelationship> SourceRelationships { get; init; } = [];
 }
 
-public sealed record DependencyReviewRunSummary(Guid RunId, DateTimeOffset CompletedAt, string Label, int Repositories, int Findings);
+/// <param name="PrimarySnapshotId">2026-12-08: the primary source snapshot the review read (null for a legacy upload): the page opens on the latest review of
+/// the selected project's snapshot.</param>
+public sealed record DependencyReviewRunSummary(Guid RunId, DateTimeOffset CompletedAt, string Label, int Repositories, int Findings, Guid? PrimarySnapshotId = null);
 
 public sealed record PolicySimulationRequest
 {

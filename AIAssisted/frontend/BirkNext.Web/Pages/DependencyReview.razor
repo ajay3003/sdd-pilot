@@ -25,7 +25,7 @@
    Readiness shows pre-run states only — never a result. Deployed evidence uses a Target Environment (URL/environment derived). *@
 <div class="dr-page">
     <PageHeader Title="Dependency Review"
-                Description="Choose dependency evidence. A source snapshot from Source Analysis tests declared dependencies and Renovate policy; the other evidence runs registry, security and license checks without source.">
+                Description="@(_landing is not null && !_chooserOpen ? "What the project depends on, how Renovate updates it, and what an update could affect — read from the imported source." : "Choose dependency evidence. A source snapshot from Source Analysis tests declared dependencies and Renovate policy; the other evidence runs registry, security and license checks without source.")">
         @if (CurrentSource is not null)
         {
             <button type="button" class="btn-secondary" data-testid="dr-export" @onclick="ExportHtml">Export HTML</button>
@@ -33,6 +33,50 @@
     </PageHeader>
 
     @{ var readiness = Readiness; var next = NextStep; var ready = DependencyReviewReadiness.ReadySummary(ReadinessSelections); }
+    @* 2026-12-08 (user: «go ahead» on «open directly on the active project's latest snapshot»): with a project selected, the page opens on its
+       newest source snapshot — its latest review, or one button to review it. The evidence chooser, the steps and readiness are behind «Other
+       evidence»; without a project they are the page, as before. *@
+    @if (_landing is { } land && !_chooserOpen)
+    {
+        <section class="dr-landing" aria-label="Source of this review" data-testid="dr-landing" data-snapshot="@land.SnapshotId">
+            <div class="dr-landing-text">
+                <span class="dr-landing-kicker">Selected project@(_landingProject is { } pn && !string.Equals(pn, land.Repository, StringComparison.OrdinalIgnoreCase) ? $" · {pn}" : "")</span>
+                <strong>@land.Repository</strong> <span class="dr-muted">· source imported @Utc(land.AnalyzedAt)</span>
+                @if (CurrentSource is { } shown && shown.SourceScope?.Primary.SnapshotId == land.SnapshotId)
+                { <span class="dr-landing-state is-ok" data-testid="dr-landing-reviewed">Reviewed @Utc(shown.CompletedAt)</span> }
+                else if (CurrentSource is null)
+                { <span class="dr-landing-state" data-testid="dr-landing-not-reviewed">Not reviewed yet</span> }
+                @foreach (var rel in _scope.Related.Keys.Select(k => _scope.Snapshots.FirstOrDefault(x => x.SnapshotId == _scope.Related[k])).OfType<ReviewSourceSnapshot>())
+                { <span class="dr-landing-chip" data-testid="dr-landing-included">+ @rel.Repository</span> }
+            </div>
+            @* A related source (M2LB.Common) is suggested, never included silently: one click here, the full choice under «Other evidence». *@
+            @if (NotIncludedAvailable.Count > 0)
+            {
+                <div class="dr-landing-related" data-testid="dr-landing-related">
+                    <span class="dr-muted msb-small">Also uses:</span>
+                    @foreach (var c in NotIncludedAvailable)
+                    {
+                        var newest = c.MatchingSnapshotIds.Select(id => _scope.Snapshots.FirstOrDefault(x => x.SnapshotId == id)).OfType<ReviewSourceSnapshot>().MaxBy(x => x.AnalyzedAt);
+                        @if (newest is not null)
+                        {
+                            <button type="button" class="btn btn-sm btn-outline-primary" disabled="@_busy" data-testid="dr-landing-include" data-repository="@c.Repository"
+                                    @onclick="() => IncludeRelatedAsync(c.RepositoryKey, newest.SnapshotId)">Include @c.Repository</button>
+                        }
+                    }
+                </div>
+            }
+            <div class="dr-landing-actions">
+                <button type="button" class="btn-primary" disabled="@_busy" @onclick="ReviewLandingAsync" data-testid="dr-landing-run">@(CurrentSource is null ? $"Review {land.Repository}'s dependencies" : "Review again")</button>
+                <button type="button" class="btn-secondary" @onclick="() => _chooserOpen = true" data-testid="dr-landing-other">Other evidence</button>
+            </div>
+        </section>
+    }
+    else
+    {
+    @if (_landing is not null)
+    {
+        <p class="dr-landing-back"><button type="button" class="msb-link" @onclick="() => _chooserOpen = false" data-testid="dr-landing-back">← Back to @_landing.Repository</button></p>
+    }
     @* Workflow: Choose evidence → Check readiness → Run review. A hint, not a wizard: every panel stays reachable. *@
     <ol class="dr-steps" aria-label="Dependency Review workflow" data-testid="dr-steps">
         @foreach (var (number, label, done) in Steps(next))
@@ -404,6 +448,7 @@
             }
         </details>
     </section>
+    }
 
     @* A result from another evidence mode is never shown as the current one: it is offered compactly, and stays in History. *@
     @if (_mode != DependencyReviewMode.None)
@@ -1363,8 +1408,60 @@
         catch (Exception ex) when (BackendRequestClassifier.IsRequestFailure(ex)) { _status = BackendRequestClassifier.FromException("Stored reviews", ex).UserMessage; }
         await LoadHealthListsAsync();
         await LoadSourcesAsync();
+        await LandOnProjectAsync();
         try { if (!TargetSettings.IsLoaded) await TargetSettings.LoadAsync(JS); }
         catch (Exception ex) when (ex is JSException or InvalidOperationException) { /* no Target Environments: the manual URL remains */ }
+    }
+
+    // ── Project landing (2026-12-08) ──────────────────────────────────────────────────────────────────────────────────
+    /// <summary>The selected project's newest source snapshot (the newest of its import's repository), or null without a project.</summary>
+    private ReviewSourceSnapshot? _landing;
+    private string? _landingProject;
+    private bool _chooserOpen;
+
+    /// <summary>Opens on the selected project's newest snapshot: its latest stored review when there is one, else ready to review with one button.
+    /// Nothing runs by itself — a review is stored, so it is started by a click.</summary>
+    private async Task LandOnProjectAsync()
+    {
+        if (!FeatureViz.SourceAnalysis || ServiceProvider.GetService(typeof(IWorkspaceSessionService)) is not IWorkspaceSessionService ws) return;
+        var lifecycle = ws.SddLifecycle;
+        var import = lifecycle.CurrentProjectImportId is { } id ? lifecycle.ProjectImports.FirstOrDefault(i => i.ImportId == id) : null;
+        if (import?.SourceSnapshotId is not { } bound || _scope.Snapshots.FirstOrDefault(s => s.SnapshotId == bound) is not { } boundSnapshot) return;
+        var newest = _scope.Snapshots.Where(s => s.RepositoryKey == boundSnapshot.RepositoryKey && s.HasConsumerEvidence).MaxBy(s => s.AnalyzedAt);
+        if (newest is null) return;
+        _landing = newest;
+        _landingProject = import.ProjectName is { Length: > 0 } name ? name : null;
+        _mode = DependencyReviewMode.Source;
+        if (_scope.PrimaryId != newest.SnapshotId) { _scope.PickPrimary(newest.SnapshotId); await ReloadScopeAsync(); }
+        if (_history.FirstOrDefault(r => r.PrimarySnapshotId == newest.SnapshotId) is { } latest)
+        {
+            try
+            {
+                if (await Api.GetAsync(latest.RunId) is { } run)
+                {
+                    // «Review again» reviews the same scope: the related sources (M2LB.Common …) the stored review included.
+                    var related = run.SourceScope?.Related.Where(r => _scope.Snapshots.Any(x => x.SnapshotId == r.SnapshotId)).ToList() ?? [];
+                    foreach (var r in related) _scope.Include(_scope.Snapshots.First(x => x.SnapshotId == r.SnapshotId).RepositoryKey, r.SnapshotId);
+                    if (related.Count > 0) await ReloadScopeAsync();
+                    Show(run);
+                    _status = $"Showing the latest review of {newest.Repository}'s current source ({Utc(run.CompletedAt)}).";
+                }
+            }
+            catch (Exception ex) when (BackendRequestClassifier.IsRequestFailure(ex)) { _status = BackendRequestClassifier.FromException("The latest review", ex).UserMessage; }
+        }
+    }
+
+    private async Task IncludeRelatedAsync(string repositoryKey, Guid snapshotId)
+    {
+        if (_scope.Include(repositoryKey, snapshotId)) await ReloadScopeAsync();
+    }
+
+    private async Task ReviewLandingAsync()
+    {
+        if (_landing is null) return;
+        if (_scope.PrimaryId != _landing.SnapshotId) { _scope.PickPrimary(_landing.SnapshotId); await ReloadScopeAsync(); }
+        await RunAsync();
+        _chooserOpen = false;
     }
 
     // ── Pre-run workflow ────────────────────────────────────────────────────────────────────────────────────────────

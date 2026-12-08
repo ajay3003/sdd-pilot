@@ -400,3 +400,15 @@ button.dr-kpi:hover { border-color: var(--clr-link, #2563eb); box-shadow: 0 4px 
 .dr-impact-dates { font-size: .78rem; }
 .dr-change-link { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .4rem 0; padding: .5rem .75rem; background: #eef4ff; border: 1px solid #cfdcf5; border-radius: 10px; font-size: .88rem; }
 .dr-change-link .btn { margin-left: auto; }
+
+/* 2026-12-08: the page opens on the selected project's source. */
+.dr-landing { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; margin: 0 0 1rem; padding: .85rem 1.1rem;
+    background: linear-gradient(135deg, #f4f8ff, #ffffff); border: 1px solid #d6e2f5; border-radius: 14px; box-shadow: 0 1px 2px rgba(15, 23, 42, .04); }
+.dr-landing-text { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem; }
+.dr-landing-kicker { width: 100%; font-size: .7rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #5b6b82; }
+.dr-landing-state { display: inline-flex; padding: .05rem .55rem; border-radius: 999px; font-size: .72rem; font-weight: 700; background: #fef3c7; color: #92400e; }
+.dr-landing-state.is-ok { background: #dcfce7; color: #166534; }
+.dr-landing-actions { display: flex; gap: .5rem; }
+.dr-landing-back { margin: 0 0 .5rem; }
+.dr-landing-chip { display: inline-flex; padding: .05rem .55rem; border-radius: 999px; font-size: .75rem; font-weight: 600; background: #e0ecff; color: #1e40af; }
+.dr-landing-related { width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }

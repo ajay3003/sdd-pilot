@@ -192,7 +192,8 @@ public sealed class DependencyReviewService(AppDbContext db, ILogger<DependencyR
     {
         var records = await db.DependencyReviewRuns.AsNoTracking().OrderByDescending(r => r.CompletedAt).Take(20).ToListAsync(ct);
         return records.Select(r => JsonSerializer.Deserialize<DependencyReviewResult>(r.ResultJson, Json)).OfType<DependencyReviewResult>()
-            .Select(r => new DependencyReviewRunSummary(r.RunId, r.CompletedAt, r.Label, r.Repositories.Count, r.Repositories.Sum(x => x.Findings.Count))).ToList();
+            .Select(r => new DependencyReviewRunSummary(r.RunId, r.CompletedAt, r.Label, r.Repositories.Count, r.Repositories.Sum(x => x.Findings.Count),
+                r.SourceScope?.Primary is { SnapshotId: var p } && p != Guid.Empty ? p : null)).ToList();
     }
 
     public async Task<DependencyReviewResult?> GetAsync(Guid runId, CancellationToken ct = default)

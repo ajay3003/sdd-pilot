@@ -158,6 +158,68 @@ public sealed class DependencyReviewPageTests : BunitContext
         return cut;
     }
 
+    // ── 2026-12-08 (user: «go ahead» — open directly on the active project's latest snapshot) ─────────────────────────────────────────────
+
+    private void SelectProject(Guid snapshotId)
+    {
+        var lifecycle = new BirkNext.Web.Models.SddLifecycleState { CurrentProjectImportId = "imp-1" };
+        lifecycle.ProjectImports.Add(new BirkNext.Web.Models.SddProjectImportRecord { ImportId = "imp-1", ProjectName = "M2LB", SourceSnapshotId = snapshotId });
+        var ws = new Moq.Mock<IWorkspaceSessionService>();
+        ws.SetupGet(w => w.SddLifecycle).Returns(lifecycle);
+        Services.AddSingleton(ws.Object);
+    }
+
+    [Fact]
+    public void With_a_project_selected_the_page_opens_on_its_source_and_reviews_it_with_one_click()
+    {
+        SelectProject(SourceScopeFixture.App.SnapshotId);
+        var cut = Render<DependencyReview>();
+
+        cut.Find("[data-testid='dr-landing']").GetAttribute("data-snapshot").Should().Be(SourceScopeFixture.App.SnapshotId.ToString());
+        cut.Find("[data-testid='dr-landing-not-reviewed']");
+        cut.FindAll("[data-testid='dr-steps']").Should().BeEmpty("the chooser, steps and readiness are behind «Other evidence»");
+        cut.FindAll("[data-testid='dr-modes']").Should().BeEmpty();
+        _api.History.Should().BeEmpty("nothing runs by itself");
+
+        cut.Find("[data-testid='dr-landing-include']").GetAttribute("data-repository").Should().Be("M2LB.Common", "suggested, never included silently");
+        cut.Find("[data-testid='dr-landing-include']").Click();
+        cut.Find("[data-testid='dr-landing-included']").TextContent.Should().Contain("M2LB.Common");
+        cut.Find("[data-testid='dr-landing-run']").Click();
+        cut.WaitForElement("[data-testid='dr-summary']");
+        _api.LastSourceRequest!.PrimarySnapshotId.Should().Be(SourceScopeFixture.App.SnapshotId);
+        _api.LastSourceRequest.RelatedSnapshotIds.Should().Equal(SourceScopeFixture.Common.SnapshotId);
+
+        cut.Find("[data-testid='dr-landing-other']").Click();
+        cut.Find("[data-testid='dr-modes']");
+        cut.Find("[data-testid='dr-landing-back']").Click();
+        cut.Find("[data-testid='dr-landing']");
+    }
+
+    [Fact]
+    public void With_a_stored_review_of_the_projects_snapshot_the_page_opens_on_it_and_review_again_keeps_its_related_sources()
+    {
+        _api.Result = Scoped();
+        _api.History.Add(new DependencyReviewRunSummary(_api.Result.RunId, _api.Result.CompletedAt, _api.Result.Label, 2, 3, SourceScopeFixture.App.SnapshotId));
+        SelectProject(SourceScopeFixture.App.SnapshotId);
+        var cut = Render<DependencyReview>();
+
+        cut.WaitForElement("[data-testid='dr-summary']");
+        cut.Find("[data-testid='dr-landing-reviewed']");
+        cut.Find("[data-testid='dr-landing-run']").TextContent.Should().Be("Review again");
+        cut.Find("[data-testid='dr-landing-run']").Click();
+        cut.WaitForAssertion(() => _api.LastSourceRequest.Should().NotBeNull());
+        _api.LastSourceRequest!.RelatedSnapshotIds.Should().Equal(SourceScopeFixture.Common.SnapshotId);
+    }
+
+    [Fact]
+    public void Without_a_project_the_page_is_the_evidence_chooser_as_before()
+    {
+        var cut = Render<DependencyReview>();
+        cut.FindAll("[data-testid='dr-landing']").Should().BeEmpty();
+        cut.Find("[data-testid='dr-steps']");
+        cut.Find("[data-testid='dr-modes']");
+    }
+
     /// <summary>Opens one section of the stored source review (Summary, Findings, Dependency mapping …).</summary>
     private static void Open(IRenderedComponent<DependencyReview> cut, string section) =>
         cut.FindAll("[data-testid='dr-section']").Single(s => s.GetAttribute("data-section") == section).Click();
