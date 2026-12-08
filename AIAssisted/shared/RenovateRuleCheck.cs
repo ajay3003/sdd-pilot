@@ -23,6 +23,8 @@ public sealed record RuleCheckCase(Guid PlanId, string PlanName, string CaseId, 
     public DateTimeOffset? EvidenceAt { get; init; }
     /// <summary>False when the attached answer was made from other rules (another configuration hash): «rules changed since».</summary>
     public bool EvidenceCurrent { get; init; }
+    /// <summary>2026-12-08: when facts from a Renovate log file were last attached to the case (not withdrawn); null = never.</summary>
+    public DateTimeOffset? LogEvidenceAt { get; init; }
 }
 
 /// <summary>2026-12-08 (#5): attach the rule-check answer for one linked case as a file on that case. Evidence only — never a result.</summary>

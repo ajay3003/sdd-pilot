@@ -27,6 +27,15 @@ public sealed class DependencyReviewPageTests : BunitContext
         public Func<RepositoryDependencyReview, RuleCheckReport>? RuleCheck { get; set; }
         public string? LastRuleCheckPackage { get; private set; }
         public RuleCheckAttachRequest? LastAttach { get; private set; }
+        public RenovateLogAttachRequest? LastLogAttach { get; private set; }
+
+        public Task<(RuleCheckReport? Report, string? Error)> AttachRenovateLogAsync(Guid runId, RenovateLogAttachRequest request, CancellationToken ct = default)
+        {
+            LastLogAttach = request;
+            var repo = Result!.Repositories.First(r => r.Repository == request.Repository);
+            var report = RuleCheck!(repo);
+            return Task.FromResult<(RuleCheckReport?, string?)>((report with { Cases = [.. report.Cases.Select(c => c.CaseId == request.CaseId ? c with { LogEvidenceAt = DateTimeOffset.UtcNow } : c)] }, null));
+        }
 
         public Task<(RuleCheckReport? Report, string? Error)> AttachRuleCheckAsync(Guid runId, RuleCheckAttachRequest request, CancellationToken ct = default)
         {
@@ -580,5 +589,31 @@ public sealed class DependencyReviewPageTests : BunitContext
         cut.FindAll("[data-testid='rc-attach']").Should().BeEmpty("an answer attached from these rules needs nothing more");
         _api.LastAttach!.CaseId.Should().Be("REN-01");
         _api.LastAttach.PlanId.Should().Be(plan);
+    }
+    [Fact]
+    public void RuleCheck_RenovateLog_ShowsFactsPerCaseAndAttachesThem()
+    {
+        var plan = Guid.NewGuid();
+        _api.RuleCheck = repo => RenovateRuleCheck.Build(repo, null) with
+        {
+            TestplansRead = true,
+            Cases = [new RuleCheckCase(plan, "Renovate", "REN-01", "Renovate kjører ukentlig", RuleCheckTopic.Schedule, "At any time.", RuleCheckTone.Info, null, null)],
+        };
+        var cut = RunReview();
+        Open(cut, "simulation");
+        cut.WaitForAssertion(() => cut.Find("[data-testid='rc-log']"));
+        var input = cut.FindComponents<InputFile>().First(i => i.Markup.Contains("rc-log-file"));
+
+        input.UploadFiles(InputFileContent.CreateFromText("Starting: Build\nFinishing: Build\n", "build.log"));
+        cut.WaitForAssertion(() => cut.Find("[data-testid='rc-log-error']").TextContent.Should().Contain("not a Renovate log"));
+
+        const string log = " INFO: Repository started (repository=bufdir/M2LB.Common)\n INFO: Repository finished (repository=bufdir/M2LB.Common)\n";
+        input.UploadFiles(InputFileContent.CreateFromText(log, "renovate-output.log"));
+        cut.WaitForAssertion(() => cut.Find("[data-testid='rc-log-summary']").TextContent.Should().Contain("renovate-output.log").And.Contain("run finished"));
+        cut.Find("[data-case='REN-01'] [data-testid='rc-log-fact']").TextContent.Should().Contain("without errors");
+        cut.Find("[data-case='REN-01'] [data-testid='rc-attach-log']").Click();
+
+        cut.WaitForAssertion(() => cut.Find("[data-case='REN-01'] [data-testid='rc-log-evidence-state']").TextContent.Should().Contain("Log facts attached"));
+        _api.LastLogAttach!.Should().Match<RenovateLogAttachRequest>(r => r.CaseId == "REN-01" && r.PlanId == plan && r.FileName == "renovate-output.log" && r.Log == log);
     }
 }

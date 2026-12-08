@@ -30,6 +30,9 @@ public interface IDependencyReviewApiService
     /// <summary>2026-12-08 (#5): attaches the rule-check answer to a linked case; returns the refreshed report, or the reason it could not.</summary>
     Task<(RuleCheckReport? Report, string? Error)> AttachRuleCheckAsync(Guid runId, RuleCheckAttachRequest request, CancellationToken ct = default) =>
         Task.FromResult<(RuleCheckReport?, string?)>((null, "Not available."));
+    /// <summary>2026-12-08 «files only»: attaches a Renovate log's facts to a linked case; returns the refreshed report, or the reason it could not.</summary>
+    Task<(RuleCheckReport? Report, string? Error)> AttachRenovateLogAsync(Guid runId, RenovateLogAttachRequest request, CancellationToken ct = default) =>
+        Task.FromResult<(RuleCheckReport?, string?)>((null, "Not available."));
     Task<(PolicySimulation? Simulation, string? Error)> SimulateAsync(PolicySimulationRequest request, CancellationToken ct = default);
 
     // ── 2026-12-08 package descriptions: a local copy of nuget.org, refreshed only on request (System Settings → Package descriptions) ──
@@ -168,6 +171,13 @@ public sealed class DependencyReviewApiService(HttpClient http) : IDependencyRev
     {
         using var response = await http.PostAsJsonAsync($"api/dependency-review/runs/{runId}/rule-check/attach", request, Json, ct);
         if (!response.IsSuccessStatusCode) return (null, (await response.Content.ReadAsStringAsync(ct)).Trim('"') is { Length: > 0 } why ? why : "The answer could not be attached.");
+        return (await response.Content.ReadFromJsonAsync<RuleCheckReport>(Json, ct), null);
+    }
+
+    public async Task<(RuleCheckReport? Report, string? Error)> AttachRenovateLogAsync(Guid runId, RenovateLogAttachRequest request, CancellationToken ct = default)
+    {
+        using var response = await http.PostAsJsonAsync($"api/dependency-review/runs/{runId}/rule-check/attach-log", request, Json, ct);
+        if (!response.IsSuccessStatusCode) return (null, (await response.Content.ReadAsStringAsync(ct)).Trim('"') is { Length: > 0 } why ? why : "The log facts could not be attached.");
         return (await response.Content.ReadFromJsonAsync<RuleCheckReport>(Json, ct), null);
     }
 

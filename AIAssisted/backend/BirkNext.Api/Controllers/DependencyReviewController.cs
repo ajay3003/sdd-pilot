@@ -204,7 +204,10 @@ public sealed class DependencyReviewController(IDependencyReviewService reviews,
             catch (BirkNext.Api.Services.TestPlanning.TestPlanException) { files = []; }
             var latest = files.Where(f => f.WithdrawnAt is null && f.Label?.StartsWith(RenovateRuleCheck.EvidenceLabel, StringComparison.Ordinal) == true)
                 .OrderByDescending(f => f.AddedAt).FirstOrDefault();
-            cases.Add(latest is null ? c : c with { EvidenceAt = latest.AddedAt, EvidenceCurrent = latest.Label == current });
+            var log = files.Where(f => f.WithdrawnAt is null && f.Label?.StartsWith(RenovateLogReader.EvidenceLabel, StringComparison.Ordinal) == true)
+                .OrderByDescending(f => f.AddedAt).FirstOrDefault();
+            var withRules = latest is null ? c : c with { EvidenceAt = latest.AddedAt, EvidenceCurrent = latest.Label == current };
+            cases.Add(log is null ? withRules : withRules with { LogEvidenceAt = log.AddedAt });
         }
         return report with { Cases = cases };
     }
@@ -236,6 +239,45 @@ public sealed class DependencyReviewController(IDependencyReviewService reviews,
         {
             await attachments.AttachAsync(linked.PlanId, PlanAttachmentKinds.Case, linked.CaseId, RenovateRuleCheck.EvidenceLabelFor(repo),
                 $"regelsjekk-{linked.CaseId}-{now.ToLocalTime():yyyyMMdd-HHmm}.txt", System.Text.Encoding.UTF8.GetBytes(text), actor, ct);
+        }
+        catch (BirkNext.Api.Services.TestPlanning.TestPlanException e) { return StatusCode(e.Status, e.Message); }
+        return Ok(await WithEvidenceAsync(report, repo, attachments, ct));
+    }
+
+    /// <summary>
+    /// 2026-12-08 «files only»: attaches what a Renovate log file says for one linked case (run finished, branches and PRs, updates, post-upgrade
+    /// tasks) as a text file on the case, with the log's SHA-256. The log is read here again — the browser's reading is not trusted — and is not
+    /// stored itself. Evidence only: no result is recorded, nothing is sent anywhere.
+    /// </summary>
+    [HttpPost("runs/{runId:guid}/rule-check/attach-log")]
+    [RequestSizeLimit(RenovateLogReader.MaxBytes * 2 + 64 * 1024)]
+    [Microsoft.AspNetCore.Authorization.Authorize(Policy = BirkNext.Api.Services.ActiveEventTesting.BirkNextPermissions.IntegrationConfigurationWritePolicy)]
+    public async Task<ActionResult<RuleCheckReport>> AttachRenovateLog(Guid runId, [FromBody] RenovateLogAttachRequest request,
+        [FromServices] BirkNext.Api.Services.TestPlanning.TestPlanSuggestionService testplans,
+        [FromServices] BirkNext.Api.Services.TestPlanning.PlanAttachmentService attachments, CancellationToken ct)
+    {
+        if (await reviews.GetAsync(runId, ct) is not { } run) return NotFound();
+        if (run.Repositories.FirstOrDefault(r => r.Repository == request.Repository) is not { } repo) return NotFound();
+        if (string.IsNullOrWhiteSpace(request.ProjectKey)) return BadRequest("Choose a project first: the case is found in its testplans.");
+        if (string.IsNullOrEmpty(request.Log) || System.Text.Encoding.UTF8.GetByteCount(request.Log) > RenovateLogReader.MaxBytes)
+            return BadRequest($"Choose a Renovate log of at most {RenovateLogReader.MaxBytes / (1024 * 1024)} MB.");
+        var log = RenovateLogReader.Read(request.Log);
+        if (log.Format == RenovateLogFormat.NotRenovate) return BadRequest("This file is not a Renovate log: no Renovate messages were found in it.");
+        ManualTestingOverview overview;
+        try { overview = await testplans.OverviewAsync(request.ProjectKey, ct); }
+        catch (BirkNext.Api.Services.TestPlanning.TestPlanException e) { return BadRequest(e.Message); }
+        var report = RenovateRuleCheck.Build(repo, overview);
+        if (report.Cases.FirstOrDefault(c => c.PlanId == request.PlanId && c.CaseId.Equals(request.CaseId, StringComparison.OrdinalIgnoreCase)) is not { } linked
+            || RenovateLogReader.FactFor(log, linked.Topic) is not { } fact)
+            return BadRequest("The log gives no facts for this case.");
+        var now = DateTimeOffset.UtcNow;
+        var sha = RenovateLogReader.Sha256(request.Log);
+        var text = RenovateLogReader.EvidenceText(log, fact, linked, request.FileName, sha, now);
+        var actor = User.Identity is { IsAuthenticated: true, Name: { Length: > 0 } name } ? name : "Local user (this PC)";
+        try
+        {
+            await attachments.AttachAsync(linked.PlanId, PlanAttachmentKinds.Case, linked.CaseId, RenovateLogReader.EvidenceLabelFor(request.Log),
+                $"renovate-logg-{linked.CaseId}-{now.ToLocalTime():yyyyMMdd-HHmm}.txt", System.Text.Encoding.UTF8.GetBytes(text), actor, ct);
         }
         catch (BirkNext.Api.Services.TestPlanning.TestPlanException e) { return StatusCode(e.Status, e.Message); }
         return Ok(await WithEvidenceAsync(report, repo, attachments, ct));

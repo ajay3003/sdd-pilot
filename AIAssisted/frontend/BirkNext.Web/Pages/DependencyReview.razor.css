@@ -510,6 +510,13 @@ button.dr-kpi:hover { border-color: var(--clr-link, #2563eb); box-shadow: 0 4px 
 .rc-evidence-state { display: inline-flex; padding: .05rem .55rem; border-radius: 999px; font-size: .74rem; font-weight: 600; cursor: help; }
 .rc-evidence-state.is-ok { background: #dcfce7; color: #166534; }
 .rc-evidence-state.is-stale { background: #fef3c7; color: #92400e; }
+.rc-log { margin-top: .9rem; padding-top: .7rem; border-top: 1px dashed #cbd5e1; }
+.rc-log h5 { margin: 0 0 .3rem; font-size: .9rem; }
+.rc-log-fact { margin-top: .45rem; padding: .45rem .6rem; border-left: 3px solid #94a3b8; background: #f8fafc; border-radius: 4px; }
+.rc-log-fact.is-ok { border-left-color: #16a34a; }
+.rc-log-fact.is-attention { border-left-color: #d97706; }
+.rc-log-fact p { margin: 0 0 .25rem; }
+.rc-log-fact ul { margin: 0 0 .35rem 1rem; padding: 0; }
 /* 2026-12-08: «what is this package for» ⓘ in the declared inventory (local data only). */
 .dr-purpose { margin-left: .2rem; padding: 0 .2rem; border: 0; border-radius: 999px; background: transparent; cursor: pointer; color: #2563eb; font: inherit; }
 .dr-purpose:hover, .dr-purpose.is-open { background: #dbeafe; }

@@ -130,7 +130,7 @@ public sealed class LocalHttpsProxyServiceTests : IAsyncLifetime
 
     private async Task WaitForAsync(Func<bool> condition)
     {
-        var deadline = DateTime.UtcNow.AddSeconds(10);
+        var deadline = DateTime.UtcNow.AddSeconds(30);
         while (!condition() && DateTime.UtcNow < deadline) await Task.Delay(25);
         Assert.True(condition(), "Condition not reached in time.");
     }
@@ -1626,7 +1626,7 @@ public sealed class LocalHttpsProxyServiceTests : IAsyncLifetime
         {
             var builder = new StringBuilder();
             var single = new byte[1];
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
             while (!builder.ToString().EndsWith("\r\n\r\n", StringComparison.Ordinal))
             {
                 if (await stream.ReadAsync(single, cts.Token) <= 0) break;

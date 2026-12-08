@@ -472,7 +472,9 @@ public sealed class PerformanceExecutionEvidenceTests
         var d = await h.SeedAsync(Definition());
         var started = await h.Execution.StartAsync("pay-qa", new PerformanceRunRequest { DefinitionId = d.Id });
         await runtime.Started.Task;
-        (await h.Execution.CancelAsync(started.Run!.RunId))!.State.Should().Be(PerformanceRunState.Cancelling);
+        // Under full-suite load the graceful stop can finish before CancelAsync returns: the answer is then already Cancelled.
+        // What matters (who stopped it, partial metrics, evidence) is asserted on the stored run below.
+        (await h.Execution.CancelAsync(started.Run!.RunId))!.State.Should().BeOneOf(PerformanceRunState.Cancelling, PerformanceRunState.Cancelled);
         await h.Execution.LastExecution!;
         var run = (await h.Store().RunAsync(started.Run.RunId))!;
 
