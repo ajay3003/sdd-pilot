@@ -73,6 +73,34 @@ public sealed partial class ManualTestingPlanTests
     }
 
     [Fact]
+    public void R2b_a_manual_case_is_suggested_end_to_end_and_functional_unless_the_source_says_otherwise()
+    {
+        var hand = Case("x", "Hand-written");
+        var manual = P.SuggestClassification(null, hand, null, ScenarioTestKind.Manual);
+        manual.Level.Should().Be(ScenarioTestLevel.EndToEnd);
+        manual.Type.Should().Be(ScenarioRequirementType.Functional);
+        manual.LevelBasis.Should().Be(P.ManualDefaultBasis);
+        P.SuggestClassification(null, hand, null, ScenarioTestKind.Technical).Level.Should().BeNull("only a manual case gets the default");
+
+        var packCase = Case("e1", "E2E-01 · Event metadata correct", capability: ScenarioOwnership.IntegrationJourneys, type: ScenarioCandidateType.Integration);
+        P.SuggestClassification(PackJourney("e1"), packCase, null, ScenarioTestKind.Manual).Level.Should().Be(ScenarioTestLevel.Integration, "a stated boundary is kept");
+    }
+
+    [Fact]
+    public void R2c_a_case_whose_source_names_no_test_data_starts_as_trenger_ikke_testdata()
+    {
+        var none = Case("x", "Hand-written");
+        P.DefaultTestDataNeed(none).Should().Be(TestDataNeed.NotRequired);
+        P.TestDataNeedIsDefault(none).Should().BeTrue();
+        P.CaseForm.From(none).TestDataNeed.Should().Be(TestDataNeed.NotRequired);
+        P.CaseForm.From(none).IsDirty(none).Should().BeFalse("the default is not an edit");
+        var named = none with { Generated = none.Generated with { RequiredTestData = "Et barn med aktiv sak" } };
+        P.DefaultTestDataNeed(named).Should().Be(TestDataNeed.Required);
+        var decided = none with { Edits = none.Edits with { TestDataNeed = TestDataNeed.Required } };
+        P.DefaultTestDataNeed(decided).Should().Be(TestDataNeed.Required, "a person's choice wins");
+    }
+
+    [Fact]
     public void R3_a_missing_automated_test_alone_never_means_prioritise_manual_testing()
     {
         DeveloperTestCoveragePresentation.PrioritiseManual(TechnicalCoveragePresentation.State.NoKnownTest, manualWork: true).Should().BeTrue();

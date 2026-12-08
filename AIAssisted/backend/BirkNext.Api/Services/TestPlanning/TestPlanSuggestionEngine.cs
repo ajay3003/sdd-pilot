@@ -141,7 +141,8 @@ public static partial class TestPlanSuggestionEngine
     /// <summary>Whether a case needs Test Data: a person's decision, else what the evidence states. Absence of a description stays Unknown.</summary>
     public static TestDataNeed DataNeed(TestCaseDraft draft) => draft.Edits.TestDataNeed is { } n && n != TestDataNeed.Unknown ? n
         : draft.Generated.TestDataNeed != TestDataNeed.Unknown ? draft.Generated.TestDataNeed
-        : !string.IsNullOrWhiteSpace(draft.Generated.RequiredTestData) ? TestDataNeed.Required : TestDataNeed.Unknown;
+        // 2026-12-08 (user: «trenger ikke testdata as default»): a case whose source names no test data does not need any until someone says so.
+        : !string.IsNullOrWhiteSpace(draft.Generated.RequiredTestData) ? TestDataNeed.Required : TestDataNeed.NotRequired;
 
     /// <summary>
     /// One readiness state per case: a blocking prerequisite first, then a missing or unclear expected result, then Test Data — Required with no link
@@ -159,6 +160,11 @@ public static partial class TestPlanSuggestionEngine
         var suitable = links.Count > 0 && links.All(d => d.Resolved && d.Approval == "Approved");
         return DataNeed(draft) switch
         {
+            TestDataNeed.NotRequired when draft.Edits.TestDataNeed is not TestDataNeed.NotRequired && draft.Generated.TestDataNeed is not TestDataNeed.NotRequired && links.Count == 0
+                => (CaseReadiness.NotRequired, "The source names no Test Data (default: not required)."),
+            TestDataNeed.NotRequired when draft.Edits.TestDataNeed is not TestDataNeed.NotRequired && draft.Generated.TestDataNeed is not TestDataNeed.NotRequired
+                => links.All(d => d.Resolved && d.Approval == "Approved") ? (CaseReadiness.RequiredAndAvailable, "Approved Test Data is linked.")
+                    : (CaseReadiness.LinkedButUnsuitable, "Linked Test Data is not approved or no longer exists."),
             TestDataNeed.NotRequired => (CaseReadiness.NotRequired, "A reviewer decided this case needs no Test Data."),
             TestDataNeed.Required when links.Count == 0 => (CaseReadiness.RequiredButMissing, "Test Data is required but none is linked."),
             _ when links.Count > 0 && !suitable => (CaseReadiness.LinkedButUnsuitable, "Linked Test Data is not approved or no longer exists."),
@@ -192,7 +198,8 @@ public static partial class TestPlanSuggestionEngine
             case CaseReadiness.NotAssessed: missing.Add("Test data: need not assessed (decide whether this case needs Test Data)"); break;
         }
         // How the tester observes the result is its own fact (never assumed from a stated expected result).
-        var observed = !string.IsNullOrWhiteSpace(draft.EffectiveObservation);
+        // 2026-12-08 (user removed «Slik ser du resultatet»): steps that each say what the tester sees are the verification method.
+        var observed = draft.VerificationKnown;
         if (!observed && steps.Count > 0) missing.Add("Verification method: " + ScenarioPlanning.NeedsVerificationMethod);
         if (draft.EffectiveType == TestCaseType.Performance) missing.AddRange(PerformanceGaps(draft));
         foreach (var q in draft.Generated.OpenQuestions.Take(5)) missing.Add("Open question: " + q);
@@ -252,7 +259,7 @@ public static partial class TestPlanSuggestionEngine
         if (string.IsNullOrWhiteSpace(draft.Generated.RequiredTestData) && draft.TestData.Count == 0) missing.Add("Test data: not described and none linked");
         else if (draft.TestData.Count == 0) missing.Add("Test data: described but no Test Data asset linked");
         else if (draft.TestData.Any(d => !d.Resolved)) missing.Add("Test data: a linked asset no longer exists");
-        if (string.IsNullOrWhiteSpace(draft.EffectiveObservation)) missing.Add("Observation method: how to see the result is not described");
+        if (!draft.VerificationKnown) missing.Add("Observation method: how to see the result is not described");
         if (draft.EffectiveSteps.Count == 0) missing.Add("Test steps: none in the source");
         if (draft.EffectivePreconditions is null) missing.Add("Preconditions: not described");
         if (draft.EffectiveType == TestCaseType.Performance)
@@ -269,7 +276,7 @@ public static partial class TestPlanSuggestionEngine
         var input = confirmed.Count > 0 ? TestabilityFact.Known : TestabilityFact.NeedsAssistance;
         var data = draft.TestData.Count > 0 && draft.TestData.All(d => d.Resolved && d.Approval == "Approved") ? TestabilityFact.Known : TestabilityFact.Missing;
         var behaviour = expectedKnown && !string.IsNullOrWhiteSpace(expected) ? TestabilityFact.Known : TestabilityFact.Missing;
-        var observation = string.IsNullOrWhiteSpace(draft.EffectiveObservation) ? TestabilityFact.Missing : TestabilityFact.Known;
+        var observation = draft.VerificationKnown ? TestabilityFact.Known : TestabilityFact.Missing;
         var blockers = new List<string>();
         if (input != TestabilityFact.Known) blockers.Add("No authorized input method linked (confirm an executable scenario or input channel)");
         if (data != TestabilityFact.Known) blockers.Add(draft.TestData.Count == 0 ? "No approved Test Data linked" : "Linked Test Data is not approved or no longer exists");

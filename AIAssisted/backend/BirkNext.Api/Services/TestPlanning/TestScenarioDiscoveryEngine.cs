@@ -26,7 +26,7 @@ public sealed record RequirementTestLink(string RequirementId, CandidateTestAsso
 /// stable project-scoped ids, type-specific templates, expected behaviour only where the evidence states it, deduplication only on the canonical
 /// identity, and "possible duplicate" notes (never merges) for candidates that share a requirement id. No I/O.
 /// </summary>
-public static class TestScenarioDiscoveryEngine
+public static partial class TestScenarioDiscoveryEngine
 {
     public const string RuleVersion = "tsd-1";
     /// <summary>
@@ -382,9 +382,19 @@ public static class TestScenarioDiscoveryEngine
         var given = Text(Plain(s.Given));
         var title = Text(Plain(s.Title));
         if (title is not null && !string.Equals(title, given, StringComparison.OrdinalIgnoreCase) && !string.Equals(title, when, StringComparison.OrdinalIgnoreCase)) return title;
-        if (given is not null && when is not null) return $"{Upper(given)} — {when}";
+        // 2026-12-08 (user: the title «At brukeren er innlogget — forsiden lastes» only repeated Gitt — Når): what happens first, then the
+        // situation, as one readable sentence («Forsiden lastes når brukeren er innlogget»). Words are only moved, never invented.
+        if (given is not null && when is not null)
+        {
+            var norwegian = NorwegianText.Looks($"{given} {when}");
+            var situation = LeadingThat().Replace(given, "").TrimEnd('.', ' ');
+            return $"{Upper(when.TrimEnd('.', ' '))} {(norwegian ? "når" : "when")} {Lower(situation)}";
+        }
         return Upper(when ?? given ?? title ?? s.Id);
     }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^(?:given\s+(?:that\s+)?|that\s+|gitt\s+(?:at\s+)?|at\s+)", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
+    private static partial System.Text.RegularExpressions.Regex LeadingThat();
 
     private static string Upper(string text) => text.Length > 0 && char.IsLower(text[0]) ? char.ToUpperInvariant(text[0]) + text[1..] : text;
 

@@ -95,6 +95,11 @@ public static partial class PlanPreparePresentation
     [GeneratedRegex(@"^\s*(?:trigger and observe|verify the result|check the (?:behaviou?r|result)|process the record|observe the result|utløs og observer|kontroller (?:resultatet|oppførselen)|verifiser resultatet|behandle posten)\b", RegexOptions.IgnoreCase)]
     private static partial Regex GenericAction();
 
+    /// <summary>2026-12-08 (user: step 1 «Forsiden lastes.»): a short step that says what happens (Norwegian -s passive, English passive or «loads»)
+    /// instead of what the tester does — typical when «Når» of a scenario became the step.</summary>
+    [GeneratedRegex(@"^(?:(?:the|a|an)\s+)?\p{L}+(?:\s+\p{L}+)?\s+(?:\p{L}{2,}es|(?:is|are|gets|get)\s+\p{L}+(?:ed|en|wn)|loads|opens|appears)\.?$", RegexOptions.IgnoreCase)]
+    private static partial Regex Happening();
+
     [GeneratedRegex(@"must be specified|må angis|må spesifiseres|ikke oppgitt|not stated", RegexOptions.IgnoreCase)]
     private static partial Regex OpenAction();
 
@@ -114,6 +119,7 @@ public static partial class PlanPreparePresentation
         if (a.Length == 0) reasons.Add("Skriv hva testeren gjør i dette steget.");
         else if (GenericAction().IsMatch(a)) reasons.Add("Skriv nøyaktig hva testeren gjør, og hvor. Eksempel: «Klikk «Send inn» på siden Rapporter».");
         else if (OpenAction().IsMatch(a)) reasons.Add("Spesifikasjonen sier ikke hvordan testeren får dette til å skje i testmiljøet. Spør utvikleren eller fagansvarlig før testen kjøres.");
+        else if (Happening().IsMatch(a)) reasons.Add("Steget sier hva som skjer, ikke hva testeren gjør. Skriv handlingen. Eksempel: «Logg inn og åpne forsiden».");
         if (e.Length == 0) reasons.Add("Skriv hva testeren skal se når steget er gjort.");
         else if (Vague().IsMatch(e) || !Observable().IsMatch(e) && e.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length < 4)
             reasons.Add("«Forventet resultat» sier ikke hva testeren skal se. Skriv hva som vises, og hvor. Eksempel: «Meldingen «Rapporten er sendt» vises øverst på siden».");

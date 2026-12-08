@@ -630,7 +630,7 @@
                             <div class="mtp-prep-item" data-testid="mtp-prep-item">
                                 <button type="button" class="msb-link mtp-prep-close" @onclick="() => _prepItem = null" data-testid="mtp-prep-close">Lukk klargjøring</button>
                                 <BirkNext.Web.Components.ManualTesting.ScenarioPreparationPanel ProjectKey="@prepKey" Scenario="prepScenario"
-                                    Cases="@(_plan!.Cases.Where(x => x.Source.ScenarioId == prepId).ToList())" ReadOnly="@(!CanWrite)" />
+                                    Cases="@(_plan!.Cases.Where(x => x.Source.ScenarioId == prepId).ToList())" ReadOnly="@(!CanWrite)" Version="@_prepVersion" />
                             </div>
                         }
                         else if (Selected is not { } current || _form is null)
@@ -760,7 +760,7 @@
                                         @if (objectives.Count > 0)
                                         {
                                             var expectations = objectives.Where(o => o.Objective.Kind == StoryObjectiveKind.Verification).ToList();
-                                            <span class="mtw-chip msb-tone-muted" title="Forventede resultater fra «Uavhengig test» som er nevnt i planens testtilfeller (ordtreff — et hint, ikke utviklertestdekning)." data-testid="mtp-story-coverage">@expectations.Count(o => o.Covered)/@expectations.Count forventede resultater nevnt i testtilfeller</span>
+                                            <span class="mtw-chip msb-tone-muted" title="Forventede resultater fra «Uavhengig test» som er nevnt i planens testtilfeller (ordtreff — et hint, ikke utviklertestdekning)." data-testid="mtp-story-coverage">Historiens forventede resultater i testtilfellene: @expectations.Count(o => o.Covered) av @expectations.Count</span>
                                         }
                                     </div>
                                     @if (storyCompare)
@@ -1000,12 +1000,12 @@
 
                                 @* «Før du starter» (2026-12-07, user: «Preconditions are split across four places»): Forutsetninger, Tilgang og miljø, Testdata, how the
                                    result is seen and a Hindring are one section, open, between the purpose and the steps. Saved with the case like every other field. *@
-                                @{ var beforeFilled = new[] { _form.Preconditions + _form.TranslatedPreconditions, _form.EnvironmentPrerequisites, _form.TestDataDescription + (_form.TestDataAssetIds.Count > 0 ? "x" : ""), _form.ObservationMethod, _form.Roles, _form.Dependencies }.Count(v => !string.IsNullOrWhiteSpace(v));
+                                @{ var beforeFilled = new[] { _form.Preconditions + _form.TranslatedPreconditions, _form.EnvironmentPrerequisites, _form.TestDataDescription + (_form.TestDataAssetIds.Count > 0 ? "x" : ""), _form.Roles, _form.Dependencies }.Count(v => !string.IsNullOrWhiteSpace(v));
                                    var hindered = !string.IsNullOrWhiteSpace(_form.BlockedBy);
                                    var planHindrance = hindered && P.IsPlanBlocker(_plan, _form.BlockedBy);
                                    var envFill = caseFill.FirstOrDefault(f => f.Key == BirkNext.Web.Services.CaseFillSuggestions.EnvironmentPrerequisitesKey); }
                                 <details class="mtp-before" open data-testid="mtp-before">
-                                    <summary><span class="mtp-ctx-label">Før du starter</span> <span class="mt-muted msb-small" data-testid="mtp-before-summary">@(planHindrance ? $"{beforeFilled} av 6 fylt ut · testplanens hindring (se øverst)" : hindered ? "Hindring registrert — testen kan ikke starte" : $"{beforeFilled} av 6 fylt ut · ingen hindring")</span></summary>
+                                    <summary><span class="mtp-ctx-label">Før du starter</span> <span class="mt-muted msb-small" data-testid="mtp-before-summary">@(planHindrance ? $"{beforeFilled} av 5 fylt ut · testplanens hindring (se øverst)" : hindered ? "Hindring registrert — testen kan ikke starte" : $"{beforeFilled} av 5 fylt ut · ingen hindring")</span></summary>
                                     @if (showO || showN)
                                     {
                                     <div class="mtp-lrow" data-field="preconditions">
@@ -1050,9 +1050,9 @@
                                     <span>Testdata</span>
                                     <div class="mtp-testdata">
                                         <select value="@_form.TestDataNeed" @onchange="e => _form.TestDataNeed = Enum.TryParse<TestDataNeed>(e.Value?.ToString(), out var n) ? n : TestDataNeed.Unknown" disabled="@readonlyCase" aria-label="Testdatabehov" data-testid="mtp-testdata-need">
-                                            @foreach (var need in Enum.GetValues<TestDataNeed>())
+                                            @foreach (var need in Enum.GetValues<TestDataNeed>().Where(x => x != TestDataNeed.Unknown || _form.TestDataNeed == TestDataNeed.Unknown))
                                             {
-                                                <option value="@need">@P.TestDataNeedLabel(need)</option>
+                                                <option value="@need">@P.TestDataNeedLabel(need)@(need == P.DefaultTestDataNeed(current) && P.TestDataNeedIsDefault(current) ? " (standard)" : "")</option>
                                             }
                                         </select>
                                         @foreach (var assetId in _form.TestDataAssetIds)
@@ -1078,17 +1078,23 @@
                                     <textarea class="mtp-lcell mtp-auto mtp-testdata-text" rows="2" value="@_form.TestDataDescription" @oninput="e => _form.TestDataDescription = e.Value?.ToString() ?? string.Empty" disabled="@readonlyCase"
                                               aria-label="Testdata (beskrivelse)" placeholder="Beskriv testdataene testtilfellet trenger, for eksempel testbarn, periode, rapportør eller testbruker." data-testid="mtp-testdata-text"></textarea>
                                     @if (P.SourceTestData(current.Generated.RequiredTestData, null).TestData is { } required) { <span class="mt-muted msb-small" data-testid="mtp-testdata-source">Kilden sier: @required</span> }
-                                    @if (!readonlyCase && TestDataOptions.Count == 0)
+                                    @* 2026-12-08 (user): the «Registrer testdata» hint only when «Trenger testdata» is chosen. *@
+                                    @if (!readonlyCase && TestDataOptions.Count == 0 && _form.TestDataNeed == TestDataNeed.Required)
                                     {
                                         <span class="mt-muted msb-small" data-testid="mtp-testdata-none">Ingen testdata er registrert for prosjektet ennå. <a href="test-data">Registrer testdata</a></span>
                                     }
                                 </div>
 
+                                    @* 2026-12-08 (user: «I dont think we need … Slik ser du resultatet»): the expected result of each step says what the tester sees.
+                                       The field stays only for a case that already has a value, so it can be read and cleared. *@
+                                    @if (!string.IsNullOrWhiteSpace(_form.ObservationMethod))
+                                    {
                                     <label class="mtp-field">
                                         <span>Slik ser du resultatet</span>
                                         <textarea class="mtp-lcell mtp-auto" rows="2" value="@_form.ObservationMethod" @oninput="e => _form.ObservationMethod = e.Value?.ToString() ?? string.Empty" disabled="@readonlyCase"
                                                   placeholder="@(current.Generated.ObservationMethod ?? "For eksempel: i skjermbildet, i en rapport, i loggen eller i en melding")" data-testid="mtp-observation"></textarea>
                                     </label>
+                                    }
                                     <label class="mtp-field">
                                         <span>Hindring (stopper testen nå)</span>
                                         @if (planHindrance) { <span class="mt-muted msb-small" data-testid="mtp-blocked-by-plan">Testplanens hindring — vises én gang øverst i testplanen.</span> }
@@ -1217,7 +1223,7 @@
                                 }
 
                                 @{ var caseSuggestion = P.SuggestKind(ScenarioCaseOf(current), ScenarioDecision(ScenarioCaseOf(current)));
-                                   var classSuggestion = P.SuggestClassification(ScenarioCandidateOf(current), current, ScenarioDecision(ScenarioCaseOf(current)));
+                                   var classSuggestion = P.SuggestClassification(ScenarioCandidateOf(current), current, ScenarioDecision(ScenarioCaseOf(current)), _form.TestKind);
                                    var openSuggestions = (_form.TestKind is null && classSuggestion.Kind is not null) || (_form.TestLevel is null && classSuggestion.Level is not null)
                                        || (_form.ScenarioType is null && classSuggestion.Type is not null);
                                    var inheritedTag = InheritedTag(current, caseSuggestion?.Reviewed); }
@@ -1293,8 +1299,19 @@
                                             <option value="" selected="@(_form.ScenarioType is null)">Ikke angitt</option>
                                             @foreach (var ty in ScenarioTypeClassifier.Order) { <option value="@ty" selected="@(_form.ScenarioType == ty)">@ScenarioTypeClassifier.Label(ty)</option> }
                                         </select></label>
-                                    @if (_form.TestLevel is null && classSuggestion.Level is { } sl) { <span class="msb-status msb-tone-info msb-small" title="@classSuggestion.LevelBasis" data-testid="mtp-level-suggested" data-level="@sl">Forslag: @TestLevelClassifier.Label(sl)</span> }
-                                    @if (_form.ScenarioType is null && classSuggestion.Type is { } st2) { <span class="msb-status msb-tone-info msb-small" title="@classSuggestion.TypeBasis" data-testid="mtp-type-suggested" data-type="@st2">Forslag: @ScenarioTypeClassifier.Label(st2)</span> }
+                                    @* 2026-12-08 (user: «Use forslag badge like we did in miljø»): each suggestion as the Miljø one — the badge, why in brackets, and
+                                       its own «Bruk»; a manual case is suggested Ende til ende and Funksjonell unless the source says otherwise. *@
+                                    @if (_form.TestLevel is null && classSuggestion.Level is { } sl && !readonlyCase)
+                                    {
+                                        <span class="msb-small mtp-class-suggestion" data-testid="mtp-level-suggestion"><span class="msb-status msb-tone-info" title="@classSuggestion.LevelBasis" data-testid="mtp-level-suggested" data-level="@sl">Testnivå: @TestLevelClassifier.Label(sl)</span> <span class="mt-muted">(@classSuggestion.LevelBasis)</span>
+                                            <button type="button" class="msb-link" @onclick="() => _form.TestLevel = sl" data-testid="mtp-level-apply">Bruk</button></span>
+                                    }
+                                    @if (_form.ScenarioType is null && classSuggestion.Type is { } st2 && !readonlyCase)
+                                    {
+                                        @* 2026-12-08 (user: «Analyze»): why it is suggested, said next to it — «Ikke-funksjonell» beside «Funksjonell» read as a contradiction. *@
+                                        <span class="msb-small mtp-class-suggestion" data-testid="mtp-type-suggestion"><span class="msb-status msb-tone-info" title="@classSuggestion.TypeBasis" data-testid="mtp-type-suggested" data-type="@st2">Scenariotype: @ScenarioTypeClassifier.Label(st2)</span> <span class="mt-muted" data-testid="mtp-type-suggested-why">(@classSuggestion.TypeBasis)</span>
+                                            <button type="button" class="msb-link" @onclick="() => _form.ScenarioType = st2" data-testid="mtp-type-apply">Bruk</button></span>
+                                    }
                                     @if (openSuggestions && !readonlyCase)
                                     {
                                         @* Applies only the suggestions for EMPTY fields into the form (saved with «Lagre»); a value the tester chose is kept. *@
@@ -1499,7 +1516,7 @@
                             @if (ScenarioCandidateOf(current) is { } prepCandidate && _ws?.ProjectKey is { } projectForPrep)
                             {
                                 <BirkNext.Web.Components.ManualTesting.ScenarioPreparationPanel ProjectKey="@projectForPrep" Scenario="prepCandidate"
-                                    Cases="@(_plan!.Cases.Where(x => x.Source.ScenarioId == prepCandidate.CandidateId || x.ParentScenario == prepCandidate.CandidateId).ToList())" ReadOnly="@(!CanWrite)" />
+                                    Cases="@(_plan!.Cases.Where(x => x.Source.ScenarioId == prepCandidate.CandidateId || x.ParentScenario == prepCandidate.CandidateId).ToList())" ReadOnly="@(!CanWrite)" Version="@_prepVersion" />
                             }
                             <details class="mtp-design" open="@_designOpen" data-testid="mtp-design">
                                 <summary @onclick="() => _designOpen = !_designOpen" @onclick:preventDefault="true"><span class="msb-h">Vis teknisk analyse</span>
@@ -3102,7 +3119,18 @@
         public string? When { get; set; }
         public string? Then { get; set; }
         public string? Expected { get; set; }
+        /// <summary>2026-12-08 (user: «Analyze» — Så and Forventet resultat showed the same sentence): «Så» is the expected result; a separate
+        /// «Forventet resultat» is shown only when the source states a different one, or the tester asks for it. Otherwise it follows «Så».</summary>
+        public bool SeparateExpected { get; set; }
     }
+
+    /// <summary>Whether two texts say the same (case, spacing and a closing full stop ignored).</summary>
+    private static bool SameText(string? a, string? b) =>
+        string.Equals(Normalize(a), Normalize(b), StringComparison.OrdinalIgnoreCase);
+    private static string Normalize(string? s) => System.Text.RegularExpressions.Regex.Replace(s ?? "", @"\s+", " ").Trim().TrimEnd('.').Trim();
+
+    /// <summary>The expected result to show next to «Så»: null when it only repeats it.</summary>
+    private static string? DistinctExpected(string? then, string? expected) => string.IsNullOrWhiteSpace(expected) || SameText(then, expected) ? null : expected;
 
     private ScenarioForm? _scenarioForm;
     private string? _scenarioError;
@@ -3131,8 +3159,15 @@
                     <label class="mtp-field"><span>Scenario</span><input class="mtp-lcell" value="@f.Title" @oninput="e => f.Title = e.Value?.ToString() ?? string.Empty" maxlength="@ScenarioPlanning.MaxScenarioTitle" data-testid="mtp-scenario-form-title" /></label>
                     <label class="mtp-field"><span>Gitt</span><textarea class="mtp-lcell" rows="2" @oninput="e => f.Given = e.Value?.ToString()" data-testid="mtp-scenario-form-given">@f.Given</textarea></label>
                     <label class="mtp-field"><span>Når</span><textarea class="mtp-lcell" rows="2" @oninput="e => f.When = e.Value?.ToString()" data-testid="mtp-scenario-form-when">@f.When</textarea></label>
-                    <label class="mtp-field"><span>Så</span><textarea class="mtp-lcell" rows="2" @oninput="e => f.Then = e.Value?.ToString()" data-testid="mtp-scenario-form-then">@f.Then</textarea></label>
-                    <label class="mtp-field"><span>Forventet resultat</span><textarea class="mtp-lcell" rows="2" @oninput="e => f.Expected = e.Value?.ToString()" data-testid="mtp-scenario-form-expected">@f.Expected</textarea></label>
+                    <label class="mtp-field"><span>Så (forventet resultat)</span><textarea class="mtp-lcell" rows="2" @oninput="e => f.Then = e.Value?.ToString()" data-testid="mtp-scenario-form-then">@f.Then</textarea></label>
+                    @if (f.SeparateExpected)
+                    {
+                        <label class="mtp-field"><span>Eget forventet resultat</span><textarea class="mtp-lcell" rows="2" @oninput="e => f.Expected = e.Value?.ToString()" data-testid="mtp-scenario-form-expected">@f.Expected</textarea></label>
+                    }
+                    else
+                    {
+                        <button type="button" class="msb-link msb-small" @onclick="() => { f.SeparateExpected = true; f.Expected = f.Then; }" data-testid="mtp-scenario-form-expected-add">Skriv et eget forventet resultat</button>
+                    }
                     @if (_scenarioError is { } why) { <p class="mt-alert" role="alert" data-testid="mtp-scenario-error">@why</p> }
                     <div class="mtp-actions">
                         <button type="button" class="btn btn-primary btn-sm" disabled="@(_busy || string.IsNullOrWhiteSpace(f.Title))" @onclick="SaveScenarioAsync" data-testid="mtp-scenario-save">Lagre i denne planen</button>
@@ -3154,7 +3189,7 @@
                         @if (shown.Given is { } g) { <dt>Gitt</dt><dd>@g</dd> }
                         @if (shown.When is { } w) { <dt>Når</dt><dd>@w</dd> }
                         @if (shown.Then is { } t) { <dt>Så</dt><dd>@t</dd> }
-                        @if (shown.ExpectedResult is { } x) { <dt>Forventet resultat</dt><dd>@x</dd> }
+                        @if (DistinctExpected(shown.Then, shown.ExpectedResult) is { } x) { <dt>Forventet resultat</dt><dd>@x</dd> }
                     </dl>
                     <details class="mtp-ctx-more" data-testid="mtp-scenario-compare"><summary>Kilden sier</summary>
                         <dl class="mtp-scenario-text">
@@ -3162,7 +3197,7 @@
                             @if (source.Given is { } sg) { <dt>Gitt</dt><dd>@sg</dd> }
                             @if (source.When is { } sw) { <dt>Når</dt><dd>@sw</dd> }
                             @if (source.Then is { } st) { <dt>Så</dt><dd>@st</dd> }
-                            @if (source.ExpectedResult is { } sx) { <dt>Forventet resultat</dt><dd>@sx</dd> }
+                            @if (DistinctExpected(source.Then, source.ExpectedResult) is { } sx) { <dt>Forventet resultat</dt><dd>@sx</dd> }
                         </dl>
                     </details>
                 }
@@ -3186,16 +3221,57 @@
     private void OpenScenarioForm(string key, ScenarioText shown)
     {
         _scenarioError = null;
-        _scenarioForm = new ScenarioForm { Key = key, Title = shown.Title, Given = shown.Given, When = shown.When, Then = shown.Then, Expected = shown.ExpectedResult };
+        _scenarioForm = new ScenarioForm { Key = key, Title = shown.Title, Given = shown.Given, When = shown.When, Then = shown.Then, Expected = shown.ExpectedResult,
+            SeparateExpected = DistinctExpected(shown.Then, shown.ExpectedResult) is not null };
     }
 
     private async Task SaveScenarioAsync()
     {
         if (_scenarioForm is not { } f || _plan is not { } plan || ScenarioPlanning.SourceScenario(plan, f.Key) is not { } source) return;
-        var edit = ScenarioPlanning.ScenarioEdit(source, new ScenarioText(f.Title, f.Given, f.When, f.Then, f.Expected), f.Key);
+        // Without its own expected result, «Forventet resultat» follows «Så» (as the source had it when they were the same).
+        var expected = f.SeparateExpected ? f.Expected : string.IsNullOrWhiteSpace(source.ExpectedResult) ? null : f.Then;
+        var before = ScenarioPlanning.EffectiveScenario(plan, f.Key);
+        var edit = ScenarioPlanning.ScenarioEdit(source, new ScenarioText(f.Title, f.Given, f.When, f.Then, expected), f.Key);
         if (await SaveScenarioEditsAsync(ScenarioPlanning.WithScenarioEdit(plan, f.Key, edit),
                 edit is null ? "Ingen endring mot kilden: scenarioet viser kildens tekst." : "Scenarioet er endret i denne testplanen (kilden og andre planer er uendret)."))
+        {
             _scenarioForm = null;
+            // 2026-12-08 (user: «Maybe Bekreft forventet resultat should be part of top form?» → «go ahead»): a person who wrote the expected result
+            // has confirmed it — Klargjør AC records «Forventet resultat: Oppfylt» instead of asking again. Only when «Så»/the expected result changed.
+            var thenNow = string.IsNullOrWhiteSpace(expected) ? f.Then : expected;
+            if (!string.IsNullOrWhiteSpace(thenNow) && (!SameText(f.Then, before?.Then) || !SameText(expected, before?.ExpectedResult)))
+                await ConfirmExpectedAsync(f.Key);
+        }
+    }
+
+    private int _prepVersion;
+
+    /// <summary>Records «Forventet resultat: Oppfylt» in Klargjør AC for the scenario (its specification's grouping document, at the current
+    /// revision). Best effort: when it cannot be saved, the item simply stays open in Klargjør AC.</summary>
+    private async Task ConfirmExpectedAsync(string key)
+    {
+        if (_ws?.ProjectKey is not { } project || Api is not { } api || _ws.Discovery?.Candidates.FirstOrDefault(x => x.CandidateId == key) is not { } s
+            || ScenarioPreparationEngine.DocumentKey(s) is not { } path) return;
+        try
+        {
+            var (doc, _) = await api.StoryGroupingAsync(project, path);
+            if (doc is null) return;
+            var (saved, _) = await api.ApplyStoryGroupingAsync(project, path, new StoryGroupingChangeRequest
+            {
+                RequestId = Guid.NewGuid().ToString("N"), ExpectedRevision = doc.Revision,
+                Operations = [new StoryGroupingOperation
+                {
+                    Kind = StoryGroupingOperationKind.SetScenarioPreparation, ScenarioId = s.SourceIdentity.Length > 0 ? s.SourceIdentity : s.CandidateId,
+                    DisplayId = s.Story is { } st && s.NumberInStory is { } n ? $"{st.StoryId} · AC {n}" : s.Title.Split(':')[0], StoryKey = s.Story?.Key,
+                    Criterion = PreparationCriterion.ExpectedBehaviour, Applicability = CriterionApplicability.Required, Evaluation = CriterionEvaluation.Satisfied,
+                    Evidence = $"Skrevet i testplanen «{_plan?.PlanName}».", ScenarioFingerprint = s.Fingerprint,
+                }],
+            });
+            if (saved is null) return;
+            if (_scenarioDocs.ContainsKey(path)) _scenarioDocs[path] = saved;
+            _prepVersion++;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException) { }
     }
 
     private Task ResetScenarioAsync(string key) =>

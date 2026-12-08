@@ -9,7 +9,7 @@ using Moq;
 
 namespace BirkNext.Web.Tests.Components;
 
-/// <summary>«Klargjør AC» (adaptive readiness, 2026-11-26): required / optional / not applicable / undecided groups, a real editor per item that
+/// <summary>«Klargjør AC» (adaptive readiness, 2026-11-26; one-click answers 2026-12-08): required / optional / not applicable groups, a real editor per item that
 /// saves through the grouping document, «Ikke relevant» needs a reason and is never «Oppfylt», cases are optional, opening never writes.</summary>
 public sealed class ScenarioPreparationPanelTests : BunitContext
 {
@@ -47,27 +47,40 @@ public sealed class ScenarioPreparationPanelTests : BunitContext
         [.. cut.FindAll($"[data-testid=spp-group][data-group={g}] [data-testid=spp-item]").Select(i => i.GetAttribute("data-criterion")!)];
 
     [Fact]
-    public void An_AC_without_cases_shows_its_own_preparation_grouped_by_relevance_and_opening_never_writes()
+    public void An_AC_without_cases_shows_its_own_preparation_with_the_proposals_applied_and_opening_never_writes()
     {
         var cut = Render(Ac());
         cut.WaitForAssertion(() => cut.Find("[data-testid=spp-status]"));
         cut.Find("[data-testid=spp-id]").TextContent.Should().Be("US2 · AC 2");
         cut.Find(".spp-title").TextContent.Should().StartWith("Klargjør AC");
         cut.Find("[data-testid=spp-status]").TextContent.Should().Be("Må vurderes");
-        cut.Find("[data-testid=spp-count]").TextContent.Should().Be("0 av 2 påkrevde punkter oppfylt");
-        // V5: «0 av 2» is not final while three relevance decisions are open.
-        cut.Find("[data-testid=spp-undecided]").TextContent.Should().Be("3 relevansvurderinger gjenstår – antallet påkrevde punkter kan endres.");
-        Group(cut, "required").Should().Equal("ExpectedBehaviour", "Verification");
-        Group(cut, "undecided").Should().Equal("TestData", "Trigger", "Environment");
-        Group(cut, "optional").Should().Equal("CaseReview");
-        // V5: required and undecided stay open; the recommendation folds away (its count is in the head).
+        cut.Find("[data-testid=spp-count]").TextContent.Should().Be("0 av 3 påkrevde punkter oppfylt");
+        // 2026-12-08: the proposal applies by itself — no «Relevans ikke vurdert» and no «Bruk forslagene».
+        cut.FindAll("[data-testid=spp-undecided]").Should().BeEmpty();
+        cut.FindAll("[data-testid=spp-accept-suggestions]").Should().BeEmpty();
+        cut.FindAll("[data-testid=spp-group][data-group=undecided]").Should().BeEmpty();
+        Group(cut, "required").Should().Equal("ExpectedBehaviour", "TestData", "Verification");
+        Group(cut, "optional").Should().Equal("Trigger", "Environment", "CaseReview");
         cut.Find("[data-testid=spp-group][data-group=required]").HasAttribute("open").Should().BeTrue();
-        cut.Find("[data-testid=spp-group][data-group=undecided]").HasAttribute("open").Should().BeTrue();
         cut.Find("[data-testid=spp-group][data-group=optional]").HasAttribute("open").Should().BeFalse();
-        cut.Find("[data-testid=spp-item][data-criterion=TestData] [data-testid=spp-suggested]").TextContent.Should().StartWith("Foreslått: Påkrevd");
+        cut.Find("[data-testid=spp-item][data-criterion=TestData] [data-testid=spp-suggested]").TextContent.Should().Contain("krever bestemte data");
+        cut.Find("[data-testid=spp-item][data-criterion=TestData] [data-testid=spp-basis]").TextContent.Should().Be("Foreslått");
         cut.Find("[data-testid=spp-item][data-criterion=CaseReview] [data-testid=spp-evidence]").TextContent.Should().Contain("kan testes uten");
-        cut.Find("[data-testid=spp-item][data-criterion=TestData] [data-testid=spp-act]").TextContent.Should().Be("Angi testdata");
+        cut.Find("[data-testid=spp-item][data-criterion=TestData] [data-testid=spp-confirm]").TextContent.Should().Be("Bekreft");
+        cut.Find("[data-testid=spp-item][data-criterion=TestData] [data-testid=spp-missing]").TextContent.Should().Be("Mangler");
+        cut.Find("[data-testid=spp-item][data-criterion=Trigger] [data-testid=spp-trigger-select]").QuerySelectorAll("option").Select(o => o.TextContent)
+            .Should().Equal("Velg kjøremåte …", "Manuell", "Automatisert");
         _api.Verify(x => x.ApplyStoryGroupingAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<StoryGroupingChangeRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public void A_scenario_whose_source_names_no_data_needs_no_test_data()
+    {
+        var plain = Ac() with { Template = [new("when", "When", "saksbehandler åpner rapportlisten"), new("then", "Then", "Rapportlisten vises")] };
+        var cut = Render(plain);
+        cut.WaitForAssertion(() => cut.Find("[data-testid=spp-status]"));
+        Group(cut, "na").Should().Contain("TestData");
+        cut.Find("[data-testid=spp-item][data-criterion=TestData] [data-testid=spp-reason]").TextContent.Should().Contain("trenger ikke testdata");
     }
 
     [Fact]
@@ -77,11 +90,12 @@ public sealed class ScenarioPreparationPanelTests : BunitContext
         cut.WaitForAssertion(() => cut.Find("[data-testid=spp-status]"));
 
         cut.Find("[data-testid=spp-item][data-criterion=TestData] [data-testid=spp-act]").Click();
-        cut.Find("[data-testid=spp-applicability][data-value=Optional]").Change(true);
+        cut.Find("[data-testid=spp-applicability-select]").Change(nameof(CriterionApplicability.Optional));
         cut.Find("[data-testid=spp-save]").Click();
 
         cut.Find("[data-testid=spp-item][data-criterion=Environment] [data-testid=spp-act]").Click();
-        cut.Find("[data-testid=spp-applicability][data-value=NotApplicable]").Change(true);
+        cut.Find("[data-testid=spp-applicability-select]").Change(nameof(CriterionApplicability.NotApplicable));
+        cut.FindAll("[data-testid=spp-evaluation]").Should().BeEmpty("a not-relevant item asks only why");
         cut.Find("[data-testid=spp-save]").Click();
         cut.Find("[data-testid=spp-error]").TextContent.Should().Contain("hvorfor", "«Ikke relevant» needs a reason; nothing was sent");
         _saved.Should().HaveCount(1);
@@ -89,6 +103,7 @@ public sealed class ScenarioPreparationPanelTests : BunitContext
         cut.Find("[data-testid=spp-save]").Click();
 
         cut.Find("[data-testid=spp-item][data-criterion=Verification] [data-testid=spp-act]").Click();
+        cut.FindAll("[data-testid=spp-evaluation]").Select(e => e.GetAttribute("data-value")).Should().Equal("Satisfied", "Unsatisfied");
         cut.Find("[data-testid=spp-evaluation][data-value=Satisfied]").Change(true);
         cut.Find("[data-testid=spp-evidence-input]").Input("Avvisningen vises i rapportlisten");
         cut.Find("[data-testid=spp-save]").Click();
@@ -103,36 +118,41 @@ public sealed class ScenarioPreparationPanelTests : BunitContext
         Group(cut, "optional").Should().Contain("TestData");
         cut.Find("[data-testid=spp-item][data-criterion=Verification] [data-testid=spp-state]").TextContent.Should().Be("Påkrevd · Oppfylt");
         cut.Find("[data-testid=spp-count]").TextContent.Should().Be("1 av 2 påkrevde punkter oppfylt");
-        cut.Find("[data-testid=spp-status]").TextContent.Should().Be("Må vurderes", "the trigger's relevance is still undecided and the expected result is not confirmed");
+        cut.Find("[data-testid=spp-status]").TextContent.Should().Be("Må vurderes", "the expected result is not confirmed");
         _api.Verify(x => x.AddManualCaseAsync(It.IsAny<Guid>(), It.IsAny<AddManualTestCaseRequest>(), It.IsAny<CancellationToken>()), Times.Never, "no case is created");
     }
 
     [Fact]
-    public void Suggestions_are_confirmed_explicitly_a_missing_required_item_needs_preparation_and_optional_items_never_block()
+    public void One_click_confirms_or_marks_missing_a_missing_required_item_needs_preparation_and_optional_items_never_block()
     {
         var cut = Render(Ac());
-        cut.WaitForAssertion(() => cut.Find("[data-testid=spp-accept-suggestions]"));
-        cut.Find("[data-testid=spp-accept-suggestions]").Click();
-        _saved.Single().Operations.Select(o => (o.Criterion, o.Applicability)).Should().Equal(
-            (PreparationCriterion.TestData, CriterionApplicability.Required), (PreparationCriterion.Trigger, CriterionApplicability.Optional),
-            (PreparationCriterion.Environment, CriterionApplicability.Optional));
-        cut.FindAll("[data-testid=spp-group][data-group=undecided]").Should().BeEmpty();
-
-        cut.Find("[data-testid=spp-item][data-criterion=TestData] [data-testid=spp-act]").Click();
-        cut.Find("[data-testid=spp-evaluation][data-value=Unsatisfied]").Change(true);
-        cut.Find("[data-testid=spp-save]").Click();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=spp-status]"));
+        cut.Find("[data-testid=spp-item][data-criterion=TestData] [data-testid=spp-missing]").Click();
+        _saved.Single().Operations.Single().Should().Match<StoryGroupingOperation>(o =>
+            o.Criterion == PreparationCriterion.TestData && o.Applicability == CriterionApplicability.Required && o.Evaluation == CriterionEvaluation.Unsatisfied);
         cut.Find("[data-testid=spp-status]").TextContent.Should().Be("Trenger klargjøring");
         cut.Find("[data-testid=spp-count]").TextContent.Should().Be("0 av 3 påkrevde punkter oppfylt");
-        cut.Find("[data-testid=spp-item][data-criterion=TestData] [data-testid=spp-act]").TextContent.Should().Be("Angi testdata", "an incomplete item keeps its action");
+        cut.FindAll("[data-testid=spp-item][data-criterion=TestData] [data-testid=spp-missing]").Should().BeEmpty("it is already marked missing");
+        cut.FindAll("[data-testid=spp-item][data-criterion=TestData] [data-testid=spp-confirm]").Should().ContainSingle("an incomplete item keeps its action");
 
         foreach (var c in new[] { "TestData", "ExpectedBehaviour", "Verification" })
-        {
-            cut.Find($"[data-testid=spp-item][data-criterion={c}] [data-testid=spp-act]").Click();
-            cut.Find("[data-testid=spp-evaluation][data-value=Satisfied]").Change(true);
-            cut.Find("[data-testid=spp-save]").Click();
-        }
+            cut.Find($"[data-testid=spp-item][data-criterion={c}] [data-testid=spp-confirm]").Click();
         cut.Find("[data-testid=spp-status]").TextContent.Should().Be("Klar til kjøring", "optional trigger, environment and case review do not block");
         cut.Find("[data-testid=spp-optional-open]").TextContent.Should().Be("3 anbefalte forbedringer", "V5: the group is «Anbefalt før testing»");
+        cut.FindAll("[data-testid=spp-item][data-criterion=Verification] [data-testid=spp-confirm]").Should().BeEmpty("a confirmed item offers only «Endre»");
+    }
+
+    [Fact]
+    public void Kjoremate_is_chosen_as_Manuell_or_Automatisert_in_one_step()
+    {
+        var cut = Render(Ac());
+        cut.WaitForAssertion(() => cut.Find("[data-testid=spp-status]"));
+        cut.Find("[data-testid=spp-item][data-criterion=Trigger] [data-testid=spp-trigger-select]").Change("Manuell");
+        _saved.Single().Operations.Single().Should().Match<StoryGroupingOperation>(o =>
+            o.Criterion == PreparationCriterion.Trigger && o.Evaluation == CriterionEvaluation.Satisfied && o.Evidence == "Manuell");
+        var trigger = cut.Find("[data-testid=spp-item][data-criterion=Trigger]");
+        trigger.QuerySelector("[data-testid=spp-state]")!.TextContent.Should().Be("Valgfritt · Oppfylt");
+        trigger.QuerySelector("[data-testid=spp-trigger-select] option[selected]")!.TextContent.Should().Be("Manuell");
     }
 
     [Fact]
@@ -157,7 +177,7 @@ public sealed class ScenarioPreparationPanelTests : BunitContext
         e2e.Find(".spp-title").TextContent.Should().StartWith("Klargjør scenario");
         e2e.Find("[data-testid=spp-id]").TextContent.Should().Be("TEST-E-01");
         _api.Verify(x => x.StoryGroupingAsync("m2lb", "H/docs/H – Testspesifikasjon.md", It.IsAny<CancellationToken>()), Times.Once, "its own document; no story is invented");
-        Group(e2e, "required").Should().Equal(new[] { "ExpectedBehaviour", "Verification" }, "no universal mandatory E2E checklist");
+        Group(e2e, "required").Should().Equal(new[] { "ExpectedBehaviour", "Trigger", "Verification" }, "no universal mandatory E2E checklist: a call starts it, so only «Kjøremåte» is proposed as required");
     }
 
     [Fact]

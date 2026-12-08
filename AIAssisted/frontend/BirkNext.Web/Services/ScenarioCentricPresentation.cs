@@ -278,8 +278,8 @@ public static class ScenarioCentricPresentation
             new("execution", "Execution mechanism known", steps.Count == 0 ? Check.NeedsAction : Check.Ready, steps.Count == 0 ? "No steps yet." : $"{steps.Count} step{(steps.Count == 1 ? "" : "s")}."),
             new("expected", "Expected outcome defined", steps.Count > 0 && open == 0 && !string.IsNullOrWhiteSpace(c.EffectiveExpected) ? Check.Ready : Check.NeedsAction,
                 open > 0 ? $"{open} step{(open == 1 ? "" : "s")} without an expected result." : string.IsNullOrWhiteSpace(c.EffectiveExpected) ? "The case's expected result is not stated." : "Every step has an expected result."),
-            new("observation", "Observation mechanism known", string.IsNullOrWhiteSpace(c.EffectiveObservation) ? Check.NeedsAction : Check.Ready,
-                c.EffectiveObservation ?? ScenarioPlanning.NeedsVerificationMethod),
+            new("observation", "Observation mechanism known", c.VerificationKnown ? Check.Ready : Check.NeedsAction,
+                c.EffectiveObservation ?? (c.VerificationKnown ? "Every step says what the tester sees." : ScenarioPlanning.NeedsVerificationMethod)),
             new("dependencies", "Dependencies identified", Stated(c.Edits.Dependencies), c.Edits.Dependencies ?? "Not described (More fields → Dependencies)."),
         ];
     }
@@ -289,8 +289,10 @@ public static class ScenarioCentricPresentation
     {
         var need = c.Edits.TestDataNeed is { } n && n != TestDataNeed.Unknown ? n
             : c.Generated.TestDataNeed != TestDataNeed.Unknown ? c.Generated.TestDataNeed
-            : !string.IsNullOrWhiteSpace(c.Generated.RequiredTestData) ? TestDataNeed.Required : TestDataNeed.Unknown;
-        if (need == TestDataNeed.NotRequired) return (Check.NotApplicable, "Not required (a reviewer decided).");
+            : !string.IsNullOrWhiteSpace(c.Generated.RequiredTestData) ? TestDataNeed.Required : TestDataNeed.NotRequired; // 2026-12-08 default
+        var stated = c.Edits.TestDataNeed is not (null or TestDataNeed.Unknown) || c.Generated.TestDataNeed != TestDataNeed.Unknown;
+        if (need == TestDataNeed.NotRequired && (stated || c.TestData.Count == 0))
+            return (Check.NotApplicable, stated ? "Not required (a reviewer decided)." : "Not required (the source names no Test Data).");
         if (c.TestData.Count > 0)
             return c.TestData.All(d => d.Resolved && d.Approval == "Approved")
                 ? (Check.Ready, $"Available: {string.Join(", ", c.TestData.Select(d => d.Alias.Length > 0 ? d.Alias : d.AssetId))}.")

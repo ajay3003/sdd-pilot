@@ -81,7 +81,7 @@ public sealed record PreparationSummary(PreparationStatus Status, int Required, 
 
 public static partial class ScenarioPreparationEngine
 {
-    public const string RuleVersion = "preparation/1";
+    public const string RuleVersion = "preparation/2"; // 2: proposals apply without a decision (no «Relevans ikke vurdert»)
     public const int MaxEvidence = 2000, MaxReason = 500;
 
     public static readonly IReadOnlyList<PreparationCriterion> Order =
@@ -209,12 +209,16 @@ public static partial class ScenarioPreparationEngine
         var (standard, standardBasis, suggested, why) = Proposal(c, f);
         var (evaluation, evaluationBasis, evidence) = Derived(c, f);
         var stale = d is not null && d.ScenarioFingerprint is { Length: > 0 } fp && fingerprint is { Length: > 0 } && fp != fingerprint;
-        var applicability = d?.Applicability ?? standard;
-        var applicabilityBasis = d?.Applicability is not null ? CriterionBasis.Confirmed : standardBasis;
+        // 2026-12-08 (user: «Klargjør AC … too much things to enter»; «Do we really need Angi testdata under Relevans ikke vurdert?»): the proposal
+        // applies until the tester changes it — nothing waits in «Relevans ikke vurdert», and there is no «Bruk forslagene» step.
+        var applicability = d?.Applicability is { } chosen && chosen != CriterionApplicability.Undecided ? chosen
+            : standard == CriterionApplicability.Undecided && suggested is { } proposed ? proposed : standard;
+        var applicabilityBasis = d?.Applicability is not null and not CriterionApplicability.Undecided ? CriterionBasis.Confirmed : standardBasis;
         if (d?.Evaluation is { } e) (evaluation, evaluationBasis) = (e, CriterionBasis.Confirmed);
         if (applicability == CriterionApplicability.NotApplicable) (evaluation, evaluationBasis) = (CriterionEvaluation.NotEvaluated, applicabilityBasis);
-        return new(c, applicability, applicabilityBasis, evaluation, evaluationBasis, d?.Evidence ?? evidence, d?.Reason,
-            applicability == CriterionApplicability.Undecided ? suggested : null, why, stale, d);
+        return new(c, applicability, applicabilityBasis, evaluation, evaluationBasis, d?.Evidence ?? evidence,
+            d?.Reason ?? (applicability == CriterionApplicability.NotApplicable && applicabilityBasis == CriterionBasis.Proposed ? why : null),
+            null, why, stale, d);
     }
 
     /// <summary>Applicability without a decision: expected result and verification are normally required (product standard); a test case
@@ -225,8 +229,8 @@ public static partial class ScenarioPreparationEngine
         PreparationCriterion.Verification => (CriterionApplicability.Required, CriterionBasis.Standard, null, "Resultatet må kunne kontrolleres."),
         PreparationCriterion.CaseReview => (CriterionApplicability.Optional, CriterionBasis.Standard, null, "Testtilfeller er valgfrie; scenarioet kan testes uten."),
         PreparationCriterion.TestData => (CriterionApplicability.Undecided, CriterionBasis.Proposed,
-            f.SourceNamesData ? CriterionApplicability.Required : CriterionApplicability.Optional,
-            f.SourceNamesData ? "Kilden beskriver en utgangssituasjon som krever bestemte data." : "Kilden nevner ingen bestemte data."),
+            f.SourceNamesData ? CriterionApplicability.Required : CriterionApplicability.NotApplicable,
+            f.SourceNamesData ? "Kilden beskriver en utgangssituasjon som krever bestemte data." : "Kilden nevner ingen bestemte data — trenger ikke testdata."),
         PreparationCriterion.Trigger => (CriterionApplicability.Undecided, CriterionBasis.Proposed,
             f.NeedsTrigger ? CriterionApplicability.Required : CriterionApplicability.Optional,
             f.NeedsTrigger ? "Scenarioet startes av en melding, et kall, en hendelse eller en jobb." : "Ser ut til å kunne startes som en vanlig manuell handling."),
@@ -311,7 +315,7 @@ public static partial class ScenarioPreparationEngine
             NamesAccess = AccessRe().IsMatch(text),
             Cases = active.Count,
             ApprovedCases = active.Count(c => c.Review == TestCaseReviewState.Accepted),
-            CaseStatesVerification = active.Any(c => !string.IsNullOrWhiteSpace(c.Edits.ObservationMethod) || !string.IsNullOrWhiteSpace(c.Generated.ObservationMethod)),
+            CaseStatesVerification = active.Any(c => c.VerificationKnown),
             CaseHasTestData = active.Any(c => c.TestData.Count > 0),
             Standalone = s.Story is null,
         };

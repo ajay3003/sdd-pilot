@@ -972,6 +972,10 @@ a.mto-kpi:hover, a.mto-kpi:focus-visible { border-color: var(--msb-accent); }
 .mtp-plan-empty-actions { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .4rem; }
 .mtp-case-classes { display: flex; flex-wrap: wrap; gap: .6rem; align-items: flex-end; margin: .35rem 0; }
 .mtp-case-classes label { display: grid; gap: .15rem; }
+/* 2026-12-08 (user: «Analyze»): «Fra scenarioet (Funksjonell)» was cut off; the breadcrumb's link stood glued to «Testtilfelle» (Blazor trims the space). */
+.mtp-case-classes [data-testid=mtp-testtype] { min-width: 15rem; }
+.mtp-case-classes .mtp-class-suggestion { flex-basis: 100%; }
+.mtw-crumbs [data-testid=mtp-show-in-discover] { margin-left: .75rem; }
 .mt-new-plan-methods { border: 0; padding: 0; margin: 0 0 .5rem; display: grid; gap: .3rem; }
 .mt-new-plan-preview { margin: .3rem 0 .6rem; }
 .mtpt-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .6rem; }
@@ -1332,6 +1336,8 @@ td .mtp-preview-og { display: block; margin-top: .15rem; }
 .spp-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.3rem; }
 .spp-item { display: grid; grid-template-columns: 1.4rem minmax(0, 1fr) auto; gap: 0.5rem; align-items: start; padding: 0.35rem 0.4rem; border-radius: 6px; }
 .spp-item.is-open { background: var(--msb-subtle); }
+.spp-quote { display: block; font-style: italic; font-size: .85rem; margin-top: .1rem; }
+.spp-acts { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; justify-content: flex-end; }
 .spp-mark { font-weight: 700; text-align: center; }
 .spp-main { display: flex; flex-wrap: wrap; gap: 0.2rem 0.5rem; align-items: baseline; min-width: 0; }
 .spp-state { font-size: 0.85rem; }
@@ -1343,7 +1349,7 @@ td .mtp-preview-og { display: block; margin-top: .15rem; }
 .spp-field textarea, .spp-field input[type=text] { width: 100%; }
 .spp-radio { display: inline-flex; gap: 0.3rem; align-items: center; margin-right: 0.8rem; font-size: 0.88rem; }
 .spp-editor-actions { display: flex; gap: 0.4rem; }
-@media (max-width: 600px) { .spp-item { grid-template-columns: 1.2rem minmax(0, 1fr); } .spp-act { grid-column: 2; justify-self: start; } }
+@media (max-width: 600px) { .spp-item { grid-template-columns: 1.2rem minmax(0, 1fr); } .spp-acts { grid-column: 2; justify-content: flex-start; } }
 .mtp-step-warn { grid-column: 2 / -1; font-size: 0.8rem; color: var(--clr-warning-text, #9a6700); background: color-mix(in srgb, #d4a72c 10%, transparent); border-radius: 6px; padding: 0.25rem 0.5rem; }
 .mtp-step-warn::before { content: "! "; font-weight: 700; }
 /* ── Testoversikt customisation v5 (2026-11-26): balanced KPI row (five in one row when there is room, never a lonely last card) and a local

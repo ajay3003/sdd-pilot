@@ -479,6 +479,11 @@ public sealed record TestCaseDraft
     [JsonIgnore] public string? EffectivePreconditions => Edits.Preconditions ?? Generated.Preconditions;
     [JsonIgnore] public List<string> EffectiveSteps => Edits.Steps ?? Generated.Steps;
     [JsonIgnore] public string? EffectiveObservation => Edits.ObservationMethod ?? Generated.ObservationMethod;
+
+    /// <summary>How the tester sees the result is known: a stated observation, or (2026-12-08, «Slik ser du resultatet» removed from the editor)
+    /// steps that each say what the tester sees.</summary>
+    [JsonIgnore] public bool VerificationKnown => !string.IsNullOrWhiteSpace(EffectiveObservation)
+        || EffectiveSteps.Count > 0 && EffectiveStepExpected.Take(EffectiveSteps.Count).Count(e => !string.IsNullOrWhiteSpace(e)) == EffectiveSteps.Count;
     [JsonIgnore] public string? EffectiveEnvironment => Edits.EnvironmentPrerequisites ?? Generated.EnvironmentPrerequisites;
     /// <summary>The reviewer's classification, else the type the discovery evidence states (never inferred from text); NotClassified otherwise.</summary>
     [JsonIgnore] public TestCaseType EffectiveType => Edits.TestType ?? ScenarioCandidateTypes.ToTestCaseType(Generated.CandidateType);

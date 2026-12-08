@@ -27,15 +27,19 @@ public sealed class ScenarioPreparationTests
     ];
 
     [Fact]
-    public void Without_decisions_expected_and_verification_are_required_case_review_optional_and_the_rest_undecided_so_nothing_is_ready()
+    public void Without_decisions_expected_and_verification_are_required_and_the_proposals_apply_so_nothing_waits_for_a_relevance_decision()
     {
         var s = Eval();
         s.Criteria.Select(c => (c.Criterion, c.Applicability)).Should().Equal(
-            (PreparationCriterion.ExpectedBehaviour, CriterionApplicability.Required), (PreparationCriterion.TestData, CriterionApplicability.Undecided),
-            (PreparationCriterion.Trigger, CriterionApplicability.Undecided), (PreparationCriterion.Verification, CriterionApplicability.Required),
-            (PreparationCriterion.Environment, CriterionApplicability.Undecided), (PreparationCriterion.CaseReview, CriterionApplicability.Optional));
-        (s.Status, s.Required, s.SatisfiedRequired, s.Undecided).Should().Be((PreparationStatus.NeedsAssessment, 2, 0, 3), "unknown is never ready, and nothing is «missing» yet");
-        s.Criteria.Where(c => c.Applicability == CriterionApplicability.Undecided).Should().OnlyContain(c => c.Suggested != null && c.ApplicabilityBasis == CriterionBasis.Proposed);
+            (PreparationCriterion.ExpectedBehaviour, CriterionApplicability.Required), (PreparationCriterion.TestData, CriterionApplicability.NotApplicable),
+            (PreparationCriterion.Trigger, CriterionApplicability.Optional), (PreparationCriterion.Verification, CriterionApplicability.Required),
+            (PreparationCriterion.Environment, CriterionApplicability.Optional), (PreparationCriterion.CaseReview, CriterionApplicability.Optional));
+        (s.Status, s.Required, s.SatisfiedRequired, s.Undecided).Should().Be((PreparationStatus.NeedsAssessment, 2, 0, 0), "unevaluated required items are never ready");
+        s.Criteria.Where(c => c.Criterion is PreparationCriterion.TestData or PreparationCriterion.Trigger or PreparationCriterion.Environment)
+            .Should().OnlyContain(c => c.ApplicabilityBasis == CriterionBasis.Proposed && c.Decision == null);
+        s.Criteria.Single(c => c.Criterion == PreparationCriterion.TestData).Reason.Should().Contain("trenger ikke testdata", "a source that names no data needs none (2026-12-08)");
+        ScenarioPreparationEngine.Evaluate(new PreparationFacts { HasExpectedOutcome = true, SourceNamesData = true }, [], Id, "fp1")
+            .Criteria.Single(c => c.Criterion == PreparationCriterion.TestData).Applicability.Should().Be(CriterionApplicability.Required);
         ScenarioPreparationEngine.CountText(s).Should().Be("0 av 2 påkrevde punkter oppfylt");
     }
 
@@ -154,8 +158,8 @@ public sealed class ScenarioPreparationTests
         ScenarioPreparationEngine.DocumentKey(e2e).Should().Be("HendelseService/docs/Hendelser – Testspesifikasjon.md", "no story is invented; the document holds its decisions");
         var ef = ScenarioPreparationEngine.FactsOf(e2e, []);
         (ef.NeedsTrigger, ef.Standalone).Should().Be((true, true));
-        ScenarioPreparationEngine.Evaluate(ef, [], e2e.CandidateId, null).Criteria.Count(c => c.Applicability == CriterionApplicability.Required).Should().Be(2,
-            "an E2E label proposes, it does not impose: only the two standard criteria are required until a tester decides");
+        ScenarioPreparationEngine.Evaluate(ef, [], e2e.CandidateId, null).Criteria.Count(c => c.Applicability == CriterionApplicability.Required).Should().Be(3,
+            "2026-12-08: the proposal applies — a call starts it, so «Kjøremåte» is required too (the tester can change it); the E2E label adds nothing");
     }
 
     [Fact]

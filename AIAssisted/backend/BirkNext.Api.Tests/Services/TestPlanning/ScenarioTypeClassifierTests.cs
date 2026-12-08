@@ -143,4 +143,12 @@ public sealed class ScenarioTypeClassifierTests
         again.TestKinds.Should().BeEmpty();
         again.History.Should().Contain(h => h.Action == "Vurderte scenariotype");
     }
+
+    [Fact] // 2026-12-08: a functional outcome with a time limit asserts both — it is not only a performance requirement.
+    public void A_functional_outcome_with_a_time_limit_is_mixed()
+    {
+        var r = Classify("brukeren er innlogget", "forsiden lastes", "vises én sammendragsseksjon øverst på siden innen 3 sekunder");
+        r.Type.Should().Be(ScenarioRequirementType.Mixed, r.Explanation);
+        r.Qualities.Should().Contain(QualityAttribute.Performance);
+    }
 }

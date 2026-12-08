@@ -81,3 +81,12 @@ Run in v1env18 (`K-prepare`, `K-empty-plan-state`). See the results section of t
 - **PARTIAL:** AC25/AC26 (test data and trigger are recorded as evidence text; there are no structured fields), AC30 (Testplaner not shown).
 - **Held:** AC41–AC42.
 - **Not held:** AC43, because commits were requested.
+
+## Update 2026-12-08: less to enter
+
+- The proposed relevance applies by itself (basis «Foreslått»); there is no «Relevans ikke vurdert» group and no «Bruk forslagene for relevans».
+- Testdata is «Ikke relevant» when the source names no data («Kilden nevner ingen bestemte data — trenger ikke testdata»), matching the
+  case editor's default «Trenger ikke testdata».
+- An open item is answered with one click: «Bekreft» (Oppfylt) or «Mangler». «Kjøremåte» is a choice: Manuell or Automatisert.
+- «Endre» opens a smaller editor: relevance as one choice, Oppfylt/Mangler, an optional note; a reason only for «Ikke relevant».
+- Unchanged: case content never counts as «Oppfylt» on its own; «Ikke relevant» is never «Oppfylt».

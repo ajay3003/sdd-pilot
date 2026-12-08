@@ -166,6 +166,14 @@ public static partial class PlanPreparePresentation
         _ => c.SourceChanged ? "Kildegrunnlaget er endret" : null,
     };
 
+    /// <summary>2026-12-08 (user: «Testdata: trenger ikke testdata as default»): a case whose source names no test data and that nobody has
+    /// assessed starts as «Trenger ikke testdata»; test data the source names makes it «Trenger testdata». A person's choice always wins.</summary>
+    public static TestDataNeed DefaultTestDataNeed(TestCaseDraft c) => c.EffectiveTestDataNeed is not TestDataNeed.Unknown and var n ? n
+        : string.IsNullOrWhiteSpace(c.Generated.RequiredTestData) ? TestDataNeed.NotRequired : TestDataNeed.Required;
+
+    /// <summary>Whether the case's «Testdata» value is the default above rather than a stated one (the editor says «standard»).</summary>
+    public static bool TestDataNeedIsDefault(TestCaseDraft c) => c.EffectiveTestDataNeed is TestDataNeed.Unknown;
+
     public static string TestDataNeedLabel(TestDataNeed need) => need switch
     {
         TestDataNeed.Required => "Trenger testdata",
@@ -557,7 +565,7 @@ public static partial class PlanPreparePresentation
             Purpose = c.EffectivePurpose,
             Preconditions = c.EffectivePreconditions ?? "",
             ExpectedResult = c.EffectiveExpected ?? "",
-            TestDataNeed = c.EffectiveTestDataNeed,
+            TestDataNeed = DefaultTestDataNeed(c),
             TestKind = c.Edits.TestKind,
             TestLevel = c.Edits.TestLevel,
             ScenarioType = c.Edits.ScenarioType,
@@ -658,7 +666,8 @@ public static partial class PlanPreparePresentation
                 ExpectedResult = TestPlanSuggestionsPresentation.TextEdit(g.ExpectedResult, ExpectedResult),
                 Steps = stepsSame ? null : actions,
                 StepExpected = stepsSame ? null : expected,
-                TestDataNeed = TestDataNeed == g.TestDataNeed ? null : TestDataNeed,
+                // The «Trenger ikke testdata» default is not stored as a decision (it follows the source if it later names data).
+                TestDataNeed = TestDataNeed == g.TestDataNeed || TestDataNeedIsDefault(saved) && TestDataNeed == DefaultTestDataNeed(saved) ? null : TestDataNeed,
                 TestKind = TestKind,
                 TestLevel = TestLevel,
                 ScenarioType = ScenarioType,
@@ -898,7 +907,15 @@ public static partial class PlanPreparePresentation
         _ => "muted",
     };
 
-    public static ClassificationSuggestion SuggestClassification(DiscoveredScenario? scenario, TestCaseDraft c, ScenarioTestKindDecision? decision)
+    /// <summary>The basis of the default for a manual case (2026-12-08, user: «all Manual tests … Funksjonell and Ende til ende»).</summary>
+    public const string ManualDefaultBasis = "standard for manuelle tester: en person tester funksjonen ende til ende gjennom brukergrensesnittet";
+
+    /// <param name="chosenKind">The case's own Testform when the tester has chosen one (it beats the suggested kind).</param>
+    /// <remarks>2026-12-08 (user): a manual case is suggested «Funksjonell» and «Ende til ende» unless the source says otherwise — a quality the
+    /// scenario names (Ikke-funksjonell, Blandet) keeps its classifier suggestion and reason, and an integration boundary the discovery states is
+    /// kept. Only a suggestion, shown like the Miljø suggestion and applied with «Bruk»; nothing is stored until «Lagre».</remarks>
+    public static ClassificationSuggestion SuggestClassification(DiscoveredScenario? scenario, TestCaseDraft c, ScenarioTestKindDecision? decision,
+        ScenarioTestKind? chosenKind = null)
     {
         ScenarioTestKind? kind = null; string kindBasis;
         if (decision?.Kind is ScenarioTestKind.Manual or ScenarioTestKind.Technical)
@@ -922,9 +939,16 @@ public static partial class PlanPreparePresentation
         }
         var level = TestLevelClassifier.Of(c.Generated.CandidateType ?? scenario?.Type);
         var type = scenario is null ? null : ScenarioTypeClassifier.Classify(scenario);
-        return new(kind, kindBasis,
-            level.Level == ScenarioTestLevel.Unclassified ? null : level.Level, level.Explanation,
-            type is null || type.Basis == ScenarioTypeBasis.Unresolved ? null : type.Type, type?.Explanation ?? "scenarioet er ikke i gjeldende scenarioer");
+        ScenarioTestLevel? lv = level.Level == ScenarioTestLevel.Unclassified ? null : level.Level;
+        var lvBasis = level.Explanation;
+        ScenarioRequirementType? ty = type is null || type.Basis == ScenarioTypeBasis.Unresolved ? null : type.Type;
+        var tyBasis = type?.Explanation ?? "scenarioet er ikke i gjeldende scenarioer";
+        if ((chosenKind ?? kind) is ScenarioTestKind.Manual)
+        {
+            if (lv is null or ScenarioTestLevel.Component) { lv = ScenarioTestLevel.EndToEnd; lvBasis = ManualDefaultBasis; }
+            if (ty is null or ScenarioRequirementType.Unclassified) { ty = ScenarioRequirementType.Functional; tyBasis = ManualDefaultBasis; }
+        }
+        return new(kind, kindBasis, lv, lvBasis, ty, tyBasis);
     }
 
     public static string SuggestionText(KindSuggestion? s) => s switch

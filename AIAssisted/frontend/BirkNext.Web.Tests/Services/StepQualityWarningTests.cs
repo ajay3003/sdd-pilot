@@ -32,4 +32,13 @@ public sealed class StepQualityWarningTests
         all.Should().NotContain(r => r.Contains("konkretiser") || r.Contains("observerbar") || r.Contains("utløses"));
         all.Where(r => r.Contains("Eksempel:")).Should().HaveCountGreaterThanOrEqualTo(2);
     }
+
+    [Fact]
+    public void A_step_that_says_what_happens_instead_of_what_the_tester_does_is_flagged()
+    {
+        P.StepWarning("Forsiden lastes.", "Forsiden viser tre kort med tall øverst")!.Should().ContainSingle().Which.Should().StartWith("Steget sier hva som skjer");
+        P.StepWarning("The page loads", "The summary section is shown at the top of the page")!.Should().ContainSingle().Which.Should().StartWith("Steget sier hva som skjer");
+        P.StepWarning("Åpne forsiden", "Forsiden viser tre kort med tall øverst").Should().BeNull("an action is what a step should say");
+        P.StepWarning("Logg inn og åpne forsiden", "Forsiden viser tre kort med tall øverst").Should().BeNull();
+    }
 }

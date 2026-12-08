@@ -325,10 +325,12 @@ public sealed class ScenarioCentricPrepareTests : BunitContext
     {
         var c = Scenario42();
         var items = C.Checklist(c);
-        items.Single(i => i.Id == "observation").State.Should().Be(C.Check.NeedsAction);
-        items.Single(i => i.Id == "observation").Detail.Should().Be(ScenarioPlanning.NeedsVerificationMethod);
+        // 2026-12-08: steps that each say what the tester sees are the verification method («Slik ser du resultatet» was removed).
+        items.Single(i => i.Id == "observation").State.Should().Be(C.Check.Ready);
+        items.Single(i => i.Id == "observation").Detail.Should().Be("Every step says what the tester sees.");
+        C.Checklist(c with { Generated = c.Generated with { StepExpected = [] } }).Single(i => i.Id == "observation").Detail.Should().Be(ScenarioPlanning.NeedsVerificationMethod);
         items.Single(i => i.Id == "environment").State.Should().Be(C.Check.NotAssessed);
-        items.Single(i => i.Id == "data").State.Should().Be(C.Check.NotAssessed);
+        items.Single(i => i.Id == "data").State.Should().Be(C.Check.NotApplicable, "2026-12-08: no test data named in the source → not required by default");
         C.Checklist(c with { Review = TestCaseReviewState.Accepted }).Select(i => i.State).Should().Equal(items.Select(i => i.State), "approving changes no testability fact");
         var described = C.Checklist(c with { Edits = new TestCaseEdits { ObservationMethod = "Frozen population report", EnvironmentPrerequisites = "QA", Roles = "Tester role", TestDataNeed = TestDataNeed.NotRequired } });
         described.Single(i => i.Id == "observation").State.Should().Be(C.Check.Ready);

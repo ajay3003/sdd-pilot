@@ -317,7 +317,7 @@ public sealed partial class ManualTestingPlanTests
         covered.Should().Contain("the stored outcome").And.Contain("the rejection reasons");
         covered.Should().NotContain("the flags", "an excluded case covers nothing");
         rows.Single(r => r.TextContent.Contains("the rejection reasons")).GetAttribute("title").Should().Contain("Reject an invalid report", "the covering cases are named on demand (tooltip)");
-        cut.Find("[data-testid=mtp-story-coverage]").TextContent.Should().MatchRegex(@"^\d/4 forventede resultater nevnt i testtilfeller$");
+        cut.Find("[data-testid=mtp-story-coverage]").TextContent.Should().MatchRegex(@"^Historiens forventede resultater i testtilfellene: \d av 4$");
         cut.FindAll("[data-testid=mtp-prep-step]").Where(r => r.TextContent.Contains("tolket")).Should().NotBeEmpty("split conditions are marked as interpretation");
     }
 

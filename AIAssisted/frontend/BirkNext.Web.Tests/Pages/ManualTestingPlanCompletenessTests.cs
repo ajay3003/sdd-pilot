@@ -24,15 +24,15 @@ public sealed partial class ManualTestingPlanTests
             .ReturnsAsync((Guid _, SaveTestPlanDraftRequest r, CancellationToken _) => (Plan(c1 with { Edits = r.Cases.Single().Edits }) with { Revision = 4 }, (string?)null));
         var cut = Open();
 
-        cut.Find("[data-testid=mtp-before]").TextContent.Should().Contain("Før du starter").And.Contain("Slik ser du resultatet").And.Contain("Tilgang og miljø").And.Contain("Hindring");
-        cut.Find("[data-testid=mtp-observation]").Input("Rapporten vises i listen over mottatte rapporter");
+        cut.Find("[data-testid=mtp-before]").TextContent.Should().Contain("Før du starter").And.NotContain("Slik ser du resultatet").And.Contain("Tilgang og miljø").And.Contain("Hindring");
+        cut.Find("[data-testid=mtp-roles]").Input("Saksbehandler med lesetilgang");
         cut.Find("[data-testid=mtp-environment]").Input("QA, rolle Saksbehandler");
         cut.Find("[data-testid=mtp-blocked-by]").Input("Barnet finnes ikke i Person-QA ennå (Person-teamet)");
         cut.Find("[data-testid=mtp-save]").Click();
 
         sent!.Cases.Single().Edits.Should().BeEquivalentTo(c1.Edits with
         {
-            ObservationMethod = "Rapporten vises i listen over mottatte rapporter", EnvironmentPrerequisites = "QA, rolle Saksbehandler", BlockedBy = "Barnet finnes ikke i Person-QA ennå (Person-teamet)",
+            Roles = "Saksbehandler med lesetilgang", EnvironmentPrerequisites = "QA, rolle Saksbehandler", BlockedBy = "Barnet finnes ikke i Person-QA ennå (Person-teamet)",
         }, "title, type and every other field are sent as they were");
         cut.Find("[data-testid=mtp-blocked-by]").GetAttribute("value").Should().Be("Barnet finnes ikke i Person-QA ennå (Person-teamet)");
     }
@@ -66,7 +66,7 @@ public sealed partial class ManualTestingPlanTests
         var before = cut.Find("[data-testid=mtp-before]");
         // 2026-12-07: «Før du starter» holds Forutsetninger, Tilgang og miljø, Testdata and how the result is seen — open, between purpose and steps.
         before.HasAttribute("open").Should().BeTrue();
-        cut.Find("[data-testid=mtp-before-summary]").TextContent.Should().Be("1 av 6 fylt ut · ingen hindring", "the case has preconditions");
+        cut.Find("[data-testid=mtp-before-summary]").TextContent.Should().Be("1 av 5 fylt ut · ingen hindring", "the case has preconditions");
         cut.Find("[data-testid=mtp-design]").HasAttribute("open").Should().BeFalse("the technical analysis is secondary and collapsed (2026-11-26)");
         cut.Find("[data-testid=mtp-design] summary").TextContent.Should().StartWith("Vis teknisk analyse");
         cut.FindAll("[data-testid=tdp-readiness-count]").Should().BeEmpty("the rigid «x / 6» is replaced by «Klargjør AC»");
@@ -103,6 +103,8 @@ public sealed partial class ManualTestingPlanTests
             Drafts = [new TestPlanDraftSummary(PlanId, "project:library", "p", null, 3, 4, 0, 0, 0, 0, 0, "anna", DateTimeOffset.UtcNow)], TestData = [],
         }, (string?)null));
         var cut = Open();
+        cut.FindAll("[data-testid=mtp-testdata-none]").Should().BeEmpty("the hint is only for a case that needs test data");
+        cut.Find("[data-testid=mtp-testdata-need]").Change(nameof(TestDataNeed.Required));
         cut.Find("[data-testid=mtp-testdata-none]").TextContent.Should().Contain("Registrer testdata");
     }
 
@@ -132,7 +134,7 @@ public sealed partial class ManualTestingPlanTests
         Setup(canWrite: false);
         var cut = Open();
         cut.Find("[data-testid=mtp-read-only]").TextContent.Should().Contain("lesetilgang");
-        cut.Find("[data-testid=mtp-observation]").HasAttribute("disabled").Should().BeTrue();
+        cut.Find("[data-testid=mtp-environment]").HasAttribute("disabled").Should().BeTrue();
 
         var failing = new ManualTestingPlanTests();
         failing.Setup();

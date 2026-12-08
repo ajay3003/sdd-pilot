@@ -62,7 +62,7 @@ public sealed class TestScenarioDiscoveryTests
         { Requirements = [new("FR-001", "- **FR-001**: The system MUST let an employee book a free room.", null), new("FR-002", "**FR-002** The system MUST refuse an overlap.", null)] };
         var candidates = D.FromSpecification(Project, evidence).Candidates;
         var scenario = candidates.Single(c => c.CanonicalKey.StartsWith("scenario:"));
-        scenario.Title.Should().Be("A room is free from 10:00 to 11:00 — the employee books it for that slot");
+        scenario.Title.Should().Be("The employee books it for that slot when a room is free from 10:00 to 11:00", "2026-12-08: what happens, then the situation");
         scenario.ExpectedBehaviour.Should().Be("the booking is confirmed");
         var r1 = candidates.Single(c => c.CanonicalKey.EndsWith("|FR-001"));
         r1.Title.Should().Be("FR-001: The system MUST let an employee book a free room.");
@@ -217,10 +217,12 @@ public sealed class TestScenarioDiscoveryTests
     };
 
     [Fact]
-    public void Readiness_is_classified_from_evidence_and_decisions_and_never_reads_no_description_as_not_required()
+    public void Readiness_is_classified_from_evidence_and_decisions_and_no_named_test_data_defaults_to_not_required()
     {
         var documented = new TestCaseContent { Title = "t", Steps = ["do"], StepExpected = ["ok"], ExpectedResult = "ok", ExpectedBasis = ExpectedResultBasis.Specification };
-        E.Assess(ProjectCase(documented)).Testability.Readiness.Should().Be(CaseReadiness.NotAssessed);
+        // 2026-12-08 (user: «trenger ikke testdata as default»): a source that names no test data needs none until someone says so.
+        E.Assess(ProjectCase(documented)).Testability.Readiness.Should().Be(CaseReadiness.NotRequired);
+        E.Assess(ProjectCase(documented)).Testability.ReadinessReason.Should().Contain("default");
         E.Assess(ProjectCase(documented with { TestDataNeed = TestDataNeed.Required })).Testability.Readiness.Should().Be(CaseReadiness.RequiredButMissing);
         E.Assess(ProjectCase(documented with { TestDataNeed = TestDataNeed.Required }, null, new TestCaseDataLink { AssetId = "a", Approval = "Draft" })).Testability.Readiness
             .Should().Be(CaseReadiness.LinkedButUnsuitable);

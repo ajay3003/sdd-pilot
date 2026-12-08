@@ -43,7 +43,7 @@ public sealed record ScenarioTypeDecision(string ScenarioId, string? StoryKey, S
 
 public static partial class ScenarioTypeClassifier
 {
-    public const string RuleVersion = "scenario-type/1";
+    public const string RuleVersion = "scenario-type/2"; // 2: «X vises innen 3 sekunder» = Blandet (functional outcome with a time limit)
 
     /// <summary>The scenarios that carry their OWN scenario type (2026-11-26): acceptance scenarios of a specification and documented standalone tests.
     /// Never a user story, a requirement without a scenario, or a suggestion from code/contracts.</summary>
@@ -192,7 +192,9 @@ public static partial class ScenarioTypeClassifier
         var clauses = Clauses(then).ToList();
         var qualityClauses = clauses.Where(cl => QualityRules.Any(r => r.Pattern.IsMatch(cl))).ToList();
         // A quality clause with a concrete outcome asserts both — except universal design, where the observable result is the quality itself.
-        var dual = qualityClauses.Where(cl => ConcreteOutcomeRe().IsMatch(cl) && !Qualities(cl).Contains(QualityAttribute.Accessibility)).ToList();
+        // 2026-12-08 (user screenshot: «vises én sammendragsseksjon … innen 3 sekunder» was proposed «Ikke-funksjonell»): a clause whose only quality
+        // is a time limit, and which without that limit still states an observable outcome, asserts both.
+        var dual = qualityClauses.Where(cl => (ConcreteOutcomeRe().IsMatch(cl) || TimeLimitedOutcome(cl)) && !Qualities(cl).Contains(QualityAttribute.Accessibility)).ToList();
         var functionalClauses = clauses.Where(cl => (!qualityClauses.Contains(cl) && FunctionalOutcomeRe().IsMatch(cl)) || dual.Contains(cl)).ToList();
         var actionQuality = when is not null && QualityRules.Any(r => r.Pattern.IsMatch(when)) ? Qualities(when) : [];
         var qualities = Qualities(string.Join(" ", qualityClauses)).Concat(actionQuality).Distinct().ToList();
@@ -214,6 +216,16 @@ public static partial class ScenarioTypeClassifier
         if (functionalClauses.Count > 0)
             return new(ScenarioRequirementType.Functional, [], ScenarioTypeBasis.ScenarioContent, "Utfallet beskriver oppførsel eller et resultat som kan observeres.", evidence);
         return new(ScenarioRequirementType.Unclassified, [], ScenarioTypeBasis.Unresolved, "Utfallet er ikke tydelig nok til å avgjøre om scenarioet er funksjonelt eller ikke-funksjonelt.", [$"Utfall: «{Clip(then)}»"]);
+    }
+
+    [GeneratedRegex(@"\b(?:within|under|below|less than|innen|på under|maks(?:imalt)?)\s+\d+(?:[.,]\d+)?\s*(?:ms|millisecond\w*|millisekund\w*|s|sec\w*|second\w*|sekund\w*|minut\w*)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex TimeLimitRe();
+
+    private static bool TimeLimitedOutcome(string clause)
+    {
+        if (!TimeLimitRe().IsMatch(clause)) return false;
+        var rest = TimeLimitRe().Replace(clause, " ");
+        return Qualities(rest).Count == 0 && FunctionalOutcomeRe().IsMatch(rest);
     }
 
     private static IEnumerable<string> Clauses(string text) => ClauseSplitRe().Split(text).Select(s => s.Trim()).Where(s => s.Length > 0);
