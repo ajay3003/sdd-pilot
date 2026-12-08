@@ -12,8 +12,8 @@ namespace BirkNext.Web.PlaywrightTests.Fixtures;
 public static class SyntheticProjects
 {
     /// <summary>
-    /// Import Project (2026-11-22): opens the ZIP form from the header when it is not open and answers "What does this ZIP contain?" with
-    /// "Not sure — let BirkNext detect it" (what an unticked form meant before); the ZIP file input exists only then. Returns that input.
+    /// Import Project: opens the ZIP form from the header when it is not open and returns its file input. Since the 2026-12-08 redesign the
+    /// contents question comes after the file is read: see <see cref="AnswerContentsAsync"/>.
     /// </summary>
     public static async Task<ILocator> OpenZipFormAsync(IPage page)
     {
@@ -21,12 +21,20 @@ public static class SyntheticProjects
         var header = page.GetByTestId("pi-header-import");
         await form.Or(header).First.WaitForAsync(new() { Timeout = 120000 });
         if (await form.CountAsync() == 0) await header.ClickAsync();
-        var detect = page.GetByTestId("pi-zip-detect");
-        await detect.WaitForAsync(new() { Timeout = 60000 });
-        if (!await detect.IsCheckedAsync() && await page.Locator("[data-testid=pi-zip-role]:checked").CountAsync() == 0) await detect.CheckAsync();
         var chooser = page.GetByTestId("pi-choose-file");
         await chooser.WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = 60000 });
         return chooser;
+    }
+
+    /// <summary>
+    /// Import Project (2026-12-08 redesign): «What does this ZIP contain?» is asked after the file is read (step 3, with suggestions from the
+    /// content). When no role is ticked — no suggestion was used — the test answers «Not sure — let BirkNext detect it», as before.
+    /// </summary>
+    public static async Task AnswerContentsAsync(IPage page)
+    {
+        var detect = page.GetByTestId("pi-zip-detect");
+        await detect.WaitForAsync(new() { Timeout = 60000 });
+        if (!await detect.IsCheckedAsync() && await page.Locator("[data-testid=pi-zip-role]:checked").CountAsync() == 0) await detect.CheckAsync();
     }
 
     /// <summary>
@@ -168,6 +176,7 @@ public static class SyntheticProjects
         }
         await chooser.SetInputFilesAsync(new FilePayload { Name = $"{name}.zip", MimeType = "application/zip", Buffer = archive });
         await page.GetByTestId("pi-preview").WaitForAsync(new() { Timeout = 120000 });
+        await AnswerContentsAsync(page);
         var importAgain = page.GetByTestId("pi-duplicate-import-again");
         if (await importAgain.CountAsync() > 0) await importAgain.ClickAsync();
         await ChooseNewApplicationAsync(page);

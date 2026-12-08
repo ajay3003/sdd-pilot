@@ -102,6 +102,7 @@ public sealed class RealM2lbRenderAcceptance
         await page.GotoAsync(new Uri(new Uri(frontendUrl), "/project-import").ToString(), new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 60000 });
         await (await BirkNext.Web.PlaywrightTests.Fixtures.SyntheticProjects.OpenZipFormAsync(page)).SetInputFilesAsync(archivePath);
         await page.Locator("[data-testid='pi-preview']").WaitForAsync(new() { Timeout = 180000 });
+        await BirkNext.Web.PlaywrightTests.Fixtures.SyntheticProjects.AnswerContentsAsync(page);
         string.Equals(await page.Locator("[data-testid='pi-fingerprint']").GetAttributeAsync("title"), ExpectedArchiveSha256,
             StringComparison.OrdinalIgnoreCase).Should().BeTrue("the actual import preview must show the expected archive fingerprint");
         await page.GetByRole(AriaRole.Button, new() { Name = "Import project", Exact = true }).ClickAsync();

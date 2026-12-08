@@ -33,6 +33,7 @@ public sealed class ProjectImportFeature : AcceptanceFeature
             result.Defect("import-preview-failed", $"The import preview did not succeed ({await session.AttrAsync("[data-testid=pi-failure]", "data-code")}).");
             return;
         }
+        await BirkNext.Web.PlaywrightTests.Fixtures.SyntheticProjects.AnswerContentsAsync(session.Page);
         var previewSha = await session.AttrAsync("[data-testid=pi-fingerprint]", "title");
         result.Observe("preview fingerprint", previewSha);
         if (!string.Equals(previewSha, sha, StringComparison.OrdinalIgnoreCase))
