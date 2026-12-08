@@ -182,11 +182,11 @@ public sealed class ProjectImportMultiImportTests : BunitContext
 
         Services.GetRequiredService<NavigationManager>().NavigateTo(ProjectImportPresentation.ImportSourceHref);
         cut.WaitForAssertion(() => cut.Find("[data-testid=pi-choose]"));
-        cut.Find("#pi-choose-heading").TextContent.Should().StartWith("Import a ZIP into ");
+        cut.Find("#pi-choose-heading").TextContent.Should().Be("Import a component ZIP");
         cut.Find("[data-testid=pi-choose-keeps]").TextContent.Should().Contain("orders-a stays the current import until the new import succeeds").And.Contain("Imported packages remain available in history.");
         // DEF-V4-R11-T04: the focus call is recorded by the renderer after the render; reading bUnit's invocation list from the test thread at the
         // same moment threw «Collection was modified» under full-suite load (p2-fe-final). Same assertion, read on the renderer's schedule.
-        cut.WaitForAssertion(() => JSInterop.Invocations.Where(i => i.Identifier == "birknextFocusElement").Last().Arguments.Single().Should().Be("pi-roles"));
+        cut.WaitForAssertion(() => JSInterop.Invocations.Where(i => i.Identifier == "birknextFocusElement").Last().Arguments.Single().Should().Be("pi-choose-file"));
 
         cut.Find("[data-testid=pi-choose-cancel]").Click();
         cut.FindAll("[data-testid=pi-choose]").Should().BeEmpty();

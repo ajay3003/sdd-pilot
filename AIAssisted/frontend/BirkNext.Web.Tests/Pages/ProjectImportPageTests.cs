@@ -83,39 +83,38 @@ public sealed class ProjectImportPageTests : BunitContext
         cut.FindAll("[data-testid=pi-current]").Should().BeEmpty();
 
         cut.Find("[data-testid=pi-header-import]").Click();
-        cut.Find("[data-testid=pi-choose]").TextContent.Should().Contain("Choose a project archive");
-        cut.FindAll("[data-testid=pi-choose-file]").Should().BeEmpty("the ZIP is chosen after the content question");
-        cut.FindAll("[data-testid=pi-choose-hint]").Should().BeEmpty("the reminder appears only when the locked button is clicked");
-        cut.Find("[data-testid=pi-choose-locked]").GetAttribute("aria-disabled").Should().Be("true");
-        cut.Find("[data-testid=pi-zip-detect]").Change(true);
+        cut.Find("[data-testid=pi-choose]").TextContent.Should().Contain("Import a component ZIP");
+        cut.FindAll("[data-testid=pi-contains]").Should().BeEmpty("2026-12-08: the ZIP first, its contents are confirmed after it is read");
+        cut.Find("[data-testid=pi-choose-more] [data-testid=pi-source-only-note]");
         cut.Find("[data-testid=pi-choose-file]").GetAttribute("accept").Should().Be(".zip");
         cut.Find("[data-testid=pi-choose-file]").GetAttribute("aria-label").Should().Contain("Choose the ZIP");
     }
 
     [Fact]
-    public void Choose_ZIP_file_stays_locked_until_the_content_question_is_answered_and_a_click_says_why()
+    public void What_the_ZIP_contains_is_asked_after_it_is_read_and_offered_from_its_content_never_ticked()
     {
-        // Audit 2026-11-22: the ZIP could be chosen with the content question unanswered, and nothing said what the checkboxes were for.
-        var cut = Render<ProjectImportPage>();
-        cut.Find("[data-testid=pi-header-import]").Click();
-        cut.Find("[data-testid=pi-choose-locked]").Click();
-        var hint = cut.Find("[data-testid=pi-choose-hint]");
-        hint.ClassList.Should().Contain("pi-warning", "a warning colour, not grey help text");
-        hint.GetAttribute("role").Should().Be("alert");
-        hint.TextContent.Should().Contain("Tick what the ZIP contains first");
-        cut.WaitForAssertion(() => JSInterop.Invocations.Where(i => i.Identifier == "birknextFocusElement").Last().Arguments.Single().Should().Be("pi-roles"));
-        _api.Verify(a => a.PreviewAsync(It.IsAny<string>(), It.IsAny<Stream>(), It.IsAny<CancellationToken>()), Times.Never);
+        // 2026-12-08 redesign: the content question comes after the ZIP (step 3), so the content can suggest roles — offered with «Use», never ticked.
+        _preview = WithSource(ProjectImportActivationTests.Preview(new string('a', 64), source: true, Docs),
+            new ProjectImportTechnology("iac.terraform", "Terraform", "Cloud", true, 2), new ProjectImportTechnology("contract.openapi", "OpenAPI", "Contract", true, 1));
+        var cut = ChooseArchive();
 
-        // A role unlocks it and removes the reminder; "Not sure" and a role exclude each other.
-        cut.Find($"[data-testid=pi-zip-role][data-role={PackageEvidenceRole.Documentation}]").Change(true);
-        cut.FindAll("[data-testid=pi-choose-hint]").Should().BeEmpty();
-        cut.Find("[data-testid=pi-choose-file]");
+        cut.Find("[data-testid=pi-flow]").GetAttribute("data-active").Should().Be("4", "nothing blocks: detect is the default answer");
+        cut.Find("[data-testid=pi-zip-detect]").HasAttribute("checked").Should().BeTrue();
+        cut.FindAll("[data-testid=pi-role-suggestion]").Select(s => s.GetAttribute("data-role")).Should().Equal(nameof(PackageEvidenceRole.Infrastructure), nameof(PackageEvidenceRole.Contracts));
+        cut.Find($"[data-testid=pi-role-suggestion][data-role={PackageEvidenceRole.Infrastructure}]").GetAttribute("title").Should().Contain("Terraform");
+        cut.FindAll("[data-testid=pi-zip-role]").Should().OnlyContain(r => !r.HasAttribute("checked"), "a suggestion is never ticked for the tester");
+
+        cut.Find($"[data-testid=pi-role-suggestion][data-role={PackageEvidenceRole.Infrastructure}] [data-testid=pi-role-suggestion-use]").Click();
+        cut.Find($"[data-testid=pi-zip-role][data-role={PackageEvidenceRole.Infrastructure}]").HasAttribute("checked").Should().BeTrue();
+        cut.Find("[data-testid=pi-zip-detect]").HasAttribute("checked").Should().BeFalse("a role and «detect» exclude each other");
+        cut.FindAll("[data-testid=pi-role-suggestion]").Select(s => s.GetAttribute("data-role")).Should().Equal(nameof(PackageEvidenceRole.Contracts));
+
+        // "Not sure" and a role exclude each other; no answer = the import waits.
         cut.Find("[data-testid=pi-zip-detect]").Change(true);
-        cut.Find($"[data-testid=pi-zip-role][data-role={PackageEvidenceRole.Documentation}]").HasAttribute("checked").Should().BeFalse();
-        cut.Find($"[data-testid=pi-zip-role][data-role={PackageEvidenceRole.Documentation}]").Change(true);
-        cut.Find("[data-testid=pi-zip-detect]").HasAttribute("checked").Should().BeFalse();
-        cut.Find($"[data-testid=pi-zip-role][data-role={PackageEvidenceRole.Documentation}]").Change(false);
-        cut.FindAll("[data-testid=pi-choose-file]").Should().BeEmpty("unticking the last answer locks it again");
+        cut.Find($"[data-testid=pi-zip-role][data-role={PackageEvidenceRole.Infrastructure}]").HasAttribute("checked").Should().BeFalse();
+        cut.Find("[data-testid=pi-zip-detect]").Change(false);
+        cut.Find("[data-testid=pi-import]").HasAttribute("disabled").Should().BeTrue("unticking the last answer makes the import wait");
+        cut.Find("[data-testid=pi-flow]").GetAttribute("data-active").Should().Be("3");
         ImportRoleChoice.Answered([], detect: false).Should().BeFalse();
         ImportRoleChoice.Answered([], detect: true).Should().BeTrue();
         ImportRoleChoice.Answered([PackageEvidenceRole.Documentation], detect: false).Should().BeTrue();
@@ -397,6 +396,6 @@ public sealed class ProjectImportPageTests : BunitContext
         cut.FindAll("[data-testid=pi-current]").Should().BeEmpty();
         cut.Find("[data-testid=pi-start]");
         cut.Find("[data-testid=pi-header-import]").Click();
-        cut.Find("[data-testid=pi-choose]").TextContent.Should().Contain("Import a ZIP into shop", "the application itself was not cleared");
+        _repository.SddLifecycle.Applications.Should().Contain(a => a.Name == "shop", "the application itself was not cleared");
     }
 }

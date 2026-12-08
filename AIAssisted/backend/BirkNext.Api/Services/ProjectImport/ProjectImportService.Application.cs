@@ -103,7 +103,7 @@ public sealed partial class ProjectImportService
             .Where(s => SourceBaselineService.KeyOf(s) == target.Key).OrderByDescending(s => s.AnalyzedAt).FirstOrDefault();
         var theirs = latest?.Projects.Select(p => Normalize(p.Name)).ToHashSet(StringComparer.Ordinal) ?? [];
         if (mine.Count == 0 || theirs.Count == 0 || mine.Overlaps(theirs)) return null;
-        return $"«{staged.FileName}» har ingen prosjekter felles med siste import av {target.Name} ({target.LatestArchive}). Kontroller at det er samme applikasjon før du importerer.";
+        return $"«{staged.FileName}» shares no project with the last import of {target.Name} ({target.LatestArchive}). Check that it is the same component before importing.";
     }
 
     private static string Normalize(string name) => name.Trim().ToLowerInvariant();

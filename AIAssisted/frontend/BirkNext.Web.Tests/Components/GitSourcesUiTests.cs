@@ -348,7 +348,7 @@ public sealed class GitSourcesUiTests : BunitContext
         cut.Find("[data-testid=giw-commit-problem]");
         cut.Find("[data-testid=giw-import]").HasAttribute("disabled").Should().BeTrue();
         cut.Find("[data-testid=giw-commit]").Change(Sha.ToUpperInvariant());
-        cut.Find("[data-testid=giw-role][data-role=Contracts]").HasAttribute("checked").Should().BeTrue("the repository's roles from its last import are ticked again");
+        cut.Find("[data-testid=giw-roles]").TextContent.Should().Contain("Contracts").And.Contain("step 3", "the repository's roles from its last import are suggested again, confirmed in the import's step 3");
         cut.Find("[data-testid=giw-import]").Click();
 
         cut.WaitForAssertion(() => queued.Should().NotBeNull());
@@ -391,20 +391,16 @@ public sealed class GitSourcesUiTests : BunitContext
         cut.Find("[data-testid=giw-repo]").Change("b");
         cut.WaitForElement("[data-testid=giw-latest]").HasAttribute("checked").Should().BeTrue("the latest code is imported by default");
         cut.Find("[data-testid=giw-never-imported]");
-        cut.Find("[data-testid=giw-roles] legend").TextContent.Should().Contain("What does this repository contain?");
-        cut.FindAll("[data-testid=giw-import]").Should().BeEmpty("locked until the content question is answered, as Choose ZIP file");
-        cut.FindAll("[data-testid=giw-roles-hint]").Should().BeEmpty("the reminder appears only after a click");
-        cut.Find("[data-testid=giw-import-locked]").Click();
-        cut.Find("[data-testid=giw-roles-hint]").TextContent.Should().Contain("Not sure — let BirkNext detect it");
-        cut.Find("[data-testid=giw-detect]").Change(true);
-        cut.FindAll("[data-testid=giw-roles-hint]").Should().BeEmpty();
+        // 2026-12-08 (R6): the same order as a ZIP — the repository is read first; what it contains is confirmed in the import's step 3.
+        cut.FindAll("[data-testid=giw-roles]").Should().BeEmpty("no roles from an earlier import: nothing to suggest here");
+        cut.FindAll("[data-testid=giw-import-locked]").Should().BeEmpty("nothing is asked blind before the repository is read");
         cut.Find("[data-testid=giw-import]").Click();
 
         cut.WaitForAssertion(() => queued.Should().NotBeNull());
         _git.Verify(g => g.FetchAsync("b", "dev", It.IsAny<CancellationToken>()), Times.Once(), "fetched before importing: a new snapshot of the current code");
         var request = queued!.Single().Request;
         (request.RepositoryId, request.Branch, request.Commit).Should().Be(("git-b", "main", (string?)null));
-        request.Roles.Should().BeEmpty("Not sure: detected from the content after the import");
+        request.Roles.Should().BeEmpty("no roles yet: detected from the content unless the tester ticks one in step 3");
     }
 
     [Fact]

@@ -1,56 +1,65 @@
 @using BirkNext.ProjectImport
 @using BirkNext.Web.Services.ProjectImport
-@* Applikasjon (2026-11-23): the tester says whether the ZIP is a new application or a new version of one already imported. Never inferred from the
-   file name: with applications already imported, nothing is preselected and the import waits for the answer. The choice is recorded on the
-   staged upload by the server, which gives the snapshot that application identity (both imports keep their own snapshot) and, for a new
-   version, can make it the application's analysis baseline. A warning (never a refusal) says when the archive shares no project with the
-   chosen application's latest import. *@
-<section class="pi-card pi-application-choice" aria-labelledby="pi-app-heading" data-testid="pi-app-choice">
-    <h2 id="pi-app-heading">Komponent</h2>
+@* Component (2026-11-23; English and preselected on an exact match 2026-12-08): the tester says whether the ZIP is a new component or a new version
+   of one already imported. The choice is recorded on the staged upload by the server, which gives the snapshot that component identity (both
+   imports keep their own snapshot) and, for a new version, can make it the component's analysis baseline.
+   Preselected ONLY when the server matched the archive's exact identity (root solution file or archive name) to exactly one imported component
+   (R1/R2): «New version of X» with a Suggested badge and the reason. Never from a prefix or a guess on the name; everything stays editable.
+   A warning (never a refusal) says when the archive shares no project with the chosen component's latest import. *@
+<section class="pi-subcard pi-application-choice" aria-labelledby="pi-app-heading" data-testid="pi-app-choice">
+    <h3 id="pi-app-heading" class="pi-subcard-title">Component
+        <span class="pi-info" tabindex="0" role="img" aria-label="About components" title="A project (for example M2LB) can have several components: M2LB itself, M2LB.Common, Tiltak 2, Terraform … Each ZIP is one component, with its own versions.">ⓘ</span></h3>
     @if (_options is null)
     {
-        @if (_loadError is { } loadError) { <p class="pi-muted" role="status">@loadError</p> } else { <InlineLoading Text="Henter importerte komponenter …" Class="pi-muted" /> }
+        @if (_loadError is { } loadError) { <p class="pi-muted" role="status">@loadError</p> } else { <InlineLoading Text="Reading imported components …" Class="pi-muted" /> }
     }
     else if (_options.Applications.Count == 0)
     {
-        <p data-testid="pi-app-first">Første komponent i BirkNext: importeres som ny komponent «@_options.ArchiveName».</p>
+        <p class="pi-muted" data-testid="pi-app-first">First component in BirkNext: imported as the new component «@_options.ArchiveName».</p>
     }
     else
     {
+        @if (_suggested is { } suggested && _mode == ProjectImportApplicationMode.NewVersion && _target == suggested.Key)
+        {
+            <p class="pi-suggestion" data-testid="pi-app-suggested" data-component="@suggested.Key">
+                <span class="pi-suggested">Suggested</span> New version of <strong>@suggested.Name</strong>
+                <span class="pi-muted pi-small">· @ImportSuggestions.Reason(_options) · last imported @suggested.LatestImportedAt.ToLocalTime().ToString("yyyy-MM-dd")</span>
+            </p>
+        }
+        else if (_options.SameIdentityAs is null)
+        {
+            <p class="pi-info-note" role="status" data-testid="pi-app-new-info"><strong>New component</strong> — BirkNext has not seen this ZIP before. Choose the project it belongs to and what it contains.</p>
+        }
         <fieldset class="pi-app-modes" disabled="@Disabled">
-            <legend class="pi-muted">Er dette en ny komponent, eller en ny versjon av en komponent som allerede er importert? Et prosjekt kan ha flere komponenter (for eksempel M2LB og Tiltak 2); hver har sine egne versjoner.</legend>
-            <label class="pi-app-mode">
+            <legend class="visually-hidden">New component or new version of an imported component</legend>
+            <label class="pi-app-mode @(_mode == ProjectImportApplicationMode.NewApplication ? "is-chosen" : null)">
                 <input type="radio" name="pi-app-mode" checked="@(_mode == ProjectImportApplicationMode.NewApplication)" @onchange="() => ChooseAsync(ProjectImportApplicationMode.NewApplication)" data-testid="pi-app-new" />
-                <span><strong>Ny komponent</strong>
-                    <span class="pi-muted">@(_options.SameIdentityAs is not null
-                        ? $"Navnet «{_options.ArchiveName}» brukes allerede av en annen komponent, så den nye får sitt eget navn{(_choice?.ApplicationName is { } n && _mode == ProjectImportApplicationMode.NewApplication ? $": «{n}»" : "")}."
-                        : $"«{_options.ArchiveName}» blir en egen komponent med egne versjoner. Skal den høre til et eksisterende prosjekt, velg prosjektet under «Belongs to project».")</span></span>
+                <span><strong>New component</strong>
+                    <span class="pi-muted pi-small">@(_options.SameIdentityAs is not null
+                        ? $"«{_options.ArchiveName}» is already a component's name, so the new one gets its own name{(_choice?.ApplicationName is { } n && _mode == ProjectImportApplicationMode.NewApplication ? $": «{n}»" : "")}."
+                        : $"«{_options.ArchiveName}» becomes its own component.")</span></span>
             </label>
-            <label class="pi-app-mode">
+            <label class="pi-app-mode @(_mode == ProjectImportApplicationMode.NewVersion ? "is-chosen" : null)">
                 <input type="radio" name="pi-app-mode" checked="@(_mode == ProjectImportApplicationMode.NewVersion)" @onchange="() => _mode = ProjectImportApplicationMode.NewVersion" data-testid="pi-app-version" />
-                <span><strong>Ny versjon av en importert komponent</strong>
-                    <span class="pi-muted">Erstatter den forrige versjonen av komponenten. Begge importene beholdes; planer følger komponenten og sammenlignes med den nye versjonen.</span></span>
+                <span><strong>New version of an imported component</strong>
+                    <span class="pi-muted pi-small">Replaces its previous version <span class="pi-info" tabindex="0" role="img" aria-label="What a new version does" title="Both imports are kept. Test plans follow the component and are compared with the new version.">ⓘ</span></span></span>
             </label>
             @if (_mode == ProjectImportApplicationMode.NewVersion)
             {
                 <div class="pi-app-target">
-                    <label for="pi-app-select"><strong>Komponent</strong></label>
+                    <label for="pi-app-select" class="visually-hidden">Component</label>
                     <select id="pi-app-select" value="@(_target ?? "")" @onchange="e => TargetAsync(e.Value?.ToString())" data-testid="pi-app-select">
-                        <option value="">Velg komponent …</option>
+                        <option value="">Choose component …</option>
                         @foreach (var app in _options.Applications)
                         {
-                            <option value="@app.Key">@app.Name — sist @app.LatestImportedAt.ToLocalTime().ToString("yyyy-MM-dd") (@app.LatestArchive)@(app.Imports > 1 ? $", {app.Imports} importer" : "")</option>
+                            <option value="@app.Key">@app.Name — last @app.LatestImportedAt.ToLocalTime().ToString("yyyy-MM-dd") (@app.LatestArchive)@(app.Imports > 1 ? $", {app.Imports} imports" : "")</option>
                         }
                     </select>
                     <label class="pi-app-current"><input type="checkbox" checked="@_useAsCurrent" @onchange="e => UseAsCurrentAsync(e.Value is true)" data-testid="pi-app-current" />
-                        Bruk denne versjonen som gjeldende kildegrunnlag for komponenten</label>
+                        Use this version as the component's current source</label>
                 </div>
             }
         </fieldset>
-        @if (_options.SameIdentityAs is { } same && _mode is null)
-        {
-            <p class="pi-muted" data-testid="pi-app-same-name">Arkivet har samme navn som «@(_options.Applications.First(a => a.Key == same).Name)». Velg «Ny versjon» hvis det er en nyere utgave av den.</p>
-        }
         @if (_choice?.Warning is { } warning)
         {
             <p class="pi-warning" role="status" data-testid="pi-app-warning">@warning</p>
@@ -58,9 +67,9 @@
         @if (_error is { } error) { <p class="pi-warning" role="alert" data-testid="pi-app-error">@error</p> }
         @if (_choice is { } chosen && _error is null)
         {
-            <p class="pi-muted" role="status" data-testid="pi-app-chosen">@(chosen.Mode == ProjectImportApplicationMode.NewVersion
-                ? $"Importeres som ny versjon av {chosen.ApplicationName}{(chosen.UseAsCurrent ? " og blir gjeldende kildegrunnlag" : "")}."
-                : $"Importeres som ny komponent «{chosen.ApplicationName}».")</p>
+            <p class="pi-muted pi-small" role="status" data-testid="pi-app-chosen">@(chosen.Mode == ProjectImportApplicationMode.NewVersion
+                ? $"Imported as a new version of {chosen.ApplicationName}{(chosen.UseAsCurrent ? " and becomes its current source" : "")}."
+                : $"Imported as the new component «{chosen.ApplicationName}».")</p>
         }
     }
 </section>
@@ -69,10 +78,12 @@
     [Parameter, EditorRequired] public Guid StagingId { get; set; }
     [Parameter, EditorRequired] public IProjectImportApiService Api { get; set; } = null!;
     [Parameter] public bool Disabled { get; set; }
-    /// <summary>True when the import must wait for a choice (applications are already imported and none is chosen yet).</summary>
+    /// <summary>True when the import must wait for a choice (components are already imported and none is chosen yet).</summary>
     [Parameter] public EventCallback<bool> ChoiceRequiredChanged { get; set; }
-    /// <summary>2026-12-01: raised after the server recorded a choice (the specification format card reads the chosen application's stored format).</summary>
+    /// <summary>2026-12-01: raised after the server recorded a choice (the specification format card reads the chosen component's stored format).</summary>
     [Parameter] public EventCallback Chosen { get; set; }
+    /// <summary>2026-12-08: the options once read (null when they could not be), so the page can suggest the component's project and roles.</summary>
+    [Parameter] public EventCallback<ProjectImportApplicationOptions?> OptionsLoaded { get; set; }
 
     private ProjectImportApplicationOptions? _options;
     private ProjectImportApplicationChoice? _choice;
@@ -80,24 +91,39 @@
     private string? _target, _error, _loadError;
     private bool _useAsCurrent = true;
     private Guid _loaded;
+    /// <summary>The one component with the archive's exact identity (R1/R2), preselected as «New version of …».</summary>
+    private KnownApplication? _suggested;
 
     protected override async Task OnParametersSetAsync()
     {
         if (_loaded == StagingId) return;
         _loaded = StagingId;
-        _options = null; _choice = null; _mode = null; _target = null; _error = null; _useAsCurrent = true;
-        // V4 round 6: until the server says whether applications exist, the import must wait — before, «Import project» was enabled while the
+        _options = null; _choice = null; _mode = null; _target = null; _error = null; _useAsCurrent = true; _suggested = null;
+        // V4 round 6: until the server says whether components exist, the import must wait — before, «Import project» was enabled while the
         // options loaded (the page still held «no choice required») and disabled again when the choice appeared: a click in that moment could
         // import without the required answer.
         await ChoiceRequiredChanged.InvokeAsync(true);
         _options = await Api.ApplicationOptionsAsync(StagingId);
-        _loadError = _options is null ? "De importerte komponentene kunne ikke hentes. Arkivets eget navn brukes." : null;
+        _loadError = _options is null ? "The imported components could not be read. The archive's own name is used." : null;
         if (_options?.Choice is { } held)
         {
             _choice = held; _mode = held.Mode; _target = held.ApplicationKey; _useAsCurrent = held.UseAsCurrent;
+            if (held.Mode == ProjectImportApplicationMode.NewVersion) _suggested = Exact(_options, held.ApplicationKey);
+        }
+        else if (Exact(_options, _options?.SameIdentityAs) is { } exact)
+        {
+            // R1/R2: exact identity, exactly one component — preselected, editable, and recorded like a click.
+            _suggested = exact;
+            _target = exact.Key;
+            await ChooseAsync(ProjectImportApplicationMode.NewVersion);
         }
         await ReportAsync();
+        await OptionsLoaded.InvokeAsync(_options);
     }
+
+    private static KnownApplication? Exact(ProjectImportApplicationOptions? options, string? key) =>
+        options is null || string.IsNullOrEmpty(key) ? null
+        : options.Applications.Where(a => string.Equals(a.Key, key, StringComparison.Ordinal)).ToList() is { Count: 1 } one ? one[0] : null;
 
     private Task ReportAsync() => ChoiceRequiredChanged.InvokeAsync(_options is { Applications.Count: > 0 } && _choice is null);
 

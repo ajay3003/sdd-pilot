@@ -122,7 +122,7 @@ public sealed class ProjectImportApplicationIdentityTests : IDisposable
         (await FluentActions.Awaiting(() => service.ChooseApplicationAsync(preview.StagingId, new(ProjectImportApplicationMode.NewVersion, "does-not-exist"), default))
             .Should().ThrowAsync<ProjectImportChoiceException>()).Which.Code.Should().Be("APPLICATION_UNKNOWN");
         var chosen = (await service.ChooseApplicationAsync(preview.StagingId, new(ProjectImportApplicationMode.NewVersion, "m2lb"), default))!;
-        chosen.Warning.Should().Contain("ingen prosjekter felles", "a legitimate version is never rejected, but an unrelated one is pointed out");
+        chosen.Warning.Should().Contain("shares no project", "a legitimate version is never rejected, but an unrelated one is pointed out");
         (await service.CommitAsync(preview.StagingId))!.Application!.ApplicationKey.Should().Be("m2lb");
     }
 

@@ -225,11 +225,13 @@ public sealed class ManualTestingHardeningTests : BunitContext
         var api = new Mock<IProjectImportApiService>();
         api.Setup(x => x.ApplicationOptionsAsync(Staging, It.IsAny<CancellationToken>())).ReturnsAsync(Options());
         api.Setup(x => x.ChooseApplicationAsync(Staging, It.IsAny<ProjectImportApplicationChoice>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((Guid _, ProjectImportApplicationChoice c, CancellationToken _) => (c with { ApplicationName = "M2LB", Warning = "«M2LB-language.zip» har ingen prosjekter felles med siste import av M2LB (M2LB.zip)." }, (string?)null));
+            .ReturnsAsync((Guid _, ProjectImportApplicationChoice c, CancellationToken _) => (c with { ApplicationName = "M2LB", Warning = "«M2LB-language.zip» shares no project with the last import of M2LB (M2LB.zip)." }, (string?)null));
         var required = new List<bool>();
         var cut = Render<ImportApplicationChoice>(p => p.Add(x => x.StagingId, Staging).Add(x => x.Api, api.Object).Add(x => x.ChoiceRequiredChanged, v => required.Add(v)));
 
-        required.Last().Should().BeTrue("nothing is inferred from the file name");
+        required.Last().Should().BeTrue("no exact identity match: nothing is inferred from the file name");
+        cut.Find("[data-testid=pi-app-new-info]").TextContent.Should().Contain("New component").And.Contain("has not seen this ZIP before");
+        cut.FindAll("[data-testid=pi-app-suggested]").Should().BeEmpty();
         cut.Find("[data-testid=pi-app-new]").HasAttribute("checked").Should().BeFalse();
         cut.Find("[data-testid=pi-app-version]").HasAttribute("checked").Should().BeFalse();
         cut.Find("[data-testid=pi-app-version]").Change(true);
@@ -238,9 +240,9 @@ public sealed class ManualTestingHardeningTests : BunitContext
 
         api.Verify(x => x.ChooseApplicationAsync(Staging, new ProjectImportApplicationChoice(ProjectImportApplicationMode.NewVersion, "m2lb", true), It.IsAny<CancellationToken>()));
         required.Last().Should().BeFalse();
-        cut.Find("[data-testid=pi-app-chosen]").TextContent.Should().Contain("ny versjon av M2LB").And.Contain("gjeldende kildegrunnlag");
-        cut.Find("[data-testid=pi-app-warning]").TextContent.Should().Contain("ingen prosjekter felles", "a warning, never a refusal");
-        cut.Markup.Should().Contain("Ny komponent").And.Contain("Ny versjon av en importert komponent"); // 2026-12-01: a project has several components, each with its own versions
+        cut.Find("[data-testid=pi-app-chosen]").TextContent.Should().Contain("new version of M2LB").And.Contain("current source");
+        cut.Find("[data-testid=pi-app-warning]").TextContent.Should().Contain("shares no project", "a warning, never a refusal");
+        cut.Markup.Should().Contain("New component").And.Contain("New version of an imported component"); // 2026-12-08: the Import page is English
     }
 
     /// <summary>V4 round 6 (C11, found in the isolated browser run): while the imported applications are still loading, the import must wait.
@@ -256,7 +258,7 @@ public sealed class ManualTestingHardeningTests : BunitContext
         var cut = Render<ImportApplicationChoice>(p => p.Add(x => x.StagingId, Staging).Add(x => x.Api, api.Object).Add(x => x.ChoiceRequiredChanged, v => required.Add(v)));
 
         required.Should().Equal([true], "until the server answers, a choice may be required: the import waits");
-        cut.Markup.Should().Contain("Henter importerte komponenter"); // 2026-12-01: component wording
+        cut.Markup.Should().Contain("Reading imported components"); // 2026-12-08: English, like the rest of Import Project
 
         loading.SetResult(Options());
         cut.WaitForAssertion(() => cut.FindAll("[data-testid=pi-app-new]").Should().NotBeEmpty());
@@ -284,8 +286,20 @@ public sealed class ManualTestingHardeningTests : BunitContext
 
         var same = new Mock<IProjectImportApiService>();
         same.Setup(x => x.ApplicationOptionsAsync(Staging, It.IsAny<CancellationToken>())).ReturnsAsync(Options(same: "m2lb") with { ArchiveKey = "m2lb", ArchiveName = "M2LB" });
-        var cut2 = Render<ImportApplicationChoice>(p => p.Add(x => x.StagingId, Staging).Add(x => x.Api, same.Object));
-        cut2.Find("[data-testid=pi-app-same-name]").TextContent.Should().Contain("samme navn som «M2LB»");
+        same.Setup(x => x.ChooseApplicationAsync(Staging, It.IsAny<ProjectImportApplicationChoice>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Guid _, ProjectImportApplicationChoice c, CancellationToken _) => (c with { ApplicationName = "M2LB" }, (string?)null));
+        ProjectImportApplicationOptions? loaded = null;
+        var sameRequired = new List<bool>();
+        var cut2 = Render<ImportApplicationChoice>(p => p.Add(x => x.StagingId, Staging).Add(x => x.Api, same.Object)
+            .Add(x => x.ChoiceRequiredChanged, v => sameRequired.Add(v)).Add(x => x.OptionsLoaded, o => loaded = o));
+        // 2026-12-08 (R1/R2): the exact identity of exactly one component preselects «New version of M2LB», with the reason; still editable.
+        cut2.Find("[data-testid=pi-app-version]").HasAttribute("checked").Should().BeTrue();
+        cut2.Find("[data-testid=pi-app-suggested]").TextContent.Should().Contain("Suggested").And.Contain("New version of").And.Contain("M2LB").And.Contain("same archive name «M2LB»");
+        same.Verify(x => x.ChooseApplicationAsync(Staging, new ProjectImportApplicationChoice(ProjectImportApplicationMode.NewVersion, "m2lb", true), It.IsAny<CancellationToken>()), Times.Once);
+        sameRequired.Last().Should().BeFalse("the preselection is recorded like a click");
+        loaded!.SameIdentityAs.Should().Be("m2lb", "the page gets the options to suggest the project and roles");
+        cut2.Find("[data-testid=pi-app-new]").Change(true);
+        cut2.FindAll("[data-testid=pi-app-suggested]").Should().BeEmpty("the tester's own choice replaces the suggestion");
     }
 
     [Fact]

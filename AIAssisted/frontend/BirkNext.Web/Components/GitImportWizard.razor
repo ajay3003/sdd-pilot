@@ -7,7 +7,8 @@
 @inject ProjectImportSession Session
 
 @* Import Project → Git (2026-11-22). Repositories are connected once, in System Settings → Git Sources (their URLs are kept there); here the
-   tester only picks one from a list, its branch (or one exact commit) and roles, and imports. "Get the latest code first" (on by default)
+   tester only picks one from a list and its branch (or one exact commit), and imports. What the repository contains is confirmed in the
+   import's step 3 (2026-12-08, R6: the same order as a ZIP — the repository is read first; its link's roles are suggested there). "Get the latest code first" (on by default)
    fetches before importing, so each import is a new snapshot of the current code; earlier snapshots are never replaced. Opening reads only
    local state; a remote is contacted only when the tester imports with "latest" ticked. *@
 <section class="giw" aria-labelledby="giw-title" data-testid="giw">
@@ -63,32 +64,18 @@
                 @if (GitSourcesPresentation.FetchHint(link.LastFetchFailure) is { } hint) { <p class="giw-muted giw-small" data-testid="giw-hint">@hint</p> }
                 @Configure(link, choice)
 
-                @* The same content question as Import ZIP (shared component): the import stays locked until it is answered. *@
-                <ImportRolesQuestion Session="Session" Legend="What does this repository contain?" Id="giw-roles" TestId="giw-roles" RoleTestId="giw-role" DetectTestId="giw-detect"
-                                     Disabled="@Busy" Changed="() => _rolesHint = false">
-                    <p class="pi-muted pi-small">After the import the roles appear in Manage sources and are kept for this repository's next import. A role the content does not show is not saved.</p>
-                </ImportRolesQuestion>
+                @if (Session.ChosenRoles.Count > 0)
+                {
+                    <p class="giw-muted giw-small" data-testid="giw-roles">Roles from its last import: @string.Join(", ", Session.ChosenRoles.Order().Select(ApplicationContexts.RoleLabel)) · you confirm them in step 3.</p>
+                }
 
                 <label class="giw-latest"><input type="checkbox" checked="@choice.GetLatest" disabled="@(choice.Commit is { Length: > 0 })" @onchange="e => choice.GetLatest = (bool)e.Value!" data-testid="giw-latest" />
                     Get the latest code first <span class="giw-muted giw-small">(fetches the branch now, so this import is a new snapshot of the current code)</span></label>
 
                 <div class="giw-review" data-testid="giw-review">
                     <p class="giw-muted giw-small">The import goes through the same review as a ZIP. It becomes a new snapshot; earlier snapshots are never replaced.</p>
-                    @if (RolesAnswered)
-                    {
-                        <button type="button" class="btn-primary" disabled="@(Busy || choice.CommitProblem is not null || (!choice.GetLatest && link.LastFetchedAt is null && choice.Commit is null))"
-                                @onclick="ImportAsync" data-testid="giw-import">Import @link.Repository</button>
-                    }
-                    else
-                    {
-                        @* Looks unavailable until the content question is answered; a click says why (as Choose ZIP file does). *@
-                        <button type="button" class="btn-primary is-disabled" aria-disabled="true" aria-describedby="@(_rolesHint ? "giw-roles-hint" : null)"
-                                @onclick="() => _rolesHint = true" data-testid="giw-import-locked">Import @link.Repository</button>
-                        @if (_rolesHint)
-                        {
-                            <p class="pi-warning" id="giw-roles-hint" role="alert" data-testid="giw-roles-hint">Tick what the repository contains first, or “Not sure — let BirkNext detect it”.</p>
-                        }
-                    }
+                    <button type="button" class="btn-primary" disabled="@(Busy || choice.CommitProblem is not null || (!choice.GetLatest && link.LastFetchedAt is null && choice.Commit is null))"
+                            @onclick="ImportAsync" data-testid="giw-import">Import @link.Repository</button>
                     @if (!choice.GetLatest && link.LastFetchedAt is null && choice.Commit is null)
                     {
                         <p class="giw-muted giw-small" data-testid="giw-needs-fetch">Nothing has been fetched from this repository yet: tick “Get the latest code first”.</p>
@@ -116,10 +103,6 @@
         public bool GetLatest { get; set; } = true;
         public IReadOnlyList<GitBranch> Branches { get; set; } = [];
     }
-
-    /// <summary>The content question is answered (one or more roles, or "Not sure"): the import unlocks.</summary>
-    private bool RolesAnswered => ImportRoleChoice.Answered(Session.ChosenRoles, Session.DetectRoles);
-    private bool _rolesHint;
 
     private GitConnectionStatus? _status;
     private IReadOnlyList<GitSourceLink> _links = [];
@@ -158,12 +141,11 @@
         if (_links.FirstOrDefault(l => l.Id == linkId) is not { } link) { _choice = null; return; }
         var choice = new Choice(link);
         _choice = choice;
-        // The repository's roles from its last import are ticked again (an answer the tester can change); none = the question is open.
+        // The repository's roles from its last import are suggested again in the import's step 3 (the tester can change them); none = detected.
         Session.ChosenRoles.Clear();
         Session.DetectRoles = false;
         foreach (var saved in link.Roles)
             if (Enum.TryParse<PackageEvidenceRole>(saved, out var role) && ImportRoleChoice.Choices.Contains(role)) Session.ChosenRoles.Add(role);
-        _rolesHint = false;
         var (branches, error) = await Git.BranchesAsync(link.Id, link.EnvironmentId);
         // Only the branches chosen in System Settings → Git Sources (a remote can have hundreds), always with the current one.
         (choice.Branches, _error) = (GitBranchSelection.Visible(link, branches), error);
@@ -182,7 +164,6 @@
     {
         if (_environmentId is not { } environment) { _error = "Choose a Target Environment (BirkNext project) first."; return; }
         if (_choice is not { } c) return;
-        if (!RolesAnswered) { _rolesHint = true; return; }
         var roles = Session.ChosenRoles.Select(r => r.ToString()).ToList();
         if (c.GetLatest && c.Commit is null)
         {

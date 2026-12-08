@@ -53,7 +53,7 @@ public sealed class ProjectImportSession(IProjectImportApiService api, ProjectIm
     /// <summary>"Belongs to project": the existing project the ZIP goes to (null = the current one). Only with <see cref="ImportTarget.CurrentApplication"/>;
     /// <see cref="ImportTarget.NewApplication"/> is "New project". Reset after each import.</summary>
     public string? TargetApplicationId { get; set; }
-    /// <summary>"What does this ZIP contain?" — roles ticked before the import (empty = detect from content). Reset after each import.</summary>
+    /// <summary>"What does this ZIP contain?" — roles confirmed in the preview before the import (empty = detect from content). Reset after each import.</summary>
     public HashSet<PackageEvidenceRole> ChosenRoles { get; } = [];
     /// <summary>"Not sure — let BirkNext detect it": the content question is answered without a role (detected from content). Reset after each import.</summary>
     public bool DetectRoles { get; set; }
@@ -157,6 +157,9 @@ public sealed class ProjectImportSession(IProjectImportApiService api, ProjectIm
     {
         Preview = preview;
         NewProjectName = null;
+        // 2026-12-08 (ZIP first): what the archive contains is confirmed in the preview. Nothing given yet (a Git link brings its roles) = the
+        // content decides, the same as «Not sure — let BirkNext detect it»; a known component's roles are suggested over it by the page.
+        if (ChosenRoles.Count == 0) DetectRoles = true;
         Phase = ProjectImportPhase.Classifying;
         ClassifyTotal = preview.Documents.Count;
         progress.Stage("Detecting document roles", null, 0, ClassifyTotal, "documents");

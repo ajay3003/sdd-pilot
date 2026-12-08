@@ -88,18 +88,18 @@ public sealed class ProjectImportAnotherTests : BunitContext
     }
 
     [Fact]
-    public void AfterASuccessfulImport_Import_ZIP_opens_the_form_at_the_content_question()
+    public void AfterASuccessfulImport_Import_ZIP_opens_the_form_at_the_ZIP()
     {
-        // 2026-11-22: it used to open the file chooser at once, skipping "What does this ZIP contain?".
+        // 2026-12-08 redesign: the ZIP first; what it contains is confirmed once BirkNext knows it (step 3 of the preview).
         var cut = ImportFirst();
         var button = cut.Find("[data-testid=pi-import-another]");
         button.TagName.Should().Be("BUTTON");
         button.TextContent.Trim().Should().Be("Import ZIP");
         button.Click();
-        cut.Find("[data-testid=pi-choose] [data-testid=pi-roles]");
-        cut.FindAll("[data-testid=pi-choose-file]").Should().BeEmpty("no file is chosen before the content question is answered");
-        cut.Find("[data-testid=pi-choose-locked]");
-        cut.WaitForAssertion(() => JSInterop.Invocations.Where(i => i.Identifier == "birknextFocusElement").Last().Arguments.Single().Should().Be("pi-roles"));
+        cut.Find("[data-testid=pi-choose] [data-testid=pi-choose-file]");
+        cut.FindAll("[data-testid=pi-choose] [data-testid=pi-contains]").Should().BeEmpty("the content question comes after the ZIP");
+        cut.Find("[data-testid=pi-choose] [data-testid=pi-flow] [data-step='1']").GetAttribute("aria-current").Should().Be("step");
+        cut.WaitForAssertion(() => JSInterop.Invocations.Where(i => i.Identifier == "birknextFocusElement").Last().Arguments.Single().Should().Be("pi-choose-file"));
     }
 
     [Fact]
@@ -141,8 +141,8 @@ public sealed class ProjectImportAnotherTests : BunitContext
         another.GetAttribute("aria-expanded").Should().Be("false");
         another.Click();
         page.Find("[data-testid=pi-current-import-another]").GetAttribute("aria-expanded").Should().Be("true");
-        page.Find("[data-testid=pi-choose]").TextContent.Should().Contain("ZIP · maximum 50 MB · documents up to 1 MB each").And.Contain("What does this ZIP contain?");
-        page.WaitForAssertion(() => JSInterop.Invocations.Where(i => i.Identifier == "birknextFocusElement").Last().Arguments.Single().Should().Be("pi-roles"));
+        page.Find("[data-testid=pi-choose]").TextContent.Should().Contain("ZIP · maximum 50 MB · documents up to 1 MB each");
+        page.WaitForAssertion(() => JSInterop.Invocations.Where(i => i.Identifier == "birknextFocusElement").Last().Arguments.Single().Should().Be("pi-choose-file"));
         _activation.Current!.ArchiveFileName.Should().Be("orders-a.zip", "revealing the upload changes nothing");
         Choose(page, "pi-choose-file", "billing-b.zip");
         page.Find("[data-testid=pi-preview]").TextContent.Should().Contain("billing-b.zip");
@@ -229,7 +229,7 @@ public sealed class ProjectImportAnotherTests : BunitContext
         cut.FindAll("[data-testid=pi-intent]").Should().BeEmpty("no application exists yet: the first import needs no intent choice");
         cut.FindAll("[data-testid=pi-header-import]").Should().BeEmpty("one Import ZIP on screen: the header button is hidden while its form is open");
         cut.FindAll("[data-testid=pi-start]").Should().BeEmpty();
-        cut.WaitForAssertion(() => JSInterop.Invocations.Where(i => i.Identifier == "birknextFocusElement").Last().Arguments.Single().Should().Be("pi-roles"));
+        cut.WaitForAssertion(() => JSInterop.Invocations.Where(i => i.Identifier == "birknextFocusElement").Last().Arguments.Single().Should().Be("pi-choose-file"));
         _api.Verify(a => a.PreviewAsync(It.IsAny<string>(), It.IsAny<Stream>(), It.IsAny<CancellationToken>()), Times.Never, "the header action never starts an import");
     }
 
@@ -248,51 +248,115 @@ public sealed class ProjectImportAnotherTests : BunitContext
         var markup = page.Markup;
         markup.IndexOf("data-testid=\"pi-choose\"", StringComparison.Ordinal).Should().BeLessThan(markup.IndexOf("data-testid=\"pi-current\"", StringComparison.Ordinal),
             "the opened form sits right under the header, not after the current-import details");
-        page.WaitForAssertion(() => JSInterop.Invocations.Where(i => i.Identifier == "birknextFocusElement").Last().Arguments.Single().Should().Be("pi-roles"));
+        page.WaitForAssertion(() => JSInterop.Invocations.Where(i => i.Identifier == "birknextFocusElement").Last().Arguments.Single().Should().Be("pi-choose-file"));
         _activation.Current!.ArchiveFileName.Should().Be("orders-a.zip", "opening the form changes nothing");
     }
 
     [Fact]
-    public void Import_ZIP_opens_the_role_checkboxes_before_and_after_the_first_import()
+    public void The_role_checkboxes_come_after_the_ZIP_with_detect_as_the_default_answer_and_the_import_waits_for_an_answer()
     {
-        var first = Render<ProjectImportPage>();
-        first.Find("[data-testid=pi-header-import]").Click();
-        first.Find("[data-testid=pi-roles]").TextContent.Should().Contain("What does this ZIP contain?");
-        first.FindAll("[data-testid=pi-zip-role]").Count.Should().Be(ImportRoleChoice.Choices.Count);
-        first.Dispose();
+        // 2026-12-08 redesign (P1): asked once the ZIP is known — before, the file button stayed locked until roles were ticked blind.
+        Queue("orders-a.zip", ShaA, SnapshotA);
+        var cut = Render<ProjectImportPage>();
+        cut.Find("[data-testid=pi-header-import]").Click();
+        cut.FindAll("[data-testid=pi-contains]").Should().BeEmpty("nothing is asked before the ZIP");
+        Choose(cut, "pi-choose-file", "orders-a.zip");
 
-        ImportFirst().Dispose();
-        var page = Render<ProjectImportPage>();
-        page.FindAll("[data-testid=pi-roles]").Should().BeEmpty("collapsed until Import ZIP");
-        page.Find("[data-testid=pi-header-import]").Click();
-        page.FindAll("[data-testid=pi-zip-role]").Select(r => r.GetAttribute("data-role")).Should().Equal(ImportRoleChoice.Choices.Select(c => c.ToString()));
-        page.FindAll("[data-testid=pi-zip-role]").Should().OnlyContain(r => !r.HasAttribute("checked"), "nothing is ticked until the tester answers");
-        page.Find("[data-testid=pi-zip-detect]").HasAttribute("checked").Should().BeFalse();
-        page.Find("[data-testid=pi-choose-locked]");
+        cut.Find("[data-testid=pi-step-contents] [data-testid=pi-contains]").TextContent.Should().Contain("What does this ZIP contain?");
+        cut.FindAll("[data-testid=pi-zip-role]").Select(r => r.GetAttribute("data-role")).Should().Equal(ImportRoleChoice.Choices.Select(c => c.ToString()));
+        cut.FindAll("[data-testid=pi-zip-role]").Should().OnlyContain(r => !r.HasAttribute("checked"), "nothing is ticked for the tester");
+        cut.Find("[data-testid=pi-zip-detect]").HasAttribute("checked").Should().BeTrue("a new component: the content decides unless the tester says otherwise");
+        cut.Find("[data-testid=pi-roles-where]").GetAttribute("title").Should().Contain("Manage sources", "the explanation is an ⓘ, not a paragraph");
+        cut.Find("[data-testid=pi-import]").HasAttribute("disabled").Should().BeFalse();
+
+        cut.Find("[data-testid=pi-zip-detect]").Change(false);
+        cut.Find("[data-testid=pi-import]").HasAttribute("disabled").Should().BeTrue("the import waits for an answer");
+        cut.Find("[data-testid=pi-roles-required]").TextContent.Should().Contain("step 3");
+        cut.Find($"[data-testid=pi-zip-role][data-role={PackageEvidenceRole.Documentation}]").Change(true);
+        cut.FindAll("[data-testid=pi-roles-required]").Should().BeEmpty();
+        cut.Find("[data-testid=pi-import]").HasAttribute("disabled").Should().BeFalse();
     }
 
     [Fact]
-    public void With_an_application_the_import_intent_is_explicit_and_cancel_returns_to_Import_ZIP()
+    public void With_an_application_the_project_is_confirmed_in_step_2_and_cancel_returns_to_Import_ZIP()
     {
         ImportFirst().Dispose();
         _activation.CurrentApplication.Should().NotBeNull("the first import created the application");
         var page = Render<ProjectImportPage>();
         page.Find("[data-testid=pi-header-import]").Click();
-        page.Find("[data-testid=pi-intent]").TextContent.Should().Contain("Belongs to project");
+        page.Find("#pi-choose-heading").TextContent.Should().Be("Import a component ZIP");
+        page.FindAll("[data-testid=pi-intent]").Should().BeEmpty("the project is confirmed once the ZIP is known");
+        page.Find("[data-testid=pi-choose-cancel]").Click();
+        page.FindAll("[data-testid=pi-choose]").Should().BeEmpty();
+        page.WaitForAssertion(() => JSInterop.Invocations.Where(i => i.Identifier == "birknextFocusElement").Last().Arguments.Single().Should().Be("pi-header-import"));
+
+        Queue("billing-b.zip", ShaB, SnapshotB);
+        Choose(page, "pi-choose-file", "billing-b.zip");
+        var step = page.Find("[data-testid=pi-step-project]");
+        step.TextContent.Should().Contain("Belongs to project");
         var current = _activation.CurrentApplication!;
         page.Find("[data-testid=pi-target-project] option[selected]").GetAttribute("value").Should().Be(current.Id, "the current project is the safe default: nothing is replaced");
         page.Find("[data-testid=pi-target-project] option[selected]").TextContent.Should().Be(current.Name);
         page.Find("[data-testid=pi-choose-target]").GetAttribute("data-target").Should().Be("CurrentApplication");
+        page.FindAll("[data-testid=pi-new-project-name]").Should().BeEmpty();
 
         page.Find("[data-testid=pi-target-project]").Change("new");
         page.Find("[data-testid=pi-choose-target]").GetAttribute("data-target").Should().Be("NewApplication");
-        page.Find("#pi-choose-heading").TextContent.Should().Be("Import a ZIP as a new project");
+        page.Find("[data-testid=pi-step-project] [data-testid=pi-new-project-name]");
 
-        page.Find("[data-testid=pi-choose-cancel]").Click();
-        page.FindAll("[data-testid=pi-choose]").Should().BeEmpty();
-        page.WaitForAssertion(() => JSInterop.Invocations.Where(i => i.Identifier == "birknextFocusElement").Last().Arguments.Single().Should().Be("pi-header-import"));
-        _activation.Current!.ArchiveFileName.Should().Be("orders-a.zip", "cancel changes no application, import or history");
+        page.Find("[data-testid=pi-preview-back]").Click();
+        _activation.Current!.ArchiveFileName.Should().Be("orders-a.zip", "leaving the preview changes no application, import or history");
         _activation.Imports.Should().ContainSingle();
+    }
+
+    [Fact]
+    public void A_known_component_of_another_project_preselects_that_project_its_new_version_and_its_last_roles()
+    {
+        // 2026-12-08 redesign R8/R2/R3: orders-a belongs to project «orders-a»; billing-b is current. A new orders-a ZIP (exact identity) suggests
+        // orders-a's project — not the current one — «New version of orders-a» and the roles of its last import, each saying why; all editable.
+        ImportFirst().Dispose();
+        var page = Render<ProjectImportPage>();
+        Queue("billing-b.zip", ShaB, SnapshotB);
+        page.Find("[data-testid=pi-header-import]").Click();
+        Choose(page, "pi-choose-file", "billing-b.zip");
+        page.Find("[data-testid=pi-target-project]").Change("new");
+        page.Find("[data-testid=pi-import]").Click();
+        page.WaitForAssertion(() => page.Find("[data-testid=pi-result]"));
+        var orders = _activation.Imports.Single(i => i.ArchiveSha256 == ShaA);
+        var ordersProject = _repository.SddLifecycle.Applications.Single(a => a.Id == orders.ApplicationId);
+        _activation.CurrentApplication!.Id.Should().NotBe(ordersProject.Id, "billing-b is its own, current project");
+        orders.SourceLineKey = "orders-a";
+        orders.ConfirmedRoles = [nameof(PackageEvidenceRole.Contracts)];
+        _api.Setup(a => a.ApplicationOptionsAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(new ProjectImportApplicationOptions
+        {
+            ArchiveKey = "orders-a", ArchiveName = "orders-a", ArchiveBasis = "Archive file name", SameIdentityAs = "orders-a",
+            Applications = [new KnownApplication { Key = "orders-a", Name = "orders-a", LatestArchive = "orders-a.zip", LatestImportedAt = orders.ImportedAt, Imports = 1 }],
+        });
+        _api.Setup(a => a.ChooseApplicationAsync(It.IsAny<Guid>(), It.IsAny<ProjectImportApplicationChoice>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Guid _, ProjectImportApplicationChoice c, CancellationToken _) => (c with { ApplicationName = "orders-a" }, (string?)null));
+
+        Queue("orders-a.zip", "c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3", Guid.Parse("cccccccc-0000-0000-0000-000000000003"));
+        page.Find("[data-testid=pi-back]").Click();
+        page.Find("[data-testid=pi-header-import]").Click();
+        Choose(page, "pi-choose-file", "orders-a.zip");
+
+        page.WaitForAssertion(() => page.Find("[data-testid=pi-project-suggested]"));
+        page.Find("[data-testid=pi-target-project] option[selected]").GetAttribute("value").Should().Be(ordersProject.Id, "R8: the component's own project, not the current one");
+        page.Find("[data-testid=pi-choose-target]").TextContent.Should().Contain("orders-a belongs to orders-a");
+        page.Find("[data-testid=pi-app-version]").HasAttribute("checked").Should().BeTrue();
+        page.Find("[data-testid=pi-app-suggested]").TextContent.Should().Contain("same archive name «orders-a»");
+        page.Find($"[data-testid=pi-zip-role][data-role={PackageEvidenceRole.Contracts}]").HasAttribute("checked").Should().BeTrue("R3: the roles of its last import");
+        page.Find("[data-testid=pi-zip-detect]").HasAttribute("checked").Should().BeFalse();
+        page.Find("[data-testid=pi-roles-suggested]").TextContent.Should().Contain("As the last import of orders-a");
+        page.Find("[data-testid=pi-flow]").GetAttribute("data-active").Should().Be("4", "nothing left to answer");
+
+        // Everything stays editable: the tester's own choice replaces the suggestion.
+        page.Find($"[data-testid=pi-zip-role][data-role={PackageEvidenceRole.Contracts}]").Change(false);
+        page.FindAll("[data-testid=pi-roles-suggested]").Should().BeEmpty();
+        page.Find("[data-testid=pi-zip-detect]").Change(true);
+        page.Find("[data-testid=pi-import]").Click();
+        page.WaitForAssertion(() => page.Find("[data-testid=pi-result]"));
+        _activation.Imports.Single(i => i.ArchiveSha256.StartsWith("c3")).ApplicationId.Should().Be(ordersProject.Id, "imported into the suggested project");
     }
 
     // ── Project name (2026-11-22): typed in the preview of a new project; Rename on the project card ──

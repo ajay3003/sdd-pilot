@@ -247,7 +247,7 @@ public sealed class ProjectImportSourceSetupTests : BunitContext
         cut.WaitForAssertion(() => cut.Find("[data-testid=pi-duplicate]"));
 
         cut.Find("[data-testid=pi-duplicate]").TextContent.Should().Contain("Matching imported source already exists").And.Contain("Tiltak 2 - hub (1).zip");
-        cut.Find("[data-testid=pi-duplicate-again-help]").TextContent.Should().Contain("kept in that import's history").And.Contain("Nothing is deleted or rewritten");
+        cut.Find("[data-testid=pi-duplicate-again-help]").GetAttribute("title").Should().Contain("kept in that import's history").And.Contain("Nothing is deleted or rewritten");
         cut.Find("[data-testid=pi-import]").HasAttribute("disabled").Should().BeTrue("a duplicate is never imported or reused silently");
         cut.Find("[data-testid=pi-duplicate-import-again]").Click();
         cut.FindAll("[data-testid=pi-duplicate]").Should().BeEmpty();

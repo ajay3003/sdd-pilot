@@ -128,21 +128,22 @@ public sealed partial class TestOverviewBrowserSession(IsolatedBrowserHost host,
             await page.WaitForTimeoutAsync(1000);
         }
         await form.WaitForAsync(new() { Timeout = 30000 });
-        var detect = page.GetByTestId("pi-zip-detect");
-        await detect.WaitForAsync(new() { Timeout = 60000 });
-        if (!await detect.IsCheckedAsync() && await page.Locator("[data-testid=pi-zip-role]:checked").CountAsync() == 0) await detect.CheckAsync();
-        var target = page.GetByTestId("pi-target-project");
-        if (await target.CountAsync() > 0)
-        {
-            if (asNewVersion) await SelectByTextAsync(target, name);
-            else await target.SelectOptionAsync("new");
-        }
         var chooser = page.GetByTestId("pi-choose-file");
         await chooser.WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = 60000 });
         await chooser.SetInputFilesAsync(new FilePayload { Name = $"{name}.zip", MimeType = "application/zip", Buffer = archive });
         await page.GetByTestId("pi-preview").WaitForAsync(new() { Timeout = Math.Max(120000, timeoutMs) });
         var again = page.GetByTestId("pi-duplicate-import-again");
         if (await again.CountAsync() > 0) await again.ClickAsync();
+        // 2026-12-08 redesign: the project (step 2) and what the ZIP contains (step 3) are confirmed once the ZIP is read.
+        var target = page.GetByTestId("pi-target-project");
+        if (await target.CountAsync() > 0)
+        {
+            if (asNewVersion) await SelectByTextAsync(target, name);
+            else await target.SelectOptionAsync("new");
+        }
+        var detect = page.GetByTestId("pi-zip-detect");
+        await detect.WaitForAsync(new() { Timeout = 60000 });
+        if (!await detect.IsCheckedAsync() && await page.Locator("[data-testid=pi-zip-role]:checked").CountAsync() == 0) await detect.CheckAsync();
         // An archive with source gets the server's application choice; «Ny versjon» must then be offered (never silently a new application).
         if (asNewVersion && withSource) await page.GetByTestId("pi-app-version").WaitForAsync(new() { Timeout = 60000 });
         // V4 round 2: the application choice is read from the server after the preview and can appear after the preview itself (seen after the
@@ -167,12 +168,12 @@ public sealed partial class TestOverviewBrowserSession(IsolatedBrowserHost host,
         }
         if (asNewVersion && await page.GetByTestId("pi-app-version").CountAsync() > 0)
         {
-            // «Ny versjon av eksisterende applikasjon», the application by name, and «Bruk denne versjonen som gjeldende kildegrunnlag».
+            // «New version of an imported component», the component by name, and «Use this version as the component's current source».
             await page.GetByTestId("pi-app-version").CheckAsync();
             await SelectByTextAsync(page.GetByTestId("pi-app-select"), name);
             var current = page.GetByTestId("pi-app-current");
             if (!await current.IsCheckedAsync()) await current.CheckAsync();
-            await Assertions.Expect(page.GetByTestId("pi-app-chosen")).ToContainTextAsync("ny versjon", new() { Timeout = 30000 });
+            await Assertions.Expect(page.GetByTestId("pi-app-chosen")).ToContainTextAsync("new version", new() { Timeout = 30000 });
         }
         else if (await page.GetByTestId("pi-app-new").CountAsync() > 0)
         {
