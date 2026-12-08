@@ -62,8 +62,11 @@ public enum ImpactAnalysisFindingKind { Requirement, Source, Component, Contract
 public enum ImpactAnalysisClassification { SelectedChange, SelectedForReview, DirectRelation, IndirectRelation, PossibleRelation, RelatedOnly, NeedsReview }
 
 public sealed record ImpactRequirementOption(Guid Id, string Title, string? Description);
+/// <param name="ComponentImportIds">2026-12-08 (user: option 1, «allow component pairs»): the project's other imports (components, other source lines).
+/// A source comparison whose current snapshot belongs to one of them is bound to THAT import instead of <paramref name="ProjectImportId"/>; any other
+/// import is still refused.</param>
 public sealed record ImpactAnalysisRunRequest(string ProjectId, string? ProjectDisplayName, string? ProjectImportId,
-    List<Guid> RequirementIds, Guid? BaselineSnapshotId, Guid? CurrentSnapshotId, int MaxImpactDepth = 1);
+    List<Guid> RequirementIds, Guid? BaselineSnapshotId, Guid? CurrentSnapshotId, int MaxImpactDepth = 1, List<string>? ComponentImportIds = null);
 public sealed record ImpactAnalysisEvidence(string Kind, string Description, string? SourcePath = null, Guid? SourceSnapshotId = null);
 public sealed record ImpactAnalysisFinding(string Id, ImpactAnalysisFindingKind Kind, string DisplayName,
     ImpactAnalysisClassification Classification, string VerificationState, int Depth, string Reason,

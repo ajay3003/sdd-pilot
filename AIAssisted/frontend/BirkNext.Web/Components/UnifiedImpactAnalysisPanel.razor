@@ -78,14 +78,16 @@
                         </select>
                     </label>
                     <label>Current snapshot
-                        <select class="form-control" @bind="_currentId" @bind:after="CurrentSnapshotChanged" disabled="@(CurrentImport?.SourceSnapshotId is not null)">
+                        <select class="form-control" @bind="_currentId" @bind:after="CurrentSnapshotChanged" disabled="@(CurrentImport?.SourceSnapshotId is not null && AvailableTargets.Count < 2)">
                             @foreach (var snapshot in AvailableTargets) { <option value="@snapshot.Id">@SnapshotLabel(snapshot)</option> }
                         </select>
                     </label>
                 </div>
                 @if (CurrentImport?.SourceSnapshotId is not null)
                 {
-                    <p class="unified-impact-muted">The current snapshot is fixed to the imported project's recorded source snapshot.</p>
+                    <p class="unified-impact-muted">@(AvailableTargets.Count > 1
+                        ? "The current snapshot is the imported project's recorded source snapshot, or one of its components' (another source line imported into the same project)."
+                        : "The current snapshot is fixed to the imported project's recorded source snapshot.")</p>
                 }
             }
             <label class="unified-impact-depth">Relationship depth
@@ -178,8 +180,15 @@
     private bool HasSelectedRequirements => _selectedRequirements.Count > 0;
     private bool HasSnapshotPair => _baselineId is { } b && _currentId is { } c && b != c;
     private IReadOnlyList<ImpactSnapshotOption> AvailableTargets => CurrentImport?.SourceSnapshotId is { } importedSnapshot
-        ? _snapshots.Where(s => s.Id == importedSnapshot).ToList()
+        ? _snapshots.Where(s => s.Id == importedSnapshot || ComponentSnapshots.Contains(s.Id)).OrderBy(s => s.Id == importedSnapshot ? 0 : 1).ThenByDescending(s => s.AnalyzedAt).ToList()
         : _snapshots.OrderByDescending(s => s.AnalyzedAt).ToList();
+    /// <summary>2026-12-08 (user: option 1): the project's component imports — another source line than the imported project's (M2LB.Common under
+    /// M2LB). Their snapshots may be compared too; the backend binds such a comparison to the component's own import.</summary>
+    private IReadOnlyList<SddProjectImportRecord> ComponentImports => CurrentImport is { } main
+        ? [.. Workspace.SddLifecycle.ProjectImports.Where(i => i.ImportId != main.ImportId && i.ImportId.Length > 0
+            && (i.Relation == ImportRelation.Supplementary || (i.SourceLineKey is { Length: > 0 } k && main.SourceLineKey is { Length: > 0 } mk && k != mk)))]
+        : [];
+    private HashSet<Guid> ComponentSnapshots => [.. ComponentImports.Select(i => i.SourceSnapshotId).OfType<Guid>()];
     private IReadOnlyList<ImpactSnapshotOption> AvailableBaselines => _currentId is { } current
         ? _snapshots.Where(s => s.Id != current && SameRepository(s, current)).OrderByDescending(s => s.AnalyzedAt).ToList()
         : [];
@@ -216,7 +225,7 @@
             (null, _) or (_, null) => (false, "The snapshots chosen by the link no longer exist. The page's own choice is shown instead."),
             _ when b == c => (false, "The link chose the same snapshot twice. The page's own choice is shown instead."),
             _ when !SameRepository(baseline!, c) => (false, $"The link compares two different repositories ({baseline!.Repository} and {current!.Repository}). The page's own choice is shown instead."),
-            _ when AvailableTargets.All(s => s.Id != c) => (false, $"The link compares {current!.Repository}, but this project's Impact Analysis is fixed to its imported snapshot. Choose the project that imported {current.Repository}, or compare the imported snapshot below."),
+            _ when AvailableTargets.All(s => s.Id != c) => (false, $"The link compares {current!.Repository}, which is neither this project's imported snapshot nor the current import of one of its components. Choose the project that imported {current.Repository}, or compare the imported snapshot below."),
             _ => (true, $"Chosen from Dependency Review: {baseline!.Repository} {baseline.AnalyzedAt.ToLocalTime():g} (previous) vs {current!.AnalyzedAt.ToLocalTime():g} (new). Press «Run unified analysis» to see what the change affects."),
         };
         if (_linkApplied) { _currentId = c; _baselineId = b; }
@@ -253,7 +262,8 @@
         try
         {
             var result = await Api.RunUnifiedAsync(new ImpactAnalysisRunRequest(ProjectId, ProjectDisplayName, CurrentImport?.ImportId,
-                _selectedRequirements.ToList(), HasSnapshotPair ? _baselineId : null, HasSnapshotPair ? _currentId : null, _depth));
+                _selectedRequirements.ToList(), HasSnapshotPair ? _baselineId : null, HasSnapshotPair ? _currentId : null, _depth,
+                ComponentImports.Count > 0 ? [.. ComponentImports.Select(i => i.ImportId)] : null));
             if (result.Report is null) { _error = $"Impact analysis could not run: {result.Error}"; return; }
             _report = result.Report;
             _history = await Api.UnifiedHistoryAsync(ProjectId, CurrentImport?.ImportId);

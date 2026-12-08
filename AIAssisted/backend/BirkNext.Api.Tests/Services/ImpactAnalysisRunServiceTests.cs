@@ -160,6 +160,40 @@ public sealed class ImpactAnalysisRunServiceTests
         cited.Where(e => e.SourcePath == "HendelseService/infra/bus.tf").Should().NotBeEmpty().And.OnlyContain(e => e.SourceSnapshotId == current.Id);
     }
 
+    // 2026-12-08 (user: option 1 «allow component pairs»): a re-imported component (M2LB.Common) under the main import (M2LB).
+
+    [Fact]
+    public async Task A_components_reimport_is_compared_under_the_main_import_when_the_project_names_that_component()
+    {
+        await using var db = Db();
+        var previous = Snapshot('a', DateTimeOffset.UtcNow.AddDays(-1)) with { ProjectImport = new() { ImportId = "common-1" } };
+        var latest = Snapshot('b', DateTimeOffset.UtcNow) with { ProjectImport = new() { ImportId = "common-2" } };
+        var evidence = new SnapshotProvider([previous, latest]);
+        var service = new ImpactAnalysisRunService(db, new SourceChangeImpactService(db, evidence), evidence);
+
+        var report = await service.RunAsync(new("import:m2lb", "M2LB", "m2lb", [], previous.Id, latest.Id, 1, ["common-1", "common-2"]), default);
+
+        report.ProjectImportId.Should().Be("m2lb", "the run stays in the project's own history");
+        report.ChangeSet.BaselineSnapshotId.Should().Be(previous.Id);
+        report.ChangeSet.CurrentSnapshotId.Should().Be(latest.Id);
+    }
+
+    [Fact]
+    public async Task Another_imports_snapshot_is_still_refused_when_the_project_does_not_name_it()
+    {
+        await using var db = Db();
+        var previous = Snapshot('a', DateTimeOffset.UtcNow.AddDays(-1)) with { ProjectImport = new() { ImportId = "other-1" } };
+        var latest = Snapshot('b', DateTimeOffset.UtcNow) with { ProjectImport = new() { ImportId = "other-2" } };
+        var evidence = new SnapshotProvider([previous, latest]);
+        var service = new ImpactAnalysisRunService(db, new SourceChangeImpactService(db, evidence), evidence);
+
+        var unnamed = () => service.RunAsync(new("import:m2lb", "M2LB", "m2lb", [], previous.Id, latest.Id, 1, ["common-2"]), default);
+        await unnamed.Should().ThrowAsync<InvalidOperationException>();
+        var none = () => service.RunAsync(new("import:m2lb", "M2LB", "m2lb", [], previous.Id, latest.Id), default);
+        await none.Should().ThrowAsync<InvalidOperationException>("without the list nothing changes");
+        (await db.ImpactAnalysisRuns.CountAsync()).Should().Be(0);
+    }
+
     private static AppDbContext Db() => new(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
 
     private static IqrSourceSnapshot Snapshot(char fingerprint, DateTimeOffset analyzedAt) => new()

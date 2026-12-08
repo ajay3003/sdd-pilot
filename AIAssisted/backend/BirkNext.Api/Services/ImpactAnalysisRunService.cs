@@ -40,17 +40,24 @@ public sealed class ImpactAnalysisRunService(AppDbContext db, SourceChangeImpact
 
         SourceChangeImpactReport? source = null;
         IqrSourceSnapshot? currentSourceEvidence = null;
+        // 2026-12-08: the import a source comparison is bound to — the project's own import, or the component import the current snapshot belongs to
+        // when the request names it as one of the project's components (a re-imported M2LB.Common under the M2LB project). Never another import.
+        var bindingImport = request.ProjectImportId;
+        if (hasBaseline && request.ProjectImportId is { Length: > 0 } && request.ComponentImportIds is { Count: > 0 } components
+            && await sourceEvidence.ResolveAsync(string.Empty, request.CurrentSnapshotId!.Value, ct) is { ProjectImport.ImportId: { Length: > 0 } currentImport }
+            && currentImport != request.ProjectImportId && components.Contains(currentImport, StringComparer.Ordinal))
+            bindingImport = currentImport;
         if (hasBaseline)
         {
             source = await sourceImpact.AnalyzeAsync(new SourceChangeImpactRequest(string.Empty, request.ProjectId,
-                request.BaselineSnapshotId!.Value, request.CurrentSnapshotId!.Value, request.ProjectImportId,
+                request.BaselineSnapshotId!.Value, request.CurrentSnapshotId!.Value, bindingImport,
                 request.ProjectDisplayName, Math.Clamp(request.MaxImpactDepth, 0, 3)), ct, persist: false);
             if (source is null) throw new InvalidOperationException("The selected snapshots are unavailable, do not belong to the same repository, or do not match this Project Import.");
             source = Sanitize(source);
             currentSourceEvidence = await sourceEvidence.ResolveAsync(string.Empty, source.TargetSnapshotId, ct);
             if (currentSourceEvidence is null || currentSourceEvidence.Id != source.TargetSnapshotId ||
                 !string.Equals(currentSourceEvidence.Archive.Sha256, source.TargetFingerprint, StringComparison.OrdinalIgnoreCase) ||
-                (request.ProjectImportId is { Length: > 0 } boundImport && currentSourceEvidence.ProjectImport?.ImportId != boundImport))
+                (bindingImport is { Length: > 0 } boundImport && currentSourceEvidence.ProjectImport?.ImportId != boundImport))
                 throw new InvalidOperationException("The current source evidence no longer matches the selected snapshot and imported project identity.");
         }
 
