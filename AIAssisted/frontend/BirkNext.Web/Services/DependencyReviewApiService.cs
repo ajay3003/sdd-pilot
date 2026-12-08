@@ -25,6 +25,9 @@ public interface IDependencyReviewApiService
     Task<RuleCheckReport?> RuleCheckAsync(Guid runId, string repository, string? projectKey, CancellationToken ct = default) => Task.FromResult<RuleCheckReport?>(null);
     /// <summary>2026-12-08 «Rule check»: every synthetic scenario for one declared package. Null when it could not be read.</summary>
     Task<List<PolicySimulation>?> RuleCheckPackageAsync(Guid runId, string repository, string package, string? file, CancellationToken ct = default) => Task.FromResult<List<PolicySimulation>?>(null);
+    /// <summary>2026-12-08 (#5): attaches the rule-check answer to a linked case; returns the refreshed report, or the reason it could not.</summary>
+    Task<(RuleCheckReport? Report, string? Error)> AttachRuleCheckAsync(Guid runId, RuleCheckAttachRequest request, CancellationToken ct = default) =>
+        Task.FromResult<(RuleCheckReport?, string?)>((null, "Not available."));
     Task<(PolicySimulation? Simulation, string? Error)> SimulateAsync(PolicySimulationRequest request, CancellationToken ct = default);
 
     Task<IReadOnlyList<InventorySummary>> InventoriesAsync(CancellationToken ct = default);
@@ -81,6 +84,13 @@ public sealed class DependencyReviewApiService(HttpClient http) : IDependencyRev
         using var response = await http.GetAsync(url, ct);
         if (!response.IsSuccessStatusCode) return null;
         return await response.Content.ReadFromJsonAsync<RuleCheckReport>(Json, ct);
+    }
+
+    public async Task<(RuleCheckReport? Report, string? Error)> AttachRuleCheckAsync(Guid runId, RuleCheckAttachRequest request, CancellationToken ct = default)
+    {
+        using var response = await http.PostAsJsonAsync($"api/dependency-review/runs/{runId}/rule-check/attach", request, Json, ct);
+        if (!response.IsSuccessStatusCode) return (null, (await response.Content.ReadAsStringAsync(ct)).Trim('"') is { Length: > 0 } why ? why : "The answer could not be attached.");
+        return (await response.Content.ReadFromJsonAsync<RuleCheckReport>(Json, ct), null);
     }
 
     public async Task<List<PolicySimulation>?> RuleCheckPackageAsync(Guid runId, string repository, string package, string? file, CancellationToken ct = default)

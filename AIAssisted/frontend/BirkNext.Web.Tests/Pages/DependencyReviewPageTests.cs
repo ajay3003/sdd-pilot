@@ -26,6 +26,15 @@ public sealed class DependencyReviewPageTests : BunitContext
         /// <summary>2026-12-08 Rule check: the server report (null = the page keeps its own local report).</summary>
         public Func<RepositoryDependencyReview, RuleCheckReport>? RuleCheck { get; set; }
         public string? LastRuleCheckPackage { get; private set; }
+        public RuleCheckAttachRequest? LastAttach { get; private set; }
+
+        public Task<(RuleCheckReport? Report, string? Error)> AttachRuleCheckAsync(Guid runId, RuleCheckAttachRequest request, CancellationToken ct = default)
+        {
+            LastAttach = request;
+            var repo = Result!.Repositories.First(r => r.Repository == request.Repository);
+            var report = RuleCheck!(repo);
+            return Task.FromResult<(RuleCheckReport?, string?)>((report with { Cases = [.. report.Cases.Select(c => c with { EvidenceAt = DateTimeOffset.UtcNow, EvidenceCurrent = true })] }, null));
+        }
 
         public Task<RuleCheckReport?> RuleCheckAsync(Guid runId, string repository, string? projectKey, CancellationToken ct = default) =>
             Task.FromResult(RuleCheck is { } build && Result?.Repositories.FirstOrDefault(r => r.Repository == repository) is { } repo ? build(repo) : null);
@@ -544,5 +553,32 @@ public sealed class DependencyReviewPageTests : BunitContext
 
         Open(cut, "simulation");
         cut.Find("[data-testid='rc-cases-no-project']").TextContent.Should().Contain("Choose a project");
+    }
+
+    [Fact]
+    public void RuleCheck_AttachAsEvidence_ShowsAttachedAndStale()
+    {
+        var plan = Guid.NewGuid();
+        _api.RuleCheck = repo => RenovateRuleCheck.Build(repo, null) with
+        {
+            TestplansRead = true,
+            Cases =
+            [
+                new RuleCheckCase(plan, "Renovate", "REN-01", "Renovate kjører ukentlig", RuleCheckTopic.Schedule, "At any time.", RuleCheckTone.Info, null, null),
+                new RuleCheckCase(plan, "Renovate", "REN-06", "Major venter", RuleCheckTopic.MajorUpdates, "A person decides.", RuleCheckTone.Ok, null, null)
+                    { EvidenceAt = DateTimeOffset.UtcNow.AddDays(-3), EvidenceCurrent = false },
+            ],
+        };
+        var cut = RunReview();
+        Open(cut, "simulation");
+
+        cut.WaitForAssertion(() => cut.Find("[data-case='REN-06'] [data-testid='rc-evidence-state']").GetAttribute("data-current").Should().Be("false"));
+        cut.Find("[data-case='REN-06'] [data-testid='rc-attach']").TextContent.Should().Be("Attach again");
+        cut.Find("[data-case='REN-01'] [data-testid='rc-attach']").Click();
+
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid='rc-evidence-state']").Should().HaveCount(2).And.OnlyContain(e => e.GetAttribute("data-current") == "true"));
+        cut.FindAll("[data-testid='rc-attach']").Should().BeEmpty("an answer attached from these rules needs nothing more");
+        _api.LastAttach!.CaseId.Should().Be("REN-01");
+        _api.LastAttach.PlanId.Should().Be(plan);
     }
 }

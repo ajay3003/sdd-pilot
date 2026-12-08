@@ -147,4 +147,27 @@ public sealed class RuleCheckTests
         DependencyInventory.UnsupportedEcosystem(".github/workflows/build.yml").Should().Be("GitHub Actions");
         DependencyInventory.UnsupportedEcosystem("pipelines/build.yml").Should().BeNull();
     }
+
+    [Fact]
+    public void EvidenceFileSaysWhatWasAskedAnsweredAndThatItIsNoResult()
+    {
+        var repo = Review(Renovate, Csproj);
+        var plan = Guid.NewGuid();
+        var overview = new ManualTestingOverview
+        {
+            Plans = [new OverviewPlan(plan, "M2LB.Common Renovate", 1, 0, 0, 0, [], DateTimeOffset.UtcNow) { DefinitionKey = "m2lb-common-renovate" }],
+            Cases = [new OverviewCase { PlanId = plan, PlanName = "M2LB.Common Renovate", CaseId = "REN-06", Title = "Major-PR venter på godkjenning" }],
+        };
+        var report = RenovateRuleCheck.Build(repo, overview);
+        var c = report.Cases.Single();
+        var finding = report.Findings.Single(f => f.Topic == c.Topic);
+        var run = Guid.NewGuid();
+
+        var text = RenovateRuleCheck.EvidenceText(report, c, finding, repo, run, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow);
+
+        text.Should().Contain("Testtilfelle: REN-06").And.Contain(finding.Answer).And.Contain(run.ToString())
+            .And.Contain("ikke at det har skjedd").And.Contain("registrerer resultatet selv").And.Contain("Ingen data er hentet fra Azure DevOps");
+        RenovateRuleCheck.EvidenceLabelFor(repo).Should().StartWith(RenovateRuleCheck.EvidenceLabel).And.Contain(RenovateRuleCheck.ConfigTag(repo));
+        RenovateRuleCheck.EvidenceLabelFor(repo with { ConfigHash = "ffff0000ffff0000" }).Should().NotBe(RenovateRuleCheck.EvidenceLabelFor(repo), "a rules change gives another label");
+    }
 }

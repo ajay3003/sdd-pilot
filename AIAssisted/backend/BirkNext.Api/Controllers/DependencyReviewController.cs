@@ -85,7 +85,8 @@ public sealed class DependencyReviewController(IDependencyReviewService reviews,
     /// (repo-held REN plans) it gives evidence for. Files only: the stored review and the project's testplans; never Azure DevOps.</summary>
     [HttpGet("runs/{runId:guid}/rule-check")]
     public async Task<ActionResult<RuleCheckReport>> RuleCheck(Guid runId, [FromQuery] string repository, [FromQuery] string? projectKey,
-        [FromServices] BirkNext.Api.Services.TestPlanning.TestPlanSuggestionService testplans, CancellationToken ct)
+        [FromServices] BirkNext.Api.Services.TestPlanning.TestPlanSuggestionService testplans,
+        [FromServices] BirkNext.Api.Services.TestPlanning.PlanAttachmentService attachments, CancellationToken ct)
     {
         if (await reviews.GetAsync(runId, ct) is not { } run) return NotFound();
         if (run.Repositories.FirstOrDefault(r => r.Repository == repository) is not { } repo) return NotFound();
@@ -95,7 +96,58 @@ public sealed class DependencyReviewController(IDependencyReviewService reviews,
             try { overview = await testplans.OverviewAsync(projectKey, ct); }
             catch (BirkNext.Api.Services.TestPlanning.TestPlanException) { overview = null; }
         }
-        return Ok(RenovateRuleCheck.Build(repo, overview));
+        return Ok(await WithEvidenceAsync(RenovateRuleCheck.Build(repo, overview), repo, attachments, ct));
+    }
+
+    /// <summary>2026-12-08 (#5): per linked case, the latest rule-check answer attached to it (not withdrawn) and whether it was made from these rules.</summary>
+    private static async Task<RuleCheckReport> WithEvidenceAsync(RuleCheckReport report, RepositoryDependencyReview repo,
+        BirkNext.Api.Services.TestPlanning.PlanAttachmentService attachments, CancellationToken ct)
+    {
+        if (report.Cases.Count == 0) return report;
+        var current = RenovateRuleCheck.EvidenceLabelFor(repo);
+        var cases = new List<RuleCheckCase>();
+        foreach (var c in report.Cases)
+        {
+            List<PlanAttachmentInfo> files;
+            try { files = await attachments.ListAsync(c.PlanId, PlanAttachmentKinds.Case, c.CaseId, ct); }
+            catch (BirkNext.Api.Services.TestPlanning.TestPlanException) { files = []; }
+            var latest = files.Where(f => f.WithdrawnAt is null && f.Label?.StartsWith(RenovateRuleCheck.EvidenceLabel, StringComparison.Ordinal) == true)
+                .OrderByDescending(f => f.AddedAt).FirstOrDefault();
+            cases.Add(latest is null ? c : c with { EvidenceAt = latest.AddedAt, EvidenceCurrent = latest.Label == current });
+        }
+        return report with { Cases = cases };
+    }
+
+    /// <summary>
+    /// 2026-12-08 (#5 attach as evidence): saves the rule-check answer for one linked case as a text file on that case (plan attachment «case»), with
+    /// the review, the rules' configuration hash and who attached it. Evidence only: no result is recorded, nothing is sent anywhere.
+    /// </summary>
+    [HttpPost("runs/{runId:guid}/rule-check/attach")]
+    [Microsoft.AspNetCore.Authorization.Authorize(Policy = BirkNext.Api.Services.ActiveEventTesting.BirkNextPermissions.IntegrationConfigurationWritePolicy)]
+    public async Task<ActionResult<RuleCheckReport>> AttachRuleCheck(Guid runId, [FromBody] RuleCheckAttachRequest request,
+        [FromServices] BirkNext.Api.Services.TestPlanning.TestPlanSuggestionService testplans,
+        [FromServices] BirkNext.Api.Services.TestPlanning.PlanAttachmentService attachments, CancellationToken ct)
+    {
+        if (await reviews.GetAsync(runId, ct) is not { } run) return NotFound();
+        if (run.Repositories.FirstOrDefault(r => r.Repository == request.Repository) is not { } repo) return NotFound();
+        if (string.IsNullOrWhiteSpace(request.ProjectKey)) return BadRequest("Choose a project first: the case is found in its testplans.");
+        ManualTestingOverview overview;
+        try { overview = await testplans.OverviewAsync(request.ProjectKey, ct); }
+        catch (BirkNext.Api.Services.TestPlanning.TestPlanException e) { return BadRequest(e.Message); }
+        var report = RenovateRuleCheck.Build(repo, overview);
+        if (report.Cases.FirstOrDefault(c => c.PlanId == request.PlanId && c.CaseId.Equals(request.CaseId, StringComparison.OrdinalIgnoreCase)) is not { } linked
+            || report.Findings.FirstOrDefault(f => f.Topic == linked.Topic) is not { } finding)
+            return BadRequest("The rule check gives no answer for this case.");
+        var now = DateTimeOffset.UtcNow;
+        var text = RenovateRuleCheck.EvidenceText(report, linked, finding, repo, run.RunId, run.CompletedAt, now);
+        var actor = User.Identity is { IsAuthenticated: true, Name: { Length: > 0 } name } ? name : "Local user (this PC)";
+        try
+        {
+            await attachments.AttachAsync(linked.PlanId, PlanAttachmentKinds.Case, linked.CaseId, RenovateRuleCheck.EvidenceLabelFor(repo),
+                $"regelsjekk-{linked.CaseId}-{now.ToLocalTime():yyyyMMdd-HHmm}.txt", System.Text.Encoding.UTF8.GetBytes(text), actor, ct);
+        }
+        catch (BirkNext.Api.Services.TestPlanning.TestPlanException e) { return StatusCode(e.Status, e.Message); }
+        return Ok(await WithEvidenceAsync(report, repo, attachments, ct));
     }
 
     /// <summary>2026-12-08 «Rule check»: every synthetic scenario (patch, minor, major, prerelease, digest) for ONE declared dependency the tester picks,

@@ -1343,6 +1343,8 @@
     private List<PolicySimulation>? _rcPackageResult;
     private string? _rcPackageError;
     private bool _rcPackageBusy;
+    private string? _rcAttaching;
+    private string? _rcAttachError;
 
     private sealed class SingleForm
     {
@@ -1656,6 +1658,22 @@
         finally { _rcPackageBusy = false; }
     }
 
+    private async Task AttachRuleCheckAsync(DependencyReviewResult result, RepositoryDependencyReview repo, RuleCheckCase c)
+    {
+        _rcAttaching = c.CaseId; _rcAttachError = null;
+        try
+        {
+            string? projectKey = null;
+            if (ServiceProvider.GetService(typeof(ICurrentWorkspaceProjection)) is ICurrentWorkspaceProjection projection)
+                try { projectKey = (await projection.GetAsync()).ProjectSlug; } catch (InvalidOperationException) { }
+            var (report, error) = await Api.AttachRuleCheckAsync(result.RunId, new RuleCheckAttachRequest(repo.Repository, c.PlanId, c.CaseId, projectKey));
+            if (report is not null && _ruleCheckKey == (result.RunId, repo.Repository)) _ruleCheck = report;
+            _rcAttachError = error;
+        }
+        catch (Exception ex) when (BackendRequestClassifier.IsRequestFailure(ex)) { _rcAttachError = "The answer could not be attached."; }
+        finally { _rcAttaching = null; }
+    }
+
     private void PickRcPackage(ChangeEventArgs e) { _rcPackage = e.Value?.ToString() ?? ""; _rcPackageResult = null; _rcPackageError = null; }
 
     private static string RcTone(RuleCheckTone tone) => tone switch { RuleCheckTone.Ok => "ok", RuleCheckTone.Attention => "attention", _ => "info" };
@@ -1724,9 +1742,24 @@
                                 <a href="@c.Href" data-testid="rc-case-open"><strong>@c.CaseId</strong> @c.Title</a>
                                 <p class="rc-case-answer">@c.Answer</p>
                                 <p class="dr-muted rc-case-run">@(c.Execution is { } ex && ex != BirkNext.TestPlanning.ScenarioExecutionStatus.NotRun ? $"Last result: {ex}{(c.ExecutedAt is { } at ? $" · {at.ToLocalTime():yyyy-MM-dd}" : "")}" : "Not run yet")</p>
+                                <div class="rc-evidence">
+                                    @if (c.EvidenceAt is { } attachedAt)
+                                    {
+                                        <span class="rc-evidence-state @(c.EvidenceCurrent ? "is-ok" : "is-stale")" data-testid="rc-evidence-state" data-current="@(c.EvidenceCurrent ? "true" : "false")"
+                                              title="@(c.EvidenceCurrent ? "The attached answer was made from these rules." : "The rules have changed since the answer was attached: attach it again.")">
+                                            @(c.EvidenceCurrent ? "✓ Attached" : "⚠ Rules changed since") @attachedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</span>
+                                    }
+                                    @if (c.EvidenceAt is null || !c.EvidenceCurrent)
+                                    {
+                                        <button type="button" class="btn btn-secondary btn-sm" data-testid="rc-attach" disabled="@(_rcAttaching is not null)"
+                                                title="Saves this answer as a file on the case (who, when, which rules). It does not record a result."
+                                                @onclick="() => AttachRuleCheckAsync(result, repo, c)">@(_rcAttaching == c.CaseId ? "Attaching …" : c.EvidenceAt is null ? "Attach as evidence" : "Attach again")</button>
+                                    }
+                                </div>
                             </li>
                         }
                     </ul>
+                    @if (_rcAttachError is { } attachError) { <p class="dr-error" role="alert" data-testid="rc-attach-error">@attachError</p> }
                     <p class="dr-muted rc-small">@RenovateRuleCheck.EvidenceOnly</p>
                 }
                 else if (_ruleCheckLoading) { <p class="dr-muted" role="status">Reading the testplans …</p> }

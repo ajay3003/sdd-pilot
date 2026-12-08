@@ -19,7 +19,14 @@ public sealed record RuleCheckCase(Guid PlanId, string PlanName, string CaseId, 
     ScenarioExecutionStatus? Execution, DateTimeOffset? ExecutedAt)
 {
     public string Href => $"manual-testing/plan?draft={PlanId}&case={Uri.EscapeDataString(CaseId)}";
+    /// <summary>2026-12-08 (#5 attach as evidence): when the latest rule-check answer was attached to the case (not withdrawn); null = never.</summary>
+    public DateTimeOffset? EvidenceAt { get; init; }
+    /// <summary>False when the attached answer was made from other rules (another configuration hash): «rules changed since».</summary>
+    public bool EvidenceCurrent { get; init; }
 }
+
+/// <summary>2026-12-08 (#5): attach the rule-check answer for one linked case as a file on that case. Evidence only — never a result.</summary>
+public sealed record RuleCheckAttachRequest(string Repository, Guid PlanId, string CaseId, string? ProjectKey);
 
 /// <summary>The verdict tiles: what Renovate would do with the checked updates.</summary>
 public sealed record RuleCheckTally(int Checked, int Allowed, int Automerged, int NeedsApproval, int WaitsForSchedule, int Blocked, int Ignored, int NotCheckable);
@@ -48,6 +55,40 @@ public static class RenovateRuleCheck
 {
     public const string NotAnUpdateTest = "Shows what your Renovate rules would do with an update. Versions are made up; nothing is built, downloaded or changed.";
     public const string EvidenceOnly = "Evidence from the rules file: it shows what Renovate is configured to do, not that it did it. You still run the case and record the result.";
+    /// <summary>The attachment label prefix; the rules' configuration hash follows, so a later change of the rules is seen.</summary>
+    public const string EvidenceLabel = "Bevis fra Dependency Review";
+
+    public static string ConfigTag(RepositoryDependencyReview repo) => string.IsNullOrEmpty(repo.ConfigHash) ? "ingen-regelfil" : repo.ConfigHash[..Math.Min(12, repo.ConfigHash.Length)];
+
+    public static string EvidenceLabelFor(RepositoryDependencyReview repo) => $"{EvidenceLabel} · regler {ConfigTag(repo)}";
+
+    /// <summary>The evidence file for one case (Norwegian frame, the page's English answer quoted): what was asked, what the rules answer, which rules,
+    /// which review and configuration. Plain text; never a result.</summary>
+    public static string EvidenceText(RuleCheckReport report, RuleCheckCase c, RuleCheckFinding finding, RepositoryDependencyReview repo, Guid runId, DateTimeOffset reviewedAt, DateTimeOffset now)
+    {
+        var lines = new List<string>
+        {
+            "Bevis fra Dependency Review — regelsjekk",
+            "",
+            $"Testtilfelle: {c.CaseId} {c.Title}",
+            $"Testplan: {c.PlanName}",
+            $"Hva regelsjekken svarer på: {finding.Title}",
+            $"Svar fra Renovate-reglene: {finding.Answer}",
+        };
+        lines.AddRange(finding.Details.Select(d => $"  - {d}"));
+        if (finding.Rules.Count > 0) lines.Add($"Regler (packageRules i renovate.json): {string.Join(", ", finding.Rules.Select(r => $"#{r}"))}");
+        lines.AddRange(
+        [
+            "",
+            $"Kilde: {report.Repository} · Renovate-konfigurasjon {ConfigTag(repo)}{(repo.ConfigFiles.Count > 0 ? $" ({string.Join(", ", repo.ConfigFiles.Select(f => f.Path))})" : "")}",
+            $"Gjennomgang: {runId} · lest {reviewedAt.ToLocalTime():yyyy-MM-dd HH:mm}",
+            $"Lagt ved: {now.ToLocalTime():yyyy-MM-dd HH:mm}",
+            "",
+            "Dette viser hva Renovate er konfigurert til å gjøre, ikke at det har skjedd. Versjonene i sjekken er syntetiske.",
+            "Testeren kjører testtilfellet og registrerer resultatet selv. Ingen data er hentet fra Azure DevOps.",
+        ]);
+        return string.Join("\n", lines) + "\n";
+    }
 
     /// <summary>The cases of repo-held testplans whose question a topic answers (plan definition key, case id).</summary>
     public static readonly IReadOnlyList<(string Definition, string CaseId, RuleCheckTopic Topic)> CaseTopics =
