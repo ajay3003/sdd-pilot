@@ -1,0 +1,137 @@
+@using BirkNext.Dependencies
+@using BirkNext.Web.Services
+@* 2026-12-08 (user: «get its info online and add to BirkNext so that we don't need to google … simple non tech language», «New version vs replacement
+   are 2 different things», «license check», «stylish with cards / badges», «spinner for refresh»): what one declared package is for, where the code
+   uses it, and the local copy of its nuget.org description. Shown from the local copy only; «Update from nuget.org» is the only call out, and
+   never for the tester's own packages. *@
+<div class="pdp" data-testid="pdp" data-package="@Dep.PackageName">
+    <header class="pdp-head">
+        <span class="pdp-icon" aria-hidden="true">📦</span>
+        <div class="pdp-title">
+            <h4>@Dep.PackageName</h4>
+            <p class="pdp-sub">@(Dep.CurrentValue is { } v ? $"You use {v}" : "No version written") · @Dep.Manager</p>
+        </div>
+        <div class="pdp-badges" data-testid="pdp-badges">
+            @if (_purpose.Source == PackagePurpose.PurposeSource.OwnPackage) { <span class="pdp-badge is-own">Your own package</span> }
+            @if (Show.ShowReplacement && PackagePurpose.Replaced(Info) is not null) { <span class="pdp-badge is-replaced" data-testid="pdp-badge-replaced">Replaced</span> }
+            @if (Show.ShowNewVersion && PackagePurpose.NewerVersion(Dep.CurrentValue, Info) is { } newer) { <span class="pdp-badge is-new" data-testid="pdp-badge-new">New version @newer</span> }
+            @if (Show.ShowLicense && Info is not null)
+            {
+                var license = PackagePurpose.License(Info, Settings);
+                <span class="pdp-badge is-license-@license.Kind.ToString().ToLowerInvariant()" title="@license.Text" data-testid="pdp-badge-license">@license.Label</span>
+            }
+        </div>
+    </header>
+
+    <div class="pdp-grid">
+        <section class="pdp-card" data-testid="pdp-what">
+            <h5>What it does</h5>
+            <p class="pdp-text @(_purpose.Known ? "" : "is-unknown")">@_purpose.Text</p>
+            <p class="pdp-source">@SourceNote</p>
+        </section>
+
+        @if (Show.ShowWhereUsed)
+        {
+            <section class="pdp-card" data-testid="pdp-where">
+                <h5>Where your code uses it</h5>
+                @if (_whereUsed.Count > 0)
+                {
+                    <ul class="pdp-list">@foreach (var line in _whereUsed) { <li>@line</li> }</ul>
+                }
+                else if (Repo?.CodeUse is null)
+                {
+                    <p class="pdp-text is-unknown">Not known for this import. Import the source again to see where the code uses it.</p>
+                }
+                else
+                {
+                    <p class="pdp-text">Declared in @Dep.OwnerFile@(Dep.ReferencedBy.Count > 1 ? $" for {Dep.ReferencedBy.Count} projects" : "").</p>
+                }
+            </section>
+        }
+
+        @if (Show.ShowReplacement || Show.ShowNewVersion)
+        {
+            <section class="pdp-card" data-testid="pdp-versions">
+                <h5>New version or replaced?</h5>
+                @if (Info is null)
+                {
+                    <p class="pdp-text is-unknown">Not known yet. Get the description from nuget.org.</p>
+                }
+                else
+                {
+                    @if (Show.ShowReplacement)
+                    {
+                        @if (PackagePurpose.Replaced(Info) is { } replaced) { <p class="pdp-alert is-replaced" data-testid="pdp-replaced"><strong>Replaced.</strong> @replaced</p> }
+                        else { <p class="pdp-text" data-testid="pdp-not-replaced">✔ Not marked as replaced by its author.</p> }
+                    }
+                    @if (Show.ShowNewVersion)
+                    {
+                        @if (PackagePurpose.NewerVersion(Dep.CurrentValue, Info) is { } newerVersion) { <p class="pdp-alert is-new" data-testid="pdp-newer"><strong>New version.</strong> The same package has a newer version, @newerVersion (you use @Dep.CurrentValue).</p> }
+                        else if (Info.LatestVersion is { } latest) { <p class="pdp-text">Newest version on nuget.org: @latest.</p> }
+                    }
+                }
+            </section>
+        }
+
+        @if (Show.ShowAuthorDescription && Info is not null)
+        {
+            <section class="pdp-card pdp-card-wide" data-testid="pdp-author">
+                <h5>The author's description <span class="pdp-chip">from nuget.org</span></h5>
+                @if (Info.Description is { } description) { <p class="pdp-quote">@description</p> }
+                <p class="pdp-meta">
+                    @if (Info.Authors is { } authors) { <span>By @authors</span> }
+                    @if (Info.ProjectUrl is { } url) { <a href="@url" target="_blank" rel="noopener noreferrer">Project page ↗</a> }
+                    @if (Info.LicenseUrl is { } licenseUrl) { <a href="@licenseUrl" target="_blank" rel="noopener noreferrer">License ↗</a> }
+                </p>
+                @if (Info.Tags.Count > 0) { <p class="pdp-tags">@foreach (var tag in Info.Tags) { <span class="pdp-chip">@tag</span> }</p> }
+            </section>
+        }
+    </div>
+
+    <footer class="pdp-foot">
+        <span class="pdp-stamp" data-testid="pdp-stamp">@Stamp</span>
+        @if (Message is { } message) { <span class="pdp-message" role="status" data-testid="pdp-message">@message</span> }
+        @if (_purpose.Source != PackagePurpose.PurposeSource.OwnPackage && Dep.Manager == "nuget")
+        {
+            <button type="button" class="pdp-refresh" disabled="@(Busy || !FetchEnabled)" title="@(FetchEnabled ? "Ask nuget.org once and keep the answer in BirkNext" : "Switched off in System Settings → Package descriptions")"
+                    @onclick="() => OnRefresh.InvokeAsync(Dep.PackageName)" data-testid="pdp-refresh">
+                @if (Busy) { <span class="pdp-spinner" aria-hidden="true"></span><span>Updating…</span> }
+                else { <span aria-hidden="true">↻</span><span>@(Info is null ? "Get from nuget.org" : "Update from nuget.org")</span> }
+            </button>
+        }
+    </footer>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public DeclaredDependency Dep { get; set; } = null!;
+    [Parameter] public DependencyReviewResult? Result { get; set; }
+    [Parameter] public RepositoryDependencyReview? Repo { get; set; }
+    [Parameter] public PackageInfo? Info { get; set; }
+    [Parameter] public PackageInfoSettings? Settings { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public string? Message { get; set; }
+    [Parameter] public EventCallback<string> OnRefresh { get; set; }
+
+    private PackagePurpose.Purpose _purpose = new("", false);
+    private IReadOnlyList<string> _whereUsed = [];
+    private PackageInfoSettings Show => Settings ?? new PackageInfoSettings();
+    private bool FetchEnabled => Settings?.FetchEnabled ?? true;
+
+    protected override void OnParametersSet()
+    {
+        _purpose = PackagePurpose.For(Dep.PackageName, Result, Info);
+        _whereUsed = PackagePurpose.WhereUsed(Dep.PackageName, Repo);
+    }
+
+    private string SourceNote => _purpose.Source switch
+    {
+        PackagePurpose.PurposeSource.OwnPackage => "From your own sources' project files.",
+        PackagePurpose.PurposeSource.BirkNextList => PackagePurpose.ListSource,
+        PackagePurpose.PurposeSource.Author => "In the package author's own words (from the local copy of nuget.org), so it may be technical.",
+        _ => "Nothing is looked up until you ask.",
+    };
+
+    private string Stamp => _purpose.Source == PackagePurpose.PurposeSource.OwnPackage ? "Your own packages are never sent to nuget.org."
+        : Info is null ? "No local copy of the nuget.org description yet."
+        : $"Local copy from {Info.FetchedAt.ToLocalTime():d MMM yyyy HH:mm} · shown from BirkNext, not fetched now";
+}

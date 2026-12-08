@@ -352,10 +352,10 @@ public static class SpecificationFormatDetector
         string Roots() => string.Join(", ", roots.Take(3)) + (roots.Count > 3 ? $" (+{roots.Count - 3})" : "");
         var basis = kind switch
         {
-            SpecificationFormatDetectionKind.OpenSpec => $"OpenSpec oppdaget: {Roots()} ({capabilities.Count} capabilit{(capabilities.Count == 1 ? "y" : "ies")}).",
-            SpecificationFormatDetectionKind.SpecKit => $"Spec Kit oppdaget: {features.Count} spesifikasjon{(features.Count == 1 ? "" : "er")} i specs/<feature>/spec.md.",
-            SpecificationFormatDetectionKind.Both => $"Begge formatene finnes. Hver modul leses i sitt format: Spec Kit i {string.Join(", ", specKitModules)} ({features.Count} spesifikasjon{(features.Count == 1 ? "" : "er")}) og OpenSpec i {string.Join(", ", openSpecModules)} ({capabilities.Count} capabilit{(capabilities.Count == 1 ? "y" : "ies")}).",
-            _ => "Ingen spesifikasjon funnet (verken openspec/ eller specs/<feature>/spec.md).",
+            SpecificationFormatDetectionKind.OpenSpec => $"OpenSpec detected: {Roots()} ({capabilities.Count} capabilit{(capabilities.Count == 1 ? "y" : "ies")}).",
+            SpecificationFormatDetectionKind.SpecKit => $"Spec Kit detected: {features.Count} specification{(features.Count == 1 ? "" : "s")} in specs/<feature>/spec.md.",
+            SpecificationFormatDetectionKind.Both => $"Both formats are present. Each module is read in its own format: Spec Kit in {string.Join(", ", specKitModules)} ({features.Count} specification{(features.Count == 1 ? "" : "s")}) and OpenSpec in {string.Join(", ", openSpecModules)} ({capabilities.Count} capabilit{(capabilities.Count == 1 ? "y" : "ies")}).",
+            _ => "No specification found (neither openspec/ nor specs/<feature>/spec.md).",
         };
         return new()
         {

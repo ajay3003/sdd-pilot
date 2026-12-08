@@ -73,7 +73,7 @@ public sealed partial class ProjectImportService
         var known = await ApplicationsAsync(ct);
         if (choice.Mode == ProjectImportApplicationMode.NewVersion && known.FirstOrDefault(a => a.Key == choice.ApplicationKey) is { } target)
             return target.Key == archive.Key ? null
-                : new SourceRepositoryIdentity(target.Key, target.Name, $"Ny versjon av {target.Name}, valgt ved import (arkivets egen identitet: {archive.DisplayName})");
+                : new SourceRepositoryIdentity(target.Key, target.Name, $"New version of {target.Name}, chosen at import (the archive's own identity: {archive.DisplayName})");
         return choice.Mode == ProjectImportApplicationMode.NewApplication ? await NewApplicationIdentityAsync(staged, known, ct) is var id && id.Key != archive.Key ? id : null : null;
     }
 
@@ -88,7 +88,7 @@ public sealed partial class ProjectImportService
             var key = $"{archive.Key} ({n})";
             if (known.All(a => a.Key != key))
                 return Task.FromResult(new SourceRepositoryIdentity(key, $"{archive.DisplayName} ({n})",
-                    $"Ny applikasjon valgt ved import; navnet {archive.DisplayName} var allerede i bruk av en annen applikasjon"));
+                    $"New application chosen at import; the name {archive.DisplayName} was already used by another application"));
         }
     }
 

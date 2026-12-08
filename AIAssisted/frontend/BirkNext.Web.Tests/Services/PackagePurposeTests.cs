@@ -4,23 +4,25 @@ using FluentAssertions;
 
 namespace BirkNext.Web.Tests.Services;
 
-/// <summary>2026-12-08: the ⓘ «what is this package for» — local data only: own published packages, BirkNext's well-known list, else «not known».</summary>
+/// <summary>2026-12-08: the ⓘ «what is this package for» — plain words without AI: own packages, BirkNext's list, the author's words from the local
+/// nuget.org copy, else «not known yet»; plus license badge, newer version vs replaced, and where it is used.</summary>
 public sealed class PackagePurposeTests
 {
     [Theory]
-    [InlineData("Serilog.Sinks.Console", "Logging")]
-    [InlineData("Microsoft.Extensions.Http.Resilience", "Resilience for HttpClient")]
-    [InlineData("Microsoft.Extensions.Http", "HttpClient factory")]
-    [InlineData("Microsoft.EntityFrameworkCore.Design", "Entity Framework Core")]
-    [InlineData("xunit.runner.visualstudio", "xUnit")]
-    [InlineData("mcr.microsoft.com/dotnet/aspnet", ".NET runtime for web apps")]
-    [InlineData("hashicorp/azurerm", "Azure resources")]
-    public void WellKnownPackagesGetTheirPurpose_LongestPrefixWins(string package, string expected)
+    [InlineData("Serilog.Sinks.Console", "log messages")]
+    [InlineData("Microsoft.Extensions.Http.Resilience", "Tries calls to other systems again")]
+    [InlineData("Microsoft.Extensions.Http", "call other systems over the web")]
+    [InlineData("Microsoft.EntityFrameworkCore.Design", "database")]
+    [InlineData("xunit.runner.visualstudio", "automatic tests")]
+    [InlineData("mcr.microsoft.com/dotnet/aspnet", "Docker image")]
+    [InlineData("hashicorp/azurerm", "Azure")]
+    public void WellKnownPackagesGetAPlainPurpose_LongestPrefixWins(string package, string expected)
     {
         var purpose = PackagePurpose.For(package);
 
         purpose.Known.Should().BeTrue();
-        purpose.Text.Should().Contain(expected).And.Contain("not looked up online");
+        purpose.Source.Should().Be(PackagePurpose.PurposeSource.BirkNextList);
+        purpose.Text.Should().Contain(expected);
     }
 
     [Fact]
@@ -31,10 +33,56 @@ public sealed class PackagePurposeTests
     {
         var result = new DependencyReviewResult { PublishedPackages = [new("M2LB.Common", "M2LB.Common.Logging", "2.1.0", "Logging/Logging.csproj")] };
 
-        PackagePurpose.For("m2lb.common.logging", result).Text.Should().Be("Published by M2LB.Common (Logging/Logging.csproj) — one of the reviewed sources.");
+        var purpose = PackagePurpose.For("m2lb.common.logging", result);
+
+        purpose.Text.Should().Be("Published by M2LB.Common (Logging/Logging.csproj) — one of the reviewed sources.");
+        purpose.Source.Should().Be(PackagePurpose.PurposeSource.OwnPackage);
     }
 
     [Fact]
-    public void UnknownIsSaid_NeverGuessed() =>
-        PackagePurpose.For("Bufdir.Internal.Thing").Should().Be(new PackagePurpose.Purpose("Purpose not known from local files.", false));
+    public void TheAuthorsWordsComeFromTheLocalCopy_ElseNotKnownYet()
+    {
+        var info = new PackageInfo { PackageId = "Contoso.Widgets", Description = "Widgets for everything. Second sentence. Third sentence." };
+
+        PackagePurpose.For("Contoso.Widgets", null, info).Should().Be(new PackagePurpose.Purpose("Widgets for everything. Second sentence.", true) { Source = PackagePurpose.PurposeSource.Author });
+        PackagePurpose.For("Contoso.Widgets").Known.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("MIT", PackagePurpose.LicenseKind.Free)]
+    [InlineData("MIT OR GPL-3.0-only", PackagePurpose.LicenseKind.Free)]
+    [InlineData("Apache-2.0 AND LGPL-2.1-only", PackagePurpose.LicenseKind.Conditions)]
+    [InlineData("AGPL-3.0-only", PackagePurpose.LicenseKind.Conditions)]
+    [InlineData("Elastic-2.0", PackagePurpose.LicenseKind.Check)]
+    public void LicenseBadgesInPlainWords(string expression, PackagePurpose.LicenseKind kind) =>
+        PackagePurpose.License(new PackageInfo { LicenseExpression = expression }).Kind.Should().Be(kind);
+
+    [Fact]
+    public void LicenseOnlyAsALinkMeansCheckIt() =>
+        PackagePurpose.License(new PackageInfo { LicenseUrl = "https://example.org/license" }).Kind.Should().Be(PackagePurpose.LicenseKind.Check);
+
+    [Fact]
+    public void NewVersionAndReplacedAreDifferentThings()
+    {
+        var info = new PackageInfo { LatestVersion = "4.0.0", Replacement = new(["Legacy"], null, "Azure.Messaging.ServiceBus", null) };
+
+        PackagePurpose.NewerVersion("3.1.1", info).Should().Be("4.0.0");
+        PackagePurpose.NewerVersion("4.0.0", info).Should().BeNull();
+        PackagePurpose.NewerVersion("[3.0,4.0)", info).Should().BeNull("a range is not one version");
+        PackagePurpose.Replaced(info).Should().Be("The author says: stop using this package because it is no longer maintained — use Azure.Messaging.ServiceBus instead.");
+        PackagePurpose.Replaced(new PackageInfo()).Should().BeNull();
+    }
+
+    [Fact]
+    public void WhereUsedInPlainWords()
+    {
+        var repo = new RepositoryDependencyReview
+        {
+            CodeUse = [new("Serilog", "Api/Api.csproj", 5, 1, 2, false), new("Serilog.AspNetCore", "Api/Api.csproj", 0, 0, 0, false)],
+        };
+
+        PackagePurpose.WhereUsed("Serilog", repo).Should().Equal("Api: used when the app starts, in 2 web endpoint files, in 2 other files.");
+        PackagePurpose.WhereUsed("Serilog.AspNetCore", repo).Single().Should().Contain("no direct use found");
+        PackagePurpose.WhereUsed("Serilog", new RepositoryDependencyReview()).Should().BeEmpty("an older import does not know");
+    }
 }

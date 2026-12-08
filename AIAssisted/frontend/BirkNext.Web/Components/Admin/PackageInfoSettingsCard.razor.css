@@ -1,0 +1,61 @@
+/* 2026-12-08 System Settings → Package descriptions: titled section cards, switches, badges, spinner. */
+.pis { padding: 1.1rem 1.2rem; border-radius: 1rem; background: #fff; border: 1px solid #e2e8f0; box-shadow: 0 4px 14px rgba(15, 23, 42, .05); }
+.pis-head { display: flex; align-items: flex-start; gap: .8rem; flex-wrap: wrap; }
+.pis-icon { display: grid; place-items: center; width: 2.6rem; height: 2.6rem; border-radius: .8rem; background: #e0ecff; font-size: 1.3rem; }
+.pis-heading { flex: 1 1 18rem; min-width: 0; }
+.pis-heading h3 { margin: 0; font-size: 1.1rem; color: #0f172a; }
+.pis-note { margin: .15rem 0 0; font-size: .8rem; color: #64748b; line-height: 1.4; }
+.pis-badges { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
+.pis-badge { display: inline-flex; align-items: center; gap: .3rem; padding: .15rem .6rem; border-radius: 999px; font-size: .72rem; font-weight: 700; border: 1px solid transparent; white-space: nowrap; }
+.pis-badge.is-builtin { background: #f0fdf4; color: #15803d; border-color: #bbf7d0; }
+.pis-badge.is-ok { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
+.pis-badge.is-error { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
+.pis-badge.is-off, .pis-badge.is-idle { background: #f8fafc; color: #64748b; border-color: #e2e8f0; }
+.pis-badge.is-checking, .pis-badge.is-custom { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
+.pis-badge.is-free { background: #f0fdf4; color: #15803d; border-color: #bbf7d0; }
+.pis-badge.is-conditions { background: #fff7ed; color: #c2410c; border-color: #fed7aa; }
+.pis-locked { margin: .8rem 0 0; padding: .45rem .7rem; border-radius: .5rem; background: #f8fafc; color: #475569; font-size: .82rem; }
+.pis-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr)); gap: .75rem; margin-top: .9rem; }
+.pis-section { padding: .8rem .9rem; border-radius: .8rem; border: 1px solid #e2e8f0; background: linear-gradient(180deg, #f8fbff 0%, #fff 70%); }
+.pis-section-wide { grid-column: 1 / -1; }
+.pis-section h4, .pis-maintenance h4 { margin: 0 0 .5rem; font-size: .74rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #64748b; }
+.pis-row { display: flex; align-items: center; justify-content: space-between; gap: .8rem; padding: .45rem 0; border-top: 1px solid #f1f5f9; font-size: .88rem; color: #0f172a; }
+.pis-row:first-of-type { border-top: 0; }
+.pis-inline { display: inline-flex; align-items: center; gap: .35rem; font-size: .85rem; color: #475569; }
+.pis-number { width: 4.5rem; }
+.pis-field { display: grid; gap: .25rem; margin: .4rem 0; font-size: .82rem; color: #334155; font-weight: 600; }
+.pis-field input, .pis-field textarea, .pis-number { padding: .35rem .5rem; border: 1px solid #cbd5e1; border-radius: .45rem; font: inherit; font-weight: 400; font-size: .85rem; }
+.pis-field textarea { resize: vertical; font-family: ui-monospace, Consolas, monospace; }
+.pis-numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: .6rem; }
+.pis-switch { position: relative; display: inline-flex; flex: 0 0 auto; cursor: pointer; }
+.pis-switch input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: inherit; }
+.pis-track { width: 2.4rem; height: 1.35rem; border-radius: 999px; background: #cbd5e1; position: relative; transition: background .15s; }
+.pis-track::after { content: ""; position: absolute; top: .15rem; left: .15rem; width: 1.05rem; height: 1.05rem; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .2); transition: transform .15s; }
+.pis-switch input:checked + .pis-track { background: #2563eb; }
+.pis-switch input:checked + .pis-track::after { transform: translateX(1.05rem); }
+.pis-switch input:focus-visible + .pis-track { outline: 2px solid #2563eb; outline-offset: 2px; }
+.pis-switch.is-locked { cursor: not-allowed; opacity: .55; }
+.pis-advanced { margin-top: .9rem; }
+.pis-advanced > summary { cursor: pointer; font-weight: 700; font-size: .88rem; color: #1d4ed8; }
+.pis-link { border: 0; background: none; padding: 0; color: #2563eb; font: inherit; cursor: pointer; text-decoration: underline; }
+.pis-savebar { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: .6rem; margin-top: .9rem; padding-top: .7rem; border-top: 1px dashed #e2e8f0; }
+.pis-savebar > span { margin-right: auto; }
+.pis-button { display: inline-flex; align-items: center; gap: .4rem; padding: .4rem .95rem; border-radius: 999px; border: 1px solid #2563eb; background: #2563eb; color: #fff; font-size: .82rem; font-weight: 600; cursor: pointer; }
+.pis-button.is-quiet { background: #fff; color: #1d4ed8; border-color: #bfdbfe; }
+.pis-button.is-danger { background: #dc2626; border-color: #dc2626; }
+.pis-button:disabled { opacity: .55; cursor: not-allowed; }
+.pis-status { font-size: .8rem; color: #15803d; }
+.pis-error { font-size: .82rem; color: #b91c1c; }
+.pis-actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .7rem 0 0; }
+.pis-confirm { display: inline-flex; align-items: center; gap: .4rem; font-size: .82rem; color: #7f1d1d; }
+.pis-maintenance { margin-top: 1rem; padding: .8rem .9rem; border-radius: .8rem; background: #f8fafc; border: 1px solid #e2e8f0; }
+.pis-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: .5rem; }
+.pis-stat { display: grid; padding: .55rem .7rem; border-radius: .6rem; background: #fff; border: 1px solid #e2e8f0; }
+.pis-stat-value { font-size: 1.35rem; font-weight: 700; color: #0f172a; }
+.pis-stat-value.is-replaced { color: #b91c1c; }
+.pis-stat-value.is-date { font-size: .95rem; padding: .25rem 0; }
+.pis-stat-label { font-size: .72rem; color: #64748b; }
+.pis-spinner { display: inline-block; width: .85rem; height: .85rem; border-radius: 50%; border: 2px solid #93c5fd; border-top-color: #1d4ed8; animation: pis-spin .8s linear infinite; vertical-align: middle; }
+.pis-spinner.is-light { border-color: rgba(255, 255, 255, .45); border-top-color: #fff; }
+@keyframes pis-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .pis-spinner { animation: none; } }

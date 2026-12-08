@@ -244,7 +244,7 @@ public sealed class ProjectImportSpecificationRoutingTests : IDisposable
         Settings.Save(key, SpecificationFormat.OpenSpec, "admin", DateTimeOffset.UtcNow);
         var unconfirmed = (await service.ChooseFormatAsync(preview.StagingId, new(SpecificationFormat.SpecKit), "tester", default))!;
         unconfirmed.ChoiceRequired.Should().BeTrue("a flip would give every scenario a new identity");
-        unconfirmed.Reason.Should().Contain("nye identiteter");
+        unconfirmed.Reason.Should().Contain("new identit");
         (await service.FormatBlockAsync(preview.StagingId, default)).Should().NotBeNull();
 
         (await service.ChooseFormatAsync(preview.StagingId, new(SpecificationFormat.SpecKit, ConfirmChange: true), "tester", default))!.ChoiceRequired.Should().BeFalse();

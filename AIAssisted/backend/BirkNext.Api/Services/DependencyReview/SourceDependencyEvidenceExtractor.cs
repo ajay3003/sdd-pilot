@@ -49,7 +49,7 @@ public static class SourceDependencyEvidenceExtractor
         var (files, error) = DependencyReviewService.ReadArchive(fileName, bytes);
         if (error is not null) return (null, error);
         var evidence = FromFiles(repository, files) with { UnsupportedManifests = DependencyInventory.UnsupportedManifests(bytes) };
-        return (evidence with { PublicApi = PublicApiExtractor.From(bytes, evidence.PublishedPackages) }, null);
+        return (evidence with { PublicApi = PublicApiExtractor.From(bytes, evidence.PublishedPackages), CodeUse = PackageCodeUseExtractor.From(bytes, evidence.Dependencies) }, null);
     }
 
     public static SourceDependencyEvidence FromFiles(string repository, IReadOnlyList<RepositoryFile> files)

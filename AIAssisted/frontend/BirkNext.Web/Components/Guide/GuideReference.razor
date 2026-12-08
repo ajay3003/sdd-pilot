@@ -125,6 +125,15 @@
             <li><strong>Optional</strong> switches are off by default because they depend on an optional integration; <strong>Legacy</strong> entries have a newer replacement, named in their details. Switches that no page read were <strong>retired</strong>: they are listed under Retired, cannot be changed, and their configured values are ignored.</li>
             <li>Not every page has its own entry: some entries are always shown, some are shown when one of several switches is on (Import Project), and aliases, redirects and detail pages are reached from other pages. <strong>Navigation</strong> compares sidebar entries, switches and pages by identity and lists any entry that opens no page, switch that gates nothing, or page that is neither in the sidebar nor classified.</li>
         </ul></article>
+    <article class="ug-card" id="settings-package-info"><h3>Package descriptions</h3>
+        <p data-testid="guide-settings-package-info"><a href="/admin/system-settings?section=package-info">System Settings → Package descriptions</a> controls the local copy of NuGet package descriptions that Dependency Review shows behind ⓘ. nuget.org is <strong>built in</strong>: there is nothing to set up and no key.</p>
+        <ul>
+            <li><strong>Updating</strong> — <em>Ask nuget.org</em> (off: nothing is sent, the local copy is still shown) and <em>Update automatically</em> (when a review opens, missing descriptions and copies older than the number of days you choose are updated in the background). <em>Update automatically</em> is off by default: descriptions are fetched only when someone asks.</li>
+            <li><strong>What the ⓘ panel shows</strong> — where your code uses it, the license badge, replaced, new version and the author's description, each with its own switch.</li>
+            <li><strong>Advanced</strong> — the registration address (a company mirror of nuget.org may be used, https only), how long to wait, how many packages at once, the most packages per update, extra name patterns that are never sent, whether a package's whole name family counts as your own (M2LB.* when your sources publish M2LB.Common.Logging), and which licenses count as <em>Free to use</em> or <em>Conditions apply</em>. <em>Back to the defaults</em> restores everything; <em>Save</em> stores it.</li>
+            <li><strong>Check connection</strong> asks nuget.org once and shows <em>Connected</em> (with the time it took) or <em>Not reachable</em>. <strong>Local copy</strong> shows how many descriptions are stored, how many are marked as replaced and how old they are; <em>Update all stored now</em> and <em>Clear the local copy</em> (after a confirmation).</li>
+        </ul>
+        <p>Changing these settings needs the system-configuration permission; without it the card is shown locked. The descriptions are the authors' own words and are not verified by BirkNext.</p></article>
     <article class="ug-card" id="settings-menu"><h3>The menu: groups and the diagnostics switch</h3>
         <ul data-testid="guide-settings-menu">
             <li><strong>Groups named for what they hold.</strong> The System Settings menu has these groups:

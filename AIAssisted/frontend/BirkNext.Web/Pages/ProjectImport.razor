@@ -683,18 +683,18 @@
                was only logged, and the tester first met it as empty figures in Manual and Technical Testing. *@
             @if (_commit?.Specification is { FormatRecorded: { } recordedFormat })
             {
-                <p class="pi-muted" role="status" data-testid="pi-format-recorded">Spesifikasjonsformatet @recordedFormat er lagret for applikasjonen; neste import foreslår det. Se Systeminnstillinger → Specification format.</p>
+                <p class="pi-muted" role="status" data-testid="pi-format-recorded">The specification format @recordedFormat is stored for the application; the next import suggests it. See System Settings → Specification format.</p>
             }
             @if (_commit?.Specification is { IsOpenSpec: true } spec)
             {
                 @if (spec.Problem is { } why)
                 {
-                    <p class="pi-warning" role="status" data-testid="pi-openspec-problem" data-code="@spec.ProblemCode"><strong>OpenSpec: ingen spesifikasjon ble lest.</strong> @why
-                        Importen ble lest som OpenSpec, så Spec Kit-tolkningen brukes ikke som reserve. Se Systeminnstillinger → Specification format.</p>
+                    <p class="pi-warning" role="status" data-testid="pi-openspec-problem" data-code="@spec.ProblemCode"><strong>OpenSpec: no specification was read.</strong> @why
+                        The import was read as OpenSpec, so the Spec Kit reading is not used as a fallback. See System Settings → Specification format.</p>
                 }
                 else
                 {
-                    <p class="pi-muted" role="status" data-testid="pi-openspec-read">Spesifikasjonsformat OpenSpec: @(spec.Requirements ?? 0) krav lest fra openspec/specs (gjeldende grunnlag). Endringsforslag og arkiv vises separat på Testoversikt.</p>
+                    <p class="pi-muted" role="status" data-testid="pi-openspec-read">Specification format OpenSpec: @(spec.Requirements ?? 0) requirements read from openspec/specs (the current baseline). Change proposals and the archive are shown separately in Testoversikt.</p>
                 }
             }
             @if (Session.RoleOutcome is { Length: > 0 } roleOutcome) { <p class="pi-muted" role="status" data-testid="pi-result-roles">@roleOutcome</p> }

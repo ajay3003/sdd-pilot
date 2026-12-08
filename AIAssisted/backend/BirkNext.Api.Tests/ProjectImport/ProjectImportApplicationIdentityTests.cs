@@ -79,7 +79,7 @@ public sealed class ProjectImportApplicationIdentityTests : IDisposable
 
         s2.Id.Should().NotBe(s1.Id, "every import keeps its own snapshot");
         SourceBaselineService.KeyOf(s2).Should().Be("m2lb", "one logical application");
-        s2.Repository!.Basis.Should().Contain("Ny versjon av M2LB");
+        s2.Repository!.Basis.Should().Contain("New version of M2LB");
         s2.ArchiveRepository!.Key.Should().Be("m2lb-language", "the archive's own identity is kept for lineage");
         SourceBaselineService.KeyOf((await new IqrSourceStore(_db).FindSourceAnalysisAsync(s1.Id))!).Should().Be("m2lb", "the earlier import is unchanged");
         commit.Application.Should().BeEquivalentTo(new ProjectImportApplicationOutcome

@@ -81,6 +81,85 @@ public sealed class DependencyReviewController(IDependencyReviewService reviews,
         return Ok(DependencyPackageImpact.Build(package, run, snapshot?.Architecture, overview, snapshot?.AnalyzedAt));
     }
 
+    /// <summary>2026-12-08 (user: «Update from nuget, but keep local copy and use local copy»): every stored nuget.org description. No network.</summary>
+    [HttpGet("package-info")]
+    public async Task<ActionResult<List<PackageInfo>>> PackageInfos([FromServices] PackageInfoService info, CancellationToken ct) => Ok(await info.AllAsync(ct));
+
+    /// <summary>Fetches one public package's description from nuget.org into the local copy. A package the run's sources publish (or one that
+    /// looks like theirs) is never sent.</summary>
+    [HttpPost("package-info/refresh")]
+    [Microsoft.AspNetCore.Authorization.Authorize(Policy = BirkNext.Api.Services.ActiveEventTesting.BirkNextPermissions.IntegrationConfigurationWritePolicy)]
+    public async Task<ActionResult<PackageInfoResult>> RefreshPackageInfo([FromBody] PackageInfoRefreshRequest request, [FromServices] PackageInfoService info, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(request.PackageId)) return BadRequest("A package is required.");
+        var own = request.RunId is { } runId && await reviews.GetAsync(runId, ct) is { } run ? OwnPackages(run) : [];
+        return Ok(await info.RefreshAsync(request.PackageId, own, ct));
+    }
+
+    /// <summary>Fetches every NuGet package of the run (at most 400, a few at a time) into the local copy; own packages are never sent.</summary>
+    [HttpPost("runs/{runId:guid}/package-info/refresh-all")]
+    [Microsoft.AspNetCore.Authorization.Authorize(Policy = BirkNext.Api.Services.ActiveEventTesting.BirkNextPermissions.IntegrationConfigurationWritePolicy)]
+    public async Task<ActionResult<PackageInfoRefreshAllResult>> RefreshAllPackageInfo(Guid runId, [FromQuery] bool staleOnly, [FromServices] PackageInfoService info, CancellationToken ct)
+    {
+        if (await reviews.GetAsync(runId, ct) is not { } run) return NotFound();
+        // «Keep the local copy up to date» (automatic) only runs when that switch is on.
+        if (staleOnly && !info.Settings().AutoRefresh) return Ok(new PackageInfoRefreshAllResult(0, 0, 0, 0, []));
+        var own = OwnPackages(run);
+        var packages = run.Repositories.SelectMany(r => r.Dependencies).Where(d => d.Manager == "nuget" && d.DepType is not "sdk" and not "tool")
+            .Select(d => d.PackageName).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).Take(info.Settings().MaxPackagesPerUpdate).ToList();
+        if (staleOnly)
+        {
+            var stale = new List<string>();
+            foreach (var p in packages) if (info.NotSentBecause(p, own) is null && await info.IsStaleAsync(p, ct)) stale.Add(p);
+            packages = stale;
+        }
+        var results = new List<PackageInfoResult>();
+        foreach (var chunk in packages.Chunk(info.Settings().Parallel))
+            results.AddRange(await Task.WhenAll(chunk.Select(p => info.RefreshAsync(p, own, ct))));
+        return Ok(new PackageInfoRefreshAllResult(results.Count(r => r.State == PackageInfoState.Stored), results.Count(r => r.State == PackageInfoState.Private),
+            results.Count(r => r.State == PackageInfoState.NotFound), results.Count(r => r.State == PackageInfoState.Unavailable), results));
+    }
+
+    private static List<string> OwnPackages(DependencyReviewResult run) => [.. run.PublishedPackages.Select(p => p.PackageId)];
+
+    /// <summary>System Settings → Package descriptions: the switches and the local copy's state.</summary>
+    [HttpGet("package-info/settings")]
+    public async Task<ActionResult<PackageInfoOverview>> PackageInfoSettings([FromServices] PackageInfoService info,
+        [FromServices] Microsoft.AspNetCore.Authorization.IAuthorizationService authorization, CancellationToken ct)
+    {
+        var canWrite = (await authorization.AuthorizeAsync(User, null, BirkNext.Api.Services.ActiveEventTesting.BirkNextPermissions.IntegrationConfigurationWritePolicy)).Succeeded;
+        return Ok(await info.OverviewAsync(canWrite, ct));
+    }
+
+    [HttpPut("package-info/settings")]
+    [Microsoft.AspNetCore.Authorization.Authorize(Policy = BirkNext.Api.Services.ActiveEventTesting.BirkNextPermissions.IntegrationConfigurationWritePolicy)]
+    public async Task<ActionResult<PackageInfoOverview>> SavePackageInfoSettings([FromBody] PackageInfoSettings settings, [FromServices] PackageInfoService info, CancellationToken ct)
+    {
+        try { info.SaveSettings(settings); }
+        catch (ArgumentException e) { return BadRequest(e.Message); }
+        return Ok(await info.OverviewAsync(true, ct));
+    }
+
+    [HttpPost("package-info/connection")]
+    public async Task<ActionResult<PackageInfoConnection>> PackageInfoConnection([FromServices] PackageInfoService info, CancellationToken ct) => Ok(await info.CheckConnectionAsync(ct));
+
+    /// <summary>Updates every stored description from nuget.org (the packages already in the local copy).</summary>
+    [HttpPost("package-info/refresh-stored")]
+    [Microsoft.AspNetCore.Authorization.Authorize(Policy = BirkNext.Api.Services.ActiveEventTesting.BirkNextPermissions.IntegrationConfigurationWritePolicy)]
+    public async Task<ActionResult<PackageInfoRefreshAllResult>> RefreshStoredPackageInfo([FromServices] PackageInfoService info, CancellationToken ct)
+    {
+        var results = new List<PackageInfoResult>();
+        var settings = info.Settings();
+        foreach (var chunk in (await info.AllAsync(ct)).Select(p => p.PackageId).Take(settings.MaxPackagesPerUpdate).Chunk(settings.Parallel))
+            results.AddRange(await Task.WhenAll(chunk.Select(p => info.RefreshAsync(p, [], ct))));
+        return Ok(new PackageInfoRefreshAllResult(results.Count(r => r.State == PackageInfoState.Stored), results.Count(r => r.State is PackageInfoState.Private or PackageInfoState.SwitchedOff),
+            results.Count(r => r.State == PackageInfoState.NotFound), results.Count(r => r.State == PackageInfoState.Unavailable), results));
+    }
+
+    [HttpDelete("package-info")]
+    [Microsoft.AspNetCore.Authorization.Authorize(Policy = BirkNext.Api.Services.ActiveEventTesting.BirkNextPermissions.IntegrationConfigurationWritePolicy)]
+    public async Task<ActionResult<int>> ClearPackageInfo([FromServices] PackageInfoService info, CancellationToken ct) => Ok(await info.ClearAsync(ct));
+
     /// <summary>2026-12-08 (gap #7): the public API change of each package the run's sources publish, since the previous import of that source.
     /// Files only; «possible breaking» — whether a consumer uses a removed member is not analysed.</summary>
     [HttpGet("runs/{runId:guid}/api-changes")]

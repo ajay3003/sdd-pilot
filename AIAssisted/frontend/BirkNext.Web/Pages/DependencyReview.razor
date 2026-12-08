@@ -1236,6 +1236,20 @@
                                 <p>@invRepo.Dependencies.Count declared · @processed.Count(p => p.Reason is null) processed by Renovate@(processed.Count(p => p.Reason is not null) is var notProcessed && notProcessed > 0 ? $" · {notProcessed} not processed" : "")</p>
                                 @if (invRepo.DriftSincePrevious is { } drift) { <p data-testid="dr-drift">Drift: @drift</p> }
                                 <ReviewDisclosure Text="@($"View declared inventory ({invRepo.Dependencies.Count})")" CollapseText="Hide declared inventory" TestId="dr-deps" Class="disclosure-inline">
+                                    @{ var nugetIds = invRepo.Dependencies.Where(d => d.Manager == "nuget").Select(d => d.PackageName).Distinct(StringComparer.OrdinalIgnoreCase).ToList(); }
+                                    @if (nugetIds.Count > 0)
+                                    {
+                                        <div class="dr-pkginfo-bar" data-testid="dr-pkginfo-bar">
+                                            <span class="dr-pkginfo-count" data-testid="dr-pkginfo-count">📦 @(nugetIds.Count(id => _pkgInfos.ContainsKey(id))) of @nugetIds.Count NuGet package descriptions stored in BirkNext</span>
+                                            @if (_pkgAllMessage is { } allMessage) { <span class="dr-muted" role="status" data-testid="dr-pkginfo-message">@allMessage</span> }
+                                            <button type="button" class="dr-pkginfo-all" disabled="@(_pkgAllBusy || _pkgSettings?.FetchEnabled == false)" @onclick="() => RefreshAllPackageInfoAsync(result.RunId)" data-testid="dr-pkginfo-all"
+                                                    title="@(_pkgSettings?.FetchEnabled == false ? "Switched off in System Settings → Package descriptions" : "Ask nuget.org once per package and keep the answers in BirkNext. Your own packages are never sent.")">
+                                                @if (_pkgAllBusy) { <span class="pdp-spinner dr-pkginfo-spinner" aria-hidden="true"></span><span>Getting descriptions…</span> }
+                                                else { <span aria-hidden="true">↻</span><span>Get all from nuget.org</span> }
+                                            </button>
+                                            <a href="/admin/system-settings?section=package-info" class="dr-pkginfo-settings" data-testid="dr-pkginfo-settings">Settings</a>
+                                        </div>
+                                    }
                                     <div class="dr-table-wrap" tabindex="0" role="region" aria-label="Declared dependencies">
                                         <table class="dr-table" data-testid="dr-deps-table">
                                             <thead><tr><th scope="col">Package</th><th scope="col">Manager</th><th scope="col">Declared value</th><th scope="col">Owner file</th><th scope="col">Renovate processing</th></tr></thead>
@@ -1243,10 +1257,20 @@
                                                 @foreach (var dep in invRepo.Dependencies)
                                                 {
                                                     var state = R.Processing(dep);
-                                                    var purpose = PackagePurpose.For(dep.PackageName, result);
-                                                    <tr><td>@dep.PackageName <span class="rc-hint dr-purpose@(purpose.Known ? "" : " is-unknown")" tabindex="0" role="img" aria-label="@($"What {dep.PackageName} is for: {purpose.Text}")" title="@purpose.Text" data-testid="dr-dep-purpose">ⓘ</span> @if (dep.ReferencedBy.Count > 1) { <span class="dr-muted">(@dep.ReferencedBy.Count projects)</span> }</td><td>@dep.Manager</td>
+                                                    var depInfo = _pkgInfos.GetValueOrDefault(dep.PackageName);
+                                                    var purpose = PackagePurpose.For(dep.PackageName, result, depInfo);
+                                                    var depOpen = string.Equals(_pkgOpen, dep.PackageName, StringComparison.OrdinalIgnoreCase);
+                                                    <tr><td>@dep.PackageName <button type="button" class="@("dr-purpose" + (purpose.Known ? "" : " is-unknown") + (depOpen ? " is-open" : ""))" aria-expanded="@(depOpen ? "true" : "false")" aria-label="@($"What {dep.PackageName} is for: {purpose.Text}")" title="@purpose.Text" @onclick="() => TogglePackage(dep.PackageName)" data-testid="dr-dep-purpose">ⓘ</button>
+                                                        @foreach (var badge in ShowRowBadges(dep, depInfo)) { <span class="dr-pkg-badge is-@badge.Css" data-testid="dr-dep-badge">@badge.Text</span> } @if (dep.ReferencedBy.Count > 1) { <span class="dr-muted">(@dep.ReferencedBy.Count projects)</span> }</td><td>@dep.Manager</td>
                                                         <td class="dr-mono">@(dep.CurrentValue ?? "—")</td><td class="dr-mono">@DependencyReviewPresentation.Location(dep)</td>
                                                         <td data-testid="dr-dep-processing">@state.State@if (state.Reason is { } why) { <span class="dr-muted"> — @why</span> }</td></tr>
+                                                    if (depOpen)
+                                                    {
+                                                        <tr class="dr-pkg-detail"><td colspan="5">
+                                                            <PackageDescriptionPanel Dep="dep" Result="result" Repo="invRepo" Info="depInfo" Settings="_pkgSettings" Busy="@_pkgBusy.Contains(dep.PackageName)"
+                                                                                     Message="@_pkgMessages.GetValueOrDefault(dep.PackageName)" OnRefresh="id => RefreshPackageInfoAsync(id, result.RunId)" />
+                                                        </td></tr>
+                                                    }
                                                 }
                                             </tbody>
                                         </table>
@@ -1368,6 +1392,96 @@
     private (string Name, byte[] Bytes)? _config;
     private string _overrideRepository = string.Empty;
     private DependencyReviewResult? _result;
+
+    // ── 2026-12-08 package descriptions: the local copy of nuget.org, shown in the declared inventory (ⓘ opens the panel) ──
+    private Dictionary<string, PackageInfo> _pkgInfos = new(StringComparer.OrdinalIgnoreCase);
+    private PackageInfoSettings? _pkgSettings;
+    private string? _pkgOpen;
+    private readonly HashSet<string> _pkgBusy = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string> _pkgMessages = new(StringComparer.OrdinalIgnoreCase);
+    private bool _pkgAllBusy;
+    private string? _pkgAllMessage;
+    private bool _pkgLoaded;
+    private readonly HashSet<Guid> _pkgAutoRefreshed = [];
+
+    private void TogglePackage(string packageName) =>
+        _pkgOpen = string.Equals(_pkgOpen, packageName, StringComparison.OrdinalIgnoreCase) ? null : packageName;
+
+    /// <summary>Loads the local copy once; when automatic update is switched on, asks nuget.org only for missing or old descriptions, once per run.</summary>
+    private async Task LoadPackageInfoAsync(Guid runId)
+    {
+        try
+        {
+            if (!_pkgLoaded)
+            {
+                _pkgSettings = (await Api.PackageInfoSettingsAsync())?.Settings;
+                StoreInfos(await Api.PackageInfosAsync());
+                _pkgLoaded = true;
+                await InvokeAsync(StateHasChanged);
+            }
+            if (_pkgSettings is { FetchEnabled: true, AutoRefresh: true } && _pkgAutoRefreshed.Add(runId))
+            {
+                var (refreshed, _) = await Api.RefreshAllPackageInfoAsync(runId, staleOnly: true);
+                if (refreshed is { Fetched: > 0 }) { StoreInfos(await Api.PackageInfosAsync()); await InvokeAsync(StateHasChanged); }
+            }
+        }
+        catch (Exception ex) when (BackendRequestClassifier.IsRequestFailure(ex)) { /* descriptions are optional; the review stands without them */ }
+    }
+
+    private void StoreInfos(IEnumerable<PackageInfo>? infos)
+    {
+        if (infos is null) return;
+        foreach (var info in infos) _pkgInfos[info.PackageId] = info;
+    }
+
+    private async Task RefreshPackageInfoAsync(string packageId, Guid runId)
+    {
+        if (!_pkgBusy.Add(packageId)) return;
+        _pkgMessages.Remove(packageId);
+        try
+        {
+            var (answer, error) = await Api.RefreshPackageInfoAsync(packageId, runId);
+            if (answer?.Info is { } info) _pkgInfos[info.PackageId] = info;
+            var message = error ?? answer?.Message;
+            if (message is not null) _pkgMessages[packageId] = message;
+        }
+        catch (Exception ex) when (BackendRequestClassifier.IsRequestFailure(ex)) { _pkgMessages[packageId] = "BirkNext could not reach its own server. The local copy is unchanged."; }
+        finally { _pkgBusy.Remove(packageId); }
+    }
+
+    private async Task RefreshAllPackageInfoAsync(Guid runId)
+    {
+        if (_pkgAllBusy) return;
+        _pkgAllBusy = true;
+        _pkgAllMessage = null;
+        try
+        {
+            var (answer, error) = await Api.RefreshAllPackageInfoAsync(runId, staleOnly: false);
+            if (answer is not null)
+            {
+                foreach (var item in answer.Results) if (item.Info is { } info) _pkgInfos[info.PackageId] = info;
+                var failed = answer.Failed > 0 ? " · " + answer.Failed + " failed (old copy kept)" : "";
+                _pkgAllMessage = $"{answer.Fetched} updated · {answer.NotSent} not sent (your own) · {answer.NotFound} not on nuget.org{failed}.";
+            }
+            else _pkgAllMessage = error;
+        }
+        catch (Exception ex) when (BackendRequestClassifier.IsRequestFailure(ex)) { _pkgAllMessage = "BirkNext could not reach its own server. The local copy is unchanged."; }
+        finally { _pkgAllBusy = false; }
+    }
+
+    private sealed record RowBadge(string Text, string Css);
+
+    /// <summary>Small badges next to the package name, from the local copy only: replaced, new version, license with conditions.</summary>
+    private List<RowBadge> ShowRowBadges(DeclaredDependency dep, PackageInfo? info)
+    {
+        var badges = new List<RowBadge>();
+        if (info is null) return badges;
+        var show = _pkgSettings ?? new PackageInfoSettings();
+        if (show.ShowReplacement && PackagePurpose.Replaced(info) is not null) badges.Add(new("Replaced", "replaced"));
+        if (show.ShowNewVersion && PackagePurpose.NewerVersion(dep.CurrentValue, info) is { } newer) badges.Add(new($"New {newer}", "new"));
+        if (show.ShowLicense && PackagePurpose.License(info, _pkgSettings) is { Kind: PackagePurpose.LicenseKind.Conditions } license) badges.Add(new(license.Label, "license"));
+        return badges;
+    }
     private IReadOnlyList<DependencyReviewRunSummary> _history = [];
     private string? _selectedRepository;
     private PolicyResult? _filter;
@@ -2007,6 +2121,9 @@
     private void Show(DependencyReviewResult result)
     {
         _result = result;
+        _pkgOpen = null;
+        _pkgAllMessage = null;
+        _ = LoadPackageInfoAsync(result.RunId);
         _mode = DependencyReviewMode.Source;
         _section = SourceResultSection.Summary;
         _selectedRepository = result.Repositories.FirstOrDefault()?.Repository;

@@ -145,9 +145,9 @@ public sealed partial class OpenSpecPilotJourneys(IsolatedBrowserHost host)
             Record("A-01", "Import page detects OpenSpec with its basis; no choice needed for a new application", "OpenSpec / OpenSpec, «openspec (2 capabilities)», no wait",
                 $"{card.Kind} / {card.Proposed}, «{card.Detected}», wait {card.Required}",
                 card is { Kind: "OpenSpec", Proposed: "OpenSpec", Required: 0 } && card.Detected.Contains("2 capabilities", StringComparison.Ordinal));
-            Record("A-02", "The format is stored as the application's format on commit", "«OpenSpec er lagret»", recordedText ?? "(not recorded)", recordedText?.Contains("OpenSpec", StringComparison.Ordinal) == true);
-            Record("A-03", "The import says how the specification was read (I1)", "«4 krav lest fra openspec/specs»", importText ?? "(no OpenSpec outcome)",
-                importText?.Contains("4 krav", StringComparison.Ordinal) == true);
+            Record("A-02", "The format is stored as the application's format on commit", "«OpenSpec is stored»", recordedText ?? "(not recorded)", recordedText?.Contains("OpenSpec", StringComparison.Ordinal) == true);
+            Record("A-03", "The import says how the specification was read (I1)", "«4 requirements read from openspec/specs»", importText ?? "(no OpenSpec outcome)",
+                importText?.Contains("4 requirements", StringComparison.Ordinal) == true);
             var settings = await SettingsFormatAsync(page, Name);
             Record("A-04", "System Settings → Specification format shows the stored format and its history (English)", "Active format: OpenSpec; history «Prosjektimport»",
                 settings, settings.Contains("Active format: OpenSpec", StringComparison.Ordinal) && settings.Contains("Prosjektimport", StringComparison.Ordinal));

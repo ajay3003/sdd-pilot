@@ -1,0 +1,41 @@
+/* 2026-12-08 «what is this package for» panel: cards, badges, spinner. */
+.pdp { margin: .35rem 0 .6rem; padding: .9rem 1rem; border-radius: .9rem; background: linear-gradient(180deg, #f8fbff 0%, #ffffff 60%); border: 1px solid #dbe5f3; box-shadow: 0 4px 14px rgba(15, 23, 42, .06); }
+.pdp-head { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
+.pdp-icon { display: grid; place-items: center; width: 2.4rem; height: 2.4rem; border-radius: .7rem; background: #e0ecff; font-size: 1.2rem; }
+.pdp-title { flex: 1 1 14rem; min-width: 0; }
+.pdp-title h4 { margin: 0; font-size: 1rem; color: #0f172a; word-break: break-word; }
+.pdp-sub { margin: .1rem 0 0; font-size: .78rem; color: #64748b; }
+.pdp-badges { display: flex; flex-wrap: wrap; gap: .35rem; }
+.pdp-badge { display: inline-flex; align-items: center; padding: .15rem .6rem; border-radius: 999px; font-size: .72rem; font-weight: 700; border: 1px solid transparent; white-space: nowrap; }
+.pdp-badge.is-own { background: #eef2ff; color: #3730a3; border-color: #c7d2fe; }
+.pdp-badge.is-replaced { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
+.pdp-badge.is-new { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
+.pdp-badge.is-license-free { background: #f0fdf4; color: #15803d; border-color: #bbf7d0; }
+.pdp-badge.is-license-conditions { background: #fff7ed; color: #c2410c; border-color: #fed7aa; }
+.pdp-badge.is-license-check, .pdp-badge.is-license-unknown { background: #f8fafc; color: #475569; border-color: #e2e8f0; }
+.pdp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: .6rem; margin-top: .8rem; }
+.pdp-card { padding: .7rem .8rem; border-radius: .7rem; background: #fff; border: 1px solid #e2e8f0; }
+.pdp-card-wide { grid-column: 1 / -1; }
+.pdp-card h5 { display: flex; align-items: center; gap: .4rem; margin: 0 0 .35rem; font-size: .74rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #64748b; }
+.pdp-text { margin: 0; font-size: .88rem; color: #0f172a; line-height: 1.4; }
+.pdp-text.is-unknown { color: #94a3b8; font-style: italic; }
+.pdp-source { margin: .4rem 0 0; font-size: .72rem; color: #94a3b8; }
+.pdp-list { margin: 0; padding-left: 1rem; font-size: .84rem; color: #0f172a; display: grid; gap: .2rem; }
+.pdp-alert { margin: 0 0 .35rem; padding: .4rem .55rem; border-radius: .5rem; font-size: .84rem; }
+.pdp-alert.is-replaced { background: #fef2f2; color: #7f1d1d; border-left: 3px solid #ef4444; }
+.pdp-alert.is-new { background: #eff6ff; color: #1e3a8a; border-left: 3px solid #3b82f6; }
+.pdp-quote { margin: 0; padding: .45rem .6rem; border-left: 3px solid #cbd5e1; background: #f8fafc; border-radius: .35rem; font-size: .82rem; color: #334155; white-space: pre-wrap; }
+.pdp-meta { display: flex; flex-wrap: wrap; gap: .8rem; margin: .45rem 0 0; font-size: .78rem; color: #64748b; }
+.pdp-meta a { color: #2563eb; text-decoration: none; }
+.pdp-meta a:hover { text-decoration: underline; }
+.pdp-tags { display: flex; flex-wrap: wrap; gap: .3rem; margin: .45rem 0 0; }
+.pdp-chip { display: inline-flex; padding: .05rem .45rem; border-radius: 999px; background: #f1f5f9; color: #475569; font-size: .68rem; font-weight: 600; text-transform: none; letter-spacing: 0; }
+.pdp-foot { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; margin-top: .75rem; padding-top: .6rem; border-top: 1px dashed #e2e8f0; }
+.pdp-stamp { flex: 1 1 auto; font-size: .74rem; color: #94a3b8; }
+.pdp-message { font-size: .78rem; color: #475569; }
+.pdp-refresh { display: inline-flex; align-items: center; gap: .4rem; padding: .35rem .8rem; border-radius: 999px; border: 1px solid #bfdbfe; background: #eff6ff; color: #1d4ed8; font-size: .8rem; font-weight: 600; cursor: pointer; }
+.pdp-refresh:hover:not(:disabled) { background: #dbeafe; }
+.pdp-refresh:disabled { opacity: .6; cursor: not-allowed; }
+.pdp-spinner { width: .85rem; height: .85rem; border-radius: 50%; border: 2px solid #93c5fd; border-top-color: #1d4ed8; animation: pdp-spin .8s linear infinite; }
+@keyframes pdp-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .pdp-spinner { animation: none; } }

@@ -1,0 +1,262 @@
+@using BirkNext.Dependencies
+@using BirkNext.Web.Services
+@inject IServiceProvider Services
+
+@* 2026-12-08 (user: «System settings for Nuget info refresh», «stylish with cards / badges», «spinner for refresh.. connection», «nuget.org already
+   configured / seeded ??», «license check», «Make settings advanced - All config possible»): System Settings → Package descriptions. English
+   (System Settings). nuget.org is built in (no key, no setup). The local copy is what Dependency Review shows; nuget.org is asked only on request,
+   or in the background when «Update automatically» is on. Your own packages are never sent. *@
+<section class="pis" aria-labelledby="pis-title" data-testid="pis-card">
+    <header class="pis-head">
+        <span class="pis-icon" aria-hidden="true">📦</span>
+        <div class="pis-heading">
+            <h3 id="pis-title">Package descriptions</h3>
+            <p class="pis-note">What a NuGet package is for, whether it is replaced or has a new version, and its license — kept in BirkNext so nobody has to google it.</p>
+        </div>
+        <div class="pis-badges">
+            <span class="pis-badge is-builtin" title="nuget.org needs no key and no setup" data-testid="pis-builtin">✔ nuget.org built in</span>
+            @if (_draft is { } d)
+            {
+                @if (!d.FetchEnabled) { <span class="pis-badge is-off" data-testid="pis-connection" data-state="off">Switched off</span> }
+                else if (_connectionBusy) { <span class="pis-badge is-checking" data-testid="pis-connection" data-state="checking"><span class="pis-spinner" aria-hidden="true"></span> Checking…</span> }
+                else if (_connection is { Reachable: true } ok) { <span class="pis-badge is-ok" title="@ok.Message" data-testid="pis-connection" data-state="ok">● Connected@(ok.Milliseconds is { } ms ? $" · {ms} ms" : "")</span> }
+                else if (_connection is { } failed) { <span class="pis-badge is-error" title="@failed.Message" data-testid="pis-connection" data-state="error">● Not reachable</span> }
+                else { <span class="pis-badge is-idle" data-testid="pis-connection" data-state="unchecked">Not checked</span> }
+                @if (d.RegistrationAddress != PackageInfoSettings.DefaultRegistrationAddress) { <span class="pis-badge is-custom" title="@d.RegistrationAddress" data-testid="pis-custom-address">Custom address</span> }
+            }
+        </div>
+    </header>
+
+    @if (!_loaded)
+    {
+        <p class="pis-note" role="status"><span class="pis-spinner" aria-hidden="true"></span> Loading…</p>
+    }
+    else if (_draft is null)
+    {
+        <p class="pis-error" role="alert" data-testid="pis-unavailable">The package description settings could not be read from the BirkNext server.</p>
+    }
+    else
+    {
+        var locked = !_canWrite || _saving;
+        @if (!_canWrite) { <p class="pis-locked" data-testid="pis-locked">🔒 You can see these settings but not change them (system-configuration permission needed).</p> }
+
+        <div class="pis-grid">
+            <section class="pis-section" aria-labelledby="pis-basic">
+                <h4 id="pis-basic">Updating</h4>
+                <div class="pis-row">
+                    <div><strong>Ask nuget.org</strong><p class="pis-note">Off: nothing is sent; the local copy is still shown.</p></div>
+                    <label class="pis-switch @(locked ? "is-locked" : "")"><input type="checkbox" role="switch" checked="@_draft.FetchEnabled" disabled="@locked" aria-label="Ask nuget.org" data-testid="pis-fetch"
+                           @onchange="e => Change(_draft with { FetchEnabled = e.Value is true })" /><span class="pis-track" aria-hidden="true"></span></label>
+                </div>
+                <div class="pis-row">
+                    <div><strong>Update automatically</strong><p class="pis-note">When a review opens, missing descriptions and copies older than the age below are updated in the background.</p></div>
+                    <label class="pis-switch @(locked || !_draft.FetchEnabled ? "is-locked" : "")"><input type="checkbox" role="switch" checked="@_draft.AutoRefresh" disabled="@(locked || !_draft.FetchEnabled)" aria-label="Update automatically" data-testid="pis-auto"
+                           @onchange="e => Change(_draft with { AutoRefresh = e.Value is true })" /><span class="pis-track" aria-hidden="true"></span></label>
+                </div>
+                <div class="pis-row">
+                    <label for="pis-age"><strong>Update copies older than</strong></label>
+                    <span class="pis-inline"><input id="pis-age" type="number" min="1" max="365" class="pis-number" value="@_draft.MaxAgeDays" disabled="@locked" data-testid="pis-age"
+                           @onchange="e => Change(_draft with { MaxAgeDays = Int(e.Value, _draft.MaxAgeDays) })" /> days</span>
+                </div>
+            </section>
+
+            <section class="pis-section" aria-labelledby="pis-show">
+                <h4 id="pis-show">What the ⓘ panel shows</h4>
+                @foreach (var (label, value, set, id) in ShowItems(_draft))
+                {
+                    <div class="pis-row">
+                        <strong>@label</strong>
+                        <label class="pis-switch @(locked ? "is-locked" : "")"><input type="checkbox" role="switch" checked="@value" disabled="@locked" aria-label="@label" data-testid="@($"pis-show-{id}")"
+                               @onchange="e => Change(set(e.Value is true))" /><span class="pis-track" aria-hidden="true"></span></label>
+                    </div>
+                }
+            </section>
+        </div>
+
+        <details class="pis-advanced" data-testid="pis-advanced">
+            <summary>Advanced</summary>
+            <div class="pis-grid">
+                <section class="pis-section" aria-labelledby="pis-conn">
+                    <h4 id="pis-conn">Connection</h4>
+                    <label class="pis-field">Registration address (https)
+                        <input type="url" value="@_draft.RegistrationAddress" disabled="@locked" data-testid="pis-address" @onchange="e => Change(_draft with { RegistrationAddress = e.Value?.ToString() ?? string.Empty })" />
+                        <span class="pis-note">nuget.org by default. A company mirror of nuget.org may be used instead.
+                            <button type="button" class="pis-link" disabled="@locked" @onclick="() => Change(_draft with { RegistrationAddress = PackageInfoSettings.DefaultRegistrationAddress })" data-testid="pis-address-default">Use nuget.org</button></span>
+                    </label>
+                    <div class="pis-numbers">
+                        <label class="pis-field">Wait for an answer (seconds, 3–120)<input type="number" min="3" max="120" value="@_draft.TimeoutSeconds" disabled="@locked" data-testid="pis-timeout" @onchange="e => Change(_draft with { TimeoutSeconds = Int(e.Value, _draft.TimeoutSeconds) })" /></label>
+                        <label class="pis-field">Packages at the same time (1–8)<input type="number" min="1" max="8" value="@_draft.Parallel" disabled="@locked" data-testid="pis-parallel" @onchange="e => Change(_draft with { Parallel = Int(e.Value, _draft.Parallel) })" /></label>
+                        <label class="pis-field">Most packages per «update all» (10–2000)<input type="number" min="10" max="2000" value="@_draft.MaxPackagesPerUpdate" disabled="@locked" data-testid="pis-max" @onchange="e => Change(_draft with { MaxPackagesPerUpdate = Int(e.Value, _draft.MaxPackagesPerUpdate) })" /></label>
+                    </div>
+                </section>
+
+                <section class="pis-section" aria-labelledby="pis-private">
+                    <h4 id="pis-private">Never sent to nuget.org</h4>
+                    <p class="pis-note">Packages your reviewed sources publish and <code>DependencyReview:PrivatePackagePatterns</code> are never sent. Add more here.</p>
+                    <label class="pis-field">Name patterns (one per line, e.g. <code>Contoso.*</code>)
+                        <textarea rows="3" disabled="@locked" data-testid="pis-never-send" @onchange="e => Change(_draft with { NeverSendPatterns = Lines(e.Value) })">@string.Join("\n", _draft.NeverSendPatterns)</textarea>
+                    </label>
+                    <div class="pis-row">
+                        <div><strong>Protect the whole name family</strong><p class="pis-note">If your sources publish M2LB.Common.Logging, every M2LB.* package is treated as your own.</p></div>
+                        <label class="pis-switch @(locked ? "is-locked" : "")"><input type="checkbox" role="switch" checked="@_draft.ProtectOwnNamePrefix" disabled="@locked" aria-label="Protect the whole name family" data-testid="pis-prefix"
+                               @onchange="e => Change(_draft with { ProtectOwnNamePrefix = e.Value is true })" /><span class="pis-track" aria-hidden="true"></span></label>
+                    </div>
+                </section>
+
+                <section class="pis-section pis-section-wide" aria-labelledby="pis-license">
+                    <h4 id="pis-license">License check</h4>
+                    <p class="pis-note">The license the author gives on nuget.org, in plain words. Anything not in these lists is shown as «Check the license».</p>
+                    <div class="pis-numbers">
+                        <label class="pis-field"><span><span class="pis-badge is-free">Free to use</span> licenses (one per line)</span>
+                            <textarea rows="5" disabled="@locked" data-testid="pis-free" @onchange="e => Change(_draft with { FreeLicenses = Lines(e.Value) })">@string.Join("\n", _draft.FreeLicenses)</textarea></label>
+                        <label class="pis-field"><span><span class="pis-badge is-conditions">Conditions apply</span> licenses (start of the name)</span>
+                            <textarea rows="5" disabled="@locked" data-testid="pis-conditions" @onchange="e => Change(_draft with { ConditionLicenses = Lines(e.Value) })">@string.Join("\n", _draft.ConditionLicenses)</textarea></label>
+                    </div>
+                </section>
+            </div>
+            <p class="pis-actions"><button type="button" class="pis-button is-quiet" disabled="@locked" @onclick="ResetDefaults" data-testid="pis-defaults">Back to the defaults</button></p>
+        </details>
+
+        <div class="pis-savebar">
+            @if (_error is { } error) { <span class="pis-error" role="alert" data-testid="pis-error">@error</span> }
+            else if (_status is { } status) { <span class="pis-status" role="status" data-testid="pis-status">@status</span> }
+            else if (_dirty) { <span class="pis-status" data-testid="pis-dirty">Unsaved changes</span> }
+            <button type="button" class="pis-button is-quiet" disabled="@(_connectionBusy || !_draft.FetchEnabled)" @onclick="CheckConnectionAsync" data-testid="pis-check">
+                @if (_connectionBusy) { <span class="pis-spinner" aria-hidden="true"></span><span>Checking…</span> } else { <span>Check connection</span> }
+            </button>
+            <button type="button" class="pis-button" disabled="@(locked || !_dirty)" @onclick="SaveAsync" data-testid="pis-save">
+                @if (_saving) { <span class="pis-spinner is-light" aria-hidden="true"></span><span>Saving…</span> } else { <span>Save</span> }
+            </button>
+        </div>
+
+        <section class="pis-maintenance" aria-labelledby="pis-maint" data-testid="pis-maintenance">
+            <h4 id="pis-maint">Local copy</h4>
+            <div class="pis-stats">
+                <div class="pis-stat"><span class="pis-stat-value" data-testid="pis-stored">@_stored</span><span class="pis-stat-label">packages stored</span></div>
+                <div class="pis-stat"><span class="pis-stat-value is-replaced" data-testid="pis-replaced">@_replaced</span><span class="pis-stat-label">marked as replaced</span></div>
+                <div class="pis-stat"><span class="pis-stat-value is-date">@(_oldest is { } o ? o.ToLocalTime().ToString("d MMM yyyy") : "—")</span><span class="pis-stat-label">oldest copy</span></div>
+                <div class="pis-stat"><span class="pis-stat-value is-date">@(_newest is { } n ? n.ToLocalTime().ToString("d MMM yyyy") : "—")</span><span class="pis-stat-label">newest copy</span></div>
+            </div>
+            <p class="pis-actions">
+                <button type="button" class="pis-button" disabled="@(!_canWrite || _maintBusy || _stored == 0 || !_draft.FetchEnabled)" @onclick="RefreshStoredAsync" data-testid="pis-refresh-stored">
+                    @if (_maintBusy && _maintAction == "refresh") { <span class="pis-spinner is-light" aria-hidden="true"></span><span>Updating…</span> } else { <span>↻ Update all stored now</span> }
+                </button>
+                @if (_confirmClear)
+                {
+                    <span class="pis-confirm">Remove all @_stored stored descriptions?
+                        <button type="button" class="pis-button is-danger" disabled="@_maintBusy" @onclick="ClearAsync" data-testid="pis-clear-confirm">Remove</button>
+                        <button type="button" class="pis-button is-quiet" @onclick="() => _confirmClear = false">Cancel</button></span>
+                }
+                else
+                {
+                    <button type="button" class="pis-button is-quiet" disabled="@(!_canWrite || _maintBusy || _stored == 0)" @onclick="() => _confirmClear = true" data-testid="pis-clear">Clear the local copy</button>
+                }
+            </p>
+            @if (_maintMessage is { } maint) { <p class="pis-status" role="status" data-testid="pis-maint-message">@maint</p> }
+        </section>
+    }
+</section>
+
+@code {
+    private IDependencyReviewApiService? _api;
+    private PackageInfoSettings? _draft;
+    private bool _loaded, _canWrite, _dirty, _saving, _connectionBusy, _maintBusy, _confirmClear;
+    private int _stored, _replaced;
+    private DateTimeOffset? _oldest, _newest;
+    private PackageInfoConnection? _connection;
+    private string? _error, _status, _maintMessage, _maintAction;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _api = Services.GetService<IDependencyReviewApiService>();
+        try { if (_api is not null && await _api.PackageInfoSettingsAsync() is { } overview) Apply(overview); }
+        catch (Exception ex) when (BackendRequestClassifier.IsRequestFailure(ex)) { }
+        _loaded = true;
+    }
+
+    private void Apply(PackageInfoOverview overview)
+    {
+        _draft = overview.Settings;
+        _canWrite = overview.CanWrite;
+        _stored = overview.Stored;
+        _replaced = overview.Replaced;
+        _oldest = overview.Oldest;
+        _newest = overview.Newest;
+        _dirty = false;
+    }
+
+    private void Change(PackageInfoSettings next) { _draft = next; _dirty = true; _status = null; _error = null; }
+
+    private void ResetDefaults() => Change(new PackageInfoSettings());
+
+    private async Task SaveAsync()
+    {
+        if (_api is null || _draft is null) return;
+        _saving = true; _error = null; _status = null;
+        try
+        {
+            var (overview, error) = await _api.SavePackageInfoSettingsAsync(_draft);
+            if (overview is not null) { Apply(overview); _status = "Saved."; }
+            else _error = error ?? "Not saved.";
+        }
+        catch (Exception ex) when (BackendRequestClassifier.IsRequestFailure(ex)) { _error = "BirkNext could not reach its own server. Nothing was saved."; }
+        finally { _saving = false; }
+    }
+
+    private async Task CheckConnectionAsync()
+    {
+        if (_api is null) return;
+        _connectionBusy = true;
+        try { _connection = await _api.CheckPackageInfoConnectionAsync() ?? new PackageInfoConnection(false, "The BirkNext server did not answer.", null, DateTimeOffset.Now); }
+        catch (Exception ex) when (BackendRequestClassifier.IsRequestFailure(ex)) { _connection = new PackageInfoConnection(false, "BirkNext could not reach its own server.", null, DateTimeOffset.Now); }
+        finally { _connectionBusy = false; }
+    }
+
+    private async Task RefreshStoredAsync()
+    {
+        if (_api is null) return;
+        _maintBusy = true; _maintAction = "refresh"; _maintMessage = null;
+        try
+        {
+            var (result, error) = await _api.RefreshStoredPackageInfoAsync();
+            _maintMessage = result is null ? error : $"{result.Fetched} updated · {result.NotFound} not on nuget.org{(result.Failed > 0 ? $" · {result.Failed} failed (old copy kept)" : "")}.";
+            await ReloadOverviewAsync();
+        }
+        catch (Exception ex) when (BackendRequestClassifier.IsRequestFailure(ex)) { _maintMessage = "BirkNext could not reach its own server. The local copy is unchanged."; }
+        finally { _maintBusy = false; _maintAction = null; }
+    }
+
+    private async Task ClearAsync()
+    {
+        if (_api is null) return;
+        _maintBusy = true; _maintAction = "clear"; _maintMessage = null;
+        try
+        {
+            var (removed, error) = await _api.ClearPackageInfoAsync();
+            _maintMessage = removed is { } count ? $"{count} stored descriptions removed. They are asked again only when someone chooses to." : error;
+            await ReloadOverviewAsync();
+        }
+        catch (Exception ex) when (BackendRequestClassifier.IsRequestFailure(ex)) { _maintMessage = "BirkNext could not reach its own server. Nothing was removed."; }
+        finally { _maintBusy = false; _maintAction = null; _confirmClear = false; }
+    }
+
+    private async Task ReloadOverviewAsync()
+    {
+        if (_api is null || await _api.PackageInfoSettingsAsync() is not { } overview) return;
+        _stored = overview.Stored; _replaced = overview.Replaced; _oldest = overview.Oldest; _newest = overview.Newest;
+    }
+
+    private static IEnumerable<(string Label, bool Value, Func<bool, PackageInfoSettings> Set, string Id)> ShowItems(PackageInfoSettings s) =>
+    [
+        ("Where your code uses it", s.ShowWhereUsed, v => s with { ShowWhereUsed = v }, "where"),
+        ("License badge", s.ShowLicense, v => s with { ShowLicense = v }, "license"),
+        ("Replaced by its author", s.ShowReplacement, v => s with { ShowReplacement = v }, "replaced"),
+        ("New version available", s.ShowNewVersion, v => s with { ShowNewVersion = v }, "new"),
+        ("The author's description", s.ShowAuthorDescription, v => s with { ShowAuthorDescription = v }, "author"),
+    ];
+
+    private static int Int(object? value, int fallback) => int.TryParse(value?.ToString(), out var number) ? number : fallback;
+
+    private static List<string> Lines(object? value) =>
+        (value?.ToString() ?? "").Split(['\n', '\r', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+}

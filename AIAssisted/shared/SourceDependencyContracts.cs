@@ -39,6 +39,8 @@ public sealed record SourceDependencyEvidence
     public List<SourceResolvedPackage> ResolvedPackages { get; init; } = [];
     /// <summary>2026-12-08 (gap #7): the public API of each published package. Null = analysed before this was read («not known»).</summary>
     public List<SourcePublicApi>? PublicApi { get; init; }
+    /// <summary>2026-12-08: where each NuGet package is used in the C# (by namespace). Null = analysed before this was read («not known»).</summary>
+    public List<PackageCodeUse>? CodeUse { get; init; }
 }
 
 /// <summary>2026-12-08 (gap #7): the public API surface of one published package, as written in its C# (syntax only). Lines are «type Ns.Name …»,

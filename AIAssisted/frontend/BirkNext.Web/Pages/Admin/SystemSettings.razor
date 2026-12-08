@@ -646,6 +646,11 @@ else if (_settings is not null)
                 <BirkNext.Web.Components.AzureDevOps.AdoTestPlansSettingsCard />
             }
 
+            @if (_activeSection == "package-info")
+            {
+                @* 2026-12-08: the local copy of nuget.org package descriptions Dependency Review shows; nuget.org is built in. *@
+                <BirkNext.Web.Components.Admin.PackageInfoSettingsCard />
+            }
             @if (_activeSection == "translation")
             {
                 <BirkNext.Web.Components.Admin.TranslationSettingsCard />

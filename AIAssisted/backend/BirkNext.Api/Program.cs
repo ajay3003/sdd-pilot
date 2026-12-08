@@ -1109,6 +1109,7 @@ builder.Services.AddScoped<BirkNext.Api.Services.DependencyReview.IDependencyRev
 // Renovate runtime from the existing Azure DevOps options (GET only, Not configured otherwise); deployed Blazor boot-manifest evidence.
 builder.Services.Configure<BirkNext.Api.Services.DependencyReview.DependencyHealthOptions>(builder.Configuration.GetSection(BirkNext.Api.Services.DependencyReview.DependencyHealthOptions.SectionName));
 builder.Services.AddSingleton<BirkNext.Api.Services.DependencyReview.DependencyEvidenceCache>();
+builder.Services.AddHttpClient<BirkNext.Api.Services.DependencyReview.PackageInfoService>(client => client.Timeout = TimeSpan.FromSeconds(30));
 builder.Services.AddHttpClient<BirkNext.Api.Services.DependencyReview.IPackageRegistryProvider, BirkNext.Api.Services.DependencyReview.NuGetRegistryProvider>(client => client.Timeout = TimeSpan.FromSeconds(30))
     .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false, AutomaticDecompression = System.Net.DecompressionMethods.All, MaxConnectionsPerServer = 8 });
 builder.Services.AddHttpClient<BirkNext.Api.Services.DependencyReview.IAdvisoryProvider, BirkNext.Api.Services.DependencyReview.OsvAdvisoryProvider>(client => client.Timeout = TimeSpan.FromSeconds(60))

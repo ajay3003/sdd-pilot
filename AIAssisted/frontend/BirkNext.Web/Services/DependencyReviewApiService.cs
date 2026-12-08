@@ -32,6 +32,20 @@ public interface IDependencyReviewApiService
         Task.FromResult<(RuleCheckReport?, string?)>((null, "Not available."));
     Task<(PolicySimulation? Simulation, string? Error)> SimulateAsync(PolicySimulationRequest request, CancellationToken ct = default);
 
+    // ── 2026-12-08 package descriptions: a local copy of nuget.org, refreshed only on request (System Settings → Package descriptions) ──
+    Task<List<PackageInfo>?> PackageInfosAsync(CancellationToken ct = default) => Task.FromResult<List<PackageInfo>?>(null);
+    Task<(PackageInfoResult? Result, string? Error)> RefreshPackageInfoAsync(string packageId, Guid? runId, CancellationToken ct = default) =>
+        Task.FromResult<(PackageInfoResult?, string?)>((null, "Not available."));
+    Task<(PackageInfoRefreshAllResult? Result, string? Error)> RefreshAllPackageInfoAsync(Guid runId, bool staleOnly, CancellationToken ct = default) =>
+        Task.FromResult<(PackageInfoRefreshAllResult?, string?)>((null, "Not available."));
+    Task<PackageInfoOverview?> PackageInfoSettingsAsync(CancellationToken ct = default) => Task.FromResult<PackageInfoOverview?>(null);
+    Task<(PackageInfoOverview? Overview, string? Error)> SavePackageInfoSettingsAsync(PackageInfoSettings settings, CancellationToken ct = default) =>
+        Task.FromResult<(PackageInfoOverview?, string?)>((null, "Not available."));
+    Task<PackageInfoConnection?> CheckPackageInfoConnectionAsync(CancellationToken ct = default) => Task.FromResult<PackageInfoConnection?>(null);
+    Task<(PackageInfoRefreshAllResult? Result, string? Error)> RefreshStoredPackageInfoAsync(CancellationToken ct = default) =>
+        Task.FromResult<(PackageInfoRefreshAllResult?, string?)>((null, "Not available."));
+    Task<(int? Removed, string? Error)> ClearPackageInfoAsync(CancellationToken ct = default) => Task.FromResult<(int?, string?)>((null, "Not available."));
+
     Task<IReadOnlyList<InventorySummary>> InventoriesAsync(CancellationToken ct = default);
     /// <summary>Uploads an SBOM or lock file; the result carries the validation and, only when valid, the stored inventory.</summary>
     Task<InventoryImportResult> ImportInventoryAsync(string fileName, Stream content, SbomRole role, string? environment, string? name, CancellationToken ct = default);
@@ -77,6 +91,61 @@ public sealed class DependencyReviewApiService(HttpClient http) : IDependencyRev
         using var response = await http.GetAsync(url, ct);
         if (!response.IsSuccessStatusCode) return null;
         return await response.Content.ReadFromJsonAsync<PackageImpact>(Json, ct);
+    }
+
+    public async Task<List<PackageInfo>?> PackageInfosAsync(CancellationToken ct = default)
+    {
+        using var response = await http.GetAsync("api/dependency-review/package-info", ct);
+        return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<List<PackageInfo>>(Json, ct) : null;
+    }
+
+    public async Task<(PackageInfoResult? Result, string? Error)> RefreshPackageInfoAsync(string packageId, Guid? runId, CancellationToken ct = default)
+    {
+        using var response = await http.PostAsJsonAsync("api/dependency-review/package-info/refresh", new PackageInfoRefreshRequest(packageId, runId), Json, ct);
+        return response.IsSuccessStatusCode ? (await response.Content.ReadFromJsonAsync<PackageInfoResult>(Json, ct), null) : (null, await ErrorText(response, ct));
+    }
+
+    public async Task<(PackageInfoRefreshAllResult? Result, string? Error)> RefreshAllPackageInfoAsync(Guid runId, bool staleOnly, CancellationToken ct = default)
+    {
+        using var response = await http.PostAsync($"api/dependency-review/runs/{runId}/package-info/refresh-all?staleOnly={(staleOnly ? "true" : "false")}", null, ct);
+        return response.IsSuccessStatusCode ? (await response.Content.ReadFromJsonAsync<PackageInfoRefreshAllResult>(Json, ct), null) : (null, await ErrorText(response, ct));
+    }
+
+    public async Task<PackageInfoOverview?> PackageInfoSettingsAsync(CancellationToken ct = default)
+    {
+        using var response = await http.GetAsync("api/dependency-review/package-info/settings", ct);
+        return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<PackageInfoOverview>(Json, ct) : null;
+    }
+
+    public async Task<(PackageInfoOverview? Overview, string? Error)> SavePackageInfoSettingsAsync(PackageInfoSettings settings, CancellationToken ct = default)
+    {
+        using var response = await http.PutAsJsonAsync("api/dependency-review/package-info/settings", settings, Json, ct);
+        return response.IsSuccessStatusCode ? (await response.Content.ReadFromJsonAsync<PackageInfoOverview>(Json, ct), null) : (null, await ErrorText(response, ct));
+    }
+
+    public async Task<PackageInfoConnection?> CheckPackageInfoConnectionAsync(CancellationToken ct = default)
+    {
+        using var response = await http.PostAsync("api/dependency-review/package-info/connection", null, ct);
+        return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<PackageInfoConnection>(Json, ct) : null;
+    }
+
+    public async Task<(PackageInfoRefreshAllResult? Result, string? Error)> RefreshStoredPackageInfoAsync(CancellationToken ct = default)
+    {
+        using var response = await http.PostAsync("api/dependency-review/package-info/refresh-stored", null, ct);
+        return response.IsSuccessStatusCode ? (await response.Content.ReadFromJsonAsync<PackageInfoRefreshAllResult>(Json, ct), null) : (null, await ErrorText(response, ct));
+    }
+
+    public async Task<(int? Removed, string? Error)> ClearPackageInfoAsync(CancellationToken ct = default)
+    {
+        using var response = await http.DeleteAsync("api/dependency-review/package-info", ct);
+        return response.IsSuccessStatusCode ? (await response.Content.ReadFromJsonAsync<int>(Json, ct), null) : (null, await ErrorText(response, ct));
+    }
+
+    private static async Task<string> ErrorText(HttpResponseMessage response, CancellationToken ct)
+    {
+        if (response.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden) return "You do not have permission to change this.";
+        var text = await response.Content.ReadAsStringAsync(ct);
+        return string.IsNullOrWhiteSpace(text) || text.Length > 300 ? $"The server answered HTTP {(int)response.StatusCode}." : text.Trim('"');
     }
 
     public async Task<PublicApiChangeReport?> ApiChangesAsync(Guid runId, CancellationToken ct = default)

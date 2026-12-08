@@ -89,10 +89,10 @@ public sealed class DependencyReviewService(AppDbContext db, ILogger<DependencyR
     {
         var previous = await LatestAsync(ct);
         var repositories = new List<RepositoryDependencyReview>();
-        foreach (var (input, _) in sources)
+        foreach (var (input, evidence) in sources)
         {
             var repository = input.Name;
-            var review = DependencyReviewBuilder.Build(input, previous?.Repositories.FirstOrDefault(r => r.Repository == repository));
+            var review = DependencyReviewBuilder.Build(input, previous?.Repositories.FirstOrDefault(r => r.Repository == repository)) with { CodeUse = evidence.CodeUse };
             repositories.Add(review);
             logger.LogInformation("Dependency review {Repository}: Renovate {Coverage}, {Files} config file(s), {Dependencies} dependencies, {Rules} rule(s), {Simulations} simulation(s), {Findings} finding(s).",
                 repository, review.Coverage, review.ConfigFiles.Count, review.Dependencies.Count, review.Rules.Count, review.Simulations.Count, review.Findings.Count);
