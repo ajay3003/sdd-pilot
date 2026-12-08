@@ -758,8 +758,8 @@
                                             <span class="pu-line" aria-hidden="true"></span>
                                             <div class="pu-node">
                                                 <p class="pu-node-name">@consumer.Repository</p>
-                                                <p class="dr-muted">uses @consumer.Packages.Count of @use.Published · @consumer.Projects project reference@(consumer.Projects == 1 ? "" : "s")</p>
-                                                <p class="pu-chips">@foreach (var package in consumer.Packages) { <span class="pu-chip">@package</span> }</p>
+                                                <p class="dr-muted">uses @(consumer.Packages.Count + consumer.Transitive.Count) of @use.Published · @consumer.Projects project reference@(consumer.Projects == 1 ? "" : "s")@(consumer.Transitive.Count > 0 ? $" · {consumer.Transitive.Count} through other packages" : "")</p>
+                                                <p class="pu-chips">@foreach (var package in consumer.Packages) { <span class="pu-chip">@package</span> }@foreach (var package in consumer.Transitive) { <span class="pu-chip is-transitive" data-testid="dr-package-transitive" title="Not referenced directly: a committed packages.lock.json resolves it through another package">@package</span> }</p>
                                             </div>
                                         </div>
                                     }
@@ -771,6 +771,14 @@
                                             <span class="rc-hint" tabindex="0" title="Only the sources selected for this review are searched. A package may still be used by a project that is not imported or not included.">ⓘ</span></p>
                                         <p class="pu-chips">@foreach (var package in use.NotUsed) { <span class="pu-chip is-unused" title="@package.Project">@package.PackageId</span> }</p>
                                     </div>
+                                }
+                                @if (use.TransitiveNotKnown.Count > 0)
+                                {
+                                    <p class="pu-not-known" data-testid="dr-package-lock-unknown">
+                                        <span aria-hidden="true">◌</span> Use through other packages not known for
+                                        @foreach (var gap in use.TransitiveNotKnown) { <span class="pu-chip is-unknown" title="@gap.Reason">@gap.Repository</span> }
+                                        <span class="rc-hint" tabindex="0" title="Read from committed packages.lock.json files. Without one, a package used only through another package cannot be seen.">ⓘ</span>
+                                    </p>
                                 }
                             </article>
                         }

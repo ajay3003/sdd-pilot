@@ -32,7 +32,15 @@ public sealed record SourceDependencyEvidence
     /// <summary>Manifests of ecosystems BirkNext does not read natively ("Maven: pom.xml"). A tool limitation, never a missing dependency
     /// policy; an SBOM import covers them. Empty in snapshots captured before this was recorded.</summary>
     public List<string> UnsupportedManifests { get; init; } = [];
+    /// <summary>2026-12-08 (gap #6): committed NuGet packages.lock.json files. Null = the snapshot was analysed before lock files were read
+    /// («not known», never «none»); empty = the source commits no lock file.</summary>
+    public List<string>? LockFiles { get; init; }
+    /// <summary>What those lock files say restore resolved (Direct and Transitive packages; project entries are not packages). Usage only.</summary>
+    public List<SourceResolvedPackage> ResolvedPackages { get; init; } = [];
 }
+
+/// <summary>A package a committed packages.lock.json resolved: <see cref="Transitive"/> = pulled in through another package.</summary>
+public sealed record SourceResolvedPackage(string LockFile, string PackageId, string Resolved, bool Transitive);
 
 // ── Dependency Review source scope ────────────────────────────────────────────────────────────────────────────────────────────
 

@@ -122,22 +122,51 @@ public static class DependencySourceResultPresentation
     }
 
     /// <summary>One consumer of a shared library's packages: which of them it references.</summary>
-    public sealed record PackageConsumer(string Repository, IReadOnlyList<string> Packages, int Projects);
+    public sealed record PackageConsumer(string Repository, IReadOnlyList<string> Packages, int Projects)
+    {
+        /// <summary>Gap #6: packages its committed lock files resolve through another package (not referenced directly).</summary>
+        public IReadOnlyList<string> Transitive { get; init; } = [];
+    }
+
+    /// <summary>A selected source whose transitive use is not known, and why («not known» is never «not used»).</summary>
+    public sealed record LockGap(string Repository, string Reason);
 
     /// <summary>2026-12-08 (user: «which packages from Common are not used by M2LB?», «what if another project starts using Common?»): per source
     /// that publishes packages, who among the SELECTED sources uses them and which no selected source uses. «Not used» is said only for this scope.</summary>
-    public sealed record PackageUse(string Producer, IReadOnlyList<PackageConsumer> Consumers, IReadOnlyList<ReviewedPublishedPackage> NotUsed, int Published);
+    public sealed record PackageUse(string Producer, IReadOnlyList<PackageConsumer> Consumers, IReadOnlyList<ReviewedPublishedPackage> NotUsed, int Published)
+    {
+        /// <summary>Gap #6: selected sources whose transitive use could not be read.</summary>
+        public IReadOnlyList<LockGap> TransitiveNotKnown { get; init; } = [];
+    }
 
     public static IReadOnlyList<PackageUse> PackageUses(DependencyReviewResult result) =>
         [.. result.PublishedPackages.GroupBy(p => p.Repository, StringComparer.Ordinal).Select(g =>
         {
+            var ids = g.Select(p => p.PackageId).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var used = result.SourceRelationships.Where(r => r.ToRepository == g.Key).ToList();
-            var consumers = used.GroupBy(r => r.FromRepository, StringComparer.Ordinal)
-                .Select(c => new PackageConsumer(c.Key, [.. c.Select(r => r.PackageName).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)], c.Sum(r => r.Projects)))
-                .OrderByDescending(c => c.Packages.Count).ThenBy(c => c.Repository, StringComparer.Ordinal).ToList();
-            var notUsed = g.Where(p => !used.Any(r => string.Equals(r.PackageName, p.PackageId, StringComparison.OrdinalIgnoreCase)))
+            var transitive = result.LockUses.Where(l => l.Repository != g.Key)
+                .ToDictionary(l => l.Repository, l => l.Published.Where(p => p.Transitive && ids.Contains(p.PackageId)).Select(p => p.PackageId)
+                    .Distinct(StringComparer.OrdinalIgnoreCase).ToList(), StringComparer.Ordinal);
+            var consumers = used.Select(r => r.FromRepository).Concat(transitive.Where(t => t.Value.Count > 0).Select(t => t.Key)).Distinct(StringComparer.Ordinal)
+                .Select(repo =>
+                {
+                    var direct = used.Where(r => r.FromRepository == repo).ToList();
+                    var packages = direct.Select(r => r.PackageName).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
+                    return new PackageConsumer(repo, packages, direct.Sum(r => r.Projects))
+                    {
+                        Transitive = [.. transitive.GetValueOrDefault(repo, []).Where(p => !packages.Contains(p, StringComparer.OrdinalIgnoreCase)).Order(StringComparer.OrdinalIgnoreCase)],
+                    };
+                })
+                .OrderByDescending(c => c.Packages.Count + c.Transitive.Count).ThenBy(c => c.Repository, StringComparer.Ordinal).ToList();
+            var notUsed = g.Where(p => !consumers.Any(c => c.Packages.Concat(c.Transitive).Contains(p.PackageId, StringComparer.OrdinalIgnoreCase)))
                 .OrderBy(p => p.PackageId, StringComparer.OrdinalIgnoreCase).ToList();
-            return new PackageUse(g.Key, consumers, notUsed, g.Count());
+            var notKnown = result.Repositories.Select(r => r.Repository).Where(r => r != g.Key).Distinct(StringComparer.Ordinal).Select(r =>
+                result.LockUses.Count == 0 ? new LockGap(r, "this review ran before lock files were read — run it again")
+                : result.LockUses.FirstOrDefault(l => l.Repository == r) is not { } l ? new LockGap(r, "no lock-file evidence for this source")
+                : l.LockFiles is null ? new LockGap(r, "its snapshot was analysed before lock files were read — import it again")
+                : l.LockFiles.Count == 0 ? new LockGap(r, "no packages.lock.json committed")
+                : null).OfType<LockGap>().ToList();
+            return new PackageUse(g.Key, consumers, notUsed, g.Count()) { TransitiveNotKnown = notKnown };
         }).OrderBy(u => u.Producer, StringComparer.Ordinal)];
 
     public static string Label(DependencyMappingState state) => state switch

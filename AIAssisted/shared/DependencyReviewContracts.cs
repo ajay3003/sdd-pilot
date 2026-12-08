@@ -188,7 +188,14 @@ public sealed record DependencyReviewResult
     public List<SourceRelationship> SourceRelationships { get; init; } = [];
     /// <summary>2026-12-08: the packages the reviewed sources publish. Empty for runs stored before (never back-filled).</summary>
     public List<ReviewedPublishedPackage> PublishedPackages { get; init; } = [];
+    /// <summary>2026-12-08 (gap #6): per reviewed source, its committed lock files and the published packages they resolve. Empty for runs stored
+    /// before (never back-filled; shown as «not known»).</summary>
+    public List<ReviewedLockUse> LockUses { get; init; } = [];
 }
+
+/// <summary>One source's lock-file use of packages another selected source publishes. <see cref="LockFiles"/> null = its snapshot was analysed
+/// before lock files were read.</summary>
+public sealed record ReviewedLockUse(string Repository, List<string>? LockFiles, List<SourceResolvedPackage> Published);
 
 /// <param name="PrimarySnapshotId">2026-12-08: the primary source snapshot the review read (null for a legacy upload): the page opens on the latest review of
 /// the selected project's snapshot.</param>

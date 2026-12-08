@@ -55,7 +55,8 @@ public sealed class DependencyReviewService(AppDbContext db, ILogger<DependencyR
                 var path = entry.FullName.Replace('\\', '/').TrimStart('/');
                 var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
                 if (segments.Length == 0 || entry.Length > MaxFileBytes || segments[..^1].Any(s => Skipped.Contains(s.ToLowerInvariant()))) continue;
-                if (!DependencyInventory.IsInventoryFile(path) && !RenovateConfig.IsConfigCandidate(path) && !path.EndsWith(".yml", StringComparison.OrdinalIgnoreCase) && !path.EndsWith(".yaml", StringComparison.OrdinalIgnoreCase)) continue;
+                if (!DependencyInventory.IsInventoryFile(path) && !RenovateConfig.IsConfigCandidate(path) && !SourceDependencyEvidenceExtractor.IsLockFile(path)
+                    && !path.EndsWith(".yml", StringComparison.OrdinalIgnoreCase) && !path.EndsWith(".yaml", StringComparison.OrdinalIgnoreCase)) continue;
                 using var reader = new StreamReader(entry.Open());
                 files.Add(new RepositoryFile(path, reader.ReadToEnd()));
             }
@@ -103,6 +104,7 @@ public sealed class DependencyReviewService(AppDbContext db, ILogger<DependencyR
             SourceScope = scope, CrossSource = CrossSource(repositories), SourceRelationships = Relationships(sources),
             PublishedPackages = [.. sources.SelectMany(s => s.Evidence.PublishedPackages.DistinctBy(p => p.PackageId.ToLowerInvariant())
                 .Select(p => new ReviewedPublishedPackage(s.Input.Name, p.PackageId, p.Version, p.Project)))],
+            LockUses = LockUses(sources),
         };
         db.DependencyReviewRuns.Add(new DependencyReviewRunRecord { Id = result.RunId, CompletedAt = result.CompletedAt, Label = result.Label, ResultJson = JsonSerializer.Serialize(result, Json) });
         await db.SaveChangesAsync(ct);
@@ -130,6 +132,14 @@ public sealed class DependencyReviewService(AppDbContext db, ILogger<DependencyR
     }
 
     /// <summary>A selected source references a package another selected source declares it produces (exact package ID).</summary>
+    /// <summary>Gap #6: per source, its lock files and the resolved packages whose ID another selected source publishes (exact package ID).</summary>
+    public static List<ReviewedLockUse> LockUses(IReadOnlyList<(RepositoryInput Input, SourceDependencyEvidence Evidence)> sources) =>
+        [.. sources.Select(s =>
+        {
+            var others = sources.Where(o => o.Input.Name != s.Input.Name).SelectMany(o => o.Evidence.PublishedPackages.Select(p => p.PackageId)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            return new ReviewedLockUse(s.Input.Name, s.Evidence.LockFiles, [.. s.Evidence.ResolvedPackages.Where(r => others.Contains(r.PackageId))]);
+        })];
+
     public static List<SourceRelationship> Relationships(IReadOnlyList<(RepositoryInput Input, SourceDependencyEvidence Evidence)> sources)
     {
         var result = new List<SourceRelationship>();

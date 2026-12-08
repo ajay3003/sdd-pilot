@@ -53,6 +53,7 @@ public static class SourceDependencyEvidenceExtractor
     public static SourceDependencyEvidence FromFiles(string repository, IReadOnlyList<RepositoryFile> files)
     {
         var (dependencies, managers) = DependencyInventory.Build(repository, files);
+        var lockFiles = LockFilePackages(files);
         var renovate = files.Where(f => RenovateConfig.IsConfigCandidate(f.Path))
             .Where(f => !f.Path.Equals("package.json", StringComparison.OrdinalIgnoreCase) || f.Content.Contains("\"renovate\"", StringComparison.Ordinal))
             .Select(f => new SourceRenovateFile(f.Path, RenovateConfig.Hash(f.Content), Redacted(f))).ToList();
@@ -60,7 +61,43 @@ public static class SourceDependencyEvidenceExtractor
         {
             Dependencies = dependencies, Managers = managers.Select(m => new SourceManagerFiles(m.Manager, m.Files)).ToList(), RenovateFiles = renovate,
             Automation = DependencyReviewBuilder.AutomationEvidence(files), PublishedPackages = PublishedPackages(files), ExternalProjectReferences = ExternalReferences(files),
+            LockFiles = [.. lockFiles.Select(l => l.Path)], ResolvedPackages = [.. lockFiles.SelectMany(l => l.Packages).Take(MaxResolvedPackages)],
         };
+    }
+
+    private const int MaxResolvedPackages = 20_000;
+
+    public static bool IsLockFile(string path) => Path.GetFileName(path.Replace('\\', '/')).Equals("packages.lock.json", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Gap #6: the readable committed packages.lock.json files (an unreadable one is left out, so it reads as «not known»).</summary>
+    public static List<(string Path, List<SourceResolvedPackage> Packages)> LockFilePackages(IReadOnlyList<RepositoryFile> files)
+    {
+        var result = new List<(string, List<SourceResolvedPackage>)>();
+        foreach (var file in files.Where(f => IsLockFile(f.Path)).OrderBy(f => f.Path, StringComparer.Ordinal))
+        {
+            try
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(file.Content);
+                if (!doc.RootElement.TryGetProperty("dependencies", out var frameworks) || frameworks.ValueKind != System.Text.Json.JsonValueKind.Object) continue;
+                var packages = new Dictionary<(string, string), SourceResolvedPackage>();
+                foreach (var framework in frameworks.EnumerateObject().Where(f => f.Value.ValueKind == System.Text.Json.JsonValueKind.Object))
+                    foreach (var package in framework.Value.EnumerateObject())
+                    {
+                        var type = package.Value.TryGetProperty("type", out var t) ? t.GetString() : null;
+                        if (type is not ("Direct" or "Transitive" or "CentralTransitive")) continue;
+                        if (!package.Value.TryGetProperty("resolved", out var r) || r.GetString() is not { Length: > 0 } resolved) continue;
+                        var key = (package.Name.ToLowerInvariant(), resolved);
+                        var transitive = type != "Direct";
+                        // a package direct in one framework and transitive in another counts as direct
+                        if (packages.TryGetValue(key, out var seen) && !seen.Transitive) continue;
+                        packages[key] = new SourceResolvedPackage(file.Path, package.Name, resolved, transitive);
+                    }
+                result.Add((file.Path, [.. packages.Values.OrderBy(p => p.PackageId, StringComparer.OrdinalIgnoreCase)]));
+            }
+            catch (System.Text.Json.JsonException) { }
+            catch (InvalidOperationException) { }
+        }
+        return result;
     }
 
     /// <summary>The configuration with secret-looking keys and values replaced; an unparseable file keeps its text with secret-looking values masked.</summary>

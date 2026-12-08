@@ -485,6 +485,9 @@ button.dr-kpi:hover { border-color: var(--clr-link, #2563eb); box-shadow: 0 4px 
 .pu-chips { display: flex; flex-wrap: wrap; gap: .3rem; margin: 0; }
 .pu-chip { display: inline-flex; padding: .05rem .5rem; border-radius: 999px; font-size: .74rem; font-weight: 600; background: #e0ecff; color: #1e40af; }
 .pu-chip.is-unused { background: #f1f5f9; color: #475569; border: 1px dashed #cbd5e1; }
+.pu-chip.is-transitive { background: #fff; color: #1e40af; border: 1px dashed #93c5fd; }
+.pu-chip.is-unknown { background: #fefce8; color: #854d0e; border: 1px solid #fde68a; font-weight: 500; }
+.pu-not-known { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin: .6rem 0 0; font-size: .8rem; color: #64748b; }
 .pu-unused { margin: .8rem 0 0; padding: .6rem .75rem; border-radius: 10px; background: #fffdf5; border: 1px solid #fde68a; }
 .pu-unused p { margin: 0 0 .35rem; }
 .rc-evidence { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; margin-top: .35rem; }
