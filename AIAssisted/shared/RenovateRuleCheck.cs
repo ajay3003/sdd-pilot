@@ -291,7 +291,8 @@ public static class RenovateRuleCheck
                     notChecked.Count > 0 ? $"{notChecked.Count} scenario{(notChecked.Count == 1 ? "" : "s")} could not be checked." : null,
                     repo.UnresolvedPresets.Count > 0 ? $"Presets not expanded ({string.Join(", ", repo.UnresolvedPresets)}): rules they add are not part of this check." : null,
                 }.OfType<string>()),
-                RuleCheckTone.Info, [.. notChecked.Select(s => s.Explanation).Distinct().Take(4)], []));
+                RuleCheckTone.Info, [.. notChecked.Select(s => s.Explanation).Distinct().Take(4),
+                    .. repo.ExpandedPresets.Count > 0 ? [$"Expanded offline from BirkNext's hand-written preset subset: {string.Join(", ", repo.ExpandedPresets)}."] : Array.Empty<string>()], []));
 
         var coverage = repo.Dependencies.GroupBy(d => d.Manager).OrderBy(g => g.Key == "nuget" ? 0 : 1).ThenBy(g => g.Key, StringComparer.Ordinal)
             .Select(g =>

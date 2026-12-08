@@ -101,7 +101,8 @@ public static class DependencyReviewBuilder
 
         var config = root.Root;
         var extends = RenovateConfig.Strings(config["extends"]);
-        var unresolved = extends.ToList(); // No preset is expanded offline — built-in ones included.
+        var expansion = RenovatePresets.Expand(config); // gap #2: a hand-written subset of built-in presets; the rest stays not expanded.
+        var unresolved = expansion.NotExpanded;
         var evaluator = new RenovatePolicyEvaluator(config, unresolved);
         var inherited = extends.Any(e => !RenovateConfig.IsBuiltInPreset(e));
         var issues = new List<string>();
@@ -136,7 +137,8 @@ public static class DependencyReviewBuilder
                 Settings = rule.Where(p => RenovateConfig.PolicySettings.Contains(p.Key) && p.Key != "description").ToDictionary(p => p.Key, p => RenovateConfig.Text(RenovateConfig.Redact(p.Value, p.Key))),
                 UnsupportedMatchers = matcherKeys.Select(p => p.Key).Where(k => !RenovateConfig.SupportedMatchers.Contains(k)).ToList(),
                 DeprecatedKeys = matcherKeys.Select(p => p.Key).Where(k => RenovateConfig.DeprecatedMatchers.Contains(k)).ToList(),
-                MatchedDependencies = matched, Location = new SourceProvenance(used.Value.Path, LineOfRule(used.Value.Content, i)),
+                MatchedDependencies = matched, Preset = RenovatePresets.PresetOf(rule),
+                Location = RenovatePresets.PresetOf(rule) is { } preset ? new SourceProvenance($"preset {preset}", 0) : new SourceProvenance(used.Value.Path, LineOfRule(used.Value.Content, i)),
             });
             foreach (var key in rule.Select(p => p.Key).Where(k => !RenovateConfig.SupportedMatchers.Contains(k) && !RenovateConfig.PolicySettings.Contains(k) && !k.StartsWith("match", StringComparison.Ordinal) && !k.StartsWith("exclude", StringComparison.Ordinal)))
                 if (!RenovateConfig.SupportedTopLevel.Contains(key)) unknown.Add($"packageRules[{i}].{key}");
@@ -157,7 +159,7 @@ public static class DependencyReviewBuilder
             Repository = repo, ArchiveSha256 = input.ArchiveSha256,
             Coverage = inherited ? RenovateCoverage.Inherited : RenovateCoverage.Configured,
             CoverageDetail = inherited ? $"Configured in {used.Value.Path}, extending {string.Join(", ", extends.Where(e => !RenovateConfig.IsBuiltInPreset(e)))} (not resolved offline)." : $"Configured in {used.Value.Path}.",
-            ConfigFiles = configFiles, ConfigHash = configHash, Extends = extends, UnresolvedPresets = unresolved, ConfigSyntaxValid = true, ValidationIssues = issues, UnrecognizedKeys = unknown,
+            ConfigFiles = configFiles, ConfigHash = configHash, Extends = extends, UnresolvedPresets = unresolved, ExpandedPresets = expansion.Expanded, ConfigSyntaxValid = true, ValidationIssues = issues, UnrecognizedKeys = unknown,
             Managers = managers, Dependencies = withEligibility, Rules = rules, IgnoreDeps = [.. evaluator.IgnoreDeps], IgnorePaths = [.. evaluator.IgnorePaths],
             RepositorySettings = config.Where(p => p.Key is not ("packageRules" or "extends" or "$schema" or "ignorePaths" or "ignoreDeps")).ToDictionary(p => p.Key, p => RenovateConfig.Text(RenovateConfig.Redact(p.Value, p.Key))),
             Simulations = simulations, Findings = findings, SecurityUpdatePolicy = security,
@@ -227,7 +229,7 @@ public static class DependencyReviewBuilder
     {
         var findings = new List<DependencyFinding>();
         var knownScopes = rules.SelectMany(Scopes).Concat(folders).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        foreach (var rule in rules)
+        foreach (var rule in rules.Where(r => r.Preset is null))
         {
             var json = evaluator.Rule(rule.Index - 1);
             var text = RuleText(json);
@@ -274,7 +276,7 @@ public static class DependencyReviewBuilder
                     Title = "enabled: false without a package or file scope", Detail = $"Rule #{rule.Index} “{rule.Description}” disables updates for every dependency its other matchers select ({rule.MatchedDependencies} here).", Evidence = [where] });
         }
         // 6. Duplicate matchers with conflicting outcomes.
-        foreach (var group in rules.GroupBy(r => string.Join("|", r.Matchers.OrderBy(m => m.Key).Select(m => $"{m.Key}={string.Join(",", m.Value)}"))).Where(g => g.Count() > 1 && g.Key.Length > 0))
+        foreach (var group in rules.Where(r => r.Preset is null).GroupBy(r => string.Join("|", r.Matchers.OrderBy(m => m.Key).Select(m => $"{m.Key}={string.Join(",", m.Value)}"))).Where(g => g.Count() > 1 && g.Key.Length > 0))
             if (group.Select(r => string.Join(",", r.Settings.Where(s => s.Key is "enabled" or "automerge").OrderBy(s => s.Key).Select(s => $"{s.Key}={s.Value}"))).Distinct().Count() > 1)
                 findings.Add(new DependencyFinding { RuleId = "rule-duplicate-conflict", Severity = DependencyFindingSeverity.NeedsReview, Repository = repo,
                     Title = "Rules with identical matchers set different outcomes", Detail = $"Rules {string.Join(", ", group.Select(r => $"#{r.Index}"))}: the later one wins for the settings it sets.", Evidence = [configPath] });
@@ -292,9 +294,13 @@ public static class DependencyReviewBuilder
         foreach (var manager in managers.Where(m => m.State is ManagerState.DisabledByDefault or ManagerState.DisabledByConfig or ManagerState.IgnoredByPaths))
             findings.Add(new DependencyFinding { RuleId = "manager-not-processed", Severity = DependencyFindingSeverity.Info, Repository = repo,
                 Title = $"{manager.Manager} dependencies are not processed by Renovate", Detail = $"{manager.Files} file(s), {manager.Dependencies} dependencies: {manager.Detail}", Evidence = [configPath] });
-        if (config["extends"] is not null)
+        var expansion = RenovatePresets.Expand(config);
+        if (expansion.NotExpanded.Count > 0)
             findings.Add(new DependencyFinding { RuleId = "preset-unresolved", Severity = DependencyFindingSeverity.Info, Repository = repo,
-                Title = "Presets not expanded", Detail = $"extends [{string.Join(", ", RenovateConfig.Strings(config["extends"]))}] is not expanded offline; rules and defaults those presets add are not part of this review, so policy analysis is partial.", Evidence = [configPath] });
+                Title = "Presets not expanded", Detail = $"{string.Join(", ", expansion.NotExpanded)} {(expansion.NotExpanded.Count == 1 ? "is" : "are")} not expanded offline; rules and defaults they add are not part of this review, so policy analysis is partial.", Evidence = [configPath] });
+        if (expansion.Expanded.Count > 0)
+            findings.Add(new DependencyFinding { RuleId = "preset-expanded", Severity = DependencyFindingSeverity.Info, Repository = repo,
+                Title = "Presets expanded offline", Detail = $"{string.Join(", ", expansion.Expanded)}: {RenovatePresets.Source} A value the repository sets itself always wins.", Evidence = [configPath] });
         return findings;
     }
 

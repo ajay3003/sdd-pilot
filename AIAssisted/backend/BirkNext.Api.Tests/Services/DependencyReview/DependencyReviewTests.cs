@@ -118,7 +118,8 @@ public sealed class DependencyReviewTests
 
         inherited.Coverage.Should().Be(RenovateCoverage.Inherited);
         builtIn.Coverage.Should().Be(RenovateCoverage.Configured);
-        Sim(builtIn, "Serilog", "Minor").Limitations.Should().ContainSingle(l => l.Contains("config:recommended") && l.Contains("not expanded"));
+        // 2026-12-08 gap #2: config:recommended is expanded in part; the presets it consists of that BirkNext does not expand stay named.
+        Sim(builtIn, "Serilog", "Minor").Limitations.Should().ContainSingle(l => l.Contains("group:monorepos") && l.Contains("not expanded"));
         builtIn.Findings.Should().Contain(f => f.RuleId == "preset-unresolved");
     }
 

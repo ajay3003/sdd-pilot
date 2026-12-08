@@ -52,6 +52,8 @@ public sealed record RenovateRule
     public string? GroupName { get; init; }
     public int MatchedDependencies { get; init; }
     public SourceProvenance? Location { get; init; }
+    /// <summary>2026-12-08 (gap #2): the built-in preset this rule was expanded from (BirkNext's hand-written subset); null = the repository's own rule.</summary>
+    public string? Preset { get; init; }
 }
 
 public sealed record DeclaredDependency
@@ -151,6 +153,8 @@ public sealed record RepositoryDependencyReview
     public string? ConfigHash { get; init; }
     public List<string> Extends { get; init; } = [];
     public List<string> UnresolvedPresets { get; init; } = [];
+    /// <summary>2026-12-08 (gap #2): presets expanded offline from BirkNext's hand-written subset. Empty for reviews stored before.</summary>
+    public List<string> ExpandedPresets { get; init; } = [];
     public bool ConfigSyntaxValid { get; init; }
     public List<string> ValidationIssues { get; init; } = [];
     public List<string> UnrecognizedKeys { get; init; } = [];

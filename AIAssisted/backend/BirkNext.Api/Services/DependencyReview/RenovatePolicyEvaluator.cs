@@ -13,11 +13,14 @@ namespace BirkNext.Api.Services.DependencyReview;
 /// overrides the settings it sets (labels replace; addLabels append). Everything else — built-in/external preset expansion, 0.x update
 /// types, four-part revisions, ranges and rangeStrategy, digest updates, custom managers — is Not assessed with its reason.
 /// </summary>
-public sealed class RenovatePolicyEvaluator(JsonObject config, IReadOnlyList<string> unresolvedPresets)
+public sealed class RenovatePolicyEvaluator(JsonObject configuration, IReadOnlyList<string> unresolvedPresets)
 {
+    /// <summary>The configuration with BirkNext's hand-written preset subset expanded (gap #2); presets outside it stay in unresolvedPresets.</summary>
+    private readonly JsonObject config = RenovatePresets.Expand(configuration).Config;
+
     public static readonly string[] Unsupported =
     [
-        "Built-in and external presets (e.g. config:recommended) are not expanded: preset rules (grouping, workarounds, default ignorePaths) are not evaluated.",
+        "Only a small hand-written subset of Renovate's built-in presets is expanded (named in each review); other built-in and all external presets are not, so rules they add (for example grouping and workarounds) are not evaluated.",
         "0.x versions: Renovate's update type for zero-major versions is not assessed.",
         "Four-part (revision) versions, version ranges/floating versions and rangeStrategy are not simulated.",
         "Pin updates, lock-file maintenance, replacements and rollbacks are not simulated. Digest updates are checked only for images already pinned with a digest.",
@@ -25,7 +28,8 @@ public sealed class RenovatePolicyEvaluator(JsonObject config, IReadOnlyList<str
         "Schedules are shown as configured; whether the current time is inside the schedule is not evaluated.",
     ];
 
-    private readonly JsonArray _rules = config["packageRules"] as JsonArray ?? [];
+    private JsonArray _rules => config["packageRules"] as JsonArray ?? NoRules;
+    private static readonly JsonArray NoRules = [];
 
     public IReadOnlyList<string> IgnoreDeps => RenovateConfig.Strings(config["ignoreDeps"]);
     public IReadOnlyList<string> IgnorePaths => RenovateConfig.Strings(config["ignorePaths"]);
@@ -281,12 +285,15 @@ public sealed class RenovatePolicyEvaluator(JsonObject config, IReadOnlyList<str
             var rule = Rule(i);
             if (notSupported.Count > 0) unsupported.Add($"Rule #{i + 1} uses {string.Join(", ", notSupported)} (not evaluated).");
             var applied = new Dictionary<string, string>(StringComparer.Ordinal);
+            var preset = RenovatePresets.PresetOf(rule);
             foreach (var key in Merged.Where(k => rule[k] is not null))
             {
+                // A preset's rules come before the repository's in Renovate: here they are after them, so they never override a repository rule.
+                if (preset is not null && sources.TryGetValue(key, out var by) && by.StartsWith("rule #", StringComparison.Ordinal)) continue;
                 if (key == "labels") labels = RenovateConfig.Strings(rule[key]);
                 else if (key == "addLabels") labels.AddRange(RenovateConfig.Strings(rule[key]));
                 values[key] = rule[key];
-                sources[key] = $"rule #{i + 1}{(rule["description"] is { } d ? $" “{RenovateConfig.Text(d)}”" : "")}";
+                sources[key] = preset is not null ? $"preset {preset}" : $"rule #{i + 1}{(rule["description"] is { } d ? $" “{RenovateConfig.Text(d)}”" : "")}";
                 applied[key] = RenovateConfig.Text(rule[key]);
             }
             matches.Add(new RuleMatch { RuleIndex = i + 1, Description = rule["description"] is { } desc ? RenovateConfig.Text(desc) : null, MatchedOn = on, Applied = applied });

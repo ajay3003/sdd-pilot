@@ -1137,7 +1137,7 @@
                                                     <tr><td>@rule.Index</td><td>@rule.Description</td>
                                                         <td class="dr-mono">@string.Join("; ", rule.Matchers.Select(m => $"{m.Key} [{string.Join(", ", m.Value)}]"))@if (rule.DeprecatedKeys.Count > 0) { <span class="dr-muted"> (deprecated: @string.Join(", ", rule.DeprecatedKeys))</span> }</td>
                                                         <td class="dr-mono">@string.Join("; ", rule.Settings.Where(s => s.Key is not ("prBodyNotes" or "commitMessageTopic")).Select(s => $"{s.Key}: {s.Value}"))</td>
-                                                        <td>@rule.MatchedDependencies</td><td class="dr-mono">@(rule.Location is { } l ? $"{l.File}:{l.Line}" : "")</td></tr>
+                                                        <td>@rule.MatchedDependencies</td><td class="dr-mono">@(rule.Preset is { } preset ? $"preset {preset}" : rule.Location is { } l ? $"{l.File}:{l.Line}" : "")</td></tr>
                                                 }
                                             </tbody>
                                         </table>
