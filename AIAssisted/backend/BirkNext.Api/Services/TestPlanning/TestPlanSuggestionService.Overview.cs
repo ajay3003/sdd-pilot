@@ -213,7 +213,7 @@ public sealed partial class TestPlanSuggestionService
                     SourceState = c.SourceLinks?.Any(l => l.NeedsReview) == true || c.DocumentLinks?.Any(l => l.NeedsReview) == true || c.DefinitionUpdate is not null ? CaseSourceState.Changed
                         : uncompared && c.Source.Kind == ScenarioSourceKind.ProjectDiscovery && c.SourceState is null or CaseSourceState.Current ? CaseSourceState.NotCompared : c.SourceState,
                     TestKind = c.Edits.TestKind,
-                    Execution = LatestFor(c.Source.ScenarioId)?.Status, ExecutedAt = LatestFor(c.Source.ScenarioId)?.At,
+                    Execution = LatestFor(c.Source.ScenarioId)?.Status, ExecutedAt = LatestFor(c.Source.ScenarioId)?.At, ExecutedIn = LatestFor(c.Source.ScenarioId)?.Environment,
                     Translation = ScenarioPlanning.StateOf(c), TranslationOrigin = c.Translation(ScenarioPlanning.Norwegian)?.Origin,
                 });
             }

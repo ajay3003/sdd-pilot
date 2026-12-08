@@ -19,6 +19,8 @@ public interface IDependencyReviewApiService
     Task<(DependencyReviewResult? Result, string? Error)> RunSourceAsync(SourceDependencyReviewRequest request, CancellationToken ct = default);
     Task<IReadOnlyList<DependencyReviewRunSummary>> HistoryAsync(CancellationToken ct = default);
     Task<DependencyReviewResult?> GetAsync(Guid runId, CancellationToken ct = default);
+    /// <summary>2026-12-08: what an update of one package could affect (modules, connections, test cases to run). Null when it could not be read.</summary>
+    Task<PackageImpact?> PackageImpactAsync(Guid runId, string package, string? projectKey, CancellationToken ct = default) => Task.FromResult<PackageImpact?>(null);
     Task<(PolicySimulation? Simulation, string? Error)> SimulateAsync(PolicySimulationRequest request, CancellationToken ct = default);
 
     Task<IReadOnlyList<InventorySummary>> InventoriesAsync(CancellationToken ct = default);
@@ -57,6 +59,15 @@ public sealed class DependencyReviewApiService(HttpClient http) : IDependencyRev
         if (response.StatusCode == System.Net.HttpStatusCode.NotFound) return null;
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadFromJsonAsync<DependencyReviewResult>(Json, ct);
+    }
+
+    public async Task<PackageImpact?> PackageImpactAsync(Guid runId, string package, string? projectKey, CancellationToken ct = default)
+    {
+        var url = $"api/dependency-review/runs/{runId}/package-impact?package={Uri.EscapeDataString(package)}"
+            + (string.IsNullOrWhiteSpace(projectKey) ? "" : $"&projectKey={Uri.EscapeDataString(projectKey)}");
+        using var response = await http.GetAsync(url, ct);
+        if (!response.IsSuccessStatusCode) return null;
+        return await response.Content.ReadFromJsonAsync<PackageImpact>(Json, ct);
     }
 
     public async Task<(PolicySimulation? Simulation, string? Error)> SimulateAsync(PolicySimulationRequest request, CancellationToken ct = default)

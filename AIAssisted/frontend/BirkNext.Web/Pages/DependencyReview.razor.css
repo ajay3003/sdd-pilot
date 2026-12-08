@@ -383,3 +383,20 @@ button.dr-kpi:hover { border-color: var(--clr-link, #2563eb); box-shadow: 0 4px 
 .dr-headline-list { display: flex; flex-wrap: wrap; gap: .3rem .5rem; list-style: none; padding: 0; margin: 0; }
 .dr-headline-list li { padding: .15rem .6rem; border-radius: 999px; background: var(--clr-surface, #f1f5f9); font-size: .8rem; }
 .dr-flow-exception { margin: 0; padding: .45rem .75rem; border-radius: 10px; background: #f5f3ff; border: 1px solid #ddd6fe; font-size: .84rem; }
+
+/* 2026-12-08: «What could an update affect?» */
+.dr-impact-open { margin-top: .35rem; }
+.dr-impact-row > td { background: #f7f9fc; }
+.dr-impact { padding: .5rem .25rem; }
+.dr-impact-head { margin: 0 0 .6rem; }
+.dr-impact-modules { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: .6rem; }
+.dr-impact-module { background: #fff; border: 1px solid #dfe5ee; border-left: 4px solid #2f6fdf; border-radius: 10px; padding: .6rem .75rem; }
+.dr-impact-module.is-gap { border-left-color: #c47f00; }
+.dr-impact-module h4 { font-size: .95rem; margin: 0 0 .35rem; }
+.dr-impact-module p { margin: .2rem 0; font-size: .85rem; }
+.dr-impact-label { display: inline-block; min-width: 6.5rem; font-weight: 600; color: #4a5566; }
+.dr-impact-gap { color: #8a5a00; }
+.dr-impact-notes { margin: .6rem 0 .2rem; padding-left: 1.1rem; font-size: .8rem; color: #4a5566; }
+.dr-impact-dates { font-size: .78rem; }
+.dr-change-link { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .4rem 0; padding: .5rem .75rem; background: #eef4ff; border: 1px solid #cfdcf5; border-radius: 10px; font-size: .88rem; }
+.dr-change-link .btn { margin-left: auto; }

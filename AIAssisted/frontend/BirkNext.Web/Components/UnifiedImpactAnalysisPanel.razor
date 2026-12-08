@@ -49,6 +49,10 @@
                 </div>
             }
             <h2>Source snapshot comparison <span class="unified-impact-muted">(optional)</span></h2>
+            @if (_linkNote is { } linkNote)
+            {
+                <p class="notification @(_linkApplied ? "notification-info" : "notification-warning")" role="status" data-testid="impact-link-note">@linkNote</p>
+            }
             @if (!_sourceEnabled)
             {
                 <p class="unified-impact-muted" role="status">Source Analysis is unavailable in this workspace. Requirement-only analysis remains available.</p>
@@ -154,6 +158,12 @@
     private string? _error;
     private int _depth = 1;
     private Guid? _baselineId;
+    /// <summary>2026-12-08: a snapshot pair from a link (Dependency Review «See what the change affects»). Applied only when it is a valid pair for this
+    /// project; otherwise the reason is shown and the page's own choice stays (never silently replaced).</summary>
+    [Parameter] public Guid? RequestedBaseline { get; set; }
+    [Parameter] public Guid? RequestedCurrent { get; set; }
+    private string? _linkNote;
+    private bool _linkApplied;
     private Guid? _currentId;
     private List<ImpactSnapshotOption> _snapshots = [];
     private IReadOnlyList<ImpactRequirementOption> _requirements = [];
@@ -190,9 +200,26 @@
             _currentId = CurrentImport?.SourceSnapshotId is { } pinned && _snapshots.Any(s => s.Id == pinned)
                 ? pinned : _snapshots.OrderByDescending(s => s.AnalyzedAt).Select(s => (Guid?)s.Id).FirstOrDefault();
             _baselineId = _currentId is { } target ? _snapshots.Where(s => s.Id != target && SameRepository(s, target)).OrderByDescending(s => s.AnalyzedAt).Select(s => (Guid?)s.Id).FirstOrDefault() : null;
+            ApplyRequestedPair();
         }
         catch (Exception ex) { _error = $"Impact Analysis could not load project evidence: {ex.Message}"; }
         finally { _loading = false; }
+    }
+
+    private void ApplyRequestedPair()
+    {
+        if (RequestedBaseline is not { } b || RequestedCurrent is not { } c) return;
+        var baseline = _snapshots.FirstOrDefault(s => s.Id == b);
+        var current = _snapshots.FirstOrDefault(s => s.Id == c);
+        (_linkApplied, _linkNote) = (baseline, current) switch
+        {
+            (null, _) or (_, null) => (false, "The snapshots chosen by the link no longer exist. The page's own choice is shown instead."),
+            _ when b == c => (false, "The link chose the same snapshot twice. The page's own choice is shown instead."),
+            _ when !SameRepository(baseline!, c) => (false, $"The link compares two different repositories ({baseline!.Repository} and {current!.Repository}). The page's own choice is shown instead."),
+            _ when AvailableTargets.All(s => s.Id != c) => (false, $"The link compares {current!.Repository}, but this project's Impact Analysis is fixed to its imported snapshot. Choose the project that imported {current.Repository}, or compare the imported snapshot below."),
+            _ => (true, $"Chosen from Dependency Review: {baseline!.Repository} {baseline.AnalyzedAt.ToLocalTime():g} (previous) vs {current!.AnalyzedAt.ToLocalTime():g} (new). Press «Run unified analysis» to see what the change affects."),
+        };
+        if (_linkApplied) { _currentId = c; _baselineId = b; }
     }
 
     private bool SameRepository(ImpactSnapshotOption snapshot, Guid otherId) =>

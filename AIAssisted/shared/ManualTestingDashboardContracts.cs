@@ -326,6 +326,8 @@ public sealed record OverviewCase
     /// itself, or for its scenario occurrence as a whole; null = not run. Never inferred from source or code-test evidence.</summary>
     public ScenarioExecutionStatus? Execution { get; init; }
     public DateTimeOffset? ExecutedAt { get; init; }
+    /// <summary>2026-12-08: the environment of the latest result (a name), when the run recorded one.</summary>
+    public string? ExecutedIn { get; init; }
     public TranslationState Translation { get; init; }
     public TranslationOrigin? TranslationOrigin { get; init; }
 }

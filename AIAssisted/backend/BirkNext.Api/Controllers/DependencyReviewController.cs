@@ -1,5 +1,6 @@
 using BirkNext.Api.Services.DependencyReview;
 using BirkNext.Dependencies;
+using BirkNext.TestPlanning;
 using Microsoft.AspNetCore.Mvc;
 
 namespace BirkNext.Api.Controllers;
@@ -59,6 +60,26 @@ public sealed class DependencyReviewController(IDependencyReviewService reviews,
     [HttpGet("runs/{runId:guid}")]
     public async Task<ActionResult<DependencyReviewResult>> Get(Guid runId, CancellationToken ct) =>
         await reviews.GetAsync(runId, ct) is { } run ? Ok(run) : NotFound();
+
+    /// <summary>2026-12-08: what an update of one package could affect — modules using it, what they connect to, the test cases to run. Read-only and
+    /// files only: the stored review, its primary source snapshot's architecture and the testplans of <paramref name="projectKey"/> (never Azure DevOps).</summary>
+    [HttpGet("runs/{runId:guid}/package-impact")]
+    public async Task<ActionResult<PackageImpact>> PackageImpact(Guid runId, [FromQuery] string package, [FromQuery] string? projectKey,
+        [FromServices] BirkNext.Api.Services.SourceAnalysis.IReviewSourceEvidenceProvider sources,
+        [FromServices] BirkNext.Api.Services.TestPlanning.TestPlanSuggestionService testplans, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(package)) return BadRequest("package is required.");
+        if (await reviews.GetAsync(runId, ct) is not { } run) return NotFound();
+        var snapshot = run.SourceScope?.Primary is { SnapshotId: var id } && id != Guid.Empty && sources.SourceAnalysisEnabled
+            ? await sources.ResolveAsync("", id, ct) : null;
+        ManualTestingOverview? overview = null;
+        if (!string.IsNullOrWhiteSpace(projectKey))
+        {
+            try { overview = await testplans.OverviewAsync(projectKey, ct); }
+            catch (BirkNext.Api.Services.TestPlanning.TestPlanException) { overview = null; }
+        }
+        return Ok(DependencyPackageImpact.Build(package, run, snapshot?.Architecture, overview, snapshot?.AnalyzedAt));
+    }
 
     [HttpPost("simulate")]
     public async Task<ActionResult<PolicySimulation>> Simulate([FromBody] PolicySimulationRequest request, CancellationToken ct)

@@ -106,6 +106,7 @@
     <Compile Include="../../shared/AltinnAppTestingContracts.cs" Link="Models/AltinnAppTestingContracts.cs" />
     <Compile Include="../../shared/ServiceBusContracts.cs" Link="Models/ServiceBusContracts.cs" />
     <Compile Include="../../shared/DependencyReviewContracts.cs" Link="Models/DependencyReviewContracts.cs" />
+    <Compile Include="../../shared/DependencyPackageImpact.cs" Link="Models/DependencyPackageImpact.cs" />
     <Compile Include="../../shared/SourceDependencyContracts.cs" Link="Models/SourceDependencyContracts.cs" />
     <Compile Include="../../shared/ReviewSourceContracts.cs" Link="Models/ReviewSourceContracts.cs" />
     <Compile Include="../../shared/SourceObservabilityContracts.cs" Link="Models/SourceObservabilityContracts.cs" />

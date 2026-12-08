@@ -1,4 +1,10 @@
 @page "/impact-analysis"
 @using BirkNext.Web.Components
 <PageTitle>Impact Analysis</PageTitle>
-<UnifiedImpactAnalysisPanel />
+<UnifiedImpactAnalysisPanel RequestedBaseline="Baseline" RequestedCurrent="Current" />
+
+@code {
+    /// <summary>2026-12-08 (Dependency Review «See what the change affects»): a snapshot pair chosen by a link — previous vs new import.</summary>
+    [SupplyParameterFromQuery(Name = "baseline")] public Guid? Baseline { get; set; }
+    [SupplyParameterFromQuery(Name = "current")] public Guid? Current { get; set; }
+}

@@ -11,6 +11,7 @@
 @inject BirkNext.Web.Services.IFrontendAnalysisContextFactory ContextFactory
 @inject FeatureVisibilityService FeatureViz
 @inject NavigationManager Navigation
+@inject IServiceProvider ServiceProvider
 
 <PageTitle>Dependency Review</PageTitle>
 
@@ -432,6 +433,15 @@
                 <h2 id="dr-result-heading">Source dependency review</h2>
                 <p class="dr-muted" data-testid="dr-result-identity">Evidence: Source snapshot · @result.Label · @Utc(result.CompletedAt) · stored result</p>
             </div>
+            @* 2026-12-08: after a re-import, the previous vs the new snapshot in Impact Analysis (nothing duplicated here). *@
+            @foreach (var pair in DependencyPackageImpact.ChangePairs(result.SourceScope, _scope.Snapshots))
+            {
+                <p class="dr-change-link" data-testid="dr-change-link" data-repository="@pair.Repository">
+                    <strong>@pair.Repository</strong> was imported again (@pair.PreviousAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm") → @pair.LatestAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")).
+                    @if (!pair.ReviewedIsLatest) { <span data-testid="dr-change-newer"> This review read the older import; re-run it to review the new one.</span> }
+                    <a class="btn btn-sm btn-outline-primary" href="@pair.ImpactAnalysisHref" data-testid="dr-change-open">See what the change affects</a>
+                </p>
+            }
             @{ var kpiNeeds = R.NeedsReview(result).Sum(g => g.Findings.Count); }
             <div class="dr-kpis" data-testid="dr-kpis">
                 <div class="dr-kpi"><span class="dr-kpi-n">@result.Repositories.Count</span><span class="dr-kpi-l">@(result.Repositories.Count == 1 ? "repository" : "repositories")</span></div>
@@ -891,12 +901,18 @@
                                                             <ul class="dr-list">@foreach (var p in source) { <li data-testid="dr-used-by-project" data-related="@(p.Related ? "true" : "false")"><strong>@p.Project</strong> <span class="dr-muted dr-mono">@p.Path</span>@if (p.Related) { <span class="dr-muted"> · version: @DependencyUsagePresentation.Version(p)</span> }</li> }</ul>
                                                         }
                                                     </details>
+                                                    <button type="button" class="btn btn-sm btn-outline-primary dr-impact-open" aria-expanded="@(_impactOpen == row.PackageName ? "true" : "false")"
+                                                            disabled="@_impactBusy" @onclick="() => ToggleImpactAsync(result.RunId, row.PackageName)" data-testid="dr-impact-open">What could an update affect?</button>
                                                 }
                                             </td>
                                             <td class="dr-mono" data-label="Declared in">@string.Join(", ", row.DeclaredIn)</td>
                                             <td data-label="Manager">@row.Manager</td>
                                             <td data-label="Renovate status">@row.Renovate</td>
                                         </tr>
+                                        @if (_impactOpen == row.PackageName)
+                                        {
+                                            <tr class="dr-impact-row"><td colspan="6">@ImpactPanel(row.PackageName)</td></tr>
+                                        }
                                     }
                                 </tbody>
                             </table>
@@ -1140,6 +1156,79 @@
 </div>
 
 @code {
+    // ── «What could an update affect?» (2026-12-08; audit R1–R8): the current snapshot only, files only ──────────────────────────────────────────
+    private string? _impactOpen;
+    private bool _impactBusy;
+    private readonly Dictionary<string, PackageImpact?> _impacts = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>How many module cards are shown before «Show all» when a package is used nearly everywhere (R4).</summary>
+    private const int ImpactCap = 6;
+    private bool _impactAll;
+
+    private async Task ToggleImpactAsync(Guid runId, string package)
+    {
+        if (_impactOpen == package) { _impactOpen = null; return; }
+        _impactOpen = package; _impactAll = false;
+        if (_impacts.ContainsKey(package)) return;
+        _impactBusy = true;
+        try
+        {
+            string? projectKey = null;
+            if (ServiceProvider.GetService(typeof(ICurrentWorkspaceProjection)) is ICurrentWorkspaceProjection projection)
+                try { projectKey = (await projection.GetAsync()).ProjectSlug; } catch (InvalidOperationException) { }
+            _impacts[package] = await Api.PackageImpactAsync(runId, package, string.IsNullOrWhiteSpace(projectKey) ? null : projectKey);
+        }
+        catch (HttpRequestException) { _impacts[package] = null; }
+        finally { _impactBusy = false; }
+    }
+
+    private RenderFragment ImpactPanel(string package) => __builder =>
+    {
+        if (_impactBusy && !_impacts.ContainsKey(package)) { <p class="dr-muted" role="status" data-testid="dr-impact-loading">Reading modules, connections and testplans …</p> return; }
+        if (_impacts.GetValueOrDefault(package) is not { } im) { <p class="dr-muted" role="status" data-testid="dr-impact-error">Could not read what an update of @package could affect.</p> return; }
+        <section class="dr-impact" aria-label="What an update of @package could affect" data-testid="dr-impact">
+            <p class="dr-impact-head" data-testid="dr-impact-head">
+                @if (im.Modules.Count == 0) { <span>@package is not used in any module BirkNext could link.</span> }
+                else if (im.NearlyAllModules) { <strong>Used in nearly all modules (@im.Modules.Count).</strong> <span> An update here touches the whole application: run the full regression.</span> }
+                else { <strong>Used in @im.Modules.Count module@(im.Modules.Count == 1 ? "" : "s").</strong> <span> These are the places to look at and the test cases to run.</span> }
+            </p>
+            <ul class="dr-impact-modules">
+                @foreach (var m in (_impactAll || !im.NearlyAllModules ? im.Modules : im.Modules.Take(ImpactCap)))
+                {
+                    <li class="dr-impact-module @(m.Cases == 0 && im.TestplansRead ? "is-gap" : null)" data-testid="dr-impact-module" data-module="@m.Module">
+                        <h4>@m.Module</h4>
+                        <p><span class="dr-impact-label">Used in</span> @string.Join(", ", m.UsedIn)</p>
+                        @if (im.ArchitectureRead)
+                        {
+                            <p data-testid="dr-impact-connected"><span class="dr-impact-label">Connected to</span> @(m.ConnectedTo.Count == 0 ? "no other module in the snapshot" : string.Join(", ", m.ConnectedTo))</p>
+                        }
+                        @if (im.TestplansRead)
+                        {
+                            @if (m.Cases == 0)
+                            { <p class="dr-impact-gap" data-testid="dr-impact-gap"><span class="dr-impact-label">Tests to run</span> No test case in this module — a gap, not a pass.</p> }
+                            else
+                            {
+                                <p data-testid="dr-impact-tests"><span class="dr-impact-label">Tests to run</span> @m.Cases test case@(m.Cases == 1 ? "" : "s") (@m.Approved approved · @m.Manual manual · @m.Technical technical)
+                                    <span class="dr-muted"> in @string.Join(", ", m.Plans)</span></p>
+                                @* 2026-12-08 «Evidence status»: BirkNext's own runs; a result older than the snapshot is «run before the change», never «passed». *@
+                                <p class="dr-impact-evidence" data-testid="dr-impact-evidence"><span class="dr-impact-label">Results</span>
+                                    @string.Join(" · ", new[] { (m.Passed, "passed"), (m.Failed, "failed"), (m.Blocked, "blocked"), (m.RunBeforeSnapshot, "run before this snapshot — run again"), (m.NeverRun, "never run") }.Where(x => x.Item1 > 0).Select(x => $"{x.Item1} {x.Item2}"))
+                                    @if (m.Environments.Count > 0) { <span class="dr-muted"> (in @string.Join(", ", m.Environments))</span> }</p>
+                            }
+                        }
+                    </li>
+                }
+            </ul>
+            @if (im.NearlyAllModules && !_impactAll && im.Modules.Count > ImpactCap)
+            { <button type="button" class="msb-link" @onclick="() => _impactAll = true" data-testid="dr-impact-all">Show all @im.Modules.Count modules</button> }
+            @if (im.NotLinked.Count > 0)
+            { <p class="dr-muted" data-testid="dr-impact-not-linked">Not linked to a module: <span class="dr-mono">@string.Join(", ", im.NotLinked)</span></p> }
+            <ul class="dr-impact-notes" data-testid="dr-impact-notes">@foreach (var n in im.Notes) { <li>@n</li> }</ul>
+            <p class="dr-muted dr-impact-dates" data-testid="dr-impact-dates">Review @Date(im.ReviewedAt) · source snapshot @Date(im.SnapshotAnalyzedAt) · testplans @Date(im.TestplansReadAt)</p>
+        </section>
+    };
+
+    private static string Date(DateTimeOffset? d) => d is { } v && v != default ? v.ToLocalTime().ToString("yyyy-MM-dd HH:mm") : "not read";
+
     // ── Source snapshot scope: Source Analysis snapshots only (read, never uploaded or changed here) ──
     private string? _environmentId;
     /// <summary>The source scope being edited with the shared source components (explicit choices only).</summary>
