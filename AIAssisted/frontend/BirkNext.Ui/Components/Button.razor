@@ -1,0 +1,52 @@
+@* The button of the kit (Designsystemet hierarchy): Primary (one per view), Secondary, Tertiary; Danger colour for destructive actions.
+   Always type="button" unless told otherwise; an icon-only button needs AriaLabel (WCAG 4.1.2). Busy keeps the width, shows a spinner,
+   disables the button and says so to screen readers. With Href it renders a link that looks like a button. *@
+@if (Href is { Length: > 0 } && !Disabled)
+{
+    <a class="@Classes" href="@Href" target="@Target" rel="@(Target == "_blank" ? "noopener noreferrer" : null)" aria-label="@AriaLabel" title="@Title"
+       data-variant="@Variant" @attributes="AdditionalAttributes">@Content</a>
+}
+else
+{
+    <button type="@Type" class="@Classes" disabled="@(Disabled || Busy)" aria-busy="@(Busy ? "true" : null)" aria-label="@AriaLabel" title="@Title"
+            aria-pressed="@(Pressed is { } p ? (p ? "true" : "false") : null)" data-variant="@Variant" @onclick="ClickAsync" @attributes="AdditionalAttributes">@Content</button>
+}
+
+@code {
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public ButtonVariant Variant { get; set; } = ButtonVariant.Secondary;
+    /// <summary>Accent (default), Neutral or Danger (destructive).</summary>
+    [Parameter] public UiColor Color { get; set; } = UiColor.Accent;
+    [Parameter] public UiSize Size { get; set; } = UiSize.Md;
+    [Parameter] public IconName? Icon { get; set; }
+    [Parameter] public IconName? IconAfter { get; set; }
+    /// <summary>Required for an icon-only button: its accessible name.</summary>
+    [Parameter] public string? AriaLabel { get; set; }
+    [Parameter] public string? Title { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    /// <summary>A toggle button: aria-pressed.</summary>
+    [Parameter] public bool? Pressed { get; set; }
+    [Parameter] public bool FullWidth { get; set; }
+    [Parameter] public string Type { get; set; } = "button";
+    [Parameter] public string? Href { get; set; }
+    [Parameter] public string? Target { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public EventCallback<MouseEventArgs> OnClick { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private bool IconOnly => ChildContent is null && (Icon is not null || IconAfter is not null);
+
+    private string Classes => UiClass.Join("ui-btn", $"ui-btn-{Variant.ToString().ToLowerInvariant()}", $"ui-color-{UiClass.Color(Color)}",
+        $"ui-size-{UiClass.Size(Size)}", IconOnly ? "ui-btn-icon-only" : null, FullWidth ? "ui-btn-full" : null, Busy ? "is-busy" : null, Class);
+
+    private RenderFragment Content => __builder =>
+    {
+        if (Busy) { <span class="ui-spinner ui-spinner-inline" aria-hidden="true"></span> }
+        else if (Icon is { } icon) { <Icon Name="icon" /> }
+        if (ChildContent is not null) { <span class="ui-btn-label">@ChildContent</span> }
+        if (IconAfter is { } after && !Busy) { <Icon Name="after" /> }
+    };
+
+    private Task ClickAsync(MouseEventArgs e) => Disabled || Busy ? Task.CompletedTask : OnClick.InvokeAsync(e);
+}

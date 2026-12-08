@@ -1,0 +1,58 @@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+@* A modal dialog: role dialog/alertdialog, aria-modal, labelled by its title, Escape closes (unless CanClose is false), focus moves in and
+   back (via the app's birknextDialog script when present; the dialog works without it). A click beside it closes only with CloseOnBackdrop. *@
+<div class="ui-dialog-backdrop" role="presentation" @onclick="BackdropAsync">
+    <div @ref="_panel" class="@UiClass.Join("ui-dialog", $"ui-size-{UiClass.Size(Size)}", Class)" role="@(Alert ? "alertdialog" : "dialog")" aria-modal="true"
+         aria-labelledby="@(_id + "-title")" aria-describedby="@(Description is { Length: > 0 } ? _id + "-desc" : null)" tabindex="-1"
+         @onclick:stopPropagation="true" @onkeydown="KeyAsync" @attributes="AdditionalAttributes">
+        <div class="ui-dialog-header">
+            @if (Icon is { } icon) { <span class="ui-dialog-icon"><Icon Name="icon" /></span> }
+            <h2 class="ui-dialog-title" id="@(_id + "-title")">@Title</h2>
+            @if (CanClose) { <Button Variant="ButtonVariant.Tertiary" Color="UiColor.Neutral" Size="UiSize.Sm" Icon="IconName.XMark" AriaLabel="@CloseLabel" OnClick="CloseAsync" Class="ui-dialog-close" /> }
+        </div>
+        @if (Description is { Length: > 0 }) { <p class="ui-dialog-description" id="@(_id + "-desc")">@Description</p> }
+        <div class="ui-dialog-body">@ChildContent</div>
+        @if (Footer is not null) { <div class="ui-dialog-footer">@Footer</div> }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public string? Description { get; set; }
+    [Parameter] public IconName? Icon { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public RenderFragment? Footer { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public bool CanClose { get; set; } = true;
+    [Parameter] public bool CloseOnBackdrop { get; set; }
+    /// <summary>alertdialog: a confirmation that needs an answer.</summary>
+    [Parameter] public bool Alert { get; set; }
+    [Parameter] public UiSize Size { get; set; } = UiSize.Md;
+    [Parameter] public string CloseLabel { get; set; } = "Close";
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private readonly string _id = "ui-dialog-" + Guid.NewGuid().ToString("N")[..8];
+    private ElementReference _panel;
+    private bool _trapped;
+
+    private Task KeyAsync(KeyboardEventArgs e) => e.Key == "Escape" ? CloseAsync() : Task.CompletedTask;
+    private Task BackdropAsync() => CloseOnBackdrop ? CloseAsync() : Task.CompletedTask;
+    private Task CloseAsync() => CanClose && OnClose.HasDelegate ? OnClose.InvokeAsync() : Task.CompletedTask;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || _trapped) return;
+        _trapped = true;
+        try { await JS.InvokeVoidAsync("birknextDialog.trap", _panel, null); }
+        catch (Exception e) when (e is not OutOfMemoryException) { /* focus handling is an enhancement */ }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (!_trapped) return;
+        try { await JS.InvokeVoidAsync("birknextDialog.release", _panel); }
+        catch (Exception e) when (e is not OutOfMemoryException) { }
+    }
+}

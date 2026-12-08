@@ -1,0 +1,17 @@
+@* A short hint on hover and keyboard focus, linked with aria-describedby; Escape is not needed because it never covers the trigger.
+   Do not put essential information only in a tooltip. *@
+<span class="@UiClass.Join("ui-tooltip", Class)" @attributes="AdditionalAttributes">
+    <span class="ui-tooltip-trigger" tabindex="@(Focusable ? 0 : null)" aria-describedby="@_id">@ChildContent</span>
+    <span class="ui-tooltip-bubble" role="tooltip" id="@_id">@Text</span>
+</span>
+
+@code {
+    [Parameter, EditorRequired] public string Text { get; set; } = "";
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    /// <summary>True when the trigger is not focusable by itself (an icon, a word).</summary>
+    [Parameter] public bool Focusable { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private readonly string _id = "ui-tip-" + Guid.NewGuid().ToString("N")[..8];
+}

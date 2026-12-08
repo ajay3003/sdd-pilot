@@ -1,0 +1,19 @@
+@* What to show when there is nothing yet: an icon, one plain sentence of why, and the next step (Actions). *@
+<div class="@UiClass.Join("ui-empty", Compact ? "ui-empty-compact" : null, Class)" @attributes="AdditionalAttributes">
+    <span class="ui-empty-icon"><Icon Name="Icon" /></span>
+    @if (Title is { Length: > 0 }) { <p class="ui-empty-title">@Title</p> }
+    @if (Message is { Length: > 0 }) { <p class="ui-empty-text">@Message</p> }
+    @ChildContent
+    @if (Actions is not null) { <div class="ui-empty-actions">@Actions</div> }
+</div>
+
+@code {
+    [Parameter] public IconName Icon { get; set; } = IconName.Inbox;
+    [Parameter] public string? Title { get; set; }
+    [Parameter] public string? Message { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public RenderFragment? Actions { get; set; }
+    [Parameter] public bool Compact { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+}

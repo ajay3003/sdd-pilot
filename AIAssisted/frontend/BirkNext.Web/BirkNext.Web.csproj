@@ -230,4 +230,9 @@
     <BirkNextWriteFrontendBuildInfo>true</BirkNextWriteFrontendBuildInfo>
   </PropertyGroup>
   <Import Project="../../versioning/BirkNext.BuildIdentity.targets" />
+  <ItemGroup>
+    <!-- 2026-12-08: the BirkNext UI kit (all shared components, colour tokens, icons) — see frontend/BirkNext.Ui. -->
+    <ProjectReference Include="..\BirkNext.Ui\BirkNext.Ui.csproj" />
+  </ItemGroup>
+
 </Project>

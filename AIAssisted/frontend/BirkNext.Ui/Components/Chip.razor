@@ -1,0 +1,42 @@
+@* An interactive pill (Designsystemet Chip): Toggle = a filter that is on or off (aria-pressed); Removable = an active filter with ×
+   ("Remove …" for screen readers); Action = triggers something. For a static label use Tag. *@
+<button type="button" class="@UiClass.Join("ui-chip", $"ui-chip-{Kind.ToString().ToLowerInvariant()}", $"ui-color-{UiClass.Color(Color)}", Selected ? "is-selected" : null, Class)"
+        aria-pressed="@(Kind == ChipKind.Toggle ? (Selected ? "true" : "false") : null)" aria-label="@AccessibleName" title="@Title" disabled="@Disabled"
+        @onclick="ClickAsync" @attributes="AdditionalAttributes">
+    @if (Kind == ChipKind.Toggle && Selected) { <Icon Name="IconName.Checkmark" /> }
+    else if (Icon is { } icon) { <Icon Name="icon" /> }
+    <span class="ui-chip-text">@(ChildContent ?? (RenderFragment)(b => b.AddContent(0, Text)))</span>
+    @if (Count is { } count) { <span class="ui-chip-count" aria-hidden="true">@count</span> }
+    @if (Kind == ChipKind.Removable) { <Icon Name="IconName.XMark" Class="ui-chip-remove" /> }
+</button>
+
+@code {
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public string? Text { get; set; }
+    [Parameter] public ChipKind Kind { get; set; } = ChipKind.Toggle;
+    [Parameter] public bool Selected { get; set; }
+    [Parameter] public EventCallback<bool> SelectedChanged { get; set; }
+    [Parameter] public EventCallback OnClick { get; set; }
+    [Parameter] public EventCallback OnRemove { get; set; }
+    [Parameter] public int? Count { get; set; }
+    [Parameter] public IconName? Icon { get; set; }
+    [Parameter] public UiColor Color { get; set; } = UiColor.Accent;
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public string? Title { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    /// <summary>A removable chip says what removing does; a count is read with the text.</summary>
+    private string? AccessibleName => Kind == ChipKind.Removable ? $"Remove {Text}".Trim() : Count is { } c && Text is { Length: > 0 } t ? $"{t} ({c})" : null;
+
+    private async Task ClickAsync()
+    {
+        if (Disabled) return;
+        switch (Kind)
+        {
+            case ChipKind.Toggle: await SelectedChanged.InvokeAsync(!Selected); await OnClick.InvokeAsync(); break;
+            case ChipKind.Removable: await OnRemove.InvokeAsync(); break;
+            default: await OnClick.InvokeAsync(); break;
+        }
+    }
+}

@@ -1,0 +1,13 @@
+@* Something is working. Label is announced (role=status); the ring itself is decorative. Respects reduced motion (ui-kit.css). *@
+<span class="@UiClass.Join("ui-spinner-wrap", Class)" role="status" @attributes="AdditionalAttributes">
+    <span class="@UiClass.Join("ui-spinner", $"ui-size-{UiClass.Size(Size)}")" aria-hidden="true"></span>
+    <span class="@(ShowLabel ? "ui-spinner-label" : "ui-visually-hidden")">@Label</span>
+</span>
+
+@code {
+    [Parameter] public string Label { get; set; } = "Loading …";
+    [Parameter] public bool ShowLabel { get; set; } = true;
+    [Parameter] public UiSize Size { get; set; } = UiSize.Md;
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+}

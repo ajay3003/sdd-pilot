@@ -1,0 +1,19 @@
+@* A data table: header row, zebra or plain, compact option, horizontal scroll on narrow screens; Caption is the table's name (visible
+   or for screen readers only). Put <thead>/<tbody> inside. *@
+<div class="@UiClass.Join("ui-table-wrap", Class)" @attributes="AdditionalAttributes">
+    <table class="@UiClass.Join("ui-table", Zebra ? "ui-table-zebra" : null, Compact ? "ui-table-compact" : null, StickyHeader ? "ui-table-sticky" : null)">
+        @if (Caption is { Length: > 0 }) { <caption class="@(CaptionVisible ? "ui-table-caption" : "ui-visually-hidden")">@Caption</caption> }
+        @ChildContent
+    </table>
+</div>
+
+@code {
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public string? Caption { get; set; }
+    [Parameter] public bool CaptionVisible { get; set; }
+    [Parameter] public bool Zebra { get; set; }
+    [Parameter] public bool Compact { get; set; }
+    [Parameter] public bool StickyHeader { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+}

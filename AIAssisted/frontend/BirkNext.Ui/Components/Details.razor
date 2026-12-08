@@ -1,0 +1,18 @@
+@* A disclosure (native details/summary: keyboard and screen readers for free) with the kit's chevron. *@
+<details class="@UiClass.Join("ui-details", Class)" open="@Open" @ontoggle="ToggledAsync" @attributes="AdditionalAttributes">
+    <summary class="ui-details-summary"><Icon Name="IconName.ChevronRight" Class="ui-details-chevron" />@if (Icon is { } icon) {<Icon Name="icon" />}<span>@(SummaryContent ?? (RenderFragment)(b => b.AddContent(0, Summary)))</span></summary>
+    <div class="ui-details-body">@ChildContent</div>
+</details>
+
+@code {
+    [Parameter] public string? Summary { get; set; }
+    [Parameter] public RenderFragment? SummaryContent { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public IconName? Icon { get; set; }
+    [Parameter] public bool Open { get; set; }
+    [Parameter] public EventCallback<bool> OpenChanged { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private Task ToggledAsync() => OpenChanged.InvokeAsync(!Open);
+}

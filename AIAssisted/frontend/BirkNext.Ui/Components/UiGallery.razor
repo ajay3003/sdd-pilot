@@ -1,0 +1,181 @@
+@* The kit's living catalogue (/ui-kit): every component, colour scale and icon, as it looks in the app. The «UI Template» tests check that
+   every public component of the kit has a section here (data-ui-component), so the catalogue cannot fall behind. *@
+<div class="ui-gallery" data-testid="ui-gallery">
+    <p class="ui-card-description">
+        BirkNext's shared components. Colours follow Designsystemet's roles and meet WCAG 2.2 AA contrast; icons are Aksel icons (MIT).
+        Use these components instead of page-local buttons, chips, badges and cards.
+    </p>
+
+    <Card Title="Colours" Icon="IconName.Sparkles" data-ui-component="Colours">
+        @foreach (var scale in Enum.GetValues<UiColor>())
+        {
+            var key = scale.ToString().ToLowerInvariant();
+            <p class="ui-field-label">@scale</p>
+            <div class="ui-gallery-swatch" aria-label="@($"{scale} colour roles")">
+                @foreach (var role in new[] { "background-tinted", "surface-tinted", "surface-hover", "border-default", "text-subtle", "text-default", "base-default", "base-active" })
+                {
+                    <span title="@($"--ui-color-{key}-{role}")" style="@($"background:var(--ui-color-{key}-{role})")"></span>
+                }
+            </div>
+        }
+    </Card>
+
+    <Card Title="Button" Icon="IconName.Play" Description="Primary once per view; Secondary for the rest; Tertiary for quiet actions. Danger colour for destructive actions." data-ui-component="Button">
+        <div class="ui-gallery-row">
+            <Button Variant="ButtonVariant.Primary" Icon="IconName.Play">Run</Button>
+            <Button Variant="ButtonVariant.Secondary" Icon="IconName.Download">Export</Button>
+            <Button Variant="ButtonVariant.Tertiary" Icon="IconName.Pencil">Edit</Button>
+            <Button Variant="ButtonVariant.Primary" Color="UiColor.Danger" Icon="IconName.Trash">Delete</Button>
+            <Button Variant="ButtonVariant.Secondary" Busy="true">Saving</Button>
+            <Button Variant="ButtonVariant.Tertiary" Icon="IconName.MenuElipsisVertical" AriaLabel="More actions" />
+        </div>
+        <div class="ui-gallery-row">
+            <Button Size="UiSize.Sm" Icon="IconName.ArrowCirclepath">Refresh</Button>
+            <Button Size="UiSize.Md">Medium</Button>
+            <Button Size="UiSize.Lg" Variant="ButtonVariant.Primary" IconAfter="IconName.ArrowRight">Continue</Button>
+            <Button Href="#" Variant="ButtonVariant.Secondary" Icon="IconName.ExternalLink">Open as link</Button>
+        </div>
+    </Card>
+
+    <Card Title="Tag" Icon="IconName.Tag" Description="A static label for a category or status. Not clickable." data-ui-component="Tag">
+        <div class="ui-gallery-row">
+            @foreach (var c in Enum.GetValues<UiColor>()) { <Tag Color="c" Text="@c.ToString()" /> }
+        </div>
+        <div class="ui-gallery-row">
+            <Tag Color="UiColor.Success" Icon="IconName.CheckmarkCircle" Text="Passed" />
+            <Tag Color="UiColor.Danger" Icon="IconName.XMarkOctagon" Text="Failed" />
+            <Tag Color="UiColor.Warning" Icon="IconName.ExclamationmarkTriangle" Text="Needs review" />
+            <Tag Color="UiColor.Info" Icon="IconName.Clock" Text="Not run yet" />
+            <Tag Color="UiColor.Brand1" Icon="IconName.Plant" Text="From BirkNext" />
+            <Tag Color="UiColor.Neutral" Variant="TagVariant.Outline" Icon="IconName.PadlockLocked" Text="Protected" />
+        </div>
+    </Card>
+
+    <Card Title="Badge" Icon="IconName.Bell" Description="A count or a dot, with a label for screen readers. Never text." data-ui-component="Badge">
+        <div class="ui-gallery-row">
+            <span>Findings <Badge Count="3" Label="3 findings" Color="UiColor.Danger" /></span>
+            <span>Cases <Badge Count="128" Label="128 cases" /></span>
+            <span>Changes <Badge Count="5" Tinted="true" Color="UiColor.Neutral" Label="5 changes" /></span>
+            <span>New results <Badge Dot="true" Color="UiColor.Success" Label="New results" /></span>
+        </div>
+    </Card>
+
+    <Card Title="Chip" Icon="IconName.Filter" Description="Interactive: a filter to toggle, an active filter to remove, or a small action." data-ui-component="Chip">
+        <div class="ui-gallery-row">
+            <Chip Text="Manual" Selected="_manual" SelectedChanged="v => _manual = v" Count="42" />
+            <Chip Text="Technical" Selected="_technical" SelectedChanged="v => _technical = v" Count="17" />
+            <Chip Kind="ChipKind.Removable" Text="Module: M03" />
+            <Chip Kind="ChipKind.Action" Icon="IconName.Plus" Text="Add filter" />
+        </div>
+    </Card>
+
+    <Card Title="Card" Icon="IconName.Layers" Description="A surface for one topic: title, icon, actions, footer, an accent colour, or a whole-card link." data-ui-component="Card">
+        <div class="ui-gallery-grid" style="grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));">
+            <Card Title="Testplan M03" HeadingLevel="3" Icon="IconName.Tasklist" Description="42 cases · 3 need review" Compact="true">
+                <Actions><Button Size="UiSize.Sm" Variant="ButtonVariant.Tertiary" Icon="IconName.Pencil" AriaLabel="Edit testplan" /></Actions>
+                <ChildContent><Tag Color="UiColor.Success" Icon="IconName.CheckmarkCircle" Text="Ready to run" /></ChildContent>
+            </Card>
+            <Card Title="Renovate" HeadingLevel="3" Icon="IconName.Package" Color="UiColor.Warning" Compact="true">
+                <p>2 updates need approval.</p>
+            </Card>
+            <Card Title="Open the guide" HeadingLevel="3" Icon="IconName.QuestionmarkCircle" Href="#" Compact="true">
+                <p>The whole card is one link.</p>
+            </Card>
+        </div>
+    </Card>
+
+    <Card Title="Alert" Icon="IconName.InformationSquare" data-ui-component="Alert">
+        <Alert Severity="AlertSeverity.Info" Live="false" Title="Nothing is sent anywhere">The rules are read from the files in the ZIP.</Alert>
+        <Alert Severity="AlertSeverity.Success" Live="false">Testplan saved.</Alert>
+        <Alert Severity="AlertSeverity.Warning" Live="false" Title="Rules changed since">Attach the answer again.</Alert>
+        <Alert Severity="AlertSeverity.Danger" Live="false">The import failed: the file is not a ZIP.</Alert>
+    </Card>
+
+    <Card Title="EmptyState" Icon="IconName.Inbox" data-ui-component="EmptyState">
+        <EmptyState Icon="IconName.Tasklist" Title="No testplans yet" Message="Create one from the scenarios in Finn og forstå.">
+            <Actions><Button Variant="ButtonVariant.Primary" Icon="IconName.Plus">New testplan</Button></Actions>
+        </EmptyState>
+    </Card>
+
+    <Card Title="Tabs and ToggleGroup" Icon="IconName.MenuHamburger" data-ui-component="Tabs">
+        <Tabs Label="Example tabs" Items="_tabs" Selected="@_tab" SelectedChanged="v => _tab = v" />
+        <div data-ui-component="ToggleGroup"><ToggleGroup Label="Density" Items="_toggles" Value="@_toggle" ValueChanged="v => _toggle = v" /></div>
+    </Card>
+
+    <Card Title="Switch, Field and Details" Icon="IconName.Cog" data-ui-component="Switch">
+        <Switch Label="Show technical content" Description="Adds the API details to each case." Checked="_switch" CheckedChanged="v => _switch = v" />
+        <div data-ui-component="Field" style="max-width: 24rem; margin-top: 1rem;">
+            <Field For="gallery-name" Label="Testplan name" Description="Shown in Azure DevOps." Error="@(_name.Length == 0 ? "Give the testplan a name." : null)">
+                <input id="gallery-name" value="@_name" @oninput="e => _name = e.Value?.ToString() ?? string.Empty" aria-describedby="@Field.DescribedBy("gallery-name", true, _name.Length == 0)" />
+            </Field>
+        </div>
+        <div data-ui-component="Details"><Details Summary="What is checked" Icon="IconName.ShieldCheckmark"><p>Colours, contrast and the component a page uses.</p></Details></div>
+    </Card>
+
+    <Card Title="Table" Icon="IconName.Table" data-ui-component="Table">
+        <Table Caption="Example cases" Zebra="true">
+            <thead><tr><th scope="col">Case</th><th scope="col">Status</th><th scope="col">Last run</th></tr></thead>
+            <tbody>
+                <tr><td>REN-01</td><td><Tag Color="UiColor.Success" Icon="IconName.CheckmarkCircle" Text="Passed" /></td><td>2026-12-08</td></tr>
+                <tr><td>REN-02</td><td><Tag Color="UiColor.Danger" Icon="IconName.XMarkOctagon" Text="Failed" /></td><td>2026-12-08</td></tr>
+                <tr><td>REN-06</td><td><Tag Color="UiColor.Info" Icon="IconName.Clock" Text="Not run yet" /></td><td>—</td></tr>
+            </tbody>
+        </Table>
+    </Card>
+
+    <Card Title="Tooltip, Spinner, Skeleton, Divider" Icon="IconName.LightBulb" data-ui-component="Tooltip">
+        <div class="ui-gallery-row">
+            <Tooltip Text="Read from renovate.json in the ZIP." Focusable="true"><Icon Name="IconName.InformationSquare" Label="About the rules" /></Tooltip>
+            <span data-ui-component="Spinner"><Spinner Label="Reading the testplans …" /></span>
+            <span data-ui-component="Skeleton" style="width: 12rem;"><Skeleton Width="12rem" /></span>
+        </div>
+        <div data-ui-component="Divider"><Divider /></div>
+    </Card>
+
+    <Card Title="Dialog and confirm" Icon="IconName.Chat" data-ui-component="Dialog">
+        <div class="ui-gallery-row" data-ui-component="ConfirmHost">
+            <Button Icon="IconName.Chat" OnClick="() => _dialog = true">Open a dialog</Button>
+            @if (ConfirmService is not null) { <Button Color="UiColor.Danger" Icon="IconName.Trash" OnClick="AskAsync">Ask to confirm</Button> }
+            @if (_answer is { } a) { <Tag Color="@(a ? UiColor.Success : UiColor.Neutral)" Text="@(a ? "Confirmed" : "Cancelled")" /> }
+        </div>
+        @if (_dialog)
+        {
+            <Dialog Title="Export testplan" Icon="IconName.Download" Description="Choose where the file goes." OnClose="() => _dialog = false" CloseOnBackdrop="true">
+                <ChildContent><p>The file is saved on this PC.</p></ChildContent>
+                <Footer>
+                    <Button Variant="ButtonVariant.Secondary" OnClick="() => _dialog = false">Cancel</Button>
+                    <Button Variant="ButtonVariant.Primary" Icon="IconName.Download" OnClick="() => _dialog = false">Export</Button>
+                </Footer>
+            </Dialog>
+        }
+    </Card>
+
+    <Card Title="Icons" Icon="IconName.Star" Description="@($"{Enum.GetValues<IconName>().Length} Aksel icons. Decorative by default; give Label when the icon alone carries meaning.")" data-ui-component="Icon">
+        <div class="ui-gallery-grid">
+            @foreach (var icon in Enum.GetValues<IconName>()) { <span class="ui-gallery-icon" title="@icon"><Icon Name="icon" /><span>@icon</span></span> }
+        </div>
+    </Card>
+</div>
+
+@code {
+    [Inject] private IServiceProvider Services { get; set; } = default!;
+    private IConfirmService? ConfirmService => Services.GetService(typeof(IConfirmService)) as IConfirmService;
+
+    private bool _manual = true, _technical, _switch = true, _dialog;
+    private bool? _answer;
+    private string _name = "Iterasjon 14";
+    private string? _tab = "overview";
+    private string? _toggle = "comfortable";
+
+    private readonly IReadOnlyList<Tabs.TabItem> _tabs =
+    [
+        new("overview", "Overview", IconName.House),
+        new("rules", "Rules", IconName.Tasklist, 54),
+        new("updates", "Updates", IconName.Package, 4),
+    ];
+
+    private readonly IReadOnlyList<ToggleGroup.ToggleItem> _toggles = [new("compact", "Compact"), new("comfortable", "Comfortable")];
+
+    private async Task AskAsync() =>
+        _answer = await ConfirmService!.AskAsync(new ConfirmOptions("Delete the testplan?", "The testplan and its 42 cases are deleted. This cannot be undone.", "Delete", "Cancel", Danger: true));
+}

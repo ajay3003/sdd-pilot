@@ -29,7 +29,7 @@
     @if (Assessment.PagesWithEvidence == 0)
     {
         <div data-testid="wcag-awaiting">
-            <EmptyState Title="No browser evidence collected yet" Description="Open an approved application page with Browser Companion connected to run automated accessibility checks.">
+            <EmptyState Title="No browser evidence collected yet" Message="Open an approved application page with Browser Companion connected to run automated accessibility checks.">
                 @if (Rows.Any(r => r.ManualReviews > 0)) { <p>Saved manual reviews are shown separately. They are not browser evidence.</p> }
             </EmptyState>
         </div>

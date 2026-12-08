@@ -1,0 +1,19 @@
+@* A small set of mutually exclusive options shown side by side (segmented control): radio semantics. *@
+<div class="@UiClass.Join("ui-toggle-group", Class)" role="radiogroup" aria-label="@Label" @attributes="AdditionalAttributes">
+    @foreach (var item in Items)
+    {
+        <button type="button" role="radio" class="@UiClass.Join("ui-toggle", item.Key == Value ? "is-selected" : null)" aria-checked="@(item.Key == Value ? "true" : "false")"
+                data-key="@item.Key" @onclick="() => ValueChanged.InvokeAsync(item.Key)">@if (item.Icon is { } icon) {<Icon Name="icon" />}<span>@item.Text</span></button>
+    }
+</div>
+
+@code {
+    public sealed record ToggleItem(string Key, string Text, IconName? Icon = null);
+
+    [Parameter, EditorRequired] public IReadOnlyList<ToggleItem> Items { get; set; } = [];
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+}

@@ -1,0 +1,23 @@
+@* An on/off setting (role=switch). A checkbox is for choosing items or confirming; a setting that takes effect is a switch. *@
+<label class="@UiClass.Join("ui-switch", Disabled ? "is-disabled" : null, Class)">
+    <input type="checkbox" role="switch" class="ui-switch-input" checked="@Checked" disabled="@Disabled" aria-describedby="@(Description is { Length: > 0 } ? _id + "-desc" : null)"
+           @onchange="ChangedAsync" @attributes="AdditionalAttributes" />
+    <span class="ui-switch-track" aria-hidden="true"><span class="ui-switch-thumb"></span></span>
+    <span class="ui-switch-text">
+        <span class="ui-switch-label">@Label</span>
+        @if (Description is { Length: > 0 }) { <span class="ui-switch-description" id="@(_id + "-desc")">@Description</span> }
+    </span>
+</label>
+
+@code {
+    [Parameter] public bool Checked { get; set; }
+    [Parameter] public EventCallback<bool> CheckedChanged { get; set; }
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter] public string? Description { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private readonly string _id = "ui-switch-" + Guid.NewGuid().ToString("N")[..8];
+    private Task ChangedAsync(ChangeEventArgs e) => CheckedChanged.InvokeAsync(e.Value is true || string.Equals(e.Value?.ToString(), "true", StringComparison.OrdinalIgnoreCase));
+}

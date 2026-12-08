@@ -1,0 +1,23 @@
+@* A form field frame: label, help text, error. Put the input inside and give it id="@For"; the frame links the label (for), the help and the
+   error (aria-describedby is the input's job: use Field.DescribedBy(For, …)). The error has an icon and text, never colour alone. *@
+<div class="@UiClass.Join("ui-field", Error is { Length: > 0 } ? "has-error" : null, Class)" @attributes="AdditionalAttributes">
+    <label class="ui-field-label" for="@For">@Label @if (Optional) {<span class="ui-field-optional">(optional)</span>}</label>
+    @if (Description is { Length: > 0 }) { <p class="ui-field-description" id="@($"{For}-desc")">@Description</p> }
+    @ChildContent
+    @if (Error is { Length: > 0 }) { <p class="ui-field-error" id="@($"{For}-error")"><Icon Name="IconName.ExclamationmarkTriangleFill" />@Error</p> }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string For { get; set; } = "";
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter] public string? Description { get; set; }
+    [Parameter] public string? Error { get; set; }
+    [Parameter] public bool Optional { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    /// <summary>The aria-describedby value for the input inside a field.</summary>
+    public static string DescribedBy(string id, bool hasDescription, bool hasError) =>
+        string.Join(' ', new[] { hasDescription ? $"{id}-desc" : null, hasError ? $"{id}-error" : null }.Where(x => x is not null));
+}

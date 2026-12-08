@@ -1,0 +1,40 @@
+@* Tabs for switching views. With Href per item they are links (the URL keeps the tab, e.g. ?tab=…) in a nav; otherwise buttons in a
+   tablist (aria-selected). Each item may carry an icon and a count badge. *@
+@if (Items.Any(i => i.Href is not null))
+{
+    <nav class="@UiClass.Join("ui-tabs", Class)" aria-label="@Label" @attributes="AdditionalAttributes">
+        @foreach (var item in Items)
+        {
+            <a class="@UiClass.Join("ui-tab", item.Key == Selected ? "is-selected" : null)" href="@item.Href" aria-current="@(item.Key == Selected ? "page" : null)" data-key="@item.Key">@TabContent(item)</a>
+        }
+    </nav>
+}
+else
+{
+    <div class="@UiClass.Join("ui-tabs", Class)" role="tablist" aria-label="@Label" @attributes="AdditionalAttributes">
+        @foreach (var item in Items)
+        {
+            <button type="button" role="tab" class="@UiClass.Join("ui-tab", item.Key == Selected ? "is-selected" : null)" aria-selected="@(item.Key == Selected ? "true" : "false")"
+                    tabindex="@(item.Key == Selected ? 0 : -1)" data-key="@item.Key" @onclick="() => SelectedChanged.InvokeAsync(item.Key)">@TabContent(item)</button>
+        }
+    </div>
+}
+
+@code {
+    /// <summary>One tab: its key, label, optional icon, count and link.</summary>
+    public sealed record TabItem(string Key, string Text, IconName? Icon = null, int? Count = null, string? Href = null);
+
+    [Parameter, EditorRequired] public IReadOnlyList<TabItem> Items { get; set; } = [];
+    [Parameter] public string? Selected { get; set; }
+    [Parameter] public EventCallback<string> SelectedChanged { get; set; }
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private static RenderFragment TabContent(TabItem item) => __builder =>
+    {
+        if (item.Icon is { } icon) { <Icon Name="icon" /> }
+        <span>@item.Text</span>
+        if (item.Count is { } count) { <Badge Count="count" Tinted="true" Color="UiColor.Neutral" /> }
+    };
+}

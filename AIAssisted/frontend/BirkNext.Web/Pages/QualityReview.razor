@@ -793,7 +793,7 @@
     }
         else if (!_inputExpanded)
         {
-            <EmptyState Icon="📋" Title="No document review run yet." Description="Expand the panel above to load project artifacts and run Document Quality Review." />
+            <EmptyState Icon="IconName.Clipboard" Title="No document review run yet." Message="Expand the panel above to load project artifacts and run Document Quality Review." />
         }
     }
 
@@ -1931,7 +1931,7 @@
         if (report.Findings.Count == 0)
         {
             __builder.OpenComponent<EmptyState>(0);
-            __builder.AddAttribute(1, "Icon", "✓");
+            __builder.AddAttribute(1, "Icon", IconName.CheckmarkCircle);
             __builder.AddAttribute(2, "Title", "No findings detected.");
             __builder.CloseComponent();
             return;
@@ -2043,7 +2043,7 @@
         if (report.Violations.Count == 0 && report.Gaps.Count == 0)
         {
             __builder.OpenComponent<EmptyState>(0);
-            __builder.AddAttribute(1, "Icon", "✓");
+            __builder.AddAttribute(1, "Icon", IconName.CheckmarkCircle);
             __builder.AddAttribute(2, "Title", "No violations or coverage gaps detected.");
             __builder.CloseComponent();
             return;
@@ -2151,7 +2151,7 @@
         if (notPassed.Count == 0)
         {
             __builder.OpenComponent<EmptyState>(seq++);
-            __builder.AddAttribute(seq++, "Icon", "✓");
+            __builder.AddAttribute(seq++, "Icon", IconName.CheckmarkCircle);
             __builder.AddAttribute(seq++, "Title", "All checks passed.");
             __builder.CloseComponent();
             return;
@@ -2872,7 +2872,7 @@
         @if (filtered.Count == 0)
         {
             <EmptyState Title="@(r.Blockers.Count > 0 ? "No blockers match the current filter." : "No blockers found.")"
-                        Description="@(r.Blockers.Count == 0 ? "All gates are clear." : null)" />
+                        Message="@(r.Blockers.Count == 0 ? "All gates are clear." : null)" />
         }
         else
         {
@@ -2910,7 +2910,7 @@
         @if (filtered.Count == 0)
         {
             <EmptyState Title="@(r.Recommendations.Count > 0 ? "No recommendations match the current filter." : "No recommendations.")"
-                        Description="@(r.Recommendations.Count == 0 ? "Delivery readiness looks good." : null)" />
+                        Message="@(r.Recommendations.Count == 0 ? "Delivery readiness looks good." : null)" />
         }
         else
         {
@@ -2932,7 +2932,7 @@
         if (report.Findings.Count == 0)
         {
             __builder.OpenComponent<EmptyState>(0);
-            __builder.AddAttribute(1, "Icon", "✓");
+            __builder.AddAttribute(1, "Icon", IconName.CheckmarkCircle);
             __builder.AddAttribute(2, "Title", "No findings detected.");
             __builder.CloseComponent();
             return;

@@ -405,8 +405,8 @@
                 {
                     @if (report.UnmappedChanges.Count == 0)
                     {
-                        <EmptyState Icon="✓" Title="All clear"
-                                    Description="All changed files are mapped to a pull request." />
+                        <EmptyState Icon="IconName.CheckmarkCircle" Title="All clear"
+                                    Message="All changed files are mapped to a pull request." />
                     }
                     else
                     {
@@ -441,7 +441,7 @@
                     @if (report.TestEvidence.Count == 0)
                     {
                         <EmptyState Title="No source files"
-                                    Description="No source files found to check for test evidence." />
+                                    Message="No source files found to check for test evidence." />
                     }
                     else
                     {
@@ -487,8 +487,8 @@
                 {
                     @if (report.Gaps.Count == 0)
                     {
-                        <EmptyState Icon="✓" Title="No gaps detected"
-                                    Description="All traceability checks passed." />
+                        <EmptyState Icon="IconName.CheckmarkCircle" Title="No gaps detected"
+                                    Message="All traceability checks passed." />
                     }
                     else
                     {

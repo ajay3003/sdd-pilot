@@ -393,9 +393,9 @@
                 <!-- ── Constitution → Spec ────────────────────────────────── -->
                 @if (!_report.HasConstitution || !_report.HasSpecification)
                 {
-                    <EmptyState Icon="📭"
+                    <EmptyState Icon="IconName.Inbox"
                                 Title="@(!_report.HasConstitution ? "No Constitution loaded." : "No Specification loaded.")"
-                                Description="Constitution → Spec analysis unavailable. Load the missing document above." />
+                                Message="Constitution → Spec analysis unavailable. Load the missing document above." />
                 }
                 else if (!VisibleConstToSpec.Any())
                 {
@@ -452,9 +452,9 @@
                 <!-- ── Spec → Plan ────────────────────────────────────────── -->
                 @if (!_report.HasSpecification || !_report.HasPlan)
                 {
-                    <EmptyState Icon="📭"
+                    <EmptyState Icon="IconName.Inbox"
                                 Title="@(!_report.HasSpecification ? "No Specification loaded." : "No Plan loaded.")"
-                                Description="Spec → Plan analysis unavailable. Load the missing document above." />
+                                Message="Spec → Plan analysis unavailable. Load the missing document above." />
                 }
                 else if (!VisibleSpecToPlan.Any())
                 {
@@ -510,15 +510,15 @@
                 <!-- ── Plan → Tasks ───────────────────────────────────────── -->
                 @if (!_report.HasPlan)
                 {
-                    <EmptyState Icon="📭" Title="No Plan loaded." Description="Plan → Tasks analysis unavailable. Load a plan document above." />
+                    <EmptyState Icon="IconName.Inbox" Title="No Plan loaded." Message="Plan → Tasks analysis unavailable. Load a plan document above." />
                 }
                 else if (!_report.HasTasks && _report.PlanToTask.Count == 0)
                 {
-                    <div data-testid="at-plan-task-not-assessed"><EmptyState Icon="ℹ️" Title="Not assessed" Description="@TraceabilityLabels.PlanToTaskNotAssessed" /></div>
+                    <div data-testid="at-plan-task-not-assessed"><EmptyState Icon="IconName.InformationSquare" Title="Not assessed" Message="@TraceabilityLabels.PlanToTaskNotAssessed" /></div>
                 }
                 else if (_report.PlanToTask.Count == 0)
                 {
-                    <div data-testid="at-plan-task-not-assessed"><EmptyState Icon="ℹ️" Title="Not assessed" Description="@TraceabilityLabels.PlanToTaskNotAssessed" /></div>
+                    <div data-testid="at-plan-task-not-assessed"><EmptyState Icon="IconName.InformationSquare" Title="Not assessed" Message="@TraceabilityLabels.PlanToTaskNotAssessed" /></div>
                 }
                 else
                 {
@@ -593,7 +593,7 @@
                     }
                     else
                     {
-                        <EmptyState Icon="✓" Title="No reference observations." Description="Every assessed item has an explicit authored reference." />
+                        <EmptyState Icon="IconName.CheckmarkCircle" Title="No reference observations." Message="Every assessed item has an explicit authored reference." />
                     }
                 }
                 else
@@ -620,8 +620,8 @@
                 <!-- ── Traceability Matrix ────────────────────────────────── -->
                 @if (_report.Matrix.Count == 0 && !_report.HasConstitution)
                 {
-                    <EmptyState Icon="📭" Title="No Constitution loaded."
-                                Description="The traceability matrix requires a constitution as the starting point." />
+                    <EmptyState Icon="IconName.Inbox" Title="No Constitution loaded."
+                                Message="The traceability matrix requires a constitution as the starting point." />
                 }
                 else if (!VisibleMatrix.Any())
                 {

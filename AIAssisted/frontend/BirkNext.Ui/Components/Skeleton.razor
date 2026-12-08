@@ -1,0 +1,9 @@
+@* A placeholder while content loads (decorative; pair it with a Spinner or a status text). *@
+<span class="@UiClass.Join("ui-skeleton", Circle ? "ui-skeleton-circle" : null, Class)" aria-hidden="true" style="@($"width:{Width};height:{Height}")"></span>
+
+@code {
+    [Parameter] public string Width { get; set; } = "100%";
+    [Parameter] public string Height { get; set; } = "1em";
+    [Parameter] public bool Circle { get; set; }
+    [Parameter] public string? Class { get; set; }
+}

@@ -39,6 +39,8 @@ else
                 <WorkspaceDocumentsGate PageType="@RouteData?.PageType"><RouteErrorBoundary><BirkNext.Web.Components.ProjectScopedContent @key="_projectGeneration">@Body</BirkNext.Web.Components.ProjectScopedContent></RouteErrorBoundary></WorkspaceDocumentsGate>
             </article>
         </main>
+        @* The UI kit's confirm dialog (replaces the browser's confirm()). *@
+        <BirkNext.Ui.ConfirmHost />
     </div>
 }
 

@@ -1,0 +1,32 @@
+@* A message about the page or a task (Designsystemet Alert). Info/Success are announced politely (role=status), Warning/Danger at once
+   (role=alert); Live=false for a message present from the start that must not be announced. The icon matches the severity and is
+   decorative: Title/text carry the meaning. *@
+<div class="@UiClass.Join("ui-alert", $"ui-alert-{Severity.ToString().ToLowerInvariant()}", Compact ? "ui-alert-compact" : null, Class)"
+     role="@(Live ? (Severity is AlertSeverity.Warning or AlertSeverity.Danger ? "alert" : "status") : null)" data-severity="@Severity" @attributes="AdditionalAttributes">
+    <Icon Name="@SeverityIcon" Class="ui-alert-icon" />
+    <div class="ui-alert-body">
+        @if (Title is { Length: > 0 }) { <p class="ui-alert-title">@Title</p> }
+        @ChildContent
+    </div>
+    @if (OnDismiss.HasDelegate) { <Button Variant="ButtonVariant.Tertiary" Color="UiColor.Neutral" Size="UiSize.Sm" Icon="IconName.XMark" AriaLabel="@DismissLabel" OnClick="() => OnDismiss.InvokeAsync()" Class="ui-alert-dismiss" /> }
+</div>
+
+@code {
+    [Parameter] public AlertSeverity Severity { get; set; } = AlertSeverity.Info;
+    [Parameter] public string? Title { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public bool Live { get; set; } = true;
+    [Parameter] public bool Compact { get; set; }
+    [Parameter] public EventCallback OnDismiss { get; set; }
+    [Parameter] public string DismissLabel { get; set; } = "Close";
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private IconName SeverityIcon => Severity switch
+    {
+        AlertSeverity.Success => IconName.CheckmarkCircleFill,
+        AlertSeverity.Warning => IconName.ExclamationmarkTriangleFill,
+        AlertSeverity.Danger => IconName.XMarkOctagonFill,
+        _ => IconName.InformationSquareFill,
+    };
+}

@@ -1,0 +1,24 @@
+@* A count or a dot (Designsystemet Badge) — never text (use Tag). Non-interactive. Label is the accessible text ("3 unread", "New results"):
+   the number or dot alone means nothing to a screen reader. Counts above Max show as "Max+". *@
+@if (Dot)
+{
+    <span class="@UiClass.Join("ui-badge", "ui-badge-dot", $"ui-color-{UiClass.Color(Color)}", Class)" role="img" aria-label="@Label" title="@Label" @attributes="AdditionalAttributes"></span>
+}
+else
+{
+    <span class="@UiClass.Join("ui-badge", $"ui-color-{UiClass.Color(Color)}", Tinted ? "ui-badge-tinted" : null, Class)" title="@Label" data-count="@Count" @attributes="AdditionalAttributes"><span aria-hidden="@(Label is null ? null : "true")">@Shown</span>@if (Label is { Length: > 0 }) {<span class="ui-visually-hidden">@Label</span>}</span>
+}
+
+@code {
+    [Parameter] public int Count { get; set; }
+    [Parameter] public int Max { get; set; } = 99;
+    [Parameter] public bool Dot { get; set; }
+    /// <summary>What the count or dot means, for screen readers and as a tooltip.</summary>
+    [Parameter] public string? Label { get; set; }
+    [Parameter] public UiColor Color { get; set; } = UiColor.Accent;
+    [Parameter] public bool Tinted { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private string Shown => Count > Max ? $"{Max}+" : Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+}

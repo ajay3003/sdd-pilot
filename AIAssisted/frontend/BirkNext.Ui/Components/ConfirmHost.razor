@@ -1,0 +1,35 @@
+@implements IDisposable
+@inject IServiceProvider Services
+@* Renders the question the confirm service asks (once, in the app layout). Replaces the browser's confirm(): same answer (true/false), in the
+   kit's look, keyboard and screen-reader friendly. Escape or the close button = no. *@
+@if (_current is { } q)
+{
+    <Dialog Title="@q.Options.Title" Alert="true" Icon="@(q.Options.Danger ? IconName.ExclamationmarkTriangle : IconName.QuestionmarkCircle)" OnClose="() => Answer(false)"
+            CloseLabel="@q.Options.CancelText" data-testid="ui-confirm">
+        <ChildContent>@if (q.Options.Message is { Length: > 0 } m) { <p class="ui-confirm-message" data-testid="ui-confirm-message">@m</p> }</ChildContent>
+        <Footer>
+            <Button Variant="ButtonVariant.Secondary" Color="UiColor.Neutral" OnClick="() => Answer(false)" data-testid="ui-confirm-cancel">@q.Options.CancelText</Button>
+            <Button Variant="ButtonVariant.Primary" Color="@(q.Options.Danger ? UiColor.Danger : UiColor.Accent)" OnClick="() => Answer(true)" data-testid="ui-confirm-ok">@q.Options.ConfirmText</Button>
+        </Footer>
+    </Dialog>
+}
+
+@code {
+    private ConfirmService.Question? _current;
+    /// <summary>Optional: a host without the service registered (a test rendering the layout) renders nothing.</summary>
+    private IConfirmService? Confirm => Services.GetService(typeof(IConfirmService)) as IConfirmService;
+
+    protected override void OnInitialized()
+    {
+        if (Confirm is ConfirmService service) service.Changed += Refresh;
+    }
+
+    private void Refresh() => InvokeAsync(() => { _current = (Confirm as ConfirmService)?.Current; StateHasChanged(); });
+
+    private void Answer(bool yes) => (Confirm as ConfirmService)?.Answer(yes);
+
+    public void Dispose()
+    {
+        if (Confirm is ConfirmService service) service.Changed -= Refresh;
+    }
+}

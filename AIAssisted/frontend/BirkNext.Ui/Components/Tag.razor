@@ -1,0 +1,16 @@
+@* A non-interactive label for a category, status or progress (Designsystemet Tag): short text, optional decorative icon. Not a button, link or
+   filter (use Chip). The text carries the meaning; colour only supports it (WCAG 1.4.1). *@
+<span class="@UiClass.Join("ui-tag", $"ui-color-{UiClass.Color(Color)}", Variant == TagVariant.Outline ? "ui-tag-outline" : null, $"ui-size-{UiClass.Size(Size)}", Class)"
+      title="@Title" data-color="@Color" @attributes="AdditionalAttributes">@if (Icon is { } icon) {<Icon Name="icon" />}<span class="ui-tag-text">@(ChildContent ?? (RenderFragment)(b => b.AddContent(0, Text)))</span></span>
+
+@code {
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public string? Text { get; set; }
+    [Parameter] public UiColor Color { get; set; } = UiColor.Neutral;
+    [Parameter] public TagVariant Variant { get; set; } = TagVariant.Default;
+    [Parameter] public UiSize Size { get; set; } = UiSize.Sm;
+    [Parameter] public IconName? Icon { get; set; }
+    [Parameter] public string? Title { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+}

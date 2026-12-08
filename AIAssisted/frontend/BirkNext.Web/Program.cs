@@ -1,3 +1,4 @@
+using BirkNext.Ui;
 using BirkNext.Web;
 using BirkNext.Web.Configuration;
 using BirkNext.Web.GraphQL;
@@ -45,6 +46,7 @@ else
 {
     // The authentication state still exists (anonymous) so components can cascade it; nothing can request a token.
     builder.Services.AddAuthorizationCore();
+    builder.Services.AddBirkNextUi(); // the UI kit's confirm dialog (frontend/BirkNext.Ui)
     builder.Services.AddScoped<Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider, BirkNext.Web.Configuration.AnonymousAuthenticationStateProvider>();
     builder.Services.AddSingleton(ActiveEventAuthenticationState.NotConfigured);
 }

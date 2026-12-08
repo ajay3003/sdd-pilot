@@ -33,6 +33,7 @@ jobs:
           AIAssisted/docker-compose.yml AIAssisted/.env.example AIAssisted/backend/MIGRATION_GUIDE.md \
           AIAssisted/backend/BirkNext.sln AIAssisted/frontend/BirkNext.sln \
           AIAssisted/backend/BirkNext.Api/BirkNext.Api.csproj \
+          AIAssisted/frontend/BirkNext.Ui/BirkNext.Ui.csproj \
           AIAssisted/frontend/BirkNext.Web/BirkNext.Web.csproj)
         for path in "${required[@]}"; do
           test -f "$path" || { echo "Required pipeline input missing: $path"; exit 1; }

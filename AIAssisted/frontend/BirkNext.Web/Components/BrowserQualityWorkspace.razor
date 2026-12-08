@@ -40,7 +40,7 @@
             </div>
             @if (Pages.Count == 0)
             {
-                <EmptyState Title="No browser performance evidence has been collected yet" Description="Open an approved application page with Browser Companion connected to collect supported performance metrics." />
+                <EmptyState Title="No browser performance evidence has been collected yet" Message="Open an approved application page with Browser Companion connected to collect supported performance metrics." />
             }
             @foreach (var page in Pages)
             {
