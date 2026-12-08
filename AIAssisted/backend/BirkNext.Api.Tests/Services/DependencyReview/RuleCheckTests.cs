@@ -240,4 +240,67 @@ public sealed class RuleCheckTests
         azurerm.IsRange.Should().BeTrue();
         RenovateRuleCheck.WhyNotCheckable(azurerm).Should().Contain("range");
     }
+
+    // ── Gap #3 next run + #4 postUpgradeTasks ─────────────────────────────────────────────────────────────────────
+
+    private static readonly DateTimeOffset Tuesday = new(2026, 12, 8, 12, 0, 0, TimeSpan.Zero);
+
+    [Theory]
+    [InlineData("after 10pm on wednesday", "2026-12-09T22:00:00Z")]
+    [InlineData("before 4am on thursday", "2026-12-10T00:00:00Z")]
+    [InlineData("every weekend", "2026-12-12T00:00:00Z")]
+    [InlineData("on monday and tuesday", "2026-12-08T12:00:00Z")]
+    [InlineData("0 3 * * 5", "2026-12-11T03:00:00Z")]
+    public void ScheduleTextAndCronGiveTheNextWindow(string schedule, string expected)
+    {
+        RenovateSchedule.Parse([schedule], "UTC")!.Next(Tuesday).Should().Be(DateTimeOffset.Parse(expected));
+    }
+
+    [Fact]
+    public void UnknownScheduleTextIsNotGuessed()
+    {
+        RenovateSchedule.Parse(["on the first day of the month"], "UTC").Should().BeNull();
+        RenovateSchedule.Cron.Parse("61 * * * *").Should().BeNull();
+    }
+
+    [Fact]
+    public void PipelineCronOutsideTheScheduleNeedsAttention()
+    {
+        var outside = Review(Renovate, Csproj) with { AutomationEvidence = ["pipelines/renovate.yml: Renovate job, schedule cron '0 3 * * *'"] };
+        var inside = Review(Renovate, Csproj) with { AutomationEvidence = ["pipelines/renovate.yml: Renovate job, schedule cron '30 22 * * 3'"] };
+
+        var bad = RenovateRuleCheck.Build(outside, null, Tuesday).Findings.Single(f => f.Topic == RuleCheckTopic.Schedule);
+        var good = RenovateRuleCheck.Build(inside, null, Tuesday).Findings.Single(f => f.Topic == RuleCheckTopic.Schedule);
+
+        bad.Tone.Should().Be(RuleCheckTone.Attention);
+        bad.Details.Should().Contain(d => d.Contains("Next window opens Wed 9 Dec 23:00 Oslo time"));
+        bad.Details.Should().Contain(d => d.Contains("would open no pull requests"));
+        good.Tone.Should().Be(RuleCheckTone.Ok);
+        good.Details.Should().Contain(d => d.Contains("next run Wed 9 Dec 23:30 Oslo time"));
+        RenovateRuleCheck.Build(Review(Renovate, Csproj), null, Tuesday).Findings.Single(f => f.Topic == RuleCheckTopic.Schedule)
+            .Details.Should().Contain(d => d.Contains("no pipeline schedule (cron) was found"));
+    }
+
+    [Fact]
+    public void PostUpgradeTasksAreShownAsWrittenAndAnswerRen04()
+    {
+        var renovate = """
+            { "postUpgradeTasks": { "commands": ["pwsh ./bump-version.ps1"], "fileFilters": ["Directory.Build.props"] },
+              "packageRules": [ { "matchUpdateTypes": ["major"], "postUpgradeTasks": { "commands": ["dotnet build"] } } ] }
+            """;
+        var plan = Guid.NewGuid();
+        var overview = new ManualTestingOverview
+        {
+            Plans = [new OverviewPlan(plan, "M2LB.Common Renovate", 1, 0, 0, 0, [], DateTimeOffset.UtcNow) { DefinitionKey = "m2lb-common-renovate" }],
+            Cases = [new OverviewCase { PlanId = plan, PlanName = "M2LB.Common Renovate", CaseId = "REN-04", Title = "Versjonen økes etter oppdatering" }],
+        };
+
+        var report = RenovateRuleCheck.Build(Review(renovate, Csproj), overview, Tuesday);
+
+        var after = report.Findings.Single(f => f.Topic == RuleCheckTopic.AfterUpdate);
+        after.Answer.Should().Be("Renovate runs 2 commands after an update and keeps the changes in Directory.Build.props.");
+        after.Details.Should().Contain("All updates: pwsh ./bump-version.ps1").And.Contain("Rule #1: dotnet build").And.Contain(d => d.Contains("never runs"));
+        report.Cases.Single().Topic.Should().Be(RuleCheckTopic.AfterUpdate);
+        RenovateRuleCheck.Build(Review(Renovate, Csproj), null, Tuesday).Findings.Should().NotContain(f => f.Topic == RuleCheckTopic.AfterUpdate);
+    }
 }

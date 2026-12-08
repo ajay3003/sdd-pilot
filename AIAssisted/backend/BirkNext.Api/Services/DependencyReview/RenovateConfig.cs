@@ -37,7 +37,7 @@ public static class RenovateConfig
         "nuget", "dockerfile", "docker-compose", "azure-pipelines", "github-actions", "npm", "terraform", "customManagers", "regexManagers",
         // Presentation-only settings (they do not change which updates are allowed): recognised, not evaluated.
         "semanticCommits", "recreateWhen", "fetchChangeLogs", "commitMessageTopic", "branchPrefix", "prConcurrentLimit", "prHourlyLimit", "prBodyNotes",
-        "azureWorkItemId", "commitMessagePrefix", "commitMessageAction", "prTitle", "reviewers", "assignees", "description",
+        "azureWorkItemId", "postUpgradeTasks", "commitMessagePrefix", "commitMessageAction", "prTitle", "reviewers", "assignees", "description",
     };
 
     public static readonly HashSet<string> SupportedMatchers = new(StringComparer.Ordinal)
@@ -55,7 +55,7 @@ public static class RenovateConfig
     public static readonly HashSet<string> PolicySettings = new(StringComparer.Ordinal)
     {
         "enabled", "automerge", "automergeType", "platformAutomerge", "groupName", "groupSlug", "schedule", "allowedVersions", "rangeStrategy",
-        "dependencyDashboardApproval", "labels", "addLabels", "minimumReleaseAge", "ignoreUnstable", "prCreation", "versioning", "commitMessageTopic", "prBodyNotes", "description",
+        "dependencyDashboardApproval", "labels", "addLabels", "minimumReleaseAge", "ignoreUnstable", "prCreation", "versioning", "commitMessageTopic", "prBodyNotes", "description", "postUpgradeTasks",
     };
 
     public sealed record Parsed(JsonObject? Root, string? Error, bool UnsupportedSyntax);
