@@ -1,4 +1,45 @@
-.tcd { display: grid; gap: 0.4rem; margin: 0.6rem 0; padding: 0.6rem 0.75rem; border: 1px dashed var(--border-color, #c9d1dc); border-radius: 0.5rem; }
-.tcd-field { display: flex; flex-direction: column; gap: 0.15rem; }
-.tcd-advanced { margin-top: 0.3rem; }
-.tcd-advanced > .tcd-field { margin-top: 0.4rem; }
+/* 2026-12-08 (user: «type templates … cleaned up the same way»): the type section (Ytelse, Sikkerhet, API/kontrakt, Integrasjon, Universell
+   utforming, Personvern, technical details) as the case form's folded cards — a header with a chevron and its summary, one «Forslag» bar,
+   fields in two columns with the help as placeholder and tooltip, and «Flere felt» folded at the bottom. */
+.tcd { display: block; margin: 0; padding: 0; border: 1px solid var(--msb-border, #d0d7de); border-radius: 12px; background: var(--msb-surface, #fff);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, .04); }
+.tcd > summary.tcd-summary { list-style: none; cursor: pointer; display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem; padding: .7rem 1rem; border-radius: 12px; }
+.tcd > summary.tcd-summary::-webkit-details-marker { display: none; }
+.tcd > summary.tcd-summary::before { content: "▸"; color: var(--clr-text-muted, #57606a); display: inline-block; transition: transform .12s; }
+.tcd[open] > summary.tcd-summary::before { transform: rotate(90deg); }
+.tcd > summary.tcd-summary:hover { background: rgba(37, 99, 235, .04); }
+.tcd[open] > summary.tcd-summary { border-bottom: 1px solid var(--msb-border, #d0d7de); border-radius: 12px 12px 0 0; }
+.tcd > :not(summary) { margin: .8rem 1rem 0; }
+.tcd[open] > :last-child { margin-bottom: .9rem; }
+
+.tcd-suggestions { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .8rem; padding: .5rem .7rem; border-radius: 10px;
+    background: var(--clr-info-bg-light, #eff6ff); border: 1px solid color-mix(in srgb, var(--clr-info-border, #54aeff) 45%, transparent); font-size: .85rem; }
+.tcd-sugg-label { font-weight: 700; font-size: .78rem; text-transform: uppercase; letter-spacing: .04em; color: var(--clr-info-text, #0550ae); }
+.tcd-suggestion { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: .3rem; }
+.tcd-sugg-all { margin-left: auto; }
+
+.tcd-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem 1rem; }
+.tcd-field { display: flex; flex-direction: column; gap: .2rem; min-width: 0; }
+.tcd-wide { grid-column: 1 / -1; }
+.tcd-field textarea, .tcd-field select, .tcd-field input[type=text] { width: 100%; box-sizing: border-box; border-radius: 8px; border: 1px solid var(--msb-border, #d0d7de);
+    padding: .45rem .6rem; }
+.tcd-field textarea:focus, .tcd-field select:focus, .tcd-field input[type=text]:focus { outline: none; border-color: var(--clr-primary, #2563eb);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--clr-primary, #2563eb) 16%, transparent); }
+.tcd-field textarea::placeholder { color: #94a3b8; }
+
+/* Tools as pill toggles. */
+.tcd-tools { border: 0; padding: 0; margin: 0; }
+.tcd-tool-options { display: flex; flex-wrap: wrap; gap: .35rem; margin: .2rem 0; }
+.tcd-tool { display: inline-flex; align-items: center; gap: .3rem; padding: .25rem .7rem; border-radius: 999px; border: 1px solid var(--msb-border, #d0d7de);
+    font-size: .84rem; cursor: pointer; background: #fff; }
+.tcd-tool input { accent-color: var(--clr-primary, #2563eb); }
+.tcd-tool.is-on { background: #eff6ff; border-color: #93c5fd; color: #1e40af; font-weight: 600; }
+
+.tcd-advanced { border-top: 1px dashed var(--msb-border, #d0d7de); padding-top: .6rem; }
+.tcd-advanced > summary { cursor: pointer; font-size: .84rem; font-weight: 600; color: var(--clr-primary, #2563eb); }
+.tcd-advanced[open] > summary { margin-bottom: .6rem; }
+
+@media (max-width: 720px) {
+    .tcd-grid { grid-template-columns: minmax(0, 1fr); }
+    .tcd-sugg-all { margin-left: 0; }
+}

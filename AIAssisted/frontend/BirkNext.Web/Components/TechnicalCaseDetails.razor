@@ -21,18 +21,20 @@
         <span class="mt-muted msb-small" data-testid="tcd-summary-text">@SummaryText</span></summary>
     @if (!Readonly && OpenSuggestions.Count > 0)
     {
-        <div class="tcd-suggestions" data-testid="tcd-suggestions">
-            <span class="mtp-ctx-label">Forslag fra testtilfellets tekst</span>
-            <ul>
-                @foreach (var s in OpenSuggestions)
-                {
-                    <li data-testid="tcd-suggestion" data-key="@s.Key"><strong>@s.Label:</strong> @SuggestionValue(s) <span class="mt-muted msb-small">(@s.Basis)</span></li>
-                }
-            </ul>
-            <button type="button" class="btn btn-secondary btn-sm" @onclick="ApplySuggestions" data-testid="tcd-apply-suggestions">Bruk forslagene</button>
-            <span class="mt-muted msb-small">Fyller bare tomme felt. Lagres med «Lagre».</span>
+        @* 2026-12-08 (user: «type templates … cleaned up the same way»): one «Forslag» bar as on the case — each suggestion with why and its own
+           «Bruk», and «Bruk alle». Fills only empty fields; saved with «Lagre». *@
+        <div class="tcd-suggestions" data-testid="tcd-suggestions" title="Fra testtilfellets tekst. Fyller bare tomme felt; lagres med «Lagre».">
+            <span class="tcd-sugg-label">Forslag</span>
+            @foreach (var s in OpenSuggestions)
+            {
+                var one = s;
+                <span class="tcd-suggestion" data-testid="tcd-suggestion" data-key="@s.Key"><span class="msb-status msb-tone-info">@s.Label: @SuggestionValue(s)</span> <span class="mt-muted">(@s.Basis)</span>
+                    <button type="button" class="msb-link" @onclick="() => ApplyOneAsync(one)" data-testid="tcd-suggestion-apply">Bruk</button></span>
+            }
+            <button type="button" class="btn btn-secondary btn-sm tcd-sugg-all" @onclick="ApplySuggestions" data-testid="tcd-apply-suggestions">Bruk alle</button>
         </div>
     }
+    <div class="tcd-grid">
     @if (IsPerformance)
     {
         var p = Form.Performance ?? new PerformanceCaseDetails();
@@ -53,10 +55,12 @@
     {
         @Field(f)
     }
+    </div>
     @if (IsPerformance || Advanced.Any())
     {
         <details class="tcd-advanced" data-testid="tcd-advanced">
             <summary>@(IsPerformance ? "Flere felt" : "Avanserte tekniske detaljer")</summary>
+            <div class="tcd-grid">
             @if (IsPerformance)
             {
                 @foreach (var pf in CaseTypeSections.PerformanceFields.Where(f => !CaseTypeSections.PerformancePrimary.Contains(f.Key)))
@@ -68,6 +72,7 @@
             {
                 @Field(f)
             }
+            </div>
         </details>
     }
     @if (T.LooksLikeSecretAny(Form.Technical.Values))
@@ -150,6 +155,13 @@
         await Changed.InvokeAsync();
     }
 
+    private async Task ApplyOneAsync(CaseFillSuggestions.Suggestion s)
+    {
+        CaseFillSuggestions.Apply(Form, s);
+        _open = true;
+        await Changed.InvokeAsync();
+    }
+
     private void Set(string key, string? value)
     {
         if (string.IsNullOrWhiteSpace(value)) Form.Technical.Remove(key);
@@ -162,9 +174,8 @@
     private RenderFragment PerformanceInput(CaseTypeSections.PerformanceField f) => __builder =>
     {
         <label class="tcd-field" data-testid="tcd-field" data-key="@($"perf.{f.Key}")"><span class="mtp-ctx-label">@f.Label</span>
-            <textarea class="mtp-lcell mtp-auto" rows="1" disabled="@Readonly" value="@(Form.Performance is { } p ? f.Get(p) ?? "" : "")"
+            <textarea class="mtp-lcell mtp-auto" rows="1" disabled="@Readonly" value="@(Form.Performance is { } p ? f.Get(p) ?? "" : "")" placeholder="@f.Help" title="@f.Help"
                       @oninput="e => SetPerformance(x => f.Set(x, e.Value?.ToString()))" data-testid="tcd-perf-input" data-key="@f.Key"></textarea>
-            <span class="mt-muted msb-small">@f.Help</span>
         </label>
     };
 
@@ -198,7 +209,7 @@
         if (f.Key == CaseTools.Key)
         {
             var chosen = Tools;
-            <fieldset class="tcd-field tcd-tools" data-testid="tcd-field" data-key="@f.Key">
+            <fieldset class="tcd-field tcd-tools tcd-wide" data-testid="tcd-field" data-key="@f.Key" title="Velg ett eller flere. Ingen valgt = foreslått ut fra innholdet.">
                 <legend class="mtp-ctx-label">@f.Label</legend>
                 <div class="tcd-tool-options" role="group" aria-label="Verktøy testen bruker" data-testid="tcd-tools">
                     @foreach (var option in CaseToolOptions.All)
@@ -216,7 +227,6 @@
                     <input type="text" class="mtp-lcell tcd-tool-other-text" disabled="@Readonly" value="@string.Join("; ", OtherTools)" placeholder="Andre verktøy, skilt med «;» — for eksempel k6; Postman"
                            aria-label="Andre verktøy" @onchange="e => SetOther(e.Value?.ToString())" data-testid="tcd-tool-other-text" />
                 }
-                <span class="mt-muted msb-small">Velg ett eller flere. Ingen valgt = foreslått ut fra innholdet.</span>
             </fieldset>
             return;
         }
@@ -224,7 +234,7 @@
         {
             var value = Form.Technical.GetValueOrDefault(f.Key) ?? "";
             var other = _systemOther || (value.Length > 0 && !Modules.Contains(value, StringComparer.OrdinalIgnoreCase));
-            <label class="tcd-field" data-testid="tcd-field" data-key="@f.Key"><span class="mtp-ctx-label">@f.Label</span>
+            <label class="tcd-field" data-testid="tcd-field" data-key="@f.Key" title="Prosjektets moduler. «Annet …» for en tjeneste eller komponent utenfor listen."><span class="mtp-ctx-label">@f.Label</span>
                 <select class="msb-select" disabled="@Readonly" data-testid="tcd-system"
                         @onchange="e => { var v = e.Value?.ToString(); _systemOther = v == OtherValue; Set(f.Key, v == OtherValue ? null : v); }">
                     <option value="" selected="@(!other && value.Length == 0)">Ikke valgt</option>
@@ -239,14 +249,13 @@
                     <input type="text" class="mtp-lcell" disabled="@Readonly" value="@value" placeholder="Tjeneste eller komponent som ikke er en modul" aria-label="System eller komponent (annet)"
                            @oninput="e => Set(f.Key, e.Value?.ToString())" data-testid="tcd-system-other" />
                 }
-                <span class="mt-muted msb-small">Prosjektets moduler. «Annet …» for en tjeneste eller komponent utenfor listen.</span>
             </label>
             return;
         }
         if (f.Key == "environment" && _environments.Count > 0)
         {
             var value = Form.Technical.GetValueOrDefault(f.Key) ?? "";
-            <label class="tcd-field" data-testid="tcd-field" data-key="@f.Key"><span class="mtp-ctx-label">@f.Label</span>
+            <label class="tcd-field" data-testid="tcd-field" data-key="@f.Key" title="Miljøene fra Systeminnstillinger. Tomt = det aktive miljøet når testen kjøres."><span class="mtp-ctx-label">@f.Label</span>
                 <select class="msb-select" disabled="@Readonly" @onchange="e => Set(f.Key, e.Value?.ToString())" data-testid="tcd-environment">
                     <option value="" selected="@(value.Length == 0)">@(_activeEnvironment is { } a ? $"Aktivt miljø ({a})" : "Ikke valgt")</option>
                     @foreach (var env in _environments)
@@ -255,14 +264,12 @@
                     }
                     @if (value.Length > 0 && !_environments.Contains(value, StringComparer.OrdinalIgnoreCase)) { <option value="@value" selected>@value</option> }
                 </select>
-                <span class="mt-muted msb-small">Miljøene fra Systeminnstillinger. Tomt = det aktive miljøet når testen kjøres.</span>
             </label>
             return;
         }
         <label class="tcd-field" data-testid="tcd-field" data-key="@f.Key"><span class="mtp-ctx-label">@f.Label</span>
-            <textarea class="mtp-lcell mtp-auto" rows="1" disabled="@Readonly" value="@(Form.Technical.GetValueOrDefault(f.Key) ?? "")"
+            <textarea class="mtp-lcell mtp-auto" rows="1" disabled="@Readonly" value="@(Form.Technical.GetValueOrDefault(f.Key) ?? "")" placeholder="@f.Help" title="@f.Help"
                       @oninput="e => Set(f.Key, e.Value?.ToString())" data-testid="tcd-input" data-key="@f.Key"></textarea>
-            <span class="mt-muted msb-small">@f.Help</span>
         </label>
     };
 }

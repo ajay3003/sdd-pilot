@@ -270,12 +270,6 @@
 .mtp-expected-same { margin: 0.35rem 0; }
 .mtp-perf { border: 1px solid var(--border-color, #d0d7de); border-radius: 6px; padding: 0.5rem 0.75rem; margin: 0.75rem 0; }
 .mtp-perf p { margin: 0 0 0.35rem; }
-.tcd > summary.tcd-summary { cursor: pointer; display: flex; gap: 0.5rem; align-items: baseline; }
-.tcd-suggestions { border-left: 3px solid var(--info-color, #0969da); padding: 0.35rem 0.6rem; margin: 0.5rem 0; }
-.tcd-suggestions ul { margin: 0.25rem 0 0.4rem; padding-left: 1.1rem; }
-.tcd-tools { border: 0; padding: 0; margin: 0 0 0.5rem; }
-.tcd-tool-options { display: flex; flex-wrap: wrap; gap: 0.35rem 0.9rem; margin: 0.25rem 0; }
-.tcd-tool { display: inline-flex; gap: 0.3rem; align-items: center; font-size: 0.875rem; }
 .tcd-tool-other-text { margin-top: 0.25rem; }
 .mtp-unsaved { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-bottom: 0.7rem; padding: 0.5rem 0.75rem; border: 1px solid var(--clr-warning-border, #d4a72c); background: var(--clr-warning-bg, #fff8c5); border-radius: 6px; }
 .mtp-editor { display: grid; gap: 0.7rem; }
@@ -2353,3 +2347,11 @@ details.mto-source > summary::-webkit-details-marker { display: none; }
     .mtp-before-grid { grid-template-columns: minmax(0, 1fr); }
     .mtp-suggestions .mtp-suggestions-all { margin-left: 0; }
 }
+
+/* 2026-12-08: «Lasttest» as a callout card beside the steps — the figures stand out, the explanation is quiet, one action. */
+.mtp-editor .mtp-perf { margin: 0; padding: .85rem 1rem; border-radius: 12px; border: 1px solid #fed7aa; background: linear-gradient(180deg, #fff7ed, #fff);
+    display: grid; gap: .45rem; }
+.mtp-editor .mtp-perf p { margin: 0; }
+.mtp-editor .mtp-perf [data-testid=mtp-perf-figures] { display: inline-block; margin-left: .4rem; padding: .1rem .6rem; border-radius: 999px; background: #ffedd5; color: #9a3412;
+    font-weight: 600; font-size: .85rem; }
+.mtp-editor .mtp-perf .mtp-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
