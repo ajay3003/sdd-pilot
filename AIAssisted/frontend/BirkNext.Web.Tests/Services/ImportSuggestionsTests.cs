@@ -82,13 +82,21 @@ public sealed class ImportSuggestionsTests
                 Detected = true, SourceFiles = 9,
                 Technologies =
                 [
-                    new("lang.csharp", "C#", "Language", true, 5), new("iac.terraform", "Terraform", "Cloud", true, 3),
+                    new("lang.csharp", "C#", "Language", true, 5), new("iac.terraform", "Terraform", "Cloud", true, 6),
                     new("contract.openapi", "OpenAPI", "Contract", true, 1), new("testdata.candidates.shared", "Shared Test Data", "Contract", false, 1),
                 ],
             },
         };
         ImportSuggestions.FromContent(preview).Select(s => (s.Role, s.Why)).Should().Equal(
             (PackageEvidenceRole.Infrastructure, "Terraform files found"), (PackageEvidenceRole.Contracts, "OpenAPI found"));
+
+        // An application with helper scripts and Azure SDK use is not offered «Infrastructure evidence»; Terraform outnumbered by code neither.
+        var app = preview with { Source = preview.Source with { Technologies =
+        [
+            new("lang.csharp", "C#", "Language", true, 1746), new("iac.scripts.powershell", "PowerShell infrastructure scripts", "Cloud", false, 26),
+            new("cloud.azure", "Microsoft Azure", "Cloud", true, 40), new("iac.terraform", "Terraform", "Cloud", true, 2),
+        ] } };
+        ImportSuggestions.FromContent(app).Should().BeEmpty();
 
         var documents = new ProjectImportPreview { Documents = [new ProjectImportDocument("docs/a.md", "a.md", 10, "# A")] };
         ImportSuggestions.FromContent(documents).Should().ContainSingle().Which.Role.Should().Be(PackageEvidenceRole.Documentation);

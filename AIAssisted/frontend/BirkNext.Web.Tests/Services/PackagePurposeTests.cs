@@ -73,6 +73,25 @@ public sealed class PackagePurposeTests
         PackagePurpose.Replaced(new PackageInfo()).Should().BeNull();
     }
 
+    [Theory]
+    [InlineData("mcr.microsoft.com/azure-storage/azurite", "Azure Storage")]
+    [InlineData("mcr.microsoft.com/azure-messaging/servicebus-emulator", "Service Bus")]
+    [InlineData("mcr.microsoft.com/mssql/server", "SQL Server")]
+    [InlineData("redis", "Redis")]
+    public void LocalStandInImagesHaveAPurpose(string image, string expected) => PackagePurpose.For(image).Text.Should().Contain(expected);
+
+    [Fact]
+    public void AnOwnPackageComparesWithTheVersionItsSourcePublishes()
+    {
+        var result = new DependencyReviewResult { PublishedPackages = [new("M2LB.Common", "M2LB.Common", "6.3.0", "src/M2LB.Common/M2LB.Common.csproj")] };
+        var published = PackagePurpose.Published("m2lb.common", result);
+
+        published!.Version.Should().Be("6.3.0");
+        PackagePurpose.NewerOwnVersion("6.2.0", published).Should().Be("6.3.0");
+        PackagePurpose.NewerOwnVersion("6.3.0", published).Should().BeNull();
+        PackagePurpose.NewerOwnVersion("6.2.0", published with { Version = "$(Version)" }).Should().BeNull("a build variable is not a version");
+    }
+
     [Fact]
     public void WhereUsedInPlainWords()
     {

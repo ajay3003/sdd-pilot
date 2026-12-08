@@ -24,6 +24,51 @@ public sealed partial class PackageInfoService(HttpClient http, IHostEnvironment
 
     private string StorePath => Path.Combine(AppDataLocation.Root(environment), "package-info", "nuget-packages.json");
     private string SettingsPath => Path.Combine(AppDataLocation.Root(environment), "package-info", "settings.json");
+    /// <summary>Packages nuget.org did not know: their name family is then treated as private (never sent again).</summary>
+    private string NotFoundPath => Path.Combine(AppDataLocation.Root(environment), "package-info", "not-on-nuget.json");
+
+    /// <summary>Name families that are public on nuget.org whatever one package of them says: a missing Microsoft.X never hides Microsoft.*.</summary>
+    private static readonly HashSet<string> PublicFamilies = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Microsoft", "System", "Azure", "AspNetCore", "Aspire", "NuGet", "Newtonsoft", "Serilog", "xunit", "NUnit", "MSTest", "Moq", "FluentAssertions",
+        "AutoMapper", "Polly", "Dapper", "Npgsql", "Swashbuckle", "OpenTelemetry", "HotChocolate", "Grpc", "Google", "Amazon", "AWSSDK", "StackExchange",
+        "MediatR", "FluentValidation", "Hangfire", "Quartz", "MassTransit", "WolverineFx", "Wolverine", "Testcontainers", "Bogus", "Humanizer", "Scalar",
+    };
+
+    private HashSet<string> NotFoundFamilies()
+    {
+        try
+        {
+            var ids = File.Exists(NotFoundPath) ? JsonSerializer.Deserialize<List<string>>(File.ReadAllText(NotFoundPath), Json) ?? [] : [];
+            return new(ids.Select(Family).Where(f => f.Length > 0 && !PublicFamilies.Contains(f)), StringComparer.OrdinalIgnoreCase);
+        }
+        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { return new(StringComparer.OrdinalIgnoreCase); }
+    }
+
+    private void RememberNotFound(string packageId)
+    {
+        try
+        {
+            var ids = File.Exists(NotFoundPath) ? JsonSerializer.Deserialize<List<string>>(File.ReadAllText(NotFoundPath), Json) ?? [] : [];
+            if (ids.Contains(packageId, StringComparer.OrdinalIgnoreCase)) return;
+            ids.Add(packageId);
+            Directory.CreateDirectory(Path.GetDirectoryName(NotFoundPath)!);
+            File.WriteAllText(NotFoundPath, JsonSerializer.Serialize(ids.TakeLast(2000).ToList(), Json));
+        }
+        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { }
+    }
+
+    public static string Family(string packageId) => packageId.Contains('.') ? packageId.Split('.')[0] : "";
+    public static bool IsPublicFamily(string family) => PublicFamilies.Contains(family);
+
+    /// <summary>The order one «update all» asks nuget.org in: first one package of every unknown name family with more than one package, alone
+    /// in its round, so a private family (a company feed) is learned from one name before its siblings are sent; then all the rest.</summary>
+    public static (List<string> Probes, List<string> Others) SendOrder(IReadOnlyList<string> packages)
+    {
+        var probes = packages.GroupBy(Family, StringComparer.OrdinalIgnoreCase)
+            .Where(g => g.Key.Length > 0 && g.Count() > 1 && !IsPublicFamily(g.Key)).Select(g => g.First()).ToList();
+        return (probes, [.. packages.Where(p => !probes.Contains(p, StringComparer.OrdinalIgnoreCase))]);
+    }
     public const string ServiceIndex = "https://api.nuget.org/v3/index.json";
 
     // ── System Settings → Package descriptions ─────────────────────────────────────────────────────────────────────
@@ -121,6 +166,9 @@ public sealed partial class PackageInfoService(HttpClient http, IHostEnvironment
             return "Not sent to nuget.org: one of your own sources publishes it.";
         if (settings.ProtectOwnNamePrefix && first.Length > 0 && ownPackages.Any(own => own.Contains('.') && string.Equals(own.Split('.')[0], first, StringComparison.OrdinalIgnoreCase)))
             return $"Not sent to nuget.org: it looks like one of your own packages ({first}.*).";
+        // 2026-12-08 (real-data check): nuget.org did not know another package of this name family, so the family is private (a company feed).
+        if (settings.ProtectOwnNamePrefix && Family(packageId) is { Length: > 0 } family && NotFoundFamilies().Contains(family))
+            return $"Not sent to nuget.org: nuget.org did not know another {family}.* package, so {family}.* is treated as private.";
         return null;
     }
 
@@ -132,6 +180,7 @@ public sealed partial class PackageInfoService(HttpClient http, IHostEnvironment
         if (!Settings().FetchEnabled)
             return new(packageId, PackageInfoState.SwitchedOff, "Fetching from nuget.org is switched off in System Settings → Package descriptions.", (await AllAsync(ct)).FirstOrDefault(p => p.PackageId.Equals(packageId, StringComparison.OrdinalIgnoreCase)));
         var (state, message, info) = await FetchAsync(packageId, ct);
+        if (state == PackageInfoState.NotFound) RememberNotFound(packageId);
         await StoreLock.WaitAsync(ct);
         try
         {

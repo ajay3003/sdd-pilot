@@ -114,8 +114,11 @@ public sealed class DependencyReviewController(IDependencyReviewService reviews,
             packages = stale;
         }
         var results = new List<PackageInfoResult>();
-        foreach (var chunk in packages.Chunk(info.Settings().Parallel))
-            results.AddRange(await Task.WhenAll(chunk.Select(p => info.RefreshAsync(p, own, ct))));
+        // 2026-12-08 (real-data check): one package per unknown name family first, so a private family is learned before its siblings go out.
+        var (probes, rest) = PackageInfoService.SendOrder(packages);
+        foreach (var batch in new[] { probes, rest })
+            foreach (var chunk in batch.Chunk(info.Settings().Parallel))
+                results.AddRange(await Task.WhenAll(chunk.Select(p => info.RefreshAsync(p, own, ct))));
         return Ok(new PackageInfoRefreshAllResult(results.Count(r => r.State == PackageInfoState.Stored), results.Count(r => r.State == PackageInfoState.Private),
             results.Count(r => r.State == PackageInfoState.NotFound), results.Count(r => r.State == PackageInfoState.Unavailable), results));
     }

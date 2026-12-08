@@ -1,5 +1,6 @@
 @using BirkNext.Dependencies
 @using BirkNext.Web.Services
+@using System.Globalization
 @* 2026-12-08 (user: «get its info online and add to BirkNext so that we don't need to google … simple non tech language», «New version vs replacement
    are 2 different things», «license check», «stylish with cards / badges», «spinner for refresh»): what one declared package is for, where the code
    uses it, and the local copy of its nuget.org description. Shown from the local copy only; «Update from nuget.org» is the only call out, and
@@ -15,6 +16,7 @@
             @if (_purpose.Source == PackagePurpose.PurposeSource.OwnPackage) { <span class="pdp-badge is-own">Your own package</span> }
             @if (Show.ShowReplacement && PackagePurpose.Replaced(Info) is not null) { <span class="pdp-badge is-replaced" data-testid="pdp-badge-replaced">Replaced</span> }
             @if (Show.ShowNewVersion && PackagePurpose.NewerVersion(Dep.CurrentValue, Info) is { } newer) { <span class="pdp-badge is-new" data-testid="pdp-badge-new">New version @newer</span> }
+            @if (Show.ShowNewVersion && PackagePurpose.NewerOwnVersion(Dep.CurrentValue, _published) is { } newerOwn) { <span class="pdp-badge is-new" data-testid="pdp-badge-new">New version @newerOwn</span> }
             @if (Show.ShowLicense && Info is not null)
             {
                 var license = PackagePurpose.License(Info, Settings);
@@ -53,7 +55,18 @@
         {
             <section class="pdp-card" data-testid="pdp-versions">
                 <h5>New version or replaced?</h5>
-                @if (Info is null)
+                @if (_purpose.Source == PackagePurpose.PurposeSource.OwnPackage)
+                {
+                    @* 2026-12-08 (real-data check): own packages are never sent to nuget.org — compare with what the own source publishes. *@
+                    @if (PackagePurpose.NewerOwnVersion(Dep.CurrentValue, _published) is { } ownNewer)
+                    { <p class="pdp-alert is-new" data-testid="pdp-own-newer"><strong>New version.</strong> @_published!.Repository publishes @ownNewer (you use @Dep.CurrentValue).</p> }
+                    else if (_published?.Version is { } publishedVersion && !publishedVersion.Contains('$'))
+                    { <p class="pdp-text" data-testid="pdp-own-version">@_published.Repository publishes version @publishedVersion@(Dep.CurrentValue is { } used ? $"; you use {used}" : "").</p> }
+                    else
+                    { <p class="pdp-text is-unknown" data-testid="pdp-own-version">Your own package: its version is set when it is built, so it cannot be compared here.</p> }
+                    <p class="pdp-source">Replaced or not is for your own team to decide; nothing is asked from nuget.org.</p>
+                }
+                else if (Info is null)
                 {
                     <p class="pdp-text is-unknown">Not known yet. Get the description from nuget.org.</p>
                 }
@@ -114,6 +127,7 @@
 
     private PackagePurpose.Purpose _purpose = new("", false);
     private IReadOnlyList<string> _whereUsed = [];
+    private ReviewedPublishedPackage? _published;
     private PackageInfoSettings Show => Settings ?? new PackageInfoSettings();
     private bool FetchEnabled => Settings?.FetchEnabled ?? true;
 
@@ -121,6 +135,7 @@
     {
         _purpose = PackagePurpose.For(Dep.PackageName, Result, Info);
         _whereUsed = PackagePurpose.WhereUsed(Dep.PackageName, Repo);
+        _published = PackagePurpose.Published(Dep.PackageName, Result);
     }
 
     private string SourceNote => _purpose.Source switch
@@ -133,5 +148,5 @@
 
     private string Stamp => _purpose.Source == PackagePurpose.PurposeSource.OwnPackage ? "Your own packages are never sent to nuget.org."
         : Info is null ? "No local copy of the nuget.org description yet."
-        : $"Local copy from {Info.FetchedAt.ToLocalTime():d MMM yyyy HH:mm} · shown from BirkNext, not fetched now";
+        : $"Local copy from {Info.FetchedAt.ToLocalTime().ToString("d MMM yyyy HH:mm", CultureInfo.InvariantCulture)} · shown from BirkNext, not fetched now";
 }

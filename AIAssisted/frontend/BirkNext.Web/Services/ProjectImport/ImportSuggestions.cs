@@ -57,14 +57,22 @@ public static class ImportSuggestions
     {
         var result = new List<ContentSuggestion>();
         var technologies = preview.Source.Technologies;
-        if (technologies.Where(t => t.Area == "Cloud").Select(t => t.DisplayName).Distinct().ToList() is { Count: > 0 } iac)
-            result.Add(new(PackageEvidenceRole.Infrastructure, $"{string.Join(", ", iac)} files found"));
+        // 2026-12-08 (real-data check): every application ZIP was offered «Infrastructure evidence» — helper scripts (.ps1/.sh/.py) and Azure SDK
+        // use count as «Cloud». Offered only when infrastructure declarations (Terraform, Bicep/ARM, Kubernetes) are found and outnumber the code files.
+        var declarations = technologies.Where(t => t.Area == "Cloud" && IsDeclaration(t.TechnologyId)).ToList();
+        var codeFiles = technologies.Where(t => t.Area == "Language").Sum(t => t.Files);
+        if (declarations.Count > 0 && declarations.Sum(t => t.Files) >= codeFiles)
+            result.Add(new(PackageEvidenceRole.Infrastructure, $"{string.Join(", ", declarations.Select(t => t.DisplayName).Distinct())} files found"));
         if (technologies.Where(t => t.Area == "Contract" && t.TechnologyId.StartsWith("contract.", StringComparison.Ordinal)).Select(t => t.DisplayName).Distinct().ToList() is { Count: > 0 } contracts)
             result.Add(new(PackageEvidenceRole.Contracts, $"{string.Join(", ", contracts)} found"));
         if (!preview.Source.Detected && preview.Documents.Count > 0)
             result.Add(new(PackageEvidenceRole.Documentation, $"only documents ({preview.Documents.Count}), no source"));
         return [.. result.OrderBy(s => ImportRoleChoice.Choices.ToList().IndexOf(s.Role))];
     }
+
+    private static bool IsDeclaration(string technologyId) =>
+        technologyId.StartsWith("iac.", StringComparison.Ordinal) && !technologyId.StartsWith("iac.scripts", StringComparison.Ordinal)
+        || technologyId is "cloud.kubernetes" || technologyId.Contains("bicep", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>A weak hint from the archive name only (R4): never a suggestion with «Use», never ticked. Null when the name says nothing.</summary>
     public static string? NameHint(string archiveName)

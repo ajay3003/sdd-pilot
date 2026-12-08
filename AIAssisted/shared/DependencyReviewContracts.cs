@@ -301,7 +301,8 @@ public sealed record PackageInfoSettings
     /// <summary>Most packages one «update all» asks for (10–2000).</summary>
     public int MaxPackagesPerUpdate { get; init; } = 400;
     /// <summary>Extra name patterns never sent (glob, e.g. «Bufdir.*»), besides your own published packages and DependencyReview:PrivatePackagePatterns.</summary>
-    public List<string> NeverSendPatterns { get; init; } = [];
+    /// <summary>2026-12-08 (real-data check: Buf.Meldingsutveksler.* reached nuget.org): the organisation's own name families by default.</summary>
+    public List<string> NeverSendPatterns { get; init; } = ["Buf.*", "Bufdir.*"];
     /// <summary>Also treat a package as your own when it shares its first name part with one your sources publish (M2LB.* for M2LB.Common.Logging).</summary>
     public bool ProtectOwnNamePrefix { get; init; } = true;
     /// <summary>Licenses shown as «Free to use» (SPDX ids, case ignored).</summary>

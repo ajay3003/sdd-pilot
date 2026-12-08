@@ -1,5 +1,6 @@
 @using BirkNext.Dependencies
 @using BirkNext.Web.Services
+@using System.Globalization
 @inject IServiceProvider Services
 
 @* 2026-12-08 (user: «System settings for Nuget info refresh», «stylish with cards / badges», «spinner for refresh.. connection», «nuget.org already
@@ -134,8 +135,8 @@
             <div class="pis-stats">
                 <div class="pis-stat"><span class="pis-stat-value" data-testid="pis-stored">@_stored</span><span class="pis-stat-label">packages stored</span></div>
                 <div class="pis-stat"><span class="pis-stat-value is-replaced" data-testid="pis-replaced">@_replaced</span><span class="pis-stat-label">marked as replaced</span></div>
-                <div class="pis-stat"><span class="pis-stat-value is-date">@(_oldest is { } o ? o.ToLocalTime().ToString("d MMM yyyy") : "—")</span><span class="pis-stat-label">oldest copy</span></div>
-                <div class="pis-stat"><span class="pis-stat-value is-date">@(_newest is { } n ? n.ToLocalTime().ToString("d MMM yyyy") : "—")</span><span class="pis-stat-label">newest copy</span></div>
+                <div class="pis-stat"><span class="pis-stat-value is-date">@(_oldest is { } o ? o.ToLocalTime().ToString("d MMM yyyy", CultureInfo.InvariantCulture) : "—")</span><span class="pis-stat-label">oldest copy</span></div>
+                <div class="pis-stat"><span class="pis-stat-value is-date">@(_newest is { } n ? n.ToLocalTime().ToString("d MMM yyyy", CultureInfo.InvariantCulture) : "—")</span><span class="pis-stat-label">newest copy</span></div>
             </div>
             <p class="pis-actions">
                 <button type="button" class="pis-button" disabled="@(!_canWrite || _maintBusy || _stored == 0 || !_draft.FetchEnabled)" @onclick="RefreshStoredAsync" data-testid="pis-refresh-stored">

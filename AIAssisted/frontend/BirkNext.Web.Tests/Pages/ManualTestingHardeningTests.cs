@@ -316,7 +316,7 @@ public sealed class ManualTestingHardeningTests : BunitContext
         };
         var cut = Render<ImportApplicationSummary>(p => p.Add(x => x.Outcome, outcome).Add(x => x.ImportId, "import-abc").Add(x => x.SnapshotId, Staging).Add(x => x.Planning, planning.Object));
 
-        cut.Find("[data-testid=pi-app-result]").TextContent.Should().Be("M2LB (ny versjon)");
+        cut.Find("[data-testid=pi-app-result]").TextContent.Should().Be("M2LB (new version)");
         cut.Find("[data-testid=pi-app-archive]").TextContent.Should().Be("M2LB-language");
         cut.FindAll("[data-testid=pi-app-changes]").Should().BeEmpty("discovery runs only when asked");
         cut.Find("[data-testid=pi-app-compare]").Click();

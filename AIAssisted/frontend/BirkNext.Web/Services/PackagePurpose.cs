@@ -94,6 +94,18 @@ public static class PackagePurpose
         ("mcr.microsoft.com/dotnet/sdk", "The ready-made box (Docker image) used to build the app"),
         ("mcr.microsoft.com/dotnet/runtime", "The ready-made box (Docker image) the app runs in"),
         ("postgres", "A ready-made PostgreSQL database box (Docker image)"),
+        // 2026-12-08 (real-data check): the local stand-ins an Aspire/compose setup starts for development and tests.
+        ("mcr.microsoft.com/mssql/server", "A ready-made SQL Server database box (Docker image), usually for development and tests"),
+        ("mcr.microsoft.com/azure-sql-edge", "A small SQL Server database box (Docker image), usually for development and tests"),
+        ("mcr.microsoft.com/azure-storage/azurite", "A stand-in for Azure Storage that runs on your own computer (Docker image), for development and tests"),
+        ("mcr.microsoft.com/azure-messaging/servicebus-emulator", "A stand-in for Azure Service Bus that runs on your own computer (Docker image), for development and tests"),
+        ("mcr.microsoft.com/azure-messaging/eventhubs-emulator", "A stand-in for Azure Event Hubs that runs on your own computer (Docker image), for development and tests"),
+        ("mcr.microsoft.com/azure-cosmosdb", "A stand-in for Azure Cosmos DB that runs on your own computer (Docker image), for development and tests"),
+        ("redis", "A ready-made Redis cache box (Docker image)"),
+        ("rabbitmq", "A ready-made RabbitMQ message queue box (Docker image)"),
+        ("nginx", "A ready-made web server box (Docker image) that serves pages or passes calls on"),
+        ("Aspire.Hosting", "Starts the app together with its helpers (databases, queues, emulators) on a developer's computer (.NET Aspire)"),
+        ("Azure.Messaging.EventHubs", "Sends and receives streams of events through Azure Event Hubs"),
         ("node", "A ready-made Node.js box (Docker image)"),
         ("hashicorp/azurerm", "Lets Terraform create and change things in Azure"),
         ("hashicorp/azuread", "Lets Terraform create users, groups and app sign-ins in Entra ID"),
@@ -146,6 +158,17 @@ public static class PackagePurpose
         if (ids.Any(Conditions))
             return new(LicenseKind.Conditions, $"Conditions apply · {expression}", $"{expression}: you may have to share your own code or changes, or keep notices, when you ship it. Ask before using it in a product. Guidance, not legal advice.");
         return new(LicenseKind.Check, $"Check the license · {expression}", $"{expression}: not on BirkNext's lists (System Settings → Package descriptions). Check what it allows.");
+    }
+
+    /// <summary>2026-12-08 (real-data check): for an own package, the version a reviewed source publishes (never asked from nuget.org).</summary>
+    public static ReviewedPublishedPackage? Published(string packageName, DependencyReviewResult? result) =>
+        result?.PublishedPackages.FirstOrDefault(p => string.Equals(p.PackageId, packageName, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>«Your own source publishes a newer version» — same rule as <see cref="NewerVersion"/>, against the published version.</summary>
+    public static string? NewerOwnVersion(string? declared, ReviewedPublishedPackage? published)
+    {
+        if (published?.Version is not { } version || declared is null || declared.IndexOfAny(['[', '(', ',', '*', ' ', '$']) >= 0 || version.Contains('$')) return null;
+        return Compare(version, declared) > 0 ? version : null;
     }
 
     // ── New version vs replaced ────────────────────────────────────────────────────────────────────────────────

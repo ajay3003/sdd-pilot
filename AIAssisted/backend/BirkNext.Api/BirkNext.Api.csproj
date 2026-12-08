@@ -49,6 +49,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- 2026-12-08 (real-data check): App_Data is this computer's own data (settings, sessions, local copies). The Web SDK treated its
+         .json files as content and copied them into every build output and publish, so an isolated stack or a release package started with
+         the developer's local data. Never build output. -->
+    <Content Remove="App_Data\**" />
+    <None Remove="App_Data\**" />
     <!-- Test Pack references ship inside the assembly (never as loose content, never imported). -->
     <Content Remove="Services\IntegrationJourneys\Packs\**\*.reference.json" />
     <EmbeddedResource Include="Services\IntegrationJourneys\Packs\**\*.reference.json" LogicalName="TestPackReference.%(Filename)%(Extension)" />

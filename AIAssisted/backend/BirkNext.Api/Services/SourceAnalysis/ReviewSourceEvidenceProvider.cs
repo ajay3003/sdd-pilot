@@ -53,6 +53,12 @@ public sealed class ReviewSourceEvidenceProvider(IqrSourceStore store, bool sour
 
     public static string SourceStatus(SourceAnalysisStatus status) => status switch { SourceAnalysisStatus.Ready => "Ready", SourceAnalysisStatus.Partial => "Partial", _ => "No production project found" };
 
+    /// <summary>2026-12-08 (real-data check): a Terraform-only package has no production project by nature — «Infrastructure only», not a failure.</summary>
+    public static string SourceStatus(IqrSourceSnapshot s) =>
+        s.Status is not (SourceAnalysisStatus.Ready or SourceAnalysisStatus.Partial) && s.EvidenceDomains?.Infrastructure is { } infra
+            && (infra.Resources.Count > 0 || infra.Providers.Count > 0 || infra.Modules.Count > 0)
+            ? "Infrastructure only" : SourceStatus(s.Status);
+
     public static string ShortFingerprint(IqrSourceSnapshot s) => s.Archive.Sha256[..Math.Min(8, s.Archive.Sha256.Length)] + "…";
 
     /// <summary>The snapshots as metadata, grouped by repository (newest first inside each), with the consumer's own evidence state.</summary>
@@ -69,7 +75,7 @@ public sealed class ReviewSourceEvidenceProvider(IqrSourceStore store, bool sour
         return new ReviewSourceSnapshot
         {
             SnapshotId = s.Id, RepositoryKey = identity.Key, Repository = identity.DisplayName, IdentityBasis = identity.Basis, ArchiveName = s.Archive.FileName,
-            Fingerprint = s.Archive.Sha256, AnalyzedAt = s.AnalyzedAt, SourceStatus = SourceStatus(s.Status), Latest = latest,
+            Fingerprint = s.Archive.Sha256, AnalyzedAt = s.AnalyzedAt, SourceStatus = SourceStatus(s), Latest = latest,
             HasConsumerEvidence = evidence.Available, HasConsumerSubject = evidence.Subject, ConsumerEvidenceNote = evidence.Note, ConsumerSummary = evidence.Summary,
         };
     }
@@ -77,7 +83,7 @@ public sealed class ReviewSourceEvidenceProvider(IqrSourceStore store, bool sour
     public static SourceScopeEntry Entry(IqrSourceSnapshot s) => new()
     {
         SnapshotId = s.Id, RepositoryKey = Identity(s).Key, Repository = Identity(s).DisplayName, ArchiveName = s.Archive.FileName, Fingerprint = s.Archive.Sha256,
-        AnalyzedAt = s.AnalyzedAt, SourceStatus = SourceStatus(s.Status),
+        AnalyzedAt = s.AnalyzedAt, SourceStatus = SourceStatus(s),
     };
 
     public static ReviewSourceProvenance Provenance(IqrSourceSnapshot s) => new() { SnapshotId = s.Id, Repository = Identity(s).DisplayName, Fingerprint = s.Archive.Sha256 };
