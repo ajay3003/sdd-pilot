@@ -93,9 +93,9 @@ public sealed class DependencyReviewTests
     [Fact]
     public void UnknownKeysAreListedAsNotEvaluatedNotInvalid()
     {
-        var review = Review("{\"someFutureOption\": 1, \"packageRules\":[{\"matchManagers\":[\"nuget\"],\"postUpgradeTasks\":{}}]}", Api);
+        var review = Review("{\"someFutureOption\": 1, \"packageRules\":[{\"matchManagers\":[\"nuget\"],\"someFutureRuleOption\":{}}]}", Api);
 
-        review.UnrecognizedKeys.Should().Contain(["someFutureOption", "packageRules[0].postUpgradeTasks"]);
+        review.UnrecognizedKeys.Should().Contain(["someFutureOption", "packageRules[0].someFutureRuleOption"]);
         review.ConfigSyntaxValid.Should().BeTrue();
     }
 

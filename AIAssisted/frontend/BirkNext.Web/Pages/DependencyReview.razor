@@ -1680,7 +1680,7 @@
     private static string RcIcon(RuleCheckTopic topic) => topic switch
     {
         RuleCheckTopic.Schedule => "🗓", RuleCheckTopic.UpdateTypeSplit => "⑂", RuleCheckTopic.MajorUpdates => "⬆", RuleCheckTopic.Automerge => "⚙",
-        RuleCheckTopic.DockerImages => "🐳", RuleCheckTopic.NeverUpdated => "⏸", _ => "?",
+        RuleCheckTopic.DockerImages => "🐳", RuleCheckTopic.NeverUpdated => "⏸", RuleCheckTopic.AfterUpdate => "↻", _ => "?",
     };
     private static string RcOutcome(PolicySimulation s) => s.Result switch
     {
