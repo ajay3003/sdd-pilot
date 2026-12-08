@@ -13,6 +13,8 @@ public interface IDependencyReviewSourceScopeService
     Task<(DependencyReviewResult? Result, string? Error)> RunAsync(SourceDependencyReviewRequest request, CancellationToken ct = default);
     /// <summary>Checks the given snapshots' file inventories for supported SBOM/lock-file names. Read-only; never imports or validates content.</summary>
     Task<SbomCandidateScan> SbomCandidatesAsync(string environmentId, IReadOnlyList<Guid> snapshotIds, CancellationToken ct = default);
+    /// <summary>Gap #7: per published package of the reviewed sources, its public API change since the previous import of the same source.</summary>
+    Task<PublicApiChangeReport> ApiChangesAsync(ReviewSourceScope scope, CancellationToken ct = default) => Task.FromResult(new PublicApiChangeReport());
 }
 
 /// <summary>
@@ -133,6 +135,49 @@ public sealed class DependencyReviewSourceScopeService(IReviewSourceEvidenceProv
         if (!sources.SourceAnalysisEnabled || snapshotIds.Count == 0) return new SbomCandidateScan();
         var wanted = snapshotIds.ToHashSet();
         return ScanForSbom((await sources.ListAsync(environmentId, ct)).Where(s => wanted.Contains(s.Id)));
+    }
+
+    public async Task<PublicApiChangeReport> ApiChangesAsync(ReviewSourceScope scope, CancellationToken ct = default) =>
+        sources.SourceAnalysisEnabled ? ApiChanges([scope.Primary, .. scope.Related], await sources.ListAsync("", ct)) : new PublicApiChangeReport();
+
+    /// <summary>
+    /// 2026-12-08 (gap #7 «M2LB.Common API changes»): compares each reviewed snapshot that publishes packages with the previous import of the same
+    /// source (by identity). Files only. Anything that cannot be compared is named with its reason, never reported as «no change».
+    /// </summary>
+    public static PublicApiChangeReport ApiChanges(IReadOnlyList<SourceScopeEntry> reviewed, IReadOnlyList<IqrSourceSnapshot> snapshots)
+    {
+        var changes = new List<PublicApiChange>();
+        var notKnown = new List<PublicApiNotKnown>();
+        foreach (var entry in reviewed)
+        {
+            if (snapshots.FirstOrDefault(s => s.Id == entry.SnapshotId) is not { } now) continue;
+            var name = IdentityOf(now).DisplayName;
+            if (now.DependencyEvidence is not { } evidence || evidence.PublishedPackages.Count == 0) continue;
+            if (evidence.PublicApi is null) { notKnown.Add(new(name, null, "this import was analysed before the public API was read — import it again")); continue; }
+            var key = IdentityOf(now).Key;
+            var previous = snapshots.Where(s => s.Id != now.Id && IdentityOf(s).Key == key && s.AnalyzedAt < now.AnalyzedAt).OrderByDescending(s => s.AnalyzedAt).FirstOrDefault();
+            if (previous is null) { notKnown.Add(new(name, null, "no earlier import of this source to compare with")); continue; }
+            if (previous.DependencyEvidence?.PublicApi is not { } before) { notKnown.Add(new(name, null, $"the earlier import ({previous.AnalyzedAt:yyyy-MM-dd}) was analysed before the public API was read")); continue; }
+            foreach (var api in evidence.PublicApi)
+            {
+                if (before.FirstOrDefault(b => string.Equals(b.PackageId, api.PackageId, StringComparison.OrdinalIgnoreCase)) is not { } old)
+                {
+                    notKnown.Add(new(name, api.PackageId, "new package in this import: nothing to compare with"));
+                    continue;
+                }
+                changes.Add(PublicApiDiff.Compare(name, old, api, previous.AnalyzedAt, now.AnalyzedAt));
+            }
+            foreach (var gone in before.Where(b => !evidence.PublicApi.Any(a => string.Equals(a.PackageId, b.PackageId, StringComparison.OrdinalIgnoreCase))))
+                changes.Add(new PublicApiChange
+                {
+                    Repository = name, PackageId = gone.PackageId, FromVersion = gone.Version, FromAt = previous.AnalyzedAt, ToAt = now.AnalyzedAt,
+                    Removed = [$"package {gone.PackageId} is no longer published by this source"], Complete = gone.Complete,
+                });
+        }
+        return new PublicApiChangeReport
+        {
+            Changes = [.. changes.OrderByDescending(c => c.PossiblyBreaking).ThenBy(c => c.PackageId, StringComparer.OrdinalIgnoreCase)], NotKnown = notKnown,
+        };
     }
 
     public async Task<(DependencyReviewResult? Result, string? Error)> RunAsync(SourceDependencyReviewRequest request, CancellationToken ct = default)

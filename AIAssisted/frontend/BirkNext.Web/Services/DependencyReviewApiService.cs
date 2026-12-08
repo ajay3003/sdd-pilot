@@ -23,6 +23,8 @@ public interface IDependencyReviewApiService
     Task<PackageImpact?> PackageImpactAsync(Guid runId, string package, string? projectKey, CancellationToken ct = default) => Task.FromResult<PackageImpact?>(null);
     /// <summary>2026-12-08 «Rule check» of one repository (summary, findings, linked testplan cases). Null when it could not be read.</summary>
     Task<RuleCheckReport?> RuleCheckAsync(Guid runId, string repository, string? projectKey, CancellationToken ct = default) => Task.FromResult<RuleCheckReport?>(null);
+    /// <summary>2026-12-08 (gap #7): public API changes of the run's published packages since the previous import of their source.</summary>
+    Task<PublicApiChangeReport?> ApiChangesAsync(Guid runId, CancellationToken ct = default) => Task.FromResult<PublicApiChangeReport?>(null);
     /// <summary>2026-12-08 «Rule check»: every synthetic scenario for one declared package. Null when it could not be read.</summary>
     Task<List<PolicySimulation>?> RuleCheckPackageAsync(Guid runId, string repository, string package, string? file, CancellationToken ct = default) => Task.FromResult<List<PolicySimulation>?>(null);
     /// <summary>2026-12-08 (#5): attaches the rule-check answer to a linked case; returns the refreshed report, or the reason it could not.</summary>
@@ -75,6 +77,13 @@ public sealed class DependencyReviewApiService(HttpClient http) : IDependencyRev
         using var response = await http.GetAsync(url, ct);
         if (!response.IsSuccessStatusCode) return null;
         return await response.Content.ReadFromJsonAsync<PackageImpact>(Json, ct);
+    }
+
+    public async Task<PublicApiChangeReport?> ApiChangesAsync(Guid runId, CancellationToken ct = default)
+    {
+        using var response = await http.GetAsync($"api/dependency-review/runs/{runId}/api-changes", ct);
+        if (!response.IsSuccessStatusCode) return null;
+        return await response.Content.ReadFromJsonAsync<PublicApiChangeReport>(Json, ct);
     }
 
     public async Task<RuleCheckReport?> RuleCheckAsync(Guid runId, string repository, string? projectKey, CancellationToken ct = default)

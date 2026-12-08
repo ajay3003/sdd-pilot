@@ -37,6 +37,45 @@ public sealed record SourceDependencyEvidence
     public List<string>? LockFiles { get; init; }
     /// <summary>What those lock files say restore resolved (Direct and Transitive packages; project entries are not packages). Usage only.</summary>
     public List<SourceResolvedPackage> ResolvedPackages { get; init; } = [];
+    /// <summary>2026-12-08 (gap #7): the public API of each published package. Null = analysed before this was read («not known»).</summary>
+    public List<SourcePublicApi>? PublicApi { get; init; }
+}
+
+/// <summary>2026-12-08 (gap #7): the public API surface of one published package, as written in its C# (syntax only). Lines are «type Ns.Name …»,
+/// «Ns.Type: signature» or «delegate …». <see cref="Complete"/> false = a bound was hit (<see cref="Limit"/> says which).</summary>
+public sealed record SourcePublicApi(string PackageId, string? Version, List<string> Members, bool Complete, string? Limit)
+{
+    public int Files { get; init; }
+}
+
+/// <summary>A type or member whose signature changed between two imports: every line of it before and now (overloads included).</summary>
+public sealed record PublicApiChangedMember(string Key, List<string> Before, List<string> Now);
+
+/// <summary>Gap #7: one package's public API difference between the previous import of its source and the reviewed one. Removed and changed are
+/// «possible breaking» — whether a consumer uses them is not analysed.</summary>
+public sealed record PublicApiChange
+{
+    public string Repository { get; init; } = "";
+    public string PackageId { get; init; } = "";
+    public string? FromVersion { get; init; }
+    public string? ToVersion { get; init; }
+    public DateTimeOffset FromAt { get; init; }
+    public DateTimeOffset ToAt { get; init; }
+    public List<string> Removed { get; init; } = [];
+    public List<string> Added { get; init; } = [];
+    public List<PublicApiChangedMember> Changed { get; init; } = [];
+    public bool Complete { get; init; } = true;
+    public List<string> Limits { get; init; } = [];
+    public bool PossiblyBreaking => Removed.Count > 0 || Changed.Count > 0;
+}
+
+/// <summary>Why one source's (or package's) API change is not known — never shown as «no change».</summary>
+public sealed record PublicApiNotKnown(string Repository, string? PackageId, string Reason);
+
+public sealed record PublicApiChangeReport
+{
+    public List<PublicApiChange> Changes { get; init; } = [];
+    public List<PublicApiNotKnown> NotKnown { get; init; } = [];
 }
 
 /// <summary>A package a committed packages.lock.json resolved: <see cref="Transitive"/> = pulled in through another package.</summary>

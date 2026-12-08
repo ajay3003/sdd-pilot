@@ -47,7 +47,9 @@ public static class SourceDependencyEvidenceExtractor
     public static (SourceDependencyEvidence? Evidence, string? Error) Extract(string repository, byte[] bytes, string fileName = "archive.zip")
     {
         var (files, error) = DependencyReviewService.ReadArchive(fileName, bytes);
-        return error is not null ? (null, error) : (FromFiles(repository, files) with { UnsupportedManifests = DependencyInventory.UnsupportedManifests(bytes) }, null);
+        if (error is not null) return (null, error);
+        var evidence = FromFiles(repository, files) with { UnsupportedManifests = DependencyInventory.UnsupportedManifests(bytes) };
+        return (evidence with { PublicApi = PublicApiExtractor.From(bytes, evidence.PublishedPackages) }, null);
     }
 
     public static SourceDependencyEvidence FromFiles(string repository, IReadOnlyList<RepositoryFile> files)

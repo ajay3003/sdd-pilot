@@ -487,6 +487,22 @@ button.dr-kpi:hover { border-color: var(--clr-link, #2563eb); box-shadow: 0 4px 
 .pu-chip.is-unused { background: #f1f5f9; color: #475569; border: 1px dashed #cbd5e1; }
 .pu-chip.is-transitive { background: #fff; color: #1e40af; border: 1px dashed #93c5fd; }
 .pu-chip.is-unknown { background: #fefce8; color: #854d0e; border: 1px solid #fde68a; font-weight: 500; }
+/* 2026-12-08 gap #7: public API since the previous import of the producer. */
+.pu-api { margin: .75rem 0 0; padding: .6rem .75rem; border-radius: .6rem; background: #f8fafc; border: 1px solid #e2e8f0; }
+.pu-api-title { margin: 0 0 .4rem; font-size: .82rem; }
+.pu-api-row { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; padding: .3rem 0; border-top: 1px solid #eef2f7; font-size: .8rem; }
+.pu-api-row:first-of-type { border-top: 0; }
+.pu-api-pkg { font-weight: 600; color: #0f172a; }
+.pu-api-counts { color: #64748b; }
+.pu-api-badge { padding: .02rem .45rem; border-radius: 999px; font-size: .7rem; font-weight: 700; }
+.pu-api-badge.is-breaking { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
+.pu-api-badge.is-partial { background: #fefce8; color: #854d0e; border: 1px solid #fde68a; }
+.pu-api-list { list-style: none; margin: .35rem 0 0; padding: 0; display: grid; gap: .2rem; font-size: .76rem; width: 100%; }
+.pu-api-list li { display: flex; gap: .4rem; align-items: baseline; }
+.pu-api-list code { white-space: pre-wrap; word-break: break-word; }
+.pu-api-list .is-removed > span { color: #b91c1c; font-weight: 700; }
+.pu-api-list .is-changed > span { color: #b45309; font-weight: 700; }
+.pu-api-list .is-added > span { color: #15803d; font-weight: 700; }
 .pu-not-known { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin: .6rem 0 0; font-size: .8rem; color: #64748b; }
 .pu-unused { margin: .8rem 0 0; padding: .6rem .75rem; border-radius: 10px; background: #fffdf5; border: 1px solid #fde68a; }
 .pu-unused p { margin: 0 0 .35rem; }

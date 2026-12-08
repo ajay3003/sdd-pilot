@@ -780,6 +780,42 @@
                                         <span class="rc-hint" tabindex="0" title="Read from committed packages.lock.json files. Without one, a package used only through another package cannot be seen.">ⓘ</span>
                                     </p>
                                 }
+                                @if (ApiChangesFor(result) is { } api && (api.Changes.Any(c => c.Repository == use.Producer) || api.NotKnown.Any(n => n.Repository == use.Producer)))
+                                {
+                                    var apiChanges = api.Changes.Where(c => c.Repository == use.Producer).ToList();
+                                    <div class="pu-api" data-testid="dr-api-changes">
+                                        <p class="pu-api-title"><strong>Public API since the previous import</strong>
+                                            <span class="rc-hint" tabindex="0" title="Read from the C# of each published package (syntax only; nothing is built or fetched). Removed or changed members are possible breaking changes: whether a consumer uses them is not analysed.">ⓘ</span></p>
+                                        @foreach (var change in apiChanges)
+                                        {
+                                            var total = change.Removed.Count + change.Changed.Count + change.Added.Count;
+                                            <div class="pu-api-row@(change.PossiblyBreaking ? " is-breaking" : "")" data-testid="dr-api-change" data-package="@change.PackageId">
+                                                <span class="pu-api-pkg">@change.PackageId</span>
+                                                @if (change.PossiblyBreaking) { <span class="pu-api-badge is-breaking">Possible breaking</span> }
+                                                @if (!change.Complete) { <span class="pu-api-badge is-partial" title="@string.Join(" ", change.Limits)">Partly read</span> }
+                                                <span class="pu-api-counts">@(total == 0 ? "No public API change" : $"{change.Removed.Count} removed · {change.Changed.Count} changed · {change.Added.Count} added")</span>
+                                                @if (total > 0)
+                                                {
+                                                    <ReviewDisclosure Text="Show the changes" CollapseText="Hide the changes" TestId="dr-api-details" Class="disclosure-inline">
+                                                        <ul class="pu-api-list">
+                                                            @foreach (var line in change.Removed.Take(50)) { <li class="is-removed"><span aria-label="removed">−</span> <code>@line</code></li> }
+                                                            @foreach (var member in change.Changed.Take(50))
+                                                            {
+                                                                <li class="is-changed"><span aria-label="changed">~</span> <code>@string.Join("; ", member.Before)</code> → <code>@string.Join("; ", member.Now)</code></li>
+                                                            }
+                                                            @foreach (var line in change.Added.Take(50)) { <li class="is-added"><span aria-label="added">+</span> <code>@line</code></li> }
+                                                            @if (change.Removed.Count > 50 || change.Changed.Count > 50 || change.Added.Count > 50) { <li class="dr-muted">Only the first 50 of each kind are shown.</li> }
+                                                        </ul>
+                                                    </ReviewDisclosure>
+                                                }
+                                            </div>
+                                        }
+                                        @foreach (var gap in api.NotKnown.Where(n => n.Repository == use.Producer))
+                                        {
+                                            <p class="pu-not-known" data-testid="dr-api-not-known"><span aria-hidden="true">◌</span> @(gap.PackageId is { } p ? $"{p}: " : "")not known — @gap.Reason</p>
+                                        }
+                                    </div>
+                                }
                             </article>
                         }
                         @if (mappings.Count == 0)
@@ -1628,6 +1664,31 @@
             _ = LoadRuleCheckAsync(key);
         }
         return _ruleCheck is { } server && server.Repository == repo.Repository ? server : RenovateRuleCheck.Build(repo, null);
+    }
+
+    private Guid _apiChangesRun;
+    private PublicApiChangeReport? _apiChanges;
+
+    /// <summary>Gap #7: the run's public API changes, loaded once per run (null until the server answers; nothing is shown before).</summary>
+    private PublicApiChangeReport? ApiChangesFor(DependencyReviewResult result)
+    {
+        if (_apiChangesRun != result.RunId)
+        {
+            _apiChangesRun = result.RunId; _apiChanges = null;
+            _ = LoadApiChangesAsync(result.RunId);
+        }
+        return _apiChanges;
+    }
+
+    private async Task LoadApiChangesAsync(Guid runId)
+    {
+        try
+        {
+            var report = await Api.ApiChangesAsync(runId);
+            if (_apiChangesRun == runId) _apiChanges = report;
+        }
+        catch (Exception ex) when (BackendRequestClassifier.IsRequestFailure(ex)) { }
+        await InvokeAsync(StateHasChanged);
     }
 
     private async Task LoadRuleCheckAsync((Guid RunId, string Repository) key)

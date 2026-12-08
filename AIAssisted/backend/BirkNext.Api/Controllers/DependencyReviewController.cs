@@ -81,6 +81,15 @@ public sealed class DependencyReviewController(IDependencyReviewService reviews,
         return Ok(DependencyPackageImpact.Build(package, run, snapshot?.Architecture, overview, snapshot?.AnalyzedAt));
     }
 
+    /// <summary>2026-12-08 (gap #7): the public API change of each package the run's sources publish, since the previous import of that source.
+    /// Files only; «possible breaking» — whether a consumer uses a removed member is not analysed.</summary>
+    [HttpGet("runs/{runId:guid}/api-changes")]
+    public async Task<ActionResult<PublicApiChangeReport>> ApiChanges(Guid runId, CancellationToken ct)
+    {
+        if (await reviews.GetAsync(runId, ct) is not { } run) return NotFound();
+        return Ok(run.SourceScope is { } scope ? await sourceScope.ApiChangesAsync(scope, ct) : new PublicApiChangeReport());
+    }
+
     /// <summary>2026-12-08 «Rule check»: a short summary of what one repository's Renovate rules do with synthetic updates, and the testplan cases
     /// (repo-held REN plans) it gives evidence for. Files only: the stored review and the project's testplans; never Azure DevOps.</summary>
     [HttpGet("runs/{runId:guid}/rule-check")]
