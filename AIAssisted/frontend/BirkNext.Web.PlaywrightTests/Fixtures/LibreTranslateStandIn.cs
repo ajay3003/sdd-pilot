@@ -32,6 +32,11 @@ public sealed class LibreTranslateStandIn : IAsyncDisposable
         ("Confirm that", "Bekreft at"),
     ];
 
+    private static readonly (string En, string Nb)[] MarkerWords =
+    [
+        ("when", "når"), ("if", "hvis"), ("unless", "med mindre"), ("not", "ikke"), ("never", "aldri"), ("without", "uten"),
+    ];
+
     public LibreTranslateStandIn(int port) => _listener.Prefixes.Add($"http://127.0.0.1:{port}/");
 
     public static int? ConfiguredPort => int.TryParse(Environment.GetEnvironmentVariable(PortVariable), out var p) ? p : null;
@@ -40,6 +45,11 @@ public sealed class LibreTranslateStandIn : IAsyncDisposable
     {
         var t = text;
         foreach (var (en, nb) in Phrases) t = t.Replace(en, nb, StringComparison.Ordinal);
+        // Negation and condition words left over from a sentence the phrase table does not know: a real translator carries them, and BirkNext
+        // refuses a translation that loses one (ScenarioPlanning.PreservesNegationAndConditions), so the stand-in translates them too.
+        foreach (var (en, nb) in MarkerWords)
+            t = System.Text.RegularExpressions.Regex.Replace(t, $@"\b{en}\b", m => char.IsUpper(m.Value[0]) ? char.ToUpperInvariant(nb[0]) + nb[1..] : nb,
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         return "[nb] " + t;
     }
 

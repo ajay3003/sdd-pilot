@@ -166,16 +166,16 @@ public static class SyntheticProjects
         var frontend = BrowserTestServers.FrontendUrl;
         await page.GotoAsync($"{frontend}/project-import?import=source", new() { WaitUntil = WaitUntilState.DOMContentLoaded, Timeout = 60000 });
         var chooser = await OpenZipFormAsync(page);
-        // With an application already current (e.g. the one the active Target Environment is bound to), the page asks what this ZIP is: the
-        // test's project is another application, never extra evidence for someone else's. The workspaces then follow it (2026-11-18).
+        await chooser.SetInputFilesAsync(new FilePayload { Name = $"{name}.zip", MimeType = "application/zip", Buffer = archive });
+        await page.GetByTestId("pi-preview").WaitForAsync(new() { Timeout = 120000 });
+        // With a project already imported, the page asks (after the ZIP is read — Import redesign 7c871b2c, «ZIP first, then project &
+        // component») which project this ZIP belongs to: the test's project is a new project, never a component of someone else's.
         var project = page.GetByTestId("pi-target-project");
         if (await project.CountAsync() > 0)
         {
             await project.SelectOptionAsync("new");
             await Assertions.Expect(page.GetByTestId("pi-choose-target")).ToHaveAttributeAsync("data-target", "NewApplication");
         }
-        await chooser.SetInputFilesAsync(new FilePayload { Name = $"{name}.zip", MimeType = "application/zip", Buffer = archive });
-        await page.GetByTestId("pi-preview").WaitForAsync(new() { Timeout = 120000 });
         await AnswerContentsAsync(page);
         var importAgain = page.GetByTestId("pi-duplicate-import-again");
         if (await importAgain.CountAsync() > 0) await importAgain.ClickAsync();

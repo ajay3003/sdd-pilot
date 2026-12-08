@@ -199,7 +199,8 @@ public sealed class ScenarioCentricManualTestingWorkflowTests : IAsyncLifetime
             // 9–11. Translate the scenario (LibreTranslate provider → local stand-in): Norwegian shown, the original one click away; edit by hand.
             await scenario.GetByTestId("tps-scenario-translate").ClickAsync();
             await MessageAsync(page, "Translated 1 test case to Norwegian");
-            await Assertions.Expect(scenario.GetByTestId("tps-scenario-title")).ToContainTextAsync("Et barn over opplæringspliktig alder");
+            // The scenario title is a sentence today («The period locks when a child past …»): the Norwegian part is checked, not where it starts.
+            await Assertions.Expect(scenario.GetByTestId("tps-scenario-title")).ToContainTextAsync(new Regex("et barn over opplæringspliktig alder", RegexOptions.IgnoreCase));
             await Assertions.Expect(scenario.GetByTestId("tps-scenario-original")).ToHaveTextAsync(new Regex("child past compulsory school age"));
             lock (translator.Bodies) translator.Bodies.Should().NotBeEmpty().And.OnlyContain(b => !b.Contains('⟦') && !b.Contains("FR-0"), "identifiers never reach the translator");
             await Assertions.Expect(page.GetByTestId("tps-tr-state")).ToContainTextAsync("Machine translation");

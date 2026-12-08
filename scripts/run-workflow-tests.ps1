@@ -106,7 +106,7 @@ try {
         foreach ($d in $apiDir, $webDir, $src) { Remove-Tree $d }
         # Publish from a clean copy of the source (no bin/obj): an incremental publish from a working tree can pair an older
         # dotnet.native.wasm with a newer boot manifest, and the browser then refuses to start the app (integrity mismatch).
-        foreach ($part in 'backend\BirkNext.Api', 'frontend\BirkNext.Web', 'shared', 'versioning', 'browser-companion') {
+        foreach ($part in 'backend\BirkNext.Api', 'frontend\BirkNext.Web', 'frontend\BirkNext.Ui', 'shared', 'versioning', 'browser-companion') {
             robocopy (Join-Path $ai $part) (Join-Path $src "AIAssisted\$part") /E /XD bin obj node_modules TestResults .lighthouse-profile-* /XF appsettings.Local.json /NFL /NDL /NJH /NJS /NP | Out-Null
             if ($LASTEXITCODE -ge 8) { throw "Copying $part failed (robocopy $LASTEXITCODE)." }
         }
