@@ -9,7 +9,7 @@
     {
         <li class="gsl-step gsl-step-@step.State.ToString().ToLowerInvariant()" data-testid="@StepTestId" data-step="@step.Id" data-state="@(step.StateKey ?? step.State.ToString())"
             aria-current="@(step == Next ? "step" : null)">
-            <span class="gsl-n" aria-hidden="true">@(step.State == GuidedStepState.Done ? "✓" : index.ToString())</span>
+            <span class="gsl-n" aria-hidden="true">@if (step.State == GuidedStepState.Done) {<Icon Name="IconName.Checkmark" />} else {@index}</span>
             <div class="gsl-body">
                 @if (TitleLevel is 2 or 3 or 4)
                 {
@@ -39,8 +39,7 @@
             }
             else if (step.ActionId is { } action && step.ActionLabel is { } label)
             {
-                <button type="button" class="btn btn-secondary btn-sm gsl-action" data-testid="gsl-action" data-action="@action"
-                        disabled="@(Busy || step.DisabledReason is not null)" @onclick="() => OnAction.InvokeAsync(action)">@label</button>
+                <Button Size="UiSize.Sm" Class="gsl-action" data-testid="gsl-action" data-action="@action" Disabled="@(Busy || step.DisabledReason is not null)" OnClick="() => OnAction.InvokeAsync(action)">@label</Button>
             }
         </li>
     }

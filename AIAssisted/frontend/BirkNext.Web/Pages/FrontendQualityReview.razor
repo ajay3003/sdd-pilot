@@ -25,9 +25,9 @@
         @if (_report is not null)
         {
             @* One primary action after a run: Run again. Back is secondary; every export format sits in one menu. *@
-            <button type="button" class="btn-secondary" data-testid="fqr-back" @onclick="BackToReview">Back to Frontend Quality Review</button>
+            <Button data-testid="fqr-back" OnClick="BackToReview">Back to Frontend Quality Review</Button>
             <ExportMenu Options="ExportOptions" TestId="fqr-export" />
-            <button type="button" class="btn-primary fqr-result-rerun" data-testid="fqr-run-again" @onclick="RunReview">Run again</button>
+            <Button Variant="ButtonVariant.Primary" Icon="IconName.Play" Class="fqr-result-rerun" data-testid="fqr-run-again" OnClick="RunReview">Run again</Button>
         }
         @* Before a run the primary action sits in the decision area below, directly under target, profile and readiness. *@
     </PageHeader>
@@ -39,24 +39,24 @@
         @if (_runError is { } runError)
         {
             <div class="wsr-banner wsr-banner-error wsr-banner-standalone" role="alert" data-testid="fqr-run-error">
-                <span aria-hidden="true">⚠</span>
+                <span aria-hidden="true"><Icon Name="IconName.ExclamationmarkTriangle" /></span>
                 <strong>Review stopped</strong> — @runError No result was recorded for this run.
-                <button type="button" class="btn-secondary fqr-banner-dismiss" @onclick="() => _runError = null" aria-label="Dismiss">Dismiss</button>
+                <Button Class="fqr-banner-dismiss" OnClick="() => _runError = null" aria-label="Dismiss">Dismiss</Button>
             </div>
         }
         @if (_runNotStartedReason is { } notStarted)
         {
             <div class="wsr-banner wsr-banner-error wsr-banner-standalone fqr-run-not-started" role="alert" data-testid="fqr-run-not-started">
-                <span aria-hidden="true">⚠</span>
+                <span aria-hidden="true"><Icon Name="IconName.ExclamationmarkTriangle" /></span>
                 <strong>Review not started</strong> — @notStarted
                 <a href="@TargetEnvironmentsHref" class="wsr-banner-action">Open Target Environments</a>
-                <button type="button" class="btn-secondary fqr-banner-dismiss" @onclick="() => _runNotStartedReason = null" aria-label="Dismiss">Dismiss</button>
+                <Button Class="fqr-banner-dismiss" OnClick="() => _runNotStartedReason = null" aria-label="Dismiss">Dismiss</Button>
             </div>
         }
 
         @if (_storedRunError is { } storedError)
         {
-            <div class="wsr-banner wsr-banner-error wsr-banner-standalone" role="alert" data-testid="fqr-stored-run-error"><span aria-hidden="true">⚠</span> @storedError</div>
+            <div class="wsr-banner wsr-banner-error wsr-banner-standalone" role="alert" data-testid="fqr-stored-run-error"><span aria-hidden="true"><Icon Name="IconName.ExclamationmarkTriangle" /></span> @storedError</div>
         }
         @if (HistoryRuns.Count > 0 && HistoryRuns[0] is { } newestStored)
         {
@@ -64,9 +64,9 @@
             <section class="fqr-prerun-history" aria-labelledby="fqr-prerun-history-heading" data-testid="fqr-prerun-history">
                 <h2 id="fqr-prerun-history-heading" class="fqr-prerun-history-heading">Previous runs (@HistoryRuns.Count)</h2>
                 <p class="fqr-muted">Stored in this browser for this Target Environment. A stored run is historical evidence — it is not current readiness and is not recomputed against current settings.</p>
-                <button type="button" class="btn-secondary fa-btn-sm" data-testid="fqr-prerun-history-open" @onclick="() => OpenHistoryRun(newestStored)">
+                <Button Class="fa-btn-sm" data-testid="fqr-prerun-history-open" OnClick="() => OpenHistoryRun(newestStored)">
                     Open the newest stored run (@newestStored.CompletedAt.ToString("yyyy-MM-dd HH:mm") UTC · @FrontendQualityReviewHistory.DispositionLabel(newestStored.Disposition))
-                </button>
+                </Button>
             </section>
         }
 
@@ -361,16 +361,16 @@
         @if (_openedHistoryEntry is { } opened)
         {
             <div class="wsr-banner wsr-banner-info wsr-banner-standalone fqr-history-banner" role="status" data-testid="fqr-history-opened">
-                <span aria-hidden="true">🕘</span>
+                <span aria-hidden="true"><Icon Name="IconName.Clock" /></span>
                 <strong>Previous run</strong> — completed @opened.CompletedAt.ToString("yyyy-MM-dd HH:mm") UTC. This is the stored result exactly as it completed; it is not recomputed against current settings. Historical — not current readiness.
-                <button type="button" class="btn-secondary fqr-banner-dismiss" data-testid="fqr-history-return" @onclick="ReturnToLatestRun">@(RuntimeReviews.QualityReview.Report is null ? "Close stored run" : "Return to latest run")</button>
+                <Button Class="fqr-banner-dismiss" data-testid="fqr-history-return" OnClick="ReturnToLatestRun">@(RuntimeReviews.QualityReview.Report is null ? "Close stored run" : "Return to latest run")</Button>
             </div>
         }
 
         @if (report.PreflightStatus == PreflightStatus.AuthenticationRequired)
         {
             <div class="wsr-banner wsr-banner-error wsr-banner-standalone" role="status">
-                <span aria-hidden="true">🔐</span>
+                <span aria-hidden="true"><Icon Name="IconName.PadlockLocked" /></span>
                 <strong>Authentication required</strong> — @(report.PreflightMessage ?? "The configured target requires authentication, so the protected frontend could not be assessed.")
                 <a href="@TargetEnvironmentsHref" class="wsr-banner-action">Configure authentication</a>
             </div>
@@ -378,7 +378,7 @@
         else if ((report.PreflightStatus is PreflightStatus.TimedOut or PreflightStatus.Unreachable or PreflightStatus.ScannerUnavailable) && !string.IsNullOrWhiteSpace(report.PreflightMessage))
         {
             <div class="wsr-banner wsr-banner-error wsr-banner-standalone" role="status" data-testid="fqr-preflight-banner">
-                <span aria-hidden="true">⚠</span>
+                <span aria-hidden="true"><Icon Name="IconName.ExclamationmarkTriangle" /></span>
                 <strong>@(report.PreflightStatus == PreflightStatus.TimedOut ? "Target timed out" : report.PreflightStatus == PreflightStatus.Unreachable ? "Target unreachable" : "Reachability check unavailable")</strong> — @report.PreflightMessage
             </div>
         }
@@ -389,8 +389,8 @@
                 <span aria-hidden="true">↻</span>
                 <strong>Newer browser evidence available</strong> — @(changes.Count == 1 ? $"{changes[0].Route} changed since this review." : $"{changes.Count} pages changed since this review.")
                 This result keeps the evidence it was reviewed with.
-                <button type="button" class="btn-secondary fa-btn-sm" @onclick="() => _showEvidenceChanges = !_showEvidenceChanges" data-testid="fqr-newer-evidence-review">Review changes</button>
-                <button type="button" class="btn-primary fa-btn-sm" @onclick="RunReview" data-testid="fqr-newer-evidence-run">Run review with latest evidence</button>
+                <Button Class="fa-btn-sm" OnClick="() => _showEvidenceChanges = !_showEvidenceChanges" data-testid="fqr-newer-evidence-review">Review changes</Button>
+                <Button Variant="ButtonVariant.Primary" Icon="IconName.Play" Class="fa-btn-sm" OnClick="RunReview" data-testid="fqr-newer-evidence-run">Run review with latest evidence</Button>
                 @if (_showEvidenceChanges)
                 {
                     <ul class="fqr-list" data-testid="fqr-newer-evidence-list">
@@ -432,9 +432,9 @@
                 <FrontendQualityLogicalIssues Issues="keyIssues" Compact="true" ImpactOf="issue => FrontendQualityPostRunPresentation.IssueImpact(report, issue)" />
                 @if (actionableIssues.Count > keyIssues.Count)
                 {
-                    <button type="button" class="btn-secondary fa-btn-sm" data-testid="fqr-key-issues-more" @onclick="() => OpenTab(FrontendQualityResultTab.Issues)">
+                    <Button Class="fa-btn-sm" data-testid="fqr-key-issues-more" OnClick="() => OpenTab(FrontendQualityResultTab.Issues)">
                         View all @actionableIssues.Count issues
-                    </button>
+                    </Button>
                 }
             </section>
 
@@ -460,14 +460,14 @@
                     </ol>
                     @if (themes.Count > FrontendQualityPostRunPresentation.ActionCount)
                     {
-                        <button type="button" class="btn-secondary fa-btn-sm" data-testid="fqr-actions-more" @onclick="() => OpenTab(FrontendQualityResultTab.Issues)">View all @themes.Count recommendations</button>
+                        <Button Class="fa-btn-sm" data-testid="fqr-actions-more" OnClick="() => OpenTab(FrontendQualityResultTab.Issues)">View all @themes.Count recommendations</Button>
                     }
                 }
             </section>
 
             <div class="fqr-summary-nav" data-testid="fqr-summary-nav">
-                <button type="button" class="btn-secondary" data-testid="fqr-review-issues" @onclick="() => OpenTab(FrontendQualityResultTab.Issues)">Review issues</button>
-                <button type="button" class="btn-secondary" data-testid="fqr-review-coverage" @onclick="() => OpenTab(FrontendQualityResultTab.Coverage)">Review coverage</button>
+                <Button data-testid="fqr-review-issues" OnClick="() => OpenTab(FrontendQualityResultTab.Issues)">Review issues</Button>
+                <Button data-testid="fqr-review-coverage" OnClick="() => OpenTab(FrontendQualityResultTab.Coverage)">Review coverage</Button>
             </div>
         </div>
 
@@ -503,7 +503,7 @@
                     </select>
                     @if (IssueFiltersActive)
                     {
-                        <button type="button" class="btn-secondary" @onclick="ClearIssueFilters" data-testid="fqr-issue-clear">Clear</button>
+                        <Button OnClick="ClearIssueFilters" data-testid="fqr-issue-clear">Clear</Button>
                     }
                 </div>
                 @if (IssueFiltersActive)
@@ -623,7 +623,7 @@
                                     @if (result.ProfileDrift is { } drift)
                                     {
                                         <div class="wsr-banner wsr-banner-warn fqr-profile-drift" role="status" data-testid="fqr-profile-drift">
-                                            <span aria-hidden="true">⚠</span> @drift
+                                            <span aria-hidden="true"><Icon Name="IconName.ExclamationmarkTriangle" /></span> @drift
                                         </div>
                                     }
                                     @if (result.Accessibility is { } accessibility)
@@ -645,8 +645,7 @@
                             <FrontendQualityDomainResultSection Result="domain">
                                 @if (domain.LogicalIssueCount is > 0)
                                 {
-                                    <button type="button" class="btn-secondary fa-btn-sm" data-testid="fqr-domain-review-issues" data-category="@domain.Category"
-                                            @onclick="() => ReviewDomainIssues(domain.Category)">Review @domain.Title.ToLowerInvariant() issues</button>
+                                    <Button Class="fa-btn-sm" data-testid="fqr-domain-review-issues" data-category="@domain.Category" OnClick="() => ReviewDomainIssues(domain.Category)">Review @domain.Title.ToLowerInvariant() issues</Button>
                                 }
                             </FrontendQualityDomainResultSection>
                         }
@@ -733,7 +732,7 @@
 
                         @if (_sevFilter is not null || _catFilter is not null || !string.IsNullOrWhiteSpace(_findingSearch))
                         {
-                            <button type="button" class="btn-secondary" @onclick="ClearFilters" data-testid="fqr-finding-clear">Clear</button>
+                            <Button OnClick="ClearFilters" data-testid="fqr-finding-clear">Clear</Button>
                         }
                     </div>
                     @if (_sevFilter is not null || _catFilter is not null || !string.IsNullOrWhiteSpace(_findingSearch))
@@ -773,7 +772,7 @@
                                                 }
                                                 @if (finding.Origin == FrontendQualityFindingOrigin.Derived)
                                                 {
-                                                    <span class="fqr-pill fqr-pill-muted" data-testid="fqr-finding-derived">Derived</span>
+                                                    <Tag Color="UiColor.Neutral" Class="fqr-pill" data-testid="fqr-finding-derived">Derived</Tag>
                                                 }
                                                 <span class="fqr-finding-desc">@finding.Description</span>
                                             </td>
@@ -938,9 +937,7 @@
                             <section class="fqr-technical-block" aria-labelledby="fqr-tech-evidence" data-testid="fqr-technical-raw">
                                 <h3 id="fqr-tech-evidence">Raw evidence</h3>
                                 <p class="fqr-muted" data-testid="fqr-technical-raw-count">@evidenceRecords.Count distinct evidence record@(evidenceRecords.Count == 1 ? "" : "s")</p>
-                                <button type="button" class="btn-secondary fqr-raw-toggle" data-testid="fqr-technical-raw-toggle"
-                                        aria-expanded="@(_rawEvidenceOpen ? "true" : "false")" aria-controls="fqr-technical-evidence-list"
-                                        @onclick="() => _rawEvidenceOpen = !_rawEvidenceOpen">@(_rawEvidenceOpen ? "Hide raw evidence" : "View raw evidence")</button>
+                                <Button Class="fqr-raw-toggle" data-testid="fqr-technical-raw-toggle" aria-expanded="@(_rawEvidenceOpen ? "true" : "false")" aria-controls="fqr-technical-evidence-list" OnClick="() => _rawEvidenceOpen = !_rawEvidenceOpen">@(_rawEvidenceOpen ? "Hide raw evidence" : "View raw evidence")</Button>
                                 @if (_rawEvidenceOpen)
                                 {
                                     <ul class="fqr-technical-evidence-list" id="fqr-technical-evidence-list" data-testid="fqr-technical-evidence">
@@ -991,16 +988,15 @@
                                 <span data-testid="fqr-history-required">@run.RequiredAssessed/@run.RequiredTotal required</span>
                                 @if (runSemantics.ManualAssessmentRequired)
                                 {
-                                    <span class="fqr-pill fqr-pill-info" data-testid="fqr-history-manual">Manual assessment required</span>
+                                    <Tag Color="UiColor.Info" Class="fqr-pill" data-testid="fqr-history-manual">Manual assessment required</Tag>
                                 }
                                 @if (current)
                                 {
-                                    <span class="fqr-pill fqr-pill-muted" data-testid="fqr-history-showing">Showing</span>
+                                    <Tag Color="UiColor.Neutral" Class="fqr-pill" data-testid="fqr-history-showing">Showing</Tag>
                                 }
                                 else
                                 {
-                                    <button type="button" class="btn-secondary fa-btn-sm" data-testid="fqr-history-open" @onclick="() => OpenHistoryRun(run)"
-                                            aria-label="@($"Open run from {run.CompletedAt:yyyy-MM-dd HH:mm}")">Open run</button>
+                                    <Button Icon="IconName.ArrowRight" Class="fa-btn-sm" data-testid="fqr-history-open" OnClick="() => OpenHistoryRun(run)" aria-label="@($"Open run from {run.CompletedAt:yyyy-MM-dd HH:mm}")">Open run</Button>
                                 }
                             </li>
                         }

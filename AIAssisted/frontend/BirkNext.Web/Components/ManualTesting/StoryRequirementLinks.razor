@@ -12,7 +12,7 @@
         <span class="mtp-ctx-label">Tilknyttede krav</span>
         @if (CanEdit)
         {
-            <button type="button" class="msb-link" aria-expanded="@(_editing ? "true" : "false")" @onclick="ToggleEditor" data-testid="srl-manage">@(_editing ? "Lukk kravkoblinger" : "Administrer kravkoblinger")</button>
+            <Button Variant="ButtonVariant.Link" aria-expanded="@(_editing ? "true" : "false")" OnClick="ToggleEditor" data-testid="srl-manage">@(_editing ? "Lukk kravkoblinger" : "Administrer kravkoblinger")</Button>
         }
     </div>
     @{ var active = Profile.Requirements.Where(r => !r.Rejected).ToList(); var rejected = Profile.Requirements.Where(r => r.Rejected).ToList(); }
@@ -58,21 +58,21 @@
                         <span class="srl-actions">
                             @if (rel.Basis == StoryLinkBasis.Suggested && !rel.Rejected)
                             {
-                                <button type="button" class="msb-link" @onclick="() => Stage(Op(StoryGroupingOperationKind.ConfirmLink, rel))" data-testid="srl-confirm">Bekreft kobling</button>
-                                <button type="button" class="msb-link" @onclick="() => Stage(Op(StoryGroupingOperationKind.RejectLink, rel))" data-testid="srl-reject">Avvis forslag</button>
+                                <Button Variant="ButtonVariant.Link" OnClick="() => Stage(Op(StoryGroupingOperationKind.ConfirmLink, rel))" data-testid="srl-confirm">Bekreft kobling</Button>
+                                <Button Variant="ButtonVariant.Link" OnClick="() => Stage(Op(StoryGroupingOperationKind.RejectLink, rel))" data-testid="srl-reject">Avvis forslag</Button>
                             }
                             @if (rel.Rejected || rel.Disputed)
                             {
-                                <button type="button" class="msb-link" @onclick="() => Stage(Op(StoryGroupingOperationKind.RestoreLink, rel))" data-testid="srl-restore">Gjenopprett</button>
+                                <Button Variant="ButtonVariant.Link" OnClick="() => Stage(Op(StoryGroupingOperationKind.RestoreLink, rel))" data-testid="srl-restore">Gjenopprett</Button>
                             }
                             @if (manual)
                             {
-                                <button type="button" class="msb-link" @onclick="() => Stage(Op(StoryGroupingOperationKind.RemoveLink, rel))" data-testid="srl-remove">Fjern manuell kobling</button>
-                                <button type="button" class="msb-link" @onclick="() => _replacing = rel.RequirementId" data-testid="srl-replace">Erstatt kobling</button>
+                                <Button Variant="ButtonVariant.Link" OnClick="() => Stage(Op(StoryGroupingOperationKind.RemoveLink, rel))" data-testid="srl-remove">Fjern manuell kobling</Button>
+                                <Button Variant="ButtonVariant.Link" OnClick="() => _replacing = rel.RequirementId" data-testid="srl-replace">Erstatt kobling</Button>
                             }
                             else if (rel.Basis is not StoryLinkBasis.Suggested and not StoryLinkBasis.HumanConfirmed && !rel.Disputed)
                             {
-                                <button type="button" class="msb-link" @onclick="() => { _disputing = rel.RequirementId; _reason = string.Empty; }" data-testid="srl-dispute">Marker som omstridt</button>
+                                <Button Variant="ButtonVariant.Link" OnClick="() => { _disputing = rel.RequirementId; _reason = string.Empty; }" data-testid="srl-dispute">Marker som omstridt</Button>
                             }
                         </span>
                         @if (!rel.Rejected && rel.Basis != StoryLinkBasis.Suggested)
@@ -98,8 +98,7 @@
                                         @foreach (var o in Catalog.Where(o => !string.Equals(o.RequirementId, rel.RequirementId, StringComparison.OrdinalIgnoreCase))) { <option value="@o.RequirementId">@Sections.DisplayId(o.RequirementId) — @Short(o.Title)</option> }
                                     </select></label>
                                 <input class="msb-search" placeholder="Begrunnelse" value="@_reason" @oninput="e => _reason = e.Value?.ToString() ?? string.Empty" data-testid="srl-reason" />
-                                <button type="button" class="btn btn-secondary btn-sm" disabled="@string.IsNullOrEmpty(_replaceWith)" data-testid="srl-replace-stage"
-                                        @onclick="() => { Stage(new StoryGroupingOperation { Kind = StoryGroupingOperationKind.ReplaceLink, StoryKey = Profile.StoryKey, RequirementId = rel.RequirementId, DisplayId = rel.DisplayId, NewRequirementId = _replaceWith, NewDisplayId = Sections.DisplayId(_replaceWith!), Reason = _reason }); _replacing = null; }">Forhåndsvis</button>
+                                <Button Size="UiSize.Sm" Disabled="@string.IsNullOrEmpty(_replaceWith)" data-testid="srl-replace-stage" OnClick="() => { Stage(new StoryGroupingOperation { Kind = StoryGroupingOperationKind.ReplaceLink, StoryKey = Profile.StoryKey, RequirementId = rel.RequirementId, DisplayId = rel.DisplayId, NewRequirementId = _replaceWith, NewDisplayId = Sections.DisplayId(_replaceWith!), Reason = _reason }); _replacing = null; }">Forhåndsvis</Button>
                             </div>
                         }
                         @if (_disputing == rel.RequirementId)
@@ -112,8 +111,7 @@
                                     @foreach (var o in Catalog) { <option value="@o.RequirementId">@Sections.DisplayId(o.RequirementId) — @Short(o.Title)</option> }
                                 </select>
                                 <label class="msb-small"><input type="checkbox" checked="@_exclude" @onchange="e => _exclude = e.Value is true" /> Ikke bruk den omstridte koblingen i grupperingsforslaget</label>
-                                <button type="button" class="btn btn-secondary btn-sm" disabled="@string.IsNullOrWhiteSpace(_reason)" data-testid="srl-dispute-stage"
-                                        @onclick="() => { Stage(new StoryGroupingOperation { Kind = StoryGroupingOperationKind.DisputeLink, StoryKey = Profile.StoryKey, RequirementId = rel.RequirementId, DisplayId = rel.DisplayId, NewRequirementId = string.IsNullOrEmpty(_replaceWith) ? null : _replaceWith, NewDisplayId = string.IsNullOrEmpty(_replaceWith) ? null : Sections.DisplayId(_replaceWith), Reason = _reason, ExcludeFromGrouping = _exclude }); _disputing = null; }">Forhåndsvis</button>
+                                <Button Size="UiSize.Sm" Disabled="@string.IsNullOrWhiteSpace(_reason)" data-testid="srl-dispute-stage" OnClick="() => { Stage(new StoryGroupingOperation { Kind = StoryGroupingOperationKind.DisputeLink, StoryKey = Profile.StoryKey, RequirementId = rel.RequirementId, DisplayId = rel.DisplayId, NewRequirementId = string.IsNullOrEmpty(_replaceWith) ? null : _replaceWith, NewDisplayId = string.IsNullOrEmpty(_replaceWith) ? null : Sections.DisplayId(_replaceWith), Reason = _reason, ExcludeFromGrouping = _exclude }); _disputing = null; }">Forhåndsvis</Button>
                             </div>
                         }
                     </li>
@@ -131,8 +129,7 @@
                         <li data-testid="srl-result" data-requirement="@option.RequirementId">
                             <span class="msb-req">@Sections.DisplayId(option.RequirementId)</span> <span class="mt-muted msb-small">@(Sections.Find(option.RequirementId)?.Section ?? StoryGroupingEngine.UnknownArea)</span>
                             <span class="msb-small srl-text">@Short(option.Title)</span>
-                            <button type="button" class="msb-link" data-testid="srl-add"
-                                    @onclick="() => Stage(new StoryGroupingOperation { Kind = StoryGroupingOperationKind.AddLink, StoryKey = Profile.StoryKey, RequirementId = option.RequirementId, DisplayId = Sections.DisplayId(option.RequirementId), Reason = string.IsNullOrWhiteSpace(_reason) ? null : _reason })">Knytt til krav</button>
+                            <Button Variant="ButtonVariant.Link" data-testid="srl-add" OnClick="() => Stage(new StoryGroupingOperation { Kind = StoryGroupingOperationKind.AddLink, StoryKey = Profile.StoryKey, RequirementId = option.RequirementId, DisplayId = Sections.DisplayId(option.RequirementId), Reason = string.IsNullOrWhiteSpace(_reason) ? null : _reason })">Knytt til krav</Button>
                         </li>
                     }
                 </ul>
@@ -144,8 +141,8 @@
                 <div class="srl-preview" role="region" aria-label="Forhåndsvisning" data-testid="srl-preview">
                     <span class="mtp-ctx-label">Forhåndsvisning — ingenting er lagret ennå</span>
                     <ul>@foreach (var line in _preview) { <li data-testid="srl-preview-line">@line</li> }</ul>
-                    <button type="button" class="btn btn-primary btn-sm" disabled="@_saving" @onclick="SaveAsync" data-testid="srl-save">@(_saving ? "Lagrer …" : "Lagre")</button>
-                    <button type="button" class="msb-link" disabled="@_saving" @onclick="Discard" data-testid="srl-discard">Forkast</button>
+                    <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Disabled="@_saving" OnClick="SaveAsync" data-testid="srl-save">@(_saving ? "Lagrer …" : "Lagre")</Button>
+                    <Button Variant="ButtonVariant.Link" Disabled="@_saving" OnClick="Discard" data-testid="srl-discard">Forkast</Button>
                 </div>
             }
             @if (_error is { } err) { <p class="mt-alert" role="alert" data-testid="srl-error">@err</p> }
@@ -157,7 +154,7 @@
                 else
                 {
                     <ul>@foreach (var d in mine) { <li data-testid="srl-history-item"><b>@DecisionLabel(d.Decision)</b> @d.DisplayId@(d.ReplacementOf is { } was ? $" (erstattet {Sections.DisplayId(was)})" : "") · @d.By · @d.At.ToLocalTime().ToString("yyyy-MM-dd HH:mm")@(d.Reason is { } why ? $" · «{why}»" : "")</li> }</ul>
-                    <button type="button" class="msb-link" @onclick="() => Stage(new StoryGroupingOperation { Kind = StoryGroupingOperationKind.Undo, StoryKey = Profile.StoryKey })" data-testid="srl-undo">Angre siste endring</button>
+                    <Button Variant="ButtonVariant.Link" OnClick="() => Stage(new StoryGroupingOperation { Kind = StoryGroupingOperationKind.Undo, StoryKey = Profile.StoryKey })" data-testid="srl-undo">Angre siste endring</Button>
                 }
             </details>
         </div>

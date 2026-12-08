@@ -17,8 +17,8 @@
             </p>
         </div>
         <div class="dh-actions">
-            <button type="button" class="btn-secondary" data-testid="dh-refresh" disabled="@Busy" @onclick="OnRefresh" title="Re-collects registry, advisory, license and automation evidence for the same inventory as a new run; this run stays unchanged">Refresh current dependency evidence</button>
-            <button type="button" class="btn-secondary" data-testid="dh-export" @onclick="OnExport">Export HTML</button>
+            <Button Icon="IconName.ArrowCirclepath" data-testid="dh-refresh" Disabled="@Busy" OnClick="OnRefresh" Title="Re-collects registry, advisory, license and automation evidence for the same inventory as a new run; this run stays unchanged">Refresh current dependency evidence</Button>
+            <Button Icon="IconName.Download" data-testid="dh-export" OnClick="OnExport">Export HTML</Button>
         </div>
     </div>
 
@@ -99,7 +99,7 @@
                         <summary>Coverage by dimension</summary>
                         <ul>@foreach (var dimension in DependencyEvidenceQueries.Coverage(Run)) { <li data-testid="dh-coverage-dimension" data-complete="@(dimension.Complete ? "true" : "false")"><strong>@dimension.Dimension:</strong> @dimension.Text</li> }</ul>
                     </details>
-                    <button type="button" class="btn-link" data-testid="dh-goto-evidence" @onclick="() => _section = HealthResultSection.Evidence">View evidence coverage</button>
+                    <Button Variant="ButtonVariant.Link" data-testid="dh-goto-evidence" OnClick="() => _section = HealthResultSection.Evidence">View evidence coverage</Button>
                 </section>
                 <section class="dh-summary-group dh-summary-context" aria-labelledby="dh-sum-context" data-testid="dh-summary-context">
                     <h3 id="dh-sum-context">Related context</h3>
@@ -132,7 +132,7 @@
                 {
                     if (items.Count == 0) continue;
                     <section class="dh-observation-group" aria-labelledby="@($"{testId}-h")" data-testid="@testId">
-                        <h3 id="@($"{testId}-h")">@title <span class="dh-badge dh-badge-muted">@items.Count</span></h3>
+                        <h3 id="@($"{testId}-h")">@title <Tag Color="UiColor.Neutral">@items.Count</Tag></h3>
                         <p class="dh-muted">@help</p>
                         <ul class="dh-observations">
                             @foreach (var o in items)
@@ -140,9 +140,9 @@
                                 <li class="dh-observation dh-observation-@o.Kind.ToString().ToLowerInvariant()" data-testid="dh-observation" data-kind="@o.Kind" data-category="@o.Category">
                                     <div>
                                         <span class="dh-badge dh-badge-@P.Tone(o.Kind)">@DependencyHealthLabels.Kind(o.Kind)</span>
-                                        <span class="dh-chip">@DependencyHealthLabels.Category(o.Category)</span>
-                                        @if (o.Kind is ObservationKind.Finding or ObservationKind.EvidenceConflict) { <span class="dh-chip">@DependencyLabels.Severity(o.Severity)</span> }
-                                        @if (o.SourceSeverity is { } sev) { <span class="dh-chip" title="Severity as stated by the advisory source">Source severity: @sev</span> }
+                                        <Tag Color="UiColor.Neutral" Class="dh-chip">@DependencyHealthLabels.Category(o.Category)</Tag>
+                                        @if (o.Kind is ObservationKind.Finding or ObservationKind.EvidenceConflict) { <Tag Color="UiColor.Neutral" Class="dh-chip">@DependencyLabels.Severity(o.Severity)</Tag> }
+                                        @if (o.SourceSeverity is { } sev) { <Tag Color="UiColor.Neutral" Class="dh-chip" Title="Severity as stated by the advisory source">Source severity: @sev</Tag> }
                                         <strong>@o.Title</strong>
                                     </div>
                                     <p>@o.Detail</p>
@@ -257,7 +257,7 @@
             </div>
             @if (rows.Count > _limit)
             {
-                <button type="button" class="btn-secondary dh-more" data-testid="dh-more" @onclick="() => _limit = rows.Count">Show all @rows.Count</button>
+                <Button Class="dh-more" data-testid="dh-more" OnClick="() => _limit = rows.Count">Show all @rows.Count</Button>
             }
 
             <div id="dh-detail" aria-live="polite">
@@ -266,7 +266,7 @@
                     <section class="dh-detail" aria-labelledby="dh-detail-heading" data-testid="dh-detail" data-package="@d.Dependency.PackageName">
                         <div class="dh-head">
                             <h3 id="dh-detail-heading">@d.Dependency.PackageName <span class="dh-mono">@P.ObservedVersion(d.Dependency)</span></h3>
-                            <button type="button" class="btn-secondary" data-testid="dh-detail-close" @onclick="() => _selected = null">Close details</button>
+                            <Button data-testid="dh-detail-close" OnClick="() => _selected = null">Close details</Button>
                         </div>
                         <dl class="dh-facts">
                             <div><dt>Inventory provenance</dt><dd>@Run.Inventory.Provenance</dd></div>
@@ -286,7 +286,7 @@
                         </ul>
                         @if (d.Conflicts.Count > 0)
                         {
-                            <p class="dh-conflict" data-testid="dh-detail-conflict"><span class="dh-badge dh-badge-attention">Evidence conflict</span> Needs review — neither source is chosen: @string.Join("; ", d.Conflicts)</p>
+                            <p class="dh-conflict" data-testid="dh-detail-conflict"><Tag Color="UiColor.Warning" Icon="IconName.ExclamationmarkTriangle">Evidence conflict</Tag> Needs review — neither source is chosen: @string.Join("; ", d.Conflicts)</p>
                         }
 
                         <h4>Registry</h4>
@@ -361,7 +361,7 @@
                             <tbody>
                                 @foreach (var source in Run.Sources)
                                 {
-                                    <tr data-category="@source.Category"><td><span class="dh-chip">@DependencyHealthLabels.Category(source.Category)</span></td><td>@source.Name</td><td>@source.State</td>
+                                    <tr data-category="@source.Category"><td><Tag Color="UiColor.Neutral" Class="dh-chip">@DependencyHealthLabels.Category(source.Category)</Tag></td><td>@source.Name</td><td>@source.State</td>
                                         <td class="dh-nowrap">@P.Utc(source.RetrievedAt)</td><td>@source.Detail</td></tr>
                                 }
                             </tbody>

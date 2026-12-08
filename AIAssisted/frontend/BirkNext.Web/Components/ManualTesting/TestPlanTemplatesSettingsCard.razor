@@ -16,14 +16,14 @@
         </div>
         <div class="gsx-header-actions">
             <label class="mtds-switch msb-small"><input type="checkbox" role="switch" checked="@_showArchived" @onchange="ToggleArchivedAsync" data-testid="mtpt-show-archived" /> <span>Show archived</span></label>
-            <button type="button" class="btn-secondary btn-sm" disabled="@_busy" @onclick="NewTemplate" data-testid="mtpt-new">New template</button>
+            <Button Size="UiSize.Sm" Icon="IconName.Plus" Disabled="@_busy" OnClick="NewTemplate" data-testid="mtpt-new">New template</Button>
         </div>
     </header>
 
     @if (_templates is null)
     {
         <p class="gsx-muted" role="status" data-testid="mtpt-loading">@(_error ?? "Reading the templates…")</p>
-        @if (_error is not null) { <button type="button" class="btn-secondary btn-sm" @onclick="LoadAsync" data-testid="mtpt-retry">Retry</button> }
+        @if (_error is not null) { <Button Size="UiSize.Sm" OnClick="LoadAsync" data-testid="mtpt-retry">Retry</Button> }
     }
     else
     {
@@ -47,11 +47,11 @@
                         }
                     </ul>
                     <div class="mtpt-actions">
-                        <button type="button" class="btn-secondary btn-sm" disabled="@_busy" @onclick="() => ActAsync(template, TemplateAction.Duplicate)" data-testid="mtpt-duplicate">Duplicate</button>
+                        <Button Size="UiSize.Sm" Disabled="@_busy" OnClick="() => ActAsync(template, TemplateAction.Duplicate)" data-testid="mtpt-duplicate">Duplicate</Button>
                         @if (!template.BuiltIn)
                         {
-                            @if (!template.Archived) { <button type="button" class="btn-secondary btn-sm" disabled="@_busy" @onclick="() => Edit(template)" data-testid="mtpt-edit">Edit</button> }
-                            <button type="button" class="btn-secondary btn-sm" disabled="@_busy" @onclick="() => ActAsync(template, template.Archived ? TemplateAction.Restore : TemplateAction.Archive)" data-testid="mtpt-archive">@(template.Archived ? "Restore" : "Archive")</button>
+                            @if (!template.Archived) { <Button Size="UiSize.Sm" Icon="IconName.Pencil" Disabled="@_busy" OnClick="() => Edit(template)" data-testid="mtpt-edit">Edit</Button> }
+                            <Button Size="UiSize.Sm" Disabled="@_busy" OnClick="() => ActAsync(template, template.Archived ? TemplateAction.Restore : TemplateAction.Archive)" data-testid="mtpt-archive">@(template.Archived ? "Restore" : "Archive")</Button>
                         }
                     </div>
                     @if (_editing is { } ed && ed.Id == template.Id) { @Editor(ed) }
@@ -117,7 +117,7 @@
                             <option value="" selected="@(suite.TestLevel is null)">No test level</option>
                             @foreach (var lv in TestLevelClassifier.Order) { <option value="@lv" selected="@(suite.TestLevel == lv)">@TestLevelClassifier.Label(lv)</option> }
                         </select>
-                        <button type="button" class="btn-secondary btn-sm" @onclick="() => Remove(d, suite)" data-testid="mtpt-edit-suite-remove">Remove</button>
+                        <Button Size="UiSize.Sm" OnClick="() => Remove(d, suite)" data-testid="mtpt-edit-suite-remove">Remove</Button>
                     </li>
                 }
             </ul>
@@ -127,11 +127,11 @@
                     <option value="">Top level</option>
                     @foreach (var (s, _) in Ordered(d.Suites)) { <option value="@s.Key" selected="@(d.NewParent == s.Key)">Under: @s.Name</option> }
                 </select>
-                <button type="button" class="btn-secondary btn-sm" disabled="@(d.NewSuite.Trim().Length == 0)" @onclick="() => AddSuite(d)" data-testid="mtpt-new-suite-add">Add suite</button>
+                <Button Size="UiSize.Sm" Icon="IconName.Plus" Disabled="@(d.NewSuite.Trim().Length == 0)" OnClick="() => AddSuite(d)" data-testid="mtpt-new-suite-add">Add suite</Button>
             </div>
             <div class="mtpt-actions">
-                <button type="button" class="btn-primary btn-sm" disabled="@(_busy || d.Name.Trim().Length == 0)" @onclick="() => SaveAsync(d)" data-testid="mtpt-save">Save template</button>
-                <button type="button" class="btn-secondary btn-sm" disabled="@_busy" @onclick="() => _editing = null" data-testid="mtpt-cancel">Cancel</button>
+                <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.Checkmark" Disabled="@(_busy || d.Name.Trim().Length == 0)" OnClick="() => SaveAsync(d)" data-testid="mtpt-save">Save template</Button>
+                <Button Size="UiSize.Sm" Disabled="@_busy" OnClick="() => _editing = null" data-testid="mtpt-cancel">Cancel</Button>
             </div>
         </div>
     };

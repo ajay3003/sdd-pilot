@@ -33,7 +33,7 @@ public sealed partial class ApiQualityReviewLandingUITests
         page.Find("[data-testid=aqr-target-access-summary]").TextContent.Should().Be("2/2 available");
 
         // §48: one strong primary action on the whole pre-run, and it is Run.
-        page.FindAll("[data-testid=aqr-decide] .btn-primary").Select(b => b.GetAttribute("aria-label") ?? b.TextContent.Trim())
+        page.FindAll("[data-testid=aqr-decide] .ui-btn-primary").Select(b => b.GetAttribute("aria-label") ?? b.TextContent.Trim())
             .Should().Equal("Run API Quality Review");
         // §43: diagnostics collapsed.
         page.Find("[data-testid=aqr-diagnostics-toggle]").GetAttribute("aria-expanded").Should().Be("false");

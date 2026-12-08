@@ -48,8 +48,8 @@
                         @ActionControl(headerAction, NextItem, true, "pt-primary-action")
                     }
                     <button type="button" class="@(CanRun || ActiveRun is not null ? "btn-primary ptc-run" : "btn-secondary")" @onclick="RunTestAsync" disabled="@(!RunEnabled)" data-testid="pt-run-open" aria-describedby="pt-run-reason">@(ActiveRun is not null ? "View run" : "Run test")</button>
-                    <button type="button" class="btn-secondary" @onclick="() => _tab = Tab.Scenario" data-testid="pt-configure">Configure test</button>
-                    <button type="button" class="ptc-link" @onclick="NewDefinition" data-testid="pt-new">+ New definition</button>
+                    <Button OnClick="() => _tab = Tab.Scenario" data-testid="pt-configure">Configure test</Button>
+                    <Button Variant="ButtonVariant.Link" Class="ptc-link" OnClick="NewDefinition" data-testid="pt-new">+ New definition</Button>
                 </div>
                 @if (!CanRun && ActiveRun is null) { <p class="ptc-run-reason" id="pt-run-reason" data-testid="pt-run-reason">@RunReason</p> }
             </div>
@@ -63,7 +63,7 @@
     else if (_profile is null)
     {
         <div class="ptc-empty" data-testid="pt-no-target">
-            <span class="ptc-empty-icon" aria-hidden="true">◎</span>
+            <span class="ptc-empty-icon" aria-hidden="true"><Icon Name="IconName.Globe" /></span>
             <div><h2>No performance target configured</h2><p>Select a Target Environment to define performance tests for its HTTP/API target.</p>
                 <p><a class="btn-primary" href="admin/system-settings?section=target-environments">Open Target Environments</a></p></div>
         </div>
@@ -81,12 +81,12 @@
         @* No saved definition (2026-11-22): the page used to open an unsaved "Baseline check / Main scenario" draft with a red "Draft · incomplete"
            status, which read as if a test already existed. Nothing is created until the tester asks for it. *@
         <div class="ptc-empty" data-testid="pt-no-definition">
-            <span class="ptc-empty-icon" aria-hidden="true">◎</span>
+            <span class="ptc-empty-icon" aria-hidden="true"><Icon Name="IconName.Globe" /></span>
             <div><h2>No performance test yet</h2>
                 <p>A performance test sends controlled load to @_profile.Name (@P.LiveOrigin(_profile)) and checks latency, throughput and errors against thresholds you set. It does not need an imported project.</p>
                 <p class="ptc-empty-actions">
-                    <button type="button" class="btn-primary" @onclick="NewDefinition" data-testid="pt-empty-new">New definition</button>
-                    <button type="button" class="btn-secondary" @onclick="() => NewGraphQlDefinition(null)" data-testid="pt-empty-new-graphql">New GraphQL definition</button>
+                    <Button Variant="ButtonVariant.Primary" Icon="IconName.Plus" OnClick="NewDefinition" data-testid="pt-empty-new">New definition</Button>
+                    <Button Icon="IconName.Plus" OnClick="() => NewGraphQlDefinition(null)" data-testid="pt-empty-new-graphql">New GraphQL definition</Button>
                 </p></div>
         </div>
     }
@@ -102,14 +102,14 @@
         @if (D.IsProduction(_draft.EnvironmentType))
         {
             <section class="ptc-callout ptc-callout-blocked" role="alert" data-testid="pt-production-block" aria-labelledby="pt-prod-h">
-                <span class="ptc-callout-icon" aria-hidden="true">✕</span>
+                <span class="ptc-callout-icon" aria-hidden="true"><Icon Name="IconName.XMark" /></span>
                 <div><h2 id="pt-prod-h">Execution blocked</h2><p>Performance tests cannot run against Production. Select a non-production Target Environment.</p></div>
             </section>
         }
 
         <div class="ptc-primary">
             <section class="ptc-card ptc-accent-info" aria-labelledby="pt-card-target-h" data-testid="pt-card-target">
-                <h2 id="pt-card-target-h" class="ptc-card-title"><span class="ptc-icon" aria-hidden="true">◎</span>Target</h2>
+                <h2 id="pt-card-target-h" class="ptc-card-title"><span class="ptc-icon" aria-hidden="true"><Icon Name="IconName.Globe" /></span>Target</h2>
                 <p class="ptc-value ptc-break" data-testid="pt-hero-target">@(string.IsNullOrWhiteSpace(_draft.TargetOrigin) ? "Not configured" : _draft.TargetOrigin)</p>
                 <p class="ptc-sub">@D.TargetLabel(_draft.TargetType) · from the Target Environment</p>
                 @if (_targetDrift is { } drift)
@@ -120,7 +120,7 @@
             </section>
 
             <section class="ptc-card @(envSafety.Tone switch { PtTone.Blocked => "ptc-accent-blocked", PtTone.Ready => "ptc-accent-ready", PtTone.Attention => "ptc-accent-attention", _ => "ptc-accent-resource" })" aria-labelledby="pt-card-env-h" data-testid="pt-card-environment">
-                <h2 id="pt-card-env-h" class="ptc-card-title"><span class="ptc-icon" aria-hidden="true">⌂</span>Environment</h2>
+                <h2 id="pt-card-env-h" class="ptc-card-title"><span class="ptc-icon" aria-hidden="true"><Icon Name="IconName.House" /></span>Environment</h2>
                 <p class="ptc-value" data-testid="pt-hero-environment">@_draft.EnvironmentName <span class="ptc-env-type">@_draft.EnvironmentType</span></p>
                 <dl class="ptc-facts">
                     <div><dt>Classification</dt><dd>@D.Classification(_draft.EnvironmentType)</dd></div>
@@ -129,7 +129,7 @@
             </section>
 
             <section class="ptc-card ptc-card-readiness ptc-accent-@PageState.ToneClass" aria-labelledby="pt-card-ready-h" data-testid="pt-card-readiness">
-                <h2 id="pt-card-ready-h" class="ptc-card-title"><span class="ptc-icon" aria-hidden="true">✓</span>Test readiness</h2>
+                <h2 id="pt-card-ready-h" class="ptc-card-title"><span class="ptc-icon" aria-hidden="true"><Icon Name="IconName.Checkmark" /></span>Test readiness</h2>
                 <p class="ptc-value" data-testid="pt-hero-readiness">@PageState.Label</p>
                 <p class="ptc-sub" data-testid="pt-readiness-count">@(_readiness is null || _isNew || _dirty ? "Whether this definition can run safely. Check readiness evaluates a saved version (you are asked to save a new draft as v1 first)." : $"{readyCount} of {requiredCount} required readiness checks satisfied for this definition")</p>
                 @if (PageState.Reason is { } why) { <p class="ptc-reason" data-testid="pt-readiness-reason">@why</p> }
@@ -139,18 +139,18 @@
                         <li class="ptc-tone-@c.c.Status.ToneClass"><span aria-hidden="true">@c.c.Status.Glyph</span> @c.c.Label<span class="visually-hidden">: @c.c.Status.Label</span></li>
                     }
                 </ul>
-                <button type="button" class="ptc-link" @onclick="() => _tab = Tab.Readiness" data-testid="pt-view-readiness">View readiness</button>
+                <Button Variant="ButtonVariant.Link" Class="ptc-link" OnClick="() => _tab = Tab.Readiness" data-testid="pt-view-readiness">View readiness</Button>
             </section>
 
             <section class="ptc-card ptc-card-engine" aria-labelledby="pt-card-engine-h" data-testid="pt-card-engine">
-                <h2 id="pt-card-engine-h" class="ptc-card-title"><span class="ptc-icon" aria-hidden="true">⚙</span>Execution engine @Pill(engine, "Execution engine")</h2>
+                <h2 id="pt-card-engine-h" class="ptc-card-title"><span class="ptc-icon" aria-hidden="true"><Icon Name="IconName.Cog" /></span>Execution engine @Pill(engine, "Execution engine")</h2>
                 <dl class="ptc-facts">
                     <div><dt>Provider</dt><dd data-testid="pt-hero-provider">@ProviderText</dd></div>
                     <div><dt>Runtime</dt><dd data-testid="pt-hero-runtime">@RuntimeText</dd></div>
                     <div><dt>Image</dt><dd class="ptc-break" data-testid="pt-hero-image">@ImageText</dd></div>
                 </dl>
                 <ul class="ptc-chips" aria-label="Supported target types" data-testid="pt-target-chips">
-                    @foreach (var t in D.TargetTypes(_overview.Provider?.Capabilities)) { <li class="ptc-chip"><span aria-hidden="true">✓</span> @t</li> }
+                    @foreach (var t in D.TargetTypes(_overview.Provider?.Capabilities)) { <li class="ptc-chip"><span aria-hidden="true"><Icon Name="IconName.Checkmark" /></span> @t</li> }
                 </ul>
                 <p class="ptc-sub" data-testid="pt-engine-meaning">The load-test tool on this machine. @(engine.Label == "Available" ? D.EngineAvailableMeaning : "")</p>
                 @if (engine.Label != "Available") { <p class="ptc-sub"><a href="admin/system-settings?section=performance-test-engines" data-testid="pt-open-engines">Open Performance Test Engines</a></p> }
@@ -188,15 +188,15 @@
         {
             <div class="ptc-save-first" role="alertdialog" aria-labelledby="pt-save-first-h" data-testid="pt-save-first">
                 <p id="pt-save-first-h"><strong>Readiness is checked on a saved version.</strong> Save this draft as v1 first? Nothing runs; the draft stays editable and later edits become v2.</p>
-                <button type="button" class="btn-primary" disabled="@_saving" data-testid="pt-save-and-check" @onclick="SaveAndCheckAsync">Save as v1 and check readiness</button>
-                <button type="button" class="btn-secondary" data-testid="pt-save-first-cancel" @onclick="() => _saveFirstPrompt = false">Not now</button>
+                <Button Variant="ButtonVariant.Primary" Icon="IconName.Checkmark" Disabled="@_saving" data-testid="pt-save-and-check" OnClick="SaveAndCheckAsync">Save as v1 and check readiness</Button>
+                <Button data-testid="pt-save-first-cancel" OnClick="() => _saveFirstPrompt = false">Not now</Button>
             </div>
         }
         @if (_dirty && !_isNew)
         {
-            <p class="ptc-unsaved" role="status" data-testid="pt-unsaved-banner"><span aria-hidden="true">✎ </span><strong>Unsaved changes to v@(_draft.Version).</strong>
+            <p class="ptc-unsaved" role="status" data-testid="pt-unsaved-banner"><span aria-hidden="true"><Icon Name="IconName.Pencil" /> </span><strong>Unsaved changes to v@(_draft.Version).</strong>
                 Readiness and runs use the saved v@(_draft.Version) until you save these changes as v@(_draft.Version + 1).
-                <button type="button" class="btn-link" disabled="@_saving" data-testid="pt-unsaved-save" @onclick="SaveAsync">Save as v@(_draft.Version + 1)</button></p>
+                <Button Variant="ButtonVariant.Link" Disabled="@_saving" data-testid="pt-unsaved-save" OnClick="SaveAsync">Save as v@(_draft.Version + 1)</Button></p>
         }
         <BirkNext.Web.Components.PerformanceStatusStrip Status="ScenarioStatus" OnOpenScenario="() => _tab = Tab.Scenario" />
 
@@ -953,7 +953,7 @@
             {
                 @if (action == "run")
                 {
-                    <button type="button" class="btn-primary" @onclick="RunTestAsync" disabled="@(!RunEnabled)" data-testid="pt-next-action" data-action="run">@next.ActionLabel</button>
+                    <Button Variant="ButtonVariant.Primary" OnClick="RunTestAsync" Disabled="@(!RunEnabled)" data-testid="pt-next-action" data-action="run">@next.ActionLabel</Button>
                 }
                 else { @ActionControl(action, NextItem, action != "history", "pt-next-action") }
             }
@@ -1006,13 +1006,13 @@
                         <div><dt>RPS</dt><dd><span class="visually-hidden">Baseline throughput: </span>@PerformanceTestRules.Format(br?.Metrics?.RequestsPerSecond, PerformanceMetric.ThroughputRps)</dd></div>
                     </dl>
                     @if (b.Reason is { } reason) { <p class="ptc-sub">Reason: @reason</p> }
-                    <p class="ptc-tile-actions"><button type="button" class="ptc-link" @onclick="() => _tab = Tab.Compare">Compare</button> <button type="button" class="ptc-link" @onclick="() => _tab = Tab.History">View history</button></p>
+                    <p class="ptc-tile-actions"><Button Variant="ButtonVariant.Link" Class="ptc-link" OnClick="() => _tab = Tab.Compare">Compare</Button> <Button Variant="ButtonVariant.Link" Class="ptc-link" OnClick="() => _tab = Tab.History">View history</Button></p>
                 }
                 else
                 {
                     <p class="ptc-value">@Pill(D.Baseline(null), "Baseline")</p>
                     <p class="ptc-sub">@D.Baseline(null).Reason</p>
-                    <p class="ptc-tile-actions"><button type="button" class="ptc-link" @onclick="() => _tab = Tab.History" data-testid="pt-open-history">Open History</button></p>
+                    <p class="ptc-tile-actions"><Button Variant="ButtonVariant.Link" Class="ptc-link" OnClick="() => _tab = Tab.History" data-testid="pt-open-history">Open History</Button></p>
                 }
             </article>
             <article class="ptc-tile @(_draft.ResourceObservation is { Enabled: true } ? "ptc-accent-resource" : "ptc-accent-neutral ptc-tile-compact")" data-testid="pt-overview-resource-card">
@@ -1046,10 +1046,10 @@
             <p class="ptc-sub" data-testid="pt-setup-meaning">Configuration steps — not the execution-readiness count.</p>
             <p class="ptc-sub" data-testid="pt-setup-next">@JourneySetupPresentation.Completion(setup)</p>
             <p class="ptc-tile-actions">
-                <button type="button" class="btn-secondary" data-testid="pt-setup-continue" @onclick="ContinueSetup">Continue setup</button>
-                <button type="button" class="btn-secondary" data-testid="pt-setup-readiness" @onclick="() => _tab = Tab.Readiness">Review readiness</button>
-                <button type="button" class="btn-secondary" data-testid="pt-setup-import" @onclick="() => _profileMode = SetupProfileMode.Import">Import setup</button>
-                <button type="button" class="btn-secondary" data-testid="pt-setup-export" disabled="@_isNew" @onclick="() => _profileMode = SetupProfileMode.Export">Export safe setup</button>
+                <Button data-testid="pt-setup-continue" OnClick="ContinueSetup">Continue setup</Button>
+                <Button data-testid="pt-setup-readiness" OnClick="() => _tab = Tab.Readiness">Review readiness</Button>
+                <Button Icon="IconName.Upload" data-testid="pt-setup-import" OnClick="() => _profileMode = SetupProfileMode.Import">Import setup</Button>
+                <Button Icon="IconName.Download" data-testid="pt-setup-export" Disabled="@_isNew" OnClick="() => _profileMode = SetupProfileMode.Export">Export safe setup</Button>
             </p>
             @if (_profileMode is { } mode && _profile is not null)
             {
@@ -1114,7 +1114,7 @@
                 </div>
             </fieldset>
             <section class="ptc-panel ptc-context" aria-labelledby="pt-scenario-context-h" data-testid="pt-scenario-context">
-                <h3 id="pt-scenario-context-h">Target service <span class="ptc-readonly-tag">read-only</span></h3>
+                <h3 id="pt-scenario-context-h">Target service <Tag Color="UiColor.Neutral" Class="ptc-readonly-tag">read-only</Tag></h3>
                 <dl class="ptc-context-facts">
                     <div><dt>Target</dt><dd><strong class="ptc-break" data-testid="pt-target">@(_draft.TargetOrigin.Length == 0 ? "Not configured" : _draft.TargetOrigin)</strong><span class="ptc-sub">Owned by the Target Environment; steps are relative operations under it (the base URL is never copied into a step).</span></dd></div>
                 </dl>
@@ -1158,7 +1158,7 @@
             {
                 <div class="ptc-callout-legacy" role="note" data-testid="pt-legacy-profile">
                     <p><strong>Legacy local test data profile in use</strong> (@(_overview!.DataProfiles.FirstOrDefault(p => p.Id == legacy)?.Name ?? legacy)) · not shared, not part of the central Test Data catalog. Map central Test Data to the placeholders instead; local profiles are no longer authored here.</p>
-                    <button type="button" class="btn-secondary" @onclick="() => Changed(_draft with { Scenario = _draft.Scenario with { TestDataProfileId = null } })" data-testid="pt-legacy-clear">Stop using the legacy profile</button>
+                    <Button OnClick="() => Changed(_draft with { Scenario = _draft.Scenario with { TestDataProfileId = null } })" data-testid="pt-legacy-clear">Stop using the legacy profile</Button>
                 </div>
             }
         </section>
@@ -1307,7 +1307,7 @@
                 @if (_historyFailed)
                 {
                     <p class="ptc-sub" role="alert" data-testid="pt-auth-evidence-unavailable">The Endpoint Discovery history could not be read, so authentication observed only there is not checked here.
-                        Readiness and the run still check it on the server. <button type="button" class="btn-link btn-sm" data-testid="pt-auth-evidence-retry" @onclick="LoadObservationHistoryAsync">Retry</button></p>
+                        Readiness and the run still check it on the server. <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" data-testid="pt-auth-evidence-retry" OnClick="LoadObservationHistoryAsync">Retry</Button></p>
                 }
             }
             @* Resolved means configured AND executable by the load generator; an attended sign-in is configured but counted apart. *@
@@ -1316,11 +1316,11 @@
             <div class="pt-auth-actions">
                 @if (_draft.AuthenticationReference != ApiCredential && (requirements.Count > 0 || _draft.AuthenticationReference is not null))
                 {
-                    <button type="button" class="btn-secondary btn-sm" data-testid="pt-auth-use-te" @onclick="UseTargetEnvironmentCredential">Use Target Environment API credential as scenario default</button>
+                    <Button Size="UiSize.Sm" data-testid="pt-auth-use-te" OnClick="UseTargetEnvironmentCredential">Use Target Environment API credential as scenario default</Button>
                 }
                 @if (noneButRequired.Count > 0 && !_authApplyPreview)
                 {
-                    <button type="button" class="btn-secondary btn-sm" data-testid="pt-auth-apply" @onclick="() => _authApplyPreview = true">Apply the scenario default to @noneButRequired.Count step@(noneButRequired.Count == 1 ? "" : "s") set to None…</button>
+                    <Button Size="UiSize.Sm" data-testid="pt-auth-apply" OnClick="() => _authApplyPreview = true">Apply the scenario default to @noneButRequired.Count step@(noneButRequired.Count == 1 ? "" : "s") set to None…</Button>
                 }
                 <a class="btn-link btn-sm" data-testid="pt-auth-configure" href="@($"/admin/system-settings?section=target-environments&tab=auth{(_profile is null ? "" : $"&profile={Uri.EscapeDataString(_profile.Id)}")}")">Configure Target Environment authentication</a>
             </div>
@@ -1330,8 +1330,8 @@
                     <p>These steps require authentication but are set to None; they will inherit the scenario default (@defaultText):</p>
                     <ul>@foreach (var (index, name) in noneButRequired) { <li data-testid="pt-auth-preview-step">Step @(index + 1) · @name</li> }</ul>
                     @if (overrides.Count > 0) { <p class="ptc-sub" data-testid="pt-auth-preview-kept">Kept as they are: @overrides.Count step override@(overrides.Count == 1 ? "" : "s").</p> }
-                    <button type="button" class="btn-primary btn-sm" data-testid="pt-auth-apply-confirm" @onclick="ApplyDefaultToNoneSteps">Confirm</button>
-                    <button type="button" class="btn-secondary btn-sm" data-testid="pt-auth-apply-cancel" @onclick="() => _authApplyPreview = false">Cancel</button>
+                    <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" data-testid="pt-auth-apply-confirm" OnClick="ApplyDefaultToNoneSteps">Confirm</Button>
+                    <Button Size="UiSize.Sm" data-testid="pt-auth-apply-cancel" OnClick="() => _authApplyPreview = false">Cancel</Button>
                 </div>
             }
             @if (unresolved.Count > 0 || notExecutable.Count > 0)
@@ -1342,7 +1342,7 @@
                         <li data-testid="pt-auth-step" data-index="@r.Index">Step @(r.Index + 1) · @r.Step — @(r.Requirement ?? "authentication required") ·
                             @(r.State switch { BirkNext.PerformanceTests.StepAuthenticationState.Missing => _draft.Scenario.Steps[r.Index].Authentication == StepAuthenticationMode.None ? "set to None" : "no configuration",
                                 BirkNext.PerformanceTests.StepAuthenticationState.OverrideOutdated => "unauthenticated override outdated", _ => "attended sign-in — not executable" })
-                            <button type="button" class="btn-link btn-sm" data-testid="pt-auth-configure-step" @onclick="() => FocusStep(r.Index + 1)">Configure<span class="visually-hidden"> step @(r.Index + 1)</span></button></li>
+                            <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" data-testid="pt-auth-configure-step" OnClick="() => FocusStep(r.Index + 1)">Configure<span class="visually-hidden"> step @(r.Index + 1)</span></Button></li>
                     }
                 </ul>
             }
@@ -1371,7 +1371,7 @@
                 {
                     <li data-testid="pt-unresolved-group" data-cause="values"><strong>Runtime values and Test Data</strong> — @values.Count parameter binding@(values.Count == 1 ? "" : "s") missing or not approved
                         (@string.Join(", ", values.Select(v => "{" + v.Variable + "}").Distinct()))
-                        <button type="button" class="btn-link btn-sm" data-testid="pt-unresolved-fix" @onclick="() => FocusStep(values[0].Index + 1)">Configure step @(values[0].Index + 1)</button></li>
+                        <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" data-testid="pt-unresolved-fix" OnClick="() => FocusStep(values[0].Index + 1)">Configure step @(values[0].Index + 1)</Button></li>
                 }
             </ul>
         </section>
@@ -1441,7 +1441,7 @@
             {
                 <div class="ptc-inline-errors" role="alert" data-testid="pt-workload-issues">
                     <strong>@issues.Count problem@(issues.Count == 1 ? "" : "s") to fix before this workload can run:</strong>
-                    <ul>@foreach (var i in issues) { var target = $"pt-field-{(i.Field is "duration" ? "steady" : i.Field is "requests" ? "vus" : i.Field)}"; <li><button type="button" class="ptc-link" data-testid="pt-workload-issue" data-field="@i.Field" @onclick="() => FocusFieldAsync(target)">@i.Message</button></li> }</ul>
+                    <ul>@foreach (var i in issues) { var target = $"pt-field-{(i.Field is "duration" ? "steady" : i.Field is "requests" ? "vus" : i.Field)}"; <li><Button Variant="ButtonVariant.Link" Class="ptc-link" data-testid="pt-workload-issue" data-field="@i.Field" OnClick="() => FocusFieldAsync(target)">@i.Message</Button></li> }</ul>
                 </div>
             }
             <div class="ptc-workload-form">
@@ -1491,7 +1491,7 @@
                     <legend>Iterations and think time</legend>
                     <dl class="ptc-facts">
                         <div><dt>Iterations</dt><dd data-testid="pt-workload-iterations">Not a separate setting: @(w.Mode == WorkloadMode.VirtualUsers ? "each virtual user repeats the scenario until its phase ends." : "the rate above is scenario iterations per second.")</dd></div>
-                        <div><dt>Think time</dt><dd data-testid="pt-workload-think">@PerformanceWorkloadPresentation.ThinkTime(_draft.Scenario.Steps) <button type="button" class="ptc-link" @onclick="() => _tab = Tab.Scenario" data-testid="pt-workload-edit-think">Set per step in Scenario</button></dd></div>
+                        <div><dt>Think time</dt><dd data-testid="pt-workload-think">@PerformanceWorkloadPresentation.ThinkTime(_draft.Scenario.Steps) <Button Variant="ButtonVariant.Link" Class="ptc-link" OnClick="() => _tab = Tab.Scenario" data-testid="pt-workload-edit-think">Set per step in Scenario</Button></dd></div>
                     </dl>
                 </fieldset>
             </div>
@@ -1576,7 +1576,7 @@
             </table>
         </div>
         }
-        <button type="button" class="btn-secondary ptc-add" @onclick="() => Changed(_draft with { Thresholds = [.. _draft.Thresholds, new PerformanceThreshold { Metric = PerformanceMetric.LatencyP95Ms, Value = 500 }] })" data-testid="pt-add-threshold"><span aria-hidden="true">+</span> Add threshold</button>
+        <Button Class="ptc-add" OnClick="() => Changed(_draft with { Thresholds = [.. _draft.Thresholds, new PerformanceThreshold { Metric = PerformanceMetric.LatencyP95Ms, Value = 500 }] })" data-testid="pt-add-threshold"><span aria-hidden="true">+</span> Add threshold</Button>
 
         <h3>Drift policy (optional)</h3>
         <p class="sd-muted">Accepted change against the active baseline. Without a policy, comparisons show deltas only — never “Regression”.</p>
@@ -1602,7 +1602,7 @@
             </table>
         </div>
         }
-        <button type="button" class="btn-secondary ptc-add" @onclick="() => Changed(_draft with { DriftPolicies = [.. _draft.DriftPolicies, new PerformanceDriftPolicy { Metric = PerformanceMetric.LatencyP95Ms, AllowedRelativeChangePercent = 20 }] })" data-testid="pt-add-drift"><span aria-hidden="true">+</span> Add drift policy</button>
+        <Button Class="ptc-add" OnClick="() => Changed(_draft with { DriftPolicies = [.. _draft.DriftPolicies, new PerformanceDriftPolicy { Metric = PerformanceMetric.LatencyP95Ms, AllowedRelativeChangePercent = 20 }] })" data-testid="pt-add-drift"><span aria-hidden="true">+</span> Add drift policy</Button>
     </section>;
 
     private RenderFragment ReadinessView() => @<section class="pt-section" aria-labelledby="pt-readiness-h" data-testid="pt-readiness">
@@ -1611,7 +1611,7 @@
         {
             <div class="ptc-check-progress" role="status" aria-live="polite" data-testid="pt-check-progress">
                 <span>Checking readiness: definition → execution environment → target connectivity (when eligible) → blockers…</span>
-                <button type="button" class="btn-secondary ptc-action" data-testid="pt-check-cancel" @onclick="CancelCheck">Cancel</button>
+                <Button Class="ptc-action" data-testid="pt-check-cancel" OnClick="CancelCheck">Cancel</Button>
             </div>
         }
         @if (_isNew || _dirty)
@@ -1649,12 +1649,11 @@
                         @if (only.Owner is { } owner) { <p class="ptc-check-detail" data-testid="pt-blocker-owner">Owner: @owner@if (only.ConfigurationKey is { } key) {<span> · Configuration: <code>@key</code></span>}</p> }
                         @if (only.Action is { } a) { <p class="ptc-cta">@ActionControl(a, only, actionable.Count == 1, "pt-blocker-action")</p> }
                     }
-                    <p><button type="button" class="ptc-link" data-testid="pt-blocker-count" @onclick="FocusFirstBlockerAsync">@($"Resolve {blocking.Count} required item{(blocking.Count == 1 ? "" : "s")} before running.")</button></p>
+                    <p><Button Variant="ButtonVariant.Link" Class="ptc-link" data-testid="pt-blocker-count" OnClick="FocusFirstBlockerAsync">@($"Resolve {blocking.Count} required item{(blocking.Count == 1 ? "" : "s")} before running.")</Button></p>
                 </section>
             }
             <p class="ptc-check-again">
-                <button type="button" class="btn-secondary ptc-action" data-testid="pt-check-readiness" disabled="@(_checkingReadiness || _checkingNetwork)" @onclick="CoordinatedCheckAsync"
-                        aria-describedby="pt-check-readiness-what">@(_checkingReadiness ? "Checking…" : "Check readiness")</button>
+                <Button Class="ptc-action" data-testid="pt-check-readiness" Disabled="@(_checkingReadiness || _checkingNetwork)" OnClick="CoordinatedCheckAsync" aria-describedby="pt-check-readiness-what">@(_checkingReadiness ? "Checking…" : "Check readiness")</Button>
                 <span id="pt-check-readiness-what" class="ptc-check-detail">Evaluates v@(_draft.Version) again, including target connectivity from the k6 container when eligible (one request, reused while recent). Never starts a run.</span>
             </p>
             @if (_lastCheck is { } lc && !_checkingReadiness)
@@ -1703,7 +1702,7 @@
                 <p class="sd-muted" data-testid="pt-tls-policy">TLS verification is never disabled: an untrusted certificate chain is fixed by trusting the corporate CA, never by skipping verification.</p>
             }
             <div class="ptc-cta" data-testid="pt-readiness-cta">
-                @if (_readiness.Ready) { <button type="button" class="btn-primary" @onclick="() => _tab = Tab.Run" data-testid="pt-readiness-run">Run performance test</button> }
+                @if (_readiness.Ready) { <Button Variant="ButtonVariant.Primary" Icon="IconName.Play" OnClick="() => _tab = Tab.Run" data-testid="pt-readiness-run">Run performance test</Button> }
             </div>
         }
         <ReviewDisclosure Text="Guided setup" CollapseText="Hide guided setup" Hint="@D.SetupProgress(Setup)" TestId="pt-guided-setup" Class="disclosure-inline" @bind-Expanded="_showSetup">
@@ -1739,9 +1738,9 @@
             @* Execution progress: the lifecycle stage and what was actually observed — never "Running" as proof of load. *@
             <BirkNext.Web.Components.PerformanceExecutionProgress Run="active" />
             @if (active.Resources is { Configured: true } live) { <BirkNext.Web.Components.PerformanceResourceResults Assessment="live" Mode="live" /> }
-            <p class="ptc-actions-row"><button type="button" class="btn-secondary" @onclick="CancelAsync" disabled="@(active.State == PerformanceRunState.Cancelling)" data-testid="pt-cancel">Cancel test</button>
-                <button type="button" class="btn-secondary" @onclick="RefreshActiveRunAsync" data-testid="pt-progress-refresh">Refresh status</button>
-                <button type="button" class="btn-secondary" @onclick="() => { _selectedRun = active; _tab = Tab.Results; }" data-testid="pt-progress-diagnostics">View diagnostics</button></p>
+            <p class="ptc-actions-row"><Button OnClick="CancelAsync" Disabled="@(active.State == PerformanceRunState.Cancelling)" data-testid="pt-cancel">Cancel test</Button>
+                <Button Icon="IconName.ArrowCirclepath" OnClick="RefreshActiveRunAsync" data-testid="pt-progress-refresh">Refresh status</Button>
+                <Button OnClick="() => { _selectedRun = active; _tab = Tab.Results; }" data-testid="pt-progress-diagnostics">View diagnostics</Button></p>
         }
         else
         {
@@ -1756,7 +1755,7 @@
             @if (CanRun)
             {
                 <label class="ptc-inline-field">Release / version label (optional) <input @bind="_versionLabel" maxlength="100" data-testid="pt-version-label" /></label>
-                <button type="button" class="btn-primary ptc-add" @onclick="StartAsync" disabled="@_starting" data-testid="pt-run-start">@(_starting ? "Starting…" : "Run performance test")</button>
+                <Button Variant="ButtonVariant.Primary" Class="ptc-add" OnClick="StartAsync" Disabled="@_starting" data-testid="pt-run-start">@(_starting ? "Starting…" : "Run performance test")</Button>
             }
             else
             {
@@ -1765,7 +1764,7 @@
                     <div><h3 data-testid="pt-run-blocked-title">@(_readiness is { Ready: false } && PageState.Label.StartsWith("Blocked — ") ? $"Run test — blocked by {PageState.Label["Blocked — ".Length..]}" : "Run test — not available yet")</h3>
                         <p data-testid="pt-run-disabled">@RunReason</p>
                         <p>@(_isNew ? "Check readiness first — you are asked to save the draft as v1." : _dirty ? "Save your changes as a new version first." : "Resolve the required items in Test readiness.")</p>
-                        <p><button type="button" class="btn-secondary" @onclick="() => PerformAction(RunBlockedAction)" data-testid="pt-run-go-readiness">@D.ActionLabel(RunBlockedAction ?? "readiness")</button></p></div>
+                        <p><Button OnClick="() => PerformAction(RunBlockedAction)" data-testid="pt-run-go-readiness">@D.ActionLabel(RunBlockedAction ?? "readiness")</Button></p></div>
                 </div>
             }
             @if (_startBlockers.Count > 0) { <ul class="sd-list" data-testid="pt-start-blockers">@foreach (var b in _startBlockers) { <li>@b</li> }</ul> }
@@ -1823,7 +1822,7 @@
                 <span class="ptc-empty-icon" aria-hidden="true">⇄</span>
                 <div><h3>No comparable runs yet</h3>
                     <p>A comparison needs a completed run and something to compare it with: the active baseline of this definition (promote a run in History), another baseline version, or a second compatible run.</p>
-                    <p><button type="button" class="btn-secondary" @onclick="() => _tab = Tab.History" data-testid="pt-compare-open-history">Open History</button></p></div>
+                    <p><Button Icon="IconName.ArrowRight" OnClick="() => _tab = Tab.History" data-testid="pt-compare-open-history">Open History</Button></p></div>
             </div>
         }
         else
@@ -1837,13 +1836,13 @@
                     @foreach (var b in _baselines) { <option value="b:@b.BaselineId">Baseline v@(b.Version) (@b.Status)</option> }
                     @foreach (var r in _runs) { <option value="@r.RunId">Run @P.Short(r.RunId)</option> }
                 </select></label>
-                <button type="button" class="btn-secondary" @onclick="CompareAsync" data-testid="pt-compare-go">Compare</button>
+                <Button OnClick="CompareAsync" data-testid="pt-compare-go">Compare</Button>
             </div>
             @if (_comparison is { } c)
             {
                 @if (_runs.FirstOrDefault(x => x.RunId.ToString() == _compareCurrent) is { } compared)
                 {
-                    <p><button type="button" class="sd-link" @onclick="() => { _selectedRun = compared; _tab = Tab.Results; }" data-testid="pt-compare-back">Back to run results</button></p>
+                    <p><Button Variant="ButtonVariant.Link" Class="sd-link" OnClick="() => { _selectedRun = compared; _tab = Tab.Results; }" data-testid="pt-compare-back">Back to run results</Button></p>
                 }
                 <p data-testid="pt-compare-kind">@(c.AdHoc ? "Ad-hoc comparison (not the run's original result)." : "The run's original baseline comparison.") @(c.Compatible ? "Compatible runs." : "")</p>
                 @foreach (var n in c.CompatibilityNotes) { <p class="sd-reason" data-testid="pt-compare-note">@n</p> }
@@ -1860,9 +1859,9 @@
         @if (_runs.Count == 0)
         {
             <div class="ptc-empty" data-testid="pt-history-empty">
-                <span class="ptc-empty-icon" aria-hidden="true">◷</span>
+                <span class="ptc-empty-icon" aria-hidden="true"><Icon Name="IconName.Clock" /></span>
                 <div><h3>No runs yet</h3><p>No performance tests have been executed for this definition.</p>
-                    <p><button type="button" class="btn-primary" @onclick="() => _tab = Tab.Run" disabled="@(!CanRun)">Run first test</button></p></div>
+                    <p><Button Variant="ButtonVariant.Primary" Icon="IconName.Play" OnClick="() => _tab = Tab.Run" Disabled="@(!CanRun)">Run first test</Button></p></div>
             </div>
         }
         else
@@ -1885,15 +1884,15 @@
                                 <td data-testid="pt-history-resources">@P.ResourceStatus(r)</td>
                                 <td>@(baseline is null ? "—" : $"v{baseline.Version} ({baseline.Status})")</td>
                                 <td>
-                                    <button type="button" class="sd-link" @onclick="() => { _selectedRun = r; _tab = Tab.Results; }">View</button>
-                                    <button type="button" class="sd-link" @onclick="() => { _compareCurrent = r.RunId.ToString(); _tab = Tab.Compare; }">Compare</button>
+                                    <Button Variant="ButtonVariant.Link" Class="sd-link" OnClick="() => { _selectedRun = r; _tab = Tab.Results; }">View</Button>
+                                    <Button Variant="ButtonVariant.Link" Class="sd-link" OnClick="() => { _compareCurrent = r.RunId.ToString(); _tab = Tab.Compare; }">Compare</Button>
                                     @if (r.State == PerformanceRunState.Completed && r.Metrics is not null && !r.MetricsPartial && baseline is null)
                                     {
-                                        <button type="button" class="sd-link" @onclick="() => { _promoteRunId = r.RunId; _promoteError = null; }" data-testid="pt-promote-open">Propose as baseline</button>
+                                        <Button Variant="ButtonVariant.Link" Class="sd-link" OnClick="() => { _promoteRunId = r.RunId; _promoteError = null; }" data-testid="pt-promote-open">Propose as baseline</Button>
                                     }
                                     @if (!r.IsActive)
                                     {
-                                        <button type="button" class="sd-link" @onclick="() => DeleteRunAsync(r)" data-testid="pt-run-delete">@(_deleteRunId == r.RunId ? "Confirm delete" : "Delete")</button>
+                                        <Button Variant="ButtonVariant.Link" Class="sd-link" OnClick="() => DeleteRunAsync(r)" data-testid="pt-run-delete">@(_deleteRunId == r.RunId ? "Confirm delete" : "Delete")</Button>
                                     }
                                 </td>
                             </tr>
@@ -1921,9 +1920,9 @@
                     <label class="sd-check"><input type="checkbox" @bind="_promoteAcceptFailures" data-testid="pt-promote-accept" /> Accept the warnings above and use this run as the reference anyway (recorded with the baseline)</label>
                 }
                 @if (_promoteError is { } pe) { <p class="sd-reason" role="alert">@pe</p> }
-                <button type="button" class="btn-primary" @onclick="ProposeAsync" data-testid="pt-propose-confirm">Propose for approval</button>
-                <button type="button" class="btn-secondary" @onclick="PromoteAsync" data-testid="pt-promote-confirm">Propose and approve now</button>
-                <button type="button" class="btn-secondary" @onclick="() => _promoteRunId = null">Cancel</button>
+                <Button Variant="ButtonVariant.Primary" OnClick="ProposeAsync" data-testid="pt-propose-confirm">Propose for approval</Button>
+                <Button OnClick="PromoteAsync" data-testid="pt-promote-confirm">Propose and approve now</Button>
+                <Button OnClick="() => _promoteRunId = null">Cancel</Button>
             </div>
         }
         <h3>Baselines</h3>
@@ -1946,15 +1945,15 @@
                                     @if (b.Status == PerformanceBaselineStatus.Proposed)
                                     {
                                         <span class="pt-baseline-decide">
-                                            <button type="button" class="sd-link" @onclick="() => ApproveBaselineAsync(b)" data-testid="pt-baseline-approve">Approve</button>
+                                            <Button Variant="ButtonVariant.Link" Class="sd-link" OnClick="() => ApproveBaselineAsync(b)" data-testid="pt-baseline-approve">Approve</Button>
                                             @if (_rejectingBaselineId == b.BaselineId)
                                             {
                                                 <label>Reason <input @bind="_rejectReason" maxlength="300" data-testid="pt-baseline-reject-reason" /></label>
-                                                <button type="button" class="sd-link" @onclick="() => RejectBaselineAsync(b)" data-testid="pt-baseline-reject-confirm">Reject</button>
+                                                <Button Variant="ButtonVariant.Link" Class="sd-link" OnClick="() => RejectBaselineAsync(b)" data-testid="pt-baseline-reject-confirm">Reject</Button>
                                             }
                                             else
                                             {
-                                                <button type="button" class="sd-link" @onclick="() => { _rejectingBaselineId = b.BaselineId; _decisionError = null; }" data-testid="pt-baseline-reject">Reject…</button>
+                                                <Button Variant="ButtonVariant.Link" Class="sd-link" OnClick="() => { _rejectingBaselineId = b.BaselineId; _decisionError = null; }" data-testid="pt-baseline-reject">Reject…</Button>
                                             }
                                         </span>
                                     }

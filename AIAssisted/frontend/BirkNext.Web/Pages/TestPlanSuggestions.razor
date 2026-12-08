@@ -567,7 +567,7 @@
                     @if (_draft is { } gd) { <span><strong>@gd.PlanName</strong> <span class="tps-muted">@gd.Cases.Count cases · revision @gd.Revision</span></span> }
                     else { <span class="tps-muted">None yet</span> }
                     @if (_dirty) { <span class="tps-tone tps-tone-warn" data-testid="tps-unsaved">Unsaved changes</span> }
-                    @if (_draft is not null) { <button type="button" class="tps-btn tps-btn-quiet" aria-expanded="@(_historyOpen ? "true" : "false")" aria-controls="tps-history" data-testid="tps-history-open" @onclick="ToggleHistoryAsync">Version history</button> }
+                    @if (_draft is not null) { <Button aria-expanded="@(_historyOpen ? "true" : "false")" aria-controls="tps-history" data-testid="tps-history-open" OnClick="ToggleHistoryAsync">Version history</Button> }
                 </div>
                 @if (_ws?.Basis is { } basis)
                 {
@@ -607,7 +607,7 @@
                     @if (_draft is { } d) { <span><strong>@d.PlanName</strong> <span class="tps-muted">@d.Cases.Count cases · revision @d.Revision</span></span> }
                     else { <span class="tps-muted">None yet</span> }
                     @if (_dirty) { <span class="tps-tone tps-tone-warn" data-testid="tps-unsaved">Unsaved changes</span> }
-                    @if (_draft is not null) { <button type="button" class="tps-btn tps-btn-quiet" aria-expanded="@(_historyOpen ? "true" : "false")" aria-controls="tps-history" data-testid="tps-history-open" @onclick="ToggleHistoryAsync">Version history</button> }
+                    @if (_draft is not null) { <Button aria-expanded="@(_historyOpen ? "true" : "false")" aria-controls="tps-history" data-testid="tps-history-open" OnClick="ToggleHistoryAsync">Version history</Button> }
                 </div>
             }
         </section>
@@ -630,8 +630,8 @@
                                 @if (r.Current) { <span class="tps-tone tps-tone-ok" data-testid="tps-history-current">Current</span> }
                                 else
                                 {
-                                    <button type="button" class="tps-btn tps-btn-quiet" data-testid="tps-history-view" @onclick="() => ViewRevisionAsync(r.Revision)">@(_viewed?.Revision == r.Revision ? "Hide" : "View")</button>
-                                    <button type="button" class="tps-btn tps-btn-quiet" disabled="@(_busy || _dirty)" data-testid="tps-history-restore" @onclick="() => RestoreRevisionAsync(r.Revision)">Restore this version</button>
+                                    <Button data-testid="tps-history-view" OnClick="() => ViewRevisionAsync(r.Revision)">@(_viewed?.Revision == r.Revision ? "Hide" : "View")</Button>
+                                    <Button Disabled="@(_busy || _dirty)" data-testid="tps-history-restore" OnClick="() => RestoreRevisionAsync(r.Revision)">Restore this version</Button>
                                 }
                                 @if (_viewed is { } v && v.Revision == r.Revision)
                                 {
@@ -834,7 +834,7 @@
             {
                 <BirkNext.Web.Components.SpecificationScopePicker Changed="OnSpecificationChangedAsync" ShowDiscoverLink="false" ExpandedByDefault="true" ModuleFirst="true" AllowCrossModule="true" />
                 <div class="tps-actionbar tps-actionbar-compact @(_specChanged ? "is-stale" : null)" data-testid="tps-discover-bar" role="@(_specChanged ? "status" : null)">
-                    <button type="button" class="tps-btn @(_discovery is null || _specChanged ? null : "tps-btn-quiet")" disabled="@_busy" @onclick="DiscoverAsync" data-testid="tps-discover-run">@(_discovery is null ? "Discover test scenarios" : "Discover again")</button>
+                    <Button Variant="ButtonVariant.Primary" Class="@(((_discovery is null || _specChanged ? null : "tps-btn-quiet")))" Disabled="@_busy" OnClick="DiscoverAsync" data-testid="tps-discover-run">@(_discovery is null ? "Discover test scenarios" : "Discover again")</Button>
                     <span class="tps-muted tps-small" data-testid="tps-discover-note">@(_discovery is null ? "Reads the specification, source snapshot and contracts of this project. Nothing runs until you ask."
                         : _specChanged ? "The specification changed. The scenarios below came from the previous one; test cases already prepared stay in the plan."
                         : "The last result is reused until you discover again; changing a view or filter never re-runs analysis.")</span>
@@ -868,9 +868,9 @@
                     <div class="tps-empty tps-empty-compact" data-testid="tps-manual-empty" role="status">
                         <p>@emptyReason</p>
                         <p class="tps-inline-actions">
-                            @if (_inventory.Technical > 0) { <button type="button" class="tps-btn" data-testid="tps-manual-empty-technical" @onclick="() => SetView(P.CandidateView.Technical)">Show technical candidates (@_inventory.Technical)</button> }
+                            @if (_inventory.Technical > 0) { <Button Variant="ButtonVariant.Primary" data-testid="tps-manual-empty-technical" OnClick="() => SetView(P.CandidateView.Technical)">Show technical candidates (@_inventory.Technical)</Button> }
                             <a class="tps-btn tps-btn-quiet" href="technical-testing/discover" data-testid="tps-manual-empty-open-technical">Open Technical Testing</a>
-                            @if (_inventory.Unclassified > 0) { <button type="button" class="tps-btn tps-btn-quiet" @onclick="() => SetView(P.CandidateView.Attention)">Needs attention (@_inventory.Attention)</button> }
+                            @if (_inventory.Unclassified > 0) { <Button OnClick="() => SetView(P.CandidateView.Attention)">Needs attention (@_inventory.Attention)</Button> }
                         </p>
                     </div>
                 }
@@ -922,8 +922,8 @@
                         <span data-testid="tps-selected-count" aria-live="polite"><strong>@_selected.Count</strong> selected</span>
                         @if (hiddenSelected > 0) { <span class="tps-tone tps-tone-info" data-testid="tps-selected-hidden">@hiddenSelected hidden by filters — still selected</span> }
                         <span class="tps-muted tps-small" data-testid="tps-shown-count">@shown.Count of @inView.Count in this view</span>
-                        <button type="button" class="tps-btn tps-btn-quiet" disabled="@(shown.Count == 0)" @onclick="() => { foreach (var c in shown) _selected.Add(c.CandidateId); }" data-testid="tps-select-shown">Select visible (@shown.Count)</button>
-                        <button type="button" class="tps-btn tps-btn-quiet" disabled="@(_selected.Count == 0)" @onclick="() => { _selected.Clear(); _preview = null; }" data-testid="tps-clear-selection">Clear selection</button>
+                        <Button Disabled="@(shown.Count == 0)" OnClick="() => { foreach (var c in shown) _selected.Add(c.CandidateId); }" data-testid="tps-select-shown">Select visible (@shown.Count)</Button>
+                        <Button Disabled="@(_selected.Count == 0)" OnClick="() => { _selected.Clear(); _preview = null; }" data-testid="tps-clear-selection">Clear selection</Button>
                         <span class="tps-density" role="group" aria-label="Row density" data-testid="tps-density">
                             <button type="button" class="tps-density-btn" aria-pressed="@(compact ? "true" : "false")" @onclick="() => _compact = true" data-testid="tps-density-compact">Compact</button>
                             <button type="button" class="tps-density-btn" aria-pressed="@(compact ? "false" : "true")" @onclick="() => _compact = false" data-testid="tps-density-detailed">Detailed</button>
@@ -960,7 +960,7 @@
                     </div>
                     @if (shown.Count > visible.Count)
                     {
-                        <button type="button" class="tps-btn tps-btn-quiet" @onclick="() => _limit += P.PageSize" data-testid="tps-show-more">Show @Math.Min(P.PageSize, shown.Count - visible.Count) more (@visible.Count of @shown.Count shown)</button>
+                        <Button OnClick="() => _limit += P.PageSize" data-testid="tps-show-more">Show @Math.Min(P.PageSize, shown.Count - visible.Count) more (@visible.Count of @shown.Count shown)</Button>
                     }
                 }
             }
@@ -983,8 +983,8 @@
                         </ul>
                         <p class="tps-muted tps-small">Preparing creates reviewable drafts only: nothing is approved, executed or counted as coverage.</p>
                         <p class="tps-inline-actions">
-                            <button type="button" class="tps-btn" disabled="@_busy" @onclick="PrepareAsync" data-testid="tps-preview-confirm">Prepare @preview.Adding test case@(preview.Adding == 1 ? "" : "s")</button>
-                            <button type="button" class="tps-btn tps-btn-quiet" @onclick="() => _preview = null" data-testid="tps-preview-cancel">Back to the selection</button>
+                            <Button Variant="ButtonVariant.Primary" Disabled="@_busy" OnClick="PrepareAsync" data-testid="tps-preview-confirm">Prepare @preview.Adding test case@(preview.Adding == 1 ? "" : "s")</Button>
+                            <Button OnClick="() => _preview = null" data-testid="tps-preview-cancel">Back to the selection</Button>
                         </p>
                     </section>
                 }
@@ -993,7 +993,7 @@
                     @if (hiddenSelected > 0 && _candidates.Count > 0) { <span class="tps-muted tps-small" data-testid="tps-prepare-hidden">@hiddenSelected not shown here</span> }
                     @if (alreadyPrepared > 0) { <span class="tps-muted tps-small" data-testid="tps-prepare-in-plan">@alreadyPrepared already in the plan</span> }
                     @if (overlaps > 0) { <span class="tps-tone tps-tone-warn" data-testid="tps-prepare-overlaps">@overlaps may overlap existing cases</span> }
-                    <button type="button" class="tps-btn" disabled="@(_busy || adding == 0)" @onclick="PrepareClickedAsync" data-testid="tps-prepare">@(_draft is null ? (adding > 1 ? $"Prepare {adding} test cases" : "Prepare test cases") : $"Add {adding} to the plan")</button>
+                    <Button Variant="ButtonVariant.Primary" Disabled="@(_busy || adding == 0)" OnClick="PrepareClickedAsync" data-testid="tps-prepare">@(_draft is null ? (adding > 1 ? $"Prepare {adding} test cases" : "Prepare test cases") : $"Add {adding} to the plan")</Button>
                     @if (_selected.Count > 0 && adding == 0) { <span class="tps-muted tps-small">Every selected scenario is already in the plan.</span> }
                     @if (_selected.Count == 0) { <span class="tps-muted tps-small" data-testid="tps-select-hint">Select at least one scenario to prepare test cases.</span> }
                 </div>
@@ -1053,7 +1053,7 @@
     {
         <div class="tps-actionbar tps-actionbar-compact" data-testid="tps-manual-bar">
             <label class="tps-field tps-field-grow"><span class="tps-k">Title</span><input class="tps-input" id="tps-manual-title" @bind="_manualTitle" @bind:event="oninput" placeholder="Title, e.g. Return a borrowed book" data-testid="tps-manual-title" /></label>
-            <button type="button" class="tps-btn tps-btn-quiet" disabled="@(_busy || string.IsNullOrWhiteSpace(_manualTitle))" @onclick="AddManualAsync" data-testid="tps-manual-create">Add test case</button>
+            <Button Icon="IconName.Plus" Disabled="@(_busy || string.IsNullOrWhiteSpace(_manualTitle))" OnClick="AddManualAsync" data-testid="tps-manual-create">Add test case</Button>
             @if (string.IsNullOrWhiteSpace(_manualTitle)) { <span class="tps-muted tps-small" data-testid="tps-manual-hint">Type a title to add a test case.</span> }
         </div>
     };
@@ -1062,7 +1062,7 @@
     {
         <div class="tps-actionbar tps-actionbar-compact">
             <label class="tps-field tps-field-grow"><span class="tps-k">Title</span><input class="tps-input" @bind="_manualTitle" @bind:event="oninput" placeholder="Title of a new test case" data-testid="tps-manual-title" /></label>
-            <button type="button" class="tps-btn tps-btn-quiet" disabled="@(_busy || _dirty || string.IsNullOrWhiteSpace(_manualTitle))" @onclick="AddManualAsync" data-testid="tps-manual-add">Add test case</button>
+            <Button Icon="IconName.Plus" Disabled="@(_busy || _dirty || string.IsNullOrWhiteSpace(_manualTitle))" OnClick="AddManualAsync" data-testid="tps-manual-add">Add test case</Button>
             @if (_dirty) { <span class="tps-muted tps-small" data-testid="tps-manual-hint">Save or discard your changes first.</span> }
             else if (string.IsNullOrWhiteSpace(_manualTitle)) { <span class="tps-muted tps-small" data-testid="tps-manual-hint">Type a title to add a test case.</span> }
         </div>
@@ -1148,8 +1148,8 @@
                     @if (inPlan)
                     {
                         <dt>Existing case</dt>
-                        <dd data-testid="tps-existing-case">Already prepared in this plan. <button type="button" class="tps-btn tps-btn-quiet tps-btn-xs" @onclick="() => OpenCase(id)" data-testid="tps-open-case">Open existing case</button>
-                            @if (CanWrite && !GuideMode) { <button type="button" class="tps-btn tps-btn-quiet tps-btn-xs" @onclick="() => StartVariant(c)" data-testid="tps-add-variant">Write a separate case by hand</button> <span class="tps-muted tps-small">A second case is legitimate for another data condition; it is not linked to this candidate.</span> }
+                        <dd data-testid="tps-existing-case">Already prepared in this plan. <Button Size="UiSize.Sm" Icon="IconName.ArrowRight" OnClick="() => OpenCase(id)" data-testid="tps-open-case">Open existing case</Button>
+                            @if (CanWrite && !GuideMode) { <Button Size="UiSize.Sm" OnClick="() => StartVariant(c)" data-testid="tps-add-variant">Write a separate case by hand</Button> <span class="tps-muted tps-small">A second case is legitimate for another data condition; it is not linked to this candidate.</span> }
                         </dd>
                     }
                     <dt>Expected behaviour</dt><dd data-testid="tps-expected">@(c.ExpectedBehaviour is { } eb ? $"{eb}{(c.ExpectedBasis is { } basis ? $" ({basis})" : "")}" : "Needs clarification — the evidence states no expected outcome.")</dd>
@@ -1254,7 +1254,7 @@
     private RenderFragment NoDraft() => __builder =>
     {
         <section class="tps-empty" data-testid="tps-no-draft"><h2>No test cases yet</h2><p>Choose scenarios and prepare them.</p>
-            <button type="button" class="tps-btn" @onclick="@(() => GoArea("choose"))">Choose scenarios</button></section>
+            <Button Variant="ButtonVariant.Primary" OnClick="@(() => GoArea("choose"))">Choose scenarios</Button></section>
     };
 
     private RenderFragment PrepareArea() => __builder =>
@@ -1270,7 +1270,7 @@
             {
                 <div class="tps-note @(planStatus.State is "Må gjennomgås" or "Kilde mangler" ? "tps-note-warn" : null)" data-testid="tps-plan-source-status" data-state="@planStatus.State" role="status">
                     <strong>@planStatus.State</strong> @planStatus.Message
-                    <button type="button" class="tps-btn tps-btn-quiet" disabled="@_busy" @onclick="ImpactAsync" data-testid="tps-impact-open">Se konsekvenser</button>
+                    <Button Disabled="@_busy" OnClick="ImpactAsync" data-testid="tps-impact-open">Se konsekvenser</Button>
                 </div>
             }
             @if (_impact is { } impact && impact.DraftId == d.Id)
@@ -1301,7 +1301,7 @@
             @if (d.Cases.Any(c => c.SourceChanged))
             {
                 <p class="tps-note tps-note-warn" data-testid="tps-source-changed" role="status"><strong>@d.Cases.Count(c => c.SourceChanged) scenario(s) changed in the evidence</strong> since these cases were prepared. Nothing was changed here.
-                    @if (CanWrite) { <button type="button" class="tps-btn tps-btn-quiet" disabled="@_busy" @onclick="RefreshAsync" data-testid="tps-refresh">@(d.ProjectKey is null ? "Create new revision from the current guide" : "Update from the latest discovery (keeps your edits)")</button> }</p>
+                    @if (CanWrite) { <Button Disabled="@_busy" OnClick="RefreshAsync" data-testid="tps-refresh">@(d.ProjectKey is null ? "Create new revision from the current guide" : "Update from the latest discovery (keeps your edits)")</Button> }</p>
             }
             @ScenarioList(d)
             @if (CanWrite)
@@ -1320,7 +1320,7 @@
                     <summary>Advanced: add a suite</summary>
                     <div class="tps-actionbar tps-actionbar-compact">
                         <label class="tps-field"><span class="tps-k">New suite</span><input class="tps-input" @bind="_newSuite" @bind:event="oninput" placeholder="Suite name" /></label>
-                        <button type="button" class="tps-btn tps-btn-quiet" disabled="@string.IsNullOrWhiteSpace(_newSuite)" @onclick="AddSuite">Add suite</button>
+                        <Button Icon="IconName.Plus" Disabled="@string.IsNullOrWhiteSpace(_newSuite)" OnClick="AddSuite">Add suite</Button>
                     </div>
                 </details>
                 @if (d.ProjectKey is not null)
@@ -1349,10 +1349,8 @@
                 <span class="tps-case-order">
                     <span class="tps-drag" draggable="true" data-drag="@($"case:{sid}")" title="Drag to reorder the test case" aria-hidden="true"
                           @ondragstart='() => _drag = ("case", sid, -1)' @ondragend="DragEnd" data-testid="@($"tps-case-drag-{sid}")">⋮⋮</span>
-                    <button type="button" class="tps-icon-btn tps-icon-btn-sm" disabled="@(_busy || casePosition <= 0)" aria-label="@($"Move test case {c.EffectiveTitle} up")" title="Move up"
-                            @onclick="() => Change(PlanOrdering.MoveCase(d, sid, casePosition - 1))" data-testid="@($"tps-case-up-{sid}")">↑</button>
-                    <button type="button" class="tps-icon-btn tps-icon-btn-sm" disabled="@(_busy || casePosition >= caseSiblings.Count - 1)" aria-label="@($"Move test case {c.EffectiveTitle} down")" title="Move down"
-                            @onclick="() => Change(PlanOrdering.MoveCase(d, sid, casePosition + 1))" data-testid="@($"tps-case-down-{sid}")">↓</button>
+                    <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Class="tps-icon-btn" Disabled="@(_busy || casePosition <= 0)" aria-label="@($"Move test case {c.EffectiveTitle} up")" Title="Move up" OnClick="() => Change(PlanOrdering.MoveCase(d, sid, casePosition - 1))" data-testid="@($"tps-case-up-{sid}")">↑</Button>
+                    <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Class="tps-icon-btn" Disabled="@(_busy || casePosition >= caseSiblings.Count - 1)" aria-label="@($"Move test case {c.EffectiveTitle} down")" Title="Move down" OnClick="() => Change(PlanOrdering.MoveCase(d, sid, casePosition + 1))" data-testid="@($"tps-case-down-{sid}")">↓</Button>
                 </span>
             }
             <button type="button" class="tps-case-head" aria-expanded="@(open ? "true" : "false")" aria-controls="@($"tps-case-body-{sid}")" @onclick="() => ToggleCase(sid)">
@@ -1397,8 +1395,8 @@
                                         </select></label>
                                     <label class="tps-small">Forventet resultat <textarea class="tps-input" rows="2" @bind="_resolveExpected" data-testid="tps-conflict-expected"></textarea></label>
                                     <label class="tps-small">Begrunnelse (hvem bekreftet, og hvor) <input class="tps-input" @bind="_resolveRationale" data-testid="tps-conflict-rationale" /></label>
-                                    <button type="button" class="tps-btn" disabled="@(_busy || string.IsNullOrWhiteSpace(_resolveExpected) || string.IsNullOrWhiteSpace(_resolveRationale))" @onclick="() => ResolveConflictAsync(c)" data-testid="tps-conflict-save">Lagre avklaring</button>
-                                    <button type="button" class="tps-btn tps-btn-quiet" @onclick="() => _resolveCase = null">Avbryt</button>
+                                    <Button Variant="ButtonVariant.Primary" Icon="IconName.Checkmark" Disabled="@(_busy || string.IsNullOrWhiteSpace(_resolveExpected) || string.IsNullOrWhiteSpace(_resolveRationale))" OnClick="() => ResolveConflictAsync(c)" data-testid="tps-conflict-save">Lagre avklaring</Button>
+                                    <Button OnClick="() => _resolveCase = null">Avbryt</Button>
                                 </div>
                             }
                         </div>
@@ -1533,8 +1531,8 @@
                         @if (d.ProjectKey is not null)
                         {
                             <div class="tps-actionbar tps-actionbar-compact" data-testid="@($"tps-case-actions-{sid}")">
-                                <button type="button" class="tps-btn tps-btn-quiet tps-btn-xs" disabled="@(_busy || _dirty)" title="@(_dirty ? "Save or discard your changes first" : "A new test case with its own identity, starting from this text")" @onclick="() => DuplicateAsync(c)" data-testid="@($"tps-duplicate-{sid}")">Duplicate as new test case</button>
-                                @if (Removable(c)) { <button type="button" class="tps-btn tps-btn-quiet tps-btn-xs" disabled="@_busy" @onclick="() => RemoveCase(sid)" data-testid="@($"tps-remove-{sid}")">Remove this test case</button> <span class="tps-muted tps-small">Never reviewed: it is removed from the plan when you save (earlier versions keep it).</span> }
+                                <Button Size="UiSize.Sm" Disabled="@(_busy || _dirty)" Title="@(_dirty ? "Save or discard your changes first" : "A new test case with its own identity, starting from this text")" OnClick="() => DuplicateAsync(c)" data-testid="@($"tps-duplicate-{sid}")">Duplicate as new test case</Button>
+                                @if (Removable(c)) { <Button Size="UiSize.Sm" Disabled="@_busy" OnClick="() => RemoveCase(sid)" data-testid="@($"tps-remove-{sid}")">Remove this test case</Button> <span class="tps-muted tps-small">Never reviewed: it is removed from the plan when you save (earlier versions keep it).</span> }
                             </div>
                         }
                     }
@@ -1619,8 +1617,7 @@
                             else if (row.Manual && row.LinkedBy is { } who) { <span class="tps-muted tps-small" data-testid="tps-link-by">Linked by @who@(row.LinkedAt is { } at ? $", {at.ToLocalTime():yyyy-MM-dd}" : "")</span> }
                             @if (CanWrite && row.Manual)
                             {
-                                <button type="button" class="tps-btn tps-btn-quiet tps-btn-xs" disabled="@_busy" aria-label="@($"Remove the manual link to {row.RequirementId}")"
-                                    @onclick="() => Change(P.WithCase(d, sid, x => L.Unlink(x, row.RequirementId, row.SpecificationPath)))" data-testid="tps-link-remove">Remove link</button>
+                                <Button Size="UiSize.Sm" Disabled="@_busy" aria-label="@($"Remove the manual link to {row.RequirementId}")" OnClick="() => Change(P.WithCase(d, sid, x => L.Unlink(x, row.RequirementId, row.SpecificationPath)))" data-testid="tps-link-remove">Remove link</Button>
                                 @if (row.Automatic) { <span class="tps-muted tps-small">Removing the manual link keeps the automatic one.</span> }
                             }
                         </li>
@@ -1651,8 +1648,7 @@
                         <ul class="tps-link-options" aria-label="Matching requirements" data-testid="tps-link-options">
                             @foreach (var o in matches)
                             {
-                                <li><button type="button" class="tps-btn tps-btn-quiet tps-btn-xs" disabled="@_busy" aria-label="@($"Link {o.RequirementId}: {o.Title}")"
-                                        @onclick="() => Change(P.WithCase(d, sid, x => L.Link(x, o)))" data-testid="tps-link-add" data-requirement="@o.RequirementId">Link</button>
+                                <li><Button Size="UiSize.Sm" Disabled="@_busy" aria-label="@($"Link {o.RequirementId}: {o.Title}")" OnClick="() => Change(P.WithCase(d, sid, x => L.Link(x, o)))" data-testid="tps-link-add" data-requirement="@o.RequirementId">Link</Button>
                                     <span><strong>@BirkNext.Specifications.SpecificationFormatMarker.DisplayRequirementId(o.RequirementId)</strong> @o.Title</span></li>
                             }
                         </ul>
@@ -1705,8 +1701,8 @@
 
     private RenderFragment SaveBar() => __builder =>
     {
-        <button type="button" class="tps-btn" disabled="@(_busy || !_dirty)" title="@(_busy ? "Saving…" : !_dirty ? "Nothing to save: every change is saved" : "Save your changes as a new version of the plan")" @onclick="SaveAsync" data-testid="tps-save">Save draft</button>
-        @if (_dirty) { <button type="button" class="tps-btn tps-btn-quiet" @onclick="DiscardAsync" data-testid="tps-discard">Discard changes</button> <span class="tps-tone tps-tone-warn" data-testid="tps-save-state" role="status">Unsaved changes</span> }
+        <Button Variant="ButtonVariant.Primary" Icon="IconName.Checkmark" Disabled="@(_busy || !_dirty)" Title="@(_busy ? "Saving…" : !_dirty ? "Nothing to save: every change is saved" : "Save your changes as a new version of the plan")" OnClick="SaveAsync" data-testid="tps-save">Save draft</Button>
+        @if (_dirty) { <Button OnClick="DiscardAsync" data-testid="tps-discard">Discard changes</Button> <span class="tps-tone tps-tone-warn" data-testid="tps-save-state" role="status">Unsaved changes</span> }
         else if (_draft is { } saved) { <span class="tps-muted tps-small" data-testid="tps-save-state" role="status">All changes saved · version @saved.Revision</span> }
     };
 
@@ -1891,7 +1887,7 @@
                                                 @if (link.SchemaCheck is { } sc) { <Tag Color="UiColor.Neutral">Schema: @sc</Tag> }
                                                 <span class="tps-muted tps-small">revision <code>@(link.Fingerprint is { Length: >= 12 } f ? f[..12] : link.Fingerprint ?? "—")</code></span>
                                                 @if (!link.Resolved) { <Tag Color="UiColor.Danger" Icon="IconName.XMarkOctagon">No longer in Test Data</Tag> }
-                                                @if (CanWrite) { <button type="button" class="tps-btn tps-btn-quiet tps-btn-xs" @onclick="() => Change(P.WithCase(d, sid, x => x with { TestData = [.. x.TestData.Where(l => l.AssetId != assetId)] }))">Unlink</button> }
+                                                @if (CanWrite) { <Button Size="UiSize.Sm" OnClick="() => Change(P.WithCase(d, sid, x => x with { TestData = [.. x.TestData.Where(l => l.AssetId != assetId)] }))">Unlink</Button> }
                                             </li>
                                         }
                                     </ul>
@@ -1930,7 +1926,7 @@
                                                     @if (CanWrite && link.State == CorrelationState.Candidate)
                                                     {
                                                         <button type="button" class="tps-btn tps-btn-quiet tps-btn-xs" @onclick="() => Decide(sid, key, CorrelationState.Confirmed)" data-testid="tps-confirm-@sid">Confirm link</button>
-                                                        <button type="button" class="tps-btn tps-btn-quiet tps-btn-xs" @onclick="() => Decide(sid, key, CorrelationState.Rejected)">Reject</button>
+                                                        <Button Size="UiSize.Sm" OnClick="() => Decide(sid, key, CorrelationState.Rejected)">Reject</Button>
                                                     }
                                                 </li>
                                             }
@@ -1999,11 +1995,11 @@
             {
                 <div class="tps-actionbar" data-testid="tps-plan-name-bar">
                     <label class="tps-field tps-field-grow"><span class="tps-k">Test plan name</span><input class="tps-input" @bind="_planName" @bind:event="oninput" data-testid="tps-plan-name" /></label>
-                    <button type="button" class="tps-btn tps-btn-quiet" disabled="@(_busy || _dirty || string.IsNullOrWhiteSpace(_planName) || string.Equals(_planName.Trim(), d.PlanName, StringComparison.Ordinal))" @onclick="RenamePlanAsync" data-testid="tps-rename-plan">Save name</button>
+                    <Button Icon="IconName.Checkmark" Disabled="@(_busy || _dirty || string.IsNullOrWhiteSpace(_planName) || string.Equals(_planName.Trim(), d.PlanName, StringComparison.Ordinal))" OnClick="RenamePlanAsync" data-testid="tps-rename-plan">Save name</Button>
                 </div>
             }
             <div class="tps-actionbar">
-                <button type="button" class="tps-btn" @onclick="@(() => GoArea("export"))" data-testid="tps-go-export">Export to Azure DevOps</button>
+                <Button Variant="ButtonVariant.Primary" Icon="IconName.Download" OnClick="@(() => GoArea("export"))" data-testid="tps-go-export">Export to Azure DevOps</Button>
             </div>
             @* Snapshots (a frozen copy per delivery) and delivery comparison are BirkNext's own history; the Azure DevOps export does not need them. *@
             <details class="tps-advanced" data-testid="tps-snapshot-advanced">
@@ -2013,13 +2009,13 @@
                     <div class="tps-actionbar" data-testid="tps-snapshot-bar">
                         <label class="tps-field"><span class="tps-k">Delivery label</span><input class="tps-input" @bind="_deliveryLabel" @bind:event="oninput" placeholder="e.g. Release 2026.11" data-testid="tps-delivery" /></label>
                         <label class="tps-field tps-field-grow"><span class="tps-k">Note</span><input class="tps-input" @bind="_snapshotNote" @bind:event="oninput" /></label>
-                        <button type="button" class="tps-btn tps-btn-quiet" disabled="@(_busy || _dirty || string.IsNullOrWhiteSpace(_planName))" @onclick="SaveSnapshotAsync" data-testid="tps-save-snapshot">Save snapshot</button>
+                        <Button Icon="IconName.Checkmark" Disabled="@(_busy || _dirty || string.IsNullOrWhiteSpace(_planName))" OnClick="SaveSnapshotAsync" data-testid="tps-save-snapshot">Save snapshot</Button>
                         @if (_dirty) { <span class="tps-muted tps-small">Save the draft first.</span> }
                     </div>
                 }
                 <div class="tps-actionbar">
-                    <button type="button" class="tps-btn tps-btn-quiet" @onclick="@(() => GoArea("compare"))" data-testid="tps-go-compare">Compare deliveries</button>
-                    <button type="button" class="tps-btn tps-btn-quiet" @onclick="@(() => GoArea("snapshots"))" data-testid="tps-go-snapshots">All snapshots</button>
+                    <Button OnClick="@(() => GoArea("compare"))" data-testid="tps-go-compare">Compare deliveries</Button>
+                    <Button OnClick="@(() => GoArea("snapshots"))" data-testid="tps-go-snapshots">All snapshots</Button>
                 </div>
             </details>
             @if (d.Cases.Any(c => c.Generated.CandidateType is ScenarioCandidateType.UiFunctional or ScenarioCandidateType.UiSmoke))
@@ -2079,7 +2075,7 @@
                     <li class="tps-row" data-testid="tps-snapshot-row" data-sequence="@s.Sequence">
                         <span class="tps-row-title">#@s.Sequence · @s.PlanName</span>
                         <span class="tps-muted tps-small">@(s.DeliveryLabel ?? "No delivery label") · @s.Cases cases · rules @s.RuleVersion · @s.CreatedBy · @s.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm") · <code>@s.ContentFingerprint[..12]</code></span>
-                        <button type="button" class="tps-btn tps-btn-quiet tps-btn-xs" @onclick="() => OpenSnapshotAsync(sid)" data-testid="tps-open-snapshot">Open</button>
+                        <Button Size="UiSize.Sm" Icon="IconName.ArrowRight" OnClick="() => OpenSnapshotAsync(sid)" data-testid="tps-open-snapshot">Open</Button>
                     </li>
                 }
             </ul>
@@ -2125,7 +2121,7 @@
                         <option value="">Choose…</option>@foreach (var s in snapshots) { <option value="@s.Id" selected="@(_compareFrom == s.Id)">#@s.Sequence · @(s.DeliveryLabel ?? s.PlanName)</option> }</select></label>
                     <label class="tps-field"><span class="tps-k">To (later)</span><select class="tps-input" @onchange="e => _compareTo = Guid.TryParse(e.Value?.ToString(), out var g) ? g : null" data-testid="tps-compare-to">
                         <option value="">Choose…</option>@foreach (var s in snapshots) { <option value="@s.Id" selected="@(_compareTo == s.Id)">#@s.Sequence · @(s.DeliveryLabel ?? s.PlanName)</option> }</select></label>
-                    <button type="button" class="tps-btn" disabled="@(_busy || _compareFrom is null || _compareTo is null || _compareFrom == _compareTo)" @onclick="CompareAsync" data-testid="tps-compare-run">Compare</button>
+                    <Button Variant="ButtonVariant.Primary" Disabled="@(_busy || _compareFrom is null || _compareTo is null || _compareFrom == _compareTo)" OnClick="CompareAsync" data-testid="tps-compare-run">Compare</Button>
                 </div>
             }
             @if (_comparison is { } cmp)
@@ -2201,7 +2197,7 @@
                 <div class="tps-filters">
                     <label class="tps-field"><span class="tps-k">Snapshot</span><select class="tps-input" @onchange="e => _exportSnapshot = Guid.TryParse(e.Value?.ToString(), out var g) ? g : null" data-testid="tps-export-snapshot">
                         <option value="">Choose…</option>@foreach (var s in snapshots) { <option value="@s.Id" selected="@(_exportSnapshot == s.Id)">#@s.Sequence · @(s.DeliveryLabel ?? s.PlanName)</option> }</select></label>
-                    <button type="button" class="tps-btn" disabled="@(_busy || _exportSnapshot is null)" @onclick="ExportAsync" data-testid="tps-export-run">Prepare export</button>
+                    <Button Variant="ButtonVariant.Primary" Disabled="@(_busy || _exportSnapshot is null)" OnClick="ExportAsync" data-testid="tps-export-run">Prepare export</Button>
                 </div>
             }
             @if (_export is { } x)
@@ -2428,7 +2424,7 @@
                             <h3 class="tps-story-h" id="@($"{storyId}-h")" data-testid="tps-story-title">@(sg.Story is { } hs && StoryLanguage(sg) is { } hl && StoryText(hs.Key, hl)?.Title is { Length: > 0 } ht ? ht : sg.Label)</h3>
                             @if (sg.Story is { } st)
                             {
-                                @if (st.StoryId is { } sid) { <span class="tps-badge" data-testid="tps-story-id">@sid</span> }
+                                @if (st.StoryId is { } sid) { <Tag Color="UiColor.Neutral" data-testid="tps-story-id">@sid</Tag> }
                                 @if (st.Priority is { } priority) { <span class="tps-badge tps-badge-@priority.ToLowerInvariant()" data-testid="tps-story-priority">@priority</span> }
                                 @if (st.IndependentTest is not null) { <Tag Color="UiColor.Neutral" Variant="TagVariant.Outline" data-testid="tps-story-independent">Independent Test</Tag> }
                                 <span class="tps-muted tps-small" data-testid="tps-story-counts">@sg.Scenarios.Count of @st.Scenarios scenario@(st.Scenarios == 1 ? "" : "s") in the plan</span>
@@ -2481,21 +2477,20 @@
                         <Tag Color="UiColor.Neutral" Variant="TagVariant.Outline" data-testid="tps-scenario-language" data-language="@(lang ?? "original")">@(lang is null ? "Original" : TranslationLanguages.Name(lang))</Tag>
                         @if (CanWrite)
                         {
-                            <button type="button" class="tps-icon-btn" disabled="@_busy" aria-label="@($"Translate scenario and test cases to {targetName}")" title="@($"Translate scenario and test cases to {targetName}")"
-                                    @onclick="() => TranslateScenarioAsync(group)" data-testid="tps-scenario-translate">
+                            <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Class="tps-icon-btn" Disabled="@_busy" aria-label="@($"Translate scenario and test cases to {targetName}")" Title="@($"Translate scenario and test cases to {targetName}")" OnClick="() => TranslateScenarioAsync(group)" data-testid="tps-scenario-translate">
                                 <svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></svg>
-                            </button>
+                            </Button>
                         }
                         @if (nb)
                         {
-                            <button type="button" class="tps-btn tps-btn-quiet tps-btn-xs" @onclick="() => ShowLanguage(group.Key, null)" data-testid="tps-scenario-language-toggle">Show original</button>
+                            <Button Size="UiSize.Sm" OnClick="() => ShowLanguage(group.Key, null)" data-testid="tps-scenario-language-toggle">Show original</Button>
                         }
                         else if (g.Cases.Any(c => c.TranslatedLanguages.Any()))
                         {
                             @foreach (var available in ScenarioLanguages(g).Where(l => g.Cases.Any(c => c.Translation(l) is not null)))
                             {
                                 var show = available;
-                                <button type="button" class="tps-btn tps-btn-quiet tps-btn-xs" @onclick="() => ShowLanguage(group.Key, show)" data-testid="tps-scenario-language-toggle" data-language="@show">Show @TranslationLanguages.Name(show)</button>
+                                <Button Size="UiSize.Sm" OnClick="() => ShowLanguage(group.Key, show)" data-testid="tps-scenario-language-toggle" data-language="@show">Show @TranslationLanguages.Name(show)</Button>
                             }
                         }
                         @if (CanWrite && ScenarioLanguages(g).Count > 1)
@@ -2505,27 +2500,23 @@
                                     @foreach (var l in ScenarioLanguages(g)) { <option value="@l" selected="@(l == lang)">@TranslationLanguages.Name(l)</option> }
                                 </select>
                         }
-                        @if (CanWrite) { <button type="button" class="tps-btn tps-btn-quiet tps-btn-xs" disabled="@_busy" @onclick="() => StartAddUnder(group)" data-testid="tps-scenario-add">+ Add test case</button> }
+                        @if (CanWrite) { <Button Size="UiSize.Sm" Disabled="@_busy" OnClick="() => StartAddUnder(group)" data-testid="tps-scenario-add">+ Add test case</Button> }
                         @if (reorder)
                         {
                             <span class="tps-order" role="group" aria-label="@($"Order of {g.Title}")">
-                                <button type="button" class="tps-icon-btn tps-icon-btn-sm" disabled="@(_busy || position <= 0)" aria-label="@($"Move scenario {g.Title} up")" title="Move up"
-                                        @onclick="() => { PinOpen(openKey); Change(PlanOrdering.MoveScenario(d, group.Key, siblings, position - 1)); }" data-testid="tps-scenario-up">↑</button>
-                                <button type="button" class="tps-icon-btn tps-icon-btn-sm" disabled="@(_busy || position >= siblings.Count - 1)" aria-label="@($"Move scenario {g.Title} down")" title="Move down"
-                                        @onclick="() => { PinOpen(openKey); Change(PlanOrdering.MoveScenario(d, group.Key, siblings, position + 1)); }" data-testid="tps-scenario-down">↓</button>
+                                <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Class="tps-icon-btn" Disabled="@(_busy || position <= 0)" aria-label="@($"Move scenario {g.Title} up")" Title="Move up" OnClick="() => { PinOpen(openKey); Change(PlanOrdering.MoveScenario(d, group.Key, siblings, position - 1)); }" data-testid="tps-scenario-up">↑</Button>
+                                <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Class="tps-icon-btn" Disabled="@(_busy || position >= siblings.Count - 1)" aria-label="@($"Move scenario {g.Title} down")" Title="Move down" OnClick="() => { PinOpen(openKey); Change(PlanOrdering.MoveScenario(d, group.Key, siblings, position + 1)); }" data-testid="tps-scenario-down">↓</Button>
                             </span>
                         }
                         @if (CanWrite && !g.Unresolved)
                         {
                             @if (PlanOrdering.RemoveScenarioBlocker(d, g.Key) is null)
                             {
-                                <button type="button" class="tps-icon-btn tps-icon-btn-sm" disabled="@_busy" aria-label="@($"Remove scenario {g.Title} from the plan")" title="Remove from the plan (never reviewed; earlier versions keep it)"
-                                        @onclick="() => RemoveScenario(d, group)" data-testid="tps-scenario-remove"><Icon Name="IconName.Trash" /></button>
+                                <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Class="tps-icon-btn" Disabled="@_busy" aria-label="@($"Remove scenario {g.Title} from the plan")" Title="Remove from the plan (never reviewed; earlier versions keep it)" OnClick="() => RemoveScenario(d, group)" data-testid="tps-scenario-remove"><Icon Name="IconName.Trash" /></Button>
                             }
                             else if (g.Cases.Any(c => c.Review is not (TestCaseReviewState.Excluded or TestCaseReviewState.Superseded)))
                             {
-                                <button type="button" class="tps-icon-btn tps-icon-btn-sm" disabled="@_busy" aria-label="@($"Exclude scenario {g.Title}")" title="@PlanOrdering.RemoveScenarioBlocker(d, g.Key)"
-                                        @onclick="() => { _excludeScenario = group.Key; _excludeReason = string.Empty; _scenarioChosen = true; _openScenario = group.Key; }" data-testid="tps-scenario-exclude">⊘</button>
+                                <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Class="tps-icon-btn" Disabled="@_busy" aria-label="@($"Exclude scenario {g.Title}")" Title="@PlanOrdering.RemoveScenarioBlocker(d, g.Key)" OnClick="() => { _excludeScenario = group.Key; _excludeReason = string.Empty; _scenarioChosen = true; _openScenario = group.Key; }" data-testid="tps-scenario-exclude">⊘</Button>
                             }
                         }
                     </div>
@@ -2577,7 +2568,7 @@
                     }
                     @if (_overwriteOffer == g.Key && CanWrite)
                     {
-                        <p class="tps-note tps-note-info" data-testid="tps-translate-kept">@targetName text written by a person was kept. <button type="button" class="tps-btn tps-btn-quiet tps-btn-xs" disabled="@_busy" @onclick="() => TranslateScenarioAsync(group, true)" data-testid="tps-translate-overwrite">Replace it with a new machine translation</button></p>
+                        <p class="tps-note tps-note-info" data-testid="tps-translate-kept">@targetName text written by a person was kept. <Button Size="UiSize.Sm" Disabled="@_busy" OnClick="() => TranslateScenarioAsync(group, true)" data-testid="tps-translate-overwrite">Replace it with a new machine translation</Button></p>
                     }
                     @if (_excludeScenario == g.Key && CanWrite)
                     {
@@ -2586,8 +2577,8 @@
                             <p class="tps-muted tps-small">A test case of it has been reviewed, so it is excluded with a reason instead of removed. Nothing is deleted: its cases, their history and the evidence stay, and each case can be reviewed again.</p>
                             <label class="tps-field"><span class="tps-k">Reason</span><input class="tps-input" @bind="_excludeReason" @bind:event="oninput" placeholder="Why it is not tested in this plan" data-testid="tps-scenario-exclude-reason" /></label>
                             <div class="tps-popover-actions">
-                                <button type="button" class="tps-btn" disabled="@(_busy || _dirty || string.IsNullOrWhiteSpace(_excludeReason))" @onclick="() => ExcludeScenarioAsync(group)" data-testid="tps-scenario-exclude-confirm">Exclude scenario</button>
-                                <button type="button" class="tps-btn tps-btn-quiet" @onclick="() => _excludeScenario = null" data-testid="tps-scenario-exclude-cancel">Cancel</button>
+                                <Button Variant="ButtonVariant.Primary" Disabled="@(_busy || _dirty || string.IsNullOrWhiteSpace(_excludeReason))" OnClick="() => ExcludeScenarioAsync(group)" data-testid="tps-scenario-exclude-confirm">Exclude scenario</Button>
+                                <Button OnClick="() => _excludeScenario = null" data-testid="tps-scenario-exclude-cancel">Cancel</Button>
                             </div>
                             @if (_dirty) { <p class="tps-muted tps-small">Save or discard your changes first.</p> }
                         </div>
@@ -2598,8 +2589,8 @@
                         <div class="tps-actionbar tps-actionbar-compact" data-testid="tps-scenario-add-form">
                             <label class="tps-field tps-field-grow"><span class="tps-k">New test case under this scenario</span>
                                 <input class="tps-input" @bind="_addTitle" @bind:event="oninput" placeholder="Title, e.g. No report submitted" data-testid="tps-scenario-add-title" /></label>
-                            <button type="button" class="tps-btn" disabled="@(_busy || _dirty || string.IsNullOrWhiteSpace(_addTitle))" @onclick="() => AddUnderAsync(group)" data-testid="tps-scenario-add-confirm">Add test case</button>
-                            <button type="button" class="tps-btn tps-btn-quiet" @onclick="() => _addUnder = null" data-testid="tps-scenario-add-cancel">Cancel</button>
+                            <Button Variant="ButtonVariant.Primary" Icon="IconName.Plus" Disabled="@(_busy || _dirty || string.IsNullOrWhiteSpace(_addTitle))" OnClick="() => AddUnderAsync(group)" data-testid="tps-scenario-add-confirm">Add test case</Button>
+                            <Button OnClick="() => _addUnder = null" data-testid="tps-scenario-add-cancel">Cancel</Button>
                         </div>
                         @if (_dirty) { <p class="tps-muted tps-small">Save or discard your changes first.</p> }
                         else if (string.IsNullOrWhiteSpace(_addTitle)) { <p class="tps-muted tps-small" data-testid="tps-scenario-add-hint">Type a title. The case starts from the scenario's starting situation; steps and expected results are yours to write.</p> }
@@ -2608,7 +2599,7 @@
                     @if (!g.Unresolved && g.Primary is not null && CanWrite && project)
                     {
                         <div class="tps-variants" data-testid="tps-variants-panel">
-                            <button type="button" class="tps-btn tps-btn-quiet tps-btn-xs" disabled="@(_busy || _dirty)" @onclick="() => LoadVariantsAsync(group.Key)" data-testid="tps-scenario-suggest">Suggest more test cases</button>
+                            <Button Size="UiSize.Sm" Disabled="@(_busy || _dirty)" OnClick="() => LoadVariantsAsync(group.Key)" data-testid="tps-scenario-suggest">Suggest more test cases</Button>
                             @if (_variants.TryGetValue(g.Key, out var proposals))
                             {
                                 @if (proposals.Count == 0)
@@ -2623,7 +2614,7 @@
                                             var variant = v;
                                             <li data-testid="tps-variant" data-key="@v.Key"><strong>@v.Title</strong> <Tag Color="UiColor.Neutral" Variant="TagVariant.Outline">@v.Dimension</Tag>
                                                 <div class="tps-muted tps-small">@v.Basis@(v.Expected is null ? " Expected result: needs clarification." : "")</div>
-                                                <button type="button" class="tps-btn tps-btn-quiet tps-btn-xs" disabled="@(_busy || _dirty)" @onclick="() => AddVariantAsync(group, variant)" data-testid="tps-variant-add">Add as test case</button></li>
+                                                <Button Size="UiSize.Sm" Icon="IconName.Plus" Disabled="@(_busy || _dirty)" OnClick="() => AddVariantAsync(group, variant)" data-testid="tps-variant-add">Add as test case</Button></li>
                                         }
                                     </ul>
                                     <p class="tps-muted tps-small">Proposals from this scenario's evidence only. Nothing is added until you choose one.</p>
@@ -2705,7 +2696,7 @@
                 @foreach (var item in items)
                 {
                     <li data-testid="tps-check" data-check="@item.Id" data-state="@item.State"><span class="tps-tone tps-tone-@C.CheckTone(item.State)">@C.CheckLabel(item.State)</span> <strong>@item.Label</strong> <span class="tps-muted tps-small">@item.Detail</span>
-                        @if (item.Id == "data" && item.State != C.Check.Ready && item.State != C.Check.NotApplicable) { <a class="tps-small" href="test-data?section=assets" data-testid="tps-check-open-test-data">Open Test Data</a> <button type="button" class="tps-btn tps-btn-quiet tps-btn-xs" @onclick="@(() => GoArea("testability"))" data-testid="tps-check-link-data">Link Test Data</button> }
+                        @if (item.Id == "data" && item.State != C.Check.Ready && item.State != C.Check.NotApplicable) { <a class="tps-small" href="test-data?section=assets" data-testid="tps-check-open-test-data">Open Test Data</a> <Button Size="UiSize.Sm" OnClick="@(() => GoArea("testability"))" data-testid="tps-check-link-data">Link Test Data</Button> }
                     </li>
                 }
             </ul>
@@ -2735,13 +2726,13 @@
                             <div class="tps-small" data-testid="tps-suggestion-text">@(s.Title.Length > 240 ? s.Title[..239] + "…" : s.Title)@if (ShownLanguage(c) is { } suggestionLanguage && RequirementText(s.RequirementId, s.SpecificationPath, suggestionLanguage) is { } translatedSuggestion) { <span class="tps-orig" lang="@suggestionLanguage">@TranslationLanguages.Name(suggestionLanguage): @translatedSuggestion</span> }</div>
                             <div class="tps-muted tps-small" data-testid="tps-suggestion-why">Why: @s.Reason Source: @s.SpecificationPath</div>
                             <div class="tps-actionbar tps-actionbar-compact">
-                                <button type="button" class="tps-btn tps-btn-quiet tps-btn-xs" disabled="@_busy" aria-label="@($"Link {s.RequirementId} to this test case")" @onclick="() => Change(P.WithCase(d, sid, x => C.Confirm(x, suggestion, null)))" data-testid="tps-suggestion-link">Link to this case</button>
+                                <Button Size="UiSize.Sm" Disabled="@_busy" aria-label="@($"Link {s.RequirementId} to this test case")" OnClick="() => Change(P.WithCase(d, sid, x => C.Confirm(x, suggestion, null)))" data-testid="tps-suggestion-link">Link to this case</Button>
                                 @if (scenario is { } sc)
                                 {
                                     var scenarioId = sc.Source.ScenarioId;
-                                    <button type="button" class="tps-btn tps-btn-quiet tps-btn-xs" disabled="@_busy" aria-label="@($"Link {s.RequirementId} to the scenario as a whole")" @onclick="() => Change(P.WithCase(d, scenarioId, x => C.Confirm(x, suggestion, RequirementLinkScope.Scenario)))" data-testid="tps-suggestion-link-scenario">Link to the scenario</button>
+                                    <Button Size="UiSize.Sm" Disabled="@_busy" aria-label="@($"Link {s.RequirementId} to the scenario as a whole")" OnClick="() => Change(P.WithCase(d, scenarioId, x => C.Confirm(x, suggestion, RequirementLinkScope.Scenario)))" data-testid="tps-suggestion-link-scenario">Link to the scenario</Button>
                                 }
-                                <button type="button" class="tps-btn tps-btn-quiet tps-btn-xs" disabled="@_busy" aria-label="@($"{s.RequirementId} is not related to this test case")" @onclick="() => Change(P.WithCase(d, sid, x => C.Reject(x, suggestion)))" data-testid="tps-suggestion-reject">Not related</button>
+                                <Button Size="UiSize.Sm" Disabled="@_busy" aria-label="@($"{s.RequirementId} is not related to this test case")" OnClick="() => Change(P.WithCase(d, sid, x => C.Reject(x, suggestion)))" data-testid="tps-suggestion-reject">Not related</Button>
                             </div>
                         </li>
                     }
@@ -2901,10 +2892,10 @@
             @if (CanWrite)
             {
                 <div class="tps-popover-anchor">
-                    <button type="button" class="tps-btn tps-btn-pill" disabled="@_busy" aria-expanded="@(_translateAllOpen ? "true" : "false")" aria-controls="tps-translate-all" @onclick="OpenTranslateAllAsync" data-testid="tps-translate-all">
+                    <Button Variant="ButtonVariant.Primary" Class="tps-btn-pill" Disabled="@_busy" aria-expanded="@(_translateAllOpen ? "true" : "false")" aria-controls="tps-translate-all" OnClick="OpenTranslateAllAsync" data-testid="tps-translate-all">
                         <svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></svg>
                         Translate all
-                    </button>
+                    </Button>
                     @if (_translateAllOpen)
                     {
                         var preview = C.PreviewTranslateAll(d, target, _translateAllOverwrite);
@@ -2922,8 +2913,8 @@
                             }
                             <p class="tps-muted tps-small">Scenarios with their Given/When/Then, user stories, every test-case field a tester reads and the linked requirement wording. Identifiers stay as written; it is saved at once and approves nothing.</p>
                             <div class="tps-popover-actions">
-                                <button type="button" class="tps-btn" disabled="@_busy" @onclick="() => TranslateAllAsync(groups)" data-testid="tps-ta-confirm">Translate @preview.Cases test case@(preview.Cases == 1 ? "" : "s")</button>
-                                <button type="button" class="tps-btn tps-btn-quiet" @onclick="() => _translateAllOpen = false" data-testid="tps-ta-cancel">Cancel</button>
+                                <Button Variant="ButtonVariant.Primary" Disabled="@_busy" OnClick="() => TranslateAllAsync(groups)" data-testid="tps-ta-confirm">Translate @preview.Cases test case@(preview.Cases == 1 ? "" : "s")</Button>
+                                <Button OnClick="() => _translateAllOpen = false" data-testid="tps-ta-cancel">Cancel</Button>
                             </div>
                         </div>
                     }
@@ -3067,7 +3058,7 @@
                             <li class="tps-req" data-testid="tps-story-req-confirmed" data-requirement="@link.RequirementId">
                                 <span class="tps-req-id">@BirkNext.Specifications.SpecificationFormatMarker.DisplayRequirementId(link.RequirementId)</span><span class="tps-req-text">@C.RequirementWording(link.Title, link.RequirementId)</span>
                                 <span class="tps-req-meta">@(link.LinkedAt == default ? "Not saved yet" : $"{link.LinkedBy} · {link.LinkedAt.ToLocalTime():yyyy-MM-dd}")</span>
-                                @if (CanWrite) { <button type="button" class="tps-icon-btn tps-icon-btn-sm" aria-label="@($"Remove {link.RequirementId} from this story")" title="Remove" @onclick="() => UnlinkFromStory(story.Key, link)" data-testid="tps-story-req-remove"><Icon Name="IconName.XMark" /></button> }
+                                @if (CanWrite) { <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Class="tps-icon-btn" aria-label="@($"Remove {link.RequirementId} from this story")" Title="Remove" OnClick="() => UnlinkFromStory(story.Key, link)" data-testid="tps-story-req-remove"><Icon Name="IconName.XMark" /></Button> }
                             </li>
                         }
                     </ul>
@@ -3089,8 +3080,8 @@
                                 @if (CanWrite)
                                 {
                                     <span class="tps-req-actions">
-                                        <button type="button" class="tps-icon-btn tps-icon-btn-sm tps-icon-ok" aria-label="@($"Confirm {item.RequirementId} for this story")" title="Confirm for this story" @onclick="() => ConfirmForStory(story.Key, candidate)" data-testid="tps-story-req-confirm"><Icon Name="IconName.Checkmark" /></button>
-                                        <button type="button" class="tps-icon-btn tps-icon-btn-sm" aria-label="@($"{item.RequirementId} is not related to this story")" title="Not related" @onclick="() => RejectForStory(story.Key, candidate)" data-testid="tps-story-req-reject"><Icon Name="IconName.XMark" /></button>
+                                        <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Class="tps-icon-btn tps-icon-ok" aria-label="@($"Confirm {item.RequirementId} for this story")" Title="Confirm for this story" OnClick="() => ConfirmForStory(story.Key, candidate)" data-testid="tps-story-req-confirm"><Icon Name="IconName.Checkmark" /></Button>
+                                        <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Class="tps-icon-btn" aria-label="@($"{item.RequirementId} is not related to this story")" Title="Not related" OnClick="() => RejectForStory(story.Key, candidate)" data-testid="tps-story-req-reject"><Icon Name="IconName.XMark" /></Button>
                                     </span>
                                 }
                             </li>

@@ -43,8 +43,8 @@
             </div>
         </div>
         <footer class="mtp-preview-foot kte-foot">
-            <button type="button" class="btn btn-secondary" @onclick="CancelAsync" data-testid="kte-cancel">@T("Avbryt", "Cancel")</button>
-            <button type="button" class="btn btn-primary" disabled="@Busy" @onclick="SaveAsync" data-testid="kte-save">@T("Lagre", "Save")</button>
+            <Button OnClick="CancelAsync" data-testid="kte-cancel">@T("Avbryt", "Cancel")</Button>
+            <Button Variant="ButtonVariant.Primary" Disabled="@Busy" OnClick="SaveAsync" data-testid="kte-save">@T("Lagre", "Save")</Button>
         </footer>
 </AccessibleDialog>
 

@@ -52,7 +52,7 @@
                         <select value="@transferPlan.Id" @onchange="e => OpenTransfer(Guid.TryParse(e.Value?.ToString(), out var id) ? id : transferPlan.Id)" data-testid="mt-transfer-plan">
                             @foreach (var p in workspace.Drafts.Where(d => d.Lifecycle == TestPlanLifecycle.Active && TestPlanKinds.InTechnicalTesting(d.Kind))) { <option value="@p.Id">@p.PlanName</option> }
                         </select></label>
-                    <button type="button" class="msb-link" @onclick="CloseTransfer" data-testid="mt-transfer-close">Lukk</button>
+                    <Button Variant="ButtonVariant.Link" OnClick="CloseTransfer" data-testid="mt-transfer-close">Lukk</Button>
                     <BirkNext.Web.Components.ManualTesting.AdoTransferPanel @key="transferPlan.Id" Draft="transferPlan" ProjectKey="@(_ws.ProjectKey!)" CanWrite="workspace.CanWrite" />
                 </section>
             }

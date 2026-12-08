@@ -43,6 +43,10 @@
 .ui-btn-tertiary { background: transparent; color: var(--ui-c-text); }
 .ui-btn-tertiary:hover:not(:disabled) { background: var(--ui-c-surface); }
 .ui-btn-tertiary:active:not(:disabled), .ui-btn-tertiary[aria-pressed="true"] { background: var(--ui-c-hover); }
+.ui-btn-link { min-height: 0; min-width: 0; padding: 0 0.125rem; gap: var(--ui-space-1); background: none; border: 0; color: var(--ui-c-text); font-size: inherit;
+    font-weight: 600; text-decoration: underline; text-underline-offset: 0.15em; vertical-align: baseline; white-space: normal; text-align: left; }
+.ui-btn-link:hover:not(:disabled) { text-decoration-thickness: 2px; color: var(--ui-c-base-hover); }
+.ui-btn-link.ui-size-sm, .ui-btn-link.ui-size-lg { min-height: 0; padding: 0 0.125rem; }
 
 /* ── Tag (static label) ───────────────────────────────────────────────────── */
 .ui-tag {

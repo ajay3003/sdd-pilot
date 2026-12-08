@@ -88,7 +88,7 @@
                 </tbody>
             </table>
         </div>
-        <button type="button" class="btn-secondary" @onclick="() => Update(c => c with { Policies = [.. c.Policies, new ResourceStabilityPolicy()] })" data-testid="prc-add-policy">Add stability policy</button>
+        <Button Icon="IconName.Plus" OnClick="() => Update(c => c with { Policies = [.. c.Policies, new ResourceStabilityPolicy()] })" data-testid="prc-add-policy">Add stability policy</Button>
 
         <h3>Drift policies</h3>
         <p class="sd-muted">Accepted change against the baseline run (separate from the absolute policies above). Without one, the comparison is descriptive.</p>
@@ -116,7 +116,7 @@
                 </tbody>
             </table>
         </div>
-        <button type="button" class="btn-secondary" @onclick="() => Update(c => c with { DriftPolicies = [.. c.DriftPolicies, new ResourceDriftPolicy()] })" data-testid="prc-add-drift">Add drift policy</button>
+        <Button Icon="IconName.Plus" OnClick="() => Update(c => c with { DriftPolicies = [.. c.DriftPolicies, new ResourceDriftPolicy()] })" data-testid="prc-add-drift">Add drift policy</Button>
     }
 </div>
 

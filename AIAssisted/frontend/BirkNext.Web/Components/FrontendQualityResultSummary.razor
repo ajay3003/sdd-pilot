@@ -15,7 +15,7 @@
                 <span class="fqr-pill fqr-pill-@(badges.Coverage == FrontendQualityCoverageLevel.Complete ? "ready" : "warning")" data-testid="fqr-result-coverage">@badges.CoverageLabel</span>
                 @if (badges.ManualAssessmentRequired)
                 {
-                    <span class="fqr-pill fqr-pill-info" data-testid="fqr-result-manual">Manual assessment required</span>
+                    <Tag Color="UiColor.Info" Class="fqr-pill" data-testid="fqr-result-manual">Manual assessment required</Tag>
                 }
             }
             else
@@ -191,7 +191,7 @@
                 <dt>Optional automation coverage</dt>
                 <dd data-testid="fqr-completeness-optional">
                     @FrontendQualityPostRunPresentation.CoverageCount(completeness.OptionalAssessed, completeness.OptionalTotal)
-                    <span class="fqr-pill fqr-pill-muted" data-testid="fqr-completeness-optional-meaning">@FrontendQualityPostRunPresentation.OptionalMeaning(completeness)</span>
+                    <Tag Color="UiColor.Neutral" Class="fqr-pill" data-testid="fqr-completeness-optional-meaning">@FrontendQualityPostRunPresentation.OptionalMeaning(completeness)</Tag>
                 </dd>
             </div>
         </dl>

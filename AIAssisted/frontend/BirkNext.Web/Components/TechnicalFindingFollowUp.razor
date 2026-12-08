@@ -8,15 +8,14 @@
 <div class="tfu" data-testid="tfu" data-finding="@Finding.Id">
     @if (Followed is null)
     {
-        <button type="button" class="btn btn-secondary btn-sm" disabled="@(_busy || RunId is null || ProjectKey is null)" @onclick="TrackAsync" data-testid="tfu-track"
-                title="@(RunId is null ? "The run is not stored yet." : null)">Follow up</button>
+        <Button Size="UiSize.Sm" Disabled="@(_busy || RunId is null || ProjectKey is null)" OnClick="TrackAsync" data-testid="tfu-track" Title="@(RunId is null ? "The run is not stored yet." : null)">Follow up</Button>
         @if (RunId is null) { <span class="tfu-muted">Follow-up becomes available once the run is stored.</span> }
     }
     else
     {
         <span class="tfu-status tfu-status-@Followed.Status.ToString().ToLowerInvariant()" data-testid="tfu-status">@TechnicalFindingRules.Label(Followed.Status)</span>
         @if (Followed.ExternalReference is { } ext) { <span class="tfu-muted">work item @ext</span> }
-        @if (!_editing) { <button type="button" class="btn btn-secondary btn-sm" @onclick="() => { _editing = true; _to = Moves().FirstOrDefault(); }" data-testid="tfu-change" disabled="@(!Moves().Any())">Change</button> }
+        @if (!_editing) { <Button Size="UiSize.Sm" OnClick="() => { _editing = true; _to = Moves().FirstOrDefault(); }" data-testid="tfu-change" Disabled="@(!Moves().Any())">Change</Button> }
         else
         {
             <div class="tfu-form" data-testid="tfu-form">
@@ -35,8 +34,8 @@
                         </select></label>
                     @if (!RetestCandidates().Any()) { <span class="tfu-muted" data-testid="tfu-no-retest">No later run of this environment is stored yet: run API Quality Review again to retest.</span> }
                 }
-                <button type="button" class="btn btn-primary btn-sm" disabled="@_busy" @onclick="SaveAsync" data-testid="tfu-save">Save</button>
-                <button type="button" class="btn btn-secondary btn-sm" @onclick="() => _editing = false">Cancel</button>
+                <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.Checkmark" Disabled="@_busy" OnClick="SaveAsync" data-testid="tfu-save">Save</Button>
+                <Button Size="UiSize.Sm" OnClick="() => _editing = false">Cancel</Button>
             </div>
         }
         <details class="tfu-history"><summary>History (@Followed.History.Count)</summary>

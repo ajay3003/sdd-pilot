@@ -92,7 +92,7 @@
                     <ul class="ijp-limitations" data-testid="ijp-evidence-limitations">
                         @foreach (var limitation in pack.EvidenceLimitations)
                         {
-                            <li data-testid="ijp-evidence-limitation" data-key="@limitation.Key"><strong>@limitation.Title</strong> <span class="ijp-pill ijp-pill-neutral">@limitation.Status</span>
+                            <li data-testid="ijp-evidence-limitation" data-key="@limitation.Key"><strong>@limitation.Title</strong> <Tag Color="UiColor.Neutral" Class="ijp-pill">@limitation.Status</Tag>
                                 <span class="ijp-capability-text">@limitation.Detail</span> <span class="ijp-muted">Owner: @limitation.Owner</span></li>
                         }
                     </ul>
@@ -176,9 +176,8 @@
                                 @foreach (var run in _history)
                                 {
                                     <tr data-testid="ijp-history-row"><td>@JourneyName(run.JourneyId)</td><td>@run.ScenarioId</td><td>@run.EnvironmentId</td><td>@($"{run.StartedAt:yyyy-MM-dd HH:mm} UTC")</td>
-                                        <td><span class="ijp-pill ijp-pill-neutral">@IntegrationJourneyPresentation.Run(run.State)</span></td><td>@run.VerifiedSteps of @run.TotalSteps steps verified</td><td>@run.LimitationCount</td>
-                                        <td><button type="button" class="btn-secondary" data-testid="ijp-history-flow" aria-pressed="@(_historyFlowRun == run.RunId ? "true" : "false")"
-                                                    aria-label="@($"Payload flow of the run started {run.StartedAt:yyyy-MM-dd HH:mm} UTC")" @onclick="() => LoadHistoryFlowAsync(run.RunId)">View</button></td></tr>
+                                        <td><Tag Color="UiColor.Neutral" Class="ijp-pill">@IntegrationJourneyPresentation.Run(run.State)</Tag></td><td>@run.VerifiedSteps of @run.TotalSteps steps verified</td><td>@run.LimitationCount</td>
+                                        <td><Button data-testid="ijp-history-flow" aria-pressed="@(_historyFlowRun == run.RunId ? "true" : "false")" aria-label="@($"Payload flow of the run started {run.StartedAt:yyyy-MM-dd HH:mm} UTC")" OnClick="() => LoadHistoryFlowAsync(run.RunId)">View</Button></td></tr>
                                 }
                             </tbody>
                         </table>
@@ -309,8 +308,8 @@
                             @if (!_confirming)
                             {
                                 <div class="ijp-actions">
-                                    <button type="button" class="btn-secondary" data-testid="ijp-validate" disabled="@(!CanValidate(view))" @onclick="() => ValidateAsync(view)">Validate run (no external calls)</button>
-                                    <button type="button" class="btn-primary" data-testid="ijp-start" disabled="@(!CanRun(view))" aria-describedby="@($"{_id}-run-note")" @onclick="() => _confirming = true">Run journey</button>
+                                    <Button data-testid="ijp-validate" Disabled="@(!CanValidate(view))" OnClick="() => ValidateAsync(view)">Validate run (no external calls)</Button>
+                                    <Button Variant="ButtonVariant.Primary" Icon="IconName.Play" data-testid="ijp-start" Disabled="@(!CanRun(view))" aria-describedby="@($"{_id}-run-note")" OnClick="() => _confirming = true">Run journey</Button>
                                 </div>
                             }
                             else
@@ -334,8 +333,8 @@
                                     }
                                     <label class="ijp-ack"><input type="checkbox" data-testid="ijp-ack" @bind="_acknowledged" /> I confirm this synthetic run against the trusted non-production environment.</label>
                                     <div class="ijp-actions">
-                                        <button type="button" class="btn-primary" data-testid="ijp-confirm-run" disabled="@(!_acknowledged || _running)" @onclick="() => StartAsync(view)">Confirm and run</button>
-                                        <button type="button" class="btn-secondary" data-testid="ijp-confirm-cancel" @onclick="CancelConfirm">Cancel</button>
+                                        <Button Variant="ButtonVariant.Primary" data-testid="ijp-confirm-run" Disabled="@(!_acknowledged || _running)" OnClick="() => StartAsync(view)">Confirm and run</Button>
+                                        <Button data-testid="ijp-confirm-cancel" OnClick="CancelConfirm">Cancel</Button>
                                     </div>
                                 </div>
                             }
@@ -344,7 +343,7 @@
                             @if (_validation is { } validation && validation.JourneyId == view.Journey.JourneyId)
                             {
                                 <section class="ijp-validation" aria-labelledby="@($"{_id}-validation-heading")" data-testid="ijp-validation" data-valid="@(validation.Valid ? "true" : "false")">
-                                    <h5 id="@($"{_id}-validation-heading")">Run validation <span class="ijp-pill ijp-pill-neutral">@(validation.Valid ? "Valid — not executed" : "Not valid")</span></h5>
+                                    <h5 id="@($"{_id}-validation-heading")">Run validation <Tag Color="UiColor.Neutral" Class="ijp-pill">@(validation.Valid ? "Valid — not executed" : "Not valid")</Tag></h5>
                                     <p class="ijp-muted">@validation.Note</p>
                                     <ul class="ijp-notes" aria-label="Validation checks">
                                         @foreach (var check in validation.Checks)
@@ -365,7 +364,7 @@
                             @if (_lastRun is { } run && run.JourneyId == view.Journey.JourneyId)
                             {
                                 <div class="ijp-table" tabindex="0" role="region" aria-label="Last journey run" data-testid="ijp-last-run" data-state="@run.OverallState">
-                                    <p><span class="ijp-pill ijp-pill-neutral">@IntegrationJourneyPresentation.Run(run.OverallState)</span> @run.StateReason</p>
+                                    <p><Tag Color="UiColor.Neutral" Class="ijp-pill">@IntegrationJourneyPresentation.Run(run.OverallState)</Tag> @run.StateReason</p>
                                     @if (run.InputSummary.Count > 0) { <ul class="ijp-notes" data-testid="ijp-run-inputs" aria-label="Run inputs (redacted)">@foreach (var item in run.InputSummary) { <li>@item</li> }</ul> }
                                     @if (run.EvidenceContext is { } evidence) { <ul class="ijp-notes" data-testid="ijp-run-evidence-context" aria-label="Evidence the run started with">@foreach (var source in evidence.SourceSnapshots) { <li>Source: @source.Archive · analyzed @source.AnalyzedAt.ToUniversalTime().ToString("yyyy-MM-dd HH:mm") UTC</li> }@foreach (var data in evidence.TestData) { <li>Test Data: @data.Alias · version @(data.Fingerprint is { Length: > 12 } f ? f[..12] : data.Fingerprint ?? "n/a")</li> }@if (evidence.PackVersion.Length > 0) { <li>Test pack version @evidence.PackVersion</li> }</ul> }
                                     <table>
@@ -396,7 +395,7 @@
             @* An empty history has nothing to export: the button waits until there is a run. *@
             var nothingToExport = _tab == "history" && _history.Count == 0;
             <div class="ijp-actions">
-                <button type="button" class="btn-secondary" data-testid="ijp-export" @onclick="ExportAsync" disabled="@nothingToExport" aria-describedby="@(nothingToExport ? $"{_id}-export-note" : null)">Export HTML</button>
+                <Button Icon="IconName.Download" data-testid="ijp-export" OnClick="ExportAsync" Disabled="@nothingToExport" aria-describedby="@(nothingToExport ? $"{_id}-export-note" : null)">Export HTML</Button>
                 @if (nothingToExport) { <span class="ijp-muted" id="@($"{_id}-export-note")" data-testid="ijp-export-note">Available once a run is recorded.</span> }
             </div>
         }

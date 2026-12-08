@@ -15,13 +15,13 @@
             <h2 id="tpi-title" class="gsx-title">Importer testplan</h2>
             <p class="gsx-subtitle">Testplaner andre testere har delt. Ingenting endres før du har sett hva importen gjør og bekreftet den.</p>
         </div>
-        <div class="gsx-header-actions"><button type="button" class="btn-secondary btn-sm" disabled="@_busy" @onclick="CloseAsync" data-testid="tpi-close">Lukk</button></div>
+        <div class="gsx-header-actions"><Button Size="UiSize.Sm" Disabled="@_busy" OnClick="CloseAsync" data-testid="tpi-close">Lukk</Button></div>
     </header>
 
     @if (_view is null)
     {
         <p class="gsx-muted" role="status" data-testid="tpi-loading">@(_error ?? "Leser delingsmappen …")</p>
-        @if (_error is not null) { <button type="button" class="btn-secondary btn-sm" @onclick="LoadAsync" data-testid="tpi-retry">Prøv igjen</button> }
+        @if (_error is not null) { <Button Size="UiSize.Sm" OnClick="LoadAsync" data-testid="tpi-retry">Prøv igjen</Button> }
     }
     else
     {
@@ -50,12 +50,11 @@
                         @if (file.Problem is { } why) { <span class="gsx-muted msb-small" data-testid="tpi-file-problem"> — @why</span> }
                         else if (file.Kind == "shared" && file.LocalState is "new" or "update" or "imported")
                         {
-                            <button type="button" class="btn-secondary btn-sm" disabled="@_busy" @onclick="() => SharedPreviewAsync(new ImportSharedPlanRequest(null, file.Name, null, false), file.Name)"
-                                    data-testid="tpi-file-shared">@(file.LocalState == "new" ? "Importer …" : file.LocalState == "update" ? "Oppdater …" : "Vis")</button>
+                            <Button Size="UiSize.Sm" Disabled="@_busy" OnClick="() => SharedPreviewAsync(new ImportSharedPlanRequest(null, file.Name, null, false), file.Name)" data-testid="tpi-file-shared">@(file.LocalState == "new" ? "Importer …" : file.LocalState == "update" ? "Oppdater …" : "Vis")</Button>
                         }
                         else if (file.Kind != "shared")
                         {
-                            <button type="button" class="btn-secondary btn-sm" disabled="@_busy" @onclick="() => PreviewAsync(new ImportProtectedPlanRequest(null, file.Name, false), file.Name)" data-testid="tpi-file-preview">Se hva som legges til</button>
+                            <Button Size="UiSize.Sm" Disabled="@_busy" OnClick="() => PreviewAsync(new ImportProtectedPlanRequest(null, file.Name, false), file.Name)" data-testid="tpi-file-preview">Se hva som legges til</Button>
                         }
                     </li>
                 }
@@ -77,8 +76,8 @@
                     </details>
                 }
                 <div class="mtpt-actions">
-                    @if (!p.Applied && p.Added.Count > 0) { <button type="button" class="btn-primary btn-sm" disabled="@_busy" @onclick="ApplyAsync" data-testid="tpi-apply">Legg til @p.Added.Count testtilfelle@(p.Added.Count == 1 ? "" : "r")</button> }
-                    <button type="button" class="btn-secondary btn-sm" disabled="@_busy" @onclick="ClosePreview" data-testid="tpi-preview-close">Avbryt</button>
+                    @if (!p.Applied && p.Added.Count > 0) { <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Disabled="@_busy" OnClick="ApplyAsync" data-testid="tpi-apply">Legg til @p.Added.Count testtilfelle@(p.Added.Count == 1 ? "" : "r")</Button> }
+                    <Button Size="UiSize.Sm" Disabled="@_busy" OnClick="ClosePreview" data-testid="tpi-preview-close">Avbryt</Button>
                 </div>
             </div>
         }
@@ -134,9 +133,9 @@
                 <div class="mtpt-actions">
                     @if (s.Problem is null && !s.Applied && s.Projects.Count > 0)
                     {
-                        <button type="button" class="btn-primary btn-sm" disabled="@(_busy || _projectKey is null)" @onclick="ApplySharedAsync" data-testid="tpi-shared-apply">@(s.ExistingPlanId is null ? "Importer som kopi (kan ikke endres)" : $"Oppdater til versjon {s.Revision}")</button>
+                        <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Disabled="@(_busy || _projectKey is null)" OnClick="ApplySharedAsync" data-testid="tpi-shared-apply">@(s.ExistingPlanId is null ? "Importer som kopi (kan ikke endres)" : $"Oppdater til versjon {s.Revision}")</Button>
                     }
-                    <button type="button" class="btn-secondary btn-sm" disabled="@_busy" @onclick="ClosePreview" data-testid="tpi-shared-close">Avbryt</button>
+                    <Button Size="UiSize.Sm" Disabled="@_busy" OnClick="ClosePreview" data-testid="tpi-shared-close">Avbryt</Button>
                 </div>
             </div>
         }

@@ -1,10 +1,6 @@
-<button class="btn-secondary @Class"
-        type="@Type"
-        disabled="@Disabled"
-        @onclick="HandleClick"
-        @attributes="AdditionalAttributes">
-    @ChildContent
-</button>
+@* 2026-12-08: a thin wrapper over the UI kit's Button (BirkNext.Ui) — a secondary action. Kept so existing pages keep working; new code uses <Button> directly. *@
+<BirkNext.Ui.Button Variant="BirkNext.Ui.ButtonVariant.Secondary" Color="BirkNext.Ui.UiColor.Accent" Type="@Type" Disabled="@Disabled" Class="@Class" OnClick="HandleClick"
+                    AdditionalAttributes="AdditionalAttributes">@ChildContent</BirkNext.Ui.Button>
 
 @code {
     [Parameter] public RenderFragment? ChildContent { get; set; }

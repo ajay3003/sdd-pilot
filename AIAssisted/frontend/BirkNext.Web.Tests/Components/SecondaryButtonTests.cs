@@ -15,7 +15,7 @@ public class SecondaryButtonTests : BunitContext
             .Add(p => p.OnClick, () => invocations++)
             .AddChildContent("Export JSON"));
 
-        var button = cut.Find("button.btn-secondary");
+        var button = cut.Find("button.ui-btn-secondary");
         button.HasAttribute("disabled").Should().BeTrue();
         button.Click();
         invocations.Should().Be(0);

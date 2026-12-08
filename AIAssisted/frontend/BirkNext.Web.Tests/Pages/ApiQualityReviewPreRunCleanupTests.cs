@@ -494,7 +494,7 @@ public sealed class ApiQualityReviewPreRunCleanupTests : BunitContext
         manage.ClassList.Should().Contain("aqr-link-quiet");
         manage.ClassList.Should().NotContain("aqr-cta");
 
-        Run(page).ClassList.Should().Contain("btn-primary");
+        Run(page).ClassList.Should().Contain("ui-btn-primary");
         Run(page).TextContent.Trim().Should().Be("Run API Quality Review");
         page.FindAll("[data-testid=aqr-decide] [data-testid=aqr-run]").Should().ContainSingle("Run remains the primary action while nothing blocks it");
     }

@@ -10,14 +10,14 @@
     <div class="mtp-preview asp" role="dialog" aria-modal="true" aria-labelledby="asp-title" tabindex="-1" @ref="_dialog" @onclick:stopPropagation="true" @onkeydown="KeyAsync" data-testid="asp-dialog">
         <header class="mtp-preview-head">
             <h2 id="asp-title" class="mtp-preview-title">Legg til scenarioer@(_plan is { } p ? $" i «{p.PlanName}»" : "")</h2>
-            <button type="button" class="btn btn-secondary btn-sm" @onclick="CloseAsync" data-testid="asp-close">Lukk</button>
+            <Button Size="UiSize.Sm" OnClick="CloseAsync" data-testid="asp-close">Lukk</Button>
         </header>
         @if (_confirmClose)
         {
             <div class="msb-callout is-warn asp-confirm" role="alertdialog" aria-labelledby="asp-confirm-text" data-testid="asp-confirm">
                 <p id="asp-confirm-text">@DirtyText() Lukke uten å legge til?</p>
                 <button type="button" class="btn btn-secondary btn-sm" @onclick="KeepOpenAsync" @ref="_keepButton" data-testid="asp-confirm-keep">Fortsett å velge</button>
-                <button type="button" class="btn btn-outline-danger btn-sm" @onclick="DiscardAsync" data-testid="asp-confirm-discard">Lukk uten å legge til</button>
+                <Button Size="UiSize.Sm" Class="btn-outline-danger" OnClick="DiscardAsync" data-testid="asp-confirm-discard">Lukk uten å legge til</Button>
             </div>
         }
         @if (_error is { } err) { <p class="msb-error" role="alert" data-testid="asp-error">@err</p> }
@@ -73,7 +73,7 @@
                             }
                             else { <p class="mt-muted msb-small" data-testid="asp-beyond-none">Ingen treff blant scenarioene som ikke er lastet inn.</p> }
                         }
-                        else if (_beyondError is { } be) { <p class="msb-error" role="alert" data-testid="asp-beyond-error">@be <button type="button" class="msb-link" @onclick="() => SearchBeyondAsync(more: false)">Prøv igjen</button></p> }
+                        else if (_beyondError is { } be) { <p class="msb-error" role="alert" data-testid="asp-beyond-error">@be <Button Variant="ButtonVariant.Link" OnClick="() => SearchBeyondAsync(more: false)">Prøv igjen</Button></p> }
                         else { <InlineLoading Text="Søker i hele utvalget …" TestId="asp-beyond-loading" /> }
                     </section>
                 }
@@ -91,7 +91,7 @@
                 <span class="mt-muted msb-small">Scenarioene planlegges uten testtilfelle; testtilfeller er valgfrie og kan forberedes senere.</span>
                 @if (_notice is { } n) { <span class="msb-status msb-tone-ok" role="status" data-testid="asp-notice">@n</span> }
                 @if (NeedsSuiteChoice) { <span class="msb-small" role="status" data-testid="asp-suite-required">Velg testgruppen scenarioene skal legges i.</span> }
-                <button type="button" class="btn btn-primary" disabled="@(_busy || _selected.Count == 0 || NeedsSuiteChoice)" @onclick="AddAsync" data-testid="asp-add">Legg til @_selected.Count scenario@(_selected.Count == 1 ? "" : "er")</button>
+                <Button Variant="ButtonVariant.Primary" Disabled="@(_busy || _selected.Count == 0 || NeedsSuiteChoice)" OnClick="AddAsync" data-testid="asp-add">Legg til @_selected.Count scenario@(_selected.Count == 1 ? "" : "er")</Button>
             </footer>
         }
     </div>

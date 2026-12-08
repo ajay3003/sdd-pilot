@@ -93,7 +93,7 @@
             <p class="ssp-note" role="status" data-testid="ssp-changed">Spesifikasjonen er endret. Scenarioer funnet tidligere kom fra den forrige; testtilfeller som allerede er forberedt, blir i testplanen.
                 @if (Discover.HasDelegate)
                 {
-                    <button type="button" class="btn btn-primary btn-sm" disabled="@_busy" data-testid="ssp-discover" @onclick="DiscoverNowAsync">Finn scenarioer nå</button>
+                    <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Disabled="@_busy" data-testid="ssp-discover" OnClick="DiscoverNowAsync">Finn scenarioer nå</Button>
                 }
                 else
                 {

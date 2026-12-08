@@ -50,7 +50,7 @@
         @if (_error is { } error)
         {
             <p class="mt-alert" role="alert" data-testid="mtp-error">@error
-                <button type="button" class="msb-link" disabled="@_busy" @onclick="LoadAsync" data-testid="mtp-retry">Last inn på nytt</button></p>
+                <Button Variant="ButtonVariant.Link" Disabled="@_busy" OnClick="LoadAsync" data-testid="mtp-retry">Last inn på nytt</Button></p>
         }
         @if (!_loading && _plan is not null && !CanWrite)
         {
@@ -75,7 +75,7 @@
                 else if (_plan is { } ip && !IntentInPlan)
                 {
                     <span data-testid="mtp-intent-not-in-plan">Ikke i testplanen «@ip.PlanName». Ingenting er lagt til automatisk.</span>
-                    @if (CanWrite && !ReadOnlyPlan) { <button type="button" class="btn btn-primary btn-sm" disabled="@_busy" @onclick="AddIntentToPlanAsync" data-testid="mtp-intent-add">Legg til i testplanen</button> }
+                    @if (CanWrite && !ReadOnlyPlan) { <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.Plus" Disabled="@_busy" OnClick="AddIntentToPlanAsync" data-testid="mtp-intent-add">Legg til i testplanen</Button> }
                 }
                 else if (_intentCases > 1)
                 {
@@ -113,7 +113,7 @@
                 @if (CanWrite && known.Count > 0)
                 {
                     <div class="mtp-handover-actions">
-                        <button type="button" class="btn btn-primary btn-sm" disabled="@_busy" @onclick="() => FromSelectionAsync([.. known.Select(c => c.CandidateId)], null)" data-testid="mtp-handover-new">Ny testplan med disse</button>
+                        <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.Plus" Disabled="@_busy" OnClick="() => FromSelectionAsync([.. known.Select(c => c.CandidateId)], null)" data-testid="mtp-handover-new">Ny testplan med disse</Button>
                         @if (_plans.Count > 0)
                         {
                             <label class="mtp-field mtp-inline"><span>eller legg til i</span>
@@ -121,13 +121,12 @@
                                     <option value="">Velg testplan …</option>
                                     @foreach (var p in _plans) { <option value="@p.Id">@(p.Permanent ? "🔒 " : "")@p.PlanName</option> }
                                 </select></label>
-                            <button type="button" class="btn btn-outline-primary btn-sm" disabled="@(_busy || !Guid.TryParse(_handoverPlan, out _))"
-                                    @onclick="() => FromSelectionAsync([.. known.Select(c => c.CandidateId)], Guid.Parse(_handoverPlan!))" data-testid="mtp-handover-add">Legg til i testplanen</button>
+                            <Button Size="UiSize.Sm" Icon="IconName.Plus" Class="btn-outline-primary" Disabled="@(_busy || !Guid.TryParse(_handoverPlan, out _))" OnClick="() => FromSelectionAsync([.. known.Select(c => c.CandidateId)], Guid.Parse(_handoverPlan!))" data-testid="mtp-handover-add">Legg til i testplanen</Button>
                         }
                     </div>
                 }
                 <p class="msb-small"><a class="msb-link" href="@DiscoverRoute" data-testid="mtp-handover-change">Endre utvalget</a> ·
-                    <button type="button" class="msb-link msb-small" @onclick="ClearSelectionAsync" data-testid="mtp-handover-clear">Fjern utvalget</button></p>
+                    <Button Variant="ButtonVariant.Link" Class="msb-small" OnClick="ClearSelectionAsync" data-testid="mtp-handover-clear">Fjern utvalget</Button></p>
             </section>
         }
         else if (_selection.Count > 0 && _ws.Discovery is not null && _plan is not null)
@@ -144,14 +143,14 @@
                     <span class="mtp-selection-actions">
                         @if (_plan is not null && CanWrite && !ReadOnlyPlan)
                         {
-                            <button type="button" class="btn btn-primary btn-sm" disabled="@_busy" title="@($"Legger scenarioene til i «{_plan.PlanName}»")" @onclick="() => FromSelectionAsync(notInPlan, _plan.Id)" data-testid="mtp-selection-add">Legg til i testplan</button>
+                            <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.Plus" Disabled="@_busy" Title="@($"Legger scenarioene til i «{_plan.PlanName}»")" OnClick="() => FromSelectionAsync(notInPlan, _plan.Id)" data-testid="mtp-selection-add">Legg til i testplan</Button>
                         }
                         @if (CanWrite)
                         {
-                            <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@_busy" @onclick="() => FromSelectionAsync(notInPlan, null)" data-testid="mtp-selection-new">Ny testplan</button>
+                            <Button Size="UiSize.Sm" Icon="IconName.Plus" Class="btn-outline-secondary" Disabled="@_busy" OnClick="() => FromSelectionAsync(notInPlan, null)" data-testid="mtp-selection-new">Ny testplan</Button>
                         }
                         <a class="msb-link msb-small" href="@DiscoverRoute">Endre</a>
-                        <button type="button" class="msb-link msb-small" @onclick="ClearSelectionAsync" data-testid="mtp-selection-clear">Fjern</button>
+                        <Button Variant="ButtonVariant.Link" Class="msb-small" OnClick="ClearSelectionAsync" data-testid="mtp-selection-clear">Fjern</Button>
                     </span>
                 </section>
             }
@@ -181,7 +180,7 @@
                     {
                         var pid = p.Id;
                         <li data-testid="mtp-start-plan" data-plan="@p.Id">
-                            <button type="button" class="msb-link" @onclick="() => StartWithPlanAsync(pid)">@p.PlanName</button>
+                            <Button Variant="ButtonVariant.Link" OnClick="() => StartWithPlanAsync(pid)">@p.PlanName</Button>
                             <span class="mt-muted msb-small">endret @p.UpdatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</span>
                         </li>
                     }
@@ -294,8 +293,7 @@
                         så de kan ikke godkjennes for kjøring før det er på plass.</p>
                     @if (CanWrite && !ReadOnlyPlan)
                     {
-                        <button type="button" class="btn btn-secondary btn-sm" disabled="@(_busy || Dirty)" title="@(Dirty ? "Lagre eller forkast endringene i testtilfellet først." : "Fjerner hindringen fra testtilfellene i én lagring. Den kan legges inn igjen under «Før du starter → Hindring».")"
-                                @onclick="() => ClearPlanBlockerAsync(planBlocker.Text)" data-testid="mtp-plan-blocker-clear">Det er på plass – fjern fra alle</button>
+                        <Button Size="UiSize.Sm" Disabled="@(_busy || Dirty)" Title="@(Dirty ? "Lagre eller forkast endringene i testtilfellet først." : "Fjerner hindringen fra testtilfellene i én lagring. Den kan legges inn igjen under «Før du starter → Hindring».")" OnClick="() => ClearPlanBlockerAsync(planBlocker.Text)" data-testid="mtp-plan-blocker-clear">Det er på plass – fjern fra alle</Button>
                     }
                 </div>
             }
@@ -309,8 +307,8 @@
                     {
                         <textarea class="mtp-lcell mtp-auto mtp-plan-description-edit" rows="12" value="@_descriptionDraft" @oninput="e => _descriptionDraft = e.Value?.ToString() ?? string.Empty" aria-label="Beskrivelse av testplanen" data-testid="mtp-plan-description-input"></textarea>
                         <div class="mtp-plan-about-actions">
-                            <button type="button" class="btn btn-primary btn-sm" disabled="@(_busy || Dirty)" @onclick="SaveDescriptionAsync" data-testid="mtp-plan-description-save">Lagre beskrivelse</button>
-                            <button type="button" class="msb-link" @onclick="() => { _descriptionDraft = null; _descriptionError = null; }" data-testid="mtp-plan-description-cancel">Avbryt</button>
+                            <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.Checkmark" Disabled="@(_busy || Dirty)" OnClick="SaveDescriptionAsync" data-testid="mtp-plan-description-save">Lagre beskrivelse</Button>
+                            <Button Variant="ButtonVariant.Link" OnClick="() => { _descriptionDraft = null; _descriptionError = null; }" data-testid="mtp-plan-description-cancel">Avbryt</Button>
                         </div>
                         @if (_descriptionError is { } de) { <p class="mt-error msb-small" role="alert" data-testid="mtp-plan-description-error">@de</p> }
                     }
@@ -318,7 +316,7 @@
                     {
                         @if (plan.Description is { Length: > 0 } description) { <div class="mtp-plan-description" data-testid="mtp-plan-description">@description</div> }
                         else { <p class="mt-muted msb-small" data-testid="mtp-plan-description-none">Ingen beskrivelse ennå.</p> }
-                        @if (CanWrite && !ReadOnlyPlan) { <button type="button" class="msb-link" disabled="@_busy" @onclick="() => _descriptionDraft = plan.Description ?? string.Empty" data-testid="mtp-plan-description-edit">Rediger beskrivelse</button> }
+                        @if (CanWrite && !ReadOnlyPlan) { <Button Variant="ButtonVariant.Link" Disabled="@_busy" OnClick="() => _descriptionDraft = plan.Description ?? string.Empty" data-testid="mtp-plan-description-edit">Rediger beskrivelse</Button> }
                     }
                 </details>
             }
@@ -329,8 +327,8 @@
                 <div class="mtp-confirm" role="group" aria-label="Endre navn på testplanen" data-testid="mtp-rename-form">
                     <label class="mtp-field"><span>Nytt navn</span>
                         <input type="text" maxlength="300" value="@_renameDraft" @oninput="e => _renameDraft = e.Value?.ToString() ?? string.Empty" data-testid="mtp-rename-input" /></label>
-                    <button type="button" class="btn btn-primary btn-sm" disabled="@(_busy || string.IsNullOrWhiteSpace(_renameDraft) || _renameDraft.Trim() == plan.PlanName)" @onclick="RenameAsync" data-testid="mtp-rename-save">Lagre navn</button>
-                    <button type="button" class="msb-link" @onclick="() => { _renameDraft = null; _renameError = null; }" data-testid="mtp-rename-cancel">Avbryt</button>
+                    <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.Checkmark" Disabled="@(_busy || string.IsNullOrWhiteSpace(_renameDraft) || _renameDraft.Trim() == plan.PlanName)" OnClick="RenameAsync" data-testid="mtp-rename-save">Lagre navn</Button>
+                    <Button Variant="ButtonVariant.Link" OnClick="() => { _renameDraft = null; _renameError = null; }" data-testid="mtp-rename-cancel">Avbryt</Button>
                     @if (_renameError is { } re) { <p class="mt-alert msb-small" role="alert" data-testid="mtp-rename-error">@re</p> }
                 </div>
             }
@@ -339,8 +337,8 @@
             {
                 <div class="mtp-confirm" role="group" aria-label="Arkiver testplan" data-testid="mtp-archive-confirm">
                     <span>Arkiver «@plan.PlanName»? Planen blir skrivebeskyttet og vises under arkiverte planer. Ingenting slettes, og du kan gjenopprette den.</span>
-                    <button type="button" class="btn btn-primary btn-sm" disabled="@_busy" @onclick="ArchiveAsync" data-testid="mtp-archive-yes">Arkiver</button>
-                    <button type="button" class="msb-link" @onclick="() => _archiveAsk = false" data-testid="mtp-archive-no">Avbryt</button>
+                    <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.Archive" Disabled="@_busy" OnClick="ArchiveAsync" data-testid="mtp-archive-yes">Arkiver</Button>
+                    <Button Variant="ButtonVariant.Link" OnClick="() => _archiveAsk = false" data-testid="mtp-archive-no">Avbryt</Button>
                 </div>
             }
             @if (plan.SharedFrom is { } copyOf)
@@ -355,7 +353,7 @@
             {
                 <p class="mtp-source-banner" role="status" data-testid="mtp-archived">
                     <strong>Testplanen er arkivert</strong> og kan bare leses.
-                    @if (CanWrite) { <button type="button" class="btn btn-secondary btn-sm" disabled="@_busy" @onclick="UnarchiveAsync" data-testid="mtp-unarchive">Gjenopprett</button> }
+                    @if (CanWrite) { <Button Size="UiSize.Sm" Disabled="@_busy" OnClick="UnarchiveAsync" data-testid="mtp-unarchive">Gjenopprett</Button> }
                 </p>
             }
             @* A saved plan is independent of the specification selected in Finn og forstå (2026-11-25): one neutral line about where its cases come
@@ -397,9 +395,9 @@
                         @foreach (var (otherId, n) in handed.OtherPlans(plan.Id))
                         {
                             var target = otherId;
-                            <span> · </span><button type="button" class="msb-link" @onclick="() => OpenSelectionPlanAsync(target)" data-testid="mtp-overview-selection-plan" data-plan="@otherId">@n i «@(PlanNameOf(otherId))»</button>
+                            <span> · </span><Button Variant="ButtonVariant.Link" OnClick="() => OpenSelectionPlanAsync(target)" data-testid="mtp-overview-selection-plan" data-plan="@otherId">@n i «@(PlanNameOf(otherId))»</Button>
                         }
-                        <span> · </span><button type="button" class="msb-link" @onclick="ClearCaseSelectionAsync" data-testid="mtp-overview-selection-clear">Fjern utvalget</button>
+                        <span> · </span><Button Variant="ButtonVariant.Link" OnClick="ClearCaseSelectionAsync" data-testid="mtp-overview-selection-clear">Fjern utvalget</Button>
                     </p>
                 }
                 <div class="mtp-layout">
@@ -425,8 +423,8 @@
                                             <span class="mtp-planned-actions" data-testid="mtp-planned-actions">
                                                 <span class="mtp-planned-view" role="group" aria-label="Se uten å endre (lagrer ingenting)" data-testid="mtp-planned-view">
                                                     <span class="mtp-planned-view-label" aria-hidden="true">Kun visning:</span>
-                                                    <button type="button" class="msb-link" title="Viser scenarioet slik det vil se ut. Lagrer ingenting og oppretter ikke testtilfelle." @onclick="() => OpenPreview(new(null, it))" data-testid="mtp-planned-preview">Forhåndsvis</button>
-                                                    <button type="button" class="msb-link" title="Viser hva som mangler før scenarioet kan testes. Lagrer ingenting." @onclick="() => _prepItem = it.ScenarioId" data-testid="mtp-planned-ready">@(it.StoryId is null ? "Klargjør scenario" : "Klargjør AC")</button>
+                                                    <Button Variant="ButtonVariant.Link" Title="Viser scenarioet slik det vil se ut. Lagrer ingenting og oppretter ikke testtilfelle." OnClick="() => OpenPreview(new(null, it))" data-testid="mtp-planned-preview">Forhåndsvis</Button>
+                                                    <Button Variant="ButtonVariant.Link" Title="Viser hva som mangler før scenarioet kan testes. Lagrer ingenting." OnClick="() => _prepItem = it.ScenarioId" data-testid="mtp-planned-ready">@(it.StoryId is null ? "Klargjør scenario" : "Klargjør AC")</Button>
                                                 </span>
                                                 @if (CanWrite && !ReadOnlyPlan)
                                                 {
@@ -474,7 +472,7 @@
                             {
                                 @* BUG-003 (2026-11-27): the open case is never hidden without a word — it is technical, the list hides technical content. *@
                                 <p class="mt-alert msb-small" role="status" data-testid="mtp-open-hidden">Testtilfellet som er åpent, er teknisk og vises ikke i listen.
-                                    <button type="button" class="msb-link" @onclick="() => SetTechnicalAsync(true)" data-testid="mtp-open-hidden-show">Vis teknisk innhold</button></p>
+                                    <Button Variant="ButtonVariant.Link" OnClick="() => SetTechnicalAsync(true)" data-testid="mtp-open-hidden-show">Vis teknisk innhold</Button></p>
                             }
                             @if (!ShowTechnical && hidden > 0)
                             {
@@ -514,7 +512,7 @@
                                 {
                                     <div class="mtp-plan-empty-actions">
                                         <a class="btn btn-outline-primary btn-sm" href="@($"{PlansRoute}?structure={plan.Id}")" data-testid="mtp-plan-empty-suite">Opprett testgruppe</a>
-                                        <button type="button" class="btn btn-outline-primary btn-sm" disabled="@_busy" @onclick="() => OpenNewCaseAsync(null, null)" data-testid="mtp-plan-empty-case">Legg til testtilfelle</button>
+                                        <Button Size="UiSize.Sm" Icon="IconName.Plus" Class="btn-outline-primary" Disabled="@_busy" OnClick="() => OpenNewCaseAsync(null, null)" data-testid="mtp-plan-empty-case">Legg til testtilfelle</Button>
                                     </div>
                                 }
                             </section>
@@ -605,8 +603,8 @@
                                         @foreach (var ty in ScenarioTypeClassifier.Order) { <option value="@ty" selected="@(nc.Type == ty)">@ScenarioTypeClassifier.Label(ty)</option> }
                                     </select></label>
                                 <div class="mtp-new-actions">
-                                    <button type="button" class="btn btn-primary btn-sm" disabled="@(_busy || nc.Kind is null || string.IsNullOrWhiteSpace(nc.Title))" @onclick="CreateCaseAsync" data-testid="mtp-new-create">Legg til</button>
-                                    <button type="button" class="msb-link" @onclick="() => _newCase = null" data-testid="mtp-new-cancel">Avbryt</button>
+                                    <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.Plus" Disabled="@(_busy || nc.Kind is null || string.IsNullOrWhiteSpace(nc.Title))" OnClick="CreateCaseAsync" data-testid="mtp-new-create">Legg til</Button>
+                                    <Button Variant="ButtonVariant.Link" OnClick="() => _newCase = null" data-testid="mtp-new-cancel">Avbryt</Button>
                                 </div>
                             </section>
                         }
@@ -614,9 +612,9 @@
                         {
                             <div class="mtp-unsaved" role="alertdialog" aria-label="Ulagrede endringer" data-testid="mtp-unsaved">
                                 <span>Du har ulagrede endringer i «@_form?.Title».</span>
-                                <button type="button" class="btn btn-primary btn-sm" disabled="@_busy" @onclick="SaveAndContinueAsync" data-testid="mtp-unsaved-save">Lagre og fortsett</button>
-                                <button type="button" class="btn btn-secondary btn-sm" @onclick="DiscardAndContinue" data-testid="mtp-unsaved-discard">Forkast endringene</button>
-                                <button type="button" class="msb-link" @onclick="() => _pending = null" data-testid="mtp-unsaved-cancel">Avbryt</button>
+                                <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.Checkmark" Disabled="@_busy" OnClick="SaveAndContinueAsync" data-testid="mtp-unsaved-save">Lagre og fortsett</Button>
+                                <Button Size="UiSize.Sm" OnClick="DiscardAndContinue" data-testid="mtp-unsaved-discard">Forkast endringene</Button>
+                                <Button Variant="ButtonVariant.Link" OnClick="() => _pending = null" data-testid="mtp-unsaved-cancel">Avbryt</Button>
                             </div>
                         }
                         @* V12 (2026-11-27, MT-8): creating and editing are never shown together. While «Nytt testtilfelle» is open the editor below is
@@ -628,7 +626,7 @@
                         else if (_prepItem is { } prepId && _ws?.ProjectKey is { } prepKey && _ws.Discovery?.Candidates.FirstOrDefault(x => x.CandidateId == prepId) is { } prepScenario)
                         {
                             <div class="mtp-prep-item" data-testid="mtp-prep-item">
-                                <button type="button" class="msb-link mtp-prep-close" @onclick="() => _prepItem = null" data-testid="mtp-prep-close">Lukk klargjøring</button>
+                                <Button Variant="ButtonVariant.Link" Class="mtp-prep-close" OnClick="() => _prepItem = null" data-testid="mtp-prep-close">Lukk klargjøring</Button>
                                 <BirkNext.Web.Components.ManualTesting.ScenarioPreparationPanel ProjectKey="@prepKey" Scenario="prepScenario"
                                     Cases="@(_plan!.Cases.Where(x => x.Source.ScenarioId == prepId).ToList())" ReadOnly="@(!CanWrite)" Version="@_prepVersion" />
                             </div>
@@ -649,7 +647,7 @@
                                         <p><strong>Ingen testtilfeller i denne testplanen.</strong> Testtilfeller er valgfrie: de @plannedOnly planlagte scenarioene kan klargjøres og gjennomføres uten. Velg «Klargjør AC» eller «Forbered testtilfelle» ved et scenario.</p>
                                     }
                                     <span class="mtp-empty-actions">
-                                        @if (CanWrite && !ReadOnlyPlan) { <button type="button" id="mtp-add-scenarios" class="btn btn-primary btn-sm" @onclick="() => _addScenarios = true" data-testid="mtp-add-scenarios">Legg til scenarioer</button> }
+                                        @if (CanWrite && !ReadOnlyPlan) { <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.Plus" id="mtp-add-scenarios" OnClick="() => _addScenarios = true" data-testid="mtp-add-scenarios">Legg til scenarioer</Button> }
                                         <a class="btn btn-secondary btn-sm" href="@DiscoverRoute" data-testid="mtp-find-scenarios">Finn scenarioer</a>
                                         <a class="msb-link" href="@PlansRoute" data-testid="mtp-go-plans">Gå til Testplaner</a>
                                     </span>
@@ -680,9 +678,9 @@
                             {
                                 @* 2026-12-01: work through the plan case by case, in the list's order (unsaved changes ask first, like any switch). *@
                                 <div class="mtp-stepper" role="group" aria-label="Bla mellom testtilfeller" data-testid="mtp-stepper">
-                                    <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@(atIndex == 0)" @onclick="() => SelectAsync(order[atIndex - 1])" data-testid="mtp-prev">‹ Forrige</button>
+                                    <Button Size="UiSize.Sm" Class="btn-outline-secondary" Disabled="@(atIndex == 0)" OnClick="() => SelectAsync(order[atIndex - 1])" data-testid="mtp-prev">‹ Forrige</Button>
                                     <span class="mt-muted msb-small" data-testid="mtp-position">@(atIndex + 1) av @order.Count</span>
-                                    <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@(atIndex == order.Count - 1)" @onclick="() => SelectAsync(order[atIndex + 1])" data-testid="mtp-next">Neste ›</button>
+                                    <Button Size="UiSize.Sm" Class="btn-outline-secondary" Disabled="@(atIndex == order.Count - 1)" OnClick="() => SelectAsync(order[atIndex + 1])" data-testid="mtp-next">Neste ›</Button>
                                 </div>
                             }
                             <nav class="mtw-crumbs" aria-label="Plassering" data-testid="mtp-breadcrumb">
@@ -692,7 +690,7 @@
                                 <span>Testtilfelle</span>
                                 @if (DiscoverScenarioId(current) is { } discoverId)
                                 {
-                                    <button type="button" class="msb-link" @onclick="() => ShowInDiscoverAsync(current, discoverId)" data-testid="mtp-show-in-discover">Vis scenarioet i Finn og forstå</button>
+                                    <Button Variant="ButtonVariant.Link" OnClick="() => ShowInDiscoverAsync(current, discoverId)" data-testid="mtp-show-in-discover">Vis scenarioet i Finn og forstå</Button>
                                 }
                             </nav>
                             <div class="mtp-detail-head">
@@ -735,8 +733,7 @@
                                     {
                                         <label class="mtp-field"><span>Forventet resultat som gjelder</span><textarea rows="2" value="@_conflictText" @oninput="e => _conflictText = e.Value?.ToString() ?? string.Empty" data-testid="mtp-conflict-expected"></textarea></label>
                                         <label class="mtp-field"><span>Begrunnelse</span><input type="text" value="@_conflictWhy" @oninput="e => _conflictWhy = e.Value?.ToString() ?? string.Empty" data-testid="mtp-conflict-why" /></label>
-                                        <button type="button" class="btn btn-secondary btn-sm" disabled="@(_busy || Dirty || string.IsNullOrWhiteSpace(_conflictText) || string.IsNullOrWhiteSpace(_conflictWhy))"
-                                                title="@(Dirty ? "Lagre først." : null)" @onclick="ResolveConflictAsync" data-testid="mtp-conflict-resolve">Avklar konflikten</button>
+                                        <Button Size="UiSize.Sm" Disabled="@(_busy || Dirty || string.IsNullOrWhiteSpace(_conflictText) || string.IsNullOrWhiteSpace(_conflictWhy))" Title="@(Dirty ? "Lagre først." : null)" OnClick="ResolveConflictAsync" data-testid="mtp-conflict-resolve">Avklar konflikten</Button>
                                     }
                                 </div>
                             }
@@ -756,18 +753,18 @@
                                         @if (us.StoryId is { Length: > 0 } usid) { <span class="mtw-us">@usid</span> }
                                         @if (us.Priority is { Length: > 0 } prio) { <span class="mtw-prio" data-testid="mtp-story-priority">@prio</span> }
                                         <h3 class="mtp-us-title" data-testid="mtp-story-title">@shown.Title</h3>
-                                        @if (storyCompare && ogStory.Title != nbStory.Title) { <span class="mtp-us-original-title" data-testid="mtp-story-title-original"><span class="mtp-lang-tag">Original</span>@ogStory.Title</span> }
+                                        @if (storyCompare && ogStory.Title != nbStory.Title) { <span class="mtp-us-original-title" data-testid="mtp-story-title-original"><Tag Color="UiColor.Neutral">Original</Tag>@ogStory.Title</span> }
                                         @if (objectives.Count > 0)
                                         {
                                             var expectations = objectives.Where(o => o.Objective.Kind == StoryObjectiveKind.Verification).ToList();
-                                            <span class="mtw-chip msb-tone-muted" title="Forventede resultater fra «Uavhengig test» som er nevnt i planens testtilfeller (ordtreff — et hint, ikke utviklertestdekning)." data-testid="mtp-story-coverage">Historiens forventede resultater i testtilfellene: @expectations.Count(o => o.Covered) av @expectations.Count</span>
+                                            <Tag Color="UiColor.Neutral" Title="Forventede resultater fra «Uavhengig test» som er nevnt i planens testtilfeller (ordtreff — et hint, ikke utviklertestdekning)." data-testid="mtp-story-coverage">Historiens forventede resultater i testtilfellene: @expectations.Count(o => o.Covered) av @expectations.Count</Tag>
                                         }
                                     </div>
                                     @if (storyCompare)
                                     {
                                         <div class="mtp-us-compare" data-testid="mtp-story-compare">
-                                            <p class="mtw-story-lead"><span class="mtp-lang-tag">Norsk</span> @nbStory.Description</p>
-                                            <p class="mtw-story-lead"><span class="mtp-lang-tag">Original</span> @ogStory.Description</p>
+                                            <p class="mtw-story-lead"><Tag Color="UiColor.Neutral">Norsk</Tag> @nbStory.Description</p>
+                                            <p class="mtw-story-lead"><Tag Color="UiColor.Neutral">Original</Tag> @ogStory.Description</p>
                                         </div>
                                     }
                                     else if (shown.Description is { Length: > 0 } desc) { <p class="mtw-story-lead" data-testid="mtp-story-description">@desc</p> }
@@ -780,7 +777,7 @@
                                         <p class="mtp-us-note is-warn" data-testid="mtp-story-stale" title="Oversett på nytt med «Oversett alle».">Kilden er endret etter oversettelsen.</p>
                                     }
                                     <div class="mtw-story-foot">
-                                        @if (refs.Count > 0) { @foreach (var rf in refs) { <span class="mtp-chip" data-testid="mtp-story-ref">@rf</span> } }
+                                        @if (refs.Count > 0) { @foreach (var rf in refs) { <Tag Color="UiColor.Neutral" data-testid="mtp-story-ref">@rf</Tag> } }
                                         <button type="button" class="mtw-toggle" aria-expanded="@(_storyOpen ? "true" : "false")" @onclick="() => _storyOpen = !_storyOpen" data-testid="mtp-story-toggle">@(_storyOpen ? "Skjul scenariodetaljer" : "Vis scenariodetaljer")</button>
                                     </div>
                                     @if (_storyOpen)
@@ -790,8 +787,8 @@
                                             {
                                                 <div class="mtp-us-block" data-testid="mtp-story-why"><span class="mtp-ctx-label">Hvorfor denne prioriteten</span>
                                                     <div class="mtp-us-compare" data-testid="mtp-story-why-compare">
-                                                        <p><span class="mtp-lang-tag">Norsk</span> @nbStory.Why</p>
-                                                        <p><span class="mtp-lang-tag">Original</span> @ogStory.Why</p>
+                                                        <p><Tag Color="UiColor.Neutral">Norsk</Tag> @nbStory.Why</p>
+                                                        <p><Tag Color="UiColor.Neutral">Original</Tag> @ogStory.Why</p>
                                                     </div></div>
                                             }
                                             else if (shown.Why is { Length: > 0 } why2)
@@ -805,8 +802,8 @@
                                                     @if (storyCompare)
                                                     {
                                                         <div class="mtp-us-compare" data-testid="mtp-story-independent-compare">
-                                                            <p class="mtp-quote"><span class="mtp-lang-tag">Norsk</span> @nbStory.IndependentTest</p>
-                                                            <p class="mtp-quote"><span class="mtp-lang-tag">Original</span> @ogStory.IndependentTest</p>
+                                                            <p class="mtp-quote"><Tag Color="UiColor.Neutral">Norsk</Tag> @nbStory.IndependentTest</p>
+                                                            <p class="mtp-quote"><Tag Color="UiColor.Neutral">Original</Tag> @ogStory.IndependentTest</p>
                                                         </div>
                                                     }
                                                     else { <p class="mtp-quote">@independent</p> }
@@ -899,7 +896,7 @@
                             @if (current.SourceLinks?.Where(l => l.NeedsReview).ToList() is { Count: > 0 } toReview)
                             {
                                 <p class="mtp-source-banner" role="status" data-testid="mtp-source-review">Kildegrunnlaget er endret: @string.Join(", ", toReview.Select(l => $"{l.StoryId} AC {l.Number}")) @(toReview.Count == 1 ? "må" : "må") gjennomgås under «Kildegrunnlag» før testtilfellet kan godkjennes.
-                                    <button type="button" class="msb-link" @onclick="() => _contextOpenFor = current.Source.ScenarioId" data-testid="mtp-source-review-open">Vis</button></p>
+                                    <Button Variant="ButtonVariant.Link" OnClick="() => _contextOpenFor = current.Source.ScenarioId" data-testid="mtp-source-review-open">Vis</Button></p>
                             }
                             @* 2026-12-03: a case written in Norwegian is its own Norwegian text: one view, no language switch, nothing to translate. *@
                             var nbOriginal = ScenarioPlanning.OriginalIsNorwegian(current);
@@ -945,7 +942,7 @@
                                 @if (stale && _lang != EditorLanguage.Original)
                                 {
                                     <p class="mtp-source-banner" data-testid="mtp-translation-stale">Originalteksten er endret etter at den ble oversatt. Sammenlign og oppdater den norske teksten før du godkjenner.
-                                        @if (!compare) { <button type="button" class="msb-link" @onclick="() => _lang = EditorLanguage.Compare" data-testid="mtp-translation-compare">Sammenlign</button> }</p>
+                                        @if (!compare) { <Button Variant="ButtonVariant.Link" OnClick="() => _lang = EditorLanguage.Compare" data-testid="mtp-translation-compare">Sammenlign</Button> }</p>
                                 }
 
                                 @if (emptyNb)
@@ -956,12 +953,11 @@
                                         <div class="mtp-lang-empty-actions">
                                             @if (canTranslate)
                                             {
-                                                <button type="button" class="btn btn-primary btn-sm" disabled="@(Dirty || _busy || !_translationAvailable)" title="@(Dirty ? "Lagre først." : _translationAvailable ? null : "Oversettelse er ikke satt opp.")"
-                                                        @onclick="() => TranslateAsync(current.ParentScenario!)" data-testid="mtp-translate-inline">Oversett til norsk</button>
+                                                <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Disabled="@(Dirty || _busy || !_translationAvailable)" Title="@(Dirty ? "Lagre først." : _translationAvailable ? null : "Oversettelse er ikke satt opp.")" OnClick="() => TranslateAsync(current.ParentScenario!)" data-testid="mtp-translate-inline">Oversett til norsk</Button>
                                             }
                                             @if (_lang == EditorLanguage.Norwegian)
                                             {
-                                                <button type="button" class="btn btn-secondary btn-sm" @onclick="() => _lang = EditorLanguage.Original" data-testid="mtp-lang-show-original">Vis originalen</button>
+                                                <Button Size="UiSize.Sm" OnClick="() => _lang = EditorLanguage.Original" data-testid="mtp-lang-show-original">Vis originalen</Button>
                                             }
                                         </div>
                                     </div>
@@ -1038,7 +1034,7 @@
                                         @if (envFill is not null && !readonlyCase)
                                         {
                                             <span class="msb-small" data-testid="mtp-environment-suggestion"><span class="msb-status msb-tone-info">Forslag: @envFill.Value</span> <span class="mt-muted">(@envFill.Basis)</span>
-                                                <button type="button" class="msb-link" @onclick="() => _form.EnvironmentPrerequisites = envFill.Value" data-testid="mtp-environment-apply">Bruk</button></span>
+                                                <Button Variant="ButtonVariant.Link" OnClick="() => _form.EnvironmentPrerequisites = envFill.Value" data-testid="mtp-environment-apply">Bruk</Button></span>
                                         }
                                     </label>
                                     @* 2026-12-07 (user): «Roller» and «Avhengigheter» are their own fields (a seeded plan wrote the dependencies into the preconditions). *@
@@ -1160,24 +1156,23 @@
                                                         var twinName = P.TechnicalTwinName(_plan!.PlanName);
                                                         <span class="mtp-step-warn is-technical" role="note" data-testid="mtp-step-technical">
                                                             <strong>Teknisk steg i et manuelt testtilfelle.</strong> Steget trenger et verktøy (for eksempel et API-kall) og hører hjemme i Teknisk testing.
-                                                            <button type="button" class="msb-link" disabled="@_busy" title="@($"Flytter steget til testplanen «{twinName}» i Teknisk testing (opprettes hvis den ikke finnes) og lagrer dette testtilfellet.")"
-                                                                    @onclick="() => MoveStepToTwinAsync(index)" data-testid="mtp-step-move-technical">Flytt til teknisk testplan</button>
+                                                            <Button Variant="ButtonVariant.Link" Disabled="@_busy" Title="@($"Flytter steget til testplanen «{twinName}» i Teknisk testing (opprettes hvis den ikke finnes) og lagrer dette testtilfellet.")" OnClick="() => MoveStepToTwinAsync(index)" data-testid="mtp-step-move-technical">Flytt til teknisk testplan</Button>
                                                         </span>
                                                     }
                                                     @if (!readonlyCase)
                                                     {
                                                         <span class="mtp-step-tools">
-                                                            <button type="button" class="mtp-icon" disabled="@(index == 0)" @onclick="() => _form.MoveStep(index, -1)" aria-label="@($"Flytt steg {index + 1} opp")" data-testid="mtp-step-up">↑</button>
-                                                            <button type="button" class="mtp-icon" disabled="@(index == _form.Steps.Count - 1)" @onclick="() => _form.MoveStep(index, 1)" aria-label="@($"Flytt steg {index + 1} ned")" data-testid="mtp-step-down">↓</button>
-                                                            <button type="button" class="mtp-icon" @onclick="() => _form.InsertStepAfter(index)" aria-label="@($"Nytt steg under steg {index + 1}")" title="Nytt steg under" data-testid="mtp-step-insert">+</button>
-                                                            <button type="button" class="mtp-icon" @onclick="() => _form.DuplicateStep(index)" aria-label="@($"Dupliser steg {index + 1}")" title="Dupliser" data-testid="mtp-step-duplicate">⧉</button>
+                                                            <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Class="mtp-icon" Disabled="@(index == 0)" OnClick="() => _form.MoveStep(index, -1)" aria-label="@($"Flytt steg {index + 1} opp")" data-testid="mtp-step-up">↑</Button>
+                                                            <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Class="mtp-icon" Disabled="@(index == _form.Steps.Count - 1)" OnClick="() => _form.MoveStep(index, 1)" aria-label="@($"Flytt steg {index + 1} ned")" data-testid="mtp-step-down">↓</Button>
+                                                            <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Class="mtp-icon" OnClick="() => _form.InsertStepAfter(index)" aria-label="@($"Nytt steg under steg {index + 1}")" Title="Nytt steg under" data-testid="mtp-step-insert">+</Button>
+                                                            <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Class="mtp-icon" OnClick="() => _form.DuplicateStep(index)" aria-label="@($"Dupliser steg {index + 1}")" Title="Dupliser" data-testid="mtp-step-duplicate">⧉</Button>
                                                             @if (!string.IsNullOrWhiteSpace(step.Action) || !string.IsNullOrWhiteSpace(step.Expected))
                                                             {
                                                                 var stepWhere = Technical ? "manuell" : "teknisk";
                                                                 <button type="button" class="mtp-icon" disabled="@_busy" @onclick="() => MoveStepToTwinAsync(index)" aria-label="@($"Flytt steg {index + 1} til {stepWhere} testplan")"
                                                                         title="@($"Flytt steget til testplanen «{P.TwinName(_plan!.PlanName, !Technical)}» i {(Technical ? "Manuell" : "Teknisk")} testing")" data-testid="mtp-step-move-twin">⇄</button>
                                                             }
-                                                            <button type="button" class="mtp-icon mtp-icon-danger" @onclick="() => _form.RemoveStep(index)" aria-label="@($"Fjern steg {index + 1}")" title="Fjern" data-testid="mtp-step-remove"><Icon Name="IconName.Trash" /></button>
+                                                            <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Class="mtp-icon mtp-icon-danger" OnClick="() => _form.RemoveStep(index)" aria-label="@($"Fjern steg {index + 1}")" Title="Fjern" data-testid="mtp-step-remove"><Icon Name="IconName.Trash" /></Button>
                                                         </span>
                                                     }
                                                 </li>
@@ -1185,7 +1180,7 @@
                                         </ol>
                                         @if (!readonlyCase)
                                         {
-                                            <button type="button" class="btn btn-secondary btn-sm" @onclick="() => _form.AddStep()" data-testid="mtp-step-add">+ Teststeg</button>
+                                            <Button Size="UiSize.Sm" OnClick="() => _form.AddStep()" data-testid="mtp-step-add">+ Teststeg</Button>
                                         }
                                     </fieldset>
 
@@ -1194,7 +1189,7 @@
                                     @if (P.RepeatsLastStep(_form) is { } repeatsStep && !_ownExpected.Contains(_form.CaseId))
                                     {
                                         <p class="mt-muted msb-small mtp-expected-same" data-testid="mtp-expected-same">Samlet forventet resultat er det samme som forventet resultat i steg @repeatsStep.
-                                            @if (!readonlyCase) { <button type="button" class="msb-link" @onclick="() => _ownExpected.Add(_form.CaseId)" data-testid="mtp-expected-own">Skriv et eget</button> }</p>
+                                            @if (!readonlyCase) { <Button Variant="ButtonVariant.Link" OnClick="() => _ownExpected.Add(_form.CaseId)" data-testid="mtp-expected-own">Skriv et eget</Button> }</p>
                                     }
                                     else
                                     {
@@ -1225,7 +1220,7 @@
                                             <a class="btn btn-secondary btn-sm" href="@BirkNext.Web.Services.CaseFillSuggestions.PerformanceReviewHref(string.IsNullOrWhiteSpace(_form.TranslatedTitle) ? _form.Title : _form.TranslatedTitle, load)" data-testid="mtp-perf-run">Kjør i Performance Test Review</a>
                                             @if (!readonlyCase && !BirkNext.Web.Services.CaseFillSuggestions.AreReportChecks(_form))
                                             {
-                                                <button type="button" class="msb-link" @onclick="() => BirkNext.Web.Services.CaseFillSuggestions.ToReportChecks(_form, load)" data-testid="mtp-perf-checks">Gjør stegene om til kontroller av rapporten</button>
+                                                <Button Variant="ButtonVariant.Link" OnClick="() => BirkNext.Web.Services.CaseFillSuggestions.ToReportChecks(_form, load)" data-testid="mtp-perf-checks">Gjør stegene om til kontroller av rapporten</Button>
                                             }
                                         </div>
                                     </section>
@@ -1321,22 +1316,22 @@
                                         @if (typeFill is not null)
                                         {
                                             <span class="mtp-suggestion" data-testid="mtp-testtype-suggestion"><span class="msb-status msb-tone-info">Testtype: @BirkNext.TestPlanning.CaseTypeSections.Label(Enum.Parse<TestCaseType>(typeFill.Value))</span> <span class="mt-muted">(@typeFill.Basis)</span>
-                                                <button type="button" class="msb-link" @onclick="() => BirkNext.Web.Services.CaseFillSuggestions.Apply(_form, typeFill)" data-testid="mtp-testtype-apply">Bruk</button></span>
+                                                <Button Variant="ButtonVariant.Link" OnClick="() => BirkNext.Web.Services.CaseFillSuggestions.Apply(_form, typeFill)" data-testid="mtp-testtype-apply">Bruk</Button></span>
                                         }
                                         @if (levelOpen && classSuggestion.Level is { } sl)
                                         {
                                             <span class="mtp-suggestion mtp-class-suggestion" data-testid="mtp-level-suggestion"><span class="msb-status msb-tone-info" title="@classSuggestion.LevelBasis" data-testid="mtp-level-suggested" data-level="@sl">Testnivå: @TestLevelClassifier.Label(sl)</span> <span class="mt-muted">(@classSuggestion.LevelBasis)</span>
-                                                <button type="button" class="msb-link" @onclick="() => _form.TestLevel = sl" data-testid="mtp-level-apply">Bruk</button></span>
+                                                <Button Variant="ButtonVariant.Link" OnClick="() => _form.TestLevel = sl" data-testid="mtp-level-apply">Bruk</Button></span>
                                         }
                                         @if (typeOpen && classSuggestion.Type is { } st2)
                                         {
                                             @* «Ikke-funksjonell» beside «Funksjonell» read as a contradiction: why it is suggested is said next to it. *@
                                             <span class="mtp-suggestion mtp-class-suggestion" data-testid="mtp-type-suggestion"><span class="msb-status msb-tone-info" title="@classSuggestion.TypeBasis" data-testid="mtp-type-suggested" data-type="@st2">Scenariotype: @ScenarioTypeClassifier.Label(st2)</span> <span class="mt-muted" data-testid="mtp-type-suggested-why">(@classSuggestion.TypeBasis)</span>
-                                                <button type="button" class="msb-link" @onclick="() => _form.ScenarioType = st2" data-testid="mtp-type-apply">Bruk</button></span>
+                                                <Button Variant="ButtonVariant.Link" OnClick="() => _form.ScenarioType = st2" data-testid="mtp-type-apply">Bruk</Button></span>
                                         }
                                         @if (openSuggestions || (typeFill is not null && (levelOpen || typeOpen)))
                                         {
-                                            <button type="button" class="btn btn-secondary btn-sm mtp-suggestions-all" @onclick="() => ApplySuggestions(classSuggestion, typeFill)" data-testid="mtp-apply-suggestions">Bruk alle</button>
+                                            <Button Size="UiSize.Sm" Class="mtp-suggestions-all" OnClick="() => ApplySuggestions(classSuggestion, typeFill)" data-testid="mtp-apply-suggestions">Bruk alle</Button>
                                         }
                                     </div>
                                 }
@@ -1478,10 +1473,10 @@
                                     @* V5 (2026-11-26): three groups — edit (Lagre/Forkast), Forhåndsvisning, review — and ONE primary action per state:
                                        Lagre while there are unsaved changes, else the review step. *@
                                     <span class="mtp-action-group" role="group" aria-label="Redigering">
-                                        <button type="button" class="btn @(Dirty ? "btn-primary" : "btn-secondary")" disabled="@(!Dirty || _busy)" @onclick="SaveAsync" data-testid="mtp-save">Lagre</button>
-                                        <button type="button" class="btn btn-outline-secondary" disabled="@(!Dirty || _busy)" @onclick="Discard" data-testid="mtp-discard">Forkast endringer</button>
+                                        <Button Icon="IconName.Checkmark" Class="@(((Dirty ? "btn-primary" : "btn-secondary")))" Disabled="@(!Dirty || _busy)" OnClick="SaveAsync" data-testid="mtp-save">Lagre</Button>
+                                        <Button Class="btn-outline-secondary" Disabled="@(!Dirty || _busy)" OnClick="Discard" data-testid="mtp-discard">Forkast endringer</Button>
                                     </span>
-                                    <button type="button" class="btn btn-outline-secondary" @onclick="() => OpenPreview(new(current.Source.ScenarioId, null))" data-testid="mtp-preview-open">Forhåndsvisning</button>
+                                    <Button Class="btn-outline-secondary" OnClick="() => OpenPreview(new(current.Source.ScenarioId, null))" data-testid="mtp-preview-open">Forhåndsvisning</Button>
                                     <span class="mtp-spacer"></span>
                                     @* 2026-12-07 (status-flow audit): one status control — the status, the usual next step, «Bytt status» with when to use each,
                                        and the «?» flow — instead of four equal buttons here and again in the case menu. *@
@@ -1510,8 +1505,8 @@
                                             <ul class="msb-small">@foreach (var w in approvalWarnings) { <li data-testid="mtp-approve-warning">@w</li> }</ul>
                                             <p class="mt-muted msb-small">Godkjent betyr at testtilfellet kan eksporteres. Det gjør ikke scenarioet klart for testing: klargjøringen (Klargjør AC) vurderes for seg.
                                                 Valget og advarslene lagres i testtilfellets historikk.</p>
-                                            <button type="button" class="btn btn-primary btn-sm" disabled="@_busy" @onclick="ApproveAnywayAsync" data-testid="mtp-approve-anyway">Godkjenn likevel</button>
-                                            <button type="button" class="btn btn-secondary btn-sm" @onclick="() => _approveAsk = false" data-testid="mtp-approve-cancel">Avbryt</button>
+                                            <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.CheckmarkCircle" Disabled="@_busy" OnClick="ApproveAnywayAsync" data-testid="mtp-approve-anyway">Godkjenn likevel</Button>
+                                            <Button Size="UiSize.Sm" OnClick="() => _approveAsk = false" data-testid="mtp-approve-cancel">Avbryt</Button>
                                         </div>
                                     }
                                     @* 2026-12-07 (audit): «Venter på svar» needs the question (the server requires a reason). 2026-12-07 (user: «venter på svar
@@ -1523,8 +1518,8 @@
                                             <label class="mtp-field"><span>Hva er spørsmålet, og hvem skal svare?</span><input type="text" value="@_clarifyWhy" @oninput="e => _clarifyWhy = e.Value?.ToString() ?? string.Empty"
                                                    @onkeydown="e => ConfirmKeyAsync(e, ClarifyAsync, _clarifyWhy, () => _clarifyAsk = false)"
                                                    placeholder="For eksempel: Spesifikasjonen sier seks deler, appen viser sju. Hvilken er riktig? (PO)" data-testid="mtp-clarify-why" /></label>
-                                            <button type="button" class="btn btn-primary btn-sm" disabled="@(_busy || string.IsNullOrWhiteSpace(_clarifyWhy))" title="@(string.IsNullOrWhiteSpace(_clarifyWhy) ? "Skriv spørsmålet først." : null)" @onclick="ClarifyAsync" data-testid="mtp-clarify-yes">Sett til «Venter på svar»</button>
-                                            <button type="button" class="btn btn-secondary btn-sm" @onclick="() => _clarifyAsk = false" data-testid="mtp-clarify-cancel">Avbryt</button>
+                                            <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Disabled="@(_busy || string.IsNullOrWhiteSpace(_clarifyWhy))" Title="@(string.IsNullOrWhiteSpace(_clarifyWhy) ? "Skriv spørsmålet først." : null)" OnClick="ClarifyAsync" data-testid="mtp-clarify-yes">Sett til «Venter på svar»</Button>
+                                            <Button Size="UiSize.Sm" OnClick="() => _clarifyAsk = false" data-testid="mtp-clarify-cancel">Avbryt</Button>
                                         </div>
                                     }
                                     @if (_excludeAsk)
@@ -1532,8 +1527,8 @@
                                         <div class="mtp-confirm mtp-confirm-in-bar" role="group" aria-label="Fjern testtilfellet fra testplanen" data-testid="mtp-exclude-confirm">
                                             <label class="mtp-field"><span>Hvorfor fjernes testtilfellet fra testplanen?</span><input type="text" value="@_excludeWhy" @oninput="e => _excludeWhy = e.Value?.ToString() ?? string.Empty"
                                                    @onkeydown="e => ConfirmKeyAsync(e, ExcludeAsync, _excludeWhy, () => _excludeAsk = false)" data-testid="mtp-exclude-why" /></label>
-                                            <button type="button" class="btn btn-primary btn-sm" disabled="@(_busy || string.IsNullOrWhiteSpace(_excludeWhy))" title="@(string.IsNullOrWhiteSpace(_excludeWhy) ? "Skriv hvorfor først." : null)" @onclick="ExcludeAsync" data-testid="mtp-exclude-yes">Fjern fra testplanen</button>
-                                            <button type="button" class="btn btn-secondary btn-sm" @onclick="() => _excludeAsk = false" data-testid="mtp-exclude-cancel">Avbryt</button>
+                                            <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Disabled="@(_busy || string.IsNullOrWhiteSpace(_excludeWhy))" Title="@(string.IsNullOrWhiteSpace(_excludeWhy) ? "Skriv hvorfor først." : null)" OnClick="ExcludeAsync" data-testid="mtp-exclude-yes">Fjern fra testplanen</Button>
+                                            <Button Size="UiSize.Sm" OnClick="() => _excludeAsk = false" data-testid="mtp-exclude-cancel">Avbryt</Button>
                                         </div>
                                     }
                                 </div>
@@ -1625,13 +1620,13 @@
                                                         @if (req.Suggestion is { } sug)
                                                         {
                                                             <span class="mtp-req-actions">
-                                                                <button type="button" class="btn btn-secondary btn-sm" disabled="@(Dirty || _busy || _ws?.Requirements is null)" title="@(Dirty ? "Lagre først." : null)" @onclick="() => ConfirmRequirementAsync(sug)" data-testid="mtp-req-confirm">Bekreft kobling</button>
-                                                                <button type="button" class="msb-link" disabled="@(Dirty || _busy)" @onclick="() => RejectRequirementAsync(sug)" data-testid="mtp-req-reject">Avvis</button>
+                                                                <Button Size="UiSize.Sm" Disabled="@(Dirty || _busy || _ws?.Requirements is null)" Title="@(Dirty ? "Lagre først." : null)" OnClick="() => ConfirmRequirementAsync(sug)" data-testid="mtp-req-confirm">Bekreft kobling</Button>
+                                                                <Button Variant="ButtonVariant.Link" Disabled="@(Dirty || _busy)" OnClick="() => RejectRequirementAsync(sug)" data-testid="mtp-req-reject">Avvis</Button>
                                                             </span>
                                                         }
                                                         else if (req.Relation == RequirementRelation.Confirmed && current.RequirementLinks.Any(l => RequirementLinkPresentation.Key(l.RequirementId, l.SpecificationPath) == RequirementLinkPresentation.Key(req.RequirementId, req.SpecificationPath)))
                                                         {
-                                                            <span class="mtp-req-actions"><button type="button" class="msb-link" disabled="@(Dirty || _busy)" @onclick="() => UnlinkRequirementAsync(req)" data-testid="mtp-req-unlink">Fjern bekreftet kobling</button></span>
+                                                            <span class="mtp-req-actions"><Button Variant="ButtonVariant.Link" Disabled="@(Dirty || _busy)" OnClick="() => UnlinkRequirementAsync(req)" data-testid="mtp-req-unlink">Fjern bekreftet kobling</Button></span>
                                                         }
                                                     }
                                                 </li>
@@ -1639,7 +1634,7 @@
                                         </ul>
                                         @if (hiddenWeak > 0)
                                         {
-                                            <button type="button" class="msb-link msb-small" @onclick="() => _showAllSuggestions = true" data-testid="mtp-req-more">Vis @hiddenWeak svakere forslag</button>
+                                            <Button Variant="ButtonVariant.Link" Class="msb-small" OnClick="() => _showAllSuggestions = true" data-testid="mtp-req-more">Vis @hiddenWeak svakere forslag</Button>
                                         }
                                         <span class="mt-muted msb-small">Forslag er ikke koblinger før en person bekrefter dem, og teller ikke som dekning. Godkjent er ikke utført; utført er ikke bestått.</span>
                                     </div>
@@ -1676,8 +1671,7 @@
                                                     @if (link.NeedsReview && CanWrite && !ReadOnlyPlan)
                                                     {
                                                         <span class="mtp-req-actions">
-                                                            <button type="button" class="btn btn-secondary btn-sm" disabled="@(Dirty || _busy)" title="@(Dirty ? "Lagre først." : "Testtilfellet er gjennomgått mot scenarioet slik det står nå.")"
-                                                                    @onclick="() => ConfirmSourceAsync(current, link)" data-testid="mtp-ctx-source-confirm">Bekreft</button>
+                                                            <Button Size="UiSize.Sm" Disabled="@(Dirty || _busy)" Title="@(Dirty ? "Lagre først." : "Testtilfellet er gjennomgått mot scenarioet slik det står nå.")" OnClick="() => ConfirmSourceAsync(current, link)" data-testid="mtp-ctx-source-confirm">Bekreft</Button>
                                                         </span>
                                                     }
                                                     <span class="mt-muted msb-small mtp-req-source"><code>@link.SpecificationPath</code></span>
@@ -1715,8 +1709,7 @@
                                                     @if (passage.NeedsReview && passage.Found && CanWrite && !ReadOnlyPlan)
                                                     {
                                                         <span class="mtp-req-actions">
-                                                            <button type="button" class="btn btn-secondary btn-sm" disabled="@(Dirty || _busy)" title="@(Dirty ? "Lagre først." : "Testtilfellet er gjennomgått mot kilden slik den står nå.")"
-                                                                    @onclick="() => ConfirmPassageAsync(current, passage)" data-testid="mtp-ctx-passage-confirm">Bekreft</button>
+                                                            <Button Size="UiSize.Sm" Disabled="@(Dirty || _busy)" Title="@(Dirty ? "Lagre først." : "Testtilfellet er gjennomgått mot kilden slik den står nå.")" OnClick="() => ConfirmPassageAsync(current, passage)" data-testid="mtp-ctx-passage-confirm">Bekreft</Button>
                                                         </span>
                                                     }
                                                     <span class="mt-muted msb-small mtp-req-source"><code>@passage.Path</code></span>
@@ -1768,13 +1761,11 @@
                                     {
                                         @* 2026-12-02: repairs machine translations made before the application's terminology was protected («Rapportmottak» →
                                            «badet»). Only machine translations nobody has reviewed or edited are replaced; the originals are unchanged. *@
-                                        <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@(Dirty || _busy || !_translationAvailable)"
-                                                title="@(Dirty ? "Lagre først." : $"Oversetter de {machine} maskinoversettelsene i planen på nytt med applikasjonens ordliste og navn. Tekst en person har skrevet eller rettet beholdes.")"
-                                                @onclick="RetranslateMachineAsync" data-testid="mtp-retranslate-machine" data-count="@machine">Oversett maskinoversettelser på nytt (@machine)</button>
+                                        <Button Size="UiSize.Sm" Class="btn-outline-secondary" Disabled="@(Dirty || _busy || !_translationAvailable)" Title="@(Dirty ? "Lagre først." : $"Oversetter de {machine} maskinoversettelsene i planen på nytt med applikasjonens ordliste og navn. Tekst en person har skrevet eller rettet beholdes.")" OnClick="RetranslateMachineAsync" data-testid="mtp-retranslate-machine" data-count="@machine">Oversett maskinoversettelser på nytt (@machine)</Button>
                                     }
                                     @if (CanWrite && !ReadOnlyPlan && current.ParentScenario is { } scenarioKey)
                                     {
-                                        <button type="button" class="btn btn-secondary btn-sm" disabled="@(Dirty || _busy || !_translationAvailable)" title="@(Dirty ? "Lagre først." : _translationAvailable ? null : "Oversettelse er ikke satt opp.")" @onclick="() => TranslateAsync(scenarioKey)" data-testid="mtp-translate">Oversett</button>
+                                        <Button Size="UiSize.Sm" Disabled="@(Dirty || _busy || !_translationAvailable)" Title="@(Dirty ? "Lagre først." : _translationAvailable ? null : "Oversettelse er ikke satt opp.")" OnClick="() => TranslateAsync(scenarioKey)" data-testid="mtp-translate">Oversett</Button>
                                     }
                                 </div>
                                 </div>
@@ -2398,8 +2389,8 @@
                         </span>
                     </div>
                     <div class="mtp-preview-actions">
-                        <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="PrintAsync" data-testid="mtp-preview-print">Skriv ut</button>
-                        <button type="button" class="btn btn-secondary btn-sm" @onclick="ClosePreviewAsync" data-testid="mtp-preview-close">Lukk forhåndsvisning</button>
+                        <Button Size="UiSize.Sm" Class="btn-outline-secondary" OnClick="PrintAsync" data-testid="mtp-preview-print">Skriv ut</Button>
+                        <Button Size="UiSize.Sm" OnClick="ClosePreviewAsync" data-testid="mtp-preview-close">Lukk forhåndsvisning</Button>
                     </div>
                 </header>
                 <div class="mtp-preview-body">
@@ -3018,7 +3009,7 @@
                 {
                     <span class="mtp-flow-pop" role="dialog" aria-label="Statusflyt for testtilfeller" data-testid="mtp-status-flow">
                         <span class="mtp-flow-head"><strong>Statusflyt for testtilfeller</strong>
-                            <button type="button" class="mtp-icon" aria-label="Lukk" @onclick="() => _statusHelp = false" data-testid="mtp-status-flow-close"><Icon Name="IconName.XMark" /></button></span>
+                            <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Class="mtp-icon" aria-label="Lukk" OnClick="() => _statusHelp = false" data-testid="mtp-status-flow-close"><Icon Name="IconName.XMark" /></Button></span>
                         <ol class="mtp-flow-main">
                             @foreach (var (state, when) in P.FlowMain)
                             {
@@ -3209,12 +3200,12 @@
                     }
                     else
                     {
-                        <button type="button" class="msb-link msb-small" @onclick="() => { f.SeparateExpected = true; f.Expected = f.Then; }" data-testid="mtp-scenario-form-expected-add">Skriv et eget forventet resultat</button>
+                        <Button Variant="ButtonVariant.Link" Class="msb-small" OnClick="() => { f.SeparateExpected = true; f.Expected = f.Then; }" data-testid="mtp-scenario-form-expected-add">Skriv et eget forventet resultat</Button>
                     }
                     @if (_scenarioError is { } why) { <p class="mt-alert" role="alert" data-testid="mtp-scenario-error">@why</p> }
                     <div class="mtp-actions">
-                        <button type="button" class="btn btn-primary btn-sm" disabled="@(_busy || string.IsNullOrWhiteSpace(f.Title))" @onclick="SaveScenarioAsync" data-testid="mtp-scenario-save">Lagre i denne planen</button>
-                        <button type="button" class="btn btn-link btn-sm" disabled="@_busy" @onclick="() => { _scenarioForm = null; _scenarioError = null; }" data-testid="mtp-scenario-cancel">Avbryt</button>
+                        <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.Checkmark" Disabled="@(_busy || string.IsNullOrWhiteSpace(f.Title))" OnClick="SaveScenarioAsync" data-testid="mtp-scenario-save">Lagre i denne planen</Button>
+                        <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" Disabled="@_busy" OnClick="() => { _scenarioForm = null; _scenarioError = null; }" data-testid="mtp-scenario-cancel">Avbryt</Button>
                     </div>
                 </div>
             }
@@ -3247,13 +3238,12 @@
                 @if (canEdit)
                 {
                     <div class="mtp-actions">
-                        <button type="button" class="msb-link msb-small" disabled="@(_busy || Dirty)" title="@(Dirty ? "Lagre eller forkast endringene i testtilfellet først." : null)"
-                                @onclick="() => OpenScenarioForm(key, shown)" data-testid="mtp-scenario-edit">Rediger scenario i denne planen</button>
+                        <Button Variant="ButtonVariant.Link" Class="msb-small" Disabled="@(_busy || Dirty)" Title="@(Dirty ? "Lagre eller forkast endringene i testtilfellet først." : null)" OnClick="() => OpenScenarioForm(key, shown)" data-testid="mtp-scenario-edit">Rediger scenario i denne planen</Button>
                         <a class="msb-link msb-small" href="@BirkNext.Web.Services.UserGuideContent.Href("spec-vs-ui")" title="Spesifikasjonen er fasit: endre aldri testtilfellet for å passe appen. Se hva du gjør i stedet."
                            data-testid="mtp-spec-vs-ui-guide">Spesifikasjon og app er uenige?</a>
                         @if (edit is not null)
                         {
-                            <button type="button" class="msb-link msb-small" disabled="@(_busy || Dirty)" @onclick="() => ResetScenarioAsync(key)" data-testid="mtp-scenario-reset">Tilbakestill til kilden</button>
+                            <Button Variant="ButtonVariant.Link" Class="msb-small" Disabled="@(_busy || Dirty)" OnClick="() => ResetScenarioAsync(key)" data-testid="mtp-scenario-reset">Tilbakestill til kilden</Button>
                         }
                     </div>
                 }
@@ -3490,9 +3480,9 @@
             }
             @if (_scenarioError is { } error) { <p class="mt-alert" role="alert" data-testid="mtp-remove-scenario-error">@error</p> }
             <div class="mtp-actions">
-                @if (remove) { <button type="button" class="btn btn-outline-danger btn-sm" disabled="@_busy" @onclick="() => RemoveScenarioAsync(row.Key)" data-testid="mtp-remove-scenario-yes">Fjern fra planen</button> }
-                @if (exclude) { <button type="button" class="btn btn-secondary btn-sm" disabled="@(_busy || string.IsNullOrWhiteSpace(_removeWhy))" @onclick="() => ExcludeScenarioAsync(row.Key)" data-testid="mtp-remove-scenario-exclude">Fjern fra planen</button> }
-                <button type="button" class="btn btn-link btn-sm" disabled="@_busy" @onclick="() => _removeKey = null" data-testid="mtp-remove-scenario-cancel">Avbryt</button>
+                @if (remove) { <Button Size="UiSize.Sm" Class="btn-outline-danger" Disabled="@_busy" OnClick="() => RemoveScenarioAsync(row.Key)" data-testid="mtp-remove-scenario-yes">Fjern fra planen</Button> }
+                @if (exclude) { <Button Size="UiSize.Sm" Disabled="@(_busy || string.IsNullOrWhiteSpace(_removeWhy))" OnClick="() => ExcludeScenarioAsync(row.Key)" data-testid="mtp-remove-scenario-exclude">Fjern fra planen</Button> }
+                <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" Disabled="@_busy" OnClick="() => _removeKey = null" data-testid="mtp-remove-scenario-cancel">Avbryt</Button>
             </div>
         </div>
     };
@@ -3744,7 +3734,7 @@
             <span class="mtp-auto is-failed" role="status" data-testid="mtp-auto-failed" data-partial="@(_autoPartial ? "true" : "false")">@(_autoPartial
                 ? $"Delvis oversatt: {reasons.Length} tekst{(reasons.Length == 1 ? "" : "er")} beholdt originalspråket."
                 : "Kunne ikke oversette — originalteksten vises.")
-                <button type="button" class="msb-link" @onclick="() => StartAutoTranslation(retry: true)" data-testid="mtp-auto-retry">Prøv igjen</button>
+                <Button Variant="ButtonVariant.Link" OnClick="() => StartAutoTranslation(retry: true)" data-testid="mtp-auto-retry">Prøv igjen</Button>
                 @if (reasons.Length > 0)
                 {
                     <details class="mtp-auto-why" data-testid="mtp-auto-why"><summary>Hvorfor?</summary>
@@ -3900,8 +3890,7 @@
         var problems = P.ReadyProblems(c);
         var dirtyWhy = Dirty ? "Lagre eller forkast endringene i testtilfellet først." : null;
         <span class="mtp-case-menu" data-testid="mtp-case-menu-wrap">
-            <button type="button" class="mtp-icon mtp-case-menu-btn" aria-haspopup="menu" aria-expanded="@(open ? "true" : "false")" aria-label="@($"Handlinger for {c.EffectiveTitle}")"
-                    title="Handlinger" @onclick="() => { _caseMenu = open ? null : id; _deleteAsk = null; }" data-testid="mtp-case-menu" data-case="@id">⋯</button>
+            <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Class="mtp-icon mtp-case-menu-btn" aria-haspopup="menu" aria-expanded="@(open ? "true" : "false")" aria-label="@($"Handlinger for {c.EffectiveTitle}")" Title="Handlinger" OnClick="() => { _caseMenu = open ? null : id; _deleteAsk = null; }" data-testid="mtp-case-menu" data-case="@id">⋯</Button>
             @if (open)
             {
                 <span class="mtp-menu" role="menu" data-testid="mtp-case-menu-list" @onkeydown="CloseMenuOnEscape">
@@ -3910,8 +3899,8 @@
                         <span class="mtp-menu-confirm" role="alertdialog" data-testid="mtp-case-delete-confirm">
                             <strong>Slette «@c.EffectiveTitle»?</strong>
                             <span class="mt-muted msb-small" data-testid="mtp-case-delete-note">Testtilfellet slettes fra testplanen for godt. Det kan bare hentes tilbake ved å gjenopprette en eldre versjon av testplanen (Versjoner), og det angrer også endringene som er gjort etterpå.</span>
-                            <span><button type="button" class="btn btn-danger btn-sm" disabled="@_busy" @onclick="() => DeleteCaseAsync(id)" data-testid="mtp-case-delete-yes">Slett</button>
-                                <button type="button" class="btn btn-secondary btn-sm" @onclick="() => _deleteAsk = null" data-testid="mtp-case-delete-no">Avbryt</button></span>
+                            <span><Button Variant="ButtonVariant.Primary" Color="UiColor.Danger" Size="UiSize.Sm" Icon="IconName.Trash" Disabled="@_busy" OnClick="() => DeleteCaseAsync(id)" data-testid="mtp-case-delete-yes">Slett</Button>
+                                <Button Size="UiSize.Sm" OnClick="() => _deleteAsk = null" data-testid="mtp-case-delete-no">Avbryt</Button></span>
                         </span>
                     }
                     else
@@ -4045,8 +4034,7 @@
         var at = siblings.FindIndex(s => s.Id == suite.Id);
         var dirtyWhy = Dirty ? "Lagre eller forkast endringene i testtilfellet først." : null;
         <span class="mtp-case-menu mtp-group-menu" data-testid="mtp-suite-menu-wrap">
-            <button type="button" class="mtp-icon mtp-case-menu-btn" aria-haspopup="menu" aria-expanded="@(open ? "true" : "false")" aria-label="@($"Handlinger for testgruppen {suite.Name}")"
-                    title="Handlinger for testgruppen" @onclick="() => ToggleRowMenu(key)" data-testid="mtp-suite-menu" data-suite="@suite.Id">⋯</button>
+            <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Class="mtp-icon mtp-case-menu-btn" aria-haspopup="menu" aria-expanded="@(open ? "true" : "false")" aria-label="@($"Handlinger for testgruppen {suite.Name}")" Title="Handlinger for testgruppen" OnClick="() => ToggleRowMenu(key)" data-testid="mtp-suite-menu" data-suite="@suite.Id">⋯</Button>
             @if (open)
             {
                 <span class="mtp-menu" role="menu" data-testid="mtp-suite-menu-list" @onkeydown="CloseMenuOnEscape">
@@ -4075,8 +4063,7 @@
         var open = _rowMenu == key;
         var dirtyWhy = Dirty ? "Lagre eller forkast endringene i testtilfellet først." : null;
         <span class="mtp-case-menu mtp-group-menu" data-testid="mtp-scenario-menu-wrap">
-            <button type="button" class="mtp-icon mtp-case-menu-btn" aria-haspopup="menu" aria-expanded="@(open ? "true" : "false")" aria-label="@($"Handlinger for scenarioet {row.Title}")"
-                    title="Handlinger for scenarioet" @onclick="() => ToggleRowMenu(key)" data-testid="mtp-scenario-menu" data-key="@row.Key">⋯</button>
+            <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Class="mtp-icon mtp-case-menu-btn" aria-haspopup="menu" aria-expanded="@(open ? "true" : "false")" aria-label="@($"Handlinger for scenarioet {row.Title}")" Title="Handlinger for scenarioet" OnClick="() => ToggleRowMenu(key)" data-testid="mtp-scenario-menu" data-key="@row.Key">⋯</Button>
             @if (open)
             {
                 <span class="mtp-menu" role="menu" data-testid="mtp-scenario-menu-list" @onkeydown="CloseMenuOnEscape">
@@ -4134,9 +4121,8 @@
                     </select>
                 }
             </label>
-            <button type="button" class="btn @(f.Kind == GroupFormKind.RemoveSuite ? "btn-danger" : "btn-primary") btn-sm"
-                    disabled="@(_busy || needsName && string.IsNullOrWhiteSpace(_groupName) || chooses && _groupTarget is null)" @onclick="SubmitGroupFormAsync" data-testid="mtp-group-save">@action</button>
-            <button type="button" class="btn btn-secondary btn-sm" @onclick="() => _groupForm = null" data-testid="mtp-group-cancel">Avbryt</button>
+            <Button Size="UiSize.Sm" Class="@(((f.Kind == GroupFormKind.RemoveSuite ? "btn-danger" : "btn-primary")))" Disabled="@(_busy || needsName && string.IsNullOrWhiteSpace(_groupName) || chooses && _groupTarget is null)" OnClick="SubmitGroupFormAsync" data-testid="mtp-group-save">@action</Button>
+            <Button Size="UiSize.Sm" OnClick="() => _groupForm = null" data-testid="mtp-group-cancel">Avbryt</Button>
             @if (_suiteError is { } err) { <p class="mt-alert msb-small" role="alert" data-testid="mtp-group-error">@err</p> }
         </div>
     };

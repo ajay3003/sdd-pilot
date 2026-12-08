@@ -33,7 +33,7 @@
                 {
                     <div class="fqr-evidence-row" data-available="@row.Available.ToString().ToLowerInvariant()">
                         <dt>@row.Label</dt>
-                        <dd><span aria-hidden="true">@(row.Available ? "✓" : "○")</span> @row.Value</dd>
+                        <dd><span aria-hidden="true"><Icon Name="@(row.Available ? IconName.Checkmark : IconName.Circle)" /></span> @row.Value</dd>
                     </div>
                 }
             </dl>
@@ -50,11 +50,11 @@
         {
             @if (!Model.Connected && !Polling)
             {
-                <button type="button" class="btn-primary" data-testid="fqr-auth-sign-in" @onclick="SignIn">Sign in for review</button>
+                <Button Variant="ButtonVariant.Primary" data-testid="fqr-auth-sign-in" OnClick="SignIn">Sign in for review</Button>
             }
             @if (ShowCancel)
             {
-                <button type="button" class="btn-secondary" data-testid="fqr-auth-cancel" @onclick="Cancel">Cancel authentication</button>
+                <Button data-testid="fqr-auth-cancel" OnClick="Cancel">Cancel authentication</Button>
             }
             <a class="btn-secondary" href="@ManageHref" data-testid="fqr-auth-manage">Manage authentication</a>
         }

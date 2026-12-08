@@ -101,8 +101,8 @@
                         <input type="radio" name="act-scenario-@_runnerId" value="@option.ScenarioId" checked="@(option.ScenarioId == _scenarioId)"
                                data-testid="@($"act-scenario-{option.ScenarioId}")" @onchange="() => SelectScenarioAsync(option.ScenarioId)" />
                         <span>@option.DisplayName</span>
-                        <span class="act-pill act-pill-neutral">@option.Category</span>
-                        @if (option.Support == ActiveEventScenarioSupport.NotAssessed) { <span class="act-pill act-pill-attention" data-testid="act-not-assessed-pill">Not assessed</span> }
+                        <Tag Color="UiColor.Neutral" Class="act-pill">@option.Category</Tag>
+                        @if (option.Support == ActiveEventScenarioSupport.NotAssessed) { <Tag Color="UiColor.Neutral" Class="act-pill act-pill-attention" data-testid="act-not-assessed-pill">Not assessed</Tag> }
                     </label>
                 }
             </fieldset>
@@ -166,8 +166,7 @@
             @if (!_confirming)
             {
                 <div class="act-actions">
-                    <button type="button" class="btn-primary" data-testid="act-start" disabled="@(!CanSend)" aria-describedby="@($"{_runnerId}-start-note")"
-                            @onclick="() => { _confirming = true; _acknowledged = false; }">@(SelectedScenario?.ExpectedEventCount > 1 ? $"Send {SelectedScenario.ExpectedEventCount} synthetic events…" : "Send one synthetic event…")</button>
+                    <Button Variant="ButtonVariant.Primary" data-testid="act-start" Disabled="@(!CanSend)" aria-describedby="@($"{_runnerId}-start-note")" OnClick="() => { _confirming = true; _acknowledged = false; }">@(SelectedScenario?.ExpectedEventCount > 1 ? $"Send {SelectedScenario.ExpectedEventCount} synthetic events…" : "Send one synthetic event…")</Button>
                 </div>
                 <p id="@($"{_runnerId}-start-note")" class="act-muted" data-testid="act-start-note">@StartNote</p>
             }
@@ -187,8 +186,8 @@
                     @if (confirmScenario.StateChanging) { <p data-testid="act-state-warning"><strong>State-changing:</strong> downstream systems may store these synthetic records and they may remain. Sent events cannot be recalled; cancelling only stops the remaining steps.</p> }
                     <label class="act-ack"><input type="checkbox" data-testid="act-ack" @bind="_acknowledged" /> I understand this sends synthetic test data to a non-production environment and cannot be undone.</label>
                     <div class="act-actions">
-                        <button type="button" class="btn-primary" data-testid="act-confirm-send" disabled="@(!_acknowledged || Busy)" @onclick="StartAsync">@(confirmScenario.ExpectedEventCount > 1 ? "Send synthetic events" : "Send synthetic event")</button>
-                        <button type="button" class="btn-secondary" data-testid="act-confirm-cancel" @onclick="() => _confirming = false">Cancel</button>
+                        <Button Variant="ButtonVariant.Primary" data-testid="act-confirm-send" Disabled="@(!_acknowledged || Busy)" OnClick="StartAsync">@(confirmScenario.ExpectedEventCount > 1 ? "Send synthetic events" : "Send synthetic event")</Button>
+                        <Button data-testid="act-confirm-cancel" OnClick="() => _confirming = false">Cancel</Button>
                     </div>
                 </div>
             }
@@ -199,7 +198,7 @@
         @if (_run is { } run)
         {
             <section class="act-run" aria-labelledby="@($"{_runnerId}-run-heading")" data-testid="act-run" data-status="@run.Status">
-                <h3 id="@($"{_runnerId}-run-heading")">Active test result <span class="act-pill act-pill-@ActiveEventPresentation.Tone(run.Status)" data-testid="act-run-status">@ActiveEventPresentation.Status(run.Status)</span>@if (run.Legacy) { <span class="act-pill act-pill-neutral">Legacy record</span> }</h3>
+                <h3 id="@($"{_runnerId}-run-heading")">Active test result <span class="act-pill act-pill-@ActiveEventPresentation.Tone(run.Status)" data-testid="act-run-status">@ActiveEventPresentation.Status(run.Status)</span>@if (run.Legacy) { <Tag Color="UiColor.Neutral" Class="act-pill">Legacy record</Tag> }</h3>
                 <p aria-live="polite" data-testid="act-run-headline"><strong>@ActiveEventPresentation.Headline(run)</strong></p>
                 <dl class="act-facts" data-testid="act-run-facts">
                     <div><dt>Provider</dt><dd>@run.Scenario.ProviderDisplayName</dd></div>
@@ -211,7 +210,7 @@
                 </dl>
                 @if (!run.Completed)
                 {
-                    <div class="act-actions"><button type="button" class="btn-secondary" data-testid="act-cancel" disabled="@_cancelling" @onclick="CancelAsync">Stop the run</button></div>
+                    <div class="act-actions"><Button data-testid="act-cancel" Disabled="@_cancelling" OnClick="CancelAsync">Stop the run</Button></div>
                     <p class="act-muted" data-testid="act-cancel-note">Stopping does not recall events already sent; it only stops the remaining steps.</p>
                 }
                 <div class="act-table" tabindex="0" role="region" aria-label="Active test stages">
@@ -263,7 +262,7 @@
                 {
                     @if (run.Scenario.ResultDoesNotMean.Length > 0) { <p class="act-limitation" role="note" data-testid="act-result-bounds">@(run.Status == ActiveEventRunStatus.Completed ? $"{run.Scenario.ResultMeaning} " : "")<strong>@run.Scenario.ResultDoesNotMean</strong></p> }
                     @if (run.Limitations.Count > 0) { <details class="act-details" open data-testid="act-limitations"><summary>Limitations (@run.Limitations.Count)</summary><ul>@foreach (var t in run.Limitations) { <li>@t</li> }</ul></details> }
-                    <div class="act-actions"><button type="button" class="btn-secondary" data-testid="act-export" @onclick="ExportAsync">Export HTML</button></div>
+                    <div class="act-actions"><Button Icon="IconName.Download" data-testid="act-export" OnClick="ExportAsync">Export HTML</Button></div>
                 }
             </section>
         }
@@ -291,7 +290,7 @@
                 <ul class="act-history">
                     @foreach (var item in _history)
                     {
-                        <li data-testid="act-history-item" data-provider="@item.ExtensionId"><button type="button" class="act-link" @onclick="() => OpenAsync(item.RunId)">@item.StartedAt.ToString("yyyy-MM-dd HH:mm") UTC</button> — @item.ProviderDisplayName · @item.ScenarioName · @ActiveEventPresentation.Status(item.Status) · @(item.SendAttempted ? $"{item.EventCount} event(s) generated, send attempted" : "nothing sent")@(item.Legacy ? " · legacy" : "")</li>
+                        <li data-testid="act-history-item" data-provider="@item.ExtensionId"><Button Variant="ButtonVariant.Link" Class="act-link" OnClick="() => OpenAsync(item.RunId)">@item.StartedAt.ToString("yyyy-MM-dd HH:mm") UTC</Button> — @item.ProviderDisplayName · @item.ScenarioName · @ActiveEventPresentation.Status(item.Status) · @(item.SendAttempted ? $"{item.EventCount} event(s) generated, send attempted" : "nothing sent")@(item.Legacy ? " · legacy" : "")</li>
                     }
                 </ul>
             }

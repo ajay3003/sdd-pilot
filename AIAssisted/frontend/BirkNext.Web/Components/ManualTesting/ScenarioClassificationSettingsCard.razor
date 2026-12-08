@@ -19,9 +19,9 @@
             {
                 <p class="scc-chips">
                     <span class="scc-chip" data-testid="scc-project" title="The rules are set per project. Choose another project above.">Project: <strong>@project.Name</strong></span>
-                    @if (_draft?.Seed is { } seed) { <span class="scc-chip is-seed" data-testid="scc-seed" title="@_draft.SeedDescription">Default rules for @seed.ToUpperInvariant()</span> }
-                    @if (_preview is { HasDocuments: false }) { <span class="scc-chip is-source" data-testid="scc-source-project">Source-based project (no specifications)</span> }
-                    @if (Dirty) { <span class="scc-chip is-dirty" data-testid="scc-dirty">Unsaved changes</span> }
+                    @if (_draft?.Seed is { } seed) { <Tag Color="UiColor.Neutral" Class="scc-chip is-seed" data-testid="scc-seed" Title="@_draft.SeedDescription">Default rules for @seed.ToUpperInvariant()</Tag> }
+                    @if (_preview is { HasDocuments: false }) { <Tag Color="UiColor.Neutral" Class="scc-chip" data-testid="scc-source-project">Source-based project (no specifications)</Tag> }
+                    @if (Dirty) { <Tag Color="UiColor.Neutral" Class="scc-chip is-dirty" data-testid="scc-dirty">Unsaved changes</Tag> }
                 </p>
             }
         </div>
@@ -45,7 +45,7 @@
     else if (_draft is null && _loadError is not null)
     {
         <p class="mt-alert msb-small" role="alert" data-testid="scc-load-error">@_loadError
-            <button type="button" class="btn-secondary btn-sm" disabled="@_loading" @onclick="LoadAsync" data-testid="scc-retry">Retry</button></p>
+            <Button Size="UiSize.Sm" Disabled="@_loading" OnClick="LoadAsync" data-testid="scc-retry">Retry</Button></p>
     }
     else if (_draft is not { } draft)
     {
@@ -67,19 +67,18 @@
         @ChangeLog(draft)
 
         <footer class="scc-actions" data-testid="scc-actions">
-            <button type="button" class="btn-primary btn-sm" disabled="@(_busy || !Dirty)" @onclick="SaveAsync" data-testid="scc-save">@(_busy ? "Saving…" : "Save")</button>
-            <button type="button" class="btn-secondary btn-sm" disabled="@(_busy || !Dirty)" @onclick="DiscardAsync" data-testid="scc-discard">Discard changes</button>
+            <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Disabled="@(_busy || !Dirty)" OnClick="SaveAsync" data-testid="scc-save">@(_busy ? "Saving…" : "Save")</Button>
+            <Button Size="UiSize.Sm" Disabled="@(_busy || !Dirty)" OnClick="DiscardAsync" data-testid="scc-discard">Discard changes</Button>
             <span class="scc-actions-gap"></span>
             @if (_confirmReset)
             {
                 <span class="scc-confirm" role="alert" data-testid="scc-reset-confirm">Restore the default rules? Your own rules, words, source-type choices and module scope are removed@(draft.Seed is null ? "" : " and the default rules come back as shipped") — the change log is kept.
-                    <button type="button" class="btn-danger btn-sm" disabled="@_busy" @onclick="ResetAsync" data-testid="scc-reset-yes">Restore defaults</button>
-                    <button type="button" class="btn-secondary btn-sm" @onclick="() => _confirmReset = false" data-testid="scc-reset-no">Cancel</button></span>
+                    <Button Variant="ButtonVariant.Primary" Color="UiColor.Danger" Size="UiSize.Sm" Disabled="@_busy" OnClick="ResetAsync" data-testid="scc-reset-yes">Restore defaults</Button>
+                    <Button Size="UiSize.Sm" OnClick="() => _confirmReset = false" data-testid="scc-reset-no">Cancel</Button></span>
             }
             else
             {
-                <button type="button" class="btn-secondary btn-sm" disabled="@_busy" @onclick="() => _confirmReset = true" data-testid="scc-reset"
-                        title="Back to the default rules BirkNext ships for this application (or no rules when there are none)">Restore default rules</button>
+                <Button Size="UiSize.Sm" Disabled="@_busy" OnClick="() => _confirmReset = true" data-testid="scc-reset" Title="Back to the default rules BirkNext ships for this application (or no rules when there are none)">Restore default rules</Button>
             }
         </footer>
     }
@@ -226,7 +225,7 @@
             if (_previewError is not null)
             {
                 <p class="mt-alert msb-small" role="alert" data-testid="scc-preview-missing">The figures could not be counted. (@_previewError)
-                    <button type="button" class="btn-secondary btn-sm" @onclick="PreviewAsync" data-testid="scc-preview-retry">Retry</button></p>
+                    <Button Size="UiSize.Sm" OnClick="PreviewAsync" data-testid="scc-preview-retry">Retry</Button></p>
             }
             else { <p class="gsx-muted" data-testid="scc-preview-missing">Counting the project's suggestions…</p> }
             return;
@@ -268,14 +267,14 @@
                     var module = m;
                     var covered = p.Documents.Where(x => string.Equals(x.Module, module, StringComparison.OrdinalIgnoreCase)).Any(x => !x.Uncovered);
                     <li data-testid="scc-new-module" data-module="@module" class="@(covered ? null : "is-warn")"><span><strong>New module: @module</strong> — @(covered ? "a rule covers it." : "no rule yet: its suggestions follow the word rule (mostly manual).")</span>
-                        <span class="scc-inline-actions"><button type="button" class="btn-secondary btn-sm" @onclick="() => AddModuleRuleAsync(module, ScenarioTestKind.Technical)" data-testid="scc-new-module-technical">Make technical</button>
-                        <button type="button" class="btn-secondary btn-sm" @onclick="() => AcknowledgeAsync(module)" data-testid="scc-new-module-ok">Keep as is</button></span></li>
+                        <span class="scc-inline-actions"><Button Size="UiSize.Sm" OnClick="() => AddModuleRuleAsync(module, ScenarioTestKind.Technical)" data-testid="scc-new-module-technical">Make technical</Button>
+                        <Button Size="UiSize.Sm" OnClick="() => AcknowledgeAsync(module)" data-testid="scc-new-module-ok">Keep as is</Button></span></li>
                 }
                 @foreach (var m in deleted)
                 {
                     var module = m;
                     <li class="is-warn" data-testid="scc-deleted-module" data-module="@module"><span><strong>Module no longer in the project: @module</strong> — deleted or renamed. Its rules match nothing.</span>
-                        <span class="scc-inline-actions"><button type="button" class="btn-secondary btn-sm" @onclick="() => RemoveModuleAsync(module)" data-testid="scc-deleted-module-remove">Remove its rules</button></span></li>
+                        <span class="scc-inline-actions"><Button Size="UiSize.Sm" OnClick="() => RemoveModuleAsync(module)" data-testid="scc-deleted-module-remove">Remove its rules</Button></span></li>
                 }
                 @if (dead.Count > 0)
                 {
@@ -285,7 +284,7 @@
                 {
                     var module = m;
                     <li class="is-warn" data-testid="scc-scope-missing" data-module="@module"><span><strong>@module</strong> is in the scope but no longer in the project.</span>
-                        <span class="scc-inline-actions"><button type="button" class="btn-secondary btn-sm" @onclick="() => ToggleModuleAsync(module)" data-testid="scc-scope-missing-remove">Remove from scope</button></span></li>
+                        <span class="scc-inline-actions"><Button Size="UiSize.Sm" OnClick="() => ToggleModuleAsync(module)" data-testid="scc-scope-missing-remove">Remove from scope</Button></span></li>
                 }
             </ul>
             <p class="scc-hint">Saving the rules marks the project's current modules as known.</p>
@@ -445,8 +444,8 @@
         var removedSeed = d.SeedRules.Where(s => !d.Rules.Any(r => r.Id == s.Id)).ToList();
         <section class="scc-card" aria-labelledby="scc-rules-h" data-testid="scc-rules">
             <div class="scc-card-head">
-                <h3 class="scc-h" id="scc-rules-h">Rules <span class="scc-pill">@d.Rules.Count</span></h3>
-                <button type="button" class="btn-primary btn-sm" @onclick="() => { _addOpen = !_addOpen; }" aria-expanded="@(_addOpen ? "true" : "false")" data-testid="scc-add-open">+ Add rule</button>
+                <h3 class="scc-h" id="scc-rules-h">Rules <Tag Color="UiColor.Neutral" Class="scc-pill">@d.Rules.Count</Tag></h3>
+                <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" OnClick="() => { _addOpen = !_addOpen; }" aria-expanded="@(_addOpen ? "true" : "false")" data-testid="scc-add-open">+ Add rule</Button>
             </div>
             <p class="scc-hint">A rule for one user story wins over a rule for a whole specification, and a specification over a pattern. Switch a rule off to keep it without using it.</p>
             @if (_addOpen) { @AddRule(d) }
@@ -477,8 +476,8 @@
                         </select>
                         <span class="scc-origin is-@origin.ToLowerInvariant()" data-testid="scc-rule-origin">@origin</span>
                         <span class="scc-rule-actions">
-                            @if (origin == "Changed") { <button type="button" class="scc-link" @onclick="() => ReplaceRuleAsync(rule, seed!)" data-testid="scc-rule-restore" title="Back to the default rule as shipped">Restore</button> }
-                            <button type="button" class="scc-link is-danger" @onclick="() => RemoveRuleAsync(rule)" data-testid="scc-rule-remove" aria-label="@($"Remove the rule {rule.Pattern}")">Remove</button>
+                            @if (origin == "Changed") { <Button Variant="ButtonVariant.Link" Class="scc-link" OnClick="() => ReplaceRuleAsync(rule, seed!)" data-testid="scc-rule-restore" Title="Back to the default rule as shipped">Restore</Button> }
+                            <Button Variant="ButtonVariant.Link" Color="UiColor.Danger" Class="scc-link" OnClick="() => RemoveRuleAsync(rule)" data-testid="scc-rule-remove" aria-label="@($"Remove the rule {rule.Pattern}")">Remove</Button>
                         </span>
                     </li>
                 }
@@ -492,7 +491,7 @@
                         {
                             var seedRule = s;
                             <li data-testid="scc-removed-default" data-rule="@seedRule.Id"><code>@seedRule.Pattern</code>@(seedRule.Story is { } ss ? $" {ss}" : "") → @KindName(seedRule.Kind)@(seedRule.Note is { } sn ? $" — {sn}" : "")
-                                <button type="button" class="scc-link" @onclick="() => ChangeAsync(_draft! with { Rules = [.. _draft!.Rules, seedRule] })" data-testid="scc-removed-default-restore">Restore</button></li>
+                                <Button Variant="ButtonVariant.Link" Class="scc-link" OnClick="() => ChangeAsync(_draft! with { Rules = [.. _draft!.Rules, seedRule] })" data-testid="scc-removed-default-restore">Restore</Button></li>
                         }
                     </ul>
                 </details>
@@ -560,8 +559,8 @@
                 Also suggestions read from source files in the folder (UI, API, flows)</label>
             <div class="scc-add-foot">
                 <span class="scc-muted" data-testid="scc-add-preview">@(pattern.Length == 0 ? "Choose what the rule covers." : $"Rule: {pattern}{(_newStory.Trim().Length > 0 ? " " + _newStory.Trim().ToUpperInvariant() : "")} → {KindName(_newKind).ToLowerInvariant()}")</span>
-                <button type="button" class="scc-link" @onclick="() => _newAdvanced = !_newAdvanced" data-testid="scc-add-advanced">@(_newAdvanced ? "Choose from the project" : "Write a pattern")</button>
-                <button type="button" class="btn-primary btn-sm" disabled="@(pattern.Length == 0)" @onclick="AddRuleAsync" data-testid="scc-add-save">Add rule</button>
+                <Button Variant="ButtonVariant.Link" Class="scc-link" OnClick="() => _newAdvanced = !_newAdvanced" data-testid="scc-add-advanced">@(_newAdvanced ? "Choose from the project" : "Write a pattern")</Button>
+                <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.Plus" Disabled="@(pattern.Length == 0)" OnClick="AddRuleAsync" data-testid="scc-add-save">Add rule</Button>
             </div>
         </div>
     };
@@ -686,7 +685,7 @@
     private RenderFragment ChangeLog(ScenarioClassificationSettings d) => __builder =>
     {
         <details class="scc-card scc-log" data-testid="scc-log">
-            <summary class="scc-h">Change log @if (d.History.Count > 0) { <span class="scc-pill">@d.History.Count</span> }</summary>
+            <summary class="scc-h">Change log @if (d.History.Count > 0) { <Tag Color="UiColor.Neutral" Class="scc-pill">@d.History.Count</Tag> }</summary>
             @if (d.History.Count == 0)
             {
                 <p class="scc-empty">Nothing saved yet@(d.Seed is null ? "" : ": the default rules apply as shipped").</p>

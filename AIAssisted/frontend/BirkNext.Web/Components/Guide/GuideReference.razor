@@ -256,6 +256,58 @@
     <p>Documentation Health compares navigation, routes, guide anchors, System Settings sections, Target Environment tabs and Source Analysis areas with this guide. It checks structure; it cannot prove prose is complete.</p>
 </section>
 
+<section id="ui-kit" class="ug-section ug-topic" data-topic="ui-kit" aria-labelledby="ui-kit-title">
+    <h2 id="ui-kit-title" class="ug-section-title" tabindex="-1">Shared UI components</h2>
+    <GuideArticleMeta Topic="ui-kit" />
+    <p>BirkNext has one shared library of UI components, the <strong>BirkNext UI kit</strong> (<code>frontend/BirkNext.Ui</code>): buttons, tags, badges,
+        chips, cards, alerts, empty states, tabs, switches, form fields, tables, tooltips, dialogs, spinners and icons. Pages use these instead of their own
+        styles, so the same action or status looks and behaves the same everywhere. Open <a href="/ui-kit">/ui-kit</a> to see every component, colour and icon.</p>
+    <h3 id="ui-kit-standards" class="ug-subtitle">Standards it follows</h3>
+    <ul class="ug-list">
+        <li><strong>Colours</strong> follow the roles of Designsystemet (Digdir): every text and border colour meets WCAG 2.2 AA contrast (4.5:1 for text,
+            3:1 for borders and solid fills), checked automatically in light and dark.</li>
+        <li><strong>Tag, Badge, Chip</strong> have one meaning each: a <em>tag</em> is a static label (status, kind), a <em>badge</em> is a count or a dot, a
+            <em>chip</em> is something you click (a filter to turn on or off, or one to remove). Colour never carries the meaning alone: a status also has text
+            and an icon.</li>
+        <li><strong>Icons</strong> are Aksel icons (Nav, MIT licence) instead of emoji or symbol characters. An icon next to text is decorative; an icon-only
+            button always has a name for screen readers.</li>
+        <li><strong>Buttons</strong>: <em>Primary</em> for the main action of a view, <em>Secondary</em> for the rest, <em>Tertiary</em> for quiet actions,
+            <em>Link</em> for an action inside text; destructive actions are red. Focus is always visible and click targets are at least 24 px.</li>
+        <li><strong>Confirmations</strong> («Delete …?», «Restore version …?») open in the kit's dialog instead of the browser's pop-up; Escape or Cancel
+            answers no. Leaving a page with unsaved work still uses the browser's own warning.</li>
+    </ul>
+    <h3 id="ui-kit-pages" class="ug-subtitle">Pages that use the shared components</h3>
+    <p>These pages use the kit's buttons, tags (status and kind labels), icons and confirmation dialog:</p>
+    <table class="ui-table" data-testid="ug-ui-kit-pages">
+        <caption class="ui-visually-hidden">Pages that use the BirkNext UI kit</caption>
+        <thead><tr><th scope="col">Area</th><th scope="col">Pages</th></tr></thead>
+        <tbody>
+            <tr><th scope="row">Import Project</th><td><a href="/project-import">Import Project</a></td></tr>
+            <tr><th scope="row">Manual Testing</th><td><a href="/manual-testing">Testoversikt</a>, <a href="/manual-testing/discover">Finn og forstå</a>,
+                <a href="/manual-testing/plan">Planlegg og klargjør</a>, <a href="/manual-testing/plans">Testplaner</a> (with the plan badges «Fra BirkNext»,
+                «Fra BirkNext · felles» and «Delt»), the testplan run and execution pages, <a href="/manual-testing/developer-review">Utviklertester</a> and
+                <a href="/test-plan-suggestions">test plan suggestions</a>.</td></tr>
+            <tr><th scope="row">Technical Testing</th><td><a href="/technical-testing">Teknisk testoversikt</a>, <a href="/technical-testing/discover">Finn og forstå</a>,
+                <a href="/technical-testing/plan">Planlegg og klargjør</a>, <a href="/technical-testing/plans">Testplaner</a>, Assess, Configure, Verify and
+                <a href="/technical-testing/developer-review">Utviklertester</a>.</td></tr>
+            <tr><th scope="row">Verktøy</th><td><a href="/api-quality-review">API Quality Review</a>, <a href="/api-quality-review/contracts">Contract Testing</a>,
+                <a href="/integration-quality-review">Integration Quality Review</a>, <a href="/frontend-quality-review">Frontend Quality Review</a>,
+                <a href="/performance-test-review">Performance Test Review</a> and <a href="/dependency-review">Dependency Review</a>, with their panels
+                (API fuzzing and authorization, contract editor, message flows, integration journeys, frontend results, package and dependency health).</td></tr>
+            <tr><th scope="row">Other pages (cards and empty states only)</th><td>Artifact Traceability, Implementation Traceability, Quality Review, Browser
+                Quality and WCAG coverage, Compare Review.</td></tr>
+        </tbody>
+    </table>
+    <p>Every other page still uses its older styles and moves to the kit area by area. On the pages above a few controls also keep their own look
+        for now: menus, tabs and segmented choices (they have their own keyboard behaviour), and some buttons with special handling.</p>
+    <h3 id="ui-kit-tests" class="ug-subtitle">How it is kept consistent: the «UI Template» tests</h3>
+    <p>The <em>UI Template</em> tests (<code>dotnet test --filter Category=UiTemplate</code>) check the colour contrast, the accessibility of every component,
+        that <a href="/ui-kit">/ui-kit</a> shows every component, and they scan the pages for old-style UI: browser pop-ups, emoji used as icons, buttons and
+        pills with their own styles, tables without the shared style, hard-coded colours and bare «Loading…» text. What exists today is recorded per page and
+        may only go down, so a page that has moved to the kit cannot slip back. After moving a page, record the lower numbers with
+        <code>UI_TEMPLATE_WRITE_BASELINE=1</code>.</p>
+</section>
+
 <section id="about" class="ug-section ug-topic" data-topic="about" aria-labelledby="about-title">
     <h2 id="about-title" class="ug-section-title" tabindex="-1">About and limitations</h2>
     <GuideArticleMeta Topic="about" />

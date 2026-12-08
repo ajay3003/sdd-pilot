@@ -7,16 +7,16 @@
    never for the tester's own packages. *@
 <div class="pdp" data-testid="pdp" data-package="@Dep.PackageName">
     <header class="pdp-head">
-        <span class="pdp-icon" aria-hidden="true">📦</span>
+        <span class="pdp-icon" aria-hidden="true"><Icon Name="IconName.Package" /></span>
         <div class="pdp-title">
             <h4>@Dep.PackageName</h4>
             <p class="pdp-sub">@(Dep.CurrentValue is { } v ? $"You use {v}" : "No version written") · @Dep.Manager</p>
         </div>
         <div class="pdp-badges" data-testid="pdp-badges">
-            @if (_purpose.Source == PackagePurpose.PurposeSource.OwnPackage) { <span class="pdp-badge is-own">Your own package</span> }
-            @if (Show.ShowReplacement && PackagePurpose.Replaced(Info) is not null) { <span class="pdp-badge is-replaced" data-testid="pdp-badge-replaced">Replaced</span> }
-            @if (Show.ShowNewVersion && PackagePurpose.NewerVersion(Dep.CurrentValue, Info) is { } newer) { <span class="pdp-badge is-new" data-testid="pdp-badge-new">New version @newer</span> }
-            @if (Show.ShowNewVersion && PackagePurpose.NewerOwnVersion(Dep.CurrentValue, _published) is { } newerOwn) { <span class="pdp-badge is-new" data-testid="pdp-badge-new">New version @newerOwn</span> }
+            @if (_purpose.Source == PackagePurpose.PurposeSource.OwnPackage) { <Tag Color="UiColor.Neutral" Class="is-own">Your own package</Tag> }
+            @if (Show.ShowReplacement && PackagePurpose.Replaced(Info) is not null) { <Tag Color="UiColor.Neutral" Class="is-replaced" data-testid="pdp-badge-replaced">Replaced</Tag> }
+            @if (Show.ShowNewVersion && PackagePurpose.NewerVersion(Dep.CurrentValue, Info) is { } newer) { <Tag Color="UiColor.Neutral" Class="is-new" data-testid="pdp-badge-new">New version @newer</Tag> }
+            @if (Show.ShowNewVersion && PackagePurpose.NewerOwnVersion(Dep.CurrentValue, _published) is { } newerOwn) { <Tag Color="UiColor.Neutral" Class="is-new" data-testid="pdp-badge-new">New version @newerOwn</Tag> }
             @if (Show.ShowLicense && Info is not null)
             {
                 var license = PackagePurpose.License(Info, Settings);
@@ -75,7 +75,7 @@
                     @if (Show.ShowReplacement)
                     {
                         @if (PackagePurpose.Replaced(Info) is { } replaced) { <p class="pdp-alert is-replaced" data-testid="pdp-replaced"><strong>Replaced.</strong> @replaced</p> }
-                        else { <p class="pdp-text" data-testid="pdp-not-replaced">✔ Not marked as replaced by its author.</p> }
+                        else { <p class="pdp-text" data-testid="pdp-not-replaced"><Icon Name="IconName.Checkmark" /> Not marked as replaced by its author.</p> }
                     }
                     @if (Show.ShowNewVersion)
                     {
@@ -89,14 +89,14 @@
         @if (Show.ShowAuthorDescription && Info is not null)
         {
             <section class="pdp-card pdp-card-wide" data-testid="pdp-author">
-                <h5>The author's description <span class="pdp-chip">from nuget.org</span></h5>
+                <h5>The author's description <Tag Color="UiColor.Neutral" Class="pdp-chip">from nuget.org</Tag></h5>
                 @if (Info.Description is { } description) { <p class="pdp-quote">@description</p> }
                 <p class="pdp-meta">
                     @if (Info.Authors is { } authors) { <span>By @authors</span> }
                     @if (Info.ProjectUrl is { } url) { <a href="@url" target="_blank" rel="noopener noreferrer">Project page ↗</a> }
                     @if (Info.LicenseUrl is { } licenseUrl) { <a href="@licenseUrl" target="_blank" rel="noopener noreferrer">License ↗</a> }
                 </p>
-                @if (Info.Tags.Count > 0) { <p class="pdp-tags">@foreach (var tag in Info.Tags) { <span class="pdp-chip">@tag</span> }</p> }
+                @if (Info.Tags.Count > 0) { <p class="pdp-tags">@foreach (var tag in Info.Tags) { <Tag Color="UiColor.Neutral" Class="pdp-chip">@tag</Tag> }</p> }
             </section>
         }
     </div>

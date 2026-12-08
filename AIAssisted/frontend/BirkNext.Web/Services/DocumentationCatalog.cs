@@ -79,6 +79,7 @@ public static class DocumentationCatalog
     /// above, every routable page is documented; redirect-only pages (<see cref="RedirectOnlyPageAttribute"/>) are not pages to document.</summary>
     public static readonly IReadOnlyList<DocumentedPage> InPagePages =
     [
+        new("/ui-kit", "UI kit: the catalogue of BirkNext's shared UI components (buttons, tags, badges, chips, cards, icons, colours), opened from the User Guide (Shared UI components)."),
         new("/test-plan-suggestions", "Test Plan Suggestions: the earlier Plan & prepare page, opened from saved-case links (Azure DevOps transfer, prepared-case traces) to prepare, edit and export test cases."),
         new("/implementation-review", "Implementation Evidence Review: traces documented requirements to plan, tasks, source evidence and tests, and imports test results (TRX); opened from Task Explorer and the gap explorer."),
         new("/integration-journeys/declare", "Declare or edit an integration journey's ordered component chain for the project (each save is a new revision); opened from Integration Journeys."),

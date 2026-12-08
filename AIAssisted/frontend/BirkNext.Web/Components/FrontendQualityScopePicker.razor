@@ -43,8 +43,8 @@
     </dl>
     @if (_error is not null) { <p role="alert">@_error</p> }
     <div class="scope-actions">
-        <button type="button" class="btn-secondary" disabled="@_saving" @onclick="Close">Cancel</button>
-        <button type="button" class="btn-primary" disabled="@(_saving || _draft is null)" @onclick="Apply">Apply</button>
+        <Button Disabled="@_saving" OnClick="Close">Cancel</Button>
+        <Button Variant="ButtonVariant.Primary" Disabled="@(_saving || _draft is null)" OnClick="Apply">Apply</Button>
     </div>
 </dialog>
 

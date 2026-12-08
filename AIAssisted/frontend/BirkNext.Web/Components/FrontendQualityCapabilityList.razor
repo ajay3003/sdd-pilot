@@ -59,7 +59,7 @@
                         {
                             <li class="fqr-capability fqr-capability-@FrontendQualityCapabilityStates.Tone(row.State)" data-testid="fqr-capability" data-engine-id="@row.EngineId" data-state="@row.State">
                                 <div class="fqr-capability-main">
-                                    <span class="fqr-capability-glyph" aria-hidden="true">@(row.IsAvailable ? "✓" : "○")</span>
+                                    <span class="fqr-capability-glyph" aria-hidden="true"><Icon Name="@(row.IsAvailable ? IconName.Checkmark : IconName.Circle)" /></span>
                                     <span class="fqr-capability-name">@row.DisplayName</span>
                                     @* What this engine covers in this review. A flat "Available" would let Lighthouse or Static
                                        Security read as covering signed-in pages. *@

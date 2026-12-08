@@ -2,12 +2,12 @@
    icon-only status — then it is role="img" with that name (Designsystemet / WCAG 1.1.1). *@
 @if (Label is { Length: > 0 })
 {
-    <svg class="@UiClass.Join("ui-icon", SizeClass, Class)" viewBox="0 0 24 24" fill="none" role="img" aria-label="@Label" focusable="false"
+    <svg class="@UiClass.Join("ui-icon", SizeClass, Class)" viewBox="0 0 24 24" width="@Dim" height="@Dim" fill="none" role="img" aria-label="@Label" focusable="false"
          xmlns="http://www.w3.org/2000/svg" data-icon="@Name" @attributes="AdditionalAttributes"><title>@Label</title>@((MarkupString)IconData.Inner(Name))</svg>
 }
 else
 {
-    <svg class="@UiClass.Join("ui-icon", SizeClass, Class)" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"
+    <svg class="@UiClass.Join("ui-icon", SizeClass, Class)" viewBox="0 0 24 24" width="@Dim" height="@Dim" fill="none" aria-hidden="true" focusable="false"
          xmlns="http://www.w3.org/2000/svg" data-icon="@Name" @attributes="AdditionalAttributes">@((MarkupString)IconData.Inner(Name))</svg>
 }
 
@@ -19,6 +19,9 @@ else
     [Parameter] public UiSize? Size { get; set; }
     [Parameter] public string? Class { get; set; }
     [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    /// <summary>The size is also an attribute, so a missing or stale stylesheet cannot let the SVG fill its container.</summary>
+    private string Dim => Size switch { UiSize.Sm => "16", UiSize.Md => "20", UiSize.Lg => "24", _ => "1em" };
 
     private string? SizeClass => Size is { } s ? $"ui-icon-{UiClass.Size(s)}" : null;
 }

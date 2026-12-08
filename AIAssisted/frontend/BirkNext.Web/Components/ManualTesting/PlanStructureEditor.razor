@@ -29,14 +29,14 @@
         <div class="pse-add" data-testid="pse-add-top">
             <input class="mtp-lcell" placeholder="Ny testgruppe" value="@_newTop" @oninput="e => _newTop = e.Value?.ToString() ?? string.Empty"
                    @onkeydown="OnNewTopKey" disabled="@_busy" aria-label="Navn på ny testgruppe" data-testid="pse-new-name" />
-            <button type="button" class="btn btn-outline-primary btn-sm" disabled="@(_busy || _newTop.Trim().Length == 0)" @onclick="() => AddAsync(null, _newTop)" data-testid="pse-new-add">+ Ny gruppe</button>
+            <Button Size="UiSize.Sm" Class="btn-outline-primary" Disabled="@(_busy || _newTop.Trim().Length == 0)" OnClick="() => AddAsync(null, _newTop)" data-testid="pse-new-add">+ Ny gruppe</Button>
         </div>
         @if (plan.Suites.Count > 0)
         {
             @* «Lagre som mal» (2026-11-26, moved here 2026-12-01): only the group structure is saved — never cases, steps, results, test data or history. *@
             <div class="pse-template" data-testid="mtp-save-template">
                 <input class="mtp-lcell" placeholder="Navn på malen" value="@_templateName" @oninput="e => _templateName = e.Value?.ToString() ?? string.Empty" data-testid="mtp-save-template-name" />
-                <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@(_busy || _templateName.Trim().Length == 0)" @onclick="SaveTemplateAsync" data-testid="mtp-save-template-button">Lagre som mal</button>
+                <Button Size="UiSize.Sm" Icon="IconName.Checkmark" Class="btn-outline-secondary" Disabled="@(_busy || _templateName.Trim().Length == 0)" OnClick="SaveTemplateAsync" data-testid="mtp-save-template-button">Lagre som mal</Button>
                 <span class="mt-muted msb-small">Bare testgruppene lagres i malen, ikke testtilfellene.</span>
             </div>
         }
@@ -89,8 +89,8 @@
                     {
                         <input class="mtp-lcell pse-rename-input" value="@_renameText" @oninput="e => _renameText = e.Value?.ToString() ?? string.Empty"
                                @onkeydown="e => OnRenameKey(e, id)" aria-label="@($"Nytt navn på {suite.Name}")" data-testid="pse-rename-input" />
-                        <button type="button" class="btn btn-primary btn-sm" disabled="@(_busy || _renameText.Trim().Length == 0)" @onclick="() => RenameAsync(id)" data-testid="pse-rename-save">Lagre</button>
-                        <button type="button" class="msb-link msb-small" @onclick="Cancel">Avbryt</button>
+                        <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.Checkmark" Disabled="@(_busy || _renameText.Trim().Length == 0)" OnClick="() => RenameAsync(id)" data-testid="pse-rename-save">Lagre</Button>
+                        <Button Variant="ButtonVariant.Link" Class="msb-small" OnClick="Cancel">Avbryt</Button>
                     }
                     else
                     {
@@ -98,15 +98,15 @@
                     }
                     <span class="mt-muted msb-small" data-testid="pse-count">@mine.Count scenario@(mine.Count == 1 ? "" : "er")</span>
                     <span class="pse-tools">
-                        <button type="button" class="pse-icon" disabled="@(_busy || index == 0)" title="Flytt opp" aria-label="@($"Flytt {suite.Name} opp")" @onclick="() => PlaceAsync(id, parent, index - 1)" data-testid="pse-up">↑</button>
-                        <button type="button" class="pse-icon" disabled="@(_busy || last)" title="Flytt ned" aria-label="@($"Flytt {suite.Name} ned")" @onclick="() => PlaceAsync(id, parent, index + 1)" data-testid="pse-down">↓</button>
+                        <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Class="pse-icon" Disabled="@(_busy || index == 0)" Title="Flytt opp" aria-label="@($"Flytt {suite.Name} opp")" OnClick="() => PlaceAsync(id, parent, index - 1)" data-testid="pse-up">↑</Button>
+                        <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Class="pse-icon" Disabled="@(_busy || last)" Title="Flytt ned" aria-label="@($"Flytt {suite.Name} ned")" OnClick="() => PlaceAsync(id, parent, index + 1)" data-testid="pse-down">↓</Button>
                         <select class="msb-select pse-move" disabled="@_busy" aria-label="@($"Flytt {suite.Name} til")" @onchange="e => MoveGroupAsync(id, e.Value?.ToString())" data-testid="pse-move-group">
                             <option value="" selected>Flytt til …</option>
                             @if (parent is not null) { <option value="(top)">Øverst</option> }
                             @foreach (var (cid, cpath) in choices.Where(c => c.Id != parent)) { <option value="@cid">Under: @PathLabel(plan, cid, cpath)</option> }
                         </select>
-                        <button type="button" class="msb-link msb-small" disabled="@_busy" @onclick="() => { _addingUnder = id; _newChild = string.Empty; }" data-testid="pse-add-child">+ Undergruppe</button>
-                        <button type="button" class="msb-link msb-small" disabled="@_busy" @onclick="() => { _removing = id; _removeTarget = null; }" data-testid="pse-remove">Fjern</button>
+                        <Button Variant="ButtonVariant.Link" Class="msb-small" Disabled="@_busy" OnClick="() => { _addingUnder = id; _newChild = string.Empty; }" data-testid="pse-add-child">+ Undergruppe</Button>
+                        <Button Variant="ButtonVariant.Link" Class="msb-small" Disabled="@_busy" OnClick="() => { _removing = id; _removeTarget = null; }" data-testid="pse-remove">Fjern</Button>
                     </span>
                 </div>
                 @if (_addingUnder == id)
@@ -114,8 +114,8 @@
                     <div class="pse-add is-child" data-testid="pse-add-child-form">
                         <input class="mtp-lcell" placeholder="Ny undergruppe" value="@_newChild" @oninput="e => _newChild = e.Value?.ToString() ?? string.Empty"
                                @onkeydown="e => OnNewChildKey(e, id)" aria-label="@($"Ny undergruppe under {suite.Name}")" data-testid="pse-new-child-name" />
-                        <button type="button" class="btn btn-outline-primary btn-sm" disabled="@(_busy || _newChild.Trim().Length == 0)" @onclick="() => AddAsync(id, _newChild)" data-testid="pse-new-child-add">Legg til</button>
-                        <button type="button" class="msb-link msb-small" @onclick="() => _addingUnder = null">Avbryt</button>
+                        <Button Size="UiSize.Sm" Icon="IconName.Plus" Class="btn-outline-primary" Disabled="@(_busy || _newChild.Trim().Length == 0)" OnClick="() => AddAsync(id, _newChild)" data-testid="pse-new-child-add">Legg til</Button>
+                        <Button Variant="ButtonVariant.Link" Class="msb-small" OnClick="() => _addingUnder = null">Avbryt</Button>
                     </div>
                 }
                 @if (_removing == id)
@@ -130,9 +130,8 @@
                                 </select></label>
                         }
                         <span class="mt-muted msb-small">Undergruppene flyttes ett nivå opp. Ingen testtilfeller slettes.</span>
-                        <button type="button" class="btn btn-outline-danger btn-sm" disabled="@(_busy || (mine.Count > 0 || plan.Cases.Any(c => c.SuiteId == id)) && string.IsNullOrEmpty(_removeTarget))"
-                                @onclick="() => RemoveAsync(id)" data-testid="pse-remove-confirm">Fjern gruppen</button>
-                        <button type="button" class="msb-link msb-small" @onclick="() => _removing = null">Avbryt</button>
+                        <Button Size="UiSize.Sm" Class="btn-outline-danger" Disabled="@(_busy || (mine.Count > 0 || plan.Cases.Any(c => c.SuiteId == id)) && string.IsNullOrEmpty(_removeTarget))" OnClick="() => RemoveAsync(id)" data-testid="pse-remove-confirm">Fjern gruppen</Button>
+                        <Button Variant="ButtonVariant.Link" Class="msb-small" OnClick="() => _removing = null">Avbryt</Button>
                     </div>
                 }
                 @if (mine.Count > 0) { <ul class="pse-scenarios" role="group">@foreach (var o in mine) { @Scenario(plan, o) }</ul> }

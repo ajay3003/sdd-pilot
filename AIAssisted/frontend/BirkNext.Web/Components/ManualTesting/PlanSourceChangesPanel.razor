@@ -43,7 +43,7 @@
         @if (CanWrite && !ReadOnly && (_impact.Cases.Count > 0 || _impact.PlanBasis?.Fingerprint != _impact.CurrentBasis?.Fingerprint))
         {
             <div class="mtp-actions">
-                <button type="button" class="btn btn-primary btn-sm" disabled="@(_busy || Dirty)" title="@(Dirty ? "Lagre eller forkast endringene først." : null)" @onclick="RefreshAsync" data-testid="mtp-refresh">Oppdater planen fra gjeldende kilde</button>
+                <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.ArrowCirclepath" Disabled="@(_busy || Dirty)" Title="@(Dirty ? "Lagre eller forkast endringene først." : null)" OnClick="RefreshAsync" data-testid="mtp-refresh">Oppdater planen fra gjeldende kilde</Button>
                 <span class="mt-muted msb-small">Dine endringer og godkjenninger beholdes. Endrede testtilfeller merkes for gjennomgang.</span>
             </div>
         }

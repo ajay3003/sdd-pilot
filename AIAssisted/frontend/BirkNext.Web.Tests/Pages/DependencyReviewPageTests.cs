@@ -296,7 +296,7 @@ public sealed class DependencyReviewPageTests : BunitContext
             .And.Contain("Registry, advisory and license checks require inventory evidence");
         cut.FindAll("[data-testid='dr-next']").Should().BeEmpty("the ready state is a compact summary, not a blocker panel");
         cut.Find("[data-testid='dr-ready-details']").HasAttribute("open").Should().BeFalse("readiness details are collapsed when ready");
-        cut.FindAll(".btn-primary").Should().ContainSingle("one primary run action, not a second run panel")
+        cut.FindAll(".ui-btn-primary").Should().ContainSingle("one primary run action, not a second run panel")
             .Which.TextContent.Should().Be("Run source dependency analysis");
     }
 

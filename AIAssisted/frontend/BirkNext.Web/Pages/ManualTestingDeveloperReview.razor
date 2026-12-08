@@ -171,8 +171,8 @@
                 <legend class="dtr-modules-legend">Moduler <span class="mt-muted msb-small" data-testid="dtr-modules-chosen">@(_modules.Count == 0 ? "ingen valgt = alle" : $"{_modules.Count} av {p.Modules.Count} valgt")</span></legend>
                 <div class="dtr-modules-tools">
                     @if (p.Modules.Count > 6) { <input class="msb-input dtr-module-search" type="search" placeholder="Søk etter modul …" aria-label="Søk etter modul" @bind="_moduleSearch" @bind:event="oninput" data-testid="dtr-module-search" /> }
-                    <button type="button" class="msb-link" @onclick="() => { foreach (var m in p.Modules) _modules.Add(m.Module); }" data-testid="dtr-modules-all">Alle</button>
-                    <button type="button" class="msb-link" @onclick="() => _modules.Clear()" data-testid="dtr-modules-none">Ingen</button>
+                    <Button Variant="ButtonVariant.Link" OnClick="() => { foreach (var m in p.Modules) _modules.Add(m.Module); }" data-testid="dtr-modules-all">Alle</Button>
+                    <Button Variant="ButtonVariant.Link" OnClick="() => _modules.Clear()" data-testid="dtr-modules-none">Ingen</Button>
                 </div>
                 <div class="dtr-module-list">
                     @foreach (var m in modules)
@@ -191,7 +191,7 @@
                 — @chosen.Count(g => g.Priority == DevReviewPriority.High) med høy prioritet.</p>
             <div class="dtr-create-row">
                 <label class="mtp-field dtr-name"><span>Navn (valgfritt)</span><input class="msb-input" @bind="_name" @bind:event="oninput" maxlength="300" placeholder="@($"Utviklertestgjennomgang – {projectKey}")" data-testid="dtr-name" /></label>
-                <button type="button" class="btn btn-primary" disabled="@(_busy || chosen.Count == 0)" @onclick="() => CreateAsync(projectKey, snapshotId)" data-testid="dtr-create-submit">Opprett gjennomgang</button>
+                <Button Variant="ButtonVariant.Primary" Icon="IconName.Plus" Disabled="@(_busy || chosen.Count == 0)" OnClick="() => CreateAsync(projectKey, snapshotId)" data-testid="dtr-create-submit">Opprett gjennomgang</Button>
             </div>
         </section>
         @if (_plans.Count > 0)
@@ -268,7 +268,7 @@
                 <div class="dtr-progress" role="progressbar" aria-valuemin="0" aria-valuemax="@total" aria-valuenow="@done" aria-label="Vurdert"><span style="width:@(pct)%"></span></div>
                 <span class="dtr-progress-text"><strong>@done</strong> av @total vurdert</span>
             </div>
-            @if (next is not null) { <button type="button" class="btn btn-primary btn-sm" @onclick="() => OpenGroup(v, next)" data-testid="dtr-next-open">@(_openGroup is null ? "Start med første" : "Neste ikke vurderte") ›</button> }
+            @if (next is not null) { <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" OnClick="() => OpenGroup(v, next)" data-testid="dtr-next-open">@(_openGroup is null ? "Start med første" : "Neste ikke vurderte") ›</Button> }
             else if (shown.Count > 0) { <span class="msb-status msb-tone-ok" data-testid="dtr-all-done">Alt her er vurdert</span> }
         </header>
         @if (v.Current is { EvidenceMissing: true }) { <p class="msb-callout is-warn" data-testid="dtr-evidence-missing">@v.Current.Limitations[0]</p> }
@@ -293,7 +293,7 @@
                     <button type="button" class="dtr-chip tone-@(key switch { "PossibleGap" or "Reassess" => "warn", "NeedsClarification" => "info", "Proposed" => "accent", "Settled" => "ok", _ => "muted" }) @(_statusFilter == key ? "is-on" : null)"
                             aria-pressed="@(_statusFilter == key ? "true" : "false")" @onclick="() => _statusFilter = _statusFilter == chip ? null : chip" data-testid="@testId" data-chip="@key">@n @label</button>
                 }
-                @if (_statusFilter is not null) { <button type="button" class="msb-link msb-small" @onclick="() => _statusFilter = null" data-testid="dtr-chip-clear">Vis alle</button> }
+                @if (_statusFilter is not null) { <Button Variant="ButtonVariant.Link" Class="msb-small" OnClick="() => _statusFilter = null" data-testid="dtr-chip-clear">Vis alle</Button> }
             </div>
             @if (states.Select(g => g.Planned.Module).Distinct().Count() > 1)
             {
@@ -318,11 +318,11 @@
                             <span class="dtr-group-class">@(current?.ClassName is { Length: > 0 } cls ? cls : g.Planned.DisplayName) · @g.Planned.Module</span>
                         </span>
                         <span class="dtr-group-meta">
-                            @if (track == "All") { <span class="dtr-tag" data-testid="dtr-group-track">@DRP.TrackTab(DRP.TrackOf(g))</span> }
+                            @if (track == "All") { <Tag Color="UiColor.Neutral" data-testid="dtr-group-track">@DRP.TrackTab(DRP.TrackOf(g))</Tag> }
                             @if (current is not null && current.Priority is DevReviewPriority.High or DevReviewPriority.Medium) { <span class="dtr-tag tone-@(current.Priority == DevReviewPriority.High ? "warn" : "info")" data-testid="dtr-group-priority">@R.PriorityLabel(current.Priority)</span> }
                             <span class="dtr-tests-n" title="Utviklertester i gruppen">@g.Planned.Tests test@(g.Planned.Tests == 1 ? "" : "er")</span>
-                            @if (g.NeedsReassessment) { <span class="dtr-tag tone-warn" title="@g.ReassessmentReason" data-testid="dtr-group-reassess">Trenger ny vurdering</span> }
-                            @if (g.Clarifications.Count(c => !c.Resolved) is > 0 and var oc) { <span class="dtr-tag tone-info" data-testid="dtr-group-open-clarifications">@oc åpen avklaring</span> }
+                            @if (g.NeedsReassessment) { <Tag Color="UiColor.Warning" Icon="IconName.ExclamationmarkTriangle" Title="@g.ReassessmentReason" data-testid="dtr-group-reassess">Trenger ny vurdering</Tag> }
+                            @if (g.Clarifications.Count(c => !c.Resolved) is > 0 and var oc) { <Tag Color="UiColor.Info" data-testid="dtr-group-open-clarifications">@oc åpen avklaring</Tag> }
                             <span class="dtr-status tone-@DRP.Tone(status)" data-testid="dtr-group-status">@DRP.Label(status)</span>
                             <span class="dtr-caret" aria-hidden="true"><Icon Name="@(open ? IconName.ChevronUp : IconName.ChevronDown)" /></span>
                         </span>
@@ -350,7 +350,7 @@
                     }
                     else
                     {
-                        <p class="dtr-track-reason" data-testid="dtr-track-reason"><span class="dtr-tag">@DRP.TrackTab(current.Track)</span> @current.TrackReason</p>
+                        <p class="dtr-track-reason" data-testid="dtr-track-reason"><Tag Color="UiColor.Neutral">@DRP.TrackTab(current.Track)</Tag> @current.TrackReason</p>
                         <section class="dtr-section" data-testid="dtr-about"><h3 class="dtr-h">Hva handler dette om?</h3>
                             @for (var i = 0; i < current.About.Count; i++)
                             {
@@ -358,14 +358,14 @@
                                 var (lead, more) = DRP.Lead(current.About[i]);
                                 var full = _aboutOpen.Contains(key);
                                 <p class="dtr-about-text" data-testid="dtr-about-text">@(full ? DRP.Full(current.About[i]) : lead)
-                                    @if (more) { <button type="button" class="msb-link msb-small" @onclick="() => { if (!_aboutOpen.Remove(key)) _aboutOpen.Add(key); }" data-testid="dtr-about-more">@(full ? "Vis mindre" : "Vis hele kravet")</button> }</p>
+                                    @if (more) { <Button Variant="ButtonVariant.Link" Class="msb-small" OnClick="() => { if (!_aboutOpen.Remove(key)) _aboutOpen.Add(key); }" data-testid="dtr-about-more">@(full ? "Vis mindre" : "Vis hele kravet")</Button> }</p>
                             }
                             <p class="dtr-basis" data-testid="dtr-about-basis">
                                 <span class="mt-muted">Kilde: @current.AboutBasis.</span>
                                 @if (DRP.RequirementLink(current) is { } link)
                                 {
                                     <span class="dtr-link @(link.Strong ? "is-strong" : "is-weak")" data-testid="dtr-requirement-link">@link.Label</span>
-                                    @if (CanDecide) { <button type="button" class="msb-link msb-small" disabled="@_busy" @onclick="() => IrrelevantLink(g)" data-testid="dtr-irrelevant-link">Ikke relevant kobling</button> }
+                                    @if (CanDecide) { <Button Variant="ButtonVariant.Link" Class="msb-small" Disabled="@_busy" OnClick="() => IrrelevantLink(g)" data-testid="dtr-irrelevant-link">Ikke relevant kobling</Button> }
                                 }
                             </p>
                         </section>
@@ -440,7 +440,7 @@
                 <div class="dtr-suggestion" data-testid="dtr-suggested">
                     <span class="mt-muted msb-small">BirkNext foreslår</span>
                     <strong class="dtr-status tone-@DRP.Tone(suggested)">@DRP.Label(suggested)</strong>
-                    @if (CanDecide) { <button type="button" class="btn btn-primary btn-sm" disabled="@_busy" @onclick="() => AcceptAsync(v, g)" data-testid="dtr-accept">Godta forslaget</button> }
+                    @if (CanDecide) { <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Disabled="@_busy" OnClick="() => AcceptAsync(v, g)" data-testid="dtr-accept">Godta forslaget</Button> }
                 </div>
             }
             else if (g.Decision is { } d)
@@ -457,13 +457,13 @@
                             <span class="dtr-choice-when">Bruk når: @c.UseWhen</span></span>
                     </label>
                 }
-                @if (!showMore) { <button type="button" class="msb-link msb-small dtr-more" @onclick="() => _moreChoices = true" data-testid="dtr-more">Mer: mulig dekningshull, ikke relevant</button> }
+                @if (!showMore) { <Button Variant="ButtonVariant.Link" Class="msb-small dtr-more" OnClick="() => _moreChoices = true" data-testid="dtr-more">Mer: mulig dekningshull, ikke relevant</Button> }
             </div>
             <label class="mtp-field"><span>Begrunnelse@(required ? "" : " (valgfritt)")</span><textarea class="msb-input" rows="3" @bind="_rationale" @bind:event="oninput" maxlength="2000" disabled="@(!CanDecide)"
                 placeholder="@(required ? "Hva du så, og hvorfor du konkluderer slik" : "Tomt: forslagets begrunnelse lagres")" data-testid="dtr-rationale"></textarea></label>
             <div class="dtr-decide-actions">
-                <button type="button" class="btn btn-primary btn-sm" disabled="@(!canSave)" @onclick="() => DecideAsync(v, g)" data-testid="dtr-save">Lagre vurdering</button>
-                @if (next is not null) { <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="() => OpenGroup(v, next)" data-testid="dtr-next-group">Neste ›</button> }
+                <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.Checkmark" Disabled="@(!canSave)" OnClick="() => DecideAsync(v, g)" data-testid="dtr-save">Lagre vurdering</Button>
+                @if (next is not null) { <Button Size="UiSize.Sm" Class="btn-outline-secondary" OnClick="() => OpenGroup(v, next)" data-testid="dtr-next-group">Neste ›</Button> }
             </div>
             @if (_status != DevReviewStatus.NotReviewed && required && _rationale.Trim().Length < 3) { <p class="mt-muted msb-small" data-testid="dtr-save-why">Skriv en begrunnelse for å lagre@(_status != suggested ? " – du har valgt noe annet enn forslaget" : "").</p> }
             @if (_message is { } m) { <p class="msb-small dtr-message" role="status" data-testid="dtr-message">@m</p> }
@@ -496,9 +496,9 @@
                     {
                         <div class="dtr-inline">
                             <input class="msb-input" placeholder="Kommentar" @bind="_comment" @bind:event="oninput" data-testid="dtr-clarification-comment-input" />
-                            <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@(_busy || string.IsNullOrWhiteSpace(_comment))" @onclick="() => UpdateClarificationAsync(v, cid, false)" data-testid="dtr-clarification-comment-save">Kommenter</button>
+                            <Button Size="UiSize.Sm" Class="btn-outline-secondary" Disabled="@(_busy || string.IsNullOrWhiteSpace(_comment))" OnClick="() => UpdateClarificationAsync(v, cid, false)" data-testid="dtr-clarification-comment-save">Kommenter</Button>
                             <input class="msb-input" placeholder="Svaret" @bind="_resolution" @bind:event="oninput" data-testid="dtr-clarification-resolution-input" />
-                            <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@(_busy || string.IsNullOrWhiteSpace(_resolution))" @onclick="() => UpdateClarificationAsync(v, cid, true)" data-testid="dtr-clarification-resolve">Marker som løst</button>
+                            <Button Size="UiSize.Sm" Class="btn-outline-secondary" Disabled="@(_busy || string.IsNullOrWhiteSpace(_resolution))" OnClick="() => UpdateClarificationAsync(v, cid, true)" data-testid="dtr-clarification-resolve">Marker som løst</Button>
                         </div>
                     }
                 </div>
@@ -506,7 +506,7 @@
             <div class="dtr-inline" data-testid="dtr-clarification-new">
                 <input class="msb-input" placeholder="Hva må avklares?" @bind="_cqQuestion" @bind:event="oninput" data-testid="dtr-clarification-question" />
                 <input class="msb-input" placeholder="Hvem skal svare? (f.eks. utvikler, teknisk tester)" @bind="_cqOwner" @bind:event="oninput" data-testid="dtr-clarification-owner" />
-                <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@(_busy || string.IsNullOrWhiteSpace(_cqQuestion) || string.IsNullOrWhiteSpace(_cqOwner))" @onclick="() => AddClarificationAsync(v, g)" data-testid="dtr-clarification-add">Registrer avklaring</button>
+                <Button Size="UiSize.Sm" Class="btn-outline-secondary" Disabled="@(_busy || string.IsNullOrWhiteSpace(_cqQuestion) || string.IsNullOrWhiteSpace(_cqOwner))" OnClick="() => AddClarificationAsync(v, g)" data-testid="dtr-clarification-add">Registrer avklaring</Button>
             </div>
         </section>
     };
@@ -549,8 +549,7 @@
                         <label class="mtp-field"><span>Formål</span><textarea class="msb-input" rows="2" @bind="_fuPurpose" @bind:event="oninput" data-testid="dtr-followup-purpose"></textarea></label>
                         <p class="mt-muted msb-small">Testtilfellet opprettes som utkast. Steg, testdata, forventet resultat og hvordan resultatet observeres skrives og godkjennes i Planlegg og klargjør — ingenting hentes fra utviklertestenes navn.</p>
                     }
-                    <button type="button" class="btn btn-outline-primary btn-sm" disabled="@(_busy || _fuPlan is null || (_fuKind == "Linked" ? string.IsNullOrEmpty(_fuLinkCase) : string.IsNullOrWhiteSpace(_fuTitle)))"
-                            @onclick="() => FollowUpAsync(v, g)" data-testid="dtr-followup-create">@(_fuKind == "Linked" ? "Koble testtilfellet" : "Opprett utkast")</button>
+                    <Button Size="UiSize.Sm" Class="btn-outline-primary" Disabled="@(_busy || _fuPlan is null || (_fuKind == "Linked" ? string.IsNullOrEmpty(_fuLinkCase) : string.IsNullOrWhiteSpace(_fuTitle)))" OnClick="() => FollowUpAsync(v, g)" data-testid="dtr-followup-create">@(_fuKind == "Linked" ? "Koble testtilfellet" : "Opprett utkast")</Button>
                 </div>
             }
         </section>

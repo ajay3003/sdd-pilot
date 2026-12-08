@@ -29,19 +29,17 @@
            existing upload flow below; nothing is imported until a file is chosen and its preview confirmed. *@
         @if (!ZipFormOpen)
         {
-            <button type="button" class="btn btn-primary" id="pi-header-import" data-testid="pi-header-import" aria-controls="pi-choose" aria-expanded="false"
-                    disabled="@Session.IsBusy" title="@(Session.IsBusy ? "An import is running" : null)" @onclick="ImportZipFromHeader">Import ZIP</button>
+            <Button Variant="ButtonVariant.Primary" Icon="IconName.Upload" id="pi-header-import" data-testid="pi-header-import" aria-controls="pi-choose" aria-expanded="false" Disabled="@Session.IsBusy" Title="@(Session.IsBusy ? "An import is running" : null)" OnClick="ImportZipFromHeader">Import ZIP</Button>
         }
         @if (GitSources is not null && !GitFormOpen)
         {
-            <button type="button" class="btn btn-secondary" id="pi-header-git" data-testid="pi-header-git" aria-controls="pi-git" aria-expanded="false"
-                    disabled="@Session.IsBusy" title="@(Session.IsBusy ? "An import is running" : null)" @onclick="OpenGit">Import from Git</button>
+            <Button Icon="IconName.Upload" id="pi-header-git" data-testid="pi-header-git" aria-controls="pi-git" aria-expanded="false" Disabled="@Session.IsBusy" Title="@(Session.IsBusy ? "An import is running" : null)" OnClick="OpenGit">Import from Git</Button>
         }
         @if (_phase is Phase.Result or Phase.Preview)
         {
             @* Same place as Back in the review pages' post-run headers. Secondary: the next steps below stay the primary actions. From a preview it
                leaves without importing (the staged archive is released). *@
-            <button type="button" class="btn-secondary" data-testid="pi-back" @onclick="BackFromHeader">Back to Import Project</button>
+            <Button data-testid="pi-back" OnClick="BackFromHeader">Back to Import Project</Button>
         }
     </PageHeader>
     <BirkNext.Web.Components.ProjectContextStrip RequiresEnvironment="false" />
@@ -76,10 +74,10 @@
                                    aria-label="Choose the ZIP (maximum 50 MB)" data-testid="pi-choose-file" data-generation="@_inputGeneration" />
                         <span aria-hidden="true">Choose ZIP file</span>
                     </label>
-                    <button type="button" class="btn-secondary" data-testid="pi-choose-cancel" @onclick="CloseUpload">Cancel</button>
+                    <Button data-testid="pi-choose-cancel" OnClick="CloseUpload">Cancel</Button>
                 </div>
                 <p class="pi-chips">
-                    <span class="pi-chip is-quiet">ZIP · maximum 50 MB · documents up to 1 MB each</span>
+                    <Tag Color="UiColor.Neutral">ZIP · maximum 50 MB · documents up to 1 MB each</Tag>
                     @if (Activation.Current is { } keep)
                     {
                         <span class="pi-chip is-quiet" data-testid="pi-choose-keeps" title="Imported packages remain available in history.">@keep.ProjectName stays the current import until the new import succeeds.<span class="visually-hidden"> Imported packages remain available in history.</span></span>
@@ -96,7 +94,7 @@
         {
             <section class="pi-card pi-git" id="pi-git" data-testid="pi-method-git" aria-label="Import from Git">
                 <BirkNext.Web.Components.GitImportWizard OnImport="StartGitQueueAsync" />
-                <div class="pi-actions"><button type="button" class="btn-secondary" data-testid="pi-git-cancel" @onclick="CloseGit">Cancel</button></div>
+                <div class="pi-actions"><Button data-testid="pi-git-cancel" OnClick="CloseGit">Cancel</Button></div>
             </section>
         }
         @if (Activation.Current is { } current)
@@ -119,8 +117,8 @@
                             <label for="pi-rename-input"><span class="pi-current-eyebrow">Project name</span></label>
                             <input id="pi-rename-input" class="pi-name-input" maxlength="@ApplicationContexts.MaxNameLength" value="@_renameValue" @oninput="e => { _renameValue = e.Value?.ToString() ?? string.Empty; _renameProblem = null; }"
                                    aria-invalid="@(_renameProblem is null ? "false" : "true")" data-testid="pi-rename-input" />
-                            <button type="submit" class="btn-primary" disabled="@_renameBusy" data-testid="pi-rename-save">Save name</button>
-                            <button type="button" class="btn-secondary" @onclick="CancelRename" data-testid="pi-rename-cancel">Cancel</button>
+                            <Button Variant="ButtonVariant.Primary" Icon="IconName.Checkmark" Type="submit" Disabled="@_renameBusy" data-testid="pi-rename-save">Save name</Button>
+                            <Button OnClick="CancelRename" data-testid="pi-rename-cancel">Cancel</Button>
                             @if (_renameProblem is { } renameProblem) { <span class="pi-warning" role="alert" data-testid="pi-rename-problem">@renameProblem</span> }
                         </form>
                     }
@@ -136,7 +134,7 @@
                             var packageAnalysis = ImportProjectOverview.SourceAnalysis(ProjectImportPresentation.CurrentSource(package.Record, DateTimeOffset.UtcNow), CurrentSnapshot(package.Record));
                             <li class="pi-application-package" data-testid="pi-application-package" data-import="@package.ImportId" data-role="@package.Role">
                                 <strong>@package.DisplayName</strong>
-                                <span class="pi-badge pi-badge-neutral" data-testid="pi-application-package-role">@ApplicationContexts.RoleLabel(package.Role)</span>
+                                <Tag Color="UiColor.Neutral" data-testid="pi-application-package-role">@ApplicationContexts.RoleLabel(package.Role)</Tag>
                                 @* Package-specific: each package keeps its own Source Analysis result. *@
                                 @if (packageAnalysis.State != ImportAnalysisState.NoSource) { <span class="pi-muted" data-testid="pi-application-package-analysis">Source Analysis: @packageAnalysis.Status</span> }
                                 @if (package.ImportId == current.ImportId) { <span class="pi-muted">· documents shown</span> }
@@ -150,8 +148,8 @@
                             <p><strong>@other.DisplayName looks like a different application.</strong> It has its own startup project and its name does not match
                                 @application.Name. It was added as more evidence for @application.Name, so the Project list shows one entry for both.</p>
                             <div class="pi-actions">
-                                <button type="button" class="btn-primary btn-sm" disabled="@_moving" @onclick="() => MakeOwnProjectAsync(other)" data-testid="pi-another-application-move">Make @other.DisplayName its own project</button>
-                                <button type="button" class="btn-secondary btn-sm" disabled="@_moving" @onclick="() => KeepWithApplicationAsync(other)" data-testid="pi-another-application-keep">Keep it with @application.Name</button>
+                                <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Disabled="@_moving" OnClick="() => MakeOwnProjectAsync(other)" data-testid="pi-another-application-move">Make @other.DisplayName its own project</Button>
+                                <Button Size="UiSize.Sm" Disabled="@_moving" OnClick="() => KeepWithApplicationAsync(other)" data-testid="pi-another-application-keep">Keep it with @application.Name</Button>
                             </div>
                             <p class="pi-muted">Nothing is re-imported or deleted either way; you can change it later in Manage sources → Belongs to project.</p>
                         </div>
@@ -173,7 +171,7 @@
             <section class="pi-card pi-current" aria-labelledby="pi-current-heading" data-testid="pi-current-card">
                 @* One imported package: the package whose documents are shown. The application is the card above. *@
                 <h2 id="pi-current-heading" tabindex="-1" class="pi-current-heading"><span class="pi-current-eyebrow">Current import</span> <strong data-testid="pi-current-name">@current.ProjectName</strong></h2>
-                <p class="pi-current-success" data-testid="pi-current-success"><span aria-hidden="true">✓ </span><strong>@current.ProjectName imported successfully.</strong> @ImportProjectOverview.ImportedKind(current, currentSource). Import means BirkNext found and recorded the contents — nothing has been reviewed or tested yet.</p>
+                <p class="pi-current-success" data-testid="pi-current-success"><span aria-hidden="true"><Icon Name="IconName.Checkmark" /> </span><strong>@current.ProjectName imported successfully.</strong> @ImportProjectOverview.ImportedKind(current, currentSource). Import means BirkNext found and recorded the contents — nothing has been reviewed or tested yet.</p>
                 @if (application is not null)
                 {
                     <dl class="pi-facts" data-testid="pi-current-association">
@@ -251,12 +249,12 @@
                     }
                     else if (currentSource.CanRetry)
                     {
-                        <button type="button" class="btn-secondary" data-testid="pi-current-retry-source" disabled="@_retrying" @onclick="() => RetryCurrentSourceAsync(current)">@(_retrying ? "Retrying…" : "Retry creating source analysis")</button>
+                        <Button data-testid="pi-current-retry-source" Disabled="@_retrying" OnClick="() => RetryCurrentSourceAsync(current)">@(_retrying ? "Retrying…" : "Retry creating source analysis")</Button>
                     }
                     @* One import action: the project the ZIP belongs to (this one, another one or a new one) is chosen in the form. *@
-                    <button type="button" class="btn-secondary" id="pi-current-import-another" data-testid="pi-current-import-another" aria-expanded="@(_showUpload ? "true" : "false")" aria-controls="pi-choose" @onclick="ImportMoreEvidence">Import ZIP</button>
+                    <Button Icon="IconName.Upload" id="pi-current-import-another" data-testid="pi-current-import-another" aria-expanded="@(_showUpload ? "true" : "false")" aria-controls="pi-choose" OnClick="ImportMoreEvidence">Import ZIP</Button>
                     <a href="sources" class="btn-secondary" data-testid="pi-manage-sources">Manage sources</a>
-                    <button type="button" class="btn-secondary" data-testid="pi-close" @onclick="CloseCurrent">Clear current import</button>
+                    <Button data-testid="pi-close" OnClick="CloseCurrent">Clear current import</Button>
                 </div>
                 <p class="pi-muted" data-testid="pi-close-help">Clearing only stops showing this package's documents. The application@(application is null ? "" : $" {application.Name}"), its evidence packages, their source analysis and Integration Quality Review bindings are unchanged: nothing is deleted or unbound. Imported data remains available in history.</p>
             </section>
@@ -342,7 +340,7 @@
                                 <div><dt>Imported</dt><dd data-testid="pi-previous-when">@ImportProjectOverview.Date(row.ImportedAt)</dd></div>
                             </dl>
                             <div class="pi-actions">
-                                @if (row.CanUseAsCurrent) { <button type="button" class="btn-secondary" data-testid="pi-previous-use" aria-label="@($"Show {row.DisplayName}'s documents")" @onclick="() => UseAsCurrent(row.ImportId!)">Show this package</button> }
+                                @if (row.CanUseAsCurrent) { <Button data-testid="pi-previous-use" aria-label="@($"Show {row.DisplayName}'s documents")" OnClick="() => UseAsCurrent(row.ImportId!)">Show this package</Button> }
                                 @if (row.SnapshotId is { } openRowSnapshot) { <a class="btn-secondary" href="@ProjectImportPresentation.SourceAnalysisHref(openRowSnapshot)" data-testid="pi-previous-open-source" aria-label="@($"Open {row.DisplayName} in Source Analysis")">Open Source Analysis</a> }
                             </div>
                             <details class="pi-details" data-testid="pi-previous-details">
@@ -453,7 +451,7 @@
             <p class="pi-muted" data-testid="pi-background-note">You can leave this page: the import continues and is shown under Activity. Come back here to see it.</p>
             @if (Session.CanCancel)
             {
-                <div class="pi-actions"><button type="button" class="btn-secondary" data-testid="pi-cancel-running" @onclick="CancelRunning">@(_phase == Phase.Importing ? "Cancel import" : "Cancel upload")</button></div>
+                <div class="pi-actions"><Button data-testid="pi-cancel-running" OnClick="CancelRunning">@(_phase == Phase.Importing ? "Cancel import" : "Cancel upload")</Button></div>
             }
         </section>
     }
@@ -466,15 +464,15 @@
         var chosenProject = TargetProject();
         @ImportFlow(appChoiceBlocking || nameProblem is not null ? 2 : !RolesAnswered || _formatChoiceRequired ? 3 : 4)
         <section class="pi-card pi-step pi-archive is-done" aria-labelledby="pi-archive-heading" data-testid="pi-preview">
-            <h2 id="pi-archive-heading" tabindex="-1"><span class="pi-step-no" aria-hidden="true">✓</span> @preview.Archive.FileName</h2>
+            <h2 id="pi-archive-heading" tabindex="-1"><span class="pi-step-no" aria-hidden="true"><Icon Name="IconName.Checkmark" /></span> @preview.Archive.FileName</h2>
             @if (Session.GitRevision is { } git)
             {
                 <p class="pi-muted pi-small" data-testid="pi-git-revision" title="Retrieved @git.RetrievedAt.UtcDateTime.ToString("yyyy-MM-dd HH:mm") UTC.">From Git: @git.Repository · branch @git.Branch · commit <code>@git.ShortSha</code>@(git.CommittedAt is { } at ? $" ({at.UtcDateTime:yyyy-MM-dd HH:mm} UTC)" : "") · the commit, not the branch, is what is imported.</p>
             }
             <p class="pi-chips">
-                <span class="pi-chip is-quiet">@ProjectImportPresentation.Size(preview.Archive.SizeBytes) · @preview.Archive.EntryCount.ToString("N0") entries</span>
+                <Tag Color="UiColor.Neutral">@ProjectImportPresentation.Size(preview.Archive.SizeBytes) · @preview.Archive.EntryCount.ToString("N0") entries</Tag>
                 <span class="pi-chip is-quiet" title="@preview.Archive.Sha256">Fingerprint <code data-testid="pi-fingerprint">@ProjectImportPresentation.ShortFingerprint(preview.Archive.Sha256)</code></span>
-                <span class="pi-chip is-ok" data-testid="pi-preview-safe">Archive accepted · nothing is imported until you choose Import</span>
+                <Tag Color="UiColor.Success" Icon="IconName.CheckmarkCircle" data-testid="pi-preview-safe">Archive accepted · nothing is imported until you choose Import</Tag>
             </p>
         </section>
 
@@ -484,9 +482,9 @@
             <section class="pi-card pi-tone-neutral" aria-labelledby="pi-duplicate-heading" data-testid="pi-duplicate" data-current="@(duplicate.IsCurrent ? "true" : "false")">
                 <h2 id="pi-duplicate-heading">Matching imported source already exists</h2>
                 <p class="pi-chips">
-                    <span class="pi-chip is-quiet">@duplicate.ArchiveFileName</span>
+                    <Tag Color="UiColor.Neutral">@duplicate.ArchiveFileName</Tag>
                     <span class="pi-chip is-quiet" title="@duplicate.Fingerprint">Fingerprint <code>@ProjectImportPresentation.ShortFingerprint(duplicate.Fingerprint)</code></span>
-                    <span class="pi-chip is-quiet">Imported @duplicate.ImportedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</span>
+                    <Tag Color="UiColor.Neutral">Imported @duplicate.ImportedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</Tag>
                 </p>
                 @if (duplicate.SameContentDifferentArchive)
                 {
@@ -500,13 +498,13 @@
                 <div class="pi-actions">
                     @if (duplicate.ImportId is { } existingImport && !duplicate.IsCurrent && Activation.Imports.Any(i => i.ImportId == existingImport))
                     {
-                        <button type="button" class="btn-primary" data-testid="pi-duplicate-use" @onclick="() => UseExisting(existingImport)">Use existing import</button>
+                        <Button Variant="ButtonVariant.Primary" data-testid="pi-duplicate-use" OnClick="() => UseExisting(existingImport)">Use existing import</Button>
                     }
                     else if (duplicate.SnapshotId is { } existingSnapshot)
                     {
                         <a class="btn-primary" href="@ProjectImportPresentation.SourceAnalysisHref(existingSnapshot)" data-testid="pi-duplicate-open-source">Open existing snapshot in Source Analysis</a>
                     }
-                    <button type="button" class="btn-secondary" data-testid="pi-duplicate-import-again" @onclick="() => _importAgain = true">Import again</button>
+                    <Button Icon="IconName.Upload" data-testid="pi-duplicate-import-again" OnClick="() => _importAgain = true">Import again</Button>
                     <span class="pi-info" tabindex="0" role="img" aria-label="What Import again does" data-testid="pi-duplicate-again-help" title="@(duplicate.SameContentDifferentArchive
                         ? "Import again records this archive as its own import with its own snapshot; the existing import and its snapshot stay unchanged. Nothing is deleted."
                         : "Import again records another import of the same archive. Its source analysis is reused when it is still the current snapshot; otherwise a new snapshot is created, and the earlier snapshot and its import facts are kept in that import's history. Nothing is deleted or rewritten.")">ⓘ</span>
@@ -567,8 +565,8 @@
             <p class="pi-chips" data-testid="pi-contents-found">
                 <span class="pi-chip @(discovery.HasArtifacts ? "is-ok" : "is-quiet")">@(discovery.HasArtifacts ? $"Project documents · {preview.Documents.Count}" : "No project documents")</span>
                 <span class="pi-chip @(preview.Source.Detected ? "is-ok" : "is-quiet")">@(preview.Source.Detected ? $"Source · {preview.Source.SourceFiles:N0} files" : "No source")</span>
-                @foreach (var technology in preview.Source.Technologies.Take(4)) { <span class="pi-chip">@technology.DisplayName</span> }
-                @if (preview.Source.Technologies.Count > 4) { <span class="pi-chip is-quiet">+@(preview.Source.Technologies.Count - 4)</span> }
+                @foreach (var technology in preview.Source.Technologies.Take(4)) { <Tag Color="UiColor.Neutral">@technology.DisplayName</Tag> }
+                @if (preview.Source.Technologies.Count > 4) { <Tag Color="UiColor.Neutral">+@(preview.Source.Technologies.Count - 4)</Tag> }
             </p>
             @if (Warnings(preview, discovery) is { Count: > 0 } warnings)
             {
@@ -627,16 +625,16 @@
         }
         <div class="pi-import-bar" data-testid="pi-import-bar">
             <div class="pi-actions">
-                <button type="button" class="btn-primary" data-testid="pi-import" disabled="@(!importable || (_duplicate is not null && !_importAgain) || nameProblem is not null || appChoiceBlocking || _formatChoiceRequired || !RolesAnswered)" @onclick="ImportAsync">@(_failure is null ? "Import project" : "Retry import")</button>
+                <Button Variant="ButtonVariant.Primary" data-testid="pi-import" Disabled="@(!importable || (_duplicate is not null && !_importAgain) || nameProblem is not null || appChoiceBlocking || _formatChoiceRequired || !RolesAnswered)" OnClick="ImportAsync">@(_failure is null ? "Import project" : "Retry import")</Button>
                 @if (Session.GitRevision is not null)
                 {
-                    <button type="button" class="btn-secondary" data-testid="pi-cancel" @onclick="ChooseAnotherRepository">Choose another repository</button>
+                    <Button data-testid="pi-cancel" OnClick="ChooseAnotherRepository">Choose another repository</Button>
                 }
                 else
                 {
-                    <button type="button" class="btn-secondary" data-testid="pi-cancel" @onclick="CancelAsync">Choose another file</button>
+                    <Button data-testid="pi-cancel" OnClick="CancelAsync">Choose another file</Button>
                 }
-                <button type="button" class="btn-secondary" data-testid="pi-preview-back" @onclick="LeavePreview">Back to Import Project</button>
+                <Button data-testid="pi-preview-back" OnClick="LeavePreview">Back to Import Project</Button>
             </div>
             @if (appChoiceBlocking) { <p class="pi-muted pi-small" data-testid="pi-app-required">Choose New component or New version in step 2 first.</p> }
             @if (_formatChoiceRequired) { <p class="pi-muted pi-small" data-testid="pi-format-required">Choose the specification format first.</p> }
@@ -703,14 +701,14 @@
             {
                 <div class="pi-warning pi-partner-source" role="status" data-testid="pi-partner-source" data-pack="@gap.PackId" data-role="@gap.RoleKey">
                     <strong>Also import the @gap.MissingLabel source.</strong> @ImportProjectOverview.PartnerSourceText(gap)
-                    <button type="button" class="btn-secondary btn-sm" data-testid="pi-partner-source-import" @onclick="ImportZipFromHeader">Import ZIP</button>
+                    <Button Size="UiSize.Sm" Icon="IconName.Upload" data-testid="pi-partner-source-import" OnClick="ImportZipFromHeader">Import ZIP</Button>
                 </div>
             }
             <p><strong>@done.ProjectName</strong> imported successfully. Import means BirkNext found and recorded the contents — nothing has been reviewed or tested yet. Imported is not reviewed or approved: review the documents next.</p>
             @if (Session.GitQueue.Count > 0)
             {
                 <p class="pi-next-repo" data-testid="pi-git-next">Next repository (@(Session.GitQueueTotal - Session.GitQueue.Count + 1) of @Session.GitQueueTotal): <strong>@Session.GitQueue[0].Label</strong>
-                    <button type="button" class="btn-primary btn-sm" @onclick="NextInGitQueue" data-testid="pi-git-next-button">Import next</button></p>
+                    <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.Upload" OnClick="NextInGitQueue" data-testid="pi-git-next-button">Import next</Button></p>
             }
             @if (Session.AutoDrafts.Count > 0)
             {
@@ -727,7 +725,7 @@
                     </ul>
                     @if (Session.AutoDrafts.Any(d => d.Retryable))
                     {
-                        <button type="button" class="btn-secondary btn-sm" data-testid="pi-auto-draft-retry" disabled="@_autoDraftBusy" @onclick="RetryAutoDraftAsync">@(_autoDraftBusy ? "Retrying…" : "Retry XML fixture draft")</button>
+                        <Button Size="UiSize.Sm" data-testid="pi-auto-draft-retry" Disabled="@_autoDraftBusy" OnClick="RetryAutoDraftAsync">@(_autoDraftBusy ? "Retrying…" : "Retry XML fixture draft")</Button>
                         <span class="pi-muted"> Uses this import's snapshot again — nothing is reimported; a draft that already exists is not created twice.</span>
                     }
                 </div>
@@ -755,7 +753,7 @@
                     @if (source.CanRetry)
                     {
                         <div class="pi-actions">
-                            <button type="button" class="btn-secondary" data-testid="pi-retry-source" disabled="@_retrying" @onclick="RetrySourceAsync">@(_retrying ? "Retrying…" : "Retry creating source snapshot")</button>
+                            <Button data-testid="pi-retry-source" Disabled="@_retrying" OnClick="RetrySourceAsync">@(_retrying ? "Retrying…" : "Retry creating source snapshot")</Button>
                         </div>
                         <p class="pi-muted">The archive stays staged until @(_commit.StagedUntil?.ToLocalTime().ToString("HH:mm") ?? "it expires"), so no new upload is needed.</p>
                     }
@@ -789,8 +787,8 @@
             <section class="pi-action-group" aria-labelledby="pi-import-actions-heading">
                 <h2 id="pi-import-actions-heading" class="pi-action-heading">Import</h2>
                 <div class="pi-actions" data-testid="pi-import-actions">
-                    <button type="button" class="btn-secondary" data-testid="pi-back-bottom" @onclick="BackToImportProject">Back to Import Project</button>
-                    <button type="button" class="btn-secondary" data-testid="pi-import-another" aria-controls="pi-choose" @onclick="ImportZipFromHeader">Import ZIP</button>
+                    <Button data-testid="pi-back-bottom" OnClick="BackToImportProject">Back to Import Project</Button>
+                    <Button Icon="IconName.Upload" data-testid="pi-import-another" aria-controls="pi-choose" OnClick="ImportZipFromHeader">Import ZIP</Button>
                 </div>
             </section>
         </div>
@@ -901,7 +899,7 @@
         if (ServiceProvider.GetService<IWorkspaceSessionService>() is not { } session) return;
         var package = ProjectEvidencePackages.Of(record, session.SddLifecycle, _setup);
         <div class="pi-capabilities" data-testid="pi-capabilities" data-classification="@package.Classification" data-status="@package.Status">
-            <span class="pi-badge pi-badge-neutral" data-testid="pi-classification">@package.Classification</span>
+            <Tag Color="UiColor.Neutral" data-testid="pi-classification">@package.Classification</Tag>
             @foreach (var capability in package.Capabilities.Where(c => !(package.SourcePending && c.Capability == ProjectEvidenceCapability.ApplicationSource)))
             {
                 <span class="pi-badge pi-badge-@(capability.Status == PackageCapabilityStatus.Ready ? "available" : "partial")" data-testid="pi-capability"
@@ -909,7 +907,7 @@
             }
             @if (package.SourcePending)
             {
-                <span class="pi-badge pi-badge-neutral" data-testid="pi-capability-pending">Source · role pending Source Analysis</span>
+                <Tag Color="UiColor.Neutral" data-testid="pi-capability-pending">Source · role pending Source Analysis</Tag>
             }
             @foreach (var lacking in package.NotProvided)
             {
@@ -1079,7 +1077,7 @@
             {
                 var n = i + 1;
                 <li class="pi-flow-step @(n < active ? "is-done" : n == active ? "is-active" : null)" data-step="@n" aria-current="@(n == active ? "step" : null)">
-                    <span class="pi-flow-dot" aria-hidden="true">@(n < active ? "✓" : n.ToString())</span>
+                    <span class="pi-flow-dot" aria-hidden="true">@if (n < active) {<Icon Name="IconName.Checkmark" />} else {@n}</span>
                     <span class="pi-flow-label">@steps[i]</span>
                 </li>
             }
@@ -1600,7 +1598,7 @@
                     <p>This import may be evidence for @app.Name. Review Project evidence to bind it; the import is complete either way and nothing is bound automatically.</p>
                     <div class="pi-actions">
                         <a class="btn-primary" href="@ProjectEvidenceResolver.ProjectTabHref(environmentId)" data-testid="pi-project-configure">Review Project evidence</a>
-                        <button type="button" class="btn-secondary" data-testid="pi-project-later" @onclick="() => _projectDeferred = true">Later</button>
+                        <Button data-testid="pi-project-later" OnClick="() => _projectDeferred = true">Later</Button>
                     </div>
                 }
                 else
@@ -1617,7 +1615,7 @@
                     }
                     <div class="pi-actions">
                         <a class="btn-primary" href="@TargetApplications.TabHref(environmentId)" data-testid="pi-project-configure">Configure Target Application</a>
-                        <button type="button" class="btn-secondary" data-testid="pi-project-later" @onclick="() => _projectDeferred = true">Configure later</button>
+                        <Button data-testid="pi-project-later" OnClick="() => _projectDeferred = true">Configure later</Button>
                     </div>
                 }
             </section>

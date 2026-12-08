@@ -745,7 +745,8 @@ public sealed class PerformanceTestReviewPageTests : BunitContext
         Status(cut, "pt-env-safety").Should().Be("Allowed");
         cut.Find("[data-testid=pt-card-environment]").TextContent.Should().Contain("Non-production");
         cut.Find("[data-testid=pt-readiness-count]").TextContent.Should().Be("4 of 4 required readiness checks satisfied for this definition");
-        cut.FindAll("[data-testid=pt-target-chips] li").Select(li => li.TextContent.Trim()).Should().Equal("✓ REST", "✓ HTTP", "✓ GraphQL queries");
+        cut.FindAll("[data-testid=pt-target-chips] li").Select(li => li.TextContent.Trim()).Should().Equal("REST", "HTTP", "GraphQL queries");
+        cut.FindAll("[data-testid=pt-target-chips] li svg[data-icon=Checkmark]").Should().HaveCount(3);
         cut.FindAll("[data-testid=pt-run-reason]").Should().BeEmpty();
         cut.Find("[data-testid=pt-next-step]").GetAttribute("data-tone").Should().Be("Ready");
         cut.Find("[data-testid=pt-next-step]").TextContent.Should().Contain("Ready to run. Run the baseline test");
@@ -1660,7 +1661,7 @@ public sealed class PerformanceTestReviewPageTests : BunitContext
         cut.Find("[data-testid=pt-result-interpretation]").GetAttribute("data-failure").Should().Be("Execution failure");
         cut.Find("[data-testid=pt-result-completeness]").TextContent.Should().Be("No metrics");
         cut.FindAll("[data-testid=pt-latency]").Should().BeEmpty("no metrics are shown for a run that measured nothing");
-        cut.FindAll("[data-testid=pt-results] svg").Should().BeEmpty("no result graphs without executed evidence");
+        cut.FindAll("[data-testid=pt-results] svg:not(.ui-icon)").Should().BeEmpty("no result graphs without executed evidence");
     }
 
     [Fact]

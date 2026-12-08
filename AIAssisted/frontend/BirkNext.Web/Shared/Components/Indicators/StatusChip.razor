@@ -1,8 +1,7 @@
-@* Semantic status pill with dot prefix and consistent color coding.
+@* Semantic status label. 2026-12-08: renders the UI kit's Tag (BirkNext.Ui) — colour and icon by status, the text carries the meaning.
    Status: "healthy" | "ready" | "warning" | "critical" | "info" | "neutral" | "not-assessed" | "partial"
    Usage: <StatusChip Status="healthy" /> or <StatusChip Status="warning" Label="Needs Review" /> *@
-
-<span class="status-chip status-chip-@_key">@(Label ?? _formatted)</span>
+<BirkNext.Ui.Tag Color="@Color" Icon="@Icon" Class="@($"status-chip status-chip-{_key}")" data-status="@_key">@(Label ?? _formatted)</BirkNext.Ui.Tag>
 
 @code {
     [Parameter, EditorRequired] public string Status { get; set; } = "neutral";
@@ -13,5 +12,22 @@
     {
         "not-assessed" => "Not Assessed",
         _ => char.ToUpperInvariant(Status[0]) + Status[1..]
+    };
+
+    private BirkNext.Ui.UiColor Color => _key switch
+    {
+        "healthy" or "ready" or "pass" or "passed" => BirkNext.Ui.UiColor.Success,
+        "warning" or "partial" => BirkNext.Ui.UiColor.Warning,
+        "critical" or "failed" or "error" => BirkNext.Ui.UiColor.Danger,
+        "info" => BirkNext.Ui.UiColor.Info,
+        _ => BirkNext.Ui.UiColor.Neutral,
+    };
+
+    private BirkNext.Ui.IconName? Icon => Color switch
+    {
+        BirkNext.Ui.UiColor.Success => BirkNext.Ui.IconName.CheckmarkCircle,
+        BirkNext.Ui.UiColor.Warning => BirkNext.Ui.IconName.ExclamationmarkTriangle,
+        BirkNext.Ui.UiColor.Danger => BirkNext.Ui.IconName.XMarkOctagon,
+        _ => null,
     };
 }

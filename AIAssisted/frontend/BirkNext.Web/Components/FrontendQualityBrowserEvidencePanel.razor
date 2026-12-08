@@ -23,7 +23,7 @@
     {
         @if (e.CurrentPage is { } current)
         {
-            <p class="fbe-current" data-testid="fqr-current-page"><span class="fbe-badge fbe-badge-live">Live now</span> <code>@current.Route</code>
+            <p class="fbe-current" data-testid="fqr-current-page"><Tag Color="UiColor.Neutral">Live now</Tag> <code>@current.Route</code>
                 <span class="fqr-muted">· strongest runtime evidence · @Kinds(current)</span></p>
         }
         <p class="fbe-summary" data-testid="fqr-browser-evidence-counts">
@@ -58,7 +58,7 @@
                 {
                     <li class="fbe-page fbe-page-@p.Freshness.ToString().ToLowerInvariant()" data-testid="fqr-evidence-page" data-live="@(p.Live ? "true" : "false")" data-freshness="@p.Freshness">
                         <code>@p.Route</code>
-                        <span class="fbe-badge" data-testid="fqr-evidence-badge">@FrontendBrowserEvidences.FreshnessLabel(p)@(p.Live ? " · strongest runtime evidence" : p.Freshness == PageEvidenceFreshness.Stale ? "" : " · not revalidated in current session")</span>
+                        <Tag Color="UiColor.Neutral" data-testid="fqr-evidence-badge">@FrontendBrowserEvidences.FreshnessLabel(p)@(p.Live ? " · strongest runtime evidence" : p.Freshness == PageEvidenceFreshness.Stale ? "" : " · not revalidated in current session")</Tag>
                         <span class="fqr-muted">@Kinds(p)</span>
                     </li>
                 }

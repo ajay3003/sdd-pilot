@@ -131,7 +131,7 @@ public sealed class ProjectImportBackTests : BunitContext
         header.TagName.Should().Be("BUTTON");
         header.GetAttribute("type").Should().Be("button");
         header.TextContent.Trim().Should().Be("Back to Import Project");
-        header.ClassList.Should().Contain("btn-secondary").And.NotContain("btn-primary");
+        header.ClassList.Should().Contain("ui-btn-secondary").And.NotContain("btn-primary");
 
         var importGroup = cut.Find("[data-testid=pi-import-actions]");
         importGroup.QuerySelector("[data-testid=pi-back-bottom]")!.TextContent.Trim().Should().Be("Back to Import Project");

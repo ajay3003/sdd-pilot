@@ -402,7 +402,7 @@ public sealed class TestPlanSuggestionsPageTests : BunitContext
         cut.Find("[data-testid=tps-prepare]").HasAttribute("disabled").Should().BeTrue();
         cut.Find("[data-testid=tps-prepare]").TextContent.Should().Contain("Prepare test cases");
         cut.Find("[data-testid=tps-select-hint]").TextContent.Should().Contain("Select at least one scenario");
-        cut.FindAll(".tps-btn:not(.tps-btn-quiet)").Count(b => b.Closest("[data-testid=tps-choose]") is not null).Should().Be(1, "one primary action when choosing scenarios");
+        cut.FindAll(".ui-btn-primary").Count(b => b.Closest("[data-testid=tps-choose]") is not null).Should().Be(1, "one primary action when choosing scenarios");
         api.Created.Should().BeNull("selecting and filtering create nothing");
     }
 

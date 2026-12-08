@@ -92,21 +92,21 @@
                                             <span class="pac-meta pac-reason" data-testid="pac-module-reason">Module: @ArtifactModules.Explain(candidate.SourcePath ?? candidate.FileName, moduleRoots)</span>
                                             @if (packFile)
                                             {
-                                                <span class="pac-badge pac-badge-clear" data-testid="pac-selected">Primary @label for this feature</span>
+                                                <Tag Color="UiColor.Success" Icon="IconName.CheckmarkCircle" data-testid="pac-selected">Primary @label for this feature</Tag>
                                             }
                                             else if (inPacks && packPeers == 1)
                                             {
-                                                <span class="pac-badge pac-badge-clear" data-testid="pac-selected">@(candidate.Feature is null ? "Shared document" : "This feature's document")</span>
+                                                <Tag Color="UiColor.Success" Icon="IconName.CheckmarkCircle" data-testid="pac-selected">@(candidate.Feature is null ? "Shared document" : "This feature's document")</Tag>
                                             }
                                             else if (selected)
                                             {
-                                                <span class="pac-badge pac-badge-clear" data-testid="pac-selected">@(module.Reason == ExplorerSelectionReason.OnlyArtifact ? "Used · only document found" : "Used")</span>
+                                                <Tag Color="UiColor.Success" Icon="IconName.CheckmarkCircle" data-testid="pac-selected">@(module.Reason == ExplorerSelectionReason.OnlyArtifact ? "Used · only document found" : "Used")</Tag>
                                             }
                                             else
                                             {
-                                                <button type="button" class="btn-secondary pac-use" data-testid="pac-use" @onclick="() => UseAsync(role.Role, candidate.Id, module.Module)">
+                                                <Button Class="pac-use" data-testid="pac-use" OnClick="() => UseAsync(role.Role, candidate.Id, module.Module)">
                                                     @(inPacks && candidate.Feature is { } usePack ? $"Use for pack {usePack}" : _overview.HasModules ? $"Use for {module.Label}" : $"Use this {label}")
-                                                </button>
+                                                </Button>
                                             }
                                         </li>
                                     }

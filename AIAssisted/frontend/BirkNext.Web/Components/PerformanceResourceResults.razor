@@ -34,7 +34,7 @@ else
         @foreach (var c in a.Components.OrderBy(c => c.Role))
         {
             <div class="sd-panel prr-component" data-testid="prr-component" data-target="@c.TargetId" data-role="@c.Role">
-                <h4>@c.DisplayName <span class="sd-pill sd-pill-muted">@(c.Role == ResourceComponentRole.LoadGenerator ? "Load generator health" : "Application component")</span></h4>
+                <h4>@c.DisplayName <Tag Color="UiColor.Neutral">@(c.Role == ResourceComponentRole.LoadGenerator ? "Load generator health" : "Application component")</Tag></h4>
                 <p class="sd-muted">@c.ProviderId · @ResourceFormat.Collection(c.CollectionState) · @c.RawSampleCount sample(s)@(c.Downsampled ? $" (stored {c.Samples.Count}, downsampled)" : "")@(c.FailedSampleCount > 0 ? $" · {c.FailedSampleCount} failed" : "")@(c.Image is null ? "" : $" · {c.Image}")@(c.MemoryLimitBytes is { } lim ? $" · memory limit {ResourceFormat.Format(lim, ResourceMetric.ContainerMemoryBytes)}" : "")</p>
                 @if (c.CollectionDetail is { } detail) { <p class="sd-reason">@detail</p> }
                 @foreach (var d in c.Discontinuities) { <p class="sd-reason" data-testid="prr-discontinuity">Discontinuity at @Utc(d.At): @d.Reason. Samples before and after are not compared as one process.</p> }

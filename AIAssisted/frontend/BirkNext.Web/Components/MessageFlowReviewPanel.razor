@@ -23,7 +23,7 @@
     {
         @if (_documentedShown) { <p class="mfr-note" data-testid="mfr-documented-flow">Showing the test pack's documented flow. It is documentation evidence; nothing is saved until you save the review configuration.</p> }
         <div class="mfr-actions">
-            <button type="button" class="btn-primary" data-testid="mfr-save" @onclick="SaveAsync" disabled="@_saving">@(_saving ? "Saving…" : "Save review configuration")</button>
+            <Button Variant="ButtonVariant.Primary" data-testid="mfr-save" OnClick="SaveAsync" Disabled="@_saving">@(_saving ? "Saving…" : "Save review configuration")</Button>
             @if (_saved) { <span role="status" data-testid="mfr-saved">Saved</span> }
             @if (_error is not null)
             {
@@ -39,8 +39,8 @@
         @* Example loaders are developer/demo tools: a pack's documented flow is shown automatically, so testers never need them. *@
         <ReviewDisclosure Text="Developer tools" CollapseText="Hide developer tools" Hint="examples" TestId="mfr-developer-tools" Class="disclosure-inline">
             <div class="mfr-actions">
-                <button type="button" class="btn-secondary" @onclick="LoadGeneric">Load generic example</button>
-                <button type="button" class="btn-secondary" @onclick="LoadPilot">Load documented Skolenærvær pilot</button>
+                <Button OnClick="LoadGeneric">Load generic example</Button>
+                <Button OnClick="LoadPilot">Load documented Skolenærvær pilot</Button>
             </div>
             <p class="mfr-note">Replaces the flow and example configuration in this form (not saved until you save).</p>
         </ReviewDisclosure>
@@ -85,11 +85,11 @@
                     <label>New node name<input @bind="_newNode" /></label>
                     <label>Role<select @bind="_newRole">@foreach (var role in Enum.GetValues<FlowNodeRole>()) { <option value="@role">@role</option> }</select></label>
                     <label>State owner<input @bind="_newOwner" /></label>
-                    <button type="button" class="btn-secondary" @onclick="AddNode">Add node (Not assessed)</button>
+                    <Button Icon="IconName.Plus" OnClick="AddNode">Add node (Not assessed)</Button>
                     <label>From<select @bind="_fromNode">@foreach (var node in package.Flow.Nodes) { <option value="@node.Id">@node.Name</option> }</select></label>
                     <label>To<select @bind="_toNode">@foreach (var node in package.Flow.Nodes) { <option value="@node.Id">@node.Name</option> }</select></label>
                     <label>Hop mechanism<input @bind="_mechanism" /></label>
-                    <button type="button" class="btn-secondary" @onclick="AddHop" disabled="@(package.Flow.Nodes.Count < 2)">Add hop (Not assessed)</button>
+                    <Button Icon="IconName.Plus" OnClick="AddHop" Disabled="@(package.Flow.Nodes.Count < 2)">Add hop (Not assessed)</Button>
                 </div>
                 <p>Manual entries are not source-confirmed until evidence is supplied; current editor records them as Not assessed.</p>
             </div>
@@ -104,7 +104,7 @@
                         @foreach (var error in package.Flow.ErrorPaths) { <article class="mfr-error"><strong>@error.Condition</strong><span>Owner: @error.Owner</span><span>@error.ExpectedHandling</span><small>Retry: @Display(error.RetryPolicy) · Hold: @Display(error.HoldPolicy) · Dead-letter: @Display(error.DeadLetterPolicy)</small><small>Final state: @error.FinalState · @error.Evidence.State</small></article> }
                     </ReviewDisclosure>
                 }
-                <details><summary>Add a documented error path</summary><div class="mfr-form"><label>Condition<input @bind="_errorCondition" /></label><label>State owner<input @bind="_errorOwner" /></label><label>Expected handling<input @bind="_errorHandling" /></label><label>Transport retry policy<input @bind="_retryPolicy" /></label><label>Domain hold policy<input @bind="_holdPolicy" /></label><label>Dead-letter policy<input @bind="_deadLetterPolicy" /></label><button type="button" class="btn-secondary" @onclick="AddErrorPath">Add error path</button></div></details>
+                <details><summary>Add a documented error path</summary><div class="mfr-form"><label>Condition<input @bind="_errorCondition" /></label><label>State owner<input @bind="_errorOwner" /></label><label>Expected handling<input @bind="_errorHandling" /></label><label>Transport retry policy<input @bind="_retryPolicy" /></label><label>Domain hold policy<input @bind="_holdPolicy" /></label><label>Dead-letter policy<input @bind="_deadLetterPolicy" /></label><Button Icon="IconName.Plus" OnClick="AddErrorPath">Add error path</Button></div></details>
             </section>
         </div>
         <div class="mfr-view" data-testid="mfr-view-readiness" hidden="@(_section != "readiness")">
@@ -120,7 +120,7 @@
                 }
                 <p><a class="btn-secondary mfr-configure" href="#mfr-config-heading" @onclick="FocusConfigurationAsync" @onclick:preventDefault data-testid="mfr-configure-altinn">Configure Altinn</a></p>
                 <ReviewDisclosure Text="@($"View all {package.Readiness.Total} prerequisites")" CollapseText="Hide prerequisites" TestId="mfr-readiness-all" Class="disclosure-inline">
-                    <ul class="mfr-readiness">@foreach (var item in package.Readiness.Items) { <li data-testid="mfr-readiness-item" data-satisfied="@(item.Satisfied ? "true" : "false")"><span class="mfr-readiness-mark" aria-hidden="true">@(item.Satisfied ? "✓" : "○")</span><span class="mfr-readiness-text"><strong>@item.Label:</strong> @(item.Satisfied ? "Saved for active run" : KnownReadinessKeys().Contains(item.Key) ? "Known · not saved for active run" : "Needs attention") · @item.State <small>@item.Explanation</small></span></li> }</ul>
+                    <ul class="mfr-readiness">@foreach (var item in package.Readiness.Items) { <li data-testid="mfr-readiness-item" data-satisfied="@(item.Satisfied ? "true" : "false")"><span class="mfr-readiness-mark" aria-hidden="true"><Icon Name="@(item.Satisfied ? IconName.Checkmark : IconName.Circle)" /></span><span class="mfr-readiness-text"><strong>@item.Label:</strong> @(item.Satisfied ? "Saved for active run" : KnownReadinessKeys().Contains(item.Key) ? "Known · not saved for active run" : "Needs attention") · @item.State <small>@item.Explanation</small></span></li> }</ul>
                 </ReviewDisclosure>
                 <p class="mfr-note">Implementation readiness: not source verified. QA configuration: not verified. Runtime: not observed.</p>
             </section>
@@ -185,7 +185,7 @@
                 <SourceValueHint Resolution="@Hint("Endpoint reference")" Origin="@HintOrigin("Endpoint reference")" CanUse="@(!OwnedByIntegration("Endpoint reference"))" Current="@_endpoint" FieldLabel="Endpoint reference" OnUse="value => _endpoint = value" TestId="mfr-endpoint-suggestion" />
                 @if (SafeEmptySuggestions.Count > 0 && !_altinnOwned)
                 {
-                    <p class="mfr-source-fill"><button type="button" class="btn-secondary" data-testid="mfr-use-source-values" @onclick="UseSourceValues">Use @SafeEmptySuggestions.Count safe source value@(SafeEmptySuggestions.Count == 1 ? "" : "s")</button>
+                    <p class="mfr-source-fill"><Button data-testid="mfr-use-source-values" OnClick="UseSourceValues">Use @SafeEmptySuggestions.Count safe source value@(SafeEmptySuggestions.Count == 1 ? "" : "s")</Button>
                         <span class="mfr-muted"> Fills only empty fields from the bound source; nothing is saved until you save.</span></p>
                 }
             </div></fieldset>
@@ -275,7 +275,7 @@
         </div>
         <div class="mfr-view" data-testid="mfr-view-checkpoints" hidden="@(_section != "checkpoints")">
         <ReviewDisclosure Text="Checkpoints" CollapseText="Hide checkpoints" Hint="@(package.Flow.Checkpoints.Count == 0 ? "none configured" : $"{package.Flow.Checkpoints.Count(c => c.ConfigurationStatus == FlowCheckpointConfigurationState.Configured)} of {package.Flow.Checkpoints.Count} observation sources configured · configured ≠ observed")" TestId="mfr-checkpoints" Class="mfr-disclosure">
-            <section class="mfr-card" aria-labelledby="mfr-checkpoints-heading"><h3 id="mfr-checkpoints-heading">Checkpoints</h3><ol>@foreach (var checkpoint in package.Flow.Checkpoints) { <li class="mfr-checkpoint"><strong>@checkpoint.Name</strong><span>Configuration @checkpoint.ConfigurationStatus; runtime @checkpoint.RuntimeStatus.</span><label>Observation source<select value="@checkpoint.ProbeType" @onchange="e => SetCheckpointProbe(checkpoint.Id, e.Value?.ToString())"><option>Manual</option><option>Azure App Insights</option><option>Azure Monitor</option><option>Service API</option><option>Read-only DB</option><option>Queue metadata</option><option>Blob metadata</option><option>External platform status</option><option>Log query</option><option>Other</option></select></label><button type="button" class="btn-secondary" aria-pressed="@(checkpoint.ConfigurationStatus == FlowCheckpointConfigurationState.Configured)" @onclick="() => ToggleCheckpoint(checkpoint.Id)">@(checkpoint.ConfigurationStatus == FlowCheckpointConfigurationState.Configured ? "Mark observation source unconfigured" : "Mark observation source configured")</button></li> }</ol><p>Configured probe is not an observed checkpoint. Runtime status remains NotAssessed until evidence is captured.</p></section>
+            <section class="mfr-card" aria-labelledby="mfr-checkpoints-heading"><h3 id="mfr-checkpoints-heading">Checkpoints</h3><ol>@foreach (var checkpoint in package.Flow.Checkpoints) { <li class="mfr-checkpoint"><strong>@checkpoint.Name</strong><span>Configuration @checkpoint.ConfigurationStatus; runtime @checkpoint.RuntimeStatus.</span><label>Observation source<select value="@checkpoint.ProbeType" @onchange="e => SetCheckpointProbe(checkpoint.Id, e.Value?.ToString())"><option>Manual</option><option>Azure App Insights</option><option>Azure Monitor</option><option>Service API</option><option>Read-only DB</option><option>Queue metadata</option><option>Blob metadata</option><option>External platform status</option><option>Log query</option><option>Other</option></select></label><Button aria-pressed="@(checkpoint.ConfigurationStatus == FlowCheckpointConfigurationState.Configured)" OnClick="() => ToggleCheckpoint(checkpoint.Id)">@(checkpoint.ConfigurationStatus == FlowCheckpointConfigurationState.Configured ? "Mark observation source unconfigured" : "Mark observation source configured")</Button></li> }</ol><p>Configured probe is not an observed checkpoint. Runtime status remains NotAssessed until evidence is captured.</p></section>
         </ReviewDisclosure>
         <ReviewDisclosure Text="Test plan" CollapseText="Hide test plan" Hint="@($"{package.TestCases.Count} case(s)")" TestId="mfr-test-plan" Class="mfr-disclosure">
             <section class="mfr-card" aria-labelledby="mfr-cases-heading"><h3 id="mfr-cases-heading">Test plan</h3>@foreach (var test in package.TestCases) { <details><summary>@test.Name</summary><p>@test.Purpose</p><p>Evidence basis: @test.EvidenceBasis</p><p>Preconditions: @string.Join("; ", test.Preconditions)</p><p>Expected: @string.Join("; ", test.ExpectedFlow)</p><p>Evidence: @string.Join("; ", test.EvidenceRequired)</p><p>@test.AutomationReadiness. @test.Limitations</p></details> }</section>

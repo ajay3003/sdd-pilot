@@ -8,7 +8,7 @@
             @foreach (var m in Methods) { <option value="@m">@m</option> }
         </select>
         <input class="form-control" placeholder="Observed or declared path, e.g. /api/absence/123" @bind="_path" aria-label="Path" data-testid="aqr-canonical-path" />
-        <button type="button" class="btn btn-secondary btn-sm" @onclick="Lookup" data-testid="aqr-canonical-lookup">Look up</button>
+        <Button Size="UiSize.Sm" OnClick="Lookup" data-testid="aqr-canonical-lookup">Look up</Button>
     </div>
     @if (_lookupPath is null)
     {

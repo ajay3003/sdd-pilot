@@ -150,7 +150,7 @@
         @if (On("tt.testPlans") && _plans.Count > 0)
         {
             <section class="mto-band ttd-plans" aria-labelledby="ttd-plans-h" data-testid="ttd-plans">
-                <h2 class="mto-band-h" id="ttd-plans-h">Testplaner <span class="mto-scope-chip" title="Testplanene gjelder hele prosjektet, uansett valgt modul.">Hele prosjektet</span></h2>
+                <h2 class="mto-band-h" id="ttd-plans-h">Testplaner <Tag Color="UiColor.Neutral" Title="Testplanene gjelder hele prosjektet, uansett valgt modul.">Hele prosjektet</Tag></h2>
                 <BirkNext.Web.Components.ManualTesting.OverviewPlansPanel Plans="_plans" PlanRoute="@TechnicalTestingPresentation.PlanRoute" PlansRoute="@TechnicalTestingPresentation.PlansRoute"
                                                                          Widget="tt.testPlans" Label="Testplaner i Teknisk testing (hele prosjektet)" />
             </section>

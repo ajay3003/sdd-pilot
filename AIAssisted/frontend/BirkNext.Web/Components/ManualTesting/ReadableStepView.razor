@@ -4,7 +4,7 @@
     technical details moved out of the sentences. Norwegian, like Manual Testing.
 *@
 <div class="@StepClass" data-testid="rt-step" data-step="@Step.Number">
-    @if (Step.IsEvidence) { <span class="rt-badge" data-testid="rt-evidence">Bevis i BirkNext</span> }
+    @if (Step.IsEvidence) { <Tag Color="UiColor.Neutral" data-testid="rt-evidence">Bevis i BirkNext</Tag> }
     @if (Step.Where.Count > 0)
     {
         <nav class="rt-where" aria-label="Gå til" data-testid="rt-where">

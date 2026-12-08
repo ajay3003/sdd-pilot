@@ -22,7 +22,7 @@
     }
     else if (_error is not null)
     {
-        <p class="ccp-error" role="alert" data-testid="@($"{TestId}-error")">@_error <button type="button" class="btn btn-secondary btn-sm" @onclick="LoadAsync">Retry</button></p>
+        <p class="ccp-error" role="alert" data-testid="@($"{TestId}-error")">@_error <Button Size="UiSize.Sm" OnClick="LoadAsync">Retry</Button></p>
     }
     else if (_details.Count == 0)
     {
@@ -37,8 +37,7 @@
                     <MetaBadge Kind="BadgeKind.Type" Text="@CorrelationPresentation.TypeLabel(d.Entity.Type)" />
                     <strong>@d.Entity.DisplayName</strong>
                     <span class="ccp-identity" title="Canonical identity — independent of display names, aliases and file locations">@d.Entity.IdentityKey</span>
-                    <button type="button" class="btn btn-secondary btn-sm ccp-impact-btn" data-testid="@($"{TestId}-impact")" aria-expanded="@(_impact.ContainsKey(d.Entity.Key) ? "true" : "false")"
-                            @onclick="() => ToggleImpactAsync(d.Entity.Key)" title="What depends on this entity: confirmed, potential (candidate) and unverified dependents">Impact preview</button>
+                    <Button Size="UiSize.Sm" Class="ccp-impact-btn" data-testid="@($"{TestId}-impact")" aria-expanded="@(_impact.ContainsKey(d.Entity.Key) ? "true" : "false")" OnClick="() => ToggleImpactAsync(d.Entity.Key)" Title="What depends on this entity: confirmed, potential (candidate) and unverified dependents">Impact preview</Button>
                 </div>
                 @if (_impact.TryGetValue(d.Entity.Key, out var impact)) { <CanonicalImpactSummary Impact="impact.View" Error="@impact.Error" TestId="@($"{TestId}-impact-view")" /> }
                 @if (d.Aliases.Count > 0)
@@ -52,8 +51,8 @@
                                 <SemanticStatusBadge Status="status" QualifiedLabel="@label" Explanation="@alias.Source" />
                                 @if (alias.State == AliasState.Proposed)
                                 {
-                                    <button type="button" class="btn btn-secondary btn-sm" disabled="@_saving" @onclick="() => DecideAliasAsync(d, alias, ReviewDecisionOutcome.Confirmed)">Confirm</button>
-                                    <button type="button" class="btn btn-secondary btn-sm" disabled="@_saving" @onclick="() => DecideAliasAsync(d, alias, ReviewDecisionOutcome.Rejected)">Reject</button>
+                                    <Button Size="UiSize.Sm" Disabled="@_saving" OnClick="() => DecideAliasAsync(d, alias, ReviewDecisionOutcome.Confirmed)">Confirm</Button>
+                                    <Button Size="UiSize.Sm" Disabled="@_saving" OnClick="() => DecideAliasAsync(d, alias, ReviewDecisionOutcome.Rejected)">Reject</Button>
                                 }
                             </li>
                         }
@@ -77,9 +76,9 @@
                             @if (r.NeedsReview)
                             {
                                 <span class="ccp-actions">
-                                    <button type="button" class="btn btn-secondary btn-sm" disabled="@_saving" @onclick="() => DecideAsync(r, ReviewDecisionOutcome.Confirmed)">Confirm</button>
-                                    <button type="button" class="btn btn-secondary btn-sm" disabled="@_saving" @onclick="() => DecideAsync(r, ReviewDecisionOutcome.Rejected)">Reject</button>
-                                    <button type="button" class="btn btn-secondary btn-sm" disabled="@_saving" @onclick="() => DecideAsync(r, ReviewDecisionOutcome.Deferred)">Defer</button>
+                                    <Button Size="UiSize.Sm" Disabled="@_saving" OnClick="() => DecideAsync(r, ReviewDecisionOutcome.Confirmed)">Confirm</Button>
+                                    <Button Size="UiSize.Sm" Disabled="@_saving" OnClick="() => DecideAsync(r, ReviewDecisionOutcome.Rejected)">Reject</Button>
+                                    <Button Size="UiSize.Sm" Disabled="@_saving" OnClick="() => DecideAsync(r, ReviewDecisionOutcome.Deferred)">Defer</Button>
                                 </span>
                             }
                         </li>

@@ -8,7 +8,8 @@ public enum UiColor { Accent, Neutral, Success, Danger, Warning, Info, Brand1 }
 public enum UiSize { Sm, Md, Lg }
 
 /// <summary>Button hierarchy (Designsystemet): one primary per view, secondary for the rest, tertiary for quiet actions.</summary>
-public enum ButtonVariant { Primary, Secondary, Tertiary }
+/// <summary>Primary (one per view), Secondary, Tertiary (quiet); Link = an action that reads as a link inside text or a dense row.</summary>
+public enum ButtonVariant { Primary, Secondary, Tertiary, Link }
 
 /// <summary>Alert severity: info and success are announced politely (role=status), warning and danger at once (role=alert).</summary>
 public enum AlertSeverity { Info, Success, Warning, Danger }

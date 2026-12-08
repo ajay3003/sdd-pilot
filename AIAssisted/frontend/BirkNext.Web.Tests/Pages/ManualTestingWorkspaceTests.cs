@@ -324,7 +324,7 @@ public sealed partial class ManualTestingWorkspaceTests : BunitContext
         string Names(string kind) => string.Join("|", cut.FindAll($"[data-testid=mto-plan-group][data-kind={kind}] .mto-plan-name").Select(a => a.TextContent).Order());
         (Names("protected"), Names("shared"), Names("generated"), Names("other")).Should().Be(("M03", "Delt generert|Kopi fra Kari", "Generert plan", "Annen plan"));
         cut.Find("[data-testid=mto-plan-group][data-kind=generated] [data-testid=mto-plan-group-h]").GetAttribute("title").Should().Contain("Foreslå testplan");
-        cut.Find("[data-testid=mto-plan-group][data-kind=shared] [data-testid=mto-plan-group-h] .mto-count-pill").TextContent.Should().Be("2", "the count as a pill, not «(2)» in the heading text");
+        cut.Find("[data-testid=mto-plan-group][data-kind=shared] [data-testid=mto-plan-group-h] .ui-tag").TextContent.Should().Be("2", "the count as a pill, not «(2)» in the heading text");
         OverviewPlanGroups.Of([Plan("Bare annen")]).Select(g => g.Kind).Should().Equal(["other"], "empty sections are left out");
     }
 
@@ -746,7 +746,7 @@ public sealed partial class ManualTestingWorkspaceTests : BunitContext
         cut.FindAll("[data-testid=mto-band]").Select(b => b.GetAttribute("data-band")).Should().Equal("insight", "action", "readiness", "modules");
         // 2026-12-04: one heading for plans and readiness, the scope as a chip (was a band heading, a card heading and «(hele prosjektet)»).
         cut.Find("[data-testid=mto-band][data-band=insight] h2").TextContent.Should().StartWith("Testplaner og klargjøring");
-        cut.Find("[data-testid=mto-band][data-band=insight] h2 .mto-scope-chip").TextContent.Should().Be("Hele prosjektet");
+        cut.Find("[data-testid=mto-band][data-band=insight] h2 .ui-tag").TextContent.Should().Be("Hele prosjektet");
         cut.FindAll("[data-testid=mto-widget][data-widget='panel.testPlans'] .mto-card-h").Should().BeEmpty("no second heading inside the plans card");
         cut.Find("[data-testid=mto-band][data-band=action] h2").TextContent.Should().Be("Viktig å følge opp");
         // «Detaljert analyse» (the optional charts) appears last, only when one of its charts is switched on.

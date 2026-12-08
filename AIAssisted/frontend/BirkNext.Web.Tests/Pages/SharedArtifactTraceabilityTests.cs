@@ -88,7 +88,7 @@ public sealed class SharedArtifactTraceabilityTests : BunitContext
         var recording = new RecordingQualityReviewService();
         AddQualityReviewServices(fixture, recording);
         var qualityPage = Render<QualityReview>();
-        qualityPage.Find("button.btn-primary").Click();
+        qualityPage.Find("button.ui-btn-primary").Click();
         qualityPage.WaitForAssertion(() => recording.Calls.Should().ContainSingle());
         recording.Calls.Single().Specification.Should().Be(resolved.Content);
         recording.Calls.Single().Specification.Should().Contain("FR-032").And.NotContain("FR-031");

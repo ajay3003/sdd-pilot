@@ -59,7 +59,7 @@
     @if (OnTrial is not null && Definition.Scenario.Steps.Count > 0)
     {
         <div class="pss-trial" data-testid="pss-trial">
-            <button type="button" class="btn-secondary" disabled="@_trialBusy" aria-describedby="pss-trial-help" @onclick="SendTrialAsync" data-testid="pss-trial-send">@(_trialBusy ? "Sending…" : "Send validation request")</button>
+            <Button Disabled="@_trialBusy" aria-describedby="pss-trial-help" OnClick="SendTrialAsync" data-testid="pss-trial-send">@(_trialBusy ? "Sending…" : "Send validation request")</Button>
             <span class="pss-hint" id="pss-trial-help">Sends each enabled step once, in order (no load), and shows the request and response under each step. Bounded and redacted; nothing is stored. Authenticated steps are not sent.</span>
             @if (_trialError is { } trialError) { <p class="pss-warn" role="alert" data-testid="pss-trial-error">@trialError</p> }
             @if (_trial?.Message is { } trialMessage) { <p class="pss-warn" role="alert" data-testid="pss-trial-message">Not sent: @trialMessage</p> }
@@ -89,7 +89,7 @@
         <div class="pss-drop-end @(_dragged is not null && _dropBefore == "" ? "pss-drop-target" : "")" data-testid="pss-drop-end"
              ondragover="event.preventDefault()" @ondragenter='() => _dropBefore = ""' @ondrop='() => DropBefore("")'>@(_dragged is not null ? "Drop here to move to the end" : "")</div>
     }
-    <button type="button" class="btn-secondary pss-add" @onclick="AddManualStep" data-testid="pt-add-step"><span aria-hidden="true">+</span> Add manual step</button>
+    <Button Class="pss-add" OnClick="AddManualStep" data-testid="pt-add-step"><span aria-hidden="true">+</span> Add manual step</Button>
 </section>
 
 @code {
@@ -140,12 +140,12 @@
         try { await JS.InvokeVoidAsync("birknextFocusElement", target); } catch (JSException) { } catch (InvalidOperationException) { }
     }
 
-    private static string Glyph(StepDimensionState state) => state switch
+    private static IconName Glyph(StepDimensionState state) => state switch
     {
-        StepDimensionState.Ready => "✓",
-        StepDimensionState.Blocked => "✕",
-        StepDimensionState.NeedsConfiguration => "!",
-        _ => "○",
+        StepDimensionState.Ready => IconName.Checkmark,
+        StepDimensionState.Blocked => IconName.XMark,
+        StepDimensionState.NeedsConfiguration => IconName.ExclamationmarkTriangle,
+        _ => IconName.Circle,
     };
 
     private static string Tone(StepStatus status) => status switch
@@ -285,9 +285,9 @@
                 }
             </ul>
             <p class="pss-actions">
-                <button type="button" class="btn-primary" @onclick="KeepOrder" data-testid="pss-conflict-keep">Keep current order</button>
-                @if (canMoveWith) { <button type="button" class="btn-secondary" @onclick="() => MoveWithDependencies(c)" data-testid="pss-conflict-move-with">Move dependency with this step</button> }
-                <button type="button" class="btn-secondary" @onclick="() => ChangeSourceOf(first)" data-testid="pss-conflict-change">Change runtime value source</button>
+                <Button Variant="ButtonVariant.Primary" OnClick="KeepOrder" data-testid="pss-conflict-keep">Keep current order</Button>
+                @if (canMoveWith) { <Button OnClick="() => MoveWithDependencies(c)" data-testid="pss-conflict-move-with">Move dependency with this step</Button> }
+                <Button OnClick="() => ChangeSourceOf(first)" data-testid="pss-conflict-change">Change runtime value source</Button>
             </p>
         </section>
     };
@@ -367,13 +367,13 @@
             <p class="pss-actions">
                 @if (p.Action == "delete")
                 {
-                    <button type="button" class="btn-secondary pss-danger" @onclick="() => DeleteNow(p.Index, p.Dependents)" data-testid="pss-dependents-confirm">Delete and clear those mappings</button>
+                    <Button Color="UiColor.Danger" Icon="IconName.Trash" Class="pss-danger" OnClick="() => DeleteNow(p.Index, p.Dependents)" data-testid="pss-dependents-confirm">Delete and clear those mappings</Button>
                 }
                 else
                 {
-                    <button type="button" class="btn-secondary" @onclick="() => DisableNow(p.Index)" data-testid="pss-dependents-confirm">Disable anyway (dependent steps become blocked)</button>
+                    <Button OnClick="() => DisableNow(p.Index)" data-testid="pss-dependents-confirm">Disable anyway (dependent steps become blocked)</Button>
                 }
-                <button type="button" class="btn-primary" @onclick="() => CancelPending(p.Index)" data-testid="pss-dependents-cancel">Cancel</button>
+                <Button Variant="ButtonVariant.Primary" OnClick="() => CancelPending(p.Index)" data-testid="pss-dependents-cancel">Cancel</Button>
             </p>
         </section>
     };
@@ -426,13 +426,13 @@
                         <span class="pss-dims" data-testid="pt-step-dims">
                             @foreach (var (key, label, dim) in new[] { ("defined", "Defined", dims.Definition), ("configured", "Configured", dims.RuntimeValues), ("executable", "Executable", ExecutableDimension(dims)) })
                             {
-                                <span class="pss-dim pss-dim-@dim.State.ToString().ToLowerInvariant()" data-testid="pt-step-dim" data-dim="@key" data-state="@dim.State" title="@dim.Text"><span aria-hidden="true">@Glyph(dim.State) </span>@label</span>
+                                <span class="pss-dim pss-dim-@dim.State.ToString().ToLowerInvariant()" data-testid="pt-step-dim" data-dim="@key" data-state="@dim.State" title="@dim.Text"><span aria-hidden="true"><Icon Name="@Glyph(dim.State)" /> </span>@label</span>
                             }
                         </span>
                     }
                     @if (issues > 0) { <span class="pss-issues" data-testid="pt-step-issues">@issues issue@(issues == 1 ? "" : "s")</span> }
-                    <button type="button" class="btn-secondary btn-sm pss-toggle" aria-expanded="@(open ? "true" : "false")" aria-controls="@bodyId" @onclick="() => Toggle(s)" data-testid="pt-step-toggle">
-                        @(open ? "Close" : "Configure")<span class="visually-hidden"> step @(index + 1)</span></button>
+                    <Button Size="UiSize.Sm" Class="pss-toggle" aria-expanded="@(open ? "true" : "false")" aria-controls="@bodyId" OnClick="() => Toggle(s)" data-testid="pt-step-toggle">
+                        @(open ? "Close" : "Configure")<span class="visually-hidden"> step @(index + 1)</span></Button>
                 </div>
             </div>
             @if (DD.IsDraft(s))
@@ -440,8 +440,8 @@
                 <div class="pss-draft" role="group" aria-label="@($"Discovered step {index + 1} review")" data-testid="pt-step-draft">
                     <p class="pss-hint">Created automatically from Endpoint Discovery with safe values only. It does not run until you accept it.</p>
                     <p class="pss-actions">
-                        <button type="button" class="btn-secondary" @onclick="() => AcceptDraft(index)" data-testid="pt-step-accept">Accept step<span class="visually-hidden"> @(index + 1)</span></button>
-                        <button type="button" class="btn-link pss-danger" @onclick="() => Delete(index)" data-testid="pt-step-dismiss">Dismiss<span class="visually-hidden"> step @(index + 1)</span></button>
+                        <Button OnClick="() => AcceptDraft(index)" data-testid="pt-step-accept">Accept step<span class="visually-hidden"> @(index + 1)</span></Button>
+                        <Button Variant="ButtonVariant.Link" Color="UiColor.Danger" Class="pss-danger" OnClick="() => Delete(index)" data-testid="pt-step-dismiss">Dismiss<span class="visually-hidden"> step @(index + 1)</span></Button>
                     </p>
                 </div>
             }
@@ -484,7 +484,7 @@
                                 <section class="pss-card" aria-labelledby="@($"pt-request-h-{s.Id}")" data-testid="pt-request-card">
                                     <h5 class="pss-card-title" id="@($"pt-request-h-{s.Id}")">Request</h5>
                                     @RequestView(index, s, rows, status)
-                                    <button type="button" class="btn-link" aria-expanded="@(_editing.Contains(s.Id) ? "true" : "false")" @onclick="() => ToggleEdit(s.Id)" data-testid="pt-step-edit">Edit<span class="visually-hidden"> step @(index + 1) request</span></button>
+                                    <Button Variant="ButtonVariant.Link" aria-expanded="@(_editing.Contains(s.Id) ? "true" : "false")" OnClick="() => ToggleEdit(s.Id)" data-testid="pt-step-edit">Edit<span class="visually-hidden"> step @(index + 1) request</span></Button>
                                     @if (_editing.Contains(s.Id)) { @Request(index, s) }
                                 </section>
                                 break;
@@ -502,11 +502,11 @@
                         }
                     </div>
                     <div class="pss-actions" role="group" aria-label="@($"Step {index + 1} actions")">
-                        <button type="button" class="btn-link" @onclick="() => Duplicate(index)" disabled="@(Steps.Count >= 20)" title="@(Steps.Count >= 20 ? "A scenario may contain at most 20 steps" : null)" data-testid="pt-step-duplicate">Duplicate<span class="visually-hidden"> step @(index + 1)</span></button>
-                        <button type="button" class="btn-link" @onclick="() => ToggleDisabled(index)" data-testid="pt-step-enabled" aria-pressed="@(s.Disabled ? "true" : "false")">@(s.Disabled ? "Enable" : "Disable")<span class="visually-hidden"> step @(index + 1)</span></button>
-                        <button type="button" class="btn-link" id="@($"pt-step-up-{s.Id}")" disabled="@(index == 0)" @onclick="() => Move(index, index - 1, Up)" aria-label="@($"Move step {index + 1} up")" data-testid="pt-step-up">Move up</button>
-                        <button type="button" class="btn-link" id="@($"pt-step-down-{s.Id}")" disabled="@(index == Steps.Count - 1)" @onclick="() => Move(index, index + 1, Down)" aria-label="@($"Move step {index + 1} down")" data-testid="pt-step-down">Move down</button>
-                        <button type="button" class="btn-link pss-danger" @onclick="() => Delete(index)" aria-label="@($"Delete step {index + 1}")" data-testid="pt-remove-step">Delete</button>
+                        <Button Variant="ButtonVariant.Link" OnClick="() => Duplicate(index)" Disabled="@(Steps.Count >= 20)" Title="@(Steps.Count >= 20 ? "A scenario may contain at most 20 steps" : null)" data-testid="pt-step-duplicate">Duplicate<span class="visually-hidden"> step @(index + 1)</span></Button>
+                        <Button Variant="ButtonVariant.Link" OnClick="() => ToggleDisabled(index)" data-testid="pt-step-enabled" aria-pressed="@(s.Disabled ? "true" : "false")">@(s.Disabled ? "Enable" : "Disable")<span class="visually-hidden"> step @(index + 1)</span></Button>
+                        <Button Variant="ButtonVariant.Link" id="@($"pt-step-up-{s.Id}")" Disabled="@(index == 0)" OnClick="() => Move(index, index - 1, Up)" aria-label="@($"Move step {index + 1} up")" data-testid="pt-step-up">Move up</Button>
+                        <Button Variant="ButtonVariant.Link" id="@($"pt-step-down-{s.Id}")" Disabled="@(index == Steps.Count - 1)" OnClick="() => Move(index, index + 1, Down)" aria-label="@($"Move step {index + 1} down")" data-testid="pt-step-down">Move down</Button>
+                        <Button Variant="ButtonVariant.Link" Color="UiColor.Danger" Class="pss-danger" OnClick="() => Delete(index)" aria-label="@($"Delete step {index + 1}")" data-testid="pt-remove-step">Delete</Button>
                     </div>
                 </div>
             }
@@ -590,9 +590,9 @@
     private RenderFragment AdvancedPart(int index, HttpPerformanceStep s, StepDimensions dims) => __builder =>
     {
         <dl class="pss-step-summary">
-            <div><dt>Definition</dt><dd data-testid="pt-step-dim-definition" data-state="@dims.Definition.State"><span aria-hidden="true">@Glyph(dims.Definition.State) </span>@dims.Definition.Text</dd></div>
-            <div><dt>Runtime values</dt><dd data-testid="pt-step-dim-values" data-state="@dims.RuntimeValues.State"><span aria-hidden="true">@Glyph(dims.RuntimeValues.State) </span>@dims.RuntimeValues.Text</dd></div>
-            <div><dt>Execution</dt><dd data-testid="pt-step-dim-execution" data-state="@dims.Execution.State"><span aria-hidden="true">@Glyph(dims.Execution.State) </span>@dims.Execution.Text</dd></div>
+            <div><dt>Definition</dt><dd data-testid="pt-step-dim-definition" data-state="@dims.Definition.State"><span aria-hidden="true"><Icon Name="@Glyph(dims.Definition.State)" /> </span>@dims.Definition.Text</dd></div>
+            <div><dt>Runtime values</dt><dd data-testid="pt-step-dim-values" data-state="@dims.RuntimeValues.State"><span aria-hidden="true"><Icon Name="@Glyph(dims.RuntimeValues.State)" /> </span>@dims.RuntimeValues.Text</dd></div>
+            <div><dt>Execution</dt><dd data-testid="pt-step-dim-execution" data-state="@dims.Execution.State"><span aria-hidden="true"><Icon Name="@Glyph(dims.Execution.State)" /> </span>@dims.Execution.Text</dd></div>
             @if (DD.Observed(s) && History is { } history)
             {
                 var operation = history.Operations.FirstOrDefault(o => o.Identity == R.ObservationIdentity(s));
@@ -676,14 +676,14 @@
                     {
                         var name = item.Name;
                         <li data-testid="@($"pt-step-{kind}")" data-name="@name"><code>@name</code> = <code class="pss-break">@item.Value</code>
-                            <button type="button" class="btn-link" @onclick="() => RemovePair(index, kind, name)" data-testid="@($"pt-step-{kind}-remove")">Remove<span class="visually-hidden"> @title.ToLowerInvariant() @name</span></button></li>
+                            <Button Variant="ButtonVariant.Link" OnClick="() => RemovePair(index, kind, name)" data-testid="@($"pt-step-{kind}-remove")">Remove<span class="visually-hidden"> @title.ToLowerInvariant() @name</span></Button></li>
                     }
                 </ul>
             }
             <div class="pss-inline">
                 <label>Name <input value="@draft.Item1" @oninput="e => _newPair[key] = (Str(e), draft.Item2)" data-testid="@($"pt-step-{kind}-name")" /></label>
                 <label>Value <input value="@draft.Item2" @oninput="e => _newPair[key] = (draft.Item1, Str(e))" placeholder="{value} or a literal" data-testid="@($"pt-step-{kind}-value")" /></label>
-                <button type="button" class="btn-secondary btn-small" disabled="@(draft.Item1.Length == 0 || problem is not null)" @onclick="() => AddPair(index, kind, draft.Item1, draft.Item2)" data-testid="@($"pt-step-{kind}-add")">Add</button>
+                <Button Size="UiSize.Sm" Icon="IconName.Plus" Disabled="@(draft.Item1.Length == 0 || problem is not null)" OnClick="() => AddPair(index, kind, draft.Item1, draft.Item2)" data-testid="@($"pt-step-{kind}-add")">Add</Button>
             </div>
             @if (problem is not null) { <p class="pss-warn" role="status" data-testid="@($"pt-step-{kind}-error")">@problem</p> }
         </fieldset>
@@ -770,7 +770,7 @@
                                 <td>@(o.From == StepOutputSource.Header ? "Response header" : "JSON body")</td>
                                 <td><code class="pss-break">@o.Path</code>@if (RR.OutputProblem(o) is { } invalid) { <span class="pss-warn"> · @invalid</span> }</td>
                                 <td>@(users > 0 ? $"{users} mapping{(users == 1 ? "" : "s")}" : "—")</td>
-                                <td><button type="button" class="btn-link" disabled="@(users > 0)" title="@(users > 0 ? "Used by a later step: change that step's runtime value source first" : null)" @onclick="() => RemoveOutput(index, o.Name)" data-testid="pt-output-remove">Remove<span class="visually-hidden"> output @o.Name</span></button></td>
+                                <td><Button Variant="ButtonVariant.Link" Disabled="@(users > 0)" Title="@(users > 0 ? "Used by a later step: change that step's runtime value source first" : null)" OnClick="() => RemoveOutput(index, o.Name)" data-testid="pt-output-remove">Remove<span class="visually-hidden"> output @o.Name</span></Button></td>
                             </tr>
                         }
                     </tbody>
@@ -784,15 +784,14 @@
                         <option value="@StepOutputSource.Header">Response header</option>
                     </select></label>
                 <label for="@pathId">@(draft.Item3 == StepOutputSource.Header ? "Header name" : "JSON path") <input id="@pathId" value="@draft.Item2" @oninput="e => _newOutput[s.Id] = (draft.Item1, Str(e), draft.Item3)" placeholder="@(draft.Item3 == StepOutputSource.Header ? "Location" : "$.id")" aria-describedby="@errorId" data-testid="pt-output-path" /></label>
-                <button type="button" class="btn-secondary btn-small" disabled="@(draft.Item1.Length == 0 || problem is not null)"
-                        @onclick="() => AddOutput(index, candidate)" data-testid="pt-output-add">Add output</button>
+                <Button Size="UiSize.Sm" Icon="IconName.Plus" Disabled="@(draft.Item1.Length == 0 || problem is not null)" OnClick="() => AddOutput(index, candidate)" data-testid="pt-output-add">Add output</Button>
             </div>
             <p class="pss-warn" id="@errorId" role="status" data-testid="pt-output-error">@problem</p>
             <p class="pss-hint">Read from this step's response when a later step uses it — a JSON path (<code>$.id</code>, <code>$.data.items[0].id</code>) or a header (<code>Location</code>). One value only: a list or object is never reduced to its first element. Extracted values are runtime values, not Test Data, and a sample value is never saved.</p>
             <ul class="pss-capabilities" aria-label="Extraction support of the load engine" data-testid="pt-output-capabilities">
                 @foreach (var (capability, supported, detail) in RR.ExtractionCapabilities)
                 {
-                    <li data-supported="@(supported ? "true" : "false")"><span aria-hidden="true">@(supported ? "✓" : "✕") </span>@capability · @(supported ? "Supported" : "Unavailable") <span class="pss-hint">(@detail)</span></li>
+                    <li data-supported="@(supported ? "true" : "false")"><span aria-hidden="true"><Icon Name="@(supported ? IconName.Checkmark : IconName.XMark)" /> </span>@capability · @(supported ? "Supported" : "Unavailable") <span class="pss-hint">(@detail)</span></li>
                 }
             </ul>
         </details>
@@ -817,7 +816,7 @@
     {
         var pv = RR.Preview(Definition, index);
         <p class="pss-badges" data-testid="pt-request-summary">
-            <span class="pss-badge">@pv.Method</span><span class="pss-badge" data-testid="pt-request-format">@RR.Label(pv.Format)</span>
+            <Tag Color="UiColor.Neutral">@pv.Method</Tag><Tag Color="UiColor.Neutral" data-testid="pt-request-format">@RR.Label(pv.Format)</Tag>
             <span>@rows.Count runtime value@(rows.Count == 1 ? "" : "s")</span><span>· @R.StatusLabel(status.Status)</span>
         </p>
         <dl class="pss-request-facts">
@@ -904,7 +903,7 @@
             {
                 <p class="pss-badges" data-testid="pt-response-summary">
                     <span class="pss-badge @(t.ExpectedStatus == false ? "pss-badge-warn" : "")" data-testid="pt-response-status">@r.Status @r.Reason</span>
-                    <span class="pss-badge" data-testid="pt-response-format">@RR.Label(r.Format)</span>
+                    <Tag Color="UiColor.Neutral" data-testid="pt-response-format">@RR.Label(r.Format)</Tag>
                     <span>@r.DurationMs.ToString("0", System.Globalization.CultureInfo.InvariantCulture) ms</span>
                     @if (r.SizeBytes is { } size) { <span>@(r.SizeIsLowerBound ? "> " : "")@RR.Size(size)</span> }
                     <span data-testid="pt-response-capture-state">· @RR.CaptureLabel(r.Capture)</span>
@@ -993,23 +992,23 @@
                             <td class="pss-break" data-testid="pt-value-text">@r.ValueText</td>
                             <td data-testid="pt-step-mapping-state">@if (r.Resolved) { <span class="pss-ok">Ready</span> } else { <span class="pss-warn"><span aria-hidden="true">! </span>@r.Problem</span> }</td>
                             <td>
-                                <button type="button" class="btn-secondary btn-small" aria-expanded="@(_valueKey == key ? "true" : "false")" @onclick="() => OpenValue(index, r.Parameter.Variable)" data-testid="pt-step-map">
-                                    @(r.Mapping is null ? "Enter value" : "Change")<span class="visually-hidden"> for @r.Parameter.Variable</span></button>
+                                <Button Size="UiSize.Sm" aria-expanded="@(_valueKey == key ? "true" : "false")" OnClick="() => OpenValue(index, r.Parameter.Variable)" data-testid="pt-step-map">
+                                    @(r.Mapping is null ? "Enter value" : "Change")<span class="visually-hidden"> for @r.Parameter.Variable</span></Button>
                                 @if (r.Mapping is { Source: RuntimeValueSource.AutoFilled, NeedsReview: true } review)
                                 {
-                                    <button type="button" class="btn-link" @onclick="() => SetMapping(index, r.Parameter.Variable, review with { NeedsReview = false })" data-testid="pt-step-confirm">Use suggested value<span class="visually-hidden"> for @r.Parameter.Variable</span></button>
+                                    <Button Variant="ButtonVariant.Link" OnClick="() => SetMapping(index, r.Parameter.Variable, review with { NeedsReview = false })" data-testid="pt-step-confirm">Use suggested value<span class="visually-hidden"> for @r.Parameter.Variable</span></Button>
                                 }
                                 @if (r.Mapping is null || scenarioValue)
                                 {
-                                    <button type="button" class="btn-link" @onclick="() => OpenValue(index, r.Parameter.Variable, RuntimeValueSource.TestData)" data-testid="@(scenarioValue ? "pt-step-promote" : "pt-step-choose-testdata")">@(scenarioValue ? "Use as Test Data" : "Choose Test Data")<span class="visually-hidden"> for @r.Parameter.Variable</span></button>
+                                    <Button Variant="ButtonVariant.Link" OnClick="() => OpenValue(index, r.Parameter.Variable, RuntimeValueSource.TestData)" data-testid="@(scenarioValue ? "pt-step-promote" : "pt-step-choose-testdata")">@(scenarioValue ? "Use as Test Data" : "Choose Test Data")<span class="visually-hidden"> for @r.Parameter.Variable</span></Button>
                                 }
-                                @if (r.Mapping is not null) { <button type="button" class="btn-link" @onclick="() => SetMapping(index, r.Parameter.Variable, null)" data-testid="pt-step-unmap">Remove<span class="visually-hidden"> value source for @r.Parameter.Variable</span></button> }
+                                @if (r.Mapping is not null) { <Button Variant="ButtonVariant.Link" OnClick="() => SetMapping(index, r.Parameter.Variable, null)" data-testid="pt-step-unmap">Remove<span class="visually-hidden"> value source for @r.Parameter.Variable</span></Button> }
                             </td>
                         </tr>
                         @if (suggestion is not null)
                         {
                             <tr class="pss-suggestion-row"><td colspan="6" data-testid="pt-value-suggestion" data-source="@suggestion.Source">Suggested value source: <strong>@R.SourceLabel(suggestion.Source)</strong> · @suggestion.Text
-                                <button type="button" class="btn-link" @onclick="() => UseSuggestion(index, r.Parameter, suggestion)" data-testid="pt-value-suggestion-use">@(suggestion.Source == RuntimeValueSource.TestData ? "Use asset" : "Use output")<span class="visually-hidden"> for @r.Parameter.Variable</span></button></td></tr>
+                                <Button Variant="ButtonVariant.Link" OnClick="() => UseSuggestion(index, r.Parameter, suggestion)" data-testid="pt-value-suggestion-use">@(suggestion.Source == RuntimeValueSource.TestData ? "Use asset" : "Use output")<span class="visually-hidden"> for @r.Parameter.Variable</span></Button></td></tr>
                         }
                         @if (_valueKey == key)
                         {
@@ -1202,8 +1201,8 @@
                     }
                 </div>
                 <p class="pss-actions">
-                    <button type="button" class="btn-primary" disabled="@(!CanApply(index, p))" @onclick="() => ApplyValue(index, p)" data-testid="pt-value-apply">Apply</button>
-                    <button type="button" class="btn-link" @onclick="() => CloseValue(index, p.Variable)" data-testid="pt-value-cancel">Cancel</button>
+                    <Button Variant="ButtonVariant.Primary" Disabled="@(!CanApply(index, p))" OnClick="() => ApplyValue(index, p)" data-testid="pt-value-apply">Apply</Button>
+                    <Button Variant="ButtonVariant.Link" OnClick="() => CloseValue(index, p.Variable)" data-testid="pt-value-cancel">Cancel</Button>
                 </p>
             }
         </section>
@@ -1249,7 +1248,7 @@
                         var users = Steps.Count(st => st.DataMappings?.Any(m => m.Source == RuntimeValueSource.ScenarioVariable && m.ScenarioVariable == v.Name) == true);
                         <li data-testid="pss-variable" data-name="@v.Name"><code>{{@v.Name}}</code> · @R.SourceLabel(v.Source) · @(v.Source switch { RuntimeValueSource.Fixed => v.Value, RuntimeValueSource.TestData => v.AssetAlias, _ => v.Generator is { } g ? R.GeneratorLabel(g) : "" })
                             @(users > 0 ? $" · used by {users} step{(users == 1 ? "" : "s")}" : "")
-                            <button type="button" class="btn-link" disabled="@(users > 0)" title="@(users > 0 ? "Used by a step: change that step's value source first" : null)" @onclick="() => RemoveVariable(v.Name)" data-testid="pss-var-remove">Remove<span class="visually-hidden"> variable @v.Name</span></button></li>
+                            <Button Variant="ButtonVariant.Link" Disabled="@(users > 0)" Title="@(users > 0 ? "Used by a step: change that step's value source first" : null)" OnClick="() => RemoveVariable(v.Name)" data-testid="pss-var-remove">Remove<span class="visually-hidden"> variable @v.Name</span></Button></li>
                     }
                 </ul>
             }
@@ -1279,7 +1278,7 @@
                         <label>Value <input value="@_varValue" @oninput="e => _varValue = Str(e)" maxlength="500" data-testid="pss-var-value" /></label>
                         break;
                 }
-                <button type="button" class="btn-secondary btn-small" disabled="@(NewVariable() is not { } nv || R.VariableProblem(nv) is not null || variables.Any(v => v.Name == nv.Name))" @onclick="AddVariable" data-testid="pss-var-add">Add variable</button>
+                <Button Size="UiSize.Sm" Icon="IconName.Plus" Disabled="@(NewVariable() is not { } nv || R.VariableProblem(nv) is not null || variables.Any(v => v.Name == nv.Name))" OnClick="AddVariable" data-testid="pss-var-add">Add variable</Button>
             </div>
         </details>
     };

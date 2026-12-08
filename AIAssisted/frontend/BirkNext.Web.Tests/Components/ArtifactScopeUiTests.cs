@@ -74,8 +74,8 @@ public sealed class ArtifactScopeUiTests : BunitContext
         await ImportPersonAsync();
         var cut = RenderQualityReview();
 
-        cut.WaitForAssertion(() => cut.Find("button.btn-primary").HasAttribute("disabled").Should().BeFalse());
-        cut.Find("button.btn-primary").Click();
+        cut.WaitForAssertion(() => cut.Find("button.ui-btn-primary").HasAttribute("disabled").Should().BeFalse());
+        cut.Find("button.ui-btn-primary").Click();
 
         cut.WaitForAssertion(() =>
         {

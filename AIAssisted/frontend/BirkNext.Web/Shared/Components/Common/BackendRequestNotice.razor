@@ -11,7 +11,7 @@
 {
     <div class="brn brn-@Tone(error)" role="alert" data-testid="@TestId" data-connectivity="@error.Connectivity" data-category="@error.Category">
         <div class="brn-head">
-            <span class="brn-badge" data-testid="@(TestId is null ? null : $"{TestId}-connectivity")">@error.ConnectivityLabel</span>
+            <Tag Color="UiColor.Neutral" data-testid="@(TestId is null ? null : $"{TestId}-connectivity")">@error.ConnectivityLabel</Tag>
             <span class="brn-category">@error.CategoryLabel</span>
         </div>
         <p class="brn-message" data-testid="@(TestId is null ? null : $"{TestId}-message")">@error.UserMessage</p>

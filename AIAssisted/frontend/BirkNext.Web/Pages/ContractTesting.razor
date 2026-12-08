@@ -57,7 +57,7 @@
         @if (_environment is null) { <p class="ct-muted" data-testid="ct-env-missing">No Target Environment is active. Tests can be explored and prepared; select a Target Environment to run them.</p> }
         else
         {
-            <p><strong>Runs against</strong> <span data-testid="ct-env-name">@_environmentName</span> <span class="ct-pill">@_environment.EnvironmentType</span> <code>@_environment.TargetUrl</code></p>
+            <p><strong>Runs against</strong> <span data-testid="ct-env-name">@_environmentName</span> <Tag Color="UiColor.Neutral" Class="ct-pill">@_environment.EnvironmentType</Tag> <code>@_environment.TargetUrl</code></p>
             <details class="ct-run-options"><summary>Base path override for this run</summary>
                 <label class="ct-inline">Base path <input data-testid="ct-base-path" @bind="_basePath" @bind:event="oninput" placeholder="(use the contract's binding)" aria-describedby="ct-base-help" /></label>
                 <span id="ct-base-help" class="ct-muted">Optional. A path inside this environment (for example /api); hosts are never accepted. The contract's own endpoint and authentication are set per contract.</span>
@@ -67,8 +67,8 @@
                 <p class="ct-attended" data-testid="ct-attended" data-active="@(session.Active ? "true" : "false")">
                     <strong>Attended session</strong> <span class="ct-muted">(your own sign-in, observed by the Local HTTPS proxy; memory only)</span>:
                     <span data-testid="ct-attended-status">@(session.Active ? $"active · generation {session.Generation} · expires {session.ExpiresAt?.ToLocalTime():HH:mm:ss}" : "none — sign in to the application through the proxy to start one")</span>
-                    <button type="button" class="btn btn-secondary" data-testid="ct-attended-refresh" disabled="@_busy" @onclick="RefreshAttendedAsync">Check</button>
-                    @if (session.Active) { <button type="button" class="btn btn-secondary" data-testid="ct-attended-end" disabled="@_busy" @onclick="EndAttendedAsync">End attended session</button> }
+                    <Button data-testid="ct-attended-refresh" Disabled="@_busy" OnClick="RefreshAttendedAsync">Check</Button>
+                    @if (session.Active) { <Button data-testid="ct-attended-end" Disabled="@_busy" OnClick="EndAttendedAsync">End attended session</Button> }
                 </p>
             }
         }
@@ -98,8 +98,8 @@
                             {
                                 <li class="@(c.Key == ContractKey ? "ct-selected" : null)"><a href="@Link(contract: c.Key, version: null, view: "operations", test: null)" data-testid="ct-contract-link" aria-current="@(c.Key == ContractKey ? "page" : null)">@c.Name</a>
                                     <span class="ct-muted">@(c.Protocol == ApiContractProtocol.GraphQl ? "GraphQL" : "REST") · v@(c.LatestVersion) · @c.OperationCount operations · @c.TestCount tests</span>
-                                    @if (c.Lifecycle != ContractLifecycle.Active) { <span class="ct-pill" data-testid="ct-contract-lifecycle">@c.Lifecycle</span> }
-                                    @if (c.IdentityState == "NeedsReview") { <span class="ct-pill ct-src-changed" data-testid="ct-contract-identity">identity needs review</span> }</li>
+                                    @if (c.Lifecycle != ContractLifecycle.Active) { <Tag Color="UiColor.Neutral" Class="ct-pill" data-testid="ct-contract-lifecycle">@c.Lifecycle</Tag> }
+                                    @if (c.IdentityState == "NeedsReview") { <Tag Color="UiColor.Neutral" Class="ct-pill ct-src-changed" data-testid="ct-contract-identity">identity needs review</Tag> }</li>
                             }
                         </ul>
                     }
@@ -148,7 +148,7 @@
                             @foreach (var c in _contracts ?? []) { <option value="@c.Key">the next version of @c.Name</option> }
                         </select>
                     </label>
-                    <button class="btn btn-primary" data-testid="ct-import-submit" disabled="@(_busy || (_importByUrl ? string.IsNullOrWhiteSpace(_importUrl) : _importContent is null))" @onclick="ImportAsync">Import</button>
+                    <Button Variant="ButtonVariant.Primary" Icon="IconName.Upload" data-testid="ct-import-submit" Disabled="@(_busy || (_importByUrl ? string.IsNullOrWhiteSpace(_importUrl) : _importContent is null))" OnClick="ImportAsync">Import</Button>
                 }
             </section>
             }
@@ -172,8 +172,8 @@
                         {
                             <span data-testid="ct-version-source">@(info.Source switch { ContractVersionSource.Url => "From URL", ContractVersionSource.SourceSnapshot => "From Source Analysis", _ => "Uploaded" }) · @info.SourceLabel · @info.Format.ToUpperInvariant() · @info.ImportedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</span>
                             <span class="ct-muted" title="SHA-256 of the imported document">#@(info.Sha256.Length > 12 ? info.Sha256[..12] : info.Sha256)</span>
-                            <span class="ct-pill" data-testid="ct-parse">@(info.ParseSupport == DomainSupport.Supported ? "Fully read" : "Partly read")</span>
-                            <span class="ct-pill" data-testid="ct-validation-depth" title="@(info.HasDocument ? "The document text is kept: requests and responses are validated against the full schema." : "Only the parsed contract is kept: responses get a structural (type) check. Re-import the project to get full validation.")">@(info.HasDocument ? "Full schema validation" : "Structural validation")</span>
+                            <Tag Color="UiColor.Neutral" Class="ct-pill" data-testid="ct-parse">@(info.ParseSupport == DomainSupport.Supported ? "Fully read" : "Partly read")</Tag>
+                            <Tag Color="UiColor.Neutral" Class="ct-pill" data-testid="ct-validation-depth" Title="@(info.HasDocument ? "The document text is kept: requests and responses are validated against the full schema." : "Only the parsed contract is kept: responses get a structural (type) check. Re-import the project to get full validation.")">@(info.HasDocument ? "Full schema validation" : "Structural validation")</Tag>
                         }
                         <a href="@SuiteLink(info)" data-testid="ct-suite-handoff">Build an integration suite →</a>
                     </div>
@@ -408,11 +408,11 @@
                             <li data-testid="ct-source-contract" data-file="@c.File" data-state="@c.State" class="ct-source-row @(open ? "is-open" : null)" id="@($"ct-src-{c.SnapshotId:N}-{Math.Abs(c.ContractId.GetHashCode())}")">
                                 <span class="ct-source-name">
                                     @if (actionable) { <input type="checkbox" aria-label="@($"Select {c.Name} ({c.File})")" data-testid="ct-source-select" checked="@_sourceSelected.Contains(key)" @onchange="e => ToggleSource(c, e.Value is true)" /> }
-                                    <strong>@c.Name</strong> <span class="ct-pill">@ContractSourceVariants.ProtocolLabel(c)</span>
+                                    <strong>@c.Name</strong> <Tag Color="UiColor.Neutral" Class="ct-pill">@ContractSourceVariants.ProtocolLabel(c)</Tag>
                                     <span class="ct-pill ct-src-@c.State.ToString().ToLowerInvariant()" data-testid="ct-source-state-pill">@StateLabel(c)</span>
-                                    <button type="button" class="btn btn-link btn-sm ct-source-toggle" aria-expanded="@(open ? "true" : "false")" data-testid="ct-source-details-toggle" @onclick="() => _sourceOpen = open ? null : key">@(open ? "Hide details" : "Details")</button>
+                                    <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" Class="ct-source-toggle" aria-expanded="@(open ? "true" : "false")" data-testid="ct-source-details-toggle" OnClick="() => _sourceOpen = open ? null : key">@(open ? "Hide details" : "Details")</Button>
                                 </span>
-                                <span class="ct-muted ct-source-facts"><span class="ct-pill" data-testid="ct-source-role" title="Suggested by the file's location only">@ContractSourceVariants.RoleHint(c.File) (by location)</span> @c.File · @(ContractSourceVariants.IsFragment(c) ? "no root operations" : $"{c.OperationCount} operations")@(CI.IdenticalCopies(c, all).Count is > 0 and var copies ? $" · identical to {copies} other file{(copies == 1 ? "" : "s")}" : "")</span>
+                                <span class="ct-muted ct-source-facts"><Tag Color="UiColor.Neutral" Class="ct-pill" data-testid="ct-source-role" Title="Suggested by the file's location only">@ContractSourceVariants.RoleHint(c.File) (by location)</Tag> @c.File · @(ContractSourceVariants.IsFragment(c) ? "no root operations" : $"{c.OperationCount} operations")@(CI.IdenticalCopies(c, all).Count is > 0 and var copies ? $" · identical to {copies} other file{(copies == 1 ? "" : "s")}" : "")</span>
                                 @if (c.State == SourceContractCandidateState.NeedsReview) { @IdentityReview(c) }
                                 @if (open) { @SourceDetail(c, all) }
                             </li>
@@ -441,17 +441,17 @@
                     <label class="ct-inline ct-warn" data-testid="ct-confirm-projects-label"><input type="checkbox" data-testid="ct-confirm-projects" @bind="_confirmProjects" /> These contracts belong to @p.Projects.Count projects; import each into its own project.</label>
                 }
                 <div class="ct-row">
-                    <button class="btn btn-primary" data-testid="ct-import-only" disabled="@(_busy || p.NeedsProjectConfirmation && !_confirmProjects)" @onclick="() => BulkImportAsync(false)">Import @p.Contracts contract@(p.Contracts == 1 ? "" : "s")</button>
-                    <button class="btn btn-secondary" data-testid="ct-import-generate" disabled="@(_busy || p.NeedsProjectConfirmation && !_confirmProjects)" @onclick="() => BulkImportAsync(true)">Import and generate tests and synthetic data</button>
-                    <button class="btn btn-link" data-testid="ct-preview-cancel" @onclick="() => _importPreview = false">Back to the selection</button>
+                    <Button Variant="ButtonVariant.Primary" data-testid="ct-import-only" Disabled="@(_busy || p.NeedsProjectConfirmation && !_confirmProjects)" OnClick="() => BulkImportAsync(false)">Import @p.Contracts contract@(p.Contracts == 1 ? "" : "s")</Button>
+                    <Button Icon="IconName.Upload" data-testid="ct-import-generate" Disabled="@(_busy || p.NeedsProjectConfirmation && !_confirmProjects)" OnClick="() => BulkImportAsync(true)">Import and generate tests and synthetic data</Button>
+                    <Button Variant="ButtonVariant.Link" data-testid="ct-preview-cancel" OnClick="() => _importPreview = false">Back to the selection</Button>
                 </div>
             </section>
         }
         <div class="ct-row ct-runbar ct-sticky" data-testid="ct-bulk-bar">
             <span aria-live="polite" data-testid="ct-source-selected"><strong>@_sourceSelected.Count</strong> selected@(hidden > 0 ? $" · {hidden} hidden by filters" : "")</span>
-            <button class="btn btn-primary" data-testid="ct-bulk-import" disabled="@(_busy || _sourceSelected.Count == 0)" @onclick="() => { _importPreview = true; _error = null; }">Import selected (@_sourceSelected.Count)</button>
-            @if (selectableCount(visible) > 0) { <button class="btn btn-link btn-sm" data-testid="ct-source-select-all" @onclick="() => ToggleGroup(visible, true)">Select all shown</button> }
-            @if (_sourceSelected.Count > 0) { <button class="btn btn-link btn-sm" data-testid="ct-source-clear" @onclick="() => { _sourceSelected.Clear(); _importPreview = false; }">Clear selection</button> }
+            <Button Variant="ButtonVariant.Primary" data-testid="ct-bulk-import" Disabled="@(_busy || _sourceSelected.Count == 0)" OnClick="() => { _importPreview = true; _error = null; }">Import selected (@_sourceSelected.Count)</Button>
+            @if (selectableCount(visible) > 0) { <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" data-testid="ct-source-select-all" OnClick="() => ToggleGroup(visible, true)">Select all shown</Button> }
+            @if (_sourceSelected.Count > 0) { <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" data-testid="ct-source-clear" OnClick="() => { _sourceSelected.Clear(); _importPreview = false; }">Clear selection</Button> }
         </div>
         <p class="ct-muted">A changed file becomes the next version of the contract it was imported as; existing tests stay on their version until you review the update. Nothing is sent to any API.</p>
         if (_bulkResult is { } r)
@@ -460,7 +460,7 @@
             @if (!_bulkGenerated && _lastImported is { Count: > 0 } done)
             {
                 <p class="ct-row" data-testid="ct-generate-next"><span>@done.Count contract@(done.Count == 1 ? "" : "s") imported without tests.</span>
-                    <button class="btn btn-secondary" data-testid="ct-generate-imported" disabled="@_busy" @onclick="GenerateForImportedAsync">Generate tests and synthetic data for @(done.Count == 1 ? "it" : $"these {done.Count}")</button></p>
+                    <Button data-testid="ct-generate-imported" Disabled="@_busy" OnClick="GenerateForImportedAsync">Generate tests and synthetic data for @(done.Count == 1 ? "it" : $"these {done.Count}")</Button></p>
             }
         }
     };
@@ -479,7 +479,7 @@
             <dt>File</dt><dd><code>@c.File</code> · @(c.Type == "OpenApi" ? "OpenAPI" : "GraphQL schema") · @(c.HasDocument ? "document text kept (full schema validation)" : "parsed contract only (structural validation)")</dd>
             <dt>Import state</dt><dd data-testid="ct-source-import-state">@StateLabel(c)
                 @if (importedKey is { } k) { <a href="@(Link(contract: k, version: null, view: "operations", test: null) + (OperationQuery is { Length: > 0 } op ? $"&operation={Uri.EscapeDataString(op)}" : ""))" data-testid="ct-source-open-contract">Open the imported contract@(OperationQuery is { Length: > 0 } ? " at this operation" : "")</a> }
-                else if (Actionable(c)) { <button class="btn btn-link btn-sm" data-testid="ct-source-import" disabled="@_busy" @onclick="() => ImportSourceAsync(c)">Import this contract only</button> }</dd>
+                else if (Actionable(c)) { <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" data-testid="ct-source-import" Disabled="@_busy" OnClick="() => ImportSourceAsync(c)">Import this contract only</Button> }</dd>
             @if (ContractSourceVariants.IsFragment(c))
             {
                 <dt>No root operations</dt>
@@ -520,8 +520,8 @@
                     <td>@(i.Outcome switch { BulkImportOutcome.Imported => $"Imported as v{i.Version}", BulkImportOutcome.NewVersion => $"New version v{i.Version}", BulkImportOutcome.Unchanged => $"Unchanged (v{i.Version})", _ => "Failed" })
                         @if (i.Outcome == BulkImportOutcome.Failed) { <div class="ct-missing">@i.Message</div> }</td>
                     <td>@i.TestsCreated new@(i.TestsExisting > 0 ? $", {i.TestsExisting} existing" : "")@(i.Unsupported > 0 ? $", {i.Unsupported} not testable" : "")</td>
-                    <td><span class="ct-pill" data-state="Bound">@i.DataBound bound</span> @if (i.DataNeedsReview > 0) { <span class="ct-pill" data-state="NeedsReview">@i.DataNeedsReview review</span> }
-                        @if (i.DataUnresolved > 0) { <span class="ct-pill" data-state="Unresolved">@i.DataUnresolved need a value</span> } @if (i.DataFailed > 0) { <span class="ct-pill" data-state="Failed">@i.DataFailed failed</span> }
+                    <td><Tag Color="UiColor.Neutral" Class="ct-pill" data-state="Bound">@i.DataBound bound</Tag> @if (i.DataNeedsReview > 0) { <Tag Color="UiColor.Neutral" Class="ct-pill" data-state="NeedsReview">@i.DataNeedsReview review</Tag> }
+                        @if (i.DataUnresolved > 0) { <Tag Color="UiColor.Neutral" Class="ct-pill" data-state="Unresolved">@i.DataUnresolved need a value</Tag> } @if (i.DataFailed > 0) { <Tag Color="UiColor.Neutral" Class="ct-pill" data-state="Failed">@i.DataFailed failed</Tag> }
                         <span class="ct-muted">@i.DataNoInputs without inputs</span></td>
                 </tr>
             }</tbody>
@@ -775,7 +775,7 @@
                 var open = o.State is ContractTestDataState.NeedsReview or ContractTestDataState.Unresolved or ContractTestDataState.Failed;
                 <li data-testid="ct-data-op" data-state="@o.State">
                     <details open="@open">
-                        <summary><strong>@o.Operation</strong> <span class="ct-pill" data-state="@o.State">@DataStateLabel(o.State)</span>
+                        <summary><strong>@o.Operation</strong> <Tag Color="UiColor.Neutral" Class="ct-pill" data-state="@o.State">@DataStateLabel(o.State)</Tag>
                             @if (o.Dataset is { } ds) { <code class="ct-muted">@ds</code> } <span class="ct-muted">· validation @o.Validation</span></summary>
                         <p class="ct-muted" data-testid="ct-data-summary">@o.Summary</p>
                         @if (o.Values.Count > 0)
@@ -974,8 +974,8 @@
         <div class="ct-row">
             <h3 id="ct-ops-h">Operations in v@(d.Version) <span class="ct-muted">@d.Document.Operations.Count · @untested without tests</span></h3>
             <span class="ct-actions">
-                @if (_opSelected.Count > 0) { <button class="btn btn-secondary" data-testid="ct-generate-selected" disabled="@_busy" @onclick="() => GenerateAsync([.. _opSelected])">Generate for selected (@_opSelected.Count)</button> }
-                <button class="btn btn-primary" data-testid="ct-generate-all" disabled="@_busy" @onclick="() => GenerateAsync(null)">Generate tests and test data</button>
+                @if (_opSelected.Count > 0) { <Button data-testid="ct-generate-selected" Disabled="@_busy" OnClick="() => GenerateAsync([.. _opSelected])">Generate for selected (@_opSelected.Count)</Button> }
+                <Button Variant="ButtonVariant.Primary" data-testid="ct-generate-all" Disabled="@_busy" OnClick="() => GenerateAsync(null)">Generate tests and test data</Button>
             </span>
         </div>
         <p class="ct-muted">Generating creates draft tests for every operation and synthetic test data from the contract; it never sends a request. Data-changing operations are marked and run only with an explicit confirmation.</p>
@@ -997,15 +997,15 @@
                             var (dataLabel, dataState) = OperationData(op.Name);
                             <tr data-testid="ct-op-row" data-op="@op.Name" data-data="@dataState" class="@(op.Name == OperationQuery ? "ct-op-current" : null)" aria-current="@(op.Name == OperationQuery ? "true" : null)">
                                 <td><input type="checkbox" aria-label="@($"Select {op.Name}")" data-testid="ct-op-select" checked="@_opSelected.Contains(op.Name)" @onchange="e => { if (e.Value is true) _opSelected.Add(op.Name); else _opSelected.Remove(op.Name); }" /></td>
-                                <th scope="row"><code>@op.Name</code>@if (MutatingOperation(op)) { <span class="ct-pill ct-mutating" data-testid="ct-op-mutating" title="Runs only with the explicit data-changing confirmation">changes data</span> }@if (op.Deprecated) { <span class="ct-pill">deprecated</span> }
+                                <th scope="row"><code>@op.Name</code>@if (MutatingOperation(op)) { <Tag Color="UiColor.Neutral" Class="ct-pill ct-mutating" data-testid="ct-op-mutating" Title="Runs only with the explicit data-changing confirmation">changes data</Tag> }@if (op.Deprecated) { <Tag Color="UiColor.Neutral" Class="ct-pill">deprecated</Tag> }
                                     @if (op.Summary is { } s) { <div class="ct-muted">@s</div> }@if (op.OperationId is { } id) { <div class="ct-muted">operationId @id</div> }</th>
                                 <td>@if (op.ParameterDetails.Count == 0) { <span class="ct-muted">none</span> } else { @foreach (var p in op.ParameterDetails) { <div>@p.Name <span class="ct-muted">@p.In@(p.Type is null ? "" : " · " + p.Type)@(p.Required ? " · required" : "")</span></div> } }</td>
                                 <td>@if (op.RequestContentTypes.Count == 0) { <span class="ct-muted">none</span> } else { <span>@(op.RequestSchema ?? "body")</span> <span class="ct-muted">@string.Join(", ", op.RequestContentTypes)@(op.RequestBodyRequired ? " · required" : "")</span> }</td>
                                 <td>@(op.ResultType is { } result ? $"returns {result}" : string.Join(", ", op.ResponseCodes.Select(c => op.ResponseSchemas.TryGetValue(c, out var schema) ? $"{c} {schema}" : c)))</td>
                                 <td>@(op.Security.Count == 0 ? "none" : string.Join(", ", op.Security))</td>
                                 <td><span data-testid="ct-op-tests">@count</span> <span class="ct-state ct-data-@dataState" data-testid="ct-op-data">@dataLabel</span></td>
-                                <td class="ct-actions"><button class="btn btn-secondary btn-sm" data-testid="ct-generate-op" disabled="@_busy" @onclick="() => GenerateAsync([op.Name])" aria-label="@($"Generate tests for {op.Name}")">Generate</button>
-                                    <button class="btn btn-link btn-sm" data-testid="ct-propose-op" disabled="@_busy" @onclick="() => ProposeAsync(op.Name)" aria-label="@($"Propose negative tests for {op.Name}")">Propose negatives</button></td>
+                                <td class="ct-actions"><Button Size="UiSize.Sm" data-testid="ct-generate-op" Disabled="@_busy" OnClick="() => GenerateAsync([op.Name])" aria-label="@($"Generate tests for {op.Name}")">Generate</Button>
+                                    <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" data-testid="ct-propose-op" Disabled="@_busy" OnClick="() => ProposeAsync(op.Name)" aria-label="@($"Propose negative tests for {op.Name}")">Propose negatives</Button></td>
                             </tr>
                         }
                     </tbody>
@@ -1145,15 +1145,15 @@
                             @foreach (var c in chains)
                             {
                                 <tr data-testid="ct-chain-row" data-state="@c.State">
-                                    <td>@c.Name @if (c.State == ContractChainState.Draft) { <span class="ct-pill ct-src-changed" data-testid="ct-chain-draft">Draft</span> }</td>
+                                    <td>@c.Name @if (c.State == ContractChainState.Draft) { <Tag Color="UiColor.Neutral" Class="ct-pill ct-src-changed" data-testid="ct-chain-draft">Draft</Tag> }</td>
                                     <td>@string.Join(" → ", c.Steps.Select(s => s.StepId))</td>
                                     <td data-testid="ct-chain-readiness">@ChainReadiness(c)</td>
                                     <td>r@(c.Revision)</td>
                                     <td class="ct-actions">
-                                        @if (c.State == ContractChainState.Draft) { <button class="btn btn-secondary" data-testid="ct-chain-approve" disabled="@_busy" @onclick="() => ApproveChainAsync(c)">Approve</button> }
-                                        <button class="btn btn-primary" data-testid="ct-chain-run" disabled="@(_busy || _environment is null || c.State == ContractChainState.Draft)" title="@(c.State == ContractChainState.Draft ? "A draft runs only after approval" : null)" @onclick="() => RunChainAsync(c)">Run</button>
-                                        <button class="btn btn-secondary" data-testid="ct-chain-edit" @onclick="() => EditChain(c)">Edit</button>
-                                        <button class="btn btn-secondary" data-testid="ct-chain-delete" disabled="@_busy" @onclick="() => DeleteChainAsync(c)">Delete</button>
+                                        @if (c.State == ContractChainState.Draft) { <Button Icon="IconName.CheckmarkCircle" data-testid="ct-chain-approve" Disabled="@_busy" OnClick="() => ApproveChainAsync(c)">Approve</Button> }
+                                        <Button Variant="ButtonVariant.Primary" Icon="IconName.Play" data-testid="ct-chain-run" Disabled="@(_busy || _environment is null || c.State == ContractChainState.Draft)" Title="@(c.State == ContractChainState.Draft ? "A draft runs only after approval" : null)" OnClick="() => RunChainAsync(c)">Run</Button>
+                                        <Button Icon="IconName.Pencil" data-testid="ct-chain-edit" OnClick="() => EditChain(c)">Edit</Button>
+                                        <Button Icon="IconName.Trash" data-testid="ct-chain-delete" Disabled="@_busy" OnClick="() => DeleteChainAsync(c)">Delete</Button>
                                     </td>
                                 </tr>
                             }
@@ -1163,8 +1163,8 @@
             }
             else { <p class="ct-muted" data-testid="ct-chains-empty">No chains yet.</p> }
             <div class="ct-row ct-runbar">
-                @if (_chainEdit is null) { <button class="btn btn-secondary" data-testid="ct-chain-new" disabled="@(_tests is not { Count: > 0 })" @onclick="NewChain">New chain</button> }
-                <button class="btn btn-secondary" data-testid="ct-chain-suggest" disabled="@_busy" @onclick="() => SuggestChainsAsync(d.Contract.Key)">Suggest chains</button>
+                @if (_chainEdit is null) { <Button Icon="IconName.Plus" data-testid="ct-chain-new" Disabled="@(_tests is not { Count: > 0 })" OnClick="NewChain">New chain</Button> }
+                <Button data-testid="ct-chain-suggest" Disabled="@_busy" OnClick="() => SuggestChainsAsync(d.Contract.Key)">Suggest chains</Button>
             </div>
             @if (_chainEdit is not null) { @ChainEditor(_chainEdit) }
             @if (_suggestions is { } suggestions) { @Suggestions(d.Contract.Key, suggestions) }
@@ -1192,7 +1192,7 @@
                             </select>
                         </label>
                         <label class="ct-inline">Dataset row <input class="form-control ct-narrow" data-testid="ct-step-row" placeholder="first row" @bind="step.RowId" @bind:event="oninput" /></label>
-                        <button type="button" class="btn btn-secondary" aria-label="@($"Remove step {index + 1}")" @onclick="() => edit.Steps.RemoveAt(index)">Remove step</button>
+                        <Button aria-label="@($"Remove step {index + 1}")" OnClick="() => edit.Steps.RemoveAt(index)">Remove step</Button>
                     </div>
                     <h4 class="ct-subhead">Outputs for later steps</h4>
                     @foreach (var o in step.Outputs.ToList())
@@ -1207,10 +1207,10 @@
                                 <option value="">Any type</option>
                                 @foreach (var t in new[] { "String", "Integer", "Number", "Boolean", "Object", "Array" }) { <option value="@t">@t</option> }
                             </select>
-                            <button type="button" class="btn btn-secondary" aria-label="Remove output" @onclick="() => step.Outputs.Remove(o)">✕</button>
+                            <Button aria-label="Remove output" OnClick="() => step.Outputs.Remove(o)"><Icon Name="IconName.XMark" /></Button>
                         </div>
                     }
-                    <button type="button" class="btn btn-secondary" data-testid="ct-add-output" @onclick="() => step.Outputs.Add(new OutputEdit())">Add output</button>
+                    <Button Icon="IconName.Plus" data-testid="ct-add-output" OnClick="() => step.Outputs.Add(new OutputEdit())">Add output</Button>
                     @if (index > 0)
                     {
                         <h4 class="ct-subhead">Inputs from earlier steps</h4>
@@ -1227,17 +1227,17 @@
                                     <option value=".">Output…</option>
                                     @foreach (var s in earlier) { foreach (var o in s.Outputs) { <option value="@($"{s.StepId}.{o.Name}")">@s.StepId → @o.Name</option> } }
                                 </select>
-                                <button type="button" class="btn btn-secondary" aria-label="Remove input" @onclick="() => step.Inputs.Remove(input)">✕</button>
+                                <Button aria-label="Remove input" OnClick="() => step.Inputs.Remove(input)"><Icon Name="IconName.XMark" /></Button>
                             </div>
                         }
-                        <button type="button" class="btn btn-secondary" data-testid="ct-add-input" @onclick="() => step.Inputs.Add(new InputEdit())">Add input</button>
+                        <Button Icon="IconName.Plus" data-testid="ct-add-input" OnClick="() => step.Inputs.Add(new InputEdit())">Add input</Button>
                     }
                 </fieldset>
             }
             <div class="ct-row">
                 <button type="button" class="btn btn-secondary" data-testid="ct-add-step" @onclick='() => edit.Steps.Add(new StepEdit { StepId = $"step{edit.Steps.Count + 1}" })'>Add step</button>
-                <button type="button" class="btn btn-primary" data-testid="ct-chain-save" disabled="@(_busy || string.IsNullOrWhiteSpace(edit.Name))" @onclick="SaveChainAsync">Save chain</button>
-                <button type="button" class="btn btn-secondary" data-testid="ct-chain-cancel" @onclick="() => { _chainEdit = null; _chainProblems = []; }">Cancel</button>
+                <Button Variant="ButtonVariant.Primary" Icon="IconName.Checkmark" data-testid="ct-chain-save" Disabled="@(_busy || string.IsNullOrWhiteSpace(edit.Name))" OnClick="SaveChainAsync">Save chain</Button>
+                <Button data-testid="ct-chain-cancel" OnClick="() => { _chainEdit = null; _chainProblems = []; }">Cancel</Button>
             </div>
             @if (_chainProblems.Count > 0)
             {
@@ -1251,7 +1251,7 @@
             <h3 id="ct-tests-h">Tests</h3>
             @if (_tests is { Count: > 0 })
             {
-                <button class="btn btn-secondary" data-testid="ct-generate-data" disabled="@_busy" @onclick="() => GenerateDataAsync(null)">Generate test data</button>
+                <Button data-testid="ct-generate-data" Disabled="@_busy" OnClick="() => GenerateDataAsync(null)">Generate test data</Button>
             }
         </div>
         @if (_dataReport is { } dataReport && dataReport.ContractKey == d.Contract.Key && dataReport.Version == d.Version) { @DataReport(dataReport) }
@@ -1297,7 +1297,7 @@
                 <label class="ct-inline"><input type="checkbox" data-testid="ct-select-ready" checked="@(VisibleTests.Where(t => t.Readiness.State == ContractTestReadinessState.Ready && (_confirmMutating || !ExecutionRunService_Mutating(t.Test))).All(t => _selected.Contains(t.Test.Id)) && _selected.Count > 0)"
                     @onchange="SelectReady" /> Select every ready test@(_confirmMutating ? "" : " (read-only)")</label>
                 <label class="ct-inline"><input type="checkbox" data-testid="ct-confirm-mutating" @bind="_confirmMutating" /> Confirm data-changing calls (POST, PUT, PATCH, DELETE, mutations) for this run</label>
-                <button class="btn btn-primary" data-testid="ct-run" disabled="@(_busy || _environment is null || _selected.Count == 0)" @onclick="RunAsync">Run selected (@_selected.Count)</button>
+                <Button Variant="ButtonVariant.Primary" data-testid="ct-run" Disabled="@(_busy || _environment is null || _selected.Count == 0)" OnClick="RunAsync">Run selected (@_selected.Count)</Button>
                 @if (mutatingSelected > 0 && !_confirmMutating) { <span class="ct-missing" data-testid="ct-mutating-warning">@mutatingSelected selected test(s) change data: they are not sent unless you confirm data-changing calls.</span> }
                 @if (_runId is { } runId) { <a data-testid="ct-run-link" href="@($"execution-results?run={runId}")">Open the run in Execution Results →</a> }
             </div>
@@ -1330,7 +1330,7 @@
 
     private RenderFragment TestDetail(ContractTestView view) => @<article class="ct-detail" aria-labelledby="ct-test-h" data-testid="ct-test-detail">
         @{ var test = view.Test; }
-        <h4 id="ct-test-h">@test.Name <span class="ct-pill" data-testid="ct-review-state">@test.ReviewState · r@(test.Revision)</span></h4>
+        <h4 id="ct-test-h">@test.Name <Tag Color="UiColor.Neutral" Class="ct-pill" data-testid="ct-review-state">@test.ReviewState · r@(test.Revision)</Tag></h4>
         @if (test.Description is { Length: > 0 } description) { <p data-testid="ct-description">@description</p> }
         <p data-testid="ct-rationale">@test.Rationale</p>
         <ContractTestEditor Test="@test" Saved="OpenTestAsync" />
@@ -1342,7 +1342,7 @@
         {
             <p data-testid="ct-detail-impact"><strong>@ImpactLabel(impact.Level)</strong> of contract v@(impact.ToVersion) on this test (bound to v@(impact.FromVersion)).</p>
             <ul class="ct-checks" data-testid="ct-impact-reasons">@foreach (var r in impact.Reasons) { <li>@r</li> }</ul>
-            <button class="btn btn-secondary" data-testid="ct-proposal" disabled="@_busy" @onclick="() => ProposalAsync(test.Id)">Review update proposal for v@(impact.ToVersion)</button>
+            <Button data-testid="ct-proposal" Disabled="@_busy" OnClick="() => ProposalAsync(test.Id)">Review update proposal for v@(impact.ToVersion)</Button>
             @if (_proposal is { } p && p.TestId == test.Id)
             {
                 <div class="ct-detail" data-testid="ct-proposal-panel">
@@ -1350,7 +1350,7 @@
                     @if (p.Differences.Count > 0) { <ul class="ct-checks" data-testid="ct-proposal-diff">@foreach (var d in p.Differences) { <li>@d</li> }</ul> }
                     <ul class="ct-checks ct-muted" data-testid="ct-proposal-notes">@foreach (var n in p.Notes) { <li>@n</li> }</ul>
                     @if (p.Proposed.ContractVersion != test.ContractVersion)
-                    { <button class="btn btn-primary" data-testid="ct-proposal-apply" disabled="@_busy" @onclick="() => ApplyProposalAsync(test)">Apply as revision @(test.Revision + 1)</button> }
+                    { <Button Variant="ButtonVariant.Primary" data-testid="ct-proposal-apply" Disabled="@_busy" OnClick="() => ApplyProposalAsync(test)">Apply as revision @(test.Revision + 1)</Button> }
                 </div>
             }
         }
@@ -1379,13 +1379,13 @@
                     @foreach (var o in _options)
                     {
                         <li data-testid="ct-option" data-alias="@o.Alias" data-compatible="@(o.Compatible ? "true" : "false")">
-                            <div><strong>@o.Alias</strong>@if (o.Label is { } label && label != o.Alias) { <span class="ct-muted ct-note">@label</span> } <span class="ct-pill">@o.Kind</span>
-                                <span class="ct-pill">@(o.ApprovedVersion is { } av ? $"approved v{av}" : "not approved")</span>@if (o.Environment is { } env) { <span class="ct-pill">@env</span> }</div>
+                            <div><strong>@o.Alias</strong>@if (o.Label is { } label && label != o.Alias) { <span class="ct-muted ct-note">@label</span> } <Tag Color="UiColor.Neutral" Class="ct-pill">@o.Kind</Tag>
+                                <Tag Color="UiColor.Neutral" Class="ct-pill">@(o.ApprovedVersion is { } av ? $"approved v{av}" : "not approved")</Tag>@if (o.Environment is { } env) { <Tag Color="UiColor.Neutral" Class="ct-pill">@env</Tag> }</div>
                             <div class="ct-muted">Provides: @(o.Provides.Count == 0 ? "nothing" : string.Join(", ", o.Provides))</div>
                             @if (o.MissingRequired.Count > 0) { <div class="ct-missing" data-testid="ct-option-missing">Missing required: @string.Join(", ", o.MissingRequired)</div> }
                             @if (o.MissingOptional.Count > 0) { <div class="ct-muted">Optional, left out when missing: @string.Join(", ", o.MissingOptional)</div> }
                             @if (o.Problem is { } problem) { <div class="ct-missing">@problem</div> }
-                            <button class="btn btn-secondary btn-sm" data-testid="ct-option-use" disabled="@(_busy || o.ApprovedVersion is null)" @onclick="() => BindAsync(test.Id, o)">Use @o.Alias@(o.ApprovedVersion is { } v ? $"@v{v}" : "")</button>
+                            <Button Size="UiSize.Sm" data-testid="ct-option-use" Disabled="@(_busy || o.ApprovedVersion is null)" OnClick="() => BindAsync(test.Id, o)">Use @o.Alias@(o.ApprovedVersion is { } v ? $"@v{v}" : "")</Button>
                         </li>
                     }
                 </ul>
@@ -1404,7 +1404,7 @@
             <pre class="ct-pre" data-testid="ct-template">@test.Template.Method @test.Template.Path@(test.Template.Query.Count > 0 ? "?" + string.Join("&", test.Template.Query.Select(q => $"{q.Key}={q.Value}")) : "")@(test.Template.Body is { } body ? "\n\n" + body : "")</pre>
         }
         <p class="ct-muted">Expects @test.Template.ExpectedOutcome. Placeholders are filled from the pinned Test Data when the test runs; nothing is stored resolved.</p>
-        <button class="btn btn-link ct-danger" data-testid="ct-delete" disabled="@_busy" @onclick="() => DeleteAsync(test.Id)">Delete test</button>
+        <Button Variant="ButtonVariant.Link" Class="ct-danger" data-testid="ct-delete" Disabled="@_busy" OnClick="() => DeleteAsync(test.Id)">Delete test</Button>
     </article>;
 
     private RenderFragment ChangesView(ApiContractDetail d) => @<section class="ct-card" aria-labelledby="ct-changes-h" data-testid="ct-changes">
@@ -1522,15 +1522,15 @@
                                     <th scope="row">v@(v.Version)@(v.Hidden ? " (hidden)" : "")</th>
                                     <td>@(v.References.Count == 0 ? "Nothing" : string.Join(", ", v.References))</td>
                                     <td>
-                                        @if (!v.Latest) { <button class="btn btn-link btn-sm" data-testid="ct-hide" disabled="@_busy" @onclick="() => SetHiddenAsync(d.Contract.Key, v.Version, !v.Hidden)">@(v.Hidden ? "Show" : "Hide")</button> }
-                                        @if (v.Deletable) { <button class="btn btn-link btn-sm ct-danger" data-testid="ct-delete-version" disabled="@_busy" @onclick="() => { _deleteVersion = v.Version; _deleteContract = false; _confirmKey = null; }">Delete…</button> }
+                                        @if (!v.Latest) { <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" data-testid="ct-hide" Disabled="@_busy" OnClick="() => SetHiddenAsync(d.Contract.Key, v.Version, !v.Hidden)">@(v.Hidden ? "Show" : "Hide")</Button> }
+                                        @if (v.Deletable) { <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" Class="ct-danger" data-testid="ct-delete-version" Disabled="@_busy" OnClick="() => { _deleteVersion = v.Version; _deleteContract = false; _confirmKey = null; }">Delete…</Button> }
                                     </td>
                                 </tr>
                             }
                         </tbody>
                     </table>
                 </div>
-                @if (r.ContractDeletable) { <button class="btn btn-link ct-danger" data-testid="ct-delete-contract" disabled="@_busy" @onclick="() => { _deleteContract = true; _deleteVersion = null; _confirmKey = null; }">Delete this contract…</button> }
+                @if (r.ContractDeletable) { <Button Variant="ButtonVariant.Link" Class="ct-danger" data-testid="ct-delete-contract" Disabled="@_busy" OnClick="() => { _deleteContract = true; _deleteVersion = null; _confirmKey = null; }">Delete this contract…</Button> }
                 else { <p class="ct-muted" data-testid="ct-delete-contract-refused">The contract is referenced by tests, execution evidence or a source snapshot, so it can only be archived.</p> }
                 @if (_deleteVersion is not null || _deleteContract)
                 {
@@ -1538,8 +1538,8 @@
                         <strong id="ct-confirm-h">@(_deleteContract ? $"Delete contract {d.Contract.Key} permanently?" : $"Delete v{_deleteVersion} of {d.Contract.Key} permanently?")</strong>
                         <label class="ct-field">Type the contract key to confirm <input data-testid="ct-confirm-key" @bind="_confirmKey" @bind:event="oninput" autocomplete="off" /></label>
                         <p class="ct-row ct-runbar">
-                            <button class="btn btn-danger" data-testid="ct-confirm-delete" disabled="@(_busy || _confirmKey != d.Contract.Key)" @onclick="() => DeleteAsync(d.Contract.Key)">Delete</button>
-                            <button class="btn btn-secondary" data-testid="ct-confirm-cancel" @onclick="() => { _deleteVersion = null; _deleteContract = false; _confirmKey = null; }">Cancel</button>
+                            <Button Variant="ButtonVariant.Primary" Color="UiColor.Danger" Icon="IconName.Trash" data-testid="ct-confirm-delete" Disabled="@(_busy || _confirmKey != d.Contract.Key)" OnClick="() => DeleteAsync(d.Contract.Key)">Delete</Button>
+                            <Button data-testid="ct-confirm-cancel" OnClick="() => { _deleteVersion = null; _deleteContract = false; _confirmKey = null; }">Cancel</Button>
                         </p>
                     </div>
                 }
@@ -1618,13 +1618,13 @@
                     <strong>@x.Name</strong> <code>@($"{x.Key}@v{x.LatestVersion}")</code> <span class="ct-muted">@x.SharedOperations/@x.SourceOperations operations shared@(x.SameDocument ? " · identical document" : "")</span>
                     <div class="ct-muted">@string.Join(" · ", x.Evidence)</div>
                     <span class="ct-actions">
-                        <button class="btn btn-secondary btn-sm" data-testid="ct-identity-confirm" disabled="@_busy" @onclick="() => DecideAsync(c, x.Key, true)">Continue @x.Key</button>
-                        <button class="btn btn-link btn-sm" data-testid="ct-identity-reject" disabled="@_busy" @onclick="() => DecideAsync(c, x.Key, false)">Not this one</button>
+                        <Button Size="UiSize.Sm" data-testid="ct-identity-confirm" Disabled="@_busy" OnClick="() => DecideAsync(c, x.Key, true)">Continue @x.Key</Button>
+                        <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" data-testid="ct-identity-reject" Disabled="@_busy" OnClick="() => DecideAsync(c, x.Key, false)">Not this one</Button>
                     </span>
                 </li>
             }
         </ul>
-        <button class="btn btn-link btn-sm" data-testid="ct-identity-new" disabled="@_busy" @onclick="() => DecideAsync(c, null, false)">Import as a new contract</button>
+        <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" data-testid="ct-identity-new" Disabled="@_busy" OnClick="() => DecideAsync(c, null, false)">Import as a new contract</Button>
     </div>;
 
     private async Task DecideAsync(SourceContractCandidate c, string? target, bool confirm)
@@ -1651,7 +1651,7 @@
                     <option value="">Choose…</option>
                     @foreach (var k in projects.SelectMany(p => p.Keys).Distinct()) { <option value="@k">@k</option> }
                 </select>
-                <button class="btn btn-secondary btn-sm" data-testid="ct-assign-project-save" disabled="@(_busy || string.IsNullOrEmpty(_assignProject))" @onclick="() => AssignProjectAsync(d.Contract.Key)">Assign project</button>
+                <Button Size="UiSize.Sm" data-testid="ct-assign-project-save" Disabled="@(_busy || string.IsNullOrEmpty(_assignProject))" OnClick="() => AssignProjectAsync(d.Contract.Key)">Assign project</Button>
             </span>
         }
     </div>;
@@ -1713,11 +1713,11 @@
             else
             {
                 var candidates = (_contracts ?? []).Where(c => c.ProjectKey is not null && Matches(_configureFilter ?? "", c.Name, c.Key, c.Module)).ToList();
-                <p class="ct-muted">Environment <strong>@_environmentName</strong> <span class="ct-pill">@_environment.EnvironmentType</span> <code>@_environment.TargetUrl</code>. Preview first: nothing is saved or sent until you apply the rows you approve.</p>
+                <p class="ct-muted">Environment <strong>@_environmentName</strong> <Tag Color="UiColor.Neutral" Class="ct-pill">@_environment.EnvironmentType</Tag> <code>@_environment.TargetUrl</code>. Preview first: nothing is saved or sent until you apply the rows you approve.</p>
                 <div class="ct-filterbar">
                     <input type="search" class="form-control ct-search" placeholder="Search contracts or modules" aria-label="Search contracts" data-testid="ct-configure-search" @bind="_configureFilter" @bind:event="oninput" />
-                    <button class="btn btn-link btn-sm" data-testid="ct-configure-all" @onclick="() => SelectShown(candidates)">Select all shown</button>
-                    <button class="btn btn-link btn-sm" @onclick="() => _configureSelected.Clear()">Clear</button>
+                    <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" data-testid="ct-configure-all" OnClick="() => SelectShown(candidates)">Select all shown</Button>
+                    <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" OnClick="() => _configureSelected.Clear()">Clear</Button>
                 </div>
                 <div class="ct-groups">
                     @foreach (var group in candidates.GroupBy(c => c.Module ?? "(no module)"))
@@ -1752,13 +1752,13 @@
                     </label>
                     @if (_bulkMode == BulkBasePathMode.Explicit) { <input class="form-control ct-narrow" placeholder="/api" aria-label="Base path" data-testid="ct-configure-path" @bind="_bulkPath" @bind:event="oninput" /> }
                     <input class="form-control ct-narrow" placeholder="/graphql" aria-label="GraphQL endpoint path (GraphQL contracts)" data-testid="ct-configure-graphql" @bind="_bulkGraphQl" @bind:event="oninput" />
-                    <button class="btn btn-primary" data-testid="ct-configure-preview" disabled="@(_busy || _configureSelected.Count == 0)" @onclick="PreviewBindingsAsync">Preview (@_configureSelected.Count)</button>
+                    <Button Variant="ButtonVariant.Primary" data-testid="ct-configure-preview" Disabled="@(_busy || _configureSelected.Count == 0)" OnClick="PreviewBindingsAsync">Preview (@_configureSelected.Count)</Button>
                 </div>
                 @if (_bindingPreview is { } preview) { @BindingPreview(preview) }
                 @if (_bindingResult is { } applied)
                 {
                     <ul class="ct-checks" data-testid="ct-configure-result">
-                        @foreach (var r in applied.Rows) { <li data-testid="ct-configure-result-row" data-status="@r.Status"><strong>@r.Key</strong> <span class="ct-pill">@r.Status</span> <span class="ct-muted">@r.Message</span></li> }
+                        @foreach (var r in applied.Rows) { <li data-testid="ct-configure-result-row" data-status="@r.Status"><strong>@r.Key</strong> <Tag Color="UiColor.Neutral" Class="ct-pill">@r.Status</Tag> <span class="ct-muted">@r.Message</span></li> }
                     </ul>
                 }
             }
@@ -1779,7 +1779,7 @@
                         @if (r.Status == BulkBindingStatus.NeedsReview) { <label class="ct-inline ct-muted"><input type="checkbox" data-testid="ct-configure-confirm-row" checked="@_confirmRows.Contains(r.Key)"
                             @onchange="e => ToggleSet(_confirmRows, r.Key, e.Value is true)" /> reviewed</label> } }</td>
                     <th scope="row">@r.Name<div class="ct-muted">@(r.Module ?? "")</div></th>
-                    <td><span class="ct-pill">@r.Endpoint</span>@foreach (var c in r.Candidates) { <div class="ct-muted">@c.BasePath · @c.Source</div> }</td>
+                    <td><Tag Color="UiColor.Neutral" Class="ct-pill">@r.Endpoint</Tag>@foreach (var c in r.Candidates) { <div class="ct-muted">@c.BasePath · @c.Source</div> }</td>
                     <td>@(r.Existing is { } e ? $"{e.BasePath ?? e.GraphQlPath ?? "root"} · {e.Authentication}" : "none")</td>
                     <td>@(r.Protocol == ApiContractProtocol.GraphQl ? r.ProposedGraphQlPath ?? "/graphql" : r.ProposedBasePath ?? "environment root")</td>
                     <td>@r.ProposedAuthentication<div class="ct-muted">@(r.RequiredSchemes.Count == 0 ? "no declared security" : "requires " + string.Join(", ", r.RequiredSchemes)) · @r.Credential</div></td>
@@ -1790,7 +1790,7 @@
         <ul class="ct-checks ct-muted">@foreach (var l in p.Limitations) { <li>@l</li> }</ul>
         <div class="ct-row ct-runbar">
             <label class="ct-inline"><input type="checkbox" data-testid="ct-configure-confirm-env" @bind="_confirmEnvironment" /> I confirm <strong>@_environmentName</strong> (@p.EnvironmentType, @p.TargetOrigin) is the approved environment for these bindings</label>
-            <button class="btn btn-primary" data-testid="ct-configure-apply" disabled="@(_busy || !_confirmEnvironment || _applyRows.Count == 0)" @onclick="() => ApplyBindingsAsync(p)">Apply approved (@_applyRows.Count)</button>
+            <Button Variant="ButtonVariant.Primary" data-testid="ct-configure-apply" Disabled="@(_busy || !_confirmEnvironment || _applyRows.Count == 0)" OnClick="() => ApplyBindingsAsync(p)">Apply approved (@_applyRows.Count)</Button>
         </div>
     </div>;
 
@@ -1886,7 +1886,7 @@
                             {
                                 <li class="ct-pcov-row" data-testid="ct-pcov-contract" data-key="@c.Key">
                                     <span class="ct-source-name"><a href="@Link(contract: c.Key, version: null, view: "coverage", test: null)" data-testid="ct-pcov-open">@c.Name</a> <span class="ct-muted">v@(c.Version)</span>
-                                        @if (c.TestsOnOlderVersions > 0) { <span class="ct-pill ct-src-changed">@c.TestsOnOlderVersions test(s) on older versions</span> }</span>
+                                        @if (c.TestsOnOlderVersions > 0) { <Tag Color="UiColor.Neutral" Class="ct-pill ct-src-changed">@c.TestsOnOlderVersions test(s) on older versions</Tag> }</span>
                                     <span class="ct-muted" data-testid="ct-pcov-figures">tests @Short(M(c, "operations-with-tests")) · executed @Short(M(c, "operations-executed")) · verified @Short(M(c, "operations-verified"))@(c.Coverage.LatestExecutionAt is { } at ? $" · last run {at.ToLocalTime():yyyy-MM-dd HH:mm}" : "")</span>
                                     @if (c.BlockerAreas.Count > 0) { <span class="ct-muted" data-testid="ct-pcov-blockers">Blocked: @string.Join(", ", c.BlockerAreas)</span> }
                                     @if (c.History.Count > 0) { <span class="ct-muted" data-testid="ct-pcov-history">History: @string.Join("; ", c.History.Select(h => $"v{h.Version} executed {h.Executed}/{h.Operations}"))</span> }
@@ -1915,15 +1915,15 @@
         {
             <article class="ct-suggestion" data-testid="ct-suggestion" data-id="@s.Id">
                 <div class="ct-row"><strong>@s.Purpose</strong>
-                    <span><span class="ct-pill">@s.Confidence confidence</span> @if (s.Mutating) { <span class="ct-pill ct-mutating">changes data</span> } @if (s.AcceptedChainId is not null) { <span class="ct-pill ct-src-uptodate" data-testid="ct-suggestion-accepted">accepted as draft</span> }</span></div>
+                    <span><Tag Color="UiColor.Neutral" Class="ct-pill">@s.Confidence confidence</Tag> @if (s.Mutating) { <Tag Color="UiColor.Neutral" Class="ct-pill ct-mutating">changes data</Tag> } @if (s.AcceptedChainId is not null) { <Tag Color="UiColor.Neutral" Class="ct-pill ct-src-uptodate" data-testid="ct-suggestion-accepted">accepted as draft</Tag> }</span></div>
                 <ol class="ct-steps">@foreach (var st in s.Steps) { <li><code>@st.Operation</code>@foreach (var x in st.Extract) { <span class="ct-muted"> → provides @x.Name (@x.Path)</span> }@foreach (var i in st.Inputs) { <span class="ct-muted"> ← @i.Input from @($"{i.FromStep}.{i.Output}")</span> }</li> }</ol>
                 <details><summary>Evidence</summary><ul class="ct-checks">@foreach (var e in s.Evidence) { <li>@e</li> }</ul></details>
                 @if (s.Missing.Count > 0) { <ul class="ct-checks ct-missing" data-testid="ct-suggestion-missing">@foreach (var m in s.Missing) { <li>@m</li> }</ul> }
                 @if (s.AcceptedChainId is null)
                 {
                     <span class="ct-actions">
-                        <button class="btn btn-secondary btn-sm" data-testid="ct-suggestion-accept" disabled="@(_busy || s.Steps.Any(x => x.TestId is null))" @onclick="() => AcceptSuggestionAsync(key, s)">Accept as draft</button>
-                        <button class="btn btn-link btn-sm" data-testid="ct-suggestion-reject" disabled="@_busy" @onclick="() => RejectSuggestionAsync(key, s)">Reject</button>
+                        <Button Size="UiSize.Sm" data-testid="ct-suggestion-accept" Disabled="@(_busy || s.Steps.Any(x => x.TestId is null))" OnClick="() => AcceptSuggestionAsync(key, s)">Accept as draft</Button>
+                        <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" data-testid="ct-suggestion-reject" Disabled="@_busy" OnClick="() => RejectSuggestionAsync(key, s)">Reject</Button>
                     </span>
                 }
             </article>

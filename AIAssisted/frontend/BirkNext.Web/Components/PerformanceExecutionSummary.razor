@@ -42,8 +42,8 @@
                 @if (!_confirming)
                 {
                     <p class="pes-actions">
-                        <button type="button" class="btn-primary" @onclick="OnConfigureAuthentication" data-testid="pt-auth-configure">Configure authentication</button>
-                        <button type="button" class="btn-secondary" @onclick="() => _confirming = true" data-testid="pt-auth-run-without">Run intentionally without authentication…</button>
+                        <Button Variant="ButtonVariant.Primary" OnClick="OnConfigureAuthentication" data-testid="pt-auth-configure">Configure authentication</Button>
+                        <Button Icon="IconName.Play" OnClick="() => _confirming = true" data-testid="pt-auth-run-without">Run intentionally without authentication…</Button>
                     </p>
                 }
                 else
@@ -53,8 +53,8 @@
                         <p>The decision is recorded with the time and the exact operations; it is shown with every run and becomes invalid when the scenario or endpoint evidence changes.
                             It does not bypass any other safety rule.</p>
                         <p class="pes-actions">
-                            <button type="button" class="btn-secondary" @onclick="() => _confirming = false" data-testid="pt-auth-confirm-cancel">Use configured authentication instead</button>
-                            <button type="button" class="btn-primary" @onclick="ConfirmAsync" data-testid="pt-auth-confirm-yes">Run intentionally without authentication</button>
+                            <Button OnClick="() => _confirming = false" data-testid="pt-auth-confirm-cancel">Use configured authentication instead</Button>
+                            <Button Variant="ButtonVariant.Primary" Icon="IconName.Play" OnClick="ConfirmAsync" data-testid="pt-auth-confirm-yes">Run intentionally without authentication</Button>
                         </p>
                     </div>
                 }
@@ -78,7 +78,7 @@
                     <strong>Newer endpoint evidence available</strong>
                     <p>@newer.Count step(s) were reviewed against older observations (latest Endpoint Discovery @(History?.LatestRun is { } lr ? P.Utc(lr.CompletedAt ?? lr.StartedAt) : "—")).
                         Authentication requirements changed: @newer.Count(e => e.Info.AuthenticationRequirementChanged). Reviewed values are never overwritten silently.</p>
-                    <button type="button" class="btn-secondary" @onclick="OnReviewScenario" data-testid="pt-endpoint-review">Review latest values</button>
+                    <Button OnClick="OnReviewScenario" data-testid="pt-endpoint-review">Review latest values</Button>
                 </div>
             }
             <ul class="sd-list">

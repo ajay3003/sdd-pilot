@@ -189,7 +189,7 @@ public sealed class DependencyHealthPageTests : BunitContext
         cut.FindAll("[data-testid='dr-mode-purpose']").Select(p => p.TextContent).Should().Equal("Source & policy review", "Dependency health review", "Manifest health review", "Deployment comparison");
         cut.Find("[data-testid='dr-mode'][data-mode='Inventory']").Click();
         cut.Find("[data-testid='dr-mode-scope']").TextContent.Should().Contain("Cannot assess from this evidence alone").And.Contain("source usage mapping");
-        cut.FindAll(".btn-primary").Should().ContainSingle("one primary action per stage");
+        cut.FindAll(".ui-btn-primary").Should().ContainSingle("one primary action per stage");
         cut.FindComponents<InputFile>().Select(f => f.Instance.AdditionalAttributes!["aria-label"]).Should().Equal(new object[] { "Choose a Renovate config file", "Choose an SBOM or packages.lock.json" }, "Dependency Review no longer takes source archives");
         cut.FindAll("input[type=file]").Should().NotContain(i => (i.GetAttribute("accept") ?? "").Contains(".zip"), "source ZIP upload belongs to Source Analysis");
     }
@@ -664,7 +664,8 @@ public sealed class DependencyHealthPageTests : BunitContext
 
         var selected = cut.Find("[data-testid='dr-mode'][data-mode='Sbom']");
         selected.GetAttribute("aria-pressed").Should().Be("true");
-        selected.QuerySelector("[data-testid='dr-mode-selected']")!.TextContent.Should().Be("✓ Selected");
+        selected.QuerySelector("[data-testid='dr-mode-selected']")!.TextContent.Trim().Should().Be("Selected");
+        selected.QuerySelector("[data-testid='dr-mode-selected'] svg[data-icon=Checkmark]").Should().NotBeNull();
         cut.FindAll("[data-testid='dr-mode-selected']").Should().ContainSingle();
         cut.Find("[data-testid='dr-next-mode']").TextContent.Should().Be("Review SBOM");
         cut.Find("[data-testid='dr-step'][data-step='1']").GetAttribute("data-state").Should().Be("done");

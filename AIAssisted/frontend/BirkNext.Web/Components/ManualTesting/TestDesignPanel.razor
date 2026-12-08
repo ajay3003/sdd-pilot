@@ -82,9 +82,9 @@
                         @if (CanAct)
                         {
                             <span class="tdp-actions">
-                                <button type="button" class="btn btn-secondary btn-sm" disabled="@Busy" @onclick="() => OnAccept.InvokeAsync(proposal)" data-testid="tdp-accept">Legg til som testtilfelle</button>
-                                @if (decision?.Decision != TestDesignDecisions.Deferred) { <button type="button" class="msb-link" disabled="@Busy" @onclick="() => OnDecide.InvokeAsync((proposal, TestDesignDecisions.Deferred))" data-testid="tdp-defer">Utsett</button> }
-                                @if (decision?.Decision != TestDesignDecisions.Rejected) { <button type="button" class="msb-link" disabled="@Busy" @onclick="() => OnDecide.InvokeAsync((proposal, TestDesignDecisions.Rejected))" data-testid="tdp-reject">Avvis</button> }
+                                <Button Size="UiSize.Sm" Icon="IconName.Plus" Disabled="@Busy" OnClick="() => OnAccept.InvokeAsync(proposal)" data-testid="tdp-accept">Legg til som testtilfelle</Button>
+                                @if (decision?.Decision != TestDesignDecisions.Deferred) { <Button Variant="ButtonVariant.Link" Disabled="@Busy" OnClick="() => OnDecide.InvokeAsync((proposal, TestDesignDecisions.Deferred))" data-testid="tdp-defer">Utsett</Button> }
+                                @if (decision?.Decision != TestDesignDecisions.Rejected) { <Button Variant="ButtonVariant.Link" Disabled="@Busy" OnClick="() => OnDecide.InvokeAsync((proposal, TestDesignDecisions.Rejected))" data-testid="tdp-reject">Avvis</Button> }
                             </span>
                         }
                     </li>

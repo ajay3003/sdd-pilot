@@ -21,14 +21,14 @@
     }
     else if (_ws is null)
     {
-        <p class="mt-alert" role="alert" data-testid="tt-error">Teknisk testoversikt kunne ikke hentes. <button type="button" class="btn btn-secondary btn-sm" @onclick="LoadAsync" data-testid="tt-retry">Prøv igjen</button></p>
+        <p class="mt-alert" role="alert" data-testid="tt-error">Teknisk testoversikt kunne ikke hentes. <Button Size="UiSize.Sm" OnClick="LoadAsync" data-testid="tt-retry">Prøv igjen</Button></p>
     }
     else
     {
         var facts = _ws.Facts;
         @if (facts.Error is { } error)
         {
-            <p class="mt-alert" role="alert" data-testid="tt-error">@error <button type="button" class="btn btn-secondary btn-sm" @onclick="LoadAsync" data-testid="tt-retry">Prøv igjen</button></p>
+            <p class="mt-alert" role="alert" data-testid="tt-error">@error <Button Size="UiSize.Sm" OnClick="LoadAsync" data-testid="tt-retry">Prøv igjen</Button></p>
         }
         @* 2026-12-06: the environment prerequisite in Norwegian with the action that resolves it (Target Environments › Project). *@
         <BirkNext.Web.Components.TechnicalEnvironmentPrerequisite Facts="facts" />

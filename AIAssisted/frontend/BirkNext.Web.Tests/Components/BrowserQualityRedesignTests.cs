@@ -97,7 +97,7 @@ public sealed class BrowserQualityRedesignTests : BunitContext
         Assert.Equal("0", cards.Single(c => c.Label == "Criteria with evidence").Value);
         Assert.Empty(cut.FindAll("[data-testid=wcag-filters]"));
         var toggle = cut.Find("[data-testid=wcag-toggle-criteria]");
-        Assert.Contains("btn-secondary", toggle.ClassList);
+        Assert.Contains("ui-btn-secondary", toggle.ClassList);
         Assert.Equal("false", toggle.GetAttribute("aria-expanded"));
         Assert.Equal("Show all 48 criteria", toggle.TextContent.Trim());
         Assert.Contains("Assessment profile", cut.Find("[data-testid=wcag-profile]").ParentElement!.TextContent);

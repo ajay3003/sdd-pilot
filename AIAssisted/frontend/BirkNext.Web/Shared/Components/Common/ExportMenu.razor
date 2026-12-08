@@ -3,8 +3,7 @@
    passed in (SVG only where a diagram is shown). An entry with an Href is a download link (data URI or file URL) instead of a button; the same
    menu pattern also serves a page's "More" actions (Label="More"). Styles: components.css (.export-menu*). *@
 <div class="export-menu @Class" data-testid="@TestId" @onkeydown="OnKeyDown">
-    <button type="button" class="btn-secondary export-menu-toggle" aria-expanded="@(_open ? "true" : "false")" aria-controls="@_listId"
-            data-testid="@(TestId is null ? null : $"{TestId}-toggle")" @onclick="() => _open = !_open">@Label <span aria-hidden="true">▾</span></button>
+    <Button Class="export-menu-toggle" aria-expanded="@(_open ? "true" : "false")" aria-controls="@_listId" data-testid="@(TestId is null ? null : $"{TestId}-toggle")" OnClick="() => _open = !_open">@Label <span aria-hidden="true"><Icon Name="IconName.ChevronDown" /></span></Button>
     <ul id="@_listId" class="export-menu-list" hidden="@(!_open)" aria-label="@($"{Label} formats")">
         @foreach (var option in Options)
         {

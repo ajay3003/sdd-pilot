@@ -100,7 +100,7 @@
             @if (_discoverError is { } discoverError)
             {
                 <p class="mt-alert" role="alert" data-testid="mtd-discover-error">Kunne ikke hente scenarioer. @discoverError
-                    <button type="button" class="msb-link" disabled="@_discovering" @onclick="RetryDiscoveryAsync" data-testid="mtd-discover-retry">Prøv igjen</button></p>
+                    <Button Variant="ButtonVariant.Link" Disabled="@_discovering" OnClick="RetryDiscoveryAsync" data-testid="mtd-discover-retry">Prøv igjen</Button></p>
             }
         </section>
 
@@ -109,7 +109,7 @@
             <p class="msb-spec-note" role="status" data-testid="mtd-spec-context" data-state="@specNotice.State">@specNotice.Text
                 @if (specNotice.State == "none" && _filter != new S.Filter(All: true))
                 {
-                    <button type="button" class="msb-link" @onclick="() => Set(new S.Filter(All: true))" data-testid="mtd-spec-show-all">Vis alle scenarioer</button>
+                    <Button Variant="ButtonVariant.Link" OnClick="() => Set(new S.Filter(All: true))" data-testid="mtd-spec-show-all">Vis alle scenarioer</Button>
                 }</p>
         }
         @if (discovery is null)
@@ -118,7 +118,7 @@
             else if (_discoverError is null)
             {
                 <p class="msb-empty" data-testid="mtd-sug-none">Ingen scenarioer er funnet for valgt modul og spesifikasjon ennå.
-                    <button type="button" class="msb-link" @onclick="RetryDiscoveryAsync" data-testid="mtd-discover-retry-empty">Hent på nytt</button></p>
+                    <Button Variant="ButtonVariant.Link" OnClick="RetryDiscoveryAsync" data-testid="mtd-discover-retry-empty">Hent på nytt</Button></p>
             }
         }
         else
@@ -138,7 +138,7 @@
                         @* Grouping is navigation metadata: when it fails, every story and scenario stays available in the plain list below. *@
                         <div class="msb-callout is-warn mtw-grouping-failed" role="alert" data-testid="mtd-grouping-failed">
                             <strong>Gruppering feilet.</strong> @groupError Alle brukerhistorier og scenarioer er tilgjengelige nedenfor, og testing kan fortsette.
-                            <button type="button" class="msb-link" @onclick="ReloadGroupingAsync" data-testid="mtd-grouping-retry">Prøv igjen</button>
+                            <Button Variant="ButtonVariant.Link" OnClick="ReloadGroupingAsync" data-testid="mtd-grouping-retry">Prøv igjen</Button>
                         </div>
                     }
                     else if (_sourceMissing && _groupInputs.Count > 0)
@@ -212,11 +212,11 @@
                     @if (_groupInputs.Count > 0 && _groupError is null && _groupDoc is not null)
                     {
                         var queue = G.ReviewQueue(_profiles).Count;
-                        <button type="button" class="msb-link mtw-manage" aria-expanded="@(_reviewGrouping ? "true" : "false")" @onclick="() => { _reviewGrouping = !_reviewGrouping; _manageGroups = false; }" data-testid="mtd-review-grouping">@(_reviewGrouping ? "Lukk gjennomgang" : $"Gjennomgå gruppering ({queue})")</button>
+                        <Button Variant="ButtonVariant.Link" Class="mtw-manage" aria-expanded="@(_reviewGrouping ? "true" : "false")" OnClick="() => { _reviewGrouping = !_reviewGrouping; _manageGroups = false; }" data-testid="mtd-review-grouping">@(_reviewGrouping ? "Lukk gjennomgang" : $"Gjennomgå gruppering ({queue})")</Button>
                     }
                     @if (_groupInputs.Count > 0 && CanEditGrouping)
                     {
-                        <button type="button" class="msb-link mtw-manage" @onclick="() => { _manageGroups = !_manageGroups; _reviewGrouping = false; }" data-testid="mtd-manage-groups">@(_manageGroups ? "Lukk gruppeadministrasjon" : "Administrer grupper")</button>
+                        <Button Variant="ButtonVariant.Link" Class="mtw-manage" OnClick="() => { _manageGroups = !_manageGroups; _reviewGrouping = false; }" data-testid="mtd-manage-groups">@(_manageGroups ? "Lukk gruppeadministrasjon" : "Administrer grupper")</Button>
                     }
                     @if (_orphanPlacements > 0)
                     {
@@ -225,7 +225,7 @@
                     @if (hiddenStories > 0)
                     {
                         <p class="mt-muted msb-small mtw-hidden-stories" data-testid="mtd-stories-hidden">@hiddenStories teknisk@(hiddenStories == 1 ? "" : "e") brukerhistorie@(hiddenStories == 1 ? "" : "r") skjult (om kodebasen, ikke atferd en tester ser).
-                            <button type="button" class="msb-link" @onclick="() => Set(_filter with { Technical = true, All = false })">Vis</button></p>
+                            <Button Variant="ButtonVariant.Link" OnClick="() => Set(_filter with { Technical = true, All = false })">Vis</Button></p>
                     }
                 </nav>
 
@@ -313,8 +313,8 @@
                                         <div class="msb-callout is-warn" data-testid="mtd-grouping-changed">Nytt forslag: «@(prof.SuggestedArea ?? "ingen")». Din plassering er beholdt.
                                             @if (CanEditGrouping)
                                             {
-                                                <button type="button" class="msb-link" @onclick="() => AcceptSuggestionAsync(prof)" data-testid="mtd-grouping-accept">Godta</button>
-                                                <button type="button" class="msb-link" @onclick="() => KeepPlacementAsync(prof)" data-testid="mtd-grouping-keep">Behold</button>
+                                                <Button Variant="ButtonVariant.Link" OnClick="() => AcceptSuggestionAsync(prof)" data-testid="mtd-grouping-accept">Godta</Button>
+                                                <Button Variant="ButtonVariant.Link" OnClick="() => KeepPlacementAsync(prof)" data-testid="mtd-grouping-keep">Behold</Button>
                                             }
                                         </div>
                                     }
@@ -334,12 +334,12 @@
                                                         @foreach (var g in d.Groups.OrderBy(x => x.Order)) { <option value="@g.Id" selected="@(prof.GroupId == g.Id)">@g.Name</option> }
                                                     </select></label>
                                             }
-                                            <button type="button" class="msb-link" @onclick="() => StageLeaveUngrouped(prof)" data-testid="mtd-grouping-leave">La stå uten gruppe</button>
+                                            <Button Variant="ButtonVariant.Link" OnClick="() => StageLeaveUngrouped(prof)" data-testid="mtd-grouping-leave">La stå uten gruppe</Button>
                                             @if (_placementPreview.Count > 0)
                                             {
                                                 <ul class="msb-small" data-testid="mtd-grouping-preview">@foreach (var line in _placementPreview) { <li>@line</li> }</ul>
-                                                <button type="button" class="btn btn-primary btn-sm" @onclick="SavePlacementAsync" data-testid="mtd-grouping-save">Lagre</button>
-                                                <button type="button" class="msb-link" @onclick="() => { _placementOps.Clear(); _placementPreview = []; }">Forkast</button>
+                                                <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.Checkmark" OnClick="SavePlacementAsync" data-testid="mtd-grouping-save">Lagre</Button>
+                                                <Button Variant="ButtonVariant.Link" OnClick="() => { _placementOps.Clear(); _placementPreview = []; }">Forkast</Button>
                                             }
                                         </details>
                                     }
@@ -419,14 +419,14 @@
                                     @if (drilled is null) { <span class="mtw-crumb-current">@(G.ModeLabel(_groupMode))</span> }
                                     else
                                     {
-                                        <button type="button" class="msb-link" @onclick="() => _drillGroup = null" data-testid="mtd-crumb-groups">@G.ModeLabel(_groupMode)</button><span aria-hidden="true"> › </span>
+                                        <Button Variant="ButtonVariant.Link" OnClick="() => _drillGroup = null" data-testid="mtd-crumb-groups">@G.ModeLabel(_groupMode)</Button><span aria-hidden="true"> › </span>
                                         <span class="mtw-crumb-current">@drilled.Title</span>
                                     }
                                 </nav>
                                 <input type="search" class="msb-search mtw-overview-search" placeholder="Søk i scenarioer" aria-label="Søk i scenarioer" value="@_filter.Query"
                                        @oninput="e => Set(_filter with { Query = e.Value?.ToString() ?? string.Empty })" data-testid="mtd-overview-search" />
                                 @KindViewSwitch()
-                                <button type="button" class="msb-link" @onclick="() => _showAll = true" data-testid="mtd-show-all">Alle scenarioer (@Full(c => c.AllShown, allView.Shown.Count))</button>
+                                <Button Variant="ButtonVariant.Link" OnClick="() => _showAll = true" data-testid="mtd-show-all">Alle scenarioer (@Full(c => c.AllShown, allView.Shown.Count))</Button>
                             </div>
                             @if (drilled is null)
                             {
@@ -495,7 +495,7 @@
                                     @foreach (var (item, cases) in withCases)
                                     {
                                         var it = item;
-                                        <li data-testid="mtd-case-group"><button type="button" class="msb-link" @onclick="() => Open(it.Id)">@W.ScenarioLabel(it) · @it.Title</button>
+                                        <li data-testid="mtd-case-group"><Button Variant="ButtonVariant.Link" OnClick="() => Open(it.Id)">@W.ScenarioLabel(it) · @it.Title</Button>
                                             <ul class="mtw-cases">@foreach (var k in cases) { <li data-testid="mtd-case"><a href="@W.CaseHref(k)" data-testid="mtd-case-open">@k.Title</a> <span class="msb-status msb-tone-@CaseTone(k)">@W.StageText(k.Stage)</span> <span class="mt-muted msb-small">@W.ExecutionText(k.Execution) · @k.PlanName</span></li> }</ul></li>
                                     }
                                 </ul>
@@ -566,7 +566,7 @@
                                         </ul>
                                         @if (weak > 0)
                                         {
-                                            <button type="button" class="msb-link" @onclick="() => _showWeak = !_showWeak" data-testid="mtd-coverage-weak-toggle">@(_showWeak ? "Skjul" : "Vis") @weak mulig relaterte (D)</button>
+                                            <Button Variant="ButtonVariant.Link" OnClick="() => _showWeak = !_showWeak" data-testid="mtd-coverage-weak-toggle">@(_showWeak ? "Skjul" : "Vis") @weak mulig relaterte (D)</Button>
                                         }
                                         <span class="mt-muted msb-small">Forslag teller ikke som dekning. Bekreft dem på testtilfellet i Planlegg og klargjør; begrunnelsen står på hvert scenario.</span>
                                     </div>
@@ -627,9 +627,9 @@
                                 @if (SelectionHiddenByFilters(wantedIds) is var hiddenBySelection and > 0)
                                 {
                                     <span data-testid="mtd-overview-selection-hidden"> · @hiddenBySelection skjules av andre aktive filtre</span>
-                                    <button type="button" class="msb-link" @onclick="ShowSelectionOnly" data-testid="mtd-overview-selection-show">Vis likevel</button>
+                                    <Button Variant="ButtonVariant.Link" OnClick="ShowSelectionOnly" data-testid="mtd-overview-selection-show">Vis likevel</Button>
                                 }
-                                <button type="button" class="msb-link" @onclick="() => Set(DefaultFilter)" data-testid="mtd-overview-selection-clear">Fjern utvalget</button>
+                                <Button Variant="ButtonVariant.Link" OnClick="() => Set(DefaultFilter)" data-testid="mtd-overview-selection-clear">Fjern utvalget</Button>
                             </p>
                         }
                         @* Search reaches every story; the rest of the filters on demand. *@
@@ -655,24 +655,22 @@
                             @KindViewSwitch()
                             @if (S.HasFilters(_filter with { Story = null }))
                             {
-                                <button type="button" class="msb-link" @onclick="() => Set(S.ResetFilters(_filter) with { Story = _filter.Story })" data-testid="mtd-reset-filters">Nullstill filtre</button>
+                                <Button Variant="ButtonVariant.Link" OnClick="() => Set(S.ResetFilters(_filter) with { Story = _filter.Story })" data-testid="mtd-reset-filters">Nullstill filtre</Button>
                             }
                             <span class="msb-visible mt-muted" data-testid="mtd-visible" aria-live="polite">Viser @Full(c => c.Shown, shown.Count) av @Full(c => c.Population, _items.Count) forslag@(Full(c => c.HiddenTechnical, hidden) is var hiddenAll && hiddenAll > 0 ? $" · {hiddenAll} tekniske skjult" : "")</span>
                             @* 2026-12-02: suggestions from screens (a button with an unknown effect) are not scenarios until someone says what should happen. *@
                             @if (Full(c => c.HiddenScreenSuggestions, S.HiddenScreenSuggestions(_items, _filter)) is var hiddenScreens && (hiddenScreens > 0 || _filter.ScreenSuggestions))
                             {
-                                <button type="button" class="msb-link msb-small" aria-pressed="@(_filter.ScreenSuggestions ? "true" : "false")" data-testid="mtd-screen-toggle" data-hidden="@hiddenScreens"
-                                        title="Knapper og handlinger funnet i skjermbildene der kilden ikke sier hva som skal skje. De blir scenarioer når noen beskriver forventet resultat."
-                                        @onclick="() => Set(_filter with { ScreenSuggestions = !_filter.ScreenSuggestions })">@(_filter.ScreenSuggestions ? "Skjul forslag fra skjermbilder" : $"Vis forslag fra skjermbilder ({hiddenScreens})")</button>
+                                <Button Variant="ButtonVariant.Link" Class="msb-small" aria-pressed="@(_filter.ScreenSuggestions ? "true" : "false")" data-testid="mtd-screen-toggle" data-hidden="@hiddenScreens" Title="Knapper og handlinger funnet i skjermbildene der kilden ikke sier hva som skal skje. De blir scenarioer når noen beskriver forventet resultat." OnClick="() => Set(_filter with { ScreenSuggestions = !_filter.ScreenSuggestions })">@(_filter.ScreenSuggestions ? "Skjul forslag fra skjermbilder" : $"Vis forslag fra skjermbilder ({hiddenScreens})")</Button>
                             }
                             @if (hidden > 0)
                             {
-                                <button type="button" class="msb-link" @onclick="() => Set(new S.Filter(All: true))" data-testid="mtd-show-all">Vis alle</button>
+                                <Button Variant="ButtonVariant.Link" OnClick="() => Set(new S.Filter(All: true))" data-testid="mtd-show-all">Vis alle</Button>
                             }
                         </div>
                         @if (_filter.Story is not null && _filter.Query.Length > 0 && S.Apply(_items, _filter with { Story = null }).Shown.Count - shown.Count is var elsewhere and > 0)
                         {
-                            <p class="msb-spec-note" data-testid="mtd-search-elsewhere">@elsewhere treff i andre brukerhistorier. <button type="button" class="msb-link" @onclick="() => SelectStory(null)">Søk i alle scenarioer</button></p>
+                            <p class="msb-spec-note" data-testid="mtd-search-elsewhere">@elsewhere treff i andre brukerhistorier. <Button Variant="ButtonVariant.Link" OnClick="() => SelectStory(null)">Søk i alle scenarioer</Button></p>
                         }
                         @if (ActiveChips() is { Count: > 0 } chips)
                         {
@@ -772,7 +770,7 @@
                                         </ul>
                                         <ShowMore Shown="@_beyondItems.Count" Total="@beyondPage.Total" Step="40" Noun="treff" OnMore="() => SearchBeyondAsync(more: true)" Error="@_beyondError" TestId="mtd-beyond-more" />
                                     }
-                                    else if (_beyondError is { } be) { <p class="mt-alert msb-small" role="alert" data-testid="mtd-beyond-error">@be <button type="button" class="msb-link" @onclick="() => SearchBeyondAsync(more: false)">Prøv igjen</button></p> }
+                                    else if (_beyondError is { } be) { <p class="mt-alert msb-small" role="alert" data-testid="mtd-beyond-error">@be <Button Variant="ButtonVariant.Link" OnClick="() => SearchBeyondAsync(more: false)">Prøv igjen</Button></p> }
                                     else if (_beyond is { Total: 0 }) { <p class="mt-muted msb-small" data-testid="mtd-beyond-none">Ingen treff blant scenarioene som ikke er lastet inn.</p> }
                                     else { <InlineLoading Text="Søker i hele utvalget …" TestId="mtd-beyond-loading" /> }
                                 </section>
@@ -794,10 +792,10 @@
                             }
                             @if (shown.Count == 0)
                             {
-                                <p class="msb-empty" data-testid="mtd-empty">@EmptyText() <button type="button" class="msb-link" @onclick="() => Set(DefaultFilter with { Story = _filter.Story })">Nullstill filter</button>
+                                <p class="msb-empty" data-testid="mtd-empty">@EmptyText() <Button Variant="ButtonVariant.Link" OnClick="() => Set(DefaultFilter with { Story = _filter.Story })">Nullstill filter</Button>
                                     @if (_filter.Queue == ScenarioWorkQueue.Recommended && _queueCounts.GetValueOrDefault(ScenarioWorkQueue.NeedsClarification) > 0)
                                     {
-                                        <button type="button" class="msb-link" @onclick="() => Set(_filter with { Queue = ScenarioWorkQueue.NeedsClarification })" data-testid="mtd-empty-clarify">Se hva som må avklares (@_queueCounts[ScenarioWorkQueue.NeedsClarification])</button>
+                                        <Button Variant="ButtonVariant.Link" OnClick="() => Set(_filter with { Queue = ScenarioWorkQueue.NeedsClarification })" data-testid="mtd-empty-clarify">Se hva som må avklares (@_queueCounts[ScenarioWorkQueue.NeedsClarification])</Button>
                                     }</p>
                             }
                             else
@@ -814,8 +812,8 @@
                                 else
                                 {
                                 <div class="msb-list-head">
-                                    <button type="button" class="msb-link" @onclick="() => SelectAll(pageItems)" data-testid="mtd-select-visible">Velg synlige (@pageItems.Count)</button>
-                                    @if (_selected.Count > 0) { <button type="button" class="msb-link" @onclick="ClearSelection" data-testid="mtd-clear-selection">Fjern valg</button> }
+                                    <Button Variant="ButtonVariant.Link" OnClick="() => SelectAll(pageItems)" data-testid="mtd-select-visible">Velg synlige (@pageItems.Count)</Button>
+                                    @if (_selected.Count > 0) { <Button Variant="ButtonVariant.Link" OnClick="ClearSelection" data-testid="mtd-clear-selection">Fjern valg</Button> }
                                 </div>
                                 <ul class="msb-rows" role="listbox" aria-multiselectable="true" aria-label="Scenarioer" tabindex="0" @onkeydown="e => KeyAsync(e, pageItems)"
                                     aria-activedescendant="@(active is null ? null : $"msb-row-{active.Id}")" data-testid="mtd-rows">
@@ -840,7 +838,7 @@
                        aria-label="Scenariodetaljer" data-testid="mtd-detail" data-open="@(_drawerOpen ? "true" : "false")" @onkeydown="DrawerKey" tabindex="-1" @ref="_drawer">
                     <div class="mtw-drawer-head">
                         <span class="mtw-drawer-title">Scenariodetaljer</span>
-                        <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="CloseDetailsAsync" data-testid="mtd-drawer-close" aria-label="Lukk detaljer">Lukk</button>
+                        <Button Size="UiSize.Sm" Class="btn-outline-secondary" OnClick="CloseDetailsAsync" data-testid="mtd-drawer-close" aria-label="Lukk detaljer">Lukk</Button>
                     </div>
                     @if (active is null)
                     {
@@ -854,7 +852,7 @@
                         <nav class="mtw-crumbs" aria-label="Plassering" data-testid="mtd-breadcrumb">
                             @if (c.Story is { } crumbStory)
                             {
-                                <button type="button" class="msb-link" @onclick="() => SelectStory(crumbStory.Key)">@W.StoryLabel(crumbStory)</button><span aria-hidden="true"> › </span>
+                                <Button Variant="ButtonVariant.Link" OnClick="() => SelectStory(crumbStory.Key)">@W.StoryLabel(crumbStory)</Button><span aria-hidden="true"> › </span>
                             }
                             else
                             {
@@ -874,22 +872,22 @@
                         </div>
                         @* V9 (2026-11-26): the tester's next step first — above the fold, not after classification and evidence. *@
                         <div class="msb-detail-actions mtw-primary-actions" data-testid="mtd-detail-actions">
-                                <button type="button" class="btn btn-primary btn-sm mtw-primary-action" @onclick="() => PrepareOnlyAsync(c.CandidateId)" data-testid="mtd-detail-prepare">@(active.Prepared is { Cases: > 0 } ? "Lag enda et testtilfelle" : "Forbered testtilfelle")</button>
-                                <button type="button" class="btn btn-secondary btn-sm" @onclick="() => ToggleAsync(c.CandidateId)" data-testid="mtd-detail-select">@(_selected.Contains(c.CandidateId) ? "Fjern fra valget" : "Velg")</button>
+                                <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Class="mtw-primary-action" OnClick="() => PrepareOnlyAsync(c.CandidateId)" data-testid="mtd-detail-prepare">@(active.Prepared is { Cases: > 0 } ? "Lag enda et testtilfelle" : "Forbered testtilfelle")</Button>
+                                <Button Size="UiSize.Sm" OnClick="() => ToggleAsync(c.CandidateId)" data-testid="mtd-detail-select">@(_selected.Contains(c.CandidateId) ? "Fjern fra valget" : "Velg")</Button>
                         </div>
                         @* Scenario details redesign (2026-11-26): what to expect, where the scenario is planned and what to do next come first; classification,
                            developer tests, readiness criteria and the source follow, the technical parts on demand. *@
                         @* 2026-12-01: no «Norsk oversettelse mangler – viser originalen» here. Finn og forstå does not translate; it only shows a Norwegian
                            text stored from Planlegg og klargjør, so for most scenarios that note was noise. A stored translation is still shown (with the
                            original in compare mode). *@
-                        @if (detailTitle.Original is { } originalTitle) { <p class="msb-original" data-testid="mtd-detail-title-original"><span class="mtp-lang-tag">Original</span> @originalTitle</p> }
+                        @if (detailTitle.Original is { } originalTitle) { <p class="msb-original" data-testid="mtd-detail-title-original"><Tag Color="UiColor.Neutral">Original</Tag> @originalTitle</p> }
                         <section class="mtw-section mtw-expected" aria-label="Forventet resultat" data-testid="mtd-expected">
                             <span class="mtp-ctx-label">Forventet resultat</span>
                             @if (c.ExpectedBehaviour is { Length: > 0 } expected)
                             {
                                 var shownExpected = ManualTestingLanguage.Expected(active, expected, _language);
                                 <p class="mtw-expected-text" data-testid="mtd-expected-text" data-language="@(shownExpected.Translated ? "nb" : "original")">@shownExpected.Text</p>
-                                @if (shownExpected.Original is { } originalExpected) { <p class="msb-original" data-testid="mtd-expected-original"><span class="mtp-lang-tag">Original</span> @originalExpected</p> }
+                                @if (shownExpected.Original is { } originalExpected) { <p class="msb-original" data-testid="mtd-expected-original"><Tag Color="UiColor.Neutral">Original</Tag> @originalExpected</p> }
                             }
                             else { <p class="msb-tone-warn" data-testid="mtd-expected-missing">Forventet resultat må avklares — kilden oppgir det ikke.</p> }
                         </section>
@@ -944,7 +942,7 @@
                             </span>
                             @if (kindDecision is not null && canSetKind)
                             {
-                                <button type="button" class="msb-link" disabled="@_kindSaving" @onclick="() => SetKindAsync(active, null)" data-testid="mtd-kind-reset">Tilbake til forslaget</button>
+                                <Button Variant="ButtonVariant.Link" Disabled="@_kindSaving" OnClick="() => SetKindAsync(active, null)" data-testid="mtd-kind-reset">Tilbake til forslaget</Button>
                             }
                             @if (_kindError is not null) { <span class="msb-small msb-tone-warn" role="alert" data-testid="mtd-kind-error">@_kindError</span> }
                         </div>
@@ -1008,21 +1006,20 @@
                                         <div class="mtw-tech-actions">
                                             @if (r.Link is not TC.Link.Confirmed)
                                             {
-                                                <button type="button" class="msb-link" disabled="@_techSaving" @onclick="() => ReviewTestAsync(active, r, TestLinkReview.Confirmed, TechnicalCoverageExtent.NotAssessed)" data-testid="mtd-tech-confirm">Bekreft kobling</button>
+                                                <Button Variant="ButtonVariant.Link" Disabled="@_techSaving" OnClick="() => ReviewTestAsync(active, r, TestLinkReview.Confirmed, TechnicalCoverageExtent.NotAssessed)" data-testid="mtd-tech-confirm">Bekreft kobling</Button>
                                             }
                                             @if (r.Link is not TC.Link.Rejected)
                                             {
-                                                <button type="button" class="msb-link" disabled="@_techSaving" @onclick="() => ReviewTestAsync(active, r, TestLinkReview.Rejected, TechnicalCoverageExtent.NotAssessed)" data-testid="mtd-tech-reject">Avvis</button>
+                                                <Button Variant="ButtonVariant.Link" Disabled="@_techSaving" OnClick="() => ReviewTestAsync(active, r, TestLinkReview.Rejected, TechnicalCoverageExtent.NotAssessed)" data-testid="mtd-tech-reject">Avvis</Button>
                                             }
                                             @if (r.Link == TC.Link.Confirmed)
                                             {
-                                                <button type="button" class="msb-link" disabled="@_techSaving" @onclick="() => ReviewTestAsync(active, r, TestLinkReview.Confirmed, TechnicalCoverageExtent.Partial)" data-testid="mtd-tech-partial">Dekker deler</button>
-                                                <button type="button" class="msb-link" disabled="@_techSaving" title="Velg bare når du har lest hva testen kontrollerer og den dekker alle betingelsene i scenarioet."
-                                                        @onclick="() => ReviewTestAsync(active, r, TestLinkReview.Confirmed, TechnicalCoverageExtent.Full)" data-testid="mtd-tech-full">Dekker hele scenarioet</button>
+                                                <Button Variant="ButtonVariant.Link" Disabled="@_techSaving" OnClick="() => ReviewTestAsync(active, r, TestLinkReview.Confirmed, TechnicalCoverageExtent.Partial)" data-testid="mtd-tech-partial">Dekker deler</Button>
+                                                <Button Variant="ButtonVariant.Link" Disabled="@_techSaving" Title="Velg bare når du har lest hva testen kontrollerer og den dekker alle betingelsene i scenarioet." OnClick="() => ReviewTestAsync(active, r, TestLinkReview.Confirmed, TechnicalCoverageExtent.Full)" data-testid="mtd-tech-full">Dekker hele scenarioet</Button>
                                             }
                                             @if (r.Decided is not null)
                                             {
-                                                <button type="button" class="msb-link" disabled="@_techSaving" @onclick="() => ReviewTestAsync(active, r, TestLinkReview.Cleared, TechnicalCoverageExtent.NotAssessed)" data-testid="mtd-tech-clear">Fjern vurderingen</button>
+                                                <Button Variant="ButtonVariant.Link" Disabled="@_techSaving" OnClick="() => ReviewTestAsync(active, r, TestLinkReview.Cleared, TechnicalCoverageExtent.NotAssessed)" data-testid="mtd-tech-clear">Fjern vurderingen</Button>
                                             }
                                         </div>
                                     }
@@ -1117,10 +1114,10 @@
                                         @if (others.Count > 0)
                                         {
                                             <p class="msb-small">Også nevnt i @others.Count andre scenario@(others.Count == 1 ? "" : "er"):
-                                                @foreach (var o in others.Take(5)) { var oid = o.Id; <button type="button" class="msb-link" @onclick="() => Open(oid)" data-testid="mtd-req-other" title="@o.Title">@W.OtherScenarioLabel(o)</button> }</p>
+                                                @foreach (var o in others.Take(5)) { var oid = o.Id; <Button Variant="ButtonVariant.Link" OnClick="() => Open(oid)" data-testid="mtd-req-other" Title="@o.Title">@W.OtherScenarioLabel(o)</Button> }</p>
                                         }
                                         <p class="msb-small">
-                                            <button type="button" class="msb-link" @onclick="() => FilterRequirement(open.Id)" data-testid="mtd-req-filter-all">Vis alle scenarioer for @open.Id</button>
+                                            <Button Variant="ButtonVariant.Link" OnClick="() => FilterRequirement(open.Id)" data-testid="mtd-req-filter-all">Vis alle scenarioer for @open.Id</Button>
                                             · <a href="specification-explorer">Åpne i Specification Explorer</a>
                                         </p>
                                     </div>
@@ -1208,7 +1205,7 @@
                                             var other = _items.FirstOrDefault(x => x.Id == rel.OtherCandidateId); var otherId = rel.OtherCandidateId;
                                             <li data-testid="mtd-related" data-relation="@rel.Relation">
                                                 <Tag Color="UiColor.Neutral">@RelationLabel(rel.Relation)</Tag>
-                                                @if (other is not null) { <button type="button" class="msb-link" @onclick="() => Open(otherId)" data-testid="mtd-related-open">@W.DetailTitle(other)</button> }
+                                                @if (other is not null) { <Button Variant="ButtonVariant.Link" OnClick="() => Open(otherId)" data-testid="mtd-related-open">@W.DetailTitle(other)</Button> }
                                                 else { <span class="mt-muted">@rel.OtherCandidateId (ikke i gjeldende utvalg)</span> }
                                                 <span class="mt-muted msb-small"> — @rel.Reason</span>
                                             </li>
@@ -1218,7 +1215,7 @@
                                             var other = _items.FirstOrDefault(x => x.Id == dup); var dupId = dup;
                                             <li data-testid="mtd-related" data-relation="PossibleDuplicate">
                                                 <Tag Color="UiColor.Neutral">Mulig overlapp</Tag>
-                                                @if (other is not null) { <button type="button" class="msb-link" @onclick="() => Open(dupId)" data-testid="mtd-related-open">@W.DetailTitle(other)</button> }
+                                                @if (other is not null) { <Button Variant="ButtonVariant.Link" OnClick="() => Open(dupId)" data-testid="mtd-related-open">@W.DetailTitle(other)</Button> }
                                                 else { <span class="mt-muted">@dup</span> }
                                                 <span class="mt-muted msb-small"> — nevner samme krav fra en annen kilde; kan dele forberedelse, men tester kanskje noe annet</span>
                                             </li>
@@ -1248,7 +1245,7 @@
                 <div class="msb-selection" role="region" aria-label="Valgte scenarioer" data-testid="mtd-selection">
                     <strong>@_selected.Count valgt</strong>
                     <span class="mt-muted">Ingenting er forberedt eller godkjent ennå.</span>
-                    <button type="button" class="msb-link" @onclick="ClearSelection">Fjern valg</button>
+                    <Button Variant="ButtonVariant.Link" OnClick="ClearSelection">Fjern valg</Button>
                     @* V12 (MT-9): the chosen scenarios go straight into a test plan's test group, as scenarios (no case is created); the tester picks
                        the plan here and the test group in the dialog. «Forbered testtilfeller» stays for preparing cases. *@
                     @if (ActivePlans is { Count: > 0 } addPlans && _ws?.ProjectKey is { } addKey && Api is { } addApi)
@@ -1258,9 +1255,9 @@
                                 <option value="">Velg testplan …</option>
                                 @foreach (var p in addPlans) { <option value="@p.Id" selected="@(_addPlanId == p.Id)">@p.PlanName</option> }
                             </select></label>
-                        <button type="button" class="btn btn-secondary btn-sm" id="mtd-add-to-plan" disabled="@(_addPlanId is null)" @onclick="() => _addOpen = true" data-testid="mtd-add-to-plan">Legg til i testplan …</button>
+                        <Button Size="UiSize.Sm" Icon="IconName.Plus" id="mtd-add-to-plan" Disabled="@(_addPlanId is null)" OnClick="() => _addOpen = true" data-testid="mtd-add-to-plan">Legg til i testplan …</Button>
                     }
-                    <button type="button" class="btn btn-primary btn-sm" @onclick="PrepareAsync" data-testid="mtd-prepare">Forbered testtilfeller →</button>
+                    <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" OnClick="PrepareAsync" data-testid="mtd-prepare">Forbered testtilfeller →</Button>
                 </div>
                 @if (_addOpen && _addPlanId is { } addPlanId && _ws?.ProjectKey is { } dialogKey && Api is { } dialogApi)
                 {
@@ -1943,8 +1940,8 @@
     private static RenderFragment KindCounts(int manual, int technical, int both) => __builder =>
     {
         <span class="mtw-card-kinds" data-testid="mtd-card-kinds" data-manual="@manual" data-technical="@technical" data-both="@both">
-            <span class="mtw-kind-tag is-manual">@manual manuelle</span>@if (technical > 0) { <span class="mtw-kind-tag is-technical">@technical tekniske</span> }
-            @if (both > 0) { <span class="mtw-kind-tag is-both">@both begge</span> }
+            <Tag Color="UiColor.Neutral" Class="is-manual">@manual manuelle</Tag>@if (technical > 0) { <Tag Color="UiColor.Neutral">@technical tekniske</Tag> }
+            @if (both > 0) { <Tag Color="UiColor.Neutral">@both begge</Tag> }
         </span>
     };
 
@@ -2274,7 +2271,7 @@
         if (s is null)
         {
             if (_storyStatusLoading) { <InlineLoading Text="Henter implementeringsstatus …" Class="mt-muted msb-small" TestId="mtd-us-status-loading" /> }
-            else if (_storyStatusError is { } err) { <p class="msb-small mt-muted" role="status" data-testid="mtd-us-status-error">Implementeringsstatus kunne ikke hentes (@err). <button type="button" class="msb-link" @onclick="RetryStoryStatusAsync" data-testid="mtd-us-status-retry">Prøv igjen</button></p> }
+            else if (_storyStatusError is { } err) { <p class="msb-small mt-muted" role="status" data-testid="mtd-us-status-error">Implementeringsstatus kunne ikke hentes (@err). <Button Variant="ButtonVariant.Link" OnClick="RetryStoryStatusAsync" data-testid="mtd-us-status-retry">Prøv igjen</Button></p> }
             return;
         }
         var remaining = s.Open + s.Partial + s.UnknownState;
@@ -2389,11 +2386,11 @@
                     <input class="form-control form-control-sm" placeholder="Begrunnelse (valgfritt)" value="@_confirmNote" @oninput="e => _confirmNote = e.Value?.ToString() ?? string.Empty" data-testid="mtd-us-confirm-note" />
                     @if (s.Confirmation == UserStoryConfirmation.ConfirmedImplemented)
                     {
-                        <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@_confirmBusy" @onclick="() => ConfirmAsync(s, false)" data-testid="mtd-us-unconfirm">Trekk tilbake bekreftelsen</button>
+                        <Button Size="UiSize.Sm" Class="btn-outline-secondary" Disabled="@_confirmBusy" OnClick="() => ConfirmAsync(s, false)" data-testid="mtd-us-unconfirm">Trekk tilbake bekreftelsen</Button>
                     }
                     else
                     {
-                        <button type="button" class="btn btn-outline-primary btn-sm" disabled="@_confirmBusy" @onclick="() => ConfirmAsync(s, true)" data-testid="mtd-us-confirm-button">Bekreft implementert</button>
+                        <Button Size="UiSize.Sm" Class="btn-outline-primary" Disabled="@_confirmBusy" OnClick="() => ConfirmAsync(s, true)" data-testid="mtd-us-confirm-button">Bekreft implementert</Button>
                     }
                     @if (_confirmError is { } ce) { <p class="mt-alert msb-small" role="alert" data-testid="mtd-us-confirm-error">@ce</p> }
                 </section>
@@ -2467,8 +2464,8 @@
                         </fieldset>
                     }
                     <input class="form-control form-control-sm" placeholder="Begrunnelse" value="@(_typeDraftFor == item.Id ? _typeReason : "")" @oninput="e => { _typeDraftFor = item.Id; _typeDraft ??= type.Type; _typeReason = e.Value?.ToString() ?? string.Empty; }" data-testid="mtd-type-reason" />
-                    <button type="button" class="btn btn-outline-primary btn-sm" disabled="@_typeBusy" @onclick="() => SaveTypeAsync(item, type, confirm: _typeDraftFor != item.Id)" data-testid="mtd-type-save">@(_typeDraftFor == item.Id ? "Lagre vurdering" : "Bekreft forslaget")</button>
-                    @if (type.Reviewed) { <button type="button" class="msb-link" disabled="@_typeBusy" @onclick="() => ClearTypeAsync(item)" data-testid="mtd-type-clear">Tilbake til forslaget</button> }
+                    <Button Size="UiSize.Sm" Class="btn-outline-primary" Disabled="@_typeBusy" OnClick="() => SaveTypeAsync(item, type, confirm: _typeDraftFor != item.Id)" data-testid="mtd-type-save">@(_typeDraftFor == item.Id ? "Lagre vurdering" : "Bekreft forslaget")</Button>
+                    @if (type.Reviewed) { <Button Variant="ButtonVariant.Link" Disabled="@_typeBusy" OnClick="() => ClearTypeAsync(item)" data-testid="mtd-type-clear">Tilbake til forslaget</Button> }
                     @if (_typeError is { } te && _typeDraftFor == item.Id) { <p class="mt-alert msb-small" role="alert" data-testid="mtd-type-error">@te</p> }
                 </div>
             }
@@ -2873,12 +2870,12 @@
                         <option value="@ScenarioGroupAxis.None" selected="@(_gSecondary == ScenarioGroupAxis.None)">Én gruppering</option>
                         @foreach (var a in ScenarioGroupAxes.OtherChoices.Concat(ScenarioGroupAxes.PrimaryChoices).Where(a => a != ScenarioGroupAxis.None && a != _gPrimary)) { <option value="@a" selected="@(_gSecondary == a)">@ScenarioGroupAxes.Label(a)</option> }
                     </select></label>
-                <button type="button" class="msb-link" @onclick="() => SetAllGroups(ScenarioGrouping.Paths(tree), true)" data-testid="mtd-groups-expand">Vis alle grupper</button>
-                <button type="button" class="msb-link" @onclick="() => SetAllGroups(ScenarioGrouping.Paths(tree), false)" data-testid="mtd-groups-collapse">Skjul alle</button>
+                <Button Variant="ButtonVariant.Link" OnClick="() => SetAllGroups(ScenarioGrouping.Paths(tree), true)" data-testid="mtd-groups-expand">Vis alle grupper</Button>
+                <Button Variant="ButtonVariant.Link" OnClick="() => SetAllGroups(ScenarioGrouping.Paths(tree), false)" data-testid="mtd-groups-collapse">Skjul alle</Button>
             }
             @if ((_gPrimary, _gSecondary) != ScenarioGrouping.Default())
             {
-                <button type="button" class="msb-link" @onclick="ResetGroupingAsync" data-testid="mtd-groups-reset">Tilbakestill gruppering</button>
+                <Button Variant="ButtonVariant.Link" OnClick="ResetGroupingAsync" data-testid="mtd-groups-reset">Tilbakestill gruppering</Button>
             }
             <span class="mtg-plan-summary mt-muted msb-small" data-testid="mtd-plan-summary">@shown.Count scenarioer · @shown.Count(S.InActivePlan) i aktive testplaner</span>
             <span class="mtg-summary mt-muted msb-small" data-testid="mtd-selection-summary">
@@ -2909,8 +2906,8 @@
                     }
                 </button>
                 <span class="mtg-actions">
-                    @if (selectedHere < g.Items.Count) { <button type="button" class="msb-link msb-small" @onclick="() => SelectAll(g.Items)" data-testid="mtd-sgroup-select">Velg alle (@g.Items.Count)</button> }
-                    @if (selectedHere > 0) { <button type="button" class="msb-link msb-small" @onclick="() => ClearGroupAsync(g.Items)" data-testid="mtd-sgroup-clear">Fjern valg</button> }
+                    @if (selectedHere < g.Items.Count) { <Button Variant="ButtonVariant.Link" Class="msb-small" OnClick="() => SelectAll(g.Items)" data-testid="mtd-sgroup-select">Velg alle (@g.Items.Count)</Button> }
+                    @if (selectedHere > 0) { <Button Variant="ButtonVariant.Link" Class="msb-small" OnClick="() => ClearGroupAsync(g.Items)" data-testid="mtd-sgroup-clear">Fjern valg</Button> }
                 </span>
             </div>
             @if (open)

@@ -20,7 +20,7 @@
     <p class="aas-muted">Explicit expectations only: an identity is <em>allowed</em> when the configured success comes back and <em>denied</em> on 401/403, a GraphQL authorization error, or 404 where anti-disclosure is declared. Result counts are never used as evidence.</p>
 
     <dl class="aas-dl">
-        <div><dt>Environment</dt><dd>@(Context?.ActiveProfile.Name ?? "No active Target Environment") <span class="aas-pill aas-pill-muted">@(Context?.ActiveProfile.EnvironmentType.ToString() ?? "Unknown")</span></dd></div>
+        <div><dt>Environment</dt><dd>@(Context?.ActiveProfile.Name ?? "No active Target Environment") <Tag Color="UiColor.Neutral" Class="aas-pill">@(Context?.ActiveProfile.EnvironmentType.ToString() ?? "Unknown")</Tag></dd></div>
         <div><dt>Server registration</dt><dd data-testid="aqr-authorization-trust" data-state="@(_execution?.Trust.State.ToString() ?? "Unknown")">@TrustText@if (_execution?.Trust.OperatorSetup is { } setup) { <details class="aqr-operator" data-testid="aqr-authorization-operator"><summary>For the operator</summary><code>@setup</code></details> }</dd></div>
         <div><dt>Sign-in</dt><dd data-testid="aqr-authorization-signin">@SignInText</dd></div>
         <div><dt>Checks</dt><dd data-testid="aqr-authorization-count">@(Checks is { } checks ? checks.Headline : $"{Scenarios.Count} configured for this Target Environment")</dd></div>
@@ -78,10 +78,10 @@
     }
 
     <div class="aas-actions">
-        <button type="button" class="btn-secondary" data-testid="aqr-authorization-run" disabled="@(!CanRun)" aria-describedby="aqr-authorization-run-help" @onclick="RunAsync">Run authorization checks</button>
+        <Button Icon="IconName.Play" data-testid="aqr-authorization-run" Disabled="@(!CanRun)" aria-describedby="aqr-authorization-run-help" OnClick="RunAsync">Run authorization checks</Button>
         @if (_report is not null)
         {
-            <button type="button" class="btn-secondary" data-testid="aqr-authorization-export" @onclick="ExportAsync">Export HTML</button>
+            <Button Icon="IconName.Download" data-testid="aqr-authorization-export" OnClick="ExportAsync">Export HTML</Button>
         }
     </div>
     <p class="aas-muted" id="aqr-authorization-run-help" data-testid="aqr-authorization-run-help">@RunHelp</p>

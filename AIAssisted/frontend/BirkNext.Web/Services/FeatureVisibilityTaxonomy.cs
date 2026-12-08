@@ -81,6 +81,7 @@ public static class FeatureVisibilityTaxonomy
         new("traceability-suggestions", ContextualRouteKind.Alias, "traceability/suggestions", "Earlier address of Traceability Suggestions."),
         new("compare", ContextualRouteKind.Redirect, "documentation-drift", "Retired Spec Comparison; redirects to Documentation Drift."),
         new("compare/reviews", ContextualRouteKind.Redirect, "documentation-drift", "Retired list; redirects to Documentation Drift."),
+        new("ui-kit", ContextualRouteKind.Contextual, "user-guide", "The UI kit catalogue (2026-12-08), opened from the User Guide's «Shared UI components»."),
         new("compare/reviews/{id}", ContextualRouteKind.Contextual, "documentation-drift", "Detail of one stored comparison review, opened from its list."),
         new("task-deltas", ContextualRouteKind.Redirect, "task-explorer", "Retired Task Deltas; redirects to Task Explorer → Changes."),
         new("getting-started", ContextualRouteKind.Redirect, "dashboard", "Retired Recommended Workflow (2026-11-19); review decisions and workspace actions are on Project Dashboard."),

@@ -22,7 +22,7 @@
                     <div class="fqr-issue-head">
                         <span class="fqr-severity fqr-severity-@issue.PrimarySeverity.ToString().ToLowerInvariant()" data-testid="fqr-issue-severity"><span class="fqr-sr-label">Technical severity: </span>@issue.PrimarySeverity</span>
                         <span class="fqr-issue-title" data-testid="fqr-issue-title">@issue.CanonicalTitle</span>
-                        <span class="fqr-pill fqr-pill-muted" data-testid="fqr-issue-domain">@FrontendQualityCategoryEngines.Label(issue.Category)</span>
+                        <Tag Color="UiColor.Neutral" Class="fqr-pill" data-testid="fqr-issue-domain">@FrontendQualityCategoryEngines.Label(issue.Category)</Tag>
                         @* The same problem in another domain, named rather than duplicated into it. *@
                         @if (issue.RelatedCategories.Count > 0)
                         {
@@ -32,11 +32,11 @@
                         }
                         @if (issue.Derived)
                         {
-                            <span class="fqr-pill fqr-pill-muted" data-testid="fqr-issue-derived">Derived indicator</span>
+                            <Tag Color="UiColor.Neutral" Class="fqr-pill" data-testid="fqr-issue-derived">Derived indicator</Tag>
                         }
                         else if (issue.Informational)
                         {
-                            <span class="fqr-pill fqr-pill-info" data-testid="fqr-issue-informational">Informational</span>
+                            <Tag Color="UiColor.Info" Class="fqr-pill" data-testid="fqr-issue-informational">Informational</Tag>
                         }
                         @* Three different facts, each labelled: severity (above), the automatic release policy, and whether a person must decide.
                            "Critical" beside a bare "Does not block release" read as "critical but harmless". *@
@@ -47,7 +47,7 @@
                                   data-impact="@impact">Release impact: @FrontendQualityPostRunPresentation.IssueImpactLabel(impact)</span>
                             @if (FrontendQualityPostRunPresentation.RequiresHumanReview(issue, impact))
                             {
-                                <span class="fqr-pill fqr-pill-info fqr-issue-policy" data-testid="fqr-issue-human-review">Human review required</span>
+                                <Tag Color="UiColor.Info" Class="fqr-pill fqr-issue-policy" data-testid="fqr-issue-human-review">Human review required</Tag>
                             }
                         }
                     </div>
@@ -79,9 +79,7 @@
                         @* Top of the page: summary and action only. Pages, provenance and observations open on request and are
                            not rendered until then; selectors and raw evidence stay in Review details. *@
                         var open = _open.Contains(issue.LogicalId);
-                        <button type="button" class="btn-secondary fa-btn-sm fqr-issue-details-toggle" data-testid="fqr-issue-details-toggle"
-                                aria-expanded="@(open ? "true" : "false")" aria-controls="@($"fqr-issue-details-{issue.LogicalId}")"
-                                @onclick="() => Toggle(issue.LogicalId)">@(open ? "Hide evidence" : "View evidence")</button>
+                        <Button Class="fa-btn-sm fqr-issue-details-toggle" data-testid="fqr-issue-details-toggle" aria-expanded="@(open ? "true" : "false")" aria-controls="@($"fqr-issue-details-{issue.LogicalId}")" OnClick="() => Toggle(issue.LogicalId)">@(open ? "Hide evidence" : "View evidence")</Button>
                         @if (open)
                         {
                             <div class="fqr-issue-details" id="@($"fqr-issue-details-{issue.LogicalId}")" data-testid="fqr-issue-details">

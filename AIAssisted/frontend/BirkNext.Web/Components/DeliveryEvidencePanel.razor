@@ -23,7 +23,7 @@
         {
             @* Reuse known context as a suggestion only: the person accepts it explicitly (evidence ownership differs from the scenario's contract source). *@
             <p class="sd-muted" role="status" data-testid="delivery-suggested">Suggested source snapshot: <strong>@hint.ArchiveName</strong>@(SuggestedReason is { } why ? $" — {why}" : "")
-                <button type="button" class="btn-secondary btn-small" @onclick="() => SelectAsync(new ChangeEventArgs { Value = hint.Id.ToString() })" data-testid="delivery-use-suggested">Use suggested snapshot</button></p>
+                <Button Size="UiSize.Sm" OnClick="() => SelectAsync(new ChangeEventArgs { Value = hint.Id.ToString() })" data-testid="delivery-use-suggested">Use suggested snapshot</Button></p>
         }
         @if (string.IsNullOrEmpty(_selected) && !_loading) { <p class="sd-muted" role="status" data-testid="delivery-gate-state">@DeliveryGateStates.NoSnapshot</p> }
         @if (_loading) { <InlineLoading Text="Loading delivery evidence…" Class="sd-muted" /> }
@@ -107,7 +107,7 @@
                 <p>
                     @if (scope.State is DeliveryTargetMappingState.StrongCandidate or DeliveryTargetMappingState.Candidate)
                     {
-                        <button type="button" class="btn-secondary" data-testid="delivery-confirm-candidate" @onclick="() => OnConfirmPipelines.InvokeAsync(scope.Relevant.Select(p => p.PipelineId).ToList())">Confirm this pipeline for the target</button>
+                        <Button data-testid="delivery-confirm-candidate" OnClick="() => OnConfirmPipelines.InvokeAsync(scope.Relevant.Select(p => p.PipelineId).ToList())">Confirm this pipeline for the target</Button>
                     }
                     <button type="button" class="@(scope.State is DeliveryTargetMappingState.Ambiguous or DeliveryTargetMappingState.Unresolved ? "btn-primary" : "btn-secondary")" data-testid="delivery-review-mapping" aria-expanded="@(_reviewMapping ? "true" : "false")"
                         @onclick="() => { _reviewMapping = !_reviewMapping; _mappingSelection = ConfirmedPipelineIds.ToHashSet(StringComparer.Ordinal); }">Review pipeline mapping</button>
@@ -123,8 +123,7 @@
                             <label for="@id" class="sd-check"><input type="checkbox" id="@id" checked="@_mappingSelection.Contains(pipeline.PipelineId)" data-testid="delivery-mapping-option" data-pipeline="@pipeline.PipelineId"
                                 @onchange="args => { if (args.Value is true) _mappingSelection.Add(pipeline.PipelineId); else _mappingSelection.Remove(pipeline.PipelineId); }" /> @pipeline.PipelineName <span class="sd-context">@pipeline.File</span></label>
                         }
-                        <button type="button" class="btn-primary" data-testid="delivery-mapping-save" disabled="@(_mappingSelection.Count == 0)"
-                            @onclick="async () => { await OnConfirmPipelines.InvokeAsync(_mappingSelection.ToList()); _reviewMapping = false; }">Use selected pipelines for this target</button>
+                        <Button Variant="ButtonVariant.Primary" data-testid="delivery-mapping-save" Disabled="@(_mappingSelection.Count == 0)" OnClick="async () => { await OnConfirmPipelines.InvokeAsync(_mappingSelection.ToList()); _reviewMapping = false; }">Use selected pipelines for this target</Button>
                     </fieldset>
                 }
             }

@@ -274,7 +274,7 @@ public sealed class QualityReviewSampleProjectTests : BunitContext
             cut.Markup.Should().Contain("Project B");
             cut.Markup.Should().NotContain("Restored A Pack");
             cut.Markup.Should().Contain("Run Document Quality Review");
-            cut.Find("button.btn-primary").HasAttribute("disabled").Should().BeFalse();
+            cut.Find("button.ui-btn-primary").HasAttribute("disabled").Should().BeFalse();
         });
     }
 
@@ -761,9 +761,9 @@ public sealed class QualityReviewSampleProjectTests : BunitContext
 
         // Make projects async return incomplete
         _resolver.MakeGetAvailableProjectsIncomplete();
-        cut.WaitForAssertion(() => cut.Find("button.btn-primary").HasAttribute("disabled").Should().BeFalse());
+        cut.WaitForAssertion(() => cut.Find("button.ui-btn-primary").HasAttribute("disabled").Should().BeFalse());
         var callsBeforeRun = _resolver.GetAvailableProjectsCallCount;
-        var runTask = cut.Find("button.btn-primary").TriggerEventAsync("onclick", new MouseEventArgs());
+        var runTask = cut.Find("button.ui-btn-primary").TriggerEventAsync("onclick", new MouseEventArgs());
 
         // Triggering the event reaches the incomplete dependency without blocking the
         // test thread; the event task remains pending until the dependency completes.
@@ -790,10 +790,10 @@ public sealed class QualityReviewSampleProjectTests : BunitContext
         SeedProjectA();
         _resolver.SetSelectedProject("project-a");
         var cut = Render<QualityReview>();
-        cut.WaitForAssertion(() => cut.Find("button.btn-primary").HasAttribute("disabled").Should().BeFalse());
+        cut.WaitForAssertion(() => cut.Find("button.ui-btn-primary").HasAttribute("disabled").Should().BeFalse());
 
         _resolver.MakeGetAvailableProjectsIncomplete();
-        var runTask = cut.Find("button.btn-primary").TriggerEventAsync("onclick", new MouseEventArgs());
+        var runTask = cut.Find("button.ui-btn-primary").TriggerEventAsync("onclick", new MouseEventArgs());
         runTask.IsCompleted.Should().BeFalse("the post-run diagnostic export is still waiting");
         cut.WaitForAssertion(() => cut.FindAll("button.qr-result-header").Should().NotBeEmpty());
         cut.Find("button.qr-result-header").Click();
@@ -1183,7 +1183,7 @@ public sealed class QualityReviewSampleProjectTests : BunitContext
             FindPackLabel(cut, "Constitution Compliance").QuerySelector("input")!.HasAttribute("disabled").Should().BeTrue();
             FindPackLabel(cut, "Constitution Compliance").TextContent.Should().Contain("Needs a Constitution artifact.");
             FindPackLabel(cut, "QA Auditor").TextContent.Should().Contain("Runs without Constitution, Plan or Tasks");
-            cut.Find("button.btn-primary").HasAttribute("disabled").Should().BeFalse("a Partial pack can run");
+            cut.Find("button.ui-btn-primary").HasAttribute("disabled").Should().BeFalse("a Partial pack can run");
         });
 
         cut.Find("[data-testid=qr-pack-readiness-toggle]").Click();
@@ -1218,7 +1218,7 @@ public sealed class QualityReviewSampleProjectTests : BunitContext
 
         cut.WaitForAssertion(() =>
         {
-            cut.Find("button.btn-primary").HasAttribute("disabled").Should().BeTrue();
+            cut.Find("button.ui-btn-primary").HasAttribute("disabled").Should().BeTrue();
             cut.Find("[data-testid=qr-run-disabled-reason]").TextContent.Should().Be("Select at least one Review Pack.");
         });
     }
@@ -1252,8 +1252,8 @@ public sealed class QualityReviewSampleProjectTests : BunitContext
 
     private static void ClickRun(IRenderedComponent<QualityReview> cut)
     {
-        cut.WaitForAssertion(() => cut.Find("button.btn-primary").HasAttribute("disabled").Should().BeFalse());
-        cut.Find("button.btn-primary").Click();
+        cut.WaitForAssertion(() => cut.Find("button.ui-btn-primary").HasAttribute("disabled").Should().BeFalse());
+        cut.Find("button.ui-btn-primary").Click();
     }
 
     private void SeedProjectA(

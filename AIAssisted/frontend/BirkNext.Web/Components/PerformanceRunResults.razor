@@ -18,8 +18,8 @@
             <h3>No completed run selected</h3>
             <p>Start a run, or choose one from History. Results then analyses that single run: outcome, latency, reliability, thresholds, operations, resources and a compact baseline snapshot.</p>
             <p class="prr-actions">
-                <button type="button" class="btn-secondary" @onclick="() => OnGoRun.InvokeAsync()" data-testid="pt-results-go-run">Go to Run</button>
-                <button type="button" class="btn-secondary" @onclick="() => OnOpenHistory.InvokeAsync(null)" data-testid="pt-results-open-history">Open History</button>
+                <Button OnClick="() => OnGoRun.InvokeAsync()" data-testid="pt-results-go-run">Go to Run</Button>
+                <Button Icon="IconName.ArrowRight" OnClick="() => OnOpenHistory.InvokeAsync(null)" data-testid="pt-results-open-history">Open History</Button>
             </p>
         </div>
     }
@@ -37,8 +37,8 @@
                 <p class="prr-status-main" data-testid="pt-result-status"><strong>@status.Primary</strong> <span class="prr-status-sub" data-testid="pt-result-status-detail">@status.Secondary</span>
                     @if (baselineVerdict is not null) { <span class="prr-status-sub" data-testid="pt-result-baseline-verdict" data-state="@r.Drift!.State">· @baselineVerdict</span> }</p>
                 <p class="prr-meta">Run @P.Short(r.RunId) · @P.Utc(r.StartedAt ?? r.CreatedAt) · definition v@(r.DefinitionVersion)@(r.VersionLabel is null ? "" : $" · version {r.VersionLabel}")
-                    <button type="button" class="btn-link" @onclick="() => OnExport.InvokeAsync(r)" data-testid="pt-export">Export HTML</button>
-                    <button type="button" class="btn-link" @onclick="() => OnOpenHistory.InvokeAsync(r)" data-testid="pt-results-view-history">View run in History</button></p>
+                    <Button Variant="ButtonVariant.Link" OnClick="() => OnExport.InvokeAsync(r)" data-testid="pt-export">Export HTML</Button>
+                    <Button Variant="ButtonVariant.Link" OnClick="() => OnOpenHistory.InvokeAsync(r)" data-testid="pt-results-view-history">View run in History</Button></p>
             </div>
             <dl class="prr-facts" aria-label="Run summary">
                 <div><dt>Scenario</dt><dd data-testid="pt-result-scenario">@(string.IsNullOrWhiteSpace(snapshot.Scenario.Name) ? snapshot.Name : snapshot.Scenario.Name)</dd></div>
@@ -175,7 +175,7 @@
             {
                 <p class="prr-note" data-testid="pt-result-config-differs">The definition is now v@(cur.Version); this run used v@(r.DefinitionVersion). Results show the configuration as it ran — later edits never rewrite them.</p>
             }
-            <p class="prr-actions"><button type="button" class="btn-link" @onclick="() => OnOpenScenario.InvokeAsync()" data-testid="pt-results-view-scenario">@(Current is { } c && c.Version != r.DefinitionVersion ? $"View current scenario definition (v{c.Version}, differs)" : "View scenario definition")</button></p>
+            <p class="prr-actions"><Button Variant="ButtonVariant.Link" OnClick="() => OnOpenScenario.InvokeAsync()" data-testid="pt-results-view-scenario">@(Current is { } c && c.Version != r.DefinitionVersion ? $"View current scenario definition (v{c.Version}, differs)" : "View scenario definition")</Button></p>
         </section>
 
         <ReviewDisclosure Text="Advanced metrics" CollapseText="Hide advanced metrics" TestId="pt-result-advanced" Class="disclosure-inline">
@@ -323,21 +323,21 @@
                     </table>
                 }
                 @if (ActiveBaseline is { } active && active.BaselineId != d.BaselineId) { <p class="prr-muted" data-testid="pt-result-baseline-changed">The active baseline has changed since this run (now v@(active.Version)). This snapshot is the run's comparison at run time; Compare can compare with the current baseline.</p> }
-                <p class="prr-actions"><button type="button" class="btn-secondary" @onclick="() => OnOpenComparison.InvokeAsync(r)" data-testid="pt-results-open-compare">Open full comparison<span class="visually-hidden"> of run @P.Short(r.RunId) with baseline v@(d.BaselineVersion)</span></button></p>
+                <p class="prr-actions"><Button OnClick="() => OnOpenComparison.InvokeAsync(r)" data-testid="pt-results-open-compare">Open full comparison<span class="visually-hidden"> of run @P.Short(r.RunId) with baseline v@(d.BaselineVersion)</span></Button></p>
             </section>
         }
         else if (ActiveBaseline is null)
         {
             <section class="prr-section" data-testid="pt-result-nobaseline-section">
                 <p class="prr-muted" data-testid="pt-result-nobaseline">No baseline selected. Promote a completed run in History to enable baseline comparison.
-                    <button type="button" class="btn-link" @onclick="() => OnOpenHistory.InvokeAsync(r)" data-testid="pt-results-promote-history">Open History</button></p>
+                    <Button Variant="ButtonVariant.Link" OnClick="() => OnOpenHistory.InvokeAsync(r)" data-testid="pt-results-promote-history">Open History</Button></p>
             </section>
         }
         else
         {
             <section class="prr-section" data-testid="pt-result-nobaseline-section">
                 <p class="prr-muted" data-testid="pt-result-nobaseline">@(r.BaselineIdAtRun is null ? "No baseline was active when this run started." : "Not assessed — this run has no complete metrics.") Compare can compare it with baseline v@(ActiveBaseline.Version).
-                    <button type="button" class="btn-link" @onclick="() => OnOpenComparison.InvokeAsync(r)" data-testid="pt-results-open-compare">Open full comparison</button></p>
+                    <Button Variant="ButtonVariant.Link" OnClick="() => OnOpenComparison.InvokeAsync(r)" data-testid="pt-results-open-compare">Open full comparison</Button></p>
             </section>
         }
     };

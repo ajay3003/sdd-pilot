@@ -20,7 +20,7 @@
                     data-testid="fqr-recommendation" data-priority="@theme.Priority" data-key="@theme.Key">
                     <div class="fqr-recommendation-head">
                         <span class="fqr-pill fqr-pill-@Tone(theme.Priority)" data-testid="fqr-recommendation-priority">@theme.PriorityLabel</span>
-                        <span class="fqr-pill fqr-pill-muted">@FrontendQualityCategoryEngines.Label(theme.PrimaryCategory)</span>
+                        <Tag Color="UiColor.Neutral" Class="fqr-pill">@FrontendQualityCategoryEngines.Label(theme.PrimaryCategory)</Tag>
                     </div>
                     <p class="fqr-recommendation-title" data-testid="fqr-recommendation-title">@theme.Title</p>
                     <p class="fqr-recommendation-scale" data-testid="fqr-recommendation-scale">@theme.ScaleLabel</p>
@@ -43,10 +43,9 @@
 
         @if (Themes.Count > Visible.Count)
         {
-            <button type="button" class="btn-secondary fqr-recommendation-more" data-testid="fqr-recommendations-more"
-                    @onclick="() => _showAll = true">
+            <Button Class="fqr-recommendation-more" data-testid="fqr-recommendations-more" OnClick="() => _showAll = true">
                 View all @Themes.Count recommendations
-            </button>
+            </Button>
         }
     }
 </div>

@@ -449,7 +449,7 @@ public sealed class ApiQualityReviewWorkflowTests : BunitContext
         // Task 10 §5, §60: one click away, but secondary — the result leads, not the button.
         var run = page.Find(".page-header [data-testid=aqr-run]");
         run.TextContent.Trim().Should().Be("Run review again");
-        run.ClassList.Should().Contain("btn-secondary");
+        run.ClassList.Should().Contain("ui-btn-secondary");
         page.FindAll("[data-testid=aqr-results] .btn-primary").Should().BeEmpty();
     }
 
@@ -570,8 +570,8 @@ public sealed class ApiQualityReviewWorkflowTests : BunitContext
 
         // 1, 7. Navigate first, then export — the same order the Frontend Quality Review result uses.
         // Every header action is secondary; export formats sit in one Export menu (Task 10 §61).
-        actions.Should().Equal("Back to API Quality Review", "Run review again", "Export ▾", "HTML");
-        page.Find(".page-header").QuerySelectorAll(".btn-primary").Should().BeEmpty();
+        actions.Should().Equal("Back to API Quality Review", "Run review again", "Export", "HTML");
+        page.Find(".page-header").QuerySelectorAll(".ui-btn-primary").Should().BeEmpty();
         // 8. Reachable by its accessible name, and never an icon alone.
         page.Find("[data-testid=aqr-back]").TextContent.Trim().Should().Be("Back to API Quality Review");
     }

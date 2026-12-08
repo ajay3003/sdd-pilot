@@ -11,7 +11,7 @@
     @if (_view is null)
     {
         @if (_error is { } loadError) { <p class="mt-muted" role="status" data-testid="mtx-loading">@loadError</p> } else { <InlineLoading Text="Henter testgjennomføringen …" Class="mt-muted" TestId="mtx-loading" /> }
-        @if (_error is not null) { <button type="button" class="msb-link" @onclick="LoadAsync" data-testid="mtx-retry">Prøv igjen</button> }
+        @if (_error is not null) { <Button Variant="ButtonVariant.Link" OnClick="LoadAsync" data-testid="mtx-retry">Prøv igjen</Button> }
     }
     else
     {
@@ -36,20 +36,20 @@
                 else { <Tag Color="UiColor.Neutral" data-testid="mtx-round-label">@RoundName(v)</Tag> }
                 @if (!v.Archived && CanWrite && !v.EarlierRound && v.Passed + v.Failed + v.Blocked + run.CasesRun > 0 && !_roundForm)
                 {
-                    <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@_busy" @onclick="OpenRoundForm" data-testid="mtx-new-round">Start ny testrunde</button>
+                    <Button Size="UiSize.Sm" Icon="IconName.Play" Class="btn-outline-secondary" Disabled="@_busy" OnClick="OpenRoundForm" data-testid="mtx-new-round">Start ny testrunde</Button>
                 }
             </div>
             @if (v.EarlierRound)
             {
-                <p class="mt-muted msb-small mtx-earlier" role="status" data-testid="mtx-earlier-round">Du ser @RoundName(v), en tidligere testrunde. Resultatene kan ikke endres her. <button type="button" class="msb-link" @onclick="() => ShowRoundAsync(v.CurrentRound)" data-testid="mtx-current-round">Gå til testrunde @v.CurrentRound</button></p>
+                <p class="mt-muted msb-small mtx-earlier" role="status" data-testid="mtx-earlier-round">Du ser @RoundName(v), en tidligere testrunde. Resultatene kan ikke endres her. <Button Variant="ButtonVariant.Link" OnClick="() => ShowRoundAsync(v.CurrentRound)" data-testid="mtx-current-round">Gå til testrunde @v.CurrentRound</Button></p>
             }
             @if (_roundForm)
             {
                 <div class="mtx-round-form" role="group" aria-label="Start ny testrunde" data-testid="mtx-round-form">
                     <p class="msb-small">Alle testtilfellene blir «Ikke kjørt» i den nye testrunden. Resultatene fra @RoundName(v) beholdes og kan ses i historikken og i testrapporten.</p>
                     <label class="mtp-field"><span>Navn på testrunden</span><input type="text" @bind="_roundName" @bind:event="oninput" data-testid="mtx-round-name" /></label>
-                    <span><button type="button" class="btn btn-primary btn-sm" disabled="@_busy" @onclick="StartRoundAsync" data-testid="mtx-round-start">Start testrunde @(v.CurrentRound + 1)</button>
-                        <button type="button" class="btn btn-secondary btn-sm" @onclick="() => _roundForm = false" data-testid="mtx-round-cancel">Avbryt</button></span>
+                    <span><Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Disabled="@_busy" OnClick="StartRoundAsync" data-testid="mtx-round-start">Start testrunde @(v.CurrentRound + 1)</Button>
+                        <Button Size="UiSize.Sm" OnClick="() => _roundForm = false" data-testid="mtx-round-cancel">Avbryt</Button></span>
                     @if (_roundError is { } re) { <p class="mt-alert msb-small" role="alert" data-testid="mtx-round-error">@re</p> }
                 </div>
             }
@@ -174,10 +174,10 @@
                                                         <option value="">Velg testgruppe …</option>
                                                         @foreach (var s in v.Suites.Where(s => s.Id != occ.SuiteId)) { <option value="@s.Id">@s.Path</option> }
                                                     </select></label>
-                                                <button type="button" class="btn btn-secondary btn-sm" disabled="@(_busy || string.IsNullOrEmpty(_moveTo))" @onclick="() => PlaceAsync(placeId, remove: false)" data-testid="mtx-move">Flytt</button>
+                                                <Button Size="UiSize.Sm" Disabled="@(_busy || string.IsNullOrEmpty(_moveTo))" OnClick="() => PlaceAsync(placeId, remove: false)" data-testid="mtx-move">Flytt</Button>
                                                 @if (occ.CaseIds.Count == 0 && occ.History.Count == 0)
                                                 {
-                                                    <button type="button" class="btn btn-link btn-sm" disabled="@_busy" @onclick="() => PlaceAsync(placeId, remove: true)" data-testid="mtx-remove">Fjern fra testplanen</button>
+                                                    <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" Disabled="@_busy" OnClick="() => PlaceAsync(placeId, remove: true)" data-testid="mtx-remove">Fjern fra testplanen</Button>
                                                 }
                                                 else
                                                 {
@@ -325,7 +325,7 @@
                 }
             }
             <div class="mtx-save-row">
-                <button type="button" class="btn btn-primary btn-sm mtx-save" disabled="@(_busy || blocker is not null)" title="@blocker" @onclick="() => SaveAsync(occ, caseId, latest)" data-testid="mtx-save">Lagre resultat</button>
+                <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.Checkmark" Class="mtx-save" Disabled="@(_busy || blocker is not null)" Title="@blocker" OnClick="() => SaveAsync(occ, caseId, latest)" data-testid="mtx-save">Lagre resultat</Button>
                 @if (blocker is not null && mine) { <span class="mt-muted msb-small" data-testid="mtx-save-why">@blocker</span> }
             </div>
             @if (mine && _saveError is { } se) { <p class="mt-alert msb-small" role="alert" data-testid="mtx-error">@se</p> }

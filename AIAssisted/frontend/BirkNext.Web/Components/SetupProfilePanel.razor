@@ -9,15 +9,15 @@
 <section class="sp-panel" aria-labelledby="sp-heading" data-testid="sp-panel" data-mode="@Mode">
     <div class="sp-head">
         <h4 id="sp-heading">@(Mode == SetupProfileMode.Import ? "Import setup profile" : "Export safe setup")</h4>
-        <button type="button" class="btn-secondary" data-testid="sp-close" @onclick="Closed">Close</button>
+        <Button data-testid="sp-close" OnClick="Closed">Close</Button>
     </div>
     @if (Mode == SetupProfileMode.Export)
     {
         <p class="sp-muted">Exports the safe declarative setup (integrations, channels/resources, source bindings, contract references, safe run values, aliases).</p>
         <div class="sp-actions">
-            <button type="button" class="btn-primary" data-testid="sp-export-yaml" disabled="@_busy" @onclick="() => ExportAsync(SetupProfileFormat.Yaml)">Export YAML</button>
-            <button type="button" class="btn-secondary" data-testid="sp-export-json" disabled="@_busy" @onclick="() => ExportAsync(SetupProfileFormat.Json)">Export JSON</button>
-            <button type="button" class="btn-secondary" data-testid="sp-example" disabled="@_busy" @onclick="ExampleAsync">Download example setup profile</button>
+            <Button Variant="ButtonVariant.Primary" Icon="IconName.Download" data-testid="sp-export-yaml" Disabled="@_busy" OnClick="() => ExportAsync(SetupProfileFormat.Yaml)">Export YAML</Button>
+            <Button Icon="IconName.Download" data-testid="sp-export-json" Disabled="@_busy" OnClick="() => ExportAsync(SetupProfileFormat.Json)">Export JSON</Button>
+            <Button Icon="IconName.Download" data-testid="sp-example" Disabled="@_busy" OnClick="ExampleAsync">Download example setup profile</Button>
         </div>
         @if (_export is { } export)
         {
@@ -73,7 +73,7 @@
                                     <label for="@($"sp-select-{change.Id}")"><strong>@change.Setting</strong></label>
                                 }
                                 else { <strong>@change.Setting</strong> }
-                                <span class="sp-pill" data-testid="sp-change-result">@Label(change.Classification)</span>
+                                <Tag Color="UiColor.Neutral" Class="sp-pill" data-testid="sp-change-result">@Label(change.Classification)</Tag>
                             </div>
                             <dl class="sp-facts">
                                 <div><dt>Current</dt><dd>@(change.Current ?? "Empty")</dd></div>
@@ -94,7 +94,7 @@
                     <p class="sp-muted" data-testid="sp-manual">Manual requirements (never imported): @string.Join(", ", preview.ManualRequirements)</p>
                 }
                 <div class="sp-actions">
-                    <button type="button" class="btn-primary" data-testid="sp-apply" disabled="@(_busy || _selected.Count == 0)" @onclick="ApplyAsync">Apply @_selected.Count selected change@(_selected.Count == 1 ? "" : "s")</button>
+                    <Button Variant="ButtonVariant.Primary" data-testid="sp-apply" Disabled="@(_busy || _selected.Count == 0)" OnClick="ApplyAsync">Apply @_selected.Count selected change@(_selected.Count == 1 ? "" : "s")</Button>
                 </div>
             }
         }

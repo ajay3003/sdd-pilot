@@ -18,7 +18,7 @@
         @if (_error is not null)
         {
             <p class="mt-alert msb-small" role="alert" data-testid="ppsh-loading">@_error
-                <button type="button" class="btn-secondary btn-sm" @onclick="LoadAsync" data-testid="ppsh-retry">Retry</button></p>
+                <Button Size="UiSize.Sm" OnClick="LoadAsync" data-testid="ppsh-retry">Retry</Button></p>
         }
         else { <InlineLoading Text="Reading the sharing settings…" Class="gsx-muted" TestId="ppsh-loading" /> }
     }
@@ -45,13 +45,13 @@
                         ? "Turn sharing off? Saving a protected or shared plan no longer writes a file. Files already in the folder stay."
                         : $"Go back to the default folder {view.DefaultFolder}? Plans are written there from now on; files in {view.Folder} stay.")
                         <button type="button" class="btn-danger btn-sm" disabled="@_busy" @onclick='() => SaveAsync(confirm == "off" ? "" : null)' data-testid="ppsh-confirm-yes">@(confirm == "off" ? "Turn sharing off" : "Use the default")</button>
-                        <button type="button" class="btn-secondary btn-sm" @onclick="() => _confirm = null" data-testid="ppsh-confirm-no">Cancel</button></span>
+                        <Button Size="UiSize.Sm" OnClick="() => _confirm = null" data-testid="ppsh-confirm-no">Cancel</Button></span>
                 }
                 else
                 {
-                    <button type="button" class="btn-primary btn-sm" disabled="@(_busy || _folder.Trim() == view.Folder)" @onclick="SaveFolderAsync" data-testid="ppsh-save">Save</button>
+                    <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.Checkmark" Disabled="@(_busy || _folder.Trim() == view.Folder)" OnClick="SaveFolderAsync" data-testid="ppsh-save">Save</Button>
                     @if (view.Origin == "saved") { <button type="button" class="btn-secondary btn-sm" disabled="@_busy" @onclick='() => _confirm = "default"' data-testid="ppsh-default">Use the default…</button> }
-                    <button type="button" class="btn-secondary btn-sm" disabled="@_busy" @onclick="LoadAsync" data-testid="ppsh-refresh">Check again</button>
+                    <Button Size="UiSize.Sm" Disabled="@_busy" OnClick="LoadAsync" data-testid="ppsh-refresh">Check again</Button>
                 }
             </div>
             <p class="gsx-muted msb-small" data-testid="ppsh-import-link">Test plans are imported where the plans are: <a href="manual-testing/plans?create=import">Manuell testing → Testplaner → Importer testplan</a>.</p>

@@ -5,7 +5,7 @@
     <h2 id="pi-artifacts-heading">Project documents</h2>
     @if (!Discovery.HasArtifacts)
     {
-        <p class="pi-state pi-tone-neutral" data-testid="pi-artifacts-none"><span class="pi-badge pi-badge-neutral">None</span> No supported project artifacts detected.@(Imported ? " Source can still be reviewed." : "")</p>
+        <p class="pi-state pi-tone-neutral" data-testid="pi-artifacts-none"><Tag Color="UiColor.Neutral">None</Tag> No supported project artifacts detected.@(Imported ? " Source can still be reviewed." : "")</p>
     }
     else
     {

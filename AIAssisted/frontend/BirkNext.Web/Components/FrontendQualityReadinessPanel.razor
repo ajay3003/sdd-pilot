@@ -11,7 +11,7 @@
      data-testid="fqr-readiness"
      data-readiness="@Readiness.Level">
     <div class="fqr-readiness-head">
-        <span class="fqr-readiness-icon" aria-hidden="true">@Icon</span>
+        <span class="fqr-readiness-icon" aria-hidden="true"><Icon Name="ReadinessIcon" /></span>
         <div class="fqr-readiness-copy">
             <strong class="fqr-readiness-title" data-testid="fqr-readiness-title">@Readiness.Title</strong>
             @if (!string.IsNullOrWhiteSpace(Readiness.Message))
@@ -61,11 +61,11 @@
 
     private bool Blocked => Readiness.Level == FrontendQualityReviewReadinessLevel.Blocked;
 
-    private string Icon => Readiness.Level switch
+    private IconName ReadinessIcon => Readiness.Level switch
     {
-        FrontendQualityReviewReadinessLevel.Ready => "✓",
-        FrontendQualityReviewReadinessLevel.Limited => "⚠",
-        FrontendQualityReviewReadinessLevel.Blocked => "✕",
-        _ => "…",
+        FrontendQualityReviewReadinessLevel.Ready => IconName.CheckmarkCircle,
+        FrontendQualityReviewReadinessLevel.Limited => IconName.ExclamationmarkTriangle,
+        FrontendQualityReviewReadinessLevel.Blocked => IconName.XMarkOctagon,
+        _ => IconName.Clock,
     };
 }

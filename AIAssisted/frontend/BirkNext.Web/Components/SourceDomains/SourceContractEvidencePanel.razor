@@ -22,7 +22,7 @@
         @if (_selection is { Loading: true }) { <InlineLoading Text="Loading analysis…" Class="sd-muted" TestId="source-contract-loading" /> }
         else if (_selection?.Error is { } selectionError)
         {
-            <p class="sd-muted" role="alert" data-testid="source-contract-load-error">Could not load analysis: @selectionError <button type="button" class="btn-secondary" @onclick="() => _selection!.SelectAsync(_selection.Selected)">Retry</button></p>
+            <p class="sd-muted" role="alert" data-testid="source-contract-load-error">Could not load analysis: @selectionError <Button OnClick="() => _selection!.SelectAsync(_selection.Selected)">Retry</Button></p>
         }
         else if (_selection?.Snapshot is { } snapshot)
         {

@@ -29,9 +29,9 @@
             {
                 var one = s;
                 <span class="tcd-suggestion" data-testid="tcd-suggestion" data-key="@s.Key"><span class="msb-status msb-tone-info">@s.Label: @SuggestionValue(s)</span> <span class="mt-muted">(@s.Basis)</span>
-                    <button type="button" class="msb-link" @onclick="() => ApplyOneAsync(one)" data-testid="tcd-suggestion-apply">Bruk</button></span>
+                    <Button Variant="ButtonVariant.Link" OnClick="() => ApplyOneAsync(one)" data-testid="tcd-suggestion-apply">Bruk</Button></span>
             }
-            <button type="button" class="btn btn-secondary btn-sm tcd-sugg-all" @onclick="ApplySuggestions" data-testid="tcd-apply-suggestions">Bruk alle</button>
+            <Button Size="UiSize.Sm" Class="tcd-sugg-all" OnClick="ApplySuggestions" data-testid="tcd-apply-suggestions">Bruk alle</Button>
         </div>
     }
     <div class="tcd-grid">

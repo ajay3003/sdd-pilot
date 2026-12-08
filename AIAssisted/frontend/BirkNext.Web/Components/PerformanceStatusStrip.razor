@@ -12,7 +12,7 @@
         <details class="pss-strip-issues" data-testid="pt-status-issues">
             <summary>@Status.Issues.Count issue@(Status.Issues.Count == 1 ? "" : "s") block execution</summary>
             <ul>@foreach (var issue in Status.Issues.Take(12)) { <li>@issue</li> }</ul>
-            @if (OnOpenScenario.HasDelegate) { <button type="button" class="btn-link" data-testid="pt-status-open-scenario" @onclick="OnOpenScenario">Fix in Scenario</button> }
+            @if (OnOpenScenario.HasDelegate) { <Button Variant="ButtonVariant.Link" data-testid="pt-status-open-scenario" OnClick="OnOpenScenario">Fix in Scenario</Button> }
         </details>
     }
 </section>

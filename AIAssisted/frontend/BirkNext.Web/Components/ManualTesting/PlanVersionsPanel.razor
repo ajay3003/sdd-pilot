@@ -28,18 +28,17 @@
                     }
                     else if (CanWrite && !ReadOnly)
                     {
-                        <button type="button" class="msb-link" disabled="@(_busy || Dirty)" title="@(Dirty ? "Lagre eller forkast endringene først." : null)"
-                                @onclick="() => _confirm = r.Revision" data-testid="mtp-version-restore">Gjenopprett</button>
+                        <Button Variant="ButtonVariant.Link" Disabled="@(_busy || Dirty)" Title="@(Dirty ? "Lagre eller forkast endringene først." : null)" OnClick="() => _confirm = r.Revision" data-testid="mtp-version-restore">Gjenopprett</Button>
                     }
                     @if (previous is not null)
                     {
-                        <button type="button" class="msb-link" @onclick="() => ShowChangesAsync(previous.Revision, r.Revision)" data-testid="mtp-version-changes">Se endringer</button>
+                        <Button Variant="ButtonVariant.Link" OnClick="() => ShowChangesAsync(previous.Revision, r.Revision)" data-testid="mtp-version-changes">Se endringer</Button>
                     }
                     @if (_confirm == r.Revision)
                     {
                         <span class="mtp-version-confirm" role="alertdialog" data-testid="mtp-version-confirm">Gjenoppretting lager en ny gjeldende versjon basert på versjon @r.Revision. Ingen versjoner slettes.
-                            <button type="button" class="btn btn-primary btn-sm" disabled="@_busy" @onclick="() => RestoreAsync(r.Revision)" data-testid="mtp-version-restore-yes">Gjenopprett</button>
-                            <button type="button" class="btn btn-secondary btn-sm" @onclick="() => _confirm = null" data-testid="mtp-version-restore-no">Avbryt</button></span>
+                            <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Disabled="@_busy" OnClick="() => RestoreAsync(r.Revision)" data-testid="mtp-version-restore-yes">Gjenopprett</Button>
+                            <Button Size="UiSize.Sm" OnClick="() => _confirm = null" data-testid="mtp-version-restore-no">Avbryt</Button></span>
                     }
                     @if (_changesFor == r.Revision)
                     {
@@ -63,7 +62,7 @@
                 </li>
             }
         </ol>
-        @if (_revisions.Count > _limit) { <button type="button" class="msb-link" @onclick="() => _limit += 10" data-testid="mtp-versions-more">Vis eldre (@(_revisions.Count - _limit))</button> }
+        @if (_revisions.Count > _limit) { <Button Variant="ButtonVariant.Link" OnClick="() => _limit += 10" data-testid="mtp-versions-more">Vis eldre (@(_revisions.Count - _limit))</Button> }
     }
     @if (_error is { } e && _revisions is not null) { <p class="mt-alert" role="alert" data-testid="mtp-versions-error">@e</p> }
 </section>

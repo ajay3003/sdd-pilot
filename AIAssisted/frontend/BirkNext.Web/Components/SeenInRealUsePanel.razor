@@ -12,12 +12,12 @@
 <section id="seen-in-real-use" class="siru" data-testid="aqr-seen-in-real-use" aria-labelledby="siru-heading">
     <header class="siru-head">
         <div>
-            <h2 id="siru-heading">Seen in real use <span class="siru-tag">from your own testing</span></h2>
+            <h2 id="siru-heading">Seen in real use <Tag Color="UiColor.Neutral" Class="siru-tag">from your own testing</Tag></h2>
             <p class="siru-sub">Verdicts on the calls the app made while you used it through the Local HTTPS proxy. Calls you resent and BirkNext's own checks are not counted.</p>
         </div>
         <div class="siru-actions">
-            <button type="button" class="siru-btn" data-testid="siru-refresh" disabled="@_loading" @onclick="LoadAsync">@(_loading ? "Reading…" : "Refresh")</button>
-            @if (_report is { Findings.Count: > 0 }) { <button type="button" class="siru-btn" data-testid="siru-download" @onclick="DownloadAsync">Download report</button> }
+            <Button Class="siru-btn" data-testid="siru-refresh" Disabled="@_loading" OnClick="LoadAsync">@(_loading ? "Reading…" : "Refresh")</Button>
+            @if (_report is { Findings.Count: > 0 }) { <Button Icon="IconName.Download" Class="siru-btn" data-testid="siru-download" OnClick="DownloadAsync">Download report</Button> }
         </div>
     </header>
 
@@ -75,10 +75,10 @@
                         <summary>
                             <span class="siru-sev siru-sev-@f.Severity.ToString().ToLowerInvariant()">@SeverityLabel(f.Severity)</span>
                             <span class="siru-title">@f.Title</span>
-                            <span class="siru-chip">@Icon(f.Category) @f.Category</span>
+                            <Tag Color="UiColor.Neutral" Class="siru-chip">@Icon(f.Category) @f.Category</Tag>
                             @if (endpoints.Count == 1) { <span class="siru-endpoint">@f.Endpoint</span> }
                             else { <span class="siru-endpoint" data-testid="siru-finding-endpoints">@endpoints.Count endpoints</span> }
-                            <span class="siru-chip siru-chip-src" title="Based on calls the app made while you used it, not on a check BirkNext sent">Seen in real use · @calls call@(calls == 1 ? "" : "s")</span>
+                            <Tag Color="UiColor.Neutral" Class="siru-chip siru-chip-src" Title="Based on calls the app made while you used it, not on a check BirkNext sent">Seen in real use · @calls call@(calls == 1 ? "" : "s")</Tag>
                         </summary>
                         <div class="siru-body">
                             <p>@f.What</p>

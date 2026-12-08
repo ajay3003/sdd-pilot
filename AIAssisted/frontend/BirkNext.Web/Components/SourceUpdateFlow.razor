@@ -17,14 +17,14 @@
         </header>
         <ol class="suf-steps">
             <li class="suf-step suf-done" data-testid="source-update-step" data-step="detect" data-state="done">
-                <span class="suf-n" aria-hidden="true">✓</span>
+                <span class="suf-n" aria-hidden="true"><Icon Name="IconName.Checkmark" /></span>
                 <div class="suf-body">
                     <strong>Oppdaget</strong>
                     <ul class="suf-changes">
                         @if (review.Definition is { } def)
                         {
                             <li class="suf-change" data-testid="source-update-change" data-kind="definition">
-                                <span class="suf-chip suf-chip-definition">Plandefinisjon</span>
+                                <Tag Color="UiColor.Neutral" Class="suf-chip suf-chip-definition">Plandefinisjon</Tag>
                                 <span>BirkNext sin definisjon av testtilfellet er oppdatert @def.DetectedAt.ToLocalTime().ToString("dd.MM.yyyy").</span>
                             </li>
                         }
@@ -39,8 +39,8 @@
                                 else
                                 {
                                     <span class="suf-diff">
-                                        <span class="suf-was"><span class="suf-tag">Før</span>@Highlight(ch.Before, review.Numbers, before: true)</span>
-                                        <span class="suf-now"><span class="suf-tag">Nå</span>@Highlight(ch.After, review.Numbers, before: false)</span>
+                                        <span class="suf-was"><Tag Color="UiColor.Neutral" Class="suf-tag">Før</Tag>@Highlight(ch.Before, review.Numbers, before: true)</span>
+                                        <span class="suf-now"><Tag Color="UiColor.Neutral" Class="suf-tag">Nå</Tag>@Highlight(ch.After, review.Numbers, before: false)</span>
                                     </span>
                                 }
                             </li>
@@ -82,11 +82,9 @@
                         <div class="suf-actions">
                             @if (review.CanApply)
                             {
-                                <button type="button" class="btn btn-primary btn-sm" disabled="@(Busy || Dirty)" title="@(Dirty ? "Lagre først." : "Bytter teksten som vist og lagrer kilden som ny grunnlinje.")"
-                                        @onclick="() => OnDecide.InvokeAsync(true)" data-testid="source-update-apply">Bruk forslaget</button>
+                                <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Disabled="@(Busy || Dirty)" Title="@(Dirty ? "Lagre først." : "Bytter teksten som vist og lagrer kilden som ny grunnlinje.")" OnClick="() => OnDecide.InvokeAsync(true)" data-testid="source-update-apply">Bruk forslaget</Button>
                             }
-                            <button type="button" class="btn btn-secondary btn-sm" disabled="@(Busy || Dirty || !CanKeep(review))" title="@(Dirty ? "Lagre først." : "Testtilfellet er riktig som det står; kilden lagres som ny grunnlinje.")"
-                                    @onclick="() => OnDecide.InvokeAsync(false)" data-testid="source-update-keep">Behold teksten</button>
+                            <Button Size="UiSize.Sm" Disabled="@(Busy || Dirty || !CanKeep(review))" Title="@(Dirty ? "Lagre først." : "Testtilfellet er riktig som det står; kilden lagres som ny grunnlinje.")" OnClick="() => OnDecide.InvokeAsync(false)" data-testid="source-update-keep">Behold teksten</Button>
                         </div>
                         @if (Dirty) { <p class="suf-note">Lagre endringene dine først.</p> }
                     }

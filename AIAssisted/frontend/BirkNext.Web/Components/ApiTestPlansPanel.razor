@@ -21,7 +21,7 @@
             <p class="atp-muted">Cases whose tool is API Quality Review. Use the application through the Local HTTPS proxy; each case then starts from the real
                 call it captured, changes it as the case says and checks the answer. Read calls only (REST GET/HEAD, GraphQL queries); writes are judged in Seen in real use.</p>
         </div>
-        <button type="button" class="atp-btn" data-testid="atp-refresh" disabled="@_loading" @onclick="LoadAsync">@(_loading ? "Refreshing …" : "Refresh")</button>
+        <Button Class="atp-btn" data-testid="atp-refresh" Disabled="@_loading" OnClick="LoadAsync">@(_loading ? "Refreshing …" : "Refresh")</Button>
     </div>
 
     @if (_error is { } error)
@@ -42,7 +42,7 @@
                 <label class="atp-plan @(on ? "is-on" : "")" data-testid="atp-plan" data-plan="@plan.PlanId" data-seed="@plan.SeedKey">
                     <input type="checkbox" checked="@on" @onchange="e => ToggleAsync(plan.PlanId, e.Value is true)" data-testid="atp-plan-toggle" />
                     <span class="atp-plan-name">@plan.PlanName</span>
-                    @if (plan.Kind is { } kind) { <span class="atp-tag">@(kind == "Technical" ? "Teknisk" : kind == "Both" ? "Begge" : "Manuell")</span> }
+                    @if (plan.Kind is { } kind) { <Tag Color="UiColor.Neutral" Class="atp-tag">@(kind == "Technical" ? "Teknisk" : kind == "Both" ? "Begge" : "Manuell")</Tag> }
                     <span class="atp-muted" data-testid="atp-plan-captured">@P.Captured(plan, _calls)</span>
                 </label>
             }
@@ -105,8 +105,7 @@
                                     </div>
                                 }
                             </div>
-                            <button type="button" class="atp-btn atp-run" data-testid="atp-run" disabled="@(why is not null || _running.Contains(row.Case.CaseId))"
-                                    title="@(why ?? "Send the captured call again with the case's changes and check the answer")" @onclick="() => RunAsync(row)">@(_running.Contains(row.Case.CaseId) ? "Running …" : "Run")</button>
+                            <Button Variant="ButtonVariant.Primary" Class="atp-btn atp-run" data-testid="atp-run" Disabled="@(why is not null || _running.Contains(row.Case.CaseId))" Title="@(why ?? "Send the captured call again with the case's changes and check the answer")" OnClick="() => RunAsync(row)">@(_running.Contains(row.Case.CaseId) ? "Running …" : "Run")</Button>
                         </li>
                     }
                 </ul>
@@ -115,7 +114,7 @@
         </details>
         @if (allGroups.Any(g => g.Rows.Any(r => P.CannotRun(r, _sessionActive) is null)))
         {
-            <button type="button" class="atp-btn atp-primary" data-testid="atp-run-all" disabled="@(_running.Count > 0)" @onclick="RunAllAsync">Run all captured cases</button>
+            <Button Variant="ButtonVariant.Primary" Icon="IconName.Play" Class="atp-btn atp-primary" data-testid="atp-run-all" Disabled="@(_running.Count > 0)" OnClick="RunAllAsync">Run all captured cases</Button>
         }
     }
 </section>

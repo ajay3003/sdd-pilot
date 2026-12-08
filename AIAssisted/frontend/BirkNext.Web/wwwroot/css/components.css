@@ -564,6 +564,8 @@
     background: currentColor;
     flex-shrink: 0;
 }
+/* 2026-12-08: StatusChip renders the UI kit's Tag (with an icon); the dot is only for the plain status-chip spans in the guide. */
+.ui-tag.status-chip::before { display: none; }
 
 .status-chip-healthy      { background: var(--clr-success-bg);   color: var(--clr-success);          border-color: var(--clr-success-border); }
 .status-chip-ready        { background: var(--clr-success-bg);   color: var(--clr-success);          border-color: var(--clr-success-border); }

@@ -22,7 +22,7 @@
             else { <span>@(Evidence.Values.Count == 0 ? "Not available" : "Available · hidden")</span> }
             @if (Evidence.Values.Count > 0)
             {
-                <button type="button" class="ptc-link" aria-pressed="@(_show ? "true" : "false")" @onclick="() => _show = !_show" data-testid="ovr-show">@(_show ? "Hide value" : "Show value")</button>
+                <Button Variant="ButtonVariant.Link" Class="ptc-link" aria-pressed="@(_show ? "true" : "false")" OnClick="() => _show = !_show" data-testid="ovr-show">@(_show ? "Hide value" : "Show value")</Button>
             }
         </dd></div>
     </dl>
@@ -41,20 +41,20 @@
     <div class="ovr-actions">
         @if (_match is { Matched: true, Alias: { } alias })
         {
-            <button type="button" class="btn-primary" @onclick="() => OnUseAlias.InvokeAsync(alias)" data-testid="ovr-use-match">Use this asset</button>
+            <Button Variant="ButtonVariant.Primary" OnClick="() => OnUseAlias.InvokeAsync(alias)" data-testid="ovr-use-match">Use this asset</Button>
         }
         else if (Evidence.Values.Count > 0)
         {
-            <button type="button" class="btn-secondary" disabled="@_busy" @onclick="CheckAsync" data-testid="ovr-check">@(_busy ? "Checking…" : "Check for approved Test Data")</button>
+            <Button Disabled="@_busy" OnClick="CheckAsync" data-testid="ovr-check">@(_busy ? "Checking…" : "Check for approved Test Data")</Button>
         }
         @if (OnUseValue.HasDelegate && _show && Evidence.Values.Count > 0)
         {
-            <button type="button" class="btn-secondary" @onclick="() => OnUseValue.InvokeAsync(Evidence.Values[0])" aria-describedby="@($"{_titleId}-use")" data-testid="ovr-use-in-scenario">Use in scenario</button>
+            <Button OnClick="() => OnUseValue.InvokeAsync(Evidence.Values[0])" aria-describedby="@($"{_titleId}-use")" data-testid="ovr-use-in-scenario">Use in scenario</Button>
             <span class="ptc-sub" id="@($"{_titleId}-use")">Stored with this scenario as an auto-filled value (Live Discovery) — not Test Data.</span>
         }
-        @if (OnUseExisting.HasDelegate) { <button type="button" class="btn-secondary" @onclick="OnUseExisting" data-testid="ovr-use-existing">Use existing approved Test Data</button> }
-        <button type="button" class="btn-secondary" disabled="@(_busy || _registered)" @onclick="RegisterAsync" data-testid="ovr-register">@(_registered ? "Registered · Needs review" : "Register as Test Data candidate")</button>
-        <button type="button" class="ptc-link" @onclick="OnCancel" data-testid="ovr-cancel">Cancel</button>
+        @if (OnUseExisting.HasDelegate) { <Button OnClick="OnUseExisting" data-testid="ovr-use-existing">Use existing approved Test Data</Button> }
+        <Button Disabled="@(_busy || _registered)" OnClick="RegisterAsync" data-testid="ovr-register">@(_registered ? "Registered · Needs review" : "Register as Test Data candidate")</Button>
+        <Button Variant="ButtonVariant.Link" Class="ptc-link" OnClick="OnCancel" data-testid="ovr-cancel">Cancel</Button>
     </div>
 </section>
 

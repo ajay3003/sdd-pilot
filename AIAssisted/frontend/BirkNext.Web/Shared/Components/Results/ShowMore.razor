@@ -12,13 +12,13 @@ else
 {
     <div class="sm-more" data-testid="@($"{TestId}-row")">
         <span class="sm-count mt-muted msb-small" data-testid="@($"{TestId}-count")">@CountText</span>
-        <button type="button" class="btn btn-secondary btn-sm sm-button" disabled="@_busy" aria-busy="@(_busy ? "true" : "false")" @onclick="MoreAsync" data-testid="@TestId">
+        <Button Size="UiSize.Sm" Class="sm-button" Disabled="@_busy" aria-busy="@(_busy ? "true" : "false")" OnClick="MoreAsync" data-testid="@TestId">
             @if (_busy) { <span class="loading-spinner" aria-hidden="true"></span><span>Laster flere …</span> }
             else { <span>@ButtonText</span> }
-        </button>
+        </Button>
         @if (Error is { } error)
         {
-            <span class="sm-error" role="alert" data-testid="@($"{TestId}-error")">@error <button type="button" class="msb-link" disabled="@_busy" @onclick="MoreAsync" data-testid="@($"{TestId}-retry")">Prøv igjen</button></span>
+            <span class="sm-error" role="alert" data-testid="@($"{TestId}-error")">@error <Button Variant="ButtonVariant.Link" Disabled="@_busy" OnClick="MoreAsync" data-testid="@($"{TestId}-retry")">Prøv igjen</Button></span>
         }
         <span class="visually-hidden" role="status" aria-live="polite" data-testid="@($"{TestId}-announce")">@_announce</span>
     </div>

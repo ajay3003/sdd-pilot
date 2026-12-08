@@ -12,8 +12,8 @@
         <p role="status" data-testid="tdm-none"><strong>No compatible approved Test Data found.</strong></p>
         <div class="tdm-actions">
             <a class="sd-link" href="@TestDataHref" data-testid="tdm-open-test-data">Open Test Data</a>
-            @if (OnReviewObserved.HasDelegate) { <button type="button" class="btn-secondary" @onclick="OnReviewObserved" data-testid="tdm-review-observed">Review observed candidate value</button> }
-            <button type="button" class="ptc-link" @onclick="OnCancel" data-testid="tdm-cancel">Cancel</button>
+            @if (OnReviewObserved.HasDelegate) { <Button OnClick="OnReviewObserved" data-testid="tdm-review-observed">Review observed candidate value</Button> }
+            <Button Variant="ButtonVariant.Link" Class="ptc-link" OnClick="OnCancel" data-testid="tdm-cancel">Cancel</Button>
         </div>
     }
     else
@@ -29,9 +29,9 @@
             }
         </fieldset>
         <div class="tdm-actions">
-            <button type="button" class="btn-primary" disabled="@(_selected is null)" @onclick="() => OnUse.InvokeAsync(_selected!)" data-testid="tdm-use">Use selection</button>
+            <Button Variant="ButtonVariant.Primary" Disabled="@(_selected is null)" OnClick="() => OnUse.InvokeAsync(_selected!)" data-testid="tdm-use">Use selection</Button>
             <a class="sd-link" href="@TestDataHref" data-testid="tdm-open-test-data">Open Test Data</a>
-            <button type="button" class="ptc-link" @onclick="OnCancel" data-testid="tdm-cancel">Cancel</button>
+            <Button Variant="ButtonVariant.Link" Class="ptc-link" OnClick="OnCancel" data-testid="tdm-cancel">Cancel</Button>
         </div>
     }
 </section>

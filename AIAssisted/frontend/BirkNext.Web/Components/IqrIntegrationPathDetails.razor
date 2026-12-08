@@ -34,7 +34,7 @@
                     @foreach (var row in IqrPathPresentation.Fields(Path))
                     {
                         <tr data-testid="iqr-path-field" data-sensitive="@(row.Sensitive ? "true" : "false")">
-                            <th scope="row">@row.Field@if (row.Sensitive) { <span class="path-tag">Sensitive (name)</span> }</th>
+                            <th scope="row">@row.Field@if (row.Sensitive) { <Tag Color="UiColor.Neutral" Class="path-tag">Sensitive (name)</Tag> }</th>
                             <td>@row.Adapter</td><td>@row.Ingestion</td><td>@row.Domain</td><td>@row.Events</td>
                             <td>@row.Transformation</td><td>@row.Coverage<br /><span class="path-muted">Runtime delivery: Not assessed</span></td><td>@row.Gap</td>
                         </tr>
@@ -107,7 +107,7 @@
         <ul class="path-list">
             @foreach (var gap in Path.Gaps)
             {
-                <li data-testid="iqr-path-gap" data-kind="@gap.Kind"><span class="path-tag">@IqrPathPresentation.GapKind(gap.Kind)</span> <strong>@gap.Title</strong> — @gap.Detail</li>
+                <li data-testid="iqr-path-gap" data-kind="@gap.Kind"><Tag Color="UiColor.Neutral" Class="path-tag">@IqrPathPresentation.GapKind(gap.Kind)</Tag> <strong>@gap.Title</strong> — @gap.Detail</li>
             }
         </ul>
     </details>

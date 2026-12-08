@@ -17,7 +17,7 @@
     {
         <h2 id="@HeadingId" class="op-title @HeadingClass"><span class="op-icon op-icon-failed" aria-hidden="true">!</span> @(FailedTitle ?? (Norwegian ? "Kunne ikke fullføres" : "Could not complete"))</h2>
         <p class="op-message" data-testid="@ErrorTestId">@Error</p>
-        @if (OnRetry.HasDelegate) { <button type="button" class="btn-secondary" @onclick="OnRetry" data-testid="@RetryTestId">@(Norwegian ? "Prøv igjen" : "Retry")</button> }
+        @if (OnRetry.HasDelegate) { <Button OnClick="OnRetry" data-testid="@RetryTestId">@(Norwegian ? "Prøv igjen" : "Retry")</Button> }
     }
     else
     {

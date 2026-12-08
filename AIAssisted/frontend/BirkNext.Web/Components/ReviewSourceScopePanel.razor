@@ -8,7 +8,7 @@
 @if (State.Primary is { } p)
 {
     <div class="rse-scope-card" data-testid="@($"{Prefix}-primary-summary")" data-snapshot="@p.SnapshotId">
-        <p class="rse-title"><span class="rse-badge rse-badge-info">Primary</span> <strong>@p.Repository</strong> <span class="rse-muted">· @p.IdentityBasis</span></p>
+        <p class="rse-title"><Tag Color="UiColor.Info">Primary</Tag> <strong>@p.Repository</strong> <span class="rse-muted">· @p.IdentityBasis</span></p>
         <dl class="rse-facts">
             <div><dt>Archive</dt><dd class="rse-wrap">@p.ArchiveName</dd></div>
             <div><dt>Fingerprint</dt><dd><code title="@p.Fingerprint" data-testid="@($"{Prefix}-primary-fingerprint")">@ReviewSourceScopes.Short(p.Fingerprint)</code></dd></div>
@@ -18,9 +18,9 @@
         </dl>
         @PrimaryDetails
         <div class="rse-actions">
-            <button type="button" class="btn-secondary" data-testid="@($"{Prefix}-change-snapshot")" @onclick="OnChangeSnapshot">Change snapshot</button>
+            <Button data-testid="@($"{Prefix}-change-snapshot")" OnClick="OnChangeSnapshot">Change snapshot</Button>
             <a class="btn-secondary" href="@ReviewSourceScopes.SourceAnalysisRoute" data-testid="@($"{Prefix}-primary-open-source-analysis")">@ReviewSourceScopes.OpenSourceAnalysis</a>
-            @if (OnRefresh.HasDelegate) { <button type="button" class="btn-secondary" data-testid="@($"{Prefix}-refresh-source")" disabled="@Busy" @onclick="OnRefresh">Refresh source evidence</button> }
+            @if (OnRefresh.HasDelegate) { <Button Icon="IconName.ArrowCirclepath" data-testid="@($"{Prefix}-refresh-source")" Disabled="@Busy" OnClick="OnRefresh">Refresh source evidence</Button> }
         </div>
         @foreach (var newer in State.Newer)
         {
@@ -28,8 +28,8 @@
             <div class="rse-newer" role="note" data-testid="@($"{Prefix}-newer-snapshot")" data-repository="@newer.Repository">
                 <p><strong>Newer source snapshot available</strong> — current review source @newer.Repository · <code>@ReviewSourceScopes.Short(currentEntry?.Fingerprint ?? "")</code>@(currentEntry is null ? "" : $" ({ReviewSourceScopeState.Utc(currentEntry.AnalyzedAt)})"); latest · <code>@ReviewSourceScopes.Short(newer.Fingerprint)</code> (@ReviewSourceScopeState.Utc(newer.AnalyzedAt)). The review is not switched automatically.</p>
                 <div class="rse-actions">
-                    <button type="button" class="btn-secondary" data-testid="@($"{Prefix}-review-newer")" disabled="@Busy" @onclick="() => ChangedAsync(() => State.UseNewer(newer))">Review newer snapshot<span class="visually-hidden"> for @newer.Repository</span></button>
-                    <button type="button" class="btn-secondary" data-testid="@($"{Prefix}-keep-current")" @onclick="() => State.KeptNewer.Add(newer.SnapshotId)">Keep current<span class="visually-hidden"> for @newer.Repository</span></button>
+                    <Button data-testid="@($"{Prefix}-review-newer")" Disabled="@Busy" OnClick="() => ChangedAsync(() => State.UseNewer(newer))">Review newer snapshot<span class="visually-hidden"> for @newer.Repository</span></Button>
+                    <Button data-testid="@($"{Prefix}-keep-current")" OnClick="() => State.KeptNewer.Add(newer.SnapshotId)">Keep current<span class="visually-hidden"> for @newer.Repository</span></Button>
                 </div>
             </div>
         }
@@ -48,7 +48,7 @@
                     var choices = c.MatchingSnapshotIds.Select(id => State.Snapshots.FirstOrDefault(s => s.SnapshotId == id)).OfType<ReviewSourceSnapshot>().ToList();
                     var pick = State.Related.TryGetValue(c.RepositoryKey, out var inc) ? inc : State.RelatedChoice.TryGetValue(c.RepositoryKey, out var ch) ? ch : choices.FirstOrDefault()?.SnapshotId;
                     <li class="rse-related-item" data-testid="@($"{Prefix}-related-candidate")" data-repository="@c.Repository" data-state="@c.State">
-                        <p class="rse-title"><strong>@(included ? "Related source included" : "Related source suggested"): @c.Repository</strong> <span class="rse-badge rse-badge-muted">@c.Confidence</span> <span class="rse-badge rse-badge-@(c.State == RelatedSourceState.SnapshotAvailable ? "info" : c.State == RelatedSourceState.NeedsReview ? "attention" : "muted")" data-testid="@($"{Prefix}-related-state")">@RelatedState(c.State)</span>@if (included) { <span class="rse-badge rse-badge-info" data-testid="@($"{Prefix}-related-included")">✓ Included</span> }</p>
+                        <p class="rse-title"><strong>@(included ? "Related source included" : "Related source suggested"): @c.Repository</strong> <Tag Color="UiColor.Neutral">@c.Confidence</Tag> <span class="rse-badge rse-badge-@(c.State == RelatedSourceState.SnapshotAvailable ? "info" : c.State == RelatedSourceState.NeedsReview ? "attention" : "muted")" data-testid="@($"{Prefix}-related-state")">@RelatedState(c.State)</span>@if (included) { <Tag Color="UiColor.Danger" Icon="IconName.XMarkOctagon" data-testid="@($"{Prefix}-related-included")"><Icon Name="IconName.Checkmark" /> Included</Tag> }</p>
                         <p class="rse-muted" data-testid="@($"{Prefix}-related-reason")">@c.Reason</p>
                         <ul class="rse-list" data-testid="@($"{Prefix}-related-evidence")">@foreach (var e in c.Evidence) { <li><strong>@e.Kind</strong> — @e.Detail@(e.Projects > 0 ? $" ({e.Projects} project(s))" : "")@if (e.Examples.Count > 0) { <br /><span class="rse-muted rse-mono">@string.Join(" · ", e.Examples.Take(3))</span> }</li> }</ul>
                         @if (choices.Count == 0)
@@ -63,8 +63,8 @@
                                     <label class="rse-field">Snapshot of @c.Repository <select class="form-control" data-testid="@($"{Prefix}-related-snapshot")" value="@pick" disabled="@(Busy || included)" @onchange="e => { if (Guid.TryParse(e.Value?.ToString(), out var id)) State.RelatedChoice[c.RepositoryKey] = id; }">@foreach (var s in choices) { <option value="@s.SnapshotId">@ReviewSourceScopeState.Option(s)</option> }</select></label>
                                 }
                                 else { <span class="rse-muted">Available snapshot: <span class="rse-wrap">@choices[0].ArchiveName</span> · <code>@ReviewSourceScopes.Short(choices[0].Fingerprint)</code></span> }
-                                @if (included) { <button type="button" class="btn-secondary" data-testid="@($"{Prefix}-related-remove")" disabled="@Busy" @onclick="() => ChangedAsync(() => State.Remove(c.RepositoryKey))">Remove<span class="visually-hidden"> @c.Repository</span></button> }
-                                else { <button type="button" class="btn-secondary" data-testid="@($"{Prefix}-related-include")" disabled="@(pick is null || Busy)" @onclick="() => ChangedAsync(() => State.Include(c.RepositoryKey, pick!.Value))">Include in review<span class="visually-hidden"> @c.Repository</span></button> }
+                                @if (included) { <Button data-testid="@($"{Prefix}-related-remove")" Disabled="@Busy" OnClick="() => ChangedAsync(() => State.Remove(c.RepositoryKey))">Remove<span class="visually-hidden"> @c.Repository</span></Button> }
+                                else { <Button data-testid="@($"{Prefix}-related-include")" Disabled="@(pick is null || Busy)" OnClick="() => ChangedAsync(() => State.Include(c.RepositoryKey, pick!.Value))">Include in review<span class="visually-hidden"> @c.Repository</span></Button> }
                             </div>
                         }
                     </li>
@@ -88,7 +88,7 @@
                         @foreach (var (key, id) in State.Related.OrderBy(r => r.Key, StringComparer.Ordinal))
                         {
                             var s = State.Snapshots.FirstOrDefault(x => x.SnapshotId == id);
-                            <li data-testid="@($"{Prefix}-related-chip")"><span aria-hidden="true">✓ </span>@(s?.Repository ?? key) · <code>@ReviewSourceScopes.Short(s?.Fingerprint ?? "")</code>@if (s is { HasConsumerEvidence: false }) { <span class="rse-muted"> · @(MissingEvidenceLabel ?? "no evidence for this review")</span> } <button type="button" class="rse-link" @onclick="() => ChangedAsync(() => State.Remove(key))">Remove<span class="visually-hidden"> @(s?.Repository ?? key)</span></button></li>
+                            <li data-testid="@($"{Prefix}-related-chip")"><span aria-hidden="true"><Icon Name="IconName.Checkmark" /> </span>@(s?.Repository ?? key) · <code>@ReviewSourceScopes.Short(s?.Fingerprint ?? "")</code>@if (s is { HasConsumerEvidence: false }) { <span class="rse-muted"> · @(MissingEvidenceLabel ?? "no evidence for this review")</span> } <button type="button" class="rse-link" @onclick="() => ChangedAsync(() => State.Remove(key))">Remove<span class="visually-hidden"> @(s?.Repository ?? key)</span></button></li>
                         }
                     </ul>
                 }
@@ -98,7 +98,7 @@
             {
                 <div class="rse-incomplete" role="note" data-testid="@($"{Prefix}-scope-incomplete")">
                     <p><strong>Review scope may be incomplete</strong> — related source detected but not included: @string.Join(", ", notIncluded.Select(c => c.Repository)). The review can still run; leaving it out is recorded as a scope limitation in the result.</p>
-                    <div class="rse-actions"><button type="button" class="btn-secondary" data-testid="@($"{Prefix}-continue-without")" disabled="@Busy" @onclick="() => ChangedAsync(State.ContinueWithout)">Continue without</button></div>
+                    <div class="rse-actions"><Button data-testid="@($"{Prefix}-continue-without")" Disabled="@Busy" OnClick="() => ChangedAsync(State.ContinueWithout)">Continue without</Button></div>
                 </div>
             }
             else if (notIncluded.Count > 0)

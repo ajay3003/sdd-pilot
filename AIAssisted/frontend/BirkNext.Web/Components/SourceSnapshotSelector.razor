@@ -11,8 +11,8 @@
             <span data-testid="@($"{Prefix}-current-basis")" data-bound="@(IsBound(current) ? "true" : "false")">@(IsBound(current) ? $"Bound to project {State.ProjectBoundLabel}" : CurrentText)</span><span>: <strong>@current.Repository</strong> · <span class="rse-wrap">@current.ArchiveName</span> · <code title="@current.Fingerprint">@ReviewSourceScopes.Short(current.Fingerprint)</code> · Source Analysis: @current.SourceStatus</span>
         }
         <span class="rse-actions">
-            <button type="button" class="btn-secondary" data-testid="@($"{Prefix}-use-current")" disabled="@Busy" @onclick="() => PickAsync(current.SnapshotId)">@UseCurrentText</button>
-            @if (!Compact) { <button type="button" class="btn-secondary" data-testid="@($"{Prefix}-choose-another")" @onclick="FocusAsync">Choose another</button> }
+            <Button data-testid="@($"{Prefix}-use-current")" Disabled="@Busy" OnClick="() => PickAsync(current.SnapshotId)">@UseCurrentText</Button>
+            @if (!Compact) { <Button data-testid="@($"{Prefix}-choose-another")" OnClick="FocusAsync">Choose another</Button> }
         </span>
     </div>
 }

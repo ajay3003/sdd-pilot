@@ -19,7 +19,7 @@
     }
     else if (!_open)
     {
-        <button type="button" class="btn btn-secondary btn-sm" data-testid="ptf-start" @onclick="Start">Prepare test</button>
+        <Button Size="UiSize.Sm" data-testid="ptf-start" OnClick="Start">Prepare test</Button>
     }
     else
     {
@@ -50,8 +50,8 @@
                 <label>Test case title <input class="form-control form-control-sm" maxlength="300" data-testid="ptf-title" @bind="_title" @bind:event="oninput" /></label>
                 <p class="ptf-muted">The case starts «not run» and keeps a link to this finding and run. Nothing is marked passed.</p>
                 <div class="ptf-actions">
-                    <button type="button" class="btn btn-primary btn-sm" data-testid="ptf-add" disabled="@(_busy || string.IsNullOrEmpty(_planId) || string.IsNullOrWhiteSpace(_title))" @onclick="PrepareAsync">Add to plan</button>
-                    <button type="button" class="btn btn-secondary btn-sm" data-testid="ptf-cancel" @onclick="() => _open = false">Cancel</button>
+                    <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.Plus" data-testid="ptf-add" Disabled="@(_busy || string.IsNullOrEmpty(_planId) || string.IsNullOrWhiteSpace(_title))" OnClick="PrepareAsync">Add to plan</Button>
+                    <Button Size="UiSize.Sm" data-testid="ptf-cancel" OnClick="() => _open = false">Cancel</Button>
                 </div>
             }
             @if (_error is { } error) { <p class="ptf-problem" role="alert" data-testid="ptf-error">@error</p> }

@@ -33,7 +33,7 @@
     }
     else if (_ws is null)
     {
-        <p class="msb-empty" data-testid="mt-error">Manuell testing kunne ikke lastes. <button type="button" class="msb-link" @onclick="LoadAsync">Prøv igjen</button></p>
+        <p class="msb-empty" data-testid="mt-error">Manuell testing kunne ikke lastes. <Button Variant="ButtonVariant.Link" OnClick="LoadAsync">Prøv igjen</Button></p>
     }
     else
     {
@@ -41,7 +41,7 @@
         var next = M.Next(facts);
         @if (_ws.Error is { } error)
         {
-            <p class="mt-alert" role="alert" data-testid="mt-error">@error <button type="button" class="btn btn-secondary btn-sm" @onclick="LoadAsync" data-testid="mt-retry">Prøv igjen</button></p>
+            <p class="mt-alert" role="alert" data-testid="mt-error">@error <Button Size="UiSize.Sm" OnClick="LoadAsync" data-testid="mt-retry">Prøv igjen</Button></p>
         }
 
         @if (facts.ProjectKey is not null && IsHome)
@@ -64,9 +64,9 @@
                             @* 2026-12-01: every figure on this page is read once from the server; say when, and let the tester read them again (another tab or
                                another tester may have changed plans, cases or results meanwhile). *@
                             <span class="mt-muted msb-small" data-testid="mto-read-at">Tall lest @readAt.ToLocalTime().ToString("HH:mm")</span>
-                            <button type="button" class="msb-link msb-small" disabled="@_overviewLoading" @onclick="RefreshOverviewAsync" data-testid="mto-refresh">@(_overviewLoading ? "Oppdaterer …" : "Oppdater")</button>
+                            <Button Variant="ButtonVariant.Link" Class="msb-small" Disabled="@_overviewLoading" OnClick="RefreshOverviewAsync" data-testid="mto-refresh">@(_overviewLoading ? "Oppdaterer …" : "Oppdater")</Button>
                         }
-                        @if (CanWrite) { <button type="button" class="msb-link msb-small mto-customize" @onclick="EnterCustomize" data-testid="mto-customize">Tilpass oversikten</button> }
+                        @if (CanWrite) { <Button Variant="ButtonVariant.Link" Class="msb-small mto-customize" OnClick="EnterCustomize" data-testid="mto-customize">Tilpass oversikten</Button> }
                     </div>
                 }
                 @* SRC-001 (2026-11-27): which import the numbers come from, and a warning when a newer import of the same application exists. *@
@@ -94,7 +94,7 @@
             </div>
             @if (_scopeError is { } scopeError)
             {
-                <p class="mt-alert" role="alert" data-testid="mto-scope-error">Utvalget kunne ikke leses. @scopeError <button type="button" class="msb-link" @onclick="OnScopeChangedAsync" data-testid="mto-scope-retry">Prøv igjen</button></p>
+                <p class="mt-alert" role="alert" data-testid="mto-scope-error">Utvalget kunne ikke leses. @scopeError <Button Variant="ButtonVariant.Link" OnClick="OnScopeChangedAsync" data-testid="mto-scope-retry">Prøv igjen</Button></p>
             }
             else if (_waitsForModule)
             {
@@ -107,7 +107,7 @@
             }
             else if (_overviewError is { } oe)
             {
-                <p class="mt-alert" role="alert" data-testid="mto-error">Kunne ikke hente testoversikten. @oe <button type="button" class="msb-link" @onclick="LoadOverviewAsync" data-testid="mto-retry">Prøv igjen</button></p>
+                <p class="mt-alert" role="alert" data-testid="mto-error">Kunne ikke hente testoversikten. @oe <Button Variant="ButtonVariant.Link" OnClick="LoadOverviewAsync" data-testid="mto-retry">Prøv igjen</Button></p>
             }
             else if (_overview is { } scopeOverview && _level == O.Level.Specification && O.Of(scopeOverview, CurrentScope).Specifications.Count == 0)
             {
@@ -148,9 +148,9 @@
                                 var pos = kpis.IndexOf(kpiId);
                                 var name = KpiName(kpiId);
                                 <span class="mto-slot-tools" role="group" aria-label="@($"Ordne {name}")" data-testid="mto-slot-tools">
-                                    <button type="button" class="mtp-icon" disabled="@(pos == 0)" @onclick="() => MoveKpi(kpiId, -1, kpis)" aria-label="@($"Flytt {name} til venstre")" data-testid="mto-slot-up">←</button>
-                                    <button type="button" class="mtp-icon" disabled="@(pos == kpis.Count - 1)" @onclick="() => MoveKpi(kpiId, 1, kpis)" aria-label="@($"Flytt {name} til høyre")" data-testid="mto-slot-down">→</button>
-                                    <button type="button" class="msb-link msb-small" @onclick="() => SetShown(kpiId, false)" data-testid="mto-slot-hide">Skjul flis</button>
+                                    <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Class="mtp-icon" Disabled="@(pos == 0)" OnClick="() => MoveKpi(kpiId, -1, kpis)" aria-label="@($"Flytt {name} til venstre")" data-testid="mto-slot-up">←</Button>
+                                    <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Class="mtp-icon" Disabled="@(pos == kpis.Count - 1)" OnClick="() => MoveKpi(kpiId, 1, kpis)" aria-label="@($"Flytt {name} til høyre")" data-testid="mto-slot-down">→</Button>
+                                    <Button Variant="ButtonVariant.Link" Class="msb-small" OnClick="() => SetShown(kpiId, false)" data-testid="mto-slot-hide">Skjul flis</Button>
                                 </span>
                             }
                         </div>
@@ -162,7 +162,7 @@
                     <section class="mto-next" aria-label="Neste steg" data-testid="mto-next" data-step="@nextStep.Kind">
                         <span class="mto-next-k">Neste steg</span>
                         @if (nextStep.Href is { } nextHref) { <a class="btn btn-primary btn-sm mto-next-go" href="@nextHref" data-testid="mto-next-go">@nextStep.Action</a> }
-                        else { <button type="button" class="btn btn-primary btn-sm mto-next-go" disabled="@_drillBusy" @onclick="@(() => OpenInDiscoverAsync(slice, "panel.p1Attention", "p1-uncovered"))" data-testid="mto-next-go">@nextStep.Action</button> }
+                        else { <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Class="mto-next-go" Disabled="@_drillBusy" OnClick="@(() => OpenInDiscoverAsync(slice, "panel.p1Attention", "p1-uncovered"))" data-testid="mto-next-go">@nextStep.Action</Button> }
                         <span class="mto-next-text" data-testid="mto-next-text">@nextStep.Text</span>
                     </section>
                 }
@@ -220,7 +220,7 @@
                 {
                     <section class="mto-band mto-band-insight" aria-labelledby="mto-band-insight-h" data-testid="mto-band" data-band="insight">
                         @* 2026-12-04: one heading (the band's), the scope as a chip; the plan kinds are small labels, not three more bold headings. *@
-                        <h2 class="mto-band-h" id="mto-band-insight-h">Testplaner og klargjøring <span class="mto-scope-chip" title="Testplanene gjelder hele prosjektet, uansett valgt modul.">Hele prosjektet</span></h2>
+                        <h2 class="mto-band-h" id="mto-band-insight-h">Testplaner og klargjøring <Tag Color="UiColor.Neutral" Title="Testplanene gjelder hele prosjektet, uansett valgt modul.">Hele prosjektet</Tag></h2>
                         <div class="mto-grid mto-grid-insight">
                             @if (On("panel.testPlans") && ov.Plans.Count > 0)
                             {
@@ -406,8 +406,8 @@
                             @{ var hiddenEmpty = rows.Count(IsEmptyRow); }
                             @if (hiddenEmpty > 0)
                             {
-                                <button type="button" class="msb-link msb-small mto-empty-rows" @onclick="() => _showEmptyRows = !_showEmptyRows" data-testid="mto-empty-rows" aria-pressed="@(_showEmptyRows ? "true" : "false")">
-                                    @(_showEmptyRows ? $"Skjul {hiddenEmpty} {(hiddenEmpty == 1 ? "rad" : "rader")} uten scenarioer, krav eller testtilfeller" : $"Vis {hiddenEmpty} {(hiddenEmpty == 1 ? "rad" : "rader")} uten scenarioer, krav eller testtilfeller")</button>
+                                <Button Variant="ButtonVariant.Link" Class="msb-small mto-empty-rows" OnClick="() => _showEmptyRows = !_showEmptyRows" data-testid="mto-empty-rows" aria-pressed="@(_showEmptyRows ? "true" : "false")">
+                                    @(_showEmptyRows ? $"Skjul {hiddenEmpty} {(hiddenEmpty == 1 ? "rad" : "rader")} uten scenarioer, krav eller testtilfeller" : $"Vis {hiddenEmpty} {(hiddenEmpty == 1 ? "rad" : "rader")} uten scenarioer, krav eller testtilfeller")</Button>
                             }
                             </details>
                         </section>
@@ -467,24 +467,20 @@
                 @if (!CanWrite) { <p class="mt-muted msb-small" data-testid="mt-new-plan-why">Du har ikke tilgang til å opprette testplaner.</p> }
                 <div class="mt-create-actions" role="group" aria-label="Velg hvordan testplanen lages">
                     <div class="mt-create-action @(_mode == CreateMode.New ? "is-open" : null)" data-testid="mt-create-action" data-mode="New">
-                        <button type="button" class="btn @(_mode == CreateMode.None ? "btn-primary" : "btn-outline-primary")" disabled="@(!CanWrite || _creating)" aria-pressed="@(_mode == CreateMode.New ? "true" : "false")"
-                                title="@ActionTitle(NewExplain)" @onclick="() => OpenMode(CreateMode.New)" data-testid="mt-new-plan">+ Ny testplan</button>
+                        <Button Class="@(((_mode == CreateMode.None ? "btn-primary" : "btn-outline-primary")))" Disabled="@(!CanWrite || _creating)" aria-pressed="@(_mode == CreateMode.New ? "true" : "false")" Title="@ActionTitle(NewExplain)" OnClick="() => OpenMode(CreateMode.New)" data-testid="mt-new-plan">+ Ny testplan</Button>
                         @if (_mode == CreateMode.None) { <span class="mt-muted msb-small mt-create-explain">@NewExplain</span> }
                     </div>
                     <div class="mt-create-action @(_mode == CreateMode.Suggested ? "is-open" : null)" data-testid="mt-create-action" data-mode="Suggested">
-                        <button type="button" class="btn btn-outline-primary" disabled="@(!CanWrite || _creating)" aria-pressed="@(_mode == CreateMode.Suggested ? "true" : "false")"
-                                title="@ActionTitle(SuggestExplain)" @onclick="() => OpenMode(CreateMode.Suggested)" data-testid="mt-suggest-plan">Foreslå testplan</button>
+                        <Button Class="btn-outline-primary" Disabled="@(!CanWrite || _creating)" aria-pressed="@(_mode == CreateMode.Suggested ? "true" : "false")" Title="@ActionTitle(SuggestExplain)" OnClick="() => OpenMode(CreateMode.Suggested)" data-testid="mt-suggest-plan">Foreslå testplan</Button>
                         @if (_mode == CreateMode.None) { <span class="mt-muted msb-small mt-create-explain">@SuggestExplain</span> }
                     </div>
                     <div class="mt-create-action @(_mode == CreateMode.E2E ? "is-open" : null)" data-testid="mt-create-action" data-mode="E2E">
-                        <button type="button" class="btn btn-outline-primary" disabled="@(!CanWrite || _creating)" aria-pressed="@(_mode == CreateMode.E2E ? "true" : "false")"
-                                title="@ActionTitle(E2EExplain)" @onclick="() => OpenMode(CreateMode.E2E)" data-testid="mt-e2e-plan">Lag E2E-testplan</button>
+                        <Button Class="btn-outline-primary" Disabled="@(!CanWrite || _creating)" aria-pressed="@(_mode == CreateMode.E2E ? "true" : "false")" Title="@ActionTitle(E2EExplain)" OnClick="() => OpenMode(CreateMode.E2E)" data-testid="mt-e2e-plan">Lag E2E-testplan</Button>
                         @if (_mode == CreateMode.None) { <span class="mt-muted msb-small mt-create-explain">@E2EExplain</span> }
                     </div>
                     @* 2026-12-04: importing a test plan another tester shared (moved here from System Settings). *@
                     <div class="mt-create-action @(_mode == CreateMode.Import ? "is-open" : null)" data-testid="mt-create-action" data-mode="Import">
-                        <button type="button" class="btn btn-outline-primary" disabled="@(!CanWrite || _creating)" aria-pressed="@(_mode == CreateMode.Import ? "true" : "false")"
-                                title="@ActionTitle(ImportExplain)" @onclick="() => OpenMode(CreateMode.Import)" data-testid="mt-import-plan">Importer testplan</button>
+                        <Button Icon="IconName.Upload" Class="btn-outline-primary" Disabled="@(!CanWrite || _creating)" aria-pressed="@(_mode == CreateMode.Import ? "true" : "false")" Title="@ActionTitle(ImportExplain)" OnClick="() => OpenMode(CreateMode.Import)" data-testid="mt-import-plan">Importer testplan</Button>
                         @if (_mode == CreateMode.None) { <span class="mt-muted msb-small mt-create-explain">@ImportExplain</span> }
                     </div>
                 </div>
@@ -518,7 +514,7 @@
                         <select @onchange="e => OpenTransfer(Guid.TryParse(e.Value?.ToString(), out var id) ? id : transferPlan.Id)" data-testid="mt-transfer-plan">
                             @foreach (var p in Active) { <option value="@p.Id" selected="@(p.Id == transferPlan.Id)">@p.PlanName</option> }
                         </select></label>
-                    <button type="button" class="msb-link" @onclick="CloseTransfer" data-testid="mt-transfer-close">Lukk</button>
+                    <Button Variant="ButtonVariant.Link" OnClick="CloseTransfer" data-testid="mt-transfer-close">Lukk</Button>
                     @* A new panel per test plan: it always opens on «Eksporter til fil». *@
                     <BirkNext.Web.Components.ManualTesting.AdoTransferPanel @key="transferPlan.Id" Draft="transferPlan" ProjectKey="@(facts.ProjectKey!)" CanWrite="CanWrite" />
                 </section>
@@ -718,8 +714,7 @@
                         <span class="mt-muted msb-small mto-readiness-meaning">@O.ReadinessMeaning(status)</span>
                         @* V12 (2026-11-27): the assessment is done in Finn og forstå (the scenario's «Klargjøring» panel), not in Planlegg og klargjør (cases):
                            the button opens exactly these scenarios there, in the same scope. *@
-                        <button type="button" class="btn btn-sm btn-outline-primary" disabled="@(_drillBusy || b.Value == 0)"
-                                @onclick="@(() => OpenInDiscoverAsync(slice, "chart.scenarioReadiness", b.Key))" data-testid="mto-readiness-open" data-destination="discover">@O.ReadinessAction(status)</button>
+                        <Button Size="UiSize.Sm" Class="btn-outline-primary" Disabled="@(_drillBusy || b.Value == 0)" OnClick="@(() => OpenInDiscoverAsync(slice, "chart.scenarioReadiness", b.Key))" data-testid="mto-readiness-open" data-destination="discover">@O.ReadinessAction(status)</Button>
                     </li>
                 }
             </ul>
@@ -731,10 +726,10 @@
             <h3 class="mto-card-h" id="mto-drill-title" tabindex="-1" @ref="_drillHeading">@d.Title <span class="mt-muted msb-small" data-testid="mto-drill-count">(@d.Count)</span></h3>
             @if (d.Narrow is { } narrow && _level != narrow.Level)
             {
-                <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@_drillBusy" @onclick="() => NarrowAsync(narrow)" data-testid="mto-drill-narrow">
-                    Vis oversikten for @(narrow.Level == O.Level.Module ? narrow.Module : O.SpecName(narrow.SpecificationPath))</button>
+                <Button Size="UiSize.Sm" Class="btn-outline-secondary" Disabled="@_drillBusy" OnClick="() => NarrowAsync(narrow)" data-testid="mto-drill-narrow">
+                    Vis oversikten for @(narrow.Level == O.Level.Module ? narrow.Module : O.SpecName(narrow.SpecificationPath))</Button>
             }
-            <button type="button" class="msb-link" @onclick="CloseDrill" data-testid="mto-drill-close">Lukk</button>
+            <Button Variant="ButtonVariant.Link" OnClick="CloseDrill" data-testid="mto-drill-close">Lukk</Button>
         </div>
         @if (_drillError is { } de) { <p class="mt-alert" role="alert" data-testid="mto-drill-error">@de</p> }
         @if (d.Count == 0) { <p class="mt-muted" data-testid="mto-drill-empty">Ingen i utvalget.</p> }
@@ -776,10 +771,10 @@
                         @foreach (var sp in specOptions) { <option value="@sp.Path" selected="@(_follow.Specification == sp.Path)">@sp.Module · @O.SpecName(sp.Path)</option> }
                     </select>
                 }
-                @if (_follow.Active) { <button type="button" class="msb-link" @onclick="() => SetFollow(new O.FollowUpFilter())" data-testid="mto-follow-reset">Nullstill filtre</button> }
+                @if (_follow.Active) { <Button Variant="ButtonVariant.Link" OnClick="() => SetFollow(new O.FollowUpFilter())" data-testid="mto-follow-reset">Nullstill filtre</Button> }
                 <span class="mt-muted msb-small" role="status" aria-live="polite" data-testid="mto-follow-count">Viser @filtered.Count av @all.Count scenario@(all.Count == 1 ? "" : "er") i @groups.Count gruppe@(groups.Count == 1 ? "" : "r")</span>
             </div>
-            @if (filtered.Count == 0) { <p class="mt-muted" data-testid="mto-follow-none">Ingen scenarioer passer søket og filtrene. <button type="button" class="msb-link" @onclick="() => SetFollow(new O.FollowUpFilter())">Nullstill filtre</button></p> }
+            @if (filtered.Count == 0) { <p class="mt-muted" data-testid="mto-follow-none">Ingen scenarioer passer søket og filtrene. <Button Variant="ButtonVariant.Link" OnClick="() => SetFollow(new O.FollowUpFilter())">Nullstill filtre</Button></p> }
             <p class="mt-muted msb-small" data-testid="mto-follow-page-status">Side @(groups.Count == 0 ? 0 : _followGroupPage + 1) av @Math.Max(1, (int)Math.Ceiling(groups.Count / (double)FollowGroupsPerPage))</p>
             <ul class="mto-follow-groups" aria-label="Grupper">
                 @foreach (var g in groups.Skip(_followGroupPage * FollowGroupsPerPage).Take(FollowGroupsPerPage))
@@ -795,7 +790,7 @@
                                 <span class="mto-follow-name"><b>@spec.Module</b> · @O.SpecName(spec.Path)</span>
                                 <span class="mto-follow-n" data-testid="mto-follow-n">@count</span>
                             </button>
-                            <button type="button" class="btn btn-sm btn-outline-primary" disabled="@_drillBusy" @onclick="() => OpenScenariosAsync(spec, ids, d.Title)" data-testid="mto-drill-open">Åpne i Finn og forstå</button>
+                            <Button Size="UiSize.Sm" Icon="IconName.ArrowRight" Class="btn-outline-primary" Disabled="@_drillBusy" OnClick="() => OpenScenariosAsync(spec, ids, d.Title)" data-testid="mto-drill-open">Åpne i Finn og forstå</Button>
                         </div>
                         @if (open)
                         {
@@ -808,8 +803,7 @@
                                             <span class="mto-follow-title">@one.Scenario.Title</span>
                                             <span class="mt-muted msb-small">@O.ScenarioLabel(one.Scenario)@(samePriority ? "" : $" · {one.Scenario.Priority ?? "prioritet ikke oppgitt"}")@(one.Scenario.Preparation is { } prep ? $" · {ScenarioPreparationEngine.Label(prep)}" : "")@(one.Covered ? " · har testtilfelle" : one.Removed ? " · fjernet fra testplanen med begrunnelse" : "")</span>
                                         </span>
-                                        <button type="button" class="msb-link" disabled="@_drillBusy" @onclick="() => OpenScenariosAsync(spec, new[] { one.Scenario.Identity }, one.Scenario.Title)" data-testid="mto-drill-scenario"
-                                                aria-label="@($"Åpne «{one.Scenario.Title}» i Finn og forstå")">Åpne</button>
+                                        <Button Variant="ButtonVariant.Link" Disabled="@_drillBusy" OnClick="() => OpenScenariosAsync(spec, new[] { one.Scenario.Identity }, one.Scenario.Title)" data-testid="mto-drill-scenario" aria-label="@($"Åpne «{one.Scenario.Title}» i Finn og forstå")">Åpne</Button>
                                     </li>
                                 }
                             </ul>
@@ -821,8 +815,8 @@
             @if (groups.Count > FollowGroupsPerPage)
             {
                 <nav class="mto-follow-pagination" aria-label="Sider med spesifikasjonsgrupper">
-                    <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@(_followGroupPage == 0)" @onclick="() => ChangeFollowPage(-1)" data-testid="mto-follow-prev">Forrige</button>
-                    <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@((_followGroupPage + 1) * FollowGroupsPerPage >= groups.Count)" @onclick="() => ChangeFollowPage(1)" data-testid="mto-follow-next">Neste</button>
+                    <Button Size="UiSize.Sm" Class="btn-outline-secondary" Disabled="@(_followGroupPage == 0)" OnClick="() => ChangeFollowPage(-1)" data-testid="mto-follow-prev">Forrige</Button>
+                    <Button Size="UiSize.Sm" Disabled="@((_followGroupPage + 1) * FollowGroupsPerPage >= groups.Count)" OnClick="() => ChangeFollowPage(1)" data-testid="mto-follow-next">Neste</Button>
                 </nav>
             }
         }
@@ -833,14 +827,14 @@
             var storyLimit = _followLimit.GetValueOrDefault(storyGroupKey, DrillItemsPerGroup * 3);
             <div class="mto-drill-group" data-testid="mto-drill-group" data-spec="@first.SpecificationPath">
                 <div class="mto-drill-group-h"><span><b>@first.Module</b> / @O.SpecName(first.SpecificationPath) · @count brukerhistorie@(count == 1 ? "" : "r")</span>
-                    <button type="button" class="btn btn-sm btn-outline-primary" disabled="@_drillBusy" @onclick="() => OpenStoriesAsync(first.Module, first.SpecificationPath, null, d.StoryStatus)" data-testid="mto-drill-open">
-                        Åpne i Finn og forstå</button></div>
+                    <Button Size="UiSize.Sm" Icon="IconName.ArrowRight" Class="btn-outline-primary" Disabled="@_drillBusy" OnClick="() => OpenStoriesAsync(first.Module, first.SpecificationPath, null, d.StoryStatus)" data-testid="mto-drill-open">
+                        Åpne i Finn og forstå</Button></div>
                 <ul class="mto-drill-list">
                     @foreach (var st in g.OrderBy(x => x.StoryId, StringComparer.Ordinal).ThenBy(x => x.StoryKey, StringComparer.Ordinal).Take(storyLimit))
                     {
                         var story = st;
-                        <li><button type="button" class="msb-link" disabled="@_drillBusy" @onclick="() => OpenStoriesAsync(story.Module, story.SpecificationPath, story.StoryKey, null)" data-testid="mto-drill-story">
-                            @story.StoryId @story.Title</button>
+                        <li><Button Variant="ButtonVariant.Link" Disabled="@_drillBusy" OnClick="() => OpenStoriesAsync(story.Module, story.SpecificationPath, story.StoryKey, null)" data-testid="mto-drill-story">
+                            @story.StoryId @story.Title</Button>
                             <span class="mt-muted msb-small">@(story.Eligible > 0 ? $"{story.Completed} av {story.Eligible} oppgaver fullført" : "ingen oppgaver i tasks.md")</span></li>
                     }
                 </ul>
@@ -1060,17 +1054,17 @@
                 <h2 class="mto-custom-h" id="mto-custom-h">Tilpass testoversikten</h2>
                 <span class="msb-status msb-tone-@(DraftDirty ? "warn" : "muted")" role="status" data-testid="mto-custom-state">@(DraftDirty ? "Ulagrede endringer" : "Ingen endringer")</span>
                 <span class="mto-custom-actions">
-                    <button type="button" class="btn btn-primary btn-sm" disabled="@_tileBusy" @onclick="SaveCustomizeAsync" data-testid="mto-custom-save">Ferdig</button>
-                    <button type="button" class="btn btn-secondary btn-sm" disabled="@_tileBusy" @onclick="CancelCustomize" data-testid="mto-custom-cancel">Avbryt</button>
+                    <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Disabled="@_tileBusy" OnClick="SaveCustomizeAsync" data-testid="mto-custom-save">Ferdig</Button>
+                    <Button Size="UiSize.Sm" Disabled="@_tileBusy" OnClick="CancelCustomize" data-testid="mto-custom-cancel">Avbryt</Button>
                     @if (_resetAsk)
                     {
                         <span class="mto-custom-confirm" role="group" aria-label="Bekreft tilbakestilling" data-testid="mto-custom-reset-confirm">
                             Tilbakestille visning, rekkefølge og egne nøkkeltall?
-                            <button type="button" class="btn btn-secondary btn-sm" @onclick="ResetDraft" data-testid="mto-custom-reset-yes">Tilbakestill</button>
-                            <button type="button" class="msb-link msb-small" @onclick="() => _resetAsk = false">Behold</button>
+                            <Button Size="UiSize.Sm" OnClick="ResetDraft" data-testid="mto-custom-reset-yes">Tilbakestill</Button>
+                            <Button Variant="ButtonVariant.Link" Class="msb-small" OnClick="() => _resetAsk = false">Behold</Button>
                         </span>
                     }
-                    else { <button type="button" class="msb-link msb-small" @onclick="() => _resetAsk = true" data-testid="mto-custom-reset">Tilbakestill standardoppsett</button> }
+                    else { <Button Variant="ButtonVariant.Link" Class="msb-small" OnClick="() => _resetAsk = true" data-testid="mto-custom-reset">Tilbakestill standardoppsett</Button> }
                 </span>
             </div>
             <p class="mt-muted msb-small mto-custom-note">Velg hvilke fliser som vises og i hvilken rekkefølge. Bare visningen endres — tallene, scenarioene, testtilfellene og testplanene er de samme.
@@ -1080,9 +1074,9 @@
                 <div class="msb-callout is-warn mto-custom-leave" role="alertdialog" aria-label="Ulagrede endringer i oppsettet" data-testid="mto-custom-leave">
                     <strong>Du har ulagrede endringer i oppsettet.</strong> Vil du lagre dem før du går videre?
                     <span class="mto-custom-leave-actions">
-                        <button type="button" class="btn btn-primary btn-sm" disabled="@_tileBusy" @onclick="SaveAndLeaveAsync" data-testid="mto-custom-leave-save">Lagre og gå videre</button>
-                        <button type="button" class="btn btn-secondary btn-sm" @onclick="DiscardAndLeave" data-testid="mto-custom-leave-discard">Forkast og gå videre</button>
-                        <button type="button" class="msb-link msb-small" @onclick="() => { _leaveAsk = false; _leaveTarget = null; }" data-testid="mto-custom-leave-stay">Bli her</button>
+                        <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.Checkmark" Disabled="@_tileBusy" OnClick="SaveAndLeaveAsync" data-testid="mto-custom-leave-save">Lagre og gå videre</Button>
+                        <Button Size="UiSize.Sm" OnClick="DiscardAndLeave" data-testid="mto-custom-leave-discard">Forkast og gå videre</Button>
+                        <Button Variant="ButtonVariant.Link" Class="msb-small" OnClick="() => { _leaveAsk = false; _leaveTarget = null; }" data-testid="mto-custom-leave-stay">Bli her</Button>
                     </span>
                 </div>
             }
@@ -1109,11 +1103,11 @@
                             <div class="mto-custom-item" data-testid="mto-custom-tile" data-tile="@tile.Id">
                                 <label><input type="checkbox" checked="@tile.Visible" @onchange="e => SetShown(tile.Id, e.Value is true)" />
                                     <strong>@DashboardKpiTiles.DisplayTitle(tile)</strong> <span class="mt-muted msb-small">@DashboardKpiTiles.DimensionLabel(tile.Dimension) / @DashboardKpiTiles.MetricLabel(tile.Dimension, tile.Metric)</span></label>
-                                <button type="button" class="msb-link msb-small" @onclick="() => EditTile(tile)" data-testid="mto-custom-tile-edit">Rediger</button>
-                                <button type="button" class="msb-link msb-small" @onclick="() => RemoveDraftTile(tile)" data-testid="mto-custom-tile-remove">Fjern</button>
+                                <Button Variant="ButtonVariant.Link" Class="msb-small" OnClick="() => EditTile(tile)" data-testid="mto-custom-tile-edit">Rediger</Button>
+                                <Button Variant="ButtonVariant.Link" Class="msb-small" OnClick="() => RemoveDraftTile(tile)" data-testid="mto-custom-tile-remove">Fjern</Button>
                             </div>
                         }
-                        <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@(d.EffectiveTiles.Count >= DashboardKpiTiles.MaxTiles)" @onclick="() => EditTile(null)" data-testid="mto-custom-tile-add">Legg til nøkkeltall</button>
+                        <Button Size="UiSize.Sm" Icon="IconName.Plus" Disabled="@(d.EffectiveTiles.Count >= DashboardKpiTiles.MaxTiles)" OnClick="() => EditTile(null)" data-testid="mto-custom-tile-add">Legg til nøkkeltall</Button>
                     </fieldset>
                     <fieldset class="mto-custom-group" data-testid="mto-custom-group" data-group="@ManualTestingDashboard.Display"><legend>@ManualTestingDashboard.Display</legend>
                         @foreach (var w in ManualTestingDashboard.Widgets.Where(w => w.Group == ManualTestingDashboard.Display))
@@ -1337,8 +1331,8 @@
         var blocked = _creating || string.IsNullOrWhiteSpace(draft.Name) || draft.Method == NewPlanMethod.Suggested && draft.Suggestion is { Included.Count: 0 };
         @if (_createError is { } ce) { <p class="mt-alert" role="alert" data-testid="mt-new-plan-error">@ce</p> }
         <div class="mt-new-plan-actions">
-            <button type="button" class="btn btn-primary btn-sm" disabled="@blocked" @onclick="() => CreateAsync(draft)" data-testid="mt-new-plan-create">@(_creating ? "Oppretter …" : label)</button>
-            <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@_creating" @onclick="CloseMode" data-testid="mt-new-plan-cancel">Avbryt</button>
+            <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Disabled="@blocked" OnClick="() => CreateAsync(draft)" data-testid="mt-new-plan-create">@(_creating ? "Oppretter …" : label)</Button>
+            <Button Size="UiSize.Sm" Class="btn-outline-secondary" Disabled="@_creating" OnClick="CloseMode" data-testid="mt-new-plan-cancel">Avbryt</Button>
         </div>
     };
 
@@ -1385,9 +1379,9 @@
             @if (_e2ePreviewError is { } previewError) { <p class="mt-alert" role="alert" data-testid="mt-e2e-preview-error">@previewError</p> }
             <div class="mt-e2e-panel-actions">
                 @{ var chosen = _e2ePreview?.Included.Count ?? 0; }
-                <button type="button" class="btn btn-primary" disabled="@(!E2ECanCreate)" @onclick="CreateE2EPlanAsync" data-testid="mt-e2e-create">
-                    @(_e2eRunning ? "Lager E2E-testplan …" : _e2eLoading ? "Teller …" : $"Opprett E2E-testplan ({E2EMethodLabel(_e2eMethod)}, {chosen} scenario{(chosen == 1 ? "" : "er")})")</button>
-                <button type="button" class="btn btn-link" disabled="@_creating" @onclick="CloseMode" data-testid="mt-e2e-cancel">Avbryt</button>
+                <Button Variant="ButtonVariant.Primary" Disabled="@(!E2ECanCreate)" OnClick="CreateE2EPlanAsync" data-testid="mt-e2e-create">
+                    @(_e2eRunning ? "Lager E2E-testplan …" : _e2eLoading ? "Teller …" : $"Opprett E2E-testplan ({E2EMethodLabel(_e2eMethod)}, {chosen} scenario{(chosen == 1 ? "" : "er")})")</Button>
+                <Button Variant="ButtonVariant.Link" Disabled="@_creating" OnClick="CloseMode" data-testid="mt-e2e-cancel">Avbryt</Button>
                 @if (!_e2eLoading && _e2ePreview is { Included.Count: 0 }) { <span class="mt-muted msb-small" data-testid="mt-e2e-none">Valget tar ingen scenarioer: ingenting å opprette.</span> }
             </div>
         </section>
@@ -1486,8 +1480,7 @@
         <li class="mto-basis-part" data-testid="mto-basis-part" data-key="@key" data-value="@value">
             @if (value > 0)
             {
-                <button type="button" class="msb-link mto-basis-open" disabled="@(_drillBusy || _draft is not null)" @onclick="@(() => OpenInDiscoverAsync(slice, "basis", key))"
-                        aria-label="@($"{value} {(value == 1 ? one : many)}. Åpne i Finn og forstå")" data-testid="mto-basis-open">@value.ToString("N0", Nb)</button>
+                <Button Variant="ButtonVariant.Link" Class="mto-basis-open" Disabled="@(_drillBusy || _draft is not null)" OnClick="@(() => OpenInDiscoverAsync(slice, "basis", key))" aria-label="@($"{value} {(value == 1 ? one : many)}. Åpne i Finn og forstå")" data-testid="mto-basis-open">@value.ToString("N0", Nb)</Button>
             }
             else { <span class="mto-basis-zero">0</span> }
             <span>@(" " + (value == 1 ? one : many))</span>
@@ -1499,8 +1492,7 @@
     {
         if (value is > 0)
         {
-            <button type="button" class="msb-link mto-row-count-open" disabled="@(_drillBusy || _draft is not null)" @onclick="@(() => OpenInDiscoverAsync(slice, chart, row.Key))"
-                    aria-label="@($"{value} {what} i {row.Label}. Åpne i Finn og forstå")" data-testid="mto-row-count-open" data-chart="@chart">@value.Value</button>
+            <Button Variant="ButtonVariant.Link" Class="mto-row-count-open" Disabled="@(_drillBusy || _draft is not null)" OnClick="@(() => OpenInDiscoverAsync(slice, chart, row.Key))" aria-label="@($"{value} {what} i {row.Label}. Åpne i Finn og forstå")" data-testid="mto-row-count-open" data-chart="@chart">@value.Value</Button>
         }
         else { @(value?.ToString() ?? "—") }
     };
@@ -1579,8 +1571,8 @@
                 OnSelect="key => ToggleDrill(id, key)" SelectedKey="@(_drill is { } d && d.Chart == id ? d.Key : null)" />
             @if (limit > 0 && bars.Count > limit)
             {
-                <button type="button" class="msb-link mto-show-all" aria-expanded="@(all ? "true" : "false")" @onclick="() => ToggleAll(id)" data-testid="mto-show-all">
-                    @(all ? $"Vis de {limit} første" : $"Vis alle ({bars.Count})")</button>
+                <Button Variant="ButtonVariant.Link" Class="mto-show-all" aria-expanded="@(all ? "true" : "false")" OnClick="() => ToggleAll(id)" data-testid="mto-show-all">
+                    @(all ? $"Vis de {limit} første" : $"Vis alle ({bars.Count})")</Button>
             }
         </section>
     };

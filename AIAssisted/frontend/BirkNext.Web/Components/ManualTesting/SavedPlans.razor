@@ -90,7 +90,7 @@
                                 {
                                     var sp = p;
                                     <span class="msb-small mt-muted" data-testid="mt-plan-kind-suggestion" data-kind="@suggested">Testtilfellene tilsier «@TestPlanKinds.Label(suggested)»
-                                        <button type="button" class="msb-link msb-small" disabled="@_busy" @onclick="() => SetKindAsync(sp, suggested)" data-testid="mt-plan-kind-suggestion-apply">Merk som @TestPlanKinds.Label(suggested)</button></span>
+                                        <Button Variant="ButtonVariant.Link" Class="msb-small" Disabled="@_busy" OnClick="() => SetKindAsync(sp, suggested)" data-testid="mt-plan-kind-suggestion-apply">Merk som @TestPlanKinds.Label(suggested)</Button></span>
                                 }
                                 @if (p.Permanent) { <ProtectedPlanBadge TestId="mt-plan-permanent" /> }
                                 @if (p.Seeded) { <SeededPlanBadge TestId="mt-plan-seeded" /> }
@@ -106,7 +106,7 @@
                                 <a class="btn btn-outline-secondary btn-sm" href="@($"{ExecutionRoute}?plan={p.Id}")" data-testid="mt-plan-execute">Testgjennomføring</a>
                                 @if (CanWrite && Api is not null && p.Scenarios == 0 && p.Cases == 0 && p.SharedBy is null)
                                 {
-                                    <button type="button" class="btn btn-outline-primary btn-sm" disabled="@_busy" id="@($"mt-plan-add-{p.Id}")" @onclick="() => _adding = p.Id" data-testid="mt-plan-add-scenarios">Legg til scenarioer</button>
+                                    <Button Size="UiSize.Sm" Icon="IconName.Plus" Class="btn-outline-primary" Disabled="@_busy" id="@($"mt-plan-add-{p.Id}")" OnClick="() => _adding = p.Id" data-testid="mt-plan-add-scenarios">Legg til scenarioer</Button>
                                 }
                             }
                             @{ var planId = p.Id; var shown = _structureOpen.Contains(planId); var hasContent = p.Scenarios > 0 || p.Cases > 0; }
@@ -169,7 +169,7 @@
                         var planId2 = p.Id;
                         <details class="ttp-cases msb-plan-detail" data-testid="ttp-cases">
                             <summary><span class="msb-small" data-testid="mt-plan-technical" data-count="@techCases.Count" data-technical="@technicalOnly" data-both="@alsoManual">@TechnicalText(technicalOnly, alsoManual)</span></summary>
-                            <p class="msb-small"><button type="button" class="msb-link msb-small" @onclick="() => OpenTechnicalAsync(planName, refs)" data-testid="mt-plan-technical-open">Åpne de tekniske testtilfellene</button>
+                            <p class="msb-small"><Button Variant="ButtonVariant.Link" Class="msb-small" OnClick="() => OpenTechnicalAsync(planName, refs)" data-testid="mt-plan-technical-open">Åpne de tekniske testtilfellene</Button>
                                 @if (_overview?.Plans.FirstOrDefault(x => x.Id == p.Id)?.Execution is { } x)
                                 {
                                     <span class="mt-muted" data-testid="ttp-execution"> · Planens kjøring (alle scenarioer): @x.Passed bestått · @x.Failed feilet · @x.Blocked blokkert · @x.NotRun ikke kjørt</span>
@@ -180,7 +180,7 @@
                                     var tc = c;
                                     <li data-testid="ttp-case" data-case="@c.CaseId" data-execution="@(c.Execution?.ToString() ?? "NotRun")">
                                         <span>@c.Title</span>
-                                        <span class="mt-chip">@ExecutionLabel(c.Execution)</span>
+                                        <Tag Color="UiColor.Neutral">@ExecutionLabel(c.Execution)</Tag>
                                         @if (c.ExecutedAt is { } executedAt) { <span class="mt-muted">@executedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</span> }
                                         @if (_recording == (planId2, c.CaseId))
                                         {
@@ -194,14 +194,14 @@
                                                 <label>Faktisk resultat <input @bind="_actual" data-testid="ttp-record-actual" /></label>
                                                 <label>Bevis (logg- eller korrelasjons-ID) <input @bind="_evidence" data-testid="ttp-record-evidence" /></label>
                                                 <label>Feilreferanse <input @bind="_defect" data-testid="ttp-record-defect" /></label>
-                                                <button type="button" class="btn btn-primary btn-sm" data-testid="ttp-record-save" @onclick="() => SaveResultAsync(planId2, tc)">Lagre resultat</button>
-                                                <button type="button" class="btn btn-secondary btn-sm" @onclick="() => _recording = null">Avbryt</button>
+                                                <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.Checkmark" data-testid="ttp-record-save" OnClick="() => SaveResultAsync(planId2, tc)">Lagre resultat</Button>
+                                                <Button Size="UiSize.Sm" OnClick="() => _recording = null">Avbryt</Button>
                                                 @if (_recordError is { } re) { <p class="mt-alert" role="alert" data-testid="ttp-record-error">@re</p> }
                                             </div>
                                         }
                                         else if (CanWrite)
                                         {
-                                            @if (VersionBlock is null) { <button type="button" class="msb-link" data-testid="ttp-record" @onclick="() => StartRecording(planId2, tc)">Registrer resultat</button> }
+                                            @if (VersionBlock is null) { <Button Variant="ButtonVariant.Link" data-testid="ttp-record" OnClick="() => StartRecording(planId2, tc)">Registrer resultat</Button> }
                                             else { <span class="mt-muted" data-testid="ttp-record-version-block">Kan ikke registreres: testmiljøet @VersionBlock.EnvironmentName er knyttet til en annen versjon enn den du ser.</span> }
                                         }
                                     </li>
@@ -223,8 +223,8 @@
                                 <p class="msb-small" data-testid="mt-plan-copy-preview">Fra «@cp.SourcePlanName»: @cp.Suites testgrupper · @cp.Scenarios scenarioer (@cp.ScenarioOnly uten testtilfelle) · @cp.Cases testtilfeller.</p>
                                 <p class="msb-small msb-tone-warn" data-testid="mt-plan-copy-reset"><strong>Testresultater kopieres ikke. Alle scenarioer starter som Ikke kjørt.</strong>@(cp.ApprovedCases > 0 ? $" {cp.ApprovedCases} godkjente testtilfeller må godkjennes på nytt i den nye planen." : "")</p>
                             }
-                            <button type="button" class="btn btn-primary btn-sm" disabled="@(_busy || _copyName.Trim().Length == 0)" @onclick="() => CopyAsync(p)" data-testid="mt-plan-copy-confirm">Opprett kopi</button>
-                            <button type="button" class="msb-link" @onclick="() => _copying = null" data-testid="mt-plan-copy-cancel">Avbryt</button>
+                            <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.Plus" Disabled="@(_busy || _copyName.Trim().Length == 0)" OnClick="() => CopyAsync(p)" data-testid="mt-plan-copy-confirm">Opprett kopi</Button>
+                            <Button Variant="ButtonVariant.Link" OnClick="() => _copying = null" data-testid="mt-plan-copy-cancel">Avbryt</Button>
                         </div>
                     }
                     @if (_deleting == p.Id)
@@ -233,8 +233,8 @@
                             <p>Slett «@p.PlanName»? Testplanen forsvinner fra alle lister og kan ikke åpnes igjen. Versjonene og eksporterte øyeblikksbilder beholdes for sporbarhet.</p>
                             <label class="mtp-field"><span>Skriv testplanens navn for å bekrefte</span>
                                 <input type="text" value="@_confirmName" @oninput="e => _confirmName = e.Value?.ToString() ?? string.Empty" autocomplete="off" data-testid="mt-plan-delete-name" /></label>
-                            <button type="button" class="btn btn-danger btn-sm" disabled="@(_busy || _confirmName.Trim() != p.PlanName.Trim())" @onclick="() => DeleteAsync(p)" data-testid="mt-plan-delete-yes">Slett testplanen</button>
-                            <button type="button" class="msb-link" @onclick="() => _deleting = null" data-testid="mt-plan-delete-no">Avbryt</button>
+                            <Button Variant="ButtonVariant.Primary" Color="UiColor.Danger" Size="UiSize.Sm" Icon="IconName.Trash" Disabled="@(_busy || _confirmName.Trim() != p.PlanName.Trim())" OnClick="() => DeleteAsync(p)" data-testid="mt-plan-delete-yes">Slett testplanen</Button>
+                            <Button Variant="ButtonVariant.Link" OnClick="() => _deleting = null" data-testid="mt-plan-delete-no">Avbryt</Button>
                         </div>
                     }
                 </li>
@@ -259,7 +259,7 @@
                         </div>
                         @if (CanWrite)
                         {
-                            <button type="button" class="btn btn-outline-primary btn-sm" disabled="@_busy" @onclick="() => RefetchSeededAsync(s)" data-testid="mt-seeded-refetch-button">Hent på nytt fra BirkNext</button>
+                            <Button Size="UiSize.Sm" Icon="IconName.ArrowCirclepath" Class="btn-outline-primary" Disabled="@_busy" OnClick="() => RefetchSeededAsync(s)" data-testid="mt-seeded-refetch-button">Hent på nytt fra BirkNext</Button>
                         }
                     </li>
                 }
@@ -350,8 +350,7 @@
         @if (CanWrite && !_archivedView && Api is { } editApi)
         {
             <div class="mt-plan-tree-tools">
-                <button type="button" class="btn btn-sm @(editing ? "btn-primary" : "btn-outline-primary")" aria-pressed="@(editing ? "true" : "false")"
-                        @onclick="() => { if (!_editingStructure.Add(planId)) _editingStructure.Remove(planId); }" data-testid="mt-plan-structure-edit">@(editing ? "Ferdig" : "Rediger struktur")</button>
+                <Button Size="UiSize.Sm" Class="@(((editing ? "btn-primary" : "btn-outline-primary")))" aria-pressed="@(editing ? "true" : "false")" OnClick="() => { if (!_editingStructure.Add(planId)) _editingStructure.Remove(planId); }" data-testid="mt-plan-structure-edit">@(editing ? "Ferdig" : "Rediger struktur")</Button>
             </div>
             @if (editing)
             {
@@ -371,8 +370,8 @@
                 @if (withItems.Count > 0)
                 {
                     <span class="mt-plan-tree-all">
-                        <button type="button" class="msb-link msb-small" disabled="@(withItems.All(open.Contains))" @onclick="() => open.UnionWith(withItems)" data-testid="mt-plan-structure-expand-all">Vis alle</button>
-                        <button type="button" class="msb-link msb-small" disabled="@(open.Count == 0)" @onclick="() => open.Clear()" data-testid="mt-plan-structure-collapse-all">Skjul alle</button>
+                        <Button Variant="ButtonVariant.Link" Class="msb-small" Disabled="@(withItems.All(open.Contains))" OnClick="() => open.UnionWith(withItems)" data-testid="mt-plan-structure-expand-all">Vis alle</Button>
+                        <Button Variant="ButtonVariant.Link" Class="msb-small" Disabled="@(open.Count == 0)" OnClick="() => open.Clear()" data-testid="mt-plan-structure-collapse-all">Skjul alle</Button>
                     </span>
                 }
             </p>

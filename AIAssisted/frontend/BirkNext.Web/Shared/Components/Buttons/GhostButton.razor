@@ -1,10 +1,6 @@
-<button class="btn-ghost @Class"
-        type="@Type"
-        disabled="@Disabled"
-        @onclick="OnClick"
-        @attributes="AdditionalAttributes">
-    @ChildContent
-</button>
+@* 2026-12-08: a thin wrapper over the UI kit's Button (BirkNext.Ui) — a quiet action. Kept so existing pages keep working; new code uses <Button> directly. *@
+<BirkNext.Ui.Button Variant="BirkNext.Ui.ButtonVariant.Tertiary" Color="BirkNext.Ui.UiColor.Neutral" Type="@Type" Disabled="@Disabled" Class="@Class" OnClick="HandleClick"
+                    AdditionalAttributes="AdditionalAttributes">@ChildContent</BirkNext.Ui.Button>
 
 @code {
     [Parameter] public RenderFragment? ChildContent { get; set; }
@@ -14,4 +10,6 @@
     [Parameter] public EventCallback OnClick { get; set; }
     [Parameter(CaptureUnmatchedValues = true)]
     public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private Task HandleClick() => Disabled ? Task.CompletedTask : OnClick.InvokeAsync();
 }

@@ -113,6 +113,8 @@ public static class UserGuideContent
         new("workspace-transfer", "Backup & Transfer", VersionsWorkspace, "backup restore export import package birknext move project integration disaster recovery passphrase encryption"),
         new("feature-matrix", "Feature matrix", Reference, "all features navigation purpose boundary", "where", "workflows"),
         new("discovery", "Navigation badges", Reference, "badge partial setup no evidence backend connectivity", "backend-connectivity", "validation"),
+        new("ui-kit", "Shared UI components", Reference, "ui kit components buttons tags badges chips cards icons aksel designsystemet wcag contrast colours confirm dialog ui template tests style",
+            "ui-kit-standards", "ui-kit-pages", "ui-kit-tests"),
         new("about", "About and limitations", Reference, "ecosystem optional extension limitations story behind birknext credits ajay anand claude ai-assisted development testers",
             "ecosystem", "optional-capabilities", "feature-details", "story"),
     ];
@@ -128,7 +130,7 @@ public static class UserGuideContent
     private static readonly HashSet<string> AdministrationTopics = new(StringComparer.Ordinal)
         { "target-environment", "local-tester-trust", "connected-systems", "browser-authentication", "integrations", "setup-library", "system-settings", "workspace-transfer" };
     private static readonly HashSet<string> ReferenceTopics = new(StringComparer.Ordinal)
-        { "status-reference", "glossary", "feature-matrix", "discovery", "about", "feature-availability" };
+        { "status-reference", "glossary", "feature-matrix", "discovery", "ui-kit", "about", "feature-availability" };
 
     public static GuideArea AreaOf(GuideTopic topic) =>
         AdministrationTopics.Contains(topic.Id) ? GuideArea.Administration : ReferenceTopics.Contains(topic.Id) ? GuideArea.TechnicalReference : GuideArea.UserGuides;

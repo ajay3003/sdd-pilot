@@ -25,8 +25,8 @@
                 Description="@HeaderContext">
         @if (_result is not null)
         {
-            <button type="button" class="btn-secondary" data-testid="iqr-back" @onclick="BackToSetup">Back to setup</button>
-            <button type="button" class="btn-secondary" data-testid="iqr-export" @onclick="ExportHtml">Export HTML</button>
+            <Button data-testid="iqr-back" OnClick="BackToSetup">Back to setup</Button>
+            <Button Icon="IconName.Download" data-testid="iqr-export" OnClick="ExportHtml">Export HTML</Button>
         }
     </PageHeader>
     <ProjectContextStrip />
@@ -189,7 +189,7 @@
                         <ul class="iqr-history" data-testid="iqr-history-list">
                             @foreach (var run in _history)
                             {
-                                <li><button type="button" class="iqr-link" @onclick="() => OpenRunAsync(run.RunId)">@run.CompletedAt.ToString("yyyy-MM-dd HH:mm") UTC</button> — @IntegrationReviewLabels.Outcome(run.Outcome) · @run.Topics topic(s) · @run.Findings finding(s)</li>
+                                <li><Button Variant="ButtonVariant.Link" Class="iqr-link" OnClick="() => OpenRunAsync(run.RunId)">@run.CompletedAt.ToString("yyyy-MM-dd HH:mm") UTC</Button> — @IntegrationReviewLabels.Outcome(run.Outcome) · @run.Topics topic(s) · @run.Findings finding(s)</li>
                             }
                         </ul>
                     </ReviewDisclosure>
@@ -291,7 +291,7 @@
                                 <li data-testid="iqr-binding" data-integration="@binding.IntegrationId" data-snapshot="@binding.SnapshotId">
                                     <strong>@(enabled.First(i => i.Id == binding.IntegrationId).DisplayName)</strong> → <span class="iqr-mono">@binding.ArchiveName</span>
                                     <a class="iqr-link" href="@($"source-analysis?snapshot={binding.SnapshotId}")">Open evidence</a>
-                                    @if (snapshots.All(item => item.Id != binding.SnapshotId)) { <span class="iqr-pill iqr-pill-attention" data-testid="iqr-binding-missing">Snapshot no longer stored — review required</span> }
+                                    @if (snapshots.All(item => item.Id != binding.SnapshotId)) { <Tag Color="UiColor.Neutral" Class="iqr-pill iqr-pill-attention" data-testid="iqr-binding-missing">Snapshot no longer stored — review required</Tag> }
                                 </li>
                             }
                         </ul>
@@ -455,7 +455,7 @@
                                                 <ul class="iqr-topic-list">
                                                     @foreach (var topic in catalog.Integrations.Where(i => i.Enabled && (i.SystemName ?? i.DisplayName) == system.SystemName))
                                                     {
-                                                        <li><span class="iqr-mono">@(topic.EndpointOrTopic ?? topic.DisplayName)</span> — @(topic.Consumer.DisplayName ?? "Consumer not assigned") <span class="iqr-pill iqr-pill-muted">@IntegrationConfigurationRules.MappingLabel(topic.Consumer.MappingState)</span></li>
+                                                        <li><span class="iqr-mono">@(topic.EndpointOrTopic ?? topic.DisplayName)</span> — @(topic.Consumer.DisplayName ?? "Consumer not assigned") <Tag Color="UiColor.Neutral" Class="iqr-pill">@IntegrationConfigurationRules.MappingLabel(topic.Consumer.MappingState)</Tag></li>
                                                     }
                                                 </ul>
                                             </ReviewDisclosure>
@@ -511,7 +511,7 @@
                                 <li class="iqr-pack-line" data-testid="iqr-test-pack" data-pack="@pack.PackId">
                                     <strong>@pack.DisplayName</strong> <span class="iqr-muted" data-testid="iqr-test-pack-count">· @PackCount(pack)</span>
                                     @if (href is not null) { <a class="iqr-link" href="@href" data-testid="iqr-test-pack-open">Open @pack.DisplayName</a> }
-                                    else { <button type="button" class="iqr-link" aria-controls="iqr-journeys-summary" data-testid="iqr-test-pack-run-journeys" @onclick="() => _journeysOpen = true">Run in integration journeys below</button> }
+                                    else { <Button Variant="ButtonVariant.Link" Class="iqr-link" aria-controls="iqr-journeys-summary" data-testid="iqr-test-pack-run-journeys" OnClick="() => _journeysOpen = true">Run in integration journeys below</Button> }
                                 </li>
                             }
                         </ul>
@@ -620,7 +620,7 @@
                             }
                             @if (DomainTab(domain.Domain) is { } domainTab)
                             {
-                                <button type="button" class="iqr-link-button" data-testid="iqr-domain-details" aria-label="@($"View {IntegrationReviewLabels.Domain(domain.Domain)} details")" @onclick="() => _tab = domainTab">View details@(domain.Observed.Count + domain.Missing.Count > 4 ? $" ({domain.Observed.Count + domain.Missing.Count - Math.Min(2, domain.Observed.Count) - Math.Min(2, domain.Missing.Count)} more)" : "")</button>
+                                <Button Variant="ButtonVariant.Link" Class="iqr-link-button" data-testid="iqr-domain-details" aria-label="@($"View {IntegrationReviewLabels.Domain(domain.Domain)} details")" OnClick="() => _tab = domainTab">View details@(domain.Observed.Count + domain.Missing.Count > 4 ? $" ({domain.Observed.Count + domain.Missing.Count - Math.Min(2, domain.Observed.Count) - Math.Min(2, domain.Missing.Count)} more)" : "")</Button>
                             }
                         </li>
                     }
@@ -874,7 +874,7 @@
                                 @foreach (var f in result.Findings)
                                 {
                                     <tr data-testid="iqr-finding-row" data-rule="@f.RuleId">
-                                        <td><span class="iqr-pill iqr-pill-fail">@f.Severity</span></td>
+                                        <td><Tag Color="UiColor.Danger" Icon="IconName.XMarkOctagon" Class="iqr-pill">@f.Severity</Tag></td>
                                         <td>@IntegrationReviewLabels.Domain(f.Domain)</td>
                                         <td class="iqr-mono">@f.Subject@if (f.AffectedIntegrations.Count > 1) { <span class="iqr-muted"> · affects @f.AffectedIntegrations.Count topics</span> }</td>
                                         <td><strong>@f.Title</strong></td>
@@ -989,7 +989,7 @@
                                     <tr class="@(open ? "iqr-domain-row-open" : null)" data-testid="iqr-domain-readiness-card" data-domain="@domain.Domain" data-readiness="@domain.Readiness">
                                         <th scope="row">
                                             <button type="button" class="iqr-domain-toggle" aria-expanded="@(open ? "true" : "false")" aria-controls="iqr-domain-detail" data-testid="iqr-domain-toggle" @onclick="() => ToggleDomain(domain.Domain)">
-                                                <span class="iqr-domain-chevron" aria-hidden="true">@(open ? "▾" : "▸")</span>@IntegrationReviewLabels.Domain(domain.Domain)
+                                                <span class="iqr-domain-chevron" aria-hidden="true"><Icon Name="@(open ? IconName.ChevronDown : IconName.ChevronRight)" /></span>@IntegrationReviewLabels.Domain(domain.Domain)
                                             </button>
                                         </th>
                                         <td><span class="iqr-pill iqr-pill-@IntegrationReviewResultPresentation.ReadinessTone(domain.Readiness)" data-testid="iqr-domain-status">@IntegrationReviewDecisions.DomainLabel(domain, IntegrationReviewDecisions.RuntimeVerified(readiness))</span></td>
@@ -1035,8 +1035,8 @@
                             @foreach (var serviceBus in areas.ServiceBus)
                             {
                                 <li class="iqr-messaging-item" data-testid="iqr-servicebus-platform" data-platform="@serviceBus.PlatformId">
-                                    <span><strong>@serviceBus.PlatformName</strong> · Topology <span class="iqr-pill iqr-pill-observed" data-testid="iqr-servicebus-topology">@(serviceBus.Queues + serviceBus.Topics + serviceBus.Subscriptions > 0 ? "Configured" : "Not configured")</span>
-                                        · Runtime metadata <span class="iqr-pill iqr-pill-muted" data-testid="iqr-servicebus-runtime">@(serviceBus.RuntimeState == IntegrationEvidenceState.Available ? "Available" : IntegrationReviewLabels.EvidenceState(serviceBus.RuntimeState))</span></span>
+                                    <span><strong>@serviceBus.PlatformName</strong> · Topology <Tag Color="UiColor.Neutral" Class="iqr-pill iqr-pill-observed" data-testid="iqr-servicebus-topology">@(serviceBus.Queues + serviceBus.Topics + serviceBus.Subscriptions > 0 ? "Configured" : "Not configured")</Tag>
+                                        · Runtime metadata <Tag Color="UiColor.Neutral" Class="iqr-pill" data-testid="iqr-servicebus-runtime">@(serviceBus.RuntimeState == IntegrationEvidenceState.Available ? "Available" : IntegrationReviewLabels.EvidenceState(serviceBus.RuntimeState))</Tag></span>
                                     @if (serviceBus.RuntimeState != IntegrationEvidenceState.Available) { <span class="iqr-muted" data-testid="iqr-servicebus-reason">@serviceBus.RuntimeReason</span> }
                                 </li>
                             }
@@ -1065,9 +1065,9 @@
                             @foreach (var scim in areas.Scim)
                             {
                                 <li class="iqr-messaging-item" data-testid="iqr-scim-platform" data-platform="@scim.PlatformId">
-                                    <span><strong>@scim.PlatformName</strong> · SCIM <span class="iqr-pill iqr-pill-observed" data-testid="iqr-scim-source">@(scim.Detected ? "Source verified" : scim.SourceAnalyzed ? "Not found in source" : "Source not analyzed")</span>
-                                        · Safe runtime checks <span class="iqr-pill iqr-pill-muted" data-testid="iqr-scim-runtime">@(scim.RuntimeState == IntegrationEvidenceState.Available ? "Available" : IntegrationReviewLabels.EvidenceState(scim.RuntimeState))</span>
-                                        · Synthetic mutation test <span class="iqr-pill iqr-pill-muted" data-testid="iqr-scim-mutation">@ScimLabels.Mutation(scim.SyntheticMutation)</span></span>
+                                    <span><strong>@scim.PlatformName</strong> · SCIM <Tag Color="UiColor.Neutral" Class="iqr-pill iqr-pill-observed" data-testid="iqr-scim-source">@(scim.Detected ? "Source verified" : scim.SourceAnalyzed ? "Not found in source" : "Source not analyzed")</Tag>
+                                        · Safe runtime checks <Tag Color="UiColor.Neutral" Class="iqr-pill" data-testid="iqr-scim-runtime">@(scim.RuntimeState == IntegrationEvidenceState.Available ? "Available" : IntegrationReviewLabels.EvidenceState(scim.RuntimeState))</Tag>
+                                        · Synthetic mutation test <Tag Color="UiColor.Neutral" Class="iqr-pill" data-testid="iqr-scim-mutation">@ScimLabels.Mutation(scim.SyntheticMutation)</Tag></span>
                                     @if (scim.RuntimeState != IntegrationEvidenceState.Available) { <span class="iqr-muted" data-testid="iqr-scim-reason">@scim.RuntimeReason</span> }
                                 </li>
                             }
@@ -1175,9 +1175,9 @@
         <div class="iqr-run-bar">
             @if (readiness.CanRun)
             {
-                <button type="button" class="btn-primary" data-testid="@testId" disabled="@(_running || _sourceBusy)" aria-describedby="@($"{testId}-note")" @onclick="RunAsync">
+                <Button Variant="ButtonVariant.Primary" data-testid="@testId" Disabled="@(_running || _sourceBusy)" aria-describedby="@($"{testId}-note")" OnClick="RunAsync">
                     @(_running ? "Running review…" : IntegrationReviewPrerunPresentation.RunLabel(readiness))
-                </button>
+                </Button>
                 <span class="iqr-muted" id="@($"{testId}-note")">Read-only review. No messages are published, consumed or changed.</span>
             }
             @if (!IntegrationReviewPrerunPresentation.NoEnabledIntegrations(readiness)) { <a class="iqr-link" href="@IntegrationsHref(profile)" data-testid="@($"{testId}-integrations")">Open Target Environment → Integration Catalog</a> }
@@ -1428,7 +1428,7 @@
                     }
                 </details>
             }
-            @if (d.Decision == ReviewDecision.FailedToAssess) { <button type="button" class="btn-secondary" @onclick="LoadReadinessAsync" data-testid="iqr-decision-retry">Retry</button> }
+            @if (d.Decision == ReviewDecision.FailedToAssess) { <Button OnClick="LoadReadinessAsync" data-testid="iqr-decision-retry">Retry</Button> }
             @if (d.ActionLabel is { } label && d.ActionHref is { } href) { <a class="iqr-link" href="@href" data-testid="iqr-decision-action">@label</a> }
             <a class="iqr-link" href="@ReviewAreasHref" data-testid="iqr-decision-details">View readiness details</a>
         </section>

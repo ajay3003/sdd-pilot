@@ -17,7 +17,7 @@
 
     <div class="csec-proxy" data-testid="fqr-cookies-proxy">
         <h4>Cookies observed by the Local HTTPS proxy</h4>
-        <button type="button" class="csec-button" data-testid="fqr-cookies-proxy-load" disabled="@(_loading || ProxyApi is null)" @onclick="LoadProxyCookiesAsync">Load observed cookie attributes</button>
+        <Button Class="csec-button" data-testid="fqr-cookies-proxy-load" Disabled="@(_loading || ProxyApi is null)" OnClick="LoadProxyCookiesAsync">Load observed cookie attributes</Button>
         <p class="csec-muted" role="status" aria-live="polite" data-testid="fqr-cookies-proxy-status">@_proxyStatus</p>
         @if (_proxy is not null) { @RenderAssessment(_proxy, "fqr-cookies-proxy-result") }
     </div>

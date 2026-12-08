@@ -26,8 +26,7 @@
             {
                 <p class="svh-text">
                     @if (!string.IsNullOrWhiteSpace(Current)) { <span class="svh-muted" data-testid="@($"{TestId}-differs")">Your value differs from the source. It is kept unless you choose otherwise. </span> }
-                    <button type="button" class="btn-secondary svh-use" data-testid="@($"{TestId}-use")" @onclick="() => OnUse.InvokeAsync(value)"
-                            aria-label="@($"Use suggested value {value} for {FieldLabel}")">Use suggested value</button>
+                    <Button Class="svh-use" data-testid="@($"{TestId}-use")" OnClick="() => OnUse.InvokeAsync(value)" aria-label="@($"Use suggested value {value} for {FieldLabel}")">Use suggested value</Button>
                     <span class="svh-muted"> Fills the form; nothing is saved until you save.</span>
                 </p>
             }

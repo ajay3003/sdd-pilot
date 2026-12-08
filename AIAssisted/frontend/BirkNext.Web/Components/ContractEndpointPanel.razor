@@ -22,7 +22,7 @@
                 {
                     <div class="cep-proposals" data-testid="cep-proposals"><span class="cep-muted">From the contract's servers (path only):</span>
                         @foreach (var p in _proposals.Where(p => p.BasePath.Length > 0))
-                        { <button type="button" class="btn btn-link btn-sm" data-testid="cep-proposal" title="@p.Server" @onclick="() => _basePath = p.BasePath">@p.BasePath</button> }
+                        { <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" data-testid="cep-proposal" Title="@p.Server" OnClick="() => _basePath = p.BasePath">@p.BasePath</Button> }
                     </div>
                 }
             }
@@ -41,7 +41,7 @@
                 </select>
             </label>
         </div>
-        <button type="button" class="btn btn-secondary" data-testid="cep-save" disabled="@_busy" @onclick="SaveBindingAsync">Save endpoint &amp; authentication</button>
+        <Button Icon="IconName.Checkmark" data-testid="cep-save" Disabled="@_busy" OnClick="SaveBindingAsync">Save endpoint &amp; authentication</Button>
 
         @if (_authentication is ExecutionAuthenticationKind.ClientCredentials or ExecutionAuthenticationKind.ApiKey)
         {
@@ -61,8 +61,8 @@
                     <label class="cep-field">API key <input type="password" autocomplete="new-password" data-testid="cep-secret" @bind="_secret" @bind:event="oninput" placeholder="@(_credential?.Kind == _authentication ? "unchanged" : "")" /></label>
                 }
                 <p class="cep-muted">Stored encrypted on this BirkNext backend, applied by the backend only and never shown again or written to evidence.</p>
-                <button type="button" class="btn btn-secondary" data-testid="cep-credential-save" disabled="@_busy" @onclick="SaveCredentialAsync">Save credential</button>
-                @if (_credential is not null) { <button type="button" class="btn btn-link cep-danger" data-testid="cep-credential-delete" disabled="@_busy" @onclick="DeleteCredentialAsync">Remove credential</button> }
+                <Button Icon="IconName.Checkmark" data-testid="cep-credential-save" Disabled="@_busy" OnClick="SaveCredentialAsync">Save credential</Button>
+                @if (_credential is not null) { <Button Variant="ButtonVariant.Link" Class="cep-danger" data-testid="cep-credential-delete" Disabled="@_busy" OnClick="DeleteCredentialAsync">Remove credential</Button> }
             </fieldset>
         }
         else if (_authentication == ExecutionAuthenticationKind.AttendedSession)

@@ -57,10 +57,10 @@
                         <label class="adx-check"><input type="checkbox" checked="@(IsChecked(c))" disabled="@(c.Review is "Excluded" or "Superseded")" aria-label="@($"Eksporter {c.Title}")"
                                 @onchange="e => Toggle(id, e.Value is true)" data-testid="adx-case-select" />
                             <span class="adx-case-title">@(c.Title.Length > 0 ? c.Title : "(uten tittel)")</span></label>
-                        <span class="adx-chip">@c.Review</span>
-                        <span class="adx-chip">@c.Steps steg</span>
+                        <Tag Color="UiColor.Neutral" Class="adx-chip">@c.Review</Tag>
+                        <Tag Color="UiColor.Neutral" Class="adx-chip">@c.Steps steg</Tag>
                         @if (c.ScenarioTitle is { } scenarioTitle) { <span class="adx-muted adx-small" data-testid="adx-case-scenario">Scenario: @scenarioTitle</span> }
-                        @if (_language is not null) { <span class="adx-chip" data-testid="adx-case-language">@(c.Language == AdoExportCase.OriginalLanguage ? "Original" : TranslationLanguages.Name(c.Language))</span> }
+                        @if (_language is not null) { <Tag Color="UiColor.Neutral" Class="adx-chip" data-testid="adx-case-language">@(c.Language == AdoExportCase.OriginalLanguage ? "Original" : TranslationLanguages.Name(c.Language))</Tag> }
                         <span class="adx-muted adx-small" data-testid="adx-case-ado">@(c.AzureDevOpsId is { } adoId ? $"Azure DevOps-id {adoId}" : "Nytt i Azure DevOps (uten id)")</span>
                         <span class="adx-chip adx-chip-@state" data-testid="adx-case-state">@(state switch { "ready" => "Klar", "attention" => "Må rettes", _ => "Eksporteres ikke" })</span>
                         @if (c.ExcludedReason is { } why) { <span class="adx-muted adx-small" data-testid="adx-case-why">@why</span> }

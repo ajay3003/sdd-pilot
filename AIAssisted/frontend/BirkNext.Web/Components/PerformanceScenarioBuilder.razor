@@ -93,7 +93,7 @@
                             <ul class="psb-operations" data-testid="psb-operations">
                                 @foreach (var op in g.Take(_limit)) { @Card(op) }
                             </ul>
-                            @if (g.Count() > _limit) { <button type="button" class="ptc-link" @onclick="() => _limit += MorePage" data-testid="psb-more">Show @Math.Min(MorePage, g.Count() - _limit) more of @(g.Count() - _limit)</button> }
+                            @if (g.Count() > _limit) { <Button Variant="ButtonVariant.Link" Class="ptc-link" OnClick="() => _limit += MorePage" data-testid="psb-more">Show @Math.Min(MorePage, g.Count() - _limit) more of @(g.Count() - _limit)</Button> }
                         </details>
                     }
                 </div>
@@ -104,7 +104,7 @@
                 <ul class="psb-operations" data-testid="psb-operations">
                     @foreach (var op in visible.Take(take)) { @Card(op) }
                 </ul>
-                @if (visible.Count > take) { <button type="button" class="ptc-link" @onclick="() => _limit += MorePage" data-testid="psb-more">Show @Math.Min(MorePage, visible.Count - take) more of @(visible.Count - take)</button> }
+                @if (visible.Count > take) { <Button Variant="ButtonVariant.Link" Class="ptc-link" OnClick="() => _limit += MorePage" data-testid="psb-more">Show @Math.Min(MorePage, visible.Count - take) more of @(visible.Count - take)</Button> }
             }
         }
     }
@@ -113,8 +113,8 @@
     {
         <div class="psb-bulk" role="region" aria-label="Selected operations" data-testid="psb-bulk">
             <span data-testid="psb-bulk-count">@_bulk.Count selected</span>
-            <button type="button" class="btn-primary" data-testid="psb-add-selected" @onclick="AddSelectedAsync">Add selected (@_bulk.Count)</button>
-            <button type="button" class="btn-link" data-testid="psb-clear-selection" @onclick="() => _bulk.Clear()">Clear selection</button>
+            <Button Variant="ButtonVariant.Primary" data-testid="psb-add-selected" OnClick="AddSelectedAsync">Add selected (@_bulk.Count)</Button>
+            <Button Variant="ButtonVariant.Link" data-testid="psb-clear-selection" OnClick="() => _bulk.Clear()">Clear selection</Button>
             <span class="psb-why">Read-only operations that are ready to add; each becomes a step with the scenario's shared configuration (authentication inherits the scenario default).</span>
         </div>
     }
@@ -316,9 +316,9 @@
             <div class="psb-contract-source" data-testid="psb-contract-source" data-origin="@_snapshotOrigin">
                 <span class="psb-source-label">@label</span>
                 <strong class="psb-source-name" data-testid="psb-contract-source-name">@current.Archive</strong>
-                <span class="psb-chip" data-testid="psb-contract-source-origin">@_snapshotOrigin</span>
+                <Tag Color="UiColor.Neutral" Class="psb-chip" data-testid="psb-contract-source-origin">@_snapshotOrigin</Tag>
                 <span class="sd-context">@current.OpenApiContracts OpenAPI · @current.GraphQlContracts GraphQL</span>
-                <button type="button" class="ptc-link" @onclick="() => _changingSource = true" data-testid="psb-contract-source-change">Change<span class="visually-hidden"> @label.ToLowerInvariant()</span></button>
+                <Button Variant="ButtonVariant.Link" Class="ptc-link" OnClick="() => _changingSource = true" data-testid="psb-contract-source-change">Change<span class="visually-hidden"> @label.ToLowerInvariant()</span></Button>
             </div>
         }
         else
@@ -453,7 +453,7 @@
             {
                 <p class="psb-actions" data-testid="psb-live-actions">
                     @if (EndpointDiscoveryHref is { } href) { <a class="btn-primary" href="@href" data-testid="psb-open-discovery">Open Endpoint Discovery</a> }
-                    <button type="button" class="btn-secondary" @onclick="() => SelectSource(DeclaredKey)" data-testid="psb-use-declared">Use declared contracts</button>
+                    <Button OnClick="() => SelectSource(DeclaredKey)" data-testid="psb-use-declared">Use declared contracts</Button>
                 </p>
             }
             else if (EndpointDiscoveryHref is { } evidenceHref)
@@ -503,7 +503,7 @@
                                 <div class="psb-contract-group" data-testid="psb-contract-group" data-state="@g.State">
                                     @if (g.State == ScenarioContractGroup.NeedsDecision)
                                     {
-                                        <p class="psb-group-head"><strong>@g.Name</strong> <span class="psb-chip psb-chip-warn" data-testid="psb-contract-group-state">Needs decision</span> <span class="sd-context">@(g.All.Count()) possible contract sources disagree — choose which file to use</span></p>
+                                        <p class="psb-group-head"><strong>@g.Name</strong> <Tag Color="UiColor.Warning" Icon="IconName.ExclamationmarkTriangle" Class="psb-chip" data-testid="psb-contract-group-state">Needs decision</Tag> <span class="sd-context">@(g.All.Count()) possible contract sources disagree — choose which file to use</span></p>
                                         @foreach (var c in g.All) { @ContractOption(c, c.File) }
                                     }
                                     else
@@ -730,9 +730,9 @@
                 <span>@E.EvidenceLabel(op.Evidence)</span>
                 @if (op.Observation is { } seen) { <span> · seen @seen.Count time@(seen.Count == 1 ? "" : "s")@(seen.LastStatus > 0 ? $" · HTTP {seen.LastStatus}" : "") · last seen @Time(seen.LastSeen)</span> }
                 @if (HistoryOf(op) is { } h) { <span class="psb-chip @(h.Current ? "" : "psb-chip-muted")" data-testid="psb-history-state" data-state="@h.State"> @HistoryStateLabel(h.State)</span> }
-                @if (op.Evidence == ScenarioEvidence.DeclaredOnly) { <span class="psb-chip psb-chip-muted" data-testid="psb-not-observed">Declared · not observed</span> }
+                @if (op.Evidence == ScenarioEvidence.DeclaredOnly) { <Tag Color="UiColor.Neutral" Class="psb-chip" data-testid="psb-not-observed">Declared · not observed</Tag> }
                 @if (op.ContractName is not null) { <span class="sd-context"> · @(op.Origin == ScenarioOperationOrigin.GraphQl ? "GraphQL" : "OpenAPI") · @op.ContractName</span> }
-                @if (op.Traffic != ScenarioTrafficKind.Application) { <span class="psb-chip psb-chip-muted" data-testid="psb-traffic">@E.TrafficLabel(op.Traffic)</span> }
+                @if (op.Traffic != ScenarioTrafficKind.Application) { <Tag Color="UiColor.Neutral" Class="psb-chip" data-testid="psb-traffic">@E.TrafficLabel(op.Traffic)</Tag> }
             </p>
             @if (attention.Count > 0)
             {
@@ -746,16 +746,16 @@
             <p class="psb-actions">
                 @if (added)
                 {
-                    <button type="button" class="btn-secondary" aria-describedby="@whyId" data-testid="psb-configure-step" @onclick="() => ConfigureStepAsync(op)">Configure scenario step</button>
+                    <Button aria-describedby="@whyId" data-testid="psb-configure-step" OnClick="() => ConfigureStepAsync(op)">Configure scenario step</Button>
                     <span class="psb-why" id="@whyId" data-testid="psb-why">Already in the scenario — configure that step (use Duplicate on the step for a second copy).</span>
                 }
                 else if (op.ProposedDefinition)
                 {
-                    <button type="button" class="btn-secondary" aria-expanded="@(_graphQlReviewKey == op.Key ? "true" : "false")" @onclick="() => _graphQlReviewKey = _graphQlReviewKey == op.Key ? null : op.Key" data-testid="psb-review-graphql">Review &amp; create GraphQL definition</button>
+                    <Button aria-expanded="@(_graphQlReviewKey == op.Key ? "true" : "false")" OnClick="() => _graphQlReviewKey = _graphQlReviewKey == op.Key ? null : op.Key" data-testid="psb-review-graphql">Review &amp; create GraphQL definition</Button>
                 }
                 else if (canAdd && op.Level == ScenarioRecommendationLevel.ReviewRequired)
                 {
-                    <button type="button" class="btn-secondary" aria-expanded="@(_addReviewKey == op.Key ? "true" : "false")" @onclick="() => _addReviewKey = _addReviewKey == op.Key ? null : op.Key" data-testid="psb-review-add">Review &amp; add</button>
+                    <Button aria-expanded="@(_addReviewKey == op.Key ? "true" : "false")" OnClick="() => _addReviewKey = _addReviewKey == op.Key ? null : op.Key" data-testid="psb-review-add">Review &amp; add</Button>
                 }
                 else
                 {
@@ -764,7 +764,7 @@
                     @if (!canAdd) { <span class="psb-why" id="@whyId" data-testid="psb-why">@why</span> }
                     @if (GraphQlInRestScenario(op) && op.Runnable)
                     {
-                        <button type="button" class="ptc-link" @onclick="() => OnNewGraphQlDefinition.InvokeAsync(null)" data-testid="psb-new-graphql">+ New GraphQL definition</button>
+                        <Button Variant="ButtonVariant.Link" Class="ptc-link" OnClick="() => OnNewGraphQlDefinition.InvokeAsync(null)" data-testid="psb-new-graphql">+ New GraphQL definition</Button>
                     }
                 }
             </p>
@@ -782,8 +782,8 @@
             <ul class="psb-needs">@foreach (var a in attention.Where(a => a.Warn)) { <li>@a.Text</li> }</ul>
             <p class="ptc-sub">The step is added as a proposal@(op.Evidence == ScenarioEvidence.ObservedOnly ? " (Observed only)" : ""): its runtime values, authentication and expected response are configured on the step. Nothing runs.</p>
             <p class="ovr-actions">
-                <button type="button" class="btn-primary" @onclick="() => AddAsync(op)" data-testid="psb-add">Add as proposed step</button>
-                <button type="button" class="ptc-link" @onclick="() => _addReviewKey = null" data-testid="psb-add-review-cancel">Cancel</button>
+                <Button Variant="ButtonVariant.Primary" Icon="IconName.Plus" OnClick="() => AddAsync(op)" data-testid="psb-add">Add as proposed step</Button>
+                <Button Variant="ButtonVariant.Link" Class="ptc-link" OnClick="() => _addReviewKey = null" data-testid="psb-add-review-cancel">Cancel</Button>
             </p>
         </section>
     };
@@ -794,7 +794,7 @@
     {
         <ReviewDisclosure Text="Show evidence" CollapseText="Hide evidence" TestId="psb-show-evidence" Class="disclosure-inline disclosure-small">
             <dl class="psb-facts" data-testid="psb-evidence-details">
-                <div><dt>Evidence</dt><dd><span class="psb-badge psb-evidence" data-testid="psb-evidence">@E.EvidenceLabel(op.Evidence)</span> <span class="sd-context">@E.EvidenceMeaning(op.Evidence)</span>
+                <div><dt>Evidence</dt><dd><Tag Color="UiColor.Neutral" Class="psb-evidence" data-testid="psb-evidence">@E.EvidenceLabel(op.Evidence)</Tag> <span class="sd-context">@E.EvidenceMeaning(op.Evidence)</span>
                     <span class="visually-hidden" data-testid="psb-declared">Declared: @(declared ? "yes" : "no")</span>
                     <span class="visually-hidden" data-testid="psb-observed">Observed: @(observed ? "yes" : "no")</span></dd></div>
                 @if (op.ContractName is not null) { <div><dt>Source contract</dt><dd>@(op.Origin == ScenarioOperationOrigin.GraphQl ? "GraphQL" : "OpenAPI") · @op.ContractName@(op.ContractFile is { } f ? $" ({f})" : "")@(op.SnapshotName is { } sn ? $" · {sn}" : "")</dd></div> }
@@ -852,7 +852,7 @@
                                         <span class="psb-observed-value" data-testid="psb-observed-value">Observed value available · hidden</span>
                                         @if (op.Observation is not null && E.ObservedValues(op, m.Need.Variable, Observations, Definition.TargetOrigin) is not null)
                                         {
-                                            <button type="button" class="ptc-link" aria-expanded="@(_reviewKey == ReviewKey(op, m.Need.Variable) ? "true" : "false")" @onclick="() => ToggleReview(op, m.Need.Variable)" data-testid="psb-review-observed">Review observed value for Test Data</button>
+                                            <Button Variant="ButtonVariant.Link" Class="ptc-link" aria-expanded="@(_reviewKey == ReviewKey(op, m.Need.Variable) ? "true" : "false")" OnClick="() => ToggleReview(op, m.Need.Variable)" data-testid="psb-review-observed">Review observed value for Test Data</Button>
                                         }
                                     }
                                 </li>
@@ -901,8 +901,8 @@
             @if (gq.Document is { } document) { <pre class="psb-graphql-doc" data-testid="psb-graphql-doc">@document</pre> }
             <p class="ptc-sub">Creates an unsaved GraphQL definition draft with this query document and {placeholders} for its variables. No header, cookie, token or observed value is copied. Nothing runs.</p>
             <p class="ovr-actions">
-                <button type="button" class="btn-primary" @onclick="() => CreateGraphQlAsync(op)" data-testid="psb-create-graphql">Create GraphQL definition</button>
-                <button type="button" class="ptc-link" @onclick="() => _graphQlReviewKey = null">Cancel</button>
+                <Button Variant="ButtonVariant.Primary" Icon="IconName.Plus" OnClick="() => CreateGraphQlAsync(op)" data-testid="psb-create-graphql">Create GraphQL definition</Button>
+                <Button Variant="ButtonVariant.Link" Class="ptc-link" OnClick="() => _graphQlReviewKey = null">Cancel</Button>
             </p>
         </section>
     };

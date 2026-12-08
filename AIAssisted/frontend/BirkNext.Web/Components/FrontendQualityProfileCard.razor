@@ -15,8 +15,7 @@
         </div>
         @if (!_choosing)
         {
-            <button type="button" class="btn-secondary fa-btn-sm" data-testid="fqr-profile-change"
-                    aria-expanded="false" @onclick="() => _choosing = true">Change</button>
+            <Button Class="fa-btn-sm" data-testid="fqr-profile-change" aria-expanded="false" OnClick="() => _choosing = true">Change</Button>
         }
     </div>
 
@@ -42,7 +41,7 @@
                 </label>
             }
         </fieldset>
-        <button type="button" class="btn-secondary fa-btn-sm" data-testid="fqr-profile-done" @onclick="() => _choosing = false">Done</button>
+        <Button Class="fa-btn-sm" data-testid="fqr-profile-done" OnClick="() => _choosing = false">Done</Button>
     }
 </section>
 

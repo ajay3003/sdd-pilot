@@ -243,7 +243,7 @@ public sealed class ProjectImportPageTests : BunitContext
 
         cut.WaitForAssertion(() => cut.Find("[data-testid=pi-result]"));
         cut.Find("[data-testid=pi-artifacts-none]").TextContent.Should().Contain("No supported project artifacts detected");
-        cut.Find("[data-testid=pi-artifacts-none] .pi-badge").ClassList.Should().Contain("pi-badge-neutral");
+        cut.Find("[data-testid=pi-artifacts-none] .ui-tag").ClassList.Should().Contain("ui-color-neutral");
         cut.Find("[data-testid=pi-open-source]").ClassList.Should().Contain("btn-primary");
         cut.FindAll(".pi-tone-rejected").Should().BeEmpty();
     }

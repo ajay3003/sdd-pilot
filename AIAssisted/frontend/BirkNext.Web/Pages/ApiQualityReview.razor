@@ -32,8 +32,8 @@
         {
             @* Same action pattern as the Frontend Quality Review result: return to the setup view first, then export.
                "Back" and "Run again" stay apart — one navigates, the other starts work. *@
-            <button type="button" class="btn-secondary" @onclick="BackToSetup" data-testid="aqr-back">Back to API Quality Review</button>
-            <button type="button" class="btn-secondary" @onclick="RunReview" disabled="@(!Eligibility.Enabled || _running)" data-testid="aqr-run">@(_running ? "Reviewing…" : "Run review again")</button>
+            <Button OnClick="BackToSetup" data-testid="aqr-back">Back to API Quality Review</Button>
+            <Button OnClick="RunReview" Disabled="@(!Eligibility.Enabled || _running)" data-testid="aqr-run">@(_running ? "Reviewing…" : "Run review again")</Button>
             <ExportMenu Options="ExportOptions" TestId="aqr-export" />
         }
         @* Contract-driven tests live beside the review: import a contract, generate tests, bind Test Data, run with evidence. *@
@@ -105,7 +105,7 @@
                 }
                 <p class="aqr-decision-refresh" data-testid="aqr-refresh-row">
                     @if (_assessing) { <span role="status" aria-live="polite" data-testid="aqr-refreshing">Refreshing evidence…</span> }
-                    else { <button type="button" class="aqr-link-button" @onclick="AssessAsync" data-testid="aqr-refresh-readiness">Refresh readiness</button> }
+                    else { <Button Variant="ButtonVariant.Link" Class="aqr-link-button" OnClick="AssessAsync" data-testid="aqr-refresh-readiness">Refresh readiness</Button> }
                     @if (_assessmentError is not null) { <span class="aqr-muted" data-testid="aqr-refresh-error"> · @_assessmentError Showing the last assessed readiness.</span> }
                 </p>
                 @if (blocked)
@@ -140,11 +140,11 @@
                     <ul data-testid="aqr-decision-group" data-group="blocking">
                         @if (ApiReviewPreRunPresentation.Blockers(targetReviews) is { Count: > 0 } targetBlockers)
                         {
-                            @foreach (var blocker in targetBlockers) { <li class="aqr-readiness-item aqr-readiness-item-blocking"><span aria-hidden="true">✕</span> @blocker</li> }
+                            @foreach (var blocker in targetBlockers) { <li class="aqr-readiness-item aqr-readiness-item-blocking"><span aria-hidden="true"><Icon Name="IconName.XMark" /></span> @blocker</li> }
                         }
                         else
                         {
-                            <li class="aqr-readiness-item aqr-readiness-item-blocking"><span aria-hidden="true">✕</span> @(readiness.RunUnavailableReason ?? readiness.Message)</li>
+                            <li class="aqr-readiness-item aqr-readiness-item-blocking"><span aria-hidden="true"><Icon Name="IconName.XMark" /></span> @(readiness.RunUnavailableReason ?? readiness.Message)</li>
                         }
                     </ul>
                     @if (readiness.ActionText is not null && readiness.ActionHref is not null) { <a class="aqr-cta" data-testid="aqr-run-action" href="@readiness.ActionHref">@readiness.ActionText</a> }
@@ -274,7 +274,7 @@
                                 }
                                 break;
                             case ApiReviewTargetAction.ConfigureFallback:
-                                <button type="button" class="aqr-link-button" data-testid="aqr-target-configure-fallback" @onclick="ShowSchemaArtifacts">@(review.FallbackValue == "Configured" ? "Manage fallback schema" : "Configure fallback")</button>
+                                <Button Variant="ButtonVariant.Link" Class="aqr-link-button" data-testid="aqr-target-configure-fallback" OnClick="ShowSchemaArtifacts">@(review.FallbackValue == "Configured" ? "Manage fallback schema" : "Configure fallback")</Button>
                                 break;
                             case ApiReviewTargetAction.FixAccess when readiness.Level != ApiReviewReadinessLevel.Blocked:
                                 @* When the whole review is blocked, the run decision's one action is the fix; cards do not repeat it. *@
@@ -355,7 +355,7 @@
                     <p><strong data-testid="aqr-fuzzing-state">@ApiFuzzingPresentation.LevelLabel(_fuzzingLevel)</strong></p>
                     @if (_fuzzingLevel == ApiFuzzingLevel.Off) { <p class="aqr-muted" data-testid="aqr-fuzzing-off">No active fuzz requests will be sent. Optional — the read-only API review can still run.</p> }
                     else { <p class="aqr-muted" data-testid="aqr-fuzzing-on">Fuzz requests are sent when the review runs. What is sent: Configure safe fuzzing.</p> }
-                    <button type="button" class="btn-secondary fa-btn-sm" data-testid="aqr-configure-fuzzing" aria-controls="aqr-fuzzing-config" @onclick="OpenFuzzingConfiguration">Configure safe fuzzing</button>
+                    <Button Class="fa-btn-sm" data-testid="aqr-configure-fuzzing" aria-controls="aqr-fuzzing-config" OnClick="OpenFuzzingConfiguration">Configure safe fuzzing</Button>
                 </section>
                 <section class="aqr-active-check aqr-active-check-@AuthorizationTone" data-testid="aqr-authorization-card" aria-labelledby="aqr-authorization-card-heading">
                     <h3 id="aqr-authorization-card-heading">Authorization checks</h3>
@@ -497,8 +497,7 @@
                             {
                                 <li data-testid="aqr-coverage-reason" data-key="@limitation.Key" data-category="@limitation.Category">
                                     <span class="aqr-muted">@limitation.Category:</span> @limitation.Title
-                                    <button type="button" class="aqr-link-button" data-testid="aqr-coverage-reason-link" @onclick="() => OpenTab(limitation.Tab)"
-                                            aria-label="@($"View {limitation.Title} in {ApiReviewPresentation.TabLabel(limitation.Tab)}")">View in @ApiReviewPresentation.TabLabel(limitation.Tab)</button>
+                                    <Button Variant="ButtonVariant.Link" Class="aqr-link-button" data-testid="aqr-coverage-reason-link" OnClick="() => OpenTab(limitation.Tab)" aria-label="@($"View {limitation.Title} in {ApiReviewPresentation.TabLabel(limitation.Tab)}")">View in @ApiReviewPresentation.TabLabel(limitation.Tab)</Button>
                                 </li>
                             }
                         </ul>
@@ -542,7 +541,7 @@
                 <section class="aqr-overview-section aqr-key-findings-card" data-testid="aqr-key-findings" aria-labelledby="aqr-key-findings-heading">
                     <div class="aqr-card-head">
                         <h3 id="aqr-key-findings-heading">What needs attention</h3>
-                        <button type="button" class="aqr-link aqr-link-button" data-testid="aqr-all-findings" @onclick="() => ShowFindings()">View all @result.FindingCount source @(result.FindingCount == 1 ? "finding" : "findings") in Findings</button>
+                        <Button Variant="ButtonVariant.Link" Class="aqr-link aqr-link-button" data-testid="aqr-all-findings" OnClick="() => ShowFindings()">View all @result.FindingCount source @(result.FindingCount == 1 ? "finding" : "findings") in Findings</Button>
                     </div>
                     @if (report.Findings.Count > 0)
                     {
@@ -562,7 +561,7 @@
                                     <div class="aqr-issue-card-head">
                                         <span class="aqr-sev aqr-sev-@issue.Severity.ToString().ToLowerInvariant()"><span class="aqr-sev-label">@issue.Severity</span></span>
                                         <h4 class="aqr-key-finding-title">@issue.Title</h4>
-                                        <span class="aqr-pill aqr-pill-muted" data-testid="aqr-key-issue-area">@ApiReviewPresentation.TabLabel(area)</span>
+                                        <Tag Color="UiColor.Neutral" Class="aqr-pill" data-testid="aqr-key-issue-area">@ApiReviewPresentation.TabLabel(area)</Tag>
                                     </div>
                                     <p class="aqr-muted" data-testid="aqr-key-issue-affects">Affected: @string.Join(", ", issue.Affects) · @issue.Sources.Count @(issue.Sources.Count == 1 ? "observation" : "observations")</p>
                                     @if (issue.Sources.Select(f => f.Recommendation).FirstOrDefault(r => !string.IsNullOrWhiteSpace(r)) is { } recommendation)
@@ -570,7 +569,7 @@
                                         <p class="aqr-issue-recommendation" data-testid="aqr-key-issue-recommendation">@recommendation</p>
                                     }
                                     <p class="aqr-issue-links">
-                                        <button type="button" class="aqr-link-button" data-testid="aqr-key-issue-evidence" @onclick="() => OpenTab(area)">View @ApiReviewPresentation.TabLabel(area).ToLowerInvariant() evidence</button>
+                                        <Button Variant="ButtonVariant.Link" Class="aqr-link-button" data-testid="aqr-key-issue-evidence" OnClick="() => OpenTab(area)">View @ApiReviewPresentation.TabLabel(area).ToLowerInvariant() evidence</Button>
                                         <button type="button" class="aqr-link-button aqr-key-issue-link" data-testid="aqr-key-issue-occurrences" @onclick="() => ShowFindings(issue: issue.Key)" aria-label="@($"View {issue.Sources.Count} occurrence{(issue.Sources.Count == 1 ? "" : "s")} of {issue.Title} in Findings")">View findings (@issue.Sources.Count)</button>
                                     </p>
                                 </li>
@@ -605,7 +604,7 @@
                         <ul class="aqr-limitations" data-testid="aqr-main-limitations">
                             @foreach (var limitation in limitationRows)
                             {
-                                <li data-testid="aqr-main-limitation-row" data-key="@limitation.Key" data-category="@limitation.Category"><span class="aqr-pill aqr-pill-muted">@limitation.Category</span> <strong>@limitation.Title</strong> <span class="aqr-muted">@limitation.Reason</span></li>
+                                <li data-testid="aqr-main-limitation-row" data-key="@limitation.Key" data-category="@limitation.Category"><Tag Color="UiColor.Neutral" Class="aqr-pill">@limitation.Category</Tag> <strong>@limitation.Title</strong> <span class="aqr-muted">@limitation.Reason</span></li>
                             }
                         </ul>
                     }
@@ -657,7 +656,7 @@
                                     <tr data-testid="aqr-service-row" data-target-id="@t.Target.TargetId">
                                         <td>
                                             <button type="button" class="aqr-row-toggle" aria-expanded="@(expanded ? "true" : "false")" aria-controls="@detailId" data-testid="aqr-service-toggle" @onclick="() => ToggleService(t.Target.TargetId)">
-                                                <span aria-hidden="true">@(expanded ? "▾" : "▸")</span> <strong>@(ApiReviewPresentation.DisplayName(t.Target) is { Length: > 0 } serviceName ? serviceName : t.Target.Url)</strong>
+                                                <span aria-hidden="true"><Icon Name="@(expanded ? IconName.ChevronDown : IconName.ChevronRight)" /></span> <strong>@(ApiReviewPresentation.DisplayName(t.Target) is { Length: > 0 } serviceName ? serviceName : t.Target.Url)</strong>
                                             </button>
                                         </td>
                                         <td>@(t.Target.ApiType == ApiReviewTargetType.Rest ? "REST" : "GraphQL")</td>
@@ -665,7 +664,7 @@
                                         <td data-testid="aqr-service-operations">@row.Operations</td>
                                         <td data-testid="aqr-service-contract">@row.ContractOrSchema</td>
                                         <td><span class="aqr-pill aqr-pill-@(row.Limited ? "warning" : "muted")" data-testid="aqr-service-status" data-status="@status">@row.ReviewState</span></td>
-                                        <td data-testid="aqr-service-findings">@if (t.FindingCount is null) { <span>Not tested</span> } else { <button type="button" class="aqr-link-button" @onclick="() => ShowFindings(service: t.Target.TargetId)" aria-label="@($"View {t.FindingCount} source findings of {ApiReviewPresentation.DisplayName(t.Target)} in Findings")">@t.FindingCount</button> }</td>
+                                        <td data-testid="aqr-service-findings">@if (t.FindingCount is null) { <span>Not tested</span> } else { <Button Variant="ButtonVariant.Link" Class="aqr-link-button" OnClick="() => ShowFindings(service: t.Target.TargetId)" aria-label="@($"View {t.FindingCount} source findings of {ApiReviewPresentation.DisplayName(t.Target)} in Findings")">@t.FindingCount</Button> }</td>
                                     </tr>
                                     <tr id="@detailId" class="aqr-service-details" hidden="@(!expanded)" data-testid="aqr-service-details" data-target-id="@t.Target.TargetId">
                                         <td colspan="7">
@@ -716,7 +715,7 @@
                             <span class="aqr-muted" role="status" data-testid="aqr-op-count">Showing @shownOperations of @allOperations.Count operations</span>
                             @if (_operationSearch.Length > 0 || _operationView != OperationViewAll)
                             {
-                                <button type="button" class="aqr-link-button" data-testid="aqr-op-clear" @onclick="ClearOperationFilters">Clear</button>
+                                <Button Variant="ButtonVariant.Link" Class="aqr-link-button" data-testid="aqr-op-clear" OnClick="ClearOperationFilters">Clear</Button>
                             }
                         }
                         @if (notCompleted.Count > 0)
@@ -725,8 +724,7 @@
                             <span class="aqr-op-jump" data-testid="aqr-op-jump">Not fully reviewed:
                                 @foreach (var nc in notCompleted)
                                 {
-                                    <button type="button" class="aqr-link-button" data-testid="aqr-op-jump-target" data-target-id="@nc.Target.TargetId"
-                                            @onclick="() => FocusTarget(nc.Target.TargetId)">@ApiReviewPresentation.DisplayName(nc.Target) (@ApiReviewStatusLabels.Label(ApiReviewStatusLabels.Of(nc)))</button>
+                                    <Button Variant="ButtonVariant.Link" Class="aqr-link-button" data-testid="aqr-op-jump-target" data-target-id="@nc.Target.TargetId" OnClick="() => FocusTarget(nc.Target.TargetId)">@ApiReviewPresentation.DisplayName(nc.Target) (@ApiReviewStatusLabels.Label(ApiReviewStatusLabels.Of(nc)))</Button>
                                 }
                             </span>
                         }
@@ -1533,7 +1531,7 @@
             @foreach (var (key, title, value) in ApiReviewPresentation.SecuritySummary(report))
             {
                 <div data-testid="aqr-security-summary-item" data-key="@key">
-                    <dt>@if (SecuritySection(key) is { } section) { <button type="button" class="aqr-link-button" data-testid="aqr-security-summary-link" @onclick="() => _focusId = section">@title</button> } else { @title }</dt>
+                    <dt>@if (SecuritySection(key) is { } section) { <Button Variant="ButtonVariant.Link" Class="aqr-link-button" data-testid="aqr-security-summary-link" OnClick="() => _focusId = section">@title</Button> } else { @title }</dt>
                     <dd>@value</dd>
                 </div>
             }
@@ -1883,7 +1881,7 @@
                             var expanded = _expandedOperations.Contains(key);
                             var detailId = $"aqr-gql-details-{t.Target.TargetId}-{o.DocumentHash}";
                             <tr data-testid="aqr-gql-operation-row" data-compatibility="@o.Status" data-historical="@(o.Historical ? "true" : "false")">
-                                <td class="aqr-mono">@(o.OperationName ?? "(anonymous)")@if (o.Historical) { <span class="aqr-pill aqr-pill-muted aqr-gql-historical" data-testid="aqr-gql-historical">Historical</span> }</td>
+                                <td class="aqr-mono">@(o.OperationName ?? "(anonymous)")@if (o.Historical) { <Tag Color="UiColor.Neutral" Class="aqr-pill aqr-gql-historical" data-testid="aqr-gql-historical">Historical</Tag> }</td>
                                 <td>@o.OperationType</td>
                                 <td>@o.ObservationCount</td>
                                 <td class="aqr-muted" data-testid="aqr-gql-runtime">@ApiReviewGraphQlCompatibilityPresentation.RuntimeLabel(o.OperationType)</td>
@@ -1994,7 +1992,7 @@
                                 @if (driftFindings > 0)
                                 {
                                     <span class="aqr-state aqr-state-warning">Drift detected</span> <span class="aqr-muted">· @driftFindings @(driftFindings == 1 ? "change" : "changes")</span>
-                                    <button type="button" class="aqr-link-button" data-testid="aqr-contract-drift-findings" @onclick="() => ShowFindings(service: t.Target.TargetId, area: ApiReviewPresentation.FindingArea(ApiReviewFindingType.Drift))">View drift findings</button>
+                                    <Button Variant="ButtonVariant.Link" Class="aqr-link-button" data-testid="aqr-contract-drift-findings" OnClick="() => ShowFindings(service: t.Target.TargetId, area: ApiReviewPresentation.FindingArea(ApiReviewFindingType.Drift))">View drift findings</Button>
                                 }
                                 else if (driftChecks.Count > 0) { <span class="aqr-state">Compared</span> <span class="aqr-muted">· no drift in the compared evidence</span> }
                                 else { <span class="aqr-state aqr-state-muted">@ApiReviewPostRunPresentation.NoComparableRuntimeBaseline</span> <span class="aqr-muted">· informational@(t.Baseline is not null ? "; this run recorded the first runtime structural baseline (source: runtime observation), not a contract baseline" : "")</span> }
@@ -2068,7 +2066,7 @@
             @foreach (var o in c.Operations.Where(o => o.Status == GraphQlCompatibilityStatus.Incompatible))
             {
                 <div class="aqr-gql-incompatible" data-testid="aqr-gql-incompatible-detail">
-                    <p><strong class="aqr-mono">@(o.OperationName ?? "(anonymous)")</strong> · @o.OperationType · <span class="aqr-state aqr-state-fail">Incompatible</span>@if (o.Historical) { <span class="aqr-pill aqr-pill-muted aqr-gql-historical">Historical</span> }</p>
+                    <p><strong class="aqr-mono">@(o.OperationName ?? "(anonymous)")</strong> · @o.OperationType · <span class="aqr-state aqr-state-fail">Incompatible</span>@if (o.Historical) { <Tag Color="UiColor.Neutral" Class="aqr-pill aqr-gql-historical">Historical</Tag> }</p>
                     <p>@o.Issues[0].Message@(o.Issues.Count > 1 ? $" (+{o.Issues.Count - 1} more)" : "")</p>
                     <p class="aqr-muted">Observed: @o.EvidenceSource · @o.ObservationCount observation@(o.ObservationCount == 1 ? "" : "s") · Last observed @(o.LastObservedAt?.ToString("yyyy-MM-dd HH:mm") ?? "—")</p>
                 </div>
@@ -2112,7 +2110,7 @@
                 <p>
                     <strong data-testid="aqr-area-findings-count">Findings @scope: @findings.Count</strong>
                     <span class="aqr-muted" data-testid="aqr-area-findings-severity">@string.Join(" · ", findings.GroupBy(f => f.Severity).OrderBy(g => g.Key).Select(g => $"{g.Key} {g.Count()}"))</span>
-                    <button type="button" class="btn-secondary aqr-view-findings" data-testid="aqr-view-findings" @onclick="open">View in Findings</button>
+                    <Button Class="aqr-view-findings" data-testid="aqr-view-findings" OnClick="open">View in Findings</Button>
                 </p>
             }
         </div>
@@ -2172,7 +2170,7 @@
                         <option value="service">Service</option>
                     </select>
                 </label>
-                @if (FiltersActive) { <button type="button" class="btn-secondary" data-testid="aqr-filter-clear" @onclick="ClearFindingFilters">Clear filters</button> }
+                @if (FiltersActive) { <Button data-testid="aqr-filter-clear" OnClick="ClearFindingFilters">Clear filters</Button> }
             </div>
         }
         <h3 class="aqr-group-title" data-testid="aqr-findings-count" role="status">Source findings (@(FiltersActive ? $"{shown.Count} of {report.Findings.Count}" : $"{report.Findings.Count}"))</h3>
@@ -2182,7 +2180,7 @@
         }
         else if (shown.Count == 0)
         {
-            <p class="aqr-empty" data-testid="aqr-no-filtered-findings">No source findings match the selected filters. <button type="button" class="aqr-link-button" @onclick="ClearFindingFilters">Clear filters</button></p>
+            <p class="aqr-empty" data-testid="aqr-no-filtered-findings">No source findings match the selected filters. <Button Variant="ButtonVariant.Link" Class="aqr-link-button" OnClick="ClearFindingFilters">Clear filters</Button></p>
         }
         else
         {
@@ -2235,7 +2233,7 @@
                                         @if (f.Drift is { } drift) { <div><dt>Contract drift</dt><dd>@ApiReviewStatusLabels.DriftLabel(drift)</dd></div> }
                                     </dl>
                                     @{ var findingArea = ApiReviewPresentation.FindingArea(f.Type); }
-                                    <button type="button" class="aqr-link-button" data-testid="aqr-finding-open-area" @onclick="() => OpenTab(findingArea)">View its checks in @ApiReviewPresentation.TabLabel(findingArea)</button>
+                                    <Button Variant="ButtonVariant.Link" Class="aqr-link-button" data-testid="aqr-finding-open-area" OnClick="() => OpenTab(findingArea)">View its checks in @ApiReviewPresentation.TabLabel(findingArea)</Button>
                                 </td>
                             </tr>
                         }

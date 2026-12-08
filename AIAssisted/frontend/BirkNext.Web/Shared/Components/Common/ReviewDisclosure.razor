@@ -10,7 +10,7 @@
             aria-controls="@_bodyId"
             data-testid="@ToggleTestId"
             @onclick="Toggle">
-        <span class="disclosure-chevron" aria-hidden="true">@(Expanded ? "▾" : "▸")</span>
+        <span class="disclosure-chevron" aria-hidden="true"><Icon Name="@(Expanded ? IconName.ChevronDown : IconName.ChevronRight)" /></span>
         <span class="disclosure-text">@(Expanded && !string.IsNullOrWhiteSpace(CollapseText) ? CollapseText : Text)</span>
         @if (!string.IsNullOrWhiteSpace(Hint))
         {

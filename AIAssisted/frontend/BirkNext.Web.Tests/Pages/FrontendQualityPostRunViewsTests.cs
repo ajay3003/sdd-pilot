@@ -302,8 +302,8 @@ public sealed class FrontendQualityPostRunViewsTests : BunitContext
         var page = Result(Report());
         var header = page.Find(".fqr-page").FirstElementChild!;
 
-        header.QuerySelectorAll(".btn-primary").Should().ContainSingle().Which.TextContent.Trim().Should().Be("Run again");
-        page.Find("[data-testid=fqr-back]").ClassList.Should().Contain("btn-secondary");
+        header.QuerySelectorAll(".ui-btn-primary").Should().ContainSingle().Which.TextContent.Trim().Should().Be("Run again");
+        page.Find("[data-testid=fqr-back]").ClassList.Should().Contain("ui-btn-secondary");
         page.FindAll("button").Where(b => b.TextContent.Trim() is "Export HTML" or "Export PDF").Should().BeEmpty();
 
         var toggle = page.Find("[data-testid=fqr-export-toggle]");

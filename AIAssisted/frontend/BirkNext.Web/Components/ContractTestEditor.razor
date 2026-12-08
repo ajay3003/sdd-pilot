@@ -10,9 +10,9 @@
     @if (_problems.Count > 0) { <ul class="cte-error" data-testid="cte-problems">@foreach (var p in _problems) { <li>@p</li> }</ul> }
     @if (_message is not null) { <p class="cte-message" role="status" data-testid="cte-message">@_message</p> }
     <div class="cte-actions">
-        <button type="button" class="btn btn-secondary btn-sm" data-testid="cte-edit" disabled="@_busy" @onclick="StartEdit">@(_editing ? "Cancel editing" : "Edit test")</button>
-        <button type="button" class="btn btn-secondary btn-sm" data-testid="cte-history" disabled="@_busy" @onclick="ToggleHistoryAsync">@(_revisions is null ? "History" : "Hide history")</button>
-        <button type="button" class="btn btn-secondary btn-sm" data-testid="cte-duplicate" disabled="@_busy" @onclick="DuplicateAsync">Duplicate</button>
+        <Button Size="UiSize.Sm" data-testid="cte-edit" Disabled="@_busy" OnClick="StartEdit">@(_editing ? "Cancel editing" : "Edit test")</Button>
+        <Button Size="UiSize.Sm" data-testid="cte-history" Disabled="@_busy" OnClick="ToggleHistoryAsync">@(_revisions is null ? "History" : "Hide history")</Button>
+        <Button Size="UiSize.Sm" data-testid="cte-duplicate" Disabled="@_busy" OnClick="DuplicateAsync">Duplicate</Button>
     </div>
 
     @if (_editing)
@@ -63,13 +63,13 @@
                         <select aria-label="Operator" data-testid="cte-assertion-operator" @bind="row.Operator">@foreach (var o in Enum.GetValues<AssertionOperator>()) { <option value="@o">@o</option> }</select>
                         <input aria-label="Target (path, header or XPath)" placeholder="target" data-testid="cte-assertion-target" @bind="row.Target" @bind:event="oninput" />
                         <input aria-label="Expected" placeholder="expected" data-testid="cte-assertion-expected" @bind="row.Expected" @bind:event="oninput" />
-                        <button type="button" class="btn btn-link btn-sm" aria-label="@($"Remove assertion {row.Id}")" data-testid="cte-assertion-remove" @onclick="() => _assertions.RemoveAt(index)">Remove</button>
+                        <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" aria-label="@($"Remove assertion {row.Id}")" data-testid="cte-assertion-remove" OnClick="() => _assertions.RemoveAt(index)">Remove</Button>
                     </div>
                 }
-                <button type="button" class="btn btn-link btn-sm" data-testid="cte-assertion-add" @onclick="AddAssertion">Add assertion</button>
+                <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" data-testid="cte-assertion-add" OnClick="AddAssertion">Add assertion</Button>
             </fieldset>
             <label class="cte-field cte-wide">Change note <input data-testid="cte-note" @bind="_note" @bind:event="oninput" maxlength="500" /></label>
-            <button type="button" class="btn btn-primary" data-testid="cte-save" disabled="@_busy" @onclick="SaveAsync">Save as revision @(Test.Revision + 1)</button>
+            <Button Variant="ButtonVariant.Primary" data-testid="cte-save" Disabled="@_busy" OnClick="SaveAsync">Save as revision @(Test.Revision + 1)</Button>
         </div>
     }
 
@@ -85,8 +85,8 @@
                         <td>r@(r.Revision)@(r.Revision == Test.Revision ? " (current)" : "")</td><td>@r.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</td><td>@r.ChangeNote</td><td>@r.ReviewState · v@(r.ContractVersion)@(r.Binding is { } b ? $" · {b}" : "")</td>
                         <td>@if (r.Revision != Test.Revision)
                             {
-                                <button type="button" class="btn btn-link btn-sm" data-testid="cte-compare" @onclick="() => CompareAsync(r.Revision)">Compare with current</button>
-                                <button type="button" class="btn btn-link btn-sm" data-testid="cte-revert" disabled="@_busy" @onclick="() => RevertAsync(r.Revision)">Revert to this</button>
+                                <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" data-testid="cte-compare" OnClick="() => CompareAsync(r.Revision)">Compare with current</Button>
+                                <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" data-testid="cte-revert" Disabled="@_busy" OnClick="() => RevertAsync(r.Revision)">Revert to this</Button>
                             }</td>
                     </tr>
                 }

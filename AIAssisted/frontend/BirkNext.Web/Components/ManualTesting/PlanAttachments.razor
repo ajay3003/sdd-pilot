@@ -34,10 +34,10 @@
                             <span class="mpa-name" title="@item.FileName">@(item.Label ?? item.FileName)</span>
                             <span class="mt-muted msb-small">@Size(item.Size) · @item.AddedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm") · @item.AddedBy@(item.ScanStatus == "clean" ? " · skannet" : "")</span>
                             <span class="mpa-actions">
-                                <button type="button" class="msb-link" disabled="@_busy" @onclick="() => DownloadAsync(item)" data-testid="mpa-download">Last ned</button>
+                                <Button Variant="ButtonVariant.Link" Disabled="@_busy" OnClick="() => DownloadAsync(item)" data-testid="mpa-download">Last ned</Button>
                                 @if (CanWrite)
                                 {
-                                    <button type="button" class="msb-link" disabled="@_busy" @onclick="() => { _withdrawId = item.Id; _withdrawReason = string.Empty; }" data-testid="mpa-withdraw">Trekk tilbake …</button>
+                                    <Button Variant="ButtonVariant.Link" Disabled="@_busy" OnClick="() => { _withdrawId = item.Id; _withdrawReason = string.Empty; }" data-testid="mpa-withdraw">Trekk tilbake …</Button>
                                 }
                             </span>
                         </span>
@@ -46,8 +46,8 @@
                             <div class="mpa-withdraw" role="group" aria-label="Trekk tilbake filen" data-testid="mpa-withdraw-form">
                                 <label class="mtp-field"><span>Hvorfor trekkes filen tilbake? (beholdes)</span>
                                     <input type="text" value="@_withdrawReason" @oninput="e => _withdrawReason = e.Value?.ToString() ?? string.Empty" data-testid="mpa-withdraw-reason" /></label>
-                                <button type="button" class="btn btn-secondary btn-sm" disabled="@(_busy || string.IsNullOrWhiteSpace(_withdrawReason))" @onclick="() => WithdrawAsync(item)" data-testid="mpa-withdraw-yes">Trekk tilbake</button>
-                                <button type="button" class="msb-link" @onclick="() => _withdrawId = null">Avbryt</button>
+                                <Button Size="UiSize.Sm" Disabled="@(_busy || string.IsNullOrWhiteSpace(_withdrawReason))" OnClick="() => WithdrawAsync(item)" data-testid="mpa-withdraw-yes">Trekk tilbake</Button>
+                                <Button Variant="ButtonVariant.Link" OnClick="() => _withdrawId = null">Avbryt</Button>
                             </div>
                         }
                         @if (_zoom == item.Id && _previews.TryGetValue(item.Id, out var big))

@@ -30,7 +30,7 @@
                     </select>
                 </label>
                 <span class="fqr-muted" role="status" data-testid="fqr-coverage-count">@($"Showing {Visible.Count} of {Rows.Count}")</span>
-                @if (_search.Length > 0 || _impact.Length > 0) { <button type="button" class="btn btn-link btn-sm" data-testid="fqr-coverage-clear" @onclick="Clear">Clear filters</button> }
+                @if (_search.Length > 0 || _impact.Length > 0) { <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" data-testid="fqr-coverage-clear" OnClick="Clear">Clear filters</Button> }
             </div>
         }
         @if (Visible.Count == 0) { <p class="fqr-muted" data-testid="fqr-coverage-none">No engine matches these filters.</p> }

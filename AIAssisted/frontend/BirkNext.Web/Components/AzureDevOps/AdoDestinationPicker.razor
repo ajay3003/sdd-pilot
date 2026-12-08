@@ -25,7 +25,7 @@
                 @if (Current is { } current)
                 {
                     <span class="gsx-pill gsx-pill-@P.ConnectionTone(current)" role="status" data-testid="adp-connection-state">@P.ConnectionState(current, English)</span>
-                    <button type="button" class="btn-secondary btn-sm" disabled="@Busy" @onclick="CheckAsync" data-testid="adp-check">@L("Kontroller tilkobling", "Check connection")</button>
+                    <Button Size="UiSize.Sm" Disabled="@Busy" OnClick="CheckAsync" data-testid="adp-check">@L("Kontroller tilkobling", "Check connection")</Button>
                 }
             </div>
             @if (_checkMessage is { } check) { <p class="@(_checkOk ? "gsx-notice" : "gsx-error")" role="status" data-testid="adp-check-result">@check</p> }
@@ -42,14 +42,14 @@
                 {
                     <div class="gar-inline">
                         <span class="adp-chosen" data-testid="adp-project-chosen">@chosenProject</span>
-                        <button type="button" class="msb-link adp-change" disabled="@Busy" @onclick="ChangeProjectAsync" data-testid="adp-project-change">@L("Velg et annet prosjekt", "Choose another project")</button>
+                        <Button Variant="ButtonVariant.Link" Class="adp-change" Disabled="@Busy" OnClick="ChangeProjectAsync" data-testid="adp-project-change">@L("Velg et annet prosjekt", "Choose another project")</Button>
                     </div>
                 }
                 else
                 {
                     <input id="@($"adp-psearch-{_id}")" type="search" class="form-control adp-search" placeholder="@L("Søk etter prosjekt", "Search projects")" @bind="_projectSearch" @bind:event="oninput" data-testid="adp-project-search" />
                     @if (_loading == "projects") { <p class="gar-help" role="status">@L("Henter prosjekter …", "Loading projects …")</p> }
-                    else if (_projectError is { } pe) { <p class="gar-error" role="alert" data-testid="adp-project-error">@pe <button type="button" class="msb-link" @onclick="LoadProjectsAsync">@L("Prøv igjen", "Retry")</button></p> }
+                    else if (_projectError is { } pe) { <p class="gar-error" role="alert" data-testid="adp-project-error">@pe <Button Variant="ButtonVariant.Link" OnClick="LoadProjectsAsync">@L("Prøv igjen", "Retry")</Button></p> }
                     else
                     {
                         var shown = _projects.Where(p => Matches(p.Name, _projectSearch)).ToList();
@@ -80,12 +80,12 @@
             @if (!_newPlan)
             {
                 @if (_loading == "plans") { <p class="gar-help" role="status">@L("Henter testplaner …", "Loading test plans …")</p> }
-                else if (_planError is { } ple) { <p class="gar-error" role="alert" data-testid="adp-plan-error">@ple <button type="button" class="msb-link" @onclick="LoadPlansAsync">@L("Prøv igjen", "Retry")</button></p> }
+                else if (_planError is { } ple) { <p class="gar-error" role="alert" data-testid="adp-plan-error">@ple <Button Variant="ButtonVariant.Link" OnClick="LoadPlansAsync">@L("Prøv igjen", "Retry")</Button></p> }
                 else if (_plans.Count == 0)
                 {
                     <div class="gsx-state" data-testid="adp-plans-empty">
                         <p><strong>@L("Fant ingen testplaner i prosjektet.", "No test plans were found in this project.")</strong></p>
-                        @if (CanWrite) { <button type="button" class="btn-secondary btn-sm" @onclick="() => PlanMode(true)" data-testid="adp-plans-empty-create">@L("Opprett ny testplan", "Create new test plan")</button> }
+                        @if (CanWrite) { <Button Size="UiSize.Sm" OnClick="() => PlanMode(true)" data-testid="adp-plans-empty-create">@L("Opprett ny testplan", "Create new test plan")</Button> }
                     </div>
                 }
                 else
@@ -119,12 +119,12 @@
                     {
                         <p class="gsx-notice adp-warn" role="status" data-testid="adp-plan-duplicate">@L($"Det finnes allerede en testplan med navnet «{same.Name}» i {_project}. Ingen ny plan opprettes med samme navn.",
                             $"A test plan named \"{same.Name}\" already exists in {_project}. A second plan with the same name is never created.")
-                            <button type="button" class="msb-link" @onclick="() => UseExistingPlanAsync(same)" data-testid="adp-plan-use-existing">@L("Bruk den eksisterende", "Use the existing plan")</button></p>
+                            <Button Variant="ButtonVariant.Link" OnClick="() => UseExistingPlanAsync(same)" data-testid="adp-plan-use-existing">@L("Bruk den eksisterende", "Use the existing plan")</Button></p>
                     }
                     @if (!_reviewPlan)
                     {
                         <div class="gar-actions">
-                            <button type="button" class="btn-secondary btn-sm" disabled="@(Busy || string.IsNullOrWhiteSpace(_planName) || SamePlan is not null)" @onclick="() => _reviewPlan = true" data-testid="adp-plan-review">@L("Se over", "Review")</button>
+                            <Button Size="UiSize.Sm" Disabled="@(Busy || string.IsNullOrWhiteSpace(_planName) || SamePlan is not null)" OnClick="() => _reviewPlan = true" data-testid="adp-plan-review">@L("Se over", "Review")</Button>
                         </div>
                     }
                     else
@@ -138,8 +138,8 @@
                             </dl>
                             <p class="gar-help">@L("Testgrupper opprettes etterpå, hver for seg. Ingenting annet endres.", "Test suites are created afterwards, one at a time. Nothing else is changed.")</p>
                             <div class="gar-actions">
-                                <button type="button" class="btn-primary btn-sm" disabled="@Busy" @onclick="CreatePlanAsync" data-testid="adp-plan-create-confirm">@(_loading == "create-plan" ? L("Oppretter …", "Creating …") : L("Opprett i Azure DevOps", "Create in Azure DevOps"))</button>
-                                <button type="button" class="btn-secondary btn-sm" disabled="@Busy" @onclick="() => _reviewPlan = false" data-testid="adp-plan-create-cancel">@L("Avbryt", "Cancel")</button>
+                                <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Disabled="@Busy" OnClick="CreatePlanAsync" data-testid="adp-plan-create-confirm">@(_loading == "create-plan" ? L("Oppretter …", "Creating …") : L("Opprett i Azure DevOps", "Create in Azure DevOps"))</Button>
+                                <Button Size="UiSize.Sm" Disabled="@Busy" OnClick="() => _reviewPlan = false" data-testid="adp-plan-create-cancel">@L("Avbryt", "Cancel")</Button>
                             </div>
                         </div>
                     }
@@ -154,7 +154,7 @@
         <div class="adp-step" data-testid="adp-suite">
             <span class="adp-label">@L("Testgruppe", "Test suite")</span>
             @if (_loading == "suites") { <p class="gar-help" role="status">@L("Henter testgrupper …", "Loading test suites …")</p> }
-            else if (_suiteError is { } se) { <p class="gar-error" role="alert" data-testid="adp-suite-error">@se <button type="button" class="msb-link" @onclick="LoadSuitesAsync">@L("Prøv igjen", "Retry")</button></p> }
+            else if (_suiteError is { } se) { <p class="gar-error" role="alert" data-testid="adp-suite-error">@se <Button Variant="ButtonVariant.Link" OnClick="LoadSuitesAsync">@L("Prøv igjen", "Retry")</Button></p> }
             else
             {
                 <ul class="adp-tree" aria-label="@L($"Testgrupper i {_plan.Name}", $"Test suites in {_plan.Name}")" data-testid="adp-suite-tree">
@@ -169,7 +169,7 @@
                 {
                     @if (!_newSuite)
                     {
-                        <button type="button" class="msb-link adp-add" disabled="@Busy" @onclick="StartSuite" data-testid="adp-suite-new">+ @L("Opprett ny testgruppe", "Create new test suite")</button>
+                        <Button Variant="ButtonVariant.Link" Class="adp-add" Disabled="@Busy" OnClick="StartSuite" data-testid="adp-suite-new">+ @L("Opprett ny testgruppe", "Create new test suite")</Button>
                     }
                     else
                     {
@@ -191,13 +191,13 @@
                             @if (SameSuite is { } sameSuite)
                             {
                                 <p class="gsx-notice adp-warn" role="status" data-testid="adp-suite-duplicate">@L($"Det finnes allerede en testgruppe med navnet «{sameSuite.Name}» her.", $"A test suite named \"{sameSuite.Name}\" already exists here.")
-                                    <button type="button" class="msb-link" @onclick="() => SuiteChosenAsync(sameSuite)" data-testid="adp-suite-use-existing">@L("Bruk den eksisterende", "Use the existing suite")</button></p>
+                                    <Button Variant="ButtonVariant.Link" OnClick="() => SuiteChosenAsync(sameSuite)" data-testid="adp-suite-use-existing">@L("Bruk den eksisterende", "Use the existing suite")</Button></p>
                             }
                             @if (!_reviewSuite)
                             {
                                 <div class="gar-actions">
-                                    <button type="button" class="btn-secondary btn-sm" disabled="@(Busy || string.IsNullOrWhiteSpace(_suiteName) || SameSuite is not null)" @onclick="() => _reviewSuite = true" data-testid="adp-suite-review">@L("Se over", "Review")</button>
-                                    <button type="button" class="msb-link" @onclick="() => _newSuite = false">@L("Avbryt", "Cancel")</button>
+                                    <Button Size="UiSize.Sm" Disabled="@(Busy || string.IsNullOrWhiteSpace(_suiteName) || SameSuite is not null)" OnClick="() => _reviewSuite = true" data-testid="adp-suite-review">@L("Se over", "Review")</Button>
+                                    <Button Variant="ButtonVariant.Link" OnClick="() => _newSuite = false">@L("Avbryt", "Cancel")</Button>
                                 </div>
                             }
                             else
@@ -211,8 +211,8 @@
                                         <div><dt>@L("Testgruppe som opprettes", "Test suite to create")</dt><dd data-testid="adp-suite-confirm-name">@P.SuitePath(_suites, _parent) › @_suiteName.Trim()</dd></div>
                                     </dl>
                                     <div class="gar-actions">
-                                        <button type="button" class="btn-primary btn-sm" disabled="@Busy" @onclick="CreateSuiteAsync" data-testid="adp-suite-create-confirm">@(_loading == "create-suite" ? L("Oppretter …", "Creating …") : L("Opprett i Azure DevOps", "Create in Azure DevOps"))</button>
-                                        <button type="button" class="btn-secondary btn-sm" disabled="@Busy" @onclick="() => _reviewSuite = false" data-testid="adp-suite-create-cancel">@L("Avbryt", "Cancel")</button>
+                                        <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Disabled="@Busy" OnClick="CreateSuiteAsync" data-testid="adp-suite-create-confirm">@(_loading == "create-suite" ? L("Oppretter …", "Creating …") : L("Opprett i Azure DevOps", "Create in Azure DevOps"))</Button>
+                                        <Button Size="UiSize.Sm" Disabled="@Busy" OnClick="() => _reviewSuite = false" data-testid="adp-suite-create-cancel">@L("Avbryt", "Cancel")</Button>
                                     </div>
                                 </div>
                             }
@@ -227,7 +227,7 @@
     {
         <div class="gsx-notice adp-warn" role="alert" data-testid="adp-pending">
             <p class="adp-review-title">@_pendingMessage</p>
-            <button type="button" class="btn-secondary btn-sm" disabled="@Busy" @onclick="() => VerifyAsync(pending)" data-testid="adp-pending-verify">@L("Kontroller i Azure DevOps", "Check in Azure DevOps")</button>
+            <Button Size="UiSize.Sm" Disabled="@Busy" OnClick="() => VerifyAsync(pending)" data-testid="adp-pending-verify">@L("Kontroller i Azure DevOps", "Check in Azure DevOps")</Button>
         </div>
     }
     @if (_error is { } error) { <p class="gsx-error" role="alert" data-testid="adp-error">@error</p> }

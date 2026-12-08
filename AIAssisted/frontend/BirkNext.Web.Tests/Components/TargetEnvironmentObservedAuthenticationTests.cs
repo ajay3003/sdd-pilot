@@ -243,7 +243,7 @@ public sealed class TargetEnvironmentObservedAuthenticationTests : BunitContext
     {
         var cut = Open("""{ "authenticationType": "None" }""");
         var button = cut.Find("[data-testid='set-active-target']");
-        button.ClassList.Should().Contain("btn-primary").And.NotContain("btn-secondary");
+        button.ClassList.Should().Contain("ui-btn-primary").And.NotContain("ui-btn-secondary");
         button.HasAttribute("disabled").Should().BeFalse();
         button.TagName.Should().Be("BUTTON", "a native button keeps keyboard focus and activation");
 

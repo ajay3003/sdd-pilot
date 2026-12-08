@@ -51,10 +51,10 @@ public sealed class SystemSettingsQualityGuardTests
     public void Cards_offer_Retry_on_a_failed_read_and_confirm_destructive_actions(string card, bool hasDestructiveAction)
     {
         var text = File.ReadAllText(Web(["Components", .. card.Split('/')]));
-        text.Should().Contain(">Retry</button>", $"{card} needs Retry on a failed read");
+        text.Should().MatchRegex(">Retry</[Bb]utton>", $"{card} needs Retry on a failed read (a raw button or the UI kit's Button)");
         if (hasDestructiveAction)
         {
-            text.Should().Contain("class=\"btn-danger", $"{card} confirms with a danger button");
+            text.Should().MatchRegex("class=\"btn-danger|Color=\"UiColor.Danger\"", $"{card} confirms with a danger button");
             text.Should().MatchRegex("role=\"alert(dialog)?\"[^>]*data-testid=\"[a-z-]*(confirm|dialog)\"", $"{card} asks first");
         }
     }

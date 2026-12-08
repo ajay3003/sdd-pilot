@@ -5,7 +5,7 @@
    source. Expected is never shown as observed, and a payload is shown only as the backend sent it — already masked. Payload text is rendered
    as text (never as HTML) and the copy button copies only that masked text. *@
 <section class="pff" aria-labelledby="@($"{_id}-heading")" data-testid="pff" data-mode="@Flow.Mode">
-    <h5 id="@($"{_id}-heading")">@Flow.Title <span class="pff-badge pff-tone-neutral">@(Flow.Mode == PayloadFlowMode.DryRun ? "Dry run" : "Recorded run")</span></h5>
+    <h5 id="@($"{_id}-heading")">@Flow.Title <Tag Color="UiColor.Neutral">@(Flow.Mode == PayloadFlowMode.DryRun ? "Dry run" : "Recorded run")</Tag></h5>
     <p class="pff-muted">What BirkNext generated, what was submitted, what was observed, and what is only expected downstream — each with its source.</p>
 
     <ol class="pff-pipeline" aria-label="Flow summary, in stage order" data-testid="pff-pipeline">
@@ -74,7 +74,7 @@
                             <div><dt>Redaction version</dt><dd data-testid="pff-redaction-version">@PayloadFlowPresentation.RedactionVersion(technical.RedactionVersion)</dd></div>
                             <div><dt>Snapshot captured</dt><dd>@(technical.CapturedAt is { } captured ? $"{captured.UtcDateTime:yyyy-MM-dd HH:mm:ss} UTC" : "Not recorded")</dd></div>
                         </dl>
-                        <button type="button" class="btn-secondary" data-testid="pff-copy" @onclick="() => CopyAsync(technical.MaskedContent)">Copy masked payload</button>
+                        <Button Icon="IconName.Files" data-testid="pff-copy" OnClick="() => CopyAsync(technical.MaskedContent)">Copy masked payload</Button>
                         @if (_copied == technical.MaskedContent) { <span class="pff-muted" role="status">Masked payload copied.</span> }
                     </details>
                 }

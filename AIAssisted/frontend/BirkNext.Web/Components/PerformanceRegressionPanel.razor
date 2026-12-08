@@ -27,8 +27,8 @@
                 }
                 @if (Candidates.Count == 0) { <p class="sd-muted">No completed run besides the baseline's own run.</p> }
             </fieldset>
-            <button type="button" class="btn-secondary" @onclick="EvaluateAsync" disabled="@(_busy || _selected.Count == 0)" data-testid="pt-regression-go">Evaluate</button>
-            @if (_report is not null) { <button type="button" class="btn-secondary" @onclick="ExportAsync" disabled="@_busy" data-testid="pt-regression-export">Export report</button> }
+            <Button OnClick="EvaluateAsync" Disabled="@(_busy || _selected.Count == 0)" data-testid="pt-regression-go">Evaluate</Button>
+            @if (_report is not null) { <Button Icon="IconName.Download" OnClick="ExportAsync" Disabled="@_busy" data-testid="pt-regression-export">Export report</Button> }
         </div>
         @if (_error is { } error) { <p class="sd-reason" role="alert" data-testid="pt-regression-error">@error</p> }
         @if (_report is { } r)

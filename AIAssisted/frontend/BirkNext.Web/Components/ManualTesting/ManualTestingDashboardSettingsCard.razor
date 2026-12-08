@@ -34,7 +34,7 @@
     @if (_saved is null)
     {
         <p class="gsx-muted" role="status" data-testid="mtds-loading">@(_loadError ?? "Reading the settings…")</p>
-        @if (_loadError is not null) { <button type="button" class="btn-secondary btn-sm" @onclick="LoadAsync" data-testid="mtds-retry">Retry</button> }
+        @if (_loadError is not null) { <Button Size="UiSize.Sm" OnClick="LoadAsync" data-testid="mtds-retry">Retry</Button> }
     }
     else
     {
@@ -50,8 +50,8 @@
                 <div class="gsx-panel-head">
                     <h3 class="gsx-panel-title">@group.Key <span class="gsx-muted mtds-count" data-testid="mtds-group-count">@on of @items.Count on</span></h3>
                     <span class="mtds-group-tools">
-                        <button type="button" class="btn-secondary btn-sm" disabled="@(_busy || on == items.Count)" @onclick="() => SetAll(items, true)" title="@($"Show every part in «{group.Key}»")" data-testid="mtds-group-all-on">All on</button>
-                        <button type="button" class="btn-secondary btn-sm" disabled="@(_busy || on == 0)" @onclick="() => SetAll(items, false)" title="@($"Hide every part in «{group.Key}»")" data-testid="mtds-group-all-off">All off</button>
+                        <Button Size="UiSize.Sm" Disabled="@(_busy || on == items.Count)" OnClick="() => SetAll(items, true)" Title="@($"Show every part in «{group.Key}»")" data-testid="mtds-group-all-on">All on</Button>
+                        <Button Size="UiSize.Sm" Disabled="@(_busy || on == 0)" OnClick="() => SetAll(items, false)" Title="@($"Hide every part in «{group.Key}»")" data-testid="mtds-group-all-off">All off</Button>
                     </span>
                 </div>
                 <ul class="mtds-list">
@@ -105,18 +105,18 @@
                         <label class="mtds-switch"><input type="checkbox" role="switch" checked="@t.Visible" disabled="@_busy" @onchange="e => SetVisibleAsync(t, e)" data-testid="mtds-tile-visible" />
                             <span><strong class="mtds-tile-name">@DashboardKpiTiles.DisplayTitle(t)</strong><span class="gsx-muted mtds-desc">@TileMeta(t)</span></span></label>
                         <span class="mtds-tile-tools">
-                            <button type="button" class="btn-secondary btn-sm" disabled="@(_busy || index == 0)" @onclick="() => MoveTileAsync(index, -1)" aria-label="Move up" data-testid="mtds-tile-up">↑</button>
-                            <button type="button" class="btn-secondary btn-sm" disabled="@(_busy || index == Tiles.Count - 1)" @onclick="() => MoveTileAsync(index, 1)" aria-label="Move down" data-testid="mtds-tile-down">↓</button>
-                            <button type="button" class="btn-secondary btn-sm" disabled="@_busy" @onclick="() => OpenTile(t)" data-testid="mtds-tile-edit">Edit</button>
-                            <button type="button" class="btn-secondary btn-sm" disabled="@_busy" @onclick="() => RemoveTileAsync(t)" data-testid="mtds-tile-remove">Remove</button>
+                            <Button Size="UiSize.Sm" Disabled="@(_busy || index == 0)" OnClick="() => MoveTileAsync(index, -1)" aria-label="Move up" data-testid="mtds-tile-up">↑</Button>
+                            <Button Size="UiSize.Sm" Disabled="@(_busy || index == Tiles.Count - 1)" OnClick="() => MoveTileAsync(index, 1)" aria-label="Move down" data-testid="mtds-tile-down">↓</Button>
+                            <Button Size="UiSize.Sm" Icon="IconName.Pencil" Disabled="@_busy" OnClick="() => OpenTile(t)" data-testid="mtds-tile-edit">Edit</Button>
+                            <Button Size="UiSize.Sm" Disabled="@_busy" OnClick="() => RemoveTileAsync(t)" data-testid="mtds-tile-remove">Remove</Button>
                         </span>
                     </li>
                 }
             </ul>
             @if (Tiles.Count == 0) { <p class="gsx-muted" data-testid="mtds-tiles-none">No tiles. Add one, or restore the default tile.</p> }
             <div class="mtds-actions">
-                <button type="button" class="btn-secondary btn-sm" disabled="@(_busy || Tiles.Count >= DashboardKpiTiles.MaxTiles)" @onclick="() => OpenTile(null)" data-testid="mtds-tile-add">Add tile</button>
-                <button type="button" class="btn-secondary btn-sm" disabled="@_busy" @onclick="ResetTilesAsync" data-testid="mtds-tiles-reset">Restore default tiles</button>
+                <Button Size="UiSize.Sm" Icon="IconName.Plus" Disabled="@(_busy || Tiles.Count >= DashboardKpiTiles.MaxTiles)" OnClick="() => OpenTile(null)" data-testid="mtds-tile-add">Add tile</Button>
+                <Button Size="UiSize.Sm" Disabled="@_busy" OnClick="ResetTilesAsync" data-testid="mtds-tiles-reset">Restore default tiles</Button>
             </div>
             @if (_tileEditing)
             {
@@ -125,27 +125,26 @@
         </div>
         <p class="gsx-muted msb-small" data-testid="mtds-layout-note">Key figure definitions cannot be changed here or on Testoversikt; only which parts are shown.</p>
         }
-        @if (_error is { } err) { <p class="gsx-error" role="alert" data-testid="mtds-error">The setup could not be saved. @err <button type="button" class="btn-secondary btn-sm" @onclick="SaveAsync">Retry</button></p> }
+        @if (_error is { } err) { <p class="gsx-error" role="alert" data-testid="mtds-error">The setup could not be saved. @err <Button Size="UiSize.Sm" OnClick="SaveAsync">Retry</Button></p> }
         @if (_notice is { } n) { <p class="gsx-muted" role="status" data-testid="mtds-notice">@n</p> }
         @* 2026-12-04: the save bar stays visible at the bottom while scrolling, and says how many changes are not saved. *@
         <div class="mtds-actions is-sticky" data-testid="mtds-actions">
             @if (ChangeCount > 0) { <span class="mtds-unsaved" data-testid="mtds-unsaved">@ChangeCount unsaved change@(ChangeCount == 1 ? "" : "s")</span> }
-            <button type="button" class="btn-primary btn-sm" disabled="@(_busy || !Dirty)" @onclick="SaveAsync" data-testid="mtds-save">Save changes</button>
-            @if (Dirty) { <button type="button" class="btn-secondary btn-sm" disabled="@_busy" @onclick="DiscardEdits" data-testid="mtds-discard">Discard</button> }
+            <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.Checkmark" Disabled="@(_busy || !Dirty)" OnClick="SaveAsync" data-testid="mtds-save">Save changes</Button>
+            @if (Dirty) { <Button Size="UiSize.Sm" Disabled="@_busy" OnClick="DiscardEdits" data-testid="mtds-discard">Discard</Button> }
             @if (Part == "structure")
             {
                 @* 2026-12-04: this tab's «Restore defaults» used to reset the whole Testoversikt dashboard (switches, tiles). Here it only picks the
                    recommended grouping; nothing is saved until «Save changes». *@
-                <button type="button" class="btn-secondary btn-sm" disabled="@(_busy || EffectiveStructure == PlanStructureTemplates.Default)" @onclick="() => _structureEdit = PlanStructureTemplates.Default"
-                        data-testid="mtds-structure-default">Use the recommended grouping</button>
+                <Button Size="UiSize.Sm" Disabled="@(_busy || EffectiveStructure == PlanStructureTemplates.Default)" OnClick="() => _structureEdit = PlanStructureTemplates.Default" data-testid="mtds-structure-default">Use the recommended grouping</Button>
             }
             else if (_confirmReset)
             {
                 <span class="gsx-muted">@(Part switch { "overview" => "Restore the default Testoversikt layout? The grouping of generated test plans is kept.", "technical" => "Restore the default Technical Testing layout? Manual Testing's layout is kept.", _ => "Restore the default dashboard and test plan grouping? Only this setup changes." })</span>
-                <button type="button" class="btn-secondary btn-sm" disabled="@_busy" @onclick="ResetAsync" data-testid="mtds-reset-yes">Restore defaults</button>
-                <button type="button" class="btn-secondary btn-sm" @onclick="() => _confirmReset = false" data-testid="mtds-reset-no">Cancel</button>
+                <Button Size="UiSize.Sm" Disabled="@_busy" OnClick="ResetAsync" data-testid="mtds-reset-yes">Restore defaults</Button>
+                <Button Size="UiSize.Sm" OnClick="() => _confirmReset = false" data-testid="mtds-reset-no">Cancel</Button>
             }
-            else { <button type="button" class="btn-secondary btn-sm" disabled="@_busy" @onclick="() => _confirmReset = true" data-testid="mtds-reset">Restore defaults…</button> }
+            else { <Button Size="UiSize.Sm" Disabled="@_busy" OnClick="() => _confirmReset = true" data-testid="mtds-reset">Restore defaults…</Button> }
         </div>
     }
 </section>

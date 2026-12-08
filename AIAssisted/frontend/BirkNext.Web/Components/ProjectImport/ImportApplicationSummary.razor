@@ -14,7 +14,7 @@
     {
         @if (_changes is null)
         {
-            <button type="button" class="btn-secondary btn-sm" disabled="@_busy" @onclick="CompareAsync" data-testid="pi-app-compare">@(_busy ? "Comparing scenarios …" : "Compare scenarios with the previous version")</button>
+            <Button Size="UiSize.Sm" Disabled="@_busy" OnClick="CompareAsync" data-testid="pi-app-compare">@(_busy ? "Comparing scenarios …" : "Compare scenarios with the previous version")</Button>
             @if (_error is { } error) { <p class="pi-warning" role="alert" data-testid="pi-app-compare-error">@error</p> }
         }
         else

@@ -271,12 +271,12 @@
                         var runnable = c.Review is not (TestCaseReviewState.Excluded or TestCaseReviewState.Superseded) && c.EffectiveSteps.Count > 0;
                         <li data-testid="mte-case" data-case="@c.Source.ScenarioId">
                             <strong>@c.EffectiveTitle</strong>
-                            <span class="mt-chip mt-tone-muted">@P(c.Review)</span>
+                            <Tag Color="UiColor.Neutral">@P(c.Review)</Tag>
                             @if (last is not null)
                             {
                                 <span class="mt-chip mt-tone-@MR.RunTone(last.State, last.Outcome)" data-testid="mte-case-last">Siste kjøring: @MR.RunLabel(last.State, last.Outcome)</span>
                                 @* The last run executed an earlier version of this case (its content changed since): run it again to test what is saved now. *@
-                                @if (last.CaseFingerprint != R.CaseFingerprint(c)) { <span class="mt-chip mt-tone-warn" data-testid="mte-case-stale">Testtilfellet er endret siden — kjør på nytt</span> }
+                                @if (last.CaseFingerprint != R.CaseFingerprint(c)) { <Tag Color="UiColor.Warning" Icon="IconName.ExclamationmarkTriangle" data-testid="mte-case-stale">Testtilfellet er endret siden — kjør på nytt</Tag> }
                             }
                             @if (open is not null) { <a href="@($"{MR.ExecuteRoute}?run={open.Id}")" data-testid="mte-resume">Fortsett kjøringen</a> }
                             else if (runnable) { <a href="@($"{MR.ExecuteRoute}?draft={d.Id}&case={Uri.EscapeDataString(c.Source.ScenarioId)}")" data-testid="mte-run">Kjør</a> }
@@ -296,7 +296,7 @@
             <h2 id="mte-history-title" class="mt-h">Kjøringshistorikk</h2>
             @if (runs.Count > 0)
             {
-                <p><button type="button" class="btn btn-secondary btn-sm" data-testid="mte-history-download" disabled="@_reportBusy" @onclick="DownloadRunResultsAsync">Last ned kjøringsresultater (CSV)</button>
+                <p><Button Size="UiSize.Sm" Icon="IconName.Download" data-testid="mte-history-download" Disabled="@_reportBusy" OnClick="DownloadRunResultsAsync">Last ned kjøringsresultater (CSV)</Button>
                     <span class="mt-muted">Alle kjøringer i dette prosjektet, til Excel eller en rapport. Bare resultater — klargjorte testtilfeller som aldri er kjørt, er ikke med.</span></p>
                 @if (_reportError is not null) { <p class="mt-alert" role="alert" data-testid="mte-history-download-error">@_reportError</p> }
             }
@@ -329,7 +329,7 @@
                 </table>
                 @if (_history is { } more && runs.Count < more.Total)
                 {
-                    <button type="button" class="btn btn-secondary btn-sm" @onclick="MoreHistoryAsync" disabled="@_historyBusy" data-testid="mte-history-more">Vis eldre kjøringer</button>
+                    <Button Size="UiSize.Sm" OnClick="MoreHistoryAsync" Disabled="@_historyBusy" data-testid="mte-history-more">Vis eldre kjøringer</Button>
                 }
             }
         </section>
@@ -379,7 +379,7 @@
                 {
                     <p class="mt-alert" role="alert" data-testid="mte-start-version-block">Testkjøringen kan ikke startes: du ser versjonen @block.ShownVersion, men testmiljøet @block.EnvironmentName er knyttet til @block.EnvironmentVersion.</p>
                 }
-                <button type="button" class="btn btn-primary" disabled="@(_busy || VersionBlock is not null)" @onclick="() => StartAsync(plan, c)" data-testid="mte-start-run">Start testkjøring</button>
+                <Button Variant="ButtonVariant.Primary" Icon="IconName.Play" Disabled="@(_busy || VersionBlock is not null)" OnClick="() => StartAsync(plan, c)" data-testid="mte-start-run">Start testkjøring</Button>
             }
             <a class="btn btn-secondary" href="@MR.ExecuteRoute">Tilbake til alle testtilfeller</a>
         </section>
@@ -438,7 +438,7 @@
             <p>
                 <span class="mt-chip mt-tone-@MR.RunTone(run.State, run.Outcome)" data-testid="mte-run-state">@MR.RunLabel(run.State, run.Outcome)</span>
                 @if (editable) { <span class="mt-muted" data-testid="mte-preview">Hvis du fullfører nå: @MR.OutcomeLabel(Preview)@(undecided > 0 ? $" — {undecided} steg uten resultat" : "")</span> }
-                @if (_dirty) { <span class="mt-chip mt-tone-warn" data-testid="mte-unsaved">Endringer er ikke lagret</span> }
+                @if (_dirty) { <Tag Color="UiColor.Warning" Icon="IconName.ExclamationmarkTriangle" data-testid="mte-unsaved">Endringer er ikke lagret</Tag> }
             </p>
             @if (run.State == ManualRunState.Abandoned) { <p data-testid="mte-abandoned">Avbrutt: @run.AbandonReason. En avbrutt kjøring blir liggende i historikken, men teller aldri som en gjennomføring.</p> }
             @if (run.Preconditions is { Length: > 0 } pre) { <p><strong>Forutsetninger:</strong> <span style="white-space: pre-wrap">@pre</span></p> }
@@ -500,7 +500,7 @@
                         <textarea rows="2" @oninput="e => SetActual(n, e.Value?.ToString())" data-testid="@($"mte-actual-{n}")" placeholder="Det du så">@current.Actual</textarea></label>
                     @if (current.Outcome is ManualStepOutcome.Fail or ManualStepOutcome.Blocked)
                     {
-                        <button type="button" class="btn btn-secondary btn-sm" @onclick="() => DefectFor(s)" data-testid="@($"mte-defect-for-{n}")">Registrer en feil for steg @n</button>
+                        <Button Size="UiSize.Sm" OnClick="() => DefectFor(s)" data-testid="@($"mte-defect-for-{n}")">Registrer en feil for steg @n</Button>
                     }
                 }
                 else if (current.Actual is { Length: > 0 } actual) { <dl class="mte-dl"><dt>Faktisk resultat</dt><dd>@actual</dd></dl> }
@@ -522,14 +522,14 @@
         @if (editable)
         {
             <div class="mte-bar" data-testid="mte-actions">
-                <button type="button" class="btn btn-primary" disabled="@(_busy || !_dirty)" @onclick="SaveAsync" data-testid="mte-save">Lagre fremdrift</button>
-                <button type="button" class="btn btn-secondary" disabled="@(_busy || undecided > 0)" @onclick="CompleteAsync" data-testid="mte-complete">Fullfør kjøringen</button>
+                <Button Variant="ButtonVariant.Primary" Icon="IconName.Checkmark" Disabled="@(_busy || !_dirty)" OnClick="SaveAsync" data-testid="mte-save">Lagre fremdrift</Button>
+                <Button Disabled="@(_busy || undecided > 0)" OnClick="CompleteAsync" data-testid="mte-complete">Fullfør kjøringen</Button>
                 @if (undecided > 0) { <span class="mt-muted" data-testid="mte-complete-why">Registrer et resultat for hvert steg for å fullføre kjøringen (@undecided gjenstår).</span> }
             </div>
             <details class="mt-card">
                 <summary>Avbryt kjøringen uten resultat</summary>
                 <label class="mte-field"><span>Hvorfor avbrytes kjøringen?</span><input value="@_abandonReason" @oninput="e => _abandonReason = e.Value?.ToString() ?? string.Empty" data-testid="mte-abandon-reason" /></label>
-                <button type="button" class="btn btn-secondary btn-sm" disabled="@(_busy || string.IsNullOrWhiteSpace(_abandonReason))" @onclick="AbandonAsync" data-testid="mte-abandon">Avbryt kjøringen</button>
+                <Button Size="UiSize.Sm" Disabled="@(_busy || string.IsNullOrWhiteSpace(_abandonReason))" OnClick="AbandonAsync" data-testid="mte-abandon">Avbryt kjøringen</Button>
             </details>
         }
         <p><a href="@MR.ExecuteRoute" data-testid="mte-back">Alle testtilfeller og kjøringshistorikk</a> · <a href="@($"{M.PlanRoute}?draft={run.DraftId}&area=prepare&case={Uri.EscapeDataString(run.CaseId)}")" data-testid="mte-open-case">Åpne testtilfellet</a></p>
@@ -556,7 +556,7 @@
                             }
                             else
                             {
-                                <button type="button" class="btn btn-secondary btn-sm" data-testid="mte-attachment-download" aria-label="@($"Last ned {e.FileName}")" @onclick="() => DownloadAttachmentAsync(e)">Last ned</button>
+                                <Button Size="UiSize.Sm" Icon="IconName.Download" data-testid="mte-attachment-download" aria-label="@($"Last ned {e.FileName}")" OnClick="() => DownloadAttachmentAsync(e)">Last ned</Button>
                                 @if (info is not null)
                                 {
                                     <span class="mt-chip @(info.ScanStatus == "clean" ? "mt-tone-ok" : "mt-tone-muted")" data-testid="mte-attachment-scan" data-scan="@info.ScanStatus"
@@ -564,23 +564,22 @@
                                     @if (_withdrawing == e.Reference)
                                     {
                                         <label class="mte-field"><span>Hvorfor trekkes filen tilbake?</span><input value="@_withdrawReason" @oninput="x => _withdrawReason = x.Value?.ToString() ?? string.Empty" maxlength="500" data-testid="mte-attachment-withdraw-reason" /></label>
-                                        <button type="button" class="btn btn-danger btn-sm" disabled="@string.IsNullOrWhiteSpace(_withdrawReason)" @onclick="() => WithdrawAsync(e)" data-testid="mte-attachment-withdraw-confirm">Trekk tilbake filen</button>
-                                        <button type="button" class="btn btn-link btn-sm" @onclick="() => { _withdrawing = null; _withdrawReason = string.Empty; }">Avbryt</button>
+                                        <Button Variant="ButtonVariant.Primary" Color="UiColor.Danger" Size="UiSize.Sm" Disabled="@string.IsNullOrWhiteSpace(_withdrawReason)" OnClick="() => WithdrawAsync(e)" data-testid="mte-attachment-withdraw-confirm">Trekk tilbake filen</Button>
+                                        <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" OnClick="() => { _withdrawing = null; _withdrawReason = string.Empty; }">Avbryt</Button>
                                     }
                                     else
                                     {
-                                        <button type="button" class="btn btn-link btn-sm" @onclick="() => { _withdrawing = e.Reference; _withdrawReason = string.Empty; }" data-testid="mte-attachment-withdraw"
-                                                aria-label="@($"Trekk tilbake {e.FileName}")">Trekk tilbake</button>
+                                        <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" OnClick="() => { _withdrawing = e.Reference; _withdrawReason = string.Empty; }" data-testid="mte-attachment-withdraw" aria-label="@($"Trekk tilbake {e.FileName}")">Trekk tilbake</Button>
                                     }
                                 }
                             }
-                            @if (e.AddedAfterCompletion) { <span class="mt-chip mt-tone-muted" data-testid="mte-attachment-followup">lagt til etter fullføring</span> }
+                            @if (e.AddedAfterCompletion) { <Tag Color="UiColor.Neutral" data-testid="mte-attachment-followup">lagt til etter fullføring</Tag> }
                         }
                         else if (e.Kind == ManualEvidenceKind.Link && Uri.TryCreate(e.Reference, UriKind.Absolute, out var u) && (u.Scheme == "https" || u.Scheme == "http"))
                         { <a href="@e.Reference" target="_blank" rel="noopener noreferrer">@e.Reference</a> }
                         else { <span>@e.Reference</span> }
                         <span class="mt-muted">@(e.Kind switch { ManualEvidenceKind.Link => "lenke", ManualEvidenceKind.Attachment => $"fil · {MR.FileSize(e.Size)}", _ => "notat" })@(e.Step is { } st ? $" · steg {st}" : " · hele kjøringen")@(e.AddedBy.Length > 0 ? $" · {e.AddedBy}" : " · ikke lagret ennå")</span>
-                        @if (editable) { <button type="button" class="btn btn-secondary btn-sm" aria-label="@($"Fjern dokumentasjonen {e.Label}")" @onclick="() => { _evidence.Remove(e); _dirty = true; }">Fjern</button> }
+                        @if (editable) { <Button Size="UiSize.Sm" aria-label="@($"Fjern dokumentasjonen {e.Label}")" OnClick="() => { _evidence.Remove(e); _dirty = true; }">Fjern</Button> }
                     </li>
                 }
             </ul>
@@ -601,8 +600,7 @@
                         </select></label>
                 </div>
                 @if (_evKind == ManualEvidenceKind.Link && _evReference.Length > 0 && !LinkOk(_evReference)) { <p class="mt-muted" data-testid="mte-ev-invalid">En lenke må være en fullstendig http- eller https-adresse.</p> }
-                <button type="button" class="btn btn-secondary btn-sm" disabled="@(string.IsNullOrWhiteSpace(_evLabel) || string.IsNullOrWhiteSpace(_evReference) || (_evKind == ManualEvidenceKind.Link && !LinkOk(_evReference)))"
-                        @onclick="AddEvidence" data-testid="mte-ev-add">Legg til lenke eller notat</button>
+                <Button Size="UiSize.Sm" Icon="IconName.Plus" Disabled="@(string.IsNullOrWhiteSpace(_evLabel) || string.IsNullOrWhiteSpace(_evReference) || (_evKind == ManualEvidenceKind.Link && !LinkOk(_evReference)))" OnClick="AddEvidence" data-testid="mte-ev-add">Legg til lenke eller notat</Button>
             }
             @if (run.State != ManualRunState.Abandoned)
             {
@@ -634,7 +632,7 @@
                     <li data-testid="mte-defect" data-status="@d.Status">
                         <strong>@d.Title</strong>
                         <span class="mt-chip mt-tone-@MR.DefectStatusTone(d.Status)" data-testid="mte-defect-status">@MR.DefectStatusLabel(d.Status)</span>
-                        @if (d.Severity is { } sev) { <span class="mt-chip mt-tone-warn">@sev</span> }
+                        @if (d.Severity is { } sev) { <Tag Color="UiColor.Warning" Icon="IconName.ExclamationmarkTriangle">@sev</Tag> }
                         <span class="mt-muted">@(d.Step is { } st ? $"steg {st}" : "hele kjøringen")@(d.ExternalReference is { } ext ? $" · ekstern: {ext}" : " · lokal observasjon")@(d.RecordedBy.Length > 0 ? $" · {d.RecordedBy}" : " · ikke lagret ennå")</span>
                         @if (d.Actual is { Length: > 0 } a) { <span class="mt-muted">Faktisk resultat: @a</span> }
                         @if (d.History is { Count: > 0 } history)
@@ -653,7 +651,7 @@
                                     @foreach (var ds in new[] { ManualDefectStatus.Open, ManualDefectStatus.ReadyForRetest, ManualDefectStatus.Closed })
                                     { <option value="@ds" selected="@(d.Status == ds)">@MR.DefectStatusLabel(ds)</option> }
                                 </select></label>
-                            <button type="button" class="btn btn-secondary btn-sm" aria-label="@($"Fjern feilen {d.Title}")" @onclick="() => { _defects.Remove(d); _dirty = true; }">Fjern</button>
+                            <Button Size="UiSize.Sm" aria-label="@($"Fjern feilen {d.Title}")" OnClick="() => { _defects.Remove(d); _dirty = true; }">Fjern</Button>
                         }
                         else if (_followUp?.DefectId == d.Id)
                         {
@@ -672,12 +670,12 @@
                                         @foreach (var r in RetestCandidates(run)) { <option value="@r.Id" selected="@(_followUp.RetestRunId == r.Id)">@MR.RunLabel(r.State, r.Outcome) · @r.StartedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm") · @r.Tester</option> }
                                     </select></label>
                             </div>
-                            <button type="button" class="btn btn-primary btn-sm" disabled="@_busy" @onclick="() => SaveFollowUpAsync(run)" data-testid="mte-followup-save">Lagre oppfølging</button>
-                            <button type="button" class="btn btn-secondary btn-sm" @onclick="() => _followUp = null" data-testid="mte-followup-cancel">Avbryt</button>
+                            <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.Checkmark" Disabled="@_busy" OnClick="() => SaveFollowUpAsync(run)" data-testid="mte-followup-save">Lagre oppfølging</Button>
+                            <Button Size="UiSize.Sm" OnClick="() => _followUp = null" data-testid="mte-followup-cancel">Avbryt</Button>
                         }
                         else if (run.State != ManualRunState.InProgress)
                         {
-                            <button type="button" class="btn btn-secondary btn-sm" data-testid="mte-defect-followup" @onclick="() => _followUp = new FollowUp(d.Id, d.Status, null, d.ExternalReference, null)">Følg opp</button>
+                            <Button Size="UiSize.Sm" data-testid="mte-defect-followup" OnClick="() => _followUp = new FollowUp(d.Id, d.Status, null, d.ExternalReference, null)">Følg opp</Button>
                         }
                     </li>
                 }
@@ -703,7 +701,7 @@
                     <label class="mte-field"><span>Faktisk resultat</span><textarea rows="2" @oninput="e => _newDefect = _newDefect with { Actual = e.Value?.ToString() }" data-testid="mte-df-actual">@_newDefect.Actual</textarea></label>
                     <label class="mte-field"><span>Slik gjenskaper du feilen</span><textarea rows="2" @oninput="e => _newDefect = _newDefect with { Reproduction = e.Value?.ToString() }" data-testid="mte-df-repro">@_newDefect.Reproduction</textarea></label>
                 </div>
-                <button type="button" class="btn btn-secondary btn-sm" disabled="@string.IsNullOrWhiteSpace(_newDefect.Title)" @onclick="AddDefect" data-testid="mte-df-add">Legg til feil</button>
+                <Button Size="UiSize.Sm" Icon="IconName.Plus" Disabled="@string.IsNullOrWhiteSpace(_newDefect.Title)" OnClick="AddDefect" data-testid="mte-df-add">Legg til feil</Button>
             }
         </section>
     };
@@ -861,7 +859,7 @@
             {
                 <p class="mt-muted" data-testid="mte-defect-list-count">@((_defectList ?? []).Count(i => i.Defect.Status != ManualDefectStatus.Closed)) ikke lukket · @((_defectList ?? []).Count) totalt i alle kjøringer i dette prosjektet.
                     <label class="mte-inline"><input type="checkbox" checked="@_defectsAll" @onchange="e => _defectsAll = e.Value is true" data-testid="mte-defect-list-all" /> Vis også lukkede feil</label>
-                    @if ((_defectList ?? []).Count > 0) { <button type="button" class="btn btn-secondary btn-sm" @onclick="DownloadDefectsAsync" data-testid="mte-defect-list-download">Last ned feil (CSV)</button> }</p>
+                    @if ((_defectList ?? []).Count > 0) { <Button Size="UiSize.Sm" Icon="IconName.Download" OnClick="DownloadDefectsAsync" data-testid="mte-defect-list-download">Last ned feil (CSV)</Button> }</p>
                 @if (shown.Count == 0) { <p class="mt-muted" data-testid="mte-defect-list-none">@(_defectsAll ? "Ingen feil er registrert." : "Ingen åpne feil.")</p> }
                 <ul class="mte-items">
                     @foreach (var i in shown)
@@ -869,7 +867,7 @@
                         <li data-testid="mte-defect-list-item" data-status="@i.Defect.Status">
                             <strong>@i.Defect.Title</strong>
                             <span class="mt-chip mt-tone-@MR.DefectStatusTone(i.Defect.Status)">@MR.DefectStatusLabel(i.Defect.Status)</span>
-                            @if (i.Defect.Severity is { } sev) { <span class="mt-chip mt-tone-warn">@sev</span> }
+                            @if (i.Defect.Severity is { } sev) { <Tag Color="UiColor.Warning" Icon="IconName.ExclamationmarkTriangle">@sev</Tag> }
                             <span class="mt-muted">@i.RunTitle · @MR.RunLabel(i.RunState, i.RunOutcome) · @i.RunStartedAt.ToLocalTime().ToString("yyyy-MM-dd") · @i.Tester@(i.Defect.ExternalReference is { } x ? $" · arbeidselement {x}" : "")</span>
                             <a href="@($"{MR.ExecuteRoute}?run={i.RunId}")" data-testid="mte-defect-list-open">Åpne kjøringen</a>
                         </li>

@@ -15,9 +15,9 @@
     else
     {
         <div class="mtr-actions" data-testid="mtr-actions">
-            <button type="button" class="btn btn-primary btn-sm" @onclick="@(() => DownloadAsync("html"))" data-testid="mtr-download-html">Last ned HTML</button>
-            <button type="button" class="btn btn-outline-primary btn-sm" @onclick="@(() => DownloadAsync("json"))" data-testid="mtr-download-json">Last ned JSON</button>
-            <button type="button" class="btn btn-outline-primary btn-sm" @onclick="@(() => DownloadAsync("md"))" data-testid="mtr-download-md">Last ned Markdown</button>
+            <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.Download" OnClick="@(() => DownloadAsync("html"))" data-testid="mtr-download-html">Last ned HTML</Button>
+            <Button Size="UiSize.Sm" Icon="IconName.Download" Class="btn-outline-primary" OnClick="@(() => DownloadAsync("json"))" data-testid="mtr-download-json">Last ned JSON</Button>
+            <Button Size="UiSize.Sm" Icon="IconName.Download" Class="btn-outline-primary" OnClick="@(() => DownloadAsync("md"))" data-testid="mtr-download-md">Last ned Markdown</Button>
             <span class="mt-muted msb-small">Åpne HTML-filen og skriv ut for å lagre som PDF.</span>
         </div>
         <div class="mtr-body" data-testid="mtr-body">@((MarkupString)PlanReportBuilder.Fragment(_report))</div>

@@ -479,7 +479,7 @@ public sealed class AuthenticationPaneSemanticsTests : BunitContext
         El(cut, "profile-advanced-toggle").Click();
         var body = El(cut, "profile-advanced-body");
         var button = body.QuerySelectorAll("button").Single(b => b.TextContent.Trim() == "Remove test certificate");
-        button.ClassList.Should().Contain("btn-danger", "a destructive action must not look like an ordinary one");
+        button.ClassList.Should().Contain("ui-color-danger", "a destructive action must not look like an ordinary one");
         body.QuerySelector("[data-testid='advanced-remove-certificate']")!.TextContent
             .Should().Contain("BirkNext DEV HTTPS Inspection CA");
 
@@ -500,7 +500,7 @@ public sealed class AuthenticationPaneSemanticsTests : BunitContext
 
         El(cut, "profile-advanced-body").QuerySelectorAll("button").Single(b => b.TextContent.Trim() == "Reset Profile").Click();
         cut.Find(".modal-title").TextContent.Should().Be("Reset Profile");
-        cut.FindAll("button").Single(b => b.TextContent.Trim() == "Reset Profile" && b.ClassList.Contains("btn-danger")
+        cut.FindAll("button").Single(b => b.TextContent.Trim() == "Reset Profile" && (b.ClassList.Contains("btn-danger") || b.ClassList.Contains("ui-color-danger"))
             && b.Closest(".modal-backdrop") is not null).Click();
 
         cut.WaitForAssertion(() => _settings.Settings.Profiles.Single(p => p.Id == "dev").Name.Should().Be("M2LB DEV"));

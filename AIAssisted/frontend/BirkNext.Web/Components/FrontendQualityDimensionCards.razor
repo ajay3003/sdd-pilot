@@ -16,7 +16,7 @@
                            not a warning about the automation, so it carries the neutral tone rather than the attention one. *@
                         @if (card.ManualAssessmentRequired)
                         {
-                            <span class="fqr-pill fqr-pill-info" data-testid="fqr-dimension-manual">Manual assessment required</span>
+                            <Tag Color="UiColor.Info" Class="fqr-pill" data-testid="fqr-dimension-manual">Manual assessment required</Tag>
                         }
                     </div>
                     @if (!string.IsNullOrWhiteSpace(card.ScopeNote))

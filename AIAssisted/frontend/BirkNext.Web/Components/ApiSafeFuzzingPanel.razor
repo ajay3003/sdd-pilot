@@ -14,7 +14,7 @@
         <h2 id="aqr-fuzzing-heading">Safe fuzzing</h2>
         @if (_clientBlocked is not null)
         {
-            <span class="asf-pill asf-pill-attention" data-testid="aqr-fuzzing-blocked-pill">@ApiFuzzingPresentation.BlockedTitle</span>
+            <Tag Color="UiColor.Neutral" Class="asf-pill asf-pill-attention" data-testid="aqr-fuzzing-blocked-pill">@ApiFuzzingPresentation.BlockedTitle</Tag>
         }
     </div>
     <p class="asf-intro" data-testid="aqr-fuzzing-intro">@ApiFuzzingPresentation.Intro</p>
@@ -23,7 +23,7 @@
     <dl class="asf-dl">
         @* The environment once. The type is shown beside the name only when it adds something ("QA" next to "M2LB test"),
            never as "Development Development". Eligibility is still decided from the classification, never from this text. *@
-        <div><dt>Environment</dt><dd data-testid="aqr-fuzzing-environment">@(Context?.ActiveProfile.Name ?? "No active Target Environment")@if (EnvironmentTypeBadge is { } badge) {<span> </span><span class="asf-pill asf-pill-muted" data-testid="aqr-fuzzing-environment-type">@badge</span>}</dd></div>
+        <div><dt>Environment</dt><dd data-testid="aqr-fuzzing-environment">@(Context?.ActiveProfile.Name ?? "No active Target Environment")@if (EnvironmentTypeBadge is { } badge) {<span> </span><Tag Color="UiColor.Neutral" Class="asf-pill" data-testid="aqr-fuzzing-environment-type">@badge</Tag>}</dd></div>
         <div><dt>Limits</dt><dd class="asf-muted" data-testid="aqr-fuzzing-limits">@ApiFuzzingPresentation.LimitsText(Settings)</dd></div>
     </dl>
 
@@ -58,11 +58,11 @@
     </div>
 
     <div class="asf-actions">
-        <button type="button" class="btn-secondary" data-testid="aqr-fuzzing-analyze" disabled="@(!CanAnalyze)" @onclick="AnalyzeAsync">Check what can be tested</button>
-        <button type="button" class="btn-secondary" data-testid="aqr-fuzzing-run" disabled="@(!CanRun)" aria-describedby="aqr-fuzzing-run-help" @onclick="RunAsync">Run safe fuzzing</button>
+        <Button data-testid="aqr-fuzzing-analyze" Disabled="@(!CanAnalyze)" OnClick="AnalyzeAsync">Check what can be tested</Button>
+        <Button Icon="IconName.Play" data-testid="aqr-fuzzing-run" Disabled="@(!CanRun)" aria-describedby="aqr-fuzzing-run-help" OnClick="RunAsync">Run safe fuzzing</Button>
         @if (_running)
         {
-            <button type="button" class="btn-secondary" data-testid="aqr-fuzzing-cancel" disabled="@_cancelRequested" @onclick="CancelAsync">Cancel</button>
+            <Button data-testid="aqr-fuzzing-cancel" Disabled="@_cancelRequested" OnClick="CancelAsync">Cancel</Button>
         }
     </div>
     <p class="asf-muted" id="aqr-fuzzing-run-help" data-testid="aqr-fuzzing-run-help">@RunHelp</p>
@@ -129,7 +129,7 @@
                 <h3 id="aqr-fuzzing-results-heading">@(_runIsHistorical ? "Previous safe fuzzing run" : "Safe fuzzing results")</h3>
                 @if (!run.Running)
                 {
-                    <button type="button" class="btn-secondary asf-btn-sm" data-testid="aqr-fuzzing-export" @onclick="ExportAsync">Export HTML</button>
+                    <Button Icon="IconName.Download" Class="asf-btn-sm" data-testid="aqr-fuzzing-export" OnClick="ExportAsync">Export HTML</Button>
                 }
             </div>
             <dl class="asf-dl">

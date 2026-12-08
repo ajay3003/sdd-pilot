@@ -73,7 +73,7 @@
     @* Phase 2: «Hent resultater fra Azure DevOps» — read-only there; results are kept apart from BirkNext runs. *@
     @* Collapsed when there is nothing to show (2026-11-25): empty panels no longer take the page. *@
     <details class="gsx-panel atp-fold" open="@(_results.Count > 0)" data-testid="atp-results">
-        <summary class="gsx-panel-head"><h3 class="gsx-panel-title">Resultater fra Azure DevOps</h3><span class="gsx-pill gsx-pill-neutral" data-testid="atp-results-count">@_results.Count</span></summary>
+        <summary class="gsx-panel-head"><h3 class="gsx-panel-title">Resultater fra Azure DevOps</h3><Tag Color="UiColor.Neutral" data-testid="atp-results-count">@_results.Count</Tag></summary>
         @{ var currentResults = _results.Where(r => r.Current).GroupBy(r => r.CaseId).Select(g => g.First()).ToList(); }
         @if (_results.Count == 0)
         {
@@ -95,7 +95,7 @@
                     </li>
                 }
             </ul>
-            @if (_results.Count > 8 && !_showAllResults) { <button type="button" class="msb-link" @onclick="() => _showAllResults = true">Vis alle (@_results.Count)</button> }
+            @if (_results.Count > 8 && !_showAllResults) { <Button Variant="ButtonVariant.Link" OnClick="() => _showAllResults = true">Vis alle (@_results.Count)</Button> }
         }
         @if (_fetch is { } f)
         {
@@ -104,13 +104,12 @@
         }
         @if (_fetchError is { } fe) { <p class="gsx-error" role="alert" data-testid="atp-fetch-error">@fe</p> }
         <div class="gar-actions">
-            <button type="button" class="btn-secondary btn-sm" disabled="@(_fetching || !CanWrite)" title="@(CanWrite ? "Leser resultatene i Azure DevOps. Ingenting endres der." : "Du har ikke tilgang til å hente resultater.")"
-                    @onclick="FetchResultsAsync" data-testid="atp-fetch">@(_fetching ? "Henter …" : "Hent resultater fra Azure DevOps")</button>
+            <Button Size="UiSize.Sm" Disabled="@(_fetching || !CanWrite)" Title="@(CanWrite ? "Leser resultatene i Azure DevOps. Ingenting endres der." : "Du har ikke tilgang til å hente resultater.")" OnClick="FetchResultsAsync" data-testid="atp-fetch">@(_fetching ? "Henter …" : "Hent resultater fra Azure DevOps")</Button>
         </div>
     </details>
 
     <details class="gsx-panel atp-fold" open="@(_history.Count > 0)" data-testid="atp-history">
-        <summary class="gsx-panel-head"><h3 class="gsx-panel-title">Tidligere overføringer</h3><span class="gsx-pill gsx-pill-neutral" data-testid="atp-history-count">@_history.Count</span></summary>
+        <summary class="gsx-panel-head"><h3 class="gsx-panel-title">Tidligere overføringer</h3><Tag Color="UiColor.Neutral" data-testid="atp-history-count">@_history.Count</Tag></summary>
         @if (_history.Count == 0)
         {
             <p class="gsx-muted" data-testid="atp-history-empty">Ingen filer eller overføringer for dette prosjektet ennå.</p>
@@ -141,7 +140,7 @@
                     </li>
                 }
             </ul>
-            @if (_history.Count > 8 && !_showAll) { <button type="button" class="msb-link" @onclick="() => _showAll = true" data-testid="atp-history-more">Vis alle (@_history.Count)</button> }
+            @if (_history.Count > 8 && !_showAll) { <Button Variant="ButtonVariant.Link" OnClick="() => _showAll = true" data-testid="atp-history-more">Vis alle (@_history.Count)</Button> }
         }
     </details>
 </section>

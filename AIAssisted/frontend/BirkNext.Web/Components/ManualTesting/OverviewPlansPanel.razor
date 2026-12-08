@@ -7,7 +7,7 @@
     @foreach (var group in OverviewPlanGroups.Of(Plans))
     {
     <section class="mto-plan-group" data-testid="mto-plan-group" data-kind="@group.Kind" aria-label="@group.Title">
-    <h3 class="mto-plan-group-h" title="@group.Explanation" data-testid="mto-plan-group-h">@group.Title <span class="mto-count-pill">@group.Plans.Count</span></h3>
+    <h3 class="mto-plan-group-h" title="@group.Explanation" data-testid="mto-plan-group-h">@group.Title <Tag Color="UiColor.Neutral">@group.Plans.Count</Tag></h3>
     <ul class="mto-plan-cards">@foreach (var pl in group.Plans.Take(4))
         {
             var planRun = BirkNext.Web.Services.PlanRunPresentation.Of(pl.Execution);

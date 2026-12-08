@@ -28,7 +28,7 @@
                 Description="@(_landing is not null && !_chooserOpen ? "What the project depends on, how Renovate updates it, and what an update could affect — read from the imported source." : "Choose dependency evidence. A source snapshot from Source Analysis tests declared dependencies and Renovate policy; the other evidence runs registry, security and license checks without source.")">
         @if (CurrentSource is not null)
         {
-            <button type="button" class="btn-secondary" data-testid="dr-export" @onclick="ExportHtml">Export HTML</button>
+            <Button Icon="IconName.Download" data-testid="dr-export" OnClick="ExportHtml">Export HTML</Button>
         }
     </PageHeader>
 
@@ -47,7 +47,7 @@
                 else if (CurrentSource is null)
                 { <span class="dr-landing-state" data-testid="dr-landing-not-reviewed">Not reviewed yet</span> }
                 @foreach (var rel in _scope.Related.Keys.Select(k => _scope.Snapshots.FirstOrDefault(x => x.SnapshotId == _scope.Related[k])).OfType<ReviewSourceSnapshot>())
-                { <span class="dr-landing-chip" data-testid="dr-landing-included">+ @rel.Repository</span> }
+                { <Tag Color="UiColor.Neutral" Class="dr-landing-chip" data-testid="dr-landing-included">+ @rel.Repository</Tag> }
             </div>
             @* A related source (M2LB.Common) is suggested, never included silently: one click here, the full choice under «Other evidence». *@
             @if (NotIncludedAvailable.Count > 0 || InfrastructureNotIncluded.Count > 0)
@@ -58,17 +58,14 @@
                        evidence», or a snapshot read as «Infrastructure only») add their providers and modules; offered like a related source, never silently. *@
                     @foreach (var infra in InfrastructureNotIncluded)
                     {
-                        <button type="button" class="btn btn-sm btn-outline-primary" disabled="@_busy" data-testid="dr-landing-include-infra" data-repository="@infra.Repository"
-                                title="An infrastructure component of this project: its Terraform providers and modules join the review"
-                                @onclick="() => IncludeRelatedAsync(infra.RepositoryKey, infra.SnapshotId)">Include @infra.Repository (infrastructure)</button>
+                        <Button Size="UiSize.Sm" Class="btn-outline-primary" Disabled="@_busy" data-testid="dr-landing-include-infra" data-repository="@infra.Repository" Title="An infrastructure component of this project: its Terraform providers and modules join the review" OnClick="() => IncludeRelatedAsync(infra.RepositoryKey, infra.SnapshotId)">Include @infra.Repository (infrastructure)</Button>
                     }
                     @foreach (var c in NotIncludedAvailable)
                     {
                         var newest = c.MatchingSnapshotIds.Select(id => _scope.Snapshots.FirstOrDefault(x => x.SnapshotId == id)).OfType<ReviewSourceSnapshot>().MaxBy(x => x.AnalyzedAt);
                         @if (newest is not null)
                         {
-                            <button type="button" class="btn btn-sm btn-outline-primary" disabled="@_busy" data-testid="dr-landing-include" data-repository="@c.Repository"
-                                    @onclick="() => IncludeRelatedAsync(c.RepositoryKey, newest.SnapshotId)">Include @c.Repository</button>
+                            <Button Size="UiSize.Sm" Class="btn-outline-primary" Disabled="@_busy" data-testid="dr-landing-include" data-repository="@c.Repository" OnClick="() => IncludeRelatedAsync(c.RepositoryKey, newest.SnapshotId)">Include @c.Repository</Button>
                         }
                     }
                 </div>
@@ -81,15 +78,13 @@
                     <span class="dr-muted msb-small" title="Import the ZIP again as a component of this project to link it">Other imported infrastructure (not linked to this project):</span>
                     @foreach (var infra in UnlinkedInfrastructureNotIncluded)
                     {
-                        <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@_busy" data-testid="dr-landing-include-unlinked-infra" data-repository="@infra.Repository"
-                                title="Imported as a project of its own. Its Terraform providers and modules join this review only if you include it."
-                                @onclick="() => IncludeRelatedAsync(infra.RepositoryKey, infra.SnapshotId)">Include @infra.Repository</button>
+                        <Button Size="UiSize.Sm" Class="btn-outline-secondary" Disabled="@_busy" data-testid="dr-landing-include-unlinked-infra" data-repository="@infra.Repository" Title="Imported as a project of its own. Its Terraform providers and modules join this review only if you include it." OnClick="() => IncludeRelatedAsync(infra.RepositoryKey, infra.SnapshotId)">Include @infra.Repository</Button>
                     }
                 </div>
             }
             <div class="dr-landing-actions">
-                <button type="button" class="btn-primary" disabled="@_busy" @onclick="ReviewLandingAsync" data-testid="dr-landing-run">@(CurrentSource is null ? $"Review {land.Repository}'s dependencies" : "Review again")</button>
-                <button type="button" class="btn-secondary" @onclick="() => _chooserOpen = true" data-testid="dr-landing-other">Other evidence</button>
+                <Button Variant="ButtonVariant.Primary" Disabled="@_busy" OnClick="ReviewLandingAsync" data-testid="dr-landing-run">@(CurrentSource is null ? $"Review {land.Repository}'s dependencies" : "Review again")</Button>
+                <Button OnClick="() => _chooserOpen = true" data-testid="dr-landing-other">Other evidence</Button>
             </div>
         </section>
     }
@@ -97,7 +92,7 @@
     {
     @if (_landing is not null)
     {
-        <p class="dr-landing-back"><button type="button" class="msb-link" @onclick="() => _chooserOpen = false" data-testid="dr-landing-back">← Back to @_landing.Repository</button></p>
+        <p class="dr-landing-back"><Button Variant="ButtonVariant.Link" OnClick="() => _chooserOpen = false" data-testid="dr-landing-back">← Back to @_landing.Repository</Button></p>
     }
     @* Workflow: Choose evidence → Check readiness → Run review. A hint, not a wizard: every panel stays reachable. *@
     <ol class="dr-steps" aria-label="Dependency Review workflow" data-testid="dr-steps">
@@ -105,7 +100,7 @@
         {
             var current = !done && Steps(next).First(s => !s.Done).Number == number;
             <li class="dr-step @(done ? "dr-step-done" : current ? "dr-step-current" : "")" aria-current="@(current ? "step" : null)" data-testid="dr-step" data-step="@number" data-state="@(done ? "done" : current ? "current" : "pending")">
-                <span class="dr-step-number" aria-hidden="true">@(done ? "✓" : number.ToString())</span>
+                <span class="dr-step-number" aria-hidden="true">@if (done) {<Icon Name="IconName.Checkmark" />} else {@number}</span>
                 <span class="dr-step-label">@label</span>
                 <span class="dr-step-state">@(done ? "Done" : current ? "Current step" : "")</span>
             </li>
@@ -123,7 +118,7 @@
                     <span class="dr-mode-head">
                         <span class="dr-mode-title">@mode.Title</span>
                         @if (mode.Mode == DependencyReviewMode.Source && !selected) { <span class="dr-mode-recommended" data-testid="dr-mode-recommended">Recommended</span> }
-                        @if (selected) { <span class="dr-mode-selected" data-testid="dr-mode-selected"><span aria-hidden="true">✓ </span>Selected</span> }
+                        @if (selected) { <span class="dr-mode-selected" data-testid="dr-mode-selected"><span aria-hidden="true"><Icon Name="IconName.Checkmark" /> </span>Selected</span> }
                     </span>
                     <span class="dr-mode-purpose" data-testid="dr-mode-purpose">@mode.Purpose</span>
                     <span class="dr-mode-sub">@mode.Summary</span>
@@ -301,13 +296,13 @@
                 <div class="dr-validation" data-testid="dh-sbom-validation" data-valid="@(v.Valid ? "true" : "false")">
                     @if (v.Valid)
                     {
-                        <p><span class="dr-badge dr-badge-info">SBOM validated</span> @DependencyHealthLabels.Format(v.Format)@(v.SpecVersion is null ? "" : $" {v.SpecVersion}")</p>
+                        <p><Tag Color="UiColor.Info">SBOM validated</Tag> @DependencyHealthLabels.Format(v.Format)@(v.SpecVersion is null ? "" : $" {v.SpecVersion}")</p>
                         <p data-testid="dh-sbom-derived"><strong>Inventory created from SBOM</strong> · @v.Components dependencies detected.</p>
                         <p class="dr-muted" data-testid="dh-sbom-coverage">@v.Components components · @v.Direct direct · @v.Transitive transitive · @v.UnknownRelationship unknown relationship · @(string.Join(", ", v.Ecosystems.Select(e => $"{e.Key} {e.Value}"))) · missing: @v.MissingVersions versions, @v.MissingIdentifiers identifiers, @v.MissingLicenses licenses · @v.WithHashes with hashes · dependency graph @(v.HasDependencyGraph ? "present" : "absent"). Completeness is not claimed.</p>
                     }
                     else
                     {
-                        <p><span class="dr-badge dr-badge-attention">SBOM validation failed</span> @(v.Format == SbomFormat.Unknown ? "Format not recognized" : DependencyHealthLabels.Format(v.Format)) · @v.Errors.Count validation error@(v.Errors.Count == 1 ? "" : "s") · no inventory created</p>
+                        <p><Tag Color="UiColor.Warning" Icon="IconName.ExclamationmarkTriangle">SBOM validation failed</Tag> @(v.Format == SbomFormat.Unknown ? "Format not recognized" : DependencyHealthLabels.Format(v.Format)) · @v.Errors.Count validation error@(v.Errors.Count == 1 ? "" : "s") · no inventory created</p>
                     }
                     @if (v.Errors.Count + v.Warnings.Count + v.NotAssessed.Count > 0)
                     {
@@ -434,9 +429,7 @@
             </div>
         }
         <div class="dr-actions">
-            <button type="button" class="btn-primary" data-testid="dr-next-action" data-action="@next.Action"
-                    disabled="@(_busy || (next.Action == DependencyReviewNextAction.RunHealthReview && HealthInventoryId is null) || (next.Action == DependencyReviewNextAction.CaptureDeployed && CaptureUrl is null))"
-                    @onclick="NextActionAsync">@PrimaryLabel(next)</button>
+            <Button Variant="ButtonVariant.Primary" data-testid="dr-next-action" data-action="@next.Action" Disabled="@(_busy || (next.Action == DependencyReviewNextAction.RunHealthReview && HealthInventoryId is null) || (next.Action == DependencyReviewNextAction.CaptureDeployed && CaptureUrl is null))" OnClick="NextActionAsync">@PrimaryLabel(next)</Button>
             @if (_mode != DependencyReviewMode.None) { <span class="dr-muted">Dependency evidence: <strong data-testid="dr-next-mode">@DependencyReviewReadiness.ModeName(_mode)</strong></span> }
         </div>
         <p class="dr-status" role="status" aria-live="polite" data-testid="dr-status">@_status</p>
@@ -479,7 +472,7 @@
         {
             <div class="dr-other-result" data-testid="dr-other-result" data-mode="@other.Mode">
                 <span><strong>Previous result available</strong> · @other.Description</span>
-                <button type="button" class="btn-link" data-testid="dr-other-result-open" @onclick="() => OpenOtherAsync(other.Mode)">Open result<span class="visually-hidden"> (@DependencyReviewReadiness.ModeName(other.Mode))</span></button>
+                <Button Variant="ButtonVariant.Link" data-testid="dr-other-result-open" OnClick="() => OpenOtherAsync(other.Mode)">Open result<span class="visually-hidden"> (@DependencyReviewReadiness.ModeName(other.Mode))</span></Button>
             </div>
         }
     }
@@ -562,9 +555,9 @@
                             </section>
                         </div>
                         <p class="dr-actions">
-                            @if (result.Repositories.Any(r => r.Rules.Count > 0)) { <button type="button" class="btn-secondary dr-goto-flow" data-testid="dr-goto-rules" @onclick="() => _section = SourceResultSection.Rules">See how updates flow</button> }
-                            @if (needsReview.Count > 0) { <button type="button" class="btn-secondary" data-testid="dr-goto-findings" @onclick="() => _section = SourceResultSection.Findings">Review findings</button> }
-                            @if (mappings.Count > 0) { <button type="button" class="btn-secondary" data-testid="dr-goto-mapping" @onclick="() => _section = SourceResultSection.Mapping">View mapping</button> }
+                            @if (result.Repositories.Any(r => r.Rules.Count > 0)) { <Button Class="dr-goto-flow" data-testid="dr-goto-rules" OnClick="() => _section = SourceResultSection.Rules">See how updates flow</Button> }
+                            @if (needsReview.Count > 0) { <Button data-testid="dr-goto-findings" OnClick="() => _section = SourceResultSection.Findings">Review findings</Button> }
+                            @if (mappings.Count > 0) { <Button data-testid="dr-goto-mapping" OnClick="() => _section = SourceResultSection.Mapping">View mapping</Button> }
                             <a class="btn-secondary" href="source-analysis">Open Source Analysis</a>
                         </p>
                         <details class="dr-categories-detail" data-testid="dr-categories">
@@ -609,16 +602,16 @@
                                 {
                                     @foreach (var rmWarn in rmMap.Warnings)
                                     {
-                                        <p class="dr-rm-warning" role="note" data-testid="dr-rule-map-warning">⚠ @rmWarn</p>
+                                        <p class="dr-rm-warning" role="note" data-testid="dr-rule-map-warning"><Icon Name="IconName.ExclamationmarkTriangle" /> @rmWarn</p>
                                     }
                                     var rmNever = rmRepo.IgnoreDeps.Concat(rmMap.Exceptions.Where(e => e.NeverUpdated).SelectMany(e => e.Packages.Select(pk => e.Where is { } w ? $"{pk} ({w})" : pk))).Distinct().ToList();
                                     @if (rmNever.Count > 0)
                                     {
-                                        <p class="dr-flow-never" data-testid="dr-flow-never"><span aria-hidden="true">⛔</span> <strong>Never updated by Renovate:</strong> @foreach (var rmDep in rmNever) { <span class="dr-rm-label">@rmDep</span> }</p>
+                                        <p class="dr-flow-never" data-testid="dr-flow-never"><span aria-hidden="true"><Icon Name="IconName.XMarkOctagon" /></span> <strong>Never updated by Renovate:</strong> @foreach (var rmDep in rmNever) { <span class="dr-rm-label">@rmDep</span> }</p>
                                     }
                                     @foreach (var rmEx in rmMap.Exceptions.Where(e => !e.NeverUpdated))
                                     {
-                                        <p class="dr-flow-exception" data-testid="dr-flow-exception"><span aria-hidden="true">📌</span> <strong>@string.Join(", ", rmEx.Packages)</strong>@(rmEx.Where is { } rmW ? $" in {rmW}" : ""): @rmEx.What <span class="dr-rm-rules">rule #@rmEx.Rule</span></p>
+                                        <p class="dr-flow-exception" data-testid="dr-flow-exception"><span aria-hidden="true"><Icon Name="IconName.Bookmark" /></span> <strong>@string.Join(", ", rmEx.Packages)</strong>@(rmEx.Where is { } rmW ? $" in {rmW}" : ""): @rmEx.What <span class="dr-rm-rules">rule #@rmEx.Rule</span></p>
                                     }
                                     <div class="dr-flow" data-testid="dr-flow">
                                         @foreach (var rmArea in DependencyRuleMap.Flow(rmMap))
@@ -626,7 +619,7 @@
                                             <section class="dr-flow-area" data-testid="dr-flow-area" data-scope="@rmArea.Scope" aria-label="@rmArea.Name">
                                                 <header class="dr-flow-area-head">
                                                     <span class="dr-flow-area-name">@rmArea.Name</span>
-                                                    @if (rmArea.Schedule is { } rmWhen) { <span class="dr-flow-when" data-testid="dr-flow-when"><span aria-hidden="true">🗓️</span> Renovate looks for new versions @rmWhen</span> }
+                                                    @if (rmArea.Schedule is { } rmWhen) { <span class="dr-flow-when" data-testid="dr-flow-when"><span aria-hidden="true"><Icon Name="IconName.Calendar" /></span> Renovate looks for new versions @rmWhen</span> }
                                                 </header>
                                                 @foreach (var rmEco in rmArea.Ecosystems)
                                                 {
@@ -644,7 +637,7 @@
                                                                         </li>
                                                                     }
                                                                 </ol>
-                                                                @if (rmLane.Warning is { } rmLw) { <p class="dr-rm-warning" data-testid="dr-flow-warning">⚠ @rmLw</p> }
+                                                                @if (rmLane.Warning is { } rmLw) { <p class="dr-rm-warning" data-testid="dr-flow-warning"><Icon Name="IconName.ExclamationmarkTriangle" /> @rmLw</p> }
                                                             </div>
                                                         }
                                                     </div>
@@ -679,7 +672,7 @@
                                                                         @if (rmCell.Notes) { <span data-testid="dr-rule-map-notes">· Note in the PR text</span> }
                                                                     </span>
                                                                     @if (rmCell.SomePackages) { <span class="dr-muted">Some packages only</span> }
-                                                                    @if (rmCell.Overridden is not null) { <span class="dr-rm-overridden" title="@rmCell.Overridden">⚠ Overridden</span> }
+                                                                    @if (rmCell.Overridden is not null) { <span class="dr-rm-overridden" title="@rmCell.Overridden"><Icon Name="IconName.ExclamationmarkTriangle" /> Overridden</span> }
                                                                 }
                                                                 @if (!rmCell.Empty) { <span class="dr-rm-rules">Rule @string.Join(", ", rmCell.Rules.Select(n => $"#{n}"))</span> }
                                                             </td>
@@ -731,14 +724,14 @@
                         </ul>
                     </section>
                     <section class="dr-limitations" aria-labelledby="dr-limitations-heading" data-testid="dr-coverage-limitations">
-                        <h3 id="dr-limitations-heading">Coverage limitations <span class="dr-badge dr-badge-muted">@limitations.Sum(g => g.Findings.Count)</span></h3>
+                        <h3 id="dr-limitations-heading">Coverage limitations <Tag Color="UiColor.Neutral">@limitations.Sum(g => g.Findings.Count)</Tag></h3>
                         <p class="dr-muted">What this offline review could not evaluate. Information about coverage — not a dependency risk, vulnerability or failure.</p>
                         @if (limitations.Count == 0) { <p class="dr-muted" data-testid="dr-no-limitations">No coverage limitations reported.</p> }
                         <ul class="dr-limitation-list">
                             @foreach (var group in limitations)
                             {
                                 var first = group.Findings[0].Finding;
-                                <li data-testid="dr-limitation" data-rule="@first.RuleId"><span class="dr-badge dr-badge-muted">Info</span> <strong>@first.Title</strong>
+                                <li data-testid="dr-limitation" data-rule="@first.RuleId"><Tag Color="UiColor.Neutral">Info</Tag> <strong>@first.Title</strong>
                                     <span class="dr-muted"> · @string.Join(", ", group.Findings.Select(f => f.Repository).Distinct())</span>
                                     <ReviewDisclosure Text="View details" CollapseText="Hide details" Class="disclosure-inline">
                                         <ul class="dr-list">@foreach (var (repository, finding) in group.Findings) { <li><strong>@repository</strong> — @finding.Detail</li> }</ul>
@@ -747,9 +740,9 @@
                             }
                             @foreach (var manifestRepo in result.Repositories.Where(r => r.UnsupportedManifests.Count > 0))
                             {
-                                <li data-testid="dr-limitation" data-rule="unsupported-manifests"><span class="dr-badge dr-badge-muted">Info</span> <strong>Manifests BirkNext does not read</strong> <span class="dr-muted"> · @manifestRepo.Repository: @string.Join(", ", manifestRepo.UnsupportedManifests)</span></li>
+                                <li data-testid="dr-limitation" data-rule="unsupported-manifests"><Tag Color="UiColor.Neutral">Info</Tag> <strong>Manifests BirkNext does not read</strong> <span class="dr-muted"> · @manifestRepo.Repository: @string.Join(", ", manifestRepo.UnsupportedManifests)</span></li>
                             }
-                            <li data-testid="dr-limitation" data-rule="runtime-not-assessed"><span class="dr-badge dr-badge-muted">Info</span> <strong>Runtime Renovate execution not assessed</strong> <span class="dr-muted"> · @R.RuntimeCaveat</span></li>
+                            <li data-testid="dr-limitation" data-rule="runtime-not-assessed"><Tag Color="UiColor.Neutral">Info</Tag> <strong>Runtime Renovate execution not assessed</strong> <span class="dr-muted"> · @R.RuntimeCaveat</span></li>
                         </ul>
                     </section>
                     break;
@@ -762,7 +755,7 @@
                         {
                             <article class="pu-card" data-testid="dr-package-use" data-producer="@use.Producer">
                                 <header class="pu-head">
-                                    <span class="pu-hub" aria-hidden="true">📦</span>
+                                    <span class="pu-hub" aria-hidden="true"><Icon Name="IconName.Package" /></span>
                                     <div>
                                         <p class="pu-kicker">Shared packages</p>
                                         <h4>Who uses @use.Producer's packages?</h4>
@@ -781,7 +774,7 @@
                                             <div class="pu-node">
                                                 <p class="pu-node-name">@consumer.Repository</p>
                                                 <p class="dr-muted">uses @(consumer.Packages.Count + consumer.Transitive.Count) of @use.Published · @consumer.Projects project reference@(consumer.Projects == 1 ? "" : "s")@(consumer.Transitive.Count > 0 ? $" · {consumer.Transitive.Count} through other packages" : "")</p>
-                                                <p class="pu-chips">@foreach (var package in consumer.Packages) { <span class="pu-chip">@package</span> }@foreach (var package in consumer.Transitive) { <span class="pu-chip is-transitive" data-testid="dr-package-transitive" title="Not referenced directly: a committed packages.lock.json resolves it through another package">@package</span> }</p>
+                                                <p class="pu-chips">@foreach (var package in consumer.Packages) { <Tag Color="UiColor.Neutral" Class="pu-chip">@package</Tag> }@foreach (var package in consumer.Transitive) { <Tag Color="UiColor.Neutral" Class="pu-chip is-transitive" data-testid="dr-package-transitive" Title="Not referenced directly: a committed packages.lock.json resolves it through another package">@package</Tag> }</p>
                                             </div>
                                         </div>
                                     }
@@ -791,14 +784,14 @@
                                     <div class="pu-unused" data-testid="dr-package-not-used">
                                         <p><strong>Not used by any selected source (@use.NotUsed.Count)</strong>
                                             <span class="rc-hint" tabindex="0" title="Only the sources selected for this review are searched. A package may still be used by a project that is not imported or not included.">ⓘ</span></p>
-                                        <p class="pu-chips">@foreach (var package in use.NotUsed) { <span class="pu-chip is-unused" title="@package.Project">@package.PackageId</span> }</p>
+                                        <p class="pu-chips">@foreach (var package in use.NotUsed) { <Tag Color="UiColor.Neutral" Class="pu-chip is-unused" Title="@package.Project">@package.PackageId</Tag> }</p>
                                     </div>
                                 }
                                 @if (use.TransitiveNotKnown.Count > 0)
                                 {
                                     <p class="pu-not-known" data-testid="dr-package-lock-unknown">
-                                        <span aria-hidden="true">◌</span> Use through other packages not known for
-                                        @foreach (var gap in use.TransitiveNotKnown) { <span class="pu-chip is-unknown" title="@gap.Reason">@gap.Repository</span> }
+                                        <span aria-hidden="true"><Icon Name="IconName.Circle" /></span> Use through other packages not known for
+                                        @foreach (var gap in use.TransitiveNotKnown) { <Tag Color="UiColor.Neutral" Class="pu-chip is-unknown" Title="@gap.Reason">@gap.Repository</Tag> }
                                         <span class="rc-hint" tabindex="0" title="Read from committed packages.lock.json files. Without one, a package used only through another package cannot be seen.">ⓘ</span>
                                     </p>
                                 }
@@ -813,8 +806,8 @@
                                             var total = change.Removed.Count + change.Changed.Count + change.Added.Count;
                                             <div class="pu-api-row@(change.PossiblyBreaking ? " is-breaking" : "")" data-testid="dr-api-change" data-package="@change.PackageId">
                                                 <span class="pu-api-pkg">@change.PackageId</span>
-                                                @if (change.PossiblyBreaking) { <span class="pu-api-badge is-breaking">Possible breaking</span> }
-                                                @if (!change.Complete) { <span class="pu-api-badge is-partial" title="@string.Join(" ", change.Limits)">Partly read</span> }
+                                                @if (change.PossiblyBreaking) { <Tag Color="UiColor.Danger" Icon="IconName.XMarkOctagon" Class="is-breaking">Possible breaking</Tag> }
+                                                @if (!change.Complete) { <Tag Color="UiColor.Warning" Icon="IconName.ExclamationmarkTriangle" Title="@string.Join(" ", change.Limits)">Partly read</Tag> }
                                                 <span class="pu-api-counts">@(total == 0 ? "No public API change" : $"{change.Removed.Count} removed · {change.Changed.Count} changed · {change.Added.Count} added")</span>
                                                 @if (total > 0)
                                                 {
@@ -834,7 +827,7 @@
                                         }
                                         @foreach (var gap in api.NotKnown.Where(n => n.Repository == use.Producer))
                                         {
-                                            <p class="pu-not-known" data-testid="dr-api-not-known"><span aria-hidden="true">◌</span> @(gap.PackageId is { } p ? $"{p}: " : "")not known — @gap.Reason</p>
+                                            <p class="pu-not-known" data-testid="dr-api-not-known"><span aria-hidden="true"><Icon Name="IconName.Circle" /></span> @(gap.PackageId is { } p ? $"{p}: " : "")not known — @gap.Reason</p>
                                         }
                                     </div>
                                 }
@@ -961,7 +954,7 @@
                                         </li>
                                     }
                                 </ul>
-                                @if (simGroups.Count > _simLimit) { <button type="button" class="btn-secondary" data-testid="dr-sim-more" @onclick="() => _simLimit = int.MaxValue">Show all @simGroups.Count packages</button> }
+                                @if (simGroups.Count > _simLimit) { <Button data-testid="dr-sim-more" OnClick="() => _simLimit = int.MaxValue">Show all @simGroups.Count packages</Button> }
                             }
 
                             </ReviewDisclosure>
@@ -987,7 +980,7 @@
                                             <label class="dr-field">Declared in<input class="form-control" data-testid="dr-single-file" @bind="_single.File" placeholder="e.g. Aspire/Aspire.csproj" /></label>
                                             <label class="dr-field">Current version<input class="form-control" data-testid="dr-single-current" @bind="_single.Current" /></label>
                                             <label class="dr-field">@R.ScenarioVersion<input class="form-control" data-testid="dr-single-candidate" @bind="_single.Candidate" aria-describedby="dr-single-candidate-help" /></label>
-                                            <button type="button" class="btn-secondary" data-testid="dr-single-run" disabled="@_busy" @onclick="() => SimulateAsync(simRepo)">Simulate</button>
+                                            <Button data-testid="dr-single-run" Disabled="@_busy" OnClick="() => SimulateAsync(simRepo)">Simulate</Button>
                                         </div>
                                         <p class="dr-muted" id="dr-single-candidate-help">@R.ScenarioVersionHelp</p>
                                         @if (_singleError is { } singleError) { <p class="dr-error" role="alert" data-testid="dr-single-error">@singleError</p> }
@@ -1053,8 +1046,7 @@
                                                             <ul class="dr-list">@foreach (var p in source) { <li data-testid="dr-used-by-project" data-related="@(p.Related ? "true" : "false")"><strong>@p.Project</strong> <span class="dr-muted dr-mono">@p.Path</span>@if (p.Related) { <span class="dr-muted"> · version: @DependencyUsagePresentation.Version(p)</span> }</li> }</ul>
                                                         }
                                                     </details>
-                                                    <button type="button" class="btn btn-sm btn-outline-primary dr-impact-open" aria-expanded="@(_impactOpen == row.PackageName ? "true" : "false")"
-                                                            disabled="@_impactBusy" @onclick="() => ToggleImpactAsync(result.RunId, row.PackageName)" data-testid="dr-impact-open">What could an update affect?</button>
+                                                    <Button Size="UiSize.Sm" Class="btn-outline-primary dr-impact-open" aria-expanded="@(_impactOpen == row.PackageName ? "true" : "false")" Disabled="@_impactBusy" OnClick="() => ToggleImpactAsync(result.RunId, row.PackageName)" data-testid="dr-impact-open">What could an update affect?</Button>
                                                 }
                                             </td>
                                             <td class="dr-mono" data-label="Declared in">@string.Join(", ", row.DeclaredIn)</td>
@@ -1095,12 +1087,12 @@
                                                         <ul class="dr-list">@foreach (var val in o.Values) { foreach (var f in val.Files) { <li><strong>@val.Repository</strong> <span class="dr-mono">@f</span></li> } }</ul>
                                                     </details>
                                                 </td>
-                                                <td><span class="dr-badge dr-badge-info">Version difference observed</span></td></tr>
+                                                <td><Tag Color="UiColor.Info">Version difference observed</Tag></td></tr>
                                         }
                                     </tbody>
                                 </table>
                             </div>
-                            @if (mappings.Count > 0) { <p class="dr-muted"><button type="button" class="btn-link" data-testid="dr-cross-to-mapping" @onclick="() => _section = SourceResultSection.Mapping">View dependency mapping</button> for how the producing and consuming sources are related.</p> }
+                            @if (mappings.Count > 0) { <p class="dr-muted"><Button Variant="ButtonVariant.Link" data-testid="dr-cross-to-mapping" OnClick="() => _section = SourceResultSection.Mapping">View dependency mapping</Button> for how the producing and consuming sources are related.</p> }
                         }
                     </section>
                     break;
@@ -1117,7 +1109,7 @@
                                 <div><dt>Automerge</dt><dd>@summary.Automerge</dd></div>
                                 <div><dt>Presets</dt><dd>@summary.Presets</dd></div>
                                 <div><dt>Security-update policy</dt><dd data-testid="dr-security"><span class="dr-badge dr-badge-@DependencyReviewPresentation.Tone(repo.SecurityUpdatePolicy.State)">@DependencyLabels.Category(repo.SecurityUpdatePolicy.State)</span> @repo.SecurityUpdatePolicy.Detail <span class="dr-muted">@R.SecurityPolicyCaveat</span></dd></div>
-                                <div><dt>Runtime execution</dt><dd data-testid="dr-runtime"><span class="dr-badge dr-badge-muted">Not assessed</span> @repo.RuntimeAutomation.Detail <span class="dr-muted">@R.RuntimeCaveat</span></dd></div>
+                                <div><dt>Runtime execution</dt><dd data-testid="dr-runtime"><Tag Color="UiColor.Neutral">Not assessed</Tag> @repo.RuntimeAutomation.Detail <span class="dr-muted">@R.RuntimeCaveat</span></dd></div>
                                 <div><dt>Update simulation</dt><dd data-testid="dr-policy-simulation-coverage">@summary.SimulationCoverage@(summary.SimulationReason is { } sr ? $" — {sr}" : "")</dd></div>
                             </dl>
                             @if (repo.AutomationEvidence.Count > 0)
@@ -1263,7 +1255,7 @@
                                     @if (nugetIds.Count > 0)
                                     {
                                         <div class="dr-pkginfo-bar" data-testid="dr-pkginfo-bar">
-                                            <span class="dr-pkginfo-count" data-testid="dr-pkginfo-count">📦 @(nugetIds.Count(id => _pkgInfos.ContainsKey(id))) of @nugetIds.Count NuGet package descriptions stored in BirkNext@(result.Repositories.Count > 1 ? $" (all {result.Repositories.Count} reviewed sources)" : "")</span>
+                                            <span class="dr-pkginfo-count" data-testid="dr-pkginfo-count"><Icon Name="IconName.Package" /> @(nugetIds.Count(id => _pkgInfos.ContainsKey(id))) of @nugetIds.Count NuGet package descriptions stored in BirkNext@(result.Repositories.Count > 1 ? $" (all {result.Repositories.Count} reviewed sources)" : "")</span>
                                             @if (_pkgAllMessage is { } allMessage) { <span class="dr-muted" role="status" data-testid="dr-pkginfo-message">@allMessage</span> }
                                             <button type="button" class="dr-pkginfo-all" disabled="@(_pkgAllBusy || _pkgSettings?.FetchEnabled == false)" @onclick="() => RefreshAllPackageInfoAsync(result.RunId)" data-testid="dr-pkginfo-all"
                                                     title="@(_pkgSettings?.FetchEnabled == false ? "Switched off in System Settings → Package descriptions" : "Ask nuget.org once per package and keep the answers in BirkNext. Your own packages are never sent.")">
@@ -1397,7 +1389,7 @@
                 }
             </ul>
             @if (im.NearlyAllModules && !_impactAll && im.Modules.Count > ImpactCap)
-            { <button type="button" class="msb-link" @onclick="() => _impactAll = true" data-testid="dr-impact-all">Show all @im.Modules.Count modules</button> }
+            { <Button Variant="ButtonVariant.Link" OnClick="() => _impactAll = true" data-testid="dr-impact-all">Show all @im.Modules.Count modules</Button> }
             @if (im.NotLinked.Count > 0)
             { <p class="dr-muted" data-testid="dr-impact-not-linked">Not linked to a module: <span class="dr-mono">@string.Join(", ", im.NotLinked)</span></p> }
             <ul class="dr-impact-notes" data-testid="dr-impact-notes">@foreach (var n in im.Notes) { <li>@n</li> }</ul>
@@ -1951,7 +1943,7 @@
                 <h3 id="dr-sim-heading">What would Renovate do?</h3>
                 <p class="rc-lead">@RenovateRuleCheck.NotAnUpdateTest</p>
             </div>
-            <span class="rc-pill" tabindex="0" title="@R.SimulationIsNotAnUpdateCheck" data-testid="rc-synthetic">ⓘ Synthetic versions</span>
+            <Tag Color="UiColor.Neutral" Class="rc-pill" tabindex="0" Title="@R.SimulationIsNotAnUpdateCheck" data-testid="rc-synthetic">ⓘ Synthetic versions</Tag>
         </div>
         <div class="rc-tally" data-testid="rc-tally" role="list" aria-label="What Renovate would do with the checked updates">
             <div class="rc-tile" role="listitem" title="Synthetic updates checked against the rules (patch, minor, major, prerelease, digest)."><span class="rc-n">@t.Checked</span><span class="rc-l">updates checked</span></div>
@@ -2001,13 +1993,11 @@
                                     }
                                     @if (c.EvidenceAt is null || !c.EvidenceCurrent)
                                     {
-                                        <button type="button" class="btn btn-secondary btn-sm" data-testid="rc-attach" disabled="@(_rcAttaching is not null)"
-                                                title="Saves this answer as a file on the case (who, when, which rules). It does not record a result."
-                                                @onclick="() => AttachRuleCheckAsync(result, repo, c)">@(_rcAttaching == c.CaseId ? "Attaching …" : c.EvidenceAt is null ? "Attach as evidence" : "Attach again")</button>
+                                        <Button Size="UiSize.Sm" data-testid="rc-attach" Disabled="@(_rcAttaching is not null)" Title="Saves this answer as a file on the case (who, when, which rules). It does not record a result." OnClick="() => AttachRuleCheckAsync(result, repo, c)">@(_rcAttaching == c.CaseId ? "Attaching …" : c.EvidenceAt is null ? "Attach as evidence" : "Attach again")</Button>
                                     }
                                     @if (c.LogEvidenceAt is { } logAt)
                                     {
-                                        <span class="rc-evidence-state is-ok" data-testid="rc-log-evidence-state" title="Facts from a Renovate log file are attached to this case.">✓ Log facts attached @logAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</span>
+                                        <span class="rc-evidence-state is-ok" data-testid="rc-log-evidence-state" title="Facts from a Renovate log file are attached to this case."><Icon Name="IconName.Checkmark" /> Log facts attached @logAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</span>
                                     }
                                 </div>
                                 @if (_rcLog is { } chosenLog && RenovateLogReader.FactFor(chosenLog, c.Topic) is { } fact)
@@ -2018,9 +2008,7 @@
                                         {
                                             <ul class="rc-small">@foreach (var d in fact.Details) { <li>@d</li> }</ul>
                                         }
-                                        <button type="button" class="btn btn-secondary btn-sm" data-testid="rc-attach-log" disabled="@(_rcAttaching is not null)"
-                                                title="Saves these facts as a file on the case, with the log's SHA-256. It does not record a result."
-                                                @onclick="() => AttachRenovateLogAsync(result, repo, c)">@(_rcAttaching == "log:" + c.CaseId ? "Attaching …" : "Attach log facts")</button>
+                                        <Button Size="UiSize.Sm" data-testid="rc-attach-log" Disabled="@(_rcAttaching is not null)" Title="Saves these facts as a file on the case, with the log's SHA-256. It does not record a result." OnClick="() => AttachRenovateLogAsync(result, repo, c)">@(_rcAttaching == "log:" + c.CaseId ? "Attaching …" : "Attach log facts")</Button>
                                     </div>
                                 }
                             </li>
@@ -2040,7 +2028,7 @@
                                 <strong>@_rcLogName</strong> · @(log.Format == RenovateLogFormat.Json ? "JSON" : "text") · @log.Lines lines
                                 · @(log.Repositories.Count > 0 ? string.Join(", ", log.Repositories) : "repository not named")
                                 · @(log.Finished ? "run finished" : "no «Repository finished»") · @log.ErrorCount error(s) · @log.Branches.Count branch(es)
-                                <button type="button" class="btn btn-link btn-sm" data-testid="rc-log-clear" @onclick="ClearRenovateLog">Remove</button>
+                                <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" data-testid="rc-log-clear" OnClick="ClearRenovateLog">Remove</Button>
                             </p>
                             <p class="dr-muted rc-small">@RenovateLogReader.EvidenceOnly</p>
                         }
@@ -2068,7 +2056,7 @@
                                 </optgroup>
                             }
                         </select>
-                        <button type="button" class="btn btn-primary" data-testid="rc-package-run" disabled="@(_rcPackageBusy || _rcPackage.Length == 0)" @onclick="() => CheckPackageAsync(result, repo)">@(_rcPackageBusy ? "Checking …" : "Check")</button>
+                        <Button Variant="ButtonVariant.Primary" data-testid="rc-package-run" Disabled="@(_rcPackageBusy || _rcPackage.Length == 0)" OnClick="() => CheckPackageAsync(result, repo)">@(_rcPackageBusy ? "Checking …" : "Check")</Button>
                     </div>
                     @if (_rcPackageError is { } pkgError) { <p class="dr-error" role="alert" data-testid="rc-package-error">@pkgError</p> }
                     @if (_rcPackageResult is { Count: > 0 } pkg)

@@ -22,7 +22,7 @@
     </header>
     @if (_loadError is { } le)
     {
-        <p class="msb-error" role="alert" data-testid="spp-load-error">@le <button type="button" class="msb-link" @onclick="LoadAsync">Prøv igjen</button></p>
+        <p class="msb-error" role="alert" data-testid="spp-load-error">@le <Button Variant="ButtonVariant.Link" OnClick="LoadAsync">Prøv igjen</Button></p>
     }
     else if (_summary is not { } summary)
     {
@@ -142,16 +142,13 @@
                                 }
                                 else if (!done)
                                 {
-                                    <button type="button" class="btn btn-sm btn-outline-primary" disabled="@_busy" @onclick="() => QuickAsync(crit, CriterionEvaluation.Satisfied)"
-                                            title="Punktet er på plass for dette scenarioet" data-testid="spp-confirm">Bekreft</button>
+                                    <Button Size="UiSize.Sm" Class="btn-outline-primary" Disabled="@_busy" OnClick="() => QuickAsync(crit, CriterionEvaluation.Satisfied)" Title="Punktet er på plass for dette scenarioet" data-testid="spp-confirm">Bekreft</Button>
                                     @if (crit.Evaluation != CriterionEvaluation.Unsatisfied)
                                     {
-                                        <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@_busy" @onclick="() => QuickAsync(crit, CriterionEvaluation.Unsatisfied)"
-                                                title="Punktet mangler og må ordnes før testen kjøres" data-testid="spp-missing">Mangler</button>
+                                        <Button Size="UiSize.Sm" Class="btn-outline-secondary" Disabled="@_busy" OnClick="() => QuickAsync(crit, CriterionEvaluation.Unsatisfied)" Title="Punktet mangler og må ordnes før testen kjøres" data-testid="spp-missing">Mangler</Button>
                                     }
                                 }
-                                <button type="button" class="btn btn-sm btn-link spp-act" disabled="@_busy" @onclick="() => Open(crit)"
-                                        aria-expanded="@(_edit?.Criterion == crit.Criterion ? "true" : "false")" data-testid="spp-act">Endre</button>
+                                <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" Class="spp-act" Disabled="@_busy" OnClick="() => Open(crit)" aria-expanded="@(_edit?.Criterion == crit.Criterion ? "true" : "false")" data-testid="spp-act">Endre</Button>
                             </span>
                         }
                     </li>
@@ -198,8 +195,8 @@
                     <input type="text" maxlength="@ScenarioPreparationEngine.MaxReason" value="@e.Reason" @oninput="x => e.Reason = x.Value?.ToString() ?? string.Empty" data-testid="spp-reason-input" /></label>
             }
             <span class="spp-editor-actions">
-                <button type="button" class="btn btn-primary btn-sm" disabled="@_busy" @onclick="() => SaveAsync(e)" data-testid="spp-save">Lagre</button>
-                <button type="button" class="btn btn-secondary btn-sm" disabled="@_busy" @onclick="() => _edit = null" data-testid="spp-cancel">Avbryt</button>
+                <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.Checkmark" Disabled="@_busy" OnClick="() => SaveAsync(e)" data-testid="spp-save">Lagre</Button>
+                <Button Size="UiSize.Sm" Disabled="@_busy" OnClick="() => _edit = null" data-testid="spp-cancel">Avbryt</Button>
             </span>
         </li>
     };

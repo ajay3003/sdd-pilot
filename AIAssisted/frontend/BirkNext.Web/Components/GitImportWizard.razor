@@ -74,8 +74,7 @@
 
                 <div class="giw-review" data-testid="giw-review">
                     <p class="giw-muted giw-small">The import goes through the same review as a ZIP. It becomes a new snapshot; earlier snapshots are never replaced.</p>
-                    <button type="button" class="btn-primary" disabled="@(Busy || choice.CommitProblem is not null || (!choice.GetLatest && link.LastFetchedAt is null && choice.Commit is null))"
-                            @onclick="ImportAsync" data-testid="giw-import">Import @link.Repository</button>
+                    <Button Variant="ButtonVariant.Primary" Disabled="@(Busy || choice.CommitProblem is not null || (!choice.GetLatest && link.LastFetchedAt is null && choice.Commit is null))" OnClick="ImportAsync" data-testid="giw-import">Import @link.Repository</Button>
                     @if (!choice.GetLatest && link.LastFetchedAt is null && choice.Commit is null)
                     {
                         <p class="giw-muted giw-small" data-testid="giw-needs-fetch">Nothing has been fetched from this repository yet: tick “Get the latest code first”.</p>

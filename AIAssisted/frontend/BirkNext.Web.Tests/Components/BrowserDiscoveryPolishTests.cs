@@ -224,7 +224,7 @@ public sealed class BrowserDiscoveryPolishTests : BunitContext
         // The local action leads; since 2026-12-07 it is a secondary control so it no longer outweighs the review hand-off.
         var actions = cut.Find(".bd-pageactions").Children;
         actions[0].GetAttribute("data-testid").Should().Be("browser-discovery-page-raw");
-        actions[0].ClassList.Should().Contain("btn-secondary");
+        actions[0].ClassList.Should().Contain("ui-btn-secondary");
         actions[1].GetAttribute("data-testid").Should().Be("browser-discovery-open-review-page");
         actions[1].GetAttribute("href").Should().Be("/frontend-quality-review");
         actions[1].GetAttribute("aria-label").Should().Contain("Frontend Quality Review");

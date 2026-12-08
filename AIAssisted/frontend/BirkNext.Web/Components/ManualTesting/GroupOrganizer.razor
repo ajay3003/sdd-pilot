@@ -7,12 +7,11 @@
    and history. Every change is previewed and saved together. Grouping is navigation only: it never changes a story, a requirement link, a scenario,
    a plan or a case. *@
 <section class="gor" aria-label="Administrer grupper" data-testid="gor">
-    <div class="gor-head"><strong>Administrer grupper</strong> <button type="button" class="msb-link" @onclick="OnClose" data-testid="gor-close">Lukk</button></div>
+    <div class="gor-head"><strong>Administrer grupper</strong> <Button Variant="ButtonVariant.Link" OnClick="OnClose" data-testid="gor-close">Lukk</Button></div>
 
     <div class="gor-create">
         <input class="msb-search" placeholder="Ny gruppe, f.eks. «Mottak og behandling»" value="@_newName" @oninput="e => _newName = e.Value?.ToString() ?? string.Empty" data-testid="gor-new-name" />
-        <button type="button" class="btn btn-secondary btn-sm" disabled="@(NameProblem(_newName) is not null)" data-testid="gor-create"
-                @onclick="() => { Stage(new StoryGroupingOperation { Kind = StoryGroupingOperationKind.CreateGroup, Name = _newName.Trim() }); _newName = string.Empty; }">Opprett gruppe</button>
+        <Button Size="UiSize.Sm" Icon="IconName.Plus" Disabled="@(NameProblem(_newName) is not null)" data-testid="gor-create" OnClick="() => { Stage(new StoryGroupingOperation { Kind = StoryGroupingOperationKind.CreateGroup, Name = _newName.Trim() }); _newName = string.Empty; }">Opprett gruppe</Button>
     </div>
     @if (_newName.Length > 0 && NameProblem(_newName) is { } nameProblem) { <p class="mt-alert msb-small" role="alert" data-testid="gor-name-problem">@nameProblem</p> }
 
@@ -26,16 +25,16 @@
             <li class="gor-group" data-testid="gor-group" data-group="@group.Id">
                 <div class="gor-row">
                     <input class="msb-search gor-name" value="@group.Name" aria-label="Navn på gruppe" @onchange="e => Rename(group, e.Value?.ToString())" data-testid="gor-rename" />
-                    <button type="button" class="msb-link" aria-label="Flytt opp" disabled="@(group.Order == 0)" @onclick="() => Stage(new StoryGroupingOperation { Kind = StoryGroupingOperationKind.MoveGroup, GroupId = group.Id, Order = group.Order - 1 })" data-testid="gor-up">↑</button>
-                    <button type="button" class="msb-link" aria-label="Flytt ned" disabled="@(group.Order == groups.Count - 1)" @onclick="() => Stage(new StoryGroupingOperation { Kind = StoryGroupingOperationKind.MoveGroup, GroupId = group.Id, Order = group.Order + 1 })" data-testid="gor-down">↓</button>
+                    <Button Variant="ButtonVariant.Link" aria-label="Flytt opp" Disabled="@(group.Order == 0)" OnClick="() => Stage(new StoryGroupingOperation { Kind = StoryGroupingOperationKind.MoveGroup, GroupId = group.Id, Order = group.Order - 1 })" data-testid="gor-up">↑</Button>
+                    <Button Variant="ButtonVariant.Link" aria-label="Flytt ned" Disabled="@(group.Order == groups.Count - 1)" OnClick="() => Stage(new StoryGroupingOperation { Kind = StoryGroupingOperationKind.MoveGroup, GroupId = group.Id, Order = group.Order + 1 })" data-testid="gor-down">↓</Button>
                     <span class="mt-muted msb-small">@members brukerhistorie@(members == 1 ? "" : "r")</span>
                     @if (members == 0)
                     {
-                        <button type="button" class="msb-link" @onclick="() => Stage(new StoryGroupingOperation { Kind = StoryGroupingOperationKind.DeleteGroup, GroupId = group.Id })" data-testid="gor-delete">Slett tom gruppe</button>
+                        <Button Variant="ButtonVariant.Link" OnClick="() => Stage(new StoryGroupingOperation { Kind = StoryGroupingOperationKind.DeleteGroup, GroupId = group.Id })" data-testid="gor-delete">Slett tom gruppe</Button>
                     }
                     else
                     {
-                        <button type="button" class="msb-link" aria-expanded="@(_deleting == group.Id ? "true" : "false")" @onclick="() => _deleting = _deleting == group.Id ? null : group.Id" data-testid="gor-delete-members">Slett gruppe …</button>
+                        <Button Variant="ButtonVariant.Link" aria-expanded="@(_deleting == group.Id ? "true" : "false")" OnClick="() => _deleting = _deleting == group.Id ? null : group.Id" data-testid="gor-delete-members">Slett gruppe …</Button>
                     }
                     @if (groups.Count > 1)
                     {
@@ -64,9 +63,8 @@
                                 @foreach (var other in groups.Where(x => x.Id != group.Id)) { <option value="@other.Id">@other.Name</option> }
                             </select>
                         }
-                        <button type="button" class="btn btn-secondary btn-sm" data-testid="gor-delete-release"
-                                @onclick="() => { Stage(new StoryGroupingOperation { Kind = StoryGroupingOperationKind.DeleteGroup, GroupId = group.Id, ReleaseMembers = true }); _deleting = null; }">La dem stå uten gruppe</button>
-                        <button type="button" class="msb-link" @onclick="() => _deleting = null" data-testid="gor-delete-cancel">Avbryt</button>
+                        <Button Size="UiSize.Sm" data-testid="gor-delete-release" OnClick="() => { Stage(new StoryGroupingOperation { Kind = StoryGroupingOperationKind.DeleteGroup, GroupId = group.Id, ReleaseMembers = true }); _deleting = null; }">La dem stå uten gruppe</Button>
+                        <Button Variant="ButtonVariant.Link" OnClick="() => _deleting = null" data-testid="gor-delete-cancel">Avbryt</Button>
                     </div>
                 }
                 @if (_splitting == group.Id)
@@ -78,13 +76,12 @@
                             var key = p.StoryKey;
                             <label class="msb-small"><input type="checkbox" checked="@_splitStories.Contains(key)" @onchange="e => { if (e.Value is true) _splitStories.Add(key); else _splitStories.Remove(key); }" /> @Label(key)</label>
                         }
-                        <button type="button" class="btn btn-secondary btn-sm" disabled="@(string.IsNullOrWhiteSpace(_splitName) || _splitStories.Count == 0)" data-testid="gor-split-stage"
-                                @onclick="() => { Stage(new StoryGroupingOperation { Kind = StoryGroupingOperationKind.SplitGroup, GroupId = group.Id, Name = _splitName.Trim(), StoryKeys = [.. _splitStories] }); _splitting = null; }">Forhåndsvis</button>
+                        <Button Size="UiSize.Sm" Disabled="@(string.IsNullOrWhiteSpace(_splitName) || _splitStories.Count == 0)" data-testid="gor-split-stage" OnClick="() => { Stage(new StoryGroupingOperation { Kind = StoryGroupingOperationKind.SplitGroup, GroupId = group.Id, Name = _splitName.Trim(), StoryKeys = [.. _splitStories] }); _splitting = null; }">Forhåndsvis</Button>
                     </div>
                 }
                 else if (members > 1)
                 {
-                    <button type="button" class="msb-link msb-small" @onclick="() => { _splitting = group.Id; _splitName = string.Empty; _splitStories.Clear(); }" data-testid="gor-split">Del gruppe …</button>
+                    <Button Variant="ButtonVariant.Link" Class="msb-small" OnClick="() => { _splitting = group.Id; _splitName = string.Empty; _splitStories.Clear(); }" data-testid="gor-split">Del gruppe …</Button>
                 }
             </li>
         }
@@ -110,15 +107,15 @@
             }
         </tbody>
     </table>
-    <button type="button" class="msb-link" @onclick="() => Stage(new StoryGroupingOperation { Kind = StoryGroupingOperationKind.RestoreSourceNavigation })" data-testid="gor-restore">Gjenopprett kildebasert navigasjon</button>
+    <Button Variant="ButtonVariant.Link" OnClick="() => Stage(new StoryGroupingOperation { Kind = StoryGroupingOperationKind.RestoreSourceNavigation })" data-testid="gor-restore">Gjenopprett kildebasert navigasjon</Button>
 
     @if (_staged.Count > 0)
     {
         <div class="srl-preview" role="region" aria-label="Forhåndsvisning" data-testid="gor-preview">
             <span class="mtp-ctx-label">Forhåndsvisning — ingenting er lagret ennå</span>
             <ul>@foreach (var line in _preview) { <li data-testid="gor-preview-line">@line</li> }</ul>
-            <button type="button" class="btn btn-primary btn-sm" disabled="@(_saving || _preview.Any(l => l.StartsWith("Kan ikke lagres", StringComparison.Ordinal)))" @onclick="SaveAsync" data-testid="gor-save">@(_saving ? "Lagrer …" : _error is null ? "Lagre" : "Prøv igjen")</button>
-            <button type="button" class="msb-link" disabled="@_saving" @onclick="Discard" data-testid="gor-discard">Forkast</button>
+            <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Disabled="@(_saving || _preview.Any(l => l.StartsWith("Kan ikke lagres", StringComparison.Ordinal)))" OnClick="SaveAsync" data-testid="gor-save">@(_saving ? "Lagrer …" : _error is null ? "Lagre" : "Prøv igjen")</Button>
+            <Button Variant="ButtonVariant.Link" Disabled="@_saving" OnClick="Discard" data-testid="gor-discard">Forkast</Button>
         </div>
     }
     @if (_error is { } err) { <p class="mt-alert" role="alert" data-testid="gor-error">@err</p> }

@@ -18,7 +18,7 @@
         </dl>
         @if (setup.NextStep is { } next)
         {
-            <button type="button" class="btn-primary" data-testid="js-continue" @onclick="() => ContinueAsync(next)">Continue setup</button>
+            <Button Variant="ButtonVariant.Primary" data-testid="js-continue" OnClick="() => ContinueAsync(next)">Continue setup</Button>
         }
         <ol class="js-steps" data-testid="js-steps">
             @foreach (var step in setup.Steps)
@@ -27,7 +27,7 @@
                 <li class="js-step" id="@JourneySetupPresentation.StepId(setup.JourneyId, step.Kind)" tabindex="-1" data-testid="js-step" data-kind="@step.Kind" data-status="@step.Status" data-required="@(step.Required ? "true" : "false")">
                     <div class="js-step-head"><strong>@step.Title</strong> <span class="js-pill js-pill-@JourneySetupPresentation.Tone(step.Status)" data-testid="js-step-status">@JourneySetupPresentation.Status(step.Status)</span>
                         @if (!step.Required) { <span class="js-muted">optional</span> }
-                        @if (step.ManualOnly) { <span class="js-pill js-pill-muted" data-testid="js-step-manual">Manual requirement</span> }</div>
+                        @if (step.ManualOnly) { <Tag Color="UiColor.Neutral" Class="js-pill" data-testid="js-step-manual">Manual requirement</Tag> }</div>
                     @if (step.Blocker.Length > 0) { <p class="js-blocker" data-testid="js-step-blocker">@step.Blocker</p> }
                     <dl class="js-facts" data-testid="js-step-facts">
                         <div><dt>Configured</dt><dd>@JourneySetupPresentation.YesNo(step.Facts.Configured)</dd></div>
@@ -37,7 +37,7 @@
                     <p class="js-muted" data-testid="js-step-owner">Owner: @step.Owner</p>
                     @if (step.Status != JourneySetupStepStatus.Ready)
                     {
-                        @if (action.Command is { } command) { <button type="button" class="btn-secondary js-action" data-testid="js-step-action" data-command="@command" aria-label="@($"{action.Label}: {step.Title}")" @onclick="() => OnCommand.InvokeAsync(command)">@action.Label</button> }
+                        @if (action.Command is { } command) { <Button Class="js-action" data-testid="js-step-action" data-command="@command" aria-label="@($"{action.Label}: {step.Title}")" OnClick="() => OnCommand.InvokeAsync(command)">@action.Label</Button> }
                         else if (action.Href is { } href) { <a class="btn-secondary js-action" href="@href" data-testid="js-step-action" aria-label="@($"{action.Label}: {step.Title}")">@action.Label</a> }
                         @if (action.Note is { } note) { <p class="js-muted" data-testid="js-step-note">@note</p> }
                     }

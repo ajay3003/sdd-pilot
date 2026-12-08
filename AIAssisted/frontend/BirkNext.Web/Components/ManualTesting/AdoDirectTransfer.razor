@@ -72,8 +72,8 @@
             </label>
             <p class="gar-help" data-testid="adt-declare-note">Dette er din bekreftelse. BirkNext lagrer den med navnet ditt, men kan ikke selv kontrollere at testleder har godkjent.</p>
             <div class="gar-actions">
-                <button type="button" class="btn-primary btn-sm" disabled="@(!_declared)" title="@(_declared ? null : "Bekreft først at testleder har godkjent overføringen.")" @onclick="ContinueAsync" data-testid="adt-continue">Fortsett</button>
-                <button type="button" class="btn-secondary btn-sm" @onclick="CancelAsync" data-testid="adt-cancel">Avbryt</button>
+                <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Disabled="@(!_declared)" Title="@(_declared ? null : "Bekreft først at testleder har godkjent overføringen.")" OnClick="ContinueAsync" data-testid="adt-continue">Fortsett</Button>
+                <Button Size="UiSize.Sm" OnClick="CancelAsync" data-testid="adt-cancel">Avbryt</Button>
             </div>
         </div>
     }
@@ -81,7 +81,7 @@
     {
         <div class="gsx-panel" data-testid="adt-setup">
             <div class="gsx-panel-head"><h3 class="gsx-panel-title">Mål i Azure DevOps</h3>
-                @if (_preview is { } pv && pv.Destination is not null && !_changing) { <span class="gsx-pill gsx-pill-neutral" data-testid="adt-destination-source">@P.SourceLabel(pv.DestinationSource)</span> }</div>
+                @if (_preview is { } pv && pv.Destination is not null && !_changing) { <Tag Color="UiColor.Neutral" data-testid="adt-destination-source">@P.SourceLabel(pv.DestinationSource)</Tag> }</div>
             @if (_changing || _preview is { Destination: null })
             {
                 @if (_preview is { Destination: null }) { <p class="gsx-muted" data-testid="adt-no-destination">Ingen standardmål er lagret. Velg mål her, eller lagre et standardmål i Systeminnstillinger → Azure DevOps – Test Plans.</p> }
@@ -91,15 +91,15 @@
                 {
                     <AdoDestinationPicker Connections="_connections" Initial="_destination" CanWrite="CanWrite" PlanNamePlaceholder="@Draft.PlanName" OnChanged="d => _picked = d" />
                     <div class="gar-actions">
-                        <button type="button" class="btn-primary btn-sm" disabled="@(_picked is null || _busy)" @onclick="UsePickedAsync" data-testid="adt-use-destination">Bruk dette målet</button>
-                        @if (_destination is not null) { <button type="button" class="btn-secondary btn-sm" @onclick="() => _changing = false">Avbryt</button> }
+                        <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Disabled="@(_picked is null || _busy)" OnClick="UsePickedAsync" data-testid="adt-use-destination">Bruk dette målet</Button>
+                        @if (_destination is not null) { <Button Size="UiSize.Sm" OnClick="() => _changing = false">Avbryt</Button> }
                     </div>
                 }
             }
             else if (_destination is { } d)
             {
                 @Destination(d)
-                <div class="gar-actions"><button type="button" class="btn-secondary btn-sm" disabled="@_busy" @onclick="StartChangeAsync" data-testid="adt-change-destination">Endre mål i Azure DevOps</button></div>
+                <div class="gar-actions"><Button Size="UiSize.Sm" Icon="IconName.Pencil" Disabled="@_busy" OnClick="StartChangeAsync" data-testid="adt-change-destination">Endre mål i Azure DevOps</Button></div>
             }
             @if (_preview?.DestinationProblem is { } problem && !_changing) { <p class="gsx-error" role="alert" data-testid="adt-destination-problem">@problem</p> }
         </div>
@@ -111,7 +111,7 @@
             var review = p.Cases.Where(c => c.Ready && c.Link.State == AdoLinkState.Uncertain).ToList();
             var notReady = p.Cases.Where(c => !c.Ready).ToList();
             <div class="gsx-panel" data-testid="adt-cases">
-                <div class="gsx-panel-head"><h3 class="gsx-panel-title">Testtilfeller</h3><span class="gsx-pill gsx-pill-neutral" data-testid="adt-ready-count">@(ready.Count + duplicates.Count) klare</span></div>
+                <div class="gsx-panel-head"><h3 class="gsx-panel-title">Testtilfeller</h3><Tag Color="UiColor.Neutral" data-testid="adt-ready-count">@(ready.Count + duplicates.Count) klare</Tag></div>
                 <label class="adx-check"><input type="checkbox" checked="@_includeNotApproved" @onchange="e => SetAsync(() => _includeNotApproved = e.Value is true)" data-testid="adt-include-unapproved" /> Ta med testtilfeller som ikke er godkjent ennå</label>
                 @if (Hierarchical)
                 {
@@ -146,7 +146,7 @@
                         {
                             <li class="adt-case" data-testid="adt-review-case" data-case="@c.CaseId">
                                 <div class="adt-case-main"><strong>@c.Title</strong><span class="adt-note">@c.Note</span></div>
-                                <button type="button" class="btn-secondary btn-sm" disabled="@_busy" @onclick="() => ReconcileAsync(c)" data-testid="adt-reconcile">Kontroller</button>
+                                <Button Size="UiSize.Sm" Disabled="@_busy" OnClick="() => ReconcileAsync(c)" data-testid="adt-reconcile">Kontroller</Button>
                             </li>
                         }
                     </ul>
@@ -159,14 +159,13 @@
                 }
                 @if (_message is { } msg) { <p class="gsx-notice" role="status" data-testid="adt-message">@msg</p> }
                 <div class="gar-actions">
-                    <button type="button" class="btn-primary btn-sm" disabled="@(_busy || !p.CanTransfer)" title="@(p.CanTransfer ? null : "Velg minst ett testtilfelle som skal opprettes eller oppdateres.")"
-                            @onclick="() => _stage = Stage.Review" data-testid="adt-to-review">Se over overføringen</button>
-                    <button type="button" class="btn-secondary btn-sm" @onclick="CancelAsync" data-testid="adt-cancel-setup">Avbryt</button>
+                    <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Disabled="@(_busy || !p.CanTransfer)" Title="@(p.CanTransfer ? null : "Velg minst ett testtilfelle som skal opprettes eller oppdateres.")" OnClick="() => _stage = Stage.Review" data-testid="adt-to-review">Se over overføringen</Button>
+                    <Button Size="UiSize.Sm" OnClick="CancelAsync" data-testid="adt-cancel-setup">Avbryt</Button>
                 </div>
             </div>
         }
         else if (_busy) { <InlineLoading Text="Leser testtilfellene og målet …" Class="gar-help" /> }
-        @if (_error is { } error) { <p class="gsx-error" role="alert" data-testid="adt-error">@error <button type="button" class="msb-link" @onclick="PreviewAsync">Prøv igjen</button></p> }
+        @if (_error is { } error) { <p class="gsx-error" role="alert" data-testid="adt-error">@error <Button Variant="ButtonVariant.Link" OnClick="PreviewAsync">Prøv igjen</Button></p> }
     }
     else if (_stage == Stage.Review && _preview is { } rp && _destination is { } rd)
     {
@@ -209,9 +208,9 @@
             }
             <p class="gar-help" data-testid="adt-review-declared">Du har bekreftet: «@AdoTransferDeclaration.Text»</p>
             <div class="gar-actions">
-                <button type="button" class="btn-primary" disabled="@(_busy || !_declared || !rp.CanTransfer)" @onclick="TransferAsync" data-testid="adt-send">@(_busy ? "Sender …" : "Bekreft og send til Azure DevOps")</button>
-                <button type="button" class="btn-secondary btn-sm" disabled="@_busy" @onclick="() => _stage = Stage.Setup" data-testid="adt-back">Tilbake</button>
-                <button type="button" class="btn-secondary btn-sm" disabled="@_busy" @onclick="CancelAsync" data-testid="adt-cancel-review">Avbryt</button>
+                <Button Variant="ButtonVariant.Primary" Disabled="@(_busy || !_declared || !rp.CanTransfer)" OnClick="TransferAsync" data-testid="adt-send">@(_busy ? "Sender …" : "Bekreft og send til Azure DevOps")</Button>
+                <Button Size="UiSize.Sm" Disabled="@_busy" OnClick="() => _stage = Stage.Setup" data-testid="adt-back">Tilbake</Button>
+                <Button Size="UiSize.Sm" Disabled="@_busy" OnClick="CancelAsync" data-testid="adt-cancel-review">Avbryt</Button>
             </div>
             @if (_error is { } reviewError) { <p class="gsx-error" role="alert" data-testid="adt-error">@reviewError</p> }
         </div>
@@ -245,7 +244,7 @@
             }
             <div class="gar-actions">
                 @if (r.SuiteUrl is { } url) { <a class="btn-secondary btn-sm" href="@url" target="_blank" rel="noopener noreferrer" data-testid="adt-open-suite">Åpne testgruppen i Azure DevOps</a> }
-                <button type="button" class="btn-secondary btn-sm" @onclick="CancelAsync" data-testid="adt-done">Ferdig</button>
+                <Button Size="UiSize.Sm" OnClick="CancelAsync" data-testid="adt-done">Ferdig</Button>
             </div>
         </div>
     }

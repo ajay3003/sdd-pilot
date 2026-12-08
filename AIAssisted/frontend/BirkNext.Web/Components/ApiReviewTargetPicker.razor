@@ -69,7 +69,7 @@
                                 }
                                 else if (!rest && !contractConfigured)
                                 {
-                                    <button type="button" class="aqr-link-button" data-testid="aqr-add-schema" @onclick="() => AddSchemaArtifact.InvokeAsync()" aria-label="@($"Configure schema fallback for {card.DisplayName}")">Configure schema fallback</button>
+                                    <Button Variant="ButtonVariant.Link" Class="aqr-link-button" data-testid="aqr-add-schema" OnClick="() => AddSchemaArtifact.InvokeAsync()" aria-label="@($"Configure schema fallback for {card.DisplayName}")">Configure schema fallback</Button>
                                 }
                                 else { <span class="aqr-muted">@(rest ? "Configured" : "Available as fallback")</span> }
                             </td>

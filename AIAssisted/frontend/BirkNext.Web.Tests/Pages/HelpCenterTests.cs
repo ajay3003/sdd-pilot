@@ -229,6 +229,8 @@ public sealed class HelpCenterTests : BunitContext
             svgs.Should().NotBeEmpty();
             foreach (var svg in svgs)
             {
+                // UI kit icons follow the text size: width/height="1em" (or a fixed kit size) carried on the element itself.
+                if (svg.ClassList.Contains("ui-icon") && svg.GetAttribute("width") == "1em" && svg.GetAttribute("height") == "1em") continue;
                 int.Parse(svg.GetAttribute("width")!).Should().BeInRange(12, 24, svg.OuterHtml);
                 int.Parse(svg.GetAttribute("height")!).Should().BeInRange(12, 24, svg.OuterHtml);
                 svg.GetAttribute("fill").Should().Be("none", "an unpainted outline icon would otherwise be filled black");
