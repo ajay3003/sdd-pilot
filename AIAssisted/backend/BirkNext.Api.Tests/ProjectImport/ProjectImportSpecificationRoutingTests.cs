@@ -230,7 +230,7 @@ public sealed class ProjectImportSpecificationRoutingTests : IDisposable
         Settings.Save(key, SpecificationFormat.Mixed, "admin", DateTimeOffset.UtcNow);
         var unconfirmed = (await service.ChooseFormatAsync(preview.StagingId, new(SpecificationFormat.SpecKit), "tester", default))!;
         unconfirmed.ChoiceRequired.Should().BeTrue();
-        unconfirmed.Reason.Should().Contain("ikke lest");
+        unconfirmed.Reason.Should().Contain("are not read");
         ProjectImportService.NeedsConfirmation(SpecificationFormat.OpenSpec, SpecificationFormat.Mixed).Should().BeFalse();
         ProjectImportService.NeedsConfirmation(SpecificationFormat.SpecKit, SpecificationFormat.Mixed).Should().BeTrue("OpenSpec folders read as Spec Kit before get new identities");
     }

@@ -22,6 +22,10 @@ public static class SourceDependencyEvidenceExtractor
 
     public static string Key(string name) => name.Trim().ToLowerInvariant();
 
+    /// <summary>The one place Dependency Review opens the already validated ingestion bytes; <see cref="PublicApiExtractor"/> and
+    /// <see cref="PackageCodeUseExtractor"/> read through it, inside <see cref="Extract"/> (Source Analysis ingestion).</summary>
+    internal static ZipArchive OpenArchive(byte[] bytes) => new ZipArchive(new MemoryStream(bytes), ZipArchiveMode.Read);
+
     /// <summary>Repository identity: a single solution at the archive root names it; otherwise the archive file name does.</summary>
     public static SourceRepositoryIdentity Identity(string fileName, byte[] bytes)
     {

@@ -255,7 +255,8 @@ public sealed class OpenSpecIntegrationTests : IAsyncLifetime, IDisposable
         {
             var x = Services(db);
             var d = await x.Discovery.DiscoverAsync(new ScenarioDiscoveryRequest { ProjectKey = "import:imp-kit", SnapshotId = s1, MemberSnapshotIds = [s1] }, default);
-            var plan = await x.Plans.CreateProjectAsync(new CreateProjectTestPlanRequest { ProjectKey = "import:imp-kit", DiscoveryId = d.DiscoveryId, CandidateIds = [.. Spec(d).Where(c => c.CanonicalKey.StartsWith("scenario:", StringComparison.Ordinal)).Take(5).Select(c => c.CandidateId)] }, "t", default);
+            var plan = await x.Plans.CreateProjectAsync(new CreateProjectTestPlanRequest { ProjectKey = "import:imp-kit", DiscoveryId = d.DiscoveryId, CandidateIds = [.. Spec(d).Where(c => c.CanonicalKey.StartsWith("scenario:", StringComparison.Ordinal)).Take(30).Select(c => c.CandidateId)] }, "t", default);
+            // 30, not 5: the first scenarios in the re-recorded order (54bcffcd) give cases without steps, and one approvable case is needed.
             var approvable = plan.Cases.First(c => TestPlanSuggestionService.ApproveBlocker(c) is null);
             plan = await x.Plans.ReviewAsync(plan.Id, new ReviewTestCaseRequest(plan.Revision, approvable.Source.ScenarioId, TestCaseReviewState.Accepted, null), "lead", default);
             (planId, revision) = (plan.Id, plan.Revision);

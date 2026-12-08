@@ -23,7 +23,7 @@ public static class PublicApiExtractor
         if (published.Count == 0) return [];
         try
         {
-            using var zip = new ZipArchive(new MemoryStream(archive), ZipArchiveMode.Read);
+            using var zip = SourceDependencyEvidenceExtractor.OpenArchive(archive);
             var entries = zip.Entries.Where(e => e.Length > 0).Select(e => (Path: e.FullName.Replace('\\', '/').TrimStart('/'), Entry: e)).Where(e => e.Path.Length > 0).ToList();
             var tops = entries.Select(e => e.Path.Split('/')[0]).Distinct(StringComparer.Ordinal).ToList();
             if (tops.Count == 1 && entries.All(e => e.Path.Contains('/'))) entries = [.. entries.Select(e => (e.Path[(tops[0].Length + 1)..], e.Entry))];
