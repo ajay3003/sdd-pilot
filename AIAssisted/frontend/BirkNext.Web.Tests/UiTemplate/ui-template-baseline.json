@@ -33,7 +33,7 @@
   },
   "glyph-icon": {
     "Components/Admin/FeatureVisibilityPanel.razor": 1,
-    "Components/Admin/LocalTesterTrustCard.razor": 6,
+    "Components/Admin/LocalTesterTrustCard.razor": 5,
     "Components/Admin/PackageInfoSettingsCard.razor": 5,
     "Components/Admin/SettingsOverview.razor": 4,
     "Components/Admin/TranslationSettingsCard.razor": 1,

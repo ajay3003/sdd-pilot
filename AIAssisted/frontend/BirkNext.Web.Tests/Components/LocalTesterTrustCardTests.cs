@@ -116,6 +116,35 @@ public sealed class LocalTesterTrustCardTests : BunitContext
         cut.FindAll("[data-testid=ltt-no-environments]").Should().BeEmpty();
     }
 
+    /// <summary>2026-12-09 (user screenshot): «QA QA», «Development Development», and type boxes (Local, Test) that did not match the environments
+    /// QA, Development, Local (disabled) and Production (disabled). Now one row per environment with its own box.</summary>
+    [Fact]
+    public void Each_environment_has_its_own_box_its_type_only_when_different_and_disabled_or_never_trusted_is_said()
+    {
+        _api.Setup(a => a.SettingsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Settings(true, true, ["Development", "QA", "Test"]));
+        Services.AddSingleton(_api.Object);
+        var profiles = new List<BirkNext.Web.Models.FrontendAnalysisProfile>
+        {
+            new() { Id = "qa", Name = "QA", EnvironmentType = BirkNext.Web.Models.FrontendEnvironmentType.QA },
+            new() { Id = "dev", Name = "Development", EnvironmentType = BirkNext.Web.Models.FrontendEnvironmentType.Development },
+            new() { Id = "local", Name = "Local", EnvironmentType = BirkNext.Web.Models.FrontendEnvironmentType.Local },
+            new() { Id = "prod", Name = "Production", EnvironmentType = BirkNext.Web.Models.FrontendEnvironmentType.Production },
+        };
+        var cut = Render<LocalTesterTrustCard>(p => p.Add(c => c.Profiles, profiles));
+        var rows = cut.FindAll("[data-testid=ltt-environment]");
+        AngleSharp.Dom.IElement Row(string name) => rows.Single(r => r.QuerySelector(".ltt-env-name")!.TextContent == name);
+
+        Row("QA").TextContent.Should().NotMatchRegex(@"QA\s+QA", "the type is not repeated when it is the name");
+        Row("QA").QuerySelector("[data-testid=ltt-type]")!.HasAttribute("checked").Should().BeTrue();
+        Row("Development").TextContent.Split("Development").Length.Should().Be(2, "Development once");
+        Row("Local").TextContent.Should().Contain("Disabled");
+        Row("Local").QuerySelector("[data-testid=ltt-type]")!.HasAttribute("disabled").Should().BeTrue("a disabled environment cannot be ticked");
+        Row("Production").QuerySelector("[data-testid=ltt-type]").Should().BeNull("Production is never trusted");
+        Row("Production").TextContent.Should().Contain("Never trusted");
+        cut.Find("[data-testid=ltt-orphan-type]").TextContent.Should().Contain("Test").And.Contain("no Target Environment has this type");
+        cut.FindAll("[data-testid=ltt-type]").Select(t => t.GetAttribute("data-type")).Should().Equal("QA", "Development", "Local", "Test");
+    }
+
     [Fact]
     public void The_list_is_the_Target_Environments_each_once_with_an_icon_status()
     {

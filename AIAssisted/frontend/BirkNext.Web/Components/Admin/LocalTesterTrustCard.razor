@@ -44,35 +44,61 @@
     else if (_settings is { } s)
     {
         @if (!s.ModeActive) { <p class="ltt-note ltt-warn" role="status" data-testid="ltt-mode-off">@s.ModeDescription</p> }
+        @* 2026-12-09 (user: «duplicates QA QA … types do not match the environments»): ONE list — each Target Environment once, with its own tick
+           box (the box sets its environment type), the type only when it differs from the name, «Disabled» for an environment that is off in
+           Target Environments, and Production/RC never trusted (no box). A ticked type no environment has stays listed so it can be unticked. *@
+        var listed = Listed(s);
         <fieldset class="ltt-types" disabled="@(!s.ModeActive || !s.Enabled || _busy)" data-testid="ltt-types">
-            <legend>Environment types it covers</legend>
-            @foreach (var type in LocalTesterTrustApiService.AllowedTypes)
+            <legend>Environments it covers</legend>
+            @if (listed.Count > 0)
             {
-                var on = s.EnvironmentTypes.Contains(type, StringComparer.OrdinalIgnoreCase);
-                <label class="ltt-type"><input type="checkbox" checked="@on" data-testid="ltt-type" data-type="@type"
-                       @onchange="e => SaveAsync(s.Enabled, Toggle(s.EnvironmentTypes, type, e.Value is true))" /> @type</label>
+                <ul class="ltt-envs" aria-label="Target Environments and their trust" data-testid="ltt-environments">
+                    @foreach (var env in listed)
+                    {
+                        var trusted = Trusted(s, env.Type);
+                        var never = !LocalTesterTrustApiService.AllowedTypes.Contains(env.Type, StringComparer.OrdinalIgnoreCase);
+                        var covered = s.EnvironmentTypes.Contains(env.Type, StringComparer.OrdinalIgnoreCase);
+                        var disabled = !EnvironmentEnabled(env.Type);
+                        var type = env.Type;
+                        <li class="ltt-env @(disabled ? "is-disabled" : null)" data-testid="ltt-environment" data-trusted="@(trusted ? "true" : "false")"
+                            title="@(trusted ? "BirkNext's own runs may use this environment." : never ? "Production and RC are never trusted." : disabled ? FrontendAnalysisSettingsService.DisabledReason : "Not covered: trust is off or this environment is not ticked.")">
+                            @if (never)
+                            {
+                                <span class="ltt-env-icon is-never" aria-hidden="true">⛔</span>
+                            }
+                            else
+                            {
+                                <input type="checkbox" class="ltt-env-check" checked="@covered" disabled="@(disabled && !covered)" data-testid="ltt-type" data-type="@type"
+                                       aria-label="@($"Trust {env.Name}")" @onchange="e => SaveAsync(s.Enabled, Toggle(s.EnvironmentTypes, type, e.Value is true))" />
+                            }
+                            <span class="ltt-env-name">@env.Name</span>
+                            @if (!string.Equals(env.Name, env.Type, StringComparison.OrdinalIgnoreCase)) { <span class="ltt-muted">@env.Type</span> }
+                            @if (disabled) { <span class="ltt-muted ltt-disabled">Disabled</span> }
+                            <span class="ltt-env-state @(trusted ? "is-on" : never ? "is-never" : "")">@(trusted ? "Trusted" : never ? "Never trusted" : "Not trusted")</span>
+                        </li>
+                    }
+                    @foreach (var type in s.EnvironmentTypes.Where(t => listed.All(e => !string.Equals(e.Type, t, StringComparison.OrdinalIgnoreCase))))
+                    {
+                        var orphan = type;
+                        <li class="ltt-env" data-testid="ltt-orphan-type">
+                            <input type="checkbox" class="ltt-env-check" checked data-testid="ltt-type" data-type="@orphan" aria-label="@($"Trust the type {orphan}")"
+                                   @onchange="e => SaveAsync(s.Enabled, Toggle(s.EnvironmentTypes, orphan, e.Value is true))" />
+                            <span class="ltt-env-name">@orphan</span> <span class="ltt-muted">ticked, but no Target Environment has this type</span>
+                        </li>
+                    }
+                </ul>
+            }
+            else
+            {
+                @foreach (var type in LocalTesterTrustApiService.AllowedTypes)
+                {
+                    var on = s.EnvironmentTypes.Contains(type, StringComparer.OrdinalIgnoreCase);
+                    <label class="ltt-type"><input type="checkbox" checked="@on" data-testid="ltt-type" data-type="@type"
+                           @onchange="e => SaveAsync(s.Enabled, Toggle(s.EnvironmentTypes, type, e.Value is true))" /> @type</label>
+                }
+                <p class="ltt-muted" data-testid="ltt-no-environments">An environment appears here when a test page is opened with it selected.</p>
             }
         </fieldset>
-        @if (Listed(s) is { Count: > 0 } listed)
-        {
-            <ul class="ltt-envs" aria-label="Target Environments and their trust" data-testid="ltt-environments">
-                @foreach (var env in listed)
-                {
-                    var trusted = Trusted(s, env.Type);
-                    var never = !LocalTesterTrustApiService.AllowedTypes.Contains(env.Type, StringComparer.OrdinalIgnoreCase);
-                    <li class="ltt-env" data-testid="ltt-environment" data-trusted="@(trusted ? "true" : "false")"
-                        title="@(trusted ? "BirkNext's own runs may use this environment." : never ? "Production and RC are never trusted." : "Not covered: trust is off or its type is not ticked.")">
-                        <span class="ltt-env-icon @(trusted ? "is-on" : never ? "is-never" : "")" aria-hidden="true">@(trusted ? "✓" : never ? "⛔" : "–")</span>
-                        <span class="ltt-env-name">@env.Name</span> <span class="ltt-muted">@env.Type</span>
-                        <span class="visually-hidden">@(trusted ? "Trusted" : never ? "Never trusted" : "Not trusted")</span>
-                    </li>
-                }
-            </ul>
-        }
-        else
-        {
-            <p class="ltt-muted" data-testid="ltt-no-environments">An environment appears here when a test page is opened with it selected.</p>
-        }
         @if (_error is { } error) { <p class="ltt-note ltt-warn" role="alert" data-testid="ltt-error">@error</p> }
     }
 </section>
@@ -89,6 +115,10 @@
                 ? FrontendAnalysisSettingsService.Ordered(profiles).Select(p => (Name: string.IsNullOrWhiteSpace(p.Name) ? p.Id : p.Name, Type: p.EnvironmentType.ToString()))
                 : s.Environments.Select(e => (Name: e.DisplayName, Type: e.EnvironmentType)))
             .DistinctBy(e => (e.Name.ToLowerInvariant(), e.Type.ToLowerInvariant()))];
+
+    /// <summary>Whether Target Environments has the environment type switched on (Local and Production are off unless enabled in code).</summary>
+    private static bool EnvironmentEnabled(string type) =>
+        !Enum.TryParse<BirkNext.Web.Models.FrontendEnvironmentType>(type, true, out var t) || FrontendAnalysisSettingsService.IsEnabled(t);
 
     /// <summary>The header's status: on, off, or locked (Local Tester Mode is off).</summary>
     public static (string Icon, string Label, string Tone) Status(LocalTesterTrustSettings s) =>

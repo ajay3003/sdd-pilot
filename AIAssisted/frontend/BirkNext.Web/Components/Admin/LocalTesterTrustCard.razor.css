@@ -34,3 +34,10 @@
 .ltt-env-icon.is-on { color: #1a7f37; }
 .ltt-env-icon.is-never { font-size: .8rem; }
 .ltt-env .ltt-muted { font-size: .78rem; }
+/* 2026-12-09: one row per Target Environment with its own tick box. */
+.ltt-env-check { margin: 0; }
+.ltt-env-state { font-size: .78rem; color: #57606a; }
+.ltt-env-state.is-on { color: #1a7f37; font-weight: 600; }
+.ltt-env-state.is-never { color: #a40e26; }
+.ltt-env.is-disabled { opacity: .7; border-style: dashed; }
+.ltt-types .ltt-envs { margin-top: .2rem; }
