@@ -239,7 +239,12 @@ public sealed record DevReviewPlanGroupState(DevReviewPlanGroup Planned, DevRevi
     List<DevReviewFollowUp> FollowUps, List<DevReviewClarification> Clarifications, List<DevReviewDecision> History);
 
 public sealed record DevReviewPlanView(Guid PlanId, string PlanName, int Revision, string ProjectKey, DevReviewPlanContent Content, DevReviewModel? Current,
-    List<DevReviewPlanGroupState> Groups, DateTimeOffset UpdatedAt, string UpdatedBy);
+    List<DevReviewPlanGroupState> Groups, DateTimeOffset UpdatedAt, string UpdatedBy)
+{
+    /// <summary>2026-12-09: test classes in the current source version that the review does not hold (added since it was made), in the engine's
+    /// order. Shown so a newer import's tests are not silently missing from the review; nothing is added to the plan by itself.</summary>
+    public List<DevReviewGroup> NewGroups { get; init; } = [];
+}
 
 public sealed record DevReviewPlanSummary(Guid PlanId, string PlanName, int Revision, int Groups, int Reviewed, int PossibleGaps, int OpenClarifications, DateTimeOffset UpdatedAt);
 
@@ -247,6 +252,8 @@ public sealed record CreateDevReviewPlanRequest(string ProjectKey, Guid Snapshot
 public sealed record DevReviewDecisionRequest(int BaseRevision, string GroupId, DevReviewStatus Status, string? Rationale);
 /// <param name="Kind">Manual / Technical = a new draft case in the target plan; Linked = link the existing case <paramref name="LinkCaseId"/>.</param>
 public sealed record DevReviewFollowUpRequest(int BaseRevision, string GroupId, Guid TargetPlanId, int TargetPlanRevision, string Title, string? Purpose, string Kind, string? LinkCaseId = null);
+/// <summary>2026-12-09: add test classes that are new in <paramref name="SnapshotId"/> (a newer import of the same project) to the review.</summary>
+public sealed record DevReviewAddGroupsRequest(int BaseRevision, Guid SnapshotId, List<string> GroupIds);
 public sealed record DevReviewClarificationRequest(int BaseRevision, string GroupId, string Question, string Owner, string? EvidenceRef);
 /// <param name="Resolution">Set to resolve the clarification; <paramref name="Comment"/> adds a comment.</param>
 public sealed record DevReviewClarificationUpdate(int BaseRevision, string? Comment, string? Resolution);

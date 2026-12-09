@@ -1,0 +1,179 @@
+{
+  "key": "m2lb-graphql-eksponering",
+  "applicationKey": "m2lb",
+  "applicationName": "M2LB",
+  "protected": false,
+  "kind": "Technical",
+  "sourceMarkers": [
+    "PersonService",
+    "TjenesteService",
+    "HendelseService",
+    "AutorisasjonService",
+    "SkoleService"
+  ],
+  "planName": "US 52854 – GraphQL-eksponering utenfor Local",
+  "deliveryLabel": "US 52854 · Slå av GraphQL-introspeksjon og Nitro utenfor Local i alle moduler",
+  "description": [
+    "Teknisk verifikasjon av brukerhistorie 52854: Nitro (nettleser-IDE-en for GraphQL), introspeksjon og nedlasting av GraphQL-skjemaet (SDL) skal bare være tilgjengelig i Local, i alle fem GraphQL-moduler: PersonService, TjenesteService, HendelseService, AutorisasjonService og SkoleService.",
+    "",
+    "Planen tar bare med det utviklertestene ikke dekker. Utviklerne har i hver modul en IntrospectionTests-klasse som kontrollerer at registreringen avviser introspeksjon når flagget er av og tillater den når det er på (også for frontend og kodegenerering i Local). Den er ikke gjentatt her: se Testplaner → Utviklertester. Det testene ikke viser, er at den kjørende tjenesten får flagget fra miljøet, og ingen utviklertest kontrollerer Nitro eller SDL-nedlasting. Det er det denne planen kontrollerer, mot kjørende tjenester i Dev og QA.",
+    "",
+    "Viktig for alle testtilfellene: et 401-svar alene viser ikke at Nitro, introspeksjon eller SDL er slått av – det viser bare at kallet mangler innlogging. Hvert testtilfelle krever derfor et innlogget kall som likevel avvises.",
+    "",
+    "Kildene (M2LB (11)): Program.cs i hver modul har MapGraphQL().WithOptions(o => o.Tool.Enable = …IsLocal()), og registreringen har DisableIntrospection(!allowIntrospection) med allowIntrospection: IsLocal(). Det finnes ingen innstilling for EnableSchemaRequests eller EnableSchemaFileSupport. Miljønavnene er Development (Dev) og Qa (QA), så IsLocal() – ikke IsDevelopment() – er riktig kontroll.",
+    "",
+    "Aldri i produksjon: produksjon kontrolleres bare i kildekoden.",
+    "",
+    "Testmetode: Verktøystøttet · Formål: Sikkerhet · Status: Utkast · Kilde: Manuelt opprettet fra kildene og utviklertestene"
+  ],
+  "blockedBy": "Ikke bekreftet ennå: endringen (PR 16748) er deployet til Dev og QA, og det finnes en innlogget testbruker og en administrator med token til modulene.",
+  "groups": [
+    { "id": "suite:r:gqx-g1", "name": "1. Stengt utenfor Local, direkte mot modulene", "cases": ["GQX-01", "GQX-02", "GQX-03"], "testLevel": "Integration", "scenarioType": "NonFunctional" },
+    { "id": "suite:r:gqx-g2", "name": "2. Stengt via Proxy", "cases": ["GQX-04"], "testLevel": "EndToEnd", "scenarioType": "NonFunctional" },
+    { "id": "suite:r:gqx-g3", "name": "3. Ingen regresjon", "cases": ["GQX-05", "GQX-06"], "testLevel": "EndToEnd", "scenarioType": "Functional" }
+  ],
+  "cases": [
+    {
+      "id": "GQX-01",
+      "title": "Nitro vises ikke i Dev og QA, heller ikke for en innlogget administrator",
+      "priority": "P1",
+      "estimateMinutes": 30,
+      "purpose": "Verifisere at nettleser-IDE-en Nitro er slått av utenfor Local i alle fem moduler. Ingen utviklertest kontrollerer Nitro.",
+      "preconditions": [ "Endringen er deployet til Dev og QA.", "Token for en innlogget testbruker og for en administrator i miljøet." ],
+      "steps": [
+        { "action": "Åpne GraphQL-adressen til PersonService i Dev i en nettleser, innlogget som administrator (GET med Accept: text/html).", "expected": "Nitro åpnes ikke: svaret er ikke en HTML-side med GraphQL-IDE-en (for eksempel 404, 405 eller en GraphQL-feil)." },
+        { "action": "Gjenta for TjenesteService, HendelseService, AutorisasjonService og SkoleService i Dev.", "expected": "Nitro åpnes ikke for noen av modulene." },
+        { "action": "Gjenta de to stegene i QA.", "expected": "Nitro åpnes ikke for noen av modulene i QA." },
+        { "action": "Gjenta i QA uten innlogging.", "expected": "Kallet avvises (401). Dette alene er ikke bevis for at Nitro er av – stegene over er det." }
+      ],
+      "expectedResult": "Nitro er ikke tilgjengelig i Dev og QA i noen modul, verken for innlogget bruker, administrator eller uten innlogging.",
+      "testData": "Ingen testdata; bare innlogget testbruker og administrator.",
+      "roles": "Innlogget testbruker med vanlig tilgang, og en administrator.",
+      "environment": "Dev og QA (aldri produksjon).",
+      "evidence": "Skjermbilde eller verktøyrapport per modul og miljø (statuskode og innholdstype).",
+      "dependencies": "Innlogging (Entra ID) og nettverkstilgang til modulenes GraphQL-adresser i Dev og QA.",
+      "sourceNote": "M2LB (11): MapGraphQL().WithOptions(o => o.Tool.Enable = app.Environment.IsLocal()) – PersonService Program.cs:80, TjenesteService :202, HendelseService :144, AutorisasjonService :173, SkoleService :219 (isLocal).",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "testType": "Security",
+      "technical": { "tools": "API Quality Review; Endpoint Discovery" }
+    },
+    {
+      "id": "GQX-02",
+      "title": "Introspeksjon avvises i Dev og QA for en innlogget bruker",
+      "priority": "P1",
+      "estimateMinutes": 30,
+      "purpose": "Verifisere at den kjørende tjenesten får introspeksjonsflagget fra miljøet. Utviklertestene kontrollerer bare flagget, ikke at Program.cs setter det riktig i et miljø.",
+      "preconditions": [ "Endringen er deployet til Dev og QA.", "Token for en innlogget testbruker." ],
+      "steps": [
+        { "action": "Send en introspeksjonsspørring til PersonService i Dev med gyldig token: POST { \"query\": \"{ __schema { queryType { name } } }\" }.", "expected": "Svaret har en GraphQL-feil om at introspeksjon ikke er tillatt, og ingen data.__schema." },
+        { "action": "Gjenta for TjenesteService, HendelseService, AutorisasjonService og SkoleService i Dev.", "expected": "Introspeksjon avvises i alle modulene." },
+        { "action": "Gjenta de to stegene i QA.", "expected": "Introspeksjon avvises i alle modulene i QA." }
+      ],
+      "expectedResult": "Introspeksjon avvises for innlogget bruker i alle fem moduler i Dev og QA.",
+      "testData": "Introspeksjonsspørringen i steg 1.",
+      "roles": "Innlogget testbruker med vanlig tilgang.",
+      "environment": "Dev og QA (aldri produksjon).",
+      "evidence": "Verktøyrapport eller lagret svar per modul og miljø.",
+      "dependencies": "Innlogging (Entra ID) og nettverkstilgang til modulenes GraphQL-adresser i Dev og QA.",
+      "sourceNote": "M2LB (11): DisableIntrospection(!allowIntrospection) i hver moduls GraphQL-registrering, med allowIntrospection: builder.Environment.IsLocal() fra Program.cs. Utviklertestene (IntrospectionTests) kaller registreringen med true/false, ikke tjenesten i et navngitt miljø.",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "testType": "Security",
+      "technical": { "tools": "API Quality Review" }
+    },
+    {
+      "id": "GQX-03",
+      "title": "GraphQL-skjemaet (SDL) kan ikke lastes ned i Dev og QA",
+      "priority": "P1",
+      "estimateMinutes": 30,
+      "purpose": "Verifisere at skjemaet heller ikke kan hentes som SDL, som er en egen funksjon ved siden av introspeksjon. Kilden har ingen innstilling for det, og ingen utviklertest kontrollerer det.",
+      "preconditions": [ "Endringen er deployet til Dev og QA.", "Token for en innlogget testbruker." ],
+      "steps": [
+        { "action": "Hent <GraphQL-adresse>?sdl for PersonService i Dev med gyldig token.", "expected": "Svaret inneholder ikke skjemaet (ingen «type Query»)." },
+        { "action": "Hent <GraphQL-adresse>/schema.graphql for PersonService i Dev med gyldig token.", "expected": "Svaret inneholder ikke skjemaet." },
+        { "action": "Gjenta for TjenesteService, HendelseService, AutorisasjonService og SkoleService, i Dev og i QA.", "expected": "Ingen modul gir ut skjemaet i noe miljø." }
+      ],
+      "expectedResult": "GraphQL-skjemaet kan ikke lastes ned av en innlogget bruker utenfor Local.",
+      "testData": "Ingen.",
+      "roles": "Innlogget testbruker med vanlig tilgang.",
+      "environment": "Dev og QA (aldri produksjon).",
+      "evidence": "Verktøyrapport eller lagret svar per modul og miljø.",
+      "dependencies": "Innlogging (Entra ID) og nettverkstilgang til modulenes GraphQL-adresser i Dev og QA.",
+      "sourceNote": "M2LB (11): ingen EnableSchemaRequests eller EnableSchemaFileSupport i noen modul. AutorisasjonService har SchemaDownload_UnauthenticatedRequest_Returns401, som bare viser at nedlasting uten innlogging avvises.",
+      "clarification": "Kilden slår ikke av SDL-nedlasting eksplisitt. Avklar med teamet om det skal inn i US 52854 eller registreres som et eget funn, før testtilfellet godkjennes.",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "testType": "Security",
+      "technical": { "tools": "API Quality Review" }
+    },
+    {
+      "id": "GQX-04",
+      "title": "Nitro, introspeksjon og SDL er stengt også via Proxy",
+      "priority": "P2",
+      "estimateMinutes": 30,
+      "purpose": "Verifisere at det samme gjelder når modulene nås gjennom M2LB Proxy, som frontend bruker. Utviklertestene kaller modulene direkte.",
+      "preconditions": [ "Endringen er deployet til QA.", "Token for en innlogget testbruker med tilgang via Proxy." ],
+      "steps": [
+        { "action": "Åpne /api/person/graphql via Proxy i QA i en nettleser, innlogget.", "expected": "Nitro åpnes ikke." },
+        { "action": "Send introspeksjonsspørringen fra GQX-02 til /api/person/graphql via Proxy med gyldig token.", "expected": "Introspeksjon avvises; ingen data.__schema." },
+        { "action": "Hent /api/person/graphql?sdl via Proxy med gyldig token.", "expected": "Skjemaet gis ikke ut." },
+        { "action": "Gjenta for /api/tjeneste/graphql, /api/hendelse/graphql, /api/autorisasjon/graphql og /api/skole/graphql.", "expected": "Det samme for alle fem rutene." }
+      ],
+      "expectedResult": "Via Proxy er Nitro, introspeksjon og SDL-nedlasting stengt for en innlogget bruker i alle fem rutene.",
+      "testData": "Introspeksjonsspørringen fra GQX-02.",
+      "roles": "Innlogget testbruker med tilgang via Proxy.",
+      "environment": "QA (aldri produksjon).",
+      "evidence": "Verktøyrapport eller lagret svar per rute.",
+      "dependencies": "M2LB Proxy i QA og innlogging (Entra ID).",
+      "sourceNote": "Proxy/src/M2LB.Proxy.Api/appsettings.json har ruter med autorisasjonspolicy for alle fem: /api/person|tjeneste|hendelse|autorisasjon|skole/graphql.",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "testType": "Security",
+      "technical": { "tools": "API Quality Review; Endpoint Discovery" }
+    },
+    {
+      "id": "GQX-05",
+      "title": "Vanlige autoriserte GraphQL-kall virker som før i QA",
+      "priority": "P1",
+      "estimateMinutes": 20,
+      "purpose": "Verifisere at endringen ikke stenger selve GraphQL-endepunktet: bare Nitro, introspeksjon og SDL skal være av.",
+      "preconditions": [ "Endringen er deployet til QA.", "Token for en innlogget testbruker med tilgang til modulenes data." ],
+      "steps": [
+        { "action": "Send en vanlig lesespørring til hver av de fem modulene via Proxy med gyldig token (for eksempel en spørring frontend bruker).", "expected": "Hver spørring gir data og ingen feil." },
+        { "action": "Send den samme spørringen uten token.", "expected": "Kallet avvises som før (401)." }
+      ],
+      "expectedResult": "Autoriserte GraphQL-kall virker i alle fem moduler, og kall uten innlogging avvises som før.",
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "roles": "Innlogget testbruker med tilgang til modulenes data.",
+      "environment": "QA (aldri produksjon).",
+      "evidence": "Verktøyrapport eller lagret svar per modul.",
+      "dependencies": "M2LB Proxy i QA og innlogging (Entra ID).",
+      "testKind": "Technical",
+      "executionMethod": "ToolAssisted",
+      "testType": "Security",
+      "technical": { "tools": "API Quality Review" }
+    },
+    {
+      "id": "GQX-06",
+      "title": "Frontend i QA fungerer som før",
+      "priority": "P2",
+      "estimateMinutes": 20,
+      "purpose": "Kort regresjonstest av frontend etter at Nitro og introspeksjon er slått av. Lokal skjemaoppdatering og kodegenerering dekkes av utviklertestene og gjøres i Local.",
+      "preconditions": [ "Endringen er deployet til QA.", "Innlogget testbruker i M2LB-frontend i QA." ],
+      "steps": [
+        { "action": "Logg inn i M2LB-frontend i QA og åpne sidene som henter data fra Person, Tjeneste, Hendelse, Autorisasjon og Skole.", "expected": "Sidene viser data uten feilmeldinger." },
+        { "action": "Gjør én vanlig lagring eller endring du har tilgang til.", "expected": "Endringen lagres som før." },
+        { "action": "Åpne en side du ikke har tilgang til.", "expected": "Du får samme melding om manglende tilgang som før." }
+      ],
+      "expectedResult": "Frontend virker som før endringen.",
+      "testData": "Syntetiske testdata i QA; ingen ekte personopplysninger.",
+      "roles": "Innlogget testbruker i M2LB-frontend.",
+      "environment": "QA (aldri produksjon).",
+      "evidence": "Skjermbilder av sidene.",
+      "testKind": "Manual",
+      "executionMethod": "Manual",
+      "testType": "Functional"
+    }
+  ]
+}

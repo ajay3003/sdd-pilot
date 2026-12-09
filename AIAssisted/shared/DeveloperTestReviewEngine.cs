@@ -11,7 +11,7 @@ namespace BirkNext.TestEvidence;
 /// </summary>
 public static class DeveloperTestReviewEngine
 {
-    public const int RuleVersion = 1;
+    public const int RuleVersion = 2; // 2: DEV-016 GraphQL exposure tested without the service host (2026-12-09)
     public const string GroupPrefix = "dtr1";
 
     /// <summary>Folders that hold code of every module and are therefore never a module themselves.</summary>
@@ -193,6 +193,17 @@ public static class DeveloperTestReviewEngine
                 [.. simulated.DistinctBy(x => x.d.Target).Take(8).Select(x => $"{x.d.Target ?? x.d.Library} ({(x.d.Scope == DevEvidenceScope.Class ? "klassen" : x.t.Method)}, linje {x.d.Line})")],
                 "En emulator er god teknisk dekning; om den virkelige tjenesten (Azure m.fl.) er verifisert, er ukjent."));
 
+        // DEV-016 (2026-12-09): GraphQL exposure (introspection, Nitro, SDL) tested on the GraphQL setup itself, not on the service host in a named
+        // environment. The tests then show that the setting works, not that the running service gets it from its environment.
+        var description = source.Select(s => s.Verification?.ClassDescription).FirstOrDefault(d => !string.IsNullOrWhiteSpace(d));
+        var exposureWithoutHost = DeveloperTestReviewPlainLanguage.IsGraphQlExposure(shortName, display, description) && analyzed.Count > 0
+            && !doubles.Any(x => x.d.Kind == DevDoubleKind.TestHost);
+        if (exposureWithoutHost)
+            questions.Add(new("DEV-016", RuleVersion, "Er det testet at den kjørende tjenesten slår dette av i de delte miljøene?",
+                "Testene bygger GraphQL-oppsettet direkte (uten tjenestens vertsprogram i et navngitt miljø). De viser at innstillingen virker, ikke at tjenesten får den fra miljøet.",
+                [.. analyzed.Take(8).Select(t => Ref(t, t.Line))],
+                "Om tjenesten setter innstillingen fra miljøet, står i oppstartskoden (Program.cs): ingen av disse testene feiler hvis den kontrollen endres. Kontroller det i kilden eller mot en kjørende tjeneste."));
+
         var reasons = new List<string>();
         var priority = DevReviewPriority.Normal;
         if (analyzed.Count == 0) { priority = DevReviewPriority.NeedsClassification; reasons.Add("Ingen test i gruppen kunne analyseres."); }
@@ -203,11 +214,12 @@ public static class DeveloperTestReviewEngine
             if (simulated.Count > 0 && questions.Any(q => q.Rule == "DEV-014")) reasons.Add("DEV-014: emulert tjenestegrense.");
             if (replaced.Count > 0) reasons.Add("DEV-004: avhengighet erstattet av testdobbel.");
             if (access.Count > 0) reasons.Add("DEV-013: tilgangskontroll.");
+            if (exposureWithoutHost) reasons.Add("DEV-016: miljøkoblingen er ikke testet.");
             if (reasons.Count > 0) priority = DevReviewPriority.Medium;
         }
 
         // Most important question first (the review shows at most two; the rest stay one click away). Notes after questions.
-        string[] order = ["DEV-015", "DEV-008", "DEV-014", "DEV-005", "DEV-004", "DEV-013", "DEV-006"];
+        string[] order = ["DEV-015", "DEV-016", "DEV-008", "DEV-014", "DEV-005", "DEV-004", "DEV-013", "DEV-006"];
         questions = [.. questions.OrderBy(q => q.IsQuestion ? 0 : 1).ThenBy(q => Array.IndexOf(order, q.Rule) is var i and >= 0 ? i : order.Length).ThenBy(q => q.Rule, StringComparer.Ordinal)];
         var (facts, unknowns) = Explain(shortName, project, tests, analyzed, doubles, replaced, simulated, boundary, confirmed, unknown.Count, classScoped,
             source.Count(s => s.Verification is { Complete: false }));

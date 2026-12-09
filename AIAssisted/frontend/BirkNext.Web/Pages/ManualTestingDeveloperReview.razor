@@ -272,6 +272,18 @@
             else if (shown.Count > 0) { <span class="msb-status msb-tone-ok" data-testid="dtr-all-done">Alt her er vurdert</span> }
         </header>
         @if (v.Current is { EvidenceMissing: true }) { <p class="msb-callout is-warn" data-testid="dtr-evidence-missing">@v.Current.Limitations[0]</p> }
+        @if (v.NewGroups.Count > 0)
+        {
+            <div class="msb-callout is-info dtr-new-groups" data-testid="dtr-new-groups">
+                <p><strong>@(v.NewGroups.Count == 1 ? "1 testklasse er ny" : $"{v.NewGroups.Count} testklasser er nye") siden gjennomgangen ble laget.</strong>
+                    De er ikke med i gjennomgangen ennå.</p>
+                <ul class="dtr-new-list">
+                    @foreach (var n in v.NewGroups.Take(10)) { <li data-testid="dtr-new-group" data-group="@n.GroupId">@n.Title <span class="mt-muted msb-small">(@n.Module, @n.Tests @(n.Tests == 1 ? "test" : "tester"))</span></li> }
+                    @if (v.NewGroups.Count > 10) { <li class="mt-muted msb-small">… og @(v.NewGroups.Count - 10) til</li> }
+                </ul>
+                <Button Variant="ButtonVariant.Secondary" Size="UiSize.Sm" Disabled="_busy" OnClick="() => AddNewGroupsAsync(v)" data-testid="dtr-add-new-groups">Legg dem til i gjennomgangen</Button>
+            </div>
+        }
         <div class="dtr-tracks" role="tablist" aria-label="Hvem gruppene er for" data-testid="dtr-tracks">
             @foreach (var t in new[] { DevReviewTrack.Technical, DevReviewTrack.Manual, DevReviewTrack.NeedsClassification, DevReviewTrack.SupportingEvidence })
             {
@@ -581,6 +593,16 @@
     {
         if (result.View is { } view) { _view = view; _message = message; _error = null; }
         else _error = result.Error;
+    }
+
+    /// <summary>2026-12-09: adds the test classes that are new in the current source version (nothing else changes).</summary>
+    private async Task AddNewGroupsAsync(DevReviewPlanView v)
+    {
+        if (_ws?.SnapshotId is not { } snapshot || v.NewGroups.Count == 0) return;
+        _busy = true;
+        Apply(await Api.AddGroupsAsync(v.PlanId, new DevReviewAddGroupsRequest(v.Revision, snapshot, [.. v.NewGroups.Select(g => g.GroupId)])),
+            v.NewGroups.Count == 1 ? "Testklassen er lagt til i gjennomgangen." : $"{v.NewGroups.Count} testklasser er lagt til i gjennomgangen.");
+        _busy = false;
     }
 
     private async Task DecideAsync(DevReviewPlanView v, DevReviewPlanGroupState g)

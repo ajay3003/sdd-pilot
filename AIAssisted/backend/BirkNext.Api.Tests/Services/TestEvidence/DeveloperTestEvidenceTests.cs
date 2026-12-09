@@ -255,6 +255,48 @@ public sealed class DeveloperTestEvidenceTests
         model.Modules.Single().Tracks.Should().ContainKeys("Manual", "Technical", "SupportingEvidence", "NeedsClassification");
     }
 
+    private const string Exposure = """
+        using Shouldly;
+        using Xunit;
+        namespace Shop.Tests;
+        /// <summary>GraphQL introspection is refused outside the Local environment. Program.cs passes allowIntrospection: IsLocal().</summary>
+        public class IntrospectionTests
+        {
+            [Fact] public void Introspection_gives_an_error_outside_Local() { var errors = new[] { "x" }; errors.ShouldNotBeEmpty(); }
+            [Fact] public void Introspection_works_in_Local() { object? data = 1; data.ShouldNotBeNull(); }
+        }
+        public class NitroHostTests(ShopWebFactory factory)
+        {
+            [Fact] public void Nitro_is_off_in_Qa() { var status = 404; status.ShouldBe(404); }
+        }
+        """;
+
+    /// <summary>2026-12-09 (US 52854): GraphQL exposure tests are a technical part of their own, and DEV-016 asks whether the environment link is tested
+    /// when the tests build the GraphQL setup directly instead of the service host.</summary>
+    [Fact]
+    public void GraphQl_exposure_tests_are_technical_and_ask_whether_the_environment_link_is_tested()
+    {
+        var inventory = Discover(Project("Shouldly", "Microsoft.AspNetCore.Mvc.Testing"), ("Shop/tests/Shop.Tests/GraphQL/Exposure.cs", Exposure));
+        var model = DeveloperTestReviewEngine.Build(inventory);
+        DevReviewGroup G(string cls) => model.Groups.Single(g => g.ClassName.EndsWith(cls));
+
+        var introspection = G("IntrospectionTests");
+        introspection.Track.Should().Be(DevReviewTrack.Technical);
+        introspection.Title.Should().StartWith("GraphQL-eksponering:");
+        introspection.TrackReason.Should().Contain("graphql-eksponering").And.NotContain("Kontrakttester");
+        introspection.Questions.Should().ContainSingle(q => q.Rule == "DEV-016").Which.Evidence.Should().HaveCount(2);
+        introspection.PlainQuestions.Should().Contain(q => q.Contains("kjørende tjeneste"));
+        introspection.Priority.Should().Be(DevReviewPriority.Medium);
+        introspection.PriorityReasons.Should().Contain(r => r.StartsWith("DEV-016"));
+
+        var host = G("NitroHostTests");
+        host.Title.Should().StartWith("GraphQL-eksponering:", "the class name says Nitro");
+        host.Questions.Should().NotContain(q => q.Rule == "DEV-016", "the test runs the service host, so the environment link can be tested");
+
+        DeveloperTestReviewPlainLanguage.IsGraphQlExposure("SchemaSnapshotTests", "Shop › Schema snapshot", "Pins the schema.").Should().BeFalse("a schema snapshot is a contract");
+        DeveloperTestReviewPlainLanguage.IsGraphQlExposure("SecurityTests", "Shop › Security", "Schema download (SDL) is refused.").Should().BeTrue("the developers' description says so");
+    }
+
     [Fact]
     public void Evidence_read_before_the_rules_existed_is_said_and_never_guessed()
     {

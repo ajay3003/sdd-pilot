@@ -17,7 +17,9 @@ public sealed partial class SourceDrivenPlanningTests
 {
     private static readonly string[] SeededKeys = ["m2lb-common-renovate", "m2lb-renovate-skolenaervaer", "m2lb-iterasjon-14",
         // 2026-12-06: the seeded Kode 6/7 and Skolenærvær API testplans (Technical / Manual).
-        "m2lb-kode67-api-ende-til-ende", "m2lb-kode67-manuell", "m2lb-skolenaervaer-api-ende-til-ende"];
+        "m2lb-kode67-api-ende-til-ende", "m2lb-kode67-manuell", "m2lb-skolenaervaer-api-ende-til-ende",
+        // 2026-12-09: US 52854 GraphQL exposure (only what the developer tests do not cover).
+        "m2lb-graphql-eksponering"];
 
     private static JsonElement PlanFile(string key, [CallerFilePath] string here = "")
     {
@@ -196,7 +198,8 @@ public sealed partial class SourceDrivenPlanningTests
         await x.Plans.DeleteAsync(schools.Id, new DeleteTestPlanRequest(schools.Revision, schools.PlanName), "tester", default);
 
         var after = await x.Plans.ProjectWorkspaceAsync(project, null, true, default);
-        after.Drafts.Where(d => d.Seeded).Select(d => d.PlanName).Should().BeEquivalentTo(["M2LB – Iterasjon 14", "Kode 6/7 – API-kall ende til ende", "Kode 6/7 – manuell test i M2LB", "Skolenærvær – API-kall ende til ende"],
+        after.Drafts.Where(d => d.Seeded).Select(d => d.PlanName).Should().BeEquivalentTo(["M2LB – Iterasjon 14", "Kode 6/7 – API-kall ende til ende", "Kode 6/7 – manuell test i M2LB", "Skolenærvær – API-kall ende til ende",
+            "US 52854 – GraphQL-eksponering utenfor Local"],
             "an archived or deleted seeded plan is not brought back");
         (await SeededPlansAsync(db)).Should().HaveCount(SeededKeys.Length, "nothing is created again");
     }

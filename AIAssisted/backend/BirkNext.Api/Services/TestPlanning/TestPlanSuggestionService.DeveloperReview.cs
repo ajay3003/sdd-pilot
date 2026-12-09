@@ -150,7 +150,32 @@ public sealed partial class TestPlanSuggestionService
                 [.. content.FollowUps.Where(f => f.GroupId == p.GroupId)], [.. content.Clarifications.Where(c => c.GroupId == p.GroupId)],
                 [.. content.Decisions.Where(d => d.GroupId == p.GroupId).OrderByDescending(d => d.At)]);
         }).ToList();
-        return new(plan.Id, plan.PlanName, row.Revision, projectKey, content, current, groups, row.UpdatedAt, row.UpdatedBy);
+        var planned = content.Groups.Select(p => p.GroupId).ToHashSet(StringComparer.Ordinal);
+        return new(plan.Id, plan.PlanName, row.Revision, projectKey, content, current, groups, row.UpdatedAt, row.UpdatedBy)
+        {
+            NewGroups = current is null ? [] : [.. current.Groups.Where(g => !planned.Contains(g.GroupId)
+                && (content.Modules.Count == 0 || content.Modules.Contains(g.Module, StringComparer.OrdinalIgnoreCase)))],
+        };
+    }
+
+    /// <summary>2026-12-09: adds test classes of a newer source version that the review does not hold yet (from <see cref="DevReviewPlanView.NewGroups"/>).
+    /// Only groups the engine reads from that version can be added; a group already in the review is skipped. Earlier groups and decisions are kept.</summary>
+    public async Task<DevReviewPlanView> AddDeveloperReviewGroupsAsync(Guid planId, DevReviewAddGroupsRequest request, string actor, CancellationToken ct)
+    {
+        var row = await Mutable(planId, ct);
+        if (row.Revision != request.BaseRevision) throw Stale(row);
+        var plan = Read(row);
+        if (plan.DeveloperReview is not { } content || plan.ProjectKey is not { } projectKey) throw new TestPlanException(400, "not-a-review", "Planen er ikke en utviklertestgjennomgang.");
+        var wanted = (request.GroupIds ?? []).ToHashSet(StringComparer.Ordinal);
+        if (wanted.Count == 0) throw new TestPlanException(400, "groups-required", "Velg testklassene som skal legges til.");
+        var model = await DeveloperReviewModelAsync(projectKey, request.SnapshotId, ct);
+        var planned = content.Groups.Select(g => g.GroupId).ToHashSet(StringComparer.Ordinal);
+        var added = model.Groups.Where(g => wanted.Contains(g.GroupId) && !planned.Contains(g.GroupId)).Take(MaxReviewGroups - content.Groups.Count)
+            .Select(g => new DevReviewPlanGroup(g.GroupId, g.Module, g.DisplayName, g.Tests, g.EvidenceFingerprint)).ToList();
+        if (added.Count == 0) throw new TestPlanException(404, "group-not-found", "Testklassene finnes ikke i kildeversjonen, eller de er allerede i gjennomgangen.");
+        await WriteAsync(row, plan with { Revision = row.Revision + 1, UpdatedBy = actor, UpdatedAt = Now, DeveloperReview = content with { Groups = [.. content.Groups, .. added] } },
+            ct, "Review groups added");
+        return await DeveloperReviewAsync(planId, request.SnapshotId, ct);
     }
 
     /// <summary>An open question about a group, with who is to answer it (a developer, a technical tester, the product owner).</summary>

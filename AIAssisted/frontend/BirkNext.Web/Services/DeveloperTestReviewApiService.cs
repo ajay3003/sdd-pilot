@@ -15,6 +15,7 @@ public interface IDeveloperTestReviewApiService
     Task<(DevReviewPlanView? Value, string? Error)> CreateAsync(CreateDevReviewPlanRequest request, CancellationToken ct = default);
     Task<(DevReviewPlanView? Value, string? Error)> DecideAsync(Guid planId, DevReviewDecisionRequest request, Guid? currentSnapshotId, CancellationToken ct = default);
     Task<(DevReviewPlanView? Value, string? Error)> FollowUpAsync(Guid planId, DevReviewFollowUpRequest request, Guid? currentSnapshotId, CancellationToken ct = default);
+    Task<(DevReviewPlanView? Value, string? Error)> AddGroupsAsync(Guid planId, DevReviewAddGroupsRequest request, CancellationToken ct = default);
     Task<(DevReviewPlanView? Value, string? Error)> AddClarificationAsync(Guid planId, DevReviewClarificationRequest request, Guid? currentSnapshotId, CancellationToken ct = default);
     Task<(DevReviewPlanView? Value, string? Error)> UpdateClarificationAsync(Guid planId, string clarificationId, DevReviewClarificationUpdate request, Guid? currentSnapshotId, CancellationToken ct = default);
 }
@@ -49,6 +50,9 @@ public sealed class DeveloperTestReviewApiService(HttpClient http) : IDeveloperT
 
     public Task<(DevReviewPlanView?, string?)> FollowUpAsync(Guid planId, DevReviewFollowUpRequest request, Guid? currentSnapshotId, CancellationToken ct = default) =>
         Send<DevReviewPlanView>(() => http.PostAsJsonAsync($"{Base}/plans/{planId}/follow-ups{Current(currentSnapshotId)}", request, Json, ct), ct);
+
+    public Task<(DevReviewPlanView?, string?)> AddGroupsAsync(Guid planId, DevReviewAddGroupsRequest request, CancellationToken ct = default) =>
+        Send<DevReviewPlanView>(() => http.PostAsJsonAsync($"{Base}/plans/{planId}/groups", request, Json, ct), ct);
 
     public Task<(DevReviewPlanView?, string?)> AddClarificationAsync(Guid planId, DevReviewClarificationRequest request, Guid? currentSnapshotId, CancellationToken ct = default) =>
         Send<DevReviewPlanView>(() => http.PostAsJsonAsync($"{Base}/plans/{planId}/clarifications{Current(currentSnapshotId)}", request, Json, ct), ct);

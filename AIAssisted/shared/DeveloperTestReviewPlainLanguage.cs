@@ -11,7 +11,7 @@ namespace BirkNext.TestEvidence;
 /// </summary>
 public static class DeveloperTestReviewPlainLanguage
 {
-    public const int Version = 1;
+    public const int Version = 2; // 2: GraphQL exposure (introspection, Nitro, SDL) is its own technical kind (2026-12-09)
 
     private sealed record Term(string Label, string? Definition);
 
@@ -36,6 +36,8 @@ public static class DeveloperTestReviewPlainLanguage
         ["settings"] = new("Konfigurasjon", "innstillinger tjenesten startes med"), ["startup"] = new("Oppstart", "hvordan tjenesten settes opp når den starter"),
         ["program"] = new("Oppstart", "hvordan tjenesten settes opp når den starter"), ["host"] = new("Oppstart", "hvordan tjenesten settes opp når den starter"),
         ["extensions"] = new("Teknisk oppsett", "hvordan delene av tjenesten kobles sammen"), ["registration"] = new("Teknisk oppsett", "hvordan delene av tjenesten kobles sammen"),
+        // 2026-12-09: what a GraphQL service tells about itself (US 52854): a security setting, not a data contract.
+        ["introspection"] = Exposure, ["nitro"] = Exposure, ["sdl"] = Exposure,
         ["health"] = new("Helsesjekk", "hvordan driften ser om tjenesten fungerer"), ["logging"] = new("Logging og overvåking", "hva tjenesten skriver til logger og overvåking"),
         ["telemetry"] = new("Logging og overvåking", "hva tjenesten skriver til logger og overvåking"), ["metric"] = new("Logging og overvåking", "hva tjenesten skriver til logger og overvåking"),
         ["metrics"] = new("Logging og overvåking", "hva tjenesten skriver til logger og overvåking"),
@@ -64,6 +66,21 @@ public static class DeveloperTestReviewPlainLanguage
         ["reports"] = "Rapporter", ["status"] = "Status", ["transition"] = "Statusoverganger", ["validation"] = "Validering", ["rule"] = "Regler",
         ["rules"] = "Regler", ["policy"] = "Regler", ["security"] = "Sikkerhet",
     };
+
+    private static readonly Term Exposure = new("GraphQL-eksponering", "hva en GraphQL-tjeneste viser om seg selv: introspeksjon, nettleser-IDE-en Nitro og nedlasting av skjemaet");
+
+    private static readonly Regex ExposureText = new(@"\bintrospe[ck]|\bNitro\b|\bBanana\s*Cake\s*Pop\b|\bschema\s+download|\bSDL\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    /// <summary>2026-12-09: whether a group is about GraphQL exposure — its name or folders say introspection, Nitro or SDL, or the developers' class
+    /// description does. Generic words only; nothing project-specific.</summary>
+    public static bool IsGraphQlExposure(IEnumerable<string> words, string? description) =>
+        words.Any(w => w is "introspection" or "nitro" or "sdl") || description is not null && ExposureText.IsMatch(description);
+
+    /// <summary>The same check from a group's class name, display name and the developers' description (used by the engine for DEV-016).</summary>
+    public static bool IsGraphQlExposure(string shortName, string displayName, string? description) =>
+        IsGraphQlExposure(DeveloperTestReviewEngine.Words(Strip(shortName)).Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Concat(displayName.Split('›').SelectMany(f => DeveloperTestReviewEngine.Words(f.Trim()).Split(' ', StringSplitOptions.RemoveEmptyEntries)))
+            .Select(w => w.ToLowerInvariant()), description);
 
     /// <summary>Test-support code: never a functionality to review.</summary>
     private static readonly HashSet<string> SupportWords = new(StringComparer.OrdinalIgnoreCase) { "helper", "helpers", "fixture", "fixtures", "builder", "builders", "support", "testutilities", "fakes", "mocks", "stubs" };
@@ -102,6 +119,8 @@ public static class DeveloperTestReviewPlainLanguage
         var uiKind = words.LastOrDefault(w => UiKinds.ContainsKey(w)) is { } u ? UiKinds[u] : null;
         var techWord = allWords.FirstOrDefault(w => TechKinds.ContainsKey(w));
         var tech = techWord is null ? null : TechKinds[techWord];
+        if (IsGraphQlExposure(allWords, description)) tech = Exposure;
+        var exposure = ReferenceEquals(tech, Exposure);
         var auth = allWords.Any(w => w is "auth" or "authentication" or "apikey") || words.Contains("api") && words.Contains("key");
         var business = allWords.Where(w => BusinessKinds.ContainsKey(w)).Select(w => BusinessKinds[w]).Distinct().ToList();
         var support = allWords.Any(SupportWords.Contains);
@@ -111,7 +130,7 @@ public static class DeveloperTestReviewPlainLanguage
         if (support) { track = DevReviewTrack.SupportingEvidence; reason = "Hjelpekode for testene (navnet eller mappen sier det), ikke en egen funksjon."; }
         else if (ui) { track = DevReviewTrack.Manual; reason = "Gjelder et skjermbilde brukerne ser (komponenttest)."; }
         else if (tech is not null || auth && words.Contains("handler") || contract)
-        { track = DevReviewTrack.Technical; reason = contract ? "Kontrakttester: den tekniske formen på data mellom systemer." : $"Gjelder en teknisk del ({(auth ? "autentisering" : tech!.Label.ToLowerInvariant())}), ikke noe brukerne gjør direkte."; }
+        { track = DevReviewTrack.Technical; reason = contract && !exposure ? "Kontrakttester: den tekniske formen på data mellom systemer." : $"Gjelder en teknisk del ({(auth ? "autentisering" : tech!.Label.ToLowerInvariant())}), ikke noe brukerne gjør direkte."; }
         else if (declaredE2E) { track = DevReviewTrack.Technical; reason = "Merket som ende-til-ende, men kjøres gjennom tekniske grensesnitt: en teknisk tester bør vurdere den."; }
         else if (ids.Count > 0 && (business.Count > 0 || known.Count > 0)) { track = DevReviewTrack.Manual; reason = "Forretningsregel som testene eller utviklernes beskrivelse knytter til et krav."; }
         else if (business.Contains("Tilgang") || business.Contains("Personvern") || checks.Any(c => c.Kind == DevCheckKind.Authorization))
@@ -191,7 +210,7 @@ public static class DeveloperTestReviewPlainLanguage
 
         // ── At most two questions in plain words, from the rules that fired ──
         var questions = new List<string>();
-        foreach (var rule in new[] { "DEV-015", "DEV-005", "DEV-013", "DEV-006", "DEV-014", "DEV-004", "DEV-008" })
+        foreach (var rule in new[] { "DEV-015", "DEV-016", "DEV-005", "DEV-013", "DEV-006", "DEV-014", "DEV-004", "DEV-008" })
         {
             if (!firedRules.Contains(rule) || questions.Count == 2) continue;
             if (track == DevReviewTrack.Technical && rule is "DEV-004" or "DEV-005") continue; // a technical double is a technical tester's question
@@ -199,6 +218,7 @@ public static class DeveloperTestReviewPlainLanguage
             questions.Add(rule switch
             {
                 "DEV-015" => "Testen sier at hele flyten kontrolleres, men stopper før slutten. Er hele flyten testet et annet sted?",
+                "DEV-016" => "Er det kontrollert mot en kjørende tjeneste i Dev eller QA at dette er slått av der?",
                 "DEV-005" => "Er skjermbildet prøvd sammen med de ekte tjenestene og med riktige brukertilganger?",
                 "DEV-013" => "Er det kontrollert at brukere uten tilgang blir avvist i dette tilfellet?",
                 "DEV-006" => "Er det kontrollert at resultatet blir riktig — ikke bare at tjenesten svarer?",

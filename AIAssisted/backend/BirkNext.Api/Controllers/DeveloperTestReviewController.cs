@@ -50,6 +50,11 @@ public sealed class DeveloperTestReviewController(TestPlanSuggestionService serv
     public Task<ActionResult> FollowUp(Guid id, [FromBody] DevReviewFollowUpRequest request, [FromQuery] Guid? currentSnapshotId, CancellationToken ct) =>
         Run(async () => Ok(await service.DeveloperReviewFollowUpAsync(id, request, Actor, currentSnapshotId, ct)));
 
+    [HttpPost("plans/{id:guid}/groups")]
+    [Authorize(Policy = BirkNextPermissions.IntegrationConfigurationWritePolicy)]
+    public Task<ActionResult> AddGroups(Guid id, [FromBody] DevReviewAddGroupsRequest request, CancellationToken ct) =>
+        Run(async () => Ok(await service.AddDeveloperReviewGroupsAsync(id, request, Actor, ct)));
+
     [HttpPost("plans/{id:guid}/clarifications")]
     [Authorize(Policy = BirkNextPermissions.IntegrationConfigurationWritePolicy)]
     public Task<ActionResult> AddClarification(Guid id, [FromBody] DevReviewClarificationRequest request, [FromQuery] Guid? currentSnapshotId, CancellationToken ct) =>
