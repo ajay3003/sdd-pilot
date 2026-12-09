@@ -11,6 +11,23 @@ public sealed record CuratedGuideSeedState(string GuideKey, string Title, bool P
 /// <summary>2026-12-09 (shared seed engine): the curated system guides as seeded content — mark, state and «Reset to default».</summary>
 public sealed partial class SystemGuideService
 {
+    /// <summary>2026-12-09 (one seeding rule: an application's seed applies when its import is recognised): seeds every curated guide whose
+    /// application source roles (never infrastructure alone) recognise one of these snapshots. Returns how many guides were seeded now.</summary>
+    public async Task<int> EnsureCuratedSeedsForAsync(IReadOnlyList<BirkNext.Integrations.IqrSourceSnapshot> snapshots, CancellationToken ct)
+    {
+        if (snapshots.Count == 0) return 0;
+        var seeded = 0;
+        foreach (var entry in catalog.Where(e => !string.IsNullOrEmpty(e.SeedResource)))
+        {
+            var roles = Roles(entry, LoadSeed(entry.SeedResource));
+            if (!roles.Any(role => !role.RequiresInfrastructureAsCode && snapshots.Any(s => BirkNext.Api.Services.IntegrationJourneys.TestPackSources.Recognizes(role, s)))) continue;
+            if (await db.SystemGuideRevisions.AnyAsync(r => r.GuideKey == entry.GuideKey, ct)) continue;
+            await EnsureSeededAsync(entry, ct);
+            if (await db.SystemGuideRevisions.AnyAsync(r => r.GuideKey == entry.GuideKey, ct)) seeded++;
+        }
+        return seeded;
+    }
+
     public async Task<IReadOnlyList<CuratedGuideSeedState>> CuratedSeedStatesAsync(CancellationToken ct)
     {
         var result = new List<CuratedGuideSeedState>();

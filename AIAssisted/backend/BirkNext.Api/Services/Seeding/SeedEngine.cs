@@ -21,6 +21,9 @@ public interface ISeedSource
     Task<IReadOnlyList<SeedSet>> SetsAsync(SeedScope scope, CancellationToken ct);
     /// <summary>Null when this source has no set with <paramref name="key"/> in this scope.</summary>
     Task<SeedActionResult?> RunAsync(string key, SeedAction action, SeedScope scope, string actor, CancellationToken ct);
+    /// <summary>2026-12-09 (one seeding rule: an application's seed applies when its import is recognised): adds the seed of this scope when the
+    /// open project's import is recognised as its application and the seed was never applied (a delete stays deleted). Returns the items added.</summary>
+    Task<int> EnsureAsync(SeedScope scope, CancellationToken ct) => Task.FromResult(0);
 }
 
 /// <summary>Every <see cref="ISeedSource"/> behind one API (<c>api/seeds</c>) and one System Settings overview.</summary>
@@ -46,6 +49,20 @@ public sealed class SeedEngine(IEnumerable<ISeedSource> sources, ILogger<SeedEng
         if (result is not null)
             logger.LogInformation("Seed {Source}/{Key}: {Action} by {Actor} ({Count}).", source, key, action, actor, result.Count);
         return result;
+    }
+
+    /// <summary>Every source's <see cref="ISeedSource.EnsureAsync"/> for this scope (the browser calls it when the open project or the active
+    /// Target Environment changes). A failing source is logged and does not stop the others.</summary>
+    public async Task<IReadOnlyDictionary<string, int>> EnsureAsync(SeedScope scope, CancellationToken ct)
+    {
+        var added = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var source in Sources)
+        {
+            try { var n = await source.EnsureAsync(scope, ct); if (n > 0) added[source.Id] = n; }
+            catch (Exception e) when (e is not OperationCanceledException) { logger.LogWarning(e, "Seed source {Source} could not apply its seed.", source.Id); }
+        }
+        if (added.Count > 0) logger.LogInformation("Seeds applied for the recognised import: {Added}.", string.Join(", ", added.Select(a => $"{a.Key} {a.Value}")));
+        return added;
     }
 
     internal static string Plural(int n, string one, string many) => n == 1 ? $"1 {one}" : $"{n} {many}";
@@ -82,6 +99,14 @@ public sealed class TestplanSeedSource(TestPlanSuggestionService service) : ISee
         var reset = await service.ResetSeedPlanToDefaultAsync(scope.ProjectKey, key, actor, ct);
         return new(Id, key, action, reset.Reset + reset.Restored,
             $"{SeedEngine.Plural(reset.Reset, "case", "cases")} from BirkNext reset, {reset.Restored} added back, {SeedEngine.Plural(reset.Kept, "own case", "own cases")} kept.");
+    }
+
+    public async Task<int> EnsureAsync(SeedScope scope, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(scope.ProjectKey)) return 0;
+        var before = (await service.SeedPlansAsync(scope.ProjectKey, ct)).Count(s => s.Plan is not null);
+        await service.EnsurePermanentPlansAsync(scope.ProjectKey, ct);
+        return Math.Max(0, (await service.SeedPlansAsync(scope.ProjectKey, ct)).Count(s => s.Plan is not null) - before);
     }
 }
 
@@ -188,10 +213,25 @@ public sealed class IntegrationCatalogSeedSource(IIntegrationCatalogService cata
 }
 
 /// <summary>Connected systems → Skolenærvær: the default setup (Altinn values and the report-intake integration) of one Target Environment.</summary>
-public sealed class SkoleNaervaerSetupSeedSource(SkoleNaervaerDefaultSetup setup, IIntegrationJourneyPackRegistry registry, IIntegrationCatalogService catalog) : ISeedSource
+public sealed class SkoleNaervaerSetupSeedSource(SkoleNaervaerDefaultSetup setup, IIntegrationJourneyPackRegistry registry, IIntegrationCatalogService catalog,
+    TestPlanSuggestionService? plans = null) : ISeedSource
 {
     public string Id => SeedSources.SkoleNaervaerSetup;
     public const string Key = "skolenaervaer-default-setup";
+    public const string Trigger = "Seeded when a Skolenærvær source (M2LB, Meldingsutveksleren or the Altinn app) is imported and a Local, DEV or QA environment is active; opening the Skolenærvær page applies it too";
+    public const string TriggerNorwegianText = "Lagt inn når en Skolenærvær-kilde (M2LB, Meldingsutveksleren eller Altinn-appen) er importert og et lokalt miljø, DEV eller QA er aktivt; åpnes Skolenærvær-siden, legges det også inn";
+
+    /// <summary>The project's import is recognised as Skolenærvær (an application source role of the pack, never infrastructure alone): the
+    /// default setup is applied to the active non-Production environment, once per item (a value a tester clears stays cleared).</summary>
+    public async Task<int> EnsureAsync(SeedScope scope, CancellationToken ct)
+    {
+        if (plans is null || string.IsNullOrWhiteSpace(scope.ProjectKey) || string.IsNullOrWhiteSpace(scope.EnvironmentId) || IntegrationTemplates.IsProduction(scope.EnvironmentType)
+            || registry.Find(SkoleNaervaerJourneyPack.Id) is not { } pack) return 0;
+        var snapshots = await plans.ProjectImportSnapshotsAsync(scope.ProjectKey, ct);
+        if (!pack.SourceRoles.Any(role => !role.RequiresInfrastructureAsCode && snapshots.Any(s => TestPackSources.Recognizes(role, s)))) return 0;
+        return (await setup.EnsureAsync(scope.EnvironmentId, scope.EnvironmentType, pack, catalog, ct)).Applied.Count;
+    }
+
 
     public Task<IReadOnlyList<SeedSet>> SetsAsync(SeedScope scope, CancellationToken ct)
     {
@@ -200,11 +240,11 @@ public sealed class SkoleNaervaerSetupSeedSource(SkoleNaervaerDefaultSetup setup
         var applied = setup.AppliedItems(scope.EnvironmentId);
         var items = SkoleNaervaerDefaultSetup.Values(scope.EnvironmentType).Count + 1;
         return Task.FromResult<IReadOnlyList<SeedSet>>([new SeedSet(Id, Key, "Skolenærvær default setup", "Connected systems",
-            "Seeded when the Skolenærvær page is opened for a Local, DEV or QA environment", SeedScopeKind.Environment, "/extensions/skolenaervaer",
+            Trigger, SeedScopeKind.Environment, "/extensions/skolenaervaer",
             "Altinn settings it does not fill, and integrations you added, are kept. Trust, secrets and identities are never touched.")
         {
             Applied = applied is not null, Items = items,
-            TriggerNorwegian = "Lagt inn når Skolenærvær-siden åpnes for et lokalt miljø, DEV eller QA",
+            TriggerNorwegian = TriggerNorwegianText,
             KeptOnResetNorwegian = "Altinn-innstillinger den ikke fyller ut, og integrasjoner du har lagt til, beholdes. Tillit, hemmeligheter og identiteter røres aldri.",
             CanRestoreMissing = !production, CanResetToDefault = !production,
             Note = production ? "Production never receives the default setup." : null,
@@ -255,12 +295,17 @@ public sealed class TestplanTemplateSeedSource(TestPlanTemplateStore store, Time
 }
 
 /// <summary>System understanding: the curated system guides BirkNext ships (one set per guide).</summary>
-public sealed class SystemGuideSeedSource(BirkNext.Api.Services.SystemUnderstanding.SystemGuideService guides) : ISeedSource
+public sealed class SystemGuideSeedSource(BirkNext.Api.Services.SystemUnderstanding.SystemGuideService guides, TestPlanSuggestionService? plans = null) : ISeedSource
 {
     public string Id => SeedSources.SystemGuide;
+    public const string Trigger = "Seeded when a source the guide describes is imported; opening the system guides applies it too";
+
+    /// <summary>The project's import is recognised as a source a curated guide describes: that guide is seeded (once; never over a person's revision).</summary>
+    public async Task<int> EnsureAsync(SeedScope scope, CancellationToken ct) =>
+        plans is null || string.IsNullOrWhiteSpace(scope.ProjectKey) ? 0 : await guides.EnsureCuratedSeedsForAsync(await plans.ProjectImportSnapshotsAsync(scope.ProjectKey, ct), ct);
 
     public async Task<IReadOnlyList<SeedSet>> SetsAsync(SeedScope scope, CancellationToken ct) =>
-        [.. (await guides.CuratedSeedStatesAsync(ct)).Select(g => new SeedSet(Id, g.GuideKey, g.Title, "System understanding", "Seeded the first time the system guides are opened",
+        [.. (await guides.CuratedSeedStatesAsync(ct)).Select(g => new SeedSet(Id, g.GuideKey, g.Title, "System understanding", Trigger,
             SeedScopeKind.Global, $"/system-understanding?guide={Uri.EscapeDataString(g.GuideKey)}", "Every earlier revision is kept; the reset becomes a new draft that needs review again.")
         {
             Applied = g.Present, Items = 1, Missing = g.Present ? 0 : 1, Edited = g.Edited ? 1 : 0,

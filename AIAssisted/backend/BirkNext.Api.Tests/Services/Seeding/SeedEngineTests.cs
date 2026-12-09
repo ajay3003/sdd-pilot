@@ -154,6 +154,31 @@ public sealed class SeedEngineTests : IDisposable
     /// <summary>The guard the user asked for («Weird that you were not able to find those areas before»): every kind of seeded content the
     /// backend stores has an engine source, so it gets the mark, Restore missing and Reset to default. Target Environments and Schema Studio
     /// presets live in the browser and are handled there.</summary>
+    /// <summary>2026-12-09 (one seeding rule: an application's seed applies when its import is recognised): the engine applies every source's seed
+    /// for the browser's scope; a failing source is logged and the others still apply.</summary>
+    [Fact]
+    public async Task Ensure_applies_every_sources_seed_and_a_failing_source_does_not_stop_the_others()
+    {
+        var engine = new SeedEngine([new FakeSource("a", fail: true), new FakeSource("b", fail: false)], NullLogger<SeedEngine>.Instance);
+
+        var added = await engine.EnsureAsync(new SeedScope("m2lb", "dev-1", "Development"), CancellationToken.None);
+
+        added.Should().BeEquivalentTo(new Dictionary<string, int> { ["b"] = 2 });
+    }
+
+    [Fact]
+    public async Task The_Skolenaervaer_setup_is_never_applied_for_Production_or_without_a_recognised_import()
+    {
+        var setup = new SkoleNaervaerDefaultSetup(_directory);
+        var source = new SkoleNaervaerSetupSeedSource(setup, null!, null!);
+
+        (await source.EnsureAsync(new SeedScope("m2lb", "prod-1", "Production"), CancellationToken.None)).Should().Be(0);
+        (await source.EnsureAsync(new SeedScope(null, "dev-1", "Development"), CancellationToken.None)).Should().Be(0);
+        (await source.EnsureAsync(new SeedScope("m2lb", "dev-1", "Development"), CancellationToken.None)).Should().Be(0, "no import is known, so none is recognised");
+        setup.AppliedItems("dev-1").Should().BeNull();
+        setup.AppliedItems("prod-1").Should().BeNull();
+    }
+
     [Fact]
     public void Every_backend_seed_kind_has_an_engine_source_and_is_registered()
     {
@@ -174,5 +199,6 @@ public sealed class SeedEngineTests : IDisposable
             : Task.FromResult<IReadOnlyList<SeedSet>>([new SeedSet(id, "k", "Set", "Area", "Seeded when BirkNext starts", SeedScopeKind.Global, "/", "Nothing")]);
         public Task<SeedActionResult?> RunAsync(string key, SeedAction action, SeedScope scope, string actor, CancellationToken ct) =>
             Task.FromResult<SeedActionResult?>(new(id, key, action, 1, "done"));
+        public Task<int> EnsureAsync(SeedScope scope, CancellationToken ct) => fail ? throw new InvalidOperationException("broken") : Task.FromResult(2);
     }
 }

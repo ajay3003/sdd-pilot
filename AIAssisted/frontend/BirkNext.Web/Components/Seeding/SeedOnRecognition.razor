@@ -1,0 +1,45 @@
+@using BirkNext.Seeding
+@inject IServiceProvider ScopedServices
+@implements IDisposable
+@* 2026-12-09 (one seeding rule: an application's seed applies when its import is recognised): no markup. When the open project or the active
+   Target Environment changes, the backend's seed engine applies the seeds that project's import is recognised as (once each). *@
+
+@code {
+    private ICurrentWorkspaceProjection? _projection;
+    private IFrontendAnalysisSettingsService? _environments;
+    private string? _lastScope;
+
+    /// <summary>The scope sent last (tests read it); null until a project is open.</summary>
+    public string? LastScope => _lastScope;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _projection = ScopedServices.GetService(typeof(ICurrentWorkspaceProjection)) as ICurrentWorkspaceProjection;
+        _environments = ScopedServices.GetService(typeof(IFrontendAnalysisSettingsService)) as IFrontendAnalysisSettingsService;
+        if (_projection is not null) _projection.Changed += OnChanged;
+        if (_environments is not null) _environments.Changed += OnChanged;
+        await EnsureAsync();
+    }
+
+    private void OnChanged() => _ = InvokeAsync(EnsureAsync);
+
+    private async Task EnsureAsync()
+    {
+        if (ScopedServices.GetService(typeof(ISeedsApiService)) is not ISeedsApiService api || _projection is null) return;
+        string? project = null;
+        try { if ((await _projection.GetAsync()).ProjectSlug is { Length: > 0 } slug) project = slug; }
+        catch (InvalidOperationException) { return; }
+        if (project is null) return;
+        var scope = SeedsApiService.For(project, _environments?.ActiveProfile);
+        var key = SeedsApiService.Query(scope);
+        if (key == _lastScope) return; // the same project and environment: already applied (and a delete must stay deleted)
+        _lastScope = key;
+        await api.EnsureAsync(scope);
+    }
+
+    public void Dispose()
+    {
+        if (_projection is not null) _projection.Changed -= OnChanged;
+        if (_environments is not null) _environments.Changed -= OnChanged;
+    }
+}

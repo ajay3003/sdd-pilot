@@ -525,6 +525,28 @@ public sealed class FrontendAnalysisSettingsServiceTests
         _sut.DuplicateProfile(_sut.Settings.Profiles.First(x => x.Seeded).Id).Seeded.Should().BeFalse("a copy is the person's own");
     }
 
+    /// <summary>2026-12-09 (one seeding rule): Reset to default for the seeded environments — defaults again, a missing one back, a person's own
+    /// environment and what was added to the security expectations kept.</summary>
+    [Fact]
+    public void ResetSeedProfilesToDefault_ResetsSeededEnvironmentsAndKeepsWhatAPersonMade()
+    {
+        var seeded = _sut.Settings.Profiles.First(p => p.Seeded && p.EnvironmentType == FrontendEnvironmentType.QA);
+        seeded.Performance = new FrontendPerformanceThresholds { MaxStartupSizeBytes = 99999 };
+        seeded.Security.ExpectedSecurityHeaders.Add("X-Custom-Header");
+        seeded.TargetUrl = "https://qa.example.test";
+        var own = _sut.CreateProfile("Mine", FrontendEnvironmentType.QA);
+        own.Performance = new FrontendPerformanceThresholds { MaxStartupSizeBytes = 12345 };
+        _sut.Settings.Profiles.RemoveAll(p => p.Seeded && p.EnvironmentType == FrontendEnvironmentType.Production);
+
+        _sut.ResetSeedProfilesToDefault().Should().BeGreaterThan(0);
+
+        seeded.Performance.MaxStartupSizeBytes.Should().NotBe(99999);
+        seeded.Security.ExpectedSecurityHeaders.Should().Contain("X-Custom-Header");
+        seeded.TargetUrl.Should().Be("https://qa.example.test");
+        own.Performance.MaxStartupSizeBytes.Should().Be(12345, "an environment a person made is never reset");
+        _sut.Settings.Profiles.Should().Contain(p => p.Seeded && p.EnvironmentType == FrontendEnvironmentType.Production);
+    }
+
     // ── Restore Feature Toggles ───────────────────────────────────────────────
 
     [Fact]

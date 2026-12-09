@@ -49,6 +49,9 @@ public interface IFrontendAnalysisSettingsService
     /// <summary>2026-12-09 (one seeding rule): «Restore missing» for the seeded environments — a seeded environment type (QA, Development, Local,
     /// Production) with no Target Environment is added again as shipped. Existing environments are never changed. Returns the names added.</summary>
     IReadOnlyList<string> RestoreMissingSeedProfiles() => [];
+    /// <summary>2026-12-09 (one seeding rule): «Reset to default» for the seeded Target Environments — each seeded environment gets BirkNext's
+    /// defaults again (as its own Reset) and a missing one comes back; environments a person made are not touched. Returns how many changed.</summary>
+    int ResetSeedProfilesToDefault() => 0;
     FrontendAnalysisProfile DuplicateProfile(string profileId);
     void                    SelectActiveProfile(string profileId);
     void                    UpdateProfile(FrontendAnalysisProfile profile);
@@ -394,6 +397,13 @@ public sealed class FrontendAnalysisSettingsService : IFrontendAnalysisSettingsS
         return added;
     }
 
+    public int ResetSeedProfilesToDefault()
+    {
+        var seeded = _settings.Profiles.Where(p => p.Seeded).ToList();
+        foreach (var profile in seeded) ResetProfile(profile.Id);
+        return seeded.Count + RestoreMissingSeedProfiles().Count;
+    }
+
     public void DeleteProfile(string profileId)
     {
         _settings.Profiles.RemoveAll(p => p.Id == profileId);
@@ -550,7 +560,8 @@ public sealed class FrontendAnalysisSettingsService : IFrontendAnalysisSettingsS
         var p = GetProfileOrThrow(profileId);
         p.Performance   = GetDefaultThresholds();
         p.CoreWebVitals = GetDefaultCoreWebVitals();
-        p.Security      = GetDefaultSecuritySettings();
+        // What a person added to the security expectations is kept (one seeding rule); the default headers and their origins come back.
+        RestoreDefaultSecurityExpectations(p.Id);
         p.Features      = GetDefaultFeatureToggles();
         // Restore the environment-type default authenticated testing method. Name, environment type and target URL are left untouched.
         p.Authentication.AuthenticatedTestingMethod = BirkNext.LocalHttpsProxy.LocalHttpsProxyEnvironmentPolicy.DefaultMethodFor(p.EnvironmentType.ToString());

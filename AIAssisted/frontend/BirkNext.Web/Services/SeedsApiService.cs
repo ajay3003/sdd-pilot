@@ -9,6 +9,8 @@ public interface ISeedsApiService
 {
     Task<IReadOnlyList<SeedSet>> SetsAsync(SeedScope scope, CancellationToken ct = default);
     Task<(SeedActionResult? Result, string? Error)> RunAsync(string source, string key, SeedAction action, SeedScope scope, CancellationToken ct = default);
+    /// <summary>Applies every application seed the open project's import is recognised as (once; a delete stays deleted). Never throws.</summary>
+    Task<IReadOnlyDictionary<string, int>> EnsureAsync(SeedScope scope, CancellationToken ct = default) => Task.FromResult<IReadOnlyDictionary<string, int>>(new Dictionary<string, int>());
 }
 
 public sealed class SeedsApiService(HttpClient http) : ISeedsApiService
@@ -30,6 +32,16 @@ public sealed class SeedsApiService(HttpClient http) : ISeedsApiService
     {
         try { return await http.GetFromJsonAsync<List<SeedSet>>($"api/seeds?{Query(scope)}", Json, ct) ?? []; }
         catch (Exception e) when (e is HttpRequestException or JsonException or TaskCanceledException or NotSupportedException) { return []; }
+    }
+
+    public async Task<IReadOnlyDictionary<string, int>> EnsureAsync(SeedScope scope, CancellationToken ct = default)
+    {
+        try
+        {
+            using var response = await http.PostAsync($"api/seeds/ensure?{Query(scope)}", null, ct);
+            return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<Dictionary<string, int>>(Json, ct) ?? [] : new Dictionary<string, int>();
+        }
+        catch (Exception e) when (e is HttpRequestException or JsonException or TaskCanceledException or NotSupportedException) { return new Dictionary<string, int>(); }
     }
 
     public async Task<(SeedActionResult? Result, string? Error)> RunAsync(string source, string key, SeedAction action, SeedScope scope, CancellationToken ct = default)

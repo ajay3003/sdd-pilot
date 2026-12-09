@@ -34,6 +34,13 @@ public sealed class SeedsController(SeedEngine engine) : ControllerBase
         [FromQuery] string? environmentType, [FromServices] ITrustedExecutionEnvironmentRegistry? trusted, CancellationToken ct) =>
         RunAsync(source, key, SeedAction.ResetToDefault, Scope(projectKey, environmentId, environmentType, trusted), ct);
 
+    /// <summary>The browser's open project and active Target Environment: each application seed whose import is recognised is applied (once).</summary>
+    [Authorize(Policy = BirkNextPermissions.IntegrationConfigurationWritePolicy)]
+    [HttpPost("ensure")]
+    public async Task<ActionResult<IReadOnlyDictionary<string, int>>> Ensure([FromQuery] string? projectKey, [FromQuery] string? environmentId, [FromQuery] string? environmentType,
+        [FromServices] ITrustedExecutionEnvironmentRegistry? trusted, CancellationToken ct) =>
+        Ok(await engine.EnsureAsync(Scope(projectKey, environmentId, environmentType, trusted), ct));
+
     private async Task<ActionResult<SeedActionResult>> RunAsync(string source, string key, SeedAction action, SeedScope scope, CancellationToken ct)
     {
         try

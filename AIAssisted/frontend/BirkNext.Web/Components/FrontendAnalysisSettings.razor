@@ -76,7 +76,7 @@
 <h2 id="environments-heading" class="fa-section-heading">Environments</h2>
         @* 2026-12-09 (shared seed engine): the seeded environments have the same Restore missing as every other seed. Reset to default for one
            environment is its own «Reset» (thresholds, expectations and engines; name, type and target URL are kept). *@
-        <SeedSetPanel ShowReset="false" Items="4" Missing="@(SeedEnvironmentTypes.Count(t => FaSettings.Settings.Profiles.All(p => p.EnvironmentType != t)))"
+        <SeedSetPanel Items="4" KeptOnReset="Environments you made, and each environment's name, type, target URL and what you added to its security expectations, are kept." OnResetToDefault="ResetSeedProfilesToDefaultAsync" Missing="@(SeedEnvironmentTypes.Count(t => FaSettings.Settings.Profiles.All(p => p.EnvironmentType != t)))"
                       Trigger="Seeded when BirkNext starts" Busy="_isDeleting" TestId="fa-seed" OnRestoreMissing="RestoreMissingSeedProfilesAsync" />
 <div class="fa-profiles-row">
     <div class="fa-profiles-list">
@@ -2383,6 +2383,16 @@ else if (FaSettings.Settings.Profiles.Count == 0)
     private async Task RestoreMissingSeedProfilesAsync()
     {
         if (FaSettings.RestoreMissingSeedProfiles().Count > 0) await SaveSettingsAsync();
+    }
+
+    private async Task ResetSeedProfilesToDefaultAsync()
+    {
+        if (ServiceProvider.GetService(typeof(BirkNext.Ui.IConfirmService)) is BirkNext.Ui.IConfirmService confirm
+            && !await confirm.AskAsync(new BirkNext.Ui.ConfirmOptions("Reset the seeded Target Environments to default?",
+                "Each seeded environment gets BirkNext's thresholds, engines and default security headers again, and a deleted one comes back. Environments you made, and each environment's name, type, target URL and what you added to its security expectations, are kept.",
+                "Reset to default", Danger: true)))
+            return;
+        if (FaSettings.ResetSeedProfilesToDefault() > 0) await SaveSettingsAsync();
     }
 
     private async Task ExecuteDeleteAsync()

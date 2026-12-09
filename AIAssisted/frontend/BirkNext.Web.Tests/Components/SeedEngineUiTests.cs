@@ -104,4 +104,29 @@ public sealed class SeedEngineUiTests : BunitContext
         cut.FindAll("[data-testid=seeded-content-restore]").Should().HaveCount(2);
         cut.FindAll("[data-testid=seeded-content-reset]").Should().HaveCount(2);
     }
+
+    /// <summary>2026-12-09 (one seeding rule: an application's seed applies when its import is recognised): the layout asks the seed engine
+    /// to apply the open project's seeds once per project and Target Environment, and again when either changes.</summary>
+    [Fact]
+    public void The_layout_applies_the_open_projects_seeds_once_per_project_and_environment()
+    {
+        var api = new Mock<ISeedsApiService>();
+        var scopes = new List<SeedScope>();
+        api.Setup(a => a.EnsureAsync(It.IsAny<SeedScope>(), It.IsAny<CancellationToken>()))
+            .Callback<SeedScope, CancellationToken>((scope, _) => scopes.Add(scope)).ReturnsAsync(new Dictionary<string, int>());
+        var projection = new Mock<ICurrentWorkspaceProjection>();
+        projection.Setup(p => p.GetAsync()).ReturnsAsync(WorkspaceSnapshots.AllRoles(project: "m2lb"));
+        var environments = new Mock<IFrontendAnalysisSettingsService>();
+        environments.SetupGet(e => e.ActiveProfile).Returns(new FrontendAnalysisProfile { Id = "dev-1", Name = "DEV", EnvironmentType = FrontendEnvironmentType.Development });
+        Services.AddSingleton(api.Object);
+        Services.AddSingleton(projection.Object);
+        Services.AddSingleton(environments.Object);
+
+        Render<SeedOnRecognition>();
+        projection.Raise(p => p.Changed += null);
+        environments.SetupGet(e => e.ActiveProfile).Returns(new FrontendAnalysisProfile { Id = "qa-1", Name = "QA", EnvironmentType = FrontendEnvironmentType.QA });
+        environments.Raise(e => e.Changed += null);
+
+        scopes.Should().Equal(new SeedScope("m2lb", "dev-1", "Development"), new SeedScope("m2lb", "qa-1", "QA"));
+    }
 }
