@@ -412,6 +412,10 @@ button.dr-kpi:hover { border-color: var(--clr-link, #2563eb); box-shadow: 0 4px 
 .dr-landing-back { margin: 0 0 .5rem; }
 .dr-landing-chip { display: inline-flex; padding: .05rem .55rem; border-radius: 999px; font-size: .75rem; font-weight: 600; background: #e0ecff; color: #1e40af; }
 .dr-landing-related { width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+/* 2026-12-09: «In this review» / «Can be added». */
+.dr-landing-sources { width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin-top: .25rem; }
+.dr-landing-label { min-width: 7.5rem; font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: #475569; }
+.dr-landing-pending { width: 100%; margin: .25rem 0 0; font-size: .85rem; color: #8a5a00; }
 
 /* 2026-12-08 «Rule check» (was Policy simulation): hero, verdict tiles, plain findings, testplan evidence, package check, coverage. */
 .rc-hero { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: .75rem; padding: 1rem 1.15rem; margin: 0 0 .9rem;

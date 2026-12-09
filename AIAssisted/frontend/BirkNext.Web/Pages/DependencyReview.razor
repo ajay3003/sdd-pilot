@@ -46,26 +46,40 @@
                 { <span class="dr-landing-state is-ok" data-testid="dr-landing-reviewed">Reviewed @Utc(shown.CompletedAt)</span> }
                 else if (CurrentSource is null)
                 { <span class="dr-landing-state" data-testid="dr-landing-not-reviewed">Not reviewed yet</span> }
-                @foreach (var rel in _scope.Related.Keys.Select(k => _scope.Snapshots.FirstOrDefault(x => x.SnapshotId == _scope.Related[k])).OfType<ReviewSourceSnapshot>())
-                { <Tag Color="UiColor.Neutral" Class="dr-landing-chip" data-testid="dr-landing-included">+ @rel.Repository</Tag> }
+            </div>
+            @* 2026-12-09 (user: «Also uses section is also confusing»): one row says what the review reads (removable, and marked when not reviewed
+               yet), one row what can be added — with what kind of source it is. *@
+            <div class="dr-landing-sources" data-testid="dr-landing-sources">
+                <span class="dr-landing-label">In this review</span>
+                <Tag Color="UiColor.Info" data-testid="dr-landing-primary">@land.Repository <small>project</small></Tag>
+                @foreach (var rel in _scope.Related.Keys.Select(k => (Key: k, Snapshot: _scope.Snapshots.FirstOrDefault(x => x.SnapshotId == _scope.Related[k]))).Where(x => x.Snapshot is not null))
+                {
+                    var r = rel;
+                    var pending = !ReviewedRelated.Contains(r.Snapshot!.SnapshotId);
+                    <Tag Color="@(pending ? UiColor.Warning : UiColor.Neutral)" data-testid="dr-landing-included" data-repository="@r.Snapshot.Repository" data-pending="@(pending ? "true" : "false")"
+                          title="@(pending ? "Added since the last review: read when you click Review again." : "Read by the review shown below.")">
+                        @r.Snapshot.Repository <small>@KindOf(r.Snapshot)@(pending ? " · not reviewed yet" : "")</small>
+                        <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Icon="IconName.XMark" AriaLabel="@($"Remove {r.Snapshot.Repository} from the review")" Disabled="@_busy" data-testid="dr-landing-remove" OnClick="() => RemoveRelatedAsync(r.Key)" />
+                    </Tag>
+                }
             </div>
             @* A related source (M2LB.Common) is suggested, never included silently: one click here, the full choice under «Other evidence». *@
             @if (NotIncludedAvailable.Count > 0 || InfrastructureNotIncluded.Count > 0)
             {
                 <div class="dr-landing-related" data-testid="dr-landing-related">
-                    <span class="dr-muted msb-small">Also uses:</span>
+                    <span class="dr-landing-label" title="Imported sources this project uses. Added, their dependencies are reviewed with the project's, and links between them are shown under Dependency mapping.">Can be added</span>
                     @* 2026-12-08 (real-data check): the project's infrastructure components (the role «Infrastructure
                        evidence», or a snapshot read as «Infrastructure only») add their providers and modules; offered like a related source, never silently. *@
                     @foreach (var infra in InfrastructureNotIncluded)
                     {
-                        <Button Size="UiSize.Sm" Class="btn-outline-primary" Disabled="@_busy" data-testid="dr-landing-include-infra" data-repository="@infra.Repository" Title="An infrastructure component of this project: its Terraform providers and modules join the review" OnClick="() => IncludeRelatedAsync(infra.RepositoryKey, infra.SnapshotId)">Include @infra.Repository (infrastructure)</Button>
+                        <Button Size="UiSize.Sm" Class="btn-outline-primary" Disabled="@_busy" data-testid="dr-landing-include-infra" data-repository="@infra.Repository" Title="An infrastructure component of this project: its Terraform providers and modules join the review" Icon="IconName.Plus" OnClick="() => IncludeRelatedAsync(infra.RepositoryKey, infra.SnapshotId)">@infra.Repository <small class="dr-muted">infrastructure</small></Button>
                     }
                     @foreach (var c in NotIncludedAvailable)
                     {
                         var newest = c.MatchingSnapshotIds.Select(id => _scope.Snapshots.FirstOrDefault(x => x.SnapshotId == id)).OfType<ReviewSourceSnapshot>().MaxBy(x => x.AnalyzedAt);
                         @if (newest is not null)
                         {
-                            <Button Size="UiSize.Sm" Class="btn-outline-primary" Disabled="@_busy" data-testid="dr-landing-include" data-repository="@c.Repository" OnClick="() => IncludeRelatedAsync(c.RepositoryKey, newest.SnapshotId)">Include @c.Repository</Button>
+                            <Button Size="UiSize.Sm" Class="btn-outline-primary" Disabled="@_busy" data-testid="dr-landing-include" data-repository="@c.Repository" Title="A component this project uses: its packages join the review" Icon="IconName.Plus" OnClick="() => IncludeRelatedAsync(c.RepositoryKey, newest.SnapshotId)">@c.Repository <small class="dr-muted">component</small></Button>
                         }
                     }
                 </div>
@@ -81,6 +95,10 @@
                         <Button Size="UiSize.Sm" Class="btn-outline-secondary" Disabled="@_busy" data-testid="dr-landing-include-unlinked-infra" data-repository="@infra.Repository" Title="Imported as a project of its own. Its Terraform providers and modules join this review only if you include it." OnClick="() => IncludeRelatedAsync(infra.RepositoryKey, infra.SnapshotId)">Include @infra.Repository</Button>
                     }
                 </div>
+            }
+            @if (CurrentSource is not null && _scope.Related.Values.Any(id => !ReviewedRelated.Contains(id)) || CurrentSource is not null && ReviewedRelated.Any(id => !_scope.Related.Values.Contains(id)))
+            {
+                <p class="dr-landing-pending" role="status" data-testid="dr-landing-pending">The sources changed since the review below. Click <strong>Review again</strong> to read them.</p>
             }
             <div class="dr-landing-actions">
                 <Button Variant="ButtonVariant.Primary" Disabled="@_busy" OnClick="ReviewLandingAsync" data-testid="dr-landing-run">@(CurrentSource is null ? $"Review {land.Repository}'s dependencies" : "Review again")</Button>
@@ -1689,6 +1707,19 @@
             }
             catch (Exception ex) when (BackendRequestClassifier.IsRequestFailure(ex)) { _status = BackendRequestClassifier.FromException("The latest review", ex).UserMessage; }
         }
+    }
+
+    /// <summary>The related snapshots the shown review read.</summary>
+    private HashSet<Guid> ReviewedRelated => [.. (CurrentSource?.SourceScope?.Related ?? []).Select(r => r.SnapshotId)];
+
+    private string KindOf(ReviewSourceSnapshot s) =>
+        _landingInfrastructure.Any(x => x.SnapshotId == s.SnapshotId) ? "infrastructure"
+        : _landingUnlinkedInfrastructure.Any(x => x.SnapshotId == s.SnapshotId) ? "infrastructure, not linked" : "component";
+
+    private async Task RemoveRelatedAsync(string repositoryKey)
+    {
+        _scope.Remove(repositoryKey);
+        await ReloadScopeAsync();
     }
 
     private async Task IncludeRelatedAsync(string repositoryKey, Guid snapshotId)

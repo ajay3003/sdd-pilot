@@ -213,7 +213,13 @@ public sealed class DependencyReviewPageTests : BunitContext
 
         cut.Find("[data-testid='dr-landing-include']").GetAttribute("data-repository").Should().Be("M2LB.Common", "suggested, never included silently");
         cut.Find("[data-testid='dr-landing-include']").Click();
-        cut.Find("[data-testid='dr-landing-included']").TextContent.Should().Contain("M2LB.Common");
+        cut.Find("[data-testid='dr-landing-included']").TextContent.Should().Contain("M2LB.Common").And.Contain("component");
+        // 2026-12-09: «In this review» says the project and what was added; an added source is marked until the review reads it, and can be removed.
+        cut.Find("[data-testid='dr-landing-primary']").TextContent.Should().Contain("project");
+        cut.Find("[data-testid='dr-landing-included']").GetAttribute("data-pending").Should().Be("true");
+        cut.Find("[data-testid='dr-landing-remove']").Click();
+        cut.FindAll("[data-testid='dr-landing-included']").Should().BeEmpty();
+        cut.Find("[data-testid='dr-landing-include']").Click();
         cut.Find("[data-testid='dr-landing-run']").Click();
         cut.WaitForElement("[data-testid='dr-summary']");
         _api.LastSourceRequest!.PrimarySnapshotId.Should().Be(SourceScopeFixture.App.SnapshotId);
