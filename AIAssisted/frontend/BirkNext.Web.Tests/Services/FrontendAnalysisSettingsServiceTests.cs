@@ -530,6 +530,8 @@ public sealed class FrontendAnalysisSettingsServiceTests
     [Fact]
     public void ResetSeedProfilesToDefault_ResetsSeededEnvironmentsAndKeepsWhatAPersonMade()
     {
+        _sut.Settings.Profiles.Clear();
+        _sut.RestoreMissingSeedProfiles();
         var seeded = _sut.Settings.Profiles.First(p => p.Seeded && p.EnvironmentType == FrontendEnvironmentType.QA);
         seeded.Performance = new FrontendPerformanceThresholds { MaxStartupSizeBytes = 99999 };
         seeded.Security.ExpectedSecurityHeaders.Add("X-Custom-Header");
