@@ -103,7 +103,15 @@
         @if (_queue is null && _view is not null)
         {
             var blocked = ProjectSourcesQueue.Blocked(AllChosen(), ProjectSourcesQueue.ImportedProject(Activation.Lifecycle, _view.Project.ProjectName) is not null);
-            @if (blocked is not null) { <span class="psi-blocked" data-testid="psi-blocked">@blocked</span> }
+            @if (blocked is not null)
+            {
+                <span class="psi-blocked" data-testid="psi-blocked">@blocked</span>
+                @* 2026-12-09 (user: «I have already chosen Project zip, why button is disabled»): the fix is one click away. *@
+                @if (SuggestedProject() is { } fix && !_chosen.Any(c => c.Kind == ProjectSourceKind.Project))
+                {
+                    <Button Size="UiSize.Sm" Icon="IconName.Folder" OnClick="() => UseProject(fix)" data-testid="psi-use-project">Use @fix.ZipFile as the project</Button>
+                }
+            }
             else { <span class="psi-muted" data-testid="psi-order">Imported in this order: the project first, then components, then infrastructure.</span> }
             <Button Variant="ButtonVariant.Tertiary" OnClick="CloseAsync" data-testid="psi-cancel">Cancel</Button>
             <Button Variant="ButtonVariant.Primary" Icon="IconName.Upload" Disabled="@(blocked is not null || Session.IsBusy)" OnClick="StartAsync" data-testid="psi-import">
@@ -183,8 +191,23 @@
         if (i >= 0) _chosen[i] = _chosen[i] with { SpecFormat = format };
     }
 
+    /// <summary>The project's own ZIP from the settings, when it is in the folder.</summary>
+    private ProjectSourceDefinition? SuggestedProject() =>
+        _view is null ? null : ProjectSourcesQueue.Suggestions(_view, ProjectSourceKind.Project).FirstOrDefault(s => s.Seeded && s.Found)?.Source;
+
+    private void UseProject(ProjectSourceDefinition project)
+    {
+        Toggle(project, true);
+        _tab = ProjectSourceKind.Project;
+    }
+
+    private bool ProjectImported => _view is not null && ProjectSourcesQueue.ImportedProject(Activation.Lifecycle, _view.Project.ProjectName) is not null;
+
     private void Toggle(ProjectSourceDefinition source, bool on)
     {
+        // 2026-12-09: while the project is not imported, its ZIP is a required single choice (a radio, not a toggle): clicking the chosen project
+        // ZIP keeps it — before, that click unselected the preselected ZIP and the import stayed disabled. Another project ZIP replaces it.
+        if (!on && source.Kind == ProjectSourceKind.Project && !ProjectImported && IsChosen(source)) return;
         _chosen.RemoveAll(c => string.Equals(c.ZipFile, source.ZipFile, StringComparison.OrdinalIgnoreCase));
         if (!on) return;
         if (source.Kind == ProjectSourceKind.Project) _chosen.RemoveAll(c => c.Kind == ProjectSourceKind.Project);   // one project
