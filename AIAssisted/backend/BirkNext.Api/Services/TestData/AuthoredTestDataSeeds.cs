@@ -27,7 +27,7 @@ public sealed record AuthoredTestDataSeed(string Key, string Label, List<TestDat
     /// <summary>True when <paramref name="text"/> (a testplan definition) names one of the seed's aliases.</summary>
     public bool NamedIn(string text) => Resources.Any(r => text.Contains(r.Alias, StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>«Seeded when M2LB is imported» / «Seeded when BirkNext starts», for Test Data and the guide.</summary>
+    /// <summary>«Seeded when an application is imported» / «Seeded when BirkNext starts», for Test Data and the guide.</summary>
     public string Trigger => ForAnApplication ? $"Seeded when {ApplicationKey!.ToUpperInvariant()} is imported" : "Seeded when BirkNext starts";
 }
 
