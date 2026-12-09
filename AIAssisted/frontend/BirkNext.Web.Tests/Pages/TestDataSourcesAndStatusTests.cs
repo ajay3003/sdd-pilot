@@ -81,8 +81,8 @@ public sealed class TestDataSourcesAndStatusTests : BunitContext
         empty.QuerySelector("h2")!.TextContent.Should().Be("No reusable Test Data assets yet");
         empty.TextContent.Should().Contain("Choose Add data").And.NotContainAny("configure the catalog", "local reference", "Schema Studio fixture");
         page.Find("[data-testid=td-safety]").TextContent.Should().Contain("never uses real people");
-        page.Find("[data-testid=td-empty-add]").ClassList.Should().Contain("btn-primary", "Add data is the one obvious next step");
-        page.Find("[data-testid=td-empty-candidates]").ClassList.Should().NotContain("btn-primary");
+        page.Find("[data-testid=td-empty-add]").ClassList.Should().Contain("ui-btn-primary", "Add data is the one obvious next step");
+        page.Find("[data-testid=td-empty-candidates]").ClassList.Should().NotContain("ui-btn-primary");
         page.FindAll("[data-testid=td-empty] a[href='user-guide#test-data']").Should().ContainSingle("one User Guide link, not two buttons to the same anchor");
         page.Find("[data-testid=td-empty-guide]").GetAttribute("href").Should().Be("user-guide#test-data");
         page.Find("[data-testid=td-empty-schema-studio]").GetAttribute("href").Should().Be("schema-studio");

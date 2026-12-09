@@ -114,9 +114,6 @@
 .td-pill-info { background: var(--clr-info-bg-light, #eff6ff); color: var(--clr-info, #1d4ed8); border-color: var(--clr-info-border, #bfdbfe); }
 
 /* ── Sections and next step (NEXT54) ─────────────────────────────────────────────────────────────────────────────── */
-.td-sections { display: flex; flex-wrap: wrap; gap: .25rem; margin: .75rem 0 1rem; border-bottom: 1px solid var(--clr-border-subtle, #e2e8f0); }
-.td-section-link { padding: .45rem .85rem; border-bottom: 3px solid transparent; color: var(--clr-text-body, #1f2937); text-decoration: none; font-weight: 600; font-size: .92rem; }
-.td-section-link[aria-current=page] { border-bottom-color: var(--clr-link, #1d4ed8); color: var(--clr-link, #1d4ed8); }
 .td-section-link.is-advanced { margin-left: auto; font-weight: 500; color: var(--clr-text-muted, #64748b); }
 .td-section-link:focus-visible { outline: 2px solid var(--clr-focus, #2563eb); outline-offset: 2px; }
 .td-next { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin-top: .85rem; padding: .7rem .85rem; border-radius: 8px;
@@ -141,8 +138,6 @@
 .td-muted { color: var(--clr-text-muted, #475569); font-size: .875rem; margin: .25rem 0; }
 
 /* ── Redesign 2026-12-06: tabs (buttons with role=tab), toolbar, quick filters, groups, badges, built-in sets ─────────────────────── */
-button.td-section-link { background: none; border: 0; border-bottom: 3px solid transparent; cursor: pointer; font-family: inherit; }
-.td-section-link[aria-selected=true] { border-bottom-color: var(--clr-link, #1d4ed8); color: var(--clr-link, #1d4ed8); }
 .td-panel:focus-visible { outline: 2px solid var(--clr-focus, #2563eb); outline-offset: 4px; }
 .td-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .5rem .75rem; margin: 0 0 .5rem; }
 .td-search { display: flex; flex-direction: column; gap: .25rem; font-size: .82rem; font-weight: 600; flex: 1 1 18rem; min-width: 0; }
@@ -167,3 +162,5 @@ button.td-section-link { background: none; border: 0; border-bottom: 3px solid t
 .td-builtin-set h3 { margin: 0 0 .25rem; font-size: .98rem; }
 .td-builtin-state { margin: 0; font-weight: 600; font-size: .9rem; }
 @media (max-width: 640px) { .td-group-actions { margin-left: 0; } }
+
+/* 2026-12-09: the tabs use the kit look (ui-tabs / ui-tab); only the Maintenance tab sits apart. */

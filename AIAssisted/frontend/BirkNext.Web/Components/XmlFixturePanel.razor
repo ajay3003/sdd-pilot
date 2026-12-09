@@ -65,21 +65,21 @@
             <div class="xf-actions" data-testid="xf-primary-actions">
                 @if (readiness == TestDataXmlReadinessState.Ready && current is not null)
                 {
-                    <button type="button" class="btn btn-primary btn-sm" data-testid="xf-open-ready" aria-controls="@DetailId(current)" aria-expanded="@(_detailFor == current.Id ? "true" : "false")" @onclick="() => ToggleDetail(current)">@(_detailFor == current.Id ? "Hide fixture" : "Open fixture")</button>
+                    <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" data-testid="xf-open-ready" aria-controls="@DetailId(current)" aria-expanded="@(_detailFor == current.Id ? "true" : "false")" OnClick="() => ToggleDetail(current)">@(_detailFor == current.Id ? "Hide fixture" : "Open fixture")</Button>
                     @* Regenerate keeps the fixture's Test Data identity: the result is saved as a new draft version of the same asset; the approved
                        version stays in use until the draft is approved. "Create another" makes a separate fixture under a new alias. *@
-                    <button type="button" class="btn btn-secondary btn-sm" data-testid="xf-regenerate" @onclick="() => Open(current.Alias)">Regenerate XML<span class="visually-hidden"> for @current.Alias (new draft version)</span></button>
-                    <button type="button" class="btn btn-secondary btn-sm" data-testid="xf-create" @onclick="() => Open(null)">Create another</button>
-                    <button type="button" class="btn btn-secondary btn-sm" data-testid="xf-use-existing" aria-expanded="@(_useExisting ? "true" : "false")" aria-controls="xf-existing" @onclick="() => _useExisting = !_useExisting">Use existing XML fixture</button>
+                    <Button Size="UiSize.Sm" data-testid="xf-regenerate" OnClick="() => Open(current.Alias)">Regenerate XML<span class="visually-hidden"> for @current.Alias (new draft version)</span></Button>
+                    <Button Size="UiSize.Sm" data-testid="xf-create" OnClick="() => Open(null)">Create another</Button>
+                    <Button Size="UiSize.Sm" data-testid="xf-use-existing" aria-expanded="@(_useExisting ? "true" : "false")" aria-controls="xf-existing" OnClick="() => _useExisting = !_useExisting">Use existing XML fixture</Button>
                 }
                 else if (readiness == TestDataXmlReadinessState.NotApproved && current is not null)
                 {
-                    <button type="button" class="btn btn-primary btn-sm" data-testid="xf-approve" disabled="@_busy" @onclick="() => ApproveAsync(current.Id)">Approve @current.Alias</button>
-                    <button type="button" class="btn btn-secondary btn-sm" data-testid="xf-create" @onclick="() => Open(null)">Create another</button>
+                    <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" data-testid="xf-approve" Disabled="@_busy" OnClick="() => ApproveAsync(current.Id)">Approve @current.Alias</Button>
+                    <Button Size="UiSize.Sm" data-testid="xf-create" OnClick="() => Open(null)">Create another</Button>
                 }
                 else
                 {
-                    <button type="button" class="btn btn-primary btn-sm" data-testid="xf-create" @onclick="() => Open(current?.Approval == TestDataApproval.Approved ? current.Alias : null)">@(readiness switch
+                    <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" data-testid="xf-create" OnClick="() => Open(current?.Approval == TestDataApproval.Approved ? current.Alias : null)">@(readiness switch
                     {
                         TestDataXmlReadinessState.Outdated => "Revalidate against current XSD",
                         TestDataXmlReadinessState.RegenerationRequired => "Regenerate XML (new draft version)",
@@ -88,7 +88,7 @@
                         // The canonical fixture exists (approved): the action makes a new draft version of it, never another fixture.
                         _ when current?.Approval == TestDataApproval.Approved && current.Alias == context.CanonicalFixtureAlias => "Regenerate XML (new draft version)",
                         _ => "Create XML fixture",
-                    })</button>
+                    })</Button>
                 }
             </div>
             @if (_useExisting)
@@ -173,7 +173,7 @@
                     {
                         @if (!_changeSnapshot && selection.Snapshot is not null)
                         {
-                            <button type="button" class="btn btn-secondary btn-sm" data-testid="xf-change-snapshot" aria-expanded="false" aria-controls="xf-snapshot-select" @onclick="() => _changeSnapshot = true">Change snapshot</button>
+                            <Button Size="UiSize.Sm" data-testid="xf-change-snapshot" aria-expanded="false" aria-controls="xf-snapshot-select" OnClick="() => _changeSnapshot = true">Change snapshot</Button>
                         }
                         else
                         {
@@ -194,7 +194,7 @@
                     else if (_pendingReview && selection.Contract is { } review)
                     {
                         <p class="xf-notice" data-testid="xf-xsd-review">Matching XSD found in the selected snapshot: <strong>@System.IO.Path.GetFileName(review.File)</strong>. Review before continuing.</p>
-                        <button type="button" class="btn btn-primary btn-sm" data-testid="xf-xsd-confirm" @onclick="() => ConfirmXsdAsync(review)">Use this XSD</button>
+                        <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" data-testid="xf-xsd-confirm" OnClick="() => ConfirmXsdAsync(review)">Use this XSD</Button>
                     }
                     else if (CurrentXsd(context) is { } xsd)
                     {
@@ -223,7 +223,7 @@
                         }
                         else
                         {
-                            <button type="button" class="btn btn-secondary btn-sm" data-testid="xf-change-xsd" aria-expanded="false" aria-controls="xf-xsd-select" @onclick="() => _changeXsd = true">Change XSD</button>
+                            <Button Size="UiSize.Sm" data-testid="xf-change-xsd" aria-expanded="false" aria-controls="xf-xsd-select" OnClick="() => _changeXsd = true">Change XSD</Button>
                         }
                     }
                     <a href="@SchemaStudioHref(CurrentXsd(context))" class="xf-link" data-testid="xf-studio-link">Open XSD in Schema Studio</a>
@@ -234,7 +234,7 @@
                     @if (_parameters.Count == 0)
                     {
                         <p class="xf-muted" data-testid="xf-mappings-waiting">@(_package is null ? "The XSD's fields are listed once the XSD is loaded." : "The XSD declares no mappable fields.")</p>
-                        @if (_package is null && CurrentXsd(context) is not null) { <button type="button" class="btn btn-secondary btn-sm" data-testid="xf-load-fields" disabled="@_busy" @onclick="LoadFieldsAsync">Load XSD fields</button> }
+                        @if (_package is null && CurrentXsd(context) is not null) { <Button Size="UiSize.Sm" data-testid="xf-load-fields" Disabled="@_busy" OnClick="LoadFieldsAsync">Load XSD fields</Button> }
                     }
                     @if (_parameters.Count > 0)
                     {
@@ -340,20 +340,20 @@
                             @if (row.NeedsReview is { } why) { <span class="xf-error" data-testid="xf-map-review">@why</span> }
                             @if (row.SuggestedFrom is { } suggested) { <span class="xf-badge xf-badge-attention" data-testid="xf-map-suggested">Suggested from @suggested</span> }
                             @if (duplicate) { <span class="xf-error" data-testid="xf-map-duplicate">This field is mapped more than once.</span> }
-                            <button type="button" class="btn btn-secondary btn-sm" data-testid="xf-map-remove" aria-label="@($"Remove mapping for {(parameter?.Technical ?? row.Path)}")" @onclick="() => RemoveMapping(index)">Remove</button>
+                            <Button Size="UiSize.Sm" data-testid="xf-map-remove" aria-label="@($"Remove mapping for {(parameter?.Technical ?? row.Path)}")" OnClick="() => RemoveMapping(index)">Remove</Button>
                         </div>
                     }
-                    <button type="button" class="btn btn-secondary btn-sm" data-testid="xf-map-add" disabled="@(_parameters.Count == 0)" @onclick="AddMapping">+ Add mapping</button>
+                    <Button Size="UiSize.Sm" data-testid="xf-map-add" Disabled="@(_parameters.Count == 0)" OnClick="AddMapping">+ Add mapping</Button>
                 </fieldset>
                 <div class="xf-actions">
-                    <button type="button" class="btn btn-primary btn-sm" data-testid="xf-generate" disabled="@(_busy || CurrentXsd(context) is null || _mappings.Any(m => m.NeedsReview is not null))" @onclick="GenerateAsync">Generate XML</button>
+                    <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" data-testid="xf-generate" Disabled="@(_busy || CurrentXsd(context) is null || _mappings.Any(m => m.NeedsReview is not null))" OnClick="GenerateAsync">Generate XML</Button>
                     @if (_mappings.Any(m => m.NeedsReview is not null)) { <span class="xf-muted" data-testid="xf-generate-blocked">Review the mappings marked "Needs review" first.</span> }
                     @if (_confirmReplace)
                     {
                         <div class="xf-notice" role="alert" data-testid="xf-replace-confirm">
                             <p>The editor holds your manual changes. Generating replaces the XML with a new one from the XSD and mappings.</p>
-                            <button type="button" class="btn btn-primary btn-sm" data-testid="xf-replace-yes" disabled="@_busy" @onclick="GenerateAsync">Replace my edits</button>
-                            <button type="button" class="btn btn-secondary btn-sm" data-testid="xf-replace-no" @onclick="() => _confirmReplace = false">Keep editing</button>
+                            <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" data-testid="xf-replace-yes" Disabled="@_busy" OnClick="GenerateAsync">Replace my edits</Button>
+                            <Button Size="UiSize.Sm" data-testid="xf-replace-no" OnClick="() => _confirmReplace = false">Keep editing</Button>
                         </div>
                     }
                 </div>
@@ -380,9 +380,9 @@
                         <label for="xf-xml">Advanced / manual override — the generated XML (edits are recorded as manual changes)</label>
                         <textarea id="xf-xml" class="form-control xf-xml" rows="14" spellcheck="false" data-testid="xf-xml" value="@_xml" @oninput="Edited"></textarea>
                         <div class="xf-actions xf-editor-tools" data-testid="xf-editor-tools">
-                            <button type="button" class="btn btn-secondary btn-sm" data-testid="xf-format" disabled="@(_busy || WellFormed().Error is not null)" @onclick="Format">Format XML</button>
-                            @if (_manualEdit && _generatedXml is not null) { <button type="button" class="btn btn-secondary btn-sm" data-testid="xf-reset-generated" disabled="@_busy" @onclick="ResetToGenerated">Reset to generated XML</button> }
-                            <button type="button" class="btn btn-secondary btn-sm" data-testid="xf-copy" @onclick="CopyAsync">Copy</button>
+                            <Button Size="UiSize.Sm" data-testid="xf-format" Disabled="@(_busy || WellFormed().Error is not null)" OnClick="Format">Format XML</Button>
+                            @if (_manualEdit && _generatedXml is not null) { <Button Size="UiSize.Sm" data-testid="xf-reset-generated" Disabled="@_busy" OnClick="ResetToGenerated">Reset to generated XML</Button> }
+                            <Button Size="UiSize.Sm" data-testid="xf-copy" OnClick="CopyAsync">Copy</Button>
                             <a class="btn btn-secondary btn-sm" data-testid="xf-download" download="@($"{(_alias is { Length: > 0 } a ? a : "fixture")}.xml")" href="@($"data:application/xml;charset=utf-8,{Uri.EscapeDataString(_xml)}")">Download</a>
                             @if (_copied) { <span class="xf-muted" role="status">Copied to the clipboard.</span> }
                         </div>
@@ -410,7 +410,7 @@
                         </dl>
                         @if (_validation == "Valid") { <p class="xf-muted" data-testid="xf-disclaimer">Valid against XSD. Business rules not verified. Runtime behavior not verified.</p> }
                         @if (_issues.Count > 0) { <ul class="xf-issues" data-testid="xf-issues">@foreach (var issue in _issues.Take(10)) { <li>@issue</li> }</ul> }
-                        <button type="button" class="btn btn-primary btn-sm" data-testid="xf-validate" disabled="@(_busy || _xmlOutdated is not null)" @onclick="Validate">Validate XML</button>
+                        <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" data-testid="xf-validate" Disabled="@(_busy || _xmlOutdated is not null)" OnClick="Validate">Validate XML</Button>
                     </fieldset>
                     <fieldset class="xf-step" data-testid="xf-save">
                         <legend>Save to Test Data</legend>
@@ -428,7 +428,7 @@
                             <label>Name <input class="form-control" data-testid="xf-name" @bind="_name" @bind:event="oninput" @bind:after="() => _alias = XmlFixturePresentation.SuggestedAlias(_name ?? string.Empty)" /></label>
                             <label>Alias <input class="form-control" data-testid="xf-alias" @bind="_alias" @bind:event="oninput" /></label>
                         }
-                        <button type="button" class="btn btn-primary btn-sm" data-testid="xf-save-button" disabled="@(_busy || _validation != "Valid" || !AsVersion && string.IsNullOrWhiteSpace(_alias))" @onclick="SaveAsync">@(AsVersion ? "Save as draft version" : "Save XML fixture")</button>
+                        <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" data-testid="xf-save-button" Disabled="@(_busy || _validation != "Valid" || !AsVersion && string.IsNullOrWhiteSpace(_alias))" OnClick="SaveAsync">@(AsVersion ? "Save as draft version" : "Save XML fixture")</Button>
                         @if (_validation != "Valid") { <span class="xf-muted" data-testid="xf-save-help">Validate the XML first: only a schema-valid fixture is saved here (negative cases belong in Schema Studio).</span> }
                         <p class="xf-muted xf-small" data-testid="xf-save-target">@SaveTargetText()</p>
                     </fieldset>
@@ -438,7 +438,7 @@
         @if (_error is { } error)
         {
             <p class="xf-error" role="alert" data-testid="xf-error">@error</p>
-            @if (_retry is { } retry) { <p><button type="button" class="btn btn-secondary btn-sm" data-testid="xf-retry" disabled="@_busy" @onclick="retry">@_retryLabel</button> <span class="xf-muted">Your XML and choices are kept.</span></p> }
+            @if (_retry is { } retry) { <p><Button Size="UiSize.Sm" data-testid="xf-retry" Disabled="@_busy" OnClick="retry">@_retryLabel</Button> <span class="xf-muted">Your XML and choices are kept.</span></p> }
         }
         @if (_message is { } message) { <p role="status" data-testid="xf-message">@message</p> }
         @if (_savedAlias is { } persistedAlias)
@@ -449,7 +449,7 @@
                 @if (persisted is null)
                 {
                     <p><strong>Saved, but not listed by Test Data yet.</strong> The fixture counts as stored only once Test Data lists it.</p>
-                    <button type="button" class="btn btn-secondary btn-sm" disabled="@_busy" data-testid="xf-saved-check" @onclick="CheckSavedAsync">Check Test Data again</button>
+                    <Button Size="UiSize.Sm" Disabled="@_busy" data-testid="xf-saved-check" OnClick="CheckSavedAsync">Check Test Data again</Button>
                 }
                 else
                 {
@@ -467,7 +467,7 @@
         @if (_savedAlias is { } savedAlias && fixtures.FirstOrDefault(f => f.Alias == savedAlias) is { Approval: not TestDataApproval.Approved } unapproved
              && !(readiness == TestDataXmlReadinessState.NotApproved && current?.Id == unapproved.Id))
         {
-            <button type="button" class="btn btn-secondary btn-sm" data-testid="xf-approve" disabled="@_busy" @onclick="() => ApproveAsync(unapproved.Id)">Approve @savedAlias</button>
+            <Button Size="UiSize.Sm" data-testid="xf-approve" Disabled="@_busy" OnClick="() => ApproveAsync(unapproved.Id)">Approve @savedAlias</Button>
         }
 
         @if (fixtures.Count > 0)
@@ -493,8 +493,7 @@
                             <div class="xf-notice" role="status" data-testid="xf-draft" data-version="@draft">
                                 <strong>Draft update available:</strong> version @draft (@XmlFixturePresentation.DraftValidation(fixture)).
                                 Consumers use approved version @(fixture.Version ?? 1) until the draft is approved.
-                                <button type="button" class="btn btn-secondary btn-sm" data-testid="xf-approve-draft" disabled="@(_busy || fixture.DraftValidation is not (null or "Valid"))"
-                                        @onclick="() => ApproveVersionAsync(fixture, draft)">Approve draft version @draft</button>
+                                <Button Size="UiSize.Sm" data-testid="xf-approve-draft" Disabled="@(_busy || fixture.DraftValidation is not (null or "Valid"))" OnClick="() => ApproveVersionAsync(fixture, draft)">Approve draft version @draft</Button>
                             </div>
                         }
                         <dl class="xf-fixture-facts">
@@ -504,8 +503,8 @@
                             @if (fixture.Provenance.FirstOrDefault(p => p.Label == "Test Data roles") is { } roles) { <div><dt>Roles</dt><dd data-testid="xf-fixture-roles">@roles.Value</dd></div> }
                         </dl>
                         <div class="xf-actions">
-                            <button type="button" class="btn btn-secondary btn-sm" id="@($"{detailId}-toggle")" data-testid="xf-fixture-toggle" aria-expanded="@(_detailFor == fixture.Id ? "true" : "false")" aria-controls="@detailId" @onclick="() => ToggleDetail(fixture)">@(_detailFor == fixture.Id ? "Hide details" : "Details")</button>
-                            <button type="button" class="btn btn-secondary btn-sm" data-testid="xf-revalidate" disabled="@_busy" @onclick="() => RevalidateAsync(fixture)">Validate again</button>
+                            <Button Size="UiSize.Sm" id="@($"{detailId}-toggle")" data-testid="xf-fixture-toggle" aria-expanded="@(_detailFor == fixture.Id ? "true" : "false")" aria-controls="@detailId" OnClick="() => ToggleDetail(fixture)">@(_detailFor == fixture.Id ? "Hide details" : "Details")</Button>
+                            <Button Size="UiSize.Sm" data-testid="xf-revalidate" Disabled="@_busy" OnClick="() => RevalidateAsync(fixture)">Validate again</Button>
                         </div>
                         <div class="xf-fixture-detail" id="@detailId" hidden="@(_detailFor != fixture.Id)" data-testid="xf-fixture-detail">
                             <h4 id="@($"{detailId}-heading")" tabindex="-1" class="xf-detail-heading">Technical details · @fixture.Alias</h4>

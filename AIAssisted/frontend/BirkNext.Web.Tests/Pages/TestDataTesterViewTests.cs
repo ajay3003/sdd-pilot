@@ -121,9 +121,9 @@ public sealed class TestDataTesterViewTests : BunitContext
     {
         var cut = Render<XmlFixturePanel>(p => p.Add(x => x.Assets, [.. Identities(), Fixture()]));
         cut.WaitForAssertion(() => cut.Find("[data-testid=xf-readiness]").TextContent.Should().Be("Ready for test use"));
-        cut.Find("[data-testid=xf-open-ready]").ClassList.Should().Contain("btn-primary");
+        cut.Find("[data-testid=xf-open-ready]").ClassList.Should().Contain("ui-btn-primary");
         cut.Find("[data-testid=xf-create]").TextContent.Should().Be("Create another");
-        cut.Find("[data-testid=xf-create]").ClassList.Should().Contain("btn-secondary");
+        cut.Find("[data-testid=xf-create]").ClassList.Should().Contain("ui-btn-secondary");
 
         var row = cut.Find("[data-testid=xf-fixture]");
         row.QuerySelector("[data-testid=xf-fixture-approval]")!.TextContent.Should().Be("Approved");
@@ -152,7 +152,7 @@ public sealed class TestDataTesterViewTests : BunitContext
         var cut = Render<XmlFixturePanel>(p => p.Add(x => x.Assets, Identities()));
         cut.WaitForAssertion(() => cut.Find("[data-testid=xf-readiness]").TextContent.Should().Be("Missing"));
         cut.Find("[data-testid=xf-create]").TextContent.Should().Be("Create XML fixture");
-        cut.Find("[data-testid=xf-create]").ClassList.Should().Contain("btn-primary");
+        cut.Find("[data-testid=xf-create]").ClassList.Should().Contain("ui-btn-primary");
         cut.FindAll("[data-testid=xf-xsd], [data-testid=xf-fixture-detail], [data-testid=xf-open-ready]").Should().BeEmpty();
     }
 

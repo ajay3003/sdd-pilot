@@ -32,13 +32,13 @@
                         {
                             <span class="sti-field"><span class="visually-hidden">Name: </span><span data-testid="sti-chosen">@(chosen.Label ?? chosen.Alias)</span></span>
                             <span class="sti-field"><span class="visually-hidden">Technical ID: </span><code class="sti-alias" data-testid="sti-alias">@chosen.Alias</code></span>
-                            <span class="sti-field"><span class="visually-hidden">Selected as: </span><span class="sti-badge sti-badge-source" data-testid="sti-default">@(chosen.IsDefault ? "Default" : "Only identity")</span></span>
-                            <span class="sti-field"><span class="visually-hidden">Status: </span><span class="sti-badge sti-badge-@(chosen.Approval == TestDataApproval.Approved ? "ready" : "attention")" data-testid="sti-state">@(chosen.Approval == TestDataApproval.Approved ? "Ready" : "Not approved")</span></span>
+                            <span class="sti-field"><span class="visually-hidden">Selected as: </span><Tag Color="UiColor.Neutral" Title="@(chosen.IsDefault ? "The default for this role: runs use it unless they choose another." : "The only identity for this role, so runs use it.")" data-testid="sti-default">@(chosen.IsDefault ? "Default" : "Only identity")</Tag></span>
+                            <span class="sti-field"><span class="visually-hidden">Status: </span><Tag Color="@(chosen.Approval == TestDataApproval.Approved ? UiColor.Success : UiColor.Warning)" Title="@(chosen.Approval == TestDataApproval.Approved ? "Approved Test Data: runs may use it." : "Approve it on the Data tab before a run can use it.")" data-testid="sti-state">@(chosen.Approval == TestDataApproval.Approved ? "Ready" : "Not approved")</Tag></span>
                             @if (candidates.Count > 1) { <span class="sti-muted sti-note">@($"{candidates.Count - 1} other identit{(candidates.Count == 2 ? "y" : "ies")} available; a run can select another.")</span> }
                         }
                         else
                         {
-                            <span data-testid="sti-chosen">@(candidates.Count == 0 ? "Missing" : "Choose…")</span>
+                            <Tag Color="@(candidates.Count == 0 ? UiColor.Warning : UiColor.Info)" Title="@(candidates.Count == 0 ? $"No approved {label.ToLowerInvariant()} identity yet: add one below." : "Several identities and no default: a run chooses one.")" data-testid="sti-chosen">@(candidates.Count == 0 ? "Missing" : "Choose…")</Tag>
                             <span class="sti-muted sti-note">@(candidates.Count == 0 ? "Add one below." : $"{candidates.Count} identities and no default: a run chooses one.")</span>
                         }
                     </dd>
@@ -71,8 +71,8 @@
                 <label class="sti-check"><input type="checkbox" @bind="_knownToPerson" data-testid="sti-known" /> Known to Person (declared, not verified by BirkNext)</label>
             }
             <div class="sti-actions">
-                <button type="button" class="btn btn-primary btn-sm" data-testid="sti-add" disabled="@(_busy || string.IsNullOrWhiteSpace(_alias) || string.IsNullOrEmpty(_identifier))" @onclick="AddAsync">Add for this session</button>
-                <button type="button" class="btn btn-secondary btn-sm" data-testid="sti-clear" disabled="@_busy" @onclick="ClearAsync">Clear session identities</button>
+                <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" data-testid="sti-add" Disabled="@(_busy || string.IsNullOrWhiteSpace(_alias) || string.IsNullOrEmpty(_identifier))" OnClick="AddAsync">Add for this session</Button>
+                <Button Size="UiSize.Sm" data-testid="sti-clear" Disabled="@_busy" OnClick="ClearAsync">Clear session identities</Button>
             </div>
         </div>
         </details>

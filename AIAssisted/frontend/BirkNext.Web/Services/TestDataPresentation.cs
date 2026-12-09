@@ -52,6 +52,9 @@ public static class TestDataPresentation
         _ => "Expired",
     };
 
+    /// <summary>2026-12-09 (Test Data overhaul): a tone as a kit colour, so status labels are kit Tags.</summary>
+    public static BirkNext.Ui.UiColor ToneColor(string tone) => tone switch { "ready" => BirkNext.Ui.UiColor.Success, "attention" => BirkNext.Ui.UiColor.Warning, "info" => BirkNext.Ui.UiColor.Info, _ => BirkNext.Ui.UiColor.Neutral };
+
     public static string ApprovalTone(TestDataApproval approval) => approval == TestDataApproval.Approved ? "ready" : "attention";
 
     /// <summary>The validation fact: the schema result when an XSD is declared, otherwise the format/type validation.</summary>
