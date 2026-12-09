@@ -206,7 +206,7 @@ public sealed class EvidenceFoundationTests
     public void Source_tests_states_keep_designed_source_and_executed_apart()
     {
         SddSourceAssessment.SourceTests(new SddLifecycleState()).Should().StartWith("Source tests not assessed — no Source Analysis snapshot");
-        SddSourceAssessment.SourceTests(ImportedWithSnapshot()).Should().StartWith("Source tests not assessed — the Project Import source snapshot is available")
+        SddSourceAssessment.SourceTests(ImportedWithSnapshot()).Should().StartWith("Source tests not assessed — the imported source snapshot is available")
             .And.EndWith("Executed evidence not imported.");
         var discovered = ImportedWithSnapshot();
         discovered.TestDefinitions.Add(new SddTestDefinitionEvidence { Definition = new() { FullyQualifiedName = "A.B" } });

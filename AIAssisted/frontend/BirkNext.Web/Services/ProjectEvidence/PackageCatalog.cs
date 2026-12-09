@@ -51,7 +51,7 @@ public sealed record RecommendationMatch(PackageRecommendation Recommendation, s
 /// The one project-scoped package catalog behind Recommended Workflow (simplified view) and Target Environment → Project (configuration). Keyed
 /// by the logical project (the Target Application name), so every environment of that project shares it; evidence bindings stay per Target
 /// Environment. Stored with the Target Environment settings. Imports are matched from the workspace's Project Import records — the same registry
-/// Import Project and Project Evidence use. A recommendation never creates an evidence binding and never makes anything Ready.
+/// Project Sources and Project Evidence use. A recommendation never creates an evidence binding and never makes anything Ready.
 /// </summary>
 public sealed class PackageCatalogService(IFrontendAnalysisSettingsService settings, IWorkspaceSessionService workspace, IJSRuntime js)
 {

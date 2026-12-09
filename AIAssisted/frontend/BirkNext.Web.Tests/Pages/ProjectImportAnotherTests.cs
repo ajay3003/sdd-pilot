@@ -224,7 +224,8 @@ public sealed class ProjectImportAnotherTests : BunitContext
         var cut = Render<ProjectImportPage>();
         var header = cut.Find("[data-testid=pi-header-import]");
         header.TextContent.Trim().Should().Be("Import ZIP");
-        header.ClassList.Should().Contain("ui-btn-primary");
+        header.ClassList.Should().Contain("ui-btn-secondary", "2026-12-09: Import from folder is the primary action");
+        cut.Find("[data-testid=pi-header-folder]").ClassList.Should().Contain("ui-btn-primary");
         header.GetAttribute("aria-controls").Should().Be("pi-choose");
         header.GetAttribute("aria-expanded").Should().Be("false", "like Connected Systems, the form opens on request");
         cut.Find("[data-testid=pi-start]").TextContent.Should().Contain("No project is imported yet");

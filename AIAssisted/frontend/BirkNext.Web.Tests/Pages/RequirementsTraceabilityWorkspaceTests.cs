@@ -98,8 +98,8 @@ public sealed class RequirementsTraceabilityWorkspaceTests : BunitContext
         cut.WaitForAssertion(() => LatestRequirementIds.Should().Equal("FR-201"));
         _samples.GetSelectedProject().Should().BeNull();
         var context = cut.Find("[data-testid='at-workspace-context']").TextContent;
-        context.Should().Contain("shop").And.Contain("Project Import");
-        Role(cut, "specification").TextContent.Should().Contain("spec.md").And.Contain("Source: Project Import").And.NotContain("import:").And.NotContain(":\\");
+        context.Should().Contain("shop").And.Contain("Project Sources");
+        Role(cut, "specification").TextContent.Should().Contain("spec.md").And.Contain("Source: Project Sources").And.NotContain("import:").And.NotContain(":\\");
         cut.Markup.Should().NotContain("No Sample Project selected");
     }
 
@@ -201,7 +201,7 @@ public sealed class RequirementsTraceabilityWorkspaceTests : BunitContext
         Import(new string('d', 64), ("b/spec.md", Spec("FR-502")), ("b/plan.md", Plan));
         _explorers.Select(WorkspaceArtifactType.Specification, _explorers.GetStateAsync(WorkspaceArtifactType.Specification).GetAwaiter().GetResult().Artifacts.Single().Id);
         cut.WaitForAssertion(() => LatestRequirementIds.Should().Equal("FR-502"));
-        cut.Find("[data-testid='at-workspace-context']").TextContent.Should().Contain("Project Import");
+        cut.Find("[data-testid='at-workspace-context']").TextContent.Should().Contain("Project Sources");
 
         SelectSample("sample-c", "FR-503");
         cut.WaitForAssertion(() => LatestRequirementIds.Should().Equal("FR-503"));

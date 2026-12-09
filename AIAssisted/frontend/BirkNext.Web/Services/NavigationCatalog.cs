@@ -92,7 +92,7 @@ public static class NavigationCatalog
     /// </summary>
     public static IReadOnlyList<NavSection> Sections { get; } =
     [
-        // WORKSPACE: where the current project comes from. Import Project is the primary path (one ZIP → project artifacts + source snapshot);
+        // WORKSPACE: where the current project comes from. Project Sources is the primary path (one ZIP → project artifacts + source snapshot);
         // Demo Projects are optional examples; Target Environments is runtime configuration of the deployed system.
         new("getting-started", "Workspace",
         [
@@ -103,7 +103,7 @@ public static class NavigationCatalog
                 Hint: "every module of BirkNext, searchable and grouped by area — whatever workspace is selected", Aliases: ["Module catalog", "All features", "Find a module"]),
             new("system-understanding", "System Understanding", "nav-icon-system-understanding", f => f.RecommendedWorkflow,
                 Hint: "how the system under test works: flow, step by step, data and contracts, rules and what to test", Aliases: ["Systemforståelse", "System guide"]),
-            new("project-import", "Import Project", "nav-icon-import", f => f.SampleProjects || f.SourceAnalysis,
+            new("project-import", "Project Sources", "nav-icon-import", f => f.SampleProjects || f.SourceAnalysis,
                 Hint: "primary input: one project ZIP becomes project artifacts and a Source Analysis snapshot", Aliases: ["Project Inputs", "Upload ZIP"]),
             new("sources", "Source Management", "nav-icon-import", f => f.SampleProjects || f.SourceAnalysis,
                 Hint: "imported ZIPs and linked Git repositories: roles, updates, earlier imports", Aliases: ["Git Sources", "Linked repositories"]),
@@ -172,7 +172,7 @@ public static class NavigationCatalog
         new("source-review", "Source & Architecture",
         [
             new("source-analysis", "Source Analysis", "nav-icon-source-analysis", f => f.SourceAnalysis,
-                Hint: "inspect the current source snapshot (from Import Project or a source-only upload)"),
+                Hint: "inspect the current source snapshot (from Project Sources or a source-only upload)"),
             new("schema-studio", "Schema Studio", "nav-icon-source-analysis", Always,
                 Hint: "inspect, compare and validate XSD schemas from uploaded files or the project source snapshot", Aliases: ["XSD", "Data Models & Schemas"]),
             new(GeneratedDocumentationExplorerRoute, "Generated Documentation Explorer", "nav-icon-source-analysis", f => f.GeneratedDocumentationExplorer,

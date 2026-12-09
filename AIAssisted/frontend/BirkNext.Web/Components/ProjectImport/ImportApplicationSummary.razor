@@ -3,7 +3,7 @@
 @using BirkNext.Web.Services
 @* After the import (2026-11-23): which application identity the source got, and — on request, because it runs discovery — what changed in the
    application's scenarios compared with its previous version and which plans need review. Only computed counts are shown.
-   2026-12-08 (real-data check): English like the rest of Import Project; «compare» only for a new version — a new component has no previous one. *@
+   2026-12-08 (real-data check): English like the rest of Project Sources; «compare» only for a new version — a new component has no previous one. *@
 <div class="pi-app-summary" data-testid="pi-app-summary">
     <dl class="pi-facts">
         <div><dt>Component</dt><dd data-testid="pi-app-result">@Outcome.ApplicationName@(Outcome.Mode == ProjectImportApplicationMode.NewVersion ? " (new version)" : " (new component)")</dd></div>

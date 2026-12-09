@@ -1,0 +1,249 @@
+@using BirkNext.Integrations
+@using BirkNext.ProjectImport
+@using BirkNext.Web.Services.ProjectImport
+@inject IProjectSourcesApiService SourcesApi
+@inject IProjectImportApiService ImportApi
+@inject ProjectImportActivation Activation
+@inject ProjectImportSession Session
+@implements IDisposable
+@* Project Sources → Import from folder (2026-12-09): one pop-up with three tabs — Project (required), Components and Infrastructure (optional).
+   Each tab suggests the ZIP files of the project's folder (System Settings → Target Environments → Project): the seeded source's file first,
+   then the folder's other ZIP files. One click chooses a file; the tab's specification format is the project's setting and can be changed here.
+   «Import» runs them in one go, the project first (ProjectSourcesQueue), each through the ordinary import. English (Import is English). *@
+<Dialog Title="Import from the project folder" Icon="IconName.FolderFile" Size="UiSize.Lg" OnClose="CloseAsync" CanClose="@(!_running)"
+        Description="@Description" data-testid="psi">
+    <ChildContent>
+        @if (_views is null)
+        {
+            <p data-testid="psi-loading"><Spinner Label="Reading the project's folder…" /></p>
+        }
+        else if (_view is null)
+        {
+            <p data-testid="psi-none">No project sources are set up. Add the project, its components and their ZIP folder in
+                <a href="/admin/system-settings?section=target-environments">System Settings → Target Environments → Project</a>.</p>
+        }
+        else if (_queue is not null)
+        {
+            <ol class="psi-queue" data-testid="psi-queue" aria-label="Import queue">
+                @foreach (var item in ProjectSourcesQueue.Order(_queue))
+                {
+                    <li class="psi-queue-item" data-testid="psi-queue-item" data-file="@item.Source.ZipFile" data-state="@item.State">
+                        <span class="psi-queue-name"><strong>@item.Source.Name</strong> <span class="psi-muted">@item.Source.ZipFile</span></span>
+                        <Tag Color="@StateColor(item.State)" Size="UiSize.Sm" data-testid="psi-queue-state">@StateLabel(item.State)</Tag>
+                        @if (item.State is QueueItemState.Reading or QueueItemState.Checking or QueueItemState.Importing) { <Spinner Label="Working" ShowLabel="false" /> }
+                        @if (item.Detail is { } detail) { <span class="psi-queue-detail" data-testid="psi-queue-detail">@detail</span> }
+                    </li>
+                }
+            </ol>
+            @if (!_running)
+            {
+                <p class="psi-summary" role="status" data-testid="psi-done">@DoneSummary()</p>
+            }
+        }
+        else
+        {
+            @if (_views.Count > 1)
+            {
+                <Field For="psi-project" Label="Project">
+                    <select id="psi-project" class="pi-select" data-testid="psi-project" value="@_view.Project.Key" @onchange="e => ChooseProject(e.Value?.ToString())">
+                        @foreach (var v in _views) { <option value="@v.Project.Key">@v.Project.ProjectName</option> }
+                    </select>
+                </Field>
+            }
+            <Tabs Items="TabItems()" Selected="@_tab.ToString()" SelectedChanged="k => _tab = Enum.Parse<ProjectSourceKind>(k)" Label="Sources to import" data-testid="psi-tabs" />
+            <div class="psi-tab" role="tabpanel" data-testid="psi-tab" data-kind="@_tab">
+                <p class="psi-lead">@TabLead(_tab)</p>
+                @if (_view.FolderState != "ok")
+                {
+                    <Alert Severity="AlertSeverity.Warning" Compact="true" data-testid="psi-folder-problem">@_view.FolderProblem</Alert>
+                }
+                <div class="psi-suggest-head"><Tag Color="UiColor.Info" Icon="IconName.Information" Size="UiSize.Sm">Suggested</Tag>
+                    <span class="psi-muted">from <code data-testid="psi-folder">@_view.Project.Folder</code></span></div>
+                @{ var suggestions = ProjectSourcesQueue.Suggestions(_view, _tab); }
+                @if (suggestions.Count == 0)
+                {
+                    <p class="psi-muted" data-testid="psi-no-suggestions">No ZIP file is suggested here. @(_tab == ProjectSourceKind.Project ? "" : "This is optional.")</p>
+                }
+                <div class="psi-suggestions" data-testid="psi-chips">
+                    @foreach (var suggestion in suggestions)
+                    {
+                        var s = suggestion;
+                        <Chip Text="@s.Source.ZipFile" Icon="IconName.Package" Selected="@IsChosen(s.Source)" Disabled="@(!s.Found)"
+                              Title="@ChipTitle(s)" SelectedChanged="on => Toggle(s.Source, on)" data-testid="psi-chip" data-file="@s.Source.ZipFile"
+                              data-seeded="@(s.Seeded ? "true" : "false")" data-found="@(s.Found ? "true" : "false")" />
+                        @if (!s.Found) { <Tag Color="UiColor.Warning" Size="UiSize.Sm" data-testid="psi-chip-missing">File not found</Tag> }
+                    }
+                </div>
+                @{ var chosen = Chosen(_tab); }
+                @if (chosen.Count > 0)
+                {
+                    <ul class="psi-chosen" data-testid="psi-chosen" aria-label="Chosen @ProjectSourcesQueue.KindLabel(_tab).ToLowerInvariant()">
+                        @foreach (var source in chosen)
+                        {
+                            <li data-testid="psi-chosen-item" data-file="@source.ZipFile"><strong>@source.Name</strong>
+                                @foreach (var role in ProjectSourcesQueue.Roles(source)) { <Tag Color="UiColor.Neutral" Size="UiSize.Sm">@ApplicationContexts.RoleLabel(role)</Tag> }
+                                @if (source.Roles.Count == 0) { <span class="psi-muted">roles detected from the content</span> }</li>
+                        }
+                    </ul>
+                }
+                <Field For="@($"psi-format-{_tab}")" Label="Specification format" Optional="@(_tab != ProjectSourceKind.Project)"
+                       Description="@(_tab == ProjectSourceKind.Project ? "How the project's specifications are read." : "Only used when a ZIP here has specifications.")">
+                    <select id="@($"psi-format-{_tab}")" class="pi-select" data-testid="psi-format" value="@_formats[_tab].ToString()"
+                            @onchange="e => _formats[_tab] = Enum.Parse<ProjectSourceSpecFormat>(e.Value?.ToString() ?? nameof(ProjectSourceSpecFormat.None))">
+                        @foreach (var format in Enum.GetValues<ProjectSourceSpecFormat>())
+                        {
+                            <option value="@format">@ProjectSourcesQueue.FormatLabel(format)</option>
+                        }
+                    </select>
+                </Field>
+            </div>
+        }
+    </ChildContent>
+    <Footer>
+        @if (_queue is null && _view is not null)
+        {
+            var blocked = ProjectSourcesQueue.Blocked(AllChosen(), ProjectSourcesQueue.ImportedProject(Activation.Lifecycle, _view.Project.ProjectName) is not null);
+            @if (blocked is not null) { <span class="psi-blocked" data-testid="psi-blocked">@blocked</span> }
+            else { <span class="psi-muted" data-testid="psi-order">Imported in this order: the project first, then components, then infrastructure.</span> }
+            <Button Variant="ButtonVariant.Tertiary" OnClick="CloseAsync" data-testid="psi-cancel">Cancel</Button>
+            <Button Variant="ButtonVariant.Primary" Icon="IconName.Upload" Disabled="@(blocked is not null || Session.IsBusy)" OnClick="StartAsync" data-testid="psi-import">
+                Import @AllChosen().Count @(AllChosen().Count == 1 ? "source" : "sources")</Button>
+        }
+        else if (_running)
+        {
+            <Button Variant="ButtonVariant.Secondary" Icon="IconName.Stop" Disabled="@_stopping" OnClick="Stop" data-testid="psi-stop">Stop after this one</Button>
+        }
+        else
+        {
+            <Button Variant="ButtonVariant.Primary" OnClick="CloseAsync" data-testid="psi-close">Close</Button>
+        }
+    </Footer>
+</Dialog>
+
+@code {
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public SourceSetupView? Setup { get; set; }
+
+    private IReadOnlyList<ProjectSourcesView>? _views;
+    private ProjectSourcesView? _view;
+    private ProjectSourceKind _tab = ProjectSourceKind.Project;
+    private readonly List<ProjectSourceDefinition> _chosen = [];
+    private readonly Dictionary<ProjectSourceKind, ProjectSourceSpecFormat> _formats = new()
+    {
+        [ProjectSourceKind.Project] = ProjectSourceSpecFormat.SpecKit, [ProjectSourceKind.Component] = ProjectSourceSpecFormat.None,
+        [ProjectSourceKind.Infrastructure] = ProjectSourceSpecFormat.None,
+    };
+    private List<ProjectSourcesQueueItem>? _queue;
+    private bool _running, _stopping;
+    private CancellationTokenSource? _stop;
+
+    private string? Description => _view is null ? null
+        : _queue is null ? $"{_view.Project.ProjectName}: choose the ZIP files to import. Components and infrastructure are optional."
+        : _running ? $"Importing into {_view.Project.ProjectName}, one at a time." : $"{_view.Project.ProjectName}: the import is finished.";
+
+    protected override async Task OnInitializedAsync()
+    {
+        _views = await SourcesApi.AllAsync();
+        // The project the workspace works on, when it has sources set up; else the first.
+        var current = Activation.CurrentApplication?.Name;
+        ChooseProject((_views.FirstOrDefault(v => string.Equals(v.Project.ProjectName, current, StringComparison.OrdinalIgnoreCase)) ?? _views.FirstOrDefault())?.Project.Key);
+    }
+
+    private void ChooseProject(string? key)
+    {
+        _view = _views?.FirstOrDefault(v => v.Project.Key == key);
+        _chosen.Clear();
+        _tab = ProjectSourceKind.Project;
+        if (_view is null) return;
+        foreach (var kind in ProjectSourcesQueue.Kinds)
+            _formats[kind] = kind == ProjectSourceKind.Project ? ProjectSourceSpecFormat.SpecKit : ProjectSourceSpecFormat.None;
+        foreach (var kind in ProjectSourcesQueue.Kinds)
+            if (_view.Project.Sources.FirstOrDefault(s => s.Kind == kind && s.SpecFormat != ProjectSourceSpecFormat.None) is { } withFormat) _formats[kind] = withFormat.SpecFormat;
+        // Suggested and preselected: the project's own ZIP when it is in the folder and the project is not imported yet.
+        if (ProjectSourcesQueue.ImportedProject(Activation.Lifecycle, _view.Project.ProjectName) is null
+            && ProjectSourcesQueue.Suggestions(_view, ProjectSourceKind.Project).FirstOrDefault(s => s.Seeded && s.Found) is { } project)
+            _chosen.Add(project.Source);
+    }
+
+    private IReadOnlyList<Tabs.TabItem> TabItems() =>
+        [.. ProjectSourcesQueue.Kinds.Select(k => new Tabs.TabItem(k.ToString(), ProjectSourcesQueue.KindLabel(k) + (k == ProjectSourceKind.Project ? "" : " (optional)"),
+            k switch { ProjectSourceKind.Project => IconName.Folder, ProjectSourceKind.Component => IconName.PuzzlePiece, _ => IconName.Layers },
+            Chosen(k).Count is var n and > 0 ? n : null))];
+
+    private static string TabLead(ProjectSourceKind kind) => kind switch
+    {
+        ProjectSourceKind.Project => "The project's own source: imported first. Components and infrastructure are added to it.",
+        ProjectSourceKind.Component => "Other applications and libraries the project uses. Each is a component of the project; one already imported gets a new version.",
+        _ => "Infrastructure as code (Terraform and pipelines) for the project's environments.",
+    };
+
+    private bool IsChosen(ProjectSourceDefinition source) => _chosen.Any(c => string.Equals(c.ZipFile, source.ZipFile, StringComparison.OrdinalIgnoreCase));
+
+    private IReadOnlyList<ProjectSourceDefinition> Chosen(ProjectSourceKind kind) => [.. _chosen.Where(c => c.Kind == kind)];
+
+    private IReadOnlyList<ProjectSourceDefinition> AllChosen() => [.. _chosen.Select(c => c with { SpecFormat = _formats[c.Kind] })];
+
+    private void Toggle(ProjectSourceDefinition source, bool on)
+    {
+        _chosen.RemoveAll(c => string.Equals(c.ZipFile, source.ZipFile, StringComparison.OrdinalIgnoreCase));
+        if (!on) return;
+        if (source.Kind == ProjectSourceKind.Project) _chosen.RemoveAll(c => c.Kind == ProjectSourceKind.Project);   // one project
+        _chosen.Add(source);
+    }
+
+    private static string ChipTitle(ProjectSourceSuggestion s)
+    {
+        if (!s.Found) return s.Source.ZipFile + " is not in the folder.";
+        var title = s.Source.Name;
+        if (s.Bytes is { } bytes) title += " · " + (bytes / 1024.0 / 1024.0).ToString("0.0") + " MB";
+        if (s.Source.Description is { } description) title += " — " + description;
+        if (!s.Seeded) title += " (not in the project's settings)";
+        return title;
+    }
+
+    private async Task StartAsync()
+    {
+        if (_view is null || Session.IsBusy) return;
+        _queue = [.. AllChosen().Select(s => new ProjectSourcesQueueItem(s))];
+        _running = true;
+        _stop = new CancellationTokenSource();
+        StateHasChanged();
+        try
+        {
+            await ProjectSourcesQueue.RunAsync(_view, _queue, Session, SourcesApi, ImportApi, Activation, Setup,
+                () => _ = InvokeAsync(StateHasChanged), _stop.Token);
+        }
+        finally { _running = false; _stopping = false; StateHasChanged(); }
+    }
+
+    private void Stop() { _stopping = true; _stop?.Cancel(); }
+
+    private string DoneSummary()
+    {
+        var q = _queue ?? [];
+        string Count(QueueItemState s, string label) => q.Count(i => i.State == s) is var n and > 0 ? $"{n} {label}" : "";
+        var parts = new[] { Count(QueueItemState.Imported, "imported"), Count(QueueItemState.AlreadyImported, "already imported"),
+            Count(QueueItemState.Failed, "failed"), Count(QueueItemState.Skipped, "not imported") }.Where(p => p.Length > 0);
+        return string.Join(" · ", parts) + ". Imported does not mean reviewed or tested.";
+    }
+
+    private static UiColor StateColor(QueueItemState state) => state switch
+    {
+        QueueItemState.Imported => UiColor.Success, QueueItemState.Failed => UiColor.Danger, QueueItemState.Skipped => UiColor.Warning,
+        QueueItemState.Reading or QueueItemState.Checking or QueueItemState.Importing => UiColor.Info, _ => UiColor.Neutral,
+    };
+
+    private static string StateLabel(QueueItemState state) => state switch
+    {
+        QueueItemState.Waiting => "Waiting", QueueItemState.Reading => "Reading", QueueItemState.Checking => "Checking", QueueItemState.Importing => "Importing",
+        QueueItemState.Imported => "Imported", QueueItemState.AlreadyImported => "Already imported", QueueItemState.Failed => "Failed", _ => "Not imported",
+    };
+
+    private async Task CloseAsync()
+    {
+        if (_running) return;
+        await OnClose.InvokeAsync();
+    }
+
+    public void Dispose() { _stop?.Cancel(); _stop?.Dispose(); }
+}

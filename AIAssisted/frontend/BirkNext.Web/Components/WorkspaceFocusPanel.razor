@@ -36,7 +36,7 @@
         @if (_noProject)
         {
             @* Nothing imported (first start or after Reset Local Data): every step would read as blocked, and built-in guides are not this user's evidence. *@
-            @* No counts ("1 blocked" before anything exists is noise) and no import link: the page's empty state offers Import Project once. *@
+            @* No counts ("1 blocked" before anything exists is noise) and no import link: the page's empty state offers Project Sources once. *@
             <p class="wfp-empty" data-testid="wfp-no-project">Your next steps appear here once a project is imported.</p>
         }
         else if (f.Primary.Count == 0)

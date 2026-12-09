@@ -223,7 +223,7 @@ public static class UserGuideContent
     public static readonly IReadOnlyList<GuideTaskCard> TaskCards =
     [
         new("Import a project", "Bring a project ZIP into BirkNext: documents become artifacts, source becomes a Source Analysis snapshot.",
-            "First time, or when a new version or another package (docs, contracts, infrastructure) is available.", "/project-import", "Open Import Project", "getting-started"),
+            "First time, or when a new version or another package (docs, contracts, infrastructure) is available.", "/project-import", "Open Project Sources", "getting-started"),
         new("Configure Project", "Tell BirkNext which logical system an environment tests and which imported packages provide its evidence.",
             "After importing, when the next step on Project Dashboard suggests it, or when evidence comes from several packages.", TargetEnvironmentTab("project"), "Open Project", "project-model"),
         new("Set up Target Environment", "Configure the deployed system under test: URL, authentication, discovery, thresholds.",
@@ -284,7 +284,7 @@ public static class UserGuideContent
     public static readonly IReadOnlyList<GuideGlossaryEntry> Glossary =
     [
         new("Project", "The logical system under test, configured per Target Environment. It binds evidence from one or more imported packages; it is not \"the latest ZIP\"."),
-        new("Package", "One imported archive (Import Project or Source Analysis upload). An independent evidence provider: source and docs, source only, docs only, contracts, infrastructure or shared source."),
+        new("Package", "One imported archive (Project Sources or Source Analysis upload). An independent evidence provider: source and docs, source only, docs only, contracts, infrastructure or shared source."),
         new("Source snapshot", "An immutable, fingerprinted Source Analysis record of one archive. New analysis creates a new snapshot; history is never rewritten."),
         new("Evidence", "Anything BirkNext can show for a claim: documents, source declarations, configuration, observations, test executions."),
         new("Binding", "A saved reference from a Project role (or consumer) to specific evidence. Changing a binding never deletes the import or snapshot."),

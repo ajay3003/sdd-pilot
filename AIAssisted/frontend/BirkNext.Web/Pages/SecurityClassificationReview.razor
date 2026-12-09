@@ -717,7 +717,7 @@
         {
             var evidence = _options?.Evidence;
             var coverage = _options?.Coverage is { Count: > 0 } rows ? rows : ClassificationSourceCoverage.Rows(evidence);
-            // Missing/partial source evidence is fixed by importing the application source (Import Project owns imports); an ambiguous choice is made
+            // Missing/partial source evidence is fixed by importing the application source (Project Sources owns imports); an ambiguous choice is made
             // under Advanced source evidence just below, so it has no second action here.
             ReadinessAction? sourceAction = _scope.EvidenceRepositories.Count > 1 ? null
                 : new("Importer applikasjonskilden", BirkNext.Web.Services.ProjectImport.ProjectImportPresentation.ImportSourceHref);

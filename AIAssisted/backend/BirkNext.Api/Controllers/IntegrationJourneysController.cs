@@ -91,7 +91,7 @@ public sealed class IntegrationJourneysController(IIntegrationJourneyService jou
         catch (IntegrationJourneyRequestException ex) { return BadRequest(new { message = ex.Message }); }
     }
 
-    /// <summary>Source setup for Import Project: each pack's logical sources (required / optional / conditional) with their state, and the stored
+    /// <summary>Source setup for Project Sources: each pack's logical sources (required / optional / conditional) with their state, and the stored
     /// snapshots they were matched against. Read-only; works without a target environment (then nothing reads as bound).</summary>
     [AllowAnonymous]
     [HttpGet("source-setup")]

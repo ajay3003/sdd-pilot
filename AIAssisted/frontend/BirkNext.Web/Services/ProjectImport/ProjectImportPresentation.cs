@@ -177,7 +177,7 @@ public static class ProjectImportPresentation
     }
 
     /// <summary>
-    /// "Import source" from anywhere (this page's testing setup, Skolenærvær, Integration Catalog): Import Project opened in import mode, the
+    /// "Import source" from anywhere (this page's testing setup, Skolenærvær, Integration Catalog): Project Sources opened in import mode, the
     /// upload form shown and focused even while another project is current. A same-page fragment (#pi-choose-heading) resolved against the
     /// app base and navigated to the Dashboard, and the form is not rendered while a project is current, so those actions did nothing useful.
     /// </summary>

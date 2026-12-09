@@ -1,0 +1,197 @@
+using BirkNext.Integrations;
+using BirkNext.ProjectImport;
+using BirkNext.Specifications;
+using BirkNext.Web.Models;
+
+namespace BirkNext.Web.Services.ProjectImport;
+
+/// <summary>What happened to one source of a queued import.</summary>
+public enum QueueItemState { Waiting, Reading, Checking, Importing, Imported, AlreadyImported, Failed, Skipped }
+
+/// <summary>One chosen source: its definition and the ZIP file in the project's folder.</summary>
+public sealed class ProjectSourcesQueueItem(ProjectSourceDefinition source)
+{
+    public ProjectSourceDefinition Source { get; } = source;
+    public QueueItemState State { get; set; } = QueueItemState.Waiting;
+    public string? Detail { get; set; }
+    public bool Done => State is QueueItemState.Imported or QueueItemState.AlreadyImported or QueueItemState.Failed or QueueItemState.Skipped;
+}
+
+/// <summary>A ZIP file offered for one tab: a seeded source's file (found in the folder or not) or another ZIP file in the folder.</summary>
+public sealed record ProjectSourceSuggestion(ProjectSourceDefinition Source, bool Found, bool Seeded, long? Bytes);
+
+/// <summary>
+/// Project Sources import in one go (2026-12-09): the chosen ZIP files of a project's folder are imported one after the other — the project first,
+/// then the components, then the infrastructure — each through the ordinary import (preview, the same checks, commit), with the answers the
+/// project's settings give: which project, new component or new version, the roles and the specification format. Nothing is guessed from a
+/// file name: a ZIP that was already imported is skipped (said so), and when the project itself cannot be imported, nothing else is.
+/// </summary>
+public static class ProjectSourcesQueue
+{
+    public static IReadOnlyList<ProjectSourceKind> Kinds { get; } = [ProjectSourceKind.Project, ProjectSourceKind.Component, ProjectSourceKind.Infrastructure];
+
+    public static string KindLabel(ProjectSourceKind kind) => kind switch
+    {
+        ProjectSourceKind.Project => "Project", ProjectSourceKind.Component => "Components", _ => "Infrastructure",
+    };
+
+    public static string FormatLabel(ProjectSourceSpecFormat format) => format switch
+    {
+        ProjectSourceSpecFormat.SpecKit => "Spec Kit", ProjectSourceSpecFormat.OpenSpec => "OpenSpec", ProjectSourceSpecFormat.Mixed => "Per module (Spec Kit + OpenSpec)",
+        _ => "No specification",
+    };
+
+    /// <summary>The import order: the project first, then components, then infrastructure (each in the order chosen).</summary>
+    public static IReadOnlyList<ProjectSourcesQueueItem> Order(IEnumerable<ProjectSourcesQueueItem> items) =>
+        [.. items.Select((item, i) => (item, i)).OrderBy(x => (int)x.item.Source.Kind).ThenBy(x => x.i).Select(x => x.item)];
+
+    /// <summary>
+    /// The suggestions of one tab: each source of that kind with its ZIP file (found in the folder or not), then — on every tab — the folder's
+    /// other ZIP files that no source names, as a source of that kind named after the file.
+    /// </summary>
+    public static IReadOnlyList<ProjectSourceSuggestion> Suggestions(ProjectSourcesView view, ProjectSourceKind kind)
+    {
+        var files = view.Files.ToDictionary(f => f.FileName, StringComparer.OrdinalIgnoreCase);
+        var seeded = view.Project.Sources.Where(s => s.Kind == kind)
+            .Select(s => new ProjectSourceSuggestion(s, files.ContainsKey(s.ZipFile), true, files.TryGetValue(s.ZipFile, out var f) ? f.Bytes : null)).ToList();
+        var named = view.Project.Sources.Select(s => s.ZipFile).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var others = view.Files.Where(f => !named.Contains(f.FileName)).OrderBy(f => f.FileName, StringComparer.OrdinalIgnoreCase)
+            .Select(f => new ProjectSourceSuggestion(Unlisted(f.FileName, kind), true, false, f.Bytes));
+        return [.. seeded, .. others];
+    }
+
+    /// <summary>A ZIP in the folder that no source names, offered as a source of <paramref name="kind"/>: named after the file, roles detected.</summary>
+    public static ProjectSourceDefinition Unlisted(string fileName, ProjectSourceKind kind) => new()
+    {
+        Name = Path.GetFileNameWithoutExtension(fileName), Kind = kind, ZipFile = fileName,
+        Roles = kind == ProjectSourceKind.Infrastructure ? ["Infrastructure"] : [],
+        SpecFormat = ProjectSourceSpecFormat.None,
+    };
+
+    /// <summary>Why the chosen set cannot start (null when it can): the project must be among them unless it is already imported.</summary>
+    public static string? Blocked(IReadOnlyCollection<ProjectSourceDefinition> chosen, bool projectAlreadyImported)
+    {
+        if (chosen.Count == 0) return "Choose at least one ZIP file.";
+        return chosen.Any(s => s.Kind == ProjectSourceKind.Project) || projectAlreadyImported
+            ? null
+            : "Choose the project's ZIP file first: components and infrastructure are added to an imported project.";
+    }
+
+    public static SpecificationFormat? ToFormat(ProjectSourceSpecFormat format) => format switch
+    {
+        ProjectSourceSpecFormat.SpecKit => SpecificationFormat.SpecKit, ProjectSourceSpecFormat.OpenSpec => SpecificationFormat.OpenSpec,
+        ProjectSourceSpecFormat.Mixed => SpecificationFormat.Mixed, _ => null,
+    };
+
+    public static IReadOnlyList<PackageEvidenceRole> Roles(ProjectSourceDefinition source) =>
+        [.. source.Roles.Select(r => Enum.TryParse<PackageEvidenceRole>(r, true, out var role) ? role : (PackageEvidenceRole?)null).OfType<PackageEvidenceRole>()];
+
+    /// <summary>The imported project with this name, if any.</summary>
+    public static SddApplicationContext? ImportedProject(SddLifecycleState lifecycle, string projectName) =>
+        (lifecycle.Applications ?? []).FirstOrDefault(a => string.Equals(a.Name, projectName, StringComparison.OrdinalIgnoreCase)
+            && ApplicationContexts.Imports(lifecycle, a.Id).Count > 0);
+
+    /// <summary>New component, or a new version of the component already imported with the same identity or name.</summary>
+    public static ProjectImportApplicationChoice ComponentChoice(ProjectImportApplicationOptions? options, ProjectSourceDefinition source)
+    {
+        if (options?.SameIdentityAs is { Length: > 0 } same) return new(ProjectImportApplicationMode.NewVersion, same);
+        if (options?.Applications.FirstOrDefault(a => string.Equals(a.Name, source.Name, StringComparison.OrdinalIgnoreCase)) is { } named)
+            return new(ProjectImportApplicationMode.NewVersion, named.Key);
+        return new(ProjectImportApplicationMode.NewApplication);
+    }
+
+    /// <summary>
+    /// Runs the queue through <paramref name="session"/>. <paramref name="changed"/> is called after every state change (the dialog redraws).
+    /// </summary>
+    public static async Task RunAsync(ProjectSourcesView view, IReadOnlyList<ProjectSourcesQueueItem> queue, ProjectImportSession session,
+        IProjectSourcesApiService sources, IProjectImportApiService imports, ProjectImportActivation activation, SourceSetupView? setup,
+        Action changed, CancellationToken ct)
+    {
+        var projectName = view.Project.ProjectName;
+        foreach (var item in Order(queue))
+        {
+            if (ct.IsCancellationRequested) { item.State = QueueItemState.Skipped; item.Detail = "Stopped."; changed(); continue; }
+            var project = ImportedProject(activation.Lifecycle, projectName);
+            if (item.Source.Kind != ProjectSourceKind.Project && project is null)
+            {
+                item.State = QueueItemState.Skipped;
+                item.Detail = $"Not imported: {projectName} is not imported, so there is no project to add it to.";
+                changed();
+                continue;
+            }
+            await RunOneAsync(view, item, project, session, sources, imports, activation, setup, changed, ct);
+        }
+        if (session.Phase is ProjectImportPhase.Preview) session.Reset();
+    }
+
+    private static async Task RunOneAsync(ProjectSourcesView view, ProjectSourcesQueueItem item, SddApplicationContext? project, ProjectImportSession session,
+        IProjectSourcesApiService sources, IProjectImportApiService imports, ProjectImportActivation activation, SourceSetupView? setup, Action changed, CancellationToken ct)
+    {
+        var source = item.Source;
+        void Set(QueueItemState state, string? detail = null) { item.State = state; item.Detail = detail; changed(); }
+
+        Set(QueueItemState.Reading, $"Reading {source.ZipFile} from {view.Project.Folder}");
+        var (bytes, readError) = await sources.ReadArchiveAsync(view.Project.Key, source.ZipFile, ct);
+        if (bytes is null) { Set(QueueItemState.Failed, readError); return; }
+
+        Set(QueueItemState.Checking, "Checking the archive");
+        await session.StartPreviewAsync(source.ZipFile, bytes.LongLength, _ => Task.FromResult<Stream>(new MemoryStream(bytes, writable: false)), setup);
+        if (session.Preview is not { } preview || session.Failure is { } failure && session.Phase != ProjectImportPhase.Preview)
+        {
+            Set(QueueItemState.Failed, session.Failure?.Message ?? "The archive could not be checked.");
+            session.Reset();
+            return;
+        }
+        if (session.Duplicate is { } duplicate)
+        {
+            await session.DiscardQuietlyAsync(preview.StagingId);
+            session.Reset();
+            Set(QueueItemState.AlreadyImported, $"Already imported {duplicate.ImportedAt.ToLocalTime():dd.MM.yyyy HH:mm} — the same content; nothing was imported again.");
+            return;
+        }
+
+        // The project: the imported project with this name, else a new project with it. Components and infrastructure join that project.
+        if (project is not null) { session.Target = ImportTarget.CurrentApplication; session.TargetApplicationId = project.Id; session.NewProjectName = null; }
+        else { session.Target = ImportTarget.NewApplication; session.TargetApplicationId = null; session.NewProjectName = view.Project.ProjectName; }
+
+        var options = await imports.ApplicationOptionsAsync(preview.StagingId, ct);
+        var (_, choiceError) = await imports.ChooseApplicationAsync(preview.StagingId, ComponentChoice(options, source), ct);
+        if (choiceError is not null) { await AbandonAsync(session, preview); Set(QueueItemState.Failed, choiceError); return; }
+
+        if (await imports.FormatOptionsAsync(preview.StagingId, ct) is { } formats && formats.Detection.Kind != SpecificationFormatDetectionKind.None)
+        {
+            var format = ToFormat(source.SpecFormat) ?? formats.Proposed;
+            if (format is { } chosen)
+            {
+                var (_, formatError) = await imports.ChooseFormatAsync(preview.StagingId, new ProjectImportFormatChoice(chosen, ConfirmChange: true), ct);
+                if (formatError is not null) { await AbandonAsync(session, preview); Set(QueueItemState.Failed, formatError); return; }
+            }
+            else
+            {
+                await AbandonAsync(session, preview);
+                Set(QueueItemState.Failed, "The ZIP has both Spec Kit and OpenSpec documents: set its specification format in System Settings → Target Environments → Project.");
+                return;
+            }
+        }
+
+        session.ChosenRoles.Clear();
+        foreach (var role in Roles(source)) session.ChosenRoles.Add(role);
+        session.DetectRoles = session.ChosenRoles.Count == 0;
+
+        Set(QueueItemState.Importing, "Importing and analysing the source");
+        await session.StartImportAsync();
+        if (session.Commit is null || session.Phase != ProjectImportPhase.Result)
+        {
+            Set(QueueItemState.Failed, session.Failure?.Message ?? "The import did not finish.");
+            if (session.Phase == ProjectImportPhase.Preview) await AbandonAsync(session, preview);
+            return;
+        }
+        Set(QueueItemState.Imported, $"Imported into {session.ResultSummary?.ApplicationName ?? activation.CurrentApplication?.Name ?? view.Project.ProjectName}");
+    }
+
+    private static async Task AbandonAsync(ProjectImportSession session, ProjectImportPreview preview)
+    {
+        await session.DiscardQuietlyAsync(preview.StagingId);
+        session.Reset();
+    }
+}

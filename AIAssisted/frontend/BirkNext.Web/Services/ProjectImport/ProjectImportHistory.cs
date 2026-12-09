@@ -7,7 +7,7 @@ namespace BirkNext.Web.Services.ProjectImport;
 public enum PreviousImportOrigin { ProjectImport, SourceAnalysis }
 
 /// <summary>
-/// One earlier import, as Import Project lists it. The logical sources are the test packs' recognition of its snapshot (by content, never by
+/// One earlier import, as Project Sources lists it. The logical sources are the test packs' recognition of its snapshot (by content, never by
 /// archive name); <see cref="BoundIntegrations"/> are the canonical IQR bindings of the selected target environment that use the snapshot.
 /// </summary>
 public sealed record PreviousImportRow(
@@ -44,7 +44,7 @@ public sealed record ProjectImportDuplicate(string ArchiveFileName, string Finge
 }
 
 /// <summary>
-/// Import history as Import Project shows it: the workspace's recorded imports (source-only ones included) and stored Source Analysis snapshots
+/// Import history as Project Sources shows it: the workspace's recorded imports (source-only ones included) and stored Source Analysis snapshots
 /// that no recorded import accounts for, minus the current project. Pure: reads the lifecycle records and the backend's source setup only.
 /// </summary>
 public static class ProjectImportHistory
@@ -132,7 +132,7 @@ public static class ProjectImportHistory
     private static string StripZip(string fileName) => fileName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) ? fileName[..^4] : fileName;
 }
 
-/// <summary>Plain-language wording for a pack's logical sources on Import Project. Names no pack, product or file.</summary>
+/// <summary>Plain-language wording for a pack's logical sources on Project Sources. Names no pack, product or file.</summary>
 public static class SourceSetupPresentation
 {
     public static string RequirementLabel(TestPackSourceRequirement requirement) => requirement switch
@@ -156,7 +156,7 @@ public static class SourceSetupPresentation
     public const string AvailableNeedsBinding = "Available · needs binding";
 
     /// <summary>
-    /// The one wording of a logical source's state, shared by Import Project, Add integration, IQR and the test pack pages: never reads as a
+    /// The one wording of a logical source's state, shared by Project Sources, Add integration, IQR and the test pack pages: never reads as a
     /// failure for an optional source and never says "missing" when a matching snapshot exists (unbound is not missing).
     /// </summary>
     public static string StateLabel(TestPackSourceState state) => state switch

@@ -87,7 +87,7 @@ public sealed class SourceAnalysisLinkedSnapshotTests : BunitContext
 
         Selected(cut).Should().Be(linked.Id.ToString());
         cut.Find("[data-testid=sa-source-state]").TextContent.Should().Be("Current");
-        cut.Find("[data-testid=sa-current-origin]").TextContent.Should().StartWith("Project Import");
+        cut.Find("[data-testid=sa-current-origin]").TextContent.Should().StartWith("Project Sources");
     }
 
     [Fact]

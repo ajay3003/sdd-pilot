@@ -53,7 +53,7 @@ public sealed record ImportActivitySummary(string ApplicationId, string Applicat
     {
         ProjectContextId = ApplicationId, ProjectName = ApplicationName, Type = ProjectActivityType.ImportCompleted,
         // Attention only for the package's own problem (its source analysis was not created or failed), never for application-wide setup.
-        Status = AnalysisStatus is "Not created" || AnalysisStatus?.StartsWith("Failed", StringComparison.Ordinal) == true ? ProjectActivityStatus.Attention : ProjectActivityStatus.Imported, SourceModule = "Import Project",
+        Status = AnalysisStatus is "Not created" || AnalysisStatus?.StartsWith("Failed", StringComparison.Ordinal) == true ? ProjectActivityStatus.Attention : ProjectActivityStatus.Imported, SourceModule = "Project Sources",
         Title = $"Imported {PackageName}", Summary = Line, PackageId = record.ImportId, PackageName = PackageName,
         RelatedEntityType = "ImportedPackage", RelatedEntityId = record.ImportId, Route = ProjectImportSession.Route,
         IdempotencyKey = $"import:{record.ImportId}:{committedAt.UtcTicks}",

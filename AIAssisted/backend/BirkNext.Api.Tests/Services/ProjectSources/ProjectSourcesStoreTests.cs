@@ -1,0 +1,134 @@
+using BirkNext.Api.Services.ProjectSources;
+using BirkNext.ProjectImport;
+using FluentAssertions;
+using Xunit;
+
+namespace BirkNext.Api.Tests.Services.ProjectSources;
+
+/// <summary>
+/// Project Sources (2026-12-09): the M2LB seed (project, components, infrastructure with their ZIP files in I:\Direktoratet\LU\M2LB) is applied
+/// once and only adds what is missing; everything stays editable and a removed source never comes back. The folder is only read: its ZIP files
+/// are listed, and one is opened by its plain file name — never a path, never a file outside the folder or over the limit.
+/// </summary>
+public sealed class ProjectSourcesStoreTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "birknext-project-sources-" + Guid.NewGuid().ToString("N"));
+
+    public void Dispose() { try { Directory.Delete(_dir, true); } catch (IOException) { } }
+
+    private string Folder(params string[] zips)
+    {
+        var folder = Path.Combine(_dir, "share", "M2LB");
+        Directory.CreateDirectory(folder);
+        foreach (var zip in zips) File.WriteAllBytes(Path.Combine(folder, zip), [0x50, 0x4b, 5, 6]);
+        return folder;
+    }
+
+    private static ProjectSourcesDefinition Seed(string folder) => new()
+    {
+        Key = "m2lb", ProjectName = "M2LB", Folder = folder, SeededFrom = "m2lb",
+        Sources =
+        [
+            new() { Name = "M2LB", Kind = ProjectSourceKind.Project, ZipFile = "M2LB.zip", Roles = ["PrimaryApplicationSource"], SpecFormat = ProjectSourceSpecFormat.SpecKit },
+            new() { Name = "Tiltak 2", Kind = ProjectSourceKind.Component, ZipFile = "Tiltak 2.zip", Roles = ["RelatedApplicationSource"] },
+            new() { Name = "Terraform iac-m2lb", Kind = ProjectSourceKind.Infrastructure, ZipFile = "Terraform-iac-m2lb.zip", Roles = ["Infrastructure"] },
+        ],
+    };
+
+    private ProjectSourcesStore Store(params ProjectSourcesDefinition[] seeds) => new(Path.Combine(_dir, "settings"), seeds);
+
+    [Fact]
+    public void The_embedded_M2LB_seed_has_one_project_its_components_and_its_infrastructure_in_the_shared_folder()
+    {
+        var seed = ProjectSourcesStore.EmbeddedSeeds().Should().ContainSingle(s => s.Key == "m2lb").Subject;
+        seed.ProjectName.Should().Be("M2LB");
+        seed.Folder.Should().Be(@"I:\Direktoratet\LU\M2LB");
+        seed.Sources.Should().ContainSingle(s => s.Kind == ProjectSourceKind.Project).Which.Should().Match<ProjectSourceDefinition>(s =>
+            s.ZipFile == "M2LB.zip" && s.SpecFormat == ProjectSourceSpecFormat.SpecKit && s.Roles.Contains("PrimaryApplicationSource"));
+        seed.Sources.Where(s => s.Kind == ProjectSourceKind.Component).Select(s => s.ZipFile).Should().BeEquivalentTo("M2LB.Common.zip", "Tiltak 2 - Sikkert digitalt økosystem.zip");
+        seed.Sources.Where(s => s.Kind == ProjectSourceKind.Infrastructure).Should().HaveCount(5).And.OnlyContain(s => s.Roles.Contains("Infrastructure"));
+        ProjectSourcesStore.Validate(seed).Should().BeNull();
+    }
+
+    [Fact]
+    public void A_seed_is_applied_once_stays_editable_and_a_removed_source_is_never_added_back()
+    {
+        var folder = Folder();
+        var store = Store(Seed(folder));
+        store.All().Should().ContainSingle().Which.Sources.Should().HaveCount(3);
+
+        var edited = store.Find("m2lb")! with { Sources = [.. store.Find("m2lb")!.Sources.Where(s => s.Kind != ProjectSourceKind.Infrastructure)] };
+        edited = edited with { Sources = [.. edited.Sources.Select(s => s.Kind == ProjectSourceKind.Component ? s with { ZipFile = "Tiltak 2 v2.zip" } : s)] };
+        store.Save(edited).Should().BeNull();
+
+        var again = Store(Seed(folder));                                 // a restart: the seed is read again
+        var sources = again.Find("m2lb")!.Sources;
+        sources.Should().HaveCount(2, "the removed infrastructure source is not added back");
+        sources.Single(s => s.Kind == ProjectSourceKind.Component).ZipFile.Should().Be("Tiltak 2 v2.zip", "the user's edit is kept");
+        again.Find("m2lb")!.SeededFrom.Should().Be("m2lb");
+    }
+
+    [Fact]
+    public void A_newer_seed_adds_only_its_new_sources()
+    {
+        var folder = Folder();
+        Store(Seed(folder)).All();
+        var newer = Seed(folder) with { Sources = [.. Seed(folder).Sources, new() { Name = "M2LB.Common", Kind = ProjectSourceKind.Component, ZipFile = "M2LB.Common.zip" }] };
+        Store(newer).Find("m2lb")!.Sources.Select(s => s.Name).Should().Equal("M2LB", "Tiltak 2", "Terraform iac-m2lb", "M2LB.Common");
+    }
+
+    [Fact]
+    public void The_view_lists_the_folder_zip_files_and_says_when_the_folder_is_not_there()
+    {
+        var folder = Folder("M2LB.zip", "Other.zip");
+        File.WriteAllText(Path.Combine(folder, "notes.txt"), "x");
+        var view = Store(Seed(folder)).View("m2lb")!;
+        view.FolderState.Should().Be("ok");
+        view.Files.Select(f => f.FileName).Should().BeEquivalentTo("M2LB.zip", "Other.zip");
+
+        var missing = new ProjectSourcesStore(Path.Combine(_dir, "settings-other"), [Seed(Path.Combine(_dir, "not-connected"))]).View("m2lb")!;
+        missing.FolderState.Should().Be("missing");
+        missing.FolderProblem.Should().Contain("was not found");
+        missing.Files.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(@"..\secret.zip")]
+    [InlineData(@"sub\M2LB.zip")]
+    [InlineData("../M2LB.zip")]
+    [InlineData(@"C:\Windows\win.zip")]
+    [InlineData("M2LB.exe")]
+    [InlineData("")]
+    public void Only_a_plain_zip_file_name_in_the_folder_is_opened(string file)
+    {
+        var store = Store(Seed(Folder("M2LB.zip")));
+        var (stream, problem) = store.Open("m2lb", file, 1024);
+        stream.Should().BeNull();
+        problem.Should().NotBeNullOrEmpty();
+    }
+
+    [Fact]
+    public void A_zip_in_the_folder_is_opened_for_reading_and_a_missing_or_too_large_one_is_refused()
+    {
+        var store = Store(Seed(Folder("M2LB.zip")));
+        var (stream, problem) = store.Open("m2lb", "M2LB.zip", 1024);
+        problem.Should().BeNull();
+        using (stream) stream!.CanWrite.Should().BeFalse();
+        store.Open("m2lb", "Gone.zip", 1024).Problem.Should().Contain("was not found");
+        store.Open("m2lb", "M2LB.zip", 2).Problem.Should().Contain("larger than");
+        store.Open("unknown", "M2LB.zip", 1024).Problem.Should().Contain("not set up");
+    }
+
+    [Fact]
+    public void Saving_refuses_two_project_sources_a_path_as_file_name_and_a_relative_folder()
+    {
+        var store = Store(Seed(Folder()));
+        var seed = store.Find("m2lb")!;
+        store.Save(seed with { Sources = [.. seed.Sources, new() { Name = "Second", Kind = ProjectSourceKind.Project, ZipFile = "Second.zip" }] })
+            .Should().Contain("one project source");
+        store.Save(seed with { Sources = [new() { Name = "M2LB", Kind = ProjectSourceKind.Project, ZipFile = @"..\M2LB.zip" }] })
+            .Should().Contain("not a path");
+        store.Save(seed with { Folder = @"relative\folder" }).Should().Contain("full folder path");
+        store.Save(seed with { Sources = [.. seed.Sources, seed.Sources[1] with { ZipFile = "x.zip" }] }).Should().Contain("Two sources are named");
+    }
+}

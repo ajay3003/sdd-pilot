@@ -12,7 +12,7 @@ public enum ProjectImportPhase { Choose, Validating, Classifying, Preview, Impor
 
 /// <summary>
 /// The current Project Import session of this browser tab — upload and check, document classification, commit and activation — owned here,
-/// not by the Import Project page. The page renders this state and starts/cancels work; leaving the page (Dashboard, Delivery Overview …),
+/// not by the Project Sources page. The page renders this state and starts/cancels work; leaving the page (Dashboard, Delivery Overview …),
 /// switching Workspace View or selecting another project never stops the work, and returning shows the same stage and progress.
 /// <para>Root cause it fixes: the page held the whole session in its own fields and ran the import in its own methods. Leaving it disposed the
 /// state (progress gone, the page offered a fresh upload — a duplicate import), the upload read the file through the page's file input (removed
@@ -65,7 +65,7 @@ public sealed class ProjectImportSession(IProjectImportApiService api, ProjectIm
     public ImportActivitySummary? ResultSummary { get; private set; }
     /// <summary>Set when the import finished after the user had selected another project: the import is recorded, the selection is kept.</summary>
     public string? KeptSelectionNote { get; set; }
-    /// <summary>The page showed the result. Reopening Import Project after that shows the upload view again (the import is the current project
+    /// <summary>The page showed the result. Reopening Project Sources after that shows the upload view again (the import is the current project
     /// card); a result that finished while the page was not shown is shown once on return.</summary>
     public bool ResultSeen { get; set; }
     /// <summary>The Activity Center operation of the running (or last) step.</summary>
@@ -406,7 +406,7 @@ public sealed class ProjectImportSession(IProjectImportApiService api, ProjectIm
         if (activity?.CurrentContextId is null || Target != ImportTarget.CurrentApplication || error?.Code == "IMPORT_CANCELLED" || OperationId is not { } attempt) return;
         await activity.RecordAsync(new ProjectActivityRecordRequest
         {
-            Type = ProjectActivityType.ImportFailed, Status = ProjectActivityStatus.Failed, SourceModule = "Import Project",
+            Type = ProjectActivityType.ImportFailed, Status = ProjectActivityStatus.Failed, SourceModule = "Project Sources",
             Title = $"Import failed: {preview.Archive.FileName}", Summary = error?.Message, PackageId = preview.ImportId, PackageName = preview.ProjectName,
             RelatedEntityType = "ImportAttempt", RelatedEntityId = attempt.ToString("N"), Route = Route, IdempotencyKey = $"import-failed:{attempt:N}",
         });

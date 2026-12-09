@@ -1403,7 +1403,7 @@
     }
 
     // The form re-reads the templates when it opens: their evidence state is what the source store holds now. A snapshot imported after
-    // this page loaded (another tab, Import Project in between) must never show as "Missing" from a list read earlier.
+    // this page loaded (another tab, Project Sources in between) must never show as "Missing" from a list read earlier.
     private async Task BeginAdd() { _saveError = null; _bindingOutcome = null; await LoadTemplatesAsync(); _editing = new EditState(null); }
     /// <summary>"Review &amp; add" on a Test Pack proposal: the normal Add integration form with that template preselected. Nothing is saved until Save.</summary>
     private async Task BeginAddFromTemplate(string templateKey) { _saveError = null; _bindingOutcome = null; await LoadTemplatesAsync(); _editing = new EditState(null, templateKey); }

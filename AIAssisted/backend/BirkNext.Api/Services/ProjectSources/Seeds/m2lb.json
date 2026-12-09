@@ -1,0 +1,71 @@
+{
+  "key": "m2lb",
+  "projectName": "M2LB",
+  "folder": "I:\\Direktoratet\\LU\\M2LB",
+  "sources": [
+    {
+      "name": "M2LB",
+      "kind": "Project",
+      "zipFile": "M2LB.zip",
+      "roles": ["PrimaryApplicationSource", "Documentation", "Contracts"],
+      "specFormat": "SpecKit",
+      "description": "The M2LB application: services, frontend, Spec Kit specifications (specs/…/spec.md), ADRs, OpenAPI and GraphQL contracts."
+    },
+    {
+      "name": "M2LB.Common",
+      "kind": "Component",
+      "zipFile": "M2LB.Common.zip",
+      "roles": ["SupportingSource"],
+      "specFormat": "None",
+      "description": "Shared library used by the M2LB services (M2LB.Common.slnx). No specification."
+    },
+    {
+      "name": "Tiltak 2 (Meldingsutveksler)",
+      "kind": "Component",
+      "zipFile": "Tiltak 2 - Sikkert digitalt økosystem.zip",
+      "roles": ["RelatedApplicationSource", "Contracts"],
+      "specFormat": "None",
+      "description": "Buf.Meldingsutveksler (Tiltak 2 – Sikkert digitalt økosystem): message exchange with XSD contracts and ADRs. No Spec Kit specification."
+    },
+    {
+      "name": "Terraform iac-m2lb",
+      "kind": "Infrastructure",
+      "zipFile": "Terraform-iac-m2lb.zip",
+      "roles": ["Infrastructure"],
+      "specFormat": "None",
+      "description": "Terraform for the M2LB platform (modules, pipelines, docs)."
+    },
+    {
+      "name": "Terraform iac-m2lbm01",
+      "kind": "Infrastructure",
+      "zipFile": "Terraform-iac-m2lbm01.zip",
+      "roles": ["Infrastructure"],
+      "specFormat": "None",
+      "description": "Terraform for the M2LBM01 environment."
+    },
+    {
+      "name": "Terraform iac-meldingsutveksler",
+      "kind": "Infrastructure",
+      "zipFile": "Terraform-iac-meldingsutveksler.zip",
+      "roles": ["Infrastructure", "Contracts"],
+      "specFormat": "None",
+      "description": "Terraform for Meldingsutveksler, with its XSD and JSON schemas."
+    },
+    {
+      "name": "Terraform BasicOpsInfra M2LBM01",
+      "kind": "Infrastructure",
+      "zipFile": "Terraform-BasicOpsInfra_M2LBM01.zip",
+      "roles": ["Infrastructure"],
+      "specFormat": "None",
+      "description": "Basic operations infrastructure for M2LBM01."
+    },
+    {
+      "name": "Terraform BasicOpsInfra Meldingsutveksler",
+      "kind": "Infrastructure",
+      "zipFile": "Terraform-BasicOpsInfra_Meldingsutveksler.zip",
+      "roles": ["Infrastructure"],
+      "specFormat": "None",
+      "description": "Basic operations infrastructure for Meldingsutveksler."
+    }
+  ]
+}

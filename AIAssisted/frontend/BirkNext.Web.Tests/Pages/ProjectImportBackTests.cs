@@ -15,7 +15,7 @@ using ProjectImportPage = BirkNext.Web.Pages.ProjectImport;
 namespace BirkNext.Web.Tests.Pages;
 
 /// <summary>
-/// "Back to Import Project" after a completed import: the pre-import and result views share one route (the result is component state), so
+/// "Back to Project Sources" after a completed import: the pre-import and result views share one route (the result is component state), so
 /// Back resets only that transient import session and shows the upload view again. It is navigation, not rollback: the import record, its
 /// documents and selections, its snapshot, the staged archive, the current project and IQR bindings stay exactly as they were. It differs
 /// from "Import another project", which opens the file chooser directly. Generic fixtures.
@@ -130,11 +130,11 @@ public sealed class ProjectImportBackTests : BunitContext
         var header = cut.Find(".page-header-actions [data-testid=pi-back]");
         header.TagName.Should().Be("BUTTON");
         header.GetAttribute("type").Should().Be("button");
-        header.TextContent.Trim().Should().Be("Back to Import Project");
+        header.TextContent.Trim().Should().Be("Back to Project Sources");
         header.ClassList.Should().Contain("ui-btn-secondary").And.NotContain("btn-primary");
 
         var importGroup = cut.Find("[data-testid=pi-import-actions]");
-        importGroup.QuerySelector("[data-testid=pi-back-bottom]")!.TextContent.Trim().Should().Be("Back to Import Project");
+        importGroup.QuerySelector("[data-testid=pi-back-bottom]")!.TextContent.Trim().Should().Be("Back to Project Sources");
         importGroup.QuerySelector("[data-testid=pi-import-another]").Should().NotBeNull();
         cut.Find("#pi-import-actions-heading").TextContent.Should().Be("Import");
         cut.Find("#pi-next-heading").TextContent.Should().Be("Next steps");

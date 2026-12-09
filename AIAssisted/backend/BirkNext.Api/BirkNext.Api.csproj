@@ -65,6 +65,8 @@
     <EmbeddedResource Include="Services\TestData\Seeds\*.json" LogicalName="BirkNext.TestDataSeeds.%(Filename)%(Extension)" />
     <Content Remove="Services\TestPlanning\ClassificationSeeds\*.json" />
     <EmbeddedResource Include="Services\TestPlanning\ClassificationSeeds\*.json" LogicalName="BirkNext.ClassificationSeeds.%(Filename)%(Extension)" />
+    <Content Remove="Services\ProjectSources\Seeds\*.json" />
+    <EmbeddedResource Include="Services\ProjectSources\Seeds\*.json" LogicalName="BirkNext.ProjectSourceSeeds.%(Filename)%(Extension)" />
     <Content Update="Tools\LighthouseRunner\package.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Update="Tools\LighthouseRunner\package-lock.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <!-- .mjs is not a default Content item (only .json/.config are), so "Update" matched nothing and the pinned runner was never
@@ -106,6 +108,7 @@
     <Compile Include="../../shared/ApplicationMessagingContracts.cs" Link="Models/ApplicationMessagingContracts.cs" />
     <Compile Include="../../shared/IqrSourceContracts.cs" Link="Models/IqrSourceContracts.cs" />
     <Compile Include="../../shared/ProjectImportContracts.cs" Link="Models/ProjectImportContracts.cs" />
+    <Compile Include="../../shared/ProjectSourceContracts.cs" Link="Models/ProjectSourceContracts.cs" />
     <Compile Include="../../shared/GitSources.cs" Link="Models/GitSources.cs" />
     <Compile Include="../../shared/ProjectActivityContracts.cs" Link="Models/ProjectActivityContracts.cs" />
     <Compile Include="../../shared/DeliveryReportingContracts.cs" Link="Models/DeliveryReportingContracts.cs" />

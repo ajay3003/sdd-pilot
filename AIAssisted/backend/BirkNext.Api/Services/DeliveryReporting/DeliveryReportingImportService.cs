@@ -72,7 +72,7 @@ public sealed record DeliveryPreviewOutcome(DeliveryImportPreview? Preview, Sour
 public sealed record DeliveryCommitOutcome(DeliveryImportCommitResult Result, int StatusCode);
 
 /// <summary>
-/// Delivery Reporting's own import: ZIP → preview → confirm → immutable snapshot in delivery_reporting. It never creates Import Project records,
+/// Delivery Reporting's own import: ZIP → preview → confirm → immutable snapshot in delivery_reporting. It never creates Project Sources records,
 /// Source Analysis snapshots or workspace artifacts, and never touches Target Environment, bindings, Test Data or Connected Systems.
 /// <para>Archive retention: the uploaded bytes are not stored. A snapshot keeps the normalized stories, tasks and per-file fingerprints, which is
 /// all comparison and reporting read; the source row keeps file name, size, fingerprint and Git commit for provenance and duplicate detection.

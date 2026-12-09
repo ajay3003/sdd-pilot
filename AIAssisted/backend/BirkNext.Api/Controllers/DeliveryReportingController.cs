@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace BirkNext.Api.Controllers;
 
 /// <summary>
-/// Delivery Reporting: reporting projects, snapshot import (its own ZIP upload; no Import Project), snapshots and weekly reports. Every
+/// Delivery Reporting: reporting projects, snapshot import (its own ZIP upload; no Project Sources), snapshots and weekly reports. Every
 /// endpoint reads and writes the delivery_reporting schema only. Upload failures use the Source Analysis upload contract
 /// ({ code, stage, message, entryPath, actual, limit }) because the same bounded reader validates the archive.
 /// </summary>

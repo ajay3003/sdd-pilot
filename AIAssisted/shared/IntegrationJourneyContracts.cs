@@ -498,7 +498,7 @@ public sealed record TestPackSourceStatus(TestPackSourceRole Role, TestPackSourc
     public TestPackReferenceView? Reference { get; init; }
 }
 
-/// <summary>A test pack's logical sources and their state in one environment — what Import Project shows before asking for another upload.</summary>
+/// <summary>A test pack's logical sources and their state in one environment — what Project Sources shows before asking for another upload.</summary>
 public sealed record TestPackSourceSetup(string PackId, string DisplayName, IReadOnlyList<TestPackSourceStatus> Sources)
 {
     /// <summary>Journey id → display name, so a source can say which journeys use it ("Used by: Rapportmottak").</summary>

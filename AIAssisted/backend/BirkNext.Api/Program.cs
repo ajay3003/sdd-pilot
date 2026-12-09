@@ -890,6 +890,9 @@ builder.Services.AddSingleton(sp => new BirkNext.Api.Services.LocalDataReset.Mai
 builder.Services.AddSingleton(sp => new BirkNext.Api.Services.TestPlanning.ProtectedPlanSharing(
     BirkNext.Api.Services.TestPlanning.ProtectedPlanSharing.DefaultDirectory(sp.GetRequiredService<IHostEnvironment>()),
     sp.GetRequiredService<IConfiguration>()[BirkNext.Api.Services.TestPlanning.ProtectedPlanSharing.DefaultFolderSetting]));
+// 2026-12-09: Project Sources — each project's sources and the folder of their ZIP files (seeded M2LB: I:\Direktoratet\LU\M2LB); read only.
+builder.Services.AddSingleton(sp => new BirkNext.Api.Services.ProjectSources.ProjectSourcesStore(
+    BirkNext.Api.Services.ProjectSources.ProjectSourcesStore.DefaultDirectory(sp.GetRequiredService<IHostEnvironment>())));
 builder.Services.AddSingleton<BirkNext.Api.Services.TestPlanning.LibreTranslateServiceManager>();
 builder.Services.AddScoped<BirkNext.Api.Services.TestPlanning.IScenarioReviewSource>(sp => sp.GetRequiredService<BirkNext.Api.Services.TestPlanning.TestPlanSuggestionService>());
 builder.Services.AddScoped<BirkNext.Api.Services.TestPlanning.RequirementCoverageService>();

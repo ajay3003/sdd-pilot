@@ -106,7 +106,7 @@ public sealed class XmlFixtureAutoDraftTests
         var facts = System.Text.Json.JsonDocument.Parse(saved).RootElement.GetProperty("testData");
         facts.GetProperty("alias").GetString().Should().Be("skolenaervaer-valid-report");
         facts.GetProperty("approved").GetBoolean().Should().BeFalse("a draft; approval is a person's step in Test Data");
-        facts.GetProperty("facts").GetProperty("sourceSelection").GetString().Should().StartWith("Automatic after Project Import · the imported snapshot");
+        facts.GetProperty("facts").GetProperty("sourceSelection").GetString().Should().StartWith("Automatic after the import in Project Sources · the imported snapshot");
         saved.Should().Contain(Imported.ToString(), "the fixture records the exact snapshot it was generated from");
         saved.Should().NotContain("05859497324", "the reporter's identifier is never in the fixture");
     }

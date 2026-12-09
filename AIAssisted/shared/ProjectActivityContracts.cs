@@ -35,7 +35,7 @@ public sealed record ProjectActivityRecordRequest
     public string? ProjectName { get; init; }
     public ProjectActivityType Type { get; init; }
     public ProjectActivityStatus Status { get; init; }
-    /// <summary>The module that produced it ("Import Project", "API Quality Review").</summary>
+    /// <summary>The module that produced it ("Project Sources", "API Quality Review").</summary>
     public string SourceModule { get; init; } = "";
     public string Title { get; init; } = "";
     /// <summary>One line ("Supporting/shared source · 4 documents · Source Analysis Partial · 3 items need attention").</summary>

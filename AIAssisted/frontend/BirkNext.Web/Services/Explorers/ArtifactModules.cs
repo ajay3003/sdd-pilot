@@ -1,7 +1,7 @@
 namespace BirkNext.Web.Services.Explorers;
 
 /// <summary>
-/// Module (sub-project) identity of project documents — the one canonical resolver every consumer uses (Explorers, Import Project, Documentation
+/// Module (sub-project) identity of project documents — the one canonical resolver every consumer uses (Explorers, Project Sources, Documentation
 /// Drift, the workspace projection and Recommended Workflow). From folder structure only, never a guess from file names or document text, and
 /// never a list of project-specific or folder names.
 /// <para>

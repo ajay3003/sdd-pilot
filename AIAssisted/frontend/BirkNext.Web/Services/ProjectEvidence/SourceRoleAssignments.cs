@@ -52,7 +52,7 @@ public sealed record SourceRoles(ProjectEvidencePackage Package, IReadOnlyList<A
 
 /// <summary>
 /// Project Evidence per source (2026-11-20): the roles each source has for THIS Target Environment's Target Application, read from its bindings —
-/// the per-target decision. A source's global classification (Import Project / Source Management) only suggests roles; it never decides them here,
+/// the per-target decision. A source's global classification (Project Sources / Source Management) only suggests roles; it never decides them here,
 /// so changing a role for one Target Application never changes another's. Pure; no I/O.
 /// </summary>
 public static class SourceRoleAssignments

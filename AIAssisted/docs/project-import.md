@@ -1,5 +1,22 @@
 # Project Import — one archive, two evidence domains
 
+> **2026-12-09: the page is now called Project Sources** (same address, `/project-import`). It also imports a project, its components and
+> its infrastructure **in one go from a folder**:
+>
+> - **System Settings → Target Environments → Project → Project sources** (`ProjectSourcesSettingsCard`) holds each project's sources: the
+>   project, components and infrastructure, the ZIP file name of each, its roles and its specification format, and the folder the ZIPs are in.
+>   Stored by the backend in `App_Data/project-sources.json` (`ProjectSourcesStore`, API `api/project-sources`).
+> - **Seed** `backend/BirkNext.Api/Services/ProjectSources/Seeds/m2lb.json` (embedded): M2LB (project, Spec Kit, primary application source),
+>   M2LB.Common and Tiltak 2 (Meldingsutveksler) as components, five Terraform repositories as infrastructure, folder `I:\Direktoratet\LU\M2LB`.
+>   A seed is applied once and only adds what is missing; a removed or renamed source is never added back; every value is editable.
+> - **Import from folder** (`ProjectSourcesImportDialog`) is a pop-up with the tabs Project, Components (optional) and Infrastructure (optional).
+>   Each tab suggests the folder's ZIP files (the configured file first, then the other ZIPs); one click chooses one. `ProjectSourcesQueue`
+>   imports them in order — project first, then components, then infrastructure — each through the ordinary preview and commit, with the
+>   answers from the settings (project, new component or new version, roles, format). A duplicate is skipped; without the project nothing else is
+>   imported.
+> - The backend only **reads** the folder: it lists `*.zip` and streams one file by its plain name (no paths, nothing outside the folder, at most
+>   50 MB); the bytes then go through `api/project-import/preview` exactly like a ZIP chosen in the browser.
+
 Import Project (`/project-import`) takes one project ZIP and populates both project inputs from it:
 
 ```

@@ -1,0 +1,147 @@
+@using BirkNext.ProjectImport
+@using BirkNext.Web.Services.ProjectImport
+@inject IProjectSourcesApiService SourcesApi
+@* System Settings → Target Environments → Project → Project sources (2026-12-09; English). What the project is made of before anything is
+   imported: the project's own source, its components and its infrastructure, each with its ZIP file in the project's folder, its roles and its
+   specification format. Seeded for M2LB (I:\Direktoratet\LU\M2LB); every value is editable and a removed source is not seeded again.
+   Project Sources → Import from folder suggests these files. *@
+<section class="psrc" data-testid="psrc" aria-labelledby="psrc-title">
+    <h4 id="psrc-title" class="tep-subtitle">Project sources</h4>
+    <p class="tep-muted">The project, its components and its infrastructure, and the folder their ZIP files are in.
+        <a href="/project-import">Project Sources → Import from folder</a> suggests these files, so an import is a few clicks.</p>
+    @if (_views is null)
+    {
+        <Spinner Label="Reading project sources…" />
+    }
+    else if (_draft is null)
+    {
+        <p class="tep-muted" data-testid="psrc-none">No project sources are set up.</p>
+    }
+    else
+    {
+        var view = _views.First(v => v.Project.Key == _draft.Key);
+        <div class="psrc-head">
+            <Field For="psrc-project" Label="Project">
+                <input id="psrc-project" class="pi-name-input" value="@_draft.ProjectName" maxlength="120" data-testid="psrc-project"
+                       @onchange="e => _draft = _draft with { ProjectName = e.Value?.ToString() ?? string.Empty }" />
+            </Field>
+            <Field For="psrc-folder" Label="Folder with the ZIP files" Description="A full folder path, such as I:\Direktoratet\LU\M2LB. BirkNext only reads it.">
+                <input id="psrc-folder" class="pi-name-input psrc-folder" value="@_draft.Folder" maxlength="240" data-testid="psrc-folder"
+                       @onchange="e => _draft = _draft with { Folder = e.Value?.ToString() ?? string.Empty }" />
+            </Field>
+            <div class="psrc-folder-state" data-testid="psrc-folder-state" data-state="@view.FolderState">
+                @if (view.FolderState == "ok") { <Tag Color="UiColor.Success" Size="UiSize.Sm" Icon="IconName.CheckmarkCircle">@view.Files.Count ZIP @(view.Files.Count == 1 ? "file" : "files") found</Tag> }
+                else { <Tag Color="UiColor.Warning" Size="UiSize.Sm" Icon="IconName.ExclamationmarkTriangle">Not available</Tag> <span class="tep-muted">@view.FolderProblem</span> }
+                @if (_draft.SeededFrom is { } seed) { <Tag Color="UiColor.Neutral" Size="UiSize.Sm" Title="Added by BirkNext; every value can be changed.">From BirkNext (@seed)</Tag> }
+            </div>
+        </div>
+        <ul class="psrc-list" data-testid="psrc-list" aria-label="Sources of @_draft.ProjectName">
+            @for (var i = 0; i < _draft.Sources.Count; i++)
+            {
+                var index = i;
+                var source = _draft.Sources[index];
+                var found = view.Files.Any(f => string.Equals(f.FileName, source.ZipFile, StringComparison.OrdinalIgnoreCase));
+                <li class="psrc-item" data-testid="psrc-row" data-kind="@source.Kind" data-file="@source.ZipFile">
+                    <div class="psrc-item-head">
+                        <Tag Color="@(source.Kind == ProjectSourceKind.Project ? UiColor.Accent : UiColor.Neutral)" Size="UiSize.Sm">@KindName(source.Kind)</Tag>
+                        <strong>@source.Name</strong>
+                        @if (view.FolderState == "ok")
+                        {
+                            if (found) { <Tag Color="UiColor.Success" Size="UiSize.Sm" data-testid="psrc-zip-state">Found</Tag> }
+                            else { <Tag Color="UiColor.Warning" Size="UiSize.Sm" data-testid="psrc-zip-state">File not found</Tag> }
+                        }
+                        <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Icon="IconName.Trash" AriaLabel="@($"Remove {source.Name}")" data-testid="psrc-remove" OnClick="() => Remove(index)" Class="psrc-remove" />
+                    </div>
+                    <div class="psrc-fields">
+                        <label class="psrc-field">Name<input class="pi-name-input" value="@source.Name" maxlength="120" data-testid="psrc-name" @onchange="e => Update(index, s => s with { Name = e.Value?.ToString() ?? string.Empty })" /></label>
+                        <label class="psrc-field">Kind<select class="pi-select" value="@source.Kind.ToString()" data-testid="psrc-kind"
+                                    @onchange="e => Update(index, s => s with { Kind = Enum.Parse<ProjectSourceKind>(e.Value?.ToString() ?? nameof(ProjectSourceKind.Component)) })">
+                                @foreach (var kind in ProjectSourcesQueue.Kinds) { <option value="@kind">@KindName(kind)</option> }
+                            </select></label>
+                        <label class="psrc-field">ZIP file<input class="pi-name-input" value="@source.ZipFile" maxlength="200" data-testid="psrc-zip" @onchange="e => Update(index, s => s with { ZipFile = e.Value?.ToString() ?? string.Empty })" /></label>
+                        <label class="psrc-field">Specification format<select class="pi-select" value="@source.SpecFormat.ToString()" data-testid="psrc-format"
+                                    @onchange="e => Update(index, s => s with { SpecFormat = Enum.Parse<ProjectSourceSpecFormat>(e.Value?.ToString() ?? nameof(ProjectSourceSpecFormat.None)) })">
+                                @foreach (var format in Enum.GetValues<ProjectSourceSpecFormat>()) { <option value="@format">@ProjectSourcesQueue.FormatLabel(format)</option> }
+                            </select></label>
+                    </div>
+                    <div class="psrc-roles" role="group" aria-label="Roles of @source.Name">
+                        <span class="psrc-roles-label">Roles</span>
+                        @foreach (var role in EditableRoles)
+                        {
+                            var r = role;
+                            <Chip Text="@ApplicationContexts.RoleLabel(r)" Selected="@source.Roles.Contains(r.ToString())" data-testid="psrc-role" data-role="@r"
+                                  SelectedChanged="on => Update(index, s => s with { Roles = on ? [.. s.Roles, r.ToString()] : [.. s.Roles.Where(x => x != r.ToString())] })" />
+                        }
+                    </div>
+                </li>
+            }
+        </ul>
+        <div class="psrc-actions">
+            <Button Variant="ButtonVariant.Secondary" Size="UiSize.Sm" Icon="IconName.Plus" data-testid="psrc-add" OnClick="Add">Add source</Button>
+            <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Disabled="@_saving" data-testid="psrc-save" OnClick="SaveAsync">Save project sources</Button>
+            @if (_message is { } message) { <span class="tep-muted" role="status" data-testid="psrc-message">@message</span> }
+            @if (_error is { } error) { <span class="psrc-error" role="alert" data-testid="psrc-error">@error</span> }
+        </div>
+    }
+</section>
+
+@code {
+    private static readonly PackageEvidenceRole[] EditableRoles =
+    [
+        PackageEvidenceRole.PrimaryApplicationSource, PackageEvidenceRole.RelatedApplicationSource, PackageEvidenceRole.SupportingSource,
+        PackageEvidenceRole.Documentation, PackageEvidenceRole.Contracts, PackageEvidenceRole.Infrastructure,
+    ];
+
+    private IReadOnlyList<ProjectSourcesView>? _views;
+    private ProjectSourcesDefinition? _draft;
+    private bool _saving;
+    private string? _message, _error;
+
+    private static string KindName(ProjectSourceKind kind) => kind switch
+    {
+        ProjectSourceKind.Project => "Project", ProjectSourceKind.Component => "Component", _ => "Infrastructure",
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        _views = await SourcesApi.AllAsync();
+        _draft = _views.FirstOrDefault()?.Project;
+    }
+
+    private void Update(int index, Func<ProjectSourceDefinition, ProjectSourceDefinition> change)
+    {
+        if (_draft is null) return;
+        var sources = _draft.Sources.ToList();
+        sources[index] = change(sources[index]);
+        _draft = _draft with { Sources = sources };
+        _message = null;
+    }
+
+    private void Remove(int index)
+    {
+        if (_draft is null) return;
+        var sources = _draft.Sources.ToList();
+        sources.RemoveAt(index);
+        _draft = _draft with { Sources = sources };
+        _message = "Removed — not saved yet.";
+    }
+
+    private void Add()
+    {
+        if (_draft is null) return;
+        _draft = _draft with { Sources = [.. _draft.Sources, new ProjectSourceDefinition { Name = "New component", Kind = ProjectSourceKind.Component, ZipFile = "" }] };
+        _message = null;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_draft is null) return;
+        _saving = true; _error = null; _message = null;
+        var (view, error) = await SourcesApi.SaveAsync(_draft);
+        _saving = false;
+        if (view is null) { _error = error; return; }
+        _views = [.. _views!.Select(v => v.Project.Key == view.Project.Key ? view : v)];
+        _draft = view.Project;
+        _message = "Saved.";
+    }
+}

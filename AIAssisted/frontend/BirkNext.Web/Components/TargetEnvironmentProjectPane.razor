@@ -7,7 +7,7 @@
 @inject IJSRuntime JS
 
 @* Target Environment → Project: which logical project this environment tests, and which ALREADY IMPORTED packages provide its evidence roles.
-   Bindings are references (import id, exact snapshot); nothing imported is copied here. Import Project owns packages, Source Analysis owns
+   Bindings are references (import id, exact snapshot); nothing imported is copied here. Project Sources owns packages, Source Analysis owns
    snapshots. Unbound roles are only Suggested (one compatible package) or Needs decision (several): never the newest automatically. *@
 <section class="tep" data-testid="tep" aria-labelledby="tep-title">
     <header class="tep-head">
@@ -17,6 +17,9 @@
 
     @if (_error is { } error) { <p class="tep-banner tep-banner-error" role="alert" data-testid="tep-error">@error</p> }
     @if (_notice is { } notice) { <p class="tep-banner" role="status" data-testid="tep-notice">@notice</p> }
+
+    @* 2026-12-09: the project's sources (project, components, infrastructure) and their ZIP folder — seeded for M2LB, editable. *@
+    @if (Services.GetService<BirkNext.Web.Services.ProjectImport.IProjectSourcesApiService>() is not null) { <BirkNext.Web.Components.ProjectImport.ProjectSourcesSettingsCard /> }
 
     @if (Evidence is null)
     {
@@ -433,7 +436,7 @@
     /// <summary>Available sources: the authoritative imported-package inventory, bound or not (rendered whether or not evidence is configured).</summary>
     private RenderFragment SourcesSection => __builder =>
     {
-    @* Available Sources: every imported package of this workspace (the authoritative inventory: Import Project records + their Source
+    @* Available Sources: every imported package of this workspace (the authoritative inventory: Project Sources records + their Source
            Analysis snapshots), whether bound or not — imported is not bound, bound is not ready. *@
         <details class="tep-sources" data-testid="tep-sources" open="@(!_view!.IsConfigured)">
             <summary class="tep-sources-summary">Available imported sources (<span data-testid="tep-source-total">@_view.Packages.Count</span>)@(_view.Packages.Count > 0 ? $" · latest import {_view.Packages.Max(p => p.ImportedAt).ToLocalTime():d MMM yyyy HH:mm}" : "")</summary>

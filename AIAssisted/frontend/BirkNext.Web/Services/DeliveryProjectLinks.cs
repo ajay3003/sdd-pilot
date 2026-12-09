@@ -5,7 +5,7 @@ using BirkNext.Web.Services.ProjectImport;
 namespace BirkNext.Web.Services;
 
 /// <summary>
-/// Delivery Snapshots ↔ the projects created by Import Project (2026-11-21). Delivery Reporting keeps its own projects, snapshots and frozen
+/// Delivery Snapshots ↔ the projects created by Project Sources (2026-11-21). Delivery Reporting keeps its own projects, snapshots and frozen
 /// reports (a re-import or a moved ZIP never changes a report); a workspace project only remembers which reporting project was created for it
 /// (<see cref="SddApplicationContext.DeliveryProjectId"/>), so Delivery Snapshots can follow the Project list and create a reporting project
 /// from an imported one instead of a second hand-typed "M2LB". Pure.

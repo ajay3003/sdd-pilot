@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace BirkNext.Web.Services;
 
 /// <summary>One sidebar entry and how Feature Visibility governs it. <paramref name="RequiredKeys"/>: every one must be on;
-/// <paramref name="AnyOfKeys"/>: at least one must be on (shared entries such as Import Project). Both empty = always shown.</summary>
+/// <paramref name="AnyOfKeys"/>: at least one must be on (shared entries such as Project Sources). Both empty = always shown.</summary>
 public sealed record SidebarEntry(
     string SectionId, string SectionLabel, NavItem Item,
     IReadOnlyList<string> RequiredKeys, IReadOnlyList<string> AnyOfKeys, string? PrimaryKey,

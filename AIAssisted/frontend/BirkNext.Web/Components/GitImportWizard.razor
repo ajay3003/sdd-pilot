@@ -6,7 +6,7 @@
 @inject IFrontendAnalysisContextFactory Contexts
 @inject ProjectImportSession Session
 
-@* Import Project → Git (2026-11-22). Repositories are connected once, in System Settings → Git Sources (their URLs are kept there); here the
+@* Project Sources → Git (2026-11-22). Repositories are connected once, in System Settings → Git Sources (their URLs are kept there); here the
    tester only picks one from a list and its branch (or one exact commit), and imports. What the repository contains is confirmed in the
    import's step 3 (2026-12-08, R6: the same order as a ZIP — the repository is read first; its link's roles are suggested there). "Get the latest code first" (on by default)
    fetches before importing, so each import is a new snapshot of the current code; earlier snapshots are never replaced. Opening reads only

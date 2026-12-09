@@ -35,7 +35,7 @@ public static class SddSourceAssessment
                 : new(SourceLinkageState.Recorded, snapshot.SnapshotId, $"Source snapshot recorded for this workspace ({snapshot.AnalysisStatus}).");
         if (lifecycle.ProjectImports.FirstOrDefault(i => i.ImportId == lifecycle.CurrentProjectImportId) is { SourceSnapshotId: { } imported } import
             && import.SourceState is "Created" or "Reused")
-            return new(SourceLinkageState.ImportedProject, imported.ToString(), $"Source snapshot from Project Import of {import.ArchiveFileName}.");
+            return new(SourceLinkageState.ImportedProject, imported.ToString(), $"Source snapshot imported in Project Sources from {import.ArchiveFileName}.");
         return new(SourceLinkageState.Unavailable, null, "No Source Analysis snapshot is linked to this project.");
     }
 
@@ -71,7 +71,7 @@ public static class SddSourceAssessment
             return linkage.State switch
             {
                 SourceLinkageState.Unavailable => "Source tests not assessed — no Source Analysis snapshot is linked to this project.",
-                SourceLinkageState.ImportedProject => "Source tests not assessed — the Project Import source snapshot is available; record its test definitions below.",
+                SourceLinkageState.ImportedProject => "Source tests not assessed — the imported source snapshot is available; record its test definitions below.",
                 _ when recordedSnapshot && (lifecycle.TestDefinitions?.Count ?? 0) > 0 => "No current source tests — earlier definitions are historical.",
                 _ => "Source tests not assessed — record the selected snapshot's test definitions below.",
             } + executed;

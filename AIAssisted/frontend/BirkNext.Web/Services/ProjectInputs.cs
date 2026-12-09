@@ -54,7 +54,7 @@ public static class ProjectInputPresentation
     public const string SourceAnalysisRoute = "source-analysis";
     /// <summary>One project ZIP for both documents and source: the recommended way to provide your own project.</summary>
     public const string ProjectImportRoute = "project-import";
-    /// <summary>Import Project opened in import mode (another package), even while a project is current.</summary>
+    /// <summary>Project Sources opened in import mode (another package), even while a project is current.</summary>
     public const string ProjectImportSourceRoute = "project-import?import=source";
 
     public static ProjectInputs Build(CurrentWorkspaceSnapshot workspace, FrontendAnalysisProfile? environment, ProjectTechnologyCoverage? coverage,
@@ -101,7 +101,7 @@ public static class ProjectInputPresentation
                 ? $"Workspace {workspace.WorkspaceName} has no documents yet. Import the project ZIP, open a Demo Project, or import a specification, plan or other document in an explorer."
                 : "Import your project ZIP — one upload provides documents and source — or open a Demo Project for a quick start. Specification, Constitution, Plan, Tasks and Data Model are all optional.";
             return new(ProjectInputKind.Documents, ProjectInputStatus.Absent, title, requirement, "Not provided", detail,
-                "Import Project", ProjectImportRoute, []);
+                "Project Sources", ProjectImportRoute, []);
         }
 
         var facts = workspace.AvailableRoles.Select(r => r.ArtifactCount > 1 ? $"{r.Label} ({r.ArtifactCount})" : r.Label).ToList();
@@ -123,13 +123,13 @@ public static class ProjectInputPresentation
                 "Open Project setup", ProjectEvidence.ProjectEvidenceResolver.ProjectTabHref(bound.EnvironmentId), facts);
         return workspace.IsImportedProject
             ? new(ProjectInputKind.Documents, ProjectInputStatus.Ready, title, requirement, "Available",
-                $"{workspace.RoleSummary} in the imported project {workspace.ProjectDisplay}.", "Open Import Project", ProjectImportRoute, facts)
+                $"{workspace.RoleSummary} in the imported project {workspace.ProjectDisplay}.", "Open Project Sources", ProjectImportRoute, facts)
             : workspace.ProjectLoaded
             ? new(ProjectInputKind.Documents, ProjectInputStatus.Ready, title, requirement, "Available",
                 $"{workspace.RoleSummary} in {workspace.ProjectDisplay}.", "Open Demo Projects", SampleProjectsRoute, facts)
             // The manual workspace has no project to open: importing the project ZIP is the way to a full project.
             : new(ProjectInputKind.Documents, ProjectInputStatus.Ready, title, requirement, "Available",
-                $"{workspace.RoleSummary} in the manual workspace.", "Import Project", ProjectImportRoute, facts);
+                $"{workspace.RoleSummary} in the manual workspace.", "Project Sources", ProjectImportRoute, facts);
     }
 
     /// <summary>The source input. <paramref name="sourceKnown"/> is false when the source state could not be read; a missing coverage

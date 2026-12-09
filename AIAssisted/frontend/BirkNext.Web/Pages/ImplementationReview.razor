@@ -49,7 +49,7 @@
         <p class="notice">Specification evidence is not available. Source and other reviews remain independent of SDD.</p>
     }
     <p class="notice" role="status" data-testid="ier-source-linkage" data-state="@Linkage.State">@LinkageText</p>
-    @* Task/plan/decision expectations against the imported source snapshot (made at Project Import): what is specified, planned, implemented,
+    @* Task/plan/decision expectations against the imported source snapshot (made in Project Sources): what is specified, planned, implemented,
        tested, verified, blocked or not assessed — per task and per feature. *@
     <BirkNext.Web.Components.ImplementationGapExplorer />
     @if (Context?.Specification.AcceptanceScenarios is { Count: > 0 } scenarios)
@@ -206,11 +206,11 @@
     <section class="source-import">
         <h2>Source Analysis and CodeLinks</h2>
         <p>Source Analysis owns source parsing. A resolved target means the referenced location can still be found; it does not verify behavior or correctness.</p>
-        @* Source Analysis snapshots are workspace-level (Project Import and Source Analysis store them without a Target Environment). The
+        @* Source Analysis snapshots are workspace-level (Project Sources and Source Analysis store them without a Target Environment). The
            environment ID only adds legacy per-target snapshots an earlier version stored; blank lists the workspace's snapshots. *@
         <label for="sdd-source-environment">Source Analysis environment ID (optional)</label>
         <input id="sdd-source-environment" @bind="_sourceEnvironment" aria-describedby="sdd-source-environment-help" />
-        <p id="sdd-source-environment-help" class="field-help">Leave blank to use the project's Source Analysis snapshots (for example from Project Import).</p>
+        <p id="sdd-source-environment-help" class="field-help">Leave blank to use the project's Source Analysis snapshots (for example from Project Sources).</p>
         <button data-testid="ier-load-snapshots" @onclick="LoadSourceSnapshotsAsync">Load Source Analysis snapshots</button>
         @if (!string.IsNullOrWhiteSpace(_sourceMessage)) { <p role="status" data-testid="ier-source-message">@_sourceMessage</p> }
         @foreach (var source in Artifacts.SddLifecycle.SourceSnapshots.OrderByDescending(x => x.AnalyzedAt))

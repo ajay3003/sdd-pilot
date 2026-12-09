@@ -17,7 +17,7 @@ public sealed record ApplicationSearchResult(string Name, ApplicationSearchKind 
 /// Change Application search over everything BirkNext already knows, so an imported application never has to be re-created by hand:
 /// <list type="bullet">
 /// <item>Registered applications — Target Application identities already used by Target Environments (chosen as they are; never duplicated).</item>
-/// <item>Imported projects — Import Project packages that hold application source or a documentation project.</item>
+/// <item>Imported projects — Project Sources packages that hold application source or a documentation project.</item>
 /// <item>Imported sources — Source Management / Source Analysis snapshots that hold application code (a Terraform or library-only package is
 /// evidence for an application, never the application).</item>
 /// <item>Delivery projects — Delivery Reports projects.</item>

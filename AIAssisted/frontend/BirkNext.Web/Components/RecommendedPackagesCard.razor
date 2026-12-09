@@ -4,7 +4,7 @@
 @inject IServiceProvider Services
 
 @* Recommended Workflow → Recommended packages: the simplified view of the project's package catalog (imported / missing, required /
-   optional). Editing happens in Target Environment → Project; importing in Import Project. Nothing here binds evidence. *@
+   optional). Editing happens in Target Environment → Project; importing in Project Sources. Nothing here binds evidence. *@
 @if (Catalog is not null && Project is { Length: > 0 } project)
 {
     var matches = Catalog.Matches(project);

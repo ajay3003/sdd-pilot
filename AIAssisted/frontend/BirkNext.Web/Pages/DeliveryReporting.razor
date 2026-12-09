@@ -83,7 +83,7 @@
             <p class="dlr-muted">A reporting project holds its own snapshots and reports. Choose a project you imported, or type a name (no environment or imported project is needed).</p>
             @if (WorkspaceProjectsWithout() is { Count: > 0 } imported)
             {
-                @* Create from a project made by Import Project: same name, and the link lets Delivery Snapshots follow the Project list. *@
+                @* Create from a project made by Project Sources: same name, and the link lets Delivery Snapshots follow the Project list. *@
                 <label class="dlr-field"><span>From an imported project</span>
                     <select data-testid="dlr-new-project-from" value="@(_newFromApplication ?? "")" @onchange="OnNewFromChanged">
                         <option value="">— Type a name instead —</option>
@@ -1329,7 +1329,7 @@
         Nav.NavigateTo(P.SnapshotsHref(project.Id));
     }
 
-    // ── Link to the projects created by Import Project (workspace) ────────────────────────────────────────────────────
+    // ── Link to the projects created by Project Sources (workspace) ────────────────────────────────────────────────────
 
     private string? _newFromApplication;
 

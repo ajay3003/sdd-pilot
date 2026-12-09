@@ -170,7 +170,7 @@ public sealed class ProjectEvidenceService : IProjectEvidenceService
     private ApplicationInference Inference(FrontendAnalysisProfile profile, SourceSetupView? setup)
     {
         var lifecycle = _workspace.SddLifecycle;
-        // The same classification Import Project and the association use: primary application sources only (a related component is not one).
+        // The same classification Project Sources and the association use: primary application sources only (a related component is not one).
         var primary = lifecycle.Applications.SelectMany(a => ApplicationContexts.Packages(lifecycle, a.Id, setup))
             .Where(p => p.Role == PackageEvidenceRole.PrimaryApplicationSource).Select(p => p.ImportId).ToHashSet(StringComparer.Ordinal);
         return TargetApplicationInference.Infer(ProjectEvidencePackages.All(lifecycle, setup), profile.TargetUrl,

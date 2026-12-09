@@ -4,7 +4,7 @@ using BirkNext.Web.Models;
 namespace BirkNext.Web.Services.ProjectImport;
 
 /// <summary>
-/// 2026-12-08 Import Project redesign (ZIP first, then confirm suggestions; user «go ahead»). Once BirkNext knows the ZIP it can suggest:
+/// 2026-12-08 Project Sources redesign (ZIP first, then confirm suggestions; user «go ahead»). Once BirkNext knows the ZIP it can suggest:
 /// <list type="bullet">
 /// <item>a <b>known component</b>: only on the server's EXACT identity match (<see cref="ProjectImportApplicationOptions.SameIdentityAs"/>: the same
 /// root solution file or archive name), never on a prefix — «M2LB.zip» is not «M2LB.Common.zip» (R1) — and only when exactly one imported

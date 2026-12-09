@@ -40,7 +40,7 @@ public sealed class SddLifecycleState
     /// M2LB.zip (primary application source) and M2LB.Common.zip (supporting/shared source) are two packages of one application.
     /// </summary>
     public List<SddApplicationContext> Applications { get; set; } = [];
-    /// <summary>The logical application the workspace works on (Dashboard, Recent activity, Import Project), or null before any import.</summary>
+    /// <summary>The logical application the workspace works on (Dashboard, Recent activity, Project Sources), or null before any import.</summary>
     public string? CurrentApplicationId { get; set; }
     /// <summary>
     /// The source every Explorer reads, chosen explicitly in an Explorer (shared by all explorers; saved with the workspace): an imported

@@ -23,14 +23,19 @@
 
 @* Project Import: one archive, uploaded once. Its documents become artifacts in the Shared Artifact Repository and its source becomes a
    Source Analysis snapshot. The two stay separate evidence domains; they share only the import identity and the archive fingerprint. *@
-<PageTitle>Import Project</PageTitle>
+<PageTitle>Project Sources</PageTitle>
 <div class="pi-page">
-    <PageHeader Title="Import Project" Description="Import source code, project documents or additional evidence. Upload one ZIP containing source code, supported project documents, or both.">
+    <PageHeader Title="Project Sources" Description="Import source code, project documents or additional evidence. Upload one ZIP containing source code, supported project documents, or both.">
         @* The primary import action is always here, before and after the first import (never only at the end of the page). It opens the one
            existing upload flow below; nothing is imported until a file is chosen and its preview confirmed. *@
+        @* 2026-12-09: the project's folder first — one pop-up imports the project, its components and its infrastructure in one go. *@
+        @if (_phase != Phase.Preview)
+        {
+            <Button Variant="ButtonVariant.Primary" Icon="IconName.FolderFile" data-testid="pi-header-folder" Disabled="@Session.IsBusy" Title="@(Session.IsBusy ? "An import is running" : null)" OnClick="() => _folderImport = true">Import from folder</Button>
+        }
         @if (!ZipFormOpen && _phase != Phase.Preview)
         {
-            <Button Variant="ButtonVariant.Primary" Icon="IconName.Upload" id="pi-header-import" data-testid="pi-header-import" aria-controls="pi-choose" aria-expanded="false" Disabled="@Session.IsBusy" Title="@(Session.IsBusy ? "An import is running" : null)" OnClick="ImportZipFromHeader">Import ZIP</Button>
+            <Button Icon="IconName.Upload" id="pi-header-import" data-testid="pi-header-import" aria-controls="pi-choose" aria-expanded="false" Disabled="@Session.IsBusy" Title="@(Session.IsBusy ? "An import is running" : null)" OnClick="ImportZipFromHeader">Import ZIP</Button>
         }
         @if (GitSources is not null && !GitFormOpen && _phase != Phase.Preview)
         {
@@ -40,9 +45,13 @@
         {
             @* Same place as Back in the review pages' post-run headers. Secondary: the next steps below stay the primary actions. From a preview it
                leaves without importing (the staged archive is released). *@
-            <Button data-testid="pi-back" OnClick="BackFromHeader">@(_phase == Phase.Preview ? "Cancel import" : "Back to Import Project")</Button>
+            <Button data-testid="pi-back" OnClick="BackFromHeader">@(_phase == Phase.Preview ? "Cancel import" : "Back to Project Sources")</Button>
         }
     </PageHeader>
+    @if (_folderImport)
+    {
+        <BirkNext.Web.Components.ProjectImport.ProjectSourcesImportDialog Setup="_setup" OnClose="CloseFolderImportAsync" />
+    }
     <BirkNext.Web.Components.ProjectContextStrip RequiresEnvironment="false" />
 
     @if (_phase == Phase.Choose)
@@ -343,7 +352,7 @@
                             <details class="pi-details" data-testid="pi-previous-details">
                                 <summary>Details<span class="visually-hidden"> of @row.DisplayName</span></summary>
                                 <dl class="pi-facts">
-                                    <div><dt>Origin</dt><dd>@(row.Origin == PreviousImportOrigin.ProjectImport ? "Project Import" : "Source Analysis upload (not a project: no documents)")</dd></div>
+                                    <div><dt>Origin</dt><dd>@(row.Origin == PreviousImportOrigin.ProjectImport ? "Project Sources" : "Source Analysis upload (not a project: no documents)")</dd></div>
                                     <div><dt>Archive</dt><dd><span data-testid="pi-previous-archive">@row.ArchiveFileName</span> · imported @row.ImportedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</dd></div>
                                     <div><dt>Source Analysis</dt><dd data-testid="pi-previous-source">@(row.SnapshotId is { } rowSnapshot ? $"Snapshot {ProjectImportHistory.ShortId(rowSnapshot)} · {row.SourceStatus}" : row.SourceStatus)</dd></div>
                                     @if (rowAnalysis.Explanation is { } rowExplanation) { <div><dt>Analysis</dt><dd>@rowExplanation</dd></div> }
@@ -814,7 +823,7 @@
             <h2 id="pi-import-actions-heading" class="pi-action-heading">Import</h2>
             <div class="pi-actions" data-testid="pi-import-actions">
                 <Button Icon="IconName.Upload" data-testid="pi-import-another" aria-controls="pi-choose" OnClick="ImportZipFromHeader">Import another ZIP</Button>
-                <Button Variant="ButtonVariant.Tertiary" data-testid="pi-back-bottom" OnClick="BackToImportProject">Back to Import Project</Button>
+                <Button Variant="ButtonVariant.Tertiary" data-testid="pi-back-bottom" OnClick="BackToImportProject">Back to Project Sources</Button>
             </div>
         </section>
     }
@@ -973,6 +982,18 @@
             catch (Exception ex) when (ex is not OutOfMemoryException) { }
         }
         _hasTarget = !string.IsNullOrWhiteSpace(_environmentId);
+    }
+
+    /// <summary>Import from folder (2026-12-09): the pop-up is open. Closing it shows the overview with everything the queue imported.</summary>
+    private bool _folderImport;
+
+    private async Task CloseFolderImportAsync()
+    {
+        _folderImport = false;
+        if (Session.IsBusy) return;
+        if (Session.Phase is Phase.Result or Phase.Preview) Session.Reset();
+        await LoadSetupAsync();
+        StateHasChanged();
     }
 
     private async Task LoadSetupAsync()
@@ -1515,7 +1536,7 @@
     }
 
     /// <summary>
-    /// "Back to Import Project": navigation, not rollback. Clears only this page's import session (result, preview, fingerprint, progress,
+    /// "Back to Project Sources": navigation, not rollback. Clears only this page's import session (result, preview, fingerprint, progress,
     /// errors, file input) and shows the upload view. The import record, its documents and artifact selections, its Source Analysis snapshot,
     /// the current project and IQR bindings are untouched, and the staged archive is kept so the current card can still retry the source.
     /// Unlike "Import another project" it does not open the file chooser.
@@ -1530,7 +1551,7 @@
 
     /// <summary>
     /// Leaves a preview without importing (2026-11-22: a preview had no way back but "Choose another file", and the header buttons did nothing):
-    /// the staged archive is released, the rest of a Git queue is dropped, and the start view of Import Project is shown. Nothing was imported.
+    /// the staged archive is released, the rest of a Git queue is dropped, and the start view of Project Sources is shown. Nothing was imported.
     /// </summary>
     private void LeavePreview()
     {

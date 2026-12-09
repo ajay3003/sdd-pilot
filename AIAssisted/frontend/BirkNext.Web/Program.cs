@@ -325,6 +325,12 @@ builder.Services.AddHttpClient<BirkNext.Web.Services.ProjectImport.IProjectImpor
     client.BaseAddress = backendBase;
     client.Timeout = TimeSpan.FromMinutes(5); // same budget as the Source Analysis upload: a large project's analysis runs inside the commit
 });
+// 2026-12-09: Project Sources — the seeded project/components/infrastructure and the ZIP files of their folder (read by the backend).
+builder.Services.AddHttpClient<BirkNext.Web.Services.ProjectImport.IProjectSourcesApiService, BirkNext.Web.Services.ProjectImport.ProjectSourcesApiService>(client =>
+{
+    client.BaseAddress = backendBase;
+    client.Timeout = TimeSpan.FromMinutes(5); // a 50 MB ZIP read from a network drive
+});
 builder.Services.AddScoped<BirkNext.Web.Services.ProjectImport.ProjectImportActivation>(sp => new BirkNext.Web.Services.ProjectImport.ProjectImportActivation(
     sp.GetRequiredService<WorkspaceArtifactRepository>(), sp.GetRequiredService<IWorkspaceUpdateCoordinator>()));
 // One project-selection experience: every workspace's project selector switches through this (the imported-project registry + activation).

@@ -1,0 +1,208 @@
+using System.Text.Json;
+using BirkNext.Api.Services.TestPlanning;
+using BirkNext.ProjectImport;
+using Path = System.IO.Path;
+
+namespace BirkNext.Api.Services.ProjectSources;
+
+/// <summary>
+/// Project Sources (2026-12-09): each project's sources (project, components, infrastructure) and the folder their ZIP files are in, kept in
+/// App_Data (<c>project-sources.json</c>). Seeds (<c>Seeds/*.json</c>, embedded; M2LB) are applied on read and only add what is missing: a
+/// seeded source the user removed is remembered and never added again, and every seeded value stays editable.
+/// <para>BirkNext only reads the folder: it lists its ZIP files and opens one by its plain file name for an import. A path, a file outside the
+/// folder or a file over the upload limit is refused; nothing is ever written to the folder and the files are never sent anywhere.</para>
+/// </summary>
+public sealed class ProjectSourcesStore
+{
+    public const int MaxListedFiles = 200;
+    public const int MaxNameLength = 120;
+    public const int MaxSources = 40;
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
+    private readonly string _path;
+    private readonly object _gate = new();
+    private readonly IReadOnlyList<ProjectSourcesDefinition> _seeds;
+
+    private sealed record Stored
+    {
+        public List<ProjectSourcesDefinition> Projects { get; init; } = [];
+        /// <summary>Seed entries already applied ("m2lb", "m2lb/M2LB.zip"): applied once, so a removed one is never added back.</summary>
+        public List<string> Seeded { get; init; } = [];
+    }
+
+    public ProjectSourcesStore(string directory, IReadOnlyList<ProjectSourcesDefinition>? seeds = null)
+    {
+        Directory.CreateDirectory(directory);
+        _path = Path.Combine(directory, "project-sources.json");
+        _seeds = seeds ?? EmbeddedSeeds();
+    }
+
+    public static string DefaultDirectory(IHostEnvironment environment) => ManualTestingDashboardSettingsStore.DefaultDirectory(environment);
+
+    public static IReadOnlyList<ProjectSourcesDefinition> EmbeddedSeeds()
+    {
+        var assembly = typeof(ProjectSourcesStore).Assembly;
+        var seeds = new List<ProjectSourcesDefinition>();
+        foreach (var name in assembly.GetManifestResourceNames().Where(n => n.StartsWith("BirkNext.ProjectSourceSeeds.", StringComparison.Ordinal)).Order())
+        {
+            using var stream = assembly.GetManifestResourceStream(name)!;
+            if (JsonSerializer.Deserialize<ProjectSourcesDefinition>(stream, Json) is { Key.Length: > 0 } seed) seeds.Add(seed with { SeededFrom = seed.Key });
+        }
+        return seeds;
+    }
+
+    /// <summary>Every project's sources, with the seeds applied (add-missing only).</summary>
+    public IReadOnlyList<ProjectSourcesDefinition> All()
+    {
+        lock (_gate)
+        {
+            var stored = Load();
+            if (ApplySeeds(stored)) Write(stored);
+            return stored.Projects;
+        }
+    }
+
+    public ProjectSourcesDefinition? Find(string key) =>
+        All().FirstOrDefault(p => string.Equals(p.Key, key, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>The project's sources with the folder's state and its ZIP files (the import's suggestions).</summary>
+    public ProjectSourcesView? View(string key) => Find(key) is { } project ? Describe(project) : null;
+
+    public static ProjectSourcesView Describe(ProjectSourcesDefinition project)
+    {
+        if (project.Folder.Length == 0) return new() { Project = project, FolderState = "missing", FolderProblem = "No folder is set." };
+        if (ProtectedPlanSharing.ValidateFolder(project.Folder) is { } invalid) return new() { Project = project, FolderState = "invalid", FolderProblem = invalid };
+        try
+        {
+            if (!Directory.Exists(project.Folder))
+                return new() { Project = project, FolderState = "missing", FolderProblem = $"{project.Folder} was not found. Is the drive connected?" };
+            var files = new DirectoryInfo(project.Folder).EnumerateFiles("*.zip", SearchOption.TopDirectoryOnly)
+                .OrderByDescending(f => f.LastWriteTimeUtc).Take(MaxListedFiles)
+                .Select(f => new ProjectSourceFile(f.Name, f.Length, new DateTimeOffset(f.LastWriteTimeUtc, TimeSpan.Zero))).ToList();
+            return new() { Project = project, Files = files };
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            return new() { Project = project, FolderState = "missing", FolderProblem = $"{project.Folder} could not be read: {e.Message}" };
+        }
+    }
+
+    /// <summary>Why the definition cannot be saved (null when it can).</summary>
+    public static string? Validate(ProjectSourcesDefinition project)
+    {
+        if (string.IsNullOrWhiteSpace(project.Key) || project.Key.Length > 60 || project.Key.Any(c => !char.IsLetterOrDigit(c) && c is not '-' and not '_'))
+            return "The project key must be letters, digits, - or _ (at most 60).";
+        if (string.IsNullOrWhiteSpace(project.ProjectName) || project.ProjectName.Trim().Length > MaxNameLength) return $"Give the project a name (at most {MaxNameLength} characters).";
+        if (project.Folder.Length > 0 && ProtectedPlanSharing.ValidateFolder(project.Folder) is { } folder) return folder;
+        if (project.Sources.Count > MaxSources) return $"At most {MaxSources} sources.";
+        if (project.Sources.Count(s => s.Kind == ProjectSourceKind.Project) > 1) return "A project has one project source; add the others as components.";
+        foreach (var source in project.Sources)
+        {
+            if (string.IsNullOrWhiteSpace(source.Name) || source.Name.Trim().Length > MaxNameLength) return $"Every source needs a name (at most {MaxNameLength} characters).";
+            if (source.ZipFile.Length > 0 && FileNameProblem(source.ZipFile) is { } problem) return $"{source.Name}: {problem}";
+        }
+        var duplicate = project.Sources.GroupBy(s => s.Name.Trim(), StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1);
+        return duplicate is null ? null : $"Two sources are named «{duplicate.Key}».";
+    }
+
+    /// <summary>Why <paramref name="fileName"/> is not a plain ZIP file name (null when it is).</summary>
+    public static string? FileNameProblem(string fileName)
+    {
+        if (fileName.Length is 0 or > 200) return "Give the ZIP file name (at most 200 characters).";
+        if (fileName != Path.GetFileName(fileName) || fileName.Contains('/') || fileName.Contains('\\') || fileName is "." or ".."
+            || fileName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+            return "Give only the file name, not a path.";
+        return fileName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) ? null : "The file must be a .zip file.";
+    }
+
+    /// <summary>Saves one project's sources (replacing the stored one with the same key). Returns the problem when refused.</summary>
+    public string? Save(ProjectSourcesDefinition project)
+    {
+        project = Normalize(project);
+        if (Validate(project) is { } problem) return problem;
+        lock (_gate)
+        {
+            var stored = Load();
+            ApplySeeds(stored);
+            var index = stored.Projects.FindIndex(p => string.Equals(p.Key, project.Key, StringComparison.OrdinalIgnoreCase));
+            var previous = index >= 0 ? stored.Projects[index] : null;
+            project = project with { SeededFrom = previous?.SeededFrom ?? project.SeededFrom };
+            if (index >= 0) stored.Projects[index] = project; else stored.Projects.Add(project);
+            Write(stored);
+            return null;
+        }
+    }
+
+    /// <summary>Opens <paramref name="fileName"/> in the project's folder for reading, or says why not. Only a plain .zip file name in the folder.</summary>
+    public (FileStream? Stream, string? Problem) Open(string key, string fileName, long maxBytes)
+    {
+        if (Find(key) is not { } project) return (null, "The project is not set up in Project Sources.");
+        if (FileNameProblem(fileName) is { } name) return (null, name);
+        if (project.Folder.Length == 0 || ProtectedPlanSharing.ValidateFolder(project.Folder) is not null) return (null, "The project has no usable folder.");
+        try
+        {
+            var folder = Path.GetFullPath(project.Folder);
+            var path = Path.GetFullPath(Path.Combine(folder, fileName));
+            if (!string.Equals(Path.GetDirectoryName(path), Path.TrimEndingDirectorySeparator(folder), StringComparison.OrdinalIgnoreCase))
+                return (null, "Give only the file name, not a path.");
+            var file = new FileInfo(path);
+            if (!file.Exists) return (null, $"{fileName} was not found in {project.Folder}.");
+            if (file.Length > maxBytes) return (null, $"{fileName} is larger than {maxBytes / (1024 * 1024)} MB, the import limit.");
+            return (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.Asynchronous | FileOptions.SequentialScan), null);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            return (null, $"{fileName} could not be read: {e.Message}");
+        }
+    }
+
+    private static ProjectSourcesDefinition Normalize(ProjectSourcesDefinition p) => p with
+    {
+        Key = p.Key.Trim(), ProjectName = p.ProjectName.Trim(), Folder = p.Folder.Trim() is { Length: > 0 } f ? Path.TrimEndingDirectorySeparator(f) : "",
+        Sources = [.. p.Sources.Select(s => s with { Name = s.Name.Trim(), ZipFile = s.ZipFile.Trim(), Roles = [.. s.Roles.Where(r => r.Length > 0).Distinct()],
+            Description = string.IsNullOrWhiteSpace(s.Description) ? null : s.Description.Trim() })],
+    };
+
+    private bool ApplySeeds(Stored stored)
+    {
+        var changed = false;
+        foreach (var seed in _seeds)
+        {
+            var project = stored.Projects.FirstOrDefault(p => string.Equals(p.Key, seed.Key, StringComparison.OrdinalIgnoreCase));
+            if (project is null)
+            {
+                if (stored.Seeded.Contains(seed.Key, StringComparer.OrdinalIgnoreCase)) continue;      // the user removed the seeded project
+                stored.Projects.Add(seed);
+                stored.Seeded.Add(seed.Key);
+                stored.Seeded.AddRange(seed.Sources.Select(s => SeedEntry(seed, s)));
+                changed = true;
+                continue;
+            }
+            // A newer seed's sources: added once each; one the user removed or renamed is not added again.
+            var missing = seed.Sources.Where(s => !stored.Seeded.Contains(SeedEntry(seed, s), StringComparer.OrdinalIgnoreCase)).ToList();
+            if (missing.Count == 0) continue;
+            var index = stored.Projects.IndexOf(project);
+            var add = missing.Where(s => !project.Sources.Any(o => string.Equals(o.Name, s.Name, StringComparison.OrdinalIgnoreCase))
+                && !(s.Kind == ProjectSourceKind.Project && project.Sources.Any(o => o.Kind == ProjectSourceKind.Project))).ToList();
+            stored.Projects[index] = project with { Sources = [.. project.Sources, .. add] };
+            stored.Seeded.AddRange(missing.Select(s => SeedEntry(seed, s)));
+            changed = true;
+        }
+        return changed;
+    }
+
+    private static string SeedEntry(ProjectSourcesDefinition seed, ProjectSourceDefinition source) => $"{seed.Key}/{source.ZipFile}";
+
+    private Stored Load()
+    {
+        if (!File.Exists(_path)) return new();
+        try { return JsonSerializer.Deserialize<Stored>(File.ReadAllText(_path), Json) ?? new(); }
+        catch (JsonException) { return new(); }
+    }
+
+    private void Write(Stored stored)
+    {
+        var temp = _path + ".tmp";
+        File.WriteAllText(temp, JsonSerializer.Serialize(stored, Json));
+        File.Move(temp, _path, true);
+    }
+}

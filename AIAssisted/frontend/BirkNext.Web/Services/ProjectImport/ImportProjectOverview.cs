@@ -7,7 +7,7 @@ namespace BirkNext.Web.Services.ProjectImport;
 /// <summary>Who resolves an attention item: the project's documents, a testing setup, the source analysis or the test environment.</summary>
 public enum ImportAttentionGroup { Documents, TestingSetup, SourceAnalysis, Environment }
 
-/// <summary>One thing on Import Project that a tester should resolve (or know), with the action that resolves it.</summary>
+/// <summary>One thing on Project Sources that a tester should resolve (or know), with the action that resolves it.</summary>
 public sealed record ImportAttentionItem(string Key, string Text, string? Detail, string ActionLabel, string Href, bool Informational = false,
     ImportAttentionGroup Group = ImportAttentionGroup.Documents);
 
@@ -20,7 +20,7 @@ public sealed record PartnerSourceGap(string PackId, string PackName, string Rec
 public enum ImportAnalysisState { NoSource, NotCreated, Available, Ready, Partial, NoApplicationCode, Failed }
 
 /// <summary>
-/// Source Analysis as Import Project shows it: a short status, why, and which areas hold evidence. <see cref="HasDetails"/> marks a state whose
+/// Source Analysis as Project Sources shows it: a short status, why, and which areas hold evidence. <see cref="HasDetails"/> marks a state whose
 /// details live in Source Analysis (Partial / no application code / Failed).
 /// </summary>
 public sealed record ImportSourceAnalysis(ImportAnalysisState State, string Status, ProjectImportTone Tone, string? Explanation, string? Areas)
@@ -31,14 +31,14 @@ public sealed record ImportSourceAnalysis(ImportAnalysisState State, string Stat
 /// <summary>The source role a testing setup recognized in a snapshot ("MU (Meldingsutveksleren)"), or why none was.</summary>
 public sealed record ImportSourceRole(string Status, string? Detail, bool Identified);
 
-/// <summary>One document type of the current project as Import Project summarizes it: what was found, what needs a choice, where to review it.</summary>
+/// <summary>One document type of the current project as Project Sources summarizes it: what was found, what needs a choice, where to review it.</summary>
 public sealed record ImportRoleSummary(WorkspaceArtifactType Role, string Title, string Found, string? Note, int RequiresClarification, string ActionLabel, string? Href);
 
 /// <summary>One logical source of a testing setup in tester words ("MU source · 2 possible sources found · Choose source").</summary>
 public sealed record ImportSetupLine(string Key, string Label, string State, bool NeedsAttention, bool Optional, string? ActionLabel, string? ActionName, string? Href);
 
 /// <summary>
-/// Import Project for testers: what was imported, what needs attention, and the testing setup in plain words. A thin projection over existing
+/// Project Sources for testers: what was imported, what needs attention, and the testing setup in plain words. A thin projection over existing
 /// state only — the current import record, the current workspace's project-wide pack overview (<see cref="ProjectPackOverview"/>), the
 /// backend's source setup (<see cref="SourceSetupPresentation"/> rules) and the active Target Environment. It decides nothing new: ambiguity,
 /// source matching and binding come from their owners.
@@ -272,7 +272,7 @@ public static class ImportProjectOverview
     }
 
     /// <summary>
-    /// The primary "next step" on Import Project, in the context the tester chose: with a focused module the first explorer that holds that
+    /// The primary "next step" on Project Sources, in the context the tester chose: with a focused module the first explorer that holds that
     /// module's own documents ("Review Autorisasjon in Specification Explorer"), else the shared constitution ("Review shared constitution");
     /// without modules (or before one is chosen) the first explorer with documents. Research has no explorer.
     /// </summary>
