@@ -145,7 +145,7 @@
                                     }
                                     <a class="msb-menu-item" role="menuitem" href="@BirkNext.Web.Services.TestingWorkspaceRoutes.Transfer(Technical, p.Id)" data-testid="mt-plan-export"><Icon Name="IconName.Upload" />Overfør testplan</a>
                                     @* 2026-12-09 (user: «Testplan json export is necessary-- same with import»): the plan as a file; «Importer testplan» reads it back. *@
-                                    @if (Api is not null && p.SharedBy is null) { <button type="button" class="msb-menu-item" role="menuitem" disabled="@_busy" title="Laster ned testplanen som en JSON-fil (testgrupper, scenarioer og testtilfeller, uten resultater). Les den inn igjen med «Importer testplan»." @onclick="() => ExportJsonAsync(p)" data-testid="mt-plan-export-json"><Icon Name="IconName.Download" />Eksporter som JSON</button> }
+                                    @if (Api is not null && p.SharedBy is null) { <Button Variant="ButtonVariant.Tertiary" Class="msb-menu-item" role="menuitem" Disabled="@_busy" Title="Laster ned testplanen som en JSON-fil (testgrupper, scenarioer og testtilfeller, uten resultater). Les den inn igjen med «Importer testplan»." Icon="IconName.Download" OnClick="() => ExportJsonAsync(p)" data-testid="mt-plan-export-json">Eksporter som JSON</Button> }
                                     @* 2026-12-04: sharing from the list too (before, only in the plan page's menu). A protected plan is shared by every save; a copy of
                                        another tester's plan is theirs to share. *@
                                     @if (p.Permanent)
