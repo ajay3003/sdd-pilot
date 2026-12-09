@@ -59,7 +59,7 @@
             else if (_transferLoading) { <InlineLoading Text="Henter testplanen …" Class="mt-muted" TestId="mt-transfer-loading" /> }
             else if (_transferError is { } te) { <p class="mt-alert" role="alert" data-testid="mt-transfer-error">@te</p> }
             @* 2026-12-09 (user: «Technical testing should have its own option»): «Ny testplan» here creates a «Teknisk» plan. *@
-            @if (_transfer is null && PlansQuery != "archived" && Api is { } createApi) { <BirkNext.Web.Components.TechnicalTesting.NewTechnicalPlanForm ProjectKey="@(_ws.ProjectKey!)" ProjectName="@_ws.ProjectName" CanWrite="workspace.CanWrite" Api="createApi" Created="LoadAsync" /> }
+            @if (_transfer is null && PlansQuery != "archived" && Api is { } createApi) { <BirkNext.Web.Components.TechnicalTesting.NewTechnicalPlanForm ProjectKey="@(_ws.ProjectKey!)" ProjectName="@_ws.ProjectName" CanWrite="workspace.CanWrite" Api="createApi" Created="RefreshQuietlyAsync" /> }
             <BirkNext.Web.Components.ManualTesting.SavedPlans Workspace="workspace" Api="Api" Audience="technical" EditStructure="StructureQuery" ShowArchived="@(PlansQuery == "archived")" Changed="LoadAsync" />
             @* 2026-12-06 (user approved): «Resultater fra verktøyene per område» is no longer shown here — it was mostly «Ingen registrert kjøring» and
                repeated the Verktøy pages; the tools' results are on Teknisk testoversikt (TechnicalTestingPresentation.VerifyRoute). *@
@@ -154,6 +154,15 @@
         finally { steps.Done(); _loading = false; }
         _appliedTransfer = null;
         await ApplyTransferQueryAsync();
+    }
+
+    /// <summary>2026-12-09: after «Opprett teknisk testplan» the list is read again WITHOUT the loading state, so the form (and its «opprettet»
+    /// confirmation with the link) stays on the page.</summary>
+    private async Task RefreshQuietlyAsync()
+    {
+        try { _ws = await new ManualTestingWorkspace(ServiceProvider).LoadAsync(discovery: false, requirements: false); }
+        catch (Exception e) when (e is not OperationCanceledException) { }
+        StateHasChanged();
     }
 
     /// <summary>2026-12-07: only another project (or workspace) reads the page again; other workspace changes made it flicker.</summary>

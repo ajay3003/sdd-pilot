@@ -56,7 +56,7 @@ public sealed class TechnicalTestingWorkflowTests(Xunit.Abstractions.ITestOutput
 
             // 2026-12-06: the three stages are Manual Testing's pages in technical mode, with the per-area views as a panel inside each.
             await page.Locator("[data-testid=twh-stage][data-stage=discover]").ClickAsync();
-            try { await page.WaitForURLAsync("**/technical-testing/discover", new() { Timeout = 60000 }); }
+            try { await page.WaitForURLAsync("**/technical-testing/discover", new() { Timeout = 60000, WaitUntil = WaitUntilState.Commit }); } // client-side navigation fires no load event
             catch (TimeoutException)
             {
                 output.WriteLine("URL after clicking Finn og forstå: " + page.Url + " · href=" + await page.Locator("[data-testid=twh-stage][data-stage=discover]").GetAttributeAsync("href"));

@@ -69,7 +69,8 @@ public sealed class IntegrationCatalogSeedWorkflowTests(ITestOutputHelper output
             await page.ScreenshotAsync(new() { Path = Path.Combine(Shots, "ip-applied.png"), FullPage = true });
 
             // 3. A seeded integration deleted → missing → «Restore missing» brings it back (add-missing only).
-            await rows.First.GetByTestId("ip-row-delete").ClickAsync();
+            await rows.First.GetByTestId("ip-row-view").ClickAsync(); // «Delete» is in the row's details
+            await page.GetByTestId("ip-row-detail").GetByTestId("ip-row-delete").ClickAsync();
             await page.GetByTestId("ip-row-delete-confirm").ClickAsync();
             await Assertions.Expect(rows).ToHaveCountAsync(count - 1, new() { Timeout = 30000 });
             await Assertions.Expect(seedSet).ToHaveAttributeAsync("data-missing", "1", new() { Timeout = 60000 });

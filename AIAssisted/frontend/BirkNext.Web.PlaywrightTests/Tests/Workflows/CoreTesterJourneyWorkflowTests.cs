@@ -177,7 +177,7 @@ public sealed class CoreTesterJourneyWorkflowTests(ITestOutputHelper output) : I
             var row = page.Locator("[data-testid=mtx-row]", new() { HasText = "valid attendance report" }).First;
             await row.GetByTestId("mtx-row-open").ClickAsync();
             var runCase = page.Locator("[data-testid=mtx-case]", new() { HasText = caseTitle }).First;
-            await runCase.Locator("[data-testid=mtx-choice][data-status=Passed]").ClickAsync();
+            await runCase.Locator("[data-testid=mtx-choice][data-status=Passed]").Locator("xpath=..").ClickAsync(); // the label, as a person clicks it (its icon covers the radio)
             await runCase.GetByTestId("mtx-comment").FillAsync("Kjørt av Playwright");
             await runCase.GetByTestId("mtx-save").ClickAsync();
             await Assertions.Expect(runCase).ToHaveAttributeAsync("data-status", "Passed", new() { Timeout = 60000 });
