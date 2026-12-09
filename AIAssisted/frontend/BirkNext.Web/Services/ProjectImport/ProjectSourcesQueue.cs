@@ -38,8 +38,29 @@ public static class ProjectSourcesQueue
     public static string FormatLabel(ProjectSourceSpecFormat format) => format switch
     {
         ProjectSourceSpecFormat.SpecKit => "Spec Kit", ProjectSourceSpecFormat.OpenSpec => "OpenSpec", ProjectSourceSpecFormat.Mixed => "Per module (Spec Kit + OpenSpec)",
-        _ => "No specification",
+        _ => "Detect from the ZIP",
     };
+
+    /// <summary>2026-12-09: what the import found, in the same words (for the note when a source's own format differs from it).</summary>
+    public static string? DetectedLabel(SpecificationFormatDetectionKind kind) => kind switch
+    {
+        SpecificationFormatDetectionKind.SpecKit => "Spec Kit", SpecificationFormatDetectionKind.OpenSpec => "OpenSpec",
+        SpecificationFormatDetectionKind.Both => "both Spec Kit and OpenSpec", _ => null,
+    };
+
+    /// <summary>A note when the format set for the source is not what the ZIP looks like: the set format is used (an explicit choice wins), and
+    /// the queue says so instead of hiding it. Null when they agree, when the source says «detect», or when nothing was found.</summary>
+    public static string? FormatNote(ProjectSourceSpecFormat set, SpecificationFormatDetectionKind detected)
+    {
+        if (set == ProjectSourceSpecFormat.None || DetectedLabel(detected) is not { } found) return null;
+        var agrees = (set, detected) switch
+        {
+            (ProjectSourceSpecFormat.SpecKit, SpecificationFormatDetectionKind.SpecKit) or (ProjectSourceSpecFormat.OpenSpec, SpecificationFormatDetectionKind.OpenSpec) => true,
+            (ProjectSourceSpecFormat.Mixed, _) => true,
+            _ => false,
+        };
+        return agrees ? null : $"Read as {FormatLabel(set)}, as set for this source; the ZIP looks like {found}.";
+    }
 
     /// <summary>The import order: the project first, then components, then infrastructure (each in the order chosen).</summary>
     public static IReadOnlyList<ProjectSourcesQueueItem> Order(IEnumerable<ProjectSourcesQueueItem> items) =>
@@ -122,6 +143,21 @@ public static class ProjectSourcesQueue
             await RunOneAsync(view, item, project, session, sources, imports, activation, setup, changed, ct);
         }
         if (session.Phase is ProjectImportPhase.Preview) session.Reset();
+        // 2026-12-09 bug («Modul combobox shows no components»): every import of the queue became the current one, so the LAST component stayed
+        // current and the pages read that component instead of the project with its components. The project's own import is shown again.
+        if (queue.Any(i => i.State == QueueItemState.Imported) && ProjectImportToShow(activation.Lifecycle, view) is { } shown)
+            activation.UseAsCurrent(shown);
+    }
+
+    /// <summary>The import to show after the queue: the newest import of the project's own ZIP file in the project's application (null when the
+    /// project has none, so nothing is changed).</summary>
+    public static string? ProjectImportToShow(SddLifecycleState lifecycle, ProjectSourcesView view)
+    {
+        if (ImportedProject(lifecycle, view.Project.ProjectName) is not { } project) return null;
+        var zip = view.Project.Sources.FirstOrDefault(s => s.Kind == ProjectSourceKind.Project)?.ZipFile;
+        var imports = ApplicationContexts.Imports(lifecycle, project.Id);
+        return (imports.Where(i => zip is { Length: > 0 } && string.Equals(i.ArchiveFileName, zip, StringComparison.OrdinalIgnoreCase)).MaxBy(i => i.ImportedAt)
+                ?? imports.Where(i => string.Equals(i.ProjectName, project.Name, StringComparison.OrdinalIgnoreCase)).MaxBy(i => i.ImportedAt))?.ImportId;
     }
 
     private static async Task RunOneAsync(ProjectSourcesView view, ProjectSourcesQueueItem item, SddApplicationContext? project, ProjectImportSession session,
@@ -158,8 +194,10 @@ public static class ProjectSourcesQueue
         var (_, choiceError) = await imports.ChooseApplicationAsync(preview.StagingId, ComponentChoice(options, source), ct);
         if (choiceError is not null) { await AbandonAsync(session, preview); Set(QueueItemState.Failed, choiceError); return; }
 
+        string? formatNote = null;
         if (await imports.FormatOptionsAsync(preview.StagingId, ct) is { } formats && formats.Detection.Kind != SpecificationFormatDetectionKind.None)
         {
+            formatNote = FormatNote(source.SpecFormat, formats.Detection.Kind);
             var format = ToFormat(source.SpecFormat) ?? formats.Proposed;
             if (format is { } chosen)
             {
@@ -169,7 +207,7 @@ public static class ProjectSourcesQueue
             else
             {
                 await AbandonAsync(session, preview);
-                Set(QueueItemState.Failed, "The ZIP has both Spec Kit and OpenSpec documents: set its specification format in System Settings → Target Environments → Project.");
+                Set(QueueItemState.Failed, "The ZIP has both Spec Kit and OpenSpec documents. Choose its format in the pop-up (for example «Per module»), or in System Settings → Target Environments → Project.");
                 return;
             }
         }
@@ -186,7 +224,7 @@ public static class ProjectSourcesQueue
             if (session.Phase == ProjectImportPhase.Preview) await AbandonAsync(session, preview);
             return;
         }
-        Set(QueueItemState.Imported, $"Imported into {session.ResultSummary?.ApplicationName ?? activation.CurrentApplication?.Name ?? view.Project.ProjectName}");
+        Set(QueueItemState.Imported, $"Imported into {session.ResultSummary?.ApplicationName ?? activation.CurrentApplication?.Name ?? view.Project.ProjectName}" + (formatNote is null ? "" : ". " + formatNote));
     }
 
     private static async Task AbandonAsync(ProjectImportSession session, ProjectImportPreview preview)

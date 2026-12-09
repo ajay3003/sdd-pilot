@@ -55,3 +55,18 @@ public sealed record ProjectSourcesView
 }
 
 public sealed record SaveProjectSourcesRequest(ProjectSourcesDefinition Project);
+
+/// <summary>2026-12-09: one folder in the folder browser of System Settings → Project sources («Browse…»), with how many ZIP files it holds.</summary>
+public sealed record ProjectSourcesFolderEntry(string Name, string Path, int ZipFiles);
+
+/// <summary>2026-12-09: the folders the BirkNext backend on this computer can see in <see cref="Path"/> (null = the drives). Names only; nothing
+/// is read inside the files and nothing is written.</summary>
+public sealed record ProjectSourcesFolderListing
+{
+    public string? Path { get; init; }
+    public string? Parent { get; init; }
+    public int ZipFiles { get; init; }
+    public List<ProjectSourcesFolderEntry> Folders { get; init; } = [];
+    public bool Truncated { get; init; }
+    public string? Problem { get; init; }
+}

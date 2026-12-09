@@ -25,6 +25,20 @@ public sealed class ProjectSourcesSettingsCardTests : BunitContext
             return Task.FromResult<(ProjectSourcesView?, string?)>((view with { Project = project }, null));
         }
         public Task<(byte[]? Bytes, string? Error)> ReadArchiveAsync(string key, string fileName, CancellationToken ct = default) => Task.FromResult<(byte[]?, string?)>((null, "not in this test"));
+        public List<string?> Browsed { get; } = [];
+        public Task<(ProjectSourcesFolderListing? Listing, string? Error)> BrowseAsync(string? path, CancellationToken ct = default)
+        {
+            Browsed.Add(path);
+            ProjectSourcesFolderListing listing = path switch
+            {
+                null => new() { Folders = [new(@"C:\", @"C:\", 0), new(@"I:\", @"I:\", 0)] },
+                @"I:\" => new() { Path = @"I:\", Folders = [new("Direktoratet", @"I:\Direktoratet", 0)] },
+                @"I:\Direktoratet" => new() { Path = @"I:\Direktoratet", Parent = @"I:\", ZipFiles = 0, Folders = [new("LU", @"I:\Direktoratet\LU", 3)] },
+                @"I:\Direktoratet\LU" => new() { Path = @"I:\Direktoratet\LU", Parent = @"I:\Direktoratet", ZipFiles = 3 },
+                _ => new() { Path = path, Problem = $"{path} was not found. Is the drive connected?" },
+            };
+            return Task.FromResult<(ProjectSourcesFolderListing?, string?)>((listing, null));
+        }
     }
 
     private static ProjectSourcesView View() => new()
@@ -71,6 +85,44 @@ public sealed class ProjectSourcesSettingsCardTests : BunitContext
         cut.Find("[data-testid=psrc-save]").Click();
         api.Saved!.Sources.Should().ContainSingle().Which.Roles.Should().Equal("PrimaryApplicationSource", "Contracts");
         cut.Find("[data-testid=psrc-message]").TextContent.Should().Be("Saved.");
+    }
+
+    /// <summary>2026-12-09 (user): one line per source that opens to edit, «Save» at the top and only active when something changed.</summary>
+    [Fact]
+    public void Sources_are_one_line_each_and_Save_is_on_top_and_active_only_after_a_change()
+    {
+        var (cut, _) = RenderCard();
+        cut.FindAll("[data-testid=psrc-row]").Should().OnlyContain(r => !r.HasAttribute("open"), "every source starts folded");
+        cut.Find("[data-testid=psrc-row-summary]").TextContent.Should().Contain("M2LB").And.Contain("M2LB.zip").And.Contain("Spec Kit");
+        cut.Find("[data-testid=psrc-actions] [data-testid=psrc-save]").TextContent.Trim().Should().Be("Save");
+        cut.Find("[data-testid=psrc-save]").HasAttribute("disabled").Should().BeTrue("nothing changed yet");
+        cut.FindAll("[data-testid=psrc-dirty]").Should().BeEmpty();
+
+        cut.Find("[data-testid=psrc-row] [data-testid=psrc-role][data-role=Contracts]").Click();
+        cut.Find("[data-testid=psrc-save]").HasAttribute("disabled").Should().BeFalse();
+        cut.Find("[data-testid=psrc-dirty]").TextContent.Should().Be("Unsaved changes");
+        cut.Find("[data-testid=psrc-row]").HasAttribute("open").Should().BeTrue("the edited source stays open");
+    }
+
+    /// <summary>2026-12-09 (user: «Folder with the ZIP files doesn't have a browse button»): «Browse…» walks the folders the backend sees.</summary>
+    [Fact]
+    public void Browse_walks_from_the_drives_to_a_folder_and_uses_it()
+    {
+        var (cut, api) = RenderCard();
+        cut.Find("[data-testid=psrc-browse]").Click();
+        cut.Find("[data-testid=psrc-browser]").TextContent.Should().Contain("was not found", "the saved folder is not connected: the drives are shown, with the reason");
+        cut.FindAll("[data-testid=psrc-browse-folder]").Select(f => f.GetAttribute("data-path")).Should().Equal(@"C:\", @"I:\");
+        cut.Find("[data-testid=psrc-browse-use]").HasAttribute("disabled").Should().BeTrue("the drive list is not a folder");
+        cut.FindAll("[data-testid=psrc-browse-folder]")[1].Click();
+        cut.Find("[data-testid=psrc-browse-folder]").Click();
+        cut.Find("[data-testid=psrc-browse-folder]").Click();
+        cut.Find("[data-testid=psrc-browse-current]").TextContent.Should().Be(@"I:\Direktoratet\LU");
+        cut.Find("[data-testid=psrc-browse-zips]").TextContent.Should().Be("3 ZIP files here");
+        cut.Find("[data-testid=psrc-browse-use]").Click();
+        cut.FindAll("[data-testid=psrc-browser]").Should().BeEmpty();
+        cut.Find("[data-testid=psrc-folder]").GetAttribute("value").Should().Be(@"I:\Direktoratet\LU");
+        cut.Find("[data-testid=psrc-save]").HasAttribute("disabled").Should().BeFalse("the new folder is not saved yet");
+        api.Browsed.Should().Equal(@"I:\Direktoratet\LU\M2LB", null, @"I:\",@"I:\Direktoratet", @"I:\Direktoratet\LU");
     }
 
     [Fact]

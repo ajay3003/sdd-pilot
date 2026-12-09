@@ -19,6 +19,12 @@ public sealed class ProjectSourcesController(ProjectSourcesStore store) : Contro
     [HttpGet]
     public ActionResult<IReadOnlyList<ProjectSourcesView>> All() => Ok(store.All().Select(ProjectSourcesStore.Describe).ToList());
 
+    /// <summary>2026-12-09: folder names for «Browse…» (the drives when <paramref name="path"/> is empty). Choosing a folder is configuration, so it
+    /// needs the configuration-write permission like saving.</summary>
+    [HttpGet("browse")]
+    [Authorize(Policy = BirkNextPermissions.IntegrationConfigurationWritePolicy)]
+    public ActionResult<ProjectSourcesFolderListing> Browse([FromQuery] string? path) => Ok(ProjectSourcesStore.Browse(path));
+
     [HttpGet("{key}")]
     public ActionResult<ProjectSourcesView> One(string key) => store.View(key) is { } view ? Ok(view) : NotFound(new { code = "project-sources-unknown", message = "The project is not set up in Project Sources." });
 

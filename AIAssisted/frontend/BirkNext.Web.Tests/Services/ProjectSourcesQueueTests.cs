@@ -71,4 +71,41 @@ public sealed class ProjectSourcesQueueTests
         ProjectSourcesQueue.ToFormat(ProjectSourceSpecFormat.None).Should().BeNull("a source without a specification keeps what the archive shows");
         ProjectSourcesQueue.ToFormat(ProjectSourceSpecFormat.SpecKit).Should().Be(BirkNext.Specifications.SpecificationFormat.SpecKit);
     }
+
+    /// <summary>2026-12-09 bug («Modul combobox shows no components»): after the queue the PROJECT's import is shown again — not the last component
+    /// imported — so the module lists read the project with its components.</summary>
+    [Fact]
+    public void After_the_queue_the_projects_own_import_is_shown_not_the_last_component()
+    {
+        var t = DateTimeOffset.Parse("2026-12-09T08:00:00Z");
+        var lifecycle = new BirkNext.Web.Models.SddLifecycleState
+        {
+            Applications = [new() { Id = "app", Name = "M2LB" }],
+            ProjectImports =
+            [
+                new() { ImportId = "old-m2lb", ApplicationId = "app", ProjectName = "M2LB", ArchiveFileName = "M2LB.zip", ImportedAt = t.AddDays(-1) },
+                new() { ImportId = "m2lb", ApplicationId = "app", ProjectName = "M2LB", ArchiveFileName = "M2LB.zip", ImportedAt = t },
+                new() { ImportId = "tiltak", ApplicationId = "app", ProjectName = "Tiltak 2", ArchiveFileName = "Tiltak 2.zip", ImportedAt = t.AddMinutes(2) },
+                new() { ImportId = "iac", ApplicationId = "app", ProjectName = "Terraform", ArchiveFileName = "Terraform-iac-m2lb.zip", ImportedAt = t.AddMinutes(4) },
+                new() { ImportId = "other", ApplicationId = "other-app", ProjectName = "M2LB", ArchiveFileName = "M2LB.zip", ImportedAt = t.AddMinutes(5) },
+            ],
+            CurrentProjectImportId = "iac",
+        };
+        ProjectSourcesQueue.ProjectImportToShow(lifecycle, View()).Should().Be("m2lb", "the newest import of the project's own ZIP in the project");
+        ProjectSourcesQueue.ProjectImportToShow(new BirkNext.Web.Models.SddLifecycleState(), View()).Should().BeNull("nothing imported: nothing changes");
+    }
+
+    /// <summary>2026-12-09: each ZIP has its own format (one Spec Kit, one OpenSpec, one without specifications in the same import). An explicit format
+    /// wins over what the ZIP looks like, and the queue says so; «Detect from the ZIP» never adds a note.</summary>
+    [Fact]
+    public void Each_source_keeps_its_own_format_and_a_mismatch_with_the_zip_is_said()
+    {
+        ProjectSourcesQueue.FormatLabel(ProjectSourceSpecFormat.None).Should().Be("Detect from the ZIP");
+        ProjectSourcesQueue.FormatNote(ProjectSourceSpecFormat.SpecKit, BirkNext.Specifications.SpecificationFormatDetectionKind.SpecKit).Should().BeNull();
+        ProjectSourcesQueue.FormatNote(ProjectSourceSpecFormat.None, BirkNext.Specifications.SpecificationFormatDetectionKind.OpenSpec).Should().BeNull("detect uses what was found");
+        ProjectSourcesQueue.FormatNote(ProjectSourceSpecFormat.Mixed, BirkNext.Specifications.SpecificationFormatDetectionKind.Both).Should().BeNull("per module reads both");
+        ProjectSourcesQueue.FormatNote(ProjectSourceSpecFormat.SpecKit, BirkNext.Specifications.SpecificationFormatDetectionKind.None).Should().BeNull("nothing to compare with");
+        ProjectSourcesQueue.FormatNote(ProjectSourceSpecFormat.SpecKit, BirkNext.Specifications.SpecificationFormatDetectionKind.OpenSpec)
+            .Should().Be("Read as Spec Kit, as set for this source; the ZIP looks like OpenSpec.");
+    }
 }

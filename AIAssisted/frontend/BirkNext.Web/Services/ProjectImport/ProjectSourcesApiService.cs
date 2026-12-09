@@ -14,6 +14,8 @@ public interface IProjectSourcesApiService
     Task<(ProjectSourcesView? View, string? Error)> SaveAsync(ProjectSourcesDefinition project, CancellationToken ct = default);
     /// <summary>The ZIP file's bytes from the project's folder, or why it cannot be read.</summary>
     Task<(byte[]? Bytes, string? Error)> ReadArchiveAsync(string key, string fileName, CancellationToken ct = default);
+    /// <summary>2026-12-09: folder names for «Browse…» (the drives when <paramref name="path"/> is null).</summary>
+    Task<(ProjectSourcesFolderListing? Listing, string? Error)> BrowseAsync(string? path, CancellationToken ct = default);
 }
 
 public sealed class ProjectSourcesApiService(HttpClient http) : IProjectSourcesApiService
@@ -46,6 +48,17 @@ public sealed class ProjectSourcesApiService(HttpClient http) : IProjectSourcesA
             return (null, await MessageAsync(response, $"{fileName} could not be read.", ct));
         }
         catch (Exception e) when ((e is HttpRequestException or TaskCanceledException) && !ct.IsCancellationRequested) { return (null, $"{fileName} could not be read: BirkNext did not answer."); }
+    }
+
+    public async Task<(ProjectSourcesFolderListing? Listing, string? Error)> BrowseAsync(string? path, CancellationToken ct = default)
+    {
+        try
+        {
+            using var response = await http.GetAsync("api/project-sources/browse" + (path is { Length: > 0 } ? "?path=" + Uri.EscapeDataString(path) : ""), ct);
+            if (response.IsSuccessStatusCode) return (await response.Content.ReadFromJsonAsync<ProjectSourcesFolderListing>(Json, ct), null);
+            return (null, await MessageAsync(response, "The folders could not be listed.", ct));
+        }
+        catch (Exception e) when (e is HttpRequestException or JsonException or TaskCanceledException) { return (null, "BirkNext did not answer. Try again."); }
     }
 
     private static async Task<string> MessageAsync(HttpResponseMessage response, string fallback, CancellationToken ct)

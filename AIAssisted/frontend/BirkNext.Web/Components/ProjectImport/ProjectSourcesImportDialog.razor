@@ -80,22 +80,22 @@
                     <ul class="psi-chosen" data-testid="psi-chosen" aria-label="Chosen @ProjectSourcesQueue.KindLabel(_tab).ToLowerInvariant()">
                         @foreach (var source in chosen)
                         {
-                            <li data-testid="psi-chosen-item" data-file="@source.ZipFile"><strong>@source.Name</strong>
-                                @foreach (var role in ProjectSourcesQueue.Roles(source)) { <Tag Color="UiColor.Neutral" Size="UiSize.Sm">@ApplicationContexts.RoleLabel(role)</Tag> }
-                                @if (source.Roles.Count == 0) { <span class="psi-muted">roles detected from the content</span> }</li>
+                            var item = source;
+                            var formatId = "psi-format-" + (uint)StringComparer.OrdinalIgnoreCase.GetHashCode(item.ZipFile);
+                            <li data-testid="psi-chosen-item" data-file="@item.ZipFile">
+                                <div class="psi-chosen-name"><strong>@item.Name</strong>
+                                    @foreach (var role in ProjectSourcesQueue.Roles(item)) { <Tag Color="UiColor.Neutral" Size="UiSize.Sm">@ApplicationContexts.RoleLabel(role)</Tag> }
+                                    @if (item.Roles.Count == 0) { <span class="psi-muted">roles detected from the content</span> }</div>
+                                <label class="psi-format" for="@formatId"><span class="psi-muted">Specifications</span>
+                                    <select id="@formatId" class="pi-select" data-testid="psi-format" data-file="@item.ZipFile" value="@item.SpecFormat.ToString()"
+                                            @onchange="e => SetFormat(item, e.Value?.ToString())">
+                                        @foreach (var format in Enum.GetValues<ProjectSourceSpecFormat>()) { <option value="@format">@ProjectSourcesQueue.FormatLabel(format)</option> }
+                                    </select></label>
+                            </li>
                         }
                     </ul>
                 }
-                <Field For="@($"psi-format-{_tab}")" Label="Specification format" Optional="@(_tab != ProjectSourceKind.Project)"
-                       Description="@(_tab == ProjectSourceKind.Project ? "How the project's specifications are read." : "Only used when a ZIP here has specifications.")">
-                    <select id="@($"psi-format-{_tab}")" class="pi-select" data-testid="psi-format" value="@_formats[_tab].ToString()"
-                            @onchange="e => _formats[_tab] = Enum.Parse<ProjectSourceSpecFormat>(e.Value?.ToString() ?? nameof(ProjectSourceSpecFormat.None))">
-                        @foreach (var format in Enum.GetValues<ProjectSourceSpecFormat>())
-                        {
-                            <option value="@format">@ProjectSourcesQueue.FormatLabel(format)</option>
-                        }
-                    </select>
-                </Field>
+                    <p class="psi-muted" data-testid="psi-format-help">Each ZIP is read in its own specification format, from the project's settings. «Detect from the ZIP» uses what the import finds; choose «Per module» when one ZIP has both Spec Kit and OpenSpec.</p>
             </div>
         }
     </ChildContent>
@@ -128,11 +128,6 @@
     private ProjectSourcesView? _view;
     private ProjectSourceKind _tab = ProjectSourceKind.Project;
     private readonly List<ProjectSourceDefinition> _chosen = [];
-    private readonly Dictionary<ProjectSourceKind, ProjectSourceSpecFormat> _formats = new()
-    {
-        [ProjectSourceKind.Project] = ProjectSourceSpecFormat.SpecKit, [ProjectSourceKind.Component] = ProjectSourceSpecFormat.None,
-        [ProjectSourceKind.Infrastructure] = ProjectSourceSpecFormat.None,
-    };
     private List<ProjectSourcesQueueItem>? _queue;
     private bool _running, _stopping;
     private CancellationTokenSource? _stop;
@@ -155,10 +150,6 @@
         _chosen.Clear();
         _tab = ProjectSourceKind.Project;
         if (_view is null) return;
-        foreach (var kind in ProjectSourcesQueue.Kinds)
-            _formats[kind] = kind == ProjectSourceKind.Project ? ProjectSourceSpecFormat.SpecKit : ProjectSourceSpecFormat.None;
-        foreach (var kind in ProjectSourcesQueue.Kinds)
-            if (_view.Project.Sources.FirstOrDefault(s => s.Kind == kind && s.SpecFormat != ProjectSourceSpecFormat.None) is { } withFormat) _formats[kind] = withFormat.SpecFormat;
         // Suggested and preselected: the project's own ZIP when it is in the folder and the project is not imported yet.
         if (ProjectSourcesQueue.ImportedProject(Activation.Lifecycle, _view.Project.ProjectName) is null
             && ProjectSourcesQueue.Suggestions(_view, ProjectSourceKind.Project).FirstOrDefault(s => s.Seeded && s.Found) is { } project)
@@ -181,7 +172,16 @@
 
     private IReadOnlyList<ProjectSourceDefinition> Chosen(ProjectSourceKind kind) => [.. _chosen.Where(c => c.Kind == kind)];
 
-    private IReadOnlyList<ProjectSourceDefinition> AllChosen() => [.. _chosen.Select(c => c with { SpecFormat = _formats[c.Kind] })];
+    /// <summary>The chosen sources, each with its own specification format (2026-12-09: no longer one format per tab).</summary>
+    private IReadOnlyList<ProjectSourceDefinition> AllChosen() => _chosen;
+
+    /// <summary>This import's format for one ZIP (the settings are not changed).</summary>
+    private void SetFormat(ProjectSourceDefinition source, string? value)
+    {
+        if (!Enum.TryParse<ProjectSourceSpecFormat>(value, out var format)) return;
+        var i = _chosen.FindIndex(c => string.Equals(c.ZipFile, source.ZipFile, StringComparison.OrdinalIgnoreCase));
+        if (i >= 0) _chosen[i] = _chosen[i] with { SpecFormat = format };
+    }
 
     private void Toggle(ProjectSourceDefinition source, bool on)
     {

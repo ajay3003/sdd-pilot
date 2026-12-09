@@ -92,6 +92,18 @@ public sealed class ProjectImportBackgroundTests : BunitContext
     private void Report(string stage, int n, int count) =>
         _progress!.Report(new ProjectImportCommitEvent { Kind = ProjectImportCommitEventKind.Progress, Stage = stage, StageNumber = n, StageCount = count, Detail = "working" });
 
+    /// <summary>2026-12-09 bug: Import from folder drives the session directly (not this page's buttons), and «Elapsed» stayed at 0:00.</summary>
+    [Fact]
+    public void Elapsed_follows_an_import_another_caller_started()
+    {
+        var page = Render<ProjectImportPage>();
+        Session.StartedAt = DateTimeOffset.UtcNow.AddMinutes(-2).AddSeconds(-5);
+        Session.Phase = ProjectImportPhase.Importing;
+        Session.NotifyChanged();
+
+        page.WaitForAssertion(() => page.Find("[data-testid=pi-elapsed]").TextContent.Should().Contain("Elapsed: 2:0"));
+    }
+
     [Fact]
     public void LeavingThePage_SwitchingViewAndProject_DoesNotStopTheImport_ItKeepsItsContext_AndReturningRestoresIt()
     {

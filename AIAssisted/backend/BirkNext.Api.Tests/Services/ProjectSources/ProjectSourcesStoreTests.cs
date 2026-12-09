@@ -131,4 +131,30 @@ public sealed class ProjectSourcesStoreTests : IDisposable
         store.Save(seed with { Folder = @"relative\folder" }).Should().Contain("full folder path");
         store.Save(seed with { Sources = [.. seed.Sources, seed.Sources[1] with { ZipFile = "x.zip" }] }).Should().Contain("Two sources are named");
     }
+
+    /// <summary>2026-12-09 «Browse…»: folder names (hidden ones left out) with their ZIP counts, the drives without a path, and a reason for a path
+    /// that is not a usable folder. Nothing is written.</summary>
+    [Fact]
+    public void Browse_lists_folders_with_their_zip_counts_and_says_why_a_path_cannot_be_listed()
+    {
+        var root = Path.Combine(_dir, "browse");
+        Directory.CreateDirectory(Path.Combine(root, "M2LB"));
+        Directory.CreateDirectory(Path.Combine(root, "Empty"));
+        var hidden = Directory.CreateDirectory(Path.Combine(root, ".git"));
+        hidden.Attributes |= FileAttributes.Hidden;
+        File.WriteAllBytes(Path.Combine(root, "M2LB", "M2LB.zip"), [1]);
+        File.WriteAllBytes(Path.Combine(root, "M2LB", "Tiltak 2.zip"), [1]);
+        File.WriteAllBytes(Path.Combine(root, "top.zip"), [1]);
+
+        var listing = ProjectSourcesStore.Browse(root);
+        listing.Problem.Should().BeNull();
+        listing.Path.Should().Be(root);
+        listing.ZipFiles.Should().Be(1);
+        listing.Folders.Select(f => (f.Name, f.ZipFiles)).Should().Equal(("Empty", 0), ("M2LB", 2));
+        listing.Parent.Should().Be(_dir);
+
+        ProjectSourcesStore.Browse(null).Folders.Should().NotBeEmpty("the drives");
+        ProjectSourcesStore.Browse(@"relative\folder").Problem.Should().Contain("full folder path");
+        ProjectSourcesStore.Browse(Path.Combine(root, "missing")).Problem.Should().Contain("was not found");
+    }
 }

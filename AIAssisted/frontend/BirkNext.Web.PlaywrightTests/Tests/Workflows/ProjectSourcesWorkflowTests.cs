@@ -66,7 +66,25 @@ public sealed class ProjectSourcesWorkflowTests(ITestOutputHelper output) : IAsy
         await File.WriteAllBytesAsync(Path.Combine(_folder, projectZip), SyntheticProjects.SpecificationArchive(name));
         await File.WriteAllBytesAsync(Path.Combine(_folder, componentZip), Zip($"{name}.Common",
             ("README.md", $"# {name}.Common\n\nShared library.\n"), ($"{name}.Common.slnx", "<Solution />"),
-            ("src/Clock.cs", "namespace Common; public static class Clock { public static System.DateTime Now() => System.DateTime.UtcNow; }")));
+            ("src/Clock.cs", "namespace Common; public static class Clock { public static System.DateTime Now() => System.DateTime.UtcNow; }"),
+            // 2026-12-09: the component has its own specification, so it is a module of the project («Modul» lists it).
+            ("specs/001-shared-clock/spec.md", $"""
+                # Feature Specification: Shared clock ({name}.Common)
+
+                ## User Scenarios & Testing
+
+                ### User Story 1 - Read the time (Priority: P1)
+
+                A service reads the current time from the shared clock.
+
+                **Acceptance Scenarios**:
+
+                1. **Given** the shared clock, **When** a service asks for the time, **Then** it gets the current UTC time.
+
+                ## Requirements
+
+                - **FR-001**: The shared clock MUST return the current UTC time.
+                """)));
         await File.WriteAllBytesAsync(Path.Combine(_folder, infraZip), Zip($"Terraform-{name}",
             ("README.md", "# Infrastructure\n\nTerraform for the test environment.\n"), ("main.tf", "resource \"null_resource\" \"x\" {}\n"),
             ("variables.tf", "variable \"env\" { type = string }\n")));
@@ -86,7 +104,7 @@ public sealed class ProjectSourcesWorkflowTests(ITestOutputHelper output) : IAsy
                     sources = new object[]
                     {
                         new { name, kind = "Project", zipFile = projectZip, roles = new[] { "PrimaryApplicationSource" }, specFormat = "SpecKit" },
-                        new { name = $"{name}.Common", kind = "Component", zipFile = componentZip, roles = new[] { "SupportingSource" }, specFormat = "None" },
+                        new { name = $"{name}.Common", kind = "Component", zipFile = componentZip, roles = new[] { "SupportingSource" }, specFormat = "SpecKit" },
                         new { name = $"Terraform {name}", kind = "Infrastructure", zipFile = infraZip, roles = new[] { "Infrastructure" }, specFormat = "None" },
                     },
                 },
@@ -130,6 +148,16 @@ public sealed class ProjectSourcesWorkflowTests(ITestOutputHelper output) : IAsy
             await page.ReloadAsync(new() { WaitUntil = WaitUntilState.DOMContentLoaded });
             await Assertions.Expect(page.GetByTestId("pi-current-application")).ToContainTextAsync(name, new() { Timeout = 120000 });
             await page.ScreenshotAsync(new() { Path = Path.Combine(Shots, "project-sources-after.png"), FullPage = true });
+
+            // 3b. 2026-12-09 bug: the LAST import (the infrastructure) stayed the current one, and «Modul» in Manual Testing listed no components.
+            //     After the queue the project's own import is current, and its component is one of the modules.
+            await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/manual-testing/discover", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+            var modules = page.Locator("[data-testid=ssp-module] option");
+            await Assertions.Expect(page.Locator($"[data-testid=ssp-module] option", new() { HasTextString = $"{name}.Common" })).ToHaveCountAsync(1, new() { Timeout = 180000 });
+            output.WriteLine("Modul: " + string.Join(" | ", await modules.AllInnerTextsAsync()));
+            await page.ScreenshotAsync(new() { Path = Path.Combine(Shots, "project-sources-modules.png"), FullPage = true });
+            await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/project-import", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+            await Assertions.Expect(page.Locator("h1")).ToContainTextAsync("Project Sources", new() { Timeout = 120000 });
 
             // 4. The same component again: «Already imported», nothing imported twice; the project is not required once it is imported.
             await page.GetByTestId("pi-header-folder").ClickAsync();

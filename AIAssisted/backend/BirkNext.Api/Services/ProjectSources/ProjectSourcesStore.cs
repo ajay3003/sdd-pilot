@@ -86,6 +86,49 @@ public sealed class ProjectSourcesStore
         }
     }
 
+    public const int MaxBrowsedFolders = 500;
+
+    /// <summary>
+    /// 2026-12-09 («Browse…» for the folder with the ZIP files): the folders in <paramref name="path"/>, or the computer's ready drives when it is
+    /// empty. A browser cannot give a page a folder's full path, so the backend on this computer lists folder names (and how many ZIP files each
+    /// holds) for the user to pick one. Hidden and system folders are left out; nothing inside a file is read and nothing is written.
+    /// </summary>
+    public static ProjectSourcesFolderListing Browse(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            var drives = DriveInfo.GetDrives().Where(d => { try { return d.IsReady; } catch (IOException) { return false; } })
+                .Select(d => new ProjectSourcesFolderEntry(d.RootDirectory.FullName, d.RootDirectory.FullName, 0)).ToList();
+            return new() { Folders = drives };
+        }
+        if (ProtectedPlanSharing.ValidateFolder(path) is { } invalid) return new() { Path = path, Problem = invalid };
+        try
+        {
+            var directory = new DirectoryInfo(path);
+            if (!directory.Exists) return new() { Path = path, Parent = directory.Parent?.FullName, Problem = $"{path} was not found. Is the drive connected?" };
+            var folders = new List<ProjectSourcesFolderEntry>();
+            var truncated = false;
+            foreach (var child in directory.EnumerateDirectories().OrderBy(d => d.Name, StringComparer.OrdinalIgnoreCase))
+            {
+                if ((child.Attributes & (FileAttributes.Hidden | FileAttributes.System)) != 0) continue;
+                if (folders.Count == MaxBrowsedFolders) { truncated = true; break; }
+                int zips;
+                try { zips = child.EnumerateFiles("*.zip", SearchOption.TopDirectoryOnly).Take(1000).Count(); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) { zips = 0; }
+                folders.Add(new(child.Name, child.FullName, zips));
+            }
+            return new()
+            {
+                Path = directory.FullName, Parent = directory.Parent?.FullName, Folders = folders, Truncated = truncated,
+                ZipFiles = directory.EnumerateFiles("*.zip", SearchOption.TopDirectoryOnly).Take(1000).Count(),
+            };
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            return new() { Path = path, Problem = $"{path} could not be read: {e.Message}" };
+        }
+    }
+
     /// <summary>Why the definition cannot be saved (null when it can).</summary>
     public static string? Validate(ProjectSourcesDefinition project)
     {

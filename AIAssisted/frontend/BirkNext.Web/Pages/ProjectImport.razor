@@ -1468,6 +1468,8 @@
         if (_disposed) return;
         var previous = _renderedPhase;
         _renderedPhase = _phase;
+        // 2026-12-09: the folder import (and any other caller) drives the session directly, so the timer follows the session, not this page's buttons.
+        if (Session.IsBusy && _elapsedTimer is null) StartElapsedTimer();
         if (previous != _phase)
         {
             if (!Session.IsBusy) StopElapsedTimer();
