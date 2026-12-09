@@ -49,7 +49,7 @@
                     }
                     <button type="button" class="@(CanRun || ActiveRun is not null ? "btn-primary ptc-run" : "btn-secondary")" @onclick="RunTestAsync" disabled="@(!RunEnabled)" data-testid="pt-run-open" aria-describedby="pt-run-reason">@(ActiveRun is not null ? "View run" : "Run test")</button>
                     <Button OnClick="() => _tab = Tab.Scenario" data-testid="pt-configure">Configure test</Button>
-                    <Button Variant="ButtonVariant.Link" Class="ptc-link" OnClick="NewDefinition" data-testid="pt-new">+ New definition</Button>
+                    <Button Variant="ButtonVariant.Link" Class="ptc-link" OnClick="NewDefinition" data-testid="pt-new" Title="A new definition of HTTP calls to API paths">+ New REST definition</Button>
                 </div>
                 @if (!CanRun && ActiveRun is null) { <p class="ptc-run-reason" id="pt-run-reason" data-testid="pt-run-reason">@RunReason</p> }
             </div>
@@ -85,9 +85,11 @@
             <div><h2>No performance test yet</h2>
                 <p>A performance test sends controlled load to @_profile.Name (@P.LiveOrigin(_profile)) and checks latency, throughput and errors against thresholds you set. It does not need an imported project.</p>
                 <p class="ptc-empty-actions">
-                    <Button Variant="ButtonVariant.Primary" Icon="IconName.Plus" OnClick="NewDefinition" data-testid="pt-empty-new">New definition</Button>
+                    <Button Variant="ButtonVariant.Primary" Icon="IconName.Plus" OnClick="NewDefinition" data-testid="pt-empty-new">New REST definition</Button>
                     <Button Icon="IconName.Plus" OnClick="() => NewGraphQlDefinition(null)" data-testid="pt-empty-new-graphql">New GraphQL definition</Button>
-                </p></div>
+                </p>
+                @* 2026-12-09 (user: «difference between New definition and New GraphQL definition?»): say it. *@
+                <p class="ptc-small" data-testid="pt-empty-kinds"><strong>REST</strong>: HTTP calls to API paths (for example GET /api/persons). <strong>GraphQL</strong>: query operations sent to one GraphQL endpoint (for example /graphql). A definition is one or the other — choose GraphQL when the API is GraphQL.</p></div>
         </div>
     }
     else

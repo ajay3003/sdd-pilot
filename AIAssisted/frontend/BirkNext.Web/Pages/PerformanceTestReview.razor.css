@@ -296,6 +296,7 @@
 .ptc-empty { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1rem; padding: 1.2rem; border: 1px solid var(--clr-border); border-radius: var(--radius-lg); background: var(--clr-surface); }
 .ptc-empty h2, .ptc-empty h3 { margin: 0 0 0.3rem; font-size: 1.05rem; }
 .ptc-empty p { margin: 0 0 0.4rem; color: var(--clr-text-muted); }
+.ptc-empty p.ptc-small { font-size: 0.85rem; }
 .ptc-empty-icon { display: grid; place-items: center; width: 2.4rem; height: 2.4rem; border-radius: 50%; background: var(--clr-info-bg); color: var(--clr-info); font-size: 1.2rem; }
 .ptc-empty-error .ptc-empty-icon { background: var(--clr-warning-bg); color: var(--clr-warning); }
 

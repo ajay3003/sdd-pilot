@@ -629,6 +629,9 @@ public sealed class PerformanceTestReviewPageTests : BunitContext
         cut.WaitForAssertion(() => cut.Find("[data-testid=pt-no-definition]").TextContent.Should().Contain("No performance test yet").And.Contain("does not need an imported project"));
         cut.FindAll("[data-testid=pt-status], [data-testid=pt-definition-bar]").Should().BeEmpty("no draft status or actions before a definition exists");
         cut.Markup.Should().NotContain("Baseline check", "nothing is created until the tester asks for it");
+        // 2026-12-09: the two choices say what they are.
+        cut.Find("[data-testid=pt-empty-new]").TextContent.Trim().Should().Be("New REST definition");
+        cut.Find("[data-testid=pt-empty-kinds]").TextContent.Should().Contain("HTTP calls to API paths").And.Contain("query operations sent to one GraphQL endpoint");
         cut.Find("[data-testid=pt-empty-new]").Click();
         cut.WaitForAssertion(() => cut.FindAll("[data-testid=pt-no-definition]").Should().BeEmpty());
         cut.Find("[data-testid=pt-status]");

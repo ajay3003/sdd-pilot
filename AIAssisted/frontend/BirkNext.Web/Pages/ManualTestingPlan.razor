@@ -287,10 +287,11 @@
             {
                 @* 2026-12-07 (user: «The message is confusing»): what it means and what to do, in plain words, and one click when it is solved — before, the
                    tester was sent to «Før du starter → Hindring» on every one of the cases. *@
-                <div class="mt-alert msb-small mtp-plan-blocker" role="status" data-testid="mtp-plan-blocker" data-cases="@planBlocker.Cases">
+                @* 2026-12-09 (user: «what is "Kan ikke kjøres ennå" about?»): a precondition outside BirkNext, not an error — amber, and where it came from. *@
+                <div class="mt-note mt-note-warn msb-small mtp-plan-blocker" role="status" data-testid="mtp-plan-blocker" data-cases="@planBlocker.Cases">
                     <p><strong>Kan ikke kjøres ennå:</strong> @planBlocker.Text</p>
-                    <p class="mt-muted" data-testid="mtp-plan-blocker-why">Dette står som hindring på @(planBlocker.Cases == planBlocker.Total ? $"alle {planBlocker.Total}" : $"{planBlocker.Cases} av {planBlocker.Total}") testtilfellene,
-                        så de kan ikke godkjennes for kjøring før det er på plass.</p>
+                    <p class="mt-muted" data-testid="mtp-plan-blocker-why">Noe utenfor BirkNext må være på plass før testingen kan starte. Det står som hindring på @(planBlocker.Cases == planBlocker.Total ? $"alle {planBlocker.Total}" : $"{planBlocker.Cases} av {planBlocker.Total}") testtilfellene,
+                        så de kan ikke godkjennes for kjøring før det er på plass.@(plan.SeedKey is not null ? " Hindringen kom med testplanen fra BirkNext." : "")</p>
                     @if (CanWrite && !ReadOnlyPlan)
                     {
                         <Button Size="UiSize.Sm" Disabled="@(_busy || Dirty)" Title="@(Dirty ? "Lagre eller forkast endringene i testtilfellet først." : "Fjerner hindringen fra testtilfellene i én lagring. Den kan legges inn igjen under «Før du starter → Hindring».")" OnClick="() => ClearPlanBlockerAsync(planBlocker.Text)" data-testid="mtp-plan-blocker-clear">Det er på plass – fjern fra alle</Button>
