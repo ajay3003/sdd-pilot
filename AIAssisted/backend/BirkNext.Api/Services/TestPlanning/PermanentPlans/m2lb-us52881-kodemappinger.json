@@ -1,0 +1,653 @@
+{
+ "key": "m2lb-us52881-kodemappinger",
+ "applicationKey": "m2lb",
+ "applicationName": "M2LB",
+ "protected": false,
+ "kind": "Technical",
+ "automated": true,
+ "tools": ["API Quality Review"],
+ "sourceMarkers": [
+  "SkoleService",
+  "SkoleAdapter"
+ ],
+ "planName": "US 52881 – kodemappinger via API Quality Review",
+ "deliveryLabel": "US 52881 · T093 · SkoleAdapter → SkoleService",
+ "description": [
+  "Akseptansetest for US 52881 (Fyll inn kodemappinger for skolenærvær): de ni utdanningstypene og fire forretningsregler, bevist med ekte GraphQL-kall (GetReportMonth) som M2LB-appen selv sender.",
+  "Kjøres automatisk: «Kjør automatisk i API Quality Review» sender kallet på nytt for hvert testbarn fra Test Data «us52881-barn» og sjekker svaret. Bare lesekall; ingenting skrives.",
+  "expectedToReport finnes bare for låste perioder: registrer alle testbarna i BiRK QA først, lås perioden 2026-12, og kjør deretter.",
+  "Ikke overlapp med utviklertestene: mekanismen (null/ukjent kode, reload, filterregler, alder, plasseringskategori, CDC-semantikk) dekkes av SkoleAdapter- og SkoleService-testene. Skoletype (ST01–ST05) og nøyaktig årsakskode (MS01–MS04) kan ikke leses i noe API og hører til en utviklertest mot faktisk konfigurasjon (G01)."
+ ],
+ "blockedBy": "QA-verifisering av kodelistene er utsatt i T093 (G02), og testbarna QA-UT01 … QA-FR04 må registreres i BiRK QA og perioden 2026-12 låses før kjøring.",
+ "groups": [
+  {
+   "id": "suite:us52881-g1",
+   "name": "1. Utdanningstyper med faktiske koder",
+   "cases": [
+    "US52881-UT01",
+    "US52881-UT02",
+    "US52881-UT03",
+    "US52881-UT04",
+    "US52881-UT05",
+    "US52881-UT06",
+    "US52881-UT07",
+    "US52881-UT08",
+    "US52881-UT09"
+   ],
+   "testLevel": "Integration",
+   "scenarioType": "Functional"
+  },
+  {
+   "id": "suite:us52881-g2",
+   "name": "2. Forretningsregler",
+   "cases": [
+    "US52881-FR01",
+    "US52881-FR02",
+    "US52881-FR03",
+    "US52881-FR04"
+   ],
+   "testLevel": "Integration",
+   "scenarioType": "Functional"
+  }
+ ],
+ "cases": [
+  {
+   "id": "US52881-UT01",
+   "title": "UT01: UtdanningTypeFk=1 → barnehage gir ikke forventet rapportering",
+   "priority": "P1",
+   "estimateMinutes": 5,
+   "purpose": "Viser med ekte kall at BiRK-verdien UtdanningTypeFk=1 oversettes til «barnehage» og gir vurderingen MissingUtdanningsforhold for perioden (US 52881, akseptansekriteriet «test med faktiske koder gir forventet resultat»).",
+   "preconditions": [
+    "Testbarnet QA-UT01 er registrert i BiRK QA med UtdanningTypeFk=1 for desember 2026, og CDC-hendelsen er behandlet (se Test Data «us52881-barn», rad ut01).",
+    "barnRegistreringId for barnet er fylt inn i Test Data «us52881-barn», rad ut01.",
+    "Perioden 2026-12 er låst i QA: expectedToReport er tom (null) til perioden låses, og da gir kjøringen Feilet, aldri Bestått.",
+    "Ekte kall: proxyen kjører mot M2LB i QA med Local Tester trust, «Show real values» er på, og du har åpnet en månedsrapport (/skole/{barn}/{måned}) én gang, så GetReportMonth er fanget. Innlogget bruker har SkoleService:ViewReport for testbarnet."
+   ],
+   "steps": [
+    {
+     "action": "Registrer UtdanningTypeFk=1 for QA-UT01 i BiRK QA (gjøres før perioden låses).",
+     "expected": "Raden er lagret i BiRK, og barnet finnes i M2LB med samme barnRegistreringId som i Test Data."
+    },
+    {
+     "action": "Når perioden er låst: trykk «Kjør automatisk i API Quality Review» på testplanen (eller «Run» på testtilfellet i API Quality Review → Testplans with real calls).",
+     "expected": "GetReportMonth sendes på nytt for barnet og 2026-12: readable er true, periodState er LOCKED og expectedToReport er false."
+    },
+    {
+     "action": "Åpne «Request & response» på resultatet og lagre bevis.",
+     "expected": "Forespørselen viser barnRegistreringId og perioden som ble sendt; svaret viser feltene over. Ingen andre barns data."
+    }
+   ],
+   "testData": "Test Data «us52881-barn», rad ut01 (QA-UT01).",
+   "evidence": "Resultatet i API Quality Review (sjekkene) og forespørsel/svar fra «Request & response».",
+   "roles": "Saksbehandler med SkoleService:ViewReport for testbarna.",
+   "testKind": "Technical",
+   "executionMethod": "Automated",
+   "testType": "Integration",
+   "sources": [
+    {
+     "specification": "SkoleAdapter/specs/001-skoleadapter/tasks.md",
+     "section": "T093"
+    }
+   ],
+   "sourceNote": "Forventet kode og vurdering fra US52881_T093_Full_Assessment §4 og §11; mappingen står i SkoleAdapter/src/M2LB.SkoleAdapter.Worker/appsettings.json (CodeTranslation).",
+   "technical": {
+    "tools": "API Quality Review",
+    "operation": "GraphQL reportMonth",
+    "api-changes": "barnRegistreringId = {testdata:us52881-barn/ut01/barnRegistreringId}; period = 2026-12",
+    "api-expect": "ingen feil; inneholder: \"readable\": true; inneholder: \"periodState\": \"LOCKED\"; inneholder: \"expectedToReport\": false"
+   }
+  },
+  {
+   "id": "US52881-UT02",
+   "title": "UT02: UtdanningTypeFk=2 → barneskole gir forventet rapportering",
+   "priority": "P1",
+   "estimateMinutes": 5,
+   "purpose": "Viser med ekte kall at BiRK-verdien UtdanningTypeFk=2 oversettes til «barneskole» og gir vurderingen Expected for perioden (US 52881, akseptansekriteriet «test med faktiske koder gir forventet resultat»).",
+   "preconditions": [
+    "Testbarnet QA-UT02 er registrert i BiRK QA med UtdanningTypeFk=2 for desember 2026, og CDC-hendelsen er behandlet (se Test Data «us52881-barn», rad ut02).",
+    "barnRegistreringId for barnet er fylt inn i Test Data «us52881-barn», rad ut02.",
+    "Perioden 2026-12 er låst i QA: expectedToReport er tom (null) til perioden låses, og da gir kjøringen Feilet, aldri Bestått.",
+    "Ekte kall: proxyen kjører mot M2LB i QA med Local Tester trust, «Show real values» er på, og du har åpnet en månedsrapport (/skole/{barn}/{måned}) én gang, så GetReportMonth er fanget. Innlogget bruker har SkoleService:ViewReport for testbarnet."
+   ],
+   "steps": [
+    {
+     "action": "Registrer UtdanningTypeFk=2 for QA-UT02 i BiRK QA (gjøres før perioden låses).",
+     "expected": "Raden er lagret i BiRK, og barnet finnes i M2LB med samme barnRegistreringId som i Test Data."
+    },
+    {
+     "action": "Når perioden er låst: trykk «Kjør automatisk i API Quality Review» på testplanen (eller «Run» på testtilfellet i API Quality Review → Testplans with real calls).",
+     "expected": "GetReportMonth sendes på nytt for barnet og 2026-12: readable er true, periodState er LOCKED og expectedToReport er true."
+    },
+    {
+     "action": "Åpne «Request & response» på resultatet og lagre bevis.",
+     "expected": "Forespørselen viser barnRegistreringId og perioden som ble sendt; svaret viser feltene over. Ingen andre barns data."
+    }
+   ],
+   "testData": "Test Data «us52881-barn», rad ut02 (QA-UT02).",
+   "evidence": "Resultatet i API Quality Review (sjekkene) og forespørsel/svar fra «Request & response».",
+   "roles": "Saksbehandler med SkoleService:ViewReport for testbarna.",
+   "testKind": "Technical",
+   "executionMethod": "Automated",
+   "testType": "Integration",
+   "sources": [
+    {
+     "specification": "SkoleAdapter/specs/001-skoleadapter/tasks.md",
+     "section": "T093"
+    }
+   ],
+   "sourceNote": "Forventet kode og vurdering fra US52881_T093_Full_Assessment §4 og §11; mappingen står i SkoleAdapter/src/M2LB.SkoleAdapter.Worker/appsettings.json (CodeTranslation).",
+   "technical": {
+    "tools": "API Quality Review",
+    "operation": "GraphQL reportMonth",
+    "api-changes": "barnRegistreringId = {testdata:us52881-barn/ut02/barnRegistreringId}; period = 2026-12",
+    "api-expect": "ingen feil; inneholder: \"readable\": true; inneholder: \"periodState\": \"LOCKED\"; inneholder: \"expectedToReport\": true"
+   }
+  },
+  {
+   "id": "US52881-UT03",
+   "title": "UT03: UtdanningTypeFk=3 → ungdomsskole gir forventet rapportering",
+   "priority": "P1",
+   "estimateMinutes": 5,
+   "purpose": "Viser med ekte kall at BiRK-verdien UtdanningTypeFk=3 oversettes til «ungdomsskole» og gir vurderingen Expected for perioden (US 52881, akseptansekriteriet «test med faktiske koder gir forventet resultat»).",
+   "preconditions": [
+    "Testbarnet QA-UT03 er registrert i BiRK QA med UtdanningTypeFk=3 for desember 2026, og CDC-hendelsen er behandlet (se Test Data «us52881-barn», rad ut03).",
+    "barnRegistreringId for barnet er fylt inn i Test Data «us52881-barn», rad ut03.",
+    "Perioden 2026-12 er låst i QA: expectedToReport er tom (null) til perioden låses, og da gir kjøringen Feilet, aldri Bestått.",
+    "Ekte kall: proxyen kjører mot M2LB i QA med Local Tester trust, «Show real values» er på, og du har åpnet en månedsrapport (/skole/{barn}/{måned}) én gang, så GetReportMonth er fanget. Innlogget bruker har SkoleService:ViewReport for testbarnet."
+   ],
+   "steps": [
+    {
+     "action": "Registrer UtdanningTypeFk=3 for QA-UT03 i BiRK QA (gjøres før perioden låses).",
+     "expected": "Raden er lagret i BiRK, og barnet finnes i M2LB med samme barnRegistreringId som i Test Data."
+    },
+    {
+     "action": "Når perioden er låst: trykk «Kjør automatisk i API Quality Review» på testplanen (eller «Run» på testtilfellet i API Quality Review → Testplans with real calls).",
+     "expected": "GetReportMonth sendes på nytt for barnet og 2026-12: readable er true, periodState er LOCKED og expectedToReport er true."
+    },
+    {
+     "action": "Åpne «Request & response» på resultatet og lagre bevis.",
+     "expected": "Forespørselen viser barnRegistreringId og perioden som ble sendt; svaret viser feltene over. Ingen andre barns data."
+    }
+   ],
+   "testData": "Test Data «us52881-barn», rad ut03 (QA-UT03).",
+   "evidence": "Resultatet i API Quality Review (sjekkene) og forespørsel/svar fra «Request & response».",
+   "roles": "Saksbehandler med SkoleService:ViewReport for testbarna.",
+   "testKind": "Technical",
+   "executionMethod": "Automated",
+   "testType": "Integration",
+   "sources": [
+    {
+     "specification": "SkoleAdapter/specs/001-skoleadapter/tasks.md",
+     "section": "T093"
+    }
+   ],
+   "sourceNote": "Forventet kode og vurdering fra US52881_T093_Full_Assessment §4 og §11; mappingen står i SkoleAdapter/src/M2LB.SkoleAdapter.Worker/appsettings.json (CodeTranslation).",
+   "technical": {
+    "tools": "API Quality Review",
+    "operation": "GraphQL reportMonth",
+    "api-changes": "barnRegistreringId = {testdata:us52881-barn/ut03/barnRegistreringId}; period = 2026-12",
+    "api-expect": "ingen feil; inneholder: \"readable\": true; inneholder: \"periodState\": \"LOCKED\"; inneholder: \"expectedToReport\": true"
+   }
+  },
+  {
+   "id": "US52881-UT04",
+   "title": "UT04: UtdanningTypeFk=4 → videregaende-studiespesialisering gir forventet rapportering",
+   "priority": "P1",
+   "estimateMinutes": 5,
+   "purpose": "Viser med ekte kall at BiRK-verdien UtdanningTypeFk=4 oversettes til «videregaende-studiespesialisering» og gir vurderingen Expected for perioden (US 52881, akseptansekriteriet «test med faktiske koder gir forventet resultat»).",
+   "preconditions": [
+    "Testbarnet QA-UT04 er registrert i BiRK QA med UtdanningTypeFk=4 for desember 2026, og CDC-hendelsen er behandlet (se Test Data «us52881-barn», rad ut04).",
+    "barnRegistreringId for barnet er fylt inn i Test Data «us52881-barn», rad ut04.",
+    "Perioden 2026-12 er låst i QA: expectedToReport er tom (null) til perioden låses, og da gir kjøringen Feilet, aldri Bestått.",
+    "Ekte kall: proxyen kjører mot M2LB i QA med Local Tester trust, «Show real values» er på, og du har åpnet en månedsrapport (/skole/{barn}/{måned}) én gang, så GetReportMonth er fanget. Innlogget bruker har SkoleService:ViewReport for testbarnet."
+   ],
+   "steps": [
+    {
+     "action": "Registrer UtdanningTypeFk=4 for QA-UT04 i BiRK QA (gjøres før perioden låses).",
+     "expected": "Raden er lagret i BiRK, og barnet finnes i M2LB med samme barnRegistreringId som i Test Data."
+    },
+    {
+     "action": "Når perioden er låst: trykk «Kjør automatisk i API Quality Review» på testplanen (eller «Run» på testtilfellet i API Quality Review → Testplans with real calls).",
+     "expected": "GetReportMonth sendes på nytt for barnet og 2026-12: readable er true, periodState er LOCKED og expectedToReport er true."
+    },
+    {
+     "action": "Åpne «Request & response» på resultatet og lagre bevis.",
+     "expected": "Forespørselen viser barnRegistreringId og perioden som ble sendt; svaret viser feltene over. Ingen andre barns data."
+    }
+   ],
+   "testData": "Test Data «us52881-barn», rad ut04 (QA-UT04).",
+   "evidence": "Resultatet i API Quality Review (sjekkene) og forespørsel/svar fra «Request & response».",
+   "roles": "Saksbehandler med SkoleService:ViewReport for testbarna.",
+   "testKind": "Technical",
+   "executionMethod": "Automated",
+   "testType": "Integration",
+   "sources": [
+    {
+     "specification": "SkoleAdapter/specs/001-skoleadapter/tasks.md",
+     "section": "T093"
+    }
+   ],
+   "sourceNote": "Forventet kode og vurdering fra US52881_T093_Full_Assessment §4 og §11; mappingen står i SkoleAdapter/src/M2LB.SkoleAdapter.Worker/appsettings.json (CodeTranslation).",
+   "technical": {
+    "tools": "API Quality Review",
+    "operation": "GraphQL reportMonth",
+    "api-changes": "barnRegistreringId = {testdata:us52881-barn/ut04/barnRegistreringId}; period = 2026-12",
+    "api-expect": "ingen feil; inneholder: \"readable\": true; inneholder: \"periodState\": \"LOCKED\"; inneholder: \"expectedToReport\": true"
+   }
+  },
+  {
+   "id": "US52881-UT05",
+   "title": "UT05: UtdanningTypeFk=5 → videregaende-yrkesfag gir forventet rapportering",
+   "priority": "P1",
+   "estimateMinutes": 5,
+   "purpose": "Viser med ekte kall at BiRK-verdien UtdanningTypeFk=5 oversettes til «videregaende-yrkesfag» og gir vurderingen Expected for perioden (US 52881, akseptansekriteriet «test med faktiske koder gir forventet resultat»).",
+   "preconditions": [
+    "Testbarnet QA-UT05 er registrert i BiRK QA med UtdanningTypeFk=5 for desember 2026, og CDC-hendelsen er behandlet (se Test Data «us52881-barn», rad ut05).",
+    "barnRegistreringId for barnet er fylt inn i Test Data «us52881-barn», rad ut05.",
+    "Perioden 2026-12 er låst i QA: expectedToReport er tom (null) til perioden låses, og da gir kjøringen Feilet, aldri Bestått.",
+    "Ekte kall: proxyen kjører mot M2LB i QA med Local Tester trust, «Show real values» er på, og du har åpnet en månedsrapport (/skole/{barn}/{måned}) én gang, så GetReportMonth er fanget. Innlogget bruker har SkoleService:ViewReport for testbarnet."
+   ],
+   "steps": [
+    {
+     "action": "Registrer UtdanningTypeFk=5 for QA-UT05 i BiRK QA (gjøres før perioden låses).",
+     "expected": "Raden er lagret i BiRK, og barnet finnes i M2LB med samme barnRegistreringId som i Test Data."
+    },
+    {
+     "action": "Når perioden er låst: trykk «Kjør automatisk i API Quality Review» på testplanen (eller «Run» på testtilfellet i API Quality Review → Testplans with real calls).",
+     "expected": "GetReportMonth sendes på nytt for barnet og 2026-12: readable er true, periodState er LOCKED og expectedToReport er true."
+    },
+    {
+     "action": "Åpne «Request & response» på resultatet og lagre bevis.",
+     "expected": "Forespørselen viser barnRegistreringId og perioden som ble sendt; svaret viser feltene over. Ingen andre barns data."
+    }
+   ],
+   "testData": "Test Data «us52881-barn», rad ut05 (QA-UT05).",
+   "evidence": "Resultatet i API Quality Review (sjekkene) og forespørsel/svar fra «Request & response».",
+   "roles": "Saksbehandler med SkoleService:ViewReport for testbarna.",
+   "testKind": "Technical",
+   "executionMethod": "Automated",
+   "testType": "Integration",
+   "sources": [
+    {
+     "specification": "SkoleAdapter/specs/001-skoleadapter/tasks.md",
+     "section": "T093"
+    }
+   ],
+   "sourceNote": "Forventet kode og vurdering fra US52881_T093_Full_Assessment §4 og §11; mappingen står i SkoleAdapter/src/M2LB.SkoleAdapter.Worker/appsettings.json (CodeTranslation).",
+   "technical": {
+    "tools": "API Quality Review",
+    "operation": "GraphQL reportMonth",
+    "api-changes": "barnRegistreringId = {testdata:us52881-barn/ut05/barnRegistreringId}; period = 2026-12",
+    "api-expect": "ingen feil; inneholder: \"readable\": true; inneholder: \"periodState\": \"LOCKED\"; inneholder: \"expectedToReport\": true"
+   }
+  },
+  {
+   "id": "US52881-UT06",
+   "title": "UT06: UtdanningTypeFk=6 → hoyere-utdanning gir ikke forventet rapportering",
+   "priority": "P1",
+   "estimateMinutes": 5,
+   "purpose": "Viser med ekte kall at BiRK-verdien UtdanningTypeFk=6 oversettes til «hoyere-utdanning» og gir vurderingen MissingUtdanningsforhold for perioden (US 52881, akseptansekriteriet «test med faktiske koder gir forventet resultat»).",
+   "preconditions": [
+    "Testbarnet QA-UT06 er registrert i BiRK QA med UtdanningTypeFk=6 for desember 2026, og CDC-hendelsen er behandlet (se Test Data «us52881-barn», rad ut06).",
+    "barnRegistreringId for barnet er fylt inn i Test Data «us52881-barn», rad ut06.",
+    "Perioden 2026-12 er låst i QA: expectedToReport er tom (null) til perioden låses, og da gir kjøringen Feilet, aldri Bestått.",
+    "Ekte kall: proxyen kjører mot M2LB i QA med Local Tester trust, «Show real values» er på, og du har åpnet en månedsrapport (/skole/{barn}/{måned}) én gang, så GetReportMonth er fanget. Innlogget bruker har SkoleService:ViewReport for testbarnet."
+   ],
+   "steps": [
+    {
+     "action": "Registrer UtdanningTypeFk=6 for QA-UT06 i BiRK QA (gjøres før perioden låses).",
+     "expected": "Raden er lagret i BiRK, og barnet finnes i M2LB med samme barnRegistreringId som i Test Data."
+    },
+    {
+     "action": "Når perioden er låst: trykk «Kjør automatisk i API Quality Review» på testplanen (eller «Run» på testtilfellet i API Quality Review → Testplans with real calls).",
+     "expected": "GetReportMonth sendes på nytt for barnet og 2026-12: readable er true, periodState er LOCKED og expectedToReport er false."
+    },
+    {
+     "action": "Åpne «Request & response» på resultatet og lagre bevis.",
+     "expected": "Forespørselen viser barnRegistreringId og perioden som ble sendt; svaret viser feltene over. Ingen andre barns data."
+    }
+   ],
+   "testData": "Test Data «us52881-barn», rad ut06 (QA-UT06).",
+   "evidence": "Resultatet i API Quality Review (sjekkene) og forespørsel/svar fra «Request & response».",
+   "roles": "Saksbehandler med SkoleService:ViewReport for testbarna.",
+   "testKind": "Technical",
+   "executionMethod": "Automated",
+   "testType": "Integration",
+   "sources": [
+    {
+     "specification": "SkoleAdapter/specs/001-skoleadapter/tasks.md",
+     "section": "T093"
+    }
+   ],
+   "sourceNote": "Forventet kode og vurdering fra US52881_T093_Full_Assessment §4 og §11; mappingen står i SkoleAdapter/src/M2LB.SkoleAdapter.Worker/appsettings.json (CodeTranslation).",
+   "technical": {
+    "tools": "API Quality Review",
+    "operation": "GraphQL reportMonth",
+    "api-changes": "barnRegistreringId = {testdata:us52881-barn/ut06/barnRegistreringId}; period = 2026-12",
+    "api-expect": "ingen feil; inneholder: \"readable\": true; inneholder: \"periodState\": \"LOCKED\"; inneholder: \"expectedToReport\": false"
+   }
+  },
+  {
+   "id": "US52881-UT07",
+   "title": "UT07: UtdanningTypeFk=7 → nav-kurs gir ikke forventet rapportering",
+   "priority": "P1",
+   "estimateMinutes": 5,
+   "purpose": "Viser med ekte kall at BiRK-verdien UtdanningTypeFk=7 oversettes til «nav-kurs» og gir vurderingen MissingUtdanningsforhold for perioden (US 52881, akseptansekriteriet «test med faktiske koder gir forventet resultat»).",
+   "preconditions": [
+    "Testbarnet QA-UT07 er registrert i BiRK QA med UtdanningTypeFk=7 for desember 2026, og CDC-hendelsen er behandlet (se Test Data «us52881-barn», rad ut07).",
+    "barnRegistreringId for barnet er fylt inn i Test Data «us52881-barn», rad ut07.",
+    "Perioden 2026-12 er låst i QA: expectedToReport er tom (null) til perioden låses, og da gir kjøringen Feilet, aldri Bestått.",
+    "Ekte kall: proxyen kjører mot M2LB i QA med Local Tester trust, «Show real values» er på, og du har åpnet en månedsrapport (/skole/{barn}/{måned}) én gang, så GetReportMonth er fanget. Innlogget bruker har SkoleService:ViewReport for testbarnet."
+   ],
+   "steps": [
+    {
+     "action": "Registrer UtdanningTypeFk=7 for QA-UT07 i BiRK QA (gjøres før perioden låses).",
+     "expected": "Raden er lagret i BiRK, og barnet finnes i M2LB med samme barnRegistreringId som i Test Data."
+    },
+    {
+     "action": "Når perioden er låst: trykk «Kjør automatisk i API Quality Review» på testplanen (eller «Run» på testtilfellet i API Quality Review → Testplans with real calls).",
+     "expected": "GetReportMonth sendes på nytt for barnet og 2026-12: readable er true, periodState er LOCKED og expectedToReport er false."
+    },
+    {
+     "action": "Åpne «Request & response» på resultatet og lagre bevis.",
+     "expected": "Forespørselen viser barnRegistreringId og perioden som ble sendt; svaret viser feltene over. Ingen andre barns data."
+    }
+   ],
+   "testData": "Test Data «us52881-barn», rad ut07 (QA-UT07).",
+   "evidence": "Resultatet i API Quality Review (sjekkene) og forespørsel/svar fra «Request & response».",
+   "roles": "Saksbehandler med SkoleService:ViewReport for testbarna.",
+   "testKind": "Technical",
+   "executionMethod": "Automated",
+   "testType": "Integration",
+   "sources": [
+    {
+     "specification": "SkoleAdapter/specs/001-skoleadapter/tasks.md",
+     "section": "T093"
+    }
+   ],
+   "sourceNote": "Forventet kode og vurdering fra US52881_T093_Full_Assessment §4 og §11; mappingen står i SkoleAdapter/src/M2LB.SkoleAdapter.Worker/appsettings.json (CodeTranslation).",
+   "technical": {
+    "tools": "API Quality Review",
+    "operation": "GraphQL reportMonth",
+    "api-changes": "barnRegistreringId = {testdata:us52881-barn/ut07/barnRegistreringId}; period = 2026-12",
+    "api-expect": "ingen feil; inneholder: \"readable\": true; inneholder: \"periodState\": \"LOCKED\"; inneholder: \"expectedToReport\": false"
+   }
+  },
+  {
+   "id": "US52881-UT08",
+   "title": "UT08: UtdanningTypeFk=8 → annet gir ikke forventet rapportering",
+   "priority": "P1",
+   "estimateMinutes": 5,
+   "purpose": "Viser med ekte kall at BiRK-verdien UtdanningTypeFk=8 oversettes til «annet» og gir vurderingen MissingUtdanningsforhold for perioden (US 52881, akseptansekriteriet «test med faktiske koder gir forventet resultat»).",
+   "preconditions": [
+    "Testbarnet QA-UT08 er registrert i BiRK QA med UtdanningTypeFk=8 for desember 2026, og CDC-hendelsen er behandlet (se Test Data «us52881-barn», rad ut08).",
+    "barnRegistreringId for barnet er fylt inn i Test Data «us52881-barn», rad ut08.",
+    "Perioden 2026-12 er låst i QA: expectedToReport er tom (null) til perioden låses, og da gir kjøringen Feilet, aldri Bestått.",
+    "Ekte kall: proxyen kjører mot M2LB i QA med Local Tester trust, «Show real values» er på, og du har åpnet en månedsrapport (/skole/{barn}/{måned}) én gang, så GetReportMonth er fanget. Innlogget bruker har SkoleService:ViewReport for testbarnet."
+   ],
+   "steps": [
+    {
+     "action": "Registrer UtdanningTypeFk=8 for QA-UT08 i BiRK QA (gjøres før perioden låses).",
+     "expected": "Raden er lagret i BiRK, og barnet finnes i M2LB med samme barnRegistreringId som i Test Data."
+    },
+    {
+     "action": "Når perioden er låst: trykk «Kjør automatisk i API Quality Review» på testplanen (eller «Run» på testtilfellet i API Quality Review → Testplans with real calls).",
+     "expected": "GetReportMonth sendes på nytt for barnet og 2026-12: readable er true, periodState er LOCKED og expectedToReport er false."
+    },
+    {
+     "action": "Åpne «Request & response» på resultatet og lagre bevis.",
+     "expected": "Forespørselen viser barnRegistreringId og perioden som ble sendt; svaret viser feltene over. Ingen andre barns data."
+    }
+   ],
+   "testData": "Test Data «us52881-barn», rad ut08 (QA-UT08).",
+   "evidence": "Resultatet i API Quality Review (sjekkene) og forespørsel/svar fra «Request & response».",
+   "roles": "Saksbehandler med SkoleService:ViewReport for testbarna.",
+   "testKind": "Technical",
+   "executionMethod": "Automated",
+   "testType": "Integration",
+   "sources": [
+    {
+     "specification": "SkoleAdapter/specs/001-skoleadapter/tasks.md",
+     "section": "T093"
+    }
+   ],
+   "sourceNote": "Forventet kode og vurdering fra US52881_T093_Full_Assessment §4 og §11; mappingen står i SkoleAdapter/src/M2LB.SkoleAdapter.Worker/appsettings.json (CodeTranslation).",
+   "technical": {
+    "tools": "API Quality Review",
+    "operation": "GraphQL reportMonth",
+    "api-changes": "barnRegistreringId = {testdata:us52881-barn/ut08/barnRegistreringId}; period = 2026-12",
+    "api-expect": "ingen feil; inneholder: \"readable\": true; inneholder: \"periodState\": \"LOCKED\"; inneholder: \"expectedToReport\": false"
+   }
+  },
+  {
+   "id": "US52881-UT09",
+   "title": "UT09: UtdanningTypeFk=9 → grunnskoleopplaering-voksne gir ikke forventet rapportering",
+   "priority": "P1",
+   "estimateMinutes": 5,
+   "purpose": "Viser med ekte kall at BiRK-verdien UtdanningTypeFk=9 oversettes til «grunnskoleopplaering-voksne» og gir vurderingen MissingUtdanningsforhold for perioden (US 52881, akseptansekriteriet «test med faktiske koder gir forventet resultat»).",
+   "preconditions": [
+    "Testbarnet QA-UT09 er registrert i BiRK QA med UtdanningTypeFk=9 for desember 2026, og CDC-hendelsen er behandlet (se Test Data «us52881-barn», rad ut09).",
+    "barnRegistreringId for barnet er fylt inn i Test Data «us52881-barn», rad ut09.",
+    "Perioden 2026-12 er låst i QA: expectedToReport er tom (null) til perioden låses, og da gir kjøringen Feilet, aldri Bestått.",
+    "Ekte kall: proxyen kjører mot M2LB i QA med Local Tester trust, «Show real values» er på, og du har åpnet en månedsrapport (/skole/{barn}/{måned}) én gang, så GetReportMonth er fanget. Innlogget bruker har SkoleService:ViewReport for testbarnet."
+   ],
+   "steps": [
+    {
+     "action": "Registrer UtdanningTypeFk=9 for QA-UT09 i BiRK QA (gjøres før perioden låses).",
+     "expected": "Raden er lagret i BiRK, og barnet finnes i M2LB med samme barnRegistreringId som i Test Data."
+    },
+    {
+     "action": "Når perioden er låst: trykk «Kjør automatisk i API Quality Review» på testplanen (eller «Run» på testtilfellet i API Quality Review → Testplans with real calls).",
+     "expected": "GetReportMonth sendes på nytt for barnet og 2026-12: readable er true, periodState er LOCKED og expectedToReport er false."
+    },
+    {
+     "action": "Åpne «Request & response» på resultatet og lagre bevis.",
+     "expected": "Forespørselen viser barnRegistreringId og perioden som ble sendt; svaret viser feltene over. Ingen andre barns data."
+    }
+   ],
+   "testData": "Test Data «us52881-barn», rad ut09 (QA-UT09).",
+   "evidence": "Resultatet i API Quality Review (sjekkene) og forespørsel/svar fra «Request & response».",
+   "roles": "Saksbehandler med SkoleService:ViewReport for testbarna.",
+   "testKind": "Technical",
+   "executionMethod": "Automated",
+   "testType": "Integration",
+   "sources": [
+    {
+     "specification": "SkoleAdapter/specs/001-skoleadapter/tasks.md",
+     "section": "T093"
+    }
+   ],
+   "sourceNote": "Forventet kode og vurdering fra US52881_T093_Full_Assessment §4 og §11; mappingen står i SkoleAdapter/src/M2LB.SkoleAdapter.Worker/appsettings.json (CodeTranslation).",
+   "technical": {
+    "tools": "API Quality Review",
+    "operation": "GraphQL reportMonth",
+    "api-changes": "barnRegistreringId = {testdata:us52881-barn/ut09/barnRegistreringId}; period = 2026-12",
+    "api-expect": "ingen feil; inneholder: \"readable\": true; inneholder: \"periodState\": \"LOCKED\"; inneholder: \"expectedToReport\": false"
+   }
+  },
+  {
+   "id": "US52881-FR01",
+   "title": "FR01: UtdanningTypeFk=3 og UtdanningTypeFk=7 (to rader, hele perioden) → ungdomsskole + nav-kurs gir forventet rapportering",
+   "priority": "P1",
+   "estimateMinutes": 5,
+   "purpose": "Viser med ekte kall at BiRK-verdien UtdanningTypeFk=3 og UtdanningTypeFk=7 (to rader, hele perioden) oversettes til «ungdomsskole + nav-kurs» og gir vurderingen Expected for perioden (US 52881, akseptansekriteriet «test med faktiske koder gir forventet resultat»).",
+   "preconditions": [
+    "Testbarnet QA-FR01 er registrert i BiRK QA med UtdanningTypeFk=3 og UtdanningTypeFk=7 (to rader, hele perioden) for desember 2026, og CDC-hendelsen er behandlet (se Test Data «us52881-barn», rad fr01).",
+    "barnRegistreringId for barnet er fylt inn i Test Data «us52881-barn», rad fr01.",
+    "Perioden 2026-12 er låst i QA: expectedToReport er tom (null) til perioden låses, og da gir kjøringen Feilet, aldri Bestått.",
+    "Ekte kall: proxyen kjører mot M2LB i QA med Local Tester trust, «Show real values» er på, og du har åpnet en månedsrapport (/skole/{barn}/{måned}) én gang, så GetReportMonth er fanget. Innlogget bruker har SkoleService:ViewReport for testbarnet."
+   ],
+   "steps": [
+    {
+     "action": "Registrer UtdanningTypeFk=3 og UtdanningTypeFk=7 (to rader, hele perioden) for QA-FR01 i BiRK QA (gjøres før perioden låses).",
+     "expected": "Raden er lagret i BiRK, og barnet finnes i M2LB med samme barnRegistreringId som i Test Data."
+    },
+    {
+     "action": "Når perioden er låst: trykk «Kjør automatisk i API Quality Review» på testplanen (eller «Run» på testtilfellet i API Quality Review → Testplans with real calls).",
+     "expected": "GetReportMonth sendes på nytt for barnet og 2026-12: readable er true, periodState er LOCKED og expectedToReport er true."
+    },
+    {
+     "action": "Åpne «Request & response» på resultatet og lagre bevis.",
+     "expected": "Forespørselen viser barnRegistreringId og perioden som ble sendt; svaret viser feltene over. Ingen andre barns data."
+    }
+   ],
+   "testData": "Test Data «us52881-barn», rad fr01 (QA-FR01).",
+   "evidence": "Resultatet i API Quality Review (sjekkene) og forespørsel/svar fra «Request & response».",
+   "roles": "Saksbehandler med SkoleService:ViewReport for testbarna.",
+   "testKind": "Technical",
+   "executionMethod": "Automated",
+   "testType": "Integration",
+   "sources": [
+    {
+     "specification": "SkoleAdapter/specs/001-skoleadapter/tasks.md",
+     "section": "T093"
+    }
+   ],
+   "sourceNote": "Forventet kode og vurdering fra US52881_T093_Full_Assessment §4 og §11; mappingen står i SkoleAdapter/src/M2LB.SkoleAdapter.Worker/appsettings.json (CodeTranslation).",
+   "technical": {
+    "tools": "API Quality Review",
+    "operation": "GraphQL reportMonth",
+    "api-changes": "barnRegistreringId = {testdata:us52881-barn/fr01/barnRegistreringId}; period = 2026-12",
+    "api-expect": "ingen feil; inneholder: \"readable\": true; inneholder: \"periodState\": \"LOCKED\"; inneholder: \"expectedToReport\": true"
+   }
+  },
+  {
+   "id": "US52881-FR02",
+   "title": "FR02: Samme rad 3 → 7 → 3 før låsing → ungdomsskole (siste verdi) gir forventet rapportering",
+   "priority": "P1",
+   "estimateMinutes": 5,
+   "purpose": "Viser med ekte kall at BiRK-verdien Samme rad 3 → 7 → 3 før låsing oversettes til «ungdomsskole (siste verdi)» og gir vurderingen Expected for perioden (US 52881, akseptansekriteriet «test med faktiske koder gir forventet resultat»).",
+   "preconditions": [
+    "Testbarnet QA-FR02 er registrert i BiRK QA med Samme rad 3 → 7 → 3 før låsing for desember 2026, og CDC-hendelsen er behandlet (se Test Data «us52881-barn», rad fr02).",
+    "barnRegistreringId for barnet er fylt inn i Test Data «us52881-barn», rad fr02.",
+    "Perioden 2026-12 er låst i QA: expectedToReport er tom (null) til perioden låses, og da gir kjøringen Feilet, aldri Bestått.",
+    "Ekte kall: proxyen kjører mot M2LB i QA med Local Tester trust, «Show real values» er på, og du har åpnet en månedsrapport (/skole/{barn}/{måned}) én gang, så GetReportMonth er fanget. Innlogget bruker har SkoleService:ViewReport for testbarnet."
+   ],
+   "steps": [
+    {
+     "action": "Registrer UtdanningTypeFk=3 for QA-FR02, endre samme rad til 7 og tilbake til 3 – alt før perioden låses.",
+     "expected": "Raden er lagret i BiRK, og barnet finnes i M2LB med samme barnRegistreringId som i Test Data."
+    },
+    {
+     "action": "Når perioden er låst: trykk «Kjør automatisk i API Quality Review» på testplanen (eller «Run» på testtilfellet i API Quality Review → Testplans with real calls).",
+     "expected": "GetReportMonth sendes på nytt for barnet og 2026-12: readable er true, periodState er LOCKED og expectedToReport er true."
+    },
+    {
+     "action": "Åpne «Request & response» på resultatet og lagre bevis.",
+     "expected": "Forespørselen viser barnRegistreringId og perioden som ble sendt; svaret viser feltene over. Ingen andre barns data."
+    }
+   ],
+   "testData": "Test Data «us52881-barn», rad fr02 (QA-FR02).",
+   "evidence": "Resultatet i API Quality Review (sjekkene) og forespørsel/svar fra «Request & response».",
+   "roles": "Saksbehandler med SkoleService:ViewReport for testbarna.",
+   "testKind": "Technical",
+   "executionMethod": "Automated",
+   "testType": "Integration",
+   "sources": [
+    {
+     "specification": "SkoleAdapter/specs/001-skoleadapter/tasks.md",
+     "section": "T093"
+    }
+   ],
+   "sourceNote": "Forventet kode og vurdering fra US52881_T093_Full_Assessment §4 og §11; mappingen står i SkoleAdapter/src/M2LB.SkoleAdapter.Worker/appsettings.json (CodeTranslation).",
+   "technical": {
+    "tools": "API Quality Review",
+    "operation": "GraphQL reportMonth",
+    "api-changes": "barnRegistreringId = {testdata:us52881-barn/fr02/barnRegistreringId}; period = 2026-12",
+    "api-expect": "ingen feil; inneholder: \"readable\": true; inneholder: \"periodState\": \"LOCKED\"; inneholder: \"expectedToReport\": true"
+   }
+  },
+  {
+   "id": "US52881-FR03",
+   "title": "FR03: UtdanningTypeFk=3 + ManglendeSkoletilbudÅrsakTypeFk=2 10.–20.12 → ungdomsskole + sykmeldt (deler av perioden) gir forventet rapportering",
+   "priority": "P1",
+   "estimateMinutes": 5,
+   "purpose": "Viser med ekte kall at BiRK-verdien UtdanningTypeFk=3 + ManglendeSkoletilbudÅrsakTypeFk=2 10.–20.12 oversettes til «ungdomsskole + sykmeldt (deler av perioden)» og gir vurderingen Expected for perioden (US 52881, akseptansekriteriet «test med faktiske koder gir forventet resultat»).",
+   "preconditions": [
+    "Testbarnet QA-FR03 er registrert i BiRK QA med UtdanningTypeFk=3 + ManglendeSkoletilbudÅrsakTypeFk=2 10.–20.12 for desember 2026, og CDC-hendelsen er behandlet (se Test Data «us52881-barn», rad fr03).",
+    "barnRegistreringId for barnet er fylt inn i Test Data «us52881-barn», rad fr03.",
+    "Perioden 2026-12 er låst i QA: expectedToReport er tom (null) til perioden låses, og da gir kjøringen Feilet, aldri Bestått.",
+    "Ekte kall: proxyen kjører mot M2LB i QA med Local Tester trust, «Show real values» er på, og du har åpnet en månedsrapport (/skole/{barn}/{måned}) én gang, så GetReportMonth er fanget. Innlogget bruker har SkoleService:ViewReport for testbarnet."
+   ],
+   "steps": [
+    {
+     "action": "Registrer UtdanningTypeFk=3 + ManglendeSkoletilbudÅrsakTypeFk=2 10.–20.12 for QA-FR03 i BiRK QA (gjøres før perioden låses).",
+     "expected": "Raden er lagret i BiRK, og barnet finnes i M2LB med samme barnRegistreringId som i Test Data."
+    },
+    {
+     "action": "Når perioden er låst: trykk «Kjør automatisk i API Quality Review» på testplanen (eller «Run» på testtilfellet i API Quality Review → Testplans with real calls).",
+     "expected": "GetReportMonth sendes på nytt for barnet og 2026-12: readable er true, periodState er LOCKED og expectedToReport er true."
+    },
+    {
+     "action": "Åpne «Request & response» på resultatet og lagre bevis.",
+     "expected": "Forespørselen viser barnRegistreringId og perioden som ble sendt; svaret viser feltene over. Ingen andre barns data."
+    }
+   ],
+   "testData": "Test Data «us52881-barn», rad fr03 (QA-FR03).",
+   "evidence": "Resultatet i API Quality Review (sjekkene) og forespørsel/svar fra «Request & response».",
+   "roles": "Saksbehandler med SkoleService:ViewReport for testbarna.",
+   "testKind": "Technical",
+   "executionMethod": "Automated",
+   "testType": "Integration",
+   "sources": [
+    {
+     "specification": "SkoleAdapter/specs/001-skoleadapter/tasks.md",
+     "section": "T093"
+    }
+   ],
+   "sourceNote": "Forventet kode og vurdering fra US52881_T093_Full_Assessment §4 og §11; mappingen står i SkoleAdapter/src/M2LB.SkoleAdapter.Worker/appsettings.json (CodeTranslation).",
+   "technical": {
+    "tools": "API Quality Review",
+    "operation": "GraphQL reportMonth",
+    "api-changes": "barnRegistreringId = {testdata:us52881-barn/fr03/barnRegistreringId}; period = 2026-12",
+    "api-expect": "ingen feil; inneholder: \"readable\": true; inneholder: \"periodState\": \"LOCKED\"; inneholder: \"expectedToReport\": true"
+   }
+  },
+  {
+   "id": "US52881-FR04",
+   "title": "FR04: UtdanningTypeFk=3 + ManglendeSkoletilbudÅrsakTypeFk=2 1.–31.12 → ungdomsskole + sykmeldt (hele perioden) gir ikke forventet rapportering",
+   "priority": "P1",
+   "estimateMinutes": 5,
+   "purpose": "Viser med ekte kall at BiRK-verdien UtdanningTypeFk=3 + ManglendeSkoletilbudÅrsakTypeFk=2 1.–31.12 oversettes til «ungdomsskole + sykmeldt (hele perioden)» og gir vurderingen ManglendeSkoletilbudWholePeriod for perioden (US 52881, akseptansekriteriet «test med faktiske koder gir forventet resultat»).",
+   "preconditions": [
+    "Testbarnet QA-FR04 er registrert i BiRK QA med UtdanningTypeFk=3 + ManglendeSkoletilbudÅrsakTypeFk=2 1.–31.12 for desember 2026, og CDC-hendelsen er behandlet (se Test Data «us52881-barn», rad fr04).",
+    "barnRegistreringId for barnet er fylt inn i Test Data «us52881-barn», rad fr04.",
+    "Perioden 2026-12 er låst i QA: expectedToReport er tom (null) til perioden låses, og da gir kjøringen Feilet, aldri Bestått.",
+    "Ekte kall: proxyen kjører mot M2LB i QA med Local Tester trust, «Show real values» er på, og du har åpnet en månedsrapport (/skole/{barn}/{måned}) én gang, så GetReportMonth er fanget. Innlogget bruker har SkoleService:ViewReport for testbarnet."
+   ],
+   "steps": [
+    {
+     "action": "Registrer UtdanningTypeFk=3 + ManglendeSkoletilbudÅrsakTypeFk=2 1.–31.12 for QA-FR04 i BiRK QA (gjøres før perioden låses).",
+     "expected": "Raden er lagret i BiRK, og barnet finnes i M2LB med samme barnRegistreringId som i Test Data."
+    },
+    {
+     "action": "Når perioden er låst: trykk «Kjør automatisk i API Quality Review» på testplanen (eller «Run» på testtilfellet i API Quality Review → Testplans with real calls).",
+     "expected": "GetReportMonth sendes på nytt for barnet og 2026-12: readable er true, periodState er LOCKED og expectedToReport er false."
+    },
+    {
+     "action": "Åpne «Request & response» på resultatet og lagre bevis.",
+     "expected": "Forespørselen viser barnRegistreringId og perioden som ble sendt; svaret viser feltene over. Ingen andre barns data."
+    }
+   ],
+   "testData": "Test Data «us52881-barn», rad fr04 (QA-FR04).",
+   "evidence": "Resultatet i API Quality Review (sjekkene) og forespørsel/svar fra «Request & response».",
+   "roles": "Saksbehandler med SkoleService:ViewReport for testbarna.",
+   "testKind": "Technical",
+   "executionMethod": "Automated",
+   "testType": "Integration",
+   "sources": [
+    {
+     "specification": "SkoleAdapter/specs/001-skoleadapter/tasks.md",
+     "section": "T093"
+    }
+   ],
+   "sourceNote": "Forventet kode og vurdering fra US52881_T093_Full_Assessment §4 og §11; mappingen står i SkoleAdapter/src/M2LB.SkoleAdapter.Worker/appsettings.json (CodeTranslation).",
+   "technical": {
+    "tools": "API Quality Review",
+    "operation": "GraphQL reportMonth",
+    "api-changes": "barnRegistreringId = {testdata:us52881-barn/fr04/barnRegistreringId}; period = 2026-12",
+    "api-expect": "ingen feil; inneholder: \"readable\": true; inneholder: \"periodState\": \"LOCKED\"; inneholder: \"expectedToReport\": false"
+   }
+  }
+ ]
+}

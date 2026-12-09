@@ -3,6 +3,8 @@
   "applicationKey": "m2lb",
   "applicationName": "M2LB",
   "kind": "Technical",
+  "automated": true,
+  "tools": ["Dependency Review"],
   "protected": false,
   "sourceMarkers": [
     "SkoleService",

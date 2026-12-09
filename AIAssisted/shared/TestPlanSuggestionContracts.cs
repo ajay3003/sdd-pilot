@@ -598,7 +598,24 @@ public sealed record TestPlanDraft
     /// tagged, read as Manual. A person changes it on the plan's card; a seeded plan may declare it.
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public ScenarioTestKind? Kind { get; init; }
+    /// <summary>
+    /// 2026-12-09 (user: «mark testplans as automatisert (⋯ menus)», «we should have automatisert and verktøy … so that it's not bound only to AQR …
+    /// for Renovate we can choose automated and Dependency Review as tool»): whether the plan is run automatically, and with which tools. Null =
+    /// never set (not automated). A person sets it in the plan's ⋯ menu; a seeded plan may declare it.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public TestPlanAutomation? Automation { get; init; }
 }
+
+/// <summary>A testplan's «Automatisert» and «Verktøy» (the tools its automatic run uses, by their «Verktøy» names).</summary>
+public sealed record TestPlanAutomation(bool Automated, List<string> Tools)
+{
+    /// <summary>The plan runs automatically: marked and with at least one tool.</summary>
+    public static bool On(TestPlanAutomation? a) => a is { Automated: true };
+    public static IReadOnlyList<string> ToolsOf(TestPlanAutomation? a) => On(a) ? a!.Tools : [];
+}
+
+/// <summary>Sets a plan's automation at the revision the tester saw.</summary>
+public sealed record TestPlanAutomationRequest(int BaseRevision, bool Automated, List<string> Tools);
 
 /// <summary>Sets a plan's tag (<see cref="TestPlanDraft.Kind"/>) at the revision the tester saw.</summary>
 public sealed record TestPlanKindRequest(int BaseRevision, ScenarioTestKind Kind);
@@ -726,6 +743,8 @@ public sealed record TestPlanDraftSummary(Guid Id, string GuideKey, string PlanN
     public bool Seeded { get; init; }
     /// <summary>2026-12-09: the seed definition the plan came from (links from source checks to its cases); null = not seeded.</summary>
     public string? SeedKey { get; init; }
+    /// <summary>2026-12-09: <see cref="TestPlanDraft.Automation"/>.</summary>
+    public TestPlanAutomation? Automation { get; init; }
     /// <summary>2026-12-04: the plan is a shared copy of this tester's plan (read-only here), or null.</summary>
     public string? SharedBy { get; init; }
     /// <summary>2026-12-04: this tester shares the plan (others can import it).</summary>

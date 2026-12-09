@@ -2368,3 +2368,6 @@ details.mto-source > summary::-webkit-details-marker { display: none; }
 /* 2026-12-09: «Utkast» in the case list is plain text; colour is kept for statuses that need attention. The plan blocker's details are folded. */
 .msb-status.mtp-state-quiet { background: transparent; border-color: transparent; padding-inline: 0.15rem; }
 .mtp-plan-blocker-more > summary { cursor: pointer; margin: 0.15rem 0; }
+
+/* 2026-12-09: the testplan automation dialog's tool list. */
+.plan-automation-tools { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: .25rem .75rem; margin-bottom: .5rem; }

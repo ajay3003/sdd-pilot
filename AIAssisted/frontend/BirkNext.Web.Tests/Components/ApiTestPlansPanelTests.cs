@@ -91,7 +91,7 @@ public sealed class ApiTestPlansPanelTests : BunitContext
         cut.FindAll("[data-testid=atp-plan-toggle]").Should().OnlyContain(t => t.HasAttribute("checked"));
         cut.FindAll("[data-testid=atp-group]").Select(g => g.GetAttribute("data-key")).Should().Equal("GET /api/skole/{id}", "GraphQL getBarn");
         cut.FindAll("[data-testid=atp-case]").Select(c => c.GetAttribute("data-case")).Should().BeEquivalentTo(["k1", "s1"]);
-        cut.Find("[data-case=k1] [data-testid=atp-case-changes]").TextContent.Should().Contain("criteria.birkId = B999-9606");
+        cut.Find("[data-case=k1] [data-testid=atp-case-changes]").GetAttribute("value").Should().Contain("criteria.birkId = B999-9606", "editable for this run (2026-12-09)");
         cut.Find("[data-case=k1] [data-testid=atp-case-expect]").TextContent.Should().Contain("inneholder ikke: B999-9606");
     }
 

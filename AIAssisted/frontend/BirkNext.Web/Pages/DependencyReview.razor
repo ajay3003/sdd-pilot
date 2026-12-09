@@ -1020,6 +1020,13 @@
                     }
                     break;
 
+                case SourceResultSection.Automation:
+                    @RepositoryPicker(result)
+                    @if (Selected is { } autoRepo)
+                    {
+                        @AutomationPanel(result, autoRepo, RuleCheckFor(result, autoRepo))
+                    }
+                    break;
                 case SourceResultSection.Usage:
                     <section aria-labelledby="dr-usage-heading" data-testid="dr-usage">
                         <h3 id="dr-usage-heading">Dependency usage</h3>
@@ -1527,6 +1534,7 @@
     private DependencyUpdateType? _simType;
     private int _simLimit = 40;
     private SourceResultSection _section = SourceResultSection.Summary;
+    private SourceResultSection? _linkedSection;
     private bool _busy;
     private string? _status;
     private string? _error;
@@ -1661,6 +1669,8 @@
 
     protected override async Task OnInitializedAsync()
     {
+        if (Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(new Uri(Navigation.Uri).Query).TryGetValue("section", out var linked))
+            _linkedSection = R.Sections.Cast<SourceResultSection?>().FirstOrDefault(x => R.Slug(x!.Value) == linked.ToString());
         try { _history = await Api.HistoryAsync(); }
         catch (Exception ex) when (BackendRequestClassifier.IsRequestFailure(ex)) { _status = BackendRequestClassifier.FromException("Stored reviews", ex).UserMessage; }
         await LoadHealthListsAsync();
@@ -1986,53 +1996,9 @@
         return cut > 0 ? answer[..(cut + 1)].TrimEnd(':') + " …" : answer[..160].TrimEnd() + " …";
     }
 
-    private RenderFragment RuleCheckPanel(DependencyReviewResult result, RepositoryDependencyReview repo, RuleCheckReport rc) => __builder =>
+    /// <summary>2026-12-09: the rule-check answers for the testplan cases, in Rule check and in the Automation tab.</summary>
+    private RenderFragment RuleCheckCasesCard(DependencyReviewResult result, RepositoryDependencyReview repo, RuleCheckReport rc) => __builder =>
     {
-        var t = rc.Tally;
-        <div class="rc-hero" data-testid="rc-hero">
-            <div class="rc-hero-text">
-                <p class="rc-kicker">Rule check · @repo.Repository</p>
-                <h3 id="dr-sim-heading">What would Renovate do?</h3>
-                <p class="rc-lead">@RenovateRuleCheck.NotAnUpdateTest</p>
-            </div>
-            <Tag Color="UiColor.Neutral" Class="rc-pill" tabindex="0" Title="@R.SimulationIsNotAnUpdateCheck" data-testid="rc-synthetic">ⓘ Synthetic versions</Tag>
-        </div>
-        <div class="rc-tally" data-testid="rc-tally" role="list" aria-label="What Renovate would do with the checked updates">
-            <div class="rc-tile" role="listitem" title="Synthetic updates checked against the rules (patch, minor, major, prerelease, digest)."><span class="rc-n">@t.Checked</span><span class="rc-l">updates checked</span></div>
-            <div class="rc-tile is-ok" role="listitem" title="Renovate opens a pull request. «Automerge» = merged without a person when the checks pass." data-testid="rc-tile-allowed"><span class="rc-n">@t.Allowed</span><span class="rc-l">pull request@(t.Automerged > 0 ? $" · {t.Automerged} automerge" : "")</span></div>
-            <div class="rc-tile" role="listitem" title="dependencyDashboardApproval: a person approves in the Dependency Dashboard before any pull request." data-testid="rc-tile-approval"><span class="rc-n">@t.NeedsApproval</span><span class="rc-l">wait for approval</span></div>
-            <div class="rc-tile" role="listitem" title="Allowed, but only opened inside the configured schedule."><span class="rc-n">@t.WaitsForSchedule</span><span class="rc-l">wait for schedule</span></div>
-            <div class="rc-tile" role="listitem" title="Blocked by enabled:false or allowedVersions, or not proposed (prerelease)."><span class="rc-n">@t.Blocked</span><span class="rc-l">blocked</span></div>
-            <div class="rc-tile @(t.Ignored > 0 ? "is-attention" : "")" role="listitem" title="ignoreDeps / ignorePaths: never updated — not the same as up to date."><span class="rc-n">@t.Ignored</span><span class="rc-l">never updated</span></div>
-            <div class="rc-tile is-muted" role="listitem" title="Not a numeric version, a range, 0.x, or a rule BirkNext cannot evaluate."><span class="rc-n">@t.NotCheckable</span><span class="rc-l">not checkable</span></div>
-        </div>
-
-        @if (rc.Findings.Count > 0)
-        {
-            <ul class="rc-findings" data-testid="rc-findings">
-                @foreach (var f in rc.Findings)
-                {
-                    <li class="rc-finding is-@RcTone(f.Tone)" data-testid="rc-finding" data-topic="@f.Topic" data-tone="@f.Tone">
-                        <span class="rc-icon" aria-hidden="true">@RcIcon(f.Topic)</span>
-                        <div>
-                            @* 2026-12-09 (user: «weird UI»): a short rule list, a long answer cut to its first sentence, the rest folded. *@
-                            <p class="rc-finding-title">@f.Title @if (f.Rules.Count > 0) { <span class="rc-rules" data-testid="rc-rules" title="@($"The packageRules (by number in renovate.json) this answer comes from: {string.Join(" ", f.Rules.Select(r => $"#{r}"))}")">@RcRulesShort(f.Rules)</span> }</p>
-                            <p class="rc-finding-answer" data-testid="rc-finding-answer">@RcShort(f.Answer)</p>
-                            @if (RcShort(f.Answer) != f.Answer || f.Details.Count > 0)
-                            {
-                                <details class="rc-more" data-testid="rc-finding-more">
-                                    <summary>@(f.Details.Count > 0 ? $"Show {f.Details.Count} {(f.Details.Count == 1 ? "detail" : "details")}" : "Show all")</summary>
-                                    @if (RcShort(f.Answer) != f.Answer) { <p class="rc-details-text">@f.Answer</p> }
-                                    @if (f.Details.Count > 0) { <ul class="rc-details">@foreach (var d in f.Details) { <li>@d</li> }</ul> }
-                                </details>
-                            }
-                        </div>
-                    </li>
-                }
-            </ul>
-        }
-
-        <div class="rc-columns">
             <section class="rc-card" aria-labelledby="rc-cases-h" data-testid="rc-cases">
                 <h4 id="rc-cases-h">Evidence for the testplan <span class="rc-hint" tabindex="0" title="@RenovateRuleCheck.EvidenceOnly">ⓘ</span></h4>
                 @if (rc.Cases.Count > 0)
@@ -2098,6 +2064,86 @@
                 else if (!rc.TestplansRead) { <p class="dr-muted" data-testid="rc-cases-no-project">Choose a project in Manual Testing to see which testplan cases this answers (for example the Renovate testplan REN-01, REN-02 and REN-06).</p> }
                 else { <p class="dr-muted" data-testid="rc-cases-none">No case in this project's testplans asks what these rules answer.</p> }
             </section>
+    };
+
+    /// <summary>
+    /// 2026-12-09 (user: «Renovate testplans … should open in Dependency Review … a separate tab for automation»): the Automation tab. The testplans
+    /// marked Automatisert with Dependency Review get, per case, what the repository's files answer (attach as evidence, never a result), and the
+    /// cases the files cannot answer are listed for the tester. Nothing is run against Azure DevOps.
+    /// </summary>
+    private RenderFragment AutomationPanel(DependencyReviewResult result, RepositoryDependencyReview repo, RuleCheckReport rc) => __builder =>
+    {
+        <section class="dr-automation" aria-labelledby="dr-automation-h" data-testid="dr-automation">
+            <h3 id="dr-automation-h">Automated testplans · @repo.Repository</h3>
+            <p class="dr-muted">Testplans whose cases Dependency Review answers from this repository's files (renovate.json, pipeline YAML). An answer says what the rules are configured to do, not that Renovate did it: attach it to the case as evidence and record the result in the testplan. Renovate configuration has no developer tests, so this does not repeat them.</p>
+            @RuleCheckCasesCard(result, repo, rc)
+            @if (rc.NotCheckable.Count > 0)
+            {
+                <section class="rc-card" aria-labelledby="dr-automation-open-h" data-testid="dr-automation-open">
+                    <h4 id="dr-automation-open-h">Not answered by the files <Tag Color="UiColor.Neutral" Text="@rc.NotCheckable.Count.ToString()" /></h4>
+                    <p class="dr-muted rc-small">These need a Renovate run, a pull request, a merge or a document to look at. Open the case and record the evidence there; a Renovate log file (above) answers some of them.</p>
+                    <ul class="rc-case-list">
+                        @foreach (var o in rc.NotCheckable)
+                        {
+                            <li class="rc-case" data-testid="dr-automation-open-case" data-case="@o.CaseId">
+                                <a href="@o.Href"><strong>@o.CaseId</strong> @o.Title</a>
+                                <span class="dr-muted rc-small"> · @o.PlanName · @(o.Execution is { } ex && ex != BirkNext.TestPlanning.ScenarioExecutionStatus.NotRun ? $"Last result: {ex}" : "Not run yet")</span>
+                            </li>
+                        }
+                    </ul>
+                </section>
+            }
+        </section>
+    };
+
+    private RenderFragment RuleCheckPanel(DependencyReviewResult result, RepositoryDependencyReview repo, RuleCheckReport rc) => __builder =>
+    {
+        var t = rc.Tally;
+        <div class="rc-hero" data-testid="rc-hero">
+            <div class="rc-hero-text">
+                <p class="rc-kicker">Rule check · @repo.Repository</p>
+                <h3 id="dr-sim-heading">What would Renovate do?</h3>
+                <p class="rc-lead">@RenovateRuleCheck.NotAnUpdateTest</p>
+            </div>
+            <Tag Color="UiColor.Neutral" Class="rc-pill" tabindex="0" Title="@R.SimulationIsNotAnUpdateCheck" data-testid="rc-synthetic">ⓘ Synthetic versions</Tag>
+        </div>
+        <div class="rc-tally" data-testid="rc-tally" role="list" aria-label="What Renovate would do with the checked updates">
+            <div class="rc-tile" role="listitem" title="Synthetic updates checked against the rules (patch, minor, major, prerelease, digest)."><span class="rc-n">@t.Checked</span><span class="rc-l">updates checked</span></div>
+            <div class="rc-tile is-ok" role="listitem" title="Renovate opens a pull request. «Automerge» = merged without a person when the checks pass." data-testid="rc-tile-allowed"><span class="rc-n">@t.Allowed</span><span class="rc-l">pull request@(t.Automerged > 0 ? $" · {t.Automerged} automerge" : "")</span></div>
+            <div class="rc-tile" role="listitem" title="dependencyDashboardApproval: a person approves in the Dependency Dashboard before any pull request." data-testid="rc-tile-approval"><span class="rc-n">@t.NeedsApproval</span><span class="rc-l">wait for approval</span></div>
+            <div class="rc-tile" role="listitem" title="Allowed, but only opened inside the configured schedule."><span class="rc-n">@t.WaitsForSchedule</span><span class="rc-l">wait for schedule</span></div>
+            <div class="rc-tile" role="listitem" title="Blocked by enabled:false or allowedVersions, or not proposed (prerelease)."><span class="rc-n">@t.Blocked</span><span class="rc-l">blocked</span></div>
+            <div class="rc-tile @(t.Ignored > 0 ? "is-attention" : "")" role="listitem" title="ignoreDeps / ignorePaths: never updated — not the same as up to date."><span class="rc-n">@t.Ignored</span><span class="rc-l">never updated</span></div>
+            <div class="rc-tile is-muted" role="listitem" title="Not a numeric version, a range, 0.x, or a rule BirkNext cannot evaluate."><span class="rc-n">@t.NotCheckable</span><span class="rc-l">not checkable</span></div>
+        </div>
+
+        @if (rc.Findings.Count > 0)
+        {
+            <ul class="rc-findings" data-testid="rc-findings">
+                @foreach (var f in rc.Findings)
+                {
+                    <li class="rc-finding is-@RcTone(f.Tone)" data-testid="rc-finding" data-topic="@f.Topic" data-tone="@f.Tone">
+                        <span class="rc-icon" aria-hidden="true">@RcIcon(f.Topic)</span>
+                        <div>
+                            @* 2026-12-09 (user: «weird UI»): a short rule list, a long answer cut to its first sentence, the rest folded. *@
+                            <p class="rc-finding-title">@f.Title @if (f.Rules.Count > 0) { <span class="rc-rules" data-testid="rc-rules" title="@($"The packageRules (by number in renovate.json) this answer comes from: {string.Join(" ", f.Rules.Select(r => $"#{r}"))}")">@RcRulesShort(f.Rules)</span> }</p>
+                            <p class="rc-finding-answer" data-testid="rc-finding-answer">@RcShort(f.Answer)</p>
+                            @if (RcShort(f.Answer) != f.Answer || f.Details.Count > 0)
+                            {
+                                <details class="rc-more" data-testid="rc-finding-more">
+                                    <summary>@(f.Details.Count > 0 ? $"Show {f.Details.Count} {(f.Details.Count == 1 ? "detail" : "details")}" : "Show all")</summary>
+                                    @if (RcShort(f.Answer) != f.Answer) { <p class="rc-details-text">@f.Answer</p> }
+                                    @if (f.Details.Count > 0) { <ul class="rc-details">@foreach (var d in f.Details) { <li>@d</li> }</ul> }
+                                </details>
+                            }
+                        </div>
+                    </li>
+                }
+            </ul>
+        }
+
+        <div class="rc-columns">
+            @RuleCheckCasesCard(result, repo, rc)
 
             <section class="rc-card" aria-labelledby="rc-package-h" data-testid="rc-package">
                 <h4 id="rc-package-h">Check one package <span class="rc-hint" tabindex="0" title="Runs patch, minor, major (and prerelease or a new digest) for the package you pick against the same stored rules. Nothing is looked up.">ⓘ</span></h4>
@@ -2280,7 +2326,9 @@
         _pkgAllMessage = null;
         _ = LoadPackageInfoAsync(result.RunId);
         _mode = DependencyReviewMode.Source;
-        _section = SourceResultSection.Summary;
+        // 2026-12-09: a testplan's «Kjør i Dependency Review» lands on Automation (?section=automation) the first time a review is shown.
+        _section = _linkedSection ?? SourceResultSection.Summary;
+        _linkedSection = null;
         _selectedRepository = result.Repositories.FirstOrDefault()?.Repository;
         _filter = null;
         _simType = null;

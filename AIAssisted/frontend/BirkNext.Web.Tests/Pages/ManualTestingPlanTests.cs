@@ -806,7 +806,7 @@ public sealed partial class ManualTestingPlanTests : BunitContext
 
         var create = item.QuerySelector("[data-testid=mtp-planned-create]")!;
         var prepare = create.QuerySelector("[data-testid=mtp-planned-prepare]")!;
-        prepare.ClassList.Should().Contain("btn", "a button, visibly different from the read-only links");
+        prepare.ClassList.Should().Contain("ui-btn", "a button, visibly different from the read-only links");
         prepare.ClassList.Should().NotContain("msb-link");
         create.QuerySelector("[data-testid=mtp-planned-create-hint]")!.TextContent.Should().Be("Oppretter et testtilfelle");
         prepare.GetAttribute("aria-describedby").Should().Be("mtp-planned-create-hint-ac4");

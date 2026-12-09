@@ -13,7 +13,8 @@ namespace BirkNext.Api.Services.LocalHttpsProxy;
 /// session (the same read-only path as «Resend with changes»), records it in the inspector as a resent call, judges the answer against the case's
 /// expectations and stores the outcome. Never a write: a REST call other than GET/HEAD and any GraphQL mutation are refused. Never a body in storage.
 /// </summary>
-public sealed class ApiCaseRunService(ILocalHttpsProxyService proxy, IAuthenticatedApiExecutionService execution, ApiCaseRunStore store)
+public sealed class ApiCaseRunService(ILocalHttpsProxyService proxy, IAuthenticatedApiExecutionService execution, ApiCaseRunStore store,
+    BirkNext.Api.Services.TestData.AuthoredTestDataStore? testData = null)
 {
     public async Task<ApiCaseRunResult> RunAsync(ApiCaseRunRequest request, CancellationToken ct)
     {
@@ -22,7 +23,10 @@ public sealed class ApiCaseRunService(ILocalHttpsProxyService proxy, IAuthentica
             new(Guid.NewGuid(), request.PlanId, request.PlanName, request.CaseId, request.CaseTitle, request.ProfileId, outcome, message, status, checks ?? [],
                 resent?.Id, resent?.SignedInAs, DateTimeOffset.UtcNow);
 
-        var spec = ApiCaseSpec.Parse(request.Operation, request.Changes, request.Expect);
+        // 2026-12-09 (US 52881): «{testdata:alias/row/field}» in the changes is the Test Data value of this workstation; nothing is sent without it.
+        var (changes, testDataProblem) = ApiCaseRunner.ResolveTestData(request.Changes, alias => testData?.Find(alias)?.Current.Content);
+        if (testDataProblem is not null) return Result(ApiCaseOutcome.Refused, testDataProblem);
+        var spec = ApiCaseSpec.Parse(request.Operation, changes, request.Expect);
         if (spec is null) return Result(ApiCaseOutcome.Refused, "The test case has no readable API call. Write it as «GraphQL getBarn» or «GET /api/path/{id}».");
         if (!spec.ReadOnly) return store.Add(Result(ApiCaseOutcome.Refused, $"BirkNext resends read calls only (REST GET/HEAD or a GraphQL query). Do the {spec.Method} step in the application; its call is still judged in Seen in real use."));
         ObservedCall? call;

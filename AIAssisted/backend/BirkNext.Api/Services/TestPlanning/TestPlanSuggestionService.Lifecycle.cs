@@ -80,6 +80,24 @@ public sealed partial class TestPlanSuggestionService
         return Summary(plan, row);
     }
 
+    /// <summary>
+    /// 2026-12-09: marks the plan «Automatisert» with its tools (or not). Like the tag, a property of the plan, not content: allowed on a protected
+    /// plan and a shared copy too, at the revision the tester saw, and recorded as a revision. Tools are trimmed, unique and at most 10.
+    /// </summary>
+    public async Task<TestPlanDraftSummary> SetAutomationAsync(Guid id, TestPlanAutomationRequest request, string actor, CancellationToken ct)
+    {
+        var row = await Row(id, ct);
+        if (row.Revision != request.BaseRevision) throw Stale(row);
+        var tools = (request.Tools ?? []).Select(t => t?.Trim() ?? "").Where(t => t.Length is > 0 and <= 80).Distinct(StringComparer.OrdinalIgnoreCase).Take(10).ToList();
+        if (request.Automated && tools.Count == 0) throw new ArgumentException("Velg minst ett verktøy testplanen kjøres automatisk med.");
+        var current = Read(row);
+        var next = new TestPlanAutomation(request.Automated, tools);
+        if (current.Automation is { } was && was.Automated == next.Automated && was.Tools.SequenceEqual(next.Tools)) return Summary(current, row);
+        var plan = current with { Automation = next, Revision = row.Revision + 1, UpdatedBy = actor, UpdatedAt = Now };
+        await WriteAsync(row, plan, ct, next.Automated ? $"Merket som automatisert ({string.Join(", ", tools)})" : "Ikke lenger automatisert");
+        return Summary(plan, row);
+    }
+
     /// <summary>Rows of one owner (project or guide) that are not deleted, newest first, split by lifecycle by the caller.</summary>
     private static bool IsActive(TestPlanDraftRecord row) => row.Lifecycle == ActiveState;
 }

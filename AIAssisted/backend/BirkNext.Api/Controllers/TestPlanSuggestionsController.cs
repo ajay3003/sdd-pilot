@@ -135,6 +135,11 @@ public sealed class TestPlanSuggestionsController(TestPlanSuggestionService serv
     [Authorize(Policy = BirkNextPermissions.IntegrationConfigurationWritePolicy)]
     public Task<ActionResult> SetKind(Guid id, [FromBody] TestPlanKindRequest request, CancellationToken ct) =>
         Run(async () => Ok(await service.SetKindAsync(id, request, Actor, ct)));
+    /// <summary>2026-12-09: marks a plan «Automatisert» with its tools (or not).</summary>
+    [HttpPost("drafts/{id:guid}/automation")]
+    [Authorize(Policy = BirkNextPermissions.IntegrationConfigurationWritePolicy)]
+    public Task<ActionResult> SetAutomation(Guid id, [FromBody] TestPlanAutomationRequest request, CancellationToken ct) =>
+        Run(async () => Ok(await service.SetAutomationAsync(id, request, Actor, ct)));
     /// <summary>Restores an archived plan to active work.</summary>
     [HttpPost("drafts/{id:guid}/unarchive")]
     [Authorize(Policy = BirkNextPermissions.IntegrationConfigurationWritePolicy)]

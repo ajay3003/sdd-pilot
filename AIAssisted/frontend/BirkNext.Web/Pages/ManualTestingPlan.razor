@@ -223,6 +223,8 @@
                     <BirkNext.Web.Components.ManualTesting.ProtectedPlanBadge TestId="mtp-plan-permanent" />
                 }
                 @if (plan.SeedKey is not null) { <BirkNext.Web.Components.ManualTesting.SeededPlanBadge TestId="mtp-plan-seeded" /> }
+                @* 2026-12-09 (user: «automatisert and verktøy … not bound only to AQR»): the plan's own mark, set in its ⋯ menu. *@
+                <BirkNext.Web.Components.ManualTesting.AutomatedPlanBadge Automation="plan.Automation" TestId="mtp-plan-automated" />
                 @if (plan.SharedFrom is { } sharedFrom) { <BirkNext.Web.Components.ManualTesting.SharedPlanBadge TestId="mtp-plan-shared" Owner="@sharedFrom.Owner" Revision="@sharedFrom.Revision" /> }
                 else if (plan.Published is not null) { <BirkNext.Web.Components.ManualTesting.SharedPlanBadge TestId="mtp-plan-shared" /> }
                 @if (!ReadOnlyPlan && status is not null && status.State is not ("Klar" or "Ikke sammenlignet"))
@@ -230,6 +232,13 @@
                     <button type="button" class="msb-status msb-tone-warn mtp-source-chip" title="@status.Message" @onclick='() => SetTool("changes")' data-testid="mtp-source-changed"><strong>Kildegrunnlaget er endret</strong> — se hva</button>
                 }
                 <span class="mtp-spacer"></span>
+                @foreach (var tool in TestPlanAutomation.ToolsOf(plan.Automation))
+                {
+                    @if (BirkNext.Web.Services.CaseToolOptions.RunHref(tool, plan.SeedKey ?? plan.Id.ToString()) is { } runHref)
+                    {
+                        <a class="btn btn-primary btn-sm" href="@runHref" title="@(tool == CaseTools.ApiQualityReview ? "Åpner API Quality Review med denne testplanen valgt og kjører testtilfellene som har et fanget kall. Krever at proxyen kjører og at appen er brukt gjennom den." : $"Åpner {tool}, der den automatiske kjøringen startes.")" data-testid="mtp-run-automated" data-tool="@tool">@BirkNext.Web.Services.CaseToolOptions.RunLabel(tool)</a>
+                    }
+                }
                 <a class="btn btn-outline-secondary btn-sm" href="@($"{BirkNext.Web.Services.TestingWorkspaceRoutes.Execution(Technical)}?plan={plan.Id}")" data-testid="mtp-execute">Testgjennomføring</a>
                 @* 2026-12-02 (redesign): every other plan action in ONE menu (before: a primary «Overfør testplan», a link and «Arkiver testplan» spread
                    over the header, «Avanserte verktøy» in the tool row). *@
@@ -250,6 +259,12 @@
                         <span class="msb-menu-sep" role="separator"></span>
                     }
                     <button type="button" class="msb-menu-item" role="menuitem" disabled="@_busy" @onclick="() => GoTransfer(plan.Id)" data-testid="mtp-transfer"><Icon Name="IconName.Upload" />Overfør testplan</button>
+                    @if (CanWrite)
+                    {
+                        @* 2026-12-09 (user: «mark testplans as automatisert (⋯ menus)»): Automatisert and its Verktøy, in a dialog. *@
+                        <button type="button" class="msb-menu-item" role="menuitem" disabled="@(_busy || Dirty)" title="@(Dirty ? "Lagre eller forkast endringene først." : "Om testplanen kjøres automatisk, og med hvilke verktøy.")"
+                                @onclick="() => _automationOpen = true" data-testid="mtp-automation"><Icon Name="IconName.Robot" />Automatisering og verktøy …</button>
+                    }
                     @if (CanWrite)
                     {
                         var renameWhy = PlanWriteWhy;
@@ -429,8 +444,8 @@
                                                 @if (CanWrite && !ReadOnlyPlan)
                                                 {
                                                     <span class="mtp-planned-create" role="group" aria-label="Opprett" data-testid="mtp-planned-create">
-                                                        <button type="button" class="btn btn-sm btn-outline-primary" disabled="@(_busy || Dirty)" title="Oppretter et testtilfelle for scenarioet i denne testplanen."
-                                                                aria-describedby="mtp-planned-create-hint-@it.ScenarioId" @onclick="() => PrepareItemAsync(it)" data-testid="mtp-planned-prepare">+ Forbered testtilfelle</button>
+                                                        <Button Size="UiSize.Sm" Icon="IconName.Plus" Disabled="@(_busy || Dirty)" Title="Oppretter et testtilfelle for scenarioet i denne testplanen."
+                                                                aria-describedby="@($"mtp-planned-create-hint-{it.ScenarioId}")" OnClick="() => PrepareItemAsync(it)" data-testid="mtp-planned-prepare">Forbered testtilfelle</Button>
                                                         <span id="mtp-planned-create-hint-@it.ScenarioId" class="mt-muted msb-small" data-testid="mtp-planned-create-hint">Oppretter et testtilfelle</span>
                                                     </span>
                                                 }
@@ -1786,6 +1801,12 @@
     }
 </div>
 
+@if (_automationOpen && _plan is { } autoPlan && Api is { } autoApi)
+{
+    <BirkNext.Web.Components.ManualTesting.PlanAutomationDialog PlanId="autoPlan.Id" Revision="autoPlan.Revision" PlanName="@autoPlan.PlanName" Automation="autoPlan.Automation"
+        Api="autoApi" OnSaved="AutomationSavedAsync" OnClose="() => _automationOpen = false" />
+}
+
 @if (_addScenarios && _plan is { } addPlan && ServiceProvider.GetService(typeof(ITestPlanSuggestionsApiService)) is ITestPlanSuggestionsApiService addApi && _ws?.ProjectKey is { } addKey)
 {
     <BirkNext.Web.Components.ManualTesting.AddScenariosToPlan Api="addApi" ProjectKey="@addKey" PlanId="addPlan.Id" Discovery="_ws.Discovery" DiscoveryScope="@_ws.DiscoveryScope"
@@ -2941,6 +2962,18 @@
             _notice = $"Hindringen er fjernet fra {count} testtilfelle{(count == 1 ? "" : "r")}.";
         }
         finally { _busy = false; }
+    }
+
+    private bool _automationOpen;
+
+    /// <summary>2026-12-09: the automation dialog saved — read the plan again (its revision moved).</summary>
+    private async Task AutomationSavedAsync(TestPlanDraftSummary saved)
+    {
+        _automationOpen = false;
+        if (_plan is null || Api is not { } api) return;
+        var (draft, _) = await api.DraftAsync(_plan.Id);
+        if (draft is not null) { _plan = draft; if (_selectedId is { } keep) Open(keep); }
+        _notice = TestPlanAutomation.On(saved.Automation) ? $"Testplanen er merket «Automatisert» ({string.Join(", ", saved.Automation!.Tools)})." : "Testplanen er ikke lenger automatisert.";
     }
 
     private bool _statusMenu, _statusHelp;

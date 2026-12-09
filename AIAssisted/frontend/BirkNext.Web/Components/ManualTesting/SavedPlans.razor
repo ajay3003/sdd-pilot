@@ -13,8 +13,8 @@
     <div class="mtp-plans-head">
         <h2 id="mt-plans-title" class="msb-h">Lagrede testplaner</h2>
         <div class="mtp-segment" role="group" aria-label="Vis testplaner">
-            <button type="button" aria-pressed="@(!_archivedView ? "true" : "false")" @onclick="() => Show(false)" data-testid="mt-plans-active">Aktive (@Listed(Workspace.Drafts).Count)</button>
-            <button type="button" aria-pressed="@(_archivedView ? "true" : "false")" @onclick="() => Show(true)" data-testid="mt-plans-archived">Arkiverte (@Listed(Workspace.ArchivedDrafts).Count)</button>
+            <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Pressed="!_archivedView" OnClick="() => Show(false)" data-testid="mt-plans-active">Aktive (@Listed(Workspace.Drafts).Count)</Button>
+            <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Pressed="_archivedView" OnClick="() => Show(true)" data-testid="mt-plans-archived">Arkiverte (@Listed(Workspace.ArchivedDrafts).Count)</Button>
         </div>
     </div>
     @if (_message is { } message) { <p class="mtp-notice" role="status" data-testid="mt-plans-message">@message</p> }
@@ -94,6 +94,7 @@
                                 }
                                 @if (p.Permanent) { <ProtectedPlanBadge TestId="mt-plan-permanent" /> }
                                 @if (p.Seeded) { <SeededPlanBadge TestId="mt-plan-seeded" /> }
+                                <AutomatedPlanBadge Automation="p.Automation" TestId="mt-plan-automated" />
                                 @if (p.SharedBy is { } sharedBy) { <SharedPlanBadge TestId="mt-plan-shared" Owner="@sharedBy" /> }
                                 else if (p.Published) { <SharedPlanBadge TestId="mt-plan-shared" /> }
                                 @if (!_archivedView && p.Scenarios == 0 && p.Cases == 0) { <span class="mt-muted msb-small" data-testid="mt-plan-empty">Ingen scenarioer i testplanen ennå.</span> }
@@ -103,6 +104,13 @@
                             <a class="btn @(_archivedView ? "btn-outline-secondary" : "btn-primary") btn-sm" href="@($"{PlanRoute}?draft={p.Id}")" data-testid="mt-plan-open">@(_archivedView ? "Vis" : "Åpne testplan")</a>
                             @if (!_archivedView)
                             {
+                                @foreach (var tool in TestPlanAutomation.ToolsOf(p.Automation))
+                                {
+                                    @if (BirkNext.Web.Services.CaseToolOptions.RunHref(tool, p.SeedKey ?? p.Id.ToString()) is { } runHref)
+                                    {
+                                        <a class="btn btn-outline-primary btn-sm" href="@runHref" data-testid="mt-plan-run-automated" data-tool="@tool">@BirkNext.Web.Services.CaseToolOptions.RunLabel(tool)</a>
+                                    }
+                                }
                                 <a class="btn btn-outline-secondary btn-sm" href="@($"{ExecutionRoute}?plan={p.Id}")" data-testid="mt-plan-execute">Testgjennomføring</a>
                                 @if (CanWrite && Api is not null && p.Scenarios == 0 && p.Cases == 0 && p.SharedBy is null)
                                 {
@@ -130,6 +138,8 @@
                                         {
                                             <button type="button" class="msb-menu-item" role="menuitem" disabled="@_busy" @onclick="() => SetKindAsync(p, kind)" data-testid="mt-plan-kind-set" data-kind="@kind"><Icon Name="IconName.Tag" />Merk som @TestPlanKinds.Label(kind)</button>
                                         }
+                                        @* 2026-12-09 (user: «mark testplans as automatisert (⋯ menus)»): the same dialog as on the plan page. *@
+                                        <button type="button" class="msb-menu-item" role="menuitem" disabled="@_busy" @onclick="() => _automationFor = p" data-testid="mt-plan-automation"><Icon Name="IconName.Robot" />Automatisering og verktøy …</button>
                                     }
                                     <a class="msb-menu-item" role="menuitem" href="@BirkNext.Web.Services.TestingWorkspaceRoutes.Transfer(Technical, p.Id)" data-testid="mt-plan-export"><Icon Name="IconName.Upload" />Overfør testplan</a>
                                     @* 2026-12-04: sharing from the list too (before, only in the plan page's menu). A protected plan is shared by every save; a copy of
@@ -266,6 +276,11 @@
             </ul>
         </div>
     }
+    @if (_automationFor is { } autoPlan && Api is { } autoApi)
+    {
+        <PlanAutomationDialog PlanId="autoPlan.Id" Revision="autoPlan.Revision" PlanName="@autoPlan.PlanName" Automation="autoPlan.Automation" Api="autoApi"
+            OnSaved="AutomationSavedAsync" OnClose="() => _automationFor = null" />
+    }
     @if (_adding is { } addId && Api is not null)
     {
         <AddScenariosToPlan Api="Api" ProjectKey="@Workspace.ProjectKey" PlanId="addId" Discovery="Discovery" LoadDiscovery="LoadDiscovery" OnClose="CloseAddAsync" OnAdded="_ => _added = true" ReturnFocusId="@($"mt-plan-add-{addId}")" />
@@ -299,6 +314,15 @@
     private List<TestPlanDraftSummary> Listed(IEnumerable<TestPlanDraftSummary> plans) =>
         [.. plans.Where(p => Technical ? TestPlanKinds.InTechnicalTesting(p.Kind) : TestPlanKinds.InManualTesting(p.Kind))];
     private List<TestPlanDraftSummary> HiddenElsewhere => [.. Workspace.Drafts.Except(Listed(Workspace.Drafts))];
+
+    private TestPlanDraftSummary? _automationFor;
+
+    private async Task AutomationSavedAsync(TestPlanDraftSummary saved)
+    {
+        _automationFor = null;
+        _message = TestPlanAutomation.On(saved.Automation) ? $"«{saved.PlanName}» er merket «Automatisert» ({string.Join(", ", saved.Automation!.Tools)})." : $"«{saved.PlanName}» er ikke lenger automatisert.";
+        await Changed.InvokeAsync();
+    }
 
     private async Task SetKindAsync(TestPlanDraftSummary p, ScenarioTestKind kind) => await RunAsync(async api =>
     {

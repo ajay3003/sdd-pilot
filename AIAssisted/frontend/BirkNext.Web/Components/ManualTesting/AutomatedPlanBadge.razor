@@ -1,0 +1,15 @@
+@using BirkNext.TestPlanning
+@* 2026-12-09 (user: «we should have automatisert and verktøy … not bound only to AQR»): a testplan marked «Automatisert», and the tools its
+   automatic run uses. A kit Tag; the tools are named on the badge and the meaning is on hover and for screen readers. *@
+@if (TestPlanAutomation.On(Automation))
+{
+    var tools = TestPlanAutomation.ToolsOf(Automation);
+    var explanation = $"Testplanen kjøres automatisk med {string.Join(", ", tools)}. Endres i testplanens ⋯-meny (Automatisering og verktøy).";
+    <Tag Color="UiColor.Info" Icon="IconName.Robot" Class="mpp-badge is-automated" role="note" title="@explanation"
+         aria-label="@($"Automatisert. {explanation}")" data-testid="@TestId" data-tools="@string.Join(";", tools)">Automatisert · @string.Join(", ", tools)</Tag>
+}
+
+@code {
+    [Parameter] public TestPlanAutomation? Automation { get; set; }
+    [Parameter] public string TestId { get; set; } = "plan-automated";
+}

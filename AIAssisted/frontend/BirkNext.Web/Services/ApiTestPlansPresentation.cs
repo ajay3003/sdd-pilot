@@ -15,6 +15,13 @@ public static class ApiTestPlansPresentation
     /// <summary>The link that opens the view with one testplan selected (by seed key or id).</summary>
     public static string Href(string planKeyOrId) => $"/api-quality-review?view={ViewId}&plan={Uri.EscapeDataString(planKeyOrId)}#{ViewId}";
 
+    /// <summary>2026-12-09: «Kjør automatisk i API Quality Review» from a testplan — the plan preselected and every runnable case run once on arrival.</summary>
+    public static string RunHref(string planKeyOrId) => $"/api-quality-review?view={ViewId}&plan={Uri.EscapeDataString(planKeyOrId)}&autorun=1#{ViewId}";
+
+    /// <summary>The cases an automatic run sends: runnable rows of the selected plans.</summary>
+    public static bool AutoRunRequested(string uri) =>
+        Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(new Uri(uri).Query).TryGetValue("autorun", out var run) && run.ToString() == "1"; // not «run»: that is the page's stored-run id
+
     /// <summary>
     /// The testplans that start selected: the one(s) the link names (seed key or id); else the tester's saved choice (still existing plans only);
     /// else every listed testplan — every listed plan has API Quality Review cases, so all are relevant by default.

@@ -532,4 +532,58 @@ public sealed class ApiCaseTestingTests
         spec.Expectations.Should().ContainSingle().Which.Kind.Should().Be(ApiExpectationKind.GraphQlError);
         JsonNode.Parse(ApiCaseRunner.ApplyVariables("""{"criteria":{"birkId":"B014-0053"}}""", spec.Changes))!["criteria"]!["birkId"]!.GetValue<string>().Should().Be("5-");
     }
+
+    // ── 2026-12-09 US 52881: Test Data references in changes, JSON spacing in text checks, the seeded plan. ──
+
+    [Fact]
+    public void A_text_check_ignores_the_spacing_around_a_colon_in_the_pretty_printed_answer()
+    {
+        var body = "{\n  \"readable\": true,\n  \"expectedToReport\": false\n}";
+        var checks = ApiCaseRunner.Evaluate([new(ApiExpectationKind.Contains, "\"expectedToReport\":false"), new(ApiExpectationKind.NotContains, "\"readable\":false")], 200, body, true, []);
+        checks.Should().OnlyContain(c => c.Passed == true);
+    }
+
+    private static BirkNext.TestData.TestDataResourceContent Children(string? id) => new()
+    {
+        Kind = BirkNext.TestData.TestDataResourceKind.Dataset,
+        Rows = [new("ut02", [new("barnRegistreringId", BirkNext.TestData.TestDataPrimitive.String, id, false)])],
+    };
+
+    [Fact]
+    public void A_Test_Data_reference_in_the_changes_is_replaced_by_the_value_and_a_missing_one_is_said()
+    {
+        var changes = "barnRegistreringId = {testdata:us52881-barn/ut02/barnRegistreringId}; period = 2026-12";
+        ApiCaseRunner.ResolveTestData(changes, a => a == "us52881-barn" ? Children("1b4e28ba-2fa1-11d2-883f-0016d3cca427") : null)
+            .Should().Be(("barnRegistreringId = 1b4e28ba-2fa1-11d2-883f-0016d3cca427; period = 2026-12", (string?)null));
+        ApiCaseRunner.ResolveTestData(changes, a => a == "us52881-barn" ? Children("") : null).Problem.Should().Contain("Fill in «barnRegistreringId»");
+        ApiCaseRunner.ResolveTestData(changes, _ => null).Problem.Should().Contain("does not exist");
+        ApiCaseRunner.ResolveTestData(changes.Replace("ut02", "ut99"), _ => Children("x")).Problem.Should().Contain("no row «ut99»");
+        ApiCaseRunner.ResolveTestData("id = 5", _ => null).Should().Be(("id = 5", (string?)null), "no reference = unchanged");
+    }
+
+    [Fact]
+    public void Every_US52881_case_resends_GetReportMonth_for_its_own_test_child_and_checks_expectedToReport()
+    {
+        var plan = Seeded("m2lb-us52881-kodemappinger");
+        var data = BirkNext.Api.Services.TestData.AuthoredTestDataSeeds.Load().Single(s => s.Key == "us52881").Resources.Single(r => r.Alias == "us52881-barn");
+        BirkNext.Api.Services.TestData.AuthoredTestDataSeeds.Problems(data).Should().BeEmpty("the seed must be accepted by Add data");
+        plan.Cases.Should().HaveCount(13);
+        foreach (var c in plan.Cases)
+        {
+            var edits = c.Edits(null);
+            edits.ExecutionMethod.Should().Be(TestExecutionMethod.Automated);
+            var spec = ApiCaseSpec.From(edits)!;
+            (spec.Kind, spec.Operation, spec.ReadOnly).Should().Be((ApiCallKind.GraphQl, "reportMonth", true));
+            var row = c.Id["US52881-".Length..].ToLowerInvariant();
+            var expected = data.Content.Rows.Single(r => r.Id == row).Values.Single(v => v.Name == "expectedToReport").Value;
+            var answer = $"{{\n  \"data\": {{\n    \"reportMonth\": {{\n      \"readable\": true,\n      \"periodState\": \"LOCKED\",\n      \"expectedToReport\": {expected}\n    }}\n  }}\n}}";
+            ApiCaseRunner.Outcome(ApiCaseRunner.Evaluate(spec.Expectations, 200, answer, true, [])).Should().Be(ApiCaseOutcome.Passed, c.Id);
+            var wrong = answer.Replace($"\"expectedToReport\": {expected}", $"\"expectedToReport\": {(expected == "true" ? "false" : "true")}");
+            ApiCaseRunner.Outcome(ApiCaseRunner.Evaluate(spec.Expectations, 200, wrong, true, [])).Should().Be(ApiCaseOutcome.Failed, "the other value is a failure");
+            var open = answer.Replace("\"LOCKED\"", "\"OPEN\"").Replace($"\"expectedToReport\": {expected}", "\"expectedToReport\": null");
+            ApiCaseRunner.Outcome(ApiCaseRunner.Evaluate(spec.Expectations, 200, open, true, [])).Should().Be(ApiCaseOutcome.Failed, "an open period never passes");
+            var raw = TechnicalCaseTemplates.Value(edits, ApiCaseSpec.ChangesKey);
+            ApiCaseRunner.ResolveTestData(raw, a => a == data.Alias ? data.Content : null).Problem.Should().Contain("Fill in", "the ids are the tester's to fill in; never a pass without them");
+        }
+    }
 }

@@ -19,7 +19,9 @@ public sealed partial class SourceDrivenPlanningTests
         // 2026-12-06: the seeded Kode 6/7 and Skolenærvær API testplans (Technical / Manual).
         "m2lb-kode67-api-ende-til-ende", "m2lb-kode67-manuell", "m2lb-skolenaervaer-api-ende-til-ende",
         // 2026-12-09: US 52854 GraphQL exposure (only what the developer tests do not cover).
-        "m2lb-graphql-eksponering"];
+        "m2lb-graphql-eksponering",
+        // 2026-12-09: US 52881 code mappings, run automatically in API Quality Review.
+        "m2lb-us52881-kodemappinger"];
 
     private static JsonElement PlanFile(string key, [CallerFilePath] string here = "")
     {
@@ -199,7 +201,7 @@ public sealed partial class SourceDrivenPlanningTests
 
         var after = await x.Plans.ProjectWorkspaceAsync(project, null, true, default);
         after.Drafts.Where(d => d.Seeded).Select(d => d.PlanName).Should().BeEquivalentTo(["M2LB – Iterasjon 14", "Kode 6/7 – API-kall ende til ende", "Kode 6/7 – manuell test i M2LB", "Skolenærvær – API-kall ende til ende",
-            "US 52854 – GraphQL-eksponering utenfor Local"],
+            "US 52854 – GraphQL-eksponering utenfor Local", "US 52881 – kodemappinger via API Quality Review"],
             "an archived or deleted seeded plan is not brought back");
         (await SeededPlansAsync(db)).Should().HaveCount(SeededKeys.Length, "nothing is created again");
     }
@@ -226,6 +228,34 @@ public sealed partial class SourceDrivenPlanningTests
 
         var again = await x.Plans.ProjectWorkspaceAsync(project, null, true, default);
         again.Drafts.Single(d => d.PlanName == "M2LB – Iterasjon 14").Kind.Should().Be(ScenarioTestKind.Both, "seeding again keeps the tester's tag");
+    }
+
+    /// <summary>
+    /// 2026-12-09 (user: «automatisert and verktøy … for Renovate we can choose automated and Dependency Review as tool»): a plan's automation is its own
+    /// mark. The Renovate plans start Automatisert with Dependency Review and US 52881 with API Quality Review; a tester changes it at the revision they
+    /// saw (no tool = refused), and seeding again keeps the tester's choice, also «not automated».
+    /// </summary>
+    [Fact]
+    public async Task Seeded_plans_declare_their_automation_and_a_testers_choice_is_kept()
+    {
+        var project = await ImportApplicationAsync("import-m2lb-seed-automation", M2lb, "M2LB.zip");
+        await using var db = Context();
+        var x = Services(db);
+        var ws = await x.Plans.ProjectWorkspaceAsync(project, null, true, default);
+        ws.Drafts.Where(d => d.PlanName.Contains("Renovate")).Should().NotBeEmpty().And.OnlyContain(d => d.Automation != null && d.Automation.Automated && d.Automation.Tools.SequenceEqual(new[] { "Dependency Review" }));
+        ws.Drafts.Single(d => d.SeedKey == "m2lb-us52881-kodemappinger").Automation!.Tools.Should().Equal("API Quality Review");
+        ws.Drafts.Single(d => d.SeedKey == "m2lb-iterasjon-14").Automation.Should().BeNull("a plan that declares nothing is not automated");
+
+        var plan = ws.Drafts.Single(d => d.SeedKey == "m2lb-common-renovate");
+        var stale = () => x.Plans.SetAutomationAsync(plan.Id, new TestPlanAutomationRequest(plan.Revision - 1, false, []), "tester", default);
+        await stale.Should().ThrowAsync<Exception>();
+        var noTool = () => x.Plans.SetAutomationAsync(plan.Id, new TestPlanAutomationRequest(plan.Revision, true, ["  "]), "tester", default);
+        await noTool.Should().ThrowAsync<ArgumentException>();
+        var off = await x.Plans.SetAutomationAsync(plan.Id, new TestPlanAutomationRequest(plan.Revision, false, []), "tester", default);
+        (off.Automation!.Automated, off.Revision).Should().Be((false, plan.Revision + 1));
+
+        var again = await x.Plans.ProjectWorkspaceAsync(project, null, true, default);
+        again.Drafts.Single(d => d.SeedKey == "m2lb-common-renovate").Automation!.Automated.Should().BeFalse("seeding again keeps the tester's choice");
     }
 
     /// <summary>

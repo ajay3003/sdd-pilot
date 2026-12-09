@@ -1,0 +1,71 @@
+@using BirkNext.TestPlanning
+@using BirkNext.Web.Services
+@* 2026-12-09 (user: «an option in Planlegg og klargjør and Testplaner to mark testplans as automatisert (⋯ menus)»; «automatisert and verktøy …
+   for Renovate we can choose automated and Dependency Review as tool»): one dialog for both ⋯ menus. Automatisert is a switch; the tools are
+   the «Verktøy» names (the same list as on a case, without Manuell). Saved at the revision the tester saw. *@
+<Dialog Title="Automatisering og verktøy" Icon="IconName.Robot" Size="UiSize.Md" OnClose="OnClose" CanClose="@(!_busy)" data-testid="plan-automation-dialog"
+        Description="@($"«{PlanName}»: om testplanen kjøres automatisk, og med hvilke verktøy. Knappen «Kjør …» på testplanen åpner verktøyet.")">
+    <ChildContent>
+        <Switch Label="Automatisert" Description="Testplanen kjøres med verktøy, ikke av en tester steg for steg." Checked="_automated" CheckedChanged="v => _automated = v"
+                Disabled="_busy" data-testid="plan-automation-on" />
+        @if (_automated)
+        {
+            <p class="mt-muted msb-small" id="plan-automation-tools-label">Verktøy</p>
+            <div class="plan-automation-tools" role="group" aria-labelledby="plan-automation-tools-label">
+                @foreach (var tool in Options)
+                {
+                    var t = tool;
+                    <Switch Label="@t" Checked="_tools.Contains(t)" CheckedChanged="on => Toggle(t, on)" Disabled="_busy" data-testid="plan-automation-tool" data-tool="@t" />
+                }
+            </div>
+            @if (_tools.Count == 0) { <p class="mt-muted msb-small" data-testid="plan-automation-need-tool">Velg minst ett verktøy.</p> }
+        }
+        @if (_error is not null) { <Alert Severity="AlertSeverity.Danger" data-testid="plan-automation-error">@_error</Alert> }
+    </ChildContent>
+    <Footer>
+        <Button Variant="ButtonVariant.Primary" Disabled="@(_busy || (_automated && _tools.Count == 0))" OnClick="SaveAsync" data-testid="plan-automation-save">Lagre</Button>
+        <Button Variant="ButtonVariant.Secondary" Disabled="_busy" OnClick="OnClose" data-testid="plan-automation-cancel">Avbryt</Button>
+    </Footer>
+</Dialog>
+
+@code {
+    [Parameter, EditorRequired] public Guid PlanId { get; set; }
+    [Parameter, EditorRequired] public int Revision { get; set; }
+    [Parameter] public string PlanName { get; set; } = "";
+    [Parameter] public TestPlanAutomation? Automation { get; set; }
+    [Parameter, EditorRequired] public ITestPlanSuggestionsApiService Api { get; set; } = default!;
+    [Parameter] public EventCallback<TestPlanDraftSummary> OnSaved { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private bool _automated, _busy;
+    private List<string> _tools = [];
+    private string? _error;
+
+    /// <summary>The «Verktøy» list, plus any tool the plan already names that the list does not hold (written under «Annet»).</summary>
+    private IReadOnlyList<string> Options => [.. CaseToolOptions.AutomationTools.Concat(Automation?.Tools ?? []).Distinct(StringComparer.OrdinalIgnoreCase)];
+
+    protected override void OnInitialized()
+    {
+        _automated = Automation?.Automated ?? true;
+        _tools = [.. Automation?.Tools ?? []];
+    }
+
+    private void Toggle(string tool, bool on)
+    {
+        _tools.RemoveAll(t => string.Equals(t, tool, StringComparison.OrdinalIgnoreCase));
+        if (on) _tools.Add(tool);
+    }
+
+    private async Task SaveAsync()
+    {
+        _busy = true; _error = null;
+        try
+        {
+            var ordered = Options.Where(o => _tools.Contains(o, StringComparer.OrdinalIgnoreCase)).ToList();
+            var (done, error) = await Api.SetAutomationAsync(PlanId, new TestPlanAutomationRequest(Revision, _automated, _automated ? ordered : []));
+            if (done is null) { _error = error ?? "Automatiseringen kunne ikke lagres."; return; }
+            await OnSaved.InvokeAsync(done);
+        }
+        finally { _busy = false; }
+    }
+}

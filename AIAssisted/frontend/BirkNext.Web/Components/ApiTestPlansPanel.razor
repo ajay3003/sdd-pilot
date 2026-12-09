@@ -48,6 +48,14 @@
             }
         </fieldset>
 
+        @if (_autoRunAsked && !_autoRan)
+        {
+            <Alert Severity="AlertSeverity.Warning" Compact="true" data-testid="atp-autorun-waiting">«Kjør automatisk» was asked for, but nothing could run yet: @(_sessionActive ? "no case of the selected testplans has a captured real call. Use the application through the proxy (open the page the case's call belongs to), then press Run all captured cases." : "the Local HTTPS proxy is not running for this environment (see below).")</Alert>
+        }
+        else if (_autoRan)
+        {
+            <Alert Severity="AlertSeverity.Info" Compact="true" data-testid="atp-autorun-done">Automatic run: @_autoRunSummary</Alert>
+        }
         @if (!_sessionActive)
         {
             <p class="atp-note" role="status" data-testid="atp-no-session">The Local HTTPS proxy is not running for this environment, so no real call is captured.
@@ -80,7 +88,16 @@
                             <div class="atp-case-main">
                                 <strong>@row.Case.Title</strong>
                                 <span class="atp-muted">@string.Join(" · ", row.PlanNames)</span>
-                                @if (row.Case.Changes is { Length: > 0 } changes) { <span class="atp-line" data-testid="atp-case-changes">Changes: @changes</span> }
+                                @* 2026-12-09 (user: «we should be able to manipulate calls»): the case's changes, editable for this run only (the testplan keeps its own). *@
+                                <label class="atp-line atp-changes">
+                                    <span class="atp-muted">Changes</span>
+                                    <input type="text" class="form-control form-control-sm" value="@ChangesFor(row)" placeholder="name = value; …"
+                                           @onchange="e => _changes[RowKey(row)] = e.Value?.ToString() ?? string.Empty" aria-label="@($"Changes for {row.Case.Title}")" data-testid="atp-case-changes" />
+                                    @if (_changes.ContainsKey(RowKey(row)) && _changes[RowKey(row)] != (row.Case.Changes ?? ""))
+                                    {
+                                        <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" OnClick="() => _changes.Remove(RowKey(row))" data-testid="atp-case-changes-reset">Use the testplan's changes</Button>
+                                    }
+                                </label>
                                 @if (row.Case.Expect is { Length: > 0 } expect) { <span class="atp-line" data-testid="atp-case-expect">Expected: @expect</span> }
                                 @if (row.Call is { } call)
                                 {
@@ -101,7 +118,34 @@
                                                 }
                                             </ul>
                                         }
-                                        @if (last.ResentCallId is { } resent) { <a class="atp-link" href="/api-quality-review?call=@Uri.EscapeDataString(resent)#seen-in-real-use" data-testid="atp-case-seen">Open the call</a> }
+                                        @if (last.ResentCallId is { } resent)
+                                        {
+                                            @* 2026-12-09 (user: «see requests and response with real data»): the resent call from this session's capture; never stored with the run. *@
+                                            <Details Summary="Request & response" Icon="IconName.Code" data-testid="atp-case-exchange" OpenChanged="open => open ? LoadExchangeAsync(resent) : Task.CompletedTask">
+                                                @if (_exchange.TryGetValue(resent, out var ex))
+                                                {
+                                                    @if (ex is null)
+                                                    {
+                                                        <p class="atp-muted" data-testid="atp-exchange-gone">The call is no longer in this proxy session (sessions keep calls only while they run).</p>
+                                                    }
+                                                    else
+                                                    {
+                                                        <div class="atp-exchange" data-testid="atp-exchange">
+                                                            <h4>Request</h4>
+                                                            <p class="atp-line"><code>@ex.Method @ex.Url</code></p>
+                                                            @if (ex.GraphQlVariables?.Text is { Length: > 0 } vars) { <p class="atp-muted">GraphQL variables</p><pre data-testid="atp-exchange-variables">@vars</pre> }
+                                                            else if (ex.RequestBody?.Text is { Length: > 0 } req) { <pre data-testid="atp-exchange-request">@req</pre> }
+                                                            <h4>Response · HTTP @ex.StatusCode</h4>
+                                                            @if (ex.ResponseBody?.Text is { Length: > 0 } res) { <pre data-testid="atp-exchange-response">@res</pre> }
+                                                            else { <p class="atp-muted">No body.</p> }
+                                                            @if (!ex.ValuesShown) { <p class="atp-muted" data-testid="atp-exchange-values-off">Real values are off: only the structure is shown. Turn on «Show real values» in Endpoint Discovery.</p> }
+                                                        </div>
+                                                    }
+                                                }
+                                                else { <Spinner Label="Reading the call …" Size="UiSize.Sm" /> }
+                                                <a class="atp-link" href="/api-quality-review?call=@Uri.EscapeDataString(resent)#seen-in-real-use" data-testid="atp-case-seen">Open the call in Seen in real use</a>
+                                            </Details>
+                                        }
                                     </div>
                                 }
                             </div>
@@ -130,7 +174,26 @@
     private IReadOnlyList<ObservedCall> _calls = [];
     private IReadOnlyList<ApiCaseRunResult> _runs = [];
     private readonly HashSet<string> _running = [];
-    private bool _loading, _loaded, _sessionActive, _showValues;
+    private bool _loading, _loaded, _sessionActive, _showValues, _autoRunAsked, _autoRan;
+    private string? _autoRunSummary;
+    private readonly Dictionary<string, string> _changes = [];
+    private readonly Dictionary<string, ObservedCall?> _exchange = [];
+
+    private static string RowKey(P.CaseRow row) => $"{row.PlanId}|{row.Case.CaseId}";
+    private string ChangesFor(P.CaseRow row) => _changes.TryGetValue(RowKey(row), out var c) ? c : row.Case.Changes ?? "";
+
+    /// <summary>The resent call as captured in this proxy session (null when the session no longer has it).</summary>
+    private async Task LoadExchangeAsync(string callId)
+    {
+        if (_exchange.ContainsKey(callId) || _session is null || _fingerprint is null || ProfileId is null) return;
+        if (Services.GetService<ILocalHttpsProxyApiService>() is not { } proxy) return;
+        try
+        {
+            var snapshot = await proxy.AllObservedCallsAsync(new LocalHttpsProxySessionRequest(_session, ProfileId, _fingerprint));
+            _exchange[callId] = snapshot.Calls.FirstOrDefault(c => c.Id == callId);
+        }
+        catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException or InvalidOperationException or TaskCanceledException) { _exchange[callId] = null; }
+    }
     private string? _error, _loadedFor, _session, _fingerprint;
 
     protected override async Task OnParametersSetAsync()
@@ -157,13 +220,30 @@
             var linked = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(new Uri(Navigation.Uri).Query).TryGetValue("plan", out var plan) ? plan.ToString() : null;
             _selected = [.. P.InitialSelection(_plans, linked, saved)];
             await LoadCallsAsync();
+            _autoRunAsked = !_autoRan && P.AutoRunRequested(Navigation.Uri);
         }
         catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException or TaskCanceledException)
         {
             _error = "The testplans could not be read.";
         }
         finally { _loading = false; _loaded = true; }
+        // 2026-12-09: «Kjør automatisk i API Quality Review» from a testplan — every runnable case of the linked plan, once per visit.
+        if (_autoRunAsked && !_autoRan && _sessionActive)
+        {
+            var rows = Runnable();
+            if (rows.Count > 0)
+            {
+                _autoRan = true;
+                await RunAllAsync();
+                var mine = _runs.Where(r => rows.Any(x => x.Case.CaseId == r.CaseId && x.PlanId.ToString() == r.PlanId)).GroupBy(r => r.CaseId).Select(g => g.First()).ToList();
+                _autoRunSummary = $"{rows.Count} {(rows.Count == 1 ? "case" : "cases")} sent — {mine.Count(r => r.Outcome == ApiCaseOutcome.Passed)} passed, {mine.Count(r => r.Outcome == ApiCaseOutcome.Failed)} failed, "
+                    + $"{mine.Count(r => r.Outcome is ApiCaseOutcome.NotAssessed or ApiCaseOutcome.Refused)} not assessed or refused. Cases without a captured call were not sent.";
+                StateHasChanged();
+            }
+        }
     }
+
+    private List<P.CaseRow> Runnable() => [.. P.Groups(_plans, _selected, _calls).SelectMany(g => g.Rows).Where(r => P.CannotRun(r, _sessionActive) is null)];
 
     private async Task<string?> CurrentProjectAsync()
     {
@@ -207,7 +287,7 @@
         try
         {
             var result = await proxy.RunApiCaseAsync(new ApiCaseRunRequest(_session, ProfileId, _fingerprint, row.PlanId.ToString(), row.PlanName, row.Case.CaseId,
-                row.Case.Title, row.Call.Id, row.Case.Operation ?? "", row.Case.Changes, row.Case.Expect));
+                row.Case.Title, row.Call.Id, row.Case.Operation ?? "", ChangesFor(row) is { Length: > 0 } c ? c : null, row.Case.Expect));
             if (result is not null) _runs = [result, .. _runs.Where(r => r.Id != result.Id)];
         }
         catch (Exception e) when (e is HttpRequestException or System.Text.Json.JsonException or TaskCanceledException)
@@ -220,7 +300,7 @@
 
     private async Task RunAllAsync()
     {
-        foreach (var row in P.Groups(_plans, _selected, _calls).SelectMany(g => g.Rows).Where(r => P.CannotRun(r, _sessionActive) is null).ToList())
+        foreach (var row in Runnable())
         {
             await RunAsync(row);
             StateHasChanged();

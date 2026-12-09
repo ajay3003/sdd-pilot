@@ -37,6 +37,10 @@ public sealed record PermanentTestPlanDefinition
     public bool Protected { get; init; } = true;
     /// <summary>2026-12-04: the tag the plan starts with (Manual, Technical or Both); null = Manual. Set once: a tester's later choice is kept.</summary>
     public ScenarioTestKind? Kind { get; init; }
+    /// <summary>2026-12-09: the plan starts «Automatisert» with these tools (<see cref="TestPlanDraft.Automation"/>). Set once: a tester's later choice is kept.</summary>
+    public bool Automated { get; init; }
+    public List<string> Tools { get; init; } = [];
+    public TestPlanAutomation? Automation => Automated && Tools.Count > 0 ? new(true, [.. Tools]) : null;
 
     /// <summary>Whether an import with this application key and these source paths is this definition's application.</summary>
     public bool Matches(string? application, IEnumerable<string> paths)
@@ -295,7 +299,7 @@ public sealed partial class TestPlanSuggestionService
             plan = await WriteAsync(row, current with
             {
                 PermanentKey = d.Protected ? d.Key : null, SeedKey = d.Protected ? null : d.Key, ApplicationKey = current.ApplicationKey ?? application, Description = current.Description ?? string.Join("\n", d.Description),
-                Kind = current.Kind ?? d.Kind,
+                Kind = current.Kind ?? d.Kind, Automation = current.Automation ?? d.Automation,
                 Revision = row.Revision + 1, UpdatedBy = PermanentActor, UpdatedAt = Now,
             }, ct, d.Protected ? "Fast testplan: opprettet fra BirkNext sin plandefinisjon" : "Seedet testplan: opprettet fra BirkNext sin plandefinisjon");
         }
@@ -347,6 +351,13 @@ public sealed partial class TestPlanSuggestionService
     /// </summary>
     private async Task<TestPlanDraft> InitialKindAsync(PermanentTestPlanDefinition d, TestPlanDraft plan, CancellationToken ct)
     {
+        // 2026-12-09: likewise the definition's automation for a plan that never had one (a person's choice, even «not automated», is kept).
+        if (d.Automation is { } automation && plan.Automation is null)
+        {
+            var arow = await Row(plan.Id, ct);
+            plan = await WriteAsync(arow, Read(arow) with { Automation = automation, Revision = arow.Revision + 1, UpdatedBy = PermanentActor, UpdatedAt = Now }, ct,
+                $"Merket som automatisert ({string.Join(", ", automation.Tools)}) (fra BirkNext sin plandefinisjon)");
+        }
         if (d.Kind is null || plan.Kind is not null) return plan;
         var row = await Row(plan.Id, ct);
         return await WriteAsync(row, Read(row) with { Kind = d.Kind, Revision = row.Revision + 1, UpdatedBy = PermanentActor, UpdatedAt = Now }, ct,

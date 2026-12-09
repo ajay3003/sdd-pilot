@@ -137,6 +137,8 @@ public sealed class RuleCheckTests
         report.Cases[0].Href.Should().Be($"manual-testing/plan?draft={plan}&case=REN-01");
         report.Cases[1].Topic.Should().Be(RuleCheckTopic.MajorUpdates);
         report.Cases[1].Execution.Should().Be(ScenarioExecutionStatus.Passed);
+        // 2026-12-09 Automation tab: the plan's other cases are listed as not answered by the files; another plan's cases never are.
+        report.NotCheckable.Should().ContainSingle().Which.CaseId.Should().Be("REN-03");
     }
 
     [Fact]

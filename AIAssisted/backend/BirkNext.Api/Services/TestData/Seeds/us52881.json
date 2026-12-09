@@ -1,0 +1,632 @@
+{
+  "key": "us52881",
+  "label": "US 52881 – kodemappinger for skolenærvær (QA)",
+  "resources": [
+    {
+      "alias": "us52881-barn",
+      "label": "US 52881 – syntetiske testbarn per kodemapping",
+      "description": "Ett syntetisk, ugradert testbarn per testtilfelle i testplanen «US 52881 – kodemappinger via API Quality Review». Fyll inn barnRegistreringId for barnet i målmiljøet (QA) etter at det er registrert i BiRK; testplanen bruker verdien gjennom {testdata:us52881-barn/<rad>/barnRegistreringId}. Felles forutsetninger: fødselsdato 15.03.2013, faktisk innflytting i fosterhjem 01.08.2026, aktiv tjeneste, koblet i Person, ingen andre utdanningsforhold. Perioden er 2026-12 (må være låst før kjøring). BirkNext bruker aldri ekte personer.",
+      "appliesTo": [
+        "m2lb",
+        "skolenaervaer",
+        "us52881"
+      ],
+      "content": {
+        "kind": "Dataset",
+        "rows": [
+          {
+            "id": "ut01",
+            "values": [
+              {
+                "name": "alias",
+                "type": "String",
+                "value": "QA-UT01",
+                "required": true
+              },
+              {
+                "name": "barnRegistreringId",
+                "type": "String",
+                "value": "",
+                "required": false
+              },
+              {
+                "name": "periode",
+                "type": "String",
+                "value": "2026-12",
+                "required": true
+              },
+              {
+                "name": "kildeverdi",
+                "type": "String",
+                "value": "UtdanningTypeFk=1",
+                "required": true
+              },
+              {
+                "name": "forventetKode",
+                "type": "String",
+                "value": "barnehage",
+                "required": true
+              },
+              {
+                "name": "forventetVurdering",
+                "type": "String",
+                "value": "MissingUtdanningsforhold",
+                "required": true
+              },
+              {
+                "name": "expectedToReport",
+                "type": "Boolean",
+                "value": "false",
+                "required": true
+              }
+            ]
+          },
+          {
+            "id": "ut02",
+            "values": [
+              {
+                "name": "alias",
+                "type": "String",
+                "value": "QA-UT02",
+                "required": true
+              },
+              {
+                "name": "barnRegistreringId",
+                "type": "String",
+                "value": "",
+                "required": false
+              },
+              {
+                "name": "periode",
+                "type": "String",
+                "value": "2026-12",
+                "required": true
+              },
+              {
+                "name": "kildeverdi",
+                "type": "String",
+                "value": "UtdanningTypeFk=2",
+                "required": true
+              },
+              {
+                "name": "forventetKode",
+                "type": "String",
+                "value": "barneskole",
+                "required": true
+              },
+              {
+                "name": "forventetVurdering",
+                "type": "String",
+                "value": "Expected",
+                "required": true
+              },
+              {
+                "name": "expectedToReport",
+                "type": "Boolean",
+                "value": "true",
+                "required": true
+              }
+            ]
+          },
+          {
+            "id": "ut03",
+            "values": [
+              {
+                "name": "alias",
+                "type": "String",
+                "value": "QA-UT03",
+                "required": true
+              },
+              {
+                "name": "barnRegistreringId",
+                "type": "String",
+                "value": "",
+                "required": false
+              },
+              {
+                "name": "periode",
+                "type": "String",
+                "value": "2026-12",
+                "required": true
+              },
+              {
+                "name": "kildeverdi",
+                "type": "String",
+                "value": "UtdanningTypeFk=3",
+                "required": true
+              },
+              {
+                "name": "forventetKode",
+                "type": "String",
+                "value": "ungdomsskole",
+                "required": true
+              },
+              {
+                "name": "forventetVurdering",
+                "type": "String",
+                "value": "Expected",
+                "required": true
+              },
+              {
+                "name": "expectedToReport",
+                "type": "Boolean",
+                "value": "true",
+                "required": true
+              }
+            ]
+          },
+          {
+            "id": "ut04",
+            "values": [
+              {
+                "name": "alias",
+                "type": "String",
+                "value": "QA-UT04",
+                "required": true
+              },
+              {
+                "name": "barnRegistreringId",
+                "type": "String",
+                "value": "",
+                "required": false
+              },
+              {
+                "name": "periode",
+                "type": "String",
+                "value": "2026-12",
+                "required": true
+              },
+              {
+                "name": "kildeverdi",
+                "type": "String",
+                "value": "UtdanningTypeFk=4",
+                "required": true
+              },
+              {
+                "name": "forventetKode",
+                "type": "String",
+                "value": "videregaende-studiespesialisering",
+                "required": true
+              },
+              {
+                "name": "forventetVurdering",
+                "type": "String",
+                "value": "Expected",
+                "required": true
+              },
+              {
+                "name": "expectedToReport",
+                "type": "Boolean",
+                "value": "true",
+                "required": true
+              }
+            ]
+          },
+          {
+            "id": "ut05",
+            "values": [
+              {
+                "name": "alias",
+                "type": "String",
+                "value": "QA-UT05",
+                "required": true
+              },
+              {
+                "name": "barnRegistreringId",
+                "type": "String",
+                "value": "",
+                "required": false
+              },
+              {
+                "name": "periode",
+                "type": "String",
+                "value": "2026-12",
+                "required": true
+              },
+              {
+                "name": "kildeverdi",
+                "type": "String",
+                "value": "UtdanningTypeFk=5",
+                "required": true
+              },
+              {
+                "name": "forventetKode",
+                "type": "String",
+                "value": "videregaende-yrkesfag",
+                "required": true
+              },
+              {
+                "name": "forventetVurdering",
+                "type": "String",
+                "value": "Expected",
+                "required": true
+              },
+              {
+                "name": "expectedToReport",
+                "type": "Boolean",
+                "value": "true",
+                "required": true
+              }
+            ]
+          },
+          {
+            "id": "ut06",
+            "values": [
+              {
+                "name": "alias",
+                "type": "String",
+                "value": "QA-UT06",
+                "required": true
+              },
+              {
+                "name": "barnRegistreringId",
+                "type": "String",
+                "value": "",
+                "required": false
+              },
+              {
+                "name": "periode",
+                "type": "String",
+                "value": "2026-12",
+                "required": true
+              },
+              {
+                "name": "kildeverdi",
+                "type": "String",
+                "value": "UtdanningTypeFk=6",
+                "required": true
+              },
+              {
+                "name": "forventetKode",
+                "type": "String",
+                "value": "hoyere-utdanning",
+                "required": true
+              },
+              {
+                "name": "forventetVurdering",
+                "type": "String",
+                "value": "MissingUtdanningsforhold",
+                "required": true
+              },
+              {
+                "name": "expectedToReport",
+                "type": "Boolean",
+                "value": "false",
+                "required": true
+              }
+            ]
+          },
+          {
+            "id": "ut07",
+            "values": [
+              {
+                "name": "alias",
+                "type": "String",
+                "value": "QA-UT07",
+                "required": true
+              },
+              {
+                "name": "barnRegistreringId",
+                "type": "String",
+                "value": "",
+                "required": false
+              },
+              {
+                "name": "periode",
+                "type": "String",
+                "value": "2026-12",
+                "required": true
+              },
+              {
+                "name": "kildeverdi",
+                "type": "String",
+                "value": "UtdanningTypeFk=7",
+                "required": true
+              },
+              {
+                "name": "forventetKode",
+                "type": "String",
+                "value": "nav-kurs",
+                "required": true
+              },
+              {
+                "name": "forventetVurdering",
+                "type": "String",
+                "value": "MissingUtdanningsforhold",
+                "required": true
+              },
+              {
+                "name": "expectedToReport",
+                "type": "Boolean",
+                "value": "false",
+                "required": true
+              }
+            ]
+          },
+          {
+            "id": "ut08",
+            "values": [
+              {
+                "name": "alias",
+                "type": "String",
+                "value": "QA-UT08",
+                "required": true
+              },
+              {
+                "name": "barnRegistreringId",
+                "type": "String",
+                "value": "",
+                "required": false
+              },
+              {
+                "name": "periode",
+                "type": "String",
+                "value": "2026-12",
+                "required": true
+              },
+              {
+                "name": "kildeverdi",
+                "type": "String",
+                "value": "UtdanningTypeFk=8",
+                "required": true
+              },
+              {
+                "name": "forventetKode",
+                "type": "String",
+                "value": "annet",
+                "required": true
+              },
+              {
+                "name": "forventetVurdering",
+                "type": "String",
+                "value": "MissingUtdanningsforhold",
+                "required": true
+              },
+              {
+                "name": "expectedToReport",
+                "type": "Boolean",
+                "value": "false",
+                "required": true
+              }
+            ]
+          },
+          {
+            "id": "ut09",
+            "values": [
+              {
+                "name": "alias",
+                "type": "String",
+                "value": "QA-UT09",
+                "required": true
+              },
+              {
+                "name": "barnRegistreringId",
+                "type": "String",
+                "value": "",
+                "required": false
+              },
+              {
+                "name": "periode",
+                "type": "String",
+                "value": "2026-12",
+                "required": true
+              },
+              {
+                "name": "kildeverdi",
+                "type": "String",
+                "value": "UtdanningTypeFk=9",
+                "required": true
+              },
+              {
+                "name": "forventetKode",
+                "type": "String",
+                "value": "grunnskoleopplaering-voksne",
+                "required": true
+              },
+              {
+                "name": "forventetVurdering",
+                "type": "String",
+                "value": "MissingUtdanningsforhold",
+                "required": true
+              },
+              {
+                "name": "expectedToReport",
+                "type": "Boolean",
+                "value": "false",
+                "required": true
+              }
+            ]
+          },
+          {
+            "id": "fr01",
+            "values": [
+              {
+                "name": "alias",
+                "type": "String",
+                "value": "QA-FR01",
+                "required": true
+              },
+              {
+                "name": "barnRegistreringId",
+                "type": "String",
+                "value": "",
+                "required": false
+              },
+              {
+                "name": "periode",
+                "type": "String",
+                "value": "2026-12",
+                "required": true
+              },
+              {
+                "name": "kildeverdi",
+                "type": "String",
+                "value": "UtdanningTypeFk=3 og UtdanningTypeFk=7 (to rader, hele perioden)",
+                "required": true
+              },
+              {
+                "name": "forventetKode",
+                "type": "String",
+                "value": "ungdomsskole + nav-kurs",
+                "required": true
+              },
+              {
+                "name": "forventetVurdering",
+                "type": "String",
+                "value": "Expected",
+                "required": true
+              },
+              {
+                "name": "expectedToReport",
+                "type": "Boolean",
+                "value": "true",
+                "required": true
+              }
+            ]
+          },
+          {
+            "id": "fr02",
+            "values": [
+              {
+                "name": "alias",
+                "type": "String",
+                "value": "QA-FR02",
+                "required": true
+              },
+              {
+                "name": "barnRegistreringId",
+                "type": "String",
+                "value": "",
+                "required": false
+              },
+              {
+                "name": "periode",
+                "type": "String",
+                "value": "2026-12",
+                "required": true
+              },
+              {
+                "name": "kildeverdi",
+                "type": "String",
+                "value": "Samme rad 3 → 7 → 3 før låsing",
+                "required": true
+              },
+              {
+                "name": "forventetKode",
+                "type": "String",
+                "value": "ungdomsskole (siste verdi)",
+                "required": true
+              },
+              {
+                "name": "forventetVurdering",
+                "type": "String",
+                "value": "Expected",
+                "required": true
+              },
+              {
+                "name": "expectedToReport",
+                "type": "Boolean",
+                "value": "true",
+                "required": true
+              }
+            ]
+          },
+          {
+            "id": "fr03",
+            "values": [
+              {
+                "name": "alias",
+                "type": "String",
+                "value": "QA-FR03",
+                "required": true
+              },
+              {
+                "name": "barnRegistreringId",
+                "type": "String",
+                "value": "",
+                "required": false
+              },
+              {
+                "name": "periode",
+                "type": "String",
+                "value": "2026-12",
+                "required": true
+              },
+              {
+                "name": "kildeverdi",
+                "type": "String",
+                "value": "UtdanningTypeFk=3 + ManglendeSkoletilbudÅrsakTypeFk=2 10.–20.12",
+                "required": true
+              },
+              {
+                "name": "forventetKode",
+                "type": "String",
+                "value": "ungdomsskole + sykmeldt (deler av perioden)",
+                "required": true
+              },
+              {
+                "name": "forventetVurdering",
+                "type": "String",
+                "value": "Expected",
+                "required": true
+              },
+              {
+                "name": "expectedToReport",
+                "type": "Boolean",
+                "value": "true",
+                "required": true
+              }
+            ]
+          },
+          {
+            "id": "fr04",
+            "values": [
+              {
+                "name": "alias",
+                "type": "String",
+                "value": "QA-FR04",
+                "required": true
+              },
+              {
+                "name": "barnRegistreringId",
+                "type": "String",
+                "value": "",
+                "required": false
+              },
+              {
+                "name": "periode",
+                "type": "String",
+                "value": "2026-12",
+                "required": true
+              },
+              {
+                "name": "kildeverdi",
+                "type": "String",
+                "value": "UtdanningTypeFk=3 + ManglendeSkoletilbudÅrsakTypeFk=2 1.–31.12",
+                "required": true
+              },
+              {
+                "name": "forventetKode",
+                "type": "String",
+                "value": "ungdomsskole + sykmeldt (hele perioden)",
+                "required": true
+              },
+              {
+                "name": "forventetVurdering",
+                "type": "String",
+                "value": "ManglendeSkoletilbudWholePeriod",
+                "required": true
+              },
+              {
+                "name": "expectedToReport",
+                "type": "Boolean",
+                "value": "false",
+                "required": true
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

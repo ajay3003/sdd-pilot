@@ -20,7 +20,7 @@ public sealed partial class ManualTestingPlanTests
     {
         Setup(GroupedPlan());
         var cut = Open();
-        PlanMenuItems(cut).Should().Equal("mtp-new-case", "mtp-add-suite", "mtp-transfer", "mtp-rename", "mtp-advanced", "mtp-share", "mtp-archive");
+        PlanMenuItems(cut).Should().Equal("mtp-new-case", "mtp-add-suite", "mtp-transfer", "mtp-automation", "mtp-rename", "mtp-advanced", "mtp-share", "mtp-archive");
         var back = cut.Find("[data-testid=mtp-planbar] > [data-testid=mtp-manage-plans]");
         (back.GetAttribute("href"), back.TextContent).Should().Be(("manual-testing/plans", "← Alle testplaner"), "navigation is a back link, not a menu item");
         cut.FindAll("[data-testid=mtp-edit-structure], [data-testid=mtp-devreview], [data-testid=mtp-auto-shared]").Should().BeEmpty();

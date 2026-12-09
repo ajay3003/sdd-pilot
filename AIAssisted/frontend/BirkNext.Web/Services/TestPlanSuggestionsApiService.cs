@@ -207,6 +207,9 @@ public interface ITestPlanSuggestionsApiService
     /// <summary>Tags a plan Manual, Technical or Both (2026-12-04): which workspace's Testplaner lists it.</summary>
     Task<(TestPlanDraftSummary? Plan, string? Error)> SetKindAsync(Guid id, TestPlanKindRequest request, CancellationToken ct = default) =>
         Task.FromResult<(TestPlanDraftSummary?, string?)>((null, NotAvailable));
+    /// <summary>2026-12-09: marks a plan «Automatisert» with its tools (or not).</summary>
+    Task<(TestPlanDraftSummary? Plan, string? Error)> SetAutomationAsync(Guid id, TestPlanAutomationRequest request, CancellationToken ct = default) =>
+        Task.FromResult<(TestPlanDraftSummary?, string?)>((null, NotAvailable));
     /// <summary>Restores an archived plan to active work.</summary>
     Task<(TestPlanDraftSummary? Plan, string? Error)> UnarchiveAsync(Guid id, TestPlanLifecycleRequest request, CancellationToken ct = default) =>
         Task.FromResult<(TestPlanDraftSummary?, string?)>((null, NotAvailable));
@@ -463,6 +466,9 @@ public sealed class TestPlanSuggestionsApiService(HttpClient http, LastDiscovery
 
     public Task<(TestPlanDraftSummary?, string?)> SetKindAsync(Guid id, TestPlanKindRequest request, CancellationToken ct = default) =>
         Send<TestPlanDraftSummary>(() => http.PostAsJsonAsync($"{Base}/drafts/{id}/kind", request, Json, ct), ct);
+
+    public Task<(TestPlanDraftSummary?, string?)> SetAutomationAsync(Guid id, TestPlanAutomationRequest request, CancellationToken ct = default) =>
+        Send<TestPlanDraftSummary>(() => http.PostAsJsonAsync($"{Base}/drafts/{id}/automation", request, Json, ct), ct);
 
     public Task<(TestPlanDraftSummary?, string?)> UnarchiveAsync(Guid id, TestPlanLifecycleRequest request, CancellationToken ct = default) =>
         Send<TestPlanDraftSummary>(() => http.PostAsJsonAsync($"{Base}/drafts/{id}/unarchive", request, Json, ct), ct);

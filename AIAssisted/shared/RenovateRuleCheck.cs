@@ -28,6 +28,11 @@ public sealed record RuleCheckCase(Guid PlanId, string PlanName, string CaseId, 
 }
 
 /// <summary>2026-12-08 (#5): attach the rule-check answer for one linked case as a file on that case. Evidence only — never a result.</summary>
+public sealed record RuleCheckOpenCase(Guid PlanId, string PlanName, string CaseId, string Title, ScenarioExecutionStatus? Execution)
+{
+    public string Href => $"manual-testing/plan?draft={PlanId}&case={Uri.EscapeDataString(CaseId)}";
+}
+
 public sealed record RuleCheckAttachRequest(string Repository, Guid PlanId, string CaseId, string? ProjectKey);
 
 /// <summary>The verdict tiles: what Renovate would do with the checked updates.</summary>
@@ -43,6 +48,9 @@ public sealed record RuleCheckReport
     /// <summary>Ecosystems in the archive Dependency Review does not read (npm, Terraform, Helm …): never checked, never silent.</summary>
     public List<string> NotRead { get; init; } = [];
     public List<RuleCheckCase> Cases { get; init; } = [];
+    /// <summary>2026-12-09 (Automation tab): the other cases of the same testplans — what the files cannot answer (runs, pull requests, merges,
+    /// documentation). The tester records their evidence in the testplan; Dependency Review never judges them.</summary>
+    public List<RuleCheckOpenCase> NotCheckable { get; init; } = [];
     /// <summary>Whether the project's testplans could be read (a project chosen).</summary>
     public bool TestplansRead { get; init; }
 }
@@ -102,6 +110,12 @@ public static class RenovateRuleCheck
         ("m2lb-common-renovate", "REN-04", RuleCheckTopic.AfterUpdate),
         ("m2lb-common-renovate", "REN-05", RuleCheckTopic.AfterUpdate),
         ("m2lb-common-renovate", "REN-07", RuleCheckTopic.AfterUpdate),
+        // 2026-12-09 (Automation tab): the Skolenærvær Renovate rules (US 52393) — what renovate.json says about grouping, MAJOR, automerge and
+        // the ignored Parquet.Net. Renovate configuration has no developer test, so this does not overlap one; runs/PRs stay with the tester.
+        ("m2lb-renovate-skolenaervaer", "R52-01", RuleCheckTopic.UpdateTypeSplit),
+        ("m2lb-renovate-skolenaervaer", "R52-03", RuleCheckTopic.MajorUpdates),
+        ("m2lb-renovate-skolenaervaer", "R52-05", RuleCheckTopic.Automerge),
+        ("m2lb-renovate-skolenaervaer", "R52-07", RuleCheckTopic.NeverUpdated),
     ];
 
     private static readonly DependencyUpdateType[] VersionTypes = [DependencyUpdateType.Patch, DependencyUpdateType.Minor, DependencyUpdateType.Major];
@@ -305,6 +319,7 @@ public static class RenovateRuleCheck
             }).ToList();
 
         var cases = new List<RuleCheckCase>();
+        var open = new List<RuleCheckOpenCase>();
         if (overview is not null)
         {
             var plans = overview.Plans.Where(p => p.DefinitionKey is not null).ToDictionary(p => p.Id);
@@ -314,6 +329,8 @@ public static class RenovateRuleCheck
                 foreach (var (_, _, topic) in CaseTopics.Where(t => t.Definition == plan.DefinitionKey && t.CaseId.Equals(c.CaseId, StringComparison.OrdinalIgnoreCase)))
                     if (findings.FirstOrDefault(f => f.Topic == topic) is { } f)
                         cases.Add(new(c.PlanId, c.PlanName, c.CaseId, c.Title, topic, f.Answer, f.Tone, c.Execution, c.ExecutedAt));
+                if (CaseTopics.Any(t => t.Definition == plan.DefinitionKey) && !cases.Any(x => x.PlanId == c.PlanId && x.CaseId == c.CaseId))
+                    open.Add(new(c.PlanId, c.PlanName, c.CaseId, c.Title, c.Execution));
             }
         }
 
@@ -321,6 +338,7 @@ public static class RenovateRuleCheck
         {
             Repository = repo.Repository, Tally = Tally(sims), Findings = findings, Coverage = coverage,
             NotRead = [.. repo.UnsupportedManifests.Select(u => u.Split(':')[0]).Distinct()], Cases = [.. cases.OrderBy(c => c.CaseId, StringComparer.Ordinal)],
+            NotCheckable = [.. open.DistinctBy(o => (o.PlanId, o.CaseId)).OrderBy(o => o.PlanName, StringComparer.Ordinal).ThenBy(o => o.CaseId, StringComparer.Ordinal)],
             TestplansRead = overview is not null,
         };
     }

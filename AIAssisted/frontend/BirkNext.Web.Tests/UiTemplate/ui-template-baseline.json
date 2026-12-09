@@ -462,7 +462,7 @@
     "Components/ManualTesting/PlanStructureEditor.razor": 1,
     "Components/ManualTesting/ProtectedPlanSharingSettingsCard.razor": 2,
     "Components/ManualTesting/ReadableTestCaseView.razor": 2,
-    "Components/ManualTesting/SavedPlans.razor": 12,
+    "Components/ManualTesting/SavedPlans.razor": 11,
     "Components/ManualTesting/ScenarioClassificationSettingsCard.razor": 10,
     "Components/MarkdownSourceNotesPanel.razor": 5,
     "Components/MessageFlowReviewPanel.razor": 2,

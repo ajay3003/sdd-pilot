@@ -30,3 +30,10 @@
 .atp-link { font-size: .82rem; }
 .atp-cases-wrap { margin-top: .75rem; }
 .atp-cases-summary { cursor: pointer; font-weight: 600; }
+
+/* 2026-12-09: per-run changes and the request & response of the resent call. */
+.atp-changes { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.atp-changes input { flex: 1 1 20rem; min-width: 12rem; font-family: var(--bs-font-monospace, monospace); font-size: .85rem; }
+.atp-exchange h4 { font-size: .85rem; margin: .5rem 0 .25rem; }
+.atp-exchange pre { max-height: 18rem; overflow: auto; background: var(--bs-light, #f6f7f9); border: 1px solid var(--bs-border-color, #dee2e6);
+    border-radius: 4px; padding: .5rem; font-size: .8rem; white-space: pre-wrap; word-break: break-word; }

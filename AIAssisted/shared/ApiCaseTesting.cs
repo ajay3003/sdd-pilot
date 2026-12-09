@@ -295,7 +295,8 @@ public static class ApiCaseRunner
                 case ApiExpectationKind.Contains or ApiExpectationKind.NotContains:
                     var label = (e.Kind == ApiExpectationKind.Contains ? "Contains" : "Does not contain") + $" «{e.Value}»";
                     if (!bodyHasValues || body is null) { checks.Add(new(label, null, "Not assessed: the answer's values are not available. Turn on «Show real values» in Endpoint Discovery.")); break; }
-                    var found = body.Contains(e.Value, StringComparison.OrdinalIgnoreCase);
+                    // 2026-12-09: the answer is pretty-printed («"expectedToReport": true»); spacing around «:» does not decide a check.
+                    var found = body.Contains(e.Value, StringComparison.OrdinalIgnoreCase) || Squash(body).Contains(Squash(e.Value), StringComparison.OrdinalIgnoreCase);
                     checks.Add(new(label, e.Kind == ApiExpectationKind.Contains ? found : !found, found ? "The text is in the answer." : "The text is not in the answer."));
                     break;
                 case ApiExpectationKind.GraphQlError:
@@ -308,6 +309,32 @@ public static class ApiCaseRunner
             }
         }
         return checks;
+    }
+
+    private static string Squash(string text) => System.Text.RegularExpressions.Regex.Replace(text, @"""\s*:\s*", "\":");
+
+    /// <summary>
+    /// 2026-12-09 (US 52881): a change may name a Test Data value instead of a literal — «barnRegistreringId = {testdata:us52881-barn/ut01/barnRegistreringId}»
+    /// (alias / dataset row id / field) — so the testplan carries no environment's ids. Resolved when the case runs; a missing alias, row or field, or an
+    /// empty value, is said and nothing is sent.
+    /// </summary>
+    public static (string? Changes, string? Problem) ResolveTestData(string? changes, Func<string, TestData.TestDataResourceContent?> find)
+    {
+        if (changes is null || !changes.Contains("{testdata:", StringComparison.OrdinalIgnoreCase)) return (changes, null);
+        string? problem = null;
+        var resolved = System.Text.RegularExpressions.Regex.Replace(changes, @"\{testdata:(?<alias>[^/{}]+)/(?<row>[^/{}]+)/(?<field>[^/{}]+)\}", m =>
+        {
+            if (problem is not null) return m.Value;
+            var (alias, row, field) = (m.Groups["alias"].Value.Trim(), m.Groups["row"].Value.Trim(), m.Groups["field"].Value.Trim());
+            if (find(alias) is not { } content) { problem = $"Test Data «{alias}» does not exist. Add it in Test Data (it is seeded with the testplan)."; return m.Value; }
+            if (content.Rows.FirstOrDefault(r => string.Equals(r.Id, row, StringComparison.OrdinalIgnoreCase)) is not { } r)
+            { problem = $"Test Data «{alias}» has no row «{row}»."; return m.Value; }
+            var value = r.Values.FirstOrDefault(v => string.Equals(v.Name, field, StringComparison.OrdinalIgnoreCase))?.Value;
+            if (string.IsNullOrWhiteSpace(value)) { problem = $"Fill in «{field}» for row «{row}» in Test Data «{alias}» (the test child's id in this environment)."; return m.Value; }
+            return value;
+        }, System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        return problem is null && resolved.Contains("{testdata:", StringComparison.OrdinalIgnoreCase)
+            ? (null, "A Test Data reference is not written as {testdata:alias/row/field}.") : (problem is null ? resolved : null, problem);
     }
 
     public static ApiCaseOutcome Outcome(IReadOnlyList<ApiCaseCheck> checks) =>
