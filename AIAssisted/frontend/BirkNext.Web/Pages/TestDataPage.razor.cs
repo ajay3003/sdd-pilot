@@ -234,12 +234,34 @@ public partial class TestDataPage
     /// <summary>The built-in set an asset belongs to, from the backend's set list (alias and provider), never from an alias prefix.</summary>
     private TestDataBuiltInSet? SetOf(TestDataAssetSummary asset) => _builtIns?.Sets.FirstOrDefault(s => s.Contains(asset.SourceId, asset.Alias));
 
+    /// <summary>2026-12-09: the seed badge's tooltip — when the set is seeded, and what a delete or a reset does.</summary>
+    private static string SeedTitle(TestDataBuiltInSet? set) =>
+        $"{set?.Trigger ?? "Seeded by BirkNext"}. Synthetic, and editable like your own data. Deleted stays deleted until Restore; a reset seeds it again like a fresh installation.";
     private TestDataBuiltInItem? ItemOf(TestDataAssetSummary asset) => SetOf(asset)?.Items.FirstOrDefault(i => i.Alias == asset.Alias);
 
     private static string MissingSummary(TestDataBuiltInDefaults state) =>
         state.Sets.Where(s => s.Missing > 0).Select(s => $"{s.Missing} {(s.Missing == 1 ? "item" : "items")} in {s.Label}").ToList() is { Count: > 0 } parts ? ": " + string.Join("; ", parts) : "";
 
     /// <summary>Restore (explicit): the missing items of one set (<paramref name="set"/>), or of every set. An existing, edited item is never overwritten.</summary>
+    /// <summary>2026-12-09: «Reset to default» for one set, after a confirmation (it overwrites edits; added data keeps them as earlier versions).</summary>
+    private async Task ResetBuiltInsAsync(TestDataBuiltInSet set)
+    {
+        if (_api is null) return;
+        var edited = set.Items.Count(i => i.Edited);
+        var confirm = Services.GetService(typeof(BirkNext.Ui.IConfirmService)) as BirkNext.Ui.IConfirmService;
+        if (confirm is null || !await confirm.AskAsync(new BirkNext.Ui.ConfirmOptions($"Reset «{set.Label}» to default?",
+                (edited > 0 ? $"{edited} item(s) you edited get BirkNext's original values. " : "") + "Missing items are added back. Rows you added to a seeded data set are kept, and your earlier versions stay in each item's history. Your own Test Data is not touched.",
+                "Reset to default", "Cancel", Danger: edited > 0))) return;
+        _busy = true;
+        try
+        {
+            var (reset, error) = await _api.ResetBuiltInDefaultsAsync(set.Key);
+            if (reset is not null) await ReloadAsync(null);
+            _setMessage = (set.Key, reset is null ? error ?? "The set could not be reset." : $"Reset to default: {reset.Count} item(s).");
+        }
+        finally { _busy = false; }
+    }
+
     private async Task RestoreBuiltInsAsync(string? set)
     {
         if (_api is null) return;

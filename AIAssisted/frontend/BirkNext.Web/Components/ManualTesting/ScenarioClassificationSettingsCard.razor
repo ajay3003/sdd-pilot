@@ -72,7 +72,7 @@
             <span class="scc-actions-gap"></span>
             @if (_confirmReset)
             {
-                <span class="scc-confirm" role="alert" data-testid="scc-reset-confirm">Restore the default rules? Your own rules, words, source-type choices and module scope are removed@(draft.Seed is null ? "" : " and the default rules come back as shipped") — the change log is kept.
+                <span class="scc-confirm" role="alert" data-testid="scc-reset-confirm">Restore the default rules?@(draft.Seed is null ? "" : " BirkNext's rules come back as shipped.") Your own rules are kept; words, source-type choices and module scope go back to their defaults — the change log is kept.
                     <Button Variant="ButtonVariant.Primary" Color="UiColor.Danger" Size="UiSize.Sm" Disabled="@_busy" OnClick="ResetAsync" data-testid="scc-reset-yes">Restore defaults</Button>
                     <Button Size="UiSize.Sm" OnClick="() => _confirmReset = false" data-testid="scc-reset-no">Cancel</Button></span>
             }

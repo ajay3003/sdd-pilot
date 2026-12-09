@@ -264,6 +264,12 @@
                         @* 2026-12-09 (user: «mark testplans as automatisert (⋯ menus)»): Automatisert and its Verktøy, in a dialog. *@
                         <button type="button" class="msb-menu-item" role="menuitem" disabled="@(_busy || Dirty)" title="@(Dirty ? "Lagre eller forkast endringene først." : "Om testplanen kjøres automatisk, og med hvilke verktøy.")"
                                 @onclick="() => _automationOpen = true" data-testid="mtp-automation"><Icon Name="IconName.Robot" />Automatisering og verktøy …</button>
+                        @* 2026-12-09 (user: «roll back only seeded data, not manually added data»): only for a plan from BirkNext. *@
+                        @if (plan.SeedKey is not null || plan.PermanentKey is not null)
+                        {
+                            <Button Variant="ButtonVariant.Tertiary" Class="msb-menu-item" role="menuitem" Disabled="@(_busy || Dirty)" Title="@(Dirty ? "Lagre eller forkast endringene først." : ResetToDefaultTitle)"
+                                    Icon="IconName.ArrowCirclepath" OnClick="ResetToDefaultAsync" data-testid="mtp-reset-default">Tilbakestill til BirkNext-standard …</Button>
+                        }
                     }
                     @if (CanWrite)
                     {
@@ -2967,6 +2973,30 @@
     private bool _automationOpen;
 
     /// <summary>2026-12-09: the automation dialog saved — read the plan again (its revision moved).</summary>
+    /// <summary>The menu item's tooltip: what «Tilbakestill til BirkNext-standard» changes and what it keeps.</summary>
+    public const string ResetToDefaultTitle =
+        "Gir testtilfellene fra BirkNext det opprinnelige innholdet og testgruppen igjen, og legger tilbake testtilfeller fra BirkNext som er fjernet. "
+        + "Testtilfeller dere har lagt til selv beholdes som de er, og det samme gjør navn, merker, automatisering, gjennomføringer og historikk.";
+
+    private async Task ResetToDefaultAsync()
+    {
+        if (_plan is not { } plan || Api is not { } api || Dirty) return;
+        var confirm = ServiceProvider.GetService(typeof(BirkNext.Ui.IConfirmService)) as BirkNext.Ui.IConfirmService;
+        if (confirm is null || !await confirm.AskAsync(new BirkNext.Ui.ConfirmOptions($"Tilbakestille «{plan.PlanName}» til BirkNext-standard?",
+                "Endringer i testtilfellene fra BirkNext erstattes med det opprinnelige innholdet, og fjernede testtilfeller fra BirkNext legges tilbake. "
+                + "Testtilfeller dere har lagt til selv endres ikke. Tidligere utgaver ligger i historikken.", "Tilbakestill", "Avbryt", Danger: true))) return;
+        _busy = true;
+        try
+        {
+            var (result, error) = await api.ResetToDefaultAsync(plan.Id, new TestPlanLifecycleRequest(plan.Revision));
+            if (result is null) { _notice = error ?? "Testplanen ble ikke tilbakestilt."; return; }
+            _plan = result.Plan;
+            if (_selectedId is { } keep) Open(keep);
+            _notice = $"Tilbakestilt til BirkNext-standard: {result.Reset} testtilfeller fra BirkNext tilbakestilt, {result.Restored} lagt tilbake, {result.Kept} egne beholdt.";
+        }
+        finally { _busy = false; }
+    }
+
     private async Task AutomationSavedAsync(TestPlanDraftSummary saved)
     {
         _automationOpen = false;

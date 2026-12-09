@@ -210,6 +210,9 @@ public interface ITestPlanSuggestionsApiService
     /// <summary>2026-12-09: marks a plan «Automatisert» with its tools (or not).</summary>
     Task<(TestPlanDraftSummary? Plan, string? Error)> SetAutomationAsync(Guid id, TestPlanAutomationRequest request, CancellationToken ct = default) =>
         Task.FromResult<(TestPlanDraftSummary?, string?)>((null, NotAvailable));
+    /// <summary>2026-12-09: «Tilbakestill til BirkNext-standard» for a seeded or protected plan (the testers' own cases are kept).</summary>
+    Task<(TestPlanResetToDefaultResult? Result, string? Error)> ResetToDefaultAsync(Guid id, TestPlanLifecycleRequest request, CancellationToken ct = default) =>
+        Task.FromResult<(TestPlanResetToDefaultResult?, string?)>((null, NotAvailable));
     /// <summary>Restores an archived plan to active work.</summary>
     Task<(TestPlanDraftSummary? Plan, string? Error)> UnarchiveAsync(Guid id, TestPlanLifecycleRequest request, CancellationToken ct = default) =>
         Task.FromResult<(TestPlanDraftSummary?, string?)>((null, NotAvailable));
@@ -469,6 +472,9 @@ public sealed class TestPlanSuggestionsApiService(HttpClient http, LastDiscovery
 
     public Task<(TestPlanDraftSummary?, string?)> SetAutomationAsync(Guid id, TestPlanAutomationRequest request, CancellationToken ct = default) =>
         Send<TestPlanDraftSummary>(() => http.PostAsJsonAsync($"{Base}/drafts/{id}/automation", request, Json, ct), ct);
+
+    public Task<(TestPlanResetToDefaultResult?, string?)> ResetToDefaultAsync(Guid id, TestPlanLifecycleRequest request, CancellationToken ct = default) =>
+        Send<TestPlanResetToDefaultResult>(() => http.PostAsJsonAsync($"{Base}/drafts/{id}/reset-to-default", request, Json, ct), ct);
 
     public Task<(TestPlanDraftSummary?, string?)> UnarchiveAsync(Guid id, TestPlanLifecycleRequest request, CancellationToken ct = default) =>
         Send<TestPlanDraftSummary>(() => http.PostAsJsonAsync($"{Base}/drafts/{id}/unarchive", request, Json, ct), ct);

@@ -235,6 +235,10 @@ public sealed partial class TestPlanSuggestionService
         try { facts = await ImportFactsAsync(key, ct); }
         catch (Exception e) when (e is not OperationCanceledException) { return []; }
         var wanted = PermanentTestPlans.All.Where(d => d.Matches(facts.Application, facts.Paths)).ToList();
+        // 2026-12-09 (one seeding rule): the application's Test Data seeds, and those its testplans name, are added with its testplans.
+        if (testDataSeeds is not null)
+            try { testDataSeeds?.EnsureFor(facts.Application, facts.Paths, [.. wanted.Select(d => JsonSerializer.Serialize(d, PermanentTestPlans.Json))]); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) { }
         if (wanted.Count == 0) return [];
         var plans = new List<TestPlanDraft>();
         await PermanentGate.WaitAsync(ct);

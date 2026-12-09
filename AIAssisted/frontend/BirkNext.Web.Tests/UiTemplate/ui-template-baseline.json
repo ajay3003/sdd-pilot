@@ -60,7 +60,7 @@
     "Components/FrontendAnalysisSettings.razor": 11,
     "Components/GitSources/GitBranchPicker.razor": 1,
     "Components/Guide/GuideCallout.razor": 2,
-    "Components/Guide/GuideGettingStarted.razor": 7,
+    "Components/Guide/GuideGettingStarted.razor": 1,
     "Components/IntegrationDefinitionEditor.razor": 4,
     "Components/IntegrationsPane.razor": 2,
     "Components/LibraryReadinessPanel.razor": 6,

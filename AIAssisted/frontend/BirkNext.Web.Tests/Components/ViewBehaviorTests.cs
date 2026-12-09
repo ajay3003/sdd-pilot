@@ -588,6 +588,25 @@ public class ViewBehaviorTests : BunitContext
 
     // =========================================================================
 
+    /// <summary>2026-12-09: «How seeding is applied» — one rule for everything seeded, what can and cannot be done, Restore missing vs Reset to
+    /// default (only BirkNext's part is rolled back), shown with the real marks (shared components), not emoji.</summary>
+    [Fact]
+    public void UserGuide_ExplainsSeedingWithTheRealMarks()
+    {
+        var cut = Render<UserGuide>();
+        cut.Find("#seeding").TextContent.Should().Be("How seeding is applied");
+        cut.FindAll("[data-testid=guide-seeding] tbody tr").Select(r => r.GetAttribute("data-seed")).Should()
+            .Equal("protected-plans", "seeded-plans", "test-data", "altinn", "classification", "project-sources");
+        cut.FindAll("[data-testid=guide-seeding-common-rule] li").Should().HaveCount(5);
+        cut.Find("[data-testid=guide-seeding-actions]").TextContent.Should().Contain("You cannot");
+        cut.Find("[data-testid=guide-seeding-default]").TextContent.Should().Contain("Tilbakestill til BirkNext-standard").And.Contain("Cases you added yourself are kept");
+        cut.Find("[data-testid=guide-seeding-only-seeded]").ClassList.Should().Contain("ui-alert");
+        cut.Find("[data-testid=guide-seed-tag]").ClassList.Should().Contain("ui-seed-tag");
+        cut.Find("[data-testid=guide-badge-seeded]").ClassList.Should().Contain("ui-seed-tag");
+        cut.FindAll("[data-testid=guide-badge-protected], [data-testid=guide-badge-shared]").Should().HaveCount(2);
+        cut.Markup.Should().NotContain("🌱").And.NotContain("🔒").And.NotContain("🔗");
+    }
+
     [Fact]
     public void UserGuide_ExplainsDesignedAndExecutedTestEvidence()
     {

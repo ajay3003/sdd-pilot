@@ -300,4 +300,58 @@ public sealed partial class SourceDrivenPlanningTests
         (await FluentActions.Awaiting(() => x.Plans.RefetchSeededPlanAsync(project, "finnes-ikke", "tester", default)).Should().ThrowAsync<TestPlanException>())
             .Which.Code.Should().Be("seed-unknown");
     }
+
+    /// <summary>
+    /// 2026-12-09 (user: «roll back only seeded data, not manually added data (example testplan)»): «Tilbakestill til BirkNext-standard» gives
+    /// BirkNext's cases their original content, takes a removed one back in, and keeps the tester's own case and the plan's name as they are.
+    /// </summary>
+    [Fact]
+    public async Task Reset_to_default_rolls_back_only_BirkNexts_cases_and_keeps_the_testers_own()
+    {
+        var project = await ImportApplicationAsync("import-reset-default", "reset-app", "Reset.zip");
+        await using var db = Context();
+        var x = Services(db);
+        PermanentTestCase Case(string id) => new()
+        {
+            Id = id, Title = "Tittel " + id, Priority = "P2", Purpose = "Formål " + id, Preconditions = ["Forutsetning"], TestData = "Data", Evidence = "Bevis",
+            Steps = [new PermanentTestStep("Gjør noe", "Noe skjer")],
+        };
+        var d = new PermanentTestPlanDefinition
+        {
+            Key = "reset-test", ApplicationKey = "reset-app", ApplicationName = "Reset", PlanName = "Reset", Description = ["Beskrivelse"], Protected = false,
+            Groups = [new("suite:r:g1", "1. Gruppe", ["R-01", "R-02"])], Cases = [Case("R-01"), Case("R-02")],
+        };
+        var plan = await x.Plans.EnsurePermanentPlanAsync(d, project, "reset-app", default);
+        var r1 = plan.Cases.Single(c => c.Edits.TemplateValues![PermanentTestCase.StableIdKey] == "R-01");
+        var r2 = plan.Cases.Single(c => c.Edits.TemplateValues![PermanentTestCase.StableIdKey] == "R-02").Source.ScenarioId;
+        plan = await x.Plans.SaveAsync(plan.Id, new SaveTestPlanDraftRequest
+        {
+            BaseRevision = plan.Revision, PlanName = "Vårt navn", Suites = plan.Suites, ScenarioIds = [.. plan.Cases.Select(c => c.Source.ScenarioId)],
+            Cases = [new TestCaseHumanPart { ScenarioId = r1.Source.ScenarioId, SuiteId = r1.SuiteId, Edits = r1.Edits with { Purpose = "Endret av tester" } }],
+        }, "tester", default);
+        plan = await x.Plans.ReviewAsync(plan.Id, new ReviewTestCaseRequest(plan.Revision, r2, TestCaseReviewState.Excluded, "Ikke relevant"), "tester", default);
+        plan = await x.Plans.AddManualCaseAsync(plan.Id, new AddManualTestCaseRequest(plan.Revision, "Vår egen sjekk", "Eget formål", null, TestKind: ScenarioTestKind.Manual), "tester", default);
+        var own = plan.Cases.Single(c => c.Edits.Title == "Vår egen sjekk" || c.Generated.Title == "Vår egen sjekk").Source.ScenarioId;
+
+        var stale = () => x.Plans.ResetToDefaultAsync(plan.Id, new TestPlanLifecycleRequest(plan.Revision - 1), "tester", d, default);
+        await stale.Should().ThrowAsync<Exception>();
+        var result = await x.Plans.ResetToDefaultAsync(plan.Id, new TestPlanLifecycleRequest(plan.Revision), "tester", d, default);
+
+        (result.Reset, result.Restored, result.Kept).Should().Be((2, 1, 1));
+        result.Plan.Cases.Single(c => c.Source.ScenarioId == r1.Source.ScenarioId).Edits.Purpose.Should().Be("Formål R-01", "BirkNext's case is rolled back");
+        result.Plan.Cases.Single(c => c.Source.ScenarioId == r2).Review.Should().NotBe(TestCaseReviewState.Excluded, "a removed BirkNext case is taken back in");
+        result.Plan.Cases.Should().Contain(c => c.Source.ScenarioId == own, "the tester's own case is kept");
+        result.Plan.PlanName.Should().Be("Vårt navn", "only the cases are rolled back");
+    }
+
+    [Fact]
+    public async Task Reset_to_default_is_refused_for_an_ordinary_plan()
+    {
+        var project = await ImportApplicationAsync("import-reset-ordinary", "reset-ordinary", "Ordinary.zip");
+        await using var db = Context();
+        var x = Services(db);
+        var plan = await x.Plans.CreateProjectAsync(new CreateProjectTestPlanRequest { ProjectKey = project, PlanName = "Vanlig", AllowEmpty = true, CreationRequestId = "reset-ordinary" }, "tester", default);
+        (await FluentActions.Awaiting(() => x.Plans.ResetToDefaultAsync(plan.Id, new TestPlanLifecycleRequest(plan.Revision), "tester", default))
+            .Should().ThrowAsync<TestPlanException>()).Which.Code.Should().Be("not-seeded");
+    }
 }

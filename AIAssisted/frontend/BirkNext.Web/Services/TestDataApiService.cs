@@ -74,6 +74,9 @@ public interface ITestDataApiService
     /// aliases that exist again, or an error. An existing (edited) item is never overwritten.</summary>
     Task<(IReadOnlyList<string>? Restored, string? Error)> RestoreBuiltInDefaultsAsync(string? set = null, CancellationToken ct = default) =>
         Task.FromResult<(IReadOnlyList<string>?, string?)>((null, Unavailable));
+    /// <summary>2026-12-09: «Reset to default»: every item of the set (or of every set) gets BirkNext's original values, edited ones too.</summary>
+    Task<(IReadOnlyList<string>? Restored, string? Error)> ResetBuiltInDefaultsAsync(string? set = null, CancellationToken ct = default) =>
+        Task.FromResult<(IReadOnlyList<string>?, string?)>((null, Unavailable));
 
     // Added data (typed resources): saved as Draft versions; never approved, bound or executed by these calls.
     Task<(IReadOnlyList<TestDataResourceView>? Resources, string? Error)> ResourcesAsync(CancellationToken ct = default) =>
@@ -261,6 +264,13 @@ public sealed class TestDataApiService(HttpClient http) : ITestDataApiService
     public async Task<(IReadOnlyList<string>? Restored, string? Error)> RestoreBuiltInDefaultsAsync(string? set = null, CancellationToken ct = default)
     {
         var path = set is { Length: > 0 } ? $"api/test-data/built-in-defaults/restore?set={Uri.EscapeDataString(set)}" : "api/test-data/built-in-defaults/restore";
+        var (body, error) = await SendAsync<BuiltInDefaultsRestored>(HttpMethod.Post, path, new { }, ct);
+        return (body?.Restored, error);
+    }
+
+    public async Task<(IReadOnlyList<string>? Restored, string? Error)> ResetBuiltInDefaultsAsync(string? set = null, CancellationToken ct = default)
+    {
+        var path = set is { Length: > 0 } ? $"api/test-data/built-in-defaults/reset?set={Uri.EscapeDataString(set)}" : "api/test-data/built-in-defaults/reset";
         var (body, error) = await SendAsync<BuiltInDefaultsRestored>(HttpMethod.Post, path, new { }, ct);
         return (body?.Restored, error);
     }

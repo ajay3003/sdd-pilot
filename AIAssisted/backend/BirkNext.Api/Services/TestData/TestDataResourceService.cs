@@ -136,6 +136,7 @@ public sealed class AuthoredTestDataEditor(AuthoredTestDataStore store, Authored
     public IReadOnlyList<string> RestoreBuiltInDefaults() => seeds?.Restore() ?? [];
     public IReadOnlyList<TestDataBuiltInSet> BuiltInSets() => seeds?.Sets() ?? [];
     public IReadOnlyList<string> RestoreBuiltInSet(string key) => seeds?.Restore(key) ?? [];
+    public IReadOnlyList<string> ResetBuiltInSet(string key) => seeds?.ResetToDefault(key) ?? [];
     public string ProviderId => AuthoredTestDataProvider.ProviderId;
     public IReadOnlyList<string> RoleCapabilities => [];
     public string? Role(TestDataAsset asset) => null;
@@ -143,5 +144,13 @@ public sealed class AuthoredTestDataEditor(AuthoredTestDataStore store, Authored
     public bool CanRestoreDefault(TestDataAsset asset) => false;
     public string? RestoreDefault(TestDataAsset asset, DateTimeOffset now, out bool changed) { changed = false; return "Added data has no default value."; }
     public bool Remove(TestDataAsset asset) => store.Remove(asset.Alias);
-    public int ClearLocal() { var all = store.Resources(); return all.Count(r => store.Remove(r.Alias)); }
+    /// <summary>A reset removes every added resource, the seeded ones too, and forgets them, so the seeds come back like a fresh installation
+    /// (when their application is imported again) instead of standing as «missing built-in data» (2026-12-09).</summary>
+    public int ClearLocal()
+    {
+        var all = store.Resources();
+        var removed = all.Count(r => store.Remove(r.Alias));
+        seeds?.ForgetAll();
+        return removed;
+    }
 }

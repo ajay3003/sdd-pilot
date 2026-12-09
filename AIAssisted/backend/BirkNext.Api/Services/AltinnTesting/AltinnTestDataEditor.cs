@@ -97,10 +97,19 @@ public sealed class AltinnTestDataEditor(AltinnSessionStore identities, Protecte
         [
             new(SkoleNaervaerTestIdentityDefaults.ReporterAlias, reporter?.Label ?? SkoleNaervaerTestIdentityDefaults.ReporterLabel, reporter is not null, reporter is { BuiltIn: true, ValueModified: true }),
             new(SkoleNaervaerTestIdentityDefaults.ChildAlias, child?.Label ?? SkoleNaervaerTestIdentityDefaults.ChildLabel, child is not null, child is { BuiltIn: true, ValueModified: true }),
-        ])];
+        ], "Seeded while «Built-in Skolenærvær identities» is on (System Settings)")];
     }
 
     public IReadOnlyList<string> RestoreBuiltInSet(string key) => key == BuiltInSetKey ? RestoreBuiltInDefaults() : [];
+
+    /// <summary>2026-12-09: «Reset to default» — the reporter and child get their product values again (the edits are dropped).</summary>
+    public IReadOnlyList<string> ResetBuiltInSet(string key)
+    {
+        if (key != BuiltInSetKey) return [];
+        RemoveBuiltInDefaults(DateTimeOffset.UtcNow);
+        RestoreBuiltInDefaults();
+        return [SkoleNaervaerTestIdentityDefaults.ChildAlias, SkoleNaervaerTestIdentityDefaults.ReporterAlias];
+    }
 
     /// <summary>Only built-in identities are persisted (session identities stay memory-only, as they always were).</summary>
     private void Persist(string role, string alias, bool restored)

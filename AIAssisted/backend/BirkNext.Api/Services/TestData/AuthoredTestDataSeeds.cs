@@ -5,10 +5,37 @@ using Path = System.IO.Path;
 
 namespace BirkNext.Api.Services.TestData;
 
-/// <summary>One built-in seed file (<c>Seeds/*.json</c>, embedded): a key, a label and the authored resources it adds.</summary>
-public sealed record AuthoredTestDataSeed(string Key, string Label, List<TestDataResourceDraft> Resources);
+/// <summary>
+/// One built-in seed file (<c>Seeds/*.json</c>, embedded): a key, a label and the authored resources it adds. 2026-12-09 (one seeding rule):
+/// <paramref name="ApplicationKey"/> and <paramref name="SourceMarkers"/> say which application's import the seed belongs to, matched like the
+/// testplan definitions; a seed is also added when a matched testplan names one of its aliases. A seed without an application is added at start-up.
+/// </summary>
+public sealed record AuthoredTestDataSeed(string Key, string Label, List<TestDataResourceDraft> Resources, string? ApplicationKey = null, List<string>? SourceMarkers = null)
+{
+    public bool ForAnApplication => !string.IsNullOrWhiteSpace(ApplicationKey);
+
+    /// <summary>Whether an import with this application key and these source paths is the seed's application (same rule as the testplans).</summary>
+    public bool Matches(string? application, IEnumerable<string> paths)
+    {
+        if (!ForAnApplication) return true;
+        if (string.Equals(application, ApplicationKey, StringComparison.OrdinalIgnoreCase)) return true;
+        if (SourceMarkers is not { Count: > 0 } markers) return false;
+        var folders = paths.SelectMany(p => p.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries).SkipLast(1)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return markers.All(folders.Contains);
+    }
+
+    /// <summary>True when <paramref name="text"/> (a testplan definition) names one of the seed's aliases.</summary>
+    public bool NamedIn(string text) => Resources.Any(r => text.Contains(r.Alias, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>«Seeded when M2LB is imported» / «Seeded when BirkNext starts», for Test Data and the guide.</summary>
+    public string Trigger => ForAnApplication ? $"Seeded when {ApplicationKey!.ToUpperInvariant()} is imported" : "Seeded when BirkNext starts";
+}
 
 /// <summary>
+/// 2026-12-09 (user: «I see mixture of testdata seed not depend and dependent on import»): one rule with the testplans. A seed of an application
+/// is added when that application's import is recognised (<see cref="EnsureFor"/>, called where the testplans are seeded); only a seed without an
+/// application is added at start-up. A reset forgets what was added (<see cref="ForgetAll"/>), so the seeds come back like a fresh installation;
+/// a tester's delete stays deleted until Restore built-in defaults (or «Hent på nytt fra BirkNext» on the testplan that uses it).
 /// 2026-12-06 (user: «Anything needed for settings should be auto-seeded»; «Make sure that we can change all seeded things»; «I think we dont have
 /// K6/7 child testdata»): built-in Test Data added as ordinary authored resources. Each alias is added once — at start-up, when it was never added
 /// before — and is then the tester's own: edited with Edit data (a new version), deleted like any added data, never overwritten. A deleted seed is
@@ -57,14 +84,37 @@ public sealed class AuthoredTestDataSeeds
     public static IReadOnlyList<string> Problems(TestDataResourceDraft draft) =>
         [.. TestDataResourceRules.Validate(draft).Checks.Where(c => c.State == TestDataCheckState.Failed).Select(c => $"{draft.Alias}: {c.Message}")];
 
-    /// <summary>Adds every seed alias that was never added before. Returns the aliases added now.</summary>
-    public IReadOnlyList<string> EnsureSeeded()
+    /// <summary>Start-up: adds every alias of the seeds without an application that was never added before. Returns the aliases added now.</summary>
+    public IReadOnlyList<string> EnsureSeeded() => Ensure(_seeds.Where(s => !s.ForAnApplication));
+
+    /// <summary>
+    /// The project's import is recognised: adds the never-added aliases of every seed of that application, and of every seed a matched testplan
+    /// names (<paramref name="planTexts"/>: the matched definitions as JSON). Returns the aliases added now.
+    /// </summary>
+    public IReadOnlyList<string> EnsureFor(string? application, IReadOnlyCollection<string> paths, IReadOnlyCollection<string> planTexts) =>
+        Ensure(_seeds.Where(s => s.ForAnApplication && (s.Matches(application, paths) || planTexts.Any(s.NamedIn))));
+
+    /// <summary>«Hent på nytt fra BirkNext» on a testplan: the missing aliases of the seeds it names exist again (edited ones are kept).</summary>
+    public IReadOnlyList<string> RestoreNamedIn(string planText) =>
+        [.. _seeds.Where(s => s.NamedIn(planText)).SelectMany(s => Restore(s.Key))];
+
+    /// <summary>A reset removed the added data: forget that the seeds were added, so they are added again like a fresh installation.</summary>
+    public void ForgetAll()
+    {
+        lock (_gate)
+        {
+            try { if (File.Exists(_statePath)) File.Delete(_statePath); }
+            catch (IOException ex) { _logger?.LogWarning(ex, "Test Data seed state could not be cleared."); }
+        }
+    }
+
+    private IReadOnlyList<string> Ensure(IEnumerable<AuthoredTestDataSeed> seeds)
     {
         lock (_gate)
         {
             var added = ReadState();
             var now = new List<string>();
-            foreach (var draft in _seeds.SelectMany(s => s.Resources))
+            foreach (var draft in seeds.SelectMany(s => s.Resources))
             {
                 if (added.Contains(draft.Alias)) continue;
                 if (_store.Find(draft.Alias) is null && !TryCreate(draft)) continue;
@@ -96,8 +146,8 @@ public sealed class AuthoredTestDataSeeds
         {
             return [.. _seeds.Select(seed => new TestDataBuiltInSet(seed.Key, seed.Label, AuthoredTestDataProvider.ProviderId,
                 [.. seed.Resources.Select(draft => _store.Find(draft.Alias) is { } resource
-                    ? new TestDataBuiltInItem(draft.Alias, resource.Current.Label ?? draft.Label, true, resource.Current.Version > 1 || resource.Current.ChangeNote != SeedNote)
-                    : new TestDataBuiltInItem(draft.Alias, draft.Label, false, false))]))];
+                    ? new TestDataBuiltInItem(draft.Alias, resource.Current.Label ?? draft.Label, true, resource.Current.ChangeNote is not (SeedNote or ResetNote))
+                    : new TestDataBuiltInItem(draft.Alias, draft.Label, false, false))], seed.Trigger))];
         }
     }
 
@@ -115,6 +165,42 @@ public sealed class AuthoredTestDataSeeds
             WriteState(added);
             return restored;
         }
+    }
+
+    public const string ResetNote = "Reset to BirkNext's default";
+
+    /// <summary>
+    /// 2026-12-09 (user: «We should be able to set to default for all seeding»): «Reset to default» for one set — a missing item is added, an
+    /// existing one (also an edited one) gets the seed's values as a NEW version, so the tester's versions stay in its history. Returns the aliases.
+    /// </summary>
+    public IReadOnlyList<string> ResetToDefault(string key)
+    {
+        lock (_gate)
+        {
+            var reset = new List<string>();
+            var added = ReadState();
+            foreach (var draft in _seeds.Where(s => string.Equals(s.Key, key, StringComparison.Ordinal)).SelectMany(s => s.Resources))
+            {
+                if (Problems(draft).Count > 0) continue;
+                if (_store.Find(draft.Alias) is not { } current) { if (TryCreate(draft)) reset.Add(draft.Alias); }
+                else if (_store.AddVersion(draft.Alias, OnlySeeded(draft, current.Current.Content) with { ExpectedVersion = current.Current.Version, ChangeNote = ResetNote }).Outcome == AuthoredTestDataStore.Outcome.Saved)
+                    reset.Add(draft.Alias);
+                added.Add(draft.Alias);
+            }
+            WriteState(added);
+            return reset;
+        }
+    }
+
+    /// <summary>
+    /// 2026-12-09 (user: «roll back only seeded data, not manually added data»): a reset gives the seed's rows their seeded values again and keeps
+    /// the rows a tester added to the dataset (ids the seed does not have), after the seeded ones.
+    /// </summary>
+    internal static TestDataResourceDraft OnlySeeded(TestDataResourceDraft seed, TestDataResourceContent current)
+    {
+        if (seed.Content.Kind != TestDataResourceKind.Dataset || current.Kind != TestDataResourceKind.Dataset) return seed;
+        var seeded = seed.Content.Rows.Select(r => r.Id).ToHashSet(StringComparer.Ordinal);
+        return seed with { Content = seed.Content with { Rows = [.. seed.Content.Rows, .. current.Rows.Where(r => !seeded.Contains(r.Id))] } };
     }
 
     private bool TryCreate(TestDataResourceDraft draft)

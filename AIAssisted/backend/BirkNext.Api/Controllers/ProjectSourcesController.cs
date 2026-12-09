@@ -38,6 +38,20 @@ public sealed class ProjectSourcesController(ProjectSourcesStore store) : Contro
             : Ok(store.View(key));
     }
 
+    /// <summary>2026-12-09: the seeded sources that were removed come back as shipped; nothing else changes.</summary>
+    [HttpPost("{key}/restore-seed")]
+    [Authorize(Policy = BirkNextPermissions.IntegrationConfigurationWritePolicy)]
+    public ActionResult<ProjectSourcesView> RestoreSeed(string key) =>
+        store.RestoreSeed(key) is null
+            ? NotFound(new { code = "project-sources-no-seed", message = "BirkNext has no seeded sources for this project." })
+            : Ok(store.View(key));
+
+    /// <summary>2026-12-09: «Reset to default»: the project becomes BirkNext's seed again (confirmed in the page).</summary>
+    [HttpPost("{key}/reset-seed")]
+    [Authorize(Policy = BirkNextPermissions.IntegrationConfigurationWritePolicy)]
+    public ActionResult<ProjectSourcesView> ResetSeed(string key) =>
+        store.ResetSeed(key) ? Ok(store.View(key)) : NotFound(new { code = "project-sources-no-seed", message = "BirkNext has no seeded sources for this project." });
+
     /// <summary>One ZIP file of the project's folder, by its plain file name. Never a path; never a file over the import limit.</summary>
     [HttpGet("{key}/archive")]
     public ActionResult Archive(string key, [FromQuery] string file)

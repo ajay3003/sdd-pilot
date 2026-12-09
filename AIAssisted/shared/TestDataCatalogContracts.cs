@@ -340,7 +340,8 @@ public sealed record TestDataBuiltInItem(string Alias, string? Label, bool Prese
 /// identities). Synthetic data only; editable and deletable like the tester's own data; Restore adds the missing items back and never changes an
 /// existing one. <see cref="SourceId"/> is the provider of the set's assets, so the page relates assets to a set without guessing from aliases.
 /// </summary>
-public sealed record TestDataBuiltInSet(string Key, string Label, string SourceId, IReadOnlyList<TestDataBuiltInItem> Items)
+/// 2026-12-09: <paramref name="Trigger"/> says when BirkNext seeds the set («Seeded when M2LB is imported»), shown on its seed badge.
+public sealed record TestDataBuiltInSet(string Key, string Label, string SourceId, IReadOnlyList<TestDataBuiltInItem> Items, string? Trigger = null)
 {
     public IReadOnlyList<string> Aliases => [.. Items.Select(i => i.Alias)];
     public int Present => Items.Count(i => i.Present);

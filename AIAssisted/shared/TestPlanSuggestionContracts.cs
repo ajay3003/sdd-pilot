@@ -1488,3 +1488,7 @@ public static class SourceChangeProposals
         };
     }
 }
+
+/// <summary>2026-12-09 «Tilbakestill til BirkNext-standard»: the plan after the reset and what it did — BirkNext's cases given their original
+/// content again, removed BirkNext cases added back, and the testers' own cases kept as they are.</summary>
+public sealed record TestPlanResetToDefaultResult(TestPlanDraft Plan, int Reset, int Restored, int Kept);

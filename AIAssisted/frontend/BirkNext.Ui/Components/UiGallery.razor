@@ -38,6 +38,13 @@
         </div>
     </Card>
 
+    <Card Title="SeedTag" Icon="IconName.Plant" Description="The one mark for anything BirkNext seeded (testplans, Test Data, settings). The tooltip says when it is seeded." data-ui-component="SeedTag">
+        <div class="ui-gallery-row">
+            <SeedTag Title="Seeded when M2LB is imported. Deleted stays deleted until Restore." />
+            <SeedTag Text="Fra BirkNext" Title="Testplan fra BirkNext." />
+        </div>
+    </Card>
+
     <Card Title="Tag" Icon="IconName.Tag" Description="A static label for a category or status. Not clickable." data-ui-component="Tag">
         <div class="ui-gallery-row">
             @foreach (var c in Enum.GetValues<UiColor>()) { <Tag Color="c" Text="@c.ToString()" /> }

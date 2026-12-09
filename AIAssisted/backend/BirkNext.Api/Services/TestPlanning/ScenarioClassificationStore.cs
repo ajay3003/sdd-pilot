@@ -137,7 +137,9 @@ public sealed class ScenarioClassificationStore(string directory, bool defaultEn
         lock (_gate)
         {
             var before = Merge(ReadSaved(projectKey), projectKey, seed, defaultEnabled);
-            var next = resetToSeed ? new ScenarioClassificationSettings { Enabled = defaultEnabled } : requested with
+            // 2026-12-09 (user: «roll back only seeded data, not manually added data»): Restore default rules gives BirkNext's rules back as shipped
+            // and keeps the person's own rules (Origin User); the rest of the settings return to their defaults.
+            var next = resetToSeed ? new ScenarioClassificationSettings { Enabled = defaultEnabled, Rules = [.. before.Rules.Where(r => r.Origin == ClassificationRuleOrigin.User)] } : requested with
             {
                 // Seeded rules the person removed are remembered, so the seed does not bring them back.
                 RemovedSeedRules = [.. (seed?.Rules ?? []).Select(r => r.Id).Where(id => !requested.Rules.Any(x => x.Id == id))],
@@ -147,7 +149,7 @@ public sealed class ScenarioClassificationStore(string directory, bool defaultEn
                     Origin = seed?.Rules.Any(x => x.Id == r.Id) == true ? ClassificationRuleOrigin.Seeded : ClassificationRuleOrigin.User,
                 })],
             };
-            var summary = resetToSeed ? "Tilbake til standardreglene" : Describe(before, Merge(next, projectKey, seed));
+            var summary = resetToSeed ? "Tilbake til standardreglene (egne regler beholdt)" : Describe(before, Merge(next, projectKey, seed));
             next = next with
             {
                 ProjectKey = projectKey, UpdatedAt = now, UpdatedBy = actor, Seed = null, SeedDescription = null, SeedRules = [],

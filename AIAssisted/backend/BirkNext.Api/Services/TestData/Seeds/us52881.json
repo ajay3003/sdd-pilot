@@ -1,6 +1,7 @@
 {
   "key": "us52881",
   "label": "US 52881 – kodemappinger for skolenærvær (QA)",
+  "applicationKey": "m2lb",
   "resources": [
     {
       "alias": "us52881-barn",

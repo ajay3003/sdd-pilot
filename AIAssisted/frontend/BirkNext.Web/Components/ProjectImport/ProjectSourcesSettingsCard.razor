@@ -2,6 +2,7 @@
 @using BirkNext.ProjectImport
 @using BirkNext.Web.Services.ProjectImport
 @inject IProjectSourcesApiService SourcesApi
+@inject IServiceProvider ScopedServices
 @* System Settings → Target Environments → Project → Project sources (2026-12-09; English). What the project is made of before anything is
    imported: the project's own source, its components and its infrastructure, each with its ZIP file in the project's folder, its roles and its
    specification format. Seeded for M2LB (I:\Direktoratet\LU\M2LB); every value is editable and a removed source is not seeded again.
@@ -21,6 +22,13 @@
                 @if (Dirty) { <Tag Color="UiColor.Warning" Size="UiSize.Sm" data-testid="psrc-dirty">Unsaved changes</Tag> }
                 @if (_message is { } message) { <span class="tep-muted" role="status" data-testid="psrc-message">@message</span> }
                 <Button Variant="ButtonVariant.Secondary" Size="UiSize.Sm" Icon="IconName.Plus" data-testid="psrc-add" OnClick="Add">Add source</Button>
+                @if (_draft.SeededFrom is not null)
+                {
+                    <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Icon="IconName.ArrowCirclepath" Disabled="@(_saving || Dirty)" data-testid="psrc-restore-seed" OnClick="RestoreSeedAsync"
+                            Title="@(Dirty ? "Save or discard your changes first." : "Adds back the sources BirkNext seeded that were removed. Sources you have now are not changed.")">Restore seeded sources</Button>
+                    <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Disabled="@_saving" data-testid="psrc-reset-seed" OnClick="ResetSeedAsync"
+                            Title="The folder and BirkNext's seeded sources get their original values again. Sources you added yourself are kept.">Reset to default…</Button>
+                }
                 <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Disabled="@(_saving || !Dirty)" data-testid="psrc-save" OnClick="SaveAsync"
                         Title="Saves the project, the folder and every source.">Save</Button>
             </div>
@@ -53,7 +61,7 @@
             <div class="psrc-folder-state" data-testid="psrc-folder-state" data-state="@view.FolderState">
                 @if (view.FolderState == "ok") { <Tag Color="UiColor.Success" Size="UiSize.Sm" Icon="IconName.CheckmarkCircle">@view.Files.Count ZIP @(view.Files.Count == 1 ? "file" : "files") found</Tag> }
                 else { <Tag Color="UiColor.Warning" Size="UiSize.Sm" Icon="IconName.ExclamationmarkTriangle">Not available</Tag> <span class="tep-muted">@view.FolderProblem</span> }
-                @if (_draft.SeededFrom is { } seed) { <Tag Color="UiColor.Neutral" Size="UiSize.Sm" Title="Added by BirkNext; every value can be changed.">From BirkNext (@seed)</Tag> }
+                @if (_draft.SeededFrom is { } seed) { <SeedTag Text="@($"Seeded ({seed})")" Title="Seeded when BirkNext reads the settings, once. Every value can be changed; a source or project you remove is not added again." data-testid="psrc-seeded" /> }
                 @if (Dirty && !string.Equals(_draft.Folder, view.Project.Folder, StringComparison.OrdinalIgnoreCase)) { <span class="tep-muted" data-testid="psrc-folder-unsaved">Save to look in the new folder.</span> }
             </div>
         </div>
@@ -247,6 +255,38 @@
         Saved(view.Project);
         _opened.Clear();
         _message = "Saved.";
+    }
+
+    private async Task ResetSeedAsync()
+    {
+        if (_draft is null) return;
+        var confirm = ScopedServices.GetService(typeof(BirkNext.Ui.IConfirmService)) as BirkNext.Ui.IConfirmService;
+        if (confirm is null || !await confirm.AskAsync(new BirkNext.Ui.ConfirmOptions($"Reset {_draft.ProjectName} to BirkNext's default?",
+                "The folder and every source BirkNext seeded get their original values again; removed seeded sources come back. Sources you added yourself are kept. Unsaved changes are lost; imported projects are not changed.",
+                "Reset to default", "Cancel", Danger: true))) return;
+        _saving = true; _error = null; _message = null;
+        var (view, error) = await SourcesApi.ResetSeedAsync(_draft.Key);
+        _saving = false;
+        if (view is null) { _error = error; return; }
+        _views = [.. _views!.Select(v => v.Project.Key == view.Project.Key ? view : v)];
+        Saved(view.Project);
+        _opened.Clear();
+        _message = "Reset to BirkNext's default.";
+    }
+
+    private async Task RestoreSeedAsync()
+    {
+        if (_draft is null) return;
+        _saving = true; _error = null; _message = null;
+        var count = _draft.Sources.Count;
+        var (view, error) = await SourcesApi.RestoreSeedAsync(_draft.Key);
+        _saving = false;
+        if (view is null) { _error = error; return; }
+        _views = [.. _views!.Select(v => v.Project.Key == view.Project.Key ? view : v)];
+        Saved(view.Project);
+        _opened.Clear();
+        var added = view.Project.Sources.Count - count;
+        _message = added > 0 ? $"{added} seeded {(added == 1 ? "source" : "sources")} restored." : "Every seeded source is already there.";
     }
 
     private async Task OpenBrowserAsync()

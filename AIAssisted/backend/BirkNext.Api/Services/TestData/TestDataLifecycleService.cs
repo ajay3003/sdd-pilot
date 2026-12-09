@@ -37,6 +37,9 @@ public interface ITestDataAssetEditor
     IReadOnlyList<TestDataBuiltInSet> BuiltInSets() => [];
     /// <summary>Restores the missing items of one built-in set (an existing, possibly edited item is kept). Returns the aliases that exist again.</summary>
     IReadOnlyList<string> RestoreBuiltInSet(string key) => [];
+    /// <summary>2026-12-09: «Reset to default» for one set — every item gets BirkNext's original values again, an edited one too (its history is kept
+    /// where the editor has versions). Returns the aliases reset.</summary>
+    IReadOnlyList<string> ResetBuiltInSet(string key) => [];
 }
 
 /// <summary>A consumer that references Test Data aliases (performance scenarios, release flows …): where, and how to re-point them.</summary>
@@ -345,16 +348,30 @@ public sealed class TestDataLifecycleService(TestDataCatalog catalog, TestDataRe
         }, unresolved);
     }
 
+    /// <summary>2026-12-09: Test Data → «Reset to default» (explicit, after a confirmation): the items of one set, or of every set when
+    /// <paramref name="key"/> is null, get BirkNext's original values again — edited items too. Null when no built-in set has this key.</summary>
+    public IReadOnlyList<string>? ResetBuiltInSet(string? key)
+    {
+        var keys = key is null ? BuiltInSets().Select(s => s.Key).Distinct().ToList() : [key];
+        var owners = _editors.Select(e => (Editor: e, Keys: e.BuiltInSets().Select(s => s.Key).Where(keys.Contains).ToList())).Where(x => x.Keys.Count > 0).ToList();
+        if (owners.Count == 0) return key is null ? [] : null;
+        return [.. owners.SelectMany(x => x.Keys.SelectMany(x.Editor.ResetBuiltInSet)).Order(StringComparer.Ordinal)];
+    }
+
     /// <summary>
     /// The Test Data part of "Reset everything" (the only path that overrides protection, after explicit typed confirmation): built-in protected
-    /// defaults are removed with their edits, approvals and bindings and stay removed (also after restarts) until Test Data → Restore built-in
-    /// defaults; canonical fixtures are deleted; every other asset goes as in the ordinary full reset. Ordinary deletes of protected assets remain refused.
+    /// defaults are removed with their edits, approvals and bindings and seeded again with their product values (2026-12-09: a reset is a fresh
+    /// installation for every seed); canonical fixtures are deleted; every other asset goes as in the ordinary full reset. Ordinary deletes of protected assets remain refused.
     /// </summary>
     public async Task<TestDataResetSummary> CompleteFullResetIncludingProtectedAsync(TestDataResetPreview before, CancellationToken ct)
     {
         var removedDefaults = _editors.SelectMany(e => e.RemoveBuiltInDefaults(time.GetUtcNow())).Order(StringComparer.Ordinal).ToList();
         var fixtures = canonical?.ClearAllForFullReset() ?? 0;
         var removed = registry.ClearAll(clearProtection: true) + _editors.Sum(e => e.ClearLocal());
+        // 2026-12-09 (user: «Make sure seeded data follows same common rule»): a reset works like a fresh installation for every seed — the
+        // built-in defaults that belong to no project come back at once with their product values (the edits are gone). Seeds of an application
+        // (AuthoredTestDataEditor) come back when its import is recognised again. Before: they stayed removed until Restore built-in defaults.
+        foreach (var editor in _editors.Where(e => e is not AuthoredTestDataEditor)) editor.RestoreBuiltInDefaults();
         catalog.Identities?.RetainOnly(catalog.Assets().Select(a => a.Id), time.GetUtcNow());
         associations?.Clear(); // explicitly associated XSD packages are local data too ("Reset everything")
         var unresolved = (await UsagesAsync(ct)).Count(u => u.Unresolved);

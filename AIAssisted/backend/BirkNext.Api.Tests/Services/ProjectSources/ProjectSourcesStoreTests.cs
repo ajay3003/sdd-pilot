@@ -157,4 +157,34 @@ public sealed class ProjectSourcesStoreTests : IDisposable
         ProjectSourcesStore.Browse(@"relative\folder").Problem.Should().Contain("full folder path");
         ProjectSourcesStore.Browse(Path.Combine(root, "missing")).Problem.Should().Contain("was not found");
     }
+
+    /// <summary>2026-12-09: Restore seeded sources only adds what was removed; Reset to default rolls back the seeded sources and the folder and keeps
+    /// the sources the user added.</summary>
+    [Fact]
+    public void Restore_adds_only_removed_seeded_sources_and_reset_keeps_the_users_own_sources()
+    {
+        var folder = Folder();
+        var store = Store(Seed(folder));
+        var project = store.Find("m2lb")!;
+        var own = new ProjectSourceDefinition { Name = "Egen", Kind = ProjectSourceKind.Component, ZipFile = "Egen.zip" };
+        store.Save(project with
+        {
+            Folder = Path.Combine(_dir, "other"),
+            Sources = [project.Sources[0] with { SpecFormat = ProjectSourceSpecFormat.OpenSpec }, project.Sources[1], own],
+        }).Should().BeNull();
+        store.Find("m2lb")!.Sources.Select(s => s.Name).Should().Equal("M2LB", "Tiltak 2", "Egen");
+
+        store.RestoreSeed("m2lb").Should().Equal("Terraform iac-m2lb");
+        var restored = store.Find("m2lb")!;
+        restored.Sources.Single(s => s.Name == "M2LB").SpecFormat.Should().Be(ProjectSourceSpecFormat.OpenSpec, "Restore never changes a kept source");
+        restored.Sources.Should().Contain(s => s.Name == "Egen");
+
+        store.ResetSeed("m2lb").Should().BeTrue();
+        var reset = store.Find("m2lb")!;
+        reset.Folder.Should().Be(folder);
+        reset.Sources.Single(s => s.Name == "M2LB").SpecFormat.Should().Be(ProjectSourceSpecFormat.SpecKit, "the seeded source is rolled back");
+        reset.Sources.Select(s => s.Name).Should().Equal("M2LB", "Tiltak 2", "Terraform iac-m2lb", "Egen");
+        store.RestoreSeed("nope").Should().BeNull();
+        store.ResetSeed("nope").Should().BeFalse();
+    }
 }

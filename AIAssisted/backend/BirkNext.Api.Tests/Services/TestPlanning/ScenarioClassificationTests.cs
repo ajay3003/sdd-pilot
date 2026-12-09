@@ -382,12 +382,14 @@ public sealed class ScenarioClassificationTests : IDisposable
     {
         var seed = Seed("m2lb");
         var store = new ScenarioClassificationStore(_dir);
-        store.Save("m2lb", store.Effective("m2lb", seed) with { Enabled = false, Rules = [] }, false, seed, "tester", DateTimeOffset.UtcNow);
-        store.Effective("m2lb", seed).Rules.Should().BeEmpty();
+        var own = new ScenarioClassificationRule { Id = "user-own", Pattern = "Own/specs/*", Kind = ScenarioTestKind.Technical };
+        store.Save("m2lb", store.Effective("m2lb", seed) with { Enabled = false, Rules = [own] }, false, seed, "tester", DateTimeOffset.UtcNow);
+        store.Effective("m2lb", seed).Rules.Select(r => r.Id).Should().Equal("user-own");
         var reset = store.Save("m2lb", new(), resetToSeed: true, seed, "lead", DateTimeOffset.UtcNow);
         reset.Enabled.Should().BeTrue();
-        reset.Rules.Select(r => r.Id).Should().BeEquivalentTo(seed.Rules.Select(r => r.Id));
-        reset.History.Select(h => h.Summary).Should().Equal("regler slått av · 31 regler fjernet", "Tilbake til standardreglene");
+        // 2026-12-09: only BirkNext's rules are rolled back; the person's own rule is kept.
+        reset.Rules.Select(r => r.Id).Should().BeEquivalentTo([.. seed.Rules.Select(r => r.Id), "user-own"]);
+        reset.History.Select(h => h.Summary).Should().Equal("regler slått av · 1 regel lagt til · 31 regler fjernet", "Tilbake til standardreglene (egne regler beholdt)");
     }
 
     [Fact]

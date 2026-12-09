@@ -53,7 +53,7 @@ public sealed class DataResetScopeTests : IDisposable
     private static string ChildValue(Harness h) => h.Catalog.Assets().Single(a => a.Alias == SkoleNaervaerTestIdentityDefaults.ChildAlias).Value!.Reveal();
 
     [Fact]
-    public async Task Reset_everything_removes_the_canonical_fixture_and_the_built_in_defaults_until_they_are_restored()
+    public async Task Reset_everything_removes_the_canonical_fixture_and_seeds_the_built_in_defaults_again_without_the_edits()
     {
         var h = Build();
         h.Store.Add(Fixture(), new SkoleNaervaerCanonicalFixtures().Fixtures, DateTimeOffset.UtcNow);
@@ -67,22 +67,16 @@ public sealed class DataResetScopeTests : IDisposable
 
         h.Store.Versions().Should().BeEmpty("the canonical fixture is genuinely removed");
         h.Catalog.Assets().Should().NotContain(a => a.Alias == SkoleNaervaerCanonicalFixtures.ValidReportAlias);
-        // 2026-11-22: the built-in defaults are deleted too — not put back at once with their product values.
-        h.Catalog.Assets().Should().NotContain(a => a.Alias == SkoleNaervaerTestIdentityDefaults.ChildAlias || a.Alias == SkoleNaervaerTestIdentityDefaults.ReporterAlias);
-        h.Catalog.Assets().Should().NotContain(a => a.IsProtected, "Reset everything leaves no protected Test Data");
+        // 2026-12-09 (one seeding rule): the built-in defaults are removed with their edits and seeded again at once, as on a fresh installation.
         File.Exists(Path.Combine(_dir, "test-data", "protected-defaults.json")).Should().BeFalse("stored edits are deleted");
         summary.ProtectedFixturesRemoved.Should().Be(1);
         summary.ProtectedDefaultsRemoved.Should().Equal(SkoleNaervaerTestIdentityDefaults.ChildAlias, SkoleNaervaerTestIdentityDefaults.ReporterAlias);
         summary.ProtectedDefaultsPreserved.Should().Be(0);
-        h.Lifecycle.BuiltInDefaultsRemoved.Should().BeTrue();
-
-        var restarted = Build();
-        restarted.Catalog.Assets().Should().NotContain(a => a.Alias == SkoleNaervaerTestIdentityDefaults.ChildAlias, "a restart does not seed them back");
-        restarted.Lifecycle.RestoreBuiltInDefaults().Should().Equal(SkoleNaervaerTestIdentityDefaults.ChildAlias, SkoleNaervaerTestIdentityDefaults.ReporterAlias);
-        ChildValue(restarted).Should().Be(seed, "restored with the product value, not the edit");
-        restarted.Catalog.Assets().Single(a => a.Alias == SkoleNaervaerTestIdentityDefaults.ChildAlias).Label.Should().Be(SkoleNaervaerTestIdentityDefaults.ChildLabel);
-        Build().Catalog.Assets().Should().Contain(a => a.Alias == SkoleNaervaerTestIdentityDefaults.ReporterAlias, "restored defaults are seeded after restarts again");
-        h = restarted;
+        h.Lifecycle.BuiltInDefaultsRemoved.Should().BeFalse("a reset is not «missing built-in data»");
+        ChildValue(h).Should().Be(seed, "seeded again with the product value, not the edit");
+        h.Catalog.Assets().Single(a => a.Alias == SkoleNaervaerTestIdentityDefaults.ChildAlias).Label.Should().Be(SkoleNaervaerTestIdentityDefaults.ChildLabel);
+        Build().Catalog.Assets().Should().Contain(a => a.Alias == SkoleNaervaerTestIdentityDefaults.ReporterAlias, "and after a restart");
+        h = Build();
 
         h.Registry.ProtectedAssets().Should().BeEmpty("no stale protection record keyed on an alias-derived id survives");
         h.Store.Add(Fixture(), new SkoleNaervaerCanonicalFixtures().Fixtures, DateTimeOffset.UtcNow);

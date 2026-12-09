@@ -2,6 +2,7 @@ using BirkNext.TestData;
 using BirkNext.Web.Pages;
 using BirkNext.Web.Services;
 using Bunit;
+using Moq;
 using FluentAssertions;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
@@ -46,7 +47,7 @@ public sealed class TestDataRedesignTests : BunitContext
                 new("kode67-barn", "Kode 6/7 – syntetiske barn", true, false),
                 new("kode67-saksbehandlere", "Kode 6/7 – saksbehandlere", true, true),
                 new("kode67-sok-testbarn", "Kode 6/7 – searchBarn på B999-96", !SokMissing, false),
-            ]),
+            ], "Seeded when M2LB is imported"),
         ]);
 
         public Task<(TestDataCatalogView? Catalog, string? Error)> CatalogAsync(CancellationToken ct = default) =>
@@ -61,6 +62,12 @@ public sealed class TestDataRedesignTests : BunitContext
             SokMissing = false;
             if (was) Assets.Add(Authored("kode67-sok-testbarn", "Kode 6/7 – searchBarn på B999-96"));
             return Task.FromResult<(IReadOnlyList<string>?, string?)>((was ? ["kode67-sok-testbarn"] : [], null));
+        }
+        public List<string?> Reset { get; } = [];
+        public Task<(IReadOnlyList<string>? Restored, string? Error)> ResetBuiltInDefaultsAsync(string? set = null, CancellationToken ct = default)
+        {
+            Reset.Add(set);
+            return Task.FromResult<(IReadOnlyList<string>?, string?)>((["kode67-barn", "kode67-saksbehandlere"], null));
         }
         public Task<string?> ApproveAsync(string assetId, CancellationToken ct = default) { Approved.Add(assetId); return Task.FromResult<string?>(null); }
         public Task<(TestDataAssetDetail? Detail, string? Error)> AssetAsync(string id, CancellationToken ct = default) =>
@@ -98,7 +105,7 @@ public sealed class TestDataRedesignTests : BunitContext
         groups[0].QuerySelector("[data-testid=td-group-summary]")!.TextContent.Should().Be("2 items · 1 needs approval · 1 missing · 1 edited");
 
         var seeded = page.Find("[data-testid=td-asset][data-alias=kode67-saksbehandlere]");
-        seeded.QuerySelector("[data-testid=td-builtin]")!.TextContent.Should().Be("Built-in");
+        seeded.QuerySelector("[data-testid=td-builtin]")!.TextContent.Should().Be("Seeded");
         seeded.QuerySelector("[data-testid=td-edited]")!.TextContent.Should().Be("Edited", "the tester changed it after it was added");
         seeded.QuerySelector("[data-testid=td-edit-data]").Should().NotBeNull("built-in data is editable");
         seeded.QuerySelector("[data-testid=td-delete]").Should().NotBeNull("built-in data is deletable");
@@ -295,5 +302,38 @@ public sealed class TestDataRedesignTests : BunitContext
         page.Find("[data-testid=td-filter-status]").Change(nameof(TestDataAssetStatus.Approved));
         page.Find("[data-testid=td-filters-toggle]").TextContent.Should().Be("Filters (1)");
         page.FindAll("[data-testid=td-asset]").Select(r => r.GetAttribute("data-alias")).Should().Equal("kode67-saksbehandlere");
+    }
+
+    /// <summary>2026-12-09 (one seeding rule): each built-in set shows the seed mark with its trigger, and «Reset to default…» (tooltip: only BirkNext's
+    /// items, your rows and data kept) asks first, then resets the set; answered no, nothing is sent.</summary>
+    [Fact]
+    public void A_built_in_set_shows_its_trigger_and_Reset_to_default_asks_first()
+    {
+        var confirm = new Mock<BirkNext.Ui.IConfirmService>();
+        confirm.SetupSequence(c => c.AskAsync(It.IsAny<BirkNext.Ui.ConfirmOptions>())).ReturnsAsync(false).ReturnsAsync(true);
+        Services.AddSingleton(confirm.Object);
+        var page = Page("test-data?section=maintenance");
+        var card = page.Find("[data-testid=td-builtin-set][data-set=kode67]");
+        var mark = card.QuerySelector("[data-testid=td-builtin-set-trigger]")!;
+        (mark.TextContent.Trim(), mark.ClassList.Contains("ui-seed-tag")).Should().Be(("Seeded when M2LB is imported", true));
+        page.Find("[data-testid=td-builtin-restore]").GetAttribute("title").Should().Be("Adds back what is missing. Never changes an item you edited.");
+        page.Find("[data-testid=td-builtin-reset]").GetAttribute("title").Should().Contain("Rows you added to a seeded data set are kept");
+
+        page.Find("[data-testid=td-builtin-reset]").Click();
+        _api.Reset.Should().BeEmpty("answered no");
+        page.Find("[data-testid=td-builtin-reset]").Click();
+        page.WaitForAssertion(() => page.Find("[data-testid=td-builtin-set-message]").TextContent.Should().Be("Reset to default: 2 item(s)."));
+        _api.Reset.Should().Equal("kode67");
+        confirm.Verify(c => c.AskAsync(It.Is<BirkNext.Ui.ConfirmOptions>(o => o.Message!.StartsWith("1 item(s) you edited") && o.Danger)), Times.Exactly(2));
+    }
+
+    [Fact]
+    public void A_seeded_row_wears_the_seed_mark_with_its_trigger()
+    {
+        var page = Page();
+        var mark = page.Find("[data-testid=td-asset][data-alias=kode67-barn] [data-testid=td-builtin]");
+        mark.ClassList.Should().Contain("ui-seed-tag");
+        mark.GetAttribute("title").Should().StartWith("Seeded when M2LB is imported.");
+        page.FindAll("[data-testid=td-asset][data-alias=my-order] [data-testid=td-builtin]").Should().BeEmpty("the tester's own data has no seed mark");
     }
 }

@@ -37,6 +37,12 @@ public sealed class TestDataController(TestDataSchemaValidationService catalog, 
         return lifecycle.RestoreBuiltInSet(set) is { } restored ? Ok(new { restored }) : NotFound(new { message = $"There is no built-in Test Data set '{set}'." });
     }
 
+    /// <summary>2026-12-09: Test Data → «Reset to default» (explicit, confirmed in the page): one set (or every set) gets BirkNext's original values,
+    /// edited items too; authored data keeps the tester's versions in its history. Unknown set: 404.</summary>
+    [HttpPost("built-in-defaults/reset")]
+    public ActionResult ResetBuiltInDefaults([FromServices] TestDataLifecycleService lifecycle, [FromQuery] string? set = null) =>
+        lifecycle.ResetBuiltInSet(set is { Length: > 0 } ? set : null) is { } reset ? Ok(new { restored = reset }) : NotFound(new { message = $"There is no built-in Test Data set '{set}'." });
+
     /// <summary>Structural candidates from one exact Source Analysis snapshot (shared contract and data model evidence). Candidates are never
     /// approved, stored or used by being listed; identity fields carry a controlled-reference placeholder, never a generated identity.</summary>
     [HttpGet("candidates")]

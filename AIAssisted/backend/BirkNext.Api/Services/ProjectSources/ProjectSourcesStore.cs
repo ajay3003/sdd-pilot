@@ -157,6 +157,51 @@ public sealed class ProjectSourcesStore
         return fileName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) ? null : "The file must be a .zip file.";
     }
 
+    /// <summary>
+    /// 2026-12-09 (one seeding rule: a delete stays deleted until you ask for it back): the seeded sources of <paramref name="key"/> that were
+    /// removed are added again, as shipped (the seeded project itself when it was removed). Existing sources are never changed. Returns the names
+    /// added, or null when BirkNext has no seed with this key.
+    /// </summary>
+    public IReadOnlyList<string>? RestoreSeed(string key)
+    {
+        var seed = _seeds.FirstOrDefault(s => string.Equals(s.Key, key, StringComparison.OrdinalIgnoreCase));
+        if (seed is null) return null;
+        lock (_gate)
+        {
+            var stored = Load();
+            var project = stored.Projects.FirstOrDefault(p => string.Equals(p.Key, seed.Key, StringComparison.OrdinalIgnoreCase));
+            var before = project?.Sources.Select(s => s.Name).ToHashSet(StringComparer.OrdinalIgnoreCase) ?? [];
+            if (project is null) stored.Seeded.RemoveAll(e => string.Equals(e, seed.Key, StringComparison.OrdinalIgnoreCase));
+            stored.Seeded.RemoveAll(e => seed.Sources.Any(s => string.Equals(e, SeedEntry(seed, s), StringComparison.OrdinalIgnoreCase)));
+            ApplySeeds(stored);
+            Write(stored);
+            var after = stored.Projects.First(p => string.Equals(p.Key, seed.Key, StringComparison.OrdinalIgnoreCase));
+            return [.. after.Sources.Select(s => s.Name).Where(n => !before.Contains(n))];
+        }
+    }
+
+    /// <summary>2026-12-09: «Reset to default» — the project's folder and its seeded sources get BirkNext's values again (removed ones come back);
+    /// sources the user added (no seeded source has their name or ZIP file) are kept, after the seeded ones. False when BirkNext has no such seed.</summary>
+    public bool ResetSeed(string key)
+    {
+        var seed = _seeds.FirstOrDefault(s => string.Equals(s.Key, key, StringComparison.OrdinalIgnoreCase));
+        if (seed is null) return false;
+        lock (_gate)
+        {
+            var stored = Load();
+            var index = stored.Projects.FindIndex(p => string.Equals(p.Key, seed.Key, StringComparison.OrdinalIgnoreCase));
+            var added = index < 0 ? [] : stored.Projects[index].Sources.Where(s => !seed.Sources.Any(o =>
+                string.Equals(o.Name, s.Name, StringComparison.OrdinalIgnoreCase) || string.Equals(o.ZipFile, s.ZipFile, StringComparison.OrdinalIgnoreCase))).ToList();
+            var reset = seed with { Sources = [.. seed.Sources, .. added] };
+            if (index >= 0) stored.Projects[index] = reset; else stored.Projects.Add(reset);
+            stored.Seeded.RemoveAll(e => string.Equals(e, seed.Key, StringComparison.OrdinalIgnoreCase) || e.StartsWith(seed.Key + "/", StringComparison.OrdinalIgnoreCase));
+            stored.Seeded.Add(seed.Key);
+            stored.Seeded.AddRange(seed.Sources.Select(s => SeedEntry(seed, s)));
+            Write(stored);
+            return true;
+        }
+    }
+
     /// <summary>Saves one project's sources (replacing the stored one with the same key). Returns the problem when refused.</summary>
     public string? Save(ProjectSourcesDefinition project)
     {

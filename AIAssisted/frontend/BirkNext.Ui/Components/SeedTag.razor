@@ -1,0 +1,14 @@
+@* 2026-12-09 (user: «seeded data or panel or row should have seed badge»): the one mark for anything BirkNext seeded — a testplan, Test Data,
+   a project's sources. A Tag with the plant icon; Text is the caller's language («Seeded», «Fra BirkNext»), Title says WHEN it is seeded and what
+   happens after a delete or a reset (also read by screen readers). Seeded things are always editable, so the mark never means «read-only». *@
+<Tag Color="UiColor.Success" Icon="IconName.Plant" Text="@Text" Size="@Size" Class="@UiClass.Join("ui-seed-tag", Class)" Title="@Title" role="note"
+     aria-label="@(Title is { Length: > 0 } t ? $"{Text}. {t}" : Text)" @attributes="AdditionalAttributes" />
+
+@code {
+    [Parameter] public string Text { get; set; } = "Seeded";
+    /// <summary>When it is seeded and what a delete or reset does, e.g. «Seeded when M2LB is imported. Deleted stays deleted until Restore.»</summary>
+    [Parameter] public string? Title { get; set; }
+    [Parameter] public UiSize Size { get; set; } = UiSize.Sm;
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+}

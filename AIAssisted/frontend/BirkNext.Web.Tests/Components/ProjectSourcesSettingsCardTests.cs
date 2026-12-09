@@ -1,3 +1,4 @@
+using Moq;
 using BirkNext.ProjectImport;
 using BirkNext.Web.Components.ProjectImport;
 using BirkNext.Web.Services.ProjectImport;
@@ -23,6 +24,17 @@ public sealed class ProjectSourcesSettingsCardTests : BunitContext
             if (Refuse is { } problem) return Task.FromResult<(ProjectSourcesView?, string?)>((null, problem));
             Saved = project;
             return Task.FromResult<(ProjectSourcesView?, string?)>((view with { Project = project }, null));
+        }
+        public List<string> SeedCalls { get; } = [];
+        public Task<(ProjectSourcesView? View, string? Error)> RestoreSeedAsync(string key, CancellationToken ct = default)
+        {
+            SeedCalls.Add("restore:" + key);
+            return Task.FromResult<(ProjectSourcesView?, string?)>((view with { Project = view.Project with { Sources = [.. view.Project.Sources, new() { Name = "Terraform", Kind = ProjectSourceKind.Infrastructure, ZipFile = "T.zip" }] } }, null));
+        }
+        public Task<(ProjectSourcesView? View, string? Error)> ResetSeedAsync(string key, CancellationToken ct = default)
+        {
+            SeedCalls.Add("reset:" + key);
+            return Task.FromResult<(ProjectSourcesView?, string?)>((view, null));
         }
         public Task<(byte[]? Bytes, string? Error)> ReadArchiveAsync(string key, string fileName, CancellationToken ct = default) => Task.FromResult<(byte[]?, string?)>((null, "not in this test"));
         public List<string?> Browsed { get; } = [];
@@ -73,7 +85,7 @@ public sealed class ProjectSourcesSettingsCardTests : BunitContext
         rows[1].QuerySelector("[data-testid=psrc-zip-state]")!.TextContent.Should().Be("File not found");
         rows[0].QuerySelector("[data-testid=psrc-role][data-role=PrimaryApplicationSource]")!.GetAttribute("aria-pressed").Should().Be("true");
         rows[0].QuerySelector("[data-testid=psrc-format]")!.GetAttribute("value").Should().Be("SpecKit");
-        cut.Find("[data-testid=psrc-folder-state]").TextContent.Should().Contain("1 ZIP file found").And.Contain("From BirkNext (m2lb)");
+        cut.Find("[data-testid=psrc-folder-state]").TextContent.Should().Contain("1 ZIP file found").And.Contain("Seeded (m2lb)");
     }
 
     [Fact]
@@ -134,5 +146,39 @@ public sealed class ProjectSourcesSettingsCardTests : BunitContext
         cut.Find("[data-testid=psrc-save]").Click();
         cut.Find("[data-testid=psrc-error]").TextContent.Should().Be("Give only the file name, not a path.");
         cut.Find("[data-testid=psrc-row] [data-testid=psrc-zip]").GetAttribute("value").Should().Be(@"..\M2LB.zip");
+    }
+
+    /// <summary>2026-12-09 (one seeding rule): the seeded project wears the shared seed mark, «Restore seeded sources» only adds, and «Reset to default…»
+    /// asks first and keeps the user's own sources (server side).</summary>
+    [Fact]
+    public void A_seeded_project_has_the_seed_mark_restore_and_reset_to_default_with_tooltips()
+    {
+        var confirm = new Mock<BirkNext.Ui.IConfirmService>();
+        confirm.Setup(c => c.AskAsync(It.IsAny<BirkNext.Ui.ConfirmOptions>())).ReturnsAsync(true);
+        Services.AddSingleton(confirm.Object);
+        var (cut, api) = RenderCard();
+        var mark = cut.Find("[data-testid=psrc-seeded]");
+        mark.ClassList.Should().Contain("ui-seed-tag");
+        mark.GetAttribute("title").Should().Contain("Seeded when BirkNext reads the settings");
+        cut.Find("[data-testid=psrc-restore-seed]").GetAttribute("title").Should().Contain("Sources you have now are not changed");
+        cut.Find("[data-testid=psrc-reset-seed]").GetAttribute("title").Should().Contain("Sources you added yourself are kept");
+
+        cut.Find("[data-testid=psrc-restore-seed]").Click();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=psrc-message]").TextContent.Should().Be("1 seeded source restored."));
+        cut.Find("[data-testid=psrc-reset-seed]").Click();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=psrc-message]").TextContent.Should().Be("Reset to BirkNext's default."));
+        api.SeedCalls.Should().Equal("restore:m2lb", "reset:m2lb");
+        confirm.Verify(c => c.AskAsync(It.Is<BirkNext.Ui.ConfirmOptions>(o => o.Message!.Contains("Sources you added yourself are kept"))), Times.Once);
+    }
+
+    [Fact]
+    public void Reset_to_default_does_nothing_when_the_question_is_answered_no()
+    {
+        var confirm = new Mock<BirkNext.Ui.IConfirmService>();
+        confirm.Setup(c => c.AskAsync(It.IsAny<BirkNext.Ui.ConfirmOptions>())).ReturnsAsync(false);
+        Services.AddSingleton(confirm.Object);
+        var (cut, api) = RenderCard();
+        cut.Find("[data-testid=psrc-reset-seed]").Click();
+        api.SeedCalls.Should().BeEmpty();
     }
 }

@@ -12,6 +12,10 @@ public interface IProjectSourcesApiService
 {
     Task<IReadOnlyList<ProjectSourcesView>> AllAsync(CancellationToken ct = default);
     Task<(ProjectSourcesView? View, string? Error)> SaveAsync(ProjectSourcesDefinition project, CancellationToken ct = default);
+    /// <summary>2026-12-09: the seeded sources that were removed come back as shipped.</summary>
+    Task<(ProjectSourcesView? View, string? Error)> RestoreSeedAsync(string key, CancellationToken ct = default) => Task.FromResult<(ProjectSourcesView?, string?)>((null, "Not available."));
+    /// <summary>2026-12-09: «Reset to default»: the project becomes BirkNext's seed again.</summary>
+    Task<(ProjectSourcesView? View, string? Error)> ResetSeedAsync(string key, CancellationToken ct = default) => Task.FromResult<(ProjectSourcesView?, string?)>((null, "Not available."));
     /// <summary>The ZIP file's bytes from the project's folder, or why it cannot be read.</summary>
     Task<(byte[]? Bytes, string? Error)> ReadArchiveAsync(string key, string fileName, CancellationToken ct = default);
     /// <summary>2026-12-09: folder names for «Browse…» (the drives when <paramref name="path"/> is null).</summary>
@@ -35,6 +39,21 @@ public sealed class ProjectSourcesApiService(HttpClient http) : IProjectSourcesA
             using var response = await http.PutAsJsonAsync($"api/project-sources/{Uri.EscapeDataString(project.Key)}", new SaveProjectSourcesRequest(project), Json, ct);
             if (response.IsSuccessStatusCode) return (await response.Content.ReadFromJsonAsync<ProjectSourcesView>(Json, ct), null);
             return (null, await MessageAsync(response, "The project sources were not saved.", ct));
+        }
+        catch (Exception e) when (e is HttpRequestException or JsonException or TaskCanceledException) { return (null, "BirkNext did not answer. Try again."); }
+    }
+
+    public Task<(ProjectSourcesView? View, string? Error)> RestoreSeedAsync(string key, CancellationToken ct = default) => PostSeedAsync(key, "restore-seed", ct);
+
+    public Task<(ProjectSourcesView? View, string? Error)> ResetSeedAsync(string key, CancellationToken ct = default) => PostSeedAsync(key, "reset-seed", ct);
+
+    private async Task<(ProjectSourcesView? View, string? Error)> PostSeedAsync(string key, string action, CancellationToken ct)
+    {
+        try
+        {
+            using var response = await http.PostAsync($"api/project-sources/{Uri.EscapeDataString(key)}/{action}", null, ct);
+            if (response.IsSuccessStatusCode) return (await response.Content.ReadFromJsonAsync<ProjectSourcesView>(Json, ct), null);
+            return (null, await MessageAsync(response, "The seeded sources were not restored.", ct));
         }
         catch (Exception e) when (e is HttpRequestException or JsonException or TaskCanceledException) { return (null, "BirkNext did not answer. Try again."); }
     }

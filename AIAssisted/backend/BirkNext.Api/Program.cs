@@ -1177,7 +1177,8 @@ builder.Services
     .ConfigureSchema(b => b.ModifyOptions(o => o.UseXmlDocumentation = true));
 
 var app = builder.Build();
-// 2026-12-06: built-in Test Data seeds (Kode 6/7 children and case handlers …) that were never added are added now; edits and deletions are kept.
+// 2026-12-06: built-in Test Data seeds that were never added are added now; edits and deletions are kept. 2026-12-09: only seeds without an
+// application — an application's seeds (Kode 6/7, US 52881 for M2LB) are added when its import is recognised, with its testplans.
 try { app.Services.GetRequiredService<BirkNext.Api.Services.TestData.AuthoredTestDataSeeds>().EnsureSeeded(); }
 catch (Exception ex) { app.Logger.LogWarning(ex, "Built-in Test Data seeds were not added."); }
 

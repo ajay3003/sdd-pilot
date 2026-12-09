@@ -1,6 +1,7 @@
 {
   "key": "kode67",
   "label": "Kode 6/7 (M01 – Gradert tilgang)",
+  "applicationKey": "m2lb",
   "resources": [
     {
       "alias": "kode67-barn",

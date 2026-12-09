@@ -140,6 +140,12 @@ public sealed class TestPlanSuggestionsController(TestPlanSuggestionService serv
     [Authorize(Policy = BirkNextPermissions.IntegrationConfigurationWritePolicy)]
     public Task<ActionResult> SetAutomation(Guid id, [FromBody] TestPlanAutomationRequest request, CancellationToken ct) =>
         Run(async () => Ok(await service.SetAutomationAsync(id, request, Actor, ct)));
+    /// <summary>2026-12-09: «Tilbakestill til BirkNext-standard»: BirkNext's cases get their original content, removed ones come back, the testers'
+    /// own cases are kept.</summary>
+    [HttpPost("drafts/{id:guid}/reset-to-default")]
+    [Authorize(Policy = BirkNextPermissions.IntegrationConfigurationWritePolicy)]
+    public Task<ActionResult> ResetToDefault(Guid id, [FromBody] TestPlanLifecycleRequest request, CancellationToken ct) =>
+        Run(async () => Ok(await service.ResetToDefaultAsync(id, request, Actor, ct)));
     /// <summary>Restores an archived plan to active work.</summary>
     [HttpPost("drafts/{id:guid}/unarchive")]
     [Authorize(Policy = BirkNextPermissions.IntegrationConfigurationWritePolicy)]

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using BirkNext.Api.Models;
 using BirkNext.TestPlanning;
 using Microsoft.EntityFrameworkCore;
@@ -65,6 +66,8 @@ public sealed partial class TestPlanSuggestionService
             }
             var plan = await EnsurePermanentPlanAsync(d, key, facts.Application ?? d.ApplicationKey, ct);
             PermanentPlanErrors.TryRemove(d.Key, out _);
+            // 2026-12-09: the Test Data the plan names comes back with it (missing items only; edited ones are kept).
+            testDataSeeds?.RestoreNamedIn(JsonSerializer.Serialize(d, PermanentTestPlans.Json));
             return plan;
         }
         finally { PermanentGate.Release(); }

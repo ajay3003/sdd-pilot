@@ -200,7 +200,7 @@
                                                     data-builtin="@(builtIn is not null ? "true" : null)" data-new="@(asset.Alias == _highlight ? "true" : null)">
                                                     <th scope="row" data-label="Name"><span class="td-alias">@(asset.Label ?? asset.Alias)</span>@if (asset.Label is not null) { <span class="td-sub td-mono">@asset.Alias</span> }
                                                         <span class="td-badges">
-                                                            @if (builtIn is not null) { <Tag Color="UiColor.Info" Class="td-pill-info" data-testid="td-builtin">Built-in</Tag> }
+                                                            @if (builtIn is not null) { <SeedTag Text="Seeded" Class="td-pill-info" Title="@SeedTitle(SetOf(asset))" data-testid="td-builtin" /> }
                                                             @if (builtIn is { Edited: true }) { <Tag Color="UiColor.Neutral" Class="td-pill-neutral" data-testid="td-edited">Edited</Tag> }
                                                             @if (asset.ProtectionLabel is { } protection) { <Tag Color="UiColor.Neutral" Class="td-pill-neutral" data-testid="td-protected" data-protection="@asset.ProtectionKind">@protection@(asset.ValueModified ? " · Modified" : "")</Tag> }
                                                             @if (asset.Ownership == TestDataOwnership.Generated && TestDataValueVersions.Changed(asset, catalog.Assets).Count > 0) { <Tag Color="UiColor.Warning" Class="td-pill-attention" data-testid="td-mapped-changed">Mapped Test Data changed</Tag> }
@@ -606,10 +606,14 @@
                             var edited = set.Items.Count(i => i.Edited);
                             <li class="td-builtin-set" data-testid="td-builtin-set" data-set="@set.Key" data-missing="@set.Missing">
                                 <h3 id="@($"td-builtin-set-{set.Key}")">@set.Label</h3>
+                                <SeedTag Text="@(set.Trigger ?? "Seeded")" Title="@SeedTitle(set)" data-testid="td-builtin-set-trigger" />
                                 <p class="td-builtin-state" data-testid="td-builtin-set-state">@(set.Missing == 0 ? $"Everything is present ({set.Present} of {set.Items.Count})." : $"{set.Missing} of {set.Items.Count} missing: {string.Join(", ", set.Items.Where(i => !i.Present).Select(i => i.Label ?? i.Alias))}.")</p>
                                 @if (edited > 0) { <p class="td-note" data-testid="td-builtin-set-edited">@edited edited by you — kept as they are when you restore.</p> }
                                 <div class="td-actions">
-                                    <Button Size="UiSize.Sm" data-testid="td-builtin-restore" Disabled="@_busy" aria-describedby="@($"td-builtin-set-{set.Key}")" OnClick="() => RestoreBuiltInsAsync(set.Key)">Restore missing</Button>
+                                    <Button Size="UiSize.Sm" data-testid="td-builtin-restore" Disabled="@_busy" aria-describedby="@($"td-builtin-set-{set.Key}")" OnClick="() => RestoreBuiltInsAsync(set.Key)"
+                                            Title="Adds back what is missing. Never changes an item you edited.">Restore missing</Button>
+                                    <Button Size="UiSize.Sm" Variant="ButtonVariant.Tertiary" data-testid="td-builtin-reset" Disabled="@_busy" aria-describedby="@($"td-builtin-set-{set.Key}")" OnClick="() => ResetBuiltInsAsync(set)"
+                                            Title="Gives BirkNext's items their original values, also the ones you edited. Rows you added to a seeded data set are kept; your own data is not touched.">Reset to default…</Button>
                                     <a href="@($"test-data?set={Uri.EscapeDataString(set.Key)}")" data-testid="td-builtin-show" aria-describedby="@($"td-builtin-set-{set.Key}")">Show in Data</a>
                                 </div>
                                 @if (_setMessage is { } setMessage && setMessage.Key == set.Key) { <p class="td-note" role="status" data-testid="td-builtin-set-message">@setMessage.Text</p> }

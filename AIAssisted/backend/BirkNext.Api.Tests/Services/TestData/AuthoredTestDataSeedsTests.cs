@@ -40,15 +40,15 @@ public sealed class AuthoredTestDataSeedsTests : IDisposable
     public void Seeds_are_added_once_and_a_tester_edit_is_never_overwritten()
     {
         var (store, seeds) = Create();
-        seeds.EnsureSeeded().Should().Contain("kode67-barn");
+        seeds.EnsureFor("m2lb", [], []).Should().Contain("kode67-barn");
         store.Find("kode67-barn")!.Current.ChangeNote.Should().Be(AuthoredTestDataSeeds.SeedNote);
 
         var current = store.Find("kode67-barn")!;
         store.AddVersion("kode67-barn", new TestDataResourceDraft { Alias = "kode67-barn", Label = "Mine barn", Content = current.Current.Content, ExpectedVersion = current.Current.Version })
             .Outcome.Should().Be(AuthoredTestDataStore.Outcome.Saved);
 
-        seeds.EnsureSeeded().Should().BeEmpty();
-        new AuthoredTestDataSeeds(store, _dir, AuthoredTestDataSeeds.Load()).EnsureSeeded().Should().BeEmpty("a restart adds nothing that was added before");
+        seeds.EnsureFor("m2lb", [], []).Should().BeEmpty();
+        new AuthoredTestDataSeeds(store, _dir, AuthoredTestDataSeeds.Load()).EnsureFor("m2lb", [], []).Should().BeEmpty("nothing that was added before is added again");
         store.Find("kode67-barn")!.Current.Label.Should().Be("Mine barn");
     }
 
@@ -56,10 +56,10 @@ public sealed class AuthoredTestDataSeedsTests : IDisposable
     public void A_deleted_seed_stays_deleted_until_Restore_built_in_defaults()
     {
         var (store, seeds) = Create();
-        seeds.EnsureSeeded();
+        seeds.EnsureFor("m2lb", [], []);
         store.Remove("kode67-saksbehandlere").Should().BeTrue();
 
-        seeds.EnsureSeeded().Should().BeEmpty();
+        seeds.EnsureFor("m2lb", [], []).Should().BeEmpty();
         store.Find("kode67-saksbehandlere").Should().BeNull();
         seeds.Missing().Should().Equal("kode67-saksbehandlere");
 
@@ -77,7 +77,7 @@ public sealed class AuthoredTestDataSeedsTests : IDisposable
     {
         var store = new AuthoredTestDataStore(_dir);
         var kode67 = AuthoredTestDataSeeds.Load().Single(s => s.Key == "kode67");
-        var other = new AuthoredTestDataSeed("other", "Other built-in set", [kode67.Resources[0] with { Alias = "other-barn", Label = "Andre barn" }]);
+        var other = new AuthoredTestDataSeed("other", "Other built-in set", [kode67.Resources[0] with { Alias = "other-barn", Label = "Andre barn" }], "m2lb");
         return (store, new AuthoredTestDataSeeds(store, _dir, [kode67, other]));
     }
 
@@ -85,7 +85,7 @@ public sealed class AuthoredTestDataSeedsTests : IDisposable
     public void Sets_list_every_seed_set_with_its_items_present_missing_and_edited()
     {
         var (store, seeds) = CreateTwoSets();
-        seeds.EnsureSeeded();
+        seeds.EnsureFor("m2lb", [], []);
 
         var sets = seeds.Sets();
         sets.Select(s => (s.Key, s.Label)).Should().Equal(("kode67", "Kode 6/7 (M01 – Gradert tilgang)"), ("other", "Other built-in set"));
@@ -111,7 +111,7 @@ public sealed class AuthoredTestDataSeedsTests : IDisposable
     public void Restore_of_one_set_brings_back_only_its_missing_items_and_never_overwrites_an_edited_one()
     {
         var (store, seeds) = CreateTwoSets();
-        seeds.EnsureSeeded();
+        seeds.EnsureFor("m2lb", [], []);
         var current = store.Find("kode67-barn")!;
         store.AddVersion("kode67-barn", new TestDataResourceDraft { Alias = "kode67-barn", Label = "Mine barn", Content = current.Current.Content, ExpectedVersion = current.Current.Version });
         store.Remove("kode67-sok-testbarn");
@@ -135,7 +135,7 @@ public sealed class AuthoredTestDataSeedsTests : IDisposable
     public void The_lifecycle_lists_sets_of_every_editor_and_restores_one_set_by_key()
     {
         var (store, seeds) = CreateTwoSets();
-        seeds.EnsureSeeded();
+        seeds.EnsureFor("m2lb", [], []);
         var registry = new TestDataRegistryStore(Path.Combine(_dir, "registry"), Microsoft.Extensions.Logging.Abstractions.NullLogger<TestDataRegistryStore>.Instance);
         var lifecycle = new TestDataLifecycleService(new TestDataCatalog([], TimeProvider.System, registry), registry, [new AuthoredTestDataEditor(store, seeds)], [], TimeProvider.System);
 
@@ -170,5 +170,70 @@ public sealed class AuthoredTestDataSeedsTests : IDisposable
 
         options.BuiltInSkolenaervaerIdentities = false;
         editor.BuiltInSets().Should().BeEmpty("switched off: no built-in set is offered");
+    }
+
+    /// <summary>2026-12-09 (one seeding rule): an application's seeds come with its import, not at start-up; a matched plan that names an alias brings its set.</summary>
+    [Fact]
+    public void Application_seeds_are_added_with_the_import_not_at_start_up()
+    {
+        var (store, seeds) = Create();
+        seeds.EnsureSeeded().Should().BeEmpty("Kode 6/7 and US 52881 belong to M2LB");
+        seeds.EnsureFor("tiltak2", ["Tiltak/src/Program.cs"], []).Should().BeEmpty("another application does not get M2LB's data");
+        seeds.EnsureFor(null, [], ["{\"changes\": \"barnRegistreringId = {testdata:us52881-barn/ut01/barnRegistreringId}\"}"])
+            .Should().BeEquivalentTo(["us52881-barn"], "a matched plan that names the data brings its set");
+        seeds.EnsureFor("M2LB", [], []).Should().Contain("kode67-barn").And.NotContain("us52881-barn");
+        seeds.Seeds.Single(s => s.Key == "us52881").Trigger.Should().Be("Seeded when M2LB is imported");
+        seeds.Sets().Single(s => s.Key == "kode67").Trigger.Should().Be("Seeded when M2LB is imported");
+    }
+
+    [Fact]
+    public void A_reset_forgets_the_seeds_so_they_come_back_like_a_fresh_installation_but_a_delete_stays()
+    {
+        var (store, seeds) = Create();
+        seeds.EnsureFor("m2lb", [], []);
+        store.Remove("kode67-barn");
+        seeds.EnsureFor("m2lb", [], []).Should().BeEmpty("a tester's delete stays deleted");
+
+        new AuthoredTestDataEditor(store, seeds).ClearLocal().Should().BeGreaterThan(0);
+        seeds.Missing().Should().BeEmpty("a reset is not «missing built-in data»");
+        seeds.EnsureFor("m2lb", [], []).Should().Contain(["kode67-barn", "us52881-barn"]);
+    }
+
+    [Fact]
+    public void Refetching_a_seeded_plan_restores_the_Test_Data_it_names()
+    {
+        var (store, seeds) = Create();
+        seeds.EnsureFor("m2lb", [], []);
+        store.Remove("us52881-barn");
+        seeds.RestoreNamedIn("{testdata:us52881-barn/fr01/barnRegistreringId}").Should().BeEquivalentTo(["us52881-barn"]);
+        store.Find("us52881-barn").Should().NotBeNull();
+    }
+
+    /// <summary>2026-12-09: «Reset to default» gives BirkNext's rows their seeded values, keeps a row the tester added, and keeps the edit in the history.</summary>
+    [Fact]
+    public void Reset_to_default_rolls_back_only_seeded_rows_and_keeps_the_testers_own_rows()
+    {
+        var (store, seeds) = Create();
+        seeds.EnsureFor("m2lb", [], []);
+        var current = store.Find("kode67-barn")!;
+        var first = current.Current.Content.Rows[0];
+        var changed = current.Current.Content with
+        {
+            Rows = [first with { Values = [.. first.Values.Select(v => v.Name == "navn" ? v with { Value = "Endret navn" } : v)] }, .. current.Current.Content.Rows.Skip(1),
+                first with { Id = "eget-barn" }],
+        };
+        store.AddVersion("kode67-barn", new TestDataResourceDraft { Alias = "kode67-barn", Label = current.Current.Label, Content = changed, ExpectedVersion = current.Current.Version })
+            .Outcome.Should().Be(AuthoredTestDataStore.Outcome.Saved);
+        seeds.Sets().Single(s => s.Key == "kode67").Items.Single(i => i.Alias == "kode67-barn").Edited.Should().BeTrue();
+        store.Create(new TestDataResourceDraft { Alias = "mine-data", Label = "Mine", Content = current.Current.Content }).Outcome.Should().Be(AuthoredTestDataStore.Outcome.Saved);
+
+        seeds.ResetToDefault("kode67").Should().Contain("kode67-barn");
+
+        var reset = store.Find("kode67-barn")!;
+        reset.Current.Content.Rows.Single(r => r.Id == first.Id).Values.Single(v => v.Name == "navn").Value.Should().Be(first.Values.Single(v => v.Name == "navn").Value);
+        reset.Current.Content.Rows.Should().Contain(r => r.Id == "eget-barn", "a row the tester added is kept");
+        reset.Versions.Should().HaveCount(3, "the tester's version stays in the history");
+        seeds.Sets().Single(s => s.Key == "kode67").Items.Single(i => i.Alias == "kode67-barn").Edited.Should().BeFalse();
+        store.Find("mine-data").Should().NotBeNull("the tester's own Test Data is not touched");
     }
 }
