@@ -172,9 +172,25 @@ try {
     $env:FRONTEND_ORIGIN = $webUrl
     # The isolated API keeps its file-backed state in its own folder even when the developer has redirected App_Data for their own BirkNext.
     $env:BIRKNEXT_APP_DATA_DIR = (Join-Path $apiDir 'App_Data')
+    # 2026-12-09: AqrUs52881RunWorkflowTests runs the US 52881 testplan in API Quality Review through the Local HTTPS proxy against a GraphQL
+    # stand-in on this machine. The proxy never intercepts loopback names and validates upstream TLS like Windows, so the stand-in is
+    # «aqr-standin.birknext.test» with a certificate THIS user trusts, reached through the isolated API's upstream CONNECT proxy (the stand-in's
+    # loopback port: no DNS lookup, nothing leaves the machine). Only when that certificate exists and is trusted; otherwise the test is skipped.
+    # One-time setup (Windows asks to confirm the trust):
+    #   $c = New-SelfSignedCertificate -DnsName aqr-standin.birknext.test -CertStoreLocation Cert:\CurrentUser\My -KeyExportPolicy NonExportable -NotAfter (Get-Date).AddYears(2)
+    #   Export-Certificate -Cert $c -FilePath "$env:TEMP\aqr-standin.cer"; Import-Certificate -FilePath "$env:TEMP\aqr-standin.cer" -CertStoreLocation Cert:\CurrentUser\Root
+    $aqrStandIn = Get-ChildItem Cert:\CurrentUser\My -ErrorAction SilentlyContinue |
+        Where-Object { $_.HasPrivateKey -and $_.NotAfter -gt (Get-Date) -and ($_.DnsNameList.Unicode -contains 'aqr-standin.birknext.test') -and (Test-Path "Cert:\CurrentUser\Root\$($_.Thumbprint)") } |
+        Select-Object -First 1
+    if ($aqrStandIn) {
+        $probe = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0); $probe.Start(); $aqrStandInPort = $probe.LocalEndpoint.Port; $probe.Stop()
+        $env:LocalHttpsProxy__UpstreamProxy = "127.0.0.1:$aqrStandInPort"
+        Write-Host "AQR stand-in: certificate $($aqrStandIn.Thumbprint), upstream proxy 127.0.0.1:$aqrStandInPort for the isolated API."
+    }
+    else { Write-Host 'AQR stand-in: no trusted certificate for aqr-standin.birknext.test in CurrentUser\My; AqrUs52881RunWorkflowTests will be skipped.' }
     $started += Start-Process dotnet -ArgumentList 'BirkNext.Api.dll' -WorkingDirectory $apiDir -PassThru -WindowStyle Hidden `
         -RedirectStandardOutput (Join-Path $logs 'api.log') -RedirectStandardError (Join-Path $logs 'api-error.log')
-    foreach ($name in 'ASPNETCORE_ENVIRONMENT', 'BirkNext__LocalTesterMode', 'ASPNETCORE_URLS', 'ConnectionStrings__Default', 'FRONTEND_ORIGIN', 'BIRKNEXT_APP_DATA_DIR') { Remove-Item "env:$name" -ErrorAction SilentlyContinue }
+    foreach ($name in 'ASPNETCORE_ENVIRONMENT', 'BirkNext__LocalTesterMode', 'ASPNETCORE_URLS', 'ConnectionStrings__Default', 'FRONTEND_ORIGIN', 'BIRKNEXT_APP_DATA_DIR', 'LocalHttpsProxy__UpstreamProxy') { Remove-Item "env:$name" -ErrorAction SilentlyContinue }
     $started += Start-Process node -ArgumentList "`"$(Join-Path $PSScriptRoot 'workflow-tests\serve-web.cjs')`"", "`"$(Join-Path $webDir 'wwwroot')`"", $WebPort -PassThru -WindowStyle Hidden `
         -RedirectStandardOutput (Join-Path $logs 'web.log') -RedirectStandardError (Join-Path $logs 'web-error.log')
     $ready = $false
@@ -203,6 +219,7 @@ try {
     $env:BIRKNEXT_PLAYWRIGHT_BACKEND_URL = $apiUrl
     $env:BIRKNEXT_PLAYWRIGHT_LAUNCH_CODE_FILE = $launchCode
     $env:BIRKNEXT_PLAYWRIGHT_TRANSLATE_PORT = "$TranslatePort"
+    if ($aqrStandIn) { $env:BIRKNEXT_AQR_STANDIN_PORT = "$aqrStandInPort"; $env:BIRKNEXT_AQR_STANDIN_CERT_THUMBPRINT = $aqrStandIn.Thumbprint }
     if ($M2lbArchive) { $env:BIRKNEXT_M2LB_MANUAL_ARCHIVE = (Resolve-Path $M2lbArchive).Path }
     # 2026-12-09: RealM2lbProjectSourcesTests imports M2LB with these component ZIPs in one go through Project Sources.
     if ($M2lbComponentArchives) { $env:BIRKNEXT_M2LB_COMPONENT_ARCHIVES = (($M2lbComponentArchives | ForEach-Object { (Resolve-Path $_).Path }) -join ';') }
@@ -277,7 +294,7 @@ finally {
     foreach ($p in $started) { if ($p -and -not $p.HasExited) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } }
     if ($standinStarted) { podman rm --force --ignore birknext-pt-standin | Out-Null }
     if ($fqrStandinStarted) { podman rm --force --ignore birknext-fqr-standin | Out-Null }
-    foreach ($name in 'BIRKNEXT_PLAYWRIGHT_FRONTEND_URL', 'BIRKNEXT_PLAYWRIGHT_BACKEND_URL', 'BIRKNEXT_PLAYWRIGHT_LAUNCH_CODE_FILE', 'BIRKNEXT_PLAYWRIGHT_TRANSLATE_PORT', 'BIRKNEXT_M2LB_MANUAL_ARCHIVE', 'BIRKNEXT_M2LB_COMPONENT_ARCHIVES', 'BIRKNEXT_PERFORMANCE_TARGET_URL', 'BIRKNEXT_FQR_TARGET_URL') { Remove-Item "env:$name" -ErrorAction SilentlyContinue }
+    foreach ($name in 'BIRKNEXT_PLAYWRIGHT_FRONTEND_URL', 'BIRKNEXT_PLAYWRIGHT_BACKEND_URL', 'BIRKNEXT_PLAYWRIGHT_LAUNCH_CODE_FILE', 'BIRKNEXT_PLAYWRIGHT_TRANSLATE_PORT', 'BIRKNEXT_M2LB_MANUAL_ARCHIVE', 'BIRKNEXT_M2LB_COMPONENT_ARCHIVES', 'BIRKNEXT_PERFORMANCE_TARGET_URL', 'BIRKNEXT_FQR_TARGET_URL', 'BIRKNEXT_AQR_STANDIN_PORT', 'BIRKNEXT_AQR_STANDIN_CERT_THUMBPRINT') { Remove-Item "env:$name" -ErrorAction SilentlyContinue }
     if ($databaseCreated -and -not $KeepDatabase) {
         Start-Sleep -Seconds 2
         podman exec $PostgresContainer psql -U $PostgresUser -d postgres -c "DROP DATABASE IF EXISTS $Database WITH (FORCE);" | Out-Null
