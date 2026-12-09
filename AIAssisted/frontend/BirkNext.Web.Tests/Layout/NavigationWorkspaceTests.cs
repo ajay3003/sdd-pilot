@@ -421,6 +421,18 @@ public sealed class NavigationWorkspaceTests : BunitContext
         JSInterop.Invocations.Should().Contain(i => i.Identifier == "birknextNav.closeDrawer");
     }
 
+    /// <summary>2026-12-09 (user: «you forgot to translate to norwegian: Switch to all modules»): Manual Testing's view and Norwegian pages say it in bokmål.</summary>
+    [Fact]
+    public void OutsideViewNotice_IsNorwegian_InManualTesting_OnProsjektkilder()
+    {
+        State.SetView(WorkspaceView.ManualTesting);
+        Services.GetRequiredService<NavigationManager>().NavigateTo("project-import");
+        var cut = Render<WorkspaceScopeNotice>(p => p.Add(x => x.Sections, State));
+
+        cut.Find("[data-testid=nav-outside-view]").TextContent.Should().Contain("Denne siden er ikke en del av arbeidsområdet du har valgt").And.NotContain("Current module");
+        cut.Find("[data-testid=nav-outside-all]").TextContent.Should().Be("Bytt til alle moduler");
+    }
+
     [Fact]
     public void OutsideViewNotice_KeepsThePageOpen_OffersAddAndSwitch()
     {

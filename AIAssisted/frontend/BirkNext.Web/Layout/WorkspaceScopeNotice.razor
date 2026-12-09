@@ -9,8 +9,11 @@
 @if (Sections is not null && NavigationModules.Current(NavigationCatalog.RelativeLocation(Navigation), FeatureViz, Sections) is { Reach: ModuleReach.HiddenByWorkspaceView } module)
 {
     var view = WorkspaceViews.Of(Sections.View);
+    // 2026-12-09 (user: «you forgot to translate to norwegian: Switch to all modules»): Norwegian in a Norwegian workspace view (Manual Testing)
+    // and on a Norwegian page (Prosjektkilder, Manual/Technical Testing); English elsewhere, as before.
+    var nb = view.Focused || NorwegianRoute(module.Item.Route);
     <div class="workspace-scope-notice" role="status" data-testid="nav-outside-view" data-route="@module.Item.Route">
-        <span>Current module is outside your selected workspace view (@view.Label).</span>
+        <span>@(nb ? $"Denne siden er ikke en del av arbeidsområdet du har valgt ({view.Label})." : $"Current module is outside your selected workspace view ({view.Label}).")</span>
         @if (view.Focused)
         {
             @* A focused view (Manual Testing) lists exactly its own destinations: the way back is its start page, not an addition. *@
@@ -18,14 +21,18 @@
         }
         else
         {
-            <button type="button" class="btn btn-link btn-sm" data-testid="nav-outside-add" @onclick="() => Sections.AddToView(module.Item.Route)">Add @module.Item.Label to @view.Label</button>
+            <button type="button" class="btn btn-link btn-sm" data-testid="nav-outside-add" @onclick="() => Sections.AddToView(module.Item.Route)">@(nb ? $"Legg til {module.Item.Label} i {view.Label}" : $"Add {module.Item.Label} to {view.Label}")</button>
         }
-        <button type="button" class="btn btn-link btn-sm" data-testid="nav-outside-all" @onclick="() => Sections.SetView(WorkspaceView.AllModules)">Switch to All Modules</button>
+        <button type="button" class="btn btn-link btn-sm" data-testid="nav-outside-all" title="@(nb ? "Viser alle moduler i menyen. Arbeidsområdet styrer bare hva menyen viser, ikke hva du har tilgang til." : null)" @onclick="() => Sections.SetView(WorkspaceView.AllModules)">@(nb ? "Bytt til alle moduler" : "Switch to All Modules")</button>
     </div>
 }
 
 @code {
     [Parameter] public NavigationSectionState? Sections { get; set; }
+
+    private static bool NorwegianRoute(string route) =>
+        route.TrimStart('/') is var r && (r.StartsWith("project-import", StringComparison.OrdinalIgnoreCase) || r.StartsWith("manual-testing", StringComparison.OrdinalIgnoreCase)
+            || r.StartsWith("technical-testing", StringComparison.OrdinalIgnoreCase));
 
     protected override void OnInitialized()
     {
