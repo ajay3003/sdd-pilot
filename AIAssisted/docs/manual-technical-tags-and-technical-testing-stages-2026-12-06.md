@@ -28,7 +28,7 @@ the classification rules → … (unchanged)**.
   user stories and requirements; measured in the M2LB fixtures: PersonService 0 mentions, SkoleService 62, some pointing at other documents).
 * **Stored as one user rule** for that specification and parent (`parent:<path>#<key>`), so the classification preview, change log and the
   per-project on/off switch cover it. Removing the tag or switching the rules off restores the earlier classification exactly.
-* **Set in Finn og forstå** on the user story card: «Merk hele brukerhistorien: Manuell | Teknisk | Manuell og teknisk | Fra reglene»
+* **Set in Finn og forstå** on the user story card: «Merk hele brukerhistorien: Manuell | Teknisk | Manuell og teknisk | Ikke merket» (2026-12-09: «Fra reglene» renamed; it removes the tag so the rules decide)
   (`ParentTagControl`), same write permission as the rest of Finn og forstå. The scenario's reason says «Arvet fra brukerhistorien US3 (merket … av en person)».
 * **Cases** (`TestPlanSuggestionService.WithInheritedKinds`): a case without its own tag inherits its scenario's decision (a person's choice,
   a parent tag or a rule) — Manuell or Teknisk only; computed when the overview is read, never stored. `OverviewCase.EffectiveTestKind` is used

@@ -15,7 +15,7 @@
             var k = kind;
             var on = Current?.Kind == k || Current is null && k is null;
             <button type="button" role="radio" class="mtw-seg-btn is-@(k?.ToString().ToLowerInvariant() ?? "rules")" aria-checked="@(on ? "true" : "false")"
-                    disabled="@(_saving || !CanEdit)" @onclick="() => SetAsync(k)" data-testid="parent-tag-option" data-kind="@(k?.ToString() ?? "")">@label</button>
+                    disabled="@(_saving || !CanEdit)" @onclick="() => SetAsync(k)" data-testid="parent-tag-option" data-kind="@(k?.ToString() ?? "")" title="@OptionHint(k)">@label</button>
         }
     </div>
     @if (!Compact) { <span class="mt-muted msb-small" data-testid="parent-tag-hint">@HintText</span> }
@@ -39,7 +39,14 @@
     [Parameter] public EventCallback<ScenarioClassificationSettings> Changed { get; set; }
 
     private static readonly (ScenarioTestKind? Kind, string Label)[] Options =
-        [(ScenarioTestKind.Manual, "Manuell"), (ScenarioTestKind.Technical, "Teknisk"), (ScenarioTestKind.Both, "Manuell og teknisk"), (null, "Fra reglene")];
+        [(ScenarioTestKind.Manual, "Manuell"), (ScenarioTestKind.Technical, "Teknisk"), (ScenarioTestKind.Both, "Manuell og teknisk"), (null, "Ikke merket")];
+
+    /// <summary>2026-12-09 (user: «Fra reglene … what does it intend to do?»): each choice says what it does; the last one REMOVES the tag.</summary>
+    private string OptionHint(ScenarioTestKind? kind) => kind switch
+    {
+        null => $"Fjern merket: hvert scenario får testtypen fra klassifiseringsreglene (System Settings → Test Planning) eller sitt eget valg.",
+        { } k => $"Alle scenarioene under {(OpenSpec ? "kravet" : "brukerhistorien")} blir «{TestPlanKinds.Label(k)}», unntatt de som har sitt eget valg.",
+    };
 
     private string HintText =>
         Settings is null ? "Klassifiseringsregler er ikke tilgjengelige her."

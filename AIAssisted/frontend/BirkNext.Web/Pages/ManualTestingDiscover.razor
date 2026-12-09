@@ -79,7 +79,23 @@
                 @if (discovery?.Basis is { } basis)
                 {
                     <span class="msb-dot @(basis.Kind == DiscoveryBasisKind.Historical ? "is-info" : basis.Complete ? "is-ok" : "is-warn")" aria-hidden="true"></span>
-                    <span data-testid="mtd-basis"><strong>@PlanSourcePresentation.BasisTitle(basis)</strong> <span class="mt-muted">@PlanSourcePresentation.BasisSources(basis)</span></span>
+                    @if (basis.Members.Count > 1)
+                    {
+                        @* 2026-12-09 (user: «too much text»): one line; the sources open one per line. *@
+                        <details class="msb-basis" data-testid="mtd-basis">
+                            <summary><strong>@PlanSourcePresentation.BasisTitle(basis)</strong> <span class="mt-muted" data-testid="mtd-basis-summary">@PlanSourcePresentation.BasisSummary(basis)</span></summary>
+                            <ul class="msb-basis-list">
+                                @foreach (var m in basis.Members)
+                                {
+                                    <li data-testid="mtd-basis-member" data-attention="@(PlanSourcePresentation.NeedsAttention(m) ? "true" : "false")">@PlanSourcePresentation.MemberText(m)</li>
+                                }
+                            </ul>
+                        </details>
+                    }
+                    else
+                    {
+                        <span data-testid="mtd-basis"><strong>@PlanSourcePresentation.BasisTitle(basis)</strong> <span class="mt-muted">@PlanSourcePresentation.BasisSources(basis)</span></span>
+                    }
                 }
                 else if (discovery is not null)
                 {

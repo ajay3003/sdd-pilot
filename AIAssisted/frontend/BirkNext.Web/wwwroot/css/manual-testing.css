@@ -131,6 +131,10 @@
 .msb-context { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; margin: 0.5rem 0 0.6rem; padding: 0.55rem 0.8rem;
     border: 1px solid var(--msb-border); border-radius: var(--msb-radius); background: var(--msb-surface); }
 .msb-context-source { display: flex; gap: 0.5rem; align-items: baseline; flex: 1 1 22rem; min-width: 0; font-size: 0.88rem; }
+.msb-basis { min-width: 0; }
+.msb-basis > summary { cursor: pointer; overflow-wrap: anywhere; }
+.msb-basis-list { margin: 0.35rem 0 0; padding-left: 1.1rem; display: grid; gap: 0.15rem; overflow-wrap: anywhere; }
+.msb-basis-list li[data-attention=true] { color: var(--clr-warning-text, #8a5a00); }
 .msb-dot { width: 0.55rem; height: 0.55rem; border-radius: 50%; background: var(--clr-text-muted, #8c959f); flex: none; align-self: center; }
 .msb-dot.is-ok { background: var(--clr-success, #1a7f37); }
 .msb-dot.is-warn { background: var(--clr-warning, #9a6700); }
