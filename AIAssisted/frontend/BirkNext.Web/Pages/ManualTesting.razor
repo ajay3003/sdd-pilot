@@ -22,7 +22,7 @@
 
 <div class="mt msb-page @(IsHome ? "mto-page" : null) @(_draft is not null ? "is-customizing" : null)" data-testid="mt" aria-busy="@(_loading ? "true" : "false")">
     <BirkNext.Web.Components.TestingWorkspaceHeader Workspace="Manuell testing" HomeRoute="@M.HomeRoute" Stages="M.Stages" Current="@(IsHome ? null : "plans")" Title="@(IsHome ? "Testoversikt" : "Testplaner")"
-        ProjectName="@_ws?.ProjectName" Context="@_ws?.SnapshotBasis"
+        ProjectName="@_ws?.ProjectName" PlanCount="@BirkNext.Web.Components.TestingWorkspaceHeader.CountPlans(_ws?.Plans?.Drafts, false)" Context="@_ws?.SnapshotBasis"
         Lead="@(IsHome ? "Status for testforberedelsen i valgt utvalg." : "Opprett, åpne og overfør testplanene for applikasjonen. Testtilfellene forberedes i Planlegg og klargjør.")">
         <Help><BirkNext.Web.Components.HelpLink Topic="manual-testing" Text="Slik fungerer det" /></Help>
     </BirkNext.Web.Components.TestingWorkspaceHeader>

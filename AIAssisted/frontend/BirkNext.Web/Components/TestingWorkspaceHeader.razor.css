@@ -8,6 +8,10 @@
 .twh-n { display: inline-flex; align-items: center; justify-content: center; width: 1.25rem; height: 1.25rem; border-radius: 50%; font-size: 0.72rem;
     background: var(--clr-surface-alt, #eef2f6); color: var(--clr-text, #1f2328); }
 .twh-stage.is-current .twh-n { background: var(--clr-primary, #0969da); color: #fff; }
+/* 2026-12-09: the number of active testplans on «Testplaner». */
+.twh-count { display: inline-flex; align-items: center; justify-content: center; min-width: 1.35rem; height: 1.2rem; padding: 0 0.35rem; border-radius: 999px;
+    font-size: 0.72rem; font-weight: 700; background: var(--clr-surface-alt, #eef2f6); color: var(--clr-text, #1f2328); border: 1px solid var(--clr-border, #d0d7de); }
+.twh-stage.is-current .twh-count { background: var(--clr-primary-subtle, #ddf4ff); border-color: var(--clr-primary, #0969da); }
 .twh-eyebrow { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--clr-text-muted, #57606a); margin: 0 0 0.2rem; }
 .twh-title { font-size: 1.55rem; margin: 0 0 0.3rem; }
 .twh-lead { margin: 0 0 0.4rem; max-width: 62rem; color: var(--clr-text-muted, #57606a); }

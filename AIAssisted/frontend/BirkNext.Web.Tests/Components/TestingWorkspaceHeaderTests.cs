@@ -18,6 +18,25 @@ public sealed class TestingWorkspaceHeaderTests : BunitContext
         .Add(x => x.Workspace, "Manual Testing").Add(x => x.HomeRoute, "manual-testing").Add(x => x.Stages, [])
         .Add(x => x.Title, "Manual Testing").Add(x => x.ProjectName, project));
 
+    /// <summary>2026-12-09 (user): the number of active testplans of the workspace beside «Testplaner»; none when the page does not know it.</summary>
+    [Fact]
+    public void The_testplaner_stage_shows_the_workspaces_active_testplans()
+    {
+        BirkNext.TestPlanning.TestPlanDraftSummary Plan(BirkNext.TestPlanning.ScenarioTestKind kind, BirkNext.TestPlanning.TestPlanLifecycle life = BirkNext.TestPlanning.TestPlanLifecycle.Active) =>
+            new(Guid.NewGuid(), "project:x", "p", null, 1, 0, 0, 0, 0, 0, 0, "anna", DateTimeOffset.UtcNow) { Kind = kind, Lifecycle = life };
+        var drafts = new[] { Plan(BirkNext.TestPlanning.ScenarioTestKind.Manual), Plan(BirkNext.TestPlanning.ScenarioTestKind.Manual, BirkNext.TestPlanning.TestPlanLifecycle.Archived),
+            Plan(BirkNext.TestPlanning.ScenarioTestKind.Technical), Plan(BirkNext.TestPlanning.ScenarioTestKind.Both) };
+        TestingWorkspaceHeader.CountPlans(drafts, technical: false).Should().Be(1);
+        TestingWorkspaceHeader.CountPlans(drafts, technical: true).Should().Be(2);
+        TestingWorkspaceHeader.CountPlans(null, technical: true).Should().BeNull();
+
+        var cut = Render<TestingWorkspaceHeader>(p => p
+            .Add(x => x.Workspace, "Technical Testing").Add(x => x.HomeRoute, "technical-testing").Add(x => x.Stages, TechnicalTestingPresentation.Stages)
+            .Add(x => x.Title, "Testplaner").Add(x => x.ShowProject, false).Add(x => x.PlanCount, 2));
+        cut.Find("[data-testid=twh-stage][data-stage=plans] [data-testid=twh-plan-count]").TextContent.Should().Be("2");
+        cut.FindAll("[data-testid=twh-plan-count]").Should().HaveCount(1, "only on «Testplaner»");
+    }
+
     [Fact]
     public void While_the_saved_project_is_read_the_header_says_it_is_loading_not_that_no_project_is_selected()
     {

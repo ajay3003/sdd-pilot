@@ -19,7 +19,7 @@
 
 <div class="mt" data-testid="mte" aria-busy="@(_loading || _busy ? "true" : "false")">
     <BirkNext.Web.Components.TestingWorkspaceHeader Workspace="Manuell testing" HomeRoute="@M.HomeRoute" Stages="M.Stages" Current="execute" Title="Gjennomfør og dokumenter"
-        ProjectName="@_ws?.ProjectName" Context="@_ws?.SnapshotBasis"
+        ProjectName="@_ws?.ProjectName" PlanCount="@BirkNext.Web.Components.TestingWorkspaceHeader.CountPlans(_ws?.Plans?.Drafts, false)" Context="@_ws?.SnapshotBasis"
         Lead="Hva skjedde under testingen? Kjør et lagret testtilfelle steg for steg: registrer Bestått, Feilet, Blokkert eller Ikke kjørt sammen med det du faktisk så, legg til dokumentasjon og feil, og ta vare på kjøringshistorikken." />
 
     @if (!_loading && !_enabled)

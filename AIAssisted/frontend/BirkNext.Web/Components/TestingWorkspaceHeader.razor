@@ -9,7 +9,10 @@
         @foreach (var (stage, n) in Stages.Select((s, i) => (s, i + 1)))
         {
             <a href="@stage.Route" class="twh-stage @(stage.Id == Current ? "is-current" : null)" aria-current="@(stage.Id == Current ? "page" : null)"
-               data-testid="twh-stage" data-stage="@stage.Id"><span class="twh-n" aria-hidden="true">@n</span>@stage.Title</a>
+               data-testid="twh-stage" data-stage="@stage.Id"><span class="twh-n" aria-hidden="true">@n</span>@stage.Title@if (stage.Id == "plans" && PlanCount is { } count)
+               {
+                   <span class="twh-count" data-testid="twh-plan-count" title="@($"{count} aktive testplaner")" aria-label="@($"{count} aktive testplaner")">@count</span>
+               }</a>
         }
     </nav>
     <div class="twh-eyebrow">@Workspace@(CurrentStage is { } s ? $" · {s.Question}" : "") @Help</div>
@@ -69,6 +72,14 @@
     [Parameter, EditorRequired] public string Title { get; set; } = "";
     [Parameter] public string? Lead { get; set; }
     [Parameter] public string? ProjectName { get; set; }
+    /// <summary>2026-12-09 (user: «antall testplaner badge ved siden av 3 Testplaner»): the workspace's active testplans, shown on the stage; null =
+    /// not known on this page (no badge rather than a wrong 0).</summary>
+    [Parameter] public int? PlanCount { get; set; }
+
+    /// <summary>The active testplans of a workspace: Manuell for Manual Testing, Teknisk or Manuell og teknisk for Technical Testing.</summary>
+    public static int? CountPlans(IEnumerable<BirkNext.TestPlanning.TestPlanDraftSummary>? drafts, bool technical) => drafts is null ? null
+        : drafts.Count(d => d.Lifecycle == BirkNext.TestPlanning.TestPlanLifecycle.Active
+            && (technical ? BirkNext.TestPlanning.TestPlanKinds.InTechnicalTesting(d.Kind) : BirkNext.TestPlanning.TestPlanKinds.InManualTesting(d.Kind)));
 
     [Inject] private IServiceProvider HeaderServices { get; set; } = default!;
 

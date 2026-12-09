@@ -26,7 +26,7 @@
 <NavigationLock ConfirmExternalNavigation="@Dirty" OnBeforeInternalNavigation="OnBeforeNavigation" />
 
 <div class="mt msb-page mtp" data-testid="mtp" aria-busy="@(_loading ? "true" : "false")">
-    <BirkNext.Web.Components.TestingWorkspaceHeader Workspace="@(Technical ? "Teknisk testing" : "Manuell testing")" HomeRoute="@(Technical ? TT.HomeRoute : M.HomeRoute)" Stages="@(Technical ? TT.Stages : M.Stages)" Current="plan" Title="Planlegg og klargjør"
+    <BirkNext.Web.Components.TestingWorkspaceHeader Workspace="@(Technical ? "Teknisk testing" : "Manuell testing")" HomeRoute="@(Technical ? TT.HomeRoute : M.HomeRoute)" Stages="@(Technical ? TT.Stages : M.Stages)" Current="plan" Title="Planlegg og klargjør" PlanCount="@BirkNext.Web.Components.TestingWorkspaceHeader.CountPlans(_ws?.Plans?.Drafts, Technical)"
         ProjectName="@_ws?.ProjectName" Context="@_ws?.SnapshotBasis"
         Lead="Skriv og gjennomgå testtilfellene for scenarioene du valgte, oversett dem og eksporter dem til Azure DevOps Test Plans.">
         <Help><BirkNext.Web.Components.HelpLink Topic="@(Technical ? "technical-testing" : "manual-testing")" Text="Slik fungerer det" /></Help>

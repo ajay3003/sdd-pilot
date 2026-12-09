@@ -24,7 +24,7 @@
     @* Plan & prepare of the Manual Testing workspace IS Test Plan Suggestions: one planning page, same route and links as before. *@
     <BirkNext.Web.Components.TestingWorkspaceHeader Workspace="@(Technical ? "Technical Testing" : "Manual Testing")" HomeRoute="@(Technical ? TechnicalTestingPresentation.HomeRoute : ManualTestingPresentation.HomeRoute)"
         Stages="@(Technical ? TechnicalTestingPresentation.Stages : ManualTestingPresentation.Stages)"
-        Current="plan" Title="@(Technical ? "Avanserte verktøy" : "Plan & prepare")" ShowProject="@(!_loading && _projectKey is null && !GuideMode)"
+        Current="plan" Title="@(Technical ? "Avanserte verktøy" : "Plan & prepare")" PlanCount="@BirkNext.Web.Components.TestingWorkspaceHeader.CountPlans(_ws?.Drafts, Technical)" ShowProject="@(!_loading && _projectKey is null && !GuideMode)"
         Lead="Choose what to test from the project's evidence, prepare readable test cases and save a plan. Candidates are proposals — not test cases, not executed tests.">
         <Help><BirkNext.Web.Components.HelpLink Topic="test-plan-suggestions" Text="What this page is" /></Help>
     </BirkNext.Web.Components.TestingWorkspaceHeader>

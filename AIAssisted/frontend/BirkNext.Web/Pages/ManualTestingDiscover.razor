@@ -32,7 +32,7 @@
 <div class="mt msb-page mtd-page" data-testid="mtd" aria-busy="@(_loading ? "true" : "false")" @ref="_page">
     <BirkNext.Web.Components.TestingWorkspaceHeader Workspace="@(Technical ? "Teknisk testing" : "Manuell testing")" HomeRoute="@(Technical ? TT.HomeRoute : M.HomeRoute)"
         Stages="@(Technical ? TT.Stages : M.Stages)" Current="discover" Title="Finn og forstå"
-        ProjectName="@_ws?.ProjectName" Context="@_ws?.SnapshotBasis"
+        ProjectName="@_ws?.ProjectName" PlanCount="@BirkNext.Web.Components.TestingWorkspaceHeader.CountPlans(_ws?.Plans?.Drafts, Technical)" Context="@_ws?.SnapshotBasis"
         Lead="@(Technical ? "Hvilke tekniske scenarioer finnes, og hva er dekket? Søk, filtrer og velg scenarioer, og gå videre til å forberede tekniske testtilfeller." : "Hvilke scenarioer må testes? Søk, filtrer og velg scenarioer, og gå videre til å forberede testtilfeller.")" />
     @if (Technical)
     {

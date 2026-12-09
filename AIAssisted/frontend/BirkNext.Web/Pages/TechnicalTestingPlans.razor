@@ -13,7 +13,7 @@
 
 <div class="mt tt" data-testid="ttp" aria-busy="@(_loading ? "true" : "false")">
     <BirkNext.Web.Components.TestingWorkspaceHeader Workspace="Technical Testing" HomeRoute="@T.HomeRoute" Stages="T.Stages" Current="plans" Title="Testplaner"
-        ProjectName="@_ws?.ProjectName"
+        ProjectName="@_ws?.ProjectName" PlanCount="@BirkNext.Web.Components.TestingWorkspaceHeader.CountPlans(_ws?.Plans?.Drafts, true)"
         Lead="Testplanene som er merket Teknisk eller Manuell og teknisk, og resultatene fra verktøyene. Åpne en testplan for å se testtilfellene, eller gjennomfør den. Merket endres i menyen til hver testplan.">
         <Help><BirkNext.Web.Components.HelpLink Topic="technical-testing" Text="Slik fungerer det" /></Help>
     </BirkNext.Web.Components.TestingWorkspaceHeader>
