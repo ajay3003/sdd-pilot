@@ -505,7 +505,8 @@
             @{ var kpiNeeds = R.NeedsReview(result).Sum(g => g.Findings.Count); }
             <div class="dr-kpis" data-testid="dr-kpis">
                 <div class="dr-kpi"><span class="dr-kpi-n">@result.Repositories.Count</span><span class="dr-kpi-l">@(result.Repositories.Count == 1 ? "repository" : "repositories")</span></div>
-                <div class="dr-kpi"><span class="dr-kpi-n">@R.DeclaredPackages(result)</span><span class="dr-kpi-l">dependencies</span></div>
+                @* 2026-12-09 (user: 613 here, 93 in Usage): this counts every declaration (per file, every manager); Usage lists each NuGet package once. *@
+                <div class="dr-kpi" data-testid="dr-kpi-declarations" title="@($"Every declared dependency, counted once per file that declares it, across all managers (NuGet, npm, Docker …). Usage lists the {usage.Rows.Count} NuGet packages once each.")"><span class="dr-kpi-n">@R.DeclaredPackages(result)</span><span class="dr-kpi-l">dependency declarations · @usage.Rows.Count NuGet packages</span></div>
                 <button type="button" class="dr-kpi" @onclick="() => _section = SourceResultSection.Rules" data-testid="dr-kpi-rules"><span class="dr-kpi-n">@result.Repositories.Sum(r => r.Rules.Count)</span><span class="dr-kpi-l">Renovate rules</span></button>
                 <button type="button" class="dr-kpi @(kpiNeeds > 0 ? "is-attention" : "is-ok")" @onclick="() => _section = SourceResultSection.Findings" data-testid="dr-kpi-findings"><span class="dr-kpi-n">@kpiNeeds</span><span class="dr-kpi-l">need review</span></button>
             </div>
@@ -750,7 +751,9 @@
                 case SourceResultSection.Mapping:
                     <section aria-labelledby="dr-mapping-heading" data-testid="dr-mapping">
                         <h3 id="dr-mapping-heading">Dependency mapping</h3>
-                        <p class="dr-muted">How the selected sources depend on one another: which source produces a package and which source consumes it, proven by exact package ID (the producer's project declares the package; the consumer references it). Never inferred from similar names. Source scope says which snapshots were inspected; usage says which projects use each dependency.</p>
+                        @* 2026-12-09 (user: «Dependency mapping: what it does — confused»): the question first, with an example. *@
+                        <p data-testid="dr-mapping-lead"><strong>Which of our sources uses a package another of our sources makes?</strong> For example: M2LB.Common publishes the NuGet package «M2LB.Common», and M2LB's projects install it — so an update of M2LB.Common reaches M2LB.</p>
+                        <p class="dr-muted">Needs two or more sources in this review (use <em>Include</em> above). A link is made only when the package ID matches exactly: one source's project publishes it, the other's references it — never from similar names. Project references within one solution, API calls and infrastructure (Terraform) are not packages and are not mapped.</p>
                         @foreach (var use in R.PackageUses(result))
                         {
                             <article class="pu-card" data-testid="dr-package-use" data-producer="@use.Producer">
@@ -1002,9 +1005,11 @@
                 case SourceResultSection.Usage:
                     <section aria-labelledby="dr-usage-heading" data-testid="dr-usage">
                         <h3 id="dr-usage-heading">Dependency usage</h3>
-                        <p class="dr-scope-note" data-testid="dr-usage-scope"><strong>@DependencyUsagePresentation.OutsideScope</strong> Usage is based on PackageReference / Directory.Packages.props declarations found in the selected snapshots; no repository graph or organization-wide usage is inferred. A central version declaration alone is not usage. @DependencyUsagePresentation.TransitiveNotAssessed ProjectReference links between projects are not packages and are not listed.</p>
+                        <p class="dr-muted" data-testid="dr-usage-lead">Which projects use each NuGet package, read from the selected sources.</p>
+                        <details class="dr-scope-note" data-testid="dr-usage-scope"><summary><strong>@DependencyUsagePresentation.OutsideScope</strong> How usage is read</summary>
+                            <p>Usage is based on PackageReference / Directory.Packages.props declarations found in the selected snapshots; no repository graph or organization-wide usage is inferred. A central version declaration alone is not usage. @DependencyUsagePresentation.TransitiveNotAssessed ProjectReference links between projects are not packages and are not listed.</p></details>
                         <ul class="dr-usage-counts" data-testid="dr-usage-counts">
-                            <li><span>Package dependencies</span> <strong>@usage.Rows.Count</strong></li>
+                            <li><span>NuGet packages</span> <strong>@usage.Rows.Count</strong></li>
                             @foreach (var state in Enum.GetValues<DependencyUsageState>())
                             {
                                 var count = usage.Rows.Count(r => r.State == state);
@@ -1027,7 +1032,7 @@
                         <p class="dr-muted" role="status" data-testid="dr-usage-shown">Showing @usageRows.Count of @usage.Rows.Count package dependencies.</p>
                         <div class="dr-table-wrap" tabindex="0" role="region" aria-label="Dependency usage">
                             <table class="dr-table dr-usage-table" data-testid="dr-usage-table">
-                                <thead><tr><th scope="col">Dependency</th><th scope="col">Version</th><th scope="col">Usage</th><th scope="col">Declared in</th><th scope="col">Manager</th><th scope="col">Renovate status</th></tr></thead>
+                                <thead><tr><th scope="col">Package</th><th scope="col">Version</th><th scope="col">Usage</th><th scope="col">Declared in</th><th scope="col">Renovate</th></tr></thead>
                                 <tbody>
                                     @foreach (var row in usageRows)
                                     {
@@ -1046,16 +1051,15 @@
                                                             <ul class="dr-list">@foreach (var p in source) { <li data-testid="dr-used-by-project" data-related="@(p.Related ? "true" : "false")"><strong>@p.Project</strong> <span class="dr-muted dr-mono">@p.Path</span>@if (p.Related) { <span class="dr-muted"> · version: @DependencyUsagePresentation.Version(p)</span> }</li> }</ul>
                                                         }
                                                     </details>
-                                                    <Button Size="UiSize.Sm" Class="btn-outline-primary dr-impact-open" aria-expanded="@(_impactOpen == row.PackageName ? "true" : "false")" Disabled="@_impactBusy" OnClick="() => ToggleImpactAsync(result.RunId, row.PackageName)" data-testid="dr-impact-open">What could an update affect?</Button>
+                                                    <Button Variant="ButtonVariant.Link" Size="UiSize.Sm" Class="dr-impact-open" aria-expanded="@(_impactOpen == row.PackageName ? "true" : "false")" Disabled="@_impactBusy" OnClick="() => ToggleImpactAsync(result.RunId, row.PackageName)" data-testid="dr-impact-open" Title="What could an update of this package affect?">Update impact</Button>
                                                 }
                                             </td>
-                                            <td class="dr-mono" data-label="Declared in">@string.Join(", ", row.DeclaredIn)</td>
-                                            <td data-label="Manager">@row.Manager</td>
-                                            <td data-label="Renovate status">@row.Renovate</td>
+                                            <td class="dr-mono" data-label="Declared in" title="@string.Join(", ", row.DeclaredIn)">@string.Join(", ", row.DeclaredIn.Take(2))@if (row.DeclaredIn.Count > 2) { <span class="dr-muted" data-testid="dr-declared-more"> +@(row.DeclaredIn.Count - 2) more</span> }</td>
+                                            <td data-label="Renovate">@row.Renovate</td>
                                         </tr>
                                         @if (_impactOpen == row.PackageName)
                                         {
-                                            <tr class="dr-impact-row"><td colspan="6">@ImpactPanel(row.PackageName)</td></tr>
+                                            <tr class="dr-impact-row"><td colspan="5">@ImpactPanel(row.PackageName)</td></tr>
                                         }
                                     }
                                 </tbody>
@@ -1595,6 +1599,9 @@
             SourceResultSection.VersionDifferences => result.CrossSource.Count,
             _ => -1,
         };
+        // 2026-12-09 (user: «dependency mapping 0 — is it correct?»): with one source there is nothing to map or compare across sources, so no
+        // number (a 0 read as a result); the section says to include a related source.
+        if (section is SourceResultSection.Mapping or SourceResultSection.VersionDifferences && result.Repositories.Count < 2) count = -1;
         return count < 0 ? default : (MarkupString)$" <span class=\"dr-section-count\">{count}</span>";
     }
 
@@ -1934,6 +1941,20 @@
         _ => DependencyLabels.Result(s.Result),
     };
 
+    /// <summary>At most four rule numbers, then «+N» (all of them in the tooltip).</summary>
+    internal static string RcRulesShort(IReadOnlyList<int> rules) =>
+        string.Join(" ", rules.Take(4).Select(r => $"#{r}")) + (rules.Count > 4 ? $" +{rules.Count - 4}" : "");
+
+    /// <summary>A long answer is cut at its first sentence (or 160 characters); the whole answer is in «Show all».</summary>
+    internal static string RcShort(string answer)
+    {
+        if (answer.Length <= 200) return answer;
+        var colon = answer.IndexOf(": ", StringComparison.Ordinal);
+        var stop = answer.IndexOf(". ", StringComparison.Ordinal);
+        var cut = new[] { colon, stop }.Where(i => i is > 20 and <= 160).DefaultIfEmpty(-1).Min();
+        return cut > 0 ? answer[..(cut + 1)].TrimEnd(':') + " …" : answer[..160].TrimEnd() + " …";
+    }
+
     private RenderFragment RuleCheckPanel(DependencyReviewResult result, RepositoryDependencyReview repo, RuleCheckReport rc) => __builder =>
     {
         var t = rc.Tally;
@@ -1963,9 +1984,17 @@
                     <li class="rc-finding is-@RcTone(f.Tone)" data-testid="rc-finding" data-topic="@f.Topic" data-tone="@f.Tone">
                         <span class="rc-icon" aria-hidden="true">@RcIcon(f.Topic)</span>
                         <div>
-                            <p class="rc-finding-title">@f.Title @if (f.Rules.Count > 0) { <span class="rc-rules" title="The packageRules (by number in renovate.json) this answer comes from">@string.Join(" ", f.Rules.Select(r => $"#{r}"))</span> }</p>
-                            <p class="rc-finding-answer">@f.Answer</p>
-                            @if (f.Details.Count > 0) { <ul class="rc-details">@foreach (var d in f.Details) { <li>@d</li> }</ul> }
+                            @* 2026-12-09 (user: «weird UI»): a short rule list, a long answer cut to its first sentence, the rest folded. *@
+                            <p class="rc-finding-title">@f.Title @if (f.Rules.Count > 0) { <span class="rc-rules" data-testid="rc-rules" title="@($"The packageRules (by number in renovate.json) this answer comes from: {string.Join(" ", f.Rules.Select(r => $"#{r}"))}")">@RcRulesShort(f.Rules)</span> }</p>
+                            <p class="rc-finding-answer" data-testid="rc-finding-answer">@RcShort(f.Answer)</p>
+                            @if (RcShort(f.Answer) != f.Answer || f.Details.Count > 0)
+                            {
+                                <details class="rc-more" data-testid="rc-finding-more">
+                                    <summary>@(f.Details.Count > 0 ? $"Show {f.Details.Count} {(f.Details.Count == 1 ? "detail" : "details")}" : "Show all")</summary>
+                                    @if (RcShort(f.Answer) != f.Answer) { <p class="rc-details-text">@f.Answer</p> }
+                                    @if (f.Details.Count > 0) { <ul class="rc-details">@foreach (var d in f.Details) { <li>@d</li> }</ul> }
+                                </details>
+                            }
                         </div>
                     </li>
                 }

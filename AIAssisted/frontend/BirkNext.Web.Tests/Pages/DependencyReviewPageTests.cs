@@ -268,6 +268,20 @@ public sealed class DependencyReviewPageTests : BunitContext
         cut.FindAll("[data-testid='dr-matrix']").Should().BeEmpty("simulation scenarios are their own section, not part of the summary");
     }
 
+    /// <summary>2026-12-09 (user: «dependency mapping 0 — is it correct?», «613 vs 93»): one source has nothing to map, so no «0»; the tile says
+    /// what its number counts.</summary>
+    [Fact]
+    public void One_source_shows_no_mapping_count_and_the_tile_says_declarations_and_packages()
+    {
+        var two = Fixture();
+        _api.Result = two with { Repositories = [two.Repositories[0]], CrossSource = [] };
+        var cut = RunReview();
+        var single = cut.FindAll("[data-testid='dr-section']");
+        single.Single(s => s.GetAttribute("data-section") == "mapping").QuerySelector(".dr-section-count").Should().BeNull();
+        single.Single(s => s.GetAttribute("data-section") == "versions").QuerySelector(".dr-section-count").Should().BeNull();
+        cut.Find("[data-testid='dr-kpi-declarations']").TextContent.Should().Contain("dependency declarations").And.Contain("NuGet packages");
+    }
+
     [Fact]
     public void HowUpdatesFlow_DrawsTheRenovateRulesAsAPictureInWords_WithTheTableFolded()
     {

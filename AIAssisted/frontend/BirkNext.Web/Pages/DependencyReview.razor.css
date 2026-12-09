@@ -439,7 +439,13 @@ button.dr-kpi:hover { border-color: var(--clr-link, #2563eb); box-shadow: 0 4px 
 .rc-finding-title { margin: 0; font-size: .78rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: #475569; }
 .rc-finding-answer { margin: .15rem 0 0; font-weight: 600; }
 .rc-rules { margin-left: .35rem; padding: 0 .4rem; border-radius: 6px; background: #eef2ff; color: #3730a3; font-size: .7rem; text-transform: none; letter-spacing: 0; cursor: help; }
-.rc-details { margin: .35rem 0 0; padding-left: 1.1rem; font-size: .84rem; color: var(--clr-text-muted); }
+.rc-details { margin: .35rem 0 0; padding-left: 1.1rem; font-size: .84rem; color: var(--clr-text-muted); max-height: 18rem; overflow: auto; overflow-wrap: anywhere; }
+.rc-findings { align-items: start; }
+.rc-finding > div { min-width: 0; }
+.rc-finding-answer { overflow-wrap: anywhere; }
+.rc-more { margin-top: .3rem; font-size: .84rem; }
+.rc-more > summary { cursor: pointer; color: var(--clr-primary, #0969da); font-weight: 600; }
+.rc-details-text { margin: .3rem 0 0; overflow-wrap: anywhere; }
 .rc-columns { display: grid; gap: .8rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); margin: 0 0 .8rem; }
 .rc-card { padding: .85rem 1rem; border-radius: 12px; border: 1px solid var(--clr-border-subtle, #e5e7eb); background: #fff; }
 .rc-card h4 { margin: 0 0 .55rem; font-size: 1rem; }
