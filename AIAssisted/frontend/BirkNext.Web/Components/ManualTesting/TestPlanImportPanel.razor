@@ -133,7 +133,18 @@
                 <div class="mtpt-actions">
                     @if (s.Problem is null && !s.Applied && s.Projects.Count > 0)
                     {
-                        <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Disabled="@(_busy || _projectKey is null)" OnClick="ApplySharedAsync" data-testid="tpi-shared-apply">@(s.ExistingPlanId is null ? "Importer som kopi (kan ikke endres)" : $"Oppdater til versjon {s.Revision}")</Button>
+                        @* 2026-12-09 (user: «Testplan json export is necessary-- same with import»): a file from the PC can become the tester's own, editable
+                           testplan; an exported file («Eksporter som JSON») only that way. A shared file from the folder stays a read-only copy that follows it. *@
+                        @if (_fromUpload)
+                        {
+                            <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Disabled="@(_busy || _projectKey is null)" OnClick="() => ApplySharedAsync(true)" data-testid="tpi-own-apply"
+                                    Title="En ny testplan som er din og kan endres. Godkjente testtilfeller kommer inn som «Til vurdering»; resultater og Azure DevOps-koblinger følger ikke med.">Importer som egen testplan (kan endres)</Button>
+                        }
+                        @if (!_isExport)
+                        {
+                            <Button Variant="@(_fromUpload ? ButtonVariant.Secondary : ButtonVariant.Primary)" Size="UiSize.Sm" Disabled="@(_busy || _projectKey is null)" OnClick="() => ApplySharedAsync(false)" data-testid="tpi-shared-apply"
+                                    Title="En kopi som følger den delte filen: den kjøres her, men endres bare av den som deler den.">@(s.ExistingPlanId is null ? "Importer som kopi (kan ikke endres)" : $"Oppdater til versjon {s.Revision}")</Button>
+                        }
                     }
                     <Button Size="UiSize.Sm" Disabled="@_busy" OnClick="ClosePreview" data-testid="tpi-shared-close">Avbryt</Button>
                 </div>
@@ -157,6 +168,8 @@
     private ImportProtectedPlanRequest? _pending;
     private SharedPlanImportPreview? _shared;
     private ImportSharedPlanRequest? _sharedPending;
+    /// <summary>2026-12-09: the previewed file came from the PC (it may become an own testplan); it is an «Eksporter som JSON» file (only that way).</summary>
+    private bool _fromUpload, _isExport;
     private const long MaxBytes = 2 * 1024 * 1024;
 
     protected override Task OnInitializedAsync() => LoadAsync();
@@ -182,7 +195,7 @@
         _ => "",
     };
 
-    private void ClosePreview() { _preview = null; _pending = null; _shared = null; _sharedPending = null; }
+    private void ClosePreview() { _preview = null; _pending = null; _shared = null; _sharedPending = null; _fromUpload = false; _isExport = false; }
 
     private Task CloseAsync() => Closed.InvokeAsync();
 
@@ -203,7 +216,12 @@
         {
             using var reader = new StreamReader(e.File.OpenReadStream(MaxBytes));
             var text = await reader.ReadToEndAsync();
-            if (text.Contains(SharedTestPlanFile.FormatName, StringComparison.Ordinal)) await SharedPreviewAsync(new ImportSharedPlanRequest(text, null, null, false), e.File.Name);
+            if (text.Contains(SharedTestPlanFile.FormatName, StringComparison.Ordinal))
+            {
+                var export = IsExportFile(text); // an exported file is previewed as what it becomes: an own testplan (never «your own shared plan»)
+                await SharedPreviewAsync(new ImportSharedPlanRequest(text, null, null, false, AsOwnCopy: export), e.File.Name);
+                (_fromUpload, _isExport) = (true, export);
+            }
             else await PreviewAsync(new ImportProtectedPlanRequest(text, null, false), e.File.Name);
         }
         catch (IOException) { _error = "Filen kunne ikke leses."; }
@@ -254,13 +272,33 @@
         finally { _busy = false; }
     }
 
-    private async Task ApplySharedAsync()
+    private static bool IsExportFile(string text)
+    {
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(text);
+            return doc.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object && doc.RootElement.EnumerateObject()
+                .Any(p => string.Equals(p.Name, "exported", StringComparison.OrdinalIgnoreCase) && p.Value.ValueKind == System.Text.Json.JsonValueKind.True);
+        }
+        catch (System.Text.Json.JsonException) { return false; }
+    }
+
+    private async Task ApplySharedAsync(bool own)
     {
         if (Api is not { } api || _sharedPending is null || _shared is null) return;
         _busy = true; _error = null;
         try
         {
-            var (result, error) = await api.ImportSharedPlanAsync(_sharedPending with { ProjectKey = _projectKey, Apply = true });
+            var (result, error) = await api.ImportSharedPlanAsync(_sharedPending with { ProjectKey = _projectKey, Apply = true, AsOwnCopy = own });
+            if (own && result is { Applied: true })
+            {
+                var ownProject = result.Projects.FirstOrDefault(p => p.ProjectKey == _projectKey)?.Name;
+                ClosePreview();
+                _notice = $"«{result.PlanName}» er importert som din egen testplan{(ownProject is null ? "" : $" i «{ownProject}»")}. Den kan endres som andre testplaner.";
+                await LoadAsync();
+                await Imported.InvokeAsync();
+                return;
+            }
             if (result is null) { _error = error ?? "Den delte testplanen kunne ikke importeres."; return; }
             if (result.Problem is not null) { _shared = result; return; }
             var project = result.Projects.FirstOrDefault(p => p.ProjectKey == _projectKey)?.Name;

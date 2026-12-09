@@ -587,6 +587,12 @@ public sealed record CreateProjectTestPlanRequest
     public bool ScenarioOnly { get; init; }
     /// <summary>With <see cref="DraftId"/> and <see cref="ScenarioOnly"/>: the destination suite in the existing plan (null = its first suite).</summary>
     public string? SuiteId { get; init; }
+    /// <summary>2026-12-09 (user: «Technical testing should have its own option»): the new plan's tag — Technical Testing's «Ny testplan» creates a
+    /// «Teknisk» plan directly. Null = untagged (Manual Testing's plans). Ignored when adding to an existing plan.</summary>
+    public ScenarioTestKind? Kind { get; init; }
+    /// <summary>2026-12-09 (user: «Choose relevant tool if required»): the new plan «Automatisert» with its tools (Verktøy), chosen in the create
+    /// form. Null or no tool = not automated. Ignored when adding to an existing plan.</summary>
+    public TestPlanAutomation? Automation { get; init; }
 }
 
 /// <summary>A test case a person writes by hand: title and purpose; steps are added while editing. <see cref="ScenarioKey"/> = write it under that

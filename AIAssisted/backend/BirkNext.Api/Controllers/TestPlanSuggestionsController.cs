@@ -49,6 +49,10 @@ public sealed class TestPlanSuggestionsController(TestPlanSuggestionService serv
     [Authorize(Policy = BirkNextPermissions.IntegrationConfigurationWritePolicy)]
     public Task<ActionResult> SetSharing(Guid id, [FromBody] ShareTestPlanRequest request, CancellationToken ct) => Run(async () => Ok(await service.SetSharingAsync(id, request, Actor, ct)));
 
+    /// <summary>2026-12-09: the testplan as a JSON file (the shared-plan format) — the plan's content only: no run results, no Azure DevOps ids.</summary>
+    [HttpGet("drafts/{id:guid}/export-json")]
+    public Task<ActionResult> ExportJson(Guid id, CancellationToken ct) => Run(async () => Ok(await service.ExportJsonAsync(id, Actor, ct)));
+
     /// <summary>Imports or updates a shared plan as a read-only copy in one of this BirkNext's projects (preview unless Apply).</summary>
     [HttpPost("shared-plans/import")]
     [Authorize(Policy = BirkNextPermissions.IntegrationConfigurationWritePolicy)]

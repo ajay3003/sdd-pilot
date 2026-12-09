@@ -1,0 +1,26 @@
+@using BirkNext.TestPlanning
+@using BirkNext.Web.Services
+@* 2026-12-09 (user: «All automatisert testplan should run in their respective tools (verktøy)»): an automated testplan is run by its tools, not
+   step by step by a tester. Where a tester would start running it (Testgjennomføring), this says so and gives the tool's «Kjør …» — the same
+   buttons as on the plan's card and its page (CaseToolOptions.RunHref). The results the tools record show here as usual; a result can still be
+   recorded by hand (for example when a tool cannot reach the environment). *@
+@if (TestPlanAutomation.On(Automation))
+{
+    var tools = TestPlanAutomation.ToolsOf(Automation).ToList();
+    <Alert Severity="AlertSeverity.Info" data-testid="automated-plan-run" data-tools="@string.Join("|", tools)">
+        <strong>Automatisert testplan:</strong> kjøres i @string.Join(" og ", tools), ikke steg for steg her. Resultatene fra verktøyet vises her.
+        @foreach (var tool in tools)
+        {
+            @if (CaseToolOptions.RunHref(tool, PlanKey) is { } href)
+            {
+                <a class="btn btn-primary btn-sm ms-2" href="@href" title="@($"Åpner {tool} med denne testplanen.")" data-testid="automated-plan-run-tool" data-tool="@tool">@CaseToolOptions.RunLabel(tool)</a>
+            }
+        }
+    </Alert>
+}
+
+@code {
+    [Parameter] public TestPlanAutomation? Automation { get; set; }
+    /// <summary>The plan's seed key (seeded plans are found by it in the tools) or its id.</summary>
+    [Parameter, EditorRequired] public string PlanKey { get; set; } = "";
+}

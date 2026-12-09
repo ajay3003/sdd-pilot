@@ -494,7 +494,7 @@
             }
             else if (_created is { } created)
             {
-                <p class="mtp-notice" role="status" data-testid="mt-new-plan-done">Testplan opprettet: «@created.PlanName».
+                <p class="mtp-notice" role="status" data-testid="mt-new-plan-done">Testplan opprettet: «@created.PlanName».@if (created.WorkspaceNotice is { } moved) { <span data-testid="mt-new-plan-routed"> @moved</span> }
                     <a href="@($"{M.PlanRoute}?draft={created.Id}")" data-testid="mt-new-plan-open">Åpne i Planlegg og klargjør</a></p>
             }
 

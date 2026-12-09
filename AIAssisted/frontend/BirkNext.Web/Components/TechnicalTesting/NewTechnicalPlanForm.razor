@@ -1,0 +1,89 @@
+@using BirkNext.TestPlanning
+@using BirkNext.Web.Services
+@* 2026-12-09 (user: «Technical testing should have its own option»; «Choose relevant tool if required»): Technical Testing → Testplaner creates
+   its own testplan, tagged «Teknisk» when it is created (before, a plan was made in Manual Testing and retagged). It may start «Automatisert»
+   with its tools (the «Verktøy» names, as in «Automatisering og verktøy»); the plan's «Kjør …» button then opens the tool. *@
+<section class="mt-create-action ttp-new" aria-label="Ny teknisk testplan" data-testid="ttp-new">
+    @if (!_open)
+    {
+        <Button Variant="ButtonVariant.Primary" Disabled="@(!CanWrite)" OnClick="Open" data-testid="ttp-new-open-form">+ Ny testplan</Button>
+        <span class="mt-muted msb-small">Tom teknisk testplan. Testtilfeller legges til i Planlegg og klargjør, eller scenarioer fra Finn og forstå.</span>
+    }
+    else
+    {
+        <div class="mt-new-plan mt-create-form" data-testid="ttp-new-form">
+            <label class="mtp-field" for="ttp-new-name"><span>Navn</span></label>
+            <input id="ttp-new-name" class="form-control" maxlength="200" value="@_name" @oninput="e => _name = e.Value?.ToString() ?? string.Empty" disabled="@_busy" data-testid="ttp-new-name" />
+            <Switch Label="Automatisert" Description="Testplanen kjøres med verktøy, ikke av en tester steg for steg." Checked="_automated" CheckedChanged="v => _automated = v"
+                    Disabled="_busy" data-testid="ttp-new-automated" />
+            @if (_automated)
+            {
+                <p class="mt-muted msb-small" id="ttp-new-tools-label">Verktøy</p>
+                <div class="plan-automation-tools" role="group" aria-labelledby="ttp-new-tools-label">
+                    @foreach (var tool in CaseToolOptions.AutomationTools)
+                    {
+                        var t = tool;
+                        <Switch Label="@t" Checked="_tools.Contains(t)" CheckedChanged="on => Toggle(t, on)" Disabled="_busy" data-testid="ttp-new-tool" data-tool="@t" />
+                    }
+                </div>
+                @if (_tools.Count == 0) { <p class="mt-muted msb-small" data-testid="ttp-new-need-tool">Velg minst ett verktøy.</p> }
+            }
+            @if (_error is not null) { <Alert Severity="AlertSeverity.Danger" data-testid="ttp-new-error">@_error</Alert> }
+            <div class="mt-create-buttons">
+                <Button Variant="ButtonVariant.Primary" Disabled="@(_busy || string.IsNullOrWhiteSpace(_name) || (_automated && _tools.Count == 0))" OnClick="CreateAsync" data-testid="ttp-new-create">@(_busy ? "Oppretter …" : "Opprett teknisk testplan")</Button>
+                <Button Variant="ButtonVariant.Secondary" Disabled="_busy" OnClick="() => _open = false" data-testid="ttp-new-cancel">Avbryt</Button>
+            </div>
+        </div>
+    }
+    @if (_created is { } created)
+    {
+        <p class="mtp-notice" role="status" data-testid="ttp-new-done">Teknisk testplan opprettet: «@created.PlanName»@(TestPlanAutomation.On(created.Automation) ? $" · Automatisert ({string.Join(", ", created.Automation!.Tools)})" : "").
+            <a href="@($"{TechnicalTestingPresentation.PlanRoute}?draft={created.Id}")" data-testid="ttp-new-plan-link">Åpne i Planlegg og klargjør</a></p>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public string ProjectKey { get; set; } = "";
+    [Parameter] public string? ProjectName { get; set; }
+    [Parameter] public bool CanWrite { get; set; } = true;
+    [Parameter, EditorRequired] public ITestPlanSuggestionsApiService Api { get; set; } = default!;
+    [Parameter] public EventCallback Created { get; set; }
+
+    private bool _open, _busy, _automated;
+    private string _name = "";
+    private string _requestId = "";
+    private List<string> _tools = [];
+    private string? _error;
+    private TestPlanDraft? _created;
+
+    private void Open()
+    {
+        (_open, _error, _created, _automated, _tools) = (true, null, null, false, []);
+        _name = $"Teknisk testplan {DateTime.Now:dd.MM.yyyy}";
+        _requestId = "tt-new-" + Guid.NewGuid().ToString("N")[..12]; // a retry of the same form never creates a second plan
+    }
+
+    private void Toggle(string tool, bool on)
+    {
+        if (on && !_tools.Contains(tool)) _tools.Add(tool);
+        else if (!on) _tools.Remove(tool);
+    }
+
+    private async Task CreateAsync()
+    {
+        if (_busy || string.IsNullOrWhiteSpace(_name)) return;
+        _busy = true; _error = null;
+        try
+        {
+            var (plan, error) = await Api.CreateProjectAsync(new CreateProjectTestPlanRequest
+            {
+                ProjectKey = ProjectKey, ProjectName = ProjectName, PlanName = _name.Trim(), AllowEmpty = true, CreationRequestId = _requestId,
+                Kind = ScenarioTestKind.Technical, Automation = _automated && _tools.Count > 0 ? new TestPlanAutomation(true, [.. _tools]) : null,
+            });
+            if (plan is null) { _error = PlanPreparePresentation.Friendly(error, "Kunne ikke opprette testplanen."); return; }
+            (_created, _open) = (plan, false);
+            await Created.InvokeAsync();
+        }
+        finally { _busy = false; }
+    }
+}

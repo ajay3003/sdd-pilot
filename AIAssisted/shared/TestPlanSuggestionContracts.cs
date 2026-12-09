@@ -604,6 +604,8 @@ public sealed record TestPlanDraft
     /// never set (not automated). A person sets it in the plan's ⋯ menu; a seeded plan may declare it.
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public TestPlanAutomation? Automation { get; init; }
+    /// <summary>2026-12-09: only on the answer to adding scenarios — what went to the other workspace's twin plan instead (never stored).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public string? WorkspaceNotice { get; init; }
 }
 
 /// <summary>A testplan's «Automatisert» and «Verktøy» (the tools its automatic run uses, by their «Verktøy» names).</summary>
@@ -637,6 +639,17 @@ public static class TestPlanKinds
         var known = caseKinds.Where(k => k is ScenarioTestKind.Manual or ScenarioTestKind.Technical).Select(k => k!.Value).Distinct().ToList();
         return known.Count switch { 0 => null, 1 => known[0], _ => ScenarioTestKind.Both };
     }
+    /// <summary>The twin of a plan in the other workspace (2026-12-07; shared 2026-12-09 so the page's «Flytt til …» and the server's routing of
+    /// wrongly placed scenarios find the same plan): to Teknisk testing «Manuell» reads «Teknisk»; back, «Teknisk» reads «Manuell». A name without
+    /// the word is kept.</summary>
+    public static string TwinName(string planName, bool toTechnical)
+    {
+        var name = planName.Trim();
+        return toTechnical
+            ? System.Text.RegularExpressions.Regex.Replace(System.Text.RegularExpressions.Regex.Replace(name, @"\bManuell\b", "Teknisk"), @"\bmanuell\b", "teknisk")
+            : System.Text.RegularExpressions.Regex.Replace(System.Text.RegularExpressions.Regex.Replace(name, @"\bTeknisk\b", "Manuell"), @"\bteknisk\b", "manuell");
+    }
+
     /// <summary>The tag as Manual Testing and Technical Testing show it (Norwegian, as both workspaces are).</summary>
     public static string Label(ScenarioTestKind? kind) => Of(kind) switch
     {

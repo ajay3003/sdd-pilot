@@ -23,7 +23,7 @@
     @if (HiddenElsewhere is { Count: > 0 } elsewhere && !_archivedView)
     {
         @* 2026-12-04: plans tagged for the other workspace are listed there; say so, so a tester never thinks a plan is gone. *@
-        <p class="mt-muted msb-small" data-testid="mt-plans-elsewhere">@elsewhere.Count testplan@(elsewhere.Count == 1 ? " er" : "er er") merket @(Technical ? "Manuell" : "Teknisk eller Manuell og teknisk") og vises under
+        <p class="mt-muted msb-small" data-testid="mt-plans-elsewhere">@elsewhere.Count testplan@(elsewhere.Count == 1 ? " er" : "er er") i @(Technical ? "Manuell testing" : "Teknisk testing") og vises under
             <a href="@(Technical ? M.PlansRoute : BirkNext.Web.Services.TechnicalTestingPresentation.PlansRoute)">@(Technical ? "Manuell testing → Testplaner" : "Teknisk testing → Testplaner")</a>.</p>
     }
     @if (plans.Count == 0)
@@ -36,7 +36,7 @@
         {
             @if (Technical)
             {
-                <p class="msb-empty" data-testid="mt-plans-none">Ingen testplan er merket Teknisk ennå. Åpne <a href="@M.PlansRoute">Manuell testing → Testplaner</a> og velg «Merk som Teknisk» i menyen til en testplan.</p>
+                <p class="msb-empty" data-testid="mt-plans-none">Ingen teknisk testplan ennå. Velg «+ Ny testplan» over, eller flytt en testplan hit fra <a href="@M.PlansRoute">Manuell testing → Testplaner</a> (menyen: «Flytt til Teknisk testing»).</p>
             }
             else
             {
@@ -84,13 +84,12 @@
                                           data-testid="mt-plan-run" data-ran="@ran" data-total="@(ran + run.NotRun)">Kjørt @ran av @(ran + run.NotRun)@(run.Failed > 0 ? $" · {run.Failed} feilet" : "")</span>
                                 }
                                 @if (_archivedView) { <span class="msb-status msb-tone-muted">Arkivert</span> }
-                                <span class="msb-kind msb-kind-@p.Kind.ToString().ToLowerInvariant()" title="Hvem testplanen er for. Endres i menyen «Flere handlinger» → «Merk som»." data-testid="mt-plan-kind" data-kind="@p.Kind">@TestPlanKinds.Label(p.Kind)</span>
                                 @* 2026-12-06: the tag the plan's cases suggest, when it differs — shown, one click to apply; never applied by itself (protected plans keep theirs). *@
-                                @if (!_archivedView && !p.Permanent && CanWrite && Api is not null && p.SharedBy is null && SuggestedKind(p) is { } suggested && suggested != p.Kind)
+                                @if (!_archivedView && !p.Permanent && CanWrite && Api is not null && p.SharedBy is null && SuggestedKind(p) is { } suggested && suggested == OtherKind)
                                 {
                                     var sp = p;
-                                    <span class="msb-small mt-muted" data-testid="mt-plan-kind-suggestion" data-kind="@suggested">Testtilfellene tilsier «@TestPlanKinds.Label(suggested)»
-                                        <Button Variant="ButtonVariant.Link" Class="msb-small" Disabled="@_busy" OnClick="() => SetKindAsync(sp, suggested)" data-testid="mt-plan-kind-suggestion-apply">Merk som @TestPlanKinds.Label(suggested)</Button></span>
+                                    <span class="msb-small mt-muted" data-testid="mt-plan-kind-suggestion" data-kind="@suggested">Testtilfellene er @(Technical ? "manuelle" : "tekniske")
+                                        <Button Variant="ButtonVariant.Link" Class="msb-small" Disabled="@_busy" OnClick="() => SetKindAsync(sp, suggested)" data-testid="mt-plan-kind-suggestion-apply">@MoveText</Button></span>
                                 }
                                 @if (p.Permanent) { <ProtectedPlanBadge TestId="mt-plan-permanent" /> }
                                 @if (p.Seeded) { <SeededPlanBadge TestId="mt-plan-seeded" /> }
@@ -132,12 +131,10 @@
                                     @if (CanWrite) { <button type="button" class="msb-menu-item" role="menuitem" disabled="@_busy" @onclick="() => StartCopyAsync(p)" data-testid="mt-plan-copy"><Icon Name="IconName.Files" />Kopier testplan</button> }
                                     @if (CanWrite && Api is not null)
                                     {
-                                        @* 2026-12-04: the plan's tag decides which workspace lists it; changeable at any time. *@
+                                        @* 2026-12-09 (user: «no point of tagging testplan … as technical in Manual testing … it should be moved Manual testing <-> Technical
+                                           Testing»): no tags to choose — a plan in the wrong workspace is moved to the other one (its cases go with it). *@
                                         <span class="msb-menu-sep" role="separator"></span>
-                                        @foreach (var kind in Kinds.Where(k => k != p.Kind))
-                                        {
-                                            <button type="button" class="msb-menu-item" role="menuitem" disabled="@_busy" @onclick="() => SetKindAsync(p, kind)" data-testid="mt-plan-kind-set" data-kind="@kind"><Icon Name="IconName.Tag" />Merk som @TestPlanKinds.Label(kind)</button>
-                                        }
+                                        <button type="button" class="msb-menu-item" role="menuitem" disabled="@_busy" @onclick="() => SetKindAsync(p, OtherKind)" data-testid="mt-plan-kind-set" data-kind="@OtherKind"><Icon Name="IconName.ArrowRightLeft" />@MoveText</button>
                                         @* 2026-12-09 (user: «mark testplans as automatisert (⋯ menus)»): the same dialog as on the plan page. *@
                                         <button type="button" class="msb-menu-item" role="menuitem" disabled="@_busy" @onclick="() => _automationFor = p" data-testid="mt-plan-automation"><Icon Name="IconName.Robot" />Automatisering og verktøy …</button>
                                         @if (p.Seeded || p.Permanent)
@@ -147,6 +144,8 @@
                                         }
                                     }
                                     <a class="msb-menu-item" role="menuitem" href="@BirkNext.Web.Services.TestingWorkspaceRoutes.Transfer(Technical, p.Id)" data-testid="mt-plan-export"><Icon Name="IconName.Upload" />Overfør testplan</a>
+                                    @* 2026-12-09 (user: «Testplan json export is necessary-- same with import»): the plan as a file; «Importer testplan» reads it back. *@
+                                    @if (Api is not null && p.SharedBy is null) { <button type="button" class="msb-menu-item" role="menuitem" disabled="@_busy" title="Laster ned testplanen som en JSON-fil (testgrupper, scenarioer og testtilfeller, uten resultater). Les den inn igjen med «Importer testplan»." @onclick="() => ExportJsonAsync(p)" data-testid="mt-plan-export-json"><Icon Name="IconName.Download" />Eksporter som JSON</button> }
                                     @* 2026-12-04: sharing from the list too (before, only in the plan page's menu). A protected plan is shared by every save; a copy of
                                        another tester's plan is theirs to share. *@
                                     @if (p.Permanent)
@@ -312,7 +311,9 @@
     /// <summary>2026-12-06 (blocker): a plan opened from Technical Testing → Testplaner stays in Technical Testing.</summary>
     private string PlanRoute => BirkNext.Web.Services.TestingWorkspaceRoutes.Plan(Technical);
     private string ExecutionRoute => BirkNext.Web.Services.TestingWorkspaceRoutes.Execution(Technical);
-    private static readonly ScenarioTestKind[] Kinds = [ScenarioTestKind.Manual, ScenarioTestKind.Technical, ScenarioTestKind.Both];
+    /// <summary>2026-12-09: the workspace a plan moves to from this list, and the action's text.</summary>
+    private ScenarioTestKind OtherKind => Technical ? ScenarioTestKind.Manual : ScenarioTestKind.Technical;
+    private string MoveText => Technical ? "Flytt til Manuell testing" : "Flytt til Teknisk testing";
     /// <summary>The tag the plan's cases suggest (their own tag, else the one inherited from the scenario), once the overview is read.</summary>
     private ScenarioTestKind? SuggestedKind(TestPlanDraftSummary p) =>
         _overview is null ? null : TestPlanKinds.SuggestFrom(_overview.Cases.Where(c => c.PlanId == p.Id).Select(c => c.EffectiveTestKind));
@@ -348,15 +349,28 @@
         await Changed.InvokeAsync();
     }
 
+    private async Task ExportJsonAsync(TestPlanDraftSummary p)
+    {
+        if (Api is not { } api) return;
+        _busy = true; _error = null; _message = null;
+        try
+        {
+            var (file, error) = await api.ExportJsonAsync(p.Id);
+            if (file is null) { _error = P.Friendly(error, "Testplanen kunne ikke eksporteres."); return; }
+            await JS.InvokeVoidAsync("downloadTextFile", file.FileName, file.Json, "application/json");
+            _message = $"«{p.PlanName}» er lastet ned som {file.FileName}. Les den inn med «Importer testplan».";
+        }
+        finally { _busy = false; }
+    }
+
     private async Task SetKindAsync(TestPlanDraftSummary p, ScenarioTestKind kind) => await RunAsync(async api =>
     {
         var (done, error) = await api.SetKindAsync(p.Id, new TestPlanKindRequest(p.Revision, kind));
         return done is null ? P.Friendly(error, "Merket kunne ikke endres.") : null;
     }, kind switch
     {
-        ScenarioTestKind.Technical => $"«{p.PlanName}» er merket Teknisk og vises under Teknisk testing → Testplaner{(Technical ? "" : ", ikke lenger her")}.",
-        ScenarioTestKind.Both => $"«{p.PlanName}» er merket Manuell og teknisk og vises under Teknisk testing → Testplaner{(Technical ? "" : ", ikke lenger her")}.",
-        _ => $"«{p.PlanName}» er merket Manuell og vises under Manuell testing → Testplaner{(Technical ? ", ikke lenger her" : "")}.",
+        ScenarioTestKind.Technical => $"«{p.PlanName}» er flyttet til Teknisk testing → Testplaner.",
+        _ => $"«{p.PlanName}» er flyttet til Manuell testing → Testplaner.",
     });
 
     // ── V12 (2026-11-27, MT-4): the plan's hierarchy on demand — Plan → Testgruppe (nested) → Scenarioforekomst → valgfritt Testtilfelle. ──

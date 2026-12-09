@@ -58,9 +58,8 @@ public sealed class CoreTesterJourneyWorkflowTests(ITestOutputHelper output) : I
             if (!technical) await Assertions.Expect(page.Locator("[data-testid=mto-kpi][data-widget='metric.scenarios']")).ToBeVisibleAsync(new() { Timeout = 120000 });
             await page.ScreenshotAsync(new() { Path = Path.Combine(Shots, $"core-{area}-overview.png"), FullPage = true });
 
-            // 3. An existing (empty) testplan to add to. Plans are created in Manual Testing; a technical plan is then tagged «Teknisk».
-            var planA = await NewEmptyPlanAsync(page, $"PW eksisterende {project}");
-            if (technical) await TagTechnicalAsync(page, planA);
+            // 3. An existing (empty) testplan to add to — created in its own workspace (2026-12-09: Technical Testing has its own «Ny testplan»).
+            var planA = technical ? await NewTechnicalPlanAsync(page, $"PW eksisterende {project}") : await NewEmptyPlanAsync(page, $"PW eksisterende {project}");
 
             // 4. Finn og forstå: choose the module and the specification, select a scenario and add it to the existing plan.
             await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/{area}/discover", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
@@ -226,17 +225,20 @@ public sealed class CoreTesterJourneyWorkflowTests(ITestOutputHelper output) : I
         return id;
     }
 
-    private static async Task TagTechnicalAsync(IPage page, string planId)
+    /// <summary>Technical Testing → Testplaner → «+ Ny testplan»: a «Teknisk» plan from the start, listed there (never in Manual Testing).</summary>
+    private async Task<string> NewTechnicalPlanAsync(IPage page, string name)
     {
-        var row = page.Locator($"[data-testid=mt-plan][data-plan='{planId}']");
-        // A plan created right after working in Technical Testing is already «Teknisk»: Manual Testing then lists it only under Teknisk testing.
-        await page.Locator($"[data-testid=mt-plan][data-plan='{planId}'], [data-testid=mt-plans-elsewhere]").First.WaitForAsync(new() { Timeout = 60000 });
-        if (await row.CountAsync() == 0) return;
-        await row.GetByTestId("mt-plan-more-toggle").ClickAsync();
-        await page.Locator("[data-testid=mt-plan-kind-set][data-kind=Technical]").First.ClickAsync();
-        // Retagged: it leaves Manual Testing's list and is counted under Teknisk testing → Testplaner.
-        await Assertions.Expect(row).ToHaveCountAsync(0, new() { Timeout = 30000 });
-        await Assertions.Expect(page.GetByTestId("mt-plans-elsewhere")).ToContainTextAsync("Teknisk", new() { Timeout = 30000 });
+        await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/technical-testing/plans", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+        await page.GetByTestId("ttp-new-open-form").ClickAsync(new() { Timeout = 240000 });
+        await page.GetByTestId("ttp-new-name").FillAsync(name);
+        await page.GetByTestId("ttp-new-create").ClickAsync();
+        var done = page.GetByTestId("ttp-new-done");
+        await Assertions.Expect(done).ToContainTextAsync(name, new() { Timeout = 120000 });
+        var href = await done.GetByTestId("ttp-new-plan-link").GetAttributeAsync("href");
+        var id = Regex.Match(href!, @"draft=([^&]+)").Groups[1].Value;
+        await Assertions.Expect(page.Locator($"[data-testid=mt-plan][data-plan='{id}']")).ToBeVisibleAsync(new() { Timeout = 60000 });
+        output.WriteLine($"Teknisk plan «{name}» = {id}");
+        return id;
     }
 
     private static async Task NewCaseFormAsync(IPage page, string title, bool technical)
@@ -244,7 +246,8 @@ public sealed class CoreTesterJourneyWorkflowTests(ITestOutputHelper output) : I
         var form = page.GetByTestId("mtp-new");
         await Assertions.Expect(form).ToBeVisibleAsync(new() { Timeout = 30000 });
         await form.GetByTestId("mtp-new-title-input").FillAsync(title);
-        await form.Locator($"[data-testid=mtp-new-kind-option][data-kind={(technical ? "Technical" : "Manual")}]").ClickAsync();
+        // 2026-12-09: no kind to choose — a new case has its workspace's form.
+        await Assertions.Expect(form.GetByTestId("mtp-new-kind")).ToHaveAttributeAsync("data-kind", technical ? "Technical" : "Manual");
         await form.GetByTestId("mtp-new-create").ClickAsync();
         await Assertions.Expect(page.GetByTestId("mtp-notice")).ToContainTextAsync("Nytt testtilfelle lagt til", new() { Timeout = 60000 });
     }

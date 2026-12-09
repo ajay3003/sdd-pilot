@@ -151,24 +151,20 @@ public sealed partial class ManualTestingPlanTests : BunitContext
         cut.WaitForAssertion(() => cut.Find("[data-testid=mtp-case][aria-current=true]").GetAttribute("data-case").Should().Be(order[1]));
     }
 
+    /// <summary>2026-12-09 (user: «no point of tagging … as technical in Manual testing»): «Vis teknisk innhold» is gone — every case is listed, and
+    /// the technical ones in a manual testplan are flagged with the move to Technical Testing.</summary>
     [Fact]
-    public void A_mostly_technical_plan_shows_its_technical_cases_from_the_start_and_a_mixed_plan_does_not()
+    public void Every_case_of_the_plan_is_listed_and_the_technical_ones_are_flagged_with_the_move()
     {
         Setup(Plan(
             Case("c1", "Submit a valid report"),
             Case("api1", "GET /reports", capability: ScenarioOwnership.ApiContract, type: ScenarioCandidateType.ApiContract),
             Case("api2", "POST /reports", capability: ScenarioOwnership.ApiContract, type: ScenarioCandidateType.ApiContract)));
         var cut = Open();
-        cut.Find("[data-testid=mtp-technical]").HasAttribute("checked").Should().BeTrue("two of three cases are technical: a test-pack-like plan is not shown almost empty");
-        cut.FindAll("[data-testid=mtp-case]").Select(c => c.GetAttribute("data-case")).Should().Contain(["api1", "api2"]);
-    }
-
-    [Fact]
-    public void A_mixed_plan_keeps_technical_content_hidden_by_default()
-    {
-        Setup();
-        var cut = Open();
-        cut.Find("[data-testid=mtp-technical]").HasAttribute("checked").Should().BeFalse("half or fewer of the cases are technical");
+        cut.FindAll("[data-testid=mtp-technical]").Should().BeEmpty();
+        cut.FindAll("[data-testid=mtp-case]").Select(c => c.GetAttribute("data-case")).Should().BeEquivalentTo(["c1", "api1", "api2"]);
+        cut.Find("[data-testid=mtp-wrong-place]").GetAttribute("data-count").Should().Be("2");
+        cut.Find("[data-testid=mtp-wrong-place-move]").TextContent.Should().Be("Flytt dem til Teknisk testing");
     }
 
     // ── V12 (2026-11-27): a Testoversikt case population handed over to Planlegg og klargjør ───────────────────────────────
@@ -299,7 +295,7 @@ public sealed partial class ManualTestingPlanTests : BunitContext
         var scenario = cut.Find("[data-testid=mtp-scenario]");
         scenario.QuerySelectorAll("[data-testid=mtp-case]").Should().HaveCount(2, "the scenario's own case and one written under it");
         scenario.TextContent.Should().Contain("US6");
-        cut.Find("[data-testid=mtp-hidden]").TextContent.Should().Contain("2 tekniske testtilfeller skjult");
+        cut.Find("[data-testid=mtp-wrong-place]").GetAttribute("data-count").Should().Be("2", "2026-12-09: the technical cases are listed and flagged, not hidden");
         cut.Find("[data-testid=mtp-title]").GetAttribute("value").Should().Be("Submit a valid report");
         cut.FindAll("[data-testid=mtp-step]").Should().HaveCount(2);
         cut.Find("[data-testid=mtp-status] .mtp-status-text").TextContent.Should().Be("Status" + "Utkast");
@@ -309,8 +305,7 @@ public sealed partial class ManualTestingPlanTests : BunitContext
         cut.Find("[data-testid=mtp-source-changed]").TextContent.Should().Contain("Kildegrunnlaget er endret");
         cut.Markup.Should().Contain("Teststeg").And.Contain("Forventet resultat").And.Contain("Forutsetninger");
 
-        cut.Find("[data-testid=mtp-technical]").Change(true);
-        cut.FindAll("[data-testid=mtp-case]").Should().HaveCount(4, "Vis teknisk innhold shows everything");
+        cut.FindAll("[data-testid=mtp-case]").Should().HaveCount(4, "2026-12-09: every case is listed — nothing is hidden");
     }
 
     // ── D: save ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -549,9 +544,8 @@ public sealed partial class ManualTestingPlanTests : BunitContext
         var cut = Open();
 
         NewCaseInScenario(cut, 0);
-        // 2026-11-25: a short form first — the type is chosen before the case exists.
+        // 2026-11-25: a short form first; 2026-12-09: the form is the workspace's (Manuell), only the title is asked.
         _api.Verify(x => x.AddManualCaseAsync(It.IsAny<Guid>(), It.IsAny<AddManualTestCaseRequest>(), It.IsAny<CancellationToken>()), Times.Never);
-        cut.Find("[data-testid=mtp-new-kind-option][data-kind=Manual]").Click();
         cut.Find("[data-testid=mtp-new-create]").Click();
 
         _api.Verify(x => x.AddManualCaseAsync(PlanId, It.Is<AddManualTestCaseRequest>(r => r.ScenarioKey == "c1" && r.BaseRevision == 3 && r.TestKind == ScenarioTestKind.Manual), It.IsAny<CancellationToken>()));
@@ -839,30 +833,15 @@ public sealed partial class ManualTestingPlanTests : BunitContext
     }
 
     [Fact]
-    public void BUG003_the_testers_explicit_technical_setting_survives_F5()
-    {
-        // Manual E2E 2026-11-27: «Vis teknisk innhold» was off again after F5 while a technical case stayed open (and hidden in the list).
-        Setup();
-        JSInterop.Setup<string?>("sessionStorage.getItem", TabDraftStore.PlanTechnicalKey("library")).SetResult("true");
-        var cut = Open();
-        cut.Find("[data-testid=mtp-technical]").HasAttribute("checked").Should().BeTrue("the choice this tab made is restored");
-
-        cut.Find("[data-testid=mtp-technical]").Change(false);
-        JSInterop.Invocations.Should().Contain(i => i.Identifier == "sessionStorage.setItem" && i.Arguments[0]!.ToString() == TabDraftStore.PlanTechnicalKey("library")
-            && i.Arguments[1]!.ToString() == "false", "an explicit change is kept");
-    }
-
-    [Fact]
-    public void BUG003_an_open_technical_case_hidden_by_the_list_is_explained_with_a_way_to_show_it()
+    public void BUG003_an_open_technical_case_is_listed_and_offers_the_move_never_hidden()
     {
         Setup();
         var cut = Open($"manual-testing/plan?draft={PlanId}&case=api1");
-        cut.Find("[data-testid=mtp-technical]").Change(false);
         cut.Find("[data-testid=mtp-title]").GetAttribute("value").Should().Be("GET /reports", "the open case stays open");
-        cut.Find("[data-testid=mtp-open-hidden]").TextContent.Should().Contain("er teknisk og vises ikke i listen");
-        cut.Find("[data-testid=mtp-open-hidden-show]").Click();
-        cut.Find("[data-testid=mtp-technical]").HasAttribute("checked").Should().BeTrue();
+        cut.FindAll("[data-testid=mtp-case]").Select(c => c.GetAttribute("data-case")).Should().Contain("api1", "nothing is hidden");
         cut.FindAll("[data-testid=mtp-open-hidden]").Should().BeEmpty();
+        cut.Find("[data-testid=mtp-kind-move]").TextContent.Should().Be("Flytt til Teknisk testing");
+        cut.FindAll("[data-testid=mtp-wrong-place]").Should().ContainSingle();
     }
 
     [Fact]
@@ -871,7 +850,7 @@ public sealed partial class ManualTestingPlanTests : BunitContext
         Setup();
         var cut = Open($"manual-testing/plan?draft={PlanId}&case=api1");
         cut.Find("[data-testid=mtp-title]").GetAttribute("value").Should().Be("GET /reports");
-        cut.Find("[data-testid=mtp-technical]").HasAttribute("checked").Should().BeTrue();
+        cut.Find("[data-testid=mtp-case][aria-current=true]").GetAttribute("data-case").Should().Be("api1");
     }
 
     [Theory]
@@ -990,7 +969,6 @@ public sealed partial class ManualTestingPlanTests : BunitContext
         cut.Find("[data-testid=mtp-context-body]").HasAttribute("hidden").Should().BeTrue("a second click collapses it");
 
         cut.Find("[data-testid=mtp-context-toggle]").Click();
-        cut.Find("[data-testid=mtp-technical]").Change(true);
         cut.FindAll("[data-testid=mtp-case]").Single(b => b.GetAttribute("data-case") == "t1").Click();
         cut.WaitForAssertion(() => cut.Find("[data-testid=mtp-title]").GetAttribute("value").Should().Be("Identifiers are English"));
         cut.Find("[data-testid=mtp-context-toggle]").GetAttribute("aria-expanded").Should().Be("false", "another case or scenario starts collapsed");

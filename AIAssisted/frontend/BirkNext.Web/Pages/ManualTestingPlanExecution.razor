@@ -41,6 +41,10 @@
         else
         {
             @* 2026-12-07 (user: «See testcases»): the cases are run here, each with its steps and its own result. *@
+            @if (_ws?.Plans?.Drafts.FirstOrDefault(p => p.Id == planId) is { } summary)
+            {
+                <BirkNext.Web.Components.ManualTesting.AutomatedPlanRunNotice Automation="summary.Automation" PlanKey="@(summary.SeedKey ?? summary.Id.ToString())" />
+            }
             <p class="mt-muted msb-small mtx-note">Åpne et scenario og kjør testtilfellene ett for ett: følg stegene og registrer Bestått, Feilet eller Blokkert. Scenarioets resultat regnes ut fra testtilfellene.</p>
             <BirkNext.Web.Components.ManualTesting.PlanExecution @key="planId" PlanId="planId" Api="Api" CanWrite="CanWrite" Technical="Technical"
                                                                 ReportHref="@($"{ExecutionRoute}?plan={planId}&view=rapport")" />

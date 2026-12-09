@@ -156,6 +156,9 @@ public interface ITestPlanSuggestionsApiService
     Task<(TestPlanDraft? Draft, string? Error)> SetSharingAsync(Guid id, ShareTestPlanRequest request, CancellationToken ct = default) =>
         Task.FromResult<(TestPlanDraft?, string?)>((null, NotAvailable));
     /// <summary>Import or update a shared plan as a read-only copy (preview unless Apply).</summary>
+    /// <summary>2026-12-09: «Eksporter som JSON».</summary>
+    Task<(TestPlanJsonExport? Export, string? Error)> ExportJsonAsync(Guid id, CancellationToken ct = default) =>
+        Task.FromResult<(TestPlanJsonExport?, string?)>((null, "Eksport er ikke tilgjengelig."));
     Task<(SharedPlanImportPreview? Preview, string? Error)> ImportSharedPlanAsync(ImportSharedPlanRequest request, CancellationToken ct = default) =>
         Task.FromResult<(SharedPlanImportPreview?, string?)>((null, NotAvailable));
     /// <summary>Translate all: every scenario of the plan with its user story and linked requirement wording (one saved revision).</summary>
@@ -655,6 +658,8 @@ public sealed class TestPlanSuggestionsApiService(HttpClient http, LastDiscovery
     public Task<(TestPlanDraft?, string?)> SetSharingAsync(Guid id, ShareTestPlanRequest request, CancellationToken ct = default) =>
         Send<TestPlanDraft>(() => http.PostAsJsonAsync($"{Base}/drafts/{id}/sharing", request, Json, ct), ct);
 
+    public Task<(TestPlanJsonExport?, string?)> ExportJsonAsync(Guid id, CancellationToken ct = default) =>
+        Send<TestPlanJsonExport>(() => http.GetAsync($"{Base}/drafts/{id}/export-json", ct), ct);
     public Task<(SharedPlanImportPreview?, string?)> ImportSharedPlanAsync(ImportSharedPlanRequest request, CancellationToken ct = default) =>
         Send<SharedPlanImportPreview>(() => http.PostAsJsonAsync($"{Base}/shared-plans/import", request, Json, ct), ct);
 

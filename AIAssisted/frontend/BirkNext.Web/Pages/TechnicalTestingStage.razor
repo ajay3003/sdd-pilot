@@ -69,7 +69,7 @@
         <p class="mt-muted msb-small tts-figures-line" data-testid="tts-figures-line">Tallene for prosjektet står i <a href="@T.HomeRoute" data-testid="tts-overview-link">Teknisk testoversikt</a>.
             @if (_stage.Id is "configure" or "verify")
             {
-                <text>Tekniske testtilfeller lages, gjennomføres og får resultat i <a href="@T.PlansRoute" data-testid="tts-plans-link">Testplaner</a> (planer merket Teknisk).</text>
+                <text>Tekniske testtilfeller lages, gjennomføres og får resultat i <a href="@T.PlansRoute" data-testid="tts-plans-link">Testplaner</a> (de tekniske testplanene).</text>
             }
         </p>
         @if (_stage.Id == "assess" && WorkFilter is { } work)

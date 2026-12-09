@@ -83,6 +83,25 @@ public sealed class NewTestPlanCreationTests : IAsyncLifetime, IDisposable
         (await db.TestPlanDrafts.CountAsync()).Should().Be(1);
     }
 
+    /// <summary>2026-12-09 (user: «Technical testing should have its own option»; «Choose relevant tool if required»).</summary>
+    [Fact]
+    public async Task Technical_Testings_new_plan_is_Teknisk_and_may_start_automated_with_its_tools()
+    {
+        await using var db = Context();
+        var service = Service(db);
+        var plan = await service.CreateProjectAsync(New("Teknisk plan") with
+        {
+            Kind = ScenarioTestKind.Technical, Automation = new TestPlanAutomation(true, [" API Quality Review ", "api quality review", "", "Dependency Review"]),
+        }, "tester", default);
+
+        plan.Kind.Should().Be(ScenarioTestKind.Technical, "it is created in Technical Testing, never Manual first");
+        plan.Automation!.Tools.Should().Equal("API Quality Review", "Dependency Review");
+
+        var notAutomated = await service.CreateProjectAsync(New("Uten verktøy") with { Kind = ScenarioTestKind.Technical, Automation = new TestPlanAutomation(true, []) }, "tester", default);
+        notAutomated.Automation.Should().BeNull("«Automatisert» needs at least one tool");
+        (await service.CreateProjectAsync(New("Manuell"), "tester", default)).Kind.Should().BeNull("Manual Testing's plans are untagged, as before");
+    }
+
     [Fact]
     public async Task An_empty_test_plan_needs_a_name()
     {

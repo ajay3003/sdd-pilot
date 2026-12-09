@@ -61,13 +61,20 @@ public sealed record SharedTestPlanFile
     public string? ApplicationKey { get; init; }
     public string? ProjectName { get; init; }
     public TestPlanDraft? Plan { get; init; }
+    /// <summary>2026-12-09: written by «Eksporter som JSON» (not by sharing): imported only as the tester's own testplan.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] public bool Exported { get; init; }
 }
 
 /// <summary>Start or stop sharing a plan (at the revision the tester saw).</summary>
 public sealed record ShareTestPlanRequest(int BaseRevision, bool Share);
 
 /// <summary>Import (or update) a shared plan from a file in the folder or uploaded JSON, into <paramref name="ProjectKey"/>. Preview unless Apply.</summary>
-public sealed record ImportSharedPlanRequest(string? Json, string? FolderFile, string? ProjectKey, bool Apply);
+/// <param name="AsOwnCopy">2026-12-09 (user: «Testplan json export is necessary-- same with import»): an exported testplan file becomes the tester's OWN,
+/// editable testplan (a new plan, not a read-only shared copy that follows the file).</param>
+public sealed record ImportSharedPlanRequest(string? Json, string? FolderFile, string? ProjectKey, bool Apply, bool AsOwnCopy = false);
+
+/// <summary>2026-12-09: «Eksporter som JSON» — the testplan as a BirkNext testplan file (the shared-plan format), to download.</summary>
+public sealed record TestPlanJsonExport(string FileName, string Json);
 
 /// <summary>One of this BirkNext's projects the shared plan can be put in, and how many of the plan's scenarios it has.</summary>
 /// <param name="ScenariosFound">The plan's scenarios found in the project's specification and discovery (null when the project has nothing to compare).</param>

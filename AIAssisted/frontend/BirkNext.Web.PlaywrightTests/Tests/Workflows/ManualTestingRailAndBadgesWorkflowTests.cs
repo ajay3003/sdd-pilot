@@ -204,7 +204,7 @@ public sealed class ManualTestingRailAndBadgesWorkflowTests : IAsyncLifetime
 
             await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/manual-testing/plan?draft={draftId}", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
             await page.GetByTestId("mtp-scenario").First.WaitForAsync(new() { Timeout = 120000 });
-            await page.GetByTestId("mtp-technical").CheckAsync();
+            // 2026-12-09: every case of the plan is listed (no «Vis teknisk innhold» any more).
 
             var badges = new List<string>();
             foreach (var row in await page.GetByTestId("mtp-scenario").AllAsync())

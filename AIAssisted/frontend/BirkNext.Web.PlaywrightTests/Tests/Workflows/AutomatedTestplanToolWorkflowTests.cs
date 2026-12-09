@@ -127,6 +127,8 @@ public sealed class AutomatedTestplanToolWorkflowTests(ITestOutputHelper output)
             await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/technical-testing/plans", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
             var row = page.Locator("[data-testid=mt-plan]", new() { HasText = "US 52881" }).First;
             await Assertions.Expect(row).ToBeVisibleAsync(new() { Timeout = 240000 });
+            // Tagged «Automatisert» with the right tool (user: «Make sure it is tagged automatisert»).
+            await Assertions.Expect(row.GetByTestId("mt-plan-automated")).ToContainTextAsync("Automatisert");
             (await row.GetByTestId("mt-plan-automated").GetAttributeAsync("data-tools")).Should().Contain("API Quality Review");
             var run = row.Locator("[data-testid=mt-plan-run-automated][data-tool='API Quality Review']");
             (await run.GetAttributeAsync("href")).Should().Contain("api-quality-review").And.Contain("autorun=1");

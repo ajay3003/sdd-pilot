@@ -46,7 +46,7 @@ public sealed partial class SourceDrivenPlanningTests
 
             var plan = await x.Plans.CreateProjectAsync(new CreateProjectTestPlanRequest
             {
-                ProjectKey = "import:m1", ProjectName = "M", DiscoveryId = d1.DiscoveryId, CandidateIds = [aV1, bV1, cV1], PlanName = "Metode",
+                ProjectKey = "import:m1", ProjectName = "M", DiscoveryId = d1.DiscoveryId, CandidateIds = [aV1, bV1, cV1], PlanName = "Metode", Kind = ScenarioTestKind.Technical, // 2026-12-09: A is technical, so its plan is too (a manual plan would send it to its technical twin)
             }, "tester", default);
             plan = await x.Plans.SaveAsync(plan.Id, Human(plan, (c, part) => c.Source.ScenarioId == aV1
                 ? part with { Edits = part.Edits with { TestKind = ScenarioTestKind.Technical, TemplateValues = new() { ["tech.type"] = "TechnicalApi", ["tech.objective"] = "Lagres" } } } : part), "tech", default);

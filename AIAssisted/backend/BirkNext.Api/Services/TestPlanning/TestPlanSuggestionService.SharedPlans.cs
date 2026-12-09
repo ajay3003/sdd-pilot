@@ -29,6 +29,30 @@ public sealed partial class TestPlanSuggestionService
         ProjectName = plan.ProjectName, Plan = plan with { SharedExport = null },
     }, SharedWriteJson) + "\n";
 
+    /// <summary>
+    /// 2026-12-09 (user: «Testplan json export is necessary-- same with import»): the plan as a BirkNext testplan file — the shared-plan format, so
+    /// «Importer testplan» reads it. The plan's content only: its run results are never in a plan, and sharing, protected/seeded marks and Azure
+    /// DevOps ids are left out (an import is a new plan of its own).
+    /// </summary>
+    public async Task<TestPlanJsonExport> ExportJsonAsync(Guid id, string actor, CancellationToken ct)
+    {
+        var plan = Read(await Row(id, ct));
+        if (plan.ProjectKey is null || plan.Purpose is not null) throw new TestPlanException(400, "plan-not-exportable", "Bare prosjektets testplaner kan eksporteres.");
+        var content = plan with
+        {
+            Published = null, SharedFrom = null, SharedExport = null, PermanentKey = null, SeedKey = null, PermanentCases = null, PermanentLinked = null,
+            CreationRequestId = null, WorkspaceNotice = null,
+            Cases = [.. plan.Cases.Select(c => c with { VerifiedAzureDevOpsTestCaseId = null })],
+        };
+        var json = JsonSerializer.Serialize(new SharedTestPlanFile
+        {
+            ShareKey = plan.Id.ToString("N"), Exported = true, Owner = actor, Revision = plan.Revision, PublishedAt = Now, ApplicationKey = plan.ApplicationKey,
+            ProjectName = plan.ProjectName, Plan = content,
+        }, SharedWriteJson) + "\n";
+        var stem = new string([.. plan.PlanName.Select(ch => char.IsLetterOrDigit(ch) || ch is '-' or '_' ? ch : '-')]).Trim('-');
+        return new TestPlanJsonExport($"{(stem.Length == 0 ? "testplan" : stem[..Math.Min(stem.Length, 80)])}.testplan.json", json);
+    }
+
     /// <summary>Starts or stops sharing a plan. Starting writes the file at once; stopping removes this tester's own file (copies others imported stay).</summary>
     public async Task<TestPlanDraft> SetSharingAsync(Guid id, ShareTestPlanRequest request, string actor, CancellationToken ct)
     {
@@ -138,6 +162,7 @@ public sealed partial class TestPlanSuggestionService
         var (file, invalid) = ParseSharedFile(text);
         if (file?.Plan is not { } plan || invalid is not null) throw new TestPlanException(400, "import-invalid", invalid ?? "Ikke en delt testplanfil fra BirkNext.");
 
+        if (request.AsOwnCopy || file.Exported) return await ImportOwnCopyAsync(request, file, plan, actor, ct); // an exported file is never a read-only shared copy
         var local = await SharingPlansAsync(ct);
         var (localState, held) = LocalStateOf(file, local);
         if (localState == "own" || await db.TestPlanDrafts.AsNoTracking().AnyAsync(r => r.Id == plan.Id, ct))
@@ -184,6 +209,42 @@ public sealed partial class TestPlanSuggestionService
             AddRevision(copy, $"Importert delt testplan: versjon {file.Revision} fra {file.Owner}");
             await db.SaveChangesAsync(ct);
         }
+        return preview with { Applied = true, PlanId = copy.Id };
+    }
+
+    /// <summary>
+    /// 2026-12-09: an exported (or shared) testplan file as the tester's OWN testplan — always a new plan with a new id, editable, in the chosen project.
+    /// Nothing is trusted from the file but its content: no sharing or protected/seeded marks, no Azure DevOps ids, no review history; an approved case
+    /// comes in «Til vurdering» (never approved by import), and the plan has no run results (they are never in a file). Its Manuell/Teknisk place
+    /// (<see cref="TestPlanDraft.Kind"/>) and «Automatisert» with tools are kept.
+    /// </summary>
+    private async Task<SharedPlanImportPreview> ImportOwnCopyAsync(ImportSharedPlanRequest request, SharedTestPlanFile file, TestPlanDraft plan, string actor, CancellationToken ct)
+    {
+        var preview = Preview(file, plan) with { Projects = await ProjectChoicesAsync(plan, file.ApplicationKey, null, ct) };
+        if (!request.Apply) return preview;
+        var choice = preview.Projects.FirstOrDefault(p => p.ProjectKey == (request.ProjectKey ?? preview.Projects.FirstOrDefault(x => x.Recommended)?.ProjectKey))
+            ?? throw new TestPlanException(400, "import-choose-project", "Velg prosjektet testplanen skal høre til her.");
+        var copy = plan with
+        {
+            Id = Guid.NewGuid(), CreationRequestId = null, ProjectKey = choice.ProjectKey, GuideKey = ProjectOwner(choice.ProjectKey), ProjectName = choice.Name,
+            ApplicationKey = choice.ApplicationKey ?? plan.ApplicationKey, PlanName = Name(plan.PlanName), Purpose = null, DeveloperReview = null,
+            Published = null, PermanentKey = null, SeedKey = null, PermanentCases = null, PermanentLinked = null, SharedExport = null, SharedFrom = null, WorkspaceNotice = null,
+            Cases = [.. plan.Cases.Select(c => c with
+            {
+                VerifiedAzureDevOpsTestCaseId = null, ReviewHistory = [], DefinitionUpdate = null,
+                Review = c.Review == TestCaseReviewState.Accepted ? TestCaseReviewState.UnderReview : c.Review,
+            })],
+            Revision = 1, CreatedBy = actor, CreatedAt = Now, UpdatedBy = actor, UpdatedAt = Now,
+        };
+        Bound(copy);
+        if (PlanStructure.Validate(copy.Suites) is { } badStructure) throw new TestPlanException(400, "import-invalid", $"Testplanfilen har en ugyldig struktur: {badStructure}");
+        db.TestPlanDrafts.Add(new TestPlanDraftRecord
+        {
+            Id = copy.Id, GuideKey = copy.GuideKey, PlanName = copy.PlanName, DeliveryLabel = copy.DeliveryLabel, Revision = 1, ContentJson = JsonSerializer.Serialize(copy, E.Json),
+            CreatedBy = actor, CreatedAt = Now, UpdatedBy = actor, UpdatedAt = Now,
+        });
+        AddRevision(copy, $"Importert fra testplanfil («{plan.PlanName}», eksportert av {file.Owner})");
+        await db.SaveChangesAsync(ct);
         return preview with { Applied = true, PlanId = copy.Id };
     }
 

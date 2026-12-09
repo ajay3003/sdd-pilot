@@ -40,7 +40,7 @@ public sealed class TestPlanKindTests : BunitContext
         Names(cut).Should().BeEquivalentTo(["Regresjon M2LB"], "2026-12-06: Manuell testing lists only plans tagged Manuell");
         cut.Find("[data-testid=mt-plans-active]").TextContent.Should().Be("Aktive (1)");
         var elsewhere = cut.Find("[data-testid=mt-plans-elsewhere]");
-        elsewhere.TextContent.Should().Contain("2 testplaner er merket Teknisk eller Manuell og teknisk").And.Contain("Teknisk testing → Testplaner");
+        elsewhere.TextContent.Should().Contain("2 testplaner er i Teknisk testing").And.Contain("Teknisk testing → Testplaner");
         elsewhere.QuerySelector("a")!.GetAttribute("href").Should().Be(TechnicalTestingPresentation.PlansRoute);
     }
 
@@ -49,19 +49,19 @@ public sealed class TestPlanKindTests : BunitContext
     {
         var cut = List("technical", new Mock<ITestPlanSuggestionsApiService>().Object);
         Names(cut).Should().BeEquivalentTo("M2LB – Iterasjon 14", "Tilgangstest");
-        cut.Find("[data-testid=mt-plans-elsewhere]").TextContent.Should().Contain("merket Manuell").And.Contain("Manuell testing → Testplaner");
+        cut.Find("[data-testid=mt-plans-elsewhere]").TextContent.Should().Contain("i Manuell testing").And.Contain("Manuell testing → Testplaner");
     }
 
+    /// <summary>2026-12-09 (user: «no point of tagging testplan … as technical in Manual testing»): the workspace is the plan's place — no tag.</summary>
     [Fact]
-    public void Every_plan_shows_its_tag()
+    public void No_plan_shows_a_tag_the_workspace_is_its_place()
     {
         var cut = List("technical", new Mock<ITestPlanSuggestionsApiService>().Object);
-        cut.FindAll("[data-testid=mt-plan-kind]").Select(k => (k.GetAttribute("data-kind"), k.TextContent)).Should().BeEquivalentTo(
-            [("Technical", "Teknisk"), ("Both", "Manuell og teknisk")]);
+        cut.FindAll("[data-testid=mt-plan-kind]").Should().BeEmpty();
     }
 
     [Fact]
-    public void Marking_a_plan_technical_sends_the_revision_shown_and_reloads()
+    public void Moving_a_plan_to_Technical_Testing_sends_the_revision_shown_and_reloads()
     {
         var api = new Mock<ITestPlanSuggestionsApiService>();
         api.Setup(x => x.SetKindAsync(Manual, It.IsAny<TestPlanKindRequest>(), It.IsAny<CancellationToken>()))
@@ -70,20 +70,21 @@ public sealed class TestPlanKindTests : BunitContext
         var cut = Render<SavedPlans>(p => p.Add(x => x.Workspace, Workspace()).Add(x => x.Api, api.Object).Add(x => x.Changed, () => reloaded++));
 
         var row = cut.Find($"[data-testid=mt-plan][data-plan='{Manual}']");
-        row.QuerySelectorAll("[data-testid=mt-plan-kind-set]").Select(b => b.GetAttribute("data-kind")).Should().Equal("Technical", "Both");
+        row.QuerySelectorAll("[data-testid=mt-plan-kind-set]").Select(b => b.GetAttribute("data-kind")).Should().Equal("Technical");
+        row.QuerySelector("[data-testid=mt-plan-kind-set]")!.TextContent.Should().Contain("Flytt til Teknisk testing");
         cut.Find($"[data-testid=mt-plan][data-plan='{Manual}'] [data-testid=mt-plan-kind-set][data-kind=Technical]").Click();
 
         cut.WaitForAssertion(() => api.Verify(x => x.SetKindAsync(Manual, new TestPlanKindRequest(3, ScenarioTestKind.Technical), It.IsAny<CancellationToken>()), Times.Once));
-        cut.WaitForAssertion(() => cut.Find("[data-testid=mt-plans-message]").TextContent.Should().Contain("merket Teknisk").And.Contain("ikke lenger her"));
+        cut.WaitForAssertion(() => cut.Find("[data-testid=mt-plans-message]").TextContent.Should().Contain("flyttet til Teknisk testing"));
         reloaded.Should().BeGreaterThan(0);
     }
 
     [Fact]
-    public void An_empty_technical_list_says_how_to_tag_a_plan()
+    public void An_empty_technical_list_says_how_to_create_or_move_a_plan_there()
     {
         var ws = new TestPlanWorkspace { ProjectKey = "m2lb", CanWrite = true, Drafts = [Plan(Manual, "Regresjon M2LB", ScenarioTestKind.Manual)] };
         var cut = Render<SavedPlans>(p => p.Add(x => x.Workspace, ws).Add(x => x.Api, new Mock<ITestPlanSuggestionsApiService>().Object).Add(x => x.Audience, "technical"));
-        cut.Find("[data-testid=mt-plans-none]").TextContent.Should().Contain("Ingen testplan er merket Teknisk").And.Contain("Merk som Teknisk");
+        cut.Find("[data-testid=mt-plans-none]").TextContent.Should().Contain("Ingen teknisk testplan ennå").And.Contain("Flytt til Teknisk testing");
     }
 
     /// <summary>

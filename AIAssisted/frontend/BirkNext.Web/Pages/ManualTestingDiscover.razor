@@ -285,7 +285,7 @@
                             @* 2026-12-06: a person's tag on the whole user story — its scenarios inherit it (unless they have their own choice). *@
                             @if (_ws?.ProjectKey is { } tagProject && us.SpecificationPath is { Length: > 0 } tagSpec && us.StoryId is { Length: > 0 } tagStory)
                             {
-                                <BirkNext.Web.Components.ParentTagControl ProjectKey="@tagProject" SpecificationPath="@tagSpec" ParentKey="@tagStory"
+                                <BirkNext.Web.Components.ParentTagControl Technical="Technical" ProjectKey="@tagProject" SpecificationPath="@tagSpec" ParentKey="@tagStory"
                                     Settings="_classification" CanEdit="@(_ws?.Plans?.CanWrite == true)" Changed="OnParentTagChangedAsync" />
                             }
                             <div class="mtw-story-foot">
@@ -546,7 +546,7 @@
                                                     <div class="mtw-tagcov">
                                                         @if (target is not null && _ws.ProjectKey is { } reqProject)
                                                         {
-                                                            <BirkNext.Web.Components.ParentTagControl ProjectKey="@reqProject" SpecificationPath="@target.SpecificationPath" ParentKey="@row.Id"
+                                                            <BirkNext.Web.Components.ParentTagControl Technical="Technical" ProjectKey="@reqProject" SpecificationPath="@target.SpecificationPath" ParentKey="@row.Id"
                                                                 OpenSpec="true" PassesToScenarios="@target.OpenSpec" Compact="true" Settings="_classification"
                                                                 CanEdit="@(_ws.Plans?.CanWrite == true)" Changed="OnParentTagChangedAsync" />
                                                         }
@@ -933,32 +933,33 @@
                             <p class="mt-muted msb-small" data-testid="mtd-detail-systems">Deltakende systemer (slik kilden navngir dem): @string.Join(" → ", systems)</p>
                         }
                         @{ var kindDecision = StoryGroupingEngine.TestKindDecision(_groupDoc, active.Id, active.Candidate.SourceIdentity); var canSetKind = CanSetKind(active); }
+                        @* 2026-12-09 (user: «no point of tagging … scenarios … it should be moved Manual testing <-> Technical Testing with parent(s)»): the
+                           scenario is in this workspace or moved to the other one — no Manuell / Teknisk / Begge to choose. «Flytt tilbake» = the suggestion. *@
+                        @{ var otherKind = Technical ? ScenarioTestKind.Manual : ScenarioTestKind.Technical;
+                           var otherName = Technical ? "Manuell testing" : "Teknisk testing"; }
                         <div class="mtw-kind" data-testid="mtd-kind" data-kind="@active.Relevance" data-decided="@(active.KindDecided ? "true" : "false")">
-                            <span class="mtp-ctx-label">Testtype</span>
-                            <div class="mtw-seg" role="radiogroup" aria-label="Testtype for scenarioet">
-                                @foreach (var (k, label) in new[] { (ScenarioTestKind.Manual, "Manuell"), (ScenarioTestKind.Technical, "Teknisk"), (ScenarioTestKind.Both, "Begge") })
-                                {
-                                    var kind = k; var on = S.KindOf(active.Relevance) == kind;
-                                    <button type="button" role="radio" class="mtw-seg-btn is-@kind.ToString().ToLowerInvariant()" aria-checked="@(on ? "true" : "false")" disabled="@(!canSetKind || _kindSaving)"
-                                            title="@(canSetKind ? null : "Kan bare endres for scenarioer i valgt spesifikasjon, med skrivetilgang.")"
-                                            @onclick="() => SetKindAsync(active, on && !active.KindDecided ? kind : on ? null : kind)" data-testid="mtd-kind-option" data-kind="@kind">@label</button>
-                                }
-                            </div>
+                            <span class="mtp-ctx-label" title="Arbeidsområdet scenarioet hører til: Manuell testing (en person tester) eller Teknisk testing (verktøy og utviklertester)">Arbeidsområde</span>
+                            <span class="msb-status msb-tone-muted" data-testid="mtd-kind-place">@(S.KindOf(active.Relevance) switch { ScenarioTestKind.Technical => "Teknisk testing", ScenarioTestKind.Both => "Manuell og teknisk testing", _ => "Manuell testing" })</span>
+                            @if (S.KindOf(active.Relevance) != otherKind)
+                            {
+                                <Button Variant="ButtonVariant.Link" Class="msb-small" Disabled="@(!canSetKind || _kindSaving)" OnClick="() => SetKindAsync(active, otherKind)" data-testid="mtd-kind-option" data-kind="@otherKind"
+                                        Title="@(canSetKind ? $"Flytter scenarioet til {otherName}. Testtilfellene i testplanene flyttes med «Flytt til …» på testtilfellet." : "Kan bare flyttes for scenarioer i valgt spesifikasjon, med skrivetilgang.")">Flytt til @otherName</Button>
+                            }
                             <span class="msb-small mt-muted" data-testid="mtd-kind-basis">
                                 @if (kindDecision is not null)
                                 {
-                                    @($"Valgt av {kindDecision.By} {kindDecision.At.ToLocalTime():dd.MM.yyyy HH:mm} · forslaget var {S.KindLabel(active.Suggested).ToLowerInvariant()}.")
+                                    @($"Flyttet av {kindDecision.By} {kindDecision.At.ToLocalTime():dd.MM.yyyy HH:mm} · forslaget var {S.KindLabel(active.Suggested).ToLowerInvariant()}.")
                                     @* Technical Testing V3: a choice made in an earlier import of the same application, carried by exact source identity. *@
-                                    @if (kindDecision.InheritedFrom is not null) { <span data-testid="mtd-kind-inherited"> Valget er ført videre fra en tidligere import av samme applikasjon.</span> }
+                                    @if (kindDecision.InheritedFrom is not null) { <span data-testid="mtd-kind-inherited"> Flyttingen er ført videre fra en tidligere import av samme applikasjon.</span> }
                                 }
                                 else
                                 {
-                                    @($"Ikke vurdert. Automatisk forslag: {S.KindLabel(active.Suggested).ToLowerInvariant()} — {S.SuggestionReason(active)}")
+                                    @($"Plassert etter automatisk forslag ({S.KindLabel(active.Suggested).ToLowerInvariant()}) — {S.SuggestionReason(active)}")
                                 }
                             </span>
                             @if (kindDecision is not null && canSetKind)
                             {
-                                <Button Variant="ButtonVariant.Link" Disabled="@_kindSaving" OnClick="() => SetKindAsync(active, null)" data-testid="mtd-kind-reset">Tilbake til forslaget</Button>
+                                <Button Variant="ButtonVariant.Link" Disabled="@_kindSaving" OnClick="() => SetKindAsync(active, null)" data-testid="mtd-kind-reset" Title="Scenarioet havner der det automatiske forslaget plasserer det.">Flytt tilbake</Button>
                             }
                             @if (_kindError is not null) { <span class="msb-small msb-tone-warn" role="alert" data-testid="mtd-kind-error">@_kindError</span> }
                         </div>
@@ -967,7 +968,7 @@
                         @if (_ws?.ProjectKey is { } reqTagProject && RequirementParentOf(active.Candidate) is { } reqParent && ScenarioClassification.SpecificationPathOf(active.Candidate) is { Length: > 0 } reqTagSpec)
                         {
                             <div data-testid="mtd-requirement-tag" data-requirement="@reqParent">
-                                <BirkNext.Web.Components.ParentTagControl ProjectKey="@reqTagProject" SpecificationPath="@reqTagSpec" ParentKey="@reqParent" OpenSpec="true"
+                                <BirkNext.Web.Components.ParentTagControl Technical="Technical" ProjectKey="@reqTagProject" SpecificationPath="@reqTagSpec" ParentKey="@reqParent" OpenSpec="true"
                                     PassesToScenarios="@ScenarioClassification.IsOpenSpec(active.Candidate)" Settings="_classification"
                                     CanEdit="@(_ws?.Plans?.CanWrite == true)" Changed="OnParentTagChangedAsync" />
                             </div>

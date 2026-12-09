@@ -118,16 +118,15 @@ public sealed partial class ManualTestingPlanTests
         var cut = Open($"manual-testing/plan?draft={PlanId}&case=e1");
         cut.WaitForAssertion(() => cut.Find("[data-testid=mtp-editor]"));
 
-        cut.Find("[data-testid=mtp-kind-suggested]").TextContent.Should().Be("Forslag: Teknisk");
-        cut.FindAll("[data-testid=mtp-kind-unset]").Should().BeEmpty("a source-supported suggestion is shown instead of a bare «Ikke angitt»");
+        // 2026-12-09: the Testform is the workspace's; a case whose source reads as technical is flagged with the move, never retyped.
+        cut.Find("[data-testid=mtp-kind-wrong-place]").GetAttribute("data-kind").Should().Be(nameof(ScenarioTestKind.Technical));
         cut.Find("[data-testid=mtp-level-suggested]").GetAttribute("data-level").Should().Be(nameof(ScenarioTestLevel.Integration));
         cut.FindAll("[data-testid=mtp-save]").Should().NotBeEmpty();
         cut.Find("[data-testid=mtp-save]").HasAttribute("disabled").Should().BeTrue("a suggestion is not an edit");
 
-        // The tester chooses Manuell first: «Bruk forslagene» fills only the EMPTY fields.
-        cut.Find("[data-testid=mtp-kind-option][data-kind=Manual]").Click();
+        // «Bruk alle» fills only the EMPTY fields — and never the Testform.
         cut.Find("[data-testid=mtp-apply-suggestions]").Click();
-        cut.Find("[data-testid=mtp-kind]").GetAttribute("data-kind").Should().Be(nameof(ScenarioTestKind.Manual), "the tester's choice is kept");
+        cut.Find("[data-testid=mtp-kind]").GetAttribute("data-kind").Should().Be(nameof(ScenarioTestKind.Manual), "the workspace's form, not the suggestion");
         cut.FindAll("[data-testid=mtp-level-suggested]").Should().BeEmpty("the level was applied");
         cut.FindAll("[data-testid=mtp-apply-suggestions]").Should().BeEmpty();
     }

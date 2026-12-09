@@ -6,18 +6,20 @@
    Finn og forstå. Its scenarios inherit it unless a scenario has its own choice; their cases inherit from the scenario. Saved as a user rule for
    this one specification and parent in the project's classification settings (System Settings → Test Planning → Manual vs technical rules), so
    the rules' preview, change log and on/off switch cover it. Only the tag is stored; what the scenarios and cases get is computed. *@
+@* 2026-12-09 (user: «no point of tagging … If some US or testcase or scenario is wrongly placed then it should be moved Manual testing <->
+   Technical Testing with parent(s)»): no tag to choose — the parent (user story / requirement) is MOVED to the other workspace with all its
+   scenarios (unless a scenario was moved on its own), and moved back with «Flytt tilbake». Stored as before: one rule per parent. *@
 <div class="mtw-parent-tag @(Compact ? "is-compact" : null)" data-testid="parent-tag" data-kind="@(Current?.Kind.ToString() ?? "")" data-parent="@ParentKey"
-     data-passes="@(PassesToScenarios ? "true" : "false")" title="@(Compact ? HintText : null)">
-    @if (!Compact) { <span class="mtp-ctx-label">@(PassesToScenarios ? $"Merk hele {(OpenSpec ? "kravet" : "brukerhistorien")}" : "Merk kravet")</span> }
-    <div class="mtw-seg" role="radiogroup" aria-label="@($"Testtype for {ScenarioClassification.ParentLabel(ParentKey, OpenSpec)}")">
-        @foreach (var (kind, label) in Options)
-        {
-            var k = kind;
-            var on = Current?.Kind == k || Current is null && k is null;
-            <button type="button" role="radio" class="mtw-seg-btn is-@(k?.ToString().ToLowerInvariant() ?? "rules")" aria-checked="@(on ? "true" : "false")"
-                    disabled="@(_saving || !CanEdit)" @onclick="() => SetAsync(k)" data-testid="parent-tag-option" data-kind="@(k?.ToString() ?? "")" title="@OptionHint(k)">@label</button>
-        }
-    </div>
+     data-passes="@(PassesToScenarios ? "true" : "false")" data-moved="@(Moved ? "true" : null)">
+    @if (Moved)
+    {
+        <span class="msb-status msb-tone-info" title="@HintText" data-testid="parent-tag-moved">Flyttet til @Workspace(Current!.Kind)</span>
+        <Button Variant="ButtonVariant.Link" Class="msb-small" Disabled="@(_saving || !CanEdit)" Title="@BackHint" OnClick="() => SetAsync(null)" data-testid="parent-tag-option" data-kind="">Flytt tilbake</Button>
+    }
+    else
+    {
+        <Button Variant="ButtonVariant.Link" Class="msb-small" Disabled="@(_saving || !CanEdit)" Title="@MoveHint" OnClick="() => SetAsync(Other)" data-testid="parent-tag-option" data-kind="@Other">@(Compact ? $"Flytt til {Workspace(Other)}" : $"Flytt hele {Noun} til {Workspace(Other)}")</Button>
+    }
     @if (!Compact) { <span class="mt-muted msb-small" data-testid="parent-tag-hint">@HintText</span> }
     @if (_error is { } error) { <span class="mt-alert msb-small" role="alert" data-testid="parent-tag-error">@error</span> }
 </div>
@@ -38,31 +40,25 @@
     /// <summary>Called with the saved settings; the page applies them again (its scenarios follow the new tag).</summary>
     [Parameter] public EventCallback<ScenarioClassificationSettings> Changed { get; set; }
 
-    private static readonly (ScenarioTestKind? Kind, string Label)[] Options =
-        [(ScenarioTestKind.Manual, "Manuell"), (ScenarioTestKind.Technical, "Teknisk"), (ScenarioTestKind.Both, "Manuell og teknisk"), (null, "Ikke merket")];
+    /// <summary>2026-12-09: the workspace the page is in (Technical Testing = true); the move goes to the other one.</summary>
+    [Parameter] public bool Technical { get; set; }
 
-    /// <summary>2026-12-09 (user: «Fra reglene … what does it intend to do?»): each choice says what it does; the last one REMOVES the tag.</summary>
-    private string OptionHint(ScenarioTestKind? kind) => kind switch
-    {
-        null => $"Fjern merket: hvert scenario får testtypen fra klassifiseringsreglene (System Settings → Test Planning) eller sitt eget valg.",
-        { } k => $"Alle scenarioene under {(OpenSpec ? "kravet" : "brukerhistorien")} blir «{TestPlanKinds.Label(k)}», unntatt de som har sitt eget valg.",
-    };
+    private ScenarioTestKind Other => Technical ? ScenarioTestKind.Manual : ScenarioTestKind.Technical;
+    /// <summary>Moved = the parent has a rule that places it in a workspace (an old «Manuell og teknisk» rule counts as not moved).</summary>
+    private bool Moved => Current is { Kind: ScenarioTestKind.Manual or ScenarioTestKind.Technical };
+    private string Noun => PassesToScenarios ? OpenSpec ? "kravet" : "brukerhistorien" : "kravet";
+    private static string Workspace(ScenarioTestKind kind) => kind == ScenarioTestKind.Technical ? "Teknisk testing" : "Manuell testing";
+
+    private string MoveHint => PassesToScenarios
+        ? $"Flytter {Noun} og alle scenarioene under til {Workspace(Other)} (et scenario som er flyttet for seg selv, blir der det er). Testtilfellene følger scenarioene. Kan flyttes tilbake."
+        : $"Flytter {Noun} til {Workspace(Other)}: det skal dekkes der. Spec Kit knytter ikke krav til brukerhistorier, så scenarioene flyttes ikke med.";
+    private string BackHint => $"Flytter {Noun} tilbake: scenarioene havner der klassifiseringsreglene (System Settings → Test Planning) eller deres eget valg plasserer dem.";
 
     private string HintText =>
-        Settings is null ? "Klassifiseringsregler er ikke tilgjengelige her."
-        : !Settings.Enabled ? "Klassifiseringsreglene er slått av for prosjektet, så merket brukes ikke før de slås på (System Settings → Test Planning)."
-        : Current is { } c
-            ? PassesToScenarios
-                ? $"{(OpenSpec ? "Scenarioene under kravet" : "Scenarioene")} arver «{TestPlanKinds.Label(c.Kind)}», unntatt de som har sitt eget valg. Testtilfellene arver fra scenarioet."
-                : $"Kravet skal dekkes av {CoverageDemand(c.Kind)}. Scenarioene arver ikke merket: Spec Kit knytter ikke krav til brukerhistorier."
-        : PassesToScenarios ? "Ikke merket: hvert scenario følger reglene eller sitt eget valg." : "Ikke merket: ingen dekningsregel for kravet.";
-
-    private static string CoverageDemand(ScenarioTestKind kind) => kind switch
-    {
-        ScenarioTestKind.Technical => "minst ett teknisk testtilfelle",
-        ScenarioTestKind.Both => "minst ett manuelt og ett teknisk testtilfelle",
-        _ => "minst ett manuelt testtilfelle",
-    };
+        Settings is null ? "Flytting er ikke tilgjengelig her."
+        : !Settings.Enabled ? "Klassifiseringsreglene er slått av for prosjektet, så flyttingen brukes ikke før de slås på (System Settings → Test Planning)."
+        : Moved ? (PassesToScenarios ? $"{(OpenSpec ? "Kravet" : "Brukerhistorien")} og scenarioene under er i {Workspace(Current!.Kind)}, unntatt scenarioer som er flyttet for seg selv." : $"Kravet dekkes i {Workspace(Current!.Kind)}.")
+        : PassesToScenarios ? "Scenarioene står der reglene eller deres eget valg plasserer dem." : "Kravet dekkes der reglene plasserer det.";
 
     private bool _saving;
     private string? _error;
@@ -79,7 +75,7 @@
         {
             var next = ScenarioClassification.WithParentTag(Settings, SpecificationPath, ParentKey, OpenSpec, kind);
             var (saved, error) = await api.SaveClassificationAsync(new SaveScenarioClassificationRequest(ProjectKey, next));
-            if (saved is null) { _error = error ?? "Merket kunne ikke lagres."; return; }
+            if (saved is null) { _error = error ?? "Flyttingen kunne ikke lagres."; return; }
             await Changed.InvokeAsync(saved);
         }
         finally { _saving = false; }

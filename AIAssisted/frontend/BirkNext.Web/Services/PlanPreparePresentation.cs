@@ -71,22 +71,11 @@ public static partial class PlanPreparePresentation
         TechnicalAction.IsMatch(action ?? "") || StatusCode.IsMatch(expected ?? "");
 
     /// <summary>The technical twin of a manual plan in Teknisk testing: the same name, «Manuell» read as «Teknisk» when the name says it.</summary>
-    public static string TechnicalTwinName(string planName)
-    {
-        var name = planName.Trim();
-        var twin = System.Text.RegularExpressions.Regex.Replace(name, @"\bManuell\b", "Teknisk");
-        twin = System.Text.RegularExpressions.Regex.Replace(twin, @"\bmanuell\b", "teknisk");
-        return twin;
-    }
+    public static string TechnicalTwinName(string planName) => BirkNext.TestPlanning.TestPlanKinds.TwinName(planName, true);
 
     /// <summary>The twin of a plan in the other workspace (2026-12-07, user: «moving test cases from manual to technical testing by one click»):
     /// to Teknisk testing «Manuell» reads «Teknisk»; back to Manuell testing «Teknisk» reads «Manuell». A name without the word is kept.</summary>
-    public static string TwinName(string planName, bool toTechnical)
-    {
-        if (toTechnical) return TechnicalTwinName(planName);
-        var twin = System.Text.RegularExpressions.Regex.Replace(planName.Trim(), @"\bTeknisk\b", "Manuell");
-        return System.Text.RegularExpressions.Regex.Replace(twin, @"\bteknisk\b", "manuell");
-    }
+    public static string TwinName(string planName, bool toTechnical) => BirkNext.TestPlanning.TestPlanKinds.TwinName(planName, toTechnical);
 
     /// <summary>How a moved case is carried out in its new workspace: to Teknisk testing a manual (or undecided) case becomes tool-assisted;
     /// back to Manuell testing an automated case becomes manual. Otherwise unchanged (a manual tester may still use a tool).</summary>

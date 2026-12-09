@@ -477,8 +477,6 @@
                         }
                         <div class="mtp-master-tools">
                             <input type="search" class="mtp-search" placeholder="Søk i scenarioer, krav …" aria-label="Søk" value="@_query" @oninput="e => _query = e.Value?.ToString() ?? string.Empty" data-testid="mtp-search" />
-                            @* 2026-12-06: Technical Testing has no «Vis teknisk innhold»: its list is the technical one and shows every case of the plan. *@
-                            @if (!Technical) { <label class="mtp-toggle"><input type="checkbox" checked="@_showTechnical" @onchange="e => SetTechnicalAsync(e.Value is true)" data-testid="mtp-technical" /> Vis teknisk innhold</label> }
                             @* 2026-12-02 (redesign): the same scenarios grouped by test group (the plan's structure), functional area, module or end-to-end
                                flow — names read from the scenarios' sources, never invented. Only a view: the plan is unchanged. *@
                             <label class="mtp-grouping msb-small"><span>Gruppér etter</span>
@@ -489,6 +487,12 @@
                                     <option value="@TreeGrouping.Flow">Ende-til-ende-flyt</option>
                                     @if (!PlanSuiteEditing.ShowTree(plan)) { <option value="@TreeGrouping.Suite">Ingen gruppering</option> }
                                 </select></label>
+                            @if (WrongPlace(plan) is { Count: > 0 } wrong && CanWrite && !ReadOnlyPlan)
+                            {
+                                <p class="mt-alert msb-small" role="status" data-testid="mtp-wrong-place" data-count="@wrong.Count">@wrong.Count testtilfelle@(wrong.Count == 1 ? " er teknisk" : "r er tekniske") og hører hjemme i Teknisk testing.
+                                    <Button Variant="ButtonVariant.Link" Disabled="@(_busy || Dirty)" Title="@($"Flytter testtilfellene og scenarioene deres til «{P.TwinName(plan.PlanName, true)}» i Teknisk testing (opprettes hvis den ikke finnes). Her får de status «Fjernet»; resultater flyttes ikke.")"
+                                            OnClick="() => MoveAllToTwinAsync(wrong)" data-testid="mtp-wrong-place-move">Flytt @(wrong.Count == 1 ? "det" : "dem") til Teknisk testing</Button></p>
+                            }
                             @if (!ShowTechnical && Selected is { } openCase && P.TechnicalReason(openCase, _classification) is not null)
                             {
                                 @* BUG-003 (2026-11-27): the open case is never hidden without a word — it is technical, the list hides technical content. *@
@@ -588,18 +592,16 @@
                                 }
                                 <label class="msb-small">Tittel
                                     <input type="text" class="mtp-lcell" value="@nc.Title" @oninput="e => nc.Title = e.Value?.ToString() ?? string.Empty" data-testid="mtp-new-title-input" /></label>
-                                <div class="mtw-kind">
-                                    <span class="mtp-ctx-label">Testform</span>
-                                    <div class="mtw-seg" role="radiogroup" aria-label="Testform for det nye testtilfellet">
-                                        @foreach (var (k, label) in new[] { (ScenarioTestKind.Manual, "Manuell"), (ScenarioTestKind.Technical, "Teknisk") })
-                                        {
-                                            var kind = k;
-                                            <button type="button" role="radio" class="mtw-seg-btn is-@kind.ToString().ToLowerInvariant()" aria-checked="@(nc.Kind == kind ? "true" : "false")"
-                                                    @onclick="() => nc.Kind = kind" data-testid="mtp-new-kind-option" data-kind="@kind">@label</button>
-                                        }
-                                    </div>
+                                @* 2026-12-09 (user: «no point of tagging … testcases as technical in Manual testing»): a new case has the workspace's form — no choice.
+                                   A scenario that reads as the other form is said, so the tester can move it instead (from its case's «Flytt til …»). *@
+                                <div class="mtw-kind" data-testid="mtp-new-kind" data-kind="@nc.Kind">
+                                    <span class="mtp-ctx-label" title="Testformen følger arbeidsområdet: Manuell testing er manuelt, Teknisk testing er teknisk">Testform</span>
+                                    <span class="msb-status msb-tone-muted">@(Technical ? "Teknisk" : "Manuell")</span>
                                 </div>
-                                <p class="mt-muted msb-small" data-testid="mtp-new-kind-hint">@P.SuggestionText(nc.Suggestion)</p>
+                                @if (nc.Suggestion?.Reviewed is { } reviewed && reviewed != ScenarioTestKind.Both && reviewed != nc.Kind)
+                                {
+                                    <p class="mt-muted msb-small" data-testid="mtp-new-kind-hint">Scenarioet er vurdert som @(reviewed == ScenarioTestKind.Technical ? "teknisk" : "manuelt") og hører hjemme i @(reviewed == ScenarioTestKind.Technical ? "Teknisk testing" : "Manuell testing"). Flytt det dit med «@(Technical ? "Flytt til Manuell testing" : "Flytt til Teknisk testing")» på et av testtilfellene.</p>
+                                }
                                 @* Suite, test level and scenario type (2026-11-26): the suite's level is only a proposal; the case keeps its own level when moved. *@
                                 @if (_plan is { Suites.Count: > 0 } suitePlan)
                                 {
@@ -1257,7 +1259,7 @@
 
                                 @{ var caseSuggestion = P.SuggestKind(ScenarioCaseOf(current), ScenarioDecision(ScenarioCaseOf(current)));
                                    var classSuggestion = P.SuggestClassification(ScenarioCandidateOf(current), current, ScenarioDecision(ScenarioCaseOf(current)), _form.TestKind);
-                                   var openSuggestions = (_form.TestKind is null && classSuggestion.Kind is not null) || (_form.TestLevel is null && classSuggestion.Level is not null)
+                                   var openSuggestions = (_form.TestLevel is null && classSuggestion.Level is not null)
                                        || (_form.ScenarioType is null && classSuggestion.Type is not null);
                                    var inheritedTag = InheritedTag(current, caseSuggestion?.Reviewed);
                                    var typeFill = caseFill.FirstOrDefault(f => f.Key == BirkNext.Web.Services.CaseFillSuggestions.TestTypeKey);
@@ -1267,28 +1269,24 @@
                                 <section class="mtp-card mtp-card-class" aria-label="Klassifisering" data-testid="mtp-card-class">
                                 <h4 class="mtp-card-head">Klassifisering</h4>
                                 <div class="mtp-class-row">
-                                <div class="mtw-kind mtp-case-kind" data-testid="mtp-kind" data-kind="@(_form.TestKind?.ToString() ?? "")">
-                                    <span class="mtp-ctx-label" title="Om testtilfellet utføres av en person (Manuell) eller teknisk">Testform</span>
-                                    <div class="mtw-seg" role="radiogroup" aria-label="Testform for testtilfellet">
-                                        @foreach (var (k, label) in new[] { (ScenarioTestKind.Manual, "Manuell"), (ScenarioTestKind.Technical, "Teknisk") })
-                                        {
-                                            var kind = k;
-                                            <button type="button" role="radio" class="mtw-seg-btn is-@kind.ToString().ToLowerInvariant()" aria-checked="@(_form.TestKind == kind ? "true" : "false")" disabled="@readonlyCase"
-                                                    @onclick="() => _form.TestKind = kind" data-testid="mtp-kind-option" data-kind="@kind">@label</button>
-                                        }
-                                    </div>
-                                    @if (_form.TestKind is null && inheritedTag is { } inherited)
+                                @* 2026-12-09 (user: «no point of tagging … scenarios / testcases as technical in Manual testing … it should be moved Manual testing
+                                   <-> Technical Testing with parent(s)»): no Testform to choose — the workspace is the case's form. A case whose scenario reads as the
+                                   other form is flagged, with the move (the scenario moves with it, to the other workspace's twin testplan). *@
+                                @{ var workspaceKind = Technical ? ScenarioTestKind.Technical : ScenarioTestKind.Manual;
+                                   var readsAs = inheritedTag?.Kind ?? classSuggestion.Kind;
+                                   var wrongPlace = readsAs is { } ra && ra != ScenarioTestKind.Both && ra != workspaceKind; }
+                                <div class="mtw-kind mtp-case-kind" data-testid="mtp-kind" data-kind="@workspaceKind" data-wrong-place="@(wrongPlace ? "true" : null)">
+                                    <span class="mtp-ctx-label" title="Testformen følger arbeidsområdet: Manuell testing er manuelt, Teknisk testing er teknisk">Testform</span>
+                                    <span class="msb-status msb-tone-muted" data-testid="mtp-kind-workspace">@(Technical ? "Teknisk" : "Manuell")</span>
+                                    @if (wrongPlace)
                                     {
-                                        @* 2026-12-06: no own choice — the case inherits its scenario's decision: a person's choice on the scenario, else a tag on its
-                                           user story or requirement, a declaration or a rule (the same decision the figures count). Shown, not stored. *@
-                                        <span class="msb-status msb-tone-info" title="@inherited.Reason" data-testid="mtp-kind-inherited" data-kind="@inherited.Kind" data-source="@inherited.Source">@inherited.Label: @P.CaseKindLabel(inherited.Kind)</span>
+                                        <span class="msb-status msb-tone-warn" title="@(inheritedTag?.Reason ?? classSuggestion.KindBasis)" data-testid="mtp-kind-wrong-place" data-kind="@readsAs">Scenarioet er @(Technical ? "manuelt" : "teknisk")</span>
                                     }
-                                    else if (_form.TestKind is null && classSuggestion.Kind is { } sk)
+                                    @if (!readonlyCase && Api is not null && _plan is not null)
                                     {
-                                        <span class="msb-status msb-tone-info" title="@classSuggestion.KindBasis" data-testid="mtp-kind-suggested" data-kind="@sk">Forslag: @P.CaseKindLabel(sk)</span>
+                                        <Button Variant="ButtonVariant.Link" Class="msb-small" Disabled="@(_busy || Dirty)" Title="@(Dirty ? "Lagre endringene først." : $"Flytter testtilfellet og scenarioet til «{P.TwinName(_plan.PlanName, !Technical)}» i {(Technical ? "Manuell testing" : "Teknisk testing")}.")"
+                                                OnClick="() => MoveCaseToTwinAsync(current)" data-testid="mtp-kind-move">@(Technical ? "Flytt til Manuell testing" : "Flytt til Teknisk testing")</Button>
                                     }
-                                    else if (_form.TestKind is null) { <span class="msb-status msb-tone-warn" data-testid="mtp-kind-unset">Ikke angitt</span> }
-                                    <span class="mt-muted msb-small" data-testid="mtp-kind-hint">@(_form.TestKind is null && inheritedTag is { Source: not "scenario" } fromParent ? $"{fromParent.Reason} Velg over for å overstyre det for dette testtilfellet." : _form.TestKind is null && classSuggestion.Kind is not null ? $"Forslag fordi {classSuggestion.KindBasis}." : _form.TestKind is null && caseSuggestion?.Reviewed is null ? $"{P.SuggestionText(caseSuggestion)} ({classSuggestion.KindBasis})" : P.SuggestionText(caseSuggestion))</span>
                                 </div>
                                 @* 2026-12-07 (user): ONE «Testtype» per case beside Testform and «Utførelse»; the type picks the detail section below (Ytelse →
                                    the performance fields, Sikkerhet, API/kontrakt, Universell utforming, Personvern → their own). Empty = the type its scenario gives. *@
@@ -1925,7 +1923,38 @@
     /// plans (tagged Teknisk or Manuell og teknisk) and the per-area readiness checklist; the editor is the same.</summary>
     private bool Technical => Nav.ToBaseRelativePath(Nav.Uri).StartsWith("technical-testing", StringComparison.OrdinalIgnoreCase);
     /// <summary>The list shows technical cases: always in Technical Testing, in Manual Testing when «Vis teknisk innhold» is on.</summary>
-    private bool ShowTechnical => Technical || _showTechnical;
+    /// <summary>2026-12-09 (user: «no point of tagging … as technical in Manual testing … it should be moved»): the list shows every case of the plan;
+    /// «Vis teknisk innhold» is gone. A technical case in a manual testplan is flagged, with the move to Technical Testing (<see cref="WrongPlace"/>).</summary>
+    private bool ShowTechnical => true;
+
+    /// <summary>The active cases of a manual testplan that are technical — they belong in Technical Testing (moved with their scenario).</summary>
+    private IReadOnlyList<TestCaseDraft> WrongPlace(TestPlanDraft plan) => Technical ? []
+        : [.. plan.Cases.Where(c => c.Review is not (TestCaseReviewState.Excluded or TestCaseReviewState.Superseded) && P.TechnicalReason(c, _classification) is not null)];
+
+    /// <summary>Sets the moved case's scenario to the workspace it moves to (nothing for a free-standing case or a scenario already placed there).</summary>
+    private async Task<string?> MoveScenarioPlacementAsync(ITestPlanSuggestionsApiService api, string key, TestCaseDraft c, ScenarioTestKind kind)
+    {
+        var scenario = c.Source.Kind == ScenarioSourceKind.Manual ? c.ParentScenario : c.Source.ScenarioId;
+        var scenarioCase = scenario is null ? null : _plan?.Cases.FirstOrDefault(x => x.Source.Kind != ScenarioSourceKind.Manual && x.Source.ScenarioId == scenario) ?? c;
+        if (string.IsNullOrWhiteSpace(scenario) || scenarioCase?.Generated.Story?.SpecificationPath is not { Length: > 0 } spec) return null;
+        await LoadScenarioKindsAsync();
+        if (ScenarioDecision(scenarioCase)?.Kind == kind || !_scenarioDocs.TryGetValue(spec, out var doc)) return null;
+        var (saved, error) = await api.ApplyStoryGroupingAsync(key, spec, new StoryGroupingChangeRequest
+        {
+            ExpectedRevision = doc.Revision,
+            Operations = [new StoryGroupingOperation { Kind = StoryGroupingOperationKind.SetScenarioTestKind, ScenarioId = scenario,
+                SourceIdentity = scenarioCase.Generated.SourceIdentity is { Length: > 0 } sid ? sid : null, TestKind = kind, DisplayId = scenarioCase.EffectiveTitle }],
+        });
+        if (saved is null) return P.Friendly(error, "Scenarioet kunne ikke flyttes (det er endret et annet sted). Last siden på nytt og prøv igjen. Ingenting er flyttet.");
+        _scenarioKinds.Remove(spec); _scenarioDocs.Remove(spec);
+        return null;
+    }
+
+    private async Task MoveAllToTwinAsync(IReadOnlyList<TestCaseDraft> cases)
+    {
+        foreach (var id in cases.Select(P.IdOf).ToList())
+            if (_plan?.Cases.FirstOrDefault(c => P.IdOf(c) == id) is { } c) await MoveCaseToTwinAsync(c);
+    }
     private string DiscoverRoute => Technical ? TT.DiscoverRoute : M.DiscoverRoute;
     private string PlanRoute => Technical ? TT.PlanRoute : M.PlanRoute;
     private string PlansRoute => Technical ? TT.PlansRoute : M.PlansRoute;
@@ -2890,6 +2919,9 @@
                 return;
             }
             var kind = toTechnical ? ScenarioTestKind.Technical : ScenarioTestKind.Manual;
+            // 2026-12-09 (user: «moved Manual testing <-> Technical Testing with parent(s)»): the scenario moves too — its placement is set to the new
+            // workspace (as «Flytt til …» in Finn og forstå), so Testoversikt, Finn og forstå and the server's routing all agree where it is.
+            if (await MoveScenarioPlacementAsync(api, key, c, kind) is { } placementError) { _error = placementError; return; }
             var before = twin.Cases.Select(P.IdOf).ToHashSet(StringComparer.Ordinal);
             // 2026-12-07 (user: «What about if we have US with scenario etc»): a case tied to a scenario keeps the tie, so its user story, acceptance
             // criterion, coverage in Testoversikt and the update flow follow it. A generated case: the twin gets the same scenario from the plan's discovery
@@ -3758,7 +3790,7 @@
         {
             ScenarioKey = scenarioKey, ScenarioTitle = scenarioTitle,
             Title = scenarioTitle is { } st ? $"Nytt testtilfelle: {st}" : "",
-            Kind = suggestion?.Reviewed is ScenarioTestKind.Manual or ScenarioTestKind.Technical ? suggestion.Reviewed : null, Suggestion = suggestion,
+            Kind = Technical ? ScenarioTestKind.Technical : ScenarioTestKind.Manual, Suggestion = suggestion,
         };
     }
 
@@ -3828,7 +3860,7 @@
     {
         if (_form is null) return;
         if (typeFill is not null) BirkNext.Web.Services.CaseFillSuggestions.Apply(_form, typeFill);
-        if (_form.TestKind is null && s.Kind is { } k) _form.TestKind = k;
+        // 2026-12-09: never the Testform — it is the workspace's; a case that reads as the other form is moved, not retyped.
         if (_form.TestLevel is null && s.Level is { } l) _form.TestLevel = l;
         if (_form.ScenarioType is null && s.Type is { } t) _form.ScenarioType = t;
     }

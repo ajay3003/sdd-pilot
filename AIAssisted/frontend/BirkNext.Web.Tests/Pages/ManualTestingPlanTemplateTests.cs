@@ -56,7 +56,6 @@ public sealed partial class ManualTestingPlanTests
         cut.Find("[data-testid=mtp-new-level-differs]").TextContent.Should().Contain("Det er lov", "a different level is allowed, only explained");
         cut.Find("[data-testid=mtp-new-type]").Change("Functional");
         cut.Find("[data-testid=mtp-new-title-input]").Input("Send meldingen til mottaket");
-        cut.Find("[data-testid=mtp-new-kind-option][data-kind=Manual]").Click();
         cut.Find("[data-testid=mtp-new-create]").Click();
 
         _api.Verify(x => x.AddManualCaseAsync(PlanId, It.Is<AddManualTestCaseRequest>(r => r.SuiteId == "t-int" && r.TestLevel == ScenarioTestLevel.EndToEnd

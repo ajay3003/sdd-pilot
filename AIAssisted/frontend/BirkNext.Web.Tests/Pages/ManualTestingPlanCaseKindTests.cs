@@ -8,10 +8,9 @@ using P = BirkNext.Web.Services.PlanPreparePresentation;
 namespace BirkNext.Web.Tests.Pages;
 
 /// <summary>
-/// Testtype on a saved test case in Planlegg og klargjør (2026-11-25): Manuell or Teknisk is chosen when a case is created — under a scenario or
-/// directly, without one — and changed in the editor with the normal explicit save. The scenario's approach from Finn og forstå is a suggestion
-/// only (a reviewed decision may be preselected, an unreviewed recommendation never), an older case stays «Ikke angitt», and the case's own type
-/// is what the list's technical filter reads. Never "automated", "passed" or a review state.
+/// Testform on a test case in Planlegg og klargjør. 2026-12-09 (user: «no point of tagging … testcases as technical in Manual testing»): the
+/// workspace is the form — a new case gets it without a choice, the editor shows it, and a case whose scenario reads as the other form is
+/// flagged with «Flytt til …» (moved with its scenario). Suggestions never retype a case; an older case stays unset. Never "automated" or "passed".
 /// </summary>
 public sealed partial class ManualTestingPlanTests
 {
@@ -24,34 +23,35 @@ public sealed partial class ManualTestingPlanTests
     private void AddReturns(TestPlanDraft after) =>
         _api.Setup(x => x.AddManualCaseAsync(PlanId, It.IsAny<AddManualTestCaseRequest>(), It.IsAny<CancellationToken>())).ReturnsAsync((after, (string?)null));
 
+    /// <summary>2026-12-09 (user: «no point of tagging … testcases as technical in Manual testing»): a new case has the workspace's form — no choice.</summary>
     [Fact]
-    public void K01_K03_K20_a_direct_case_offers_Manuell_and_Teknisk_requires_a_choice_and_nothing_is_created_before_Legg_til()
+    public void K01_K03_K20_a_direct_case_has_the_workspaces_form_needs_only_a_title_and_nothing_is_created_before_Legg_til()
     {
         Setup();
         AddReturns(Plan([.. Standard().Cases, Case("m9", "Kontroller at rapporten kan sendes", kind: ScenarioSourceKind.Manual, steps: [])
-            with { Edits = new TestCaseEdits { TestKind = ScenarioTestKind.Technical } }]) with { Revision = 4 });
+            with { Edits = new TestCaseEdits { TestKind = ScenarioTestKind.Manual } }]) with { Revision = 4 });
         var cut = Open();
 
         cut.Find("[data-testid=mtp-new-case]").Click();
         cut.Find("[data-testid=mtp-new-context]").TextContent.Should().Contain("uten scenario");
-        cut.FindAll("[data-testid=mtp-new-kind-option]").Select(b => b.TextContent).Should().Equal("Manuell", "Teknisk");
-        cut.FindAll("[data-testid=mtp-new-kind-option]").Should().OnlyContain(b => b.GetAttribute("aria-checked") == "false", "no type is chosen for the tester");
-        cut.Find("[data-testid=mtp-new-create]").HasAttribute("disabled").Should().BeTrue("a title and a type are needed");
+        cut.FindAll("[data-testid=mtp-new-kind-option]").Should().BeEmpty("the form is the workspace's, not a choice");
+        cut.Find("[data-testid=mtp-new-kind]").GetAttribute("data-kind").Should().Be(nameof(ScenarioTestKind.Manual));
+        cut.FindAll("[data-testid=mtp-new-kind-hint]").Should().BeEmpty("a case without a scenario has nothing that reads as technical");
+        cut.Find("[data-testid=mtp-new-create]").HasAttribute("disabled").Should().BeTrue("a title is needed");
 
         cut.Find("[data-testid=mtp-new-title-input]").Input("Kontroller at rapporten kan sendes");
-        cut.Find("[data-testid=mtp-new-create]").HasAttribute("disabled").Should().BeTrue("still no type");
-        cut.Find("[data-testid=mtp-new-kind-option][data-kind=Technical]").Click();
         _api.Verify(x => x.AddManualCaseAsync(It.IsAny<Guid>(), It.IsAny<AddManualTestCaseRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+        cut.Find("[data-testid=mtp-new-create]").HasAttribute("disabled").Should().BeFalse("only the title was missing");
         cut.Find("[data-testid=mtp-new-create]").Click();
 
         _api.Verify(x => x.AddManualCaseAsync(PlanId, It.Is<AddManualTestCaseRequest>(r => r.ScenarioKey == null && r.Title == "Kontroller at rapporten kan sendes"
-            && r.TestKind == ScenarioTestKind.Technical), It.IsAny<CancellationToken>()), Times.Once);
+            && r.TestKind == ScenarioTestKind.Manual), It.IsAny<CancellationToken>()), Times.Once);
         cut.FindAll("[data-testid=mtp-new]").Should().BeEmpty();
-        cut.Find("[data-testid=mtp-kind-option][data-kind=Technical]").GetAttribute("aria-checked").Should().Be("true", "the new case opens with its type");
+        cut.Find("[data-testid=mtp-kind-workspace]").TextContent.Should().Be("Manuell", "the new case opens with the workspace's form");
     }
 
     [Fact]
-    public void K04_K05_K07_an_unreviewed_scenario_only_recommends_and_a_reviewed_one_is_preselected_but_can_be_overridden()
+    public void K04_K05_K07_a_scenario_reviewed_as_technical_is_said_with_the_move_and_the_new_case_still_gets_the_workspaces_form()
     {
         Setup(Plan(Case("c1", "Submit a valid report", story: SpecStory), Case("c2", "Reject an invalid report", story: SpecStory)));
         _api.Setup(x => x.StoryGroupingAsync("library", "specs/001/spec.md", It.IsAny<CancellationToken>())).ReturnsAsync((Decided("c2", ScenarioTestKind.Technical), (string?)null));
@@ -59,50 +59,36 @@ public sealed partial class ManualTestingPlanTests
         var cut = Open();
 
         NewCaseInScenario(cut, 0); // c1: no reviewed decision
-        cut.FindAll("[data-testid=mtp-new-kind-option]").Should().OnlyContain(b => b.GetAttribute("aria-checked") == "false", "an unreviewed recommendation is never a choice");
-        cut.Find("[data-testid=mtp-new-kind-hint]").TextContent.Should().StartWith("Anbefalt for scenarioet:");
+        cut.FindAll("[data-testid=mtp-new-kind-hint]").Should().BeEmpty("an unreviewed recommendation says nothing about the workspace");
         cut.Find("[data-testid=mtp-new-cancel]").Click();
 
         NewCaseInScenario(cut, 1); // c2: reviewed Teknisk in Finn og forstå
-        cut.Find("[data-testid=mtp-new-kind-option][data-kind=Technical]").GetAttribute("aria-checked").Should().Be("true");
-        cut.Find("[data-testid=mtp-new-kind-hint]").TextContent.Should().Contain("vurdert som teknisk").And.Contain("anna").And.Contain("du velger");
-        cut.Find("[data-testid=mtp-new-kind-option][data-kind=Manual]").Click();
+        cut.Find("[data-testid=mtp-new-kind-hint]").TextContent.Should().Contain("vurdert som teknisk").And.Contain("Teknisk testing").And.Contain("Flytt til Teknisk testing");
         cut.Find("[data-testid=mtp-new-create]").Click();
 
         _api.Verify(x => x.AddManualCaseAsync(PlanId, It.Is<AddManualTestCaseRequest>(r => r.ScenarioKey == "c2" && r.TestKind == ScenarioTestKind.Manual), It.IsAny<CancellationToken>()));
         _api.Verify(x => x.ApplyStoryGroupingAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<StoryGroupingChangeRequest>(), It.IsAny<CancellationToken>()), Times.Never,
-            "choosing a case type never changes the scenario's decision");
+            "creating a case never changes the scenario's decision");
     }
 
     [Fact]
-    public void K08_K11_K12_changing_only_the_type_is_an_explicit_save_of_that_field_and_every_other_field_is_sent_as_it_was()
+    public void K08_K11_K12_the_editor_has_no_testform_choice_the_form_is_the_workspace_and_nothing_is_dirty()
     {
         var c1 = Case("c1", "Submit a valid report", story: Story6) with { Edits = new TestCaseEdits { Title = "Send inn en gyldig rapport", Priority = "P1" } };
         Setup(Plan(c1));
-        SaveTestPlanDraftRequest? sent = null;
-        _api.Setup(x => x.SaveAsync(PlanId, It.IsAny<SaveTestPlanDraftRequest>(), It.IsAny<CancellationToken>()))
-            .Callback((Guid _, SaveTestPlanDraftRequest r, CancellationToken _) => sent = r)
-            .ReturnsAsync((Guid _, SaveTestPlanDraftRequest r, CancellationToken _) => (Plan(c1 with { Edits = r.Cases.Single().Edits }) with { Revision = 4 }, (string?)null));
         var cut = Open();
 
-        cut.Find("[data-testid=mtp-kind-unset]").TextContent.Should().Be("Ikke angitt");
-        cut.Find("[data-testid=mtp-save]").HasAttribute("disabled").Should().BeTrue();
-        cut.Find("[data-testid=mtp-kind-option][data-kind=Technical]").Click();
-        _api.Verify(x => x.SaveAsync(It.IsAny<Guid>(), It.IsAny<SaveTestPlanDraftRequest>(), It.IsAny<CancellationToken>()), Times.Never, "no silent auto-save");
-        cut.Find("[data-testid=mtp-save]").Click();
-
-        sent!.Cases.Single().Edits.Should().BeEquivalentTo(c1.Edits with { TestKind = ScenarioTestKind.Technical }, "only the type changed");
-        cut.Find("[data-testid=mtp-kind-option][data-kind=Technical]").GetAttribute("aria-checked").Should().Be("true", "it reads back as saved");
-        cut.Find("[data-testid=mtp-save]").HasAttribute("disabled").Should().BeTrue();
-        // The list reads the case's own type: with «Vis teknisk innhold» off the case is counted as hidden, while the editor keeps it open.
-        cut.Find("[data-testid=mtp-hidden]").TextContent.Should().StartWith("1 teknisk");
-        cut.Find("[data-testid=mtp-technical]").Change(true);
-        cut.FindAll("[data-testid=mtp-case]").Should().ContainSingle();
+        cut.FindAll("[data-testid=mtp-kind-option]").Should().BeEmpty();
+        cut.Find("[data-testid=mtp-kind]").GetAttribute("data-kind").Should().Be(nameof(ScenarioTestKind.Manual));
+        cut.Find("[data-testid=mtp-kind-workspace]").TextContent.Should().Be("Manuell");
+        cut.FindAll("[data-testid=mtp-kind-wrong-place]").Should().BeEmpty("nothing reads the case as technical");
+        cut.Find("[data-testid=mtp-kind-move]").TextContent.Should().Be("Flytt til Teknisk testing");
+        cut.Find("[data-testid=mtp-save]").HasAttribute("disabled").Should().BeTrue("showing the form is not an edit");
         cut.FindAll("[data-testid=mtp-case-kind]").Should().BeEmpty("2026-12-06: the list shows no Manuell / Teknisk chip");
     }
 
     [Fact]
-    public void K10_K13_K14_a_saved_type_reopens_as_saved_an_older_case_stays_unset_and_a_scenario_decision_never_overrides_the_case()
+    public void K10_K13_K14_a_case_whose_scenario_was_reviewed_as_technical_is_flagged_with_the_move_and_an_older_case_stays_unset()
     {
         var manual = Case("c1", "Submit a valid report", story: SpecStory) with { Edits = new TestCaseEdits { TestKind = ScenarioTestKind.Manual } };
         var legacy = Case("c2", "Reject an invalid report", story: SpecStory);
@@ -110,8 +96,8 @@ public sealed partial class ManualTestingPlanTests
         _api.Setup(x => x.StoryGroupingAsync("library", "specs/001/spec.md", It.IsAny<CancellationToken>())).ReturnsAsync((Decided("c1", ScenarioTestKind.Technical), (string?)null));
         var cut = Open();
 
-        cut.Find("[data-testid=mtp-kind-option][data-kind=Manual]").GetAttribute("aria-checked").Should().Be("true", "the case keeps its own type although its scenario was reviewed as technical");
-        cut.Find("[data-testid=mtp-kind-hint]").TextContent.Should().Contain("vurdert som teknisk");
+        cut.Find("[data-testid=mtp-kind]").GetAttribute("data-kind").Should().Be(nameof(ScenarioTestKind.Manual), "the form is the workspace's");
+        cut.FindAll("[data-testid=mtp-kind-option]").Should().BeEmpty();
 
         var form = P.CaseForm.From(legacy);
         form.TestKind.Should().BeNull("an older case is never given a type it was not given");
@@ -120,9 +106,9 @@ public sealed partial class ManualTestingPlanTests
     }
 
     [Fact]
-    public void K15_K16_the_lists_technical_filter_reads_the_cases_own_type_and_the_type_is_never_automation_or_a_result()
+    public void K15_K16_every_case_is_listed_a_technical_case_in_a_manual_plan_is_flagged_with_the_move_and_the_list_never_says_automation_or_a_result()
     {
-        // api1 is technical by the heuristic; a person chose Manuell for it, so it is listed with the manual cases. t1 was chosen Teknisk.
+        // api1 is technical by the heuristic; a person chose Manuell for it, so it is manual. c3 is Teknisk: it belongs in Technical Testing.
         var api = Case("api1", "GET /reports", capability: ScenarioOwnership.ApiContract, type: ScenarioCandidateType.ApiContract) with { Edits = new TestCaseEdits { TestKind = ScenarioTestKind.Manual } };
         var tech = Case("c3", "Submit a valid report", story: Story6) with { Edits = new TestCaseEdits { TestKind = ScenarioTestKind.Technical } };
         P.TechnicalReason(api).Should().BeNull();
@@ -130,8 +116,13 @@ public sealed partial class ManualTestingPlanTests
 
         Setup(Plan(api, tech));
         var cut = Open();
-        cut.FindAll("[data-testid=mtp-case]").Select(c => c.GetAttribute("data-case")).Should().Equal("api1");
-        cut.Find("[data-testid=mtp-hidden]").TextContent.Should().StartWith("1 teknisk");
+        cut.FindAll("[data-testid=mtp-case]").Select(c => c.GetAttribute("data-case")).Should().BeEquivalentTo(["api1", "c3"], "2026-12-09: nothing is hidden");
+        cut.FindAll("[data-testid=mtp-hidden]").Should().BeEmpty();
+        cut.FindAll("[data-testid=mtp-technical]").Should().BeEmpty("«Vis teknisk innhold» is gone");
+        var wrong = cut.Find("[data-testid=mtp-wrong-place]");
+        wrong.GetAttribute("data-count").Should().Be("1");
+        wrong.TextContent.Should().Contain("hører hjemme i Teknisk testing");
+        cut.Find("[data-testid=mtp-wrong-place-move]").TextContent.Should().Be("Flytt det til Teknisk testing");
         cut.FindAll("[data-testid=mtp-case-kind]").Should().BeEmpty("2026-12-06: the list shows no Manuell / Teknisk chip");
         // 2026-12-07: «Automatisert» is a choice of the editor's «Utførelse»; the LIST never says it.
         cut.Find("[data-testid=mtp-master]").TextContent.Should().NotContain("Automatisert").And.NotContain("Bestått");
@@ -151,15 +142,15 @@ public sealed partial class ManualTestingPlanTests
     }
 
     [Fact]
-    public void K05b_a_scenario_reviewed_as_Begge_preselects_nothing_for_one_case()
+    public void K05b_a_scenario_reviewed_as_Begge_needs_no_move_hint()
     {
         Setup(Plan(Case("c1", "Submit a valid report", story: SpecStory)));
         _api.Setup(x => x.StoryGroupingAsync("library", "specs/001/spec.md", It.IsAny<CancellationToken>())).ReturnsAsync((Decided("c1", ScenarioTestKind.Both), (string?)null));
         var cut = Open();
 
         NewCaseInScenario(cut, 0);
-        cut.FindAll("[data-testid=mtp-new-kind-option]").Should().OnlyContain(b => b.GetAttribute("aria-checked") == "false");
-        cut.FindAll("[data-testid=mtp-new-kind-option]").Select(b => b.TextContent).Should().Equal("Manuell", "Teknisk");
-        cut.Find("[data-testid=mtp-new-kind-hint]").TextContent.Should().Contain("både manuelt og teknisk").And.Contain("Velg testtype");
+        cut.FindAll("[data-testid=mtp-new-kind-option]").Should().BeEmpty();
+        cut.Find("[data-testid=mtp-new-kind]").GetAttribute("data-kind").Should().Be(nameof(ScenarioTestKind.Manual));
+        cut.FindAll("[data-testid=mtp-new-kind-hint]").Should().BeEmpty("«Begge» belongs in both workspaces");
     }
 }

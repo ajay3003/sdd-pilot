@@ -80,7 +80,6 @@ public sealed partial class ManualTestingPlanTests
 
         cut.Find("[data-testid=mtp-new-case]").Click();
         cut.Find("[data-testid=mtp-new-title-input]").Input("Fravær registreres");
-        cut.FindAll("[data-testid=mtp-new-kind-option]").First().Click();
         cut.Find("[data-testid=mtp-new-create]").Click();
 
         cut.WaitForAssertion(() => cut.Find("[data-testid=mtp-editor]"));

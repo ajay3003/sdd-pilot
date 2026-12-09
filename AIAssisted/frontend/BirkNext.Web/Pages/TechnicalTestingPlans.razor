@@ -14,7 +14,7 @@
 <div class="mt tt" data-testid="ttp" aria-busy="@(_loading ? "true" : "false")">
     <BirkNext.Web.Components.TestingWorkspaceHeader Workspace="Technical Testing" HomeRoute="@T.HomeRoute" Stages="T.Stages" Current="plans" Title="Testplaner"
         ProjectName="@_ws?.ProjectName" PlanCount="@BirkNext.Web.Components.TestingWorkspaceHeader.CountPlans(_ws?.Plans?.Drafts, true)"
-        Lead="Testplanene som er merket Teknisk eller Manuell og teknisk, og resultatene fra verktøyene. Åpne en testplan for å se testtilfellene, eller gjennomfør den. Merket endres i menyen til hver testplan.">
+        Lead="De tekniske testplanene. Opprett en med «+ Ny testplan», åpne en for å se testtilfellene, eller gjennomfør den. En testplan som hører hjemme i Manuell testing, flyttes dit fra menyen til testplanen.">
         <Help><BirkNext.Web.Components.HelpLink Topic="technical-testing" Text="Slik fungerer det" /></Help>
     </BirkNext.Web.Components.TestingWorkspaceHeader>
 
@@ -58,6 +58,8 @@
             }
             else if (_transferLoading) { <InlineLoading Text="Henter testplanen …" Class="mt-muted" TestId="mt-transfer-loading" /> }
             else if (_transferError is { } te) { <p class="mt-alert" role="alert" data-testid="mt-transfer-error">@te</p> }
+            @* 2026-12-09 (user: «Technical testing should have its own option»): «Ny testplan» here creates a «Teknisk» plan. *@
+            @if (_transfer is null && PlansQuery != "archived" && Api is { } createApi) { <BirkNext.Web.Components.TechnicalTesting.NewTechnicalPlanForm ProjectKey="@(_ws.ProjectKey!)" ProjectName="@_ws.ProjectName" CanWrite="workspace.CanWrite" Api="createApi" Created="LoadAsync" /> }
             <BirkNext.Web.Components.ManualTesting.SavedPlans Workspace="workspace" Api="Api" Audience="technical" EditStructure="StructureQuery" ShowArchived="@(PlansQuery == "archived")" Changed="LoadAsync" />
             @* 2026-12-06 (user approved): «Resultater fra verktøyene per område» is no longer shown here — it was mostly «Ingen registrert kjøring» and
                repeated the Verktøy pages; the tools' results are on Teknisk testoversikt (TechnicalTestingPresentation.VerifyRoute). *@

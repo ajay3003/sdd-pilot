@@ -673,11 +673,20 @@ public sealed partial class TestPlanSuggestionService(AppDbContext db, SystemGui
     public async Task<TestPlanDraft> CreateProjectAsync(CreateProjectTestPlanRequest request, string actor, CancellationToken ct)
     {
         // Two simultaneous requests for the same «Opprett testplan» draft: one creates, the other is told (never a second plan).
-        if (request.DraftId is not null || string.IsNullOrWhiteSpace(request.CreationRequestId)) return await CreateProjectCoreAsync(request, actor, ct);
-        var guard = $"{TestScenarioDiscoveryService.Key(request.ProjectKey)}|{request.CreationRequestId.Trim()}";
-        if (!CreatingPlans.TryAdd(guard, 0)) throw new TestPlanException(409, "create-running", "Testplanen opprettes allerede. Vent litt.");
-        try { return await CreateProjectCoreAsync(request, actor, ct); }
-        finally { CreatingPlans.TryRemove(guard, out _); }
+        // 2026-12-09 (user: «Testplan in Manual testing must be manual … technical scenarios … should be moved with parent»): scenarios placed in
+        // the other workspace go to this plan's twin there (TestPlanSuggestionService.WorkspaceRouting.cs); the rest are added here as asked.
+        var (routed, notice) = await RouteToWorkspacesAsync(request, actor, ct);
+        if (routed is null) return notice!.Value.Plan with { WorkspaceNotice = notice.Value.Text };
+        TestPlanDraft plan;
+        if (routed.DraftId is not null || string.IsNullOrWhiteSpace(routed.CreationRequestId)) plan = await CreateProjectCoreAsync(routed, actor, ct);
+        else
+        {
+            var guard = $"{TestScenarioDiscoveryService.Key(routed.ProjectKey)}|{routed.CreationRequestId.Trim()}";
+            if (!CreatingPlans.TryAdd(guard, 0)) throw new TestPlanException(409, "create-running", "Testplanen opprettes allerede. Vent litt.");
+            try { plan = await CreateProjectCoreAsync(routed, actor, ct); }
+            finally { CreatingPlans.TryRemove(guard, out _); }
+        }
+        return notice is { Text: { } text } ? plan with { WorkspaceNotice = text } : plan;
     }
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> CreatingPlans = new(StringComparer.Ordinal);
@@ -768,6 +777,10 @@ public sealed partial class TestPlanSuggestionService(AppDbContext db, SystemGui
             Basis = new TestPlanSourceBasis { GuideKey = ProjectOwner(key), GuideReviewState = "Project discovery", Roles = [] },
             Suites = TestScenarioDiscoveryEngine.ProjectSuites(cases.Select(c => c.Generated)), Cases = cases, RuleVersion = E.RuleVersion,
             CreatedBy = actor, CreatedAt = Now, UpdatedBy = actor, UpdatedAt = Now,
+            Kind = request.Kind is { } kind && Enum.IsDefined(kind) ? kind : null,
+            Automation = request.Automation is { Automated: true } automation
+                && automation.Tools.Where(t => !string.IsNullOrWhiteSpace(t)).Select(t => t.Trim()[..Math.Min(t.Trim().Length, 80)]).Distinct(StringComparer.OrdinalIgnoreCase).Take(10).ToList() is { Count: > 0 } tools
+                ? new TestPlanAutomation(true, tools) : null,
         };
         // «Fra mal» (2026-11-26): an empty plan starts with the template's structure — suites only, new ids; no case, approval or remote id is copied.
         if (empty && request.TemplateSuites is { Count: > 0 } templateSuites) plan = plan with { Suites = [.. templateSuites] };
