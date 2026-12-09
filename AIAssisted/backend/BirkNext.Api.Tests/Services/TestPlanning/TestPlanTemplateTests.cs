@@ -62,8 +62,6 @@ public sealed class TestPlanTemplateTests : IDisposable
 
         FluentActions.Invoking(() => store.Save(null, "min mal", null, [], "anna", Now)).Should().Throw<ArgumentException>("names are unique, ignoring case");
         FluentActions.Invoking(() => store.Save(null, "Syklus", null, [new TemplateSuite("a", "A", "b"), new TemplateSuite("b", "B", "a")], "anna", Now)).Should().Throw<ArgumentException>();
-        FluentActions.Invoking(() => store.Save(TestPlanTemplateRules.StandardId, "Standard", null, [], "anna", Now)).Should().Throw<InvalidOperationException>();
-        FluentActions.Invoking(() => store.Apply(TestPlanTemplateRules.StandardId, TemplateAction.Archive, "anna", Now)).Should().Throw<InvalidOperationException>();
 
         var renamed = store.Save(saved.Id, "Regresjonsmal", null, saved.Suites, "per", Now.AddMinutes(1));
         (renamed.Name, renamed.CreatedBy, renamed.UpdatedBy).Should().Be(("Regresjonsmal", "anna", "per"));
@@ -106,5 +104,32 @@ public sealed class TestPlanTemplateTests : IDisposable
         Directory.CreateDirectory(_dir);
         File.WriteAllText(Path.Combine(_dir, "plan-templates.json"), "{ not json");
         new TestPlanTemplateStore(_dir).List().Should().HaveCount(TestPlanTemplateRules.BuiltIn.Count);
+    }
+
+    /// <summary>2026-12-09 (one seeding rule): built-in templates are seeded content — editable and archivable; Restore missing takes archived
+    /// ones back with their edits; Reset to default gives BirkNext's content back and keeps custom templates.</summary>
+    [Fact]
+    public void Built_in_templates_follow_the_seeding_rule()
+    {
+        var store = new TestPlanTemplateStore(_dir);
+        var standard = TestPlanTemplateRules.BuiltIn.Single(t => t.Id == TestPlanTemplateRules.StandardId);
+        var e2e = TestPlanTemplateRules.BuiltIn.First(t => t.Id != standard.Id);
+        var custom = store.Save(null, "Min mal", null, [new TemplateSuite("a", "Regresjon")], "anna", Now);
+
+        store.Save(standard.Id, "Vår standard", standard.Description, standard.Suites, "anna", Now).BuiltIn.Should().BeTrue("still marked as BirkNext's");
+        store.Apply(e2e.Id, TemplateAction.Archive, "anna", Now);
+
+        store.List().Should().Contain(t => t.Id == standard.Id && t.Name == "Vår standard" && t.BuiltIn);
+        store.List().Should().NotContain(t => t.Id == e2e.Id, "an archived built-in stays archived");
+        new TestPlanTemplateStore(_dir).List().Should().NotContain(t => t.Id == e2e.Id, "also after a restart");
+        store.SeedState().Should().Be((TestPlanTemplateRules.BuiltIn.Count, 1, 1));
+
+        store.RestoreMissingBuiltIns("per", Now).Should().Be(1);
+        store.List().Should().Contain(t => t.Id == e2e.Id).And.Contain(t => t.Id == standard.Id && t.Name == "Vår standard", "Restore missing never changes an edit");
+
+        store.ResetBuiltIns();
+        store.List().Single(t => t.Id == standard.Id).Name.Should().Be(standard.Name);
+        store.List().Should().Contain(t => t.Id == custom.Id, "custom templates are kept");
+        store.SeedState().Should().Be((TestPlanTemplateRules.BuiltIn.Count, 0, 0));
     }
 }

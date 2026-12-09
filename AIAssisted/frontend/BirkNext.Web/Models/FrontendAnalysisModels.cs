@@ -232,6 +232,8 @@ public sealed class FrontendAnalysisProfile
     [JsonPropertyName("name")]            public string                    Name            { get; set; } = "";
     [JsonPropertyName("environmentType")] public FrontendEnvironmentType   EnvironmentType { get; set; }
     [JsonPropertyName("description")]     public string?                   Description     { get; set; }
+    /// <summary>2026-12-09 (one seeding rule): one of the environments BirkNext seeds (QA, Development, Local, Production); it wears the seed mark.</summary>
+    [JsonPropertyName("seeded")]          public bool                      Seeded          { get; set; }
     [JsonPropertyName("notes")]           public string?                   Notes           { get; set; }
 
     // Frontend

@@ -74,6 +74,10 @@
 @* ── Profile list ─────────────────────────────────────────────────────────── *@
 <section class="fa-environments" aria-labelledby="environments-heading">
 <h2 id="environments-heading" class="fa-section-heading">Environments</h2>
+        @* 2026-12-09 (shared seed engine): the seeded environments have the same Restore missing as every other seed. Reset to default for one
+           environment is its own «Reset» (thresholds, expectations and engines; name, type and target URL are kept). *@
+        <SeedSetPanel ShowReset="false" Items="4" Missing="@(SeedEnvironmentTypes.Count(t => FaSettings.Settings.Profiles.All(p => p.EnvironmentType != t)))"
+                      Trigger="Seeded when BirkNext starts" Busy="_isDeleting" TestId="fa-seed" OnRestoreMissing="RestoreMissingSeedProfilesAsync" />
 <div class="fa-profiles-row">
     <div class="fa-profiles-list">
         @* QA first, then Development; Local and Production are listed last and disabled (enabled only in code). *@
@@ -86,6 +90,7 @@
                     @onclick="() => SelectProfile(p.Id)">
                 <span class="fa-env-dot fa-env-dot-@p.EnvironmentType.ToString().ToLowerInvariant()"></span>
                 @p.Name
+                @if (p.Seeded) { <SeedTag Text="Seeded" Title="Seeded when BirkNext starts. You can edit or delete it; a deleted environment stays deleted until Restore missing." data-testid="fa-profile-seed" /> }
                 @if (p.Id == EffectiveActiveProfile?.Id)
                 {
                     <span class="fa-active-badge">Active</span>
@@ -2371,6 +2376,13 @@ else if (FaSettings.Settings.Profiles.Count == 0)
         await FaSettings.RemoveDetectionSnapshotAsync(JS, copy.Id);
         _selectedProfileId = copy.Id;
         _activeTab         = "general";
+    }
+
+    private static readonly FrontendEnvironmentType[] SeedEnvironmentTypes = [FrontendEnvironmentType.QA, FrontendEnvironmentType.Development, FrontendEnvironmentType.Local, FrontendEnvironmentType.Production];
+
+    private async Task RestoreMissingSeedProfilesAsync()
+    {
+        if (FaSettings.RestoreMissingSeedProfiles().Count > 0) await SaveSettingsAsync();
     }
 
     private async Task ExecuteDeleteAsync()

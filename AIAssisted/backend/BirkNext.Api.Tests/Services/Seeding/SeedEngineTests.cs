@@ -151,6 +151,21 @@ public sealed class SeedEngineTests : IDisposable
         (await engine.RunAsync("missing", "k", SeedAction.RestoreMissing, new SeedScope(), "tester", default)).Should().BeNull();
     }
 
+    /// <summary>The guard the user asked for («Weird that you were not able to find those areas before»): every kind of seeded content the
+    /// backend stores has an engine source, so it gets the mark, Restore missing and Reset to default. Target Environments and Schema Studio
+    /// presets live in the browser and are handled there.</summary>
+    [Fact]
+    public void Every_backend_seed_kind_has_an_engine_source_and_is_registered()
+    {
+        var sources = typeof(SeedEngine).Assembly.GetTypes().Where(t => typeof(ISeedSource).IsAssignableFrom(t) && !t.IsInterface && !t.IsAbstract).ToList();
+        var ids = sources.Select(t => ((ISeedSource)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(t)).Id).ToList();
+        var expected = typeof(SeedSources).GetFields().Select(f => (string)f.GetValue(null)!).Except([SeedSources.TargetEnvironments, SeedSources.SchemaProfiles]);
+        ids.Should().BeEquivalentTo(expected);
+
+        var program = File.ReadAllText(Path.Combine(BirkNext.Api.Tests.Utilities.TestAppDataIsolation.ApiProjectFolder!, "Program.cs"));
+        foreach (var source in sources) program.Should().Contain($"ISeedSource, BirkNext.Api.Services.Seeding.{source.Name}>", $"{source.Name} must be registered");
+    }
+
     private sealed class FakeSource(string id, bool fail) : ISeedSource
     {
         public string Id => id;

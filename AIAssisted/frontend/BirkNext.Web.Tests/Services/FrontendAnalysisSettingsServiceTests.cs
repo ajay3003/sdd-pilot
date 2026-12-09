@@ -483,7 +483,7 @@ public sealed class FrontendAnalysisSettingsServiceTests
     // ── Restore Security Expectations ─────────────────────────────────────────
 
     [Fact]
-    public void RestoreDefaultSecurityExpectations_ClearsCustomHosts()
+    public void RestoreDefaultSecurityExpectations_KeepsWhatAPersonAdded()
     {
         var p = _sut.CreateProfile("P", FrontendEnvironmentType.QA);
         p.Security.AllowedBackendDomains = ["custom.example.com"];
@@ -491,8 +491,9 @@ public sealed class FrontendAnalysisSettingsServiceTests
 
         _sut.RestoreDefaultSecurityExpectations(p.Id);
 
-        p.Security.AllowedBackendDomains.Should().BeEmpty();
-        p.Security.ExpectedAuthority.Should().BeNull();
+        // 2026-12-09 (one seeding rule): only the seeded default headers are restored; values a person added are kept.
+        p.Security.AllowedBackendDomains.Should().Equal("custom.example.com");
+        p.Security.ExpectedAuthority.Should().Be("https://old-authority.com");
     }
 
     [Fact]
@@ -505,6 +506,23 @@ public sealed class FrontendAnalysisSettingsServiceTests
 
         p.Security.ExpectedSecurityHeaders.Should().Contain("Content-Security-Policy");
         p.Security.ExpectedSecurityHeaders.Should().Contain("Strict-Transport-Security");
+        p.Security.ExpectedSecurityHeaders.Should().Contain("Custom-Header", "a header a person added is kept");
+    }
+
+    /// <summary>2026-12-09 (one seeding rule): a deleted seeded environment stays deleted until Restore missing, which adds only the missing type.</summary>
+    [Fact]
+    public void RestoreMissingSeedProfiles_AddsBackOnlyADeletedSeededEnvironment()
+    {
+        var p = _sut.CreateProfile("Mine", FrontendEnvironmentType.QA);
+        _sut.Settings.Profiles.RemoveAll(x => x.Id != p.Id);
+
+        var added = _sut.RestoreMissingSeedProfiles();
+
+        added.Should().BeEquivalentTo(["Development", "Local", "Production"]);
+        _sut.Settings.Profiles.Should().ContainSingle(x => x.EnvironmentType == FrontendEnvironmentType.QA && x.Name == "Mine", "an existing environment is never changed");
+        _sut.Settings.Profiles.Where(x => x.Name != "Mine").Should().OnlyContain(x => x.Seeded);
+        _sut.RestoreMissingSeedProfiles().Should().BeEmpty();
+        _sut.DuplicateProfile(_sut.Settings.Profiles.First(x => x.Seeded).Id).Seeded.Should().BeFalse("a copy is the person's own");
     }
 
     // ── Restore Feature Toggles ───────────────────────────────────────────────

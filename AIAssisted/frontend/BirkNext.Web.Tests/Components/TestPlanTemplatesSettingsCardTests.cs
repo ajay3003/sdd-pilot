@@ -25,15 +25,16 @@ public sealed class TestPlanTemplatesSettingsCardTests : BunitContext
     }
 
     [Fact]
-    public void Built_ins_are_read_only_with_a_preview_and_custom_templates_can_be_edited_and_archived()
+    public void Built_ins_wear_the_seed_mark_and_can_be_edited_and_archived_like_custom_templates()
     {
         var cut = Render(Custom);
         var standard = cut.Find($"[data-testid=mtpt-template][data-template='{TestPlanTemplateRules.StandardId}']");
-        standard.QuerySelector("[data-testid=mtpt-kind]")!.TextContent.Should().Be("Built-in (read-only)");
+        standard.QuerySelector("[data-testid=mtpt-kind]")!.TextContent.Trim().Should().Be("Built-in");
+        standard.QuerySelector("[data-testid=mtpt-kind]")!.ClassList.Should().Contain("ui-seed-tag");
         standard.QuerySelectorAll("[data-testid=mtpt-suite]").Select(s => s.TextContent).Should().Contain("Ende til ende", "a suite named after its test level does not repeat the level (2026-12-04)")
             .And.Contain("Uklassifisert · test level: Uavklart");
-        standard.QuerySelector("[data-testid=mtpt-edit]").Should().BeNull();
-        standard.QuerySelector("[data-testid=mtpt-archive]").Should().BeNull();
+        standard.QuerySelector("[data-testid=mtpt-edit]").Should().NotBeNull("seeded content is always editable");
+        standard.QuerySelector("[data-testid=mtpt-archive]")!.TextContent.Should().Be("Archive");
         standard.QuerySelector("[data-testid=mtpt-duplicate]").Should().NotBeNull();
 
         var custom = cut.Find("[data-testid=mtpt-template][data-template='custom:1']");

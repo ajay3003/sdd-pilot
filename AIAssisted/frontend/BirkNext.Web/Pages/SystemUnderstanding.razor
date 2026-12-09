@@ -46,6 +46,7 @@
                 <BirkNext.Web.Components.SourceManagement.SourceContextNotice Purpose="the guide's source evidence" />
                 <div class="su-meta">
                     <span class="su-chip su-@ReviewTone" data-testid="su-review">@_view.ReviewState</span>
+                    @if (shown.CreatedBy == "BirkNext curated seed (not reviewed)") { <SeedTag Text="Curated by BirkNext" Title="Seeded the first time the system guides are opened. You can edit it through a draft; Reset to default in System Settings → Seeded content makes BirkNext's content a new draft." data-testid="su-seed" /> }
                     <span class="su-fact" data-testid="su-revision">Guide revision @shown.Revision · @shown.State</span>
                     <span class="su-fact" data-testid="su-sources">@SourceSummary</span>
                     @if (_view.SourceChanges.Count > 0)

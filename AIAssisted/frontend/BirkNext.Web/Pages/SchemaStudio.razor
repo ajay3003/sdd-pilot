@@ -657,7 +657,7 @@
                             <dl class="ss-facts">
                                 <div><dt>Name</dt><dd data-testid="ss-gen-profile-name">@(testProfile?.Name ?? "Generic schema-valid")</dd></div>
                                 <div><dt>Purpose</dt><dd data-testid="ss-gen-profile-purpose">@ProfilePurpose(testProfile?.Kind ?? SchemaGenerationProfileKind.GenericValid)</dd></div>
-                                <div><dt>Source</dt><dd data-testid="ss-gen-profile-source">@(testProfile is { IsBuiltIn: false } ? "User-defined" : "Built-in")</dd></div>
+                                <div><dt>Source</dt><dd data-testid="ss-gen-profile-source">@if (testProfile is { IsBuiltIn: false }) { <text>User-defined</text> } else { <SeedTag Text="Built-in" Title="A generation preset that comes with BirkNext. It is worked out for each schema and never stored, so it cannot be deleted or go missing; Clone it to make your own." /> }</dd></div>
                                 <div><dt>Status</dt><dd>Active</dd></div>
                                 <div><dt>Version</dt><dd data-testid="ss-gen-profile-version">@ProfileVersion(testProfile)@(testProfile is { } seeded ? $" · seed {seeded.Seed}" : "") · @SchemaTestDesign.GeneratorVersion</dd></div>
                             </dl>

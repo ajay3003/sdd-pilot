@@ -30,11 +30,60 @@ public sealed class TestPlanTemplateStore(string directory)
         File.Move(temp, FilePath, overwrite: true);
     }
 
-    /// <summary>Built-ins first, then custom templates by name; archived ones only when asked for.</summary>
+    private static bool IsBuiltInId(string? id) => id?.StartsWith("builtin:", StringComparison.Ordinal) == true;
+
+    /// <summary>
+    /// Built-ins first, then custom templates by name; archived ones only when asked for. 2026-12-09 (one seeding rule: everything seeded is
+    /// editable and can be removed): a built-in template a person edited or archived is stored under its own id and shown instead of BirkNext's
+    /// (still marked as built-in); «Restore missing» takes archived built-ins back, «Reset to default» drops the stored copies.
+    /// </summary>
     public List<TestPlanTemplate> List(bool includeArchived = false)
     {
         lock (_gate)
-            return [.. TestPlanTemplateRules.BuiltIn, .. Custom().Where(t => includeArchived || !t.Archived).OrderBy(t => t.Name, StringComparer.CurrentCultureIgnoreCase)];
+        {
+            var custom = Custom();
+            var builtIns = TestPlanTemplateRules.BuiltIn.Select(b => custom.FirstOrDefault(c => c.Id == b.Id) is { } own ? own with { BuiltIn = true } : b);
+            return [.. builtIns.Where(t => includeArchived || !t.Archived),
+                .. custom.Where(t => !IsBuiltInId(t.Id) && (includeArchived || !t.Archived)).OrderBy(t => t.Name, StringComparer.CurrentCultureIgnoreCase)];
+        }
+    }
+
+    /// <summary>2026-12-09 (seed engine): built-in templates, how many are archived (missing) and how many a person edited.</summary>
+    public (int Items, int Missing, int Edited) SeedState()
+    {
+        lock (_gate)
+        {
+            var custom = Custom();
+            var own = TestPlanTemplateRules.BuiltIn.Select(b => (Shipped: b, Own: custom.FirstOrDefault(c => c.Id == b.Id))).Where(x => x.Own is not null).ToList();
+            return (TestPlanTemplateRules.BuiltIn.Count, own.Count(x => x.Own!.Archived),
+                own.Count(x => !x.Own!.Archived && (x.Own.Name != x.Shipped.Name || x.Own.Description != x.Shipped.Description
+                    || System.Text.Json.JsonSerializer.Serialize(x.Own.Suites) != System.Text.Json.JsonSerializer.Serialize(x.Shipped.Suites))));
+        }
+    }
+
+    /// <summary>«Restore missing»: archived built-in templates are shown again; edits are kept. Returns how many came back.</summary>
+    public int RestoreMissingBuiltIns(string actor, DateTimeOffset now)
+    {
+        lock (_gate)
+        {
+            var custom = Custom();
+            var archived = custom.Where(t => IsBuiltInId(t.Id) && t.Archived).ToList();
+            foreach (var t in archived) custom[custom.IndexOf(t)] = t with { Archived = false, UpdatedBy = actor, UpdatedAt = now };
+            if (archived.Count > 0) Write(custom);
+            return archived.Count;
+        }
+    }
+
+    /// <summary>«Reset to default»: every built-in template has BirkNext's content again (edits and archiving dropped); custom templates are kept.</summary>
+    public int ResetBuiltIns()
+    {
+        lock (_gate)
+        {
+            var custom = Custom();
+            var removed = custom.RemoveAll(t => IsBuiltInId(t.Id));
+            if (removed > 0) Write(custom);
+            return TestPlanTemplateRules.BuiltIn.Count;
+        }
     }
 
     public TestPlanTemplate? Find(string id) => List(includeArchived: true).FirstOrDefault(t => t.Id == id);
@@ -58,8 +107,9 @@ public sealed class TestPlanTemplateStore(string directory)
             }
             else
             {
-                if (id.StartsWith("builtin:", StringComparison.Ordinal)) throw new InvalidOperationException("Innebygde maler kan ikke endres. Lag en kopi og endre den.");
                 var index = custom.FindIndex(t => t.Id == id);
+                // A built-in template is BirkNext's seed: the person's version is stored under the same id (Reset to default drops it).
+                if (index < 0 && TestPlanTemplateRules.BuiltIn.FirstOrDefault(b => b.Id == id) is { } shipped) { custom.Add(shipped); index = custom.Count - 1; }
                 if (index < 0) throw new System.Collections.Generic.KeyNotFoundException("Malen finnes ikke.");
                 saved = custom[index] with { Name = clean, Description = description?.Trim(), Suites = suites, UpdatedBy = actor, UpdatedAt = now };
                 custom[index] = saved;
@@ -85,8 +135,8 @@ public sealed class TestPlanTemplateStore(string directory)
                 Write(custom);
                 return copy;
             }
-            if (source.BuiltIn) throw new InvalidOperationException("Innebygde maler kan ikke arkiveres.");
             var index = custom.FindIndex(t => t.Id == id);
+            if (index < 0 && source.BuiltIn) { custom.Add(source); index = custom.Count - 1; }
             custom[index] = custom[index] with { Archived = action == TemplateAction.Archive, UpdatedBy = actor, UpdatedAt = now };
             Write(custom);
             return custom[index];

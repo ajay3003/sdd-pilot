@@ -226,3 +226,56 @@ public sealed class SkoleNaervaerSetupSeedSource(SkoleNaervaerDefaultSetup setup
             : action == SeedAction.RestoreMissing ? $"{SeedEngine.Plural(result.Applied.Count, "value", "values")} added back." : $"{SeedEngine.Plural(result.Applied.Count, "value", "values")} reset to the default setup.");
     }
 }
+
+/// <summary>System Settings → Test Planning → empty testplan templates: BirkNext's built-in templates.</summary>
+public sealed class TestplanTemplateSeedSource(TestPlanTemplateStore store, TimeProvider? clock = null) : ISeedSource
+{
+    public string Id => SeedSources.TestplanTemplates;
+    public const string Key = "built-in-templates";
+
+    public Task<IReadOnlyList<SeedSet>> SetsAsync(SeedScope scope, CancellationToken ct)
+    {
+        var (items, missing, edited) = store.SeedState();
+        return Task.FromResult<IReadOnlyList<SeedSet>>([new SeedSet(Id, Key, "Built-in testplan templates", "System Settings", "Seeded when BirkNext starts",
+            SeedScopeKind.Global, "/admin/system-settings?section=manual-testing&tab=plans", "Templates you made yourself are kept; existing testplans never change.")
+        { Items = items, Missing = missing, Edited = edited }]);
+    }
+
+    public Task<SeedActionResult?> RunAsync(string key, SeedAction action, SeedScope scope, string actor, CancellationToken ct)
+    {
+        if (key != Key) return Task.FromResult<SeedActionResult?>(null);
+        if (action == SeedAction.RestoreMissing)
+        {
+            var n = store.RestoreMissingBuiltIns(actor, (clock ?? TimeProvider.System).GetUtcNow());
+            return Task.FromResult<SeedActionResult?>(new(Id, key, action, n, n == 0 ? "Nothing was missing." : $"{SeedEngine.Plural(n, "template", "templates")} shown again."));
+        }
+        var count = store.ResetBuiltIns();
+        return Task.FromResult<SeedActionResult?>(new(Id, key, action, count, "The built-in templates have BirkNext's content again; your own templates were kept."));
+    }
+}
+
+/// <summary>System understanding: the curated system guides BirkNext ships (one set per guide).</summary>
+public sealed class SystemGuideSeedSource(BirkNext.Api.Services.SystemUnderstanding.SystemGuideService guides) : ISeedSource
+{
+    public string Id => SeedSources.SystemGuide;
+
+    public async Task<IReadOnlyList<SeedSet>> SetsAsync(SeedScope scope, CancellationToken ct) =>
+        [.. (await guides.CuratedSeedStatesAsync(ct)).Select(g => new SeedSet(Id, g.GuideKey, g.Title, "System understanding", "Seeded the first time the system guides are opened",
+            SeedScopeKind.Global, $"/system-understanding?guide={Uri.EscapeDataString(g.GuideKey)}", "Every earlier revision is kept; the reset becomes a new draft that needs review again.")
+        {
+            Applied = g.Present, Items = 1, Missing = g.Present ? 0 : 1, Edited = g.Edited ? 1 : 0,
+            CanRestoreMissing = false, Note = "Guide revisions are never deleted, so nothing can go missing.",
+        })];
+
+    public async Task<SeedActionResult?> RunAsync(string key, SeedAction action, SeedScope scope, string actor, CancellationToken ct)
+    {
+        if (action == SeedAction.RestoreMissing) return new(Id, key, action, 0, "Guide revisions are never deleted, so nothing was missing.");
+        try
+        {
+            var changed = await guides.ResetCuratedSeedAsync(key, actor, ct);
+            return new(Id, key, action, changed ? 1 : 0, changed ? "BirkNext's curated content is a new draft; it needs review again." : "The guide already has BirkNext's curated content.");
+        }
+        catch (BirkNext.Api.Services.SystemUnderstanding.SystemGuideException e) when (e.Status == 404) { return null; }
+        catch (BirkNext.Api.Services.SystemUnderstanding.SystemGuideException e) { return new(Id, key, action, 0, e.Message); }
+    }
+}

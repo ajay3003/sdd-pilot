@@ -3,15 +3,15 @@
 @inject IServiceProvider Services
 
 @* System Settings → Test Planning → Test plan templates (2026-11-26). A template is structure only (suite names, nesting, order, test level).
-   Built-in templates are read-only (Duplicate makes an editable copy). Custom templates can be renamed, have their suites edited, be archived and
-   restored. Nothing here changes an existing test plan, a case, a revision or Azure DevOps. Section chrome is English; suite and template names are
+   2026-12-09 (one seeding rule): built-in templates are seeded content — they wear the seed mark and can be edited and archived like custom
+   ones; Restore missing takes archived built-ins back, Reset to default gives BirkNext's content back (custom templates kept). Nothing here changes an existing test plan, a case, a revision or Azure DevOps. Section chrome is English; suite and template names are
    shown as written (testers see them in «Ny testplan»). *@
 <section class="gsx mtpt" aria-labelledby="mtpt-title" data-testid="mtpt">
     <header class="gsx-header">
         <div>
             <h2 id="mtpt-title" class="gsx-title">Empty test plan templates</h2>
             <p class="gsx-subtitle">Used when a tester starts an <strong>empty</strong> test plan (Testplaner → «Ny testplan» → «Fra mal»): the test plan gets these suites
-                (groups) and <strong>no test cases</strong> — the tester adds them. Built-in templates cannot be changed; «Duplicate» makes a copy you can edit.
+                (groups) and <strong>no test cases</strong> — the tester adds them. Built-in templates come with BirkNext: you can edit or archive them, and get them back with the seed panel below.
                 Changing or archiving a template never changes existing test plans. Names are in Norwegian, as testers see them.</p>
         </div>
         <div class="gsx-header-actions">
@@ -27,6 +27,7 @@
     }
     else
     {
+        <BirkNext.Web.Components.Seeding.SeedActions Source="@BirkNext.Seeding.SeedSources.TestplanTemplates" ShowName="false" TestId="mtpt-seed" OnChanged="_ => LoadAsync()" />
         @if (_notice is { } n) { <p class="gsx-muted" role="status" data-testid="mtpt-notice">@n</p> }
         @if (_error is { } e) { <p class="mt-alert msb-small" role="alert" data-testid="mtpt-error">@e</p> }
         <ul class="mtpt-list">
@@ -36,7 +37,8 @@
                 <li class="gsx-panel mtpt-item @(template.Archived ? "is-archived" : null)" data-testid="mtpt-template" data-template="@template.Id" data-builtin="@(template.BuiltIn ? "true" : "false")">
                     <div class="gsx-panel-head">
                         <h3 class="gsx-panel-title">@template.Name</h3>
-                        <span class="msb-status msb-tone-@(template.BuiltIn ? "info" : template.Archived ? "muted" : "ok")" data-testid="mtpt-kind">@(template.BuiltIn ? "Built-in (read-only)" : template.Archived ? "Archived" : "Custom")</span>
+                        @if (template.BuiltIn) { <SeedTag Text="@(template.Archived ? "Built-in · archived" : "Built-in")" Title="Seeded when BirkNext starts. You can edit or archive it; an archived built-in stays archived until Restore missing." data-testid="mtpt-kind" /> }
+                        else { <span class="msb-status msb-tone-@(template.Archived ? "muted" : "ok")" data-testid="mtpt-kind">@(template.Archived ? "Archived" : "Custom")</span> }
                     </div>
                     @if (template.Description is { Length: > 0 } d) { <p class="gsx-muted msb-small">@d</p> }
                     <p class="gsx-muted msb-small" data-testid="mtpt-count">@template.Suites.Count suite@(template.Suites.Count == 1 ? "" : "s")@(template.UpdatedBy is { } by ? $" · updated by {by}" : "")@(template.SavedFromPlan is not null ? " · saved from a test plan" : "")</p>
@@ -48,11 +50,8 @@
                     </ul>
                     <div class="mtpt-actions">
                         <Button Size="UiSize.Sm" Disabled="@_busy" OnClick="() => ActAsync(template, TemplateAction.Duplicate)" data-testid="mtpt-duplicate">Duplicate</Button>
-                        @if (!template.BuiltIn)
-                        {
-                            @if (!template.Archived) { <Button Size="UiSize.Sm" Icon="IconName.Pencil" Disabled="@_busy" OnClick="() => Edit(template)" data-testid="mtpt-edit">Edit</Button> }
-                            <Button Size="UiSize.Sm" Disabled="@_busy" OnClick="() => ActAsync(template, template.Archived ? TemplateAction.Restore : TemplateAction.Archive)" data-testid="mtpt-archive">@(template.Archived ? "Restore" : "Archive")</Button>
-                        }
+                        @if (!template.Archived) { <Button Size="UiSize.Sm" Icon="IconName.Pencil" Disabled="@_busy" OnClick="() => Edit(template)" data-testid="mtpt-edit">Edit</Button> }
+                        <Button Size="UiSize.Sm" Disabled="@_busy" OnClick="() => ActAsync(template, template.Archived ? TemplateAction.Restore : TemplateAction.Archive)" data-testid="mtpt-archive">@(template.Archived ? "Restore" : "Archive")</Button>
                     </div>
                     @if (_editing is { } ed && ed.Id == template.Id) { @Editor(ed) }
                 </li>

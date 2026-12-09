@@ -46,6 +46,9 @@ public interface IFrontendAnalysisSettingsService
 
     FrontendAnalysisProfile CreateProfile(string name, FrontendEnvironmentType environmentType);
     void                    DeleteProfile(string profileId);
+    /// <summary>2026-12-09 (one seeding rule): «Restore missing» for the seeded environments — a seeded environment type (QA, Development, Local,
+    /// Production) with no Target Environment is added again as shipped. Existing environments are never changed. Returns the names added.</summary>
+    IReadOnlyList<string> RestoreMissingSeedProfiles() => [];
     FrontendAnalysisProfile DuplicateProfile(string profileId);
     void                    SelectActiveProfile(string profileId);
     void                    UpdateProfile(FrontendAnalysisProfile profile);
@@ -380,6 +383,17 @@ public sealed class FrontendAnalysisSettingsService : IFrontendAnalysisSettingsS
         return profile;
     }
 
+    public IReadOnlyList<string> RestoreMissingSeedProfiles()
+    {
+        var added = new List<string>();
+        foreach (var seed in BuildSeedSettings().Profiles.Where(seed => _settings.Profiles.All(p => p.EnvironmentType != seed.EnvironmentType)))
+        {
+            _settings.Profiles.Add(seed);
+            added.Add(seed.Name);
+        }
+        return added;
+    }
+
     public void DeleteProfile(string profileId)
     {
         _settings.Profiles.RemoveAll(p => p.Id == profileId);
@@ -393,6 +407,7 @@ public sealed class FrontendAnalysisSettingsService : IFrontendAnalysisSettingsS
         var json   = JsonSerializer.Serialize(source, JsonOptions);
         var copy   = JsonSerializer.Deserialize<FrontendAnalysisProfile>(json, JsonOptions)!;
         copy.Id    = Guid.NewGuid().ToString("N");
+        copy.Seeded = false; // a copy is the person's own environment
         copy.Name  = $"{source.Name} (Copy)";
         _settings.Profiles.Add(copy);
         return copy;
@@ -505,8 +520,22 @@ public sealed class FrontendAnalysisSettingsService : IFrontendAnalysisSettingsS
     public void RestoreDefaultCoreWebVitals(string profileId)
         => GetProfileOrThrow(profileId).CoreWebVitals = GetDefaultCoreWebVitals();
 
+    /// <summary>
+    /// 2026-12-09 (one seeding rule: Reset to default rolls back only what BirkNext seeded): the default security headers come back with their
+    /// Default origin; everything a person or an accepted source finding added (authority, tenant, client ids, hosts, redirect URLs, extra headers,
+    /// runtime expectations) is kept. Before, it replaced the whole section and dropped those values.
+    /// </summary>
     public void RestoreDefaultSecurityExpectations(string profileId)
-        => GetProfileOrThrow(profileId).Security = GetDefaultSecuritySettings();
+    {
+        var profile = GetProfileOrThrow(profileId);
+        var current = profile.Security;
+        var defaults = GetDefaultSecuritySettings();
+        var defaultHeaders = BirkNext.SecurityExpectations.ApprovedSecurityExpectations.DefaultHeaders;
+        current.ExpectedSecurityHeaders = [.. defaultHeaders, .. current.ExpectedSecurityHeaders.Where(h => !defaultHeaders.Contains(h, StringComparer.OrdinalIgnoreCase))];
+        current.Origins = [.. defaults.Origins, .. current.Origins.Where(o => o.Origin != BirkNext.SecurityExpectations.SecurityExpectationOrigin.Default
+            && !defaults.Origins.Any(d => d.FieldType == o.FieldType && string.Equals(d.NormalizedValue, o.NormalizedValue, StringComparison.OrdinalIgnoreCase)))];
+        profile.Security = current;
+    }
 
     /// <summary>Restore recommended defaults: the recommended engine selection AND coverage policy for this one Target Environment.</summary>
     public void RestoreDefaultFeatureToggles(string profileId)
@@ -734,7 +763,8 @@ public sealed class FrontendAnalysisSettingsService : IFrontendAnalysisSettingsS
             CoreWebVitals   = new CoreWebVitalsThresholds(),
             Security        = new FrontendSecuritySettings(),
             Features        = FrontendAnalysisFeatureToggles.Recommended(),
-            Authentication  = new FrontendAuthenticationSettings { AuthenticatedTestingMethod = BirkNext.LocalHttpsProxy.LocalHttpsProxyEnvironmentPolicy.DefaultMethodFor(env.ToString()) }
+            Authentication  = new FrontendAuthenticationSettings { AuthenticatedTestingMethod = BirkNext.LocalHttpsProxy.LocalHttpsProxyEnvironmentPolicy.DefaultMethodFor(env.ToString()) },
+            Seeded          = true,
         };
 }
 
