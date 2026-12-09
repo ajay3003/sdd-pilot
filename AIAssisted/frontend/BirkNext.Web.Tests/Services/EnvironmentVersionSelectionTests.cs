@@ -77,6 +77,56 @@ public sealed class EnvironmentVersionSelectionTests
         return string.Join(",", state.Artifacts.Select(a => "version " + (a.EvidenceImportId ?? scope)).OrderBy(x => x, StringComparer.Ordinal));
     }
 
+    /// <summary>2026-12-09 (Project Sources: «import M2LB as main application and components and see all are included in modules combobox»).</summary>
+    private void Component(string id, int day, string line = "vela.common", string name = "Vela.Common")
+    {
+        var record = Import(id, day, line: line);
+        record.SourceLineName = name;
+        record.ProjectName = name;
+    }
+
+    [Fact]
+    public async Task Without_an_environment_the_applications_component_is_a_module_of_the_shown_project()
+    {
+        _settings.Settings.Profiles.Clear();
+        Import("main", 0);
+        Component("common", 1);
+        Show("main");
+
+        var overview = await _explorers.GetModuleOverviewAsync();
+        overview.HasModules.Should().BeTrue("the component imported for the same application is a module, without any Target Environment");
+        overview.Modules.Should().Contain(m => m.StartsWith("[Vela.Common]", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task An_environment_bound_elsewhere_still_shows_the_component_as_a_module()
+    {
+        Import("main", 0);
+        Component("common", 1);
+        Import("other", 2, application: "app-lyra", line: "lyra");
+        Bind("dev", "other");
+        Show("main");
+
+        var overview = await _explorers.GetModuleOverviewAsync();
+        overview.Modules.Should().Contain(m => m.StartsWith("[Vela.Common]", StringComparison.Ordinal));
+        overview.Modules.Should().NotContain(m => m.Contains("lyra", StringComparison.OrdinalIgnoreCase), "another application never joins");
+    }
+
+    [Fact]
+    public async Task Only_the_newest_import_of_a_component_and_never_another_version_of_the_project_is_a_module()
+    {
+        _settings.Settings.Profiles.Clear();
+        Import("main", 0);
+        Import("main-v2", 1, supersedes: "main", relation: ImportRelation.NewVersion);
+        Component("common-1", 2);
+        Component("common-2", 3);
+        Show("main-v2");
+
+        var overview = await _explorers.GetModuleOverviewAsync();
+        overview.Modules.Count(m => m.StartsWith("[Vela.Common]", StringComparison.Ordinal)).Should().Be(1);
+        overview.Modules.Should().NotContain(m => m.StartsWith("[Vela]", StringComparison.Ordinal), "another version of the shown project is not a component");
+    }
+
     [Fact]
     public async Task An_explicitly_chosen_older_version_is_shown_and_the_environment_bound_to_the_newer_one_blocks_execution()
     {

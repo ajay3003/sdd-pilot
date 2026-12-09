@@ -45,6 +45,23 @@ public sealed class ProjectSourcesWorkflowTests(ITestOutputHelper output) : IAsy
         return buffer.ToArray();
     }
 
+    private static byte[] WithCode(byte[] archive, string name)
+    {
+        using var buffer = new MemoryStream();
+        buffer.Write(archive);
+        using (var zip = new ZipArchive(buffer, ZipArchiveMode.Update, leaveOpen: true))
+        {
+            var root = zip.Entries.First().FullName.Split('/')[0];
+            foreach (var (path, text) in new[] { ($"{root}/{name}.slnx", "<Solution />"), ($"{root}/src/{name}.App/Program.cs", "namespace App; public static class Program { public static void Main() { } }"),
+                ($"{root}/src/{name}.App/{name}.App.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup></Project>") })
+            {
+                using var writer = new StreamWriter(zip.CreateEntry(path).Open(), new UTF8Encoding(false));
+                writer.Write(text);
+            }
+        }
+        return buffer.ToArray();
+    }
+
     private static async Task ChooseAsync(IPage page, string tab, string file)
     {
         await page.Locator($"[data-testid=psi-tabs] [data-key={tab}]").ClickAsync();
@@ -63,7 +80,9 @@ public sealed class ProjectSourcesWorkflowTests(ITestOutputHelper output) : IAsy
         var projectZip = $"{name}.zip";
         var componentZip = $"{name}.Common.zip";
         var infraZip = $"Terraform-{name}.zip";
-        await File.WriteAllBytesAsync(Path.Combine(_folder, projectZip), SyntheticProjects.SpecificationArchive(name));
+        // The project ZIP carries code as a real project does: an import without source code has no source line, and only imports with
+        // their own source lines tell a component from the project (2026-12-09: «Modul» listed nothing without it).
+        await File.WriteAllBytesAsync(Path.Combine(_folder, projectZip), WithCode(SyntheticProjects.SpecificationArchive(name), name));
         await File.WriteAllBytesAsync(Path.Combine(_folder, componentZip), Zip($"{name}.Common",
             ("README.md", $"# {name}.Common\n\nShared library.\n"), ($"{name}.Common.slnx", "<Solution />"),
             ("src/Clock.cs", "namespace Common; public static class Clock { public static System.DateTime Now() => System.DateTime.UtcNow; }"),

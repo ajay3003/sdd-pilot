@@ -577,8 +577,8 @@ public sealed class ArtifactExplorerContext : IArtifactExplorerContext, IDisposa
     private IReadOnlyList<EvidenceScope> EvidenceScopes(string? scope)
     {
         // An explicitly chosen source is read on its own (individual source mode), never aggregated with the Project evidence.
-        if (!ProjectImportScope.IsImport(scope) || ExplicitImport() is not null || EnvironmentProject() is not { } bound || ProjectImportScope.For(bound.Main.ImportId) != scope)
-            return [new EvidenceScope(scope, null, true, false)];
+        if (!ProjectImportScope.IsImport(scope) || ExplicitImport() is not null) return [new EvidenceScope(scope, null, true, false)];
+        if (EnvironmentProject() is not { } bound || ProjectImportScope.For(bound.Main.ImportId) != scope) return ApplicationScopes(scope!);
         var lifecycle = _workspace.SddLifecycle;
         var associations = ProjectAssociations();
         // Project view = the project's corpus. Before, the main package's own documents counted only when it was bound as documentation, so a
@@ -587,6 +587,25 @@ public sealed class ArtifactExplorerContext : IArtifactExplorerContext, IDisposa
         foreach (var (importId, association) in associations.Where(a => a.Key != bound.Main.ImportId).OrderBy(a => a.Value))
             if (lifecycle.ProjectImports.FirstOrDefault(i => i.ImportId == importId) is { } record)
                 scopes.Add(new(ProjectImportScope.For(importId), Source(record, false, association), false, false, ComponentOf(record, bound.Main)));
+        return scopes;
+    }
+
+    /// <summary>
+    /// 2026-12-09 (user: «import M2LB as main application and components and see all are included in modules combobox»): without a Target
+    /// Environment bound to this import, the import is still its application's main source, and the application's other source lines (the
+    /// components Project Sources imported for it: same application, another source line) are read under «[Name]/…» — before, a component became
+    /// a module only through a bound environment, so a fresh Project Sources import listed none. One import per source line: its newest.
+    /// </summary>
+    private IReadOnlyList<EvidenceScope> ApplicationScopes(string scope)
+    {
+        var lifecycle = _workspace.SddLifecycle;
+        var main = ProjectImportScope.ImportIdOf(scope) is { } id ? lifecycle.ProjectImports.FirstOrDefault(i => i.ImportId == id) : null;
+        var scopes = new List<EvidenceScope> { new(scope, null, true, false) };
+        if (main?.ApplicationId is not { Length: > 0 } application || main.SourceLineKey is not { Length: > 0 }) return scopes;
+        foreach (var component in lifecycle.ProjectImports
+                     .Where(i => i.ImportId != main.ImportId && i.ApplicationId == application && ComponentOf(i, main) is not null)
+                     .GroupBy(i => i.SourceLineKey, StringComparer.Ordinal).Select(g => g.MaxBy(i => i.ImportedAt)!).OrderBy(i => i.ImportedAt))
+            scopes.Add(new(ProjectImportScope.For(component.ImportId), Source(component, false, ExplorerSourceAssociation.SameApplication), false, false, ComponentOf(component, main)));
         return scopes;
     }
 
