@@ -234,6 +234,10 @@ public interface IArtifactExplorerContext
     /// <summary>The explicitly chosen single source (an import id), or null for Project view.</summary>
     string? ExplorerSource => null;
 
+    /// <summary>2026-12-09 (user: «M2LB.Common - NO SPEC or similar»): the components read with the current scope (their names, as the
+    /// modules «[Name]/…» carry them), also those without any document — a code-only component is then still shown in «Modul».</summary>
+    IReadOnlyList<string> ComponentsOfCurrentScope => [];
+
     /// <summary>Project view unless a recorded import is explicitly chosen as the single source.</summary>
     ExplorerViewMode ViewMode => ExplorerViewMode.Project;
 
@@ -589,6 +593,9 @@ public sealed class ArtifactExplorerContext : IArtifactExplorerContext, IDisposa
                 scopes.Add(new(ProjectImportScope.For(importId), Source(record, false, association), false, false, ComponentOf(record, bound.Main)));
         return scopes;
     }
+
+    public IReadOnlyList<string> ComponentsOfCurrentScope =>
+        [.. EvidenceScopes(CurrentScope).Select(e => e.Component).OfType<string>().Distinct(StringComparer.Ordinal).Order(StringComparer.OrdinalIgnoreCase)];
 
     /// <summary>
     /// 2026-12-09 (user: «import M2LB as main application and components and see all are included in modules combobox»): without a Target

@@ -19,13 +19,14 @@
     }
     @foreach (var m in Modules)
     {
-        <option value="@m.Value" selected="@(SelectByAttribute && string.Equals(m.Value, Value, StringComparison.Ordinal))">@BirkNext.TestPlanning.ModuleStructure.DisplayName(m.Text)</option>
+        <option value="@m.Value" disabled="@m.Disabled" data-unavailable="@(m.Disabled ? "true" : null)" title="@m.Why" selected="@(SelectByAttribute && string.Equals(m.Value, Value, StringComparison.Ordinal))">@BirkNext.TestPlanning.ModuleStructure.DisplayName(m.Text)</option>
     }
 </select>
 
 @code {
     /// <summary>One module choice: the value reported, the text shown.</summary>
-    public sealed record Choice(string Value, string Text);
+    /// <param name="Disabled">2026-12-09: shown but not choosable (a code-only component: «M2LB.Common — ingen spesifikasjon»).</param>
+    public sealed record Choice(string Value, string Text, bool Disabled = false, string? Why = null);
 
     public const string CrossModuleValue = "(cross-module)";
     public const string CrossModuleLabelNb = "På tvers av moduler", CrossModuleLabelEn = "Across modules";

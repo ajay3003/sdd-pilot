@@ -29,7 +29,7 @@
                     <BirkNext.Web.Components.ModuleCombobox CssClass="ssp-select" TestId="ssp-module" Language="nb" Disabled="@_busy" ChooseFirst="@waiting" ChooseValue="" ChooseTestId="ssp-module-empty"
                         AllValue="@AllModulesValue" AllowCrossModule="@AllowCrossModule"
                         Value="@(s.Module is { } current ? ModuleValue(current) : waiting ? "" : cross ? BirkNext.Web.Components.ModuleCombobox.CrossModuleValue : AllModulesValue)"
-                        Modules="@([.. s.Modules!.Where(m => m.Candidates > 0).Select(m => new BirkNext.Web.Components.ModuleCombobox.Choice(ModuleValue(m.Module), ModuleText(m)))])"
+                        Modules="@([.. s.Modules!.Where(m => m.Candidates > 0).Select(m => new BirkNext.Web.Components.ModuleCombobox.Choice(ModuleValue(m.Module), ModuleText(m))), .. WithoutSpecification(s)])"
                         ValueChanged="@(v => OnModule(new ChangeEventArgs { Value = v }))" /></label>
             }
             @* V8: the specification (pack) is offered even when the module has only one — it is never chosen by itself (CdcReplay). *@
@@ -191,6 +191,17 @@ else if (Actions is not null)
 
     private static string CurrentState(ArtifactExplorerState s) =>
         s.Status == ExplorerArtifactStatus.Loaded ? "chosen" : s.ModuleRequired ? "module" : s.PackRequired ? "feature" : s.Status == ExplorerArtifactStatus.SelectionRequired ? "specification" : "none";
+
+    /// <summary>
+    /// 2026-12-09 (user: «M2LB.Common won't appear in «Modul» … Maybe use M2LB.Common - NO SPEC or similar»): a component imported with the project
+    /// that has no specification (M2LB.Common is code only) is listed, not choosable, so the tester sees it was imported and why there is nothing to
+    /// test from here (its code is read by Dependency Review and Technical Testing).
+    /// </summary>
+    private IEnumerable<BirkNext.Web.Components.ModuleCombobox.Choice> WithoutSpecification(ArtifactExplorerState s) =>
+        (_explorer?.ComponentsOfCurrentScope ?? [])
+            .Where(c => !(s.Modules ?? []).Any(m => m.Candidates > 0 && (m.Module == $"[{c}]" || m.Module.StartsWith($"[{c}]/", StringComparison.Ordinal))))
+            .Select(c => new BirkNext.Web.Components.ModuleCombobox.Choice($"[{c}]", $"{c} — ingen spesifikasjon", Disabled: true,
+                Why: "Komponenten er importert, men har ingen spesifikasjon å finne scenarioer i. Koden leses av Dependency Review og Teknisk testing."));
 
     private static string ModuleText(ArtifactModuleRoleState m) =>
         // A pack is one specification however many documents it holds (CdcReplay: one pack, four specification documents, was «4 spesifikasjoner»).

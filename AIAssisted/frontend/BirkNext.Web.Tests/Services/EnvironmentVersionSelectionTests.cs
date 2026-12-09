@@ -113,6 +113,22 @@ public sealed class EnvironmentVersionSelectionTests
     }
 
     [Fact]
+    public void A_code_only_component_is_still_one_of_the_projects_components()
+    {
+        _settings.Settings.Profiles.Clear();
+        Import("main", 0);
+        // M2LB.Common: code only — no document at all, so it is no module; «Modul» lists it as «— ingen spesifikasjon» from this list.
+        _repository.SddLifecycle.ProjectImports.Add(new SddProjectImportRecord
+        {
+            ImportId = "common", ProjectName = "Vela.Common", ArchiveFileName = "Vela.Common.zip", ImportedAt = T0.AddDays(1), ApplicationId = App,
+            SourceLineKey = "vela.common", SourceLineName = "Vela.Common",
+        });
+        Show("main");
+
+        _explorers.ComponentsOfCurrentScope.Should().Equal("Vela.Common");
+    }
+
+    [Fact]
     public async Task Only_the_newest_import_of_a_component_and_never_another_version_of_the_project_is_a_module()
     {
         _settings.Settings.Profiles.Clear();
