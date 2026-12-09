@@ -39,7 +39,7 @@ public sealed class ManualTestingRailAndBadgesWorkflowTests : IAsyncLifetime
         else await page.ScreenshotAsync(new() { Path = file, FullPage = true });
     }
 
-    private static byte[] Archive(string name)
+    internal static byte[] Archive(string name)
     {
         using var buffer = new MemoryStream();
         using (var zip = new ZipArchive(buffer, ZipArchiveMode.Create, leaveOpen: true))

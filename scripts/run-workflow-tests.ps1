@@ -41,6 +41,7 @@ param(
     [string]$PostgresUser = 'birknext',
     [string]$PostgresPassword = 'birknext',
     [string]$M2lbArchive,
+    [string[]]$M2lbComponentArchives,
     [switch]$Performance,
     [switch]$FrontendQuality,
     [int]$FrontendTargetPort = 18092,
@@ -78,6 +79,7 @@ foreach ($p in $ApiPort, $WebPort, $TranslatePort) {
     if (-not (Test-PortFree $p)) { throw "Port $p is in use." }
 }
 if ($M2lbArchive -and -not (Test-Path $M2lbArchive)) { throw "M2LB archive not found: $M2lbArchive" }
+foreach ($c in $M2lbComponentArchives) { if (-not (Test-Path $c)) { throw "M2LB component archive not found: $c" } }
 foreach ($tool in 'dotnet', 'node') { if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) { throw "$tool is required." } }
 
 $apiUrl = "http://localhost:$ApiPort"
@@ -202,6 +204,8 @@ try {
     $env:BIRKNEXT_PLAYWRIGHT_LAUNCH_CODE_FILE = $launchCode
     $env:BIRKNEXT_PLAYWRIGHT_TRANSLATE_PORT = "$TranslatePort"
     if ($M2lbArchive) { $env:BIRKNEXT_M2LB_MANUAL_ARCHIVE = (Resolve-Path $M2lbArchive).Path }
+    # 2026-12-09: RealM2lbProjectSourcesTests imports M2LB with these component ZIPs in one go through Project Sources.
+    if ($M2lbComponentArchives) { $env:BIRKNEXT_M2LB_COMPONENT_ARCHIVES = (($M2lbComponentArchives | ForEach-Object { (Resolve-Path $_).Path }) -join ';') }
     if ($Performance) {
         Write-Step 'Starting the performance stand-in target (Podman)'
         $target = & (Join-Path $ai 'frontend\BirkNext.Web.PlaywrightTests\performance-target\start-target.ps1')
@@ -273,7 +277,7 @@ finally {
     foreach ($p in $started) { if ($p -and -not $p.HasExited) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } }
     if ($standinStarted) { podman rm --force --ignore birknext-pt-standin | Out-Null }
     if ($fqrStandinStarted) { podman rm --force --ignore birknext-fqr-standin | Out-Null }
-    foreach ($name in 'BIRKNEXT_PLAYWRIGHT_FRONTEND_URL', 'BIRKNEXT_PLAYWRIGHT_BACKEND_URL', 'BIRKNEXT_PLAYWRIGHT_LAUNCH_CODE_FILE', 'BIRKNEXT_PLAYWRIGHT_TRANSLATE_PORT', 'BIRKNEXT_M2LB_MANUAL_ARCHIVE', 'BIRKNEXT_PERFORMANCE_TARGET_URL', 'BIRKNEXT_FQR_TARGET_URL') { Remove-Item "env:$name" -ErrorAction SilentlyContinue }
+    foreach ($name in 'BIRKNEXT_PLAYWRIGHT_FRONTEND_URL', 'BIRKNEXT_PLAYWRIGHT_BACKEND_URL', 'BIRKNEXT_PLAYWRIGHT_LAUNCH_CODE_FILE', 'BIRKNEXT_PLAYWRIGHT_TRANSLATE_PORT', 'BIRKNEXT_M2LB_MANUAL_ARCHIVE', 'BIRKNEXT_M2LB_COMPONENT_ARCHIVES', 'BIRKNEXT_PERFORMANCE_TARGET_URL', 'BIRKNEXT_FQR_TARGET_URL') { Remove-Item "env:$name" -ErrorAction SilentlyContinue }
     if ($databaseCreated -and -not $KeepDatabase) {
         Start-Sleep -Seconds 2
         podman exec $PostgresContainer psql -U $PostgresUser -d postgres -c "DROP DATABASE IF EXISTS $Database WITH (FORCE);" | Out-Null
