@@ -47,9 +47,8 @@ public sealed class TechnicalTestingWorkflowTests(Xunit.Abstractions.ITestOutput
             await page.Locator("[data-testid=ttd-next-action], [data-testid=ttd-error], [data-testid=ttd-no-discovery]").First.WaitForAsync(new() { Timeout = 240000 });
             // 2026-12-06 (user decision, b4bd0749): no «Arbeidsflyt» section — the stages are the tabs.
             await Assertions.Expect(page.GetByTestId("tt-flow")).ToHaveCountAsync(0);
-            output.WriteLine("Overview URL: " + page.Url);
-            await page.ScreenshotAsync(new() { Path = Path.Combine(Path.GetTempPath(), "birknext-shots", "tt-overview.png"), FullPage = true });
-            await Assertions.Expect(page.GetByTestId("tt-area")).ToHaveCountAsync(0);
+            // 2026-12-06 (e0ddc791): the tools' results per area sit on the overview, under «Resultater fra verktøyene per område» — the only area cards here.
+            await Assertions.Expect(page.Locator("[data-testid=tt-area]:not([data-testid=ttd-tool-results] [data-testid=tt-area])")).ToHaveCountAsync(0);
             (await page.GetByTestId("tt-environment-notice").AllInnerTextsAsync()).Should().NotContain(t => t.Contains("Target Environment \""), "no raw English diagnostic");
             await page.SetViewportSizeAsync(390, 844);
             (await page.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= window.innerWidth + 1")).Should().BeTrue("no horizontal scroll at 390 px");
