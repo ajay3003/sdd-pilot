@@ -10,7 +10,7 @@ namespace BirkNext.Web.PlaywrightTests.Tests.Workflows;
 /// say so for every area — static evidence is never shown as a runtime result — and a reload keeps the stage.
 /// </summary>
 [Collection(BrowserServersCollection.Name)]
-public sealed class TechnicalTestingWorkflowTests : IAsyncLifetime
+public sealed class TechnicalTestingWorkflowTests(Xunit.Abstractions.ITestOutputHelper output) : IAsyncLifetime
 {
     // UI Test Automation is a module of its own since 2026-11-30, not a Technical Testing area.
     private static readonly string[] Areas = ["frontend", "api", "integration", "performance"];
@@ -47,6 +47,8 @@ public sealed class TechnicalTestingWorkflowTests : IAsyncLifetime
             await page.Locator("[data-testid=ttd-next-action], [data-testid=ttd-error], [data-testid=ttd-no-discovery]").First.WaitForAsync(new() { Timeout = 240000 });
             // 2026-12-06 (user decision, b4bd0749): no «Arbeidsflyt» section — the stages are the tabs.
             await Assertions.Expect(page.GetByTestId("tt-flow")).ToHaveCountAsync(0);
+            output.WriteLine("Overview URL: " + page.Url);
+            await page.ScreenshotAsync(new() { Path = Path.Combine(Path.GetTempPath(), "birknext-shots", "tt-overview.png"), FullPage = true });
             await Assertions.Expect(page.GetByTestId("tt-area")).ToHaveCountAsync(0);
             (await page.GetByTestId("tt-environment-notice").AllInnerTextsAsync()).Should().NotContain(t => t.Contains("Target Environment \""), "no raw English diagnostic");
             await page.SetViewportSizeAsync(390, 844);
@@ -55,7 +57,13 @@ public sealed class TechnicalTestingWorkflowTests : IAsyncLifetime
 
             // 2026-12-06: the three stages are Manual Testing's pages in technical mode, with the per-area views as a panel inside each.
             await page.Locator("[data-testid=twh-stage][data-stage=discover]").ClickAsync();
-            await page.WaitForURLAsync("**/technical-testing/discover", new() { Timeout = 60000 });
+            try { await page.WaitForURLAsync("**/technical-testing/discover", new() { Timeout = 60000 }); }
+            catch (TimeoutException)
+            {
+                output.WriteLine("URL after clicking Finn og forstå: " + page.Url + " · href=" + await page.Locator("[data-testid=twh-stage][data-stage=discover]").GetAttributeAsync("href"));
+                await page.ScreenshotAsync(new() { Path = Path.Combine(Path.GetTempPath(), "birknext-shots", "tt-discover-timeout.png"), FullPage = true });
+                throw;
+            }
             await StageReadyAsync(page, "assess");
             await Assertions.Expect(page.GetByTestId("twh-title")).ToHaveTextAsync("Finn og forstå");
             await page.GetByTestId("tts-summary").ClickAsync();                       // the coverage panel is folded above the scenarios
@@ -88,7 +96,7 @@ public sealed class TechnicalTestingWorkflowTests : IAsyncLifetime
             await page.Locator("[data-testid=twh-stage][data-stage=plans]").ClickAsync();
             await page.WaitForURLAsync("**/technical-testing/plans", new() { Timeout = 60000 });
             await page.Locator("[data-testid=ttp][aria-busy=false]").WaitForAsync(new() { Timeout = 240000 });
-            await Assertions.Expect(page.GetByTestId("mt-plans-tab")).ToHaveCountAsync(2);
+            await Assertions.Expect(page.GetByTestId("mt-plans-tab")).ToHaveCountAsync(3); // + «Kildesjekk GraphQL» (63feb8bf, US 52854)
             await Assertions.Expect(page.GetByTestId("tts")).ToHaveCountAsync(0);
             await page.ReloadAsync(new() { WaitUntil = WaitUntilState.DOMContentLoaded });
             await page.Locator("[data-testid=ttp][aria-busy=false]").WaitForAsync(new() { Timeout = 240000 });

@@ -27,7 +27,8 @@
     }
     else
     {
-        <BirkNext.Web.Components.Seeding.SeedActions Source="@BirkNext.Seeding.SeedSources.TestplanTemplates" ShowName="false" TestId="mtpt-seed" OnChanged="_ => LoadAsync()" />
+        @* 2026-12-09 (Seeding workflow test): keyed, so an archive, restore, duplicate or save in the list below re-reads the seed state (it stayed «0 missing»). *@
+        <BirkNext.Web.Components.Seeding.SeedActions @key="_seedVersion" Source="@BirkNext.Seeding.SeedSources.TestplanTemplates" ShowName="false" TestId="mtpt-seed" OnChanged="_ => LoadAsync()" />
         @if (_notice is { } n) { <p class="gsx-muted" role="status" data-testid="mtpt-notice">@n</p> }
         @if (_error is { } e) { <p class="mt-alert msb-small" role="alert" data-testid="mtpt-error">@e</p> }
         <ul class="mtpt-list">
@@ -65,6 +66,7 @@
     private ITestPlanSuggestionsApiService? Api => Services.GetService(typeof(ITestPlanSuggestionsApiService)) as ITestPlanSuggestionsApiService;
     private List<TestPlanTemplate>? _templates;
     private bool _showArchived, _busy;
+    private int _seedVersion;
     private string? _error, _notice;
     private Draft? _editing;
 
@@ -175,6 +177,7 @@
             if (saved is null) { _error = error ?? "The template could not be saved."; return; }
             _editing = null;
             _notice = $"Template «{saved.Name}» saved. Existing test plans are unchanged.";
+            _seedVersion++;
             await LoadAsync();
         }
         finally { _busy = false; }
@@ -194,6 +197,7 @@
                 TemplateAction.Archive => $"«{result.Name}» is archived. It is no longer offered for new plans; existing plans are unchanged.",
                 _ => $"«{result.Name}» is restored.",
             };
+            _seedVersion++;
             await LoadAsync();
             if (action == TemplateAction.Duplicate) Edit(result);
         }

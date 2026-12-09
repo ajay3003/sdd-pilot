@@ -153,7 +153,14 @@ public sealed class ProjectSourcesWorkflowTests(ITestOutputHelper output) : IAsy
             //     After the queue the project's own import is current, and its component is one of the modules.
             await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/manual-testing/discover", new() { WaitUntil = WaitUntilState.DOMContentLoaded });
             var modules = page.Locator("[data-testid=ssp-module] option");
-            await Assertions.Expect(page.Locator($"[data-testid=ssp-module] option", new() { HasTextString = $"{name}.Common" })).ToHaveCountAsync(1, new() { Timeout = 180000 });
+            try { await Assertions.Expect(page.Locator($"[data-testid=ssp-module] option", new() { HasTextString = $"{name}.Common" })).ToHaveCountAsync(1, new() { Timeout = 180000 }); }
+            catch (PlaywrightException)
+            {
+                output.WriteLine("Modul (without the component): " + string.Join(" | ", await modules.AllInnerTextsAsync()));
+                output.WriteLine("Scope picker: " + (await page.Locator("[data-testid=ssp]").CountAsync() > 0 ? await page.Locator("[data-testid=ssp]").First.InnerTextAsync() : "(none)"));
+                await page.ScreenshotAsync(new() { Path = Path.Combine(Shots, "project-sources-modules-missing.png"), FullPage = true });
+                throw;
+            }
             output.WriteLine("Modul: " + string.Join(" | ", await modules.AllInnerTextsAsync()));
             await page.ScreenshotAsync(new() { Path = Path.Combine(Shots, "project-sources-modules.png"), FullPage = true });
             await page.GotoAsync($"{BrowserTestServers.FrontendUrl}/project-import", new() { WaitUntil = WaitUntilState.DOMContentLoaded });

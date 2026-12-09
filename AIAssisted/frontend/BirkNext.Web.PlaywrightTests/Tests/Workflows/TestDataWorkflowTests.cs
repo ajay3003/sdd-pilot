@@ -59,7 +59,7 @@ public sealed class TestDataWorkflowTests(ITestOutputHelper output) : IAsyncLife
             await group.WaitForAsync(new() { Timeout = 60000 });
             await Assertions.Expect(group.GetByTestId("td-group-toggle")).ToHaveAttributeAsync("aria-expanded", "true");
             await Assertions.Expect(group.GetByTestId("td-group-toggle")).ToContainTextAsync("Built-in · Kode 6/7");
-            await Assertions.Expect(Row(page, "kode67-barn").GetByTestId("td-builtin")).ToHaveTextAsync("Built-in");
+            await Assertions.Expect(Row(page, "kode67-barn").GetByTestId("td-builtin")).ToHaveTextAsync("Seeded"); // 2026-12-09: the shared seed mark
             output.WriteLine("group: " + await group.GetByTestId("td-group-summary").InnerTextAsync());
 
             // 2. Edit the case handlers (a new version, saved as a draft): the row says Edited.

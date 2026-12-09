@@ -423,10 +423,12 @@ public sealed class TestPlanSuggestionsController(TestPlanSuggestionService serv
     public ActionResult UpdateTemplate(string id, [FromBody] SaveTestPlanTemplateRequest request, [FromServices] BirkNext.Api.Services.TestPlanning.TestPlanTemplateStore templates) =>
         TemplateResult(() => templates.Save(id, request.Name, request.Description, request.Suites ?? [], Actor, DateTimeOffset.UtcNow));
 
-    [HttpPost("templates/{id}/{action}")]
+    /// <summary>Archive, restore or duplicate. 2026-12-09 (found by the Seeding workflow test): the route said <c>{action}</c>, a reserved route
+    /// parameter in MVC (it names the action method), so every call answered 405 and no template could be archived, restored or duplicated.</summary>
+    [HttpPost("templates/{id}/{templateAction}")]
     [Authorize(Policy = BirkNextPermissions.IntegrationConfigurationWritePolicy)]
-    public ActionResult TemplateAction(string id, TemplateAction action, [FromServices] BirkNext.Api.Services.TestPlanning.TestPlanTemplateStore templates) =>
-        TemplateResult(() => templates.Apply(id, action, Actor, DateTimeOffset.UtcNow));
+    public ActionResult TemplateAction(string id, TemplateAction templateAction, [FromServices] BirkNext.Api.Services.TestPlanning.TestPlanTemplateStore templates) =>
+        TemplateResult(() => templates.Apply(id, templateAction, Actor, DateTimeOffset.UtcNow));
 
     private ActionResult TemplateResult(Func<TestPlanTemplate> run)
     {
