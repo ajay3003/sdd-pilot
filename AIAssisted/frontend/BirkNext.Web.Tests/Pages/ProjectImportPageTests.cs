@@ -83,9 +83,9 @@ public sealed class ProjectImportPageTests : BunitContext
         cut.FindAll("[data-testid=pi-current]").Should().BeEmpty();
 
         cut.Find("[data-testid=pi-header-import]").Click();
-        cut.Find("[data-testid=pi-choose]").TextContent.Should().Contain("Import a component ZIP");
+        cut.Find("[data-testid=pi-choose]").TextContent.Should().Contain("Import a ZIP");
         cut.FindAll("[data-testid=pi-contains]").Should().BeEmpty("2026-12-08: the ZIP first, its contents are confirmed after it is read");
-        cut.Find("[data-testid=pi-choose-more] [data-testid=pi-source-only-note]");
+        cut.Find("[data-testid=pi-choose] [data-testid=pi-source-only-note]");
         cut.Find("[data-testid=pi-choose-file]").GetAttribute("accept").Should().Be(".zip");
         cut.Find("[data-testid=pi-choose-file]").GetAttribute("aria-label").Should().Contain("Choose the ZIP");
     }
@@ -98,7 +98,9 @@ public sealed class ProjectImportPageTests : BunitContext
             new ProjectImportTechnology("iac.terraform", "Terraform", "Cloud", true, 2), new ProjectImportTechnology("contract.openapi", "OpenAPI", "Contract", true, 1));
         var cut = ChooseArchive();
 
-        cut.Find("[data-testid=pi-flow]").GetAttribute("data-active").Should().Be("4", "nothing blocks: detect is the default answer");
+        cut.Find("[data-testid=pi-flow]").GetAttribute("data-active").Should().Be("2", "2026-12-09: the flow opens at the first step to confirm");
+        ImportFormSteps.ContinueToImport(cut);
+        cut.Find("[data-testid=pi-flow]").GetAttribute("data-active").Should().Be("5", "nothing blocks: detect is the default answer");
         cut.Find("[data-testid=pi-zip-detect]").HasAttribute("checked").Should().BeTrue();
         cut.FindAll("[data-testid=pi-role-suggestion]").Select(s => s.GetAttribute("data-role")).Should().Equal(nameof(PackageEvidenceRole.Infrastructure), nameof(PackageEvidenceRole.Contracts));
         cut.Find($"[data-testid=pi-role-suggestion][data-role={PackageEvidenceRole.Infrastructure}]").GetAttribute("title").Should().Contain("Terraform");
@@ -154,7 +156,7 @@ public sealed class ProjectImportPageTests : BunitContext
         cut.Find("[data-testid=pi-source]").GetAttribute("data-state").Should().Be("Created");
         cut.Find("[data-testid=pi-snapshot-id]").TextContent.Should().Be(snapshot.ToString()[..8]);
         cut.Find("[data-testid=pi-import-id]").TextContent.Should().Be(_preview.ImportId);
-        cut.Find("[data-testid=pi-result]").TextContent.Should().Contain("Imported is not reviewed or approved");
+        cut.Find("[data-testid=pi-result]").TextContent.Should().Contain("nothing has been reviewed or tested yet");
         cut.Find("[data-testid=pi-open-source]").GetAttribute("href").Should().Be($"source-analysis?snapshot={snapshot:D}", "the exact snapshot is linked by id");
         cut.Find("[data-testid=pi-open-documents]").GetAttribute("href").Should().Be("constitution-explorer");
         cut.Find("[data-testid=pi-target]").TextContent.Should().Contain("Selected").And.Contain("does not own or change the source snapshot");
@@ -244,7 +246,7 @@ public sealed class ProjectImportPageTests : BunitContext
         cut.WaitForAssertion(() => cut.Find("[data-testid=pi-result]"));
         cut.Find("[data-testid=pi-artifacts-none]").TextContent.Should().Contain("No supported project artifacts detected");
         cut.Find("[data-testid=pi-artifacts-none] .ui-tag").ClassList.Should().Contain("ui-color-neutral");
-        cut.Find("[data-testid=pi-open-source]").ClassList.Should().Contain("btn-primary");
+        cut.Find("[data-testid=pi-open-source]").ClassList.Should().Contain("ui-btn-primary");
         cut.FindAll(".pi-tone-rejected").Should().BeEmpty();
     }
 

@@ -5,11 +5,10 @@
    the choice, else the application's stored format, else the detected one; nothing is guessed — both formats in the archive, or another format
    than the application's stored one, wait for an explicit choice/confirmation (a silent flip gives every scenario a new identity). On commit the
    format is stored as the application's format (System Settings → Specification format shows it and its history). *@
-<section class="pi-card pi-format" aria-labelledby="pi-format-heading" data-testid="pi-format" data-kind="@_options?.Detection.Kind" data-proposed="@_options?.Proposed">
-    <h2 id="pi-format-heading">Specification format</h2>
+<div class="pi-format" data-testid="pi-format" data-kind="@_options?.Detection.Kind" data-proposed="@_options?.Proposed">
     @if (_options is null)
     {
-        <p class="pi-muted" role="status">@(_loadError ?? "Looking for specifications in the archive …")</p>
+        @if (_loadError is { } loadError) { <p class="pi-muted" role="status">@loadError</p> } else { <InlineLoading Text="Looking for specifications in the archive …" Class="pi-muted" /> }
     }
     else
     {
@@ -48,7 +47,7 @@
             <p class="pi-muted" role="status" data-testid="pi-format-chosen">No specification to read; the format does not change.</p>
         }
     }
-</section>
+</div>
 
 @code {
     [Parameter, EditorRequired] public Guid StagingId { get; set; }
@@ -58,6 +57,9 @@
     [Parameter] public int ApplicationVersion { get; set; }
     /// <summary>True while the import must wait for a format choice or confirmation.</summary>
     [Parameter] public EventCallback<bool> ChoiceRequiredChanged { get; set; }
+    /// <summary>2026-12-09: the import flow's one-line summary of this step («Spec Kit (detected)») and whether the archive has a specification at all
+    /// (without one the step needs no answer and the flow moves on by itself).</summary>
+    [Parameter] public EventCallback<(string Summary, bool HasSpecification)> Reported { get; set; }
 
     private static readonly (SpecificationFormat Format, string Title, string Text)[] Choices =
     [
@@ -81,14 +83,29 @@
         await ChoiceRequiredChanged.InvokeAsync(true); // wait until the server answered (as the application choice does)
         _options = await Api.FormatOptionsAsync(StagingId);
         _loadError = _options is null ? "The specification format could not be checked. The application's stored format is used." : null;
-        await ChoiceRequiredChanged.InvokeAsync(_options?.ChoiceRequired == true);
+        await ReportAsync();
     }
+
+    private async Task ReportAsync()
+    {
+        await ChoiceRequiredChanged.InvokeAsync(_options?.ChoiceRequired == true);
+        await Reported.InvokeAsync((Summary, _options is null || _options.Detection.Format is not null || _options.ChoiceRequired));
+    }
+
+    /// <summary>«Spec Kit (detected)», «OpenSpec (stored for the application)», «Choose a format», «No specification in the archive».</summary>
+    private string Summary => _options switch
+    {
+        null => _loadError is null ? "Checking …" : "The application's stored format",
+        { ChoiceRequired: true } => "Choose a format",
+        _ when Shown is { } shown => SpecificationFormatMarker.Label(shown) + (_options.Detection.Format == shown ? " (detected)" : _options.Stored == shown ? " (stored for the application)" : ""),
+        _ => "No specification in the archive",
+    };
 
     private async Task ChooseAsync(SpecificationFormat format, bool confirm)
     {
         var (options, error) = await Api.ChooseFormatAsync(StagingId, new ProjectImportFormatChoice(format, confirm));
         if (options is not null) _options = options;
         _error = options is null ? error : null;
-        await ChoiceRequiredChanged.InvokeAsync(_options?.ChoiceRequired == true);
+        await ReportAsync();
     }
 }

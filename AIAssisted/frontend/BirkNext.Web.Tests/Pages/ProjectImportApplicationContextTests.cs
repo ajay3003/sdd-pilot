@@ -169,8 +169,9 @@ public sealed class ProjectImportApplicationContextTests : BunitContext
         cut.Find("[data-testid=pi-current-name]").TextContent.Should().Be("M2LB");
         cut.FindAll("[data-testid=pi-current-heading], .pi-current-eyebrow").Select(e => e.TextContent).Should().NotContain("Current project");
         // Application-wide readiness: M2LB found from M2LB.zip; MU stays missing (not imported).
-        cut.Find("[data-testid=pi-application-readiness-row][data-role=m2lb] dd").TextContent.Should().Be("Found");
-        cut.Find("[data-testid=pi-application-readiness-row][data-role=mu] dd").TextContent.Should().Be("Not found");
+        // 2026-12-09: the project's testing setup is read in «Testing setup detected» (the project card no longer repeats it).
+        cut.Find("[data-testid=pi-setup-line][data-role=m2lb]").TextContent.Should().Contain("Found");
+        cut.Find("[data-testid=pi-setup-line][data-role=mu]").TextContent.Should().Contain("Not found");
         cut.FindAll("[data-testid=pi-attention-item]").Select(i => i.TextContent).Should().NotContain(t => t.Contains("M2LB application source missing"));
         cut.FindAll("[data-testid=pi-attention-item]").Select(i => i.TextContent).Should().Contain(t => t.Contains("Also import the MU (Meldingsutveksleren) source") && t.Contains("recognised as M2LB application"));
 

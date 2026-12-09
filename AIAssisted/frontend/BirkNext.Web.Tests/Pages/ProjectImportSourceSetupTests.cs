@@ -246,8 +246,8 @@ public sealed class ProjectImportSourceSetupTests : BunitContext
         ImportFormSteps.Upload(cut).UploadFiles(InputFileContent.CreateFromBinary([1, 2, 3], "hub-renamed.zip"));
         cut.WaitForAssertion(() => cut.Find("[data-testid=pi-duplicate]"));
 
-        cut.Find("[data-testid=pi-duplicate]").TextContent.Should().Contain("Matching imported source already exists").And.Contain("Tiltak 2 - hub (1).zip");
-        cut.Find("[data-testid=pi-duplicate-again-help]").GetAttribute("title").Should().Contain("kept in that import's history").And.Contain("Nothing is deleted or rewritten");
+        cut.Find("[data-testid=pi-duplicate]").TextContent.Should().Contain("Already imported").And.Contain("Tiltak 2 - hub (1).zip");
+        cut.Find("[data-testid=pi-duplicate-again-help]").TextContent.Should().Contain("source analysis is reused").And.Contain("Nothing is deleted or rewritten");
         cut.Find("[data-testid=pi-import]").HasAttribute("disabled").Should().BeTrue("a duplicate is never imported or reused silently");
         cut.Find("[data-testid=pi-duplicate-import-again]").Click();
         cut.FindAll("[data-testid=pi-duplicate]").Should().BeEmpty();
@@ -404,7 +404,8 @@ public sealed class ProjectImportSourceSetupTests : BunitContext
             .Be("2 of 3 required sources available · 1 needs binding · 1 missing · optional Infrastructure as Code not provided");
 
         _setup = Setup(true, [new(Role("app", "Demo application"), TestPackSourceState.Missing), new(Role("hub", "Message hub"), TestPackSourceState.Missing)]);
-        RenderPage().FindAll("[data-testid=pi-setup-progress]").Last().TextContent.Should().Be("2 required sources missing");
+        // 2026-12-09: a pack nothing imported relates to (every source missing) is not listed — it is not this project's testing setup.
+        RenderPage().FindAll("[data-testid=pi-setup-summary]").Should().BeEmpty();
     }
 
     [Fact]
@@ -432,7 +433,7 @@ public sealed class ProjectImportSourceSetupTests : BunitContext
         infra.ClassList.Should().Contain("is-optional");
         infra.QuerySelector("[data-testid=pi-setup-state]")!.ClassList.Should().Contain("pi-state-optional");
         infra.QuerySelector("[data-testid=pi-setup-action]")!.TextContent.Should().Be("Import optional source");
-        infra.QuerySelector("[data-testid=pi-setup-action]")!.ClassList.Should().Contain("btn-secondary");
+        infra.QuerySelector("[data-testid=pi-setup-action]")!.ClassList.Should().Contain("ui-btn-secondary");
     }
 
     [Fact]

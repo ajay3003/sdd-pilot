@@ -144,7 +144,7 @@ public sealed class ProjectImportMultiImportTests : BunitContext
 
         Queue("renamed-a.zip", Sha('a'), SnapA);
         Choose(cut, "pi-choose-file", "renamed-a.zip");
-        cut.Find("[data-testid=pi-duplicate]").TextContent.Should().Contain("Matching imported source already exists", "same content, other file name → existing fingerprint policy");
+        cut.Find("[data-testid=pi-duplicate]").TextContent.Should().Contain("Already imported", "same content, other file name → existing fingerprint policy");
         cut.Find("[data-testid=pi-import]").HasAttribute("disabled").Should().BeTrue("a duplicate needs an explicit choice");
 
         cut.Find("[data-testid=pi-cancel]").Click();
@@ -182,7 +182,7 @@ public sealed class ProjectImportMultiImportTests : BunitContext
 
         Services.GetRequiredService<NavigationManager>().NavigateTo(ProjectImportPresentation.ImportSourceHref);
         cut.WaitForAssertion(() => cut.Find("[data-testid=pi-choose]"));
-        cut.Find("#pi-choose-heading").TextContent.Should().Be("Import a component ZIP");
+        cut.Find("#pi-choose-heading").TextContent.Should().Be("Import a ZIP");
         cut.Find("[data-testid=pi-choose-keeps]").TextContent.Should().Contain("orders-a stays the current import until the new import succeeds").And.Contain("Imported packages remain available in history.");
         // DEF-V4-R11-T04: the focus call is recorded by the renderer after the render; reading bUnit's invocation list from the test thread at the
         // same moment threw «Collection was modified» under full-suite load (p2-fe-final). Same assertion, read on the renderer's schedule.

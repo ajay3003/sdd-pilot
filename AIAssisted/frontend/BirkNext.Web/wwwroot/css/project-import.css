@@ -203,7 +203,7 @@ p.pi-tone-neutral { border-left: 0; }
 .pi-next-repo { margin: .5rem 0; padding: .5rem .75rem; border-left: .25rem solid var(--clr-primary, var(--clr-success)); }
 
 /* Import intent (shown only when an application already exists): two native radios, label text always visible. */
-.pi-intent { margin: .75rem 0; padding: .6rem .8rem; border: 1px solid var(--clr-border); border-radius: .5rem; display: grid; gap: .4rem; }
+.pi-intent { margin: 0; padding: .6rem .8rem; border: 1px solid var(--clr-border); border-radius: .5rem; display: grid; gap: .4rem; }
 .pi-intent legend { font-weight: 600; font-size: .95rem; padding: 0 .25rem; }
 .pi-intent-option { display: flex; gap: .5rem; align-items: flex-start; cursor: pointer; line-height: 1.4; }
 .pi-intent-option input { margin-top: .25rem; flex: none; }
@@ -220,7 +220,7 @@ p.pi-tone-neutral { border-left: 0; }
    unlocks the file button only then. */
 .pi-start h2 { font-size: 1.05rem; margin: 0 0 .4rem; }
 .pi-start-ways { margin: 0 0 .4rem; padding-left: 1.1rem; }
-.pi-role-detect { font-style: italic; }
+.pi-roles .pi-role-detect { grid-column: 1 / -1; padding-top: .35rem; border-top: 1px dashed var(--clr-border, #d0d7de); font-weight: 600; }
 .pi-zip-step { margin-top: .9rem; }
 .pi-step-title { margin: 0 0 .45rem; }
 .pi-file-button.is-disabled { background: var(--clr-surface-sunken, #e5e7eb); border-color: var(--clr-border, #d0d7de); color: var(--clr-text-muted, #6b7280); cursor: not-allowed; }
@@ -238,22 +238,7 @@ button.pi-file-button { font: inherit; font-size: .9rem; font-weight: 600; }
 .pi-rename .pi-warning { width: 100%; }
 
 /* ── 2026-12-08 Import redesign: ZIP first, then a flow of step cards (one line per step; explanations in ⓘ; facts as chips) ── */
-.pi-flow { list-style: none; margin: 0 0 .2rem; padding: 0; display: flex; flex-wrap: wrap; gap: .25rem; }
-.pi-flow-step { display: inline-flex; align-items: center; gap: .4rem; padding: .25rem .7rem .25rem .3rem; border-radius: 999px; font-size: .8rem; color: #64748b; background: #f8fafc; border: 1px solid #e2e8f0; }
-.pi-flow-step:not(:last-child)::after { content: ""; display: inline-block; width: .9rem; height: 2px; background: #cbd5e1; margin-left: .35rem; border-radius: 2px; }
-.pi-flow-dot { display: inline-grid; place-items: center; width: 1.35rem; height: 1.35rem; border-radius: 50%; font-size: .72rem; font-weight: 700; background: #e2e8f0; color: #475569; }
-.pi-flow-step.is-done { color: #0f766e; background: #f0fdfa; border-color: #99f6e4; }
-.pi-flow-step.is-done .pi-flow-dot { background: #14b8a6; color: #fff; }
-.pi-flow-step.is-done:not(:last-child)::after { background: #5eead4; }
-.pi-flow-step.is-active { color: #1e3a8a; background: #eff6ff; border-color: #93c5fd; font-weight: 600; box-shadow: 0 0 0 3px rgba(59, 130, 246, .12); }
-.pi-flow-step.is-active .pi-flow-dot { background: #2563eb; color: #fff; }
 
-.pi-step { border-left: 4px solid #cbd5e1; border-radius: .75rem; box-shadow: 0 1px 2px rgba(15, 23, 42, .05); transition: border-color .15s ease, box-shadow .15s ease; }
-.pi-step.is-active { border-left-color: #2563eb; box-shadow: 0 4px 14px rgba(37, 99, 235, .10); }
-.pi-step.is-done { border-left-color: #14b8a6; }
-.pi-step-no { display: inline-grid; place-items: center; width: 1.6rem; height: 1.6rem; border-radius: 50%; background: #e0e7ff; color: #3730a3; font-size: .8rem; font-weight: 700; flex: none; }
-.pi-step.is-done .pi-step-no { background: #ccfbf1; color: #0f766e; }
-.pi-step.is-active .pi-step-no { background: #2563eb; color: #fff; }
 
 .pi-chips { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; margin: 0; }
 .pi-chip.is-quiet { background: #f8fafc; border-color: #e2e8f0; color: #475569; }
@@ -288,6 +273,36 @@ button.pi-file-button { font: inherit; font-size: .9rem; font-weight: 600; }
 .pi-more[open] { display: grid; gap: .5rem; }
 .pi-notes { padding: .4rem .6rem; border-left: 3px solid #f59e0b; background: #fffbeb; border-radius: 0 .4rem .4rem 0; }
 .pi-notes .pi-list { margin: .2rem 0 0; }
-.pi-import-bar { position: sticky; bottom: 0; z-index: 2; display: grid; gap: .25rem; padding: .6rem .8rem; border: 1px solid #e2e8f0; border-radius: .75rem; background: rgba(255, 255, 255, .96); box-shadow: 0 -4px 14px rgba(15, 23, 42, .06); }
+@media (prefers-reduced-motion: reduce) { .pi-app-mode { transition: none; } }
+
+/* ── 2026-12-09 overhaul: the import is one guided flow (the shared GuidedStepList, as Connected Systems). One step is open; a confirmed step
+   folds to its answer with Change; Continue opens the next. Bodies of closed steps stay rendered but hidden. ── */
+.pi-flow .gsl { margin: 0; }
+.pi-flow .gsl-step[aria-current=step] { padding-block: .8rem; }
+.pi-step-body { margin-top: .65rem; display: grid; gap: .7rem; min-width: 0; }
+.pi-step-body[hidden] { display: none; }
+.pi-step-fields { display: grid; gap: .75rem; min-width: 0; }
+.pi-step-subject { margin: 0 0 .3rem; font-size: .95rem; font-weight: 600; overflow-wrap: anywhere; }
+.pi-step-subject:focus { outline: none; }
+.pi-field { display: grid; gap: .3rem; min-width: 0; }
+.pi-field.pi-intent { border: 0; padding: 0; }
+.pi-field-label { font-weight: 600; font-size: .9rem; }
+.pi-field-control { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.pi-select { min-width: min(100%, 20rem); max-width: 100%; padding: .4rem .6rem; font: inherit; border: 1px solid var(--clr-border-input, #d0d7de); border-radius: var(--radius-md, 6px); background: #fff; }
+.pi-select:focus-visible { outline: 2px solid var(--clr-link, #2563eb); outline-offset: 1px; }
+.pi-step-next { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; padding-top: .2rem; }
+.pi-decision { display: grid; gap: .45rem; padding: .6rem .75rem; border: 1px solid #fde68a; border-left: 4px solid #b45309; border-radius: .5rem; background: #fffbeb; }
+.pi-import-bar { display: grid; gap: .5rem; }
 .pi-import-bar p { margin: 0; }
-@media (prefers-reduced-motion: reduce) { .pi-step, .pi-app-mode { transition: none; } }
+.pi-review { padding: .6rem .75rem; border: 1px solid var(--clr-border-subtle, #e2e8f0); border-radius: .5rem; background: var(--clr-surface, #f8fafc); }
+.pi-choose h2 { margin-bottom: .2rem; }
+.pi-file-button .ui-icon { vertical-align: -.2em; margin-right: .3rem; }
+.pi-subheading { margin: 0; font-size: .95rem; font-weight: 600; }
+.pi-auto-drafts { display: grid; gap: .35rem; }
+.pi-target-card .pi-target { margin: 0; }
+.pi-import-again { padding-top: .25rem; }
+.pi-application-package { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .5rem; }
+.pi-application-packages { margin: 0; padding-left: 1.1rem; display: grid; gap: .3rem; }
+.pi-current-heading .pi-link-button { margin-left: .25rem; }
+.pi-page .pac details > summary { font-size: .82rem; font-weight: 600; color: var(--clr-link, #1d4ed8); cursor: pointer; width: fit-content; }
+.pi-target-card .pi-facts { grid-template-columns: 1fr; }

@@ -45,7 +45,7 @@
                     @if (primary is { } action)
                     {
                         <div class="pi-source-actions">
-                            <a class="@(optional ? "btn-secondary" : "btn-primary")" href="@action.Href" aria-label="@action.AccessibleName" data-testid="pi-setup-action">@action.Text</a>
+                            <Button Variant="@(optional ? ButtonVariant.Secondary : ButtonVariant.Primary)" Size="UiSize.Sm" Href="@action.Href" AriaLabel="@action.AccessibleName" data-testid="pi-setup-action">@action.Text</Button>
                             @if (secondary is { } second) { <a class="pi-source-secondary" href="@second.Href" aria-label="@second.AccessibleName" data-testid="pi-setup-secondary">@second.Text</a> }
                         </div>
                     }

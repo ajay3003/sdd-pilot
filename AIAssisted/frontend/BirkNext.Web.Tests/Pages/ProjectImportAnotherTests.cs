@@ -94,7 +94,7 @@ public sealed class ProjectImportAnotherTests : BunitContext
         var cut = ImportFirst();
         var button = cut.Find("[data-testid=pi-import-another]");
         button.TagName.Should().Be("BUTTON");
-        button.TextContent.Trim().Should().Be("Import ZIP");
+        button.TextContent.Trim().Should().Be("Import another ZIP");
         button.Click();
         cut.Find("[data-testid=pi-choose] [data-testid=pi-choose-file]");
         cut.FindAll("[data-testid=pi-choose] [data-testid=pi-contains]").Should().BeEmpty("the content question comes after the ZIP");
@@ -141,7 +141,7 @@ public sealed class ProjectImportAnotherTests : BunitContext
         another.GetAttribute("aria-expanded").Should().Be("false");
         another.Click();
         page.Find("[data-testid=pi-current-import-another]").GetAttribute("aria-expanded").Should().Be("true");
-        page.Find("[data-testid=pi-choose]").TextContent.Should().Contain("ZIP · maximum 50 MB · documents up to 1 MB each");
+        page.Find("[data-testid=pi-choose]").TextContent.Should().Contain("Maximum 50 MB · documents up to 1 MB each");
         page.WaitForAssertion(() => JSInterop.Invocations.Where(i => i.Identifier == "birknextFocusElement").Last().Arguments.Single().Should().Be("pi-choose-file"));
         _activation.Current!.ArchiveFileName.Should().Be("orders-a.zip", "revealing the upload changes nothing");
         Choose(page, "pi-choose-file", "billing-b.zip");
@@ -154,7 +154,7 @@ public sealed class ProjectImportAnotherTests : BunitContext
         var cut = ImportFirst();
         Queue("orders-a-copy.zip", ShaA, SnapshotA);
         Choose(cut, "pi-import-another-file", "orders-a-copy.zip");
-        cut.Find("[data-testid=pi-duplicate]").TextContent.Should().Contain("Matching imported source already exists");
+        cut.Find("[data-testid=pi-duplicate]").TextContent.Should().Contain("Already imported");
         cut.Find("[data-testid=pi-import]").HasAttribute("disabled").Should().BeTrue("a duplicate is never re-imported silently");
     }
 
@@ -203,10 +203,14 @@ public sealed class ProjectImportAnotherTests : BunitContext
         cut.Find("[data-testid=pi-back]").Click();
         cut.FindAll("[data-testid=pi-preview]").Should().BeEmpty();
 
-        // The header Import ZIP did nothing on a preview: it now leaves the preview and opens the ZIP form.
+        // 2026-12-09 overhaul: during a preview the flow owns the actions — the header offers only «Cancel import» (no second Import ZIP or
+        // Import from Git beside the open flow); step 1's «Choose another file» opens the ZIP form again.
         Queue("billing-b.zip", ShaB, SnapshotB);
         Choose(cut, "pi-import-another-file", "billing-b.zip");
-        cut.Find("[data-testid=pi-header-import]").Click();
+        cut.FindAll("[data-testid=pi-header-import]").Should().BeEmpty();
+        cut.FindAll("[data-testid=pi-header-git]").Should().BeEmpty();
+        cut.Find("[data-testid=pi-back]").TextContent.Trim().Should().Be("Cancel import");
+        cut.Find("[data-testid=pi-step-change][data-step='1']").Click();
         cut.FindAll("[data-testid=pi-preview]").Should().BeEmpty();
         cut.Find("[data-testid=pi-choose]");
         _activation.Imports.Should().ContainSingle();
@@ -284,7 +288,7 @@ public sealed class ProjectImportAnotherTests : BunitContext
         _activation.CurrentApplication.Should().NotBeNull("the first import created the application");
         var page = Render<ProjectImportPage>();
         page.Find("[data-testid=pi-header-import]").Click();
-        page.Find("#pi-choose-heading").TextContent.Should().Be("Import a component ZIP");
+        page.Find("#pi-choose-heading").TextContent.Should().Be("Import a ZIP");
         page.FindAll("[data-testid=pi-intent]").Should().BeEmpty("the project is confirmed once the ZIP is known");
         page.Find("[data-testid=pi-choose-cancel]").Click();
         page.FindAll("[data-testid=pi-choose]").Should().BeEmpty();
@@ -342,13 +346,16 @@ public sealed class ProjectImportAnotherTests : BunitContext
 
         page.WaitForAssertion(() => page.Find("[data-testid=pi-project-suggested]"));
         page.Find("[data-testid=pi-target-project] option[selected]").GetAttribute("value").Should().Be(ordersProject.Id, "R8: the component's own project, not the current one");
-        page.Find("[data-testid=pi-choose-target]").TextContent.Should().Contain("orders-a belongs to orders-a");
+        page.Find("[data-testid=pi-choose-target]").TextContent.Should().Contain("orders-a was last imported into orders-a");
         page.Find("[data-testid=pi-app-version]").HasAttribute("checked").Should().BeTrue();
         page.Find("[data-testid=pi-app-suggested]").TextContent.Should().Contain("same archive name «orders-a»");
         page.Find($"[data-testid=pi-zip-role][data-role={PackageEvidenceRole.Contracts}]").HasAttribute("checked").Should().BeTrue("R3: the roles of its last import");
         page.Find("[data-testid=pi-zip-detect]").HasAttribute("checked").Should().BeFalse();
         page.Find("[data-testid=pi-roles-suggested]").TextContent.Should().Contain("As the last import of orders-a");
-        page.Find("[data-testid=pi-flow]").GetAttribute("data-active").Should().Be("4", "nothing left to answer");
+        page.Find("[data-testid=pi-flow]").GetAttribute("data-active").Should().Be("2", "2026-12-09: the flow opens the first step to confirm — the suggested project & component");
+        page.Find("[data-testid=pi-flow-step][data-step='2'] [data-testid=gsl-status]").TextContent.Should().Contain("Suggested");
+        ImportFormSteps.ContinueToImport(page);
+        page.Find("[data-testid=pi-flow-step][data-step='2']").TextContent.Should().Contain($"Project {ordersProject.Name}").And.Contain("new version of orders-a");
 
         // Everything stays editable: the tester's own choice replaces the suggestion.
         page.Find($"[data-testid=pi-zip-role][data-role={PackageEvidenceRole.Contracts}]").Change(false);

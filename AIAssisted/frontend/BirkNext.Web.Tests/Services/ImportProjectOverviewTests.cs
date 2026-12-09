@@ -271,7 +271,8 @@ public class ImportProjectOverviewTests
         ImportProjectOverview.DetectedPacks(null).Should().BeEmpty();
         var partly = new SourceSetupView { Packs = [new TestPackSourceSetup("demo", "Demo", [missing, found, reference])] };
         ImportProjectOverview.DetectedPacks(partly).Should().ContainSingle(p => p.PackId == "demo", "one found source makes the pack detected; its missing ones still need attention");
-        ImportProjectOverview.DetectedPacks(empty, anythingImported: true).Should().ContainSingle("once something is imported, a missing source says what was checked");
+        // 2026-12-09 (Import overhaul): also once something else is imported — an unrelated project never lists a pack it has nothing for.
+        ImportProjectOverview.DetectedPacks(empty, anythingImported: true).Should().BeEmpty("nothing imported relates to the pack");
     }
 
     [Fact]

@@ -33,6 +33,7 @@ public sealed class ProjectImportFeature : AcceptanceFeature
             result.Defect("import-preview-failed", $"The import preview did not succeed ({await session.AttrAsync("[data-testid=pi-failure]", "data-code")}).");
             return;
         }
+        await BirkNext.Web.PlaywrightTests.Fixtures.SyntheticProjects.ChooseNewApplicationAsync(session.Page);
         await BirkNext.Web.PlaywrightTests.Fixtures.SyntheticProjects.AnswerContentsAsync(session.Page);
         var previewSha = await session.AttrAsync("[data-testid=pi-fingerprint]", "title");
         result.Observe("preview fingerprint", previewSha);
@@ -46,7 +47,7 @@ public sealed class ProjectImportFeature : AcceptanceFeature
             : (await session.Page.Locator("[data-testid=pi-project-name]").EvaluateAllAsync<string[]>(
                 "els => els.map(e => (e.firstChild && e.firstChild.nodeType === 3 ? e.firstChild.textContent : e.innerText).trim())")).FirstOrDefault() ?? "";
         result.Observe("project name (preview)", previewName);
-        await BirkNext.Web.PlaywrightTests.Fixtures.SyntheticProjects.ChooseNewApplicationAsync(session.Page);
+        await BirkNext.Web.PlaywrightTests.Fixtures.SyntheticProjects.ContinueToImportAsync(session.Page);
         await session.Page.Locator("[data-testid=pi-import]").ClickAsync();
         if (await session.WaitAnyAsync(900_000, "[data-testid=pi-result]", "[data-testid=pi-failure]") != "[data-testid=pi-result]")
         {

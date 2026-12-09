@@ -8,6 +8,7 @@
 @using BirkNext.Web.Services.SampleProjects
 @using BirkNext.Web.Models
 @using BirkNext.Web.Components.ProjectImport
+@using BirkNext.Web.Components
 @using Microsoft.AspNetCore.Components.Forms
 @inject IProjectImportApiService Api
 @inject ProjectImportActivation Activation
@@ -27,11 +28,11 @@
     <PageHeader Title="Import Project" Description="Import source code, project documents or additional evidence. Upload one ZIP containing source code, supported project documents, or both.">
         @* The primary import action is always here, before and after the first import (never only at the end of the page). It opens the one
            existing upload flow below; nothing is imported until a file is chosen and its preview confirmed. *@
-        @if (!ZipFormOpen)
+        @if (!ZipFormOpen && _phase != Phase.Preview)
         {
             <Button Variant="ButtonVariant.Primary" Icon="IconName.Upload" id="pi-header-import" data-testid="pi-header-import" aria-controls="pi-choose" aria-expanded="false" Disabled="@Session.IsBusy" Title="@(Session.IsBusy ? "An import is running" : null)" OnClick="ImportZipFromHeader">Import ZIP</Button>
         }
-        @if (GitSources is not null && !GitFormOpen)
+        @if (GitSources is not null && !GitFormOpen && _phase != Phase.Preview)
         {
             <Button Icon="IconName.Upload" id="pi-header-git" data-testid="pi-header-git" aria-controls="pi-git" aria-expanded="false" Disabled="@Session.IsBusy" Title="@(Session.IsBusy ? "An import is running" : null)" OnClick="OpenGit">Import from Git</Button>
         }
@@ -39,7 +40,7 @@
         {
             @* Same place as Back in the review pages' post-run headers. Secondary: the next steps below stay the primary actions. From a preview it
                leaves without importing (the staged archive is released). *@
-            <Button data-testid="pi-back" OnClick="BackFromHeader">Back to Import Project</Button>
+            <Button data-testid="pi-back" OnClick="BackFromHeader">@(_phase == Phase.Preview ? "Cancel import" : "Back to Import Project")</Button>
         }
     </PageHeader>
     <BirkNext.Web.Components.ProjectContextStrip RequiresEnvironment="false" />
@@ -61,33 +62,37 @@
         }
         @if (_showUpload)
         {
-        @* 2026-12-08 redesign (user «go ahead»): the ZIP first. BirkNext can only suggest the project, the component and what it contains once it
-           knows the ZIP, so those are confirmed in the next steps (Project & component → Contents → Import), never asked blind here. *@
+        @* 2026-12-09 overhaul: the same guided flow from the first moment. Step 1 is the ZIP; BirkNext can only suggest the project, the component,
+           the contents and the specification format once it knows the ZIP, so those steps open after it is read, one at a time. *@
         <section class="pi-card pi-choose" id="pi-choose" aria-labelledby="pi-choose-heading" data-testid="pi-choose">
-            @ImportFlow(1)
             <h2 id="pi-choose-heading" tabindex="-1">@UploadHeading</h2>
-            <p class="pi-muted">One ZIP with source, documents or both. You confirm the project and its contents next.</p>
-            <div class="pi-zip-step" data-testid="pi-method-zip">
-                <div class="pi-actions">
-                    <label class="pi-file-button">
-                        <InputFile @key="_inputGeneration" id="pi-choose-file" class="pi-file-input" accept=".zip" OnChange="ChooseAsync" disabled="@Session.IsBusy"
-                                   aria-label="Choose the ZIP (maximum 50 MB)" data-testid="pi-choose-file" data-generation="@_inputGeneration" />
-                        <span aria-hidden="true">Choose ZIP file</span>
-                    </label>
-                    <Button data-testid="pi-choose-cancel" OnClick="CloseUpload">Cancel</Button>
-                </div>
-                <p class="pi-chips">
-                    <Tag Color="UiColor.Neutral">ZIP · maximum 50 MB · documents up to 1 MB each</Tag>
-                    @if (Activation.Current is { } keep)
-                    {
-                        <span class="pi-chip is-quiet" data-testid="pi-choose-keeps" title="Imported packages remain available in history.">@keep.ProjectName stays the current import until the new import succeeds.<span class="visually-hidden"> Imported packages remain available in history.</span></span>
-                    }
-                </p>
+            <div class="pi-flow" data-testid="pi-flow" data-active="1">
+                <GuidedStepList Steps="ChooseSteps()" TestId="pi-flow-steps" StepTestId="pi-flow-step" Label="Import steps" TitleLevel="3">
+                    <StepContent Context="step">
+                        @if (step.Id == "1")
+                        {
+                            <div class="pi-zip-step" data-testid="pi-method-zip">
+                                <div class="pi-actions">
+                                    <label class="pi-file-button">
+                                        <InputFile @key="_inputGeneration" id="pi-choose-file" class="pi-file-input" accept=".zip" OnChange="ChooseAsync" disabled="@Session.IsBusy"
+                                                   aria-label="Choose the ZIP (maximum 50 MB)" data-testid="pi-choose-file" data-generation="@_inputGeneration" />
+                                        <span aria-hidden="true"><Icon Name="IconName.Upload" /> Choose ZIP file</span>
+                                    </label>
+                                    <Button Variant="ButtonVariant.Tertiary" data-testid="pi-choose-cancel" OnClick="CloseUpload">Cancel</Button>
+                                </div>
+                                <p class="pi-chips">
+                                    <Tag Color="UiColor.Neutral">Maximum 50 MB · documents up to 1 MB each</Tag>
+                                    @if (Activation.Current is { } keep)
+                                    {
+                                        <Tag Color="UiColor.Neutral" data-testid="pi-choose-keeps" Title="Imported packages remain available in history.">@keep.ProjectName stays the current import until the new import succeeds.<span class="visually-hidden"> Imported packages remain available in history.</span></Tag>
+                                    }
+                                </p>
+                                <p class="pi-muted pi-small" data-testid="pi-source-only-note">To analyze a source archive on its own, without making it a project, upload it in <a href="source-analysis">Source Analysis</a>.</p>
+                            </div>
+                        }
+                    </StepContent>
+                </GuidedStepList>
             </div>
-            <details class="pi-more" data-testid="pi-choose-more">
-                <summary>More options</summary>
-                <p class="pi-muted pi-small" data-testid="pi-source-only-note">To analyze a source archive on its own, upload it in <a href="source-analysis">Source Analysis</a>: it creates the same source analysis, but no project documents, and it does not become the current project.</p>
-            </details>
         </section>
         }
         @if (_showGit && GitSources is not null)
@@ -124,10 +129,10 @@
                     }
                     else
                     {
-                        <h2 id="pi-application-heading" class="pi-current-heading"><span class="pi-current-eyebrow">Target application</span> <strong data-testid="pi-application-name">@application.Name</strong>
+                        <h2 id="pi-application-heading" class="pi-current-heading"><span class="pi-current-eyebrow">Project</span> <strong data-testid="pi-application-name">@application.Name</strong>
                             <button type="button" class="pi-link-button" id="pi-rename-open" @onclick="() => StartRename(application)" aria-label="Rename @application.Name" data-testid="pi-rename-open">Rename</button></h2>
                     }
-                    <p class="pi-muted" data-testid="pi-application-count">Imported evidence packages: @packages.Count</p>
+                    <p class="pi-muted" data-testid="pi-application-count">Components imported: @packages.Count</p>
                     <ul class="pi-application-packages" aria-label="Evidence packages of @application.Name">
                         @foreach (var package in packages)
                         {
@@ -136,8 +141,8 @@
                                 <strong>@package.DisplayName</strong>
                                 <Tag Color="UiColor.Neutral" data-testid="pi-application-package-role">@ApplicationContexts.RoleLabel(package.Role)</Tag>
                                 @* Package-specific: each package keeps its own Source Analysis result. *@
-                                @if (packageAnalysis.State != ImportAnalysisState.NoSource) { <span class="pi-muted" data-testid="pi-application-package-analysis">Source Analysis: @packageAnalysis.Status</span> }
-                                @if (package.ImportId == current.ImportId) { <span class="pi-muted">· documents shown</span> }
+                                @if (packageAnalysis.State != ImportAnalysisState.NoSource) { <span class="pi-muted pi-small" data-testid="pi-application-package-analysis">Source Analysis: @packageAnalysis.Status</span> }
+                                @if (package.ImportId == current.ImportId) { <Tag Color="UiColor.Info" Size="UiSize.Sm">Documents shown</Tag> }
                             </li>
                         }
                     </ul>
@@ -155,16 +160,6 @@
                         </div>
                     }
                     @if (_moveMessage is { } moveMessage) { <p class="pi-muted" role="status" data-testid="pi-move-message">@moveMessage</p> }
-                    @if (_setup is { Packs.Count: > 0 } appSetup)
-                    {
-                        @* Application readiness: all evidence of the workspace is evaluated, never only the package being inspected. *@
-                        <dl class="pi-facts pi-application-readiness" data-testid="pi-application-readiness">
-                            @foreach (var line in appSetup.Packs.SelectMany(p => p.Sources.OrderBy(SourceSetupPresentation.Order).Select(ImportProjectOverview.Line)).DistinctBy(l => l.Key))
-                            {
-                                <div data-testid="pi-application-readiness-row" data-role="@line.Key"><dt>@line.Label@(line.Optional ? " (optional)" : "")</dt><dd>@line.State</dd></div>
-                            }
-                        </dl>
-                    }
                 </section>
             }
             @* ── A · Current project summary: import, documents, source analysis, source role and test environment are separate statuses ── *@
@@ -176,7 +171,7 @@
                 {
                     <dl class="pi-facts" data-testid="pi-current-association">
                         @if (currentPackage is not null) { <div><dt>Role</dt><dd data-testid="pi-current-package-role">@ApplicationContexts.RoleLabel(currentPackage.Role)</dd></div> }
-                        <div><dt>Associated application</dt><dd data-testid="pi-current-application">@application.Name</dd></div>
+                        <div><dt>Project</dt><dd data-testid="pi-current-application">@application.Name</dd></div>
                     </dl>
                 }
                 <p class="pi-current-summary" data-testid="pi-current-summary">@ImportProjectOverview.Summary(current, _workspace, currentSource)</p>
@@ -192,7 +187,9 @@
                             @if (analysis.HasDetails && currentSource.SnapshotId is { } detailSnapshot) { <a href="@ProjectImportPresentation.SourceAnalysisHref(detailSnapshot)" data-testid="pi-current-analysis-details">View analysis details</a> }
                         </dd>
                     </div>
-                    @if (sourceRole is { } role)
+                    @* 2026-12-09: the source role is a test pack's notion — said only when a pack relates to this project (never «matches no source
+                       requirement of Skolenærvær Testing» for an unrelated project). *@
+                    @if (sourceRole is { } role && (role.Identified || ImportProjectOverview.DetectedPacks(_setup).Count > 0))
                     {
                         <div data-testid="pi-current-role" data-identified="@(role.Identified ? "true" : "false")">
                             <dt>Source role</dt>
@@ -237,15 +234,15 @@
             <section class="pi-card" aria-labelledby="pi-next-now-heading" data-testid="pi-now">
                 <h2 id="pi-next-now-heading">What can I do now?</h2>
                 <div class="pi-actions">
-                    @if (FirstExplorer(current) is { } explorer) { <a class="btn-primary" href="@explorer.Route" data-testid="pi-current-open-documents">Review project documents</a> }
-                    @if (_setup is { Packs.Count: > 0 })
+                    @if (FirstExplorer(current) is { } explorer) { <Button Variant="ButtonVariant.Primary" Href="@explorer.Route" data-testid="pi-current-open-documents">Review project documents</Button> }
+                    @if (ImportProjectOverview.DetectedPacks(_setup).Count > 0)
                     {
-                        <a class="btn-secondary" href="#pi-setup-heading" data-testid="pi-current-open-setup">Review testing setup</a>
-                        <a class="btn-secondary" href="integration-quality-review" data-testid="pi-current-open-integrations">Review integrations</a>
+                        <Button Href="#pi-setup-heading" data-testid="pi-current-open-setup">Review testing setup</Button>
+                        <Button Href="integration-quality-review" data-testid="pi-current-open-integrations">Review integrations</Button>
                     }
                     @if (currentSource.SnapshotId is { } openSnapshot)
                     {
-                        <a class="btn-secondary" href="@ProjectImportPresentation.SourceAnalysisHref(openSnapshot)" data-testid="pi-current-open-source">View Source Analysis</a>
+                        <Button Href="@ProjectImportPresentation.SourceAnalysisHref(openSnapshot)" data-testid="pi-current-open-source">View Source Analysis</Button>
                     }
                     else if (currentSource.CanRetry)
                     {
@@ -253,7 +250,7 @@
                     }
                     @* One import action: the project the ZIP belongs to (this one, another one or a new one) is chosen in the form. *@
                     <Button Icon="IconName.Upload" id="pi-current-import-another" data-testid="pi-current-import-another" aria-expanded="@(_showUpload ? "true" : "false")" aria-controls="pi-choose" OnClick="ImportMoreEvidence">Import ZIP</Button>
-                    <a href="sources" class="btn-secondary" data-testid="pi-manage-sources">Manage sources</a>
+                    <Button Href="sources" data-testid="pi-manage-sources">Manage sources</Button>
                     <Button data-testid="pi-close" OnClick="CloseCurrent">Clear current import</Button>
                 </div>
                 <p class="pi-muted" data-testid="pi-close-help">Clearing only stops showing this package's documents. The application@(application is null ? "" : $" {application.Name}"), its evidence packages, their source analysis and Integration Quality Review bindings are unchanged: nothing is deleted or unbound. Imported data remains available in history.</p>
@@ -341,7 +338,7 @@
                             </dl>
                             <div class="pi-actions">
                                 @if (row.CanUseAsCurrent) { <Button data-testid="pi-previous-use" aria-label="@($"Show {row.DisplayName}'s documents")" OnClick="() => UseAsCurrent(row.ImportId!)">Show this package</Button> }
-                                @if (row.SnapshotId is { } openRowSnapshot) { <a class="btn-secondary" href="@ProjectImportPresentation.SourceAnalysisHref(openRowSnapshot)" data-testid="pi-previous-open-source" aria-label="@($"Open {row.DisplayName} in Source Analysis")">Open Source Analysis</a> }
+                                @if (row.SnapshotId is { } openRowSnapshot) { <Button Href="@ProjectImportPresentation.SourceAnalysisHref(openRowSnapshot)" data-testid="pi-previous-open-source" AriaLabel="@($"Open {row.DisplayName} in Source Analysis")">Open Source Analysis</Button> }
                             </div>
                             <details class="pi-details" data-testid="pi-previous-details">
                                 <summary>Details<span class="visually-hidden"> of @row.DisplayName</span></summary>
@@ -457,188 +454,215 @@
     }
     else if (_phase == Phase.Preview && _preview is { } preview && _discovery is { } discovery)
     {
+        EnsureFlowScope();
         var appChoiceBlocking = _appChoiceRequired && preview.Source.Detected && SourceAnalysisAvailable;
         var nameProblem = NewProjectNameProblem(preview);
         var importable = ProjectImportPresentation.HasImportableContent(preview, discovery);
         var projects = ProjectChoices();
         var chosenProject = TargetProject();
-        @ImportFlow(appChoiceBlocking || nameProblem is not null ? 2 : !RolesAnswered || _formatChoiceRequired ? 3 : 4)
-        <section class="pi-card pi-step pi-archive is-done" aria-labelledby="pi-archive-heading" data-testid="pi-preview">
-            <h2 id="pi-archive-heading" tabindex="-1"><span class="pi-step-no" aria-hidden="true"><Icon Name="IconName.Checkmark" /></span> @preview.Archive.FileName</h2>
-            @if (Session.GitRevision is { } git)
-            {
-                <p class="pi-muted pi-small" data-testid="pi-git-revision" title="Retrieved @git.RetrievedAt.UtcDateTime.ToString("yyyy-MM-dd HH:mm") UTC.">From Git: @git.Repository · branch @git.Branch · commit <code>@git.ShortSha</code>@(git.CommittedAt is { } at ? $" ({at.UtcDateTime:yyyy-MM-dd HH:mm} UTC)" : "") · the commit, not the branch, is what is imported.</p>
-            }
-            <p class="pi-chips">
-                <Tag Color="UiColor.Neutral">@ProjectImportPresentation.Size(preview.Archive.SizeBytes) · @preview.Archive.EntryCount.ToString("N0") entries</Tag>
-                <span class="pi-chip is-quiet" title="@preview.Archive.Sha256">Fingerprint <code data-testid="pi-fingerprint">@ProjectImportPresentation.ShortFingerprint(preview.Archive.Sha256)</code></span>
-                <Tag Color="UiColor.Success" Icon="IconName.CheckmarkCircle" data-testid="pi-preview-safe">Archive accepted · nothing is imported until you choose Import</Tag>
-            </p>
-        </section>
-
-        @* R7: an archive already imported (the same bytes or the same files) is decided first, before any suggestion. *@
-        @if (_duplicate is { } duplicate && !_importAgain)
-        {
-            <section class="pi-card pi-tone-neutral" aria-labelledby="pi-duplicate-heading" data-testid="pi-duplicate" data-current="@(duplicate.IsCurrent ? "true" : "false")">
-                <h2 id="pi-duplicate-heading">Matching imported source already exists</h2>
-                <p class="pi-chips">
-                    <Tag Color="UiColor.Neutral">@duplicate.ArchiveFileName</Tag>
-                    <span class="pi-chip is-quiet" title="@duplicate.Fingerprint">Fingerprint <code>@ProjectImportPresentation.ShortFingerprint(duplicate.Fingerprint)</code></span>
-                    <Tag Color="UiColor.Neutral">Imported @duplicate.ImportedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</Tag>
-                </p>
-                @if (duplicate.SameContentDifferentArchive)
-                {
-                    <p class="pi-muted" data-testid="pi-duplicate-content">A different archive with exactly the same files is already @(duplicate.IsCurrent ? "the current project" : "imported"). Choose what to do; nothing is chosen for you.
-                        <span class="pi-info" tabindex="0" role="img" aria-label="Same content" title="Same content fingerprint; another name, compression or entry order.">ⓘ</span></p>
-                }
-                else
-                {
-                    <p class="pi-muted">This exact archive (the same bytes, whatever its file name) is already @(duplicate.IsCurrent ? "the current project" : "imported"). Choose what to do; nothing is chosen for you.</p>
-                }
-                <div class="pi-actions">
-                    @if (duplicate.ImportId is { } existingImport && !duplicate.IsCurrent && Activation.Imports.Any(i => i.ImportId == existingImport))
+        var duplicateOpen = _duplicate is not null && !_importAgain;
+        var steps = PreviewSteps(preview, discovery, duplicateOpen, appChoiceBlocking || nameProblem is not null, importable, chosenProject);
+        var current = GuidedWorkflow.Next(steps)?.Id;
+        @* 2026-12-09 overhaul (user: «the flow, like Connected Systems, so users get the next step automatically»): one guided list, one step open at
+           a time. A confirmed step folds to its one-line answer with «Change»; Continue opens the next one. Every body stays rendered (hidden when
+           not open) so the component and format cards keep their answers and report what the import waits for. *@
+        <div data-testid="pi-preview">
+        <div class="pi-flow" data-testid="pi-flow" data-active="@current">
+            <GuidedStepList Steps="steps" TestId="pi-flow-steps" StepTestId="pi-flow-step" Label="Import steps" TitleLevel="2">
+                <StepContent Context="step">
+                    <div class="pi-step-body" hidden="@(step.State != GuidedStepState.Current && step.Id != "1")">
+                    @switch (step.Id)
                     {
-                        <Button Variant="ButtonVariant.Primary" data-testid="pi-duplicate-use" OnClick="() => UseExisting(existingImport)">Use existing import</Button>
+                        case "1":
+                            <div data-testid="pi-preview-file">
+                                <h3 id="pi-archive-heading" class="visually-hidden" tabindex="-1">@preview.Archive.FileName</h3>
+                                @if (Session.GitRevision is { } git)
+                                {
+                                    <p class="pi-muted pi-small" data-testid="pi-git-revision" title="Retrieved @git.RetrievedAt.UtcDateTime.ToString("yyyy-MM-dd HH:mm") UTC.">From Git: @git.Repository · branch @git.Branch · commit <code>@git.ShortSha</code>@(git.CommittedAt is { } at ? $" ({at.UtcDateTime:yyyy-MM-dd HH:mm} UTC)" : "") · the commit, not the branch, is what is imported.</p>
+                                }
+                                @* The file's facts are the step's own line (its answer); the fingerprint stays readable for assistive technology and tests. *@
+                                <p class="visually-hidden"><span data-testid="pi-preview-safe">Archive accepted.</span> Fingerprint <code data-testid="pi-fingerprint" title="@preview.Archive.Sha256">@ProjectImportPresentation.ShortFingerprint(preview.Archive.Sha256)</code></p>
+                                @if (_duplicate is { } duplicate && !_importAgain)
+                                {
+                                    @* R7: an archive already imported (the same bytes or the same files) is decided first, before any suggestion. *@
+                                    <div class="pi-decision" data-testid="pi-duplicate" data-current="@(duplicate.IsCurrent ? "true" : "false")">
+                                        <p><strong id="pi-duplicate-heading">Already imported</strong> — @(duplicate.SameContentDifferentArchive ? "a different archive with exactly the same files" : "this exact archive")
+                                            (@duplicate.ArchiveFileName, @duplicate.ImportedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")) is already @(duplicate.IsCurrent ? "the current import" : "imported"). Choose what to do; nothing is chosen for you.</p>
+                                        @if (duplicate.SameContentDifferentArchive) { <p class="pi-muted pi-small" data-testid="pi-duplicate-content">Same content fingerprint; another name, compression or entry order.</p> }
+                                        <div class="pi-actions">
+                                            @if (duplicate.ImportId is { } existingImport && !duplicate.IsCurrent && Activation.Imports.Any(i => i.ImportId == existingImport))
+                                            {
+                                                <Button Variant="ButtonVariant.Primary" data-testid="pi-duplicate-use" OnClick="() => UseExisting(existingImport)">Use existing import</Button>
+                                            }
+                                            else if (duplicate.SnapshotId is { } existingSnapshot)
+                                            {
+                                                <Button Variant="ButtonVariant.Primary" Href="@ProjectImportPresentation.SourceAnalysisHref(existingSnapshot)" data-testid="pi-duplicate-open-source">Open existing snapshot in Source Analysis</Button>
+                                            }
+                                            <Button Icon="IconName.Upload" data-testid="pi-duplicate-import-again" OnClick="() => _importAgain = true">Import again</Button>
+                                        </div>
+                                        <p class="pi-muted pi-small" data-testid="pi-duplicate-again-help">@(duplicate.SameContentDifferentArchive
+                                            ? "Import again records this archive as its own import with its own snapshot; the existing import stays unchanged. Nothing is deleted."
+                                            : "Import again records another import of the same archive; its source analysis is reused while it is the current snapshot. Nothing is deleted or rewritten.")</p>
+                                    </div>
+                                }
+                            </div>
+                            break;
+                        case "2":
+                            @* A project (M2LB) has components (M2LB, M2LB.Common, Tiltak 2, Terraform …); each ZIP is one component of one project. *@
+                            <div class="pi-step-fields" data-testid="pi-step-project">
+                                @if (projects.Count > 0)
+                                {
+                                    @* R8: a known component of another project preselects that project, and says so. *@
+                                    <div class="pi-field pi-intent pi-belongs" data-testid="pi-intent">
+                                        <label class="pi-field-label" for="pi-target-project">Belongs to project</label>
+                                        <div class="pi-field-control">
+                                            <select id="pi-target-project" class="pi-select" data-testid="pi-target-project" disabled="@Session.IsBusy" @onchange="e => SetProject(e.Value?.ToString())">
+                                                @foreach (var project in projects)
+                                                {
+                                                    <option value="@project.Id" selected="@(chosenProject?.Id == project.Id)">@project.Name</option>
+                                                }
+                                                <option value="@NewProjectValue" selected="@(chosenProject is null)">＋ New project</option>
+                                            </select>
+                                            @if (_projectSuggestion is { } projectWhy && chosenProject is not null)
+                                            {
+                                                <span class="visually-hidden" data-testid="pi-project-suggested">Suggested: @projectWhy</span>
+                                            }
+                                        </div>
+                                        <p class="pi-muted pi-small" data-testid="pi-choose-target" data-target="@(chosenProject is null ? ImportTarget.NewApplication : ImportTarget.CurrentApplication)" data-project="@chosenProject?.Id">@(chosenProject is null
+                                            ? "Starts a new project in the Project list."
+                                            : _projectSuggestion ?? $"Added to {chosenProject.Name} as one more component; nothing already imported is replaced.")</p>
+                                    </div>
+                                }
+                                @if (chosenProject is null)
+                                {
+                                    <div class="pi-field pi-name-row">
+                                        <label class="pi-field-label" for="pi-new-project-name">@(projects.Count > 0 ? "New project name" : "Project name")</label>
+                                        <input id="pi-new-project-name" class="pi-name-input" maxlength="@ApplicationContexts.MaxNameLength" value="@NewProjectNameShown(preview)"
+                                               @oninput="e => Session.NewProjectName = e.Value?.ToString()" disabled="@Session.IsBusy" aria-describedby="pi-new-project-name-note"
+                                               aria-invalid="@(nameProblem is null ? "false" : "true")" data-testid="pi-new-project-name" />
+                                        <p class="pi-muted pi-small" id="pi-new-project-name-note" data-testid="pi-project-name">Suggested @ProjectImportPresentation.NameBasis(preview.ProjectNameBasis): @preview.ProjectName. You can rename the project later.</p>
+                                        @if (nameProblem is { } problem) { <p class="pi-warning" role="alert" data-testid="pi-new-project-name-problem">@problem</p> }
+                                    </div>
+                                }
+                                else
+                                {
+                                    <p class="visually-hidden" data-testid="pi-project-name">@chosenProject.Name · package @preview.ProjectName</p>
+                                }
+                                @if (preview.Source.Detected && SourceAnalysisAvailable)
+                                {
+                                    <ImportApplicationChoice StagingId="preview.StagingId" Api="Api" Disabled="Session.IsBusy" ChoiceRequiredChanged="v => _appChoiceRequired = v" Chosen="() => _appChoiceVersion++"
+                                                             OptionsLoaded="OnOptionsLoaded" ChoiceMade="c => _appChoice = c" />
+                                }
+                                @StepContinue(step, appChoiceBlocking ? "Choose New component or New version first." : nameProblem)
+                            </div>
+                            break;
+                        case "3":
+                            <div class="pi-step-fields" data-testid="pi-step-contents">
+                                <p class="pi-chips" data-testid="pi-contents-found">
+                                    <Tag Color="@(discovery.HasArtifacts ? UiColor.Success : UiColor.Neutral)" Icon="IconName.FileText">@(discovery.HasArtifacts ? $"{preview.Documents.Count} project document{(preview.Documents.Count == 1 ? "" : "s")}" : "No project documents")</Tag>
+                                    <Tag Color="@(preview.Source.Detected ? UiColor.Success : UiColor.Neutral)" Icon="IconName.FileCode">@(preview.Source.Detected ? $"Source · {preview.Source.SourceFiles:N0} files" : "No source")</Tag>
+                                    @foreach (var technology in preview.Source.Technologies.Take(5)) { <Tag Color="UiColor.Neutral">@technology.DisplayName</Tag> }
+                                    @if (preview.Source.Technologies.Count > 5) { <Tag Color="UiColor.Neutral">+@(preview.Source.Technologies.Count - 5)</Tag> }
+                                </p>
+                                <BirkNext.Web.Components.ImportRolesQuestion Session="Session" Legend="@(Session.GitRevision is null ? "What does this ZIP contain?" : "What does this repository contain?")" Id="pi-contains" TestId="pi-contains"
+                                                                             Info="After the import the roles appear in Manage sources and, when the active Target Environment tests this project, in its Project roles. A role the content does not show is not saved."
+                                                                             Disabled="@Session.IsBusy" Changed="RolesChanged">
+                                    @if (_rolesSuggestion is { } rolesWhy)
+                                    {
+                                        <p class="pi-suggestion" data-testid="pi-roles-suggested"><Tag Color="UiColor.Info" Icon="IconName.Information">Suggested</Tag> <span class="pi-small">@rolesWhy</span></p>
+                                    }
+                                    @if (RoleOffers(preview) is { Count: > 0 } offers)
+                                    {
+                                        <p class="pi-chips" data-testid="pi-role-suggestions"><span class="pi-muted pi-small">The content shows:</span>
+                                            @foreach (var offer in offers)
+                                            {
+                                                <span class="pi-offer" data-testid="pi-role-suggestion" data-role="@offer.Role" title="@offer.Why">@ApplicationContexts.RoleLabel(offer.Role)
+                                                    <button type="button" class="pi-offer-use" data-testid="pi-role-suggestion-use" disabled="@Session.IsBusy" @onclick="() => UseRole(offer.Role)" aria-label="@($"Use {ApplicationContexts.RoleLabel(offer.Role)}")">Use</button></span>
+                                            }
+                                        </p>
+                                    }
+                                    @if (_known is null && ImportSuggestions.NameHint(preview.ProjectName) is { } nameHint)
+                                    {
+                                        <p class="pi-muted pi-small" data-testid="pi-role-name-hint">@nameHint</p>
+                                    }
+                                    @if (Session.ChosenRoles.Contains(PackageEvidenceRole.PrimaryApplicationSource) && chosenProject is { } primaryApp
+                                         && PackagesOf(primaryApp.Id).Any(p => p.Role == PackageEvidenceRole.PrimaryApplicationSource))
+                                    {
+                                        <p class="pi-warning" role="status" data-testid="pi-roles-primary-note">@primaryApp.Name already has a primary application source. If this ZIP is a different application, choose <strong>New project</strong> in step 2; otherwise it is added as a contributing application source.</p>
+                                    }
+                                </BirkNext.Web.Components.ImportRolesQuestion>
+                                <details class="pi-more" data-testid="pi-contents-details">
+                                    <summary>What BirkNext found in the archive</summary>
+                                    @if (Warnings(preview, discovery) is { Count: > 0 } warnings)
+                                    {
+                                        <ul class="pi-list pi-small" data-testid="pi-warnings">@foreach (var w in warnings) { <li>@w</li> }</ul>
+                                    }
+                                    <div class="pi-columns">
+                                        <ProjectImportArtifacts Discovery="discovery" />
+                                        <ProjectImportSource Detection="preview.Source" Row="ProjectImportPresentation.SourcePreview(preview.Source, SourceAnalysisAvailable)" />
+                                    </div>
+                                    @TargetEnvironmentFact
+                                </details>
+                                @StepContinue(step, RolesAnswered ? null : "Tick what it contains, or let BirkNext detect it.")
+                            </div>
+                            break;
+                        case "4":
+                            @if (importable)
+                            {
+                                <ImportSpecificationFormatChoice StagingId="preview.StagingId" Api="Api" Disabled="Session.IsBusy" ApplicationVersion="_appChoiceVersion"
+                                                                 ChoiceRequiredChanged="v => _formatChoiceRequired = v" Reported="r => { _formatSummary = r.Summary; _hasSpecification = r.HasSpecification; }" />
+                                @StepContinue(step, _formatChoiceRequired ? "Choose the specification format first." : null)
+                            }
+                            break;
+                        default:
+                            <div class="pi-step-fields pi-import-bar" data-testid="pi-import-bar">
+                                @if (!importable)
+                                {
+                                    <div class="pi-decision" role="status" data-testid="pi-nothing">
+                                        <p><strong>@ProjectImportPresentation.OutcomeTitle(ProjectImportOutcome.NothingToImport)</strong> — the archive is valid, but it has no supported project documents and no source. Nothing was activated.</p>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <dl class="pi-facts pi-review" data-testid="pi-review-summary">
+                                        @foreach (var reviewed in steps.Where(s => s.Id is not "5" && s.State != GuidedStepState.NotApplicable))
+                                        {
+                                            <div><dt>@reviewed.Title</dt><dd>@StepAnswer(reviewed.Id, preview, discovery, chosenProject)</dd></div>
+                                        }
+                                    </dl>
+                                }
+                                <div class="pi-actions">
+                                    <Button Variant="ButtonVariant.Primary" Icon="IconName.Upload" data-testid="pi-import" Disabled="@(!importable || duplicateOpen || nameProblem is not null || appChoiceBlocking || _formatChoiceRequired || !RolesAnswered)" OnClick="ImportAsync">@(_failure is null ? "Import project" : "Retry import")</Button>
+                                    @if (Session.GitRevision is not null)
+                                    {
+                                        <Button data-testid="pi-cancel" OnClick="ChooseAnotherRepository">Choose another repository</Button>
+                                    }
+                                    else
+                                    {
+                                        <Button data-testid="pi-cancel" OnClick="CancelAsync">Choose another file</Button>
+                                    }
+                                    <Button Variant="ButtonVariant.Tertiary" data-testid="pi-preview-back" OnClick="LeavePreview">Cancel import</Button>
+                                </div>
+                                @if (appChoiceBlocking) { <p class="pi-muted pi-small" data-testid="pi-app-required">Choose New component or New version in step 2 first.</p> }
+                                @if (_formatChoiceRequired) { <p class="pi-muted pi-small" data-testid="pi-format-required">Choose the specification format in step 4 first.</p> }
+                                @if (!RolesAnswered) { <p class="pi-muted pi-small" data-testid="pi-roles-required">Tick what it contains in step 3, or let BirkNext detect it.</p> }
+                            </div>
+                            break;
                     }
-                    else if (duplicate.SnapshotId is { } existingSnapshot)
+                    </div>
+                </StepContent>
+                <StepActions Context="step">
+                    @if (step.State == GuidedStepState.Done && step.Id != "1" && !Session.IsBusy)
                     {
-                        <a class="btn-primary" href="@ProjectImportPresentation.SourceAnalysisHref(existingSnapshot)" data-testid="pi-duplicate-open-source">Open existing snapshot in Source Analysis</a>
+                        <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Icon="IconName.Pencil" data-testid="pi-step-change" data-step="@step.Id" AriaLabel="@($"Change {step.Title}")" OnClick="() => OpenStep(step.Id)">Change</Button>
                     }
-                    <Button Icon="IconName.Upload" data-testid="pi-duplicate-import-again" OnClick="() => _importAgain = true">Import again</Button>
-                    <span class="pi-info" tabindex="0" role="img" aria-label="What Import again does" data-testid="pi-duplicate-again-help" title="@(duplicate.SameContentDifferentArchive
-                        ? "Import again records this archive as its own import with its own snapshot; the existing import and its snapshot stay unchanged. Nothing is deleted."
-                        : "Import again records another import of the same archive. Its source analysis is reused when it is still the current snapshot; otherwise a new snapshot is created, and the earlier snapshot and its import facts are kept in that import's history. Nothing is deleted or rewritten.")">ⓘ</span>
-                </div>
-            </section>
-        }
-
-        @* ── 2 · Project & component: a project (M2LB) has components (M2LB, M2LB.Common, Tiltak 2, Terraform …); each ZIP is one. ── *@
-        <section class="pi-card pi-step @(appChoiceBlocking || nameProblem is not null ? "is-active" : "is-done")" aria-labelledby="pi-step-project-heading" data-testid="pi-step-project">
-            <h2 id="pi-step-project-heading"><span class="pi-step-no" aria-hidden="true">2</span> Project &amp; component
-                <span class="pi-info" tabindex="0" role="img" aria-label="Project and component" title="A project (for example M2LB) can have several components: M2LB itself, M2LB.Common, Tiltak 2, Terraform … Each ZIP is one component of one project.">ⓘ</span></h2>
-            @if (projects.Count > 0)
-            {
-                @* "Belongs to project" (2026-11-21) is shown whenever a project exists (2026-12-08, P5: also with no current project). R8: a known
-                   component of another project preselects that project, and says so. *@
-                <div class="pi-intent pi-belongs" data-testid="pi-intent">
-                    <label class="pi-belongs-field" for="pi-target-project"><strong>Belongs to project</strong></label>
-                    <select id="pi-target-project" data-testid="pi-target-project" disabled="@Session.IsBusy" @onchange="e => SetProject(e.Value?.ToString())">
-                        @foreach (var project in projects)
-                        {
-                            <option value="@project.Id" selected="@(chosenProject?.Id == project.Id)">@project.Name</option>
-                        }
-                        <option value="@NewProjectValue" selected="@(chosenProject is null)">＋ New project</option>
-                    </select>
-                    @if (_projectSuggestion is { } projectWhy && chosenProject is not null)
+                    else if (step.Id == "1" && step.State == GuidedStepState.Done && !Session.IsBusy)
                     {
-                        <span class="pi-suggested" data-testid="pi-project-suggested" title="@projectWhy">Suggested</span>
+                        <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" data-testid="pi-step-change" data-step="1" OnClick="@(Session.GitRevision is null ? CancelAsync : ChooseAnotherRepository)">@(Session.GitRevision is null ? "Choose another file" : "Choose another repository")</Button>
                     }
-                    <span class="pi-muted pi-small" data-testid="pi-choose-target" data-target="@(chosenProject is null ? ImportTarget.NewApplication : ImportTarget.CurrentApplication)" data-project="@chosenProject?.Id">@(chosenProject is null
-                        ? "Starts a new project in the Project list."
-                        : _projectSuggestion ?? $"Added to {chosenProject.Name}; nothing already imported is replaced.")</span>
-                </div>
-            }
-            @if (chosenProject is null)
-            {
-                <div class="pi-name-row">
-                    <label for="pi-new-project-name"><strong>Project name</strong></label>
-                    <input id="pi-new-project-name" class="pi-name-input" maxlength="@ApplicationContexts.MaxNameLength" value="@NewProjectNameShown(preview)"
-                           @oninput="e => Session.NewProjectName = e.Value?.ToString()" disabled="@Session.IsBusy" aria-describedby="pi-new-project-name-note"
-                           aria-invalid="@(nameProblem is null ? "false" : "true")" data-testid="pi-new-project-name" />
-                    <span class="pi-muted pi-small" id="pi-new-project-name-note" data-testid="pi-project-name" title="Change it if you like; you can also rename the project later.">Suggested @ProjectImportPresentation.NameBasis(preview.ProjectNameBasis): @preview.ProjectName</span>
-                    @if (nameProblem is { } problem) { <span class="pi-warning" role="alert" data-testid="pi-new-project-name-problem">@problem</span> }
-                </div>
-            }
-            else
-            {
-                <p class="pi-muted pi-small" data-testid="pi-project-name">@chosenProject.Name · package @preview.ProjectName (@ProjectImportPresentation.NameBasis(preview.ProjectNameBasis))</p>
-            }
-            @if (preview.Source.Detected && SourceAnalysisAvailable)
-            {
-                <ImportApplicationChoice StagingId="preview.StagingId" Api="Api" Disabled="Session.IsBusy" ChoiceRequiredChanged="v => _appChoiceRequired = v" Chosen="() => _appChoiceVersion++" OptionsLoaded="OnOptionsLoaded" />
-            }
-        </section>
-
-        @* ── 3 · Contents: what was found (facts as chips, details on request) and what the ZIP contains (suggested, never guessed) ── *@
-        <section class="pi-card pi-step @(!RolesAnswered ? "is-active" : null)" aria-labelledby="pi-step-contents-heading" data-testid="pi-step-contents">
-            <h2 id="pi-step-contents-heading"><span class="pi-step-no" aria-hidden="true">3</span> Contents</h2>
-            <p class="pi-chips" data-testid="pi-contents-found">
-                <span class="pi-chip @(discovery.HasArtifacts ? "is-ok" : "is-quiet")">@(discovery.HasArtifacts ? $"Project documents · {preview.Documents.Count}" : "No project documents")</span>
-                <span class="pi-chip @(preview.Source.Detected ? "is-ok" : "is-quiet")">@(preview.Source.Detected ? $"Source · {preview.Source.SourceFiles:N0} files" : "No source")</span>
-                @foreach (var technology in preview.Source.Technologies.Take(4)) { <Tag Color="UiColor.Neutral">@technology.DisplayName</Tag> }
-                @if (preview.Source.Technologies.Count > 4) { <Tag Color="UiColor.Neutral">+@(preview.Source.Technologies.Count - 4)</Tag> }
-            </p>
-            @if (Warnings(preview, discovery) is { Count: > 0 } warnings)
-            {
-                <div class="pi-notes" data-testid="pi-warnings">
-                    <p class="pi-small"><strong>Also in the archive</strong></p>
-                    <ul class="pi-list pi-small">@foreach (var w in warnings) { <li>@w</li> }</ul>
-                </div>
-            }
-            <details class="pi-more" data-testid="pi-contents-details">
-                <summary>What BirkNext found</summary>
-                <div class="pi-columns">
-                    <ProjectImportArtifacts Discovery="discovery" />
-                    <ProjectImportSource Detection="preview.Source" Row="ProjectImportPresentation.SourcePreview(preview.Source, SourceAnalysisAvailable)" />
-                </div>
-                @TargetEnvironmentFact
-            </details>
-            <BirkNext.Web.Components.ImportRolesQuestion Session="Session" Legend="@(Session.GitRevision is null ? "What does this ZIP contain?" : "What does this repository contain?")" Id="pi-contains" TestId="pi-contains"
-                                                         Info="After the import the roles appear in Manage sources and, when the active Target Environment tests this project, in its Project roles. A role the content does not show is not saved."
-                                                         Disabled="@Session.IsBusy" Changed="RolesChanged">
-                @if (_rolesSuggestion is { } rolesWhy)
-                {
-                    <p class="pi-suggestion" data-testid="pi-roles-suggested"><span class="pi-suggested">Suggested</span> <span class="pi-small">@rolesWhy</span></p>
-                }
-                @if (RoleOffers(preview) is { Count: > 0 } offers)
-                {
-                    <p class="pi-chips" data-testid="pi-role-suggestions"><span class="pi-muted pi-small">From the content:</span>
-                        @foreach (var offer in offers)
-                        {
-                            <span class="pi-offer" data-testid="pi-role-suggestion" data-role="@offer.Role" title="@offer.Why">@ApplicationContexts.RoleLabel(offer.Role)
-                                <button type="button" class="pi-offer-use" data-testid="pi-role-suggestion-use" disabled="@Session.IsBusy" @onclick="() => UseRole(offer.Role)" aria-label="@($"Use {ApplicationContexts.RoleLabel(offer.Role)}")">Use</button></span>
-                        }
-                    </p>
-                }
-                @if (_known is null && ImportSuggestions.NameHint(preview.ProjectName) is { } nameHint)
-                {
-                    <p class="pi-muted pi-small" data-testid="pi-role-name-hint">@nameHint</p>
-                }
-                @if (Session.ChosenRoles.Contains(PackageEvidenceRole.PrimaryApplicationSource) && chosenProject is { } primaryApp
-                     && PackagesOf(primaryApp.Id).Any(p => p.Role == PackageEvidenceRole.PrimaryApplicationSource))
-                {
-                    <p class="pi-warning" role="status" data-testid="pi-roles-primary-note">@primaryApp.Name already has a primary application source. If this ZIP is a different application, choose <strong>New project</strong> in step 2; otherwise it is added as a contributing application source.</p>
-                }
-            </BirkNext.Web.Components.ImportRolesQuestion>
-        </section>
-
-        @if (!importable)
-        {
-            <section class="pi-card pi-tone-neutral" role="status" data-testid="pi-nothing">
-                <h2>@ProjectImportPresentation.OutcomeTitle(ProjectImportOutcome.NothingToImport)</h2>
-                <p>The archive is valid, but it has no supported project documents and no source. Nothing was activated.</p>
-            </section>
-        }
-        @if (importable)
-        {
-            <ImportSpecificationFormatChoice StagingId="preview.StagingId" Api="Api" Disabled="Session.IsBusy" ApplicationVersion="_appChoiceVersion" ChoiceRequiredChanged="v => _formatChoiceRequired = v" />
-        }
-        <div class="pi-import-bar" data-testid="pi-import-bar">
-            <div class="pi-actions">
-                <Button Variant="ButtonVariant.Primary" data-testid="pi-import" Disabled="@(!importable || (_duplicate is not null && !_importAgain) || nameProblem is not null || appChoiceBlocking || _formatChoiceRequired || !RolesAnswered)" OnClick="ImportAsync">@(_failure is null ? "Import project" : "Retry import")</Button>
-                @if (Session.GitRevision is not null)
-                {
-                    <Button data-testid="pi-cancel" OnClick="ChooseAnotherRepository">Choose another repository</Button>
-                }
-                else
-                {
-                    <Button data-testid="pi-cancel" OnClick="CancelAsync">Choose another file</Button>
-                }
-                <Button data-testid="pi-preview-back" OnClick="LeavePreview">Back to Import Project</Button>
-            </div>
-            @if (appChoiceBlocking) { <p class="pi-muted pi-small" data-testid="pi-app-required">Choose New component or New version in step 2 first.</p> }
-            @if (_formatChoiceRequired) { <p class="pi-muted pi-small" data-testid="pi-format-required">Choose the specification format first.</p> }
-            @if (!RolesAnswered) { <p class="pi-muted pi-small" data-testid="pi-roles-required">Tick what it contains in step 3, or let BirkNext detect it.</p> }
+                </StepActions>
+            </GuidedStepList>
+        </div>
         </div>
         @if (_failure is { } commitFailure)
         {
@@ -662,16 +686,22 @@
     {
         var outcome = ProjectImportPresentation.Outcome(done, doneDiscovery, _commit?.Source);
         var tone = ProjectImportPresentation.ToneClass(ProjectImportPresentation.OutcomeTone(outcome));
+        @* 2026-12-09 overhaul: the result is the flow's last step done — one card with what was imported where, and the next steps right under it. *@
         <section class="pi-card pi-outcome pi-tone-@tone" aria-labelledby="pi-outcome-heading" data-testid="pi-result" data-outcome="@outcome">
-            <h2 id="pi-outcome-heading" tabindex="-1"><span class="pi-badge pi-badge-@tone">@(outcome == ProjectImportOutcome.Imported ? "Imported" : "Imported with notes")</span> @ProjectImportPresentation.OutcomeTitle(outcome)</h2>
+            <h2 id="pi-outcome-heading" tabindex="-1"><Tag Color="@(outcome == ProjectImportOutcome.Imported ? UiColor.Success : UiColor.Warning)" Icon="@(outcome == ProjectImportOutcome.Imported ? IconName.CheckmarkCircle : IconName.ExclamationmarkTriangle)">@(outcome == ProjectImportOutcome.Imported ? "Imported" : "Imported with notes")</Tag> @ProjectImportPresentation.OutcomeTitle(outcome)</h2>
+            <p class="pi-muted"><strong>@done.ProjectName</strong> imported successfully. Import means BirkNext found and recorded the contents — nothing has been reviewed or tested yet.</p>
             @if (Session.KeptSelectionNote is { } kept) { <p class="pi-muted" role="status" data-testid="pi-kept-selection">@kept</p> }
-            @if (Session.ResultSummary is { } summary)
-            {
-                <dl class="pi-facts" data-testid="pi-result-association">
+            <dl class="pi-facts" data-testid="pi-result-association">
+                @if (Session.ResultSummary is { } summary)
+                {
+                    <div><dt>Project</dt><dd data-testid="pi-result-application">@summary.ApplicationName</dd></div>
                     <div><dt>Role</dt><dd data-testid="pi-result-role">@summary.RoleLabel</dd></div>
-                    <div><dt>Associated application</dt><dd data-testid="pi-result-application">@summary.ApplicationName</dd></div>
-                </dl>
-            }
+                }
+                @if (_commit?.Specification is { FormatRecorded: { } recordedFormat })
+                {
+                    <div><dt>Specification format</dt><dd data-testid="pi-format-recorded" title="Stored for the application; the next import suggests it (System Settings → Specification format).">@recordedFormat</dd></div>
+                }
+            </dl>
             @if (_commit?.Application is { } application && _commit.Source.SnapshotId is { } applicationSnapshot)
             {
                 <ImportApplicationSummary Outcome="application" ImportId="@done.ImportId" SnapshotId="applicationSnapshot" ProjectName="@done.ProjectName"
@@ -679,10 +709,6 @@
             }
             @* OpenSpec (2026-12-01): the specification route's outcome is said here; a route problem (no openspec/ root, no current specification)
                was only logged, and the tester first met it as empty figures in Manual and Technical Testing. *@
-            @if (_commit?.Specification is { FormatRecorded: { } recordedFormat })
-            {
-                <p class="pi-muted" role="status" data-testid="pi-format-recorded">The specification format @recordedFormat is stored for the application; the next import suggests it. See System Settings → Specification format.</p>
-            }
             @if (_commit?.Specification is { IsOpenSpec: true } spec)
             {
                 @if (spec.Problem is { } why)
@@ -704,19 +730,32 @@
                     <Button Size="UiSize.Sm" Icon="IconName.Upload" data-testid="pi-partner-source-import" OnClick="ImportZipFromHeader">Import ZIP</Button>
                 </div>
             }
-            <p><strong>@done.ProjectName</strong> imported successfully. Import means BirkNext found and recorded the contents — nothing has been reviewed or tested yet. Imported is not reviewed or approved: review the documents next.</p>
             @if (Session.GitQueue.Count > 0)
             {
                 <p class="pi-next-repo" data-testid="pi-git-next">Next repository (@(Session.GitQueueTotal - Session.GitQueue.Count + 1) of @Session.GitQueueTotal): <strong>@Session.GitQueue[0].Label</strong>
                     <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Icon="IconName.Upload" OnClick="NextInGitQueue" data-testid="pi-git-next-button">Import next</Button></p>
             }
-            @if (Session.AutoDrafts.Count > 0)
+            <div class="pi-result-actions">
+                <section class="pi-action-group" aria-labelledby="pi-next-heading">
+                    <h3 id="pi-next-heading" class="pi-action-heading">Next steps</h3>
+                    <div class="pi-actions" data-testid="pi-next">
+                        @if (doneDiscovery.HasArtifacts && ImportProjectOverview.ReviewNext(doneDiscovery.DetectedRoles.Select(r => r.Role), _modules) is { } explorer) { <Button Variant="ButtonVariant.Primary" Href="@explorer.Route" data-testid="pi-open-documents">@explorer.Label</Button> }
+                        @if (_commit?.Source.SnapshotId is { } resultSnapshot)
+                        {
+                            <Button Variant="@(doneDiscovery.HasArtifacts ? ButtonVariant.Secondary : ButtonVariant.Primary)" Href="@ProjectImportPresentation.SourceAnalysisHref(resultSnapshot)" data-testid="pi-open-source">Open Source Analysis</Button>
+                        }
+                        <Button Href="manual-testing" data-testid="pi-open-manual-testing">Plan manual tests</Button>
+                        <Button Variant="ButtonVariant.Tertiary" Href="dashboard" data-testid="pi-open-workflow">Project Dashboard</Button>
+                    </div>
+                </section>
+            </div>
+            @if (Session.AutoDrafts.Any(d => d.Kind != XmlFixtureAutoDraftKind.NotApplicable))
             {
                 <div class="pi-auto-drafts" data-testid="pi-auto-drafts">
                     <h3 class="pi-subheading">Test Data XML fixtures</h3>
-                    <p class="pi-auto-draft-summary" role="status" data-testid="pi-auto-draft-summary">@string.Join(" · ", Session.AutoDrafts.GroupBy(d => d.Kind).OrderBy(g => g.Key).Select(g => $"{g.Count()} {XmlFixtureAutoDraftOutcome.Label(g.Key).ToLowerInvariant()}"))@(Session.AutoDrafts.Any(d => !d.Created && d.Kind != XmlFixtureAutoDraftKind.AlreadyCurrent) ? " — the import itself succeeded; the fixture below is incomplete until it is created in Test Data." : "")</p>
-                    <ul>
-                        @foreach (var d in Session.AutoDrafts)
+                    <p class="pi-auto-draft-summary pi-small" role="status" data-testid="pi-auto-draft-summary">@string.Join(" · ", Session.AutoDrafts.GroupBy(d => d.Kind).OrderBy(g => g.Key).Select(g => $"{g.Count()} {XmlFixtureAutoDraftOutcome.Label(g.Key).ToLowerInvariant()}"))@(Session.AutoDrafts.Any(d => !d.Created && d.Kind != XmlFixtureAutoDraftKind.AlreadyCurrent && d.Kind != XmlFixtureAutoDraftKind.NotApplicable) ? " — the import itself succeeded; the fixture below is incomplete until it is created in Test Data." : "")</p>
+                    <ul class="pi-list pi-small">
+                        @foreach (var d in Session.AutoDrafts.Where(d => d.Kind != XmlFixtureAutoDraftKind.NotApplicable))
                         {
                             <li data-testid="pi-auto-draft" data-created="@(d.Created ? "true" : "false")" data-kind="@d.Kind"><strong>@XmlFixtureAutoDraftOutcome.Label(d.Kind)</strong> · @d.Context@(d.Alias is null ? "" : $" ({d.Alias})"): @d.Message
                                 @if (d.Created || d.Kind == XmlFixtureAutoDraftKind.AlreadyCurrent) { <a href="test-data" data-testid="pi-auto-draft-link">Review and approve in Test Data</a> }
@@ -745,6 +784,8 @@
             </details>
         </section>
 
+        @ProjectNext(done.ImportId)
+
         <div class="pi-columns">
             <ProjectImportArtifacts Discovery="doneDiscovery" Imported="true" />
             @if (_commit?.Source is { } source)
@@ -766,32 +807,16 @@
             <section class="pi-card" data-testid="pi-candidate-review"><ProjectArtifactCandidateReview /></section>
         }
 
-        @TargetEnvironmentFact
-        @ProjectNext(done.ImportId)
+        <section class="pi-card pi-target-card">@TargetEnvironmentFact</section>
 
-        <div class="pi-result-actions">
-            <section class="pi-action-group" aria-labelledby="pi-next-heading">
-                <h2 id="pi-next-heading" class="pi-action-heading">Next steps</h2>
-                <div class="pi-actions" data-testid="pi-next">
-                    @if (doneDiscovery.HasArtifacts && ImportProjectOverview.ReviewNext(doneDiscovery.DetectedRoles.Select(r => r.Role), _modules) is { } explorer) { <a class="btn-primary" href="@explorer.Route" data-testid="pi-open-documents">@explorer.Label</a> }
-                    @if (_commit?.Source.SnapshotId is { } resultSnapshot)
-                    {
-                        <a class="@(doneDiscovery.HasArtifacts ? "btn-secondary" : "btn-primary")" href="@ProjectImportPresentation.SourceAnalysisHref(resultSnapshot)" data-testid="pi-open-source">Open Source Analysis</a>
-                    }
-                    <a class="btn-secondary" href="manual-testing" data-testid="pi-open-manual-testing">Plan manual tests</a>
-                    <a class="btn-secondary" href="dashboard" data-testid="pi-open-workflow">Project Dashboard</a>
-                </div>
-            </section>
-            @* Two different things: Back only leaves this result view (the import stays saved and current); Import another opens the file
-               chooser for the next archive at once. *@
-            <section class="pi-action-group" aria-labelledby="pi-import-actions-heading">
-                <h2 id="pi-import-actions-heading" class="pi-action-heading">Import</h2>
-                <div class="pi-actions" data-testid="pi-import-actions">
-                    <Button data-testid="pi-back-bottom" OnClick="BackToImportProject">Back to Import Project</Button>
-                    <Button Icon="IconName.Upload" data-testid="pi-import-another" aria-controls="pi-choose" OnClick="ImportZipFromHeader">Import ZIP</Button>
-                </div>
-            </section>
-        </div>
+        @* Two different things: Back only leaves this result view (the import stays saved and current); Import ZIP opens the file chooser for the next archive at once. *@
+        <section class="pi-action-group pi-import-again" aria-labelledby="pi-import-actions-heading">
+            <h2 id="pi-import-actions-heading" class="pi-action-heading">Import</h2>
+            <div class="pi-actions" data-testid="pi-import-actions">
+                <Button Icon="IconName.Upload" data-testid="pi-import-another" aria-controls="pi-choose" OnClick="ImportZipFromHeader">Import another ZIP</Button>
+                <Button Variant="ButtonVariant.Tertiary" data-testid="pi-back-bottom" OnClick="BackToImportProject">Back to Import Project</Button>
+            </div>
+        </section>
     }
 </div>
 
@@ -1043,7 +1068,7 @@
         {
             Session.Target = ImportTarget.CurrentApplication;
             Session.TargetApplicationId = projectId;
-            _projectSuggestionValue = $"{known.Name} belongs to {known.ProjectName}.";
+            _projectSuggestionValue = $"{known.Name} was last imported into {known.ProjectName}.";
         }
         // Also when the roles are already exactly these (the card can report its options again after the preview moved on): the reason stays.
         if (!_rolesTouched && known.Roles.Count > 0 && (Session.ChosenRoles.Count == 0 || Session.ChosenRoles.SetEquals(known.Roles)))
@@ -1068,21 +1093,117 @@
 
     private void RolesChanged() { EnsureSuggestionScope(); _rolesTouched = true; _rolesSuggestionValue = null; }
 
-    /// <summary>The steps of one import, as a flow (Connected Systems-like): the ZIP (or repository), its project and component, its contents, Import.</summary>
-    private RenderFragment ImportFlow(int active) => __builder =>
+    // ── The import flow (2026-12-09 overhaul; user: «the flow, like Connected Systems, so users get the next step automatically») ──
+    // Steps: 1 ZIP/repository · 2 Project & component · 3 Contents · 4 Specification format · 5 Import. One step is open: the first that still
+    // needs an answer or has not been confirmed with Continue (a step can be reopened with Change). Confirmations belong to one staged upload.
+    private Guid? _flowFor;
+    private readonly HashSet<string> _confirmed = [];
+    private string? _editing;
+    private ProjectImportApplicationChoice? _appChoice;
+    private string _formatSummary = "Checking …";
+    private bool _hasSpecification = true;
+    private static readonly string[] AnswerSteps = ["2", "3", "4"];
+
+    private void EnsureFlowScope()
     {
-        string[] steps = [Session.GitRevision is null ? "ZIP" : "Repository", "Project & component", "Contents", "Import"];
-        <ol class="pi-flow" data-testid="pi-flow" data-active="@active" aria-label="Import steps">
-            @for (var i = 0; i < steps.Length; i++)
+        if (_preview?.StagingId is not { } staging || staging == _flowFor) return;
+        _flowFor = staging;
+        _confirmed.Clear(); _editing = null; _appChoice = null; _formatSummary = "Checking …"; _hasSpecification = true;
+    }
+
+    private string SourceStepTitle => Session.GitRevision is null ? "ZIP file" : "Repository";
+
+    /// <summary>The flow before a ZIP is chosen: step 1 open, the rest said in one line each.</summary>
+    private IReadOnlyList<GuidedStep> ChooseSteps() =>
+    [
+        new("1", "ZIP file", GuidedStepState.Current, "Your turn", "One ZIP with source code, project documents or both. Nothing is imported until the last step."),
+        new("2", "Project & component", GuidedStepState.Waiting, "Next", "Which project the ZIP belongs to, and whether it is a new component or a new version: suggested once the ZIP is read."),
+        new("3", "Contents", GuidedStepState.Waiting, "Next", "What the ZIP contains: application source, documentation, contracts, infrastructure …"),
+        new("4", "Specification format", GuidedStepState.Waiting, "Next", "Spec Kit, OpenSpec or both: detected from the ZIP."),
+        new("5", "Import", GuidedStepState.Waiting, "Next", "Check the answers and import."),
+    ];
+
+    private IReadOnlyList<GuidedStep> PreviewSteps(ProjectImportPreview preview, ProjectImportArtifactDiscovery discovery, bool duplicateOpen, bool projectOpen, bool importable,
+        SddApplicationContext? chosenProject)
+    {
+        var open = new Dictionary<string, bool> { ["1"] = duplicateOpen, ["2"] = projectOpen, ["3"] = !RolesAnswered, ["4"] = importable && _formatChoiceRequired };
+        var current = CurrentStep(open, importable);
+        var order = new[] { "1", "2", "3", "4", "5" };
+        var currentIndex = Array.IndexOf(order, current);
+        var steps = new List<GuidedStep>();
+        for (var i = 0; i < order.Length; i++)
+        {
+            var id = order[i];
+            var title = id switch { "1" => SourceStepTitle, "2" => "Project & component", "3" => "Contents", "4" => "Specification format", _ => "Import" };
+            if (id == "4" && !importable) { steps.Add(new(id, title, GuidedStepState.NotApplicable, "Not needed", "Nothing to read in this archive.")); continue; }
+            if (i < currentIndex)
             {
-                var n = i + 1;
-                <li class="pi-flow-step @(n < active ? "is-done" : n == active ? "is-active" : null)" data-step="@n" aria-current="@(n == active ? "step" : null)">
-                    <span class="pi-flow-dot" aria-hidden="true">@if (n < active) {<Icon Name="IconName.Checkmark" />} else {@n}</span>
-                    <span class="pi-flow-label">@steps[i]</span>
-                </li>
+                steps.Add(new(id, title, GuidedStepState.Done, id == "4" && !_hasSpecification ? "Not needed" : "Done", StepAnswer(id, preview, discovery, chosenProject)));
+                continue;
             }
-        </ol>
+            if (i > currentIndex) { steps.Add(new(id, title, GuidedStepState.Waiting, "Next", Question(id, duplicateOpen))); continue; }
+            var suggested = id switch { "2" => _projectSuggestion is not null || _known is not null, "3" => _rolesSuggestion is not null, _ => false };
+            steps.Add(new(id, title, GuidedStepState.Current, suggested ? "Suggested — check" : id == "5" ? "Ready" : "Your turn", Question(id, duplicateOpen),
+                Status: suggested ? SemanticStatus.Inferred : id == "5" ? SemanticStatus.Ready : null));
+        }
+        return steps;
+    }
+
+    /// <summary>The open step: an unanswered step first (also before one reopened with Change), else the reopened one, else the first not confirmed.</summary>
+    private string CurrentStep(IReadOnlyDictionary<string, bool> open, bool importable)
+    {
+        if (open["1"]) return "1";
+        bool Applies(string s) => s != "4" || importable;
+        if (_editing is { } editing && Applies(editing))
+            return AnswerSteps.TakeWhile(s => s != editing).FirstOrDefault(s => Applies(s) && open[s]) ?? editing;
+        foreach (var s in AnswerSteps.Where(Applies))
+        {
+            if (open[s]) return s;
+            // Without a specification in the archive the format step has nothing to ask: the flow moves on by itself.
+            if (!_confirmed.Contains(s) && !(s == "4" && !_hasSpecification)) return s;
+        }
+        return "5";
+    }
+
+    private string Question(string id, bool duplicateOpen) => id switch
+    {
+        "1" => duplicateOpen ? "This archive was imported before: choose what to do." : "The archive is read. Nothing is imported yet.",
+        "2" => "Which project the ZIP belongs to, and whether it is a new component or a new version of one already imported.",
+        "3" => "What the ZIP contains. BirkNext saves only the roles the content shows.",
+        "4" => "How BirkNext reads the specifications in the ZIP.",
+        _ => "Check the answers and import. Every answer can still be changed.",
     };
+
+    /// <summary>A confirmed step folded to its answer: «Project M2LB · new version of M2LB.Common».</summary>
+    private string StepAnswer(string id, ProjectImportPreview preview, ProjectImportArtifactDiscovery discovery, SddApplicationContext? chosenProject) => id switch
+    {
+        "1" => $"{preview.Archive.FileName} · {ProjectImportPresentation.Size(preview.Archive.SizeBytes)} · {preview.Archive.EntryCount:N0} entries",
+        "2" => (chosenProject is null ? $"New project «{NewProjectNameShown(preview)}»" : $"Project {chosenProject.Name}") + ComponentAnswer(preview),
+        "3" => (Session.DetectRoles || Session.ChosenRoles.Count == 0 ? "BirkNext detects the roles" : string.Join(", ", Session.ChosenRoles.Order().Select(ApplicationContexts.RoleLabel)))
+               + $" · {(discovery.HasArtifacts ? $"{preview.Documents.Count} documents" : "no documents")} · {(preview.Source.Detected ? $"{preview.Source.SourceFiles:N0} source files" : "no source")}",
+        "4" => _formatSummary,
+        _ => "",
+    };
+
+    private string ComponentAnswer(ProjectImportPreview preview) =>
+        !preview.Source.Detected || !SourceAnalysisAvailable ? " · documents only"
+        : _appChoice is { Mode: ProjectImportApplicationMode.NewVersion } version ? $" · new version of {version.ApplicationName}{(version.UseAsCurrent ? " (made current)" : "")}"
+        : _appChoice is { } component ? $" · new component «{component.ApplicationName}»"
+        : _appChoiceRequired ? " · component not chosen yet"
+        : $" · new component «{preview.ProjectName}»";
+
+    /// <summary>Continue under an open step; the reason it is disabled is said beside it.</summary>
+    private RenderFragment StepContinue(GuidedStep step, string? blocked) => __builder =>
+    {
+        <div class="pi-step-next">
+            <Button Variant="ButtonVariant.Primary" IconAfter="IconName.ArrowRight" data-testid="pi-step-continue" data-step="@step.Id" Disabled="@(blocked is not null || Session.IsBusy)" OnClick="() => ContinueFrom(step.Id)">Continue</Button>
+            @if (blocked is not null) { <span class="pi-muted pi-small" data-testid="pi-step-blocked">@blocked</span> }
+        </div>
+    };
+
+    private void ContinueFrom(string id) { _confirmed.Add(id); _editing = null; }
+
+    private void OpenStep(string id) { if (!Session.IsBusy) _editing = id; }
 
     private void OpenGit()
     {
@@ -1132,7 +1253,7 @@
     private string _uploadOrigin = "pi-current-import-another";
 
     /// <summary>2026-12-08: one word for what a ZIP is — a component of a project (the project is confirmed in step 2).</summary>
-    private const string UploadHeading = "Import a component ZIP";
+    private const string UploadHeading = "Import a ZIP";
 
     private bool _moving;
     private string? _moveMessage;
@@ -1597,7 +1718,7 @@
                     <h2 id="pi-project-h">Available for Target Application @app.Name</h2>
                     <p>This import may be evidence for @app.Name. Review Project evidence to bind it; the import is complete either way and nothing is bound automatically.</p>
                     <div class="pi-actions">
-                        <a class="btn-primary" href="@ProjectEvidenceResolver.ProjectTabHref(environmentId)" data-testid="pi-project-configure">Review Project evidence</a>
+                        <Button Variant="ButtonVariant.Primary" Href="@ProjectEvidenceResolver.ProjectTabHref(environmentId)" data-testid="pi-project-configure">Review Project evidence</Button>
                         <Button data-testid="pi-project-later" OnClick="() => _projectDeferred = true">Later</Button>
                     </div>
                 }
@@ -1614,7 +1735,7 @@
                         <p data-testid="pi-project-candidates">Applications detected: @string.Join(", ", view.ProjectCandidates.Select(p => p.DisplayName)).</p>
                     }
                     <div class="pi-actions">
-                        <a class="btn-primary" href="@TargetApplications.TabHref(environmentId)" data-testid="pi-project-configure">Configure Target Application</a>
+                        <Button Variant="ButtonVariant.Primary" Href="@TargetApplications.TabHref(environmentId)" data-testid="pi-project-configure">Configure Target Application</Button>
                         <Button data-testid="pi-project-later" OnClick="() => _projectDeferred = true">Configure later</Button>
                     </div>
                 }
@@ -1630,7 +1751,7 @@
             <section class="pi-card pi-project-next" aria-labelledby="pi-project-h" data-testid="pi-project-next" data-state="required">
                 <h2 id="pi-project-h">Required evidence candidate found</h2>
                 <p><strong>@required.Role.Label</strong> of @view.ProjectName · @package.ArchiveFileName (@ProjectEvidencePackages.WhyMatches(package, required.Role.Capability)). Not bound until you confirm it.</p>
-                <div class="pi-actions"><a class="btn-primary" href="@ProjectEvidenceResolver.ProjectTabHref(environmentId, required.Role.RoleKey)" data-testid="pi-project-review">Review &amp; bind</a></div>
+                <div class="pi-actions"><Button Variant="ButtonVariant.Primary" Href="@ProjectEvidenceResolver.ProjectTabHref(environmentId, required.Role.RoleKey)" data-testid="pi-project-review">Review &amp; bind</Button></div>
             </section>
         }
         else if (roles.Count > 0)
@@ -1638,7 +1759,7 @@
             <section class="pi-card pi-project-next" aria-labelledby="pi-project-h" data-testid="pi-project-next" data-state="compatible">
                 <h2 id="pi-project-h">New compatible project evidence available</h2>
                 <p>@package.ArchiveFileName can add @string.Join(", ", roles.Select(r => r.Role.Label.ToLowerInvariant())) to @view.ProjectName. The project stays usable; nothing is bound automatically.</p>
-                <div class="pi-actions"><a class="btn-secondary" href="@ProjectEvidenceResolver.ProjectTabHref(environmentId, roles[0].Role.RoleKey)" data-testid="pi-project-review">Review project evidence</a></div>
+                <div class="pi-actions"><Button Href="@ProjectEvidenceResolver.ProjectTabHref(environmentId, roles[0].Role.RoleKey)" data-testid="pi-project-review">Review project evidence</Button></div>
             </section>
         }
     };

@@ -230,7 +230,7 @@ public sealed class ManualTestingHardeningTests : BunitContext
         var cut = Render<ImportApplicationChoice>(p => p.Add(x => x.StagingId, Staging).Add(x => x.Api, api.Object).Add(x => x.ChoiceRequiredChanged, v => required.Add(v)));
 
         required.Last().Should().BeTrue("no exact identity match: nothing is inferred from the file name");
-        cut.Find("[data-testid=pi-app-new-info]").TextContent.Should().Contain("New component").And.Contain("has not seen this ZIP before");
+        cut.Find("[data-testid=pi-app-new-info]").TextContent.Should().Contain("New component").And.Contain("so nothing is suggested");
         cut.FindAll("[data-testid=pi-app-suggested]").Should().BeEmpty();
         cut.Find("[data-testid=pi-app-new]").HasAttribute("checked").Should().BeFalse();
         cut.Find("[data-testid=pi-app-version]").HasAttribute("checked").Should().BeFalse();

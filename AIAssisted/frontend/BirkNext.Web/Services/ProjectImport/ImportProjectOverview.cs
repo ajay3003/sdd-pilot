@@ -322,11 +322,16 @@ public static class ImportProjectOverview
     /// <summary>The testing packs to show under "Testing setup detected". Once anything is imported every pack is shown, so a missing source says
     /// what was checked. With nothing imported (first start, or after Reset Local Data) a built-in pack whose sources are all missing was not
     /// detected and is left out; a pack with a found source or a checked near miss still shows.</summary>
+    /// <remarks>2026-12-09 (Import overhaul): a pack is shown only when something imported relates to it — one of its sources is found, bound, under
+    /// review or nearly matched. Before, every installed pack (Skolenærvær Testing with «MU source missing») was listed for any project once anything
+    /// was imported, so an unrelated project «needed attention» for sources it never had.</remarks>
     public static IReadOnlyList<TestPackSourceSetup> DetectedPacks(SourceSetupView? setup, bool anythingImported = false) =>
-        setup is null ? []
-        : anythingImported || setup.Snapshots.Count > 0 ? setup.Packs
-        : [.. setup.Packs.Where(p => p.Sources.Any(s => s.NearMisses.Count > 0 || s.State is TestPackSourceState.Bound or TestPackSourceState.Available
-            or TestPackSourceState.AvailableNotBound or TestPackSourceState.ReviewRequired))];
+        setup is null ? [] : [.. setup.Packs.Where(Relevant)];
+
+    /// <summary>Something imported relates to the pack: a source is found, bound, under review or nearly matched.</summary>
+    public static bool Relevant(TestPackSourceSetup pack) =>
+        pack.Sources.Any(s => s.NearMisses.Count > 0 || s.State is TestPackSourceState.Bound or TestPackSourceState.Available
+            or TestPackSourceState.AvailableNotBound or TestPackSourceState.ReviewRequired);
 
     /// <summary>"1 setup item requires attention" or "No setup item requires attention".</summary>
     public static string SetupHeadline(TestPackSourceSetup pack)
@@ -388,7 +393,7 @@ public static class ImportProjectOverview
                     ProjectInputPresentation.ExplorerRoute(role.Role)));
             }
         }
-        foreach (var pack in setup?.Packs ?? [])
+        foreach (var pack in (setup?.Packs ?? []).Where(Relevant))
             foreach (var status in pack.Sources)
             {
                 var line = Line(status);

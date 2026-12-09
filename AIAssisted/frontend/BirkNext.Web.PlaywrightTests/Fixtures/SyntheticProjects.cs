@@ -32,6 +32,8 @@ public static class SyntheticProjects
     /// </summary>
     public static async Task AnswerContentsAsync(IPage page)
     {
+        // Import flow (2026-12-09): the contents are step 3 — confirm step 2 first when it is still the open step.
+        await ContinueAsync(page, "2");
         var detect = page.GetByTestId("pi-zip-detect");
         await detect.WaitForAsync(new() { Timeout = 60000 });
         if (!await detect.IsCheckedAsync() && await page.Locator("[data-testid=pi-zip-role]:checked").CountAsync() == 0) await detect.CheckAsync();
@@ -51,6 +53,29 @@ public static class SyntheticProjects
         {
             await page.GetByTestId("pi-app-new").CheckAsync();
             await page.GetByTestId("pi-app-chosen").WaitForAsync(new() { Timeout = 30000 });
+        }
+    }
+
+    /// <summary>Import flow (2026-12-09): Continue under step <paramref name="step"/> when that step is the open one.</summary>
+    public static async Task ContinueAsync(IPage page, string step)
+    {
+        var button = page.Locator($"[data-testid=pi-flow-step][aria-current=step][data-step='{step}'] [data-testid=pi-step-continue]");
+        if (await button.CountAsync() == 0) return;
+        await Assertions.Expect(button).ToBeEnabledAsync(new() { Timeout = 60000 });
+        await button.ClickAsync();
+    }
+
+    /// <summary>Import flow (2026-12-09): confirms each open step with Continue, as a tester does, until the Import step's button is shown.</summary>
+    public static async Task ContinueToImportAsync(IPage page)
+    {
+        var import = page.GetByTestId("pi-import");
+        var deadline = DateTime.UtcNow.AddMinutes(2);
+        while (!await import.IsVisibleAsync())
+        {
+            if (DateTime.UtcNow > deadline) throw new TimeoutException("The import flow did not reach its Import step.");
+            var open = page.Locator("[data-testid=pi-flow-step][aria-current=step] [data-testid=pi-step-continue]");
+            if (await open.CountAsync() > 0 && await open.First.IsEnabledAsync()) await open.First.ClickAsync();
+            else await page.WaitForTimeoutAsync(300);
         }
     }
 
@@ -168,18 +193,21 @@ public static class SyntheticProjects
         var chooser = await OpenZipFormAsync(page);
         await chooser.SetInputFilesAsync(new FilePayload { Name = $"{name}.zip", MimeType = "application/zip", Buffer = archive });
         await page.GetByTestId("pi-preview").WaitForAsync(new() { Timeout = 120000 });
-        // With a project already imported, the page asks (after the ZIP is read — Import redesign 7c871b2c, «ZIP first, then project &
-        // component») which project this ZIP belongs to: the test's project is a new project, never a component of someone else's.
+        var importAgain = page.GetByTestId("pi-duplicate-import-again");
+        if (await importAgain.CountAsync() > 0) await importAgain.ClickAsync();
+        // Step 2 (Import flow, 2026-12-09): with a project already imported, the page asks which project this ZIP belongs to: the test's project is
+        // a new project, never a component of someone else's.
+        await page.GetByTestId("pi-step-project").WaitForAsync(new() { Timeout = 60000 });
         var project = page.GetByTestId("pi-target-project");
         if (await project.CountAsync() > 0)
         {
             await project.SelectOptionAsync("new");
             await Assertions.Expect(page.GetByTestId("pi-choose-target")).ToHaveAttributeAsync("data-target", "NewApplication");
         }
-        await AnswerContentsAsync(page);
-        var importAgain = page.GetByTestId("pi-duplicate-import-again");
-        if (await importAgain.CountAsync() > 0) await importAgain.ClickAsync();
         await ChooseNewApplicationAsync(page);
+        await ContinueAsync(page, "2");
+        await AnswerContentsAsync(page);
+        await ContinueToImportAsync(page);
         await page.GetByTestId("pi-import").ClickAsync();
         var result = page.GetByTestId("pi-result");
         // A real 10 MB archive (M2LB) takes about 3 minutes alone and more on a busy machine: 10 minutes before it counts as hung.

@@ -24,4 +24,18 @@ internal static class ImportFormSteps
         // Round 10: the form can appear on a later render (seen once under full parallel load); wait for it.
         cut.WaitForAssertion(() => cut.Find("[data-testid=pi-choose-file]"));
     }
+
+    /// <summary>
+    /// 2026-12-09 overhaul: the preview is a guided flow, one step open at a time. Confirms each open step with Continue, as a tester does, until
+    /// the Import step is open (or a step waits for an answer: its Continue is disabled then).
+    /// </summary>
+    public static void ContinueToImport<T>(IRenderedComponent<T> cut) where T : IComponent
+    {
+        for (var i = 0; i < 6; i++)
+        {
+            var open = cut.FindAll("[data-testid=pi-flow-step][aria-current=step] [data-testid=pi-step-continue]");
+            if (open.Count == 0 || open[0].HasAttribute("disabled")) return;
+            open[0].Click();
+        }
+    }
 }

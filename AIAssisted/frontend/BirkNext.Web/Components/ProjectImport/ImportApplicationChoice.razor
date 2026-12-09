@@ -15,20 +15,20 @@
     }
     else if (_options.Applications.Count == 0)
     {
-        <p class="pi-muted" data-testid="pi-app-first">First component in BirkNext: imported as the new component «@_options.ArchiveName».</p>
+        <p class="pi-muted" data-testid="pi-app-first">The first component in BirkNext: imported as the new component «@_options.ArchiveName».</p>
     }
     else
     {
         @if (_suggested is { } suggested && _mode == ProjectImportApplicationMode.NewVersion && _target == suggested.Key)
         {
             <p class="pi-suggestion" data-testid="pi-app-suggested" data-component="@suggested.Key">
-                <span class="pi-suggested">Suggested</span> New version of <strong>@suggested.Name</strong>
+                <Tag Color="UiColor.Info" Icon="IconName.Information">Suggested</Tag> New version of <strong>@suggested.Name</strong>
                 <span class="pi-muted pi-small">· @ImportSuggestions.Reason(_options) · last imported @suggested.LatestImportedAt.ToLocalTime().ToString("yyyy-MM-dd")</span>
             </p>
         }
         else if (_options.SameIdentityAs is null)
         {
-            <p class="pi-info-note" role="status" data-testid="pi-app-new-info"><strong>New component</strong> — BirkNext has not seen this ZIP before. Choose the project it belongs to and what it contains.</p>
+            <p class="pi-info-note" role="status" data-testid="pi-app-new-info"><strong>New component</strong> — no imported component has the same root solution file or archive name, so nothing is suggested.</p>
         }
         <fieldset class="pi-app-modes" disabled="@Disabled">
             <legend class="visually-hidden">New component or new version of an imported component</legend>
@@ -36,13 +36,13 @@
                 <input type="radio" name="pi-app-mode" checked="@(_mode == ProjectImportApplicationMode.NewApplication)" @onchange="() => ChooseAsync(ProjectImportApplicationMode.NewApplication)" data-testid="pi-app-new" />
                 <span><strong>New component</strong>
                     <span class="pi-muted pi-small">@(_options.SameIdentityAs is not null
-                        ? $"«{_options.ArchiveName}» is already a component's name, so the new one gets its own name{(_choice?.ApplicationName is { } n && _mode == ProjectImportApplicationMode.NewApplication ? $": «{n}»" : "")}."
-                        : $"«{_options.ArchiveName}» becomes its own component.")</span></span>
+                        ? $"A separate component{(_choice?.ApplicationName is { } n && _mode == ProjectImportApplicationMode.NewApplication ? $" named «{n}»" : "")}: «{_options.ArchiveName}» is already taken."
+                        : $"«{_options.ArchiveName}» is added as a separate component.")</span></span>
             </label>
             <label class="pi-app-mode @(_mode == ProjectImportApplicationMode.NewVersion ? "is-chosen" : null)">
                 <input type="radio" name="pi-app-mode" checked="@(_mode == ProjectImportApplicationMode.NewVersion)" @onchange="() => _mode = ProjectImportApplicationMode.NewVersion" data-testid="pi-app-version" />
                 <span><strong>New version of an imported component</strong>
-                    <span class="pi-muted pi-small">Replaces its previous version <span class="pi-info" tabindex="0" role="img" aria-label="What a new version does" title="Both imports are kept. Test plans follow the component and are compared with the new version.">ⓘ</span></span></span>
+                    <span class="pi-muted pi-small">Kept beside the earlier versions; testplans follow the component and are compared with this version.</span></span>
             </label>
             @if (_mode == ProjectImportApplicationMode.NewVersion)
             {
@@ -84,6 +84,8 @@
     [Parameter] public EventCallback Chosen { get; set; }
     /// <summary>2026-12-08: the options once read (null when they could not be), so the page can suggest the component's project and roles.</summary>
     [Parameter] public EventCallback<ProjectImportApplicationOptions?> OptionsLoaded { get; set; }
+    /// <summary>2026-12-09: the recorded choice (null while none), so the import flow can say it in the step's summary.</summary>
+    [Parameter] public EventCallback<ProjectImportApplicationChoice?> ChoiceMade { get; set; }
 
     private ProjectImportApplicationOptions? _options;
     private ProjectImportApplicationChoice? _choice;
@@ -125,7 +127,11 @@
         options is null || string.IsNullOrEmpty(key) ? null
         : options.Applications.Where(a => string.Equals(a.Key, key, StringComparison.Ordinal)).ToList() is { Count: 1 } one ? one[0] : null;
 
-    private Task ReportAsync() => ChoiceRequiredChanged.InvokeAsync(_options is { Applications.Count: > 0 } && _choice is null);
+    private async Task ReportAsync()
+    {
+        await ChoiceRequiredChanged.InvokeAsync(_options is { Applications.Count: > 0 } && _choice is null);
+        await ChoiceMade.InvokeAsync(_choice);
+    }
 
     private async Task ChooseAsync(ProjectImportApplicationMode mode)
     {
