@@ -1,0 +1,95 @@
+@using BirkNext.RuntimeSecurity
+@using BirkNext.TestPlanning
+@using BirkNext.Ui
+@using BirkNext.Web.Services
+@using P = BirkNext.Web.Services.GraphQlExposureSourcePresentation
+
+@* 2026-12-09 (US 52854 step 3): «Kildesjekk GraphQL» — what the imported source says about Nitro, introspection and schema download per GraphQL
+   module. Read at import; never "bestått": a source check shows where a tool is turned on, the runtime check (API Quality Review) shows whether it is. *@
+<section class="gqs" aria-labelledby="gqs-title" data-testid="gqs-panel">
+    <h2 id="gqs-title" class="gqs-title">Kildesjekk GraphQL</h2>
+    <p class="mt-muted" data-testid="gqs-lede">Hvor kildekoden slår på Nitro, introspeksjon og skjemanedlasting (SDL), og hvilken miljøsjekk som styrer det.
+        Leses når prosjektet importeres. Om verktøyene faktisk er på i et kjørende miljø, sjekker API Quality Review.</p>
+
+    @if (_loading) { <InlineLoading Text="Henter kildesjekken …" Class="mt-muted" TestId="gqs-loading" /> }
+    else if (_error is { } error) { <p class="mt-alert" role="alert" data-testid="gqs-error">@error</p> }
+    else if (_view?.Results.FirstOrDefault() is not { } current)
+    {
+        <p class="mt-muted" data-testid="gqs-none">Kildesjekken finnes ikke for denne importen ennå. Importer prosjektet på nytt (Project Sources) for å lese den.</p>
+    }
+    else
+    {
+        var plan = P.Plan(Drafts, _view.PlanKey);
+        var missing = P.Missing(_view);
+        var changes = P.Changes(_view);
+        <p class="gqs-meta" data-testid="gqs-meta">@current.ArchiveName · lest @current.CapturedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm") · @current.Modules.Count GraphQL-moduler</p>
+        @if (_view.Results.Count > 1)
+        {
+            <div class="mt-note @(changes.Count > 0 ? "mt-note-warn" : null)" data-testid="gqs-changes">
+                @if (changes.Count == 0) { <span>Ingen endringer siden forrige import (@_view.Results[1].ArchiveName).</span> }
+                else
+                {
+                    <span>Endret siden forrige import (@_view.Results[1].ArchiveName):</span>
+                    <ul>@foreach (var c in changes) { <li data-testid="gqs-change">@c</li> }</ul>
+                }
+            </div>
+        }
+        @foreach (var m in missing)
+        {
+            <p class="mt-note mt-note-warn" data-testid="gqs-missing" data-module="@m">Testplanen nevner @m, men importen har ingen GraphQL-modul for den. Sjekk at riktig kilde er importert.</p>
+        }
+        @foreach (var module in current.Modules)
+        {
+            <article class="gqs-module" data-testid="gqs-module" data-module="@module.Module">
+                <h3 class="gqs-module-name">@module.Module</h3>
+                <p class="gqs-endpoint mt-muted">Endepunkt: <code>@module.EndpointFile:@module.EndpointLine</code></p>
+                <table class="gqs-table">
+                    <thead><tr><th scope="col">Verktøy</th><th scope="col">Kildekoden</th><th scope="col">Hvor</th><th scope="col">Testtilfelle</th></tr></thead>
+                    <tbody>
+                        @foreach (var tool in Enum.GetValues<GraphQlSourceTool>())
+                        {
+                            var s = module.Setting(tool);
+                            <tr data-testid="gqs-setting" data-tool="@tool" data-restriction="@s.Restriction">
+                                <th scope="row">@GraphQlSourceText.Tool(tool)</th>
+                                <td><Tag Color="@P.Color(s.Restriction)" Text="@GraphQlSourceText.Label(s.Restriction)" />
+                                    @if (s.EnvironmentCheck is { } check) { <span class="mt-muted"> · @check</span> }</td>
+                                <td>
+                                    @if (P.Where(s) is { } where) { <code title="@s.File">@where</code> }
+                                    @if (s.SetAt is { } setAt) { <span class="mt-muted gqs-setat"> · satt i <code>@setAt</code></span> }
+                                    @if (s.Restriction == GraphQlSourceRestriction.NotFound) { <span class="mt-muted">Ikke funnet – bare en kjøring viser om det er på</span> }
+                                </td>
+                                <td>
+                                    @if (plan is not null) { <a href="@P.CaseHref(plan, tool)" data-testid="gqs-case">@GraphQlSourceText.CaseId(tool)</a> }
+                                    else { <span class="mt-muted">@GraphQlSourceText.CaseId(tool)</span> }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </article>
+        }
+        @if (plan is null)
+        {
+            <p class="mt-muted" data-testid="gqs-no-plan">Testplanen «GraphQL-eksponering» finnes ikke i dette prosjektet, så testtilfellene GQX-01 til GQX-03 kan ikke åpnes herfra.</p>
+        }
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public string ProjectKey { get; set; } = "";
+    [Parameter, EditorRequired] public ITestPlanSuggestionsApiService Api { get; set; } = default!;
+    [Parameter] public IReadOnlyList<TestPlanDraftSummary> Drafts { get; set; } = [];
+
+    private GraphQlExposureSourceView? _view;
+    private string? _error, _loadedFor;
+    private bool _loading = true;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loadedFor == ProjectKey) return;
+        _loadedFor = ProjectKey;
+        _loading = true;
+        var (view, error) = await Api.GraphQlExposureSourceAsync(ProjectKey);
+        (_view, _error, _loading) = (view, view is null ? error ?? "Kildesjekken kunne ikke hentes." : null, false);
+    }
+}

@@ -212,14 +212,12 @@
                     <h2 class="msb-h mtp-plan-name" data-testid="mtp-plan-name">@plan.PlanName</h2>
                 }
                 @{ var activeCases = ActiveCases(plan); var approved = plan.Cases.Count(c => c.Review == TestCaseReviewState.Accepted); }
-                <span class="mt-muted msb-small" data-testid="mtp-plan-counts">@P.ScenarioCount(plan) scenario@(P.ScenarioCount(plan) == 1 ? "" : "er") · @activeCases testtilfelle@(activeCases == 1 ? "" : "r")</span>
+                @* 2026-12-09 (user: header row too busy): counts and the estimate are one muted line; the approval count is the readiness badge's. *@
+                <span class="mt-muted msb-small" data-testid="mtp-plan-counts">@P.ScenarioCount(plan) scenario@(P.ScenarioCount(plan) == 1 ? "" : "er") · @activeCases testtilfelle@(activeCases == 1 ? "" : "r")@if (P.Estimate(plan) is { Minutes: > 0 } estimate)
+                    {<span data-testid="mtp-plan-estimate" data-minutes="@estimate.Minutes" title="@(estimate.Estimated < estimate.Cases ? $"{estimate.Estimated} av {estimate.Cases} testtilfeller har estimat" : null)"> · estimert @P.Duration(estimate.Minutes)</span>}</span>
                 @* 2026-12-07: the plan's status, worked out from its cases (never set by hand). *@
                 <BirkNext.Web.Components.ManualTesting.PlanReadinessBadge Readiness="@TestPlanReadiness.Of(plan.Cases)" TestId="mtp-plan-readiness" />
                 @* 2026-12-03: the plan's estimated test effort (the cases' own estimates; says how many are estimated when not all are). *@
-                @if (P.Estimate(plan) is { Minutes: > 0 } estimate)
-                {
-                    <span class="mt-muted msb-small" data-testid="mtp-plan-estimate" data-minutes="@estimate.Minutes">Estimert: @P.Duration(estimate.Minutes)@(estimate.Estimated < estimate.Cases ? $" ({estimate.Estimated} av {estimate.Cases} testtilfeller har estimat)" : "")</span>
-                }
                 @if (plan.PermanentKey is not null)
                 {
                     <BirkNext.Web.Components.ManualTesting.ProtectedPlanBadge TestId="mtp-plan-permanent" />
@@ -227,11 +225,6 @@
                 @if (plan.SeedKey is not null) { <BirkNext.Web.Components.ManualTesting.SeededPlanBadge TestId="mtp-plan-seeded" /> }
                 @if (plan.SharedFrom is { } sharedFrom) { <BirkNext.Web.Components.ManualTesting.SharedPlanBadge TestId="mtp-plan-shared" Owner="@sharedFrom.Owner" Revision="@sharedFrom.Revision" /> }
                 else if (plan.Published is not null) { <BirkNext.Web.Components.ManualTesting.SharedPlanBadge TestId="mtp-plan-shared" /> }
-                @if (activeCases > 0)
-                {
-                    var pct = (int)Math.Round(100.0 * Math.Min(approved, activeCases) / activeCases);
-                    <span class="mtp-approval msb-small" title="Godkjent for kjøring = gjennomgått og klart til å kjøres, ikke kjørt. Resultater er i Testgjennomføring." data-testid="mtp-plan-progress" data-approved="@approved" data-total="@activeCases"><span class="msb-progress" aria-hidden="true"><span class="msb-progress-bar" style="width:@(pct)%"></span></span> @approved av @activeCases godkjent for kjøring</span>
-                }
                 @if (!ReadOnlyPlan && status is not null && status.State is not ("Klar" or "Ikke sammenlignet"))
                 {
                     <button type="button" class="msb-status msb-tone-warn mtp-source-chip" title="@status.Message" @onclick='() => SetTool("changes")' data-testid="mtp-source-changed"><strong>Kildegrunnlaget er endret</strong> — se hva</button>
@@ -289,9 +282,14 @@
                    tester was sent to «Før du starter → Hindring» on every one of the cases. *@
                 @* 2026-12-09 (user: «what is "Kan ikke kjøres ennå" about?»): a precondition outside BirkNext, not an error — amber, and where it came from. *@
                 <div class="mt-note mt-note-warn msb-small mtp-plan-blocker" role="status" data-testid="mtp-plan-blocker" data-cases="@planBlocker.Cases">
-                    <p><strong>Kan ikke kjøres ennå:</strong> @planBlocker.Text</p>
+                    @* 2026-12-09 (user: too much text): one line; the full text and why are folded. *@
+                    <p><strong>Kan ikke kjøres ennå:</strong> @P.FirstSentence(planBlocker.Text)</p>
+                    <details class="mtp-plan-blocker-more">
+                    <summary class="msb-small">Hvorfor, og hva må til?</summary>
+                    @if (P.FirstSentence(planBlocker.Text) != planBlocker.Text.Trim()) { <p data-testid="mtp-plan-blocker-full">@planBlocker.Text</p> }
                     <p class="mt-muted" data-testid="mtp-plan-blocker-why">Noe utenfor BirkNext må være på plass før testingen kan starte. Det står som hindring på @(planBlocker.Cases == planBlocker.Total ? $"alle {planBlocker.Total}" : $"{planBlocker.Cases} av {planBlocker.Total}") testtilfellene,
                         så de kan ikke godkjennes for kjøring før det er på plass.@(plan.SeedKey is not null ? " Hindringen kom med testplanen fra BirkNext." : "")</p>
+                    </details>
                     @if (CanWrite && !ReadOnlyPlan)
                     {
                         <Button Size="UiSize.Sm" Disabled="@(_busy || Dirty)" Title="@(Dirty ? "Lagre eller forkast endringene i testtilfellet først." : "Fjerner hindringen fra testtilfellene i én lagring. Den kan legges inn igjen under «Før du starter → Hindring».")" OnClick="() => ClearPlanBlockerAsync(planBlocker.Text)" data-testid="mtp-plan-blocker-clear">Det er på plass – fjern fra alle</Button>
@@ -360,7 +358,8 @@
             @* A saved plan is independent of the specification selected in Finn og forstå (2026-11-25): one neutral line about where its cases come
                from — never a warning. Each case's source status is resolved from its own specification. *@
             <details class="mtp-source-details" data-testid="mtp-source-details">
-                <summary class="msb-small">Kildegrunnlag</summary>
+                @* 2026-12-09 (user: «Kildegrunnlag» twice on the page): this is the plan's sources and revision; each case's «Kildegrunnlag» is below it. *@
+                <summary class="msb-small">Testplanens kilder og revisjon</summary>
                 @if (P.PlanSourceLine(plan) is { } sourceLine) { <p class="mt-muted msb-small mtp-plan-source" data-testid="mtp-plan-source">@sourceLine</p> }
                 @if (status is not null && !string.IsNullOrWhiteSpace(status.Message)) { <p class="mt-muted msb-small" data-testid="mtp-source-status">@status.Message</p> }
                 <p class="mt-muted msb-small" data-testid="mtp-plan-revision">Revisjon @plan.Revision · endret @plan.UpdatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</p>
@@ -1006,7 +1005,7 @@
                                    var hindered = !string.IsNullOrWhiteSpace(_form.BlockedBy);
                                    var planHindrance = hindered && P.IsPlanBlocker(_plan, _form.BlockedBy);
                                    var envFill = caseFill.FirstOrDefault(f => f.Key == BirkNext.Web.Services.CaseFillSuggestions.EnvironmentPrerequisitesKey); }
-                                <details class="mtp-card mtp-before" open="@hindered" data-testid="mtp-before">
+                                <details class="mtp-card mtp-before" open="@(hindered && !planHindrance)" data-testid="mtp-before">
                                     <summary><span class="mtp-ctx-label">Før du starter</span> <span class="mt-muted msb-small" data-testid="mtp-before-summary">@(planHindrance ? $"{beforeFilled} av 5 fylt ut · testplanens hindring (se øverst)" : hindered ? "Hindring registrert — testen kan ikke starte" : $"{beforeFilled} av 5 fylt ut · ingen hindring")</span></summary>
                                     @if (showO || showN)
                                     {
@@ -1100,9 +1099,17 @@
                                     }
                                     <label class="mtp-field">
                                         <span>Hindring (stopper testen nå)</span>
-                                        @if (planHindrance) { <span class="mt-muted msb-small" data-testid="mtp-blocked-by-plan">Testplanens hindring — vises én gang øverst i testplanen.</span> }
+                                        @* 2026-12-09 (user: the same blocker text on every case): the plan's blocker is not repeated here; «Egen hindring» opens the field. *@
+                                        @if (planHindrance && _ownBlockerFor != current.Source.ScenarioId)
+                                        {
+                                            <span class="mt-muted msb-small" data-testid="mtp-blocked-by-plan">Samme hindring som testplanen (se øverst).
+                                                @if (!readonlyCase) { <Button Variant="ButtonVariant.Link" Class="msb-small" OnClick="() => _ownBlockerFor = current.Source.ScenarioId" data-testid="mtp-blocked-by-own">Egen hindring for dette testtilfellet</Button> }</span>
+                                        }
+                                        else
+                                        {
                                         <textarea class="mtp-lcell mtp-auto" rows="2" value="@_form.BlockedBy" @oninput="e => _form.BlockedBy = e.Value?.ToString() ?? string.Empty" disabled="@readonlyCase"
                                                   placeholder="Tom = ingen kjent hindring. Skriv hva som mangler, hvem som eier det og eventuelt dato." data-testid="mtp-blocked-by"></textarea>
+                                        }
                                     </label>
                                     </div>
                                 </details>
@@ -2302,7 +2309,7 @@
                                             else { <span class="mtp-case-title">@if (Dirty && id == _selectedId) {<Icon Name="IconName.CircleFill" Class="mtp-dirty-dot" Label="Ulagrede endringer" />}@c.EffectiveTitle</span> }
                                             @* 2026-12-06 (user: «Dont show Manuell / Teknisk»): no type chip per case in the list; the type is chosen in the editor. *@
                                             @* 2026-12-07 (user): every case shows its status here; the sticky bar shows the selected case's. *@
-                                            <span class="msb-status msb-tone-@P.ReviewTone(c.Review)" title="@P.ReviewTitle(c.Review)" data-testid="mtp-case-state" data-state="@c.Review">@P.ReviewLabel(c.Review)</span>
+                                            <span class="msb-status msb-tone-@P.ReviewTone(c.Review) @(c.Review == TestCaseReviewState.Generated ? "mtp-state-quiet" : null)" title="@P.ReviewTitle(c.Review)" data-testid="mtp-case-state" data-state="@c.Review">@P.ReviewLabel(c.Review)</span>
                                             @if (BirkNext.Web.Services.PlanAutomationPresentation.Of(_automation, BirkNext.CriticalE2E.AutomationTargetKind.TestCase, id) is { } caseAuto)
                                             {
                                                 <span class="msb-status msb-tone-@BirkNext.Web.Services.PlanAutomationPresentation.Tone(caseAuto)" data-testid="mtp-case-automation" data-state="@caseAuto.State"
@@ -3520,6 +3527,8 @@
     }
 
     private List<ManualRunSummary> _planRuns = [];
+    /// <summary>2026-12-09: the case whose own «Hindring» field is open although it carries the plan's blocker (null = none).</summary>
+    private string? _ownBlockerFor;
     /// <summary>The case whose «Kildegrunnlag» is open (null = collapsed); any other case shows it collapsed.</summary>
     private string? _contextOpenFor;
     /// <summary>Results fetched from Azure DevOps for the plan (phase 2), shown apart from BirkNext runs.</summary>

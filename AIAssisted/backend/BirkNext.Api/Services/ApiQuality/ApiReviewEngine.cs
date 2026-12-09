@@ -744,9 +744,18 @@ public sealed class ApiReviewEngine(HttpClient publicClient, IAuthenticatedRevie
                     MutationCount = schemaReview.MutationFields.Count, SubscriptionCount = schemaReview.SubscriptionFields.Count, DeprecatedCount = schemaReview.DeprecatedFields.Count, IntrospectionEnabled = true, Hash = schemaReview.Hash,
                     Note = $"{schemaReview.RootQueryFields.Count} root query fields, {schemaReview.MutationFields.Count} mutations (not executed), {schemaReview.TypeCount} types.",
                 };
+                if (LocalOnlyApplies(request))
+                {
+                    // 2026-12-09 (US 52854): «Local only» — introspection answering outside Local is a failure, not a policy note.
+                    Add(targetFindings, findings, Finding(target, "gql-introspection-enabled", ApiReviewSeverity.Medium, ApiReviewFindingType.Security, endpoint, "Introspection policy", $"Introspection is enabled in {request.Environment.EnvironmentType}", "The GraphQL developer tools are expected to be on only in Local.", "Turn introspection off outside Local (for example DisableIntrospection(!IsLocal())).", [endpoint, $"Checked with {Label(mode)}"], ApiReviewCheckResult.Fail));
+                    checks.Add(Check("gql-introspection", ApiReviewFindingType.Security, "Introspection policy", ApiReviewCheckResult.Fail, $"Enabled in {request.Environment.EnvironmentType}; expected only in Local."));
+                }
+                else
+                {
                 if (IntrospectionExpectedDisabled(request))
                     Add(targetFindings, findings, Finding(target, "gql-introspection-enabled", ApiReviewSeverity.Medium, ApiReviewFindingType.Security, endpoint, "Introspection policy", "Introspection is enabled", "The environment policy expects introspection to be disabled (production-like).", "Disable introspection for this environment.", [endpoint], ApiReviewCheckResult.Warning));
                 checks.Add(Check("gql-introspection", ApiReviewFindingType.Security, "Introspection policy", IntrospectionExpectedDisabled(request) ? ApiReviewCheckResult.Warning : ApiReviewCheckResult.Pass, IntrospectionExpectedDisabled(request) ? "Enabled although the policy expects it disabled." : "Enabled (acceptable for this environment type)."));
+                }
                 if (baseline is not null)
                 {
                     var drift = ContractValidation.GraphQlDrift(baseline, schemaReview, target.TargetId, endpoint);
@@ -763,9 +772,18 @@ public sealed class ApiReviewEngine(HttpClient publicClient, IAuthenticatedRevie
         else
         {
             contractSummary = new ApiReviewContractSummary { Kind = "GraphQL schema", Source = endpoint, Available = false, Status = introspectionDisabled ? ApiReviewCheckResult.NotApplicable : ApiReviewCheckResult.NotTested, IntrospectionEnabled = introspectionDisabled ? false : null, Note = introspectionMessage };
-            checks.Add(Check("gql-introspection", ApiReviewFindingType.Security, "Introspection policy", introspectionDisabled ? ApiReviewCheckResult.Pass : ApiReviewCheckResult.NotTested, introspectionDisabled ? "Disabled (policy-based; schema checks need an SDL/introspection source)." : introspectionMessage));
+            // 2026-12-09 (US 52854): under «Local only», a refusal for lack of access (HTTP 401/403 to an anonymous call) is not proof that introspection is off.
+            var refusedOnly = LocalOnlyApplies(request) && mode != ApiReviewAccessMode.AuthenticatedHttp && introspectionDisabled
+                && (introspectionMessage.Contains("HTTP 401", StringComparison.Ordinal) || introspectionMessage.Contains("HTTP 403", StringComparison.Ordinal));
+            checks.Add(refusedOnly
+                ? Check("gql-introspection", ApiReviewFindingType.Security, "Introspection policy", ApiReviewCheckResult.NotTested, $"Not tested: refused without access ({introspectionMessage}). A refusal does not show whether introspection is off — run the review with a signed-in identity (Local HTTPS proxy).")
+                : Check("gql-introspection", ApiReviewFindingType.Security, "Introspection policy", introspectionDisabled ? ApiReviewCheckResult.Pass : ApiReviewCheckResult.NotTested, introspectionDisabled ? $"Disabled{(mode == ApiReviewAccessMode.AuthenticatedHttp ? " for a signed-in call" : "")} (policy-based; schema checks need an SDL/introspection source)." : introspectionMessage));
             checks.Add(Check("gql-schema", ApiReviewFindingType.GraphQl, "Schema available", ApiReviewCheckResult.NotTested, "No schema: schema, nullability, deprecation and drift checks were not performed."));
         }
+
+        // 2026-12-09 (US 52854): Nitro and schema download, read-only GETs; only with an expectation recorded in the run (newer clients), never production.
+        if (request.Policy.RuntimeSecurity is { } runtimeSecurity && !productionLike)
+            await GraphQlExposureChecksAsync(target, request, mode, endpoint, runtimeSecurity.GraphQlDeveloperTools, checks, targetFindings, findings, ct);
 
         // Client/server compatibility: the observed documents against the best trusted schema of THIS endpoint. Runtime introspection
         // first; a configured schema artifact when introspection is unavailable; otherwise Not assessed — never a fabricated schema.
@@ -1238,7 +1256,65 @@ public sealed class ApiReviewEngine(HttpClient publicClient, IAuthenticatedRevie
     }
 
     /// <summary>Introspection is expected disabled when the client policy says so or the backend decided the environment is production-like.</summary>
-    private bool IntrospectionExpectedDisabled(ApiReviewRunRequest request) => request.Policy.IntrospectionExpectedDisabled || productionLike;
+    private bool IntrospectionExpectedDisabled(ApiReviewRunRequest request) => request.Policy.IntrospectionExpectedDisabled || productionLike || LocalOnlyApplies(request);
+
+    /// <summary>«Local only» is the expectation and this is not a Local environment.</summary>
+    private static bool LocalOnlyApplies(ApiReviewRunRequest request) =>
+        request.Policy.RuntimeSecurity?.GraphQlDeveloperTools == BirkNext.RuntimeSecurity.GraphQlDeveloperToolsExpectation.LocalOnly
+        && !BirkNext.RuntimeSecurity.GraphQlExposureRules.IsLocal(request.Environment.EnvironmentType);
+
+    /// <summary>2026-12-09 (US 52854): Nitro (GET the endpoint as a browser) and schema download (GET <c>?sdl</c> and <c>/schema.graphql</c>). Only markers
+    /// of the bodies are read. A refusal for lack of access is Not tested, never a pass.</summary>
+    private async Task GraphQlExposureChecksAsync(ApiReviewTarget target, ApiReviewRunRequest request, ApiReviewAccessMode mode, string endpoint,
+        BirkNext.RuntimeSecurity.GraphQlDeveloperToolsExpectation expectation, List<ApiReviewCheck> checks, List<ApiReviewFinding> targetFindings, List<ApiReviewFinding> findings, CancellationToken ct)
+    {
+        var authenticated = mode == ApiReviewAccessMode.AuthenticatedHttp;
+        foreach (var (feature, urls, accept) in new[]
+        {
+            (BirkNext.RuntimeSecurity.GraphQlExposureFeature.Nitro, (IReadOnlyList<string>)[endpoint], "text/html,application/xhtml+xml"),
+            (BirkNext.RuntimeSecurity.GraphQlExposureFeature.SchemaDownload, BirkNext.RuntimeSecurity.GraphQlExposureRules.SchemaUrls(endpoint), "text/plain,application/graphql,*/*;q=0.1"),
+        })
+        {
+            var seen = new List<(BirkNext.RuntimeSecurity.GraphQlExposureObservation Observed, string Evidence)>();
+            foreach (var url in urls)
+            {
+                var (status, contentType, markers, message) = await ExposureProbeAsync(request, mode, url, accept, ct);
+                var observed = BirkNext.RuntimeSecurity.GraphQlExposureRules.Classify(feature, status, contentType, markers);
+                seen.Add((observed, status is null or 0 ? $"{url}: {message ?? "no answer"}" : $"GET {url} → HTTP {status}{(contentType is null ? "" : $" {contentType}")}"));
+            }
+            var strongest = BirkNext.RuntimeSecurity.GraphQlExposureRules.Strongest(seen.Select(x => x.Observed));
+            var evidence = string.Join("; ", seen.Where(x => x.Observed == strongest).Select(x => x.Evidence));
+            var (result, detail) = BirkNext.RuntimeSecurity.GraphQlExposureRules.Assess(feature, strongest, authenticated, expectation, request.Environment.EnvironmentType, evidence);
+            var id = feature == BirkNext.RuntimeSecurity.GraphQlExposureFeature.Nitro ? BirkNext.RuntimeSecurity.GraphQlExposureRules.NitroCheckId : BirkNext.RuntimeSecurity.GraphQlExposureRules.SchemaCheckId;
+            var label = BirkNext.RuntimeSecurity.GraphQlExposureRules.Label(feature);
+            checks.Add(Check(id, ApiReviewFindingType.Security, label, result, detail, [.. seen.Select(x => x.Evidence)]));
+            if (result is ApiReviewCheckResult.Fail or ApiReviewCheckResult.Warning)
+                Add(targetFindings, findings, Finding(target, id + "-exposed", result == ApiReviewCheckResult.Fail ? ApiReviewSeverity.Medium : ApiReviewSeverity.Low, ApiReviewFindingType.Security, endpoint, label,
+                    $"{label} is shown in {request.Environment.EnvironmentType}", detail,
+                    feature == BirkNext.RuntimeSecurity.GraphQlExposureFeature.Nitro ? "Turn Nitro off outside Local (for example MapGraphQL().WithOptions(o => o.Tool.Enable = IsLocal()))." : "Turn schema download off outside Local (EnableSchemaRequests / EnableSchemaFileSupport = IsLocal()).",
+                    [.. seen.Select(x => x.Evidence)], result));
+        }
+    }
+
+    private async Task<(int? Status, string? ContentType, List<string> Markers, string? Message)> ExposureProbeAsync(ApiReviewRunRequest request, ApiReviewAccessMode mode, string url, string accept, CancellationToken ct)
+    {
+        if (mode == ApiReviewAccessMode.AuthenticatedHttp)
+        {
+            var outcome = await gateway.ExecuteSafeRequestAsync(request.Identity, new Fuzzing.ApiSafeRequest("GET", url, [], Accept: accept, ReadMarkers: true), ct);
+            return outcome.Result is { } r ? (r.StatusCode, r.ContentType, r.BodyMarkers, null) : (null, null, [], outcome.Message);
+        }
+        try
+        {
+            using var message = new HttpRequestMessage(HttpMethod.Get, url);
+            message.Headers.TryAddWithoutValidation("Accept", accept);
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct); cts.CancelAfter(TimeSpan.FromSeconds(20));
+            using var response = await publicClient.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, cts.Token);
+            var body = await ResponseBodyReader.ReadAsync(response, cts.Token);
+            return ((int)response.StatusCode, response.Content.Headers.ContentType?.MediaType, BirkNext.RuntimeSecurity.GraphQlExposureRules.Markers(body.Text), null);
+        }
+        catch (TaskCanceledException) when (!ct.IsCancellationRequested) { return (null, null, [], "the request did not complete within 20 s"); }
+        catch (HttpRequestException ex) { return (null, null, [], $"connection failed ({ex.HttpRequestError})"); }
+    }
 
     private static string Label(ApiReviewAccessMode mode) => mode == ApiReviewAccessMode.AuthenticatedHttp ? "authenticated HTTP (gateway)" : "public HTTP";
 

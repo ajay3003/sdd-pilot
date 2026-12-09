@@ -271,6 +271,16 @@ public sealed class TestPlanSuggestionsController(TestPlanSuggestionService serv
         return Ok(new DpiaSourceList(sources is not null, sources?.CapturedAt, sources?.Documents.Select(d => d.Summary()).ToList() ?? []));
     }
 
+    /// <summary>2026-12-09 (US 52854 step 3): the GraphQL exposure source checks of the project's latest imports (newest first), and the modules the
+    /// seeded GraphQL testplan names (a named module the source lacks is said, not hidden).</summary>
+    [HttpGet("graphql-exposure")]
+    public ActionResult GraphQlExposure([FromQuery] string projectKey, [FromServices] GraphQlExposureSourceStore store) => Ok(new BirkNext.RuntimeSecurity.GraphQlExposureSourceView
+    {
+        Results = store.Read(TestScenarioDiscoveryService.Key(projectKey)),
+        PlanKey = BirkNext.RuntimeSecurity.GraphQlSourceText.PlanKey,
+        ExpectedModules = PermanentTestPlans.All.FirstOrDefault(d => d.Key == BirkNext.RuntimeSecurity.GraphQlSourceText.PlanKey)?.SourceMarkers ?? [],
+    });
+
     /// <summary>2026-12-06: one DPIA or risk document, with the testplan cases that verify its findings.</summary>
     [HttpGet("dpia/document")]
     public ActionResult DpiaDocument([FromQuery] string projectKey, [FromQuery] string id, [FromServices] DpiaSourceStore store)

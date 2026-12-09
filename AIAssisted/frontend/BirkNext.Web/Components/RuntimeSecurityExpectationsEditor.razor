@@ -22,6 +22,17 @@
             <textarea id="rse-docs-paths" class="form-control" rows="2" data-testid="rse-docs-paths" value="@Lines(Settings.ApiDocumentationPaths)" @onchange="e => Settings.ApiDocumentationPaths = Parse(e.Value)"></textarea>
         </fieldset>
 
+        @* 2026-12-09 (US 52854): where GraphQL introspection, Nitro and schema download may be on. *@
+        <fieldset class="rse-group" data-testid="rse-graphql-tools">
+            <legend>GraphQL developer tools</legend>
+            <p class="rse-usage" id="rse-graphql-usage">Used by: @RuntimeSecuritySettingsUsage.GraphQlDeveloperTools</p>
+            <label for="rse-graphql-expectation">Introspection, Nitro and schema download (SDL) may be on</label>
+            <select id="rse-graphql-expectation" class="form-control" aria-describedby="rse-graphql-usage" data-testid="rse-graphql-expectation"
+                    value="@Settings.GraphQlDeveloperTools" @onchange="e => Settings.GraphQlDeveloperTools = Enum.TryParse<GraphQlDeveloperToolsExpectation>(e.Value?.ToString(), out var v) ? v : GraphQlDeveloperToolsExpectation.NotSpecified">
+                @foreach (var value in Enum.GetValues<GraphQlDeveloperToolsExpectation>()) { <option value="@value">@GraphQlToolsLabel(value)</option> }
+            </select>
+        </fieldset>
+
         <fieldset class="rse-group" data-testid="rse-cors">
             <legend>CORS</legend>
             <p class="rse-usage" id="rse-cors-usage">Used by: @RuntimeSecuritySettingsUsage.Cors</p>
@@ -219,6 +230,7 @@
     {
         <dl class="rse-summary" data-testid="rse-summary">
             <div><dt>API documentation exposure</dt><dd data-testid="rse-summary-docs">@ExposureLabel(Settings.ApiDocumentationExposure)@(Settings.ApiDocumentationPaths.Count > 0 ? $" · {Settings.ApiDocumentationPaths.Count} path(s)" : "")</dd></div>
+            <div><dt>GraphQL developer tools</dt><dd data-testid="rse-summary-graphql">@GraphQlToolsLabel(Settings.GraphQlDeveloperTools)</dd></div>
             <div><dt>CORS allowed origins</dt><dd>@(Settings.Cors.AllowedOrigins.Count == 0 ? "Not specified" : string.Join(", ", Settings.Cors.AllowedOrigins))@(Settings.Cors.AllowCredentials is { } c ? (c ? " · credentials expected" : " · credentials not expected") : "")</dd></div>
             <div><dt>Auth/session cookies</dt><dd>@(Settings.Cookies.AuthCookieNames.Count == 0 ? "None declared (cookies are observations only)" : string.Join(", ", Settings.Cookies.AuthCookieNames))</dd></div>
             <div><dt>Authorization checks</dt><dd data-testid="rse-summary-authz">@Settings.AuthorizationScenarios.Count</dd></div>
@@ -287,6 +299,13 @@
         ScenarioId = $"scenario-{Settings.AuthorizationScenarios.Count + 1}",
         Identities = [new() { Alias = AuthorizationIdentityAliases.ProxySession, Expected = AuthorizationExpectation.Allow }, new() { Alias = AuthorizationIdentityAliases.Anonymous, Expected = AuthorizationExpectation.Deny }],
     });
+
+    public static string GraphQlToolsLabel(GraphQlDeveloperToolsExpectation value) => value switch
+    {
+        GraphQlDeveloperToolsExpectation.LocalOnly => "Only in Local (off in Development, Test, QA and Production)",
+        GraphQlDeveloperToolsExpectation.Allowed => "Allowed in this environment",
+        _ => "Not specified (observe only)",
+    };
 
     public static string ExposureLabel(ApiDocumentationExposureExpectation value) => value switch
     {

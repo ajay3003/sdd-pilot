@@ -69,6 +69,13 @@
                 <ManualTestingDeveloperReview Embedded="true" />
             </div>
         }
+        @* 2026-12-09 (US 52854 step 3): «Kildesjekk GraphQL» — what the imported source says about the GraphQL developer tools. *@
+        @if (PlansTab == PlansTabGraphQlSource)
+        {
+            <div role="tabpanel" id="mt-tabpanel-kildesjekk-graphql" aria-labelledby="mt-tab-kildesjekk-graphql" data-testid="mt-tabpanel" data-tab="@PlansTabGraphQlSource">
+                <BirkNext.Web.Components.TechnicalTesting.GraphQlExposureSourcePanel ProjectKey="@(_ws.ProjectKey!)" Api="Api!" Drafts="workspace.Drafts" />
+            </div>
+        }
     }
 </div>
 
@@ -104,9 +111,9 @@
 
     private void OpenTransfer(Guid id) => Nav.NavigateTo(BirkNext.Web.Services.TestingWorkspaceRoutes.Transfer(true, id), replace: true);
     private void CloseTransfer() { _transfer = null; Nav.NavigateTo(Nav.GetUriWithQueryParameter("transfer", (string?)null), replace: true); }
-    private const string PlansTabPlans = "testplaner", PlansTabDeveloperReview = T.DeveloperReviewTab;
-    private static readonly (string Key, string Label)[] PlansTabs = [(PlansTabPlans, "Testplaner"), (PlansTabDeveloperReview, "Utviklertestgjennomgang")];
-    private string PlansTab => string.Equals(TabQuery, PlansTabDeveloperReview, StringComparison.OrdinalIgnoreCase) ? PlansTabDeveloperReview : PlansTabPlans;
+    private const string PlansTabPlans = "testplaner", PlansTabDeveloperReview = T.DeveloperReviewTab, PlansTabGraphQlSource = "kildesjekk-graphql";
+    private static readonly (string Key, string Label)[] PlansTabs = [(PlansTabPlans, "Testplaner"), (PlansTabDeveloperReview, "Utviklertestgjennomgang"), (PlansTabGraphQlSource, "Kildesjekk GraphQL")];
+    private string PlansTab => PlansTabs.Select(t => t.Key).FirstOrDefault(k => k != PlansTabPlans && string.Equals(TabQuery, k, StringComparison.OrdinalIgnoreCase)) ?? PlansTabPlans;
     /// <summary>The review tab reads the developer tests the first time it is shown, then stays rendered (hidden) so its choices stay.</summary>
     private bool _devReviewTabOpened;
     protected override async Task OnParametersSetAsync()

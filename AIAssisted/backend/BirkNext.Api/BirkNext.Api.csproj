@@ -85,6 +85,7 @@
     <Compile Include="../../shared/ManualReviewContracts.cs" Link="Models/ManualReviewContracts.cs" />
     <Compile Include="../../shared/ApiSecurityTestingContracts.cs" Link="Models/ApiSecurityTestingContracts.cs" />
     <Compile Include="../../shared/RuntimeSecurityContracts.cs" Link="Models/RuntimeSecurityContracts.cs" />
+    <Compile Include="../../shared/GraphQlExposureRules.cs" Link="Models/GraphQlExposureRules.cs" />
     <Compile Include="../../shared/StandardsReferenceContracts.cs" Link="Models/StandardsReferenceContracts.cs" />
     <Compile Include="../../shared/CriticalE2EContracts.cs" Link="Models/CriticalE2EContracts.cs" />
     <Compile Include="../../shared/CriticalE2ESuggestionContracts.cs" Link="Models/CriticalE2ESuggestionContracts.cs" />

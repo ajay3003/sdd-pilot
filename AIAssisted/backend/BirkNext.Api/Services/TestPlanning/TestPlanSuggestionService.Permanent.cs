@@ -139,7 +139,9 @@ public sealed record PermanentTestCase
         // 2026-12-08: «Ta vare på», no longer the retired «Slik ser du resultatet» (TestCaseFields).
         EnvironmentPrerequisites = Environment,
         TestDataNeed = BirkNext.TestPlanning.TestDataNeed.Required,
-        TestKind = KindIn(planKind), ExecutionMethod = ExecutionMethod ?? TestExecutionMethod.Manual,
+        TestKind = KindIn(planKind),
+        // 2026-12-09 (user screenshot: «Teknisk» with «Utfører: Manuell»): a technical case without its own method is tool-assisted, not manual.
+        ExecutionMethod = ExecutionMethod ?? (KindIn(planKind) is ScenarioTestKind.Technical ? TestExecutionMethod.ToolAssisted : TestExecutionMethod.Manual),
         TestType = TestType, Performance = Performance,
         BlockedBy = blockedBy,
     };

@@ -40,11 +40,13 @@ public sealed class RuntimeSecurityComponentTests : BunitContext
         var settings = new RuntimeSecurityExpectations();
         var cut = Render<RuntimeSecurityExpectationsEditor>(p => p.Add(x => x.Settings, settings).Add(x => x.Editable, true));
         cut.Find("[data-testid=rse-docs-expectation]").Change("ExpectedProtected");
+        cut.Find("[data-testid=rse-graphql-expectation]").Change("LocalOnly");   // 2026-12-09 (US 52854)
         cut.Find("[data-testid=rse-cors-origins]").Change("https://a.example.test\nhttps://b.example.test\n");
         cut.Find("[data-testid=rse-cors-credentials]").Change("false");
         cut.Find("[data-testid=rse-cookie-names]").Change("Session");
         cut.Find("[data-testid=rse-authz-add]").Click();
         settings.ApiDocumentationExposure.Should().Be(ApiDocumentationExposureExpectation.ExpectedProtected);
+        settings.GraphQlDeveloperTools.Should().Be(GraphQlDeveloperToolsExpectation.LocalOnly);
         settings.Cors.AllowedOrigins.Should().Equal("https://a.example.test", "https://b.example.test");
         settings.Cors.AllowCredentials.Should().BeFalse();
         settings.Cookies.AuthCookieNames.Should().Equal("Session");

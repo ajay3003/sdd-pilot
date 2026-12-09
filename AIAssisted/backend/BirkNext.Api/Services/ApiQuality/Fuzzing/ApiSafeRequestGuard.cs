@@ -11,7 +11,7 @@ namespace BirkNext.Api.Services.ApiQuality.Fuzzing;
 /// again inside the authenticated execution service before the credential is applied.
 /// </summary>
 public sealed record ApiSafeRequest(string Method, string Url, IReadOnlyList<KeyValuePair<string, string>> Headers, string? GraphQlQuery = null, bool AllowGraphQlSyntaxError = false,
-    string? Body = null, string? ContentType = null, BodyFuzzApproval? BodyApproval = null);
+    string? Body = null, string? ContentType = null, BodyFuzzApproval? BodyApproval = null, string? Accept = null, bool ReadMarkers = false);
 
 /// <summary>
 /// Server-built approval for one body case: the target was resolved as trusted by the server registry and the operation is explicitly

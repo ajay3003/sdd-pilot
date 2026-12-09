@@ -27,7 +27,8 @@ public sealed partial class ProjectImportService(IqrSourceStore store, ProjectIm
     BirkNext.Api.Services.Specifications.SpecificationCatalogService? catalogs = null,
     BirkNext.Api.Services.SystemUnderstanding.SystemGuideService? guides = null, BirkNext.Api.Services.SourceAnalysis.SourceBaselineService? baselines = null,
     BirkNext.Api.Services.Specifications.SpecificationProcessingRouter? specificationRouter = null,
-    BirkNext.Api.Services.TestPlanning.SourcePassageStore? passages = null, BirkNext.Api.Services.TestPlanning.DpiaSourceStore? dpia = null)
+    BirkNext.Api.Services.TestPlanning.SourcePassageStore? passages = null, BirkNext.Api.Services.TestPlanning.DpiaSourceStore? dpia = null,
+    BirkNext.Api.Services.TestPlanning.GraphQlExposureSourceStore? graphQlExposure = null)
 {
     /// <summary>The import identity: derived from the exact archive bytes, so the same archive always has the same identity.</summary>
     public static string ImportIdFor(string sha256) => "import-" + sha256[..Math.Min(16, sha256.Length)];
@@ -117,6 +118,7 @@ public sealed partial class ProjectImportService(IqrSourceStore store, ProjectIm
             var gapEvaluationId = settled ? await ImplementationGapsAsync(staged, source, ct) : null;
             var specification = await SpecificationCatalogAsync(staged, source, ct, application?.ApplicationKey);
             CaptureDpia(staged);
+            CaptureGraphQlExposure(staged);
             if (settled && source.SnapshotId is { } sourceSnapshotId && guides is not null)
             {
                 // System Understanding generation is a durable job (2026-11-23): the snapshot and the captured specification are saved first; the job
@@ -156,6 +158,22 @@ public sealed partial class ProjectImportService(IqrSourceStore store, ProjectIm
     /// 2026-12-06: the import's DPIA and risk documents (DPIA source JSON, DPIA reviews, ROS/risk analyses), read from the archive while it is in
     /// memory and kept for the DPIA explorer. An import without any keeps an empty list (the explorer then says so). Never fails the import.
     /// </summary>
+    /// <summary>2026-12-09 (US 52854 step 3): the GraphQL exposure source check, read while the archive is in memory (it is not kept).</summary>
+    private void CaptureGraphQlExposure(StagedProjectImport staged)
+    {
+        if (graphQlExposure is null || staged.Workspace is not { } workspace) return;
+        try
+        {
+            var result = BirkNext.Api.Services.TestPlanning.GraphQlExposureSourceCheck.Read(staged.ImportId, staged.FileName,
+                BirkNext.Api.Services.TestPlanning.DpiaSourceReader.FilesOf(workspace), DateTimeOffset.UtcNow);
+            graphQlExposure.Save(BirkNext.Api.Services.Specifications.SpecificationCatalogService.ProjectKeyOf(staged.ImportId), result);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or System.Text.RegularExpressions.RegexMatchTimeoutException)
+        {
+            logger.LogWarning(e, "The GraphQL exposure source check of import {ImportId} could not be kept.", staged.ImportId);
+        }
+    }
+
     private void CaptureDpia(StagedProjectImport staged)
     {
         if (dpia is null || staged.Workspace is not { } workspace) return;

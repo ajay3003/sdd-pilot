@@ -759,6 +759,15 @@ public static partial class PlanPreparePresentation
     }
 
     /// <summary>Whether a case's hindrance is the plan's (said once by the banner).</summary>
+    /// <summary>2026-12-09: the first sentence of a blocker (up to the first «. » or «: », at most 160 characters) for a one-line banner.</summary>
+    public static string FirstSentence(string text)
+    {
+        var t = text.Trim();
+        var end = t.IndexOf(". ", StringComparison.Ordinal);
+        var first = end > 0 ? t[..(end + 1)] : t;
+        return first.Length <= 160 ? first : first[..157].TrimEnd() + " …";
+    }
+
     public static bool IsPlanBlocker(TestPlanDraft? plan, string? blockedBy) =>
         plan is not null && !string.IsNullOrWhiteSpace(blockedBy) && PlanBlocker(plan) is { } p && string.Equals(p.Text, blockedBy.Trim(), StringComparison.Ordinal);
 

@@ -192,8 +192,17 @@ public sealed class AuthenticatedApiExecutionService : IAuthenticatedApiExecutio
             message.Content = new ByteArrayContent(Encoding.UTF8.GetBytes(request.Body!));
             if (request.ContentType is { } bodyType) message.Content.Headers.ContentType = new MediaTypeHeaderValue(bodyType) { CharSet = "utf-8" };
         }
-        message.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-        if (graphQl) message.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/graphql-response+json"));
+        // 2026-12-09: the GraphQL exposure checks ask as a browser would (text/html for Nitro, text/plain for the schema); only a plain media list.
+        if (request.Accept is { Length: > 0 } accept)
+        {
+            if (accept.Length > 200 || accept.Contains('\r') || accept.Contains('\n')) throw new ArgumentException("The Accept value is not allowed.");
+            message.Headers.TryAddWithoutValidation("Accept", accept);
+        }
+        else
+        {
+            message.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+            if (graphQl) message.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/graphql-response+json"));
+        }
         foreach (var (name, value) in request.Headers)
         {
             if (ApiQuality.Fuzzing.ApiSafeRequestGuard.IsForbiddenHeader(name) || value.Length > BirkNext.ApiReview.ApiFuzzingLimits.MaxParameterLength || value.Contains('\r') || value.Contains('\n'))
@@ -201,7 +210,7 @@ public sealed class AuthenticatedApiExecutionService : IAuthenticatedApiExecutio
             if (!message.Headers.TryAddWithoutValidation(name, value)) throw new ArgumentException($"The header {name} could not be set.");
         }
         ApplyForProfile(profileId, contextFingerprint, message);
-        return await SendAsync(message, graphQl, cancellationToken);
+        return await SendAsync(message, graphQl, cancellationToken, request.ReadMarkers);
     }
 
     /// <summary>Standard introspection query (schema metadata only). Kept in sync with the contract-analysis fetcher.</summary>
@@ -312,13 +321,13 @@ public sealed class AuthenticatedApiExecutionService : IAuthenticatedApiExecutio
             throw new InvalidOperationException("The authenticated API context does not cover this request.");
     }
 
-    private async Task<AuthenticatedApiExecutionResult> SendAsync(HttpRequestMessage message, bool graphQl, CancellationToken cancellationToken)
+    private async Task<AuthenticatedApiExecutionResult> SendAsync(HttpRequestMessage message, bool graphQl, CancellationToken cancellationToken, bool readMarkers = false)
     {
         var stopwatch = Stopwatch.StartNew();
         using var response = await _http.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
         var mediaType = response.Content.Headers.ContentType?.MediaType;
         // The body is read into memory only to derive structural evidence (JSON shape, error-leak indicators); it is never returned.
-        var keepSample = graphQl || ApiQuality.JsonBodyInspector.IsJsonMediaType(mediaType) || (int)response.StatusCode >= 400;
+        var keepSample = graphQl || readMarkers || ApiQuality.JsonBodyInspector.IsJsonMediaType(mediaType) || (int)response.StatusCode >= 400;
         var (length, sample) = await ReadBoundedAsync(response, keepSample, cancellationToken);
         stopwatch.Stop();
         var status = (int)response.StatusCode;
@@ -329,9 +338,11 @@ public sealed class AuthenticatedApiExecutionService : IAuthenticatedApiExecutio
         IReadOnlyList<BirkNext.ApiReview.JsonShapeEntry> shape = [];
         var leaks = new List<string>();
         var fingerprints = new List<string>();
+        List<string> markers = [];
         if (sample is not null && sample.Length > 0)
         {
             var text = Encoding.UTF8.GetString(sample);
+            if (readMarkers) markers = BirkNext.RuntimeSecurity.GraphQlExposureRules.Markers(text);
             leaks = ApiQuality.JsonBodyInspector.LeakIndicators(text);
             if (graphQl) fingerprints = ApiQuality.GraphQlServerFingerprints.From(text);
             try
@@ -354,7 +365,7 @@ public sealed class AuthenticatedApiExecutionService : IAuthenticatedApiExecutio
             StatusCode = status, ContentType = mediaType, ContentLength = length, ElapsedMs = Math.Round(stopwatch.Elapsed.TotalMilliseconds, 1),
             GraphQlErrorCount = errors, GraphQlHasData = hasData, GraphQlErrorCodes = errorCodes, GraphQlServerFingerprints = fingerprints, Outcome = DescribeOutcome(status, mediaType, length, graphQl, errors, hasData),
             SecurityHeaders = CollectSecurityHeaders(response), BodyShape = shape, LeakIndicators = leaks, JsonValid = jsonValid,
-            ProblemDetails = ApiQuality.JsonBodyInspector.IsProblemDetails(mediaType, shape),
+            ProblemDetails = ApiQuality.JsonBodyInspector.IsProblemDetails(mediaType, shape), BodyMarkers = markers,
         };
     }
 

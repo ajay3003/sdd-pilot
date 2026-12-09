@@ -14,7 +14,9 @@
    OnParametersSet; Blazor reused the instance and called nothing when no parameter changed, so Configure → Verify changed the address but left
    the previous stage on screen.) *@
 <details class="mt-card tts-panel" data-testid="tts" data-stage="@_stage.Id" aria-busy="@(_loading ? "true" : "false")" open="@Open">
-    <summary class="tts-panel-summary" data-testid="tts-summary"><strong>@_stage.Title</strong> <span class="mt-muted msb-small">@Lead</span></summary>
+    @* 2026-12-09 (user: the folded line was one long sentence): folded, the summary asks the stage's short question; the longer lead is inside. *@
+    <summary class="tts-panel-summary" data-testid="tts-summary"><strong>@_stage.Title</strong> <span class="mt-muted msb-small">@(Open ? Lead : _stage.Question)</span></summary>
+    @if (!Open) { <p class="mt-muted msb-small tts-lead" data-testid="tts-lead">@Lead</p> }
 
     @if (_loading)
     {

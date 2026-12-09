@@ -724,6 +724,8 @@ public sealed record TestPlanDraftSummary(Guid Id, string GuideKey, string PlanN
     public bool Permanent { get; init; }
     /// <summary>2026-12-04: a seeded plan (<see cref="TestPlanDraft.SeedKey"/>): created by BirkNext, otherwise ordinary.</summary>
     public bool Seeded { get; init; }
+    /// <summary>2026-12-09: the seed definition the plan came from (links from source checks to its cases); null = not seeded.</summary>
+    public string? SeedKey { get; init; }
     /// <summary>2026-12-04: the plan is a shared copy of this tester's plan (read-only here), or null.</summary>
     public string? SharedBy { get; init; }
     /// <summary>2026-12-04: this tester shares the plan (others can import it).</summary>

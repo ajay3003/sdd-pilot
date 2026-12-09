@@ -299,16 +299,16 @@ public sealed class ManualTestingDeveloperReviewTests : BunitContext
     }
 
     [Fact]
-    public void Testplaner_has_two_tabs_and_the_review_starts_in_the_second()
+    public void Testplaner_has_three_tabs_and_the_review_starts_in_the_second()
     {
         Setup();
         var nav = Services.GetRequiredService<NavigationManager>();
         nav.NavigateTo("technical-testing/plans");
         var cut = Render<TechnicalTestingPlans>();
-        cut.WaitForAssertion(() => cut.FindAll("[data-testid=mt-plans-tab]").Should().HaveCount(2));
+        cut.WaitForAssertion(() => cut.FindAll("[data-testid=mt-plans-tab]").Should().HaveCount(3));
         cut.Find("[data-testid=mt-plans-tabs]").ClassList.Should().Contain("mtw-tabs", "the Finn og forstå tab style");
         cut.FindAll("[data-testid=mt-plans-tab]").Select(t => (t.GetAttribute("data-tab"), t.TextContent.Trim(), t.GetAttribute("aria-selected")))
-            .Should().Equal(("testplaner", "Testplaner", "true"), ("utviklertester", "Utviklertestgjennomgang", "false"));
+            .Should().Equal(("testplaner", "Testplaner", "true"), ("utviklertester", "Utviklertestgjennomgang", "false"), ("kildesjekk-graphql", "Kildesjekk GraphQL", "false"));   // 2026-12-09: + Kildesjekk GraphQL
         cut.Markup.Should().NotContain("Gjennomgå utviklertester", "no second way into the review");
         cut.FindAll("[data-testid=mt-tabpanel][data-tab=utviklertester]").Should().BeEmpty("the developer tests are read only when the tab is opened");
         _api.Verify(x => x.PreviewAsync(It.IsAny<string>(), It.IsAny<Guid>(), It.IsAny<IReadOnlyCollection<string>?>(), It.IsAny<CancellationToken>()), Times.Never);

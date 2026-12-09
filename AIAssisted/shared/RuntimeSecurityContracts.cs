@@ -160,6 +160,8 @@ public sealed class RuntimeSecurityExpectations
     /// <summary>Role label → execution alias for this Target Environment's test identities (no credentials).</summary>
     [JsonPropertyName("authorizationIdentities")] public List<AuthorizationIdentityMapping> AuthorizationIdentities { get; set; } = [];
     [JsonPropertyName("bodyFuzzOperations")] public List<BodyFuzzOperationOptIn> BodyFuzzOperations { get; set; } = [];
+    /// <summary>2026-12-09 (US 52854): where GraphQL introspection, Nitro and schema download may be on. Not specified = observe only.</summary>
+    [JsonPropertyName("graphQlDeveloperTools")] public GraphQlDeveloperToolsExpectation GraphQlDeveloperTools { get; set; }
 
     private static readonly JsonSerializerOptions CopyOptions = new();
     public RuntimeSecurityExpectations Copy() => JsonSerializer.Deserialize<RuntimeSecurityExpectations>(JsonSerializer.Serialize(this, CopyOptions), CopyOptions)!;
@@ -177,11 +179,13 @@ public sealed record ApiRuntimeSecurityPolicy
     public ApiDocumentationExposureExpectation ApiDocumentationExposure { get; init; }
     public List<string> ApiDocumentationPaths { get; init; } = [];
     public CorsExpectations Cors { get; init; } = new();
+    /// <summary>2026-12-09: GraphQL introspection, Nitro and schema download expectation (the Nitro and SDL checks run only when this is present).</summary>
+    public GraphQlDeveloperToolsExpectation GraphQlDeveloperTools { get; init; }
 
     public static ApiRuntimeSecurityPolicy From(RuntimeSecurityExpectations? expectations)
     {
         var copy = (expectations ?? new RuntimeSecurityExpectations()).Copy();
-        return new() { ApiDocumentationExposure = copy.ApiDocumentationExposure, ApiDocumentationPaths = copy.ApiDocumentationPaths, Cors = copy.Cors };
+        return new() { ApiDocumentationExposure = copy.ApiDocumentationExposure, ApiDocumentationPaths = copy.ApiDocumentationPaths, Cors = copy.Cors, GraphQlDeveloperTools = copy.GraphQlDeveloperTools };
     }
 }
 
@@ -190,6 +194,7 @@ public static class RuntimeSecuritySettingsUsage
 {
     public const string ApiDocumentationExposure = "API Quality Review → Runtime security: API documentation exposure";
     public const string Cors = "API Quality Review → Runtime security: CORS (allowed-origin and foreign-origin preflights)";
+    public const string GraphQlDeveloperTools = "API Quality Review → GraphQL: introspection, Nitro and schema download (SDL) checks";
     public const string Cookies = "Frontend Quality Review → HTTP Security: cookie security (frontend document Set-Cookie and Local HTTPS proxy observed cookies)";
     public const string AuthorizationScenarios = "API Quality Review → Authorization checks (trusted non-production targets only)";
     public const string BodyFuzzOperations = "API Quality Review → Safe fuzzing: request-body cases (trusted non-production targets only)";

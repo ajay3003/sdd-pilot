@@ -2364,3 +2364,7 @@ details.mto-source > summary::-webkit-details-marker { display: none; }
 .mtp-dirty-dot { width: .55em; height: .55em; margin-right: .35em; vertical-align: .1em; color: var(--ui-color-warning-base-default); }
 .mtp-icon > .ui-icon, .mtp-chip-x > .ui-icon, .tps-icon-btn > .ui-icon { width: 1em; height: 1em; }
 .mto-sort-mark > .ui-icon { margin-left: .2em; }
+
+/* 2026-12-09: «Utkast» in the case list is plain text; colour is kept for statuses that need attention. The plan blocker's details are folded. */
+.msb-status.mtp-state-quiet { background: transparent; border-color: transparent; padding-inline: 0.15rem; }
+.mtp-plan-blocker-more > summary { cursor: pointer; margin: 0.15rem 0; }

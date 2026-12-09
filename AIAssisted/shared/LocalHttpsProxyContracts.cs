@@ -178,6 +178,8 @@ public sealed record AuthenticatedApiExecutionResult
     public List<string> GraphQlErrorCodes { get; init; } = [];
     /// <summary>GraphQL server fingerprints of the response ("kind|evidence"); descriptions only, never message text or values.</summary>
     public List<string> GraphQlServerFingerprints { get; init; } = [];
+    /// <summary>2026-12-09: markers a GraphQL exposure check asked for (<c>nitro-html</c>, <c>sdl-text</c>); never the body itself.</summary>
+    public List<string> BodyMarkers { get; init; } = [];
     public string Outcome { get; init; } = "";
     /// <summary>
     /// Allow-listed, non-secret security-relevant response headers (lower-case names, values capped) so reviews can assess the

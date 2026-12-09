@@ -228,6 +228,9 @@ public interface ITestPlanSuggestionsApiService
     // 2026-12-06: the DPIA explorer — the DPIA and risk documents of the project's latest import, and one of them.
     Task<(DpiaSourceList? Sources, string? Error)> DpiaSourcesAsync(string projectKey, CancellationToken ct = default) =>
         Task.FromResult<(DpiaSourceList?, string?)>((null, NotAvailable));
+    // 2026-12-09 (US 52854 step 3): the GraphQL exposure source checks of the project's import (and the import before it).
+    Task<(BirkNext.RuntimeSecurity.GraphQlExposureSourceView? View, string? Error)> GraphQlExposureSourceAsync(string projectKey, CancellationToken ct = default) =>
+        Task.FromResult<(BirkNext.RuntimeSecurity.GraphQlExposureSourceView?, string?)>((null, NotAvailable));
     Task<(DpiaDocument? Document, string? Error)> DpiaDocumentAsync(string projectKey, string id, CancellationToken ct = default) =>
         Task.FromResult<(DpiaDocument?, string?)>((null, NotAvailable));
     // 2026-12-06: Change Review — reviewed document versions, the testplan cases that use a document, and the DPIA changes (api/change-review).
@@ -370,6 +373,9 @@ public sealed class TestPlanSuggestionsApiService(HttpClient http, LastDiscovery
             return (null, "Test Plan Suggestions is not reachable.");
         }
     }
+
+    public Task<(BirkNext.RuntimeSecurity.GraphQlExposureSourceView?, string?)> GraphQlExposureSourceAsync(string projectKey, CancellationToken ct = default) =>
+        Send<BirkNext.RuntimeSecurity.GraphQlExposureSourceView>(() => http.GetAsync($"{Base}/graphql-exposure?projectKey={Uri.EscapeDataString(projectKey)}", ct), ct);
 
     public Task<(DpiaSourceList?, string?)> DpiaSourcesAsync(string projectKey, CancellationToken ct = default) =>
         Send<DpiaSourceList>(() => http.GetAsync($"{Base}/dpia?projectKey={Uri.EscapeDataString(projectKey)}", ct), ct);

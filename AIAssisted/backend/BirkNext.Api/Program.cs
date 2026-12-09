@@ -874,6 +874,8 @@ builder.Services.AddSingleton(sp => new BirkNext.Api.Services.TestPlanning.TestP
 builder.Services.AddSingleton(sp => new BirkNext.Api.Services.TestPlanning.ChangeReviewStore(
     BirkNext.Api.Services.TestPlanning.ChangeReviewStore.DefaultDirectory(sp.GetRequiredService<IHostEnvironment>())));
 // 2026-12-06: the DPIA and risk documents of each project's latest import (DPIA explorer).
+builder.Services.AddSingleton(sp => new BirkNext.Api.Services.TestPlanning.GraphQlExposureSourceStore(
+    BirkNext.Api.Services.TestPlanning.GraphQlExposureSourceStore.DefaultDirectory(sp.GetRequiredService<IHostEnvironment>())));
 builder.Services.AddSingleton(sp => new BirkNext.Api.Services.TestPlanning.DpiaSourceStore(
     BirkNext.Api.Services.TestPlanning.DpiaSourceStore.DefaultDirectory(sp.GetRequiredService<IHostEnvironment>())));
 builder.Services.AddSingleton(sp => new BirkNext.Api.Services.TestPlanning.SourcePassageStore(
