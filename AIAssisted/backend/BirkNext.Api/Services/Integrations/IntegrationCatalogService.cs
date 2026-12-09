@@ -30,6 +30,17 @@ public interface IIntegrationCatalogService
     Task<IntegrationPlatform?> UpdatePlatformAsync(string environmentId, string id, IntegrationPlatform platform, CancellationToken ct = default);
     /// <summary>One-time import of integrations previously stored in the browser Target Environment profile. Never overwrites a record.</summary>
     Task<int> ImportLegacyAsync(string environmentId, IReadOnlyList<IntegrationConfigDto> legacy, CancellationToken ct = default);
+    /// <summary>2026-12-09: a record BirkNext seeds (Origin Seed, not modified by a person) — e.g. the Skolenærvær report intake. Unlike
+    /// <see cref="CreateAsync"/> (a person's record, always Manual), the seed origin is kept so the record wears the seed mark.</summary>
+    Task<IntegrationDefinition> CreateSeedAsync(string environmentId, IntegrationDefinition definition, CancellationToken ct = default) => CreateAsync(environmentId, definition, ct);
+    /// <summary>2026-12-09 (one seeding rule): «Restore missing» for the applied M2LB DEV template — its records that were deleted come back as
+    /// shipped; existing records are never changed. Null when the template is not applied to this environment.</summary>
+    Task<int?> RestoreSeedAsync(string environmentId, CancellationToken ct = default) => Task.FromResult<int?>(null);
+    /// <summary>2026-12-09: «Reset to default» for the applied M2LB DEV template — its records get the shipped values again (deleted ones come
+    /// back); records a person added are kept. Null when the template is not applied.</summary>
+    Task<int?> ResetSeedAsync(string environmentId, CancellationToken ct = default) => Task.FromResult<int?>(null);
+    /// <summary>2026-12-09: deletes a platform (seeded or not). Refused while an integration uses it. Returns the problem, or null when deleted.</summary>
+    Task<string?> DeletePlatformAsync(string environmentId, string id, CancellationToken ct = default) => Task.FromResult<string?>("Not available.");
 }
 
 /// <summary>The outcome of applying a template: the catalog afterwards, or why the environment may not receive it (nothing was written).</summary>
@@ -131,6 +142,65 @@ public sealed class IntegrationCatalogService(AppDbContext db, ILogger<Integrati
         return added;
     }
 
+    /// <summary>The M2LB DEV template's records as shipped now (every version's platforms and integrations).</summary>
+    private static (List<IntegrationPlatform> Platforms, List<IntegrationDefinition> Integrations) SeedRecords(string environmentId, DateTimeOffset now) =>
+        ([M2lbDevIntegrationSeed.WithRuntimeDefaults(M2lbDevIntegrationSeed.Platform(environmentId, now)),
+            M2lbDevIntegrationSeed.WithCanonicalRegion(M2lbDevIntegrationSeed.ServiceBusPlatform(environmentId, now)),
+            M2lbDevIntegrationSeed.WithCanonicalRegion(M2lbDevIntegrationSeed.ScimPlatform(environmentId, now))],
+         [.. M2lbDevIntegrationSeed.Integrations(environmentId, now)]);
+
+    private async Task<bool> TemplateAppliedAsync(string environmentId, CancellationToken ct) =>
+        await db.IntegrationEnvironmentStates.AsNoTracking().AnyAsync(s => s.EnvironmentId == environmentId && s.SeedName == M2lbDevIntegrationSeed.Name, ct);
+
+    public async Task<int?> RestoreSeedAsync(string environmentId, CancellationToken ct = default)
+    {
+        if (!await TemplateAppliedAsync(environmentId, ct)) return null;
+        var (platforms, integrations) = SeedRecords(environmentId, _clock.GetUtcNow());
+        var havePlatforms = await db.IntegrationPlatforms.Where(p => p.EnvironmentId == environmentId).Select(p => p.Id).ToListAsync(ct);
+        var haveIntegrations = await db.IntegrationDefinitions.Where(d => d.EnvironmentId == environmentId).Select(d => d.Id).ToListAsync(ct);
+        var added = 0;
+        foreach (var p in platforms.Where(p => !havePlatforms.Contains(p.Id))) { db.IntegrationPlatforms.Add(ToRecord(p)); added++; }
+        foreach (var d in integrations.Where(d => !haveIntegrations.Contains(d.Id))) { db.IntegrationDefinitions.Add(ToRecord(d)); added++; }
+        await db.SaveChangesAsync(ct);
+        logger.LogInformation("Integration catalog seed restored for {EnvironmentId}: {Added} missing record(s) added.", environmentId, added);
+        return added;
+    }
+
+    public async Task<int?> ResetSeedAsync(string environmentId, CancellationToken ct = default)
+    {
+        if (!await TemplateAppliedAsync(environmentId, ct)) return null;
+        var (platforms, integrations) = SeedRecords(environmentId, _clock.GetUtcNow());
+        var count = 0;
+        foreach (var p in platforms)
+        {
+            var record = await db.IntegrationPlatforms.FindAsync([environmentId, p.Id], ct);
+            if (record is null) db.IntegrationPlatforms.Add(ToRecord(p));
+            else { record.Name = p.Name; record.DocumentJson = JsonSerializer.Serialize(p, Json); record.UserModified = false; record.UpdatedAt = p.UpdatedAt; }
+            count++;
+        }
+        foreach (var d in integrations)
+        {
+            var record = await db.IntegrationDefinitions.FindAsync([environmentId, d.Id], ct);
+            if (record is null) db.IntegrationDefinitions.Add(ToRecord(d)); else Apply(record, d);
+            count++;
+        }
+        await db.SaveChangesAsync(ct);
+        logger.LogInformation("Integration catalog seed reset to default for {EnvironmentId}: {Count} record(s); records a person added were kept.", environmentId, count);
+        return count;
+    }
+
+    public async Task<string?> DeletePlatformAsync(string environmentId, string id, CancellationToken ct = default)
+    {
+        var record = await db.IntegrationPlatforms.FindAsync([environmentId, id], ct);
+        if (record is null) return "The platform does not exist.";
+        var users = await db.IntegrationDefinitions.Where(d => d.EnvironmentId == environmentId && d.PlatformId == id).Select(d => d.DisplayName).ToListAsync(ct);
+        if (users.Count > 0) return $"{record.Name} is used by {string.Join(", ", users)}. Delete or move those integrations first.";
+        db.IntegrationPlatforms.Remove(record);
+        await db.SaveChangesAsync(ct);
+        logger.LogInformation("Integration platform {PlatformId} deleted from environment {EnvironmentId}.", id, environmentId);
+        return null;
+    }
+
     private async Task<IntegrationCatalog> ReadAsync(string environmentId, List<string> notices, CancellationToken ct, bool suggestM2lb = false)
     {
         var state = await db.IntegrationEnvironmentStates.AsNoTracking().FirstOrDefaultAsync(s => s.EnvironmentId == environmentId, ct);
@@ -155,7 +225,14 @@ public sealed class IntegrationCatalogService(AppDbContext db, ILogger<Integrati
         };
     }
 
-    public async Task<IntegrationDefinition> CreateAsync(string environmentId, IntegrationDefinition definition, CancellationToken ct = default)
+    public Task<IntegrationDefinition> CreateAsync(string environmentId, IntegrationDefinition definition, CancellationToken ct = default) =>
+        CreateCoreAsync(environmentId, definition, seeded: false, ct);
+
+    /// <summary>2026-12-09 (audit: the Skolenærvær seed lost its origin — CreateAsync made every record Manual).</summary>
+    public Task<IntegrationDefinition> CreateSeedAsync(string environmentId, IntegrationDefinition definition, CancellationToken ct = default) =>
+        CreateCoreAsync(environmentId, definition, seeded: true, ct);
+
+    private async Task<IntegrationDefinition> CreateCoreAsync(string environmentId, IntegrationDefinition definition, bool seeded, CancellationToken ct)
     {
         var records = await db.IntegrationDefinitions.Where(d => d.EnvironmentId == environmentId).ToListAsync(ct);
         var existing = records.Select(d => d.Id).ToList();
@@ -168,14 +245,14 @@ public sealed class IntegrationCatalogService(AppDbContext db, ILogger<Integrati
         var fromSource = definition.Origin == IntegrationRecordOrigin.SourceSuggestion;
         var consumer = fromSource && definition.Consumer.MappingState == ConsumerMappingState.Confirmed
             ? definition.Consumer with { MappingState = ConsumerMappingState.Suggested, MappingConfirmedAt = null } : definition.Consumer;
-        var origin = fromSource ? IntegrationRecordOrigin.SourceSuggestion
+        var origin = seeded ? IntegrationRecordOrigin.Seed : fromSource ? IntegrationRecordOrigin.SourceSuggestion
             : definition.Origin == IntegrationRecordOrigin.Template && !string.IsNullOrWhiteSpace(definition.TemplateKey) ? IntegrationRecordOrigin.Template : IntegrationRecordOrigin.Manual;
         var created = definition with
         {
             // A template is setup guidance: the record keeps that origin and the template key, never a later template version's values.
             Id = id, EnvironmentId = environmentId, Consumer = consumer,
             Origin = origin, TemplateKey = origin == IntegrationRecordOrigin.Template ? definition.TemplateKey!.Trim() : null,
-            UserModified = true, UpdatedAt = _clock.GetUtcNow(),
+            UserModified = !seeded, UpdatedAt = _clock.GetUtcNow(),
         };
         db.IntegrationDefinitions.Add(ToRecord(created));
         await db.SaveChangesAsync(ct);

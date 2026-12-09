@@ -102,6 +102,8 @@ public interface IIntegrationCatalogApiService
     Task<IntegrationDefinition> UpdateAsync(string environmentId, IntegrationDefinition definition, CancellationToken ct = default);
     Task<IntegrationDefinition> SetEnabledAsync(string environmentId, string id, bool enabled, CancellationToken ct = default);
     Task DeleteAsync(string environmentId, string id, CancellationToken ct = default);
+    /// <summary>2026-12-09: deletes a platform (seeded ones too). Returns why it was refused (an integration still uses it), or null when deleted.</summary>
+    Task<string?> DeletePlatformAsync(string environmentId, string id, CancellationToken ct = default) => Task.FromResult<string?>("Not available.");
     Task<IntegrationPlatform> UpdatePlatformAsync(string environmentId, IntegrationPlatform platform, CancellationToken ct = default);
     /// <summary>Imports integrations still stored in the browser Target Environment profile. The backend imports once per environment.</summary>
     Task<int> ImportLegacyAsync(FrontendAnalysisProfile profile, CancellationToken ct = default);
@@ -510,6 +512,14 @@ public sealed class IntegrationCatalogApiService : IIntegrationCatalogApiService
 
     public async Task<IntegrationDefinition> SetEnabledAsync(string environmentId, string id, bool enabled, CancellationToken ct = default) =>
         await Read<IntegrationDefinition>(await http.SendForEnvironmentAsync(HttpMethod.Post, $"api/integrations/{Uri.EscapeDataString(id)}/enabled?{Env(environmentId)}&enabled={(enabled ? "true" : "false")}", null, environmentId, ct), ct);
+
+    public async Task<string?> DeletePlatformAsync(string environmentId, string id, CancellationToken ct = default)
+    {
+        using var response = await http.DeleteAsync($"api/integrations/platforms/{Uri.EscapeDataString(id)}?{Env(environmentId)}", ct);
+        if (response.IsSuccessStatusCode) return null;
+        try { return (await response.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>(Json, ct)).TryGetProperty("message", out var m) ? m.GetString() : "The platform was not deleted."; }
+        catch (Exception e) when (e is System.Text.Json.JsonException or NotSupportedException) { return "The platform was not deleted."; }
+    }
 
     public async Task DeleteAsync(string environmentId, string id, CancellationToken ct = default) =>
         (await http.DeleteAsync($"api/integrations/{Uri.EscapeDataString(id)}?{Env(environmentId)}", ct)).EnsureSuccessStatusCode();

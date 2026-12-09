@@ -349,6 +349,20 @@ public sealed class SkoleNaervaerJourneyPack(IIntegrationMessageFlowStore messag
         return saved is null ? [] : applied;
     }
 
+    /// <summary>2026-12-09 (seed engine «Reset to default»): the default setup's values are written again, overwriting what is stored for these
+    /// fields only (other Altinn settings, trust, secrets and identities are untouched). Returns the keys written.</summary>
+    public async Task<IReadOnlyList<string>> ResetConfigurationAsync(string environmentId, IReadOnlyDictionary<string, string> values, CancellationToken ct)
+    {
+        var package = await messageFlows.GetAsync(environmentId, ct);
+        var config = package.AltinnConfiguration ?? new AltinnTestConfiguration();
+        if (values.ContainsKey("altinn-environment")) config = config with { Environment = ExternalTestEnvironment.Test };
+        if (values.TryGetValue("altinn-app-route", out var route)) config = config with { AppIdentifier = route };
+        if (values.TryGetValue("altinn-base-url", out var baseUrl)) config = config with { BaseUrlReference = baseUrl };
+        if (values.TryGetValue("altinn-event-webhook", out var webhook)) config = config with { EndpointReference = webhook };
+        var (saved, _) = await messageFlows.SaveAsync(environmentId, package with { AltinnConfiguration = config }, ct);
+        return saved is null ? [] : [.. values.Keys];
+    }
+
     /// <summary>Whether the Altinn app's reference metadata is available (Test Pack reference). Never mandatory and never a runtime fact.</summary>
     private JourneyPrerequisite AppReferenceRow(JourneyPackContext context)
     {

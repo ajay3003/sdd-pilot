@@ -316,7 +316,7 @@ public sealed class TestDataRedesignTests : BunitContext
         var card = page.Find("[data-testid=td-builtin-set][data-set=kode67]");
         var mark = card.QuerySelector("[data-testid=td-builtin-set-trigger]")!;
         (mark.TextContent.Trim(), mark.ClassList.Contains("ui-seed-tag")).Should().Be(("Seeded when M2LB is imported", true));
-        page.Find("[data-testid=td-builtin-restore]").GetAttribute("title").Should().Be("Adds back what is missing. Never changes an item you edited.");
+        page.Find("[data-testid=td-builtin-restore]").GetAttribute("title").Should().Be(BirkNext.Ui.SeedSetPanel.RestoreTitleFor(false));
         page.Find("[data-testid=td-builtin-reset]").GetAttribute("title").Should().Contain("Rows you added to a seeded data set are kept");
 
         page.Find("[data-testid=td-builtin-reset]").Click();

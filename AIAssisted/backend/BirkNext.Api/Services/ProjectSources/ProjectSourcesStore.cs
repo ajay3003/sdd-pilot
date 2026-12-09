@@ -162,6 +162,18 @@ public sealed class ProjectSourcesStore
     /// removed are added again, as shipped (the seeded project itself when it was removed). Existing sources are never changed. Returns the names
     /// added, or null when BirkNext has no seed with this key.
     /// </summary>
+    /// <summary>2026-12-09 (shared seed engine): each seed with how many of its sources are missing and how many differ from BirkNext's values.</summary>
+    public IReadOnlyList<(ProjectSourcesDefinition Seed, int Missing, int Edited)> SeedSets() => [.. _seeds.Select(seed =>
+    {
+        var project = Find(seed.Key);
+        if (project is null) return (seed, seed.Sources.Count, 0);
+        var missing = seed.Sources.Count(o => !project.Sources.Any(s => string.Equals(s.Name, o.Name, StringComparison.OrdinalIgnoreCase)));
+        var edited = seed.Sources.Count(o => project.Sources.FirstOrDefault(s => string.Equals(s.Name, o.Name, StringComparison.OrdinalIgnoreCase)) is { } s
+            && (s.ZipFile != o.ZipFile || s.Kind != o.Kind || s.SpecFormat != o.SpecFormat || !s.Roles.SequenceEqual(o.Roles)))
+            + (string.Equals(project.Folder, seed.Folder, StringComparison.OrdinalIgnoreCase) ? 0 : 1);
+        return (seed, missing, edited);
+    })];
+
     public IReadOnlyList<string>? RestoreSeed(string key)
     {
         var seed = _seeds.FirstOrDefault(s => string.Equals(s.Key, key, StringComparison.OrdinalIgnoreCase));

@@ -109,6 +109,11 @@ public sealed class IntegrationsController(IIntegrationCatalogService catalog) :
         await catalog.DeleteAsync(environmentId, id, ct) ? NoContent() : NotFound();
 
     [Authorize(Policy = BirkNextPermissions.IntegrationConfigurationWritePolicy)]
+    [HttpDelete("platforms/{id}")]
+    public async Task<IActionResult> DeletePlatform([FromQuery] string environmentId, string id, CancellationToken ct) =>
+        await catalog.DeletePlatformAsync(environmentId, id, ct) is { } problem ? Conflict(new { message = problem }) : NoContent();
+
+    [Authorize(Policy = BirkNextPermissions.IntegrationConfigurationWritePolicy)]
     [HttpPut("platforms/{id}")]
     public async Task<ActionResult<IntegrationPlatform>> UpdatePlatform([FromQuery] string environmentId, string id, [FromBody] IntegrationPlatform platform, CancellationToken ct)
     {

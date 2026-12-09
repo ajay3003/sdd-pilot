@@ -238,3 +238,8 @@
 .ui-gallery-icon .ui-icon { font-size: 1.25rem; color: var(--ui-color-accent-text-default); }
 .ui-gallery-swatch { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 2px; margin: 0 0 var(--ui-space-2); }
 .ui-gallery-swatch span { height: 2rem; border-radius: var(--ui-radius-sm); border: 1px solid var(--ui-color-neutral-border-subtle); }
+
+/* SeedSetPanel (2026-12-09): one row per set of seeded content — mark, state, the two seed actions. */
+.ui-seed-set { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-2); padding: var(--ui-space-2) 0; }
+.ui-seed-set-state, .ui-seed-set-note { font-size: var(--ui-font-size-sm); color: var(--ui-color-neutral-text-subtle, inherit); }
+.ui-seed-set-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-2); margin-left: auto; }

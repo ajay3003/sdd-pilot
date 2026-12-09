@@ -1,0 +1,81 @@
+@using BirkNext.Seeding
+@inject IServiceProvider ScopedServices
+@* 2026-12-09 (shared seed engine): the seed panel of one source on a page (Connected systems, Skolenærvær, rules, templates …) — loads the
+   set from the engine, asks before «Reset to default…», runs the action through api/seeds and says what happened. Shows nothing while the
+   source has seeded nothing here (e.g. the M2LB DEV template is not applied). *@
+@foreach (var set in _sets)
+{
+    <SeedSetPanel Trigger="@(Norwegian ? set.TriggerNorwegian ?? set.Trigger : set.Trigger)" Name="@(ShowName ? set.Name : null)" Items="set.Items" Missing="set.Missing" Edited="set.Edited" KeptOnReset="@(Norwegian ? set.KeptOnResetNorwegian ?? set.KeptOnReset : set.KeptOnReset)"
+                  Note="@set.Note" Norwegian="Norwegian" Busy="_busy" CanRestoreMissing="set.CanRestoreMissing" CanResetToDefault="set.CanResetToDefault"
+                  TestId="@TestId" data-source="@set.Source" data-key="@set.Key"
+                  OnRestoreMissing="() => RunAsync(set, SeedAction.RestoreMissing)" OnResetToDefault="() => RunAsync(set, SeedAction.ResetToDefault)">
+        @ChildContent
+    </SeedSetPanel>
+}
+@if (_message is { Length: > 0 })
+{
+    <p class="seed-actions-message" role="status" data-testid="@($"{TestId}-message")" data-error="@(_error ? "true" : "false")">@_message</p>
+}
+
+@code {
+    [Parameter, EditorRequired] public string Source { get; set; } = "";
+    /// <summary>Only this set of the source (null = every set of the source in this scope).</summary>
+    [Parameter] public string? SetKey { get; set; }
+    [Parameter] public SeedScope Scope { get; set; } = new();
+    [Parameter] public bool Norwegian { get; set; }
+    [Parameter] public bool ShowName { get; set; } = true;
+    [Parameter] public string TestId { get; set; } = "seed";
+    /// <summary>After an action changed something: the page reloads its own content.</summary>
+    [Parameter] public EventCallback<SeedActionResult> OnChanged { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private List<SeedSet> _sets = [];
+    private SeedScope? _loaded;
+    private bool _busy, _error;
+    private string? _message;
+
+    private ISeedsApiService? Api => ScopedServices.GetService(typeof(ISeedsApiService)) as ISeedsApiService;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loaded == Scope) return;
+        _loaded = Scope;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        if (Api is not { } api) { _sets = []; return; }
+        _sets = [.. (await api.SetsAsync(Scope)).Where(s => s.Source == Source && (SetKey is null || s.Key == SetKey))];
+    }
+
+    /// <summary>The engine answers in English; Norwegian pages say the same in Norwegian.</summary>
+    public static string NorwegianMessage(SeedActionResult result) => result.Action == SeedAction.RestoreMissing
+        ? result.Count == 0 ? "Ingenting manglet." : $"{result.Count} lagt tilbake fra BirkNext."
+        : $"Tilbakestilt til BirkNext-standard ({result.Count}). Det du har lagt til selv er beholdt.";
+
+    private async Task RunAsync(SeedSet set, SeedAction action)
+    {
+        if (Api is not { } api || _busy) return;
+        if (action == SeedAction.ResetToDefault)
+        {
+            if (ScopedServices.GetService(typeof(BirkNext.Ui.IConfirmService)) is not BirkNext.Ui.IConfirmService confirm) return;
+            var ok = await confirm.AskAsync(new BirkNext.Ui.ConfirmOptions(
+                Norwegian ? $"Tilbakestille «{set.Name}» til BirkNext-standard?" : $"Reset «{set.Name}» to default?",
+                SeedSetPanel.ResetTitleFor(Norwegian, Norwegian ? set.KeptOnResetNorwegian ?? set.KeptOnReset : set.KeptOnReset).Trim(),
+                Norwegian ? "Tilbakestill" : "Reset to default", Norwegian ? "Avbryt" : "Cancel", Danger: true));
+            if (!ok) return;
+        }
+        _busy = true;
+        _message = null;
+        try
+        {
+            var (result, error) = await api.RunAsync(set.Source, set.Key, action, Scope);
+            _error = result is null;
+            _message = result is null ? error : Norwegian ? NorwegianMessage(result) : result.Message;
+            await LoadAsync();
+            if (result is not null) await OnChanged.InvokeAsync(result);
+        }
+        finally { _busy = false; }
+    }
+}

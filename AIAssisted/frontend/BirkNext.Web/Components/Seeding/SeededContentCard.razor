@@ -1,0 +1,87 @@
+@using BirkNext.Seeding
+@inject IServiceProvider ScopedServices
+@implements IDisposable
+@* 2026-12-09 (user: «We should have shared seed engine»; «We need same logic and rules for ALL»): System Settings → Seeded content. Every set
+   BirkNext seeded for the open project and the active Target Environment, grouped by where it lives, each with the same seed panel and the same
+   two actions as on its own page. No settings: the rule is fixed (see the user guide, How seeding is applied). *@
+<section class="settings-card settings-card-full-width" data-testid="seeded-content" aria-labelledby="seeded-content-heading">
+    <h2 id="seeded-content-heading">Seeded content</h2>
+    <p class="settings-card-note" data-testid="seeded-content-rule">Everything BirkNext seeds follows one rule: it wears the seed mark, you can edit or delete it, a delete stays
+        deleted until <em>Restore missing</em>, and <em>Reset to default…</em> gives BirkNext's values back only to what BirkNext seeded — what you added is kept.
+        <a href="/user-guide#seeding" data-testid="seeded-content-guide">How seeding is applied</a></p>
+    <p class="settings-card-note" data-testid="seeded-content-scope">Project: <strong>@(_scope.ProjectKey ?? "none open")</strong> · Target Environment: <strong>@(_environmentName ?? "none selected")</strong></p>
+    @if (_loading) { <InlineLoading Text="Reading seeded content…" /> }
+    else if (_sets.Count == 0) { <p class="settings-card-note" data-testid="seeded-content-empty">BirkNext has seeded nothing here yet.</p> }
+    else
+    {
+        @foreach (var area in _sets.GroupBy(s => s.Area))
+        {
+            <h3 class="seeded-content-area" data-testid="seeded-content-area">@area.Key</h3>
+            <ul class="seeded-content-list">
+                @foreach (var set in area)
+                {
+                    <li data-testid="seeded-content-row" data-source="@set.Source" data-key="@set.Key">
+                        <SeedSetPanel Trigger="@set.Trigger" Name="@set.Name" Items="set.Items" Missing="set.Missing" Edited="set.Edited" KeptOnReset="@set.KeptOnReset" Note="@set.Note"
+                                      Busy="_busy" CanRestoreMissing="set.CanRestoreMissing" CanResetToDefault="set.CanResetToDefault" TestId="seeded-content"
+                                      OnRestoreMissing="() => RunAsync(set, SeedAction.RestoreMissing)" OnResetToDefault="() => RunAsync(set, SeedAction.ResetToDefault)">
+                            <a href="@set.Link" data-testid="seeded-content-open">Open</a>
+                        </SeedSetPanel>
+                    </li>
+                }
+            </ul>
+        }
+    }
+    @if (_message is { Length: > 0 }) { <p role="status" data-testid="seeded-content-message">@_message</p> }
+</section>
+
+@code {
+    private List<SeedSet> _sets = [];
+    private SeedScope _scope = new();
+    private string? _environmentName;
+    private bool _loading = true, _busy;
+    private string? _message;
+    private ICurrentWorkspaceProjection? _projection;
+
+    private ISeedsApiService? Api => ScopedServices.GetService(typeof(ISeedsApiService)) as ISeedsApiService;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _projection = ScopedServices.GetService(typeof(ICurrentWorkspaceProjection)) as ICurrentWorkspaceProjection;
+        if (_projection is not null) _projection.Changed += OnWorkspaceChanged;
+        await LoadAsync();
+    }
+
+    private void OnWorkspaceChanged() => _ = InvokeAsync(async () => { await LoadAsync(); StateHasChanged(); });
+
+    private async Task LoadAsync()
+    {
+        string? project = null;
+        try { if (_projection is not null && (await _projection.GetAsync()).ProjectSlug is { Length: > 0 } slug) project = slug; }
+        catch (InvalidOperationException) { }
+        var profile = (ScopedServices.GetService(typeof(IFrontendAnalysisSettingsService)) as IFrontendAnalysisSettingsService)?.ActiveProfile;
+        _environmentName = profile?.Name;
+        _scope = SeedsApiService.For(project, profile);
+        _sets = Api is { } api ? [.. await api.SetsAsync(_scope)] : [];
+        _loading = false;
+    }
+
+    private async Task RunAsync(SeedSet set, SeedAction action)
+    {
+        if (Api is not { } api || _busy) return;
+        if (action == SeedAction.ResetToDefault)
+        {
+            if (ScopedServices.GetService(typeof(BirkNext.Ui.IConfirmService)) is not BirkNext.Ui.IConfirmService confirm) return;
+            if (!await confirm.AskAsync(new BirkNext.Ui.ConfirmOptions($"Reset «{set.Name}» to default?", SeedSetPanel.ResetTitleFor(false, set.KeptOnReset).Trim(), "Reset to default", "Cancel", Danger: true))) return;
+        }
+        _busy = true;
+        try
+        {
+            var (result, error) = await api.RunAsync(set.Source, set.Key, action, _scope);
+            _message = result is null ? error : $"{set.Name}: {result.Message}";
+            await LoadAsync();
+        }
+        finally { _busy = false; }
+    }
+
+    public void Dispose() { if (_projection is not null) _projection.Changed -= OnWorkspaceChanged; }
+}

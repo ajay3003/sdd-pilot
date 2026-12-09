@@ -160,12 +160,12 @@ public sealed class ProjectSourcesSettingsCardTests : BunitContext
         var mark = cut.Find("[data-testid=psrc-seeded]");
         mark.ClassList.Should().Contain("ui-seed-tag");
         mark.GetAttribute("title").Should().Contain("Seeded when BirkNext reads the settings");
-        cut.Find("[data-testid=psrc-restore-seed]").GetAttribute("title").Should().Contain("Sources you have now are not changed");
-        cut.Find("[data-testid=psrc-reset-seed]").GetAttribute("title").Should().Contain("Sources you added yourself are kept");
+        cut.Find("[data-testid=psrc-seed-restore]").GetAttribute("title").Should().Contain("Never changes anything you edited");
+        cut.Find("[data-testid=psrc-seed-reset]").GetAttribute("title").Should().Contain("Sources you added yourself are kept");
 
-        cut.Find("[data-testid=psrc-restore-seed]").Click();
+        cut.Find("[data-testid=psrc-seed-restore]").Click();
         cut.WaitForAssertion(() => cut.Find("[data-testid=psrc-message]").TextContent.Should().Be("1 seeded source restored."));
-        cut.Find("[data-testid=psrc-reset-seed]").Click();
+        cut.Find("[data-testid=psrc-seed-reset]").Click();
         cut.WaitForAssertion(() => cut.Find("[data-testid=psrc-message]").TextContent.Should().Be("Reset to BirkNext's default."));
         api.SeedCalls.Should().Equal("restore:m2lb", "reset:m2lb");
         confirm.Verify(c => c.AskAsync(It.Is<BirkNext.Ui.ConfirmOptions>(o => o.Message!.Contains("Sources you added yourself are kept"))), Times.Once);
@@ -178,7 +178,7 @@ public sealed class ProjectSourcesSettingsCardTests : BunitContext
         confirm.Setup(c => c.AskAsync(It.IsAny<BirkNext.Ui.ConfirmOptions>())).ReturnsAsync(false);
         Services.AddSingleton(confirm.Object);
         var (cut, api) = RenderCard();
-        cut.Find("[data-testid=psrc-reset-seed]").Click();
+        cut.Find("[data-testid=psrc-seed-reset]").Click();
         api.SeedCalls.Should().BeEmpty();
     }
 }

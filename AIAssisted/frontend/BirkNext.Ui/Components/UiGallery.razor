@@ -45,6 +45,11 @@
         </div>
     </Card>
 
+    <Card Title="SeedSetPanel" Icon="IconName.Plant" Description="One set of seeded content: the seed mark with when it is seeded, what is missing and edited, «Restore missing» and «Reset to default…». The same everywhere." data-ui-component="SeedSetPanel">
+        <SeedSetPanel Trigger="Seeded when M2LB is imported" Name="Kode 6/7" Items="6" Missing="1" Edited="2" KeptOnReset="Rows you added are kept." TestId="gallery-seed" />
+        <SeedSetPanel Norwegian="true" Name="Iterasjon 14" Items="12" TestId="gallery-seed-no" />
+    </Card>
+
     <Card Title="Tag" Icon="IconName.Tag" Description="A static label for a category or status. Not clickable." data-ui-component="Tag">
         <div class="ui-gallery-row">
             @foreach (var c in Enum.GetValues<UiColor>()) { <Tag Color="c" Text="@c.ToString()" /> }

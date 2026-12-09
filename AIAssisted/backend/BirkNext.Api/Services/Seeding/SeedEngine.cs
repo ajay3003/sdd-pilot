@@ -1,0 +1,228 @@
+using BirkNext.Api.Services.IntegrationJourneys;
+using BirkNext.Api.Services.IntegrationJourneys.Packs.SkoleNaervaer;
+using BirkNext.Api.Services.Integrations;
+using BirkNext.Api.Services.ProjectSources;
+using BirkNext.Api.Services.TestData;
+using BirkNext.Api.Services.TestPlanning;
+using BirkNext.Integrations;
+using BirkNext.Seeding;
+
+namespace BirkNext.Api.Services.Seeding;
+
+/// <summary>
+/// 2026-12-09 (user: «We should have shared seed engine»): one source per kind of seeded content. Every source answers the same three questions —
+/// which sets it seeded (with when, how many items, missing, edited), «Restore missing» and «Reset to default» — so the rule is the same everywhere:
+/// everything seeded is editable, a delete stays deleted until «Restore missing», and «Reset to default» rolls back only what BirkNext seeded.
+/// A new kind of seeded content registers a source here; <c>SeedEngineTests</c> fails for a seeded record kind that has none.
+/// </summary>
+public interface ISeedSource
+{
+    string Id { get; }
+    Task<IReadOnlyList<SeedSet>> SetsAsync(SeedScope scope, CancellationToken ct);
+    /// <summary>Null when this source has no set with <paramref name="key"/> in this scope.</summary>
+    Task<SeedActionResult?> RunAsync(string key, SeedAction action, SeedScope scope, string actor, CancellationToken ct);
+}
+
+/// <summary>Every <see cref="ISeedSource"/> behind one API (<c>api/seeds</c>) and one System Settings overview.</summary>
+public sealed class SeedEngine(IEnumerable<ISeedSource> sources, ILogger<SeedEngine> logger)
+{
+    public IReadOnlyList<ISeedSource> Sources { get; } = [.. sources];
+
+    public async Task<IReadOnlyList<SeedSet>> SetsAsync(SeedScope scope, CancellationToken ct)
+    {
+        var all = new List<SeedSet>();
+        foreach (var source in Sources)
+        {
+            try { all.AddRange(await source.SetsAsync(scope, ct)); }
+            catch (Exception e) when (e is not OperationCanceledException) { logger.LogWarning(e, "Seed source {Source} could not list its sets.", source.Id); }
+        }
+        return all;
+    }
+
+    public async Task<SeedActionResult?> RunAsync(string source, string key, SeedAction action, SeedScope scope, string actor, CancellationToken ct)
+    {
+        if (Sources.FirstOrDefault(s => s.Id == source) is not { } seedSource) return null;
+        var result = await seedSource.RunAsync(key, action, scope, actor, ct);
+        if (result is not null)
+            logger.LogInformation("Seed {Source}/{Key}: {Action} by {Actor} ({Count}).", source, key, action, actor, result.Count);
+        return result;
+    }
+
+    internal static string Plural(int n, string one, string many) => n == 1 ? $"1 {one}" : $"{n} {many}";
+}
+
+/// <summary>Testplans: BirkNext's seeded and protected testplans of the project's application.</summary>
+public sealed class TestplanSeedSource(TestPlanSuggestionService service) : ISeedSource
+{
+    public string Id => SeedSources.Testplans;
+
+    public async Task<IReadOnlyList<SeedSet>> SetsAsync(SeedScope scope, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(scope.ProjectKey)) return [];
+        return [.. (await service.SeedPlansAsync(scope.ProjectKey, ct)).Select(s => new SeedSet(Id, s.Definition.Key, s.Definition.PlanName, "Testplaner",
+            $"Seeded when {s.Definition.ApplicationName} is imported", SeedScopeKind.Project,
+            s.Plan is { } plan ? $"/manual-testing/plan?draft={plan.Id}" : "/manual-testing?tab=testplaner",
+            "Cases the testers added are kept, and so are the plan's name, tags, runs and results.")
+        {
+            Applied = s.Plan is not null, Items = s.Definition.Cases.Count, Missing = s.MissingCases,
+            TriggerNorwegian = $"Lagt inn når {s.Definition.ApplicationName} importeres",
+            KeptOnResetNorwegian = "Testtilfeller testerne har lagt til beholdes, og det samme gjør planens navn, tagger, kjøringer og resultater.",
+            Note = s.Definition.Protected ? "Protected: shared with everybody, it cannot be deleted." : null,
+        })];
+    }
+
+    public async Task<SeedActionResult?> RunAsync(string key, SeedAction action, SeedScope scope, string actor, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(scope.ProjectKey)) return null;
+        if (action == SeedAction.RestoreMissing)
+        {
+            var added = await service.RestoreMissingSeedPlanAsync(scope.ProjectKey, key, actor, ct);
+            return new(Id, key, action, added, added == 0 ? "Nothing was missing." : $"{SeedEngine.Plural(added, "case", "cases")} from BirkNext added back.");
+        }
+        var reset = await service.ResetSeedPlanToDefaultAsync(scope.ProjectKey, key, actor, ct);
+        return new(Id, key, action, reset.Reset + reset.Restored,
+            $"{SeedEngine.Plural(reset.Reset, "case", "cases")} from BirkNext reset, {reset.Restored} added back, {SeedEngine.Plural(reset.Kept, "own case", "own cases")} kept.");
+    }
+}
+
+/// <summary>Test Data: every built-in set (authored seed files and the built-in identities).</summary>
+public sealed class TestDataSeedSource(TestDataLifecycleService lifecycle) : ISeedSource
+{
+    public string Id => SeedSources.TestData;
+
+    public Task<IReadOnlyList<SeedSet>> SetsAsync(SeedScope scope, CancellationToken ct) => Task.FromResult<IReadOnlyList<SeedSet>>(
+        [.. lifecycle.BuiltInSets().Select(set => new SeedSet(Id, set.Key, set.Label, "Test Data", set.Trigger ?? "Seeded when BirkNext starts", SeedScopeKind.Global,
+            "/test-data", "Rows and Test Data you added are kept; the earlier values stay in the version history.")
+        { Items = set.Items.Count, Missing = set.Missing, Edited = set.Items.Count(i => i.Edited) })]);
+
+    public Task<SeedActionResult?> RunAsync(string key, SeedAction action, SeedScope scope, string actor, CancellationToken ct)
+    {
+        var done = action == SeedAction.RestoreMissing ? lifecycle.RestoreBuiltInSet(key) : lifecycle.ResetBuiltInSet(key);
+        return Task.FromResult<SeedActionResult?>(done is null ? null : new(Id, key, action, done.Count, done.Count == 0 ? "Nothing was missing."
+            : action == SeedAction.RestoreMissing ? $"{SeedEngine.Plural(done.Count, "item", "items")} added back." : $"{SeedEngine.Plural(done.Count, "item", "items")} reset to BirkNext's values."));
+    }
+}
+
+/// <summary>Project Sources: the seeded projects with their folder and ZIP sources.</summary>
+public sealed class ProjectSourcesSeedSource(ProjectSourcesStore store) : ISeedSource
+{
+    public string Id => SeedSources.ProjectSources;
+
+    public Task<IReadOnlyList<SeedSet>> SetsAsync(SeedScope scope, CancellationToken ct) => Task.FromResult<IReadOnlyList<SeedSet>>(
+        [.. store.SeedSets().Select(x => new SeedSet(Id, x.Seed.Key, x.Seed.ProjectName, "Project Sources", "Seeded when BirkNext starts", SeedScopeKind.Global,
+            "/admin/system-settings?section=target-environments&tab=project", "Sources you added yourself are kept.")
+        { Items = x.Seed.Sources.Count, Missing = x.Missing, Edited = x.Edited })]);
+
+    public Task<SeedActionResult?> RunAsync(string key, SeedAction action, SeedScope scope, string actor, CancellationToken ct)
+    {
+        if (action == SeedAction.RestoreMissing)
+            return Task.FromResult<SeedActionResult?>(store.RestoreSeed(key) is { } added
+                ? new(Id, key, action, added.Count, added.Count == 0 ? "Nothing was missing." : $"Added back: {string.Join(", ", added)}.") : null);
+        return Task.FromResult<SeedActionResult?>(store.ResetSeed(key) ? new(Id, key, action, store.Find(key)?.Sources.Count ?? 0, "The folder and BirkNext's sources have their default values again.") : null);
+    }
+}
+
+/// <summary>Manual vs technical rules: the classification seed of the project's application.</summary>
+public sealed class ClassificationSeedSource(TestPlanSuggestionService service) : ISeedSource
+{
+    public string Id => SeedSources.Classification;
+
+    public async Task<IReadOnlyList<SeedSet>> SetsAsync(SeedScope scope, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(scope.ProjectKey) || await service.ClassificationSeedStateAsync(scope.ProjectKey, ct) is not { } state) return [];
+        var rules = state.Settings.Rules;
+        return [new SeedSet(Id, state.Seed.Key, $"Manual vs technical rules ({state.Seed.ApplicationName})", "System Settings",
+            $"Seeded when {state.Seed.ApplicationName} is imported", SeedScopeKind.Project, "/admin/system-settings?section=manual-testing&tab=classification", "Your own rules are kept.")
+        {
+            Items = state.Seed.Rules.Count, Missing = state.Seed.Rules.Count(r => rules.All(x => x.Id != r.Id)),
+            Edited = state.Seed.Rules.Count(r => rules.FirstOrDefault(x => x.Id == r.Id) is { } own && (own.Pattern != r.Pattern || own.Kind != r.Kind || own.Story != r.Story)),
+        }];
+    }
+
+    public async Task<SeedActionResult?> RunAsync(string key, SeedAction action, SeedScope scope, string actor, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(scope.ProjectKey) || await service.ClassificationSeedStateAsync(scope.ProjectKey, ct) is not { } state || state.Seed.Key != key) return null;
+        if (action == SeedAction.RestoreMissing)
+        {
+            var added = await service.RestoreMissingClassificationRulesAsync(scope.ProjectKey, actor, ct);
+            return new(Id, key, action, added, added == 0 ? "Nothing was missing." : $"{SeedEngine.Plural(added, "rule", "rules")} from BirkNext added back.");
+        }
+        var count = await service.ResetClassificationRulesAsync(scope.ProjectKey, actor, ct);
+        return new(Id, key, action, count, "BirkNext's rules have their default values again; your own rules were kept.");
+    }
+}
+
+/// <summary>Connected systems → Integration catalog: the M2LB DEV template (platforms and integrations) of one Target Environment.</summary>
+public sealed class IntegrationCatalogSeedSource(IIntegrationCatalogService catalog, TimeProvider? clock = null) : ISeedSource
+{
+    public string Id => SeedSources.IntegrationCatalog;
+
+    public async Task<IReadOnlyList<SeedSet>> SetsAsync(SeedScope scope, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(scope.EnvironmentId)) return [];
+        var current = await catalog.GetAsync(scope.EnvironmentId, null, null, ct);
+        if (current.AppliedTemplateId != M2lbDevIntegrationSeed.Name) return [];
+        var now = (clock ?? TimeProvider.System).GetUtcNow();
+        string[] platformIds = [M2lbDevIntegrationSeed.PlatformId, M2lbDevIntegrationSeed.ServiceBusPlatformId, M2lbDevIntegrationSeed.ScimPlatformId];
+        var integrationIds = M2lbDevIntegrationSeed.Integrations(scope.EnvironmentId, now).Select(d => d.Id).ToList();
+        var platforms = current.Platforms.Where(p => platformIds.Contains(p.Id)).ToList();
+        var integrations = current.Integrations.Where(d => integrationIds.Contains(d.Id)).ToList();
+        return [new SeedSet(Id, M2lbDevIntegrationSeed.Name, M2lbDevIntegrationSeed.TemplateName, "Connected systems",
+            "Seeded when you apply the M2LB DEV template to a Development environment", SeedScopeKind.Environment, "/admin/system-settings?section=target-environments&tab=integrations",
+            "Platforms and integrations you added are kept.")
+        {
+            Items = platformIds.Length + integrationIds.Count, Missing = platformIds.Length - platforms.Count + integrationIds.Count - integrations.Count,
+            Edited = platforms.Count(p => p.UserModified) + integrations.Count(d => d.UserModified),
+        }];
+    }
+
+    public async Task<SeedActionResult?> RunAsync(string key, SeedAction action, SeedScope scope, string actor, CancellationToken ct)
+    {
+        if (key != M2lbDevIntegrationSeed.Name || string.IsNullOrWhiteSpace(scope.EnvironmentId)) return null;
+        var count = action == SeedAction.RestoreMissing ? await catalog.RestoreSeedAsync(scope.EnvironmentId, ct) : await catalog.ResetSeedAsync(scope.EnvironmentId, ct);
+        if (count is not { } n) return null;
+        return new(Id, key, action, n, action == SeedAction.RestoreMissing
+            ? n == 0 ? "Nothing was missing." : $"{SeedEngine.Plural(n, "record", "records")} from the template added back."
+            : $"{SeedEngine.Plural(n, "record", "records")} have the template's values again; records you added were kept.");
+    }
+}
+
+/// <summary>Connected systems → Skolenærvær: the default setup (Altinn values and the report-intake integration) of one Target Environment.</summary>
+public sealed class SkoleNaervaerSetupSeedSource(SkoleNaervaerDefaultSetup setup, IIntegrationJourneyPackRegistry registry, IIntegrationCatalogService catalog) : ISeedSource
+{
+    public string Id => SeedSources.SkoleNaervaerSetup;
+    public const string Key = "skolenaervaer-default-setup";
+
+    public Task<IReadOnlyList<SeedSet>> SetsAsync(SeedScope scope, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(scope.EnvironmentId)) return Task.FromResult<IReadOnlyList<SeedSet>>([]);
+        var production = IntegrationTemplates.IsProduction(scope.EnvironmentType);
+        var applied = setup.AppliedItems(scope.EnvironmentId);
+        var items = SkoleNaervaerDefaultSetup.Values(scope.EnvironmentType).Count + 1;
+        return Task.FromResult<IReadOnlyList<SeedSet>>([new SeedSet(Id, Key, "Skolenærvær default setup", "Connected systems",
+            "Seeded when the Skolenærvær page is opened for a Local, DEV or QA environment", SeedScopeKind.Environment, "/extensions/skolenaervaer",
+            "Altinn settings it does not fill, and integrations you added, are kept. Trust, secrets and identities are never touched.")
+        {
+            Applied = applied is not null, Items = items,
+            TriggerNorwegian = "Lagt inn når Skolenærvær-siden åpnes for et lokalt miljø, DEV eller QA",
+            KeptOnResetNorwegian = "Altinn-innstillinger den ikke fyller ut, og integrasjoner du har lagt til, beholdes. Tillit, hemmeligheter og identiteter røres aldri.",
+            CanRestoreMissing = !production, CanResetToDefault = !production,
+            Note = production ? "Production never receives the default setup." : null,
+        }]);
+    }
+
+    public async Task<SeedActionResult?> RunAsync(string key, SeedAction action, SeedScope scope, string actor, CancellationToken ct)
+    {
+        if (key != Key || string.IsNullOrWhiteSpace(scope.EnvironmentId) || registry.Find(SkoleNaervaerJourneyPack.Id) is not { } pack) return null;
+        SkoleNaervaerDefaultSetupResult result;
+        if (action == SeedAction.RestoreMissing)
+        {
+            setup.Forget(scope.EnvironmentId);
+            result = await setup.EnsureAsync(scope.EnvironmentId, scope.EnvironmentType, pack, catalog, ct);
+        }
+        else result = await setup.ResetToDefaultAsync(scope.EnvironmentId, scope.EnvironmentType, pack, catalog, ct);
+        if (result.Refused is { } refused) return new(Id, key, action, 0, refused);
+        return new(Id, key, action, result.Applied.Count, result.Applied.Count == 0 ? "Nothing was missing."
+            : action == SeedAction.RestoreMissing ? $"{SeedEngine.Plural(result.Applied.Count, "value", "values")} added back." : $"{SeedEngine.Plural(result.Applied.Count, "value", "values")} reset to the default setup.");
+    }
+}

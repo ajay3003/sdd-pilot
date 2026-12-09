@@ -84,7 +84,7 @@ public sealed class SkoleNaervaerDefaultSetup
                 if (template is not null && !exists)
                 {
                     var endpoint = environmentType is not null && Webhook.TryGetValue(environmentType.Trim(), out var webhook) ? webhook : template.EndpointOrTopic;
-                    await catalog.CreateAsync(environmentId, new IntegrationDefinition
+                    await catalog.CreateSeedAsync(environmentId, new IntegrationDefinition
                     {
                         EnvironmentId = environmentId, DisplayName = template.DisplayName, Kind = template.Kind, Enabled = true, SystemName = template.SystemName,
                         SourceSystem = template.SourceSystem, DestinationSystem = template.DestinationSystem, EndpointOrTopic = endpoint, Producer = template.Producer,
@@ -102,11 +102,43 @@ public sealed class SkoleNaervaerDefaultSetup
         finally { Gate.Release(); }
     }
 
+    /// <summary>2026-12-09 (seed engine): whether the default setup was applied to this environment, and which of its items are done.</summary>
+    public IReadOnlyList<string>? AppliedItems(string environmentId) => Read().TryGetValue(environmentId, out var list) ? list : null;
+
+    /// <summary>2026-12-09 (seed engine «Reset to default»): the setup's values overwrite these fields again and the report-intake record gets its
+    /// template values (a seeded record is replaced; a record a person made for the same channel is kept and nothing is added).</summary>
+    public async Task<SkoleNaervaerDefaultSetupResult> ResetToDefaultAsync(string environmentId, string? environmentType, IIntegrationJourneyPack pack,
+        IIntegrationCatalogService catalog, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(environmentId)) return new(environmentId ?? "", [], [], "No Target Environment is selected.");
+        if (IntegrationTemplates.IsProduction(environmentType))
+            return new(environmentId, [], [], "Production never receives the Skolenærvær default setup; configure it deliberately.");
+        var applied = new List<string>();
+        if (pack is SkoleNaervaerJourneyPack skole) applied.AddRange(await skole.ResetConfigurationAsync(environmentId, Values(environmentType), ct));
+        var template = pack.IntegrationTemplates.FirstOrDefault(t => t.Key == "skolenaervaer-report-intake");
+        var requirement = pack.Journeys.SelectMany(j => j.Integrations).FirstOrDefault(i => i.Key == template?.RequirementKey);
+        var current = await catalog.GetAsync(environmentId, environmentType, null, ct);
+        if (requirement is not null)
+            foreach (var seeded in current.Integrations.Where(i => i.Origin == IntegrationRecordOrigin.Seed && pack.Matches(requirement, i)).ToList())
+                await catalog.DeleteAsync(environmentId, seeded.Id, ct);
+        Forget(environmentId);
+        var ensured = await EnsureAsync(environmentId, environmentType, pack, catalog, ct);
+        return ensured with { Applied = [.. applied.Union(ensured.Applied)] };
+    }
+
     /// <summary>Applies the default setup again for this environment (explicit «Bruk standardoppsett på nytt»): empty fields and a missing record only.</summary>
     public void Forget(string environmentId)
     {
         var state = Read();
         if (state.Remove(environmentId)) Write(state);
+    }
+
+    /// <summary>2026-12-09 (one seeding rule: a reset is a fresh installation): a reset that removed the Target Environment settings forgets what
+    /// was applied, so the default setup is applied again the next time the Skolenærvær page is opened.</summary>
+    public void ForgetAll()
+    {
+        try { if (File.Exists(_statePath)) File.Delete(_statePath); }
+        catch (IOException) { }
     }
 
     private Dictionary<string, List<string>> Read()

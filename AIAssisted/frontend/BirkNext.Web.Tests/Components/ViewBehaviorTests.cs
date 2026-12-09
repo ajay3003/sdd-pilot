@@ -596,7 +596,9 @@ public class ViewBehaviorTests : BunitContext
         var cut = Render<UserGuide>();
         cut.Find("#seeding").TextContent.Should().Be("How seeding is applied");
         cut.FindAll("[data-testid=guide-seeding] tbody tr").Select(r => r.GetAttribute("data-seed")).Should()
-            .Equal("protected-plans", "seeded-plans", "test-data", "altinn", "classification", "project-sources");
+            .Equal("protected-plans", "seeded-plans", "test-data", "altinn", "classification", "project-sources", "integration-catalog", "skolenaervaer-setup");
+        cut.Find("[data-testid=guide-seed-panel-set]").Should().NotBeNull("the guide shows the shared seed panel itself");
+        cut.Find("[data-testid=guide-seeding-overview]").TextContent.Should().Contain("System Settings → Seeded content");
         cut.FindAll("[data-testid=guide-seeding-common-rule] li").Should().HaveCount(5);
         cut.Find("[data-testid=guide-seeding-actions]").TextContent.Should().Contain("You cannot");
         cut.Find("[data-testid=guide-seeding-default]").TextContent.Should().Contain("Tilbakestill til BirkNext-standard").And.Contain("Cases you added yourself are kept");

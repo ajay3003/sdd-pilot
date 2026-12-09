@@ -68,6 +68,7 @@
     <Compile Include="../../shared/IqrSourceContracts.cs" Link="Models/IqrSourceContracts.cs" />
     <Compile Include="../../shared/ProjectImportContracts.cs" Link="Models/ProjectImportContracts.cs" />
     <Compile Include="../../shared/ProjectSourceContracts.cs" Link="Models/ProjectSourceContracts.cs" />
+    <Compile Include="../../shared/SeedingContracts.cs" Link="Models/SeedingContracts.cs" />
     <Compile Include="../../shared/GitSources.cs" Link="Models/GitSources.cs" />
     <Compile Include="../../shared/ProjectActivityContracts.cs" Link="Models/ProjectActivityContracts.cs" />
     <Compile Include="../../shared/DeliveryReportingContracts.cs" Link="Models/DeliveryReportingContracts.cs" />

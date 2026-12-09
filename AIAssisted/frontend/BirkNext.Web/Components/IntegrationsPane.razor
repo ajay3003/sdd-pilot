@@ -173,7 +173,7 @@
                                     <tr @key="row.Definition.Id" data-testid="ip-row" data-integration-id="@row.Definition.Id" data-configuration="@row.Configuration" data-mapping-category="@src.Mapping" data-source-match="@(src.Match?.State.ToString() ?? "")" data-origin="@row.Definition.Origin">
                                         <th scope="row" class="ip-cell-source"><strong data-testid="ip-row-source">@src.Entity</strong>@if (!row.Definition.Enabled) { <span class="ip-pill ip-pill-muted">Disabled</span> }
                                             @if (src.Qualifier is { } qualifier) { <span class="ip-cell-sub">@qualifier</span> }
-                                            <span class="ip-cell-sub"><span class="ip-pill ip-pill-muted ip-origin" data-testid="ip-row-origin" title="Where this configured record came from">@IntegrationsOverviewPresentation.Origin(row.Definition)</span></span></th>
+                                            <span class="ip-cell-sub">@if (row.Definition.Origin == IntegrationRecordOrigin.Seed) { <SeedTag Text="@IntegrationsOverviewPresentation.Origin(row.Definition)" Title="@SeedTitle" Class="ip-origin" data-testid="ip-row-origin" /> } else { <span class="ip-pill ip-pill-muted ip-origin" data-testid="ip-row-origin" title="Where this configured record came from">@IntegrationsOverviewPresentation.Origin(row.Definition)</span> }</span></th>
                                         <td data-testid="ip-row-channel"><span class="ip-cell-sub ip-cell-first">@SourceIntegrationLabels.Transport(src.Transport)</span><span class="ip-mono ip-nowrap" title="@row.Topic">@SourceIntegrationsPresentation.ChannelShort(row.Topic)</span></td>
                                         <td data-testid="ip-row-producer"><span class="ip-cell-first">@src.Pattern</span><span class="ip-cell-sub">@src.Capture@if (src.CaptureDetected) { <span class="ip-detected" title="Detected from source"><span aria-hidden="true"> ◆</span><span class="ip-sr"> (detected from source)</span></span> }</span></td>
                                         <td data-testid="ip-row-consumer" data-mapping="@row.MappingState"><span class="ip-cell-first">@row.Consumer</span>
@@ -582,7 +582,9 @@
         }
         @if (_catalog.AppliedTemplateId is { } appliedTemplate)
         {
-            <p class="ip-muted" data-testid="ip-template-applied">Project-specific setup @(_appliedTemplateNames.GetValueOrDefault(appliedTemplate) ?? _catalog.Templates.FirstOrDefault(t => t.Id == appliedTemplate)?.Name ?? $"template {appliedTemplate}") applied. Its records are ordinary integrations (origin “Seed”) you can edit or delete; values from it are setup values, not discovered evidence, and assumptions stay assumptions.</p>
+            <p class="ip-muted" data-testid="ip-template-applied">Project-specific setup @(_appliedTemplateNames.GetValueOrDefault(appliedTemplate) ?? _catalog.Templates.FirstOrDefault(t => t.Id == appliedTemplate)?.Name ?? $"template {appliedTemplate}") applied. Its records wear the seed mark; you can edit or delete them (a delete stays deleted until Restore missing); values from it are setup values, not discovered evidence, and assumptions stay assumptions.</p>
+            <BirkNext.Web.Components.Seeding.SeedActions Source="@BirkNext.Seeding.SeedSources.IntegrationCatalog" Scope="@SeedsApiService.For(null, Profile)" TestId="ip-seed" ShowName="false"
+                OnChanged="_ => LoadAsync(importLegacy: false)" />
         }
 
         <section class="ip-section ip-source-card" aria-labelledby="ip-source-heading" data-testid="ip-source-evidence">
@@ -655,7 +657,9 @@
                     {
                         <section class="ip-card ip-platform" data-testid="ip-platform" aria-labelledby="@($"ip-platform-{Slug(platform.Id)}")">
                             <h5 id="@($"ip-platform-{Slug(platform.Id)}")">@platform.Name <span class="ip-pill ip-pill-muted">@IntegrationConfigurationRules.KindLabel(platform.Kind)</span>
-                                @if (platform.Origin == IntegrationRecordOrigin.Seed) { <span class="ip-pill ip-pill-muted" data-testid="ip-platform-origin" title="Template value: a seeded assumption, not discovered or verified evidence">@(platform.UserModified ? "Seed · modified" : "Seed")</span> }
+                                @if (platform.Origin == IntegrationRecordOrigin.Seed) { <SeedTag Text="@(platform.UserModified ? "Seed · modified" : "Seed")" Title="@($"{SeedTitle} Template value: a seeded assumption, not discovered or verified evidence.")" data-testid="ip-platform-origin" /> }
+                                <Button Size="UiSize.Sm" Variant="ButtonVariant.Tertiary" Class="ip-platform-delete" data-testid="ip-platform-delete" Disabled="@(_saveState == SaveState.Saving)"
+                                        Title="Deletes this platform. Refused while an integration uses it. A seeded platform stays deleted until Restore missing." OnClick="() => DeletePlatformAsync(platform)">Delete platform</Button>
                                 @if (IntegrationsOverviewPresentation.Support(_terraform, platform) is var support and not TerraformSupport.NotCompared) { <span class="ip-pill ip-pill-@IntegrationsOverviewPresentation.Tone(support)" data-testid="ip-platform-terraform">@IntegrationsOverviewPresentation.Label(support)</span> }</h5>
                             @if (platform.Kind == IntegrationKind.IdentityProvisioning)
                             {
@@ -1314,6 +1318,19 @@
     /// server decides whether the template fits this environment; a refusal is shown with the server's reason.</summary>
     /// <summary>Names of helpers applied in this session (the catalog keeps only the applied template's id).</summary>
     private readonly Dictionary<string, string> _appliedTemplateNames = new(StringComparer.Ordinal);
+
+    private const string SeedTitle = "Seeded when you apply the project setup template. You can edit or delete it; a delete stays deleted until Restore missing.";
+
+    /// <summary>2026-12-09 (one seeding rule: everything seeded can be deleted): a platform, seeded or not; refused while an integration uses it.</summary>
+    private async Task DeletePlatformAsync(IntegrationPlatform platform)
+    {
+        if (ServiceProvider.GetService(typeof(BirkNext.Ui.IConfirmService)) is not BirkNext.Ui.IConfirmService confirm) return;
+        if (!await confirm.AskAsync(new BirkNext.Ui.ConfirmOptions($"Delete {platform.Name}?",
+            platform.Origin == IntegrationRecordOrigin.Seed ? "It stays deleted until you choose Restore missing." : "This cannot be undone.", "Delete platform", "Cancel", Danger: true))) return;
+        string? refused = null;
+        var ok = await TrackAsync($"{platform.Name} deleted.", async () => { refused = await Api.DeletePlatformAsync(Profile.Id, platform.Id); });
+        if (ok && refused is not null) { _saveState = SaveState.Failed; _saveMessage = $"Not deleted: {refused}"; }
+    }
 
     private async Task ApplyTemplateAsync(IntegrationTemplateOffer offer)
     {

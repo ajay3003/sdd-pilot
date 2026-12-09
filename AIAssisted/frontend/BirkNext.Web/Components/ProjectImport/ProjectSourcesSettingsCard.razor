@@ -24,10 +24,9 @@
                 <Button Variant="ButtonVariant.Secondary" Size="UiSize.Sm" Icon="IconName.Plus" data-testid="psrc-add" OnClick="Add">Add source</Button>
                 @if (_draft.SeededFrom is not null)
                 {
-                    <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Icon="IconName.ArrowCirclepath" Disabled="@(_saving || Dirty)" data-testid="psrc-restore-seed" OnClick="RestoreSeedAsync"
-                            Title="@(Dirty ? "Save or discard your changes first." : "Adds back the sources BirkNext seeded that were removed. Sources you have now are not changed.")">Restore seeded sources</Button>
-                    <Button Variant="ButtonVariant.Tertiary" Size="UiSize.Sm" Disabled="@_saving" data-testid="psrc-reset-seed" OnClick="ResetSeedAsync"
-                            Title="The folder and BirkNext's seeded sources get their original values again. Sources you added yourself are kept.">Reset to default…</Button>
+                    @* 2026-12-09 (shared seed engine): the same panel and actions as every other seed. *@
+                    <SeedSetPanel ShowMark="false" Busy="_saving" CanRestoreMissing="!Dirty" TestId="psrc-seed" KeptOnReset="Sources you added yourself are kept."
+                                  Note="@(Dirty ? "Save or discard your changes first." : null)" OnRestoreMissing="RestoreSeedAsync" OnResetToDefault="ResetSeedAsync" />
                 }
                 <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Disabled="@(_saving || !Dirty)" data-testid="psrc-save" OnClick="SaveAsync"
                         Title="Saves the project, the folder and every source.">Save</Button>

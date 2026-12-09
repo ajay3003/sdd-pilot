@@ -142,10 +142,39 @@ public sealed class ScenarioClassificationSettingsCardTests : BunitContext
         cut.FindAll("[data-testid=scc-removed-defaults]").Should().BeEmpty();
     }
 
+    /// <summary>2026-12-09 (shared seed engine): BirkNext's rules wear the seed mark and have the same panel as every other seed — Restore missing
+    /// and Reset to default… (asked first) run through the engine for this project, and the card reads the settings again.</summary>
     [Fact]
-    public void Restore_default_rules_asks_first_then_resets_to_the_seed()
+    public void Seeded_rules_wear_the_seed_mark_and_use_the_shared_seed_actions()
     {
-        var cut = Render(Settings() with { Rules = [], TechnicalWords = ["Entra"] });
+        var seeds = new Mock<ISeedsApiService>();
+        var set = new BirkNext.Seeding.SeedSet(BirkNext.Seeding.SeedSources.Classification, "m2lb", "Manual vs technical rules (M2LB)", "System Settings",
+            "Seeded when M2LB is imported", BirkNext.Seeding.SeedScopeKind.Project, "/", "Your own rules are kept.") { Items = 2, Missing = 1 };
+        seeds.Setup(a => a.SetsAsync(It.IsAny<BirkNext.Seeding.SeedScope>(), It.IsAny<CancellationToken>())).ReturnsAsync([set]);
+        seeds.Setup(a => a.RunAsync(set.Source, "m2lb", It.IsAny<BirkNext.Seeding.SeedAction>(), It.IsAny<BirkNext.Seeding.SeedScope>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string so, string k, BirkNext.Seeding.SeedAction ac, BirkNext.Seeding.SeedScope _, CancellationToken _) => (new BirkNext.Seeding.SeedActionResult(so, k, ac, 1, "1 rule from BirkNext added back."), (string?)null));
+        var confirm = new Mock<BirkNext.Ui.IConfirmService>();
+        confirm.Setup(c => c.AskAsync(It.IsAny<BirkNext.Ui.ConfirmOptions>())).ReturnsAsync(true);
+        Services.AddSingleton(seeds.Object);
+        Services.AddSingleton(confirm.Object);
+        var cut = Render();
+
+        cut.FindAll("[data-testid=scc-rule-origin]").Should().OnlyContain(o => o.ClassList.Contains("ui-seed-tag"));
+        cut.WaitForAssertion(() => cut.Find("[data-testid=scc-seed-state]").TextContent.Should().Be("1 of 2 missing"));
+        cut.FindAll("[data-testid=scc-reset]").Should().BeEmpty("the shared Reset to default… replaces the card's own button");
+        cut.Find("[data-testid=scc-seed-restore]").Click();
+        cut.WaitForAssertion(() => cut.Find("[data-testid=scc-seed-message]").TextContent.Should().Be("1 rule from BirkNext added back."));
+        seeds.Verify(a => a.RunAsync(set.Source, "m2lb", BirkNext.Seeding.SeedAction.RestoreMissing, It.Is<BirkNext.Seeding.SeedScope>(sc => sc.ProjectKey == "library"), It.IsAny<CancellationToken>()));
+
+        cut.Find("[data-testid=scc-seed-reset]").Click();
+        cut.WaitForAssertion(() => seeds.Verify(a => a.RunAsync(set.Source, "m2lb", BirkNext.Seeding.SeedAction.ResetToDefault, It.IsAny<BirkNext.Seeding.SeedScope>(), It.IsAny<CancellationToken>())));
+        confirm.Verify(c => c.AskAsync(It.Is<BirkNext.Ui.ConfirmOptions>(o => o.Message!.Contains("Your own rules are kept."))));
+    }
+
+    [Fact]
+    public void Without_a_seed_restore_default_settings_asks_first_then_resets()
+    {
+        var cut = Render(Settings() with { Seed = null, Rules = [], TechnicalWords = ["Entra"] });
         cut.Find("[data-testid=scc-reset]").Click();
         cut.Find("[data-testid=scc-reset-confirm]").TextContent.Should().Contain("change log is kept");
         _saved.Should().BeNull("nothing happens before the confirmation");

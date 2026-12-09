@@ -843,6 +843,14 @@ builder.Services.AddScoped<BirkNext.Api.Services.ActiveEventTesting.IActiveEvent
 // trusted environments, Source Analysis and Active Event readiness; no step executor or observer is registered yet, so no journey can run.
 builder.Services.AddScoped<BirkNext.Api.Services.IntegrationJourneys.IIntegrationJourneyPack, BirkNext.Api.Services.IntegrationJourneys.Packs.SkoleNaervaer.SkoleNaervaerJourneyPack>();
 builder.Services.AddSingleton<BirkNext.Api.Services.IntegrationJourneys.Packs.SkoleNaervaer.SkoleNaervaerDefaultSetup>();
+// 2026-12-09 (user: «We should have shared seed engine»): every kind of seeded content behind one engine (api/seeds) with the same rule and actions.
+builder.Services.AddScoped<BirkNext.Api.Services.Seeding.ISeedSource, BirkNext.Api.Services.Seeding.TestplanSeedSource>();
+builder.Services.AddScoped<BirkNext.Api.Services.Seeding.ISeedSource, BirkNext.Api.Services.Seeding.TestDataSeedSource>();
+builder.Services.AddScoped<BirkNext.Api.Services.Seeding.ISeedSource, BirkNext.Api.Services.Seeding.ProjectSourcesSeedSource>();
+builder.Services.AddScoped<BirkNext.Api.Services.Seeding.ISeedSource, BirkNext.Api.Services.Seeding.ClassificationSeedSource>();
+builder.Services.AddScoped<BirkNext.Api.Services.Seeding.ISeedSource, BirkNext.Api.Services.Seeding.IntegrationCatalogSeedSource>();
+builder.Services.AddScoped<BirkNext.Api.Services.Seeding.ISeedSource, BirkNext.Api.Services.Seeding.SkoleNaervaerSetupSeedSource>();
+builder.Services.AddScoped<BirkNext.Api.Services.Seeding.SeedEngine>();
 builder.Services.AddSingleton<BirkNext.Api.Services.IntegrationJourneys.Packs.SkoleNaervaer.SkoleNaervaerDryRunner>();
 builder.Services.AddSingleton(sp => new BirkNext.Api.Services.IntegrationJourneys.Packs.SkoleNaervaer.SkoleNaervaerLocalPeriodLock(
     sp.GetRequiredService<IHttpClientFactory>().CreateClient("skolenaervaer-local-period-lock"), sp.GetRequiredService<IHostEnvironment>()));

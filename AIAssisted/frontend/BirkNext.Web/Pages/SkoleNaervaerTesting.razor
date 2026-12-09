@@ -85,6 +85,11 @@
             {
                 <p class="snt-quickrun-note" role="status" data-testid="snt-default-setup">Standardoppsett lagt inn for dette målmiljøet: @string.Join(", ", setup.Applied.Select(SkoleNaervaerQuickRun.DefaultSetupLabel)). Alt kan endres.</p>
             }
+            @if (_profile is { } seedProfile && _defaultSetup is { Refused: null })
+            {
+                @* 2026-12-09 (shared seed engine): the default setup is seeded content like every other — the seed mark, Restore missing, Reset to default. *@
+                <BirkNext.Web.Components.Seeding.SeedActions Source="@BirkNext.Seeding.SeedSources.SkoleNaervaerSetup" Scope="@SeedsApiService.For(null, seedProfile)" Norwegian="true" TestId="snt-seed" />
+            }
             @if (_quickMessage is { } message) { <p class="snt-quickrun-note" role="status" data-testid="snt-quickrun-message">@message</p> }
             @if (_dryRuns.FirstOrDefault() is { } latest)
             {

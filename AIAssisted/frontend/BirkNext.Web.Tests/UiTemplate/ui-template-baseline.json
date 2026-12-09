@@ -218,7 +218,7 @@
     "Components/IntegrationDefinitionEditor.razor": 5,
     "Components/IntegrationJourneyPanel.razor": 8,
     "Components/IntegrationMappingEvidencePanel.razor": 2,
-    "Components/IntegrationsPane.razor": 30,
+    "Components/IntegrationsPane.razor": 29,
     "Components/JourneyReadinessDimensions.razor": 1,
     "Components/JourneyRequirementsPanel.razor": 2,
     "Components/JourneySetupPanel.razor": 1,

@@ -903,6 +903,11 @@ else if (_settings is not null)
                 </DiagnosticPageRenderer>
             }
 
+            @if (_activeSection == "seeded-content")
+            {
+                <BirkNext.Web.Components.Seeding.SeededContentCard />
+            }
+
             @if (_activeSection == "maintenance" && !MaintenanceOn)
             {
                 @* 2026-12-04: opened by its address while Maintenance is off — say why and where to switch it on (the backend refuses resets anyway). *@

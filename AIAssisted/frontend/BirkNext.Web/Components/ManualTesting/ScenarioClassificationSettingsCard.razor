@@ -70,7 +70,13 @@
             <Button Variant="ButtonVariant.Primary" Size="UiSize.Sm" Disabled="@(_busy || !Dirty)" OnClick="SaveAsync" data-testid="scc-save">@(_busy ? "Saving…" : "Save")</Button>
             <Button Size="UiSize.Sm" Disabled="@(_busy || !Dirty)" OnClick="DiscardAsync" data-testid="scc-discard">Discard changes</Button>
             <span class="scc-actions-gap"></span>
-            @if (_confirmReset)
+            @if (draft.Seed is not null && _project is { } seedProject)
+            {
+                @* 2026-12-09 (shared seed engine): BirkNext's rules are seeded content — the same panel and actions as every other seed. *@
+                <BirkNext.Web.Components.Seeding.SeedActions Source="@BirkNext.Seeding.SeedSources.Classification" Scope="@(new BirkNext.Seeding.SeedScope(seedProject.Key))" ShowName="false" TestId="scc-seed"
+                    OnChanged="_ => LoadAsync()" />
+            }
+            else if (_confirmReset)
             {
                 <span class="scc-confirm" role="alert" data-testid="scc-reset-confirm">Restore the default rules?@(draft.Seed is null ? "" : " BirkNext's rules come back as shipped.") Your own rules are kept; words, source-type choices and module scope go back to their defaults — the change log is kept.
                     <Button Variant="ButtonVariant.Primary" Color="UiColor.Danger" Size="UiSize.Sm" Disabled="@_busy" OnClick="ResetAsync" data-testid="scc-reset-yes">Restore defaults</Button>
@@ -474,7 +480,8 @@
                         <select class="scc-kind is-@rule.Kind.ToString().ToLowerInvariant()" aria-label="Classification" @onchange="e => ReplaceRuleAsync(rule, rule with { Kind = Enum.Parse<ScenarioTestKind>(e.Value?.ToString() ?? nameof(ScenarioTestKind.Technical)) })" data-testid="scc-rule-kind">
                             @foreach (var k in Enum.GetValues<ScenarioTestKind>()) { <option value="@k" selected="@(rule.Kind == k)">@KindName(k)</option> }
                         </select>
-                        <span class="scc-origin is-@origin.ToLowerInvariant()" data-testid="scc-rule-origin">@origin</span>
+                        @if (seed is null) { <span class="scc-origin is-@origin.ToLowerInvariant()" data-testid="scc-rule-origin">@origin</span> }
+                        else { <SeedTag Text="@origin" Class="@($"scc-origin is-{origin.ToLowerInvariant()}")" Title="@($"Seeded when {d.Seed ?? "the application"} is imported. You can change or remove it; a removed rule stays removed until Restore missing.")" data-testid="scc-rule-origin" /> }
                         <span class="scc-rule-actions">
                             @if (origin == "Changed") { <Button Variant="ButtonVariant.Link" Class="scc-link" OnClick="() => ReplaceRuleAsync(rule, seed!)" data-testid="scc-rule-restore" Title="Back to the default rule as shipped">Restore</Button> }
                             <Button Variant="ButtonVariant.Link" Color="UiColor.Danger" Class="scc-link" OnClick="() => RemoveRuleAsync(rule)" data-testid="scc-rule-remove" aria-label="@($"Remove the rule {rule.Pattern}")">Remove</Button>

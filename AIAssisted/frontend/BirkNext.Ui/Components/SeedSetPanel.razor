@@ -1,0 +1,90 @@
+@* 2026-12-09 (user: «We should have shared seed engine»; «Make sure those have seed icon etc.. logic + actions allowed should be same»): the one
+   panel for a set of seeded content, used on every page that shows something BirkNext seeded (testplans, Test Data, Project Sources, rules,
+   Connected systems, Skolenærvær, templates, profiles) and in System Settings → Seeded content. It shows the seed mark with WHEN it is seeded,
+   what is missing and edited now, and the same two actions everywhere:
+   «Restore missing» adds back what was deleted and never changes an edit; «Reset to default…» gives BirkNext's values back to what BirkNext
+   seeded and keeps what a person added (KeptOnReset says what). The caller confirms the reset and runs the actions. Norwegian for Manual and
+   Technical Testing pages. *@
+<div class="@UiClass.Join("ui-seed-set", Class)" data-testid="@($"{TestId}-set")" data-missing="@(Missing ?? 0)" data-edited="@(Edited ?? 0)" @attributes="AdditionalAttributes">
+    @if (ShowMark)
+    {
+    <SeedTag Text="@(Trigger is { Length: > 0 } ? Trigger : (Norwegian ? "Fra BirkNext" : "Seeded"))" Title="@RuleText" data-testid="@($"{TestId}-mark")" />
+    }
+    @if (Name is { Length: > 0 }) { <strong class="ui-seed-set-name" data-testid="@($"{TestId}-name")">@Name</strong> }
+    <span class="ui-seed-set-state" data-testid="@($"{TestId}-state")">@StateText</span>
+    @if (Note is { Length: > 0 }) { <span class="ui-seed-set-note" data-testid="@($"{TestId}-note")">@Note</span> }
+    <span class="ui-seed-set-actions">
+        @if (ShowRestore)
+        {
+            <Button Size="UiSize.Sm" data-testid="@($"{TestId}-restore")" Disabled="@(Busy || !CanRestoreMissing)" OnClick="() => OnRestoreMissing.InvokeAsync()" Title="@RestoreTitle">@RestoreLabel</Button>
+        }
+        @if (ShowReset)
+        {
+            <Button Size="UiSize.Sm" Variant="ButtonVariant.Tertiary" data-testid="@($"{TestId}-reset")" Disabled="@(Busy || !CanResetToDefault)" OnClick="() => OnResetToDefault.InvokeAsync()" Title="@ResetTitle">@ResetLabel</Button>
+        }
+        @ChildContent
+    </span>
+</div>
+
+@code {
+    /// <summary>When it is seeded («Seeded when M2LB is imported»); shown in the seed mark.</summary>
+    [Parameter] public string? Trigger { get; set; }
+    [Parameter] public string? Name { get; set; }
+    [Parameter] public int? Items { get; set; }
+    [Parameter] public int? Missing { get; set; }
+    [Parameter] public int? Edited { get; set; }
+    /// <summary>What «Reset to default» keeps («Sources you added yourself are kept.»).</summary>
+    [Parameter] public string? KeptOnReset { get; set; }
+    [Parameter] public string? Note { get; set; }
+    [Parameter] public bool Norwegian { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public bool CanRestoreMissing { get; set; } = true;
+    [Parameter] public bool CanResetToDefault { get; set; } = true;
+    /// <summary>False where the page already shows the seed mark next to the content (the panel then shows only state and actions).</summary>
+    [Parameter] public bool ShowMark { get; set; } = true;
+    [Parameter] public bool ShowRestore { get; set; } = true;
+    [Parameter] public bool ShowReset { get; set; } = true;
+    [Parameter] public EventCallback OnRestoreMissing { get; set; }
+    [Parameter] public EventCallback OnResetToDefault { get; set; }
+    /// <summary>Extra links after the two actions («Show in Data»).</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    /// <summary>Test id prefix: «{TestId}-restore», «{TestId}-reset», «{TestId}-state», «{TestId}-mark».</summary>
+    [Parameter] public string TestId { get; set; } = "seed";
+    [Parameter] public string? Class { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    public const string RestoreLabelEn = "Restore missing";
+    public const string ResetLabelEn = "Reset to default…";
+    public const string RestoreLabelNo = "Legg tilbake det som mangler";
+    public const string ResetLabelNo = "Tilbakestill til BirkNext-standard …";
+
+    private string RestoreLabel => Norwegian ? RestoreLabelNo : RestoreLabelEn;
+    private string ResetLabel => Norwegian ? ResetLabelNo : ResetLabelEn;
+
+    public static string RestoreTitleFor(bool norwegian) => norwegian
+        ? "Legger tilbake det BirkNext la inn og som er slettet. Endrer aldri noe du har endret."
+        : "Adds back what BirkNext seeded and was deleted. Never changes anything you edited.";
+
+    public static string ResetTitleFor(bool norwegian, string? kept) => (norwegian
+        ? "Gir det BirkNext la inn verdiene fra BirkNext igjen, også det du har endret. "
+        : "Gives what BirkNext seeded its original values again, also what you edited. ") + (kept ?? "");
+
+    private string RestoreTitle => RestoreTitleFor(Norwegian);
+    private string ResetTitle => ResetTitleFor(Norwegian, KeptOnReset).Trim();
+
+    private string RuleText => Norwegian
+        ? "Lagt inn av BirkNext. Alt kan endres; det du sletter blir borte til du velger «Legg tilbake det som mangler»."
+        : "Seeded by BirkNext. Everything can be edited; what you delete stays deleted until «Restore missing».";
+
+    private string StateText
+    {
+        get
+        {
+            var parts = new List<string>();
+            if (Items is { } n)
+                parts.Add(Missing is > 0 ? (Norwegian ? $"{Missing} av {n} mangler" : $"{Missing} of {n} missing") : (Norwegian ? $"Alt er på plass ({n})" : $"Everything is present ({n})"));
+            if (Edited is > 0) parts.Add(Norwegian ? $"{Edited} endret av deg" : $"{Edited} edited by you");
+            return string.Join(" · ", parts);
+        }
+    }
+}

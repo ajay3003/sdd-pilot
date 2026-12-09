@@ -325,6 +325,8 @@ builder.Services.AddHttpClient<BirkNext.Web.Services.ProjectImport.IProjectImpor
     client.BaseAddress = backendBase;
     client.Timeout = TimeSpan.FromMinutes(5); // same budget as the Source Analysis upload: a large project's analysis runs inside the commit
 });
+// 2026-12-09: the shared seed engine (api/seeds): every seeded set and its «Restore missing» / «Reset to default».
+builder.Services.AddHttpClient<BirkNext.Web.Services.ISeedsApiService, BirkNext.Web.Services.SeedsApiService>(client => client.BaseAddress = backendBase);
 // 2026-12-09: Project Sources — the seeded project/components/infrastructure and the ZIP files of their folder (read by the backend).
 builder.Services.AddHttpClient<BirkNext.Web.Services.ProjectImport.IProjectSourcesApiService, BirkNext.Web.Services.ProjectImport.ProjectSourcesApiService>(client =>
 {
